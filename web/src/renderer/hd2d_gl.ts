@@ -39,6 +39,9 @@ export interface Hd2dRenderParams {
   charsCols: number;
   charsRows: number;
   sprites: Hd2dSprite[];
+  sceneKind?: "port" | "sea";
+  worldOriginPx?: [number, number];
+  stormMix?: number;
 }
 
 interface TexEntry {
@@ -168,6 +171,7 @@ in vec2 vTexUV;
 uniform sampler2D uCharsAlb;
 uniform sampler2D uCharsNrm;
 uniform float uIsShadow;
+uniform float uIsSea;
 
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNrmHeight;
@@ -177,8 +181,8 @@ void main() {
   vec4 alb = texture(uCharsAlb, vTexUV);
   if (alb.a < 0.25) discard;
   if (uIsShadow > 0.5) {
-    // 软接地阴影写入暗化与极弱遮蔽 (不改地形高程/水面)
-    outColor = vec4(0.06, 0.08, 0.14, alb.a * 0.38);
+    // 软接地阴影写入暗化与极弱遮蔽 (海上船只水线影更轻柔，避免悬空厚黑影)
+    outColor = vec4(0.06, 0.08, 0.14, alb.a * mix(0.38, 0.22, uIsSea));
     outNrmHeight = vec4(0.5, 0.5, 1.0, 0.0);
     outMat = vec4(0.0, 0.0, 0.0, 0.0);
     return;
@@ -199,12 +203,15 @@ uniform sampler2D uNrmTex;
 uniform sampler2D uMatTex;
 uniform vec2 uViewSize;
 uniform vec2 uCamPx;
+uniform vec2 uWorldOriginPx;
 uniform float uTimeSec;
 uniform float uGameTime; // 0..71
 uniform float uNightMix;
 uniform float uDawnMix;
 uniform float uDuskMix;
 uniform float uOvercastMix;
+uniform float uIsSea;
+uniform float uStormMix;
 uniform vec2 uHeroUv;
 
 out vec4 fragColor;
@@ -235,6 +242,29 @@ vec3 evalWaveNormal(vec2 worldPx, float t) {
   float hy = sin(p1.x + 1.2 * vnoise(p1 * 0.40 + vec2(0.0, eps))) * 0.55 + cos(p2.y + eps - p2.x * 0.65) * 0.45 + vnoise(p2 + vec2(0.0, eps)) * 0.45;
   vec2 grad = vec2(hx - h0, hy - h0) / eps;
   return normalize(vec3(-grad.x * 0.14, -grad.y * 0.14, 1.0));
+}
+
+// 大航海全球洋面连续周期涌浪：多方向无条纹自然波浪，横向与 2160*32=69120px 全球周长严格整数倍频对齐
+float seaWaveHeight(vec2 worldPx, float t, float amp) {
+  float wx = worldPx.x * (6.28318530718 / 69120.0);
+  float wy = worldPx.y * 0.022;
+  // 低频域扭曲打破规则条纹感，保持完全周期性
+  float warp = 0.65 * sin(wx * 90.0 + wy * 0.45 + t * 0.28) + 0.45 * cos(wx * 150.0 - wy * 0.62 - t * 0.22);
+  float s1 = sin(wx * 210.0 + wy * 0.85 + warp + t * 0.85);
+  float s2 = cos(wx * 390.0 - wy * 1.15 - warp * 0.8 - t * 1.05) * 0.72;
+  float s3 = sin(wx * 760.0 + wy * 0.32 - t * 1.35) * 0.48;
+  float s4 = cos(wx * 160.0 + wy * 2.10 + t * 1.15) * 0.42;
+  float s5 = sin(wx * 1380.0 - wy * 1.95 + warp * 0.5 + t * 1.75) * 0.22;
+  return (s1 + s2 + s3 + s4 + s5) * amp;
+}
+
+vec3 evalSeaWaveNormal(vec2 worldPx, float t, float amp) {
+  float eps = 1.8;
+  float h0 = seaWaveHeight(worldPx, t, amp);
+  float hx = seaWaveHeight(worldPx + vec2(eps, 0.0), t, amp);
+  float hy = seaWaveHeight(worldPx + vec2(0.0, eps), t, amp);
+  vec2 grad = vec2(hx - h0, hy - h0) / eps;
+  return normalize(vec3(-grad.x * 0.28, -grad.y * 0.28, 1.0));
 }
 
 void main() {
@@ -272,35 +302,36 @@ void main() {
 
   vec2 texel = 1.0 / uViewSize;
 
-  // 1. 连续细腻太阳斜向阴影光线步进（20 步高密度小步长 + 屏幕空间交错梯度噪点抖动，彻底消灭锯齿与重影条纹）
+  // 1. 连续细腻太阳斜向阴影光线步进（港口 20 步街区阴影；海上缩短步长以表现山脉/林冠立体浮雕而不拉过长黑条）
   float sunShadow = 1.0;
   if (elev < 0.36 && uOvercastMix < 0.85) {
     float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    vec2 rayStep = vec2(sunDir.x, sunDir.y) * texel * 1.45;
+    vec2 rayStep = vec2(sunDir.x, sunDir.y) * texel * mix(1.45, 0.62, uIsSea);
     float maxHit = 0.0;
     for (int s = 1; s <= 20; s++) {
       float fs = float(s) - 0.5 + ign * 0.85;
       vec2 suv = clamp(vUV + rayStep * fs, vec2(0.002), vec2(0.998));
       float sh = texture(uNrmTex, suv).a;
-      float needed = elev + fs * 0.024;
+      float needed = elev + fs * mix(0.024, 0.036, uIsSea);
       float occ = smoothstep(needed, needed + 0.14, sh);
       float atten = 1.0 - (fs / 21.0);
       maxHit = max(maxHit, occ * atten * 0.92);
     }
-    sunShadow = clamp(1.0 - maxHit * mix(1.0, 0.40, uOvercastMix), 0.36, 1.0);
+    float shadowFloor = mix(0.36, 0.54, uIsSea);
+    sunShadow = clamp(1.0 - maxHit * mix(1.0, 0.40, uOvercastMix), shadowFloor, 1.0);
   }
 
-  // 2. 接触环境光遮蔽 (Contact AO): 让墙脚、台阶、行道树与码头边缘厚重立体
+  // 2. 接触环境光遮蔽 (Contact AO)
   float ao = 1.0;
   if (elev < 0.30) {
     float occ = 0.0;
     for (int k = 0; k < 8; k++) {
       float ang = float(k) * 0.785398;
-      vec2 off = vec2(cos(ang), sin(ang)) * texel * 7.5;
+      vec2 off = vec2(cos(ang), sin(ang)) * texel * mix(7.5, 4.5, uIsSea);
       float nh = texture(uNrmTex, clamp(vUV + off, vec2(0.002), vec2(0.998))).a;
       occ += max(0.0, nh - elev) * 0.13;
     }
-    ao = clamp(1.0 - occ, 0.56, 1.0);
+    ao = clamp(1.0 - occ, mix(0.56, 0.72, uIsSea), 1.0);
   }
 
   vec3 viewDir = normalize(vec3(0.0, -0.25, 1.0));
@@ -308,15 +339,28 @@ void main() {
 
   vec3 lit;
   if (isWater > 0.35) {
-    // 3. 动态高清海水：世界坐标锚定波浪法线 + 真实岸边倒影 + 细腻碎钻水光
-    vec2 worldPx = vec2(vUV.x * uViewSize.x, (1.0 - vUV.y) * uViewSize.y) + uCamPx;
-    vec3 wN = evalWaveNormal(worldPx, uTimeSec);
+    // 3. 动态高清海水：港口微波 vs 远海长涌
+    vec2 screenWorldOffset = uIsSea > 0.5 ? uWorldOriginPx : uCamPx;
+    vec2 worldPx = vec2(vUV.x * uViewSize.x, (1.0 - vUV.y) * uViewSize.y) + screenWorldOffset;
+    vec3 wN = uIsSea > 0.5
+      ? evalSeaWaveNormal(worldPx, uTimeSec * (1.0 + uStormMix * 0.9), 1.0 + uStormMix * 0.85)
+      : evalWaveNormal(worldPx, uTimeSec);
     vec3 surfN = normalize(mix(N, wN, 0.92));
 
-    // 开阔深水采用连续均匀海水基色，消除 16x16 原版水域接缝微线，同时保留岸边浅水过渡
+    // 开阔深水采用连续均匀海水基色，海上保留较丰润近岸浅蓝与大陆架过渡
     float deepMask = smoothstep(0.45, 0.95, isWater);
-    vec3 pureOcean = vec3(0.032, 0.165, 0.42);
-    vec3 oceanAlbedo = mix(albedo, pureOcean, deepMask * 0.82);
+    vec3 pureOcean = uIsSea > 0.5 ? vec3(0.052, 0.225, 0.52) : vec3(0.032, 0.165, 0.42);
+    pureOcean = mix(pureOcean, vec3(0.028, 0.105, 0.24), uStormMix * 0.72);
+    vec3 oceanAlbedo = mix(albedo, pureOcean, deepMask * mix(0.82, 0.34, uIsSea));
+    if (uIsSea > 0.5) {
+      float crestShade = clamp(wN.y * 0.48 + wN.x * 0.20, -0.14, 0.24);
+      oceanAlbedo *= 1.0 + crestShade * deepMask;
+      // 暴风雨白沫浪峰
+      if (uStormMix > 0.1) {
+        float foam = smoothstep(0.20, 0.48, wN.y - abs(wN.x) * 0.4) * uStormMix * deepMask;
+        oceanAlbedo = mix(oceanAlbedo, vec3(0.55, 0.72, 0.82), foam * 0.45);
+      }
+    }
 
     // 平面反射采样上方岸堤/船只/灯火
     vec2 reflOffset = vec2(surfN.x * 0.016, 0.048 + surfN.y * 0.012);
@@ -325,23 +369,24 @@ void main() {
     float reflMatWater = texture(uMatTex, reflUV).r;
     float reflEm = texture(uMatTex, reflUV).g;
 
-    vec3 skyRefl = mix(vec3(0.24, 0.52, 0.86), vec3(0.92, 0.52, 0.34), uDuskMix);
+    vec3 skyRefl = mix(vec3(0.26, 0.56, 0.90), vec3(0.92, 0.52, 0.34), uDuskMix);
     skyRefl = mix(skyRefl, vec3(0.84, 0.62, 0.70), uDawnMix);
     skyRefl = mix(skyRefl, vec3(0.045, 0.085, 0.19), uNightMix);
+    skyRefl = mix(skyRefl, vec3(0.22, 0.28, 0.36), uOvercastMix * 0.75);
     vec3 envRefl = mix(reflCol * mix(0.68, 0.36, uNightMix), skyRefl, clamp(reflMatWater * 0.85 + 0.38, 0.34, 0.90));
     envRefl += vec3(1.15, 0.66, 0.22) * reflEm * (uNightMix * 1.1 + uDuskMix * 0.55);
 
-    // 水面高光严格锁定极陡波峰（细碎星芒而非大块白斑）
+    // 水面高光严格锁定极陡波峰（细碎星芒 + 海面柔和日耀粼粼光路径）
     vec3 waterLightDir = normalize(vec3(sunDir.x * 0.75, 0.72, 0.42));
     vec3 waterHalf = normalize(waterLightDir + vec3(0.0, -0.35, 1.0));
     float specBase = max(dot(wN, waterHalf), 0.0);
-    float sparkle = pow(specBase, 220.0) * 3.2;
-    float waveCrest = smoothstep(0.92, 0.995, specBase) * 0.45;
+    float sparkle = pow(specBase, mix(220.0, 260.0, uIsSea)) * mix(3.2, 1.85, uIsSea);
+    float waveCrest = smoothstep(mix(0.92, 0.90, uIsSea), 0.995, specBase) * mix(0.45, 0.34, uIsSea);
     float glintScale = mix(0.85, 0.42, uNightMix) * (1.0 - 0.75 * uOvercastMix);
 
     float ndotl = max(dot(surfN, sunDir), 0.0);
     float fresnel = pow(1.0 - max(dot(surfN, viewDir), 0.0), 2.6) * 0.42 + 0.14;
-    vec3 waterBase = oceanAlbedo * (skyAmb * 1.25 + sunCol * ndotl * 0.68 * sunShadow) * ao;
+    vec3 waterBase = oceanAlbedo * (skyAmb * mix(1.25, 1.55, uIsSea) + sunCol * ndotl * mix(0.68, 0.86, uIsSea) * sunShadow) * ao;
     lit = mix(waterBase, envRefl, fresnel) + sunCol * (sparkle + waveCrest) * glintScale * sunShadow;
   } else {
     // 4. 固体地形与建筑：立体凹凸法线漫反射 + 微光泽高光 + 半球环境光 + 阴影
@@ -389,17 +434,19 @@ void main() {
     lit += rayCol * shafts * cornerMask * (0.14 - 0.10 * uNightMix);
   }
 
-  // 稀疏微光浮尘 / 夜晚萤火 (仅少许柔和金点，避免满屏均匀雪点)
-  vec2 pCoord = vUV * vec2(12.0, 7.0) + vec2(uTimeSec * 0.10, -uTimeSec * 0.06);
-  vec2 cell = floor(pCoord);
-  vec2 fcell = fract(pCoord);
-  float rnd = hash21(cell);
-  if (rnd > 0.89) {
-    vec2 center = vec2(0.5) + 0.26 * vec2(sin(uTimeSec * 0.85 + rnd * 25.0), cos(uTimeSec * 0.65 + rnd * 19.0));
-    float dist = length(fcell - center);
-    float mote = smoothstep(0.075, 0.0, dist) * (0.35 + 0.65 * sin(uTimeSec * 2.0 + rnd * 30.0));
-    vec3 moteCol = mix(vec3(1.10, 0.92, 0.58), vec3(1.30, 0.76, 0.26), uNightMix + uDuskMix * 0.5);
-    lit += moteCol * mote * (0.16 + 0.34 * (uNightMix + uDuskMix));
+  // 稀疏微光浮尘 / 夜晚萤火 (仅港内近景开启，远海大地图保持清晰视野)
+  if (uIsSea < 0.5) {
+    vec2 pCoord = vUV * vec2(12.0, 7.0) + vec2(uTimeSec * 0.10, -uTimeSec * 0.06);
+    vec2 cell = floor(pCoord);
+    vec2 fcell = fract(pCoord);
+    float rnd = hash21(cell);
+    if (rnd > 0.89) {
+      vec2 center = vec2(0.5) + 0.26 * vec2(sin(uTimeSec * 0.85 + rnd * 25.0), cos(uTimeSec * 0.65 + rnd * 19.0));
+      float dist = length(fcell - center);
+      float mote = smoothstep(0.075, 0.0, dist) * (0.35 + 0.65 * sin(uTimeSec * 2.0 + rnd * 30.0));
+      vec3 moteCol = mix(vec3(1.10, 0.92, 0.58), vec3(1.30, 0.76, 0.26), uNightMix + uDuskMix * 0.5);
+      lit += moteCol * mote * (0.16 + 0.34 * (uNightMix + uDuskMix));
+    }
   }
 
   // 半档 HDR 打包到 RGBA8 ([0..2.0] -> [0..1.0]), 让 Pass 3 Bloom 真实捕捉高光
@@ -668,14 +715,16 @@ export class Hd2dPortRenderer {
 
   render(p: Hd2dRenderParams): HTMLCanvasElement {
     const gl = this.gl;
+    const isSea = p.sceneKind === "sea";
+    const keyPfx = isSea ? "sea_" : "";
     this.ensureTargets(p.vw, p.vh);
     this.syncMapTexture(p.mapBytes, p.mapW, p.mapH);
 
-    const albTex = this.getImageTex("alb", p.albSheet, true);
-    const nrmTex = this.getImageTex("nrm", p.nrmSheet, true);
-    const matTex = this.getImageTex("mat", p.matSheet, true);
-    const chAlbTex = this.getImageTex("chAlb", p.charsAlb, true);
-    const chNrmTex = this.getImageTex("chNrm", p.charsNrm, true);
+    const albTex = this.getImageTex(keyPfx + "alb", p.albSheet, true);
+    const nrmTex = this.getImageTex(keyPfx + "nrm", p.nrmSheet, true);
+    const matTex = this.getImageTex(keyPfx + "mat", p.matSheet, true);
+    const chAlbTex = this.getImageTex(keyPfx + "chAlb", p.charsAlb, true);
+    const chNrmTex = this.getImageTex(keyPfx + "chNrm", p.charsNrm, true);
 
     const tiltStrength = 0.0;
 
@@ -716,33 +765,40 @@ export class Hd2dPortRenderer {
       gl.uniform1i(gl.getUniformLocation(this.progSprite, "uCharsNrm"), 1);
       gl.uniform2f(gl.getUniformLocation(this.progSprite, "uViewSize"), p.vw, p.vh);
       gl.uniform1f(gl.getUniformLocation(this.progSprite, "uTiltStrength"), tiltStrength);
+      gl.uniform1f(gl.getUniformLocation(this.progSprite, "uIsSea"), isSea ? 1 : 0);
 
       const shadowShiftX = p.mode === "dusk" ? 0.56 : p.mode === "dawn" ? -0.48 : -0.28;
-      gl.uniform2f(gl.getUniformLocation(this.progSprite, "uShadowShear"), shadowShiftX, 0.42);
+      gl.uniform2f(
+        gl.getUniformLocation(this.progSprite, "uShadowShear"),
+        isSea ? shadowShiftX * 0.65 : shadowShiftX,
+        isSea ? 0.28 : 0.42,
+      );
 
       const uRectLoc = gl.getUniformLocation(this.progSprite, "uRect");
       const uUvLoc = gl.getUniformLocation(this.progSprite, "uUvRect");
       const uShadowLoc = gl.getUniformLocation(this.progSprite, "uIsShadow");
+      const padU = 0.5 / Math.max(1, p.charsAlb.naturalWidth || p.charsAlb.width || p.charsCols * 128);
+      const padV = 0.5 / Math.max(1, p.charsAlb.naturalHeight || p.charsAlb.height || p.charsRows * 128);
 
-      // 先画脚底软阴影 (仅对 COLOR_ATTACHMENT0 混色，不覆盖地形法线/高程)
+      // 先画脚底/水线软阴影 (仅对 COLOR_ATTACHMENT0 混色，不覆盖地形法线/高程)
       gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
       gl.uniform1f(uShadowLoc, 1.0);
       for (const sp of sorted) {
         const col = sp.spriteIdx % p.charsCols;
         const row = Math.floor(sp.spriteIdx / p.charsCols);
         gl.uniform4f(uRectLoc, sp.xPx, sp.yPx, sp.w, sp.h);
-        gl.uniform4f(uUvLoc, col / p.charsCols, row / p.charsRows, (col + 1) / p.charsCols, (row + 1) / p.charsRows);
+        gl.uniform4f(uUvLoc, col / p.charsCols + padU, row / p.charsRows + padV, (col + 1) / p.charsCols - padU, (row + 1) / p.charsRows - padV);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
 
-      // 再画立体角色实体并写入法线/高程
+      // 再画立体角色/船只实体并写入法线/高程
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
       gl.uniform1f(uShadowLoc, 0.0);
       for (const sp of sorted) {
         const col = sp.spriteIdx % p.charsCols;
         const row = Math.floor(sp.spriteIdx / p.charsCols);
         gl.uniform4f(uRectLoc, sp.xPx, sp.yPx, sp.w, sp.h);
-        gl.uniform4f(uUvLoc, col / p.charsCols, row / p.charsRows, (col + 1) / p.charsCols, (row + 1) / p.charsRows);
+        gl.uniform4f(uUvLoc, col / p.charsCols + padU, row / p.charsRows + padV, (col + 1) / p.charsCols - padU, (row + 1) / p.charsRows - padV);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
       gl.disable(gl.BLEND);
@@ -762,12 +818,16 @@ export class Hd2dPortRenderer {
     gl.uniform1i(gl.getUniformLocation(this.progLight, "uMatTex"), 2);
     gl.uniform2f(gl.getUniformLocation(this.progLight, "uViewSize"), p.vw, p.vh);
     gl.uniform2f(gl.getUniformLocation(this.progLight, "uCamPx"), p.camPxX, p.camPxY);
+    const wo = p.worldOriginPx ?? [p.camPxX, p.camPxY];
+    gl.uniform2f(gl.getUniformLocation(this.progLight, "uWorldOriginPx"), wo[0], wo[1]);
     gl.uniform1f(gl.getUniformLocation(this.progLight, "uTimeSec"), p.timeSec);
     gl.uniform1f(gl.getUniformLocation(this.progLight, "uGameTime"), p.gameTime);
     gl.uniform1f(gl.getUniformLocation(this.progLight, "uNightMix"), p.mode === "night" ? 1 : 0);
     gl.uniform1f(gl.getUniformLocation(this.progLight, "uDawnMix"), p.mode === "dawn" ? 1 : 0);
     gl.uniform1f(gl.getUniformLocation(this.progLight, "uDuskMix"), p.mode === "dusk" ? 1 : 0);
     gl.uniform1f(gl.getUniformLocation(this.progLight, "uOvercastMix"), p.mode === "overcast" ? 1 : 0);
+    gl.uniform1f(gl.getUniformLocation(this.progLight, "uIsSea"), isSea ? 1 : 0);
+    gl.uniform1f(gl.getUniformLocation(this.progLight, "uStormMix"), p.stormMix ?? 0);
     gl.uniform2f(gl.getUniformLocation(this.progLight, "uHeroUv"), p.heroScreenX / p.vw, 1.0 - p.heroScreenY / p.vh);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -809,7 +869,7 @@ export class Hd2dPortRenderer {
     gl.uniform1i(gl.getUniformLocation(this.progFinal, "uBloomTex"), 1);
     gl.uniform2f(gl.getUniformLocation(this.progFinal, "uViewSize"), p.vw, p.vh);
     gl.uniform1f(gl.getUniformLocation(this.progFinal, "uFade"), p.fade);
-    gl.uniform1f(gl.getUniformLocation(this.progFinal, "uDofStrength"), 0.45);
+    gl.uniform1f(gl.getUniformLocation(this.progFinal, "uDofStrength"), isSea ? 0.08 : 0.45);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     return this.canvas;

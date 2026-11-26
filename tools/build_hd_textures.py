@@ -5,13 +5,14 @@
   - portchip_{s}_mat.png  : 材质属性掩膜 (R=水体动态反射遮罩, G=夜景发光窗户/灯火, B=高光/湿润度, A=漫反射保留度)
   - chars.png / chars_nrm.png : 4× 清晰轮廓角色与法线高光贴图
 """
+import argparse
 import json
 import math
 import os
 from collections import deque
 from PIL import Image
 import numpy as np
-from scipy.ndimage import binary_closing, binary_dilation, binary_fill_holes, gaussian_filter, label, sobel
+from scipy.ndimage import binary_closing, binary_dilation, binary_fill_holes, distance_transform_edt, gaussian_filter, label, sobel
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ART_SHEETS = os.path.join(ROOT, "web", "assets", "art", "sheets")
@@ -1105,16 +1106,411 @@ def process_chars_sheet():
     Image.fromarray(nrm_out, mode="RGBA").save(p_nrm, optimize=True)
     return p_alb
 
+# 航行大地图专用现代自然地貌/海洋色盘（柔化暗部墨线、消除荧光与死黑波浪线）
+MODERN_SEA_PAL = np.array([
+    [28, 34, 34],     # 0: 柔和岩石/树影/建筑描边
+    [28, 82, 184],    # 1: 港口徽章皇家蓝
+    [192, 66, 44],    # 2: 港口徽章朱红
+    [186, 104, 150],  # 3: 紫粉
+    [34, 140, 88],    # 4: 翠青
+    [54, 152, 212],   # 5: 晴蓝
+    [226, 162, 74],   # 6: 徽章暖金
+    [214, 202, 180],  # 7: 暖石
+    [104, 114, 128],  # 8: 山岩青灰
+    [16, 62, 132],    # 9: 深海蔚蓝
+    [168, 120, 66],   # 10: 沙漠黄褐/峭壁
+    [216, 186, 128],  # 11: 暖沙金/沙洲
+    [48, 130, 192],   # 12: 浅海晴蓝/冰川阴影
+    [36, 102, 62],    # 13: 浓林暗绿
+    [80, 162, 84],    # 14: 日照林冠/草原绿
+    [232, 224, 206],  # 15: 雪峰/冰川/白浪
+], dtype=np.float32)
+
+# 海上船只专用现代材质色盘（温润木船壳 + 亚麻风帆 + 柔和水线浪花）
+MODERN_SEA_SHIP_PAL = np.array([
+    [30, 24, 26],     # 0: 船桅与船体深褐描边
+    [42, 108, 178],   # 1: 船侧水线波纹与深海影
+    [172, 80, 38],    # 2: 实木橡木船体
+    [190, 94, 136],   # 3: 朱红旗帜/装饰
+    [42, 148, 94],    # 4: 翠绿旗帜/商船涂装
+    [98, 168, 214],   # 5: 风帆天蓝受光背阴
+    [228, 164, 96],   # 6: 暖亚麻金赭帆影
+    [242, 234, 218],  # 7: 象牙白主帆
+], dtype=np.float32)
+
+SEA_DITHER_PAIRS = {
+    (10, 11), (11, 10),
+    (11, 15), (15, 11),
+    (13, 14), (14, 13),
+    (8, 10), (10, 8),
+    (8, 13), (13, 8),
+    (8, 15), (15, 8),
+    (12, 15), (15, 12),
+    (10, 13), (13, 10),
+}
+
+SEA_SHIP_DITHER_PAIRS = {
+    (5, 7), (7, 5),
+    (6, 7), (7, 6),
+    (5, 6), (6, 5),
+    (1, 5), (5, 1),
+    (2, 6), (6, 2),
+}
+
+SEA_STRICT_CHECKER_PAIRS = {
+    (0, 8), (8, 0),
+    (0, 10), (10, 0),
+    (0, 11), (11, 0),
+    (0, 13), (13, 0),
+    (0, 15), (15, 0),
+}
+
+SHIP_STRICT_CHECKER_PAIRS = {
+    (0, 2), (2, 0),
+    (0, 5), (5, 0),
+    (0, 6), (6, 0),
+    (0, 4), (4, 0),
+}
+
+def process_seachip_sheet(mats):
+    """生成 4× 航行大地图 HD PBR 图集 (seachip.png + _nrm.png + _mat.png)"""
+    plaza_alb, _, sand_alb, sand_hgt, grass_alb, grass_hgt, _, arch_alb, arch_detail_h = mats
+    src_path = os.path.join(ART_SHEETS, "seachip.png")
+    rgba = np.array(Image.open(src_path).convert("RGBA"))
+    idx_all = extract_indices(rgba, prefer_map=True)
+    H, W = idx_all.shape
+    tile_sz = 16
+    cols, rows = W // tile_sz, H // tile_sz
+    hd_tile = 64
+
+    alb_out = np.zeros((rows * hd_tile, cols * hd_tile, 4), dtype=np.uint8)
+    nrm_out = np.zeros((rows * hd_tile, cols * hd_tile, 4), dtype=np.uint8)
+    mat_out = np.zeros((rows * hd_tile, cols * hd_tile, 4), dtype=np.uint8)
+
+    PLACEHOLDERS = {
+        0x33, 0x40, 0x48, 0x50,
+        0x54, 0x55, 0x56, 0x57, 0x58,
+        0x5a, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f,
+        0x60, 0x64, 0x65, 0x66, 0x67, 0x68, 0x73,
+    }
+    PORT_BADGES = set(range(0x74, 0x7c))
+    VILLAGES = {0x7c, 0x7d, 0x7e, 0x7f}
+    MONUMENTS = {0x71}
+    REEF_TIDS = {0x30}
+    ICEBERG_TIDS = {0x31}
+    WHIRLPOOL_TIDS = {0x32}
+    MTN_TIDS = set(range(0x29, 0x30)) | set(range(0x34, 0x40)) | {0x63}
+    SNOW_COAST_TIDS = set(range(0x11, 0x19)) | {0x51, 0x52, 0x53}
+    SAND_TIDS = set(range(0x19, 0x21)) | {0x59, 0x72}
+
+    DEEP_OCEAN_RGB = np.array([20.0, 74.0, 152.0], dtype=np.float32)
+    SHALLOW_OCEAN_RGB = np.array([52.0, 154.0, 206.0], dtype=np.float32)
+    FOAM_RGB = np.array([224.0, 242.0, 250.0], dtype=np.float32)
+    DARK_FOREST_RGB = np.array([28.0, 82.0, 52.0], dtype=np.float32)
+    struct4 = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=bool)
+    struct8 = np.ones((3, 3), dtype=bool)
+
+    os.makedirs(HD_SHEETS, exist_ok=True)
+
+    for r in range(rows):
+        for c in range(cols):
+            t_id = r * cols + c
+            dy, dx = r * hd_tile, c * hd_tile
+
+            if t_id in PLACEHOLDERS:
+                alb_out[dy:dy + hd_tile, dx:dx + hd_tile, :3] = DEEP_OCEAN_RGB.astype(np.uint8)
+                alb_out[dy:dy + hd_tile, dx:dx + hd_tile, 3] = 255
+                nrm_out[dy:dy + hd_tile, dx:dx + hd_tile] = [128, 128, 255, 0]
+                mat_out[dy:dy + hd_tile, dx:dx + hd_tile] = [255, 0, 230, 255]
+                continue
+
+            tile_idx = idx_all[r * tile_sz:(r + 1) * tile_sz, c * tile_sz:(c + 1) * tile_sz]
+
+            # 1) 精确区分水域像素 (16×16)
+            if t_id in PORT_BADGES:
+                # 仅从图块外围贴边泛洪 9 号海色，绝不误伤徽章盾牌内部蓝底
+                is_water_16 = np.zeros((16, 16), dtype=bool)
+                q_fill = deque()
+                for py in range(16):
+                    for px in range(16):
+                        if (py in (0, 15) or px in (0, 15)) and tile_idx[py, px] == 9:
+                            is_water_16[py, px] = True
+                            q_fill.append((py, px))
+                while q_fill:
+                    cy, cx = q_fill.popleft()
+                    for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+                        if 0 <= ny < 16 and 0 <= nx < 16 and not is_water_16[ny, nx] and tile_idx[ny, nx] == 9:
+                            is_water_16[ny, nx] = True
+                            q_fill.append((ny, nx))
+            elif t_id in WHIRLPOOL_TIDS:
+                is_water_16 = np.ones((16, 16), dtype=bool)
+            elif t_id in ICEBERG_TIDS:
+                ice_core = tile_idx == 15
+                ice_halo = binary_dilation(ice_core, structure=struct8)
+                is_water_16 = (tile_idx == 9) | ((tile_idx == 12) & ~ice_halo) | ((tile_idx == 0) & ~ice_halo)
+            elif t_id in REEF_TIDS:
+                rocks = (tile_idx == 8) | (tile_idx == 11)
+                rock_halo = binary_dilation(rocks, structure=struct8)
+                is_water_16 = (tile_idx == 9) | (tile_idx == 12) | ((tile_idx == 0) & ~rock_halo)
+            elif t_id in SNOW_COAST_TIDS:
+                has_sea = np.any(tile_idx == 9)
+                if not has_sea:
+                    is_water_16 = np.zeros((16, 16), dtype=bool)
+                else:
+                    snow_core = tile_idx == 15
+                    snow_edge = binary_dilation(snow_core, structure=struct4)
+                    is_water_16 = (tile_idx == 9) | ((tile_idx == 12) & ~snow_edge)
+                    w_seed = is_water_16.copy()
+                    for _ in range(4):
+                        is_water_16 |= (tile_idx == 0) & ~snow_edge & binary_dilation(is_water_16, structure=struct4)
+            elif not np.any(tile_idx == 9):
+                is_water_16 = np.zeros((16, 16), dtype=bool)
+            else:
+                land_solid = (
+                    (tile_idx == 1) | (tile_idx == 2) | (tile_idx == 6) | (tile_idx == 8)
+                    | (tile_idx == 10) | (tile_idx == 11) | (tile_idx == 13) | (tile_idx == 14) | (tile_idx == 15)
+                )
+                land_edge = binary_dilation(land_solid, structure=struct4)
+                is_water_16 = (tile_idx == 9) | (tile_idx == 12)
+                for _ in range(4):
+                    is_water_16 |= (tile_idx == 0) & ~land_edge & binary_dilation(is_water_16, structure=struct4)
+
+            is_emblem = t_id in PORT_BADGES
+            is_village = t_id in VILLAGES
+            is_monument = t_id in MONUMENTS
+            is_mtn = t_id in MTN_TIDS
+            is_forest = (not is_emblem) and (not is_village) and (not is_monument) and (not is_mtn) and np.any((tile_idx == 13) | (tile_idx == 14))
+
+            # 2) 地貌色彩与去抖动平滑
+            clean_rgb = dedither_tile_rgb(
+                tile_idx,
+                MODERN_SEA_PAL,
+                SEA_DITHER_PAIRS,
+                strict_pairs=None if is_emblem else SEA_STRICT_CHECKER_PAIRS,
+                is_water=is_water_16,
+                wrap_edges=not (is_emblem or is_village or is_monument),
+            )
+            # 林冠内部黑色碎点改为深森林绿，避免绿色大地变成黑色方格网
+            if is_forest or is_mtn:
+                in_forest_0 = (tile_idx == 0) & ~is_water_16 & ~binary_dilation(is_water_16, structure=struct4)
+                near_tree = binary_dilation((tile_idx == 13) | (tile_idx == 14), structure=struct4)
+                clean_rgb[in_forest_0 & near_tree] = DARK_FOREST_RGB
+                if is_forest:
+                    # 沿海最外圈林岸黑色边框柔和化为深苔藓林影，防止锯齿黑线
+                    coast_0 = (tile_idx == 0) & ~is_water_16 & binary_dilation(is_water_16, structure=struct4)
+                    clean_rgb[coast_0] = np.array([24.0, 56.0, 42.0], dtype=np.float32)
+                    # 纯内陆林冠中散落的 11 号淡黄碎点转为柔和浅翠绿，避免大面积森林平铺时出现黄点网格
+                    if t_id not in (set(range(0x69, 0x71)) | SAND_TIDS):
+                        in_canopy_11 = (tile_idx == 11) & ~binary_dilation(is_water_16, structure=struct8) & ~binary_dilation(tile_idx == 10, structure=struct4)
+                        clean_rgb[in_canopy_11] = np.array([94.0, 172.0, 84.0], dtype=np.float32)
+
+            # 海洋区在 16×16 先统一为干净海基色（漩涡除外，保留螺旋泡纹）
+            if t_id not in WHIRLPOOL_TIDS:
+                clean_rgb[is_water_16] = DEEP_OCEAN_RGB
+            else:
+                whirl_foam = tile_idx == 12
+                clean_rgb[is_water_16 & ~whirl_foam] = DEEP_OCEAN_RGB * 0.92
+                clean_rgb[whirl_foam] = np.array([150.0, 206.0, 232.0], dtype=np.float32)
+
+            # 3) 4× EPX 放大 + 保边平滑
+            land_16 = ~is_water_16
+            up32 = epx_2x_rgb(clean_rgb)
+            up64 = epx_2x_rgb(up32)
+
+            m_land32 = epx_2x_mask(land_16.astype(np.uint8))
+            m_land64 = epx_2x_mask(m_land32) > 0
+            if t_id in WHIRLPOOL_TIDS:
+                foam32 = epx_2x_mask((tile_idx == 12).astype(np.uint8))
+                foam64 = gaussian_filter((epx_2x_mask(foam32) > 0).astype(np.float32), sigma=1.1, mode="nearest")
+                m_water = np.clip(1.0 - foam64 * 0.65, 0.25, 1.0)
+            else:
+                m_water = gaussian_filter((~m_land64).astype(np.float32), sigma=0.75, mode="nearest")
+            m_land = 1.0 - m_water
+
+            # 陆地保边双边平滑，消除 4× 锯齿；港口徽章则维持锐利线条
+            if is_emblem:
+                land_rgb = bilateral_tile_rgb(up64, m_land64, sigma_s=0.75, sigma_c=22.0, radius=1)
+            else:
+                land_rgb = bilateral_tile_rgb(up64, m_land64, sigma_s=1.25, sigma_c=34.0, radius=2)
+
+            # 4) 陆地分材质叠加物理微肌理（沙丘 / 森林草丛 / 山岩 / 村落建筑）
+            sand_64 = np.repeat(np.repeat((tile_idx == 10) | (tile_idx == 11), 4, axis=0), 4, axis=1)
+            green_64 = np.repeat(np.repeat((tile_idx == 13) | (tile_idx == 14) | ((tile_idx == 0) & is_forest), 4, axis=0), 4, axis=1)
+            is_snow_biome = (t_id in SNOW_COAST_TIDS) or (t_id in MTN_TIDS) or (t_id in ICEBERG_TIDS)
+            snow_64 = np.repeat(np.repeat((tile_idx == 15) & is_snow_biome, 4, axis=0), 4, axis=1)
+
+            w_sand = gaussian_filter((sand_64 & m_land64).astype(np.float32), sigma=1.2, mode="nearest") * m_land
+            w_green = gaussian_filter((green_64 & m_land64).astype(np.float32), sigma=1.2, mode="nearest") * m_land
+            w_other = np.clip(m_land - w_sand - w_green, 0.0, 1.0)
+
+            biome_alb = (
+                w_sand[:, :, None] * sand_alb
+                + w_green[:, :, None] * grass_alb * 1.15
+                + w_other[:, :, None] * arch_alb * 0.7
+            )
+            land_rgb = land_rgb + biome_alb * m_land[:, :, None]
+
+            # 5) 海岸线浅水大陆架渐变与细白浪花（仅近陆地水域触发，远海保持无缝纯粹深蓝）
+            if t_id not in WHIRLPOOL_TIDS and np.any(m_land64):
+                dist_px = distance_transform_edt(~m_land64).astype(np.float32)
+                shelf_mix = np.clip(1.0 - dist_px / 14.0, 0.0, 1.0) ** 1.4
+                foam_band = np.exp(-((dist_px - 1.3) / 1.1) ** 2) * (0.36 if not is_emblem else 0.14)
+                # 微扰岸边白浪自然断续
+                foam_noise = np.clip(0.68 + 0.35 * (grass_hgt - 0.45), 0.35, 1.0)
+                water_col = DEEP_OCEAN_RGB[None, None, :] * (1.0 - shelf_mix[:, :, None] * 0.72) + SHALLOW_OCEAN_RGB[None, None, :] * (shelf_mix[:, :, None] * 0.72)
+                water_col = water_col * (1.0 - foam_band[:, :, None] * foam_noise[:, :, None]) + FOAM_RGB[None, None, :] * (foam_band[:, :, None] * foam_noise[:, :, None])
+            elif t_id in WHIRLPOOL_TIDS:
+                yy64, xx64 = np.mgrid[0:64, 0:64].astype(np.float32)
+                rr = np.hypot(xx64 - 31.5, yy64 - 31.5)
+                th = np.arctan2(yy64 - 31.5, xx64 - 31.5)
+                swirl = np.sin(th * 4.0 + rr * 0.38) * 0.5 + 0.5
+                ring = np.exp(-((rr - 14.0) / 12.0) ** 2)
+                water_col = DEEP_OCEAN_RGB * (1.0 - ring[:, :, None] * 0.35) + FOAM_RGB[None, None, :] * (ring[:, :, None] * swirl[:, :, None] * 0.42)
+            else:
+                water_col = DEEP_OCEAN_RGB[None, None, :]
+
+            final64 = land_rgb * m_land[:, :, None] + water_col * m_water[:, :, None]
+
+            # 6) 地形微凹凸法线与宏观海拔（山脊/森林圆顶/港徽浮雕）
+            lum = (0.299 * final64[:, :, 0] + 0.587 * final64[:, :, 1] + 0.114 * final64[:, :, 2]) / 255.0
+            smooth_lum = gaussian_filter(lum, sigma=0.9, mode="nearest")
+
+            micro_h = (
+                w_sand * sand_hgt * 0.52
+                + w_green * grass_hgt * 0.68
+                + w_other * np.clip(0.32 + 0.55 * smooth_lum + arch_detail_h, 0.05, 1.0)
+                + m_water * 0.08
+            )
+            micro_h = gaussian_filter(micro_h, sigma=0.9, mode="nearest")
+
+            if is_mtn or t_id in ICEBERG_TIDS:
+                ridge = np.clip((smooth_lum - 0.20) * 1.45, 0.0, 1.0) * m_land
+                tile_elev = gaussian_filter(ridge * 0.78, sigma=1.6, mode="nearest")
+            elif is_emblem or is_monument or is_village:
+                crest_h = np.where(m_land64, 0.48 + 0.18 * smooth_lum, 0.0).astype(np.float32)
+                tile_elev = gaussian_filter(crest_h, sigma=1.4, mode="nearest")
+            elif t_id in REEF_TIDS:
+                tile_elev = gaussian_filter((m_land64 * 0.24).astype(np.float32), sigma=1.2, mode="nearest")
+            elif is_forest:
+                canopy = np.where(green_64 & m_land64, 0.20 + 0.22 * smooth_lum, np.where(m_land64, 0.08, 0.0)).astype(np.float32)
+                tile_elev = gaussian_filter(canopy, sigma=1.5, mode="nearest")
+            else:
+                tile_elev = gaussian_filter((m_land64 * 0.08).astype(np.float32), sigma=1.2, mode="nearest")
+
+            nrm_tile = height_to_normal_rgba(micro_h, tile_elev, strength=2.3)
+
+            # 7) 材质掩膜 (_mat): R=水域波光反射, G=港口灯塔/村落夜晚微灯, B=高光
+            em_64 = np.zeros((64, 64), dtype=np.float32)
+            if is_emblem:
+                # 港口徽章中心白锚灯火：黄昏与夜晚微微亮起温暖港湾灯芒
+                anchor_dot = ((tile_idx == 15) | (tile_idx == 6))
+                anchor_64 = np.repeat(np.repeat(anchor_dot, 4, axis=0), 4, axis=1)
+                em_64 = np.clip(gaussian_filter(anchor_64.astype(np.float32), sigma=1.3) * 0.42, 0.0, 0.45)
+            elif is_village:
+                wall_dot = (tile_idx == 15) | (tile_idx == 11)
+                wall_64 = np.repeat(np.repeat(wall_dot, 4, axis=0), 4, axis=1)
+                em_64 = np.clip(gaussian_filter(wall_64.astype(np.float32), sigma=1.2) * 0.52, 0.0, 0.55)
+
+            spec = np.where(
+                m_water > 0.45, 0.90,
+                np.where(is_emblem, 0.38,
+                np.where(snow_64 | (t_id in ICEBERG_TIDS), 0.42, 0.10))
+            )
+
+            alb_out[dy:dy + hd_tile, dx:dx + hd_tile, :3] = np.clip(np.round(final64), 0, 255).astype(np.uint8)
+            alb_out[dy:dy + hd_tile, dx:dx + hd_tile, 3] = 255
+            nrm_out[dy:dy + hd_tile, dx:dx + hd_tile] = nrm_tile
+            mat_out[dy:dy + hd_tile, dx:dx + hd_tile, 0] = np.clip(np.round(m_water * 255.0), 0, 255).astype(np.uint8)
+            mat_out[dy:dy + hd_tile, dx:dx + hd_tile, 1] = np.clip(np.round(em_64 * 255.0), 0, 255).astype(np.uint8)
+            mat_out[dy:dy + hd_tile, dx:dx + hd_tile, 2] = np.clip(np.round(spec * 255.0), 0, 255).astype(np.uint8)
+            mat_out[dy:dy + hd_tile, dx:dx + hd_tile, 3] = 255
+
+    p_alb = os.path.join(HD_SHEETS, "seachip.png")
+    p_nrm = os.path.join(HD_SHEETS, "seachip_nrm.png")
+    p_mat = os.path.join(HD_SHEETS, "seachip_mat.png")
+    Image.fromarray(alb_out, mode="RGBA").save(p_alb, optimize=True)
+    Image.fromarray(nrm_out, mode="RGBA").save(p_nrm, optimize=True)
+    Image.fromarray(mat_out, mode="RGBA").save(p_mat, optimize=True)
+    return p_alb
+
+def process_sea_ships_sheet():
+    """生成 4× 航行船只雪碧图 (sea_ships.png + sea_ships_nrm.png)，消除点阵风帆与生硬黑框"""
+    src_path = os.path.join(ART_SHEETS, "sea_ships.png")
+    rgba = np.array(Image.open(src_path).convert("RGBA"))
+    idx_all = extract_indices(rgba, prefer_map=False)
+    H, W = idx_all.shape
+    tile_sz = 32
+    cols, rows = W // tile_sz, H // tile_sz
+    hd_tile = 128
+
+    hd_out = np.zeros((rows * hd_tile, cols * hd_tile, 4), dtype=np.uint8)
+    nrm_out = np.zeros((rows * hd_tile, cols * hd_tile, 4), dtype=np.uint8)
+
+    yy, xx = np.mgrid[0:hd_tile, 0:hd_tile].astype(np.float32)
+    cx_norm = (xx - hd_tile * 0.5) / (hd_tile * 0.5)
+    struct8 = np.ones((3, 3), dtype=bool)
+    ship_pal16 = np.vstack([MODERN_SEA_SHIP_PAL, MODERN_SEA_SHIP_PAL])
+
+    for r in range(rows):
+        for c in range(cols):
+            tile_idx = idx_all[r * tile_sz:(r + 1) * tile_sz, c * tile_sz:(c + 1) * tile_sz]
+            body = (tile_idx > 0) & (tile_idx < 8)
+            keep_mask = body | ((tile_idx == 0) & binary_dilation(body, structure=struct8))
+            alpha32 = keep_mask.astype(np.float32)
+
+            base32 = dedither_tile_rgb(
+                np.where(keep_mask, tile_idx, 0),
+                ship_pal16,
+                SEA_SHIP_DITHER_PAIRS,
+                strict_pairs=SHIP_STRICT_CHECKER_PAIRS,
+            )
+            base_rgba = np.dstack([base32, alpha32 * 255.0])
+
+            up64 = epx_2x_rgb(base_rgba)
+            up128 = epx_2x_rgb(up64)
+
+            solid = up128[:, :, 3] >= 128
+            rgb128 = up128[:, :, :3].copy()
+            smooth = bilateral_tile_rgb(rgb128, solid, sigma_s=0.95, sigma_c=34.0, radius=2)
+            rgb128 = np.where(solid[:, :, None], rgb128 * 0.45 + smooth * 0.55, rgb128)
+            a_soft = np.where(solid, 255.0, np.clip(gaussian_filter(solid.astype(np.float32), sigma=0.55) * 195.0, 0, 170))
+
+            lum = (0.299 * rgb128[:, :, 0] + 0.587 * rgb128[:, :, 1] + 0.114 * rgb128[:, :, 2]) / 255.0
+            h_ship = np.where(solid, 0.42 + 0.44 * lum - 0.16 * (cx_norm * cx_norm), 0.0)
+            h_ship = gaussian_filter(h_ship, sigma=1.1, mode="nearest")
+            nrm_ship = height_to_normal_rgba(h_ship, solid.astype(np.float32), strength=3.0)
+
+            dy, dx = r * hd_tile, c * hd_tile
+            hd_out[dy:dy + hd_tile, dx:dx + hd_tile, :3] = np.clip(np.round(rgb128), 0, 255).astype(np.uint8)
+            hd_out[dy:dy + hd_tile, dx:dx + hd_tile, 3] = np.clip(np.round(a_soft), 0, 255).astype(np.uint8)
+            nrm_out[dy:dy + hd_tile, dx:dx + hd_tile] = nrm_ship
+
+    p_alb = os.path.join(HD_SHEETS, "sea_ships.png")
+    p_nrm = os.path.join(HD_SHEETS, "sea_ships_nrm.png")
+    Image.fromarray(hd_out, mode="RGBA").save(p_alb, optimize=True)
+    Image.fromarray(nrm_out, mode="RGBA").save(p_nrm, optimize=True)
+    return p_alb
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--sea-only", action="store_true", help="Only build seachip and sea_ships HD textures")
+    args = parser.parse_args()
+
     meta = json.load(open(PORTCHIP_JSON, "r", encoding="utf-8"))
-    water_adj, open_edges, door_voids = compute_portmap_context(meta)
     mats = make_tactile_materials(64)
-    for s, bounds in enumerate(meta["tilesets"]):
-        _, p1, p2, p3 = bounds
-        out_p = process_portchip_sheet(s, p1, p2, p3, mats, water_adj[s], open_edges[s], door_voids[s])
-        print(f"Generated PBR set for portchip_{s}: {os.path.relpath(out_p, ROOT)} (+ _nrm / _mat)")
-    out_c = process_chars_sheet()
-    print(f"Generated PBR set for chars: {os.path.relpath(out_c, ROOT)} (+ _nrm)")
+    if not args.sea_only:
+        water_adj, open_edges, door_voids = compute_portmap_context(meta)
+        for s, bounds in enumerate(meta["tilesets"]):
+            _, p1, p2, p3 = bounds
+            out_p = process_portchip_sheet(s, p1, p2, p3, mats, water_adj[s], open_edges[s], door_voids[s])
+            print(f"Generated PBR set for portchip_{s}: {os.path.relpath(out_p, ROOT)} (+ _nrm / _mat)")
+        out_c = process_chars_sheet()
+        print(f"Generated PBR set for chars: {os.path.relpath(out_c, ROOT)} (+ _nrm)")
+
+    out_sea = process_seachip_sheet(mats)
+    print(f"Generated PBR set for seachip: {os.path.relpath(out_sea, ROOT)} (+ _nrm / _mat)")
+    out_ships = process_sea_ships_sheet()
+    print(f"Generated PBR set for sea_ships: {os.path.relpath(out_ships, ROOT)} (+ _nrm)")
 
 if __name__ == "__main__":
     main()

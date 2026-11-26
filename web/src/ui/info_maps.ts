@@ -171,10 +171,13 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
     ctx.fillStyle = "#08182e";
     ctx.fillRect(0, 0, sz, sz);
 
-    const sheetImg = seaMeta ? art.getImage(art.sheetUrl("seachip")) : null;
+    const useHd = Boolean(c.prefs?.hdPortTextures);
+    const hdImg = useHd && seaMeta ? art.getImage(art.hdSheetUrl?.("seachip")) : null;
+    const sheetImg = hdImg ?? (seaMeta ? art.getImage(art.sheetUrl("seachip")) : null);
     const scaleX = sheetImg && seaMeta ? (sheetImg.naturalWidth || seaMeta.w) / seaMeta.w : 1;
     const scaleY = sheetImg && seaMeta ? (sheetImg.naturalHeight || seaMeta.h) / seaMeta.h : 1;
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = Boolean(hdImg);
+    if (hdImg) ctx.imageSmoothingQuality = "high";
 
     // 逐海域格 (3×3) 解码，支持跨大区 (item 0/1/2) 与全球环绕
     const decodedItems = new Map<string, Uint8Array>();

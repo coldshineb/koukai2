@@ -250,7 +250,7 @@ export class ArtRegistry {
 
   hdSheetUrl(name: string): string | null {
     if (!this.sheet(name)) return null;
-    if (name === "chars" || /^portchip_[0-6]$/.test(name)) {
+    if (name === "chars" || name === "seachip" || name === "sea_ships" || /^portchip_[0-6]$/.test(name)) {
       return `${this.baseUrl}/hd/sheets/${name}.png`;
     }
     return null;
@@ -258,7 +258,7 @@ export class ArtRegistry {
 
   hdSheetNormalUrl(name: string): string | null {
     if (!this.sheet(name)) return null;
-    if (name === "chars" || /^portchip_[0-6]$/.test(name)) {
+    if (name === "chars" || name === "seachip" || name === "sea_ships" || /^portchip_[0-6]$/.test(name)) {
       return `${this.baseUrl}/hd/sheets/${name}_nrm.png`;
     }
     return null;
@@ -266,7 +266,7 @@ export class ArtRegistry {
 
   hdSheetMatUrl(name: string): string | null {
     if (!this.sheet(name)) return null;
-    if (/^portchip_[0-6]$/.test(name)) {
+    if (name === "seachip" || /^portchip_[0-6]$/.test(name)) {
       return `${this.baseUrl}/hd/sheets/${name}_mat.png`;
     }
     return null;

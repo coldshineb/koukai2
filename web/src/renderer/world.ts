@@ -833,26 +833,16 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
     viewRows,
   };
 
-  const wctx = getWideStageCtx(ctx, vw, vh);
-  wctx.fillStyle = "#082040";
-  wctx.fillRect(0, 0, vw, vh);
-  wctx.imageSmoothingEnabled = false;
-
-  for (let r = 0; r < viewRows; r++) {
-    const wy = baseWY + r;
-    if (wy < 0 || wy >= SEA_WORLD_H) continue;
-    const dy = r * TILE - offPxY;
-    for (let c = 0; c < viewCols; c++) {
-      const t = getGlobalSeaTile(seaScene, baseWX + c, wy);
-      drawSheetTileDirect(wctx, art, "seachip", t, c * TILE - offPxX, dy, TILE, TILE, scr, true);
-    }
-  }
-
-  // 绘制可见舰队 (主角 + 海上其他舰队，均随 subX/subY 平滑插值)
+  const useHd = prefs?.hdPortTextures !== false;
   const w = m.globals.weather & 15;
   const Tdir = seaScene.SJ.tab.shipDir;
   const heroId = m.globals.hero;
-  const drawOneFleet = (fl: any, k: number, isHero: boolean) => {
+
+  const visibleSprites: Hd2dSprite[] = [];
+  let heroScreenX = vw * 0.5;
+  let heroScreenY = vh * 0.5;
+
+  const pushFleetSprite = (fl: any, k: number, isHero: boolean) => {
     let pos: { wx: number; wy: number };
     if (isHero) {
       pos = heroSmooth;
@@ -874,6 +864,8 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
       while (i < GameConst.FLEET_SHIPS && m.crewSlot(i).captain !== heroId) i++;
       const shipId = fleetShipSlot(fl, i).ship;
       si = (m.ship(shipId).flags & WorldConst.SHIP_LARGE_BIT) << 8;
+      heroScreenX = sx + TILE;
+      heroScreenY = sy + TILE * 1.3;
     } else {
       const shipId = fleetShipSlot(fl, 0).ship;
       si = (((m.ship(shipId).flags & WorldConst.SHIP_LARGE_BIT) << 8) + 0x2000) & 0xffff;
@@ -883,7 +875,7 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
       ? (si + (((d * 2 + (seaScene.time & 1)) << 9) & 0xffff)) & 0xffff
       : (si + ((d << 10) & 0xffff) + (((k + seaScene.time) & 1) << 9)) & 0xffff;
     const idx = (si - 0x4000) >> 9;
-    drawSheetTileDirect(wctx, art, "sea_ships", idx, sx, sy, TILE * 2, TILE * 2, scr, false);
+    visibleSprites.push({ spriteIdx: idx, xPx: sx, yPx: sy, w: TILE * 2, h: TILE * 2, sortY: sy + TILE * 2, isHero });
   };
 
   if (w === 0 || w === 2) {
@@ -891,11 +883,96 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
       const fl = m.fleet(k);
       if (fl.flags & FleetFlag.IN_PORT || !(fl.flags & FleetFlag.AT_SEA)) continue;
       if (seaScene.landAt(seaScene.wx(fl.addr), seaScene.wy(fl.addr))) continue;
-      drawOneFleet(fl, k, fl.addr === F);
+      pushFleetSprite(fl, k, fl.addr === F);
     }
   } else {
-    drawOneFleet(heroFl, 0, true);
+    pushFleetSprite(heroFl, 0, true);
   }
+
+  // 优先走 WebGL2 HD-2D 全球实时洋面波光/大陆架浅水/山脉浮雕光影管线
+  if (useHd) {
+    const seaMeta = art.sheet?.("seachip");
+    const shipsMeta = art.sheet?.("sea_ships");
+    const albSheet = art.getImage(art.hdSheetUrl?.("seachip"));
+    const nrmSheet = art.getImage(art.hdSheetNormalUrl?.("seachip"));
+    const matSheet = art.getImage(art.hdSheetMatUrl?.("seachip"));
+    const shipsAlb = art.getImage(art.hdSheetUrl?.("sea_ships"));
+    const shipsNrm = art.getImage(art.hdSheetNormalUrl?.("sea_ships"));
+    const ready = (im: HTMLImageElement | null) => Boolean(im && im.complete && (im.naturalWidth || im.width) > 0);
+    if (seaMeta && shipsMeta && ready(albSheet) && ready(nrmSheet) && ready(matSheet) && ready(shipsAlb) && ready(shipsNrm)) {
+      const glRenderer = getSharedHd2dRenderer();
+      if (glRenderer) {
+        const padW = viewCols + 4;
+        const padH = viewRows + 4;
+        const seaBuf = new Uint8Array(padW * padH);
+        for (let r = 0; r < padH; r++) {
+          const wy = baseWY - 2 + r;
+          if (wy < 0 || wy >= SEA_WORLD_H) continue;
+          const rowOff = r * padW;
+          for (let c = 0; c < padW; c++) {
+            seaBuf[rowOff + c] = getGlobalSeaTile(seaScene, baseWX - 2 + c, wy);
+          }
+        }
+        const seaTime = typeof seaScene.time === "number" ? seaScene.time : (m.globals.time ?? 30);
+        const weatherMode = scr?.atmosphere?.mode || (w === 1 ? "night" : w === 3 ? "overcast" : portModeFromTime(seaTime));
+        const { mode, fade } = calcHdFadeFactor(scr, weatherMode);
+        const glOut = glRenderer.render({
+          vw,
+          vh,
+          mapBytes: seaBuf,
+          mapW: padW,
+          mapH: padH,
+          camPxX: offPxX + 2 * TILE,
+          camPxY: offPxY + 2 * TILE,
+          tilePx: TILE,
+          timeSec: tNow * 0.001,
+          gameTime: seaTime,
+          mode,
+          fade,
+          heroScreenX,
+          heroScreenY,
+          albSheet: albSheet!,
+          nrmSheet: nrmSheet!,
+          matSheet: matSheet!,
+          charsAlb: shipsAlb!,
+          charsNrm: shipsNrm!,
+          sheetCols: seaMeta.cols,
+          sheetRows: seaMeta.rows,
+          charsCols: shipsMeta.cols,
+          charsRows: shipsMeta.rows,
+          sprites: visibleSprites,
+          sceneKind: "sea",
+          worldOriginPx: [camWX * TILE, camWY * TILE],
+          stormMix: w === 1 ? 1.0 : w === 2 ? 0.35 : 0.0,
+        });
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
+        drawFloatingHud(seaScene, true);
+        return;
+      }
+    }
+  }
+
+  const wctx = getWideStageCtx(ctx, vw, vh);
+  wctx.fillStyle = "#082040";
+  wctx.fillRect(0, 0, vw, vh);
+  wctx.imageSmoothingEnabled = useHd;
+  if (useHd) wctx.imageSmoothingQuality = "high";
+
+  for (let r = 0; r < viewRows; r++) {
+    const wy = baseWY + r;
+    if (wy < 0 || wy >= SEA_WORLD_H) continue;
+    const dy = r * TILE - offPxY;
+    for (let c = 0; c < viewCols; c++) {
+      const t = getGlobalSeaTile(seaScene, baseWX + c, wy);
+      drawSheetTileDirect(wctx, art, "seachip", t, c * TILE - offPxX, dy, TILE, TILE, scr, true, useHd);
+    }
+  }
+
+  for (const sp of visibleSprites) {
+    drawSheetTileDirect(wctx, art, "sea_ships", sp.spriteIdx, sp.xPx, sp.yPx, sp.w, sp.h, scr, false, useHd);
+  }
+  if (useHd) applyHdAtmosphereTint(wctx, scr, vw, vh);
 
   if (wideStageCanvas && wctx !== ctx) {
     ctx.imageSmoothingEnabled = false;
