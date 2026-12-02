@@ -535,7 +535,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
 
   const visibleDoorArrows: Hd2dBuilding[] = [];
   const doorBytes: Uint8Array | undefined = portScene.door;
-  if (useHd && doorBytes && readyImg(arrowAlb)) {
+  if (useHdBuildings && doorBytes && readyImg(arrowAlb)) {
     const arrowStyle = (hdLayout?.style ?? 0) % 7;
     const u0 = arrowStyle / 7 + 0.002;
     const u1 = (arrowStyle + 1) / 7 - 0.002;
@@ -543,7 +543,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
     for (let k = 0; k < 12; k++) {
       const dxTile = doorBytes[k * 2];
       const dyTile = doorBytes[k * 2 + 1];
-      if (dxTile >= 0xfe || dyTile >= 0xfe) continue;
+      if ((dxTile === 0 && dyTile === 0) || dxTile >= 0x5f || dyTile >= 0x5f) continue;
       const bob = Math.sin(tNow * 0.0045 + k * 0.7) * 3.0;
       const ax = Math.round((dxTile + 1.0) * TILE - aSz * 0.5 - camPxX);
       const ay = Math.round((dyTile + 1.04) * TILE + bob - camPxY);

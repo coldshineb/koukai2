@@ -185,6 +185,13 @@ export class PortScene {
     const immediate = !!opts.immediate;
     if (!immediate) await palette.fadeBlack();
     this.loadPort();                                                  // 88e9 (先淡黑再切换港图缓冲，避免进港瞬间闪出错位图块)
+    if (this.heroBlocked() && this.door[6] < 0x5f && this.door[7] < 0x5f) {
+      const ex = this.door[6], ey = this.door[7];
+      this.vy = Math.max(0, Math.min(0x47, ey - 13));
+      this.vx = Math.max(0, Math.min(0x47, ex - 12));
+      this.hx = Math.max(0, Math.min(23, ex - this.vx));
+      this.hy = Math.max(0, Math.min(23, ey - this.vy + 1));
+    }
     this.placeHdNpcsCleanly();
     sys.mouseHide();
     this.toggle = 0;
@@ -241,6 +248,34 @@ export class PortScene {
       this.hdGroundMap = null;
       this.hdLayout = null;
     }
+  }
+  syncPortTextureMode() {
+    if (this.port === GameConst.EMPTY_SLOT) return;
+    const curX = this.vx + this.hx, curY = this.vy + this.hy;
+    let nearK = this.doorAt();
+    if (nearK < 0) {
+      let bestD = 7;
+      for (let k = 0; k < 12; k++) {
+        const dx = this.door[k * 2], dy = this.door[k * 2 + 1];
+        if ((!dx && !dy) || dx >= 0x5f || dy >= 0x5f) continue;
+        const d = Math.abs(dx - curX) + Math.abs(dy - curY);
+        if (d < bestD) { bestD = d; nearK = k; }
+      }
+    }
+    this.loadZa();
+    const validDoor = k => k >= 0 && this.door[k * 2] < 0x5f && this.door[k * 2 + 1] < 0x5f && (this.door[k * 2] || this.door[k * 2 + 1]);
+    const targetK = validDoor(nearK) ? nearK : (validDoor(3) ? 3 : -1);
+    if (targetK >= 0) {
+      const ex = this.door[targetK * 2], ey = this.door[targetK * 2 + 1];
+      this.vx = Math.max(0, Math.min(0x47, ex - 12));
+      this.vy = Math.max(0, Math.min(0x47, ey - 13));
+      this.hx = Math.max(0, Math.min(23, ex - this.vx));
+      this.hy = Math.max(0, Math.min(23, ey - this.vy + 1));
+      this.bdba = this.vy * P_MAP_W + this.vx;
+    }
+    this.initNpcs();
+    this.placeHdNpcsCleanly();
+    this.redraw();
   }
   // 8b3b: 行人初始位置 (各入口旁); 白天且港口所属国对主角国籍有标志 0x10 且主角站在码头入口下方时, 码头两侧加 3 名卫兵
   initNpcs() {

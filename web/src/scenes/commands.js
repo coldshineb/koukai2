@@ -2031,6 +2031,11 @@ export async function openDomSettings(ctx) {
         toggle: () => {
           prefs.hdPortTextures = !prefs.hdPortTextures;
           savePrefs(prefs);
+          const gCur = ctx.state?.model?.globals;
+          const ps = ctx.clock?.portScene;
+          if (ps && gCur && gCur.port !== GameConst.EMPTY_SLOT) {
+            ps.syncPortTextureMode?.();
+          }
         },
       },
     ],
