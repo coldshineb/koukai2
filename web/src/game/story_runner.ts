@@ -654,6 +654,13 @@ export class StoryRunner {
       case "duel":
         await this.host.runDuel(this.scenarioRef ?? this, step.person);
         return SIG_NONE;
+      case "sleep":
+      case "screen_op":
+      case "discard_item":
+      case "log_add":
+      case "gd_call":
+      case "stage_nop":
+        return SIG_NONE;
       case "ending":
         await this.host.triggerEnding(step.code & 0xff);
         return SIG_STOP;

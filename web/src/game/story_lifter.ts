@@ -51,6 +51,32 @@ const STORY_TITLES: readonly string[] = [
   "阿兰·维斯特 (SNR6)",
 ];
 
+const GAIDEN_STORY_TITLES: readonly string[] = [
+  "外传公共剧本 (SNR0)",
+  "米兰达·贝尔蒂 (SNR1)",
+  "萨尔瓦多·雷斯 (SNR2)",
+];
+
+// 将外传 Win95 结构体偏移规范化为本篇 UW2 Schema 偏移 (保持 ScenarioAdapter 统一执行)
+export function mapGaidenAddrField(kind: number, field: number): number {
+  if (kind === 0) {
+    if (field === 9) return 10;  // countries.capitalPort
+    if (field === 10) return 11; // countries.relations
+  } else if (kind === 2) {
+    if (field === 33) return 7;  // globals.hero
+    if (field === 0) return 100; // globals.heroGivenName
+  } else if (kind === 3) {
+    if (field === 0) return 100; // persons.givenNameIdx
+    if (field === 1) return 101; // persons.familyNameIdx
+    if (field >= 2) return field + 24;
+  } else if (kind === 4) {
+    if (field === 25) return 20; // nobles.flags
+  } else if (kind === 6) {
+    if (field === 93) return 63; // workVars.extra (inventory[0])
+  }
+  return field;
+}
+
 function cleanPreview(s: string): string {
   return s
     .replace(/\{[0-9A-Fa-f]{2}\}/g, "")
@@ -97,8 +123,8 @@ function formatBuildingLabel(port: number, building: number): string {
   return BUILDING_LABELS[building] ?? `场所 #${building}`;
 }
 
-function convertInstruction(ins: RawScenarioIns, mes: readonly string[], meta?: StoryMetadataLookup): StoryStep {
-  const msgText = (id: number): string => mes[id] ?? "{00}";
+function convertInstruction(ins: RawScenarioIns, mes: readonly string[], meta?: StoryMetadataLookup, gaiden = false): StoryStep {
+  const msgText = (id: number): string => mes[id] ?? (gaiden ? "" : "{00}");
   switch (ins.k) {
     case "win_open": return { op: "win_open", win: ins.win };
     case "win_close": return { op: "win_close" };
@@ -120,24 +146,28 @@ function convertInstruction(ins: RawScenarioIns, mes: readonly string[], meta?: 
     case "music": return { op: "music", song: ins.song };
     case "picture": return { op: "picture", x: ins.x, y: ins.y, pic: ins.pic };
     case "yes_no": return { op: "yes_no", flag: ins.flag };
-    case "addr":
+    case "addr": {
+      const field = gaiden ? mapGaidenAddrField(ins.kind, ins.field) : ins.field;
       return {
         op: "addr",
         var: ins.var,
         kind: ins.kind,
         index: ins.index,
-        field: ins.field,
-        ref: describeKindField(ins.kind, ins.field),
+        field,
+        ref: describeKindField(ins.kind, field),
       };
-    case "addr_var":
+    }
+    case "addr_var": {
+      const field = gaiden ? mapGaidenAddrField(ins.kind, ins.field) : ins.field;
       return {
         op: "addr_var",
         var: ins.var,
         kind: ins.kind,
         indexVar: ins.index_var,
-        field: ins.field,
-        ref: describeKindField(ins.kind, ins.field),
+        field,
+        ref: describeKindField(ins.kind, field),
       };
+    }
     case "mov":
       return {
         op: "mov",
@@ -171,8 +201,18 @@ function convertInstruction(ins: RawScenarioIns, mes: readonly string[], meta?: 
     case "d1": return { op: "d1", var: ins.var };
     case "duel": {
       const personName = meta?.personNames?.[ins.person];
-      return personName ? { op: "duel", person: ins.person, personName } : { op: "duel", person: ins.person };
+      const base: any = { op: "duel", person: ins.person };
+      if (personName) base.personName = personName;
+      if (typeof ins.var === "number") base.var = ins.var;
+      return base;
     }
+    case "sleep": return { op: "sleep", ticks: ins.ticks ?? 0 };
+    case "screen_op": return { op: "screen_op", mode: ins.mode ?? 0 };
+    case "discard_item": return { op: "discard_item" };
+    case "log_add":
+      return { op: "log_add", args: [ins.b0 ?? 0, ins.b1 ?? 0, ins.b2 ?? 0, ins.b3 ?? 0, ins.b4 ?? 0, ins.b5 ?? 0, ins.b6 ?? 0] };
+    case "gd_call": return { op: "gd_call", group: ins.group ?? 0, id: ins.id ?? 0 };
+    case "stage_nop": return { op: "stage_nop", rawOp: ins.op ?? 0 };
     case "ending": return { op: "ending", code: ins.code };
     case "next_section": return { op: "next_section" };
     case "next_chapter": return { op: "next_chapter" };
@@ -248,6 +288,15 @@ function stepEffects(s: StoryStep): { reads: Set<number>; writes: Set<number> } 
     case "money_sub":
     case "d1":
       reads.add(s.var);
+      break;
+    case "duel":
+      if (typeof s.var === "number") reads.add(s.var);
+      break;
+    case "log_add":
+      for (const b of s.args) if (b & 0x80) reads.add(b & 0x7f);
+      break;
+    case "gd_call":
+      for (let v = 0; v < 64; v++) { reads.add(v); writes.add(v); }
       break;
     case "msg":
     case "msg_expand":
@@ -434,7 +483,7 @@ function fuseFieldOpsInSeq(steps: readonly StoryStep[], liveOut: LiveMap): Story
       let ok = true;
       for (let j = i + 1; j < passA.length; j++) {
         const sj = passA[j];
-        if (sj.op === "if" || sj.op === "loop" || sj.op === "block" || sj.op === "exit" || sj.op === "break" || sj.op === "continue" || sj.op === "stop" || sj.op === "ending") {
+        if (sj.op === "if" || sj.op === "loop" || sj.op === "block" || sj.op === "exit" || sj.op === "break" || sj.op === "continue" || sj.op === "stop" || sj.op === "ending" || sj.op === "gd_call") {
           ok = false;
           break;
         }
@@ -769,7 +818,7 @@ export function liftEntryControlFlow(
   entryAt: number,
   mes: readonly string[],
   meta?: StoryMetadataLookup,
-  options?: { rawAstOnly?: boolean },
+  options?: { rawAstOnly?: boolean; gaiden?: boolean },
 ): StoryStep[] {
   const atIdx = new Map<number, number>();
   for (let i = 0; i < code.length; i++) atIdx.set(code[i].at, i);
@@ -839,6 +888,24 @@ export function liftEntryControlFlow(
     }
     loopExits.set(h, minExt);
   }
+  const pickLoopExit = (h: number, outerH: number | null): number | null => {
+    if (outerH !== null) {
+      const outerBody = loops.get(outerH);
+      const body = loops.get(h);
+      if (outerBody && body) {
+        let minInOuter: number | null = null;
+        for (const u of body) {
+          for (const v of succs.get(u) ?? []) {
+            if (!body.has(v) && outerBody.has(v) && (minInOuter === null || v < minInOuter)) {
+              minInOuter = v;
+            }
+          }
+        }
+        if (minInOuter !== null) return minInOuter;
+      }
+    }
+    return loopExits.get(h) ?? null;
+  };
 
   // 3. Forward DAG post-dominators
   const SINK = -1;
@@ -895,7 +962,7 @@ export function liftEntryControlFlow(
       wrapBlockIfNeeded(steps, labelFor(u));
 
       if (loops.has(u) && u !== curLoopH) {
-        const lexit = loopExits.get(u) ?? null;
+        const lexit = pickLoopExit(u, curLoopH);
         const lstop = new Set(stopSet);
         if (lexit !== null) lstop.add(lexit);
         const body = build(u, lstop, u, lexit, stopSet, null);
@@ -995,7 +1062,7 @@ export function liftEntryControlFlow(
         continue;
       }
 
-      steps.push(convertInstruction(ins, mes, meta));
+      steps.push(convertInstruction(ins, mes, meta, !!options?.gaiden));
       u = nxt;
     }
     if (curLoopH !== null && u !== null && u !== ownMerge) {
@@ -1026,7 +1093,9 @@ export function liftScenarioToStory(
   rawDoc: RawScenarioDoc,
   mes: readonly string[],
   meta?: StoryMetadataLookup,
+  options?: { gaiden?: boolean },
 ): StoryDoc {
+  const gaiden = !!options?.gaiden;
   const chapters: Array<StoryChapter | null> = rawDoc.chapters.map((ch, ci) => {
     if (!ch) return null;
     const sections: Array<StorySection | null> = ch.sections.map((sec, si) => {
@@ -1036,7 +1105,7 @@ export function liftScenarioToStory(
       for (const [port, building, w] of sec.index) {
         const handlerId = `h_${w}`;
         if (!handlers[handlerId]) {
-          const steps = liftEntryControlFlow(sec.code, w, mes, meta);
+          const steps = liftEntryControlFlow(sec.code, w, mes, meta, { gaiden });
           handlers[handlerId] = {
             entryAt: w,
             summary: summarizeSteps(steps),
@@ -1060,7 +1129,8 @@ export function liftScenarioToStory(
   return {
     format: STORY_FORMAT_VERSION,
     id,
-    title: STORY_TITLES[id] ?? `剧本 #${id}`,
+    title: (gaiden ? GAIDEN_STORY_TITLES[id] : STORY_TITLES[id]) ?? `剧本 #${id}`,
+    ...(gaiden ? { encoding: "utf8" as const, campaign: "gaiden" as const } : {}),
     chapters,
   };
 }

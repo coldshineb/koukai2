@@ -267,5 +267,50 @@ def main(sea2, assets):
     return rep
 
 
+# 外传 (Gaiden) 新增/变更指令表: 0xE8 duel 改为 2 参数 (person, var), 以及 CF/D6..DB/DD/DE
+GAIDEN_CMDS = {
+    0xcf: ("stage_nop", "b"),
+    0xd6: ("stage_nop", "bbbb"),
+    0xd7: ("sleep", "b"),
+    0xd8: ("screen_op", "b"),
+    0xd9: ("gd_call", "bb"),
+    0xda: ("stage_nop", "bbbbb"),
+    0xdb: ("stage_nop", "bw"),
+    0xdd: ("discard_item", ""),
+    0xde: ("log_add", "bbbbbbb"),
+    0xe8: ("duel", "bv"),
+}
+GAIDEN_ARGNAMES = {
+    "stage_nop": ["a0", "a1", "a2", "a3", "a4"],
+    "sleep": ["ticks"],
+    "screen_op": ["mode"],
+    "gd_call": ["group", "id"],
+    "discard_item": [],
+    "log_add": ["b0", "b1", "b2", "b3", "b4", "b5", "b6"],
+    "duel": ["person", "var"],
+}
+
+
+def main_gaiden(kd_dir, out_dir):
+    CMDS.update(GAIDEN_CMDS)
+    ARGNAMES.update(GAIDEN_ARGNAMES)
+    os.makedirs(out_dir, exist_ok=True)
+    rep = {}
+    for k in range(3):
+        orig, doc = convert(os.path.join(kd_dir, f"SNR{k}.DAT"))
+        doc["campaign"] = "gaiden"
+        rb = rebuild(doc, orig)
+        diff = [i for i in range(len(orig)) if orig[i] != rb[i]]
+        n = sum(len(s["code"]) for c in doc["chapters"] if c for s in c["sections"] if s)
+        bad = sum(1 for c in doc["chapters"] if c for s in c["sections"] if s for i in s["code"] if i["k"] == "bad")
+        json.dump(doc, open(os.path.join(out_dir, f"snr{k}.json"), "w", encoding="utf-8"), separators=(",", ":"))
+        rep[f"SNR{k}"] = {"chapters": sum(1 for c in doc["chapters"] if c), "instructions": n, "bad": bad,
+                          "roundtrip_diff_bytes": len(diff), "first_diff": hex(diff[0]) if diff else None}
+    return rep
+
+
 if __name__ == "__main__":
-    print(json.dumps(main(sys.argv[1], sys.argv[2]), indent=1))
+    if len(sys.argv) >= 4 and sys.argv[1] == "--gaiden":
+        print(json.dumps(main_gaiden(sys.argv[2], sys.argv[3]), indent=1))
+    else:
+        print(json.dumps(main(sys.argv[1], sys.argv[2]), indent=1))

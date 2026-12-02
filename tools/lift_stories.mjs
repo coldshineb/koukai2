@@ -15,10 +15,13 @@ buildSync({
   outfile: TMP,
 });
 
-const { liftScenarioToStory, liftEntryControlFlow } = await import("file://" + TMP.replace(/\\/g, "/"));
+const { liftScenarioToStory, liftEntryControlFlow, mapGaidenAddrField } = await import("file://" + TMP.replace(/\\/g, "/"));
 
-const assetsDir = path.join(ROOT, "web/assets");
-const world = JSON.parse(fs.readFileSync(path.join(assetsDir, "data/world.json"), "utf8"));
+const isGaiden = process.argv.includes("--gaiden");
+const assetsDir = path.join(ROOT, isGaiden ? "web/assets/gaiden" : "web/assets");
+const world = JSON.parse(
+  fs.readFileSync(path.join(assetsDir, isGaiden ? "data/world_miranda.json" : "data/world.json"), "utf8"),
+);
 
 const portNames = (world.tables.ports ?? []).map(p => p.name);
 const personNames = (world.tables.persons ?? []).map(p =>
@@ -28,12 +31,12 @@ const barmaidNames = (world.tables.barmaids ?? []).map(b => b.name);
 const faceSpeakers = {};
 for (const p of world.tables.persons ?? []) {
   if (!(p.portrait & 0xc000)) {
-    faceSpeakers[p.portrait & 0x7f] = [p.givenName, p.familyName].filter(Boolean).join("·");
+    faceSpeakers[p.portrait & 0xff] = [p.givenName, p.familyName].filter(Boolean).join("·");
   }
 }
-for (const nb of world.tables.nobles ?? []) {
+for (const nb of [...(world.tables.nobles ?? []), ...(world.extTables?.nobles ?? [])]) {
   if (nb?.name && typeof nb.portrait === "number") {
-    faceSpeakers[nb.portrait & 0x7f] = nb.name;
+    faceSpeakers[nb.portrait & 0xff] = nb.name;
   }
 }
 const meta = { portNames, personNames, faceSpeakers, barmaidNames };
@@ -43,19 +46,24 @@ function verifyEntryEquivalence(rawCode, entryAt, astSteps, mes) {
   const atIdx = new Map(rawCode.map((ins, i) => [ins.at, i]));
   const traceKey = ins => {
     switch (ins.k) {
-      case "msg": return `msg:${ins.msg}:${mes[ins.msg] ?? "{00}"}`;
+      case "msg": return `msg:${ins.msg}:${mes[ins.msg] ?? (isGaiden ? "" : "{00}")}`;
       case "msg_expand": return `msg_expand:${ins.msg}`;
       case "ship_name": return `ship_name:${ins.b1}:${ins.msg}`;
       case "menu": return `menu:${ins.var}:${ins.msg}`;
       case "face": return `face:${ins.face}`;
       case "face_var": return `face_var:${ins.var}`;
-      case "addr": return `addr:${ins.var}:${ins.kind}:${ins.index}:${ins.field}`;
-      case "addr_var": return `addr_var:${ins.var}:${ins.kind}:${ins.index_var}:${ins.field}`;
+      case "addr": return `addr:${ins.var}:${ins.kind}:${ins.index}:${isGaiden ? mapGaidenAddrField(ins.kind, ins.field) : ins.field}`;
+      case "addr_var": return `addr_var:${ins.var}:${ins.kind}:${ins.index_var}:${isGaiden ? mapGaidenAddrField(ins.kind, ins.field) : ins.field}`;
       case "mov": return `mov:${ins.a}:${JSON.stringify(ins.dst)}:${JSON.stringify(ins.src)}`;
       case "alu": return `alu:${ins.fn}:${JSON.stringify(ins.dst)}:${JSON.stringify(ins.src)}`;
       case "cargo_load": return `cargo_load:${ins.var_goods}:${ins.var_amount}`;
       case "cargo_unload": return `cargo_unload:${ins.var_goods}:${ins.var_amount}`;
       case "ship_new": return `ship_new:${ins.type}:${ins.b2}`;
+      case "gd_call": return `gd_call:${ins.group}:${ins.id}`;
+      case "sleep": return `sleep:${ins.ticks}`;
+      case "screen_op": return `screen_op:${ins.mode}`;
+      case "log_add": return `log_add:${ins.b0},${ins.b1},${ins.b2},${ins.b3},${ins.b4},${ins.b5},${ins.b6}`;
+      case "stage_nop": return `stage_nop:${ins.op}`;
       default: return `${ins.k}:${ins.win ?? ins.flag ?? ins.var ?? ins.song ?? ins.person ?? ins.code ?? ins.girl ?? ""}`;
     }
   };
@@ -74,6 +82,11 @@ function verifyEntryEquivalence(rawCode, entryAt, astSteps, mes) {
       case "cargo_load": return `cargo_load:${st.varGoods}:${st.varAmount}`;
       case "cargo_unload": return `cargo_unload:${st.varGoods}:${st.varAmount}`;
       case "ship_new": return `ship_new:${st.type}:${st.b2}`;
+      case "gd_call": return `gd_call:${st.group}:${st.id}`;
+      case "sleep": return `sleep:${st.ticks}`;
+      case "screen_op": return `screen_op:${st.mode}`;
+      case "log_add": return `log_add:${st.args.join(",")}`;
+      case "stage_nop": return `stage_nop:${st.rawOp}`;
       default: return `${st.op}:${st.win ?? st.flag ?? st.var ?? st.song ?? st.person ?? st.code ?? st.girl ?? ""}`;
     }
   };
@@ -86,7 +99,7 @@ function verifyEntryEquivalence(rawCode, entryAt, astSteps, mes) {
     let di = 0;
     let steps = 0;
     const seen = new Map();
-    while (u !== null && steps++ < 400) {
+    while (u !== null && steps++ < 2000) {
       const cnt = (seen.get(u) ?? 0) + 1;
       if (cnt > 3) return { status: "loop_cut", out, cfgConds };
       seen.set(u, cnt);
@@ -125,7 +138,7 @@ function verifyEntryEquivalence(rawCode, entryAt, astSteps, mes) {
     let steps = 0;
     const execSeq = seq => {
       for (const st of seq) {
-        if (++steps > 800) return { type: "loop_cut" };
+        if (++steps > 2000) return { type: "loop_cut" };
         if (st.op === "if") {
           if (di >= decisions.length) return { type: "need_branch" };
           const expectedCond = cfgConds[di];
@@ -186,10 +199,11 @@ let totalHandlers = 0;
 let totalPathsChecked = 0;
 let maxSteps = 0;
 
-for (let n = 0; n < 7; n++) {
+const snrCount = isGaiden ? 3 : 7;
+for (let n = 0; n < snrCount; n++) {
   const snr = JSON.parse(fs.readFileSync(path.join(assetsDir, `scenario/snr${n}.json`), "utf8"));
   const mes = JSON.parse(fs.readFileSync(path.join(assetsDir, `text/snr${n}.json`), "utf8"));
-  const story = liftScenarioToStory(n, snr, mes, meta);
+  const story = liftScenarioToStory(n, snr, mes, meta, { gaiden: isGaiden });
   fs.writeFileSync(
     path.join(assetsDir, `scenario/story${n}.json`),
     JSON.stringify(story, null, 2) + "\n",
@@ -205,7 +219,7 @@ for (let n = 0; n < 7; n++) {
       if (!sec || !rawSec) continue;
       for (const [hid, h] of Object.entries(sec.handlers)) {
         totalHandlers++;
-        const rawAst = liftEntryControlFlow(rawSec.code, h.entryAt, mes, meta, { rawAstOnly: true });
+        const rawAst = liftEntryControlFlow(rawSec.code, h.entryAt, mes, meta, { rawAstOnly: true, gaiden: isGaiden });
         const paths = verifyEntryEquivalence(rawSec.code, h.entryAt, rawAst, mes);
         totalPathsChecked += paths;
         const countSteps = arr => arr.reduce((a, s) => a + 1 + (s.then ? countSteps(s.then) : 0) + (s.else ? countSteps(s.else) : 0) + (s.body ? countSteps(s.body) : 0), 0);
@@ -215,4 +229,4 @@ for (let n = 0; n < 7; n++) {
   }
 }
 
-console.log(`[lift_stories] generated story0..6.json OK! handlers=${totalHandlers} paths_verified=${totalPathsChecked} max_ast_steps=${maxSteps}`);
+console.log(`[lift_stories] generated ${isGaiden ? "gaiden story0..2" : "story0..6"}.json OK! handlers=${totalHandlers} paths_verified=${totalPathsChecked} max_ast_steps=${maxSteps}`);

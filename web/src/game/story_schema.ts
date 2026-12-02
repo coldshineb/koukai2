@@ -70,6 +70,7 @@ export const FIELD_ENTRIES: readonly FieldMetaEntry[] = [
   { key: "globals.bankQuotient", kind: 2, field: 4, label: "银行存款(/100)", indexed: false },
   { key: "globals.bankRem", kind: 2, field: 6, label: "银行余数", indexed: false },
   { key: "globals.hero", kind: 2, field: 7, label: "主角编号", indexed: false },
+  { key: "globals.heroGivenName", kind: 2, field: 100, label: "主角名字串(外传)", indexed: false },
 
   // kind 3: persons (stride 0x32)
   { key: "persons.givenName", kind: 3, field: 0, label: "人物名", indexed: true },
@@ -88,6 +89,8 @@ export const FIELD_ENTRIES: readonly FieldMetaEntry[] = [
   { key: "persons.flags", kind: 3, field: 47, label: "人物标志", indexed: true },
   { key: "persons.skills", kind: 3, field: 48, label: "技能标志", indexed: true },
   { key: "persons.face", kind: 3, field: 49, label: "外貌/国籍特征", indexed: true },
+  { key: "persons.givenNameIdx", kind: 3, field: 100, label: "人物名索引(外传)", indexed: true },
+  { key: "persons.familyNameIdx", kind: 3, field: 101, label: "人物姓索引(外传)", indexed: true },
 
   // kind 4: nobles (stride 0x16)
   { key: "nobles.name", kind: 4, field: 0, label: "贵族名", indexed: true },
@@ -168,8 +171,8 @@ export const FIELD_ENTRIES: readonly FieldMetaEntry[] = [
   // kind 18: colony (unindexed/per index)
   { key: "colony.data", kind: 18, field: 0, label: "殖民地资料", indexed: true },
 
-  // kind 19: runtime.bd06
-  { key: "runtime.bd06", kind: 19, field: 0, label: "运行期寄存器", indexed: true },
+  // kind 19: runtime.bd06 (UW2) / goods.name (Gaiden)
+  { key: "runtime.bd06", kind: 19, field: 0, label: "运行期寄存器/商品名", indexed: true },
 ];
 
 const BY_KIND_FIELD = new Map<string, FieldMetaEntry>();
@@ -367,7 +370,13 @@ export type StoryStep =
   | { readonly op: "crew_join"; readonly person: number; readonly personName?: string }
   | { readonly op: "barmaid_love"; readonly girl: number; readonly girlName?: string; readonly amount: number }
   | { readonly op: "d1"; readonly var: number }
-  | { readonly op: "duel"; readonly person: number; readonly personName?: string }
+  | { readonly op: "duel"; readonly person: number; readonly personName?: string; readonly var?: number }
+  | { readonly op: "sleep"; readonly ticks: number }
+  | { readonly op: "screen_op"; readonly mode: number }
+  | { readonly op: "discard_item" }
+  | { readonly op: "log_add"; readonly args: readonly number[] }
+  | { readonly op: "gd_call"; readonly group: number; readonly id: number }
+  | { readonly op: "stage_nop"; readonly rawOp: number }
   | { readonly op: "ending"; readonly code: number }
   | { readonly op: "next_section" }
   | { readonly op: "next_chapter" }
@@ -405,5 +414,7 @@ export interface StoryDoc {
   readonly format: typeof STORY_FORMAT_VERSION;
   readonly id: number;
   readonly title: string;
+  readonly encoding?: "dos" | "utf8";
+  readonly campaign?: "uw2" | "gaiden";
   readonly chapters: Array<StoryChapter | null>;
 }
