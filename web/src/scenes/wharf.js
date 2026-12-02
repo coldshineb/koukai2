@@ -4,6 +4,7 @@ import { marketTradeLog } from "./market.js";
 import { CPU } from "../core/cpucost.js";
 import { COST_TABLE } from "../core/cpucost_table.js";
 import { DS, OFF } from "../model/schema_views.ts";
+import { WorkDS } from "../model/flags.ts";
 import { domS16, domUmin16 } from "../domain/economy.ts";
 
 const WIPE_CYC = COST_TABLE.find(r => r[0] === "Buildings" && r[1] === "wipe")?.[2].n || 0;

@@ -158,8 +158,8 @@ class ChurchInnFortuneMixin {
   static expNeed(lv) { const m = Math.min(lv, 0x12); return (m * m * 30) & 0xffff; }
   async fCareer() {                                                      // 1fd9:d49f
     const st = this.st, H = this.hero, D = this.heroData;
-    this.greet(0x221, (Buildings.expNeed(st.u8(H + OFF.PERSON.NAV_LEVEL)) - st.u16(H + OFF.PERSON.NAV_EXP)) << 16 >> 16); await this.wait();
-    this.greet(0x222, (Buildings.expNeed(st.u8(H + OFF.PERSON.BATTLE_LEVEL)) - st.u16(H + OFF.PERSON.BATTLE_EXP)) << 16 >> 16); await this.wait();
+    this.greet(0x221, (ChurchInnFortuneMixin.expNeed(st.u8(H + OFF.PERSON.NAV_LEVEL)) - st.u16(H + OFF.PERSON.NAV_EXP)) << 16 >> 16); await this.wait();
+    this.greet(0x222, (ChurchInnFortuneMixin.expNeed(st.u8(H + OFF.PERSON.BATTLE_LEVEL)) - st.u16(H + OFF.PERSON.BATTLE_EXP)) << 16 >> 16); await this.wait();
     if ((st.u8(H + OFF.PERSON.FACE) & 15) === 6) return;
     let fame = 0; for (let i = 0; i < 3; i++) if (st.u16(D + i * 2) > fame) fame = st.u16(D + i * 2);
     const need = this.p.P.data.titleFame[st.u8(D + 0x0d)];                // DS:b49a
