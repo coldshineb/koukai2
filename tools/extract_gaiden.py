@@ -170,6 +170,7 @@ def build_cn2t_encoder(strings):
         "・": "•",
         "－": "-",
         "—": "-",
+        "～": "-",
         "　": " ",
         "０": "0", "１": "1", "２": "2", "３": "3", "４": "4",
         "５": "5", "６": "6", "７": "7", "８": "8", "９": "9",
@@ -1213,14 +1214,23 @@ def extract_port_and_text_data(pe, kd_dir):
         json.dump(msgs, open(os.path.join(GAIDEN_TEXT, f"snr{k}.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         print(f"  [text] snr{k}.json: {len(msgs)} messages")
 
-    # 5. COLONY.DAT (100 x 177B: 17B name + 160B desc) -> colony.json
+    # 5. COLONY.DAT (100 x 177B: 21B name + 1B icon + 155B desc) -> colony.json
     col = open(os.path.join(kd_dir, "COLONY.DAT"), "rb").read()
     colony = []
+    col_strs = set()
     for i in range(len(col) // 177):
         rec = col[i * 177 : (i + 1) * 177]
-        nm = rec[:17].split(b"\0")[0].decode("gbk", "replace")
-        desc = rec[17:].split(b"\0")[0].decode("gbk", "replace")
-        colony.append({"name": nm, "desc": desc})
+        nm = rec[:21].split(b"\0")[0].decode("gbk", "replace")
+        icon = rec[21]
+        desc = rec[22:].split(b"\0")[0].decode("gbk", "replace").strip()
+        col_strs.add(nm)
+        col_strs.add(desc)
+        colony.append({"name": nm, "icon": icon, "desc": desc})
+    # Also map colony names/descs to charmap-safe Traditional Chinese for legacy ListSelect.colonyRec fallback
+    col_map, _ = build_cn2t_encoder(col_strs)
+    for row in colony:
+        row["nameTrad"] = col_map.get(row["name"], row["name"])
+        row["descTrad"] = col_map.get(row["desc"], row["desc"])
     json.dump(colony, open(os.path.join(GAIDEN_TEXT, "colony.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
     # 6. ITEM.MES (100 x 145B) -> item_mes.json

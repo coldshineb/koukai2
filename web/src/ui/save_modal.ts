@@ -375,9 +375,16 @@ export class ModernSaveModal {
           list.appendChild(row);
         };
 
+        const badgeOf = (slot: SaveSlotV2) => {
+          const isGd = (slot.summary.campaign ?? slot.state.campaign) === "gaiden";
+          return isGd
+            ? `<span style="display:inline-block;padding:1px 6px;margin-right:6px;border-radius:4px;font-size:11px;font-weight:700;background:#7c3a14;color:#ffe7c2;vertical-align:1px;">外传</span>`
+            : `<span style="display:inline-block;padding:1px 6px;margin-right:6px;border-radius:4px;font-size:11px;font-weight:700;background:#1e4a73;color:#d8eeff;vertical-align:1px;">本篇</span>`;
+        };
+
         if (cachedAuto && mode !== "save") {
           const s = cachedAuto.summary;
-          addRow("auto", `自动 · ${s.heroName || "主角 #" + (s.heroId + 1)}`, `${s.dateStr} · ${s.portName}`);
+          addRow("auto", `${badgeOf(cachedAuto)}自动 · ${s.heroName || "主角 #" + (s.heroId + 1)}`, `${s.dateStr} · ${s.portName}`);
         }
 
         const displayCount = Math.max(cachedSlots.length, mode === "save" ? 1 : 0);
@@ -389,7 +396,7 @@ export class ModernSaveModal {
             addRow(i, `槽位 ${i + 1}`, "空", true);
           } else {
             const s = slot.summary;
-            addRow(i, `槽位 ${i + 1} · ${s.heroName || "主角 #" + (s.heroId + 1)}`, `${s.dateStr} · ${s.portName}`);
+            addRow(i, `${badgeOf(slot)}槽位 ${i + 1} · ${s.heroName || "主角 #" + (s.heroId + 1)}`, `${s.dateStr} · ${s.portName}`);
           }
         }
 
@@ -446,8 +453,10 @@ export class ModernSaveModal {
           const s = curSlot.summary;
           const label = selKey === "auto" ? "自动存档" : `槽位 ${selKey + 1}`;
           const savedTime = formatSavedAt(s.savedAt);
+          const campLabel = (s.campaign ?? curSlot.state.campaign) === "gaiden" ? "外传 · 1524" : "本篇 · 1521";
           box.innerHTML =
             `<div class="uw2-detail-title">${label} · ${s.heroName || "主角 #" + (s.heroId + 1)}</div>` +
+            `<div class="uw2-kv-row"><span class="uw2-kv-label">篇章</span><span class="uw2-kv-val">${campLabel}</span></div>` +
             `<div class="uw2-kv-row"><span class="uw2-kv-label">日期</span><span class="uw2-kv-val">${s.dateStr}</span></div>` +
             `<div class="uw2-kv-row"><span class="uw2-kv-label">港口</span><span class="uw2-kv-val">${s.portName}</span></div>` +
             `<div class="uw2-kv-row"><span class="uw2-kv-label">资金</span><span class="uw2-item-price">金块 ${Math.trunc(s.money / 10000)} · 金币 ${(s.money % 10000).toLocaleString("zh-CN")}</span></div>` +

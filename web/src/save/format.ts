@@ -8,12 +8,14 @@ import { decodeState, encodeState } from "../game/data.js";
 import { DS } from "../model/schema_views.ts";
 import { GameConst } from "../model/flags.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
+import type { CampaignId } from "../model/campaign.ts";
 
 export const SAVE_FORMAT_V2 = "uw2-save-v2" as const;
 export const SAVE_VERSION_V2 = 2 as const;
 export const SAVE_SLOTS_COUNT = 10;
 
 export interface SaveSlotSummary {
+  campaign?: CampaignId;
   heroId: number;
   heroName: string;
   dateStr: string;
@@ -37,9 +39,12 @@ export interface SaveCompatLayer {
 }
 
 export interface SaveStateV2 {
+  campaign?: CampaignId;
   globals: Record<string, number>;
   tables: Record<string, Record<string, unknown>[]>;
   extraTradeLogs?: ExtraTradeLogRecord[];
+  /** 外传 (campaign === "gaiden") 扩展区 0x8D18..0x9200 十六进制快照 (1256 bytes) */
+  gaidenExtHex?: string;
   _compat?: SaveCompatLayer;
 }
 
@@ -218,6 +223,7 @@ export function buildSaveSummary(
 
   const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   return {
+    ...(state.campaign === "gaiden" ? { campaign: "gaiden" as const } : {}),
     heroId,
     heroName,
     dateStr,
@@ -240,9 +246,21 @@ export function createSaveSlotV2(
   header15: Uint8Array | undefined,
   schema: any,
   codec: any,
-  opts: { includeCompat?: boolean; savedAt?: string; extraTradeLogs?: ExtraTradeLogRecord[] } = {},
+  opts: {
+    includeCompat?: boolean;
+    savedAt?: string;
+    extraTradeLogs?: ExtraTradeLogRecord[];
+    campaign?: CampaignId;
+    extBytes?: Uint8Array | null;
+  } = {},
 ): SaveSlotV2 {
   const state = stateBytesToV2(stateBytes, schema, codec, { includeCompat: opts.includeCompat ?? true });
+  if (opts.campaign === "gaiden") {
+    state.campaign = "gaiden";
+    if (opts.extBytes && opts.extBytes.length > 0) {
+      state.gaidenExtHex = bytesToHex(opts.extBytes);
+    }
+  }
   if (opts.extraTradeLogs?.length) {
     state.extraTradeLogs = opts.extraTradeLogs.map(r => ({ ...r }));
   }
@@ -253,6 +271,12 @@ export function createSaveSlotV2(
     ...(header15 ? { headerHex: bytesToHex(header15.subarray(0, 15)) } : {}),
     state,
   };
+}
+
+/** 解码存盘槽中的外传扩展区字节 (非外传存盘返回 null) */
+export function decodeGaidenExtHex(state: SaveStateV2 | null | undefined): Uint8Array | null {
+  if (!state?.gaidenExtHex) return null;
+  return hexToBytes(state.gaidenExtHex);
 }
 
 /** 从 SaveSlotV2 重建原版 15 bytes 头部 (供原版 640×400 界面显示) */

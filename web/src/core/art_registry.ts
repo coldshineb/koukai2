@@ -58,11 +58,23 @@ export interface ArtManifest {
 export class ArtRegistry {
   readonly baseUrl: string;
   manifest: ArtManifest | null = null;
+  overlayManifest: ArtManifest | null = null;
+  overlayBaseUrl = "";
   private images = new Map<string, HTMLImageElement>();
   private loading = new Map<string, Promise<HTMLImageElement | null>>();
 
   constructor(assetsBase: string) {
     this.baseUrl = assetsBase.replace(/\/+$/, "") + "/art";
+  }
+
+  /** 切换战役覆盖清单 (如外传 art/gaiden/manifest.json); 传 null 恢复纯本篇 */
+  setCampaignOverlay(manifest: ArtManifest | null, subDir = ""): void {
+    this.overlayManifest = manifest;
+    this.overlayBaseUrl = manifest && subDir ? `${this.baseUrl}/${subDir.replace(/^\/+|\/+$/g, "")}` : this.baseUrl;
+  }
+
+  get hasOverlay(): boolean {
+    return this.overlayManifest !== null;
   }
 
   async load(): Promise<this> {
@@ -74,8 +86,20 @@ export class ArtRegistry {
     return this;
   }
 
-  private resolve(entry?: ArtEntry | null): string | null {
-    return entry ? `${this.baseUrl}/${entry.path}` : null;
+  private resolve(entry?: ArtEntry | null, useOverlay = false): string | null {
+    if (!entry) return null;
+    const root = useOverlay && this.overlayBaseUrl ? this.overlayBaseUrl : this.baseUrl;
+    return `${root}/${entry.path}`;
+  }
+
+  private resolveEntry(entry?: (ArtEntry & { _overlay?: boolean }) | null): string | null {
+    if (!entry) return null;
+    return this.resolve(entry, !!entry._overlay);
+  }
+
+  private markOverlay<T extends ArtEntry>(entry?: T | null): (T & { _overlay?: boolean }) | null {
+    if (!entry) return null;
+    return Object.assign({}, entry, { _overlay: true });
   }
 
   loadImage(url: string | null): Promise<HTMLImageElement | null> {
@@ -124,7 +148,7 @@ export class ArtRegistry {
     opts?: { dw?: number; dh?: number; transparent?: boolean; smooth?: boolean | null },
   ): boolean {
     if (!entry || !scr?.drawImage) return false;
-    const url = this.resolve(entry);
+    const url = this.resolveEntry(entry as any);
     const dw = opts?.dw ?? entry.w;
     const dh = opts?.dh ?? entry.h;
     const drawNow = (img: HTMLImageElement) => {
@@ -157,7 +181,7 @@ export class ArtRegistry {
   ): boolean {
     const meta = this.sheet(sheetName);
     if (!meta || !scr?.drawImage || tileIdx < 0 || tileIdx >= meta.count) return false;
-    const url = this.resolve(meta);
+    const url = this.resolveEntry(meta as any);
     const dw = opts?.dw ?? opts?.sw ?? meta.tileW;
     const dh = opts?.dh ?? opts?.sh ?? meta.tileH;
     const col = tileIdx % meta.cols;
@@ -186,21 +210,35 @@ export class ArtRegistry {
   }
 
   portraitEntry(faceId: number): ArtEntry | null {
-    return this.manifest?.portraits[String(faceId & 0xff)] ?? null;
+    const k = String(faceId & 0xff);
+    const ov = this.overlayManifest?.portraits?.[k];
+    if (ov) return this.markOverlay(ov);
+    return this.manifest?.portraits[k] ?? null;
   }
 
   discoveryEntry(id: number): ArtEntry | null {
-    return this.manifest?.discoveries[String(id & 0xff)] ?? null;
+    const k = String(id & 0xff);
+    const ov = this.overlayManifest?.discoveries?.[k];
+    if (ov) return this.markOverlay(ov);
+    return this.manifest?.discoveries[k] ?? null;
   }
 
   figureheadEntry(id: number): ArtEntry | null {
-    return this.manifest?.figureheads[String(id & 0xff)] ?? null;
+    const k = String(id & 0xff);
+    const ov = this.overlayManifest?.figureheads?.[k];
+    if (ov) return this.markOverlay(ov);
+    return this.manifest?.figureheads[k] ?? null;
   }
 
   graphEntry(fileName: string, index: number): ArtEntry | null {
     const key = fileName.toUpperCase();
     const list = this.manifest?.graph?.[key];
     if (list?.[index]) return list[index];
+    // 外传 EVENT.DAT (或 EVENT1..2.DAT 映射至 overlayManifest.events.gaiden)
+    if (this.overlayManifest?.events?.gaiden && /^EVENT\d*\.DAT$/i.test(fileName)) {
+      const ov = this.overlayManifest.events.gaiden[index];
+      if (ov) return this.markOverlay(ov);
+    }
     // 兼容 EVENT0.DAT..EVENT6.DAT
     const m = /^EVENT(\d)\.DAT$/i.exec(fileName);
     if (m) return this.manifest?.events[`event${m[1]}`]?.[index] ?? null;
@@ -212,44 +250,68 @@ export class ArtRegistry {
   }
 
   portraitUrl(faceId: number): string | null {
-    return this.resolve(this.portraitEntry(faceId));
+    return this.resolveEntry(this.portraitEntry(faceId) as any);
   }
 
   discoveryUrl(id: number): string | null {
-    return this.resolve(this.discoveryEntry(id));
+    return this.resolveEntry(this.discoveryEntry(id) as any);
   }
 
   buildingUrl(id: number): string | null {
-    return this.resolve(this.manifest?.buildings[String(id & 0xff)]);
+    const k = String(id & 0xff);
+    const ov = this.overlayManifest?.buildings?.[k];
+    if (ov) return this.resolve(ov, true);
+    return this.resolve(this.manifest?.buildings[k]);
   }
 
   shipUrl(typeId: number): string | null {
-    return this.resolve(this.manifest?.ships[String(typeId & 0xff)]);
+    const k = String(typeId & 0xff);
+    const ov = this.overlayManifest?.ships?.[k];
+    if (ov) return this.resolve(ov, true);
+    return this.resolve(this.manifest?.ships[k]);
   }
 
   figureheadUrl(id: number): string | null {
-    return this.resolve(this.figureheadEntry(id));
+    return this.resolveEntry(this.figureheadEntry(id) as any);
   }
 
   eventUrl(heroNo: number, picId: number): string | null {
+    if (this.overlayManifest?.events?.gaiden?.[picId]) {
+      return this.resolve(this.overlayManifest.events.gaiden[picId], true);
+    }
     const key = `event${heroNo}`;
     return this.resolve(this.manifest?.events[key]?.[picId]);
   }
 
   backgroundUrl(name: string): string | null {
+    const ov = this.overlayManifest?.backgrounds?.[name];
+    if (ov) return this.resolve(ov, true);
     return this.resolve(this.manifest?.backgrounds[name]);
   }
 
+  duelFighter(key: string): { sheet: DuelFighterSheet; url: string } | null {
+    const k = key.toLowerCase();
+    const ov = this.overlayManifest?.duel?.fighters?.[k];
+    if (ov) return { sheet: ov, url: this.resolve(ov, true)! };
+    const base = this.manifest?.duel?.fighters?.[k];
+    if (base) return { sheet: base, url: this.resolve(base, false)! };
+    return null;
+  }
+
   sheet(name: string): ArtSheetEntry | null {
+    const ov = this.overlayManifest?.sheets?.[name];
+    if (ov) return this.markOverlay(ov);
     return this.manifest?.sheets?.[name] ?? null;
   }
 
   sheetUrl(name: string): string | null {
-    return this.resolve(this.sheet(name));
+    return this.resolveEntry(this.sheet(name) as any);
   }
 
   hdSheetUrl(name: string): string | null {
     if (!this.sheet(name)) return null;
+    // 外传启用独立主角行走精灵 (米兰达/萨尔瓦多), 不使用本篇 6 人高清 chars 贴图
+    if (name === "chars" && this.overlayManifest?.sheets?.chars) return null;
     if (name === "chars" || name === "seachip" || name === "sea_ships" || /^portchip_[0-6]$/.test(name)) {
       return `${this.baseUrl}/hd/sheets/${name}.png`;
     }
@@ -258,6 +320,7 @@ export class ArtRegistry {
 
   hdSheetNormalUrl(name: string): string | null {
     if (!this.sheet(name)) return null;
+    if (name === "chars" && this.overlayManifest?.sheets?.chars) return null;
     if (name === "chars" || name === "seachip" || name === "sea_ships" || /^portchip_[0-6]$/.test(name)) {
       return `${this.baseUrl}/hd/sheets/${name}_nrm.png`;
     }

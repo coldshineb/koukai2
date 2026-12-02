@@ -223,8 +223,24 @@ export class ListSelect {
   }
   // 14ced 种类 0x12: 发现物名 (COLONY.DAT 第 n 笔, 2e09:66f3)
   fmtDisc(n) { const r = ListSelect.colonyRec(this.c, n & 0xffff); this.c.con.puts(r); return lsStrlen(r); }
-  // COLONY.DAT 第 n 笔 (0xb1 bytes: +00 名称, +0f 图号, +10 说明), 由 colony.json 编码回原版字节
-  static colonyRec(c, n) { return ((c._colony ??= [])[n] ??= c.font.encode(c.portAssets.colony[n])); }
+  // COLONY.DAT 第 n 笔 (0xb1 bytes: +00 名称, +0f 图号, +10 说明), 兼容本篇字符串与外传 {name, icon, desc} 对象
+  static colonyRec(c, n) {
+    const cache = (c._colony ??= []);
+    if (cache[n]) return cache[n];
+    const entry = c.portAssets?.colony?.[n];
+    if (entry && typeof entry === "object") {
+      const buf = new Uint8Array(0xb1);
+      const nm = c.font.encode(entry.nameTrad || entry.name || "");
+      buf.set(nm.subarray(0, 14), 0);
+      buf[15] = (entry.icon ?? 0) & 0xff;
+      const ds = c.font.encode(entry.descTrad || entry.desc || "");
+      buf.set(ds.subarray(0, 0xb1 - 17), 16);
+      cache[n] = buf;
+      return buf;
+    }
+    cache[n] = c.font.encode(entry ?? "");
+    return cache[n];
+  }
   // 149b0 种类 1: 商品名 (DS:0728, 以 DS:a197 空白补到 11 字) + 「%6d」(DS:a199) 总数 [0538 + 0x32×2 + 商品×2] (积载一览表 1cf02)
   fmtGoodsTotal(g) {
     const name = (this.goods ??= this.c.portAssets.data.goods.map(lsHex))[g & 0xffff], con = this.c.con;

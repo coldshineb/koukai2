@@ -1,7 +1,8 @@
 // save/store.ts — 现代无限槽位 JSON 存盘保存管理 (IndexedDB 主保存 + localStorage 备援 + 导入槽位选择 + 导出 JSON)
-import { createEmptyBundleV2, createSaveSlotV2, isSaveBundleV2, parseSaveJsonV2, slotV2ToLegacyHeader, v2ToStateBytes, SAVE_SLOTS_COUNT } from "./format.ts";
+import { createEmptyBundleV2, createSaveSlotV2, decodeGaidenExtHex, isSaveBundleV2, parseSaveJsonV2, slotV2ToLegacyHeader, v2ToStateBytes, SAVE_SLOTS_COUNT } from "./format.ts";
 import type { SaveBundleV2, SaveSlotV2 } from "./format.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
+import type { CampaignId } from "../model/campaign.ts";
 import { importLegacySave, isLegacyKoukaiDat } from "./legacy_import.ts";
 
 export const SAVE_STORAGE_KEY_V2 = "uw2.saves.v2";
@@ -184,9 +185,14 @@ export class SaveStore {
     stateBytes: Uint8Array,
     header15?: Uint8Array,
     extraTradeLogs?: ExtraTradeLogRecord[],
+    meta?: { campaign?: CampaignId; extBytes?: Uint8Array | null },
   ): SaveSlotV2 {
     this.ensureSlotCapacity(i);
-    const slot = createSaveSlotV2(i, stateBytes, header15, this.schema, this.codec, { extraTradeLogs });
+    const slot = createSaveSlotV2(i, stateBytes, header15, this.schema, this.codec, {
+      extraTradeLogs,
+      campaign: meta?.campaign,
+      extBytes: meta?.extBytes,
+    });
     this.bundle.slots[i] = slot;
     this.persist();
     return slot;
@@ -201,8 +207,17 @@ export class SaveStore {
     this.persist();
   }
 
-  saveAuto(stateBytes: Uint8Array, header15?: Uint8Array, extraTradeLogs?: ExtraTradeLogRecord[]): SaveSlotV2 {
-    const slot = createSaveSlotV2("auto", stateBytes, header15, this.schema, this.codec, { extraTradeLogs });
+  saveAuto(
+    stateBytes: Uint8Array,
+    header15?: Uint8Array,
+    extraTradeLogs?: ExtraTradeLogRecord[],
+    meta?: { campaign?: CampaignId; extBytes?: Uint8Array | null },
+  ): SaveSlotV2 {
+    const slot = createSaveSlotV2("auto", stateBytes, header15, this.schema, this.codec, {
+      extraTradeLogs,
+      campaign: meta?.campaign,
+      extBytes: meta?.extBytes,
+    });
     this.bundle.autoSave = slot;
     this.persist();
     return slot;
@@ -218,6 +233,15 @@ export class SaveStore {
     return (this.bundle.slots[i]?.state.extraTradeLogs ?? []).map(r => ({ ...r }));
   }
 
+  loadSlotCampaign(i: number): CampaignId {
+    const s = this.bundle.slots[i];
+    return (s?.state.campaign ?? s?.summary.campaign) === "gaiden" ? "gaiden" : "uw2";
+  }
+
+  loadSlotExtBytes(i: number): Uint8Array | null {
+    return decodeGaidenExtHex(this.bundle.slots[i]?.state);
+  }
+
   loadAutoBytes(): Uint8Array | null {
     if (!this.bundle.autoSave) return null;
     return v2ToStateBytes(this.bundle.autoSave.state, this.schema, this.codec, this.baseState);
@@ -225,6 +249,15 @@ export class SaveStore {
 
   loadAutoExtraTradeLogs(): ExtraTradeLogRecord[] {
     return (this.bundle.autoSave?.state.extraTradeLogs ?? []).map(r => ({ ...r }));
+  }
+
+  loadAutoCampaign(): CampaignId {
+    const s = this.bundle.autoSave;
+    return (s?.state.campaign ?? s?.summary.campaign) === "gaiden" ? "gaiden" : "uw2";
+  }
+
+  loadAutoExtBytes(): Uint8Array | null {
+    return decodeGaidenExtHex(this.bundle.autoSave?.state);
   }
 
   /** 产生原版 150-byte 头部表 (供阶段 3 原版读档/存盘画面显示) */

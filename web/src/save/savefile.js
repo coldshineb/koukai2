@@ -70,9 +70,19 @@ export class SaveFile {
     return [];
   }
 
-  writeSlot(i, header15, state, extraTradeLogs = undefined) {
+  slotCampaign(i) {
+    if (this.store) return i === "auto" ? this.store.loadAutoCampaign() : this.store.loadSlotCampaign(i);
+    return "uw2";
+  }
+
+  slotExtBytes(i) {
+    if (this.store) return i === "auto" ? this.store.loadAutoExtBytes() : this.store.loadSlotExtBytes(i);
+    return null;
+  }
+
+  writeSlot(i, header15, state, extraTradeLogs = undefined, meta = undefined) {
     if (this.store) {
-      this.store.saveSlot(i, state.subarray(0, SLOT_SIZE), header15, extraTradeLogs);
+      this.store.saveSlot(i, state.subarray(0, SLOT_SIZE), header15, extraTradeLogs, meta);
       if (i >= 0 && i < SLOTS) this.b.set(header15, HEADER_OFF + i * HEADER_SIZE);
       return;
     }

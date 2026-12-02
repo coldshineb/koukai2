@@ -6,6 +6,7 @@ import { NewGame } from "./newgame.js";
 import { Commands, openDomSettings } from "../scenes/commands.js";
 import { loadPortAssets } from "../scenes/port.js";
 import { GameConst, MenuId, OptionFlag } from "../model/flags.ts";
+import { activateCampaign } from "../model/campaign.ts";
 import { renderWideTitle } from "../renderer/title.ts";
 import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
 import { hasDom } from "../ui/modals.ts";
@@ -201,7 +202,11 @@ export class Title {
       if (pick === null) return 0;
       const bytes = pick === "auto" ? f.store?.loadAutoBytes() : f.slot(pick);
       if (!bytes) return 0;
-      this.applyLoad(bytes, f.slotExtraTradeLogs?.(pick));
+      const targetCampaign = f.slotCampaign?.(pick) ?? "uw2";
+      if (this.c.campaign !== targetCampaign) {
+        await activateCampaign(this.c, targetCampaign, { skipStateReset: true });
+      }
+      this.applyLoad(bytes, f.slotExtraTradeLogs?.(pick), f.slotExtBytes?.(pick));
       await this.afterLoad();
       return 1;
     }
@@ -225,9 +230,10 @@ export class Title {
     }
   }
   // 16c02..16c96
-  applyLoad(slot, extraTradeLogs = undefined) {
+  applyLoad(slot, extraTradeLogs = undefined, extBytes = undefined) {
     const st = this.c.state, g = st.model.globals;
     this.c.buf0c8e = st.loadSaveBytes(slot);                      // 读入缓冲 [0c8e] 的 0x300 bytes
+    if (extBytes) st.loadExtBytes?.(extBytes);
     if (Array.isArray(extraTradeLogs)) st.extraTradeLogs = extraTradeLogs;
     let o = g.options;
     if (!(o & (OptionFlag.SCENARIO | OptionFlag.ENDING_READY))) { g.heroChap = GameConst.EMPTY_SLOT; g.heroSec = 0; }

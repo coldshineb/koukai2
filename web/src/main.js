@@ -74,7 +74,7 @@ const [
 bgm.pack = prefs.bgmPack;
 
 const ctx = {
-  scr, sys, ASSETS, state, initState, schema, codec, prefs,
+  scr, sys, ASSETS, state, initState, _uw2InitState: initState, campaign: "uw2", schema, codec, prefs,
   art,
   names,
   font,

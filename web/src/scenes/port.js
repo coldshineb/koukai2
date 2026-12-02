@@ -126,13 +126,21 @@ export async function loadPortAssets(ctx) {
       void ctx.art.preloadUrls(duelUrls).catch(() => {});
     }
   }
-  return {
+  const result = {
     za, map, data, wind,
     chipNo: portchipMeta.chipNo,
     tilesets: portchipMeta.tilesets,
     colony, itemMes, commands, worldmap, sea, fleet, battle, duel, monster,
     hdPorts,
   };
+  ctx._uw2PortOverrides = { za, map, colony, itemMes };
+  if (ctx.campaign === "gaiden" && ctx.gaidenAssets) {
+    result.za = ctx.gaidenAssets.za;
+    result.map = ctx.gaidenAssets.map;
+    result.colony = ctx.gaidenAssets.colony;
+    result.itemMes = ctx.gaidenAssets.itemMes;
+  }
+  return result;
 }
 
 export class PortScene {

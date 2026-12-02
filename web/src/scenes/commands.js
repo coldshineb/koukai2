@@ -1936,7 +1936,10 @@ export class Commands {
       if (sel === null || typeof sel !== "number") return 0;
       const h = makeHeader();
       flushClock();
-      f.writeSlot(sel, h, m.st.exportSaveBytes(), m.st.extraTradeLogs);
+      f.writeSlot(sel, h, m.st.exportSaveBytes(), m.st.extraTradeLogs, {
+        campaign: m.st.campaign,
+        extBytes: m.st.exportExtBytes?.(),
+      });
       this.c.shell.showToast(`已保存到槽位 ${sel + 1}`);
       return 1;
     }
@@ -1951,7 +1954,10 @@ export class Commands {
       if (!await menu.yesNo()) { await win.close(); continue; }
       const h = makeHeader();
       flushClock();
-      f.writeSlot(sel, h, m.st.exportSaveBytes(), m.st.extraTradeLogs);
+      f.writeSlot(sel, h, m.st.exportSaveBytes(), m.st.extraTradeLogs, {
+        campaign: m.st.campaign,
+        extBytes: m.st.exportExtBytes?.(),
+      });
       await win.close(); await win.close();
       return 1;
     }

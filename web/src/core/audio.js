@@ -6,14 +6,40 @@ import { loadJSON } from "./assets.js";
 
 export const SONG_TO_DRIVER = [21, 19, 22, 18, 2, 3, 4, 7, 6, 5, 11, 9, 8, 10, 1, 13, 14, 15, 16, 20, 17, 12, 0, 0];  // DS:8c20
 
+// 本篇场景曲目号 (0..23) -> 外传 CD 曲目号 (0..13) 映射
+const UW2_TO_GAIDEN_SONG = {
+  1: 11, 2: 11, 3: 0,
+  4: 1, 5: 2, 6: 1, 7: 2, 8: 1, 9: 2,
+  10: 5, 11: 3, 12: 4, 13: 3, 14: 6, 15: 7,
+  16: 8, 17: 8, 18: 9, 19: 10, 20: 8, 21: 12,
+};
+
 export class BGM {
   constructor(base) {
     this.base = base; this.el = typeof Audio !== "undefined" ? new Audio() : null; if (this.el) this.el.loop = true; this.cur = null; this.enabled = true;
     this.volume = 0.8; this.muted = false;
     this.pack = "ps1";                   // 当前音源包: "ps1" | "cd30"
+    this.campaignMap = null;             // 外传覆盖映射 (bgm_gaiden.json), null = 本篇
     this.song = 0xff;                    // [8c1e] 目前曲目 (游戏内编号; 9670 写入, 环境设置打开 BGM 时重播它)
     this.optionOff = null;               // () => 环境设置「BGM」关闭 ([0ca4] bit2 = 0); title.js init 设置
     if (this.el) this.el.addEventListener?.("ended", () => { this.cur = null; this.done(); if (this.next) this.start(); });   // 只播一次的曲子播完 = 停止
+  }
+  setCampaignOverlay(map) {
+    this.campaignMap = map || null;
+  }
+  /** 直接播放外传原生曲目编号 (0..13, 21, 22), 供外传剧本 CA 命令/开场/海盗总部/结局调用 */
+  playGaidenSong(gdId) {
+    if (!this.campaignMap?.songs) return this.playSong(gdId);
+    if (gdId === 45 || gdId === 46) { this.fadeOut(); return Promise.resolve(); }
+    const k = String(gdId);
+    if (k in this.campaignMap.songs) {
+      this.song = gdId;
+      if (this.optionOff?.()) return Promise.resolve();
+      const f = this.campaignMap.songs[k];
+      if (!f) { this.stop(); return Promise.resolve(); }
+      return this.playFile(f, !(this.campaignMap.once || []).includes(gdId));
+    }
+    return Promise.resolve();
   }
   async setPack(pack) {
     const nextPack = pack === "cd30" ? "cd30" : "ps1";
@@ -50,6 +76,11 @@ export class BGM {
   done() { const w = this.waiters || []; this.waiters = []; for (const r of w) r(); }
   // 0:9670: 编号 ≤ 0x17 时 [8c1e] = 编号; BGM 关闭时只记下编号、不播放 ([8c1f] = FF; 之后打开 BGM 由环境设置 213c5 重播)
   playSong(id) {
+    if (this.campaignMap?.songs) {
+      const mapped = UW2_TO_GAIDEN_SONG[id];
+      if (mapped !== undefined) return this.playGaidenSong(mapped);
+      if (String(id) in this.campaignMap.songs) return this.playGaidenSong(id);
+    }
     if (id <= 0x17) { this.song = id; if (this.optionOff?.()) return Promise.resolve(); }
     const k = String(id);
     const packSongs = this.pack !== "ps1" ? this.map?.packs?.[this.pack] : null;

@@ -3,6 +3,7 @@
 
 export interface StateBuffer {
   readonly b: Uint8Array;
+  readonly campaign?: "uw2" | "gaiden";
   u8(ds: number): number;
   set8(ds: number, v: number): void;
   u16(ds: number): number;
@@ -15,6 +16,13 @@ export interface StateBuffer {
 export const DS = {
   STATE_BASE: 0x0ca4,
   STATE_END: 0x8d18,
+  // 外传 (Gaiden) 虚拟扩展区 (0x8D18..0x9200, 仅 campaign === "gaiden" 时使用, 不影响本篇 0x8074 快照)
+  EXT_NOBLE_BASE: 0x8d18,       // nobles[20..21] (2 × 0x16 = 44B)
+  EXT_SHIP_BASE: 0x8d44,        // ships[65..71] 洋上要塞模板 (7 × 0x16 = 154B)
+  EXT_SHIP_TYPE_BASE: 0x8dde,   // shipTypes[25..31] 洋上要塞规格 (7 × 0x0C = 84B)
+  EXT_GAIDEN_STATE: 0x8e32,     // 外传专有状态: +0 tributeTotal(u32), +4 pirateRank, +5 wolfGunpowder, +6 endingReady, +8 extraMates[10], +18 extraMatePay[10](u16)
+  EXT_PERSON_NAMES: 0x8e60,     // 外传人物名索引表 120 × 2B ([givenIdx, familyIdx])
+  EXT_STATE_END: 0x9200,
   NPCS: 0x0cbc,            // 港内行人 (8 × 3 bytes)
   WIND_CUR: 0x0cb2,        // 海流 (u8)
   EXPLORE_LOC: 0x1046,     // 已探索地点比特表
@@ -832,20 +840,64 @@ export class ItemView {
   set kindFlags(v: number) { this.st.set8(this.addr + 0x13, v); }
 }
 
+/** 外传 (Gaiden) 扩展状态视图 (虚拟 DS:0x8E32..0x9200) */
+export class GaidenExtView {
+  readonly st: StateBuffer;
+  constructor(st: StateBuffer) { this.st = st; }
+  get tributeTotal(): number {
+    const lo = this.st.u16(DS.EXT_GAIDEN_STATE + 0);
+    const hi = this.st.u16(DS.EXT_GAIDEN_STATE + 2);
+    return ((hi << 16) | lo) >>> 0;
+  }
+  set tributeTotal(v: number) {
+    const n = v >>> 0;
+    this.st.set16(DS.EXT_GAIDEN_STATE + 0, n & 0xffff);
+    this.st.set16(DS.EXT_GAIDEN_STATE + 2, (n >>> 16) & 0xffff);
+  }
+  get pirateRank(): number { return this.st.u8(DS.EXT_GAIDEN_STATE + 4); }
+  set pirateRank(v: number) { this.st.set8(DS.EXT_GAIDEN_STATE + 4, v); }
+  get wolfGunpowderFlag(): number { return this.st.u8(DS.EXT_GAIDEN_STATE + 5); }
+  set wolfGunpowderFlag(v: number) { this.st.set8(DS.EXT_GAIDEN_STATE + 5, v); }
+  get endingReadyFlag(): number { return this.st.u8(DS.EXT_GAIDEN_STATE + 6); }
+  set endingReadyFlag(v: number) { this.st.set8(DS.EXT_GAIDEN_STATE + 6, v); }
+  getPersonGivenIdx(i: number): number { return this.st.u8(DS.EXT_PERSON_NAMES + (i & 0xff) * 2); }
+  setPersonGivenIdx(i: number, v: number): void { this.st.set8(DS.EXT_PERSON_NAMES + (i & 0xff) * 2, v); }
+  getPersonFamilyIdx(i: number): number { return this.st.u8(DS.EXT_PERSON_NAMES + (i & 0xff) * 2 + 1); }
+  setPersonFamilyIdx(i: number, v: number): void { this.st.set8(DS.EXT_PERSON_NAMES + (i & 0xff) * 2 + 1, v); }
+}
+
 export class WorldModel {
   readonly st: StateBuffer;
   readonly globals: GlobalsView;
-  constructor(st: StateBuffer) { this.st = st; this.globals = new GlobalsView(st); }
+  readonly gaidenExt: GaidenExtView;
+  constructor(st: StateBuffer) {
+    this.st = st;
+    this.globals = new GlobalsView(st);
+    this.gaidenExt = new GaidenExtView(st);
+  }
+  get isGaiden(): boolean { return this.st.campaign === "gaiden"; }
   country(i: number): CountryView { return new CountryView(this.st, 0x117a + (i & 0xff) * 0x20); }
   heroData(i: number): HeroDataView { return new HeroDataView(this.st, 0x125a + (i & 0xff) * 0x0e); }
   person(i: number): PersonView { return new PersonView(this.st, 0x12b6 + (i & 0xff) * 0x32); }
-  noble(i: number): NobleView { return new NobleView(this.st, 0x2a26 + (i & 0xff) * 0x16); }
+  noble(i: number): NobleView {
+    const idx = i & 0xff;
+    if (idx >= 20 && idx < 22) return new NobleView(this.st, DS.EXT_NOBLE_BASE + (idx - 20) * 0x16);
+    return new NobleView(this.st, 0x2a26 + idx * 0x16);
+  }
   barmaid(i: number): BarmaidView { return new BarmaidView(this.st, 0x2bde + (i & 0xff) * 0x13); }
   fleet(i: number): FleetView { return new FleetView(this.st, 0x2e76 + (i & 0xff) * 0x85); }
   crewSlot(i: number): CrewSlotView { return new CrewSlotView(this.st, 0x52d4 + (i & 0xff) * 0x1e); }
   dockSlot(i: number): ShipSlotView { return new ShipSlotView(this.st, 0x5784 + (i & 0xff) * 0x09); }
-  ship(i: number): ShipView { return new ShipView(this.st, 0x5892 + (i & 0xff) * 0x16); }
-  shipType(i: number): ShipTypeView { return new ShipTypeView(this.st, 0x5e28 + (i & 0xff) * 0x0c); }
+  ship(i: number): ShipView {
+    const idx = i & 0xff;
+    if (idx >= 65 && idx < 72) return new ShipView(this.st, DS.EXT_SHIP_BASE + (idx - 65) * 0x16);
+    return new ShipView(this.st, 0x5892 + idx * 0x16);
+  }
+  shipType(i: number): ShipTypeView {
+    const idx = i & 0xff;
+    if (idx >= 25 && idx < 32) return new ShipTypeView(this.st, DS.EXT_SHIP_TYPE_BASE + (idx - 25) * 0x0c);
+    return new ShipTypeView(this.st, 0x5e28 + idx * 0x0c);
+  }
   port(i: number): PortView { return new PortView(this.st, 0x5f54 + (i & 0xff) * 0x16); }
   portEconomy(i: number): PortEconomyView { return new PortEconomyView(this.st, 0x6a80 + (i & 0xff) * 0x25); }
   regionPrice(i: number): RegionPriceView { return new RegionPriceView(this.st, 0x78f4 + (i & 0xff) * 0x80); }
@@ -863,7 +915,16 @@ export class WorldModel {
   /** 随身物第 slot 格 (0..19, 0xFF=空) */
   inventory(slot: number): number { return this.st.u8(DS.INVENTORY + slot); }
   setInventory(slot: number, itemId: number): void { this.st.set8(DS.INVENTORY + slot, itemId); }
-  /** 同伴字段第 slot 格 (0..29, 0xFF=空) */
-  partyCrew(slot: number): number { return this.st.u8(DS.PARTY_CREW + slot); }
-  setPartyCrew(slot: number, personId: number): void { this.st.set8(DS.PARTY_CREW + slot, personId); }
+  /** 同伴字段第 slot 格 (本篇 0..19, 外传 0..29, 0xFF=空) */
+  partyCrew(slot: number): number {
+    if (slot >= 20 && slot < 30 && this.isGaiden) return this.st.u8(DS.EXT_GAIDEN_STATE + 8 + (slot - 20));
+    return this.st.u8(DS.PARTY_CREW + slot);
+  }
+  setPartyCrew(slot: number, personId: number): void {
+    if (slot >= 20 && slot < 30 && this.isGaiden) {
+      this.st.set8(DS.EXT_GAIDEN_STATE + 8 + (slot - 20), personId);
+      return;
+    }
+    this.st.set8(DS.PARTY_CREW + slot, personId);
+  }
 }
