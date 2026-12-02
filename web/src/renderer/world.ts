@@ -1,5 +1,5 @@
 // renderer/world.ts — 16:9 (1280×720) 全屏 Canvas 2D 港口/海面视口渲染器
-import { FleetFlag, GameConst } from "../model/flags.ts";
+import { FleetFlag, GameConst, ItemFlag } from "../model/flags.ts";
 import { WorldConst, fleetByAddr, fleetShipSlot } from "../model/world_helpers.ts";
 import { VIEW_W, VIEW_H } from "../core/screen.js";
 import { syncDomWorldHud } from "../ui/hud.ts";
@@ -499,13 +499,28 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
   const isMirandaDisguised = Boolean(
     portScene.m.isGaiden &&
     portScene.m.globals.hero === 0 &&
-    (portScene.m.item(99).kindFlags & 0x01) !== 0,
+    (portScene.m.item(99).kindFlags & ItemFlag.EQUIPPED) !== 0,
   );
-  const heroSpriteRow = isMirandaDisguised ? 3 : portScene.m.globals.hero;
+  const heroSpriteRow =
+    typeof portScene._overrideHeroSpriteRow === "number"
+      ? portScene._overrideHeroSpriteRow
+      : isMirandaDisguised
+        ? 3
+        : portScene.m.globals.hero;
   const heroSpriteIdx = heroSpriteRow * 8 + hDir * 2 + hPhase;
   const hxPx = Math.round(visHeroX * TILE) - camPxX;
   const hyPx = Math.round(visHeroY * TILE) - camPxY;
-  visibleSprites.push({ spriteIdx: heroSpriteIdx, xPx: hxPx, yPx: hyPx, w: TILE * 2, h: TILE * 2, sortY: hyPx + TILE * 2, isHero: true });
+  if (!portScene._hideHeroSprite) {
+    visibleSprites.push({ spriteIdx: heroSpriteIdx, xPx: hxPx, yPx: hyPx, w: TILE * 2, h: TILE * 2, sortY: hyPx + TILE * 2, isHero: true });
+  }
+  if (Array.isArray(portScene._extraCutsceneSprites)) {
+    for (const ex of portScene._extraCutsceneSprites) {
+      const exPx = Math.round(ex.wx * TILE) - camPxX;
+      const eyPx = Math.round(ex.wy * TILE) - camPxY;
+      if (exPx < -64 || exPx > vw || eyPx < -64 || eyPx > vh) continue;
+      visibleSprites.push({ spriteIdx: ex.spriteIdx, xPx: exPx, yPx: eyPx, w: TILE * 2, h: TILE * 2, sortY: eyPx + TILE * 2, isHero: false });
+    }
+  }
 
   const portMode = typeof portScene.time === "number" ? portModeFromTime(portScene.time) : undefined;
 
@@ -612,7 +627,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
         });
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
-        drawFloatingHud(portScene, false);
+        if (!scr?._skipHud) drawFloatingHud(portScene, false);
         return;
       }
     }
@@ -696,7 +711,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
   }
 
   // 悬浮现代 HUD（所有日夜时段色调直接由原版 16 色调色盘呈现，无人工打灯覆层）
-  drawFloatingHud(portScene, false);
+  if (!scr?._skipHud) drawFloatingHud(portScene, false);
 }
 
 // 全球 24×24 海域图块无缝缓存（90×45 格 = 2160×1080 全球经度环绕，彻底消除跨 72×72 / 720 格边界的相机卡顿与跳变）

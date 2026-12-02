@@ -1,9 +1,16 @@
-// game/gaiden_intro.ts — 外传独立开场视频 (open.webm) 与米兰达/萨尔瓦多实机海上自动航行序章演出
+// game/gaiden_intro.ts — 外传独立开场视频 (open.webm) 与米兰达/萨尔瓦多全屏实机 HD-2D 序章演出
 import { hasDom } from "../ui/modals.ts";
-import { loadPortAssets } from "../scenes/port.js";
+import { hideDomWorldHud } from "../ui/hud.ts";
+import { loadPortAssets, PortScene } from "../scenes/port.js";
+import { WorldMap } from "../decoders/worldmap.js";
+import { renderWidePort } from "../renderer/world.ts";
+import { getSharedHd2dRenderer, type Hd2dSprite } from "../renderer/hd2d_gl.ts";
 
 const DIR8_DX = [0, 1, 1, 1, 0, -1, -1, -1] as const;
 const DIR8_DY = [-1, -1, 0, 1, 1, 1, 0, -1] as const;
+const SEA_WORLD_W = 0x870; // 2160
+const SEA_WORLD_H = 0x438; // 1080
+const SEA_TILE_PX = 32;    // 40×22.5 格 = 1280×720 全屏铺满
 
 export interface IntroDialogLine {
   speaker: string;
@@ -113,7 +120,6 @@ export async function playGaidenOpenVideo(ctx: any): Promise<void> {
     wrap.append(video, skipBtn);
     host.appendChild(wrap);
     void video.play().catch(() => {
-      // 浏览器自动播放限制时改为静音重试, 保证画面继续播放
       video.muted = true;
       void video.play().catch(() => {});
     });
@@ -131,149 +137,412 @@ interface CutsceneShip {
   isHero: boolean;
 }
 
-/** 使用真实 worldmap + seachip + sea_ships 在全屏画布渲染 60fps 地中海实机自动航行过场 */
-class LiveSeaCutsceneStage {
+interface CutscenePortActor {
+  row: number;
+  wx: number;
+  wy: number;
+  dir: number;   // 0=上, 1=右, 2=下, 3=左
+  phase: number; // 0 | 1
+  hidden?: boolean;
+}
+
+const readyImg = (im: HTMLImageElement | null | undefined): boolean =>
+  Boolean(im && im.complete && (im.naturalWidth || im.width) > 0);
+
+/** 全屏实机 HD-2D 港口过场舞台：直接复用真实 PortScene + renderWidePort，绝不修改存档/全局状态 */
+class LivePortCutsceneStage {
   readonly canvas: HTMLCanvasElement;
   readonly g2d: CanvasRenderingContext2D;
   readonly ctx: any;
-  readonly worldmap: Uint8Array | null;
-  readonly tilePx = 32;
-  private animPhase = 0;
+  readonly proxy: any;
+  readonly fakeScr: any;
+  actors: CutscenePortActor[] = [];
+  camX = 46;
+  camY = 60;
+  private rafId = 0;
 
-  constructor(ctx: any) {
+  constructor(ctx: any, portId: number, gameTime = 32) {
     this.ctx = ctx;
-    this.worldmap = ctx.portAssets?.worldmap ?? null;
     this.canvas = document.createElement("canvas");
     this.canvas.width = 1280;
     this.canvas.height = 720;
     this.canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;";
     this.g2d = this.canvas.getContext("2d")!;
+
+    const basePort = new PortScene(ctx, ctx.portAssets);
+    const self = this;
+    // 用隔离代理包装 PortScene：读写 vx/vy/hx/hy/port/time 均只作用于过场，不污染 GameState
+    this.proxy = Object.create(basePort, {
+      port: { get: () => portId },
+      time: { get: () => gameTime },
+      vx: { get: () => Math.floor(self.camX), set: () => {} },
+      vy: { get: () => Math.floor(self.camY), set: () => {} },
+      hx: { get: () => self.camX - Math.floor(self.camX), set: () => {} },
+      hy: { get: () => self.camY - Math.floor(self.camY), set: () => {} },
+      night: { value: () => gameTime < 12 || gameTime >= 60 },
+      npc: { value: () => ({ x: 0xff, y: 0xff, d: 0 }) },
+    });
+    this.proxy.door = new Uint8Array(24);
+    this.proxy.bd78 = new Uint8Array(4);
+    this.proxy.tileCache = new Map();
+    this.proxy._hideHeroSprite = true;
+    this.proxy._extraCutsceneSprites = [];
+    this.proxy.loadZa();
+    this.proxy.loadPort();
+
+    const mode = gameTime >= 24 && gameTime < 48 ? "day" : gameTime >= 12 && gameTime < 24 ? "dawn" : gameTime >= 48 && gameTime < 60 ? "dusk" : "night";
+    this.fakeScr = {
+      viewW: 1280,
+      viewH: 720,
+      _skipHud: true,
+      atmosphere: { active: true, atSea: false, mode },
+    };
   }
 
-  private seaTileAt(wx: number, wy: number): number {
-    if (!this.worldmap) return 0x41;
-    const x = ((wx % 2160) + 2160) % 2160;
-    const y = Math.max(0, Math.min(1079, wy));
-    return this.worldmap[y * 2160 + x] ?? 0x41;
+  render(): void {
+    this.proxy._extraCutsceneSprites = this.actors
+      .filter(a => !a.hidden)
+      .map(a => ({
+        spriteIdx: a.row * 8 + (a.dir & 3) * 2 + (a.phase & 1),
+        wx: a.wx,
+        wy: a.wy,
+      }));
+    renderWidePort(this.g2d, this.fakeScr, this.proxy);
   }
 
-  render(camCenterX: number, camCenterY: number, ships: CutsceneShip[], tSec: number): void {
-    const g = this.g2d;
-    const vw = this.canvas.width;
-    const vh = this.canvas.height;
-    const T = this.tilePx;
-    const art = this.ctx.art;
+  startLoop(): void {
+    if (this.rafId) return;
+    const tick = () => {
+      this.render();
+      this.rafId = requestAnimationFrame(tick);
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
 
-    g.fillStyle = "#0b2a52";
-    g.fillRect(0, 0, vw, vh);
-
-    const viewCols = Math.ceil(vw / T) + 2;
-    const viewRows = Math.ceil(vh / T) + 2;
-    const camX = camCenterX - viewCols / 2 + 1;
-    const camY = camCenterY - viewRows / 2 + 1;
-    const baseWX = Math.floor(camX);
-    const baseWY = Math.floor(camY);
-    const offX = (camX - baseWX) * T;
-    const offY = (camY - baseWY) * T;
-
-    const seaMeta = art?.sheet?.("seachip");
-    const seaUrl = art?.hdSheetUrl?.("seachip") ?? art?.sheetUrl?.("seachip");
-    const seaImg = seaUrl ? art.getImage(seaUrl) : null;
-
-    g.imageSmoothingEnabled = false;
-    if (seaMeta && seaImg && seaImg.complete && (seaImg.naturalWidth || seaImg.width)) {
-      const nw = seaImg.naturalWidth || seaImg.width;
-      const nh = seaImg.naturalHeight || seaImg.height;
-      const tw = nw / seaMeta.cols;
-      const th = nh / seaMeta.rows;
-      for (let r = 0; r < viewRows; r++) {
-        const wy = baseWY + r;
-        const dy = Math.round(r * T - offY);
-        for (let c = 0; c < viewCols; c++) {
-          const tid = this.seaTileAt(baseWX + c, wy);
-          const col = tid % seaMeta.cols;
-          const row = Math.floor(tid / seaMeta.cols);
-          g.drawImage(seaImg, col * tw, row * th, tw, th, Math.round(c * T - offX), dy, T, T);
-        }
-      }
-    } else {
-      // 回退: 简明蓝海与陆地色块
-      for (let r = 0; r < viewRows; r++) {
-        const wy = baseWY + r;
-        const dy = Math.round(r * T - offY);
-        for (let c = 0; c < viewCols; c++) {
-          const tid = this.seaTileAt(baseWX + c, wy);
-          g.fillStyle = tid < 0x40 || (tid >= 0x74 && tid <= 0x7f) ? "#4f7a44" : "#124278";
-          g.fillRect(Math.round(c * T - offX), dy, T, T);
-        }
-      }
-    }
-
-    // 柔和海面反光波纹
-    g.save();
-    g.fillStyle = "rgba(255,244,210,0.08)";
-    for (let i = 0; i < 18; i++) {
-      const rx = ((i * 197 + tSec * 38) % (vw + 120)) - 60;
-      const ry = (i * 89) % vh;
-      g.fillRect(rx, ry, 42, 2);
-    }
-    g.restore();
-
-    // 绘制船只精灵 (优先用 sea_ships 图集)
-    const shipMeta = art?.sheet?.("sea_ships");
-    const shipUrl = art?.hdSheetUrl?.("sea_ships") ?? art?.sheetUrl?.("sea_ships");
-    const shipImg = shipUrl ? art.getImage(shipUrl) : null;
-    this.animPhase = Math.floor(tSec * 4) & 1;
-
-    for (const s of ships) {
-      const sx = Math.round((s.x - camX) * T);
-      const sy = Math.round((s.y - camY) * T);
-      // 船尾白浪尾迹
-      g.save();
-      g.fillStyle = "rgba(235, 248, 255, 0.45)";
-      const wakeX = sx - DIR8_DX[s.dir & 7] * 18;
-      const wakeY = sy - DIR8_DY[s.dir & 7] * 18;
-      g.beginPath();
-      g.ellipse(wakeX, wakeY + 12, 14, 6, 0, 0, Math.PI * 2);
-      g.fill();
-      g.restore();
-
-      if (shipMeta && shipImg && shipImg.complete && (shipImg.naturalWidth || shipImg.width)) {
-        const nw = shipImg.naturalWidth || shipImg.width;
-        const nh = shipImg.naturalHeight || shipImg.height;
-        const tw = nw / shipMeta.cols;
-        const th = nh / shipMeta.rows;
-        const baseIdx = s.isHero ? 0 : 16;
-        const idx = (baseIdx + ((s.dir & 7) * 2) + this.animPhase) % shipMeta.count;
-        const col = idx % shipMeta.cols;
-        const row = Math.floor(idx / shipMeta.cols);
-        const sw = T * 2.2;
-        const sh = T * 2.2;
-        g.drawImage(shipImg, col * tw, row * th, tw, th, Math.round(sx - sw / 2), Math.round(sy - sh / 2), sw, sh);
-      } else {
-        g.fillStyle = s.isHero ? "#f5d77f" : "#d95b5b";
-        g.beginPath();
-        g.arc(sx, sy, 12, 0, Math.PI * 2);
-        g.fill();
-      }
+  stopLoop(): void {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
     }
   }
 }
 
-/** 运行外传主角开局序章演出 (含米兰达实机自动航行入热那亚 / 萨尔瓦多地中海追击商船) */
+/** 全屏实机 HD-2D 海洋过场舞台：通过真实 WorldMap 解码 24×24 海域块 + WebGL2 HD-2D 海面管线渲染 */
+class LiveSeaCutsceneStage {
+  readonly canvas: HTMLCanvasElement;
+  readonly g2d: CanvasRenderingContext2D;
+  readonly ctx: any;
+  readonly wm: WorldMap | null;
+  readonly shipDirTab: readonly number[];
+  private chunkCache = new Map<number, Uint8Array>();
+  private tmpBuf = new Uint8Array(0x2400);
+  private rafId = 0;
+  private curCamX = 200;
+  private curCamY = 350;
+  private curShips: CutsceneShip[] = [];
+  private curMoving = false;
+  private startMs = performance.now();
+
+  constructor(ctx: any) {
+    this.ctx = ctx;
+    this.canvas = document.createElement("canvas");
+    this.canvas.width = 1280;
+    this.canvas.height = 720;
+    this.canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;";
+    this.g2d = this.canvas.getContext("2d")!;
+
+    const pa = ctx.portAssets;
+    this.wm = pa?.worldmap && pa?.sea ? new WorldMap(pa.worldmap, pa.sea) : null;
+    this.shipDirTab = pa?.sea?.tab?.shipDir ?? [0, 1, 1, 1, 2, 3, 3, 3];
+  }
+
+  /** 与 renderer/world.ts 完全一致的 24×24 全球海域图块实时解码器 */
+  private getGlobalSeaTile(wx: number, wy: number): number {
+    if (wy < 0 || wy >= SEA_WORLD_H || !this.wm) return 0;
+    const gwx = ((wx % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
+    const wcol = Math.floor(gwx / 24);
+    const wrow = Math.floor(wy / 24);
+    const key = wrow * 90 + wcol;
+    let chunk = this.chunkCache.get(key);
+    if (!chunk) {
+      const itIdx = Math.floor(wcol / 30);
+      const lc = wcol % 30;
+      let c = lc - 1, ox = 24;
+      if (c < 0) { c = 0; ox = 0; } else if (c > 27) { c = 27; ox = 48; }
+      let r = wrow - 1, oy = 24;
+      if (r < 0) { r = 0; oy = 0; } else if (r > 42) { r = 42; oy = 48; }
+      this.wm.decode(this.ctx.state, itIdx, 30 * r + c, this.tmpBuf);
+      chunk = new Uint8Array(24 * 24);
+      for (let rr = 0; rr < 24; rr++) {
+        const srcOff = 96 * (oy + rr) + ox;
+        chunk.set(this.tmpBuf.subarray(srcOff, srcOff + 24), rr * 24);
+      }
+      if (this.chunkCache.size > 200) {
+        const firstKey = this.chunkCache.keys().next().value;
+        if (firstKey !== undefined) this.chunkCache.delete(firstKey);
+      }
+      this.chunkCache.set(key, chunk);
+    }
+    return chunk[(wy % 24) * 24 + (gwx % 24)];
+  }
+
+  setScene(camX: number, camY: number, ships: CutsceneShip[], moving = false): void {
+    this.curCamX = camX;
+    this.curCamY = camY;
+    this.curShips = ships.map(s => ({ ...s }));
+    this.curMoving = moving;
+  }
+
+  render(camCenterX: number, camCenterY: number, ships: CutsceneShip[], tSec: number, moving = true): void {
+    this.curCamX = camCenterX;
+    this.curCamY = camCenterY;
+    this.curShips = ships;
+    this.curMoving = moving;
+
+    const g = this.g2d;
+    const vw = this.canvas.width;
+    const vh = this.canvas.height;
+    const T = SEA_TILE_PX;
+    const art = this.ctx.art;
+    const useHd = this.ctx?.prefs?.hdPortTextures !== false;
+
+    const viewColsF = vw / T;
+    const viewRowsF = vh / T;
+    const maxCamWY = Math.max(0, SEA_WORLD_H - viewRowsF);
+    const camWX = (((camCenterX - (viewColsF / 2 - 1)) % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
+    const camWY = Math.max(0, Math.min(maxCamWY, camCenterY - (viewRowsF / 2 - 1)));
+
+    const camPxX = Math.round(camWX * T) % (SEA_WORLD_W * T);
+    const camPxY = Math.max(0, Math.min(Math.round(maxCamWY * T), Math.round(camWY * T)));
+    const baseWX = Math.floor(camPxX / T);
+    const baseWY = Math.floor(camPxY / T);
+    const offPxX = camPxX - baseWX * T;
+    const offPxY = camPxY - baseWY * T;
+    const viewCols = Math.ceil((vw + offPxX) / T);
+    const viewRows = Math.ceil((vh + offPxY) / T);
+
+    // 组装船只精灵列表 (采用原版 sea.json shipDir 方向表)
+    const animPhase = Math.floor(tSec * 4) & 1;
+    const shipScale = useHd ? 1.28 : 1.0;
+    const visibleSprites: Hd2dSprite[] = [];
+    let heroScreenX = vw * 0.5;
+    let heroScreenY = vh * 0.5;
+    let heroMoveDir: [number, number] = [0, 0];
+
+    for (const s of ships) {
+      let fx = (s.x - baseWX) % SEA_WORLD_W;
+      if (fx < -SEA_WORLD_W / 2) fx += SEA_WORLD_W;
+      else if (fx > SEA_WORLD_W / 2) fx -= SEA_WORLD_W;
+      const fy = s.y - baseWY;
+      if (fx < -2 || fx > viewCols + 1 || fy < -2 || fy > viewRows + 1) continue;
+      const sx = Math.round(fx * T) - offPxX;
+      const sy = Math.round(fy * T) - offPxY;
+      const d = this.shipDirTab[s.dir & 7] ?? 0;
+      const idx = (s.isHero ? 0 : 16) + d * 2 + animPhase;
+      const sw = Math.round(T * 2 * shipScale);
+      const sh = Math.round(T * 2 * shipScale);
+      const dx = Math.round(sx + T - sw * 0.5);
+      const dy = Math.round(sy + T * 2 - sh * 0.96);
+      if (s.isHero) {
+        heroScreenX = sx + T;
+        heroScreenY = sy + T * 1.3;
+        if (moving) {
+          const ang = ((s.dir & 7) * Math.PI) / 4;
+          heroMoveDir = [Math.sin(ang), -Math.cos(ang)];
+        }
+      }
+      visibleSprites.push({ spriteIdx: idx, xPx: dx, yPx: dy, w: sw, h: sh, sortY: sy + T * 2, isHero: s.isHero });
+    }
+
+    // 优先走与实机航海 100% 一致的 WebGL2 HD-2D 实时洋面波光/大陆架浅水/山脉浮雕光影管线
+    if (useHd && art) {
+      const seaMeta = art.sheet?.("seachip");
+      const shipsMeta = art.sheet?.("sea_ships");
+      const albSheet = art.getImage(art.hdSheetUrl?.("seachip"));
+      const nrmSheet = art.getImage(art.hdSheetNormalUrl?.("seachip"));
+      const matSheet = art.getImage(art.hdSheetMatUrl?.("seachip"));
+      const shipsAlb = art.getImage(art.hdSheetUrl?.("sea_ships"));
+      const shipsNrm = art.getImage(art.hdSheetNormalUrl?.("sea_ships"));
+      if (seaMeta && shipsMeta && readyImg(albSheet) && readyImg(nrmSheet) && readyImg(matSheet) && readyImg(shipsAlb) && readyImg(shipsNrm)) {
+        const glRenderer = getSharedHd2dRenderer();
+        if (glRenderer) {
+          const padW = viewCols + 4;
+          const padH = viewRows + 4;
+          const seaBuf = new Uint8Array(padW * padH);
+          for (let r = 0; r < padH; r++) {
+            const wy = baseWY - 2 + r;
+            if (wy < 0 || wy >= SEA_WORLD_H) continue;
+            const rowOff = r * padW;
+            for (let c = 0; c < padW; c++) {
+              seaBuf[rowOff + c] = this.getGlobalSeaTile(baseWX - 2 + c, wy);
+            }
+          }
+          const glOut = glRenderer.render({
+            vw,
+            vh,
+            mapBytes: seaBuf,
+            mapW: padW,
+            mapH: padH,
+            camPxX: offPxX + 2 * T,
+            camPxY: offPxY + 2 * T,
+            tilePx: T,
+            timeSec: tSec,
+            gameTime: 32,
+            mode: "day",
+            fade: 1.0,
+            heroScreenX,
+            heroScreenY,
+            albSheet: albSheet!,
+            nrmSheet: nrmSheet!,
+            matSheet: matSheet!,
+            charsAlb: shipsAlb!,
+            charsNrm: shipsNrm!,
+            sheetCols: seaMeta.cols,
+            sheetRows: seaMeta.rows,
+            charsCols: shipsMeta.cols,
+            charsRows: shipsMeta.rows,
+            sprites: visibleSprites,
+            sceneKind: "sea",
+            worldOriginPx: [camWX * T, camWY * T],
+            stormMix: 0.0,
+            heroMoveDir,
+          });
+          g.imageSmoothingEnabled = false;
+          g.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
+          return;
+        }
+      }
+    }
+
+    // 2D 清晰回退：同样基于真实 WorldMap 解码图块 + seachip / sea_ships 图集
+    g.fillStyle = "#082850";
+    g.fillRect(0, 0, vw, vh);
+    const seaMeta = art?.sheet?.("seachip");
+    const seaUrl = useHd ? (art?.hdSheetUrl?.("seachip") ?? art?.sheetUrl?.("seachip")) : art?.sheetUrl?.("seachip");
+    const seaImg = seaUrl ? art.getImage(seaUrl) : null;
+    g.imageSmoothingEnabled = useHd;
+    if (seaMeta && readyImg(seaImg)) {
+      const nw = seaImg!.naturalWidth || seaImg!.width;
+      const nh = seaImg!.naturalHeight || seaImg!.height;
+      const tw = nw / seaMeta.cols;
+      const th = nh / seaMeta.rows;
+      for (let r = 0; r < viewRows; r++) {
+        const wy = baseWY + r;
+        if (wy < 0 || wy >= SEA_WORLD_H) continue;
+        const dy = r * T - offPxY;
+        for (let c = 0; c < viewCols; c++) {
+          const tid = this.getGlobalSeaTile(baseWX + c, wy);
+          const col = tid % seaMeta.cols;
+          const row = Math.floor(tid / seaMeta.cols);
+          g.drawImage(seaImg!, col * tw, row * th, tw, th, c * T - offPxX, dy, T, T);
+        }
+      }
+    } else {
+      for (let r = 0; r < viewRows; r++) {
+        const wy = baseWY + r;
+        const dy = r * T - offPxY;
+        for (let c = 0; c < viewCols; c++) {
+          const tid = this.getGlobalSeaTile(baseWX + c, wy);
+          g.fillStyle = tid >= 0x29 ? "#4f7a44" : "#114985";
+          g.fillRect(c * T - offPxX, dy, T, T);
+        }
+      }
+    }
+
+    const shipMeta = art?.sheet?.("sea_ships");
+    const shipUrl = useHd ? (art?.hdSheetUrl?.("sea_ships") ?? art?.sheetUrl?.("sea_ships")) : art?.sheetUrl?.("sea_ships");
+    const shipImg = shipUrl ? art.getImage(shipUrl) : null;
+    for (const sp of visibleSprites) {
+      if (shipMeta && readyImg(shipImg)) {
+        const nw = shipImg!.naturalWidth || shipImg!.width;
+        const nh = shipImg!.naturalHeight || shipImg!.height;
+        const tw = nw / shipMeta.cols;
+        const th = nh / shipMeta.rows;
+        const col = sp.spriteIdx % shipMeta.cols;
+        const row = Math.floor(sp.spriteIdx / shipMeta.cols);
+        g.drawImage(shipImg!, col * tw, row * th, tw, th, sp.xPx, sp.yPx, sp.w, sp.h);
+      } else {
+        g.fillStyle = sp.isHero ? "#f5d77f" : "#d95b5b";
+        g.beginPath();
+        g.arc(sp.xPx + sp.w / 2, sp.yPx + sp.h / 2, 12, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+
+  /** 对话等待期间持续以 60fps 渲染海浪动画，避免画面静止僵硬 */
+  startIdleWaves(): void {
+    if (this.rafId) return;
+    const tick = (now: number) => {
+      this.render(this.curCamX, this.curCamY, this.curShips, (now - this.startMs) * 0.001, this.curMoving);
+      this.rafId = requestAnimationFrame(tick);
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  stopIdleWaves(): void {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+  }
+}
+
+/** 运行外传主角开局序章演出 (全屏实机 HD-2D 港口剧场 + 真实 WorldMap 60fps 地中海自动航行) */
 export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void> {
   if (!hasDom()) return;
   const introData = ctx.gaidenAssets?.introData;
   if (!introData) return;
+
+  hideDomWorldHud();
   if (!ctx.portAssets) {
     try {
       ctx.portAssets = await loadPortAssets(ctx);
-    } catch { /* fallback colors */ }
+    } catch { /* ignore */ }
   }
+
+  // 确保港口与海上 HD 贴图在序章首帧前全部就绪
+  if (ctx.art?.preloadUrls) {
+    const sheets = ["seachip", "sea_ships", "chars", "portchip_0", "portchip_2"];
+    const urls: (string | null | undefined)[] = [
+      ...sheets.map(s => ctx.art.sheetUrl?.(s)),
+      ...sheets.map(s => ctx.art.hdSheetUrl?.(s)),
+      ...sheets.map(s => ctx.art.hdSheetNormalUrl?.(s)),
+      ...sheets.map(s => ctx.art.hdSheetMatUrl?.(s)),
+      ctx.art.hdGroundAtlasUrl?.(),
+      ctx.art.hdGroundNormalUrl?.(),
+      ctx.art.hdDoorArrowsUrl?.(),
+      ctx.art.hdDoorArrowsNormalUrl?.(),
+      ctx.art.hdBuildingUrl?.(0),
+      ctx.art.hdBuildingNormalUrl?.(0),
+      ctx.art.hdBuildingMatUrl?.(0),
+      ctx.art.hdBuildingUrl?.(2),
+      ctx.art.hdBuildingNormalUrl?.(2),
+      ctx.art.hdBuildingMatUrl?.(2),
+    ];
+    try {
+      await ctx.art.preloadUrls(urls);
+    } catch { /* ignore */ }
+  }
+
+  // 确保热那亚(8)与阿尔及尔(4)在海面上以已发现港口绘制
+  try {
+    ctx.state.model.port(8).region |= 0x10;
+    ctx.state.model.port(4).region |= 0x10;
+  } catch { /* ignore */ }
 
   const host = document.body;
   let skipped = false;
   let cancelWait: (() => void) | null = null;
+  let activePortStage: LivePortCutsceneStage | null = null;
+  let activeSeaStage: LiveSeaCutsceneStage | null = null;
+
+  const stopActiveStages = () => {
+    activePortStage?.stopLoop();
+    activePortStage = null;
+    activeSeaStage?.stopIdleWaves();
+    activeSeaStage = null;
+  };
 
   const root = document.createElement("div");
   root.className = "uw2-gaiden-intro-overlay";
@@ -289,18 +558,35 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
   ].join(";");
 
   const bgLayer = document.createElement("div");
-  bgLayer.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;";
+  bgLayer.style.cssText = "position:absolute;inset:0;overflow:hidden;";
+
+  // 柔和电影压暗遮罩 (用于标题卡与夜景氛围，不遮挡地图主体)
+  const veilLayer = document.createElement("div");
+  veilLayer.style.cssText = [
+    "position:absolute",
+    "inset:0",
+    "z-index:10",
+    "pointer-events:none",
+    "background:radial-gradient(ellipse at center, rgba(6,12,24,0.06) 45%, rgba(4,8,18,0.48) 100%)",
+    "transition:background 300ms ease",
+  ].join(";");
 
   const titleBanner = document.createElement("div");
   titleBanner.style.cssText = [
     "position:relative",
     "z-index:20",
     "text-align:center",
-    "color:#f6e6be",
+    "color:#f8e8c0",
     "font-size:32px",
     "font-weight:700",
+    "line-height:1.65",
     "letter-spacing:4px",
-    "text-shadow:0 4px 18px rgba(0,0,0,0.85)",
+    "padding:26px 46px",
+    "border-radius:14px",
+    "background:rgba(8,15,28,0.72)",
+    "border:1px solid rgba(212,175,95,0.45)",
+    "box-shadow:0 18px 50px rgba(0,0,0,0.6)",
+    "text-shadow:0 3px 14px rgba(0,0,0,0.9)",
     "white-space:pre-line",
     "display:none",
   ].join(";");
@@ -310,7 +596,7 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
   dialogCard.style.cssText = [
     "position:absolute",
     "left:50%",
-    "bottom:30px",
+    "bottom:28px",
     "transform:translateX(-50%)",
     "width:min(760px,92vw)",
     "z-index:30",
@@ -367,7 +653,7 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
   };
   window.addEventListener("keydown", onGlobalKey, true);
 
-  root.append(bgLayer, titleBanner, dialogCard, skipBtn);
+  root.append(bgLayer, veilLayer, titleBanner, dialogCard, skipBtn);
   host.appendChild(root);
 
   const waitAdvance = () => new Promise<void>(resolve => {
@@ -397,29 +683,147 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
     root.addEventListener("click", onClick);
   });
 
-  const waitMs = (ms: number) => new Promise<void>(resolve => {
+  /** 标题卡等待：支持超时自动推进，也支持点击/空格/回车立刻继续 */
+  const waitCardOrClick = (ms: number) => new Promise<void>(resolve => {
     if (skipped) { resolve(); return; }
-    const timer = setTimeout(() => { cancelWait = null; resolve(); }, ms);
-    cancelWait = () => { clearTimeout(timer); cancelWait = null; resolve(); };
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      cancelWait = null;
+      window.removeEventListener("keydown", onKey, true);
+      root.removeEventListener("click", onClick);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        finish();
+      }
+    };
+    const onClick = (e: MouseEvent) => {
+      if (e.target === skipBtn) return;
+      finish();
+    };
+    cancelWait = finish;
+    window.addEventListener("keydown", onKey, true);
+    root.addEventListener("click", onClick);
   });
 
   const showTitleCard = async (lines: string | string[], ms = 2200) => {
     if (skipped) return;
     dialogCard.style.display = "none";
+    veilLayer.style.background = "rgba(6,12,24,0.48)";
     titleBanner.textContent = Array.isArray(lines) ? lines.join("\n") : lines;
     titleBanner.style.display = "block";
-    await waitMs(ms);
+    await waitCardOrClick(ms);
     titleBanner.style.display = "none";
+    veilLayer.style.background = "radial-gradient(ellipse at center, rgba(6,12,24,0.06) 45%, rgba(4,8,18,0.48) 100%)";
   };
 
-  const setStaticBackdrop = (artUrl: string | null) => {
+  const mountPortStage = (portId: number, camX: number, camY: number, gameTime = 32): LivePortCutsceneStage => {
+    stopActiveStages();
     bgLayer.innerHTML = "";
-    if (!artUrl) return;
-    const img = document.createElement("img");
-    img.src = artUrl;
-    img.alt = "";
-    img.style.cssText = "max-width:720px;max-height:460px;width:auto;height:auto;border-radius:12px;border:2px solid rgba(212,175,95,0.55);box-shadow:0 20px 60px rgba(0,0,0,0.75);image-rendering:pixelated;";
-    bgLayer.appendChild(img);
+    const stage = new LivePortCutsceneStage(ctx, portId, gameTime);
+    stage.camX = camX;
+    stage.camY = camY;
+    bgLayer.appendChild(stage.canvas);
+    stage.render();
+    stage.startLoop();
+    activePortStage = stage;
+    return stage;
+  };
+
+  const mountSeaStage = (camX: number, camY: number, ships: CutsceneShip[]): LiveSeaCutsceneStage => {
+    stopActiveStages();
+    bgLayer.innerHTML = "";
+    const stage = new LiveSeaCutsceneStage(ctx);
+    bgLayer.appendChild(stage.canvas);
+    stage.setScene(camX, camY, ships, false);
+    stage.render(camX, camY, ships, 0, false);
+    stage.startIdleWaves();
+    activeSeaStage = stage;
+    return stage;
+  };
+
+  /** 在实机 HD-2D 港口画布上以 60fps 驱动角色沿航点行走 (可同时跟随镜头) */
+  const walkPortActors = async (
+    stage: LivePortCutsceneStage,
+    moves: Array<{ actor: CutscenePortActor; path: Array<[number, number]>; speedTilesPerSec?: number }>,
+    followActor?: CutscenePortActor,
+  ) => {
+    if (skipped) return;
+    const tracks = moves.map(m => {
+      const pts: Array<[number, number]> = [[m.actor.wx, m.actor.wy], ...m.path];
+      let totalDist = 0;
+      const segs: Array<{ x0: number; y0: number; x1: number; y1: number; d: number; dir: number }> = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const dx = pts[i + 1][0] - pts[i][0];
+        const dy = pts[i + 1][1] - pts[i][1];
+        const d = Math.hypot(dx, dy);
+        if (d < 1e-4) continue;
+        const dir = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 1 : 3) : dy >= 0 ? 2 : 0;
+        segs.push({ x0: pts[i][0], y0: pts[i][1], x1: pts[i + 1][0], y1: pts[i + 1][1], d, dir });
+        totalDist += d;
+      }
+      const speed = m.speedTilesPerSec ?? 9.5;
+      return { actor: m.actor, segs, totalDist, durMs: Math.max(150, (totalDist / speed) * 1000) };
+    });
+    const maxDur = Math.max(...tracks.map(t => t.durMs), 150);
+
+    await new Promise<void>(resolve => {
+      let rafId = 0;
+      const t0 = performance.now();
+      const finish = () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        cancelWait = null;
+        for (const tr of tracks) {
+          const last = tr.segs[tr.segs.length - 1];
+          if (last) {
+            tr.actor.wx = last.x1;
+            tr.actor.wy = last.y1;
+            tr.actor.dir = last.dir;
+            tr.actor.phase = 0;
+          }
+        }
+        if (followActor) {
+          stage.camX = followActor.wx;
+          stage.camY = followActor.wy;
+        }
+        resolve();
+      };
+      cancelWait = finish;
+
+      const tick = (now: number) => {
+        if (skipped) { finish(); return; }
+        const elapsed = now - t0;
+        for (const tr of tracks) {
+          const p = Math.min(1, elapsed / tr.durMs);
+          let rem = p * tr.totalDist;
+          for (const seg of tr.segs) {
+            if (rem <= seg.d || seg === tr.segs[tr.segs.length - 1]) {
+              const f = seg.d > 0 ? Math.min(1, rem / seg.d) : 1;
+              tr.actor.wx = seg.x0 + (seg.x1 - seg.x0) * f;
+              tr.actor.wy = seg.y0 + (seg.y1 - seg.y0) * f;
+              tr.actor.dir = seg.dir;
+              tr.actor.phase = p < 1 ? (Math.floor(elapsed / 120) & 1) : 0;
+              break;
+            }
+            rem -= seg.d;
+          }
+        }
+        if (followActor) {
+          stage.camX = followActor.wx;
+          stage.camY = followActor.wy;
+        }
+        if (elapsed >= maxDur) { finish(); return; }
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+    });
   };
 
   const playDialogList = async (list: IntroDialogLine[]) => {
@@ -448,29 +852,39 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
     stage: LiveSeaCutsceneStage,
     ship: CutsceneShip,
     leg: ReadonlyArray<readonly [number, number]>,
-    targetShip?: CutsceneShip & { dx: number; dy: number },
-    stepMs = 34,
+    chaseTarget?: { ship: CutsceneShip; startLead: number; endLead: number },
+    stepMs = 26,
   ) => {
     if (skipped) return;
+    stage.stopIdleWaves();
     const flatDirs: number[] = [];
     for (const [d, cnt] of leg) {
       for (let i = 0; i < cnt; i++) flatDirs.push(d & 7);
     }
-    const totalMs = Math.max(400, flatDirs.length * stepMs);
-    const startX = ship.x;
-    const startY = ship.y;
-    const tStartX = targetShip?.x ?? 0;
-    const tStartY = targetShip?.y ?? 0;
-
-    // 预计算每个子步的累计坐标
+    const totalMs = Math.max(500, flatDirs.length * stepMs);
     const xs = new Float32Array(flatDirs.length + 1);
     const ys = new Float32Array(flatDirs.length + 1);
-    xs[0] = startX;
-    ys[0] = startY;
+    xs[0] = ship.x;
+    ys[0] = ship.y;
     for (let i = 0; i < flatDirs.length; i++) {
       xs[i + 1] = xs[i] + DIR8_DX[flatDirs[i]] / 8;
       ys[i + 1] = ys[i] + DIR8_DY[flatDirs[i]] / 8;
     }
+
+    const updateTargetAhead = (frac: number) => {
+      if (!chaseTarget) return;
+      // 让被追击的商船始终在萨尔瓦多前方真实航道上逃窜，并随进度由 4.5 格拉近至 1.1 格接舷
+      const leadSteps = Math.round((chaseTarget.startLead * (1 - frac) + chaseTarget.endLead * frac) * 8);
+      const tIdx = Math.min(flatDirs.length, Math.floor(frac * flatDirs.length) + leadSteps);
+      const baseX = xs[tIdx];
+      const baseY = ys[tIdx];
+      // 若已接近航迹终点，则沿最后方向微延 1 格保持在萨尔瓦多正前方
+      const extra = Math.max(0, Math.floor(frac * flatDirs.length) + leadSteps - flatDirs.length) / 8;
+      const lastD = flatDirs[Math.max(0, flatDirs.length - 1)] ?? 0;
+      chaseTarget.ship.x = baseX + DIR8_DX[lastD] * extra;
+      chaseTarget.ship.y = baseY + DIR8_DY[lastD] * extra;
+      chaseTarget.ship.dir = flatDirs[Math.min(flatDirs.length - 1, tIdx)] ?? lastD;
+    };
 
     await new Promise<void>(resolve => {
       let rafId = 0;
@@ -481,6 +895,11 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
         ship.x = xs[flatDirs.length];
         ship.y = ys[flatDirs.length];
         if (flatDirs.length) ship.dir = flatDirs[flatDirs.length - 1];
+        updateTargetAhead(1);
+        const finalShips = chaseTarget ? [ship, chaseTarget.ship] : [ship];
+        stage.setScene(ship.x, ship.y, finalShips, false);
+        stage.render(ship.x, ship.y, finalShips, (performance.now() - t0) * 0.001, false);
+        stage.startIdleWaves();
         resolve();
       };
       cancelWait = finish;
@@ -497,13 +916,9 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
         ship.y = ys[lo] + (ys[hi] - ys[lo]) * sub;
         if (lo < flatDirs.length) ship.dir = flatDirs[lo];
 
-        const ships: CutsceneShip[] = [ship];
-        if (targetShip) {
-          targetShip.x = tStartX + targetShip.dx * frac * 0.7;
-          targetShip.y = tStartY + targetShip.dy * frac * 0.7;
-          ships.push(targetShip);
-        }
-        stage.render(ship.x, ship.y, ships, elapsed * 0.001);
+        updateTargetAhead(frac);
+        const ships: CutsceneShip[] = chaseTarget ? [ship, chaseTarget.ship] : [ship];
+        stage.render(ship.x, ship.y, ships, elapsed * 0.001, true);
         if (frac >= 1) { finish(); return; }
         rafId = requestAnimationFrame(tick);
       };
@@ -514,69 +929,137 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
   try {
     if (heroId === 0 && introData.miranda) {
       const md = introData.miranda;
-      // 第一幕: 1522 热那亚 · 贝尔蒂家 (与皮耶德初遇)
-      ctx.bgm?.playGaidenSong?.(1);
-      await showTitleCard([md.act1Title, "", ...(md.act1Prologue ?? [])], 2600);
-      setStaticBackdrop(ctx.art?.buildingUrl?.(7) ?? null);
-      await playDialogList(md.act1Dialog ?? []);
+      const act1Lines: IntroDialogLine[] = md.act1Dialog ?? [];
 
-      // 第二幕: 3年后 · 热那亚海上实机 60fps 自动航行
+      // 第一幕: 1522 热那亚实机 HD-2D 街道 —— 皮耶德在银行门口被债主追赶，一路跑进贝尔蒂家
+      ctx.bgm?.playGaidenSong?.(1);
+      const genoaStage = mountPortStage(8, 51, 53, 32);
+      const pietro: CutscenePortActor = { row: 4, wx: 51, wy: 53, dir: 2, phase: 0 };
+      const creditor: CutscenePortActor = { row: 7, wx: 44, wy: 54, dir: 1, phase: 0, hidden: true };
+      const miranda: CutscenePortActor = { row: 0, wx: 69, wy: 42, dir: 2, phase: 0 };
+      genoaStage.actors = [pietro, creditor, miranda];
+
+      await showTitleCard([md.act1Title, "", ...(md.act1Prologue ?? [])], 2600);
+
+      // 银行门前开场对话 (第 0..2 句)
+      if (!skipped && act1Lines.length >= 3) {
+        await playDialogList(act1Lines.slice(0, 1));
+        creditor.hidden = false;
+        await walkPortActors(genoaStage, [{ actor: creditor, path: [[49, 54]], speedTilesPerSec: 11 }]);
+        await playDialogList(act1Lines.slice(1, 3));
+        // 实机 60fps 街道追逐：皮耶德从热那亚银行奔向贝尔蒂家，债主紧追不舍！
+        await walkPortActors(
+          genoaStage,
+          [
+            { actor: pietro, path: [[51, 54], [69, 54], [69, 43]], speedTilesPerSec: 12 },
+            { actor: creditor, path: [[66, 54], [66, 46]], speedTilesPerSec: 10 },
+          ],
+          pietro,
+        );
+        // 镜头稳稳对准贝尔蒂家门前，演绎屋内与皮耶德初遇的完整剧情
+        pietro.dir = 0;
+        miranda.dir = 2;
+        creditor.wx = 67;
+        creditor.wy = 44;
+        creditor.dir = 1;
+        genoaStage.camX = 68;
+        genoaStage.camY = 41;
+        await playDialogList(act1Lines.slice(3));
+      } else if (!skipped) {
+        await playDialogList(act1Lines);
+      }
+
+      // 第二幕: 3年后 · 热那亚海上真实 WorldMap + WebGL2 HD-2D 60fps 自动航行入港
       if (!skipped) {
-        bgLayer.innerHTML = "";
-        await showTitleCard(md.act2Title ?? ["3年后", "热那亚海上"], 1800);
-        const stage = new LiveSeaCutsceneStage(ctx);
-        bgLayer.appendChild(stage.canvas);
         const ship: CutsceneShip = {
           x: md.seaStart?.x ?? 200,
           y: md.seaStart?.y ?? 350,
           dir: md.seaStart?.dir ?? 2,
           isHero: true,
         };
-        await playSeaLeg(stage, ship, md.leg1 ?? [], undefined, 26);
+        const seaStage = mountSeaStage(ship.x, ship.y, [ship]);
+        await showTitleCard(md.act2Title ?? ["3年后", "热那亚海上"], 1800);
+        await playSeaLeg(seaStage, ship, md.leg1 ?? [], undefined, 24);
         if (!skipped) {
-          stage.render(ship.x, ship.y, [ship], 0);
           await playDialogList(md.midSeaDialog ?? []);
         }
-        await playSeaLeg(stage, ship, md.leg2 ?? [], undefined, 26);
+        await playSeaLeg(seaStage, ship, md.leg2 ?? [], undefined, 24);
       }
 
-      // 第三幕: 热那亚广场
+      // 第三幕: 热那亚码头广场实机 HD-2D (弗里奥、商人与米兰达)
       if (!skipped) {
-        setStaticBackdrop(ctx.art?.buildingUrl?.(0) ?? null);
+        const act3Lines: IntroDialogLine[] = md.act3Dialog ?? [];
+        const dockStage = mountPortStage(8, 46, 63, 34);
+        const furio: CutscenePortActor = { row: 5, wx: 45, wy: 64, dir: 1, phase: 0 };
+        const merchant: CutscenePortActor = { row: 7, wx: 48, wy: 64, dir: 3, phase: 0 };
+        const mirandaDock: CutscenePortActor = { row: 0, wx: 46, wy: 65, dir: 0, phase: 0 };
+        dockStage.actors = [furio, merchant, mirandaDock];
         await showTitleCard(md.act3Title ?? "热那亚港", 1200);
-        await playDialogList(md.act3Dialog ?? []);
+        if (act3Lines.length >= 7) {
+          await playDialogList(act3Lines.slice(0, 7));
+          // 米兰达说完「我得赶快走」后跑向城内
+          await walkPortActors(dockStage, [
+            { actor: mirandaDock, path: [[53, 65], [53, 55]], speedTilesPerSec: 12 },
+          ]);
+          mirandaDock.hidden = true;
+          await playDialogList(act3Lines.slice(7));
+        } else {
+          await playDialogList(act3Lines);
+        }
       }
     } else if (heroId === 1 && introData.salvador) {
       const sd = introData.salvador;
-      // 第一幕: 萨尔瓦多童年往事
+      // 第一幕: 阿尔及尔月夜实机 HD-2D 港口 —— 萨尔瓦多童年记忆
       ctx.bgm?.playGaidenSong?.(13);
-      setStaticBackdrop(ctx.art?.buildingUrl?.(7) ?? null);
-      await playDialogList(sd.act1Dialog ?? []);
+      const algiersNight = mountPortStage(4, 48, 84, 4);
+      const esmeralda: CutscenePortActor = { row: 6, wx: 47, wy: 83, dir: 2, phase: 0 };
+      const jose: CutscenePortActor = { row: 5, wx: 49, wy: 83, dir: 3, phase: 0 };
+      const aydin: CutscenePortActor = { row: 2, wx: 40, wy: 84, dir: 1, phase: 0, hidden: true };
+      const hilton: CutscenePortActor = { row: 7, wx: 39, wy: 84, dir: 1, phase: 0, hidden: true };
+      algiersNight.actors = [esmeralda, jose, aydin, hilton];
 
-      // 第二幕: 1525 地中海双船追击实机过场
+      const s1Lines: IntroDialogLine[] = sd.act1Dialog ?? [];
+      if (s1Lines.length >= 6) {
+        await playDialogList(s1Lines.slice(0, 3));
+        await walkPortActors(algiersNight, [{ actor: jose, path: [[49, 84], [43, 84]], speedTilesPerSec: 8 }]);
+        jose.hidden = true;
+        await playDialogList(s1Lines.slice(3, 5));
+        aydin.hidden = false;
+        hilton.hidden = false;
+        await walkPortActors(algiersNight, [
+          { actor: aydin, path: [[45, 84]], speedTilesPerSec: 9 },
+          { actor: hilton, path: [[44, 84]], speedTilesPerSec: 8 },
+        ]);
+        await playDialogList(s1Lines.slice(5));
+      } else {
+        await playDialogList(s1Lines);
+      }
+
+      // 第二幕: 1525 地中海真实 WorldMap + WebGL2 HD-2D 双船追击过场
       if (!skipped) {
         ctx.bgm?.playGaidenSong?.(sd.seaBgm ?? 2);
-        bgLayer.innerHTML = "";
-        await showTitleCard(sd.act2Title ?? "1525年  地中海", 1800);
-        const stage = new LiveSeaCutsceneStage(ctx);
-        bgLayer.appendChild(stage.canvas);
         const playerShip: CutsceneShip = {
           x: sd.playerStart?.x ?? 200,
           y: sd.playerStart?.y ?? 374,
-          dir: sd.playerStart?.dir ?? 6,
+          dir: sd.playerStart?.dir ?? 0,
           isHero: true,
         };
-        const targetShip = {
-          x: sd.targetStart?.x ?? 176,
-          y: sd.targetStart?.y ?? 367,
-          dir: sd.targetStart?.dir ?? 1,
-          dx: sd.targetStart?.dx ?? 4,
-          dy: sd.targetStart?.dy ?? -4,
+        const targetShip: CutsceneShip = {
+          x: playerShip.x,
+          y: playerShip.y - 4.5,
+          dir: 0,
           isHero: false,
         };
-        await playSeaLeg(stage, playerShip, sd.chasePath ?? [], targetShip, 22);
+        const seaStage = mountSeaStage(playerShip.x, playerShip.y, [playerShip, targetShip]);
+        await showTitleCard(sd.act2Title ?? "1525年  地中海", 1800);
+        await playSeaLeg(
+          seaStage,
+          playerShip,
+          sd.chasePath ?? [],
+          { ship: targetShip, startLead: 4.5, endLead: 1.1 },
+          20,
+        );
         if (!skipped) {
-          stage.render(playerShip.x, playerShip.y, [playerShip, targetShip], 0);
           await playDialogList(sd.boardDialog ?? []);
         }
         if (!skipped) {
@@ -587,6 +1070,7 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
       }
     }
   } finally {
+    stopActiveStages();
     window.removeEventListener("keydown", onGlobalKey, true);
     root.remove();
   }
