@@ -13,6 +13,7 @@ import {
 } from "../model/world_helpers.ts";
 import { calcCargoUsed, calcShipLoadTotal } from "../domain/fleet.ts";
 import { getCashCap } from "../core/prefs.ts";
+import { handleModalTabArrowKey } from "./modals.ts";
 import { ListSelect } from "./dos/listsel.js";
 import { getPersonPortraitSrc, hasDom } from "./modals.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
@@ -232,6 +233,7 @@ export function openExpeditionWindow(ctx: any): void {
 
   const win = document.createElement("div");
   win.className = "uw2-card uw2-float-win";
+  win.tabIndex = -1;
   win.addEventListener("pointerdown", e => e.stopPropagation());
   win.addEventListener("mousedown", e => e.stopPropagation());
   win.addEventListener("click", e => e.stopPropagation());
@@ -241,6 +243,8 @@ export function openExpeditionWindow(ctx: any): void {
       e.preventDefault();
       e.stopPropagation();
       closeExpeditionWindow();
+    } else if (handleModalTabArrowKey(win, e)) {
+      e.stopPropagation();
     } else if (e.key !== "F8") {
       e.stopPropagation();
     }
@@ -350,7 +354,11 @@ function renderContents(): void {
     b.type = "button";
     b.className = `uw2-btn uw2-tab-btn ${state.activeTab === id ? "active" : ""}`;
     b.textContent = label;
-    b.addEventListener("click", () => { state.activeTab = id; renderContents(); });
+    b.addEventListener("click", () => {
+      state.activeTab = id;
+      renderContents();
+      if (!document.activeElement || !win.contains(document.activeElement)) win.focus({ preventScroll: true });
+    });
     tabs.appendChild(b);
   }
 

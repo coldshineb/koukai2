@@ -225,12 +225,14 @@ export class Opening {
   async waitNoInput() { while (this.inputState()) { this.flushKeys(); await this.poll(); } }   // 4e59
   async prepWait() { this.flushKeys(); await this.waitNoInput(); }                   // 2c57 (磁盘重置), 3856, 4e59
   async waitSkip() {                                                                 // 4f0d
-    do { const k = this.input(); if (k === 0x0d || k === 0x20) await this.abort(); await this.poll(); } while (this.timerGet());
+    const anySkip = !this.sys.timer?.virtual;
+    do { const k = this.input(); if (k === 0x0d || k === 0x20 || (anySkip && k === 0x1b)) await this.abort(); await this.poll(); } while (this.timerGet());
   }
   async waitAddSkip(n) { await this.prepWait(); this.timerAdd(n); await this.waitSkip(); }   // 4f31
   async waitEsc(n) {                                                                 // 4fd5
+    const anySkip = !this.sys.timer?.virtual;
     await this.prepWait(); this.timerAdd(n);
-    do { const k = this.input(); if (k === 0x1b) await this.abort(); await this.poll(); } while (this.timerGet());
+    do { const k = this.input(); if (k === 0x1b || (anySkip && (k === 0x0d || k === 0x20))) await this.abort(); await this.poll(); } while (this.timerGet());
   }
   async fadeSkip(n, pal) {                                                           // 4f6d
     await this.prepWait();

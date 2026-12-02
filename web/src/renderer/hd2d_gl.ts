@@ -14,6 +14,15 @@ export interface Hd2dSprite {
   isHero: boolean;
 }
 
+export interface Hd2dBuilding {
+  xPx: number;
+  yPx: number;
+  w: number;
+  h: number;
+  sortY: number;
+  uvRect: [number, number, number, number];
+}
+
 export interface Hd2dRenderParams {
   vw: number;
   vh: number;
@@ -39,9 +48,21 @@ export interface Hd2dRenderParams {
   charsCols: number;
   charsRows: number;
   sprites: Hd2dSprite[];
+  bldAlb?: HTMLImageElement | null;
+  bldNrm?: HTMLImageElement | null;
+  bldMat?: HTMLImageElement | null;
+  buildings?: Hd2dBuilding[];
+  doorArrows?: Hd2dBuilding[];
+  doorArrowAlb?: HTMLImageElement | null;
+  doorArrowNrm?: HTMLImageElement | null;
+  groundBytes?: Uint8Array | null;
+  groundAtlas?: HTMLImageElement | null;
+  groundNrm?: HTMLImageElement | null;
+  portStyle?: number;
   sceneKind?: "port" | "sea";
   worldOriginPx?: [number, number];
   stormMix?: number;
+  heroMoveDir?: [number, number];
 }
 
 interface TexEntry {
@@ -67,45 +88,256 @@ precision highp usampler2D;
 in vec2 vUV;
 
 uniform usampler2D uMapTex;
+uniform usampler2D uGroundMapTex;
 uniform sampler2D uAlbTex;
 uniform sampler2D uNrmTex;
 uniform sampler2D uMatTex;
+uniform sampler2D uGroundAtlas;
+uniform sampler2D uGroundNrmTex;
 uniform vec2 uViewSize;
 uniform vec2 uCamPx;
 uniform vec2 uMapSize;
 uniform vec2 uAtlasGrid;
 uniform float uTilePx;
 uniform float uTiltStrength;
+uniform float uIsSea;
+uniform float uUseHdGround;
+uniform float uPortStyle;
 
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNrmHeight;
 layout(location = 2) out vec4 outMat;
+
+bool isHazardTile(uint tid) {
+  return tid >= 0x30u && tid <= 0x32u;
+}
+
+bool isSeaArchTile(uint tid) {
+  return tid >= 0x71u && tid <= 0x7fu;
+}
+
+void sampleSeaCell(vec2 tc, vec2 ddx, vec2 ddy, out vec4 alb, out vec4 nrm, out vec4 mat, out uint tid) {
+  ivec2 mc = clamp(ivec2(floor(tc)), ivec2(0), ivec2(uMapSize) - 1);
+  tid = texelFetch(uMapTex, mc, 0).r;
+  vec2 texTilePx = vec2(textureSize(uAlbTex, 0)) / uAtlasGrid;
+  vec2 halfPx = 0.5 / max(texTilePx, vec2(1.0));
+  vec2 padL = clamp(fract(tc), halfPx, 1.0 - halfPx);
+  float col = float(tid % uint(uAtlasGrid.x));
+  float row = float(tid / uint(uAtlasGrid.x));
+  vec2 aUV = (vec2(col, row) + padL) / uAtlasGrid;
+  alb = textureGrad(uAlbTex, aUV, ddx, ddy);
+  nrm = textureGrad(uNrmTex, aUV, ddx, ddy);
+  mat = textureGrad(uMatTex, aUV, ddx, ddy);
+}
 
 void main() {
   // vUV.y = 0 在画面底部, 1 在画面顶部; 做柔和 2.5D 微距透视缩放，保持角色中心区域 1:1 比例
   float dyNorm = vUV.y - 0.5;
   float persp = 1.0 / (1.0 - dyNorm * uTiltStrength);
   vec2 centeredPx = (vec2(vUV.x, 1.0 - vUV.y) - 0.5) * uViewSize;
-  // 垂直轻微拉伸抵消压扁感，呈现立面饱满的 HD-2D 沙盘透视
   vec2 warpedPx = vec2(centeredPx.x * persp, centeredPx.y * mix(1.0, persp, 0.72)) + uViewSize * 0.5;
   vec2 worldPx = warpedPx + uCamPx;
   vec2 tileCoord = worldPx / uTilePx;
-
-  ivec2 mapCell = clamp(ivec2(floor(tileCoord)), ivec2(0), ivec2(uMapSize) - 1);
-  uint tileId = texelFetch(uMapTex, mapCell, 0).r;
-
-  vec2 localUV = fract(tileCoord);
-  // 半纹素钳位，并用连续 tileCoord 导数传给 textureGrad，彻底杜绝 fract 跳变引起的 1px Mipmap 接缝线
-  vec2 padLocal = clamp(localUV, vec2(0.5 / 64.0), vec2(63.5 / 64.0));
-  float col = float(tileId % uint(uAtlasGrid.x));
-  float row = float(tileId / uint(uAtlasGrid.x));
-  vec2 atlasUV = (vec2(col, row) + padLocal) / uAtlasGrid;
   vec2 dUVdx = dFdx(tileCoord) / uAtlasGrid;
   vec2 dUVdy = dFdy(tileCoord) / uAtlasGrid;
 
-  vec4 alb = textureGrad(uAlbTex, atlasUV, dUVdx, dUVdy);
-  vec4 nrm = textureGrad(uNrmTex, atlasUV, dUVdx, dUVdy);
-  vec4 mat = textureGrad(uMatTex, atlasUV, dUVdx, dUVdy);
+  vec4 alb, nrm, mat;
+  uint tileId;
+
+  if (uUseHdGround > 0.5 && uIsSea < 0.5) {
+    // 4×4 大尺度径向高斯采样 (半径 ±2 格 ~190px): 彻底圆滑海岸锯齿转角与生物群落边界，零直边方块!
+    vec2 gp = tileCoord - 0.5;
+    ivec2 gi0 = ivec2(floor(gp));
+    vec2 gf = fract(gp);
+    float wW = 0.0, wG = 0.0, wS = 0.0, wR = 0.0, wTot = 0.0;
+    ivec2 waterMc = ivec2(0);
+    float bestWaterD2 = 999.0;
+    for (int dy = -1; dy <= 2; dy++) {
+      for (int dx = -1; dx <= 2; dx++) {
+        vec2 dv = vec2(float(dx), float(dy)) - gf;
+        float gw = smoothstep(2.0, 0.0, abs(dv.x)) * smoothstep(2.0, 0.0, abs(dv.y));
+        ivec2 mc = clamp(gi0 + ivec2(dx, dy), ivec2(0), ivec2(uMapSize) - 1);
+        uint g = texelFetch(uGroundMapTex, mc, 0).r;
+        wTot += gw;
+        if (g == 0u) {
+          wW += gw;
+          float d2 = dot(dv, dv);
+          if (d2 < bestWaterD2) { bestWaterD2 = d2; waterMc = mc; }
+        } else if (g == 1u) wG += gw;
+        else if (g == 2u) wS += gw;
+        else wR += gw;
+      }
+    }
+    wW /= wTot;
+    if (wW < 0.992) {
+      // 直接基于全周期无缝图集做双尺度旋转混合 (消除 mir1 蝴蝶对称镜像线)
+      vec2 tcLand = tileCoord / 4.2;
+      vec2 gdx = dFdx(tcLand) * 0.5;
+      vec2 gdy = dFdy(tcLand) * 0.5;
+      vec2 pLocal = clamp(fract(tcLand) * 0.5, vec2(0.004), vec2(0.496));
+
+      vec2 tcLand2 = vec2(tileCoord.x * 0.8 + tileCoord.y * 0.6, -tileCoord.x * 0.6 + tileCoord.y * 0.8) / 5.7 + vec2(0.37, 0.71);
+      vec2 gdx2 = dFdx(tcLand2) * 0.5;
+      vec2 gdy2 = dFdy(tcLand2) * 0.5;
+      vec2 pLocal2 = clamp(fract(tcLand2) * 0.5, vec2(0.004), vec2(0.496));
+
+      vec2 tcCobble = tileCoord / 2.35;
+      vec2 gcdx = dFdx(tcCobble) * 0.5;
+      vec2 gcdy = dFdy(tcCobble) * 0.5;
+      vec2 pCobble = clamp(fract(tcCobble) * 0.5, vec2(0.004), vec2(0.496));
+
+      vec2 tcMacro = tileCoord * 0.11 + vec2(0.31, 0.67);
+      vec2 pMacro = clamp(fract(tcMacro) * 0.5, vec2(0.004), vec2(0.496));
+
+      vec2 qGrass = (uPortStyle < 1.5) ? vec2(0.0, 0.0) : vec2(0.5, 0.0);
+      vec2 qCobble = vec2(0.0, 0.5);
+      vec2 qSand = vec2(0.5, 0.5);
+
+      vec3 cGrass = mix(
+        textureGrad(uGroundAtlas, qGrass + pLocal, gdx, gdy).rgb,
+        textureGrad(uGroundAtlas, qGrass + pLocal2, gdx2, gdy2).rgb,
+        0.42
+      );
+      float macroWave = sin(tileCoord.x * 0.55 + tileCoord.y * 0.42) * cos(tileCoord.x * 0.27 - tileCoord.y * 0.61);
+      cGrass *= (1.0 + macroWave * 0.045);
+
+      vec3 cCobble = textureGrad(uGroundAtlas, qCobble + pCobble, gcdx, gcdy).rgb;
+      vec3 cCobbleM = textureGrad(uGroundAtlas, qCobble + pMacro, gdx * 0.4, gdy * 0.4).rgb;
+      cCobble *= (0.94 + 0.12 * dot(cCobbleM, vec3(0.333)));
+      if (abs(uPortStyle - 1.0) < 0.4 || abs(uPortStyle - 4.0) < 0.4 || abs(uPortStyle - 5.0) < 0.4) {
+        cCobble *= vec3(0.84, 0.87, 0.93);
+      }
+
+      vec3 cSand = mix(
+        textureGrad(uGroundAtlas, qSand + pLocal, gdx, gdy).rgb,
+        textureGrad(uGroundAtlas, qSand + pLocal2, gdx2, gdy2).rgb,
+        0.38
+      );
+
+      vec3 nGrass = textureGrad(uGroundNrmTex, qGrass + pLocal, gdx, gdy).rgb;
+      vec3 nCobble = textureGrad(uGroundNrmTex, qCobble + pCobble, gcdx, gcdy).rgb;
+      vec3 nSand = textureGrad(uGroundNrmTex, qSand + pLocal, gdx, gdy).rgb;
+
+      float landSum = max(0.001, (wG + wS + wR));
+      float nG = wG / landSum;
+      float nS = wS / landSum;
+      float nR = wR / landSum;
+
+      float edgeNoise = sin(tileCoord.x * 6.5 + cos(tileCoord.y * 5.9) * 1.6) * 0.09
+                      + sin(tileCoord.x * 16.3 - tileCoord.y * 14.9) * 0.05;
+      // 道路保持清晰路缘，草坪与沙地超宽柔顺过渡
+      float rSharpen = smoothstep(0.34, 0.64, nR + edgeNoise * 0.35);
+      float gsSum = max(0.001, nG + nS);
+      float gVsS = smoothstep(0.18, 0.82, (nG / gsSum) + edgeNoise * 1.15);
+
+      vec3 baseGS = mix(cSand, cGrass, gVsS);
+      vec3 nrmGS = mix(nSand, nGrass, gVsS);
+      float roadCrease = 1.0 - smoothstep(0.0, 0.25, abs(rSharpen - 0.5)) * 0.12 * step(0.02, rSharpen) * step(rSharpen, 0.98);
+      vec3 landCol = mix(baseGS, cCobble, rSharpen) * roadCrease;
+      vec3 landNrm = normalize(mix(nrmGS, nCobble, rSharpen) * 2.0 - 1.0) * 0.5 + 0.5;
+      vec4 landMat = vec4(0.0, 0.04, 0.90, 0.0);
+
+      if (wW > 0.008) {
+        sampleSeaCell(vec2(waterMc) + fract(tileCoord), dUVdx, dUVdy, alb, nrm, mat, tileId);
+        // 宽距柔和海岸过渡 + 浅海渐变浪边
+        float coastNoise = sin(tileCoord.x * 3.1 + cos(tileCoord.y * 2.7)) * 0.08
+                         + cos(tileCoord.x * 7.3 - tileCoord.y * 6.9) * 0.04;
+        bool isQuayWall = (rSharpen > 0.58);
+        float shoreMix = isQuayWall
+          ? smoothstep(0.42, 0.58, wW + coastNoise * 0.25)
+          : smoothstep(0.18, 0.82, wW + coastNoise);
+        float wallLip = isQuayWall ? (1.0 - smoothstep(0.0, 0.14, abs(wW - 0.50)) * 0.24) : 1.0;
+        outColor = vec4(mix(landCol * wallLip, alb.rgb, shoreMix), 1.0);
+        outNrmHeight = mix(vec4(landNrm, isQuayWall ? 0.10 : 0.04), nrm, shoreMix);
+        outMat = mix(landMat, mat, shoreMix);
+      } else {
+        outColor = vec4(landCol, 1.0);
+        outNrmHeight = vec4(landNrm, 0.04);
+        outMat = landMat;
+      }
+      return;
+    }
+  }
+
+  sampleSeaCell(tileCoord, dUVdx, dUVdy, alb, nrm, mat, tileId);
+
+  // 航行与港内海岸跨图块平滑轮廓重构（保护暗礁/冰山/漩涡及港口与聚落建筑实体本身不糊化；消除 4 采样死区导致的河口/海岸直角错位）
+  bool selfProtected = isHazardTile(tileId) || (isSeaArchTile(tileId) && mat.b > 0.85);
+  bool allowPortGround = (uIsSea < 0.5) && (nrm.a < 0.12) && ((mat.b < 0.26) || (mat.r > 0.5));
+  if ((uIsSea > 0.5 && !selfProtected) || allowPortGround) {
+    float wobble = sin(tileCoord.x * 4.3 + tileCoord.y * 2.9) * 0.024 + cos(tileCoord.x * 2.1 - tileCoord.y * 4.7) * 0.020;
+    float r = (uIsSea > 0.5 ? 0.22 : 0.135) + wobble;
+    float rd = r * 0.7071;
+    vec2 offs[8];
+    float ws[8];
+    offs[0] = vec2(-r, 0.0);  ws[0] = 0.90;
+    offs[1] = vec2( r, 0.0);  ws[1] = 0.90;
+    offs[2] = vec2(0.0, -r);  ws[2] = 0.90;
+    offs[3] = vec2(0.0,  r);  ws[3] = 0.90;
+    offs[4] = vec2(-rd, -rd); ws[4] = 0.65;
+    offs[5] = vec2( rd, -rd); ws[5] = 0.65;
+    offs[6] = vec2(-rd,  rd); ws[6] = 0.65;
+    offs[7] = vec2( rd,  rd); ws[7] = 0.65;
+
+    float wSelf = 0.95;
+    float wSum = wSelf;
+    float wWater = mat.r * wSelf;
+    vec3 watAlbAcc = (mat.r > 0.5) ? alb.rgb * wSelf : vec3(0.0);
+    float watCnt = (mat.r > 0.5) ? wSelf : 0.0;
+    vec3 lndAlbAcc = (mat.r <= 0.5) ? alb.rgb * wSelf : vec3(0.0);
+    float biomeAcc = (mat.r <= 0.5) ? mat.b * wSelf : 0.0;
+    float elevAcc = (mat.r <= 0.5) ? nrm.a * wSelf : 0.0;
+    float lndCnt = (mat.r <= 0.5) ? wSelf : 0.0;
+
+    for (int i = 0; i < 8; i++) {
+      vec4 na, nn, nm;
+      uint ntid;
+      sampleSeaCell(tileCoord + offs[i], dUVdx, dUVdy, na, nn, nm, ntid);
+      if (uIsSea > 0.5 && isHazardTile(ntid)) continue;
+      bool nArchStruct = (uIsSea > 0.5) && isSeaArchTile(ntid) && (nm.b > 0.85);
+      if (uIsSea < 0.5 && (nn.a >= 0.12 || (nm.b >= 0.26 && nm.r <= 0.5))) continue;
+      float wt = ws[i];
+      if (nArchStruct) {
+        // 海港/村落建筑底座计为绿地陆块权重，避免小岛边缘渗水，同时不将屋顶高光颜色混入周边岸线
+        wSum += wt;
+        lndAlbAcc += vec3(0.173, 0.447, 0.243) * wt;
+        biomeAcc += 0.25 * wt;
+        elevAcc += 0.14 * wt;
+        lndCnt += wt;
+      } else {
+        wSum += wt;
+        wWater += nm.r * wt;
+        if (nm.r > 0.5) {
+          watAlbAcc += na.rgb * wt;
+          watCnt += wt;
+        } else {
+          lndAlbAcc += na.rgb * wt;
+          biomeAcc += nm.b * wt;
+          elevAcc += nn.a * wt;
+          lndCnt += wt;
+        }
+      }
+    }
+    if (wSum > 0.0) {
+      float sw = wWater / wSum;
+      if (watCnt > 0.001 && lndCnt > 0.001) {
+        float waterBlend = smoothstep(0.28, 0.72, sw);
+        alb.rgb = mix(lndAlbAcc / lndCnt, watAlbAcc / watCnt, waterBlend);
+        mat.b = mix(biomeAcc / lndCnt, 0.08, waterBlend);
+        nrm.a = mix(elevAcc / lndCnt, 0.06, waterBlend);
+        mat.r = smoothstep(0.16, 0.84, sw);
+      } else {
+        if (mat.r < 0.35 && lndCnt > 0.0) {
+          float nbBiome = biomeAcc / lndCnt;
+          if (abs(nbBiome - mat.b) > 0.06) {
+            alb.rgb = mix(alb.rgb, lndAlbAcc / lndCnt, 0.45);
+            mat.b = mix(mat.b, nbBiome, 0.45);
+          }
+        }
+        mat.r = sw;
+      }
+    }
+  }
 
   outColor = vec4(alb.rgb, 1.0);
   outNrmHeight = nrm;
@@ -142,15 +374,16 @@ void main() {
   vec2 projFoot = vec2(xs, ys);
 
   float invPersp = 1.0 / perspF;
-  float scaleW = mix(1.0, invPersp, 0.45);
-  float scaleH = mix(1.0, invPersp, 0.28);
+  float uniScale = mix(1.0, invPersp, 0.36);
+  float scaleW = uniScale;
+  float scaleH = uniScale;
 
   vec2 localOffset;
   if (uIsShadow > 0.5) {
     float up = 1.0 - aQuad.y;
     localOffset = vec2(
-      (aQuad.x - 0.5) * uRect.z * scaleW * 0.65 + up * uShadowShear.x * uRect.z,
-      up * uShadowShear.y * uRect.w * 0.34
+      (aQuad.x - 0.5) * uRect.z * scaleW * 0.56 + up * uShadowShear.x * uRect.z,
+      up * uShadowShear.y * uRect.w * 0.18
     );
   } else {
     localOffset = vec2(
@@ -181,8 +414,8 @@ void main() {
   vec4 alb = texture(uCharsAlb, vTexUV);
   if (alb.a < 0.25) discard;
   if (uIsShadow > 0.5) {
-    // 软接地阴影写入暗化与极弱遮蔽 (海上船只水线影更轻柔，避免悬空厚黑影)
-    outColor = vec4(0.06, 0.08, 0.14, alb.a * mix(0.38, 0.22, uIsSea));
+    // 软接地阴影写入暗化与极弱遮蔽 (贴紧脚底与水线，避免向下拉伸出倒影鬼影)
+    outColor = vec4(0.06, 0.08, 0.14, alb.a * mix(0.28, 0.20, uIsSea));
     outNrmHeight = vec4(0.5, 0.5, 1.0, 0.0);
     outMat = vec4(0.0, 0.0, 0.0, 0.0);
     return;
@@ -190,7 +423,47 @@ void main() {
   vec4 nrm = texture(uCharsNrm, vTexUV);
   outColor = vec4(alb.rgb, alb.a);
   outNrmHeight = vec4(nrm.rgb, 0.78);
-  outMat = vec4(0.0, 0.0, 0.25, alb.a);
+  // 统一写入 0.94 (>0.88) 使航行战船与港内角色均免受地面植被纹理覆盖，保持纯正手绘材质色彩
+  outMat = vec4(0.0, 0.0, 0.94, alb.a);
+}`;
+
+const VS_BLD = `#version 300 es
+precision highp float;
+in vec2 aQuad;
+uniform vec2 uViewSize;
+uniform vec4 uRect; // x, y, w, h (top-left origin pixels)
+uniform vec4 uUvRect;
+out vec2 vTexUV;
+void main() {
+  vec2 px = uRect.xy + aQuad * uRect.zw;
+  vec2 ndc = vec2(px.x / uViewSize.x * 2.0 - 1.0, 1.0 - px.y / uViewSize.y * 2.0);
+  gl_Position = vec4(ndc, 0.0, 1.0);
+  vTexUV = mix(uUvRect.xy, uUvRect.zw, aQuad);
+}`;
+
+const FS_BLD = `#version 300 es
+precision highp float;
+in vec2 vTexUV;
+uniform sampler2D uBldAlb;
+uniform sampler2D uBldNrm;
+uniform sampler2D uBldMat;
+uniform float uIsFloorDecal;
+layout(location = 0) out vec4 outColor;
+layout(location = 1) out vec4 outNrmHeight;
+layout(location = 2) out vec4 outMat;
+void main() {
+  vec4 alb = texture(uBldAlb, vTexUV);
+  if (alb.a < 0.18) discard;
+  vec4 nrm = texture(uBldNrm, vTexUV);
+  vec4 mat = texture(uBldMat, vTexUV);
+  outColor = vec4(alb.rgb, alb.a);
+  if (uIsFloorDecal > 0.5) {
+    outNrmHeight = vec4(nrm.rgb, 0.08);
+    outMat = vec4(0.0, 0.48, 0.95, alb.a);
+  } else {
+    outNrmHeight = vec4(nrm.rgb, max(nrm.a, 0.48));
+    outMat = vec4(0.0, mat.g, 0.92, alb.a);
+  }
 }`;
 
 // Pass 2: 核心实时光影、太阳斜射投影、Contact AO、动态波光水面反射、灯火溢光、体积光束与微尘粒子
@@ -213,6 +486,7 @@ uniform float uOvercastMix;
 uniform float uIsSea;
 uniform float uStormMix;
 uniform vec2 uHeroUv;
+uniform vec2 uHeroMoveDir;
 
 out vec4 fragColor;
 
@@ -231,6 +505,37 @@ float vnoise(vec2 p) {
   float c = hash21(i + vec2(0.0, 1.0));
   float d = hash21(i + vec2(1.0, 1.0));
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// 全球无缝周期噪声：水平晶格严格按 periodX 取模，跨 180° 经线零接缝
+float worldNoise(vec2 p, float periodX) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float ix0 = mod(i.x, periodX);
+  float ix1 = mod(i.x + 1.0, periodX);
+  float a = hash21(vec2(ix0, i.y));
+  float b = hash21(vec2(ix1, i.y));
+  float c = hash21(vec2(ix0, i.y + 1.0));
+  float d = hash21(vec2(ix1, i.y + 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float worldFbm2(vec2 p, float periodX) {
+  return worldNoise(p, periodX) * 0.65 + worldNoise(p * 2.0, periodX * 2.0) * 0.35;
+}
+
+// 高速无网格重复有机树林高度场（全周期平滑域扭曲多频噪点，无需 3×3 嵌套循环，GPU 开销降 5 倍）
+float foliageField(vec2 worldPx) {
+  vec2 warp = vec2(
+    worldNoise(worldPx / 30.0, 2304.0),
+    worldNoise(worldPx / 30.0 + vec2(7.4, 3.9), 2304.0)
+  ) * 18.0;
+  vec2 p = worldPx + warp;
+  float macro = worldNoise(p / 24.0, 2880.0);
+  float mid   = worldNoise(p / 10.0, 6912.0);
+  float fine  = worldNoise(worldPx / 4.0, 17280.0);
+  return macro * 0.52 + mid * 0.34 + fine * 0.14;
 }
 
 vec3 evalWaveNormal(vec2 worldPx, float t) {
@@ -278,8 +583,8 @@ void main() {
   float emissive = mat.g;
   float specStr = mat.b;
 
-  // 计算太阳 / 月亮方位与光色（vUV.y 朝上：+y 光从上方照下，与原作右侧光照/左侧暗影对齐）
-  vec3 sunDirDay = normalize(vec3(0.56, 0.52, 0.64));
+  // 计算太阳 / 月亮方位与光色（vUV.y 朝上：+y 光从右上方斜照，投出经典左/左下清晰街区与船体阴影）
+  vec3 sunDirDay = normalize(vec3(0.76, 0.34, 0.56));
   vec3 sunDirDawn = normalize(vec3(0.84, 0.34, 0.42));
   vec3 sunDirDusk = normalize(vec3(-0.86, 0.32, 0.38));
   vec3 sunDirNight = normalize(vec3(-0.48, 0.52, 0.70));
@@ -290,34 +595,34 @@ void main() {
     + sunDirNight * uNightMix
   );
 
-  vec3 sunCol = mix(vec3(1.16, 1.07, 0.92), vec3(1.22, 0.74, 0.54), uDawnMix);
-  sunCol = mix(sunCol, vec3(1.36, 0.70, 0.32), uDuskMix);
-  sunCol = mix(sunCol, vec3(0.20, 0.34, 0.68), uNightMix);
-  sunCol = mix(sunCol, vec3(0.70, 0.78, 0.90), uOvercastMix * 0.75);
+  vec3 sunCol = mix(vec3(1.06, 1.00, 0.90), vec3(1.12, 0.70, 0.50), uDawnMix);
+  sunCol = mix(sunCol, vec3(1.24, 0.66, 0.30), uDuskMix);
+  sunCol = mix(sunCol, vec3(0.18, 0.32, 0.64), uNightMix);
+  sunCol = mix(sunCol, vec3(0.68, 0.74, 0.84), uOvercastMix * 0.70);
 
-  vec3 skyAmb = mix(vec3(0.35, 0.41, 0.53), vec3(0.30, 0.28, 0.44), uDawnMix);
-  skyAmb = mix(skyAmb, vec3(0.26, 0.20, 0.38), uDuskMix);
+  vec3 skyAmb = mix(vec3(0.32, 0.36, 0.43), vec3(0.26, 0.24, 0.39), uDawnMix);
+  skyAmb = mix(skyAmb, vec3(0.23, 0.18, 0.34), uDuskMix);
   skyAmb = mix(skyAmb, vec3(0.055, 0.085, 0.19), uNightMix);
-  skyAmb = mix(skyAmb, vec3(0.32, 0.37, 0.46), uOvercastMix * 0.65);
+  skyAmb = mix(skyAmb, vec3(0.28, 0.33, 0.42), uOvercastMix * 0.65);
 
   vec2 texel = 1.0 / uViewSize;
 
-  // 1. 连续细腻太阳斜向阴影光线步进（港口 20 步街区阴影；海上缩短步长以表现山脉/林冠立体浮雕而不拉过长黑条）
+  // 1. 连续细腻太阳斜向阴影光线步进（港口 22 步约 34px 利落单层投影；海上短步长表现山林浮雕）
   float sunShadow = 1.0;
   if (elev < 0.36 && uOvercastMix < 0.85) {
     float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    vec2 rayStep = vec2(sunDir.x, sunDir.y) * texel * mix(1.45, 0.62, uIsSea);
+    vec2 rayStep = vec2(sunDir.x, sunDir.y) * texel * mix(1.55, 0.62, uIsSea);
     float maxHit = 0.0;
-    for (int s = 1; s <= 20; s++) {
+    for (int s = 1; s <= 22; s++) {
       float fs = float(s) - 0.5 + ign * 0.85;
       vec2 suv = clamp(vUV + rayStep * fs, vec2(0.002), vec2(0.998));
       float sh = texture(uNrmTex, suv).a;
-      float needed = elev + fs * mix(0.024, 0.036, uIsSea);
-      float occ = smoothstep(needed, needed + 0.14, sh);
-      float atten = 1.0 - (fs / 21.0);
+      float needed = elev + fs * mix(0.020, 0.036, uIsSea);
+      float occ = smoothstep(needed, needed + 0.13, sh);
+      float atten = smoothstep(23.0, 9.0, fs);
       maxHit = max(maxHit, occ * atten * 0.92);
     }
-    float shadowFloor = mix(0.36, 0.54, uIsSea);
+    float shadowFloor = mix(0.32, 0.54, uIsSea);
     sunShadow = clamp(1.0 - maxHit * mix(1.0, 0.40, uOvercastMix), shadowFloor, 1.0);
   }
 
@@ -335,31 +640,195 @@ void main() {
   }
 
   vec3 viewDir = normalize(vec3(0.0, -0.25, 1.0));
-  vec3 albedo = pow(max(baseCol.rgb, vec3(0.001)), vec3(1.12));
+  vec3 albedo = pow(max(baseCol.rgb, vec3(0.001)), vec3(specStr > 0.88 ? 1.04 : 1.18));
 
-  vec3 lit;
-  if (isWater > 0.35) {
-    // 3. 动态高清海水：港口微波 vs 远海长涌
-    vec2 screenWorldOffset = uIsSea > 0.5 ? uWorldOriginPx : uCamPx;
-    vec2 worldPx = vec2(vUV.x * uViewSize.x, (1.0 - vUV.y) * uViewSize.y) + screenWorldOffset;
+  // 海上全球世界像素坐标（严格按 69120px 周长对齐）
+  vec2 screenWorldOffset = uIsSea > 0.5 ? uWorldOriginPx : uCamPx;
+  vec2 screenPx = vec2(vUV.x * uViewSize.x, (1.0 - vUV.y) * uViewSize.y);
+  vec2 worldPx = screenPx + screenWorldOffset;
+
+  // 飘浮积云淡影（让昼间广阔洋面与大陆拥有鲜活天气层次）
+  if (uIsSea > 0.5 && uOvercastMix < 0.78 && uNightMix < 0.85) {
+    float cNoise = worldFbm2(worldPx / 240.0 + vec2(uTimeSec * 0.022, uTimeSec * 0.009), 288.0);
+    float cloudShadow = smoothstep(0.54, 0.82, cNoise) * 0.28 * (1.0 - uOvercastMix) * (1.0 - uNightMix);
+    sunShadow *= (1.0 - cloudShadow);
+  }
+
+  // 港内低矮地表世界坐标高清重绘：大块错缝石板广场 / 港湾条石码头 / 风成细沙 / 自然草甸集群（彻底告别 32px 重复马赛克砖感）
+  if (uIsSea < 0.5 && isWater < 0.30 && elev < 0.16 && specStr < 0.27) {
+    if (specStr >= 0.135) {
+      bool isQuayPier = specStr >= 0.21;
+      vec2 slabSize = isQuayPier ? vec2(32.0, 18.0) : vec2(22.0, 14.0);
+      float rowId = floor(worldPx.y / slabSize.y);
+      vec2 cellUv = vec2(mod(worldPx.x + mod(rowId, 2.0) * slabSize.x * 0.5, slabSize.x) / slabSize.x, mod(worldPx.y, slabSize.y) / slabSize.y);
+      float colId = floor((worldPx.x + mod(rowId, 2.0) * slabSize.x * 0.5) / slabSize.x);
+      float slabRnd = hash21(vec2(colId, rowId));
+      float dEdge = min(min(cellUv.x, 1.0 - cellUv.x) * slabSize.x, min(cellUv.y, 1.0 - cellUv.y) * slabSize.y);
+      float mortar = 1.0 - smoothstep(0.6, 2.1, dEdge);
+      vec2 bevelDir = vec2(
+        cellUv.x < 0.12 ? -1.0 : (cellUv.x > 0.88 ? 1.0 : 0.0),
+        cellUv.y < 0.16 ? 1.0 : (cellUv.y > 0.84 ? -1.0 : 0.0)
+      );
+      N = normalize(N + vec3(bevelDir * (1.0 - mortar) * 0.12, 0.0));
+      float stoneGrain = worldFbm2(worldPx / 7.0, 4096.0);
+      vec3 toneVar = mix(vec3(0.93, 0.92, 0.90), vec3(1.06, 1.04, 1.01), slabRnd) * (0.94 + 0.12 * stoneGrain);
+      vec3 stoneCol = albedo * toneVar;
+      stoneCol = mix(stoneCol, stoneCol * 0.62, mortar * (isQuayPier ? 0.65 : 0.55));
+      albedo = mix(albedo, stoneCol, isQuayPier ? 0.85 : 0.82);
+    } else if (specStr < 0.065) {
+      float isGreenLawn = smoothstep(0.015, 0.085, baseCol.g - baseCol.r * 0.96);
+      if (isGreenLawn > 0.02) {
+        float f0 = foliageField(worldPx * 0.42);
+        float tuft = worldFbm2(worldPx / 18.0, 1440.0);
+        float glade = smoothstep(0.28, 0.72, worldFbm2(worldPx / 88.0, 576.0));
+        float grassShade = mix(0.84, 1.12, clamp(f0 * 0.52 + tuft * 0.32 + glade * 0.28, 0.0, 1.0));
+        vec3 warmMeadow = albedo * grassShade * vec3(0.95, 1.02, 0.90);
+        albedo = mix(albedo, warmMeadow, isGreenLawn * 0.78);
+      }
+    } else {
+      // 自然细腻沙漠/沙滩矿物细纹
+      float ripple = worldFbm2(worldPx * vec2(0.045, 0.11), 2048.0);
+      float grit = worldNoise(worldPx / 4.0, 13824.0);
+      vec3 sandVar = albedo * mix(0.94, 1.05, ripple * 0.68 + grit * 0.32);
+      albedo = mix(albedo, sandVar, 0.45);
+    }
+  } else if (uIsSea < 0.5 && isWater < 0.30 && elev >= 0.35 && specStr < 0.88) {
+    // 港内实体建筑/城墙世界坐标手绘风化质感：打破 64px 重复砖瓦克隆感，增加墙面钙化/暖冷矿物色变与凿石微法线
+    float bMacro = worldFbm2(worldPx / 46.0, 2048.0);
+    float bGrain = worldNoise(worldPx / 3.5, 13824.0);
+    float gX = worldNoise((worldPx + vec2(2.0, 0.0)) / 3.5, 13824.0) - bGrain;
+    float gY = worldNoise((worldPx - vec2(0.0, 2.0)) / 3.5, 13824.0) - bGrain;
+    N = normalize(N + vec3(-gX, -gY, 0.0) * 0.14);
+    vec3 mineralTint = mix(vec3(0.93, 0.94, 0.97), vec3(1.06, 1.02, 0.96), bMacro) * (0.95 + 0.10 * bGrain);
+    albedo = mix(albedo, albedo * mineralTint, 0.68);
+  }
+
+  // 海上无重复世界坐标自然生态重绘：森林立体圆冠、林间阳光草甸、金色流动沙丘（全程平滑权重过渡，绝无跳变切线）
+  if (uIsSea > 0.5 && isWater < 0.45 && specStr > 0.14 && specStr < 0.88) {
+    float forestW = 1.0 - smoothstep(0.28, 0.50, specStr);
+    float duneW = smoothstep(0.38, 0.58, specStr) * (1.0 - smoothstep(0.66, 0.76, specStr));
+    if (forestW > 0.02) {
+      float f0 = foliageField(worldPx);
+      float fx = foliageField(worldPx + vec2(2.0, 0.0));
+      float fy = foliageField(worldPx - vec2(0.0, 2.0));
+      float glade = smoothstep(0.45, 0.75, worldFbm2(worldPx / 120.0, 576.0));
+      float canopyH = clamp(f0 - glade * 0.42, 0.0, 1.0);
+      vec2 gradT = vec2(fx - f0, fy - f0) * (1.15 * mix(1.0, 0.22, glade)) * forestW;
+      N = normalize(N + vec3(-gradT.x, -gradT.y, 0.0));
+
+      float macroTint = worldFbm2(worldPx / 48.0, 1440.0);
+      vec3 deepWood = vec3(0.11, 0.27, 0.13);
+      vec3 lushCanopy = mix(vec3(0.17, 0.40, 0.16), vec3(0.26, 0.49, 0.20), macroTint);
+      vec3 sunlitCrown = vec3(0.35, 0.58, 0.23);
+      vec3 meadow = mix(vec3(0.24, 0.46, 0.19), vec3(0.35, 0.55, 0.24), macroTint);
+
+      vec3 treeCol = mix(deepWood, lushCanopy, smoothstep(0.20, 0.62, canopyH));
+      treeCol = mix(treeCol, sunlitCrown, smoothstep(0.62, 0.90, canopyH));
+      vec3 procForest = mix(treeCol, meadow, glade * 0.75);
+      float isGreenish = smoothstep(-0.02, 0.05, baseCol.g - baseCol.r * 0.88);
+      albedo = mix(albedo, procForest, isGreenish * 0.82 * forestW * (1.0 - isWater));
+    }
+    if (duneW > 0.02) {
+      // 有机扭曲的撒哈拉错落风成沙丘与砾漠细节（取代单调斜向正弦条纹）
+      float warpA = worldFbm2(worldPx / 80.0, 864.0) * 3.8;
+      float warpB = worldFbm2(worldPx / 24.0 + vec2(5.1, 2.7), 2880.0) * 1.4;
+      float wx = worldPx.x * (6.28318530718 / 69120.0);
+      float ridgeA = 1.0 - abs(sin(wx * 540.0 + worldPx.y * 0.038 + warpA));
+      float ridgeB = 1.0 - abs(cos(wx * 1080.0 - worldPx.y * 0.028 + warpB));
+      float d0 = ridgeA * 0.62 + ridgeB * 0.38;
+      float dx = (1.0 - abs(sin((worldPx.x + 2.0) * (6.28318530718 / 69120.0) * 540.0 + worldPx.y * 0.038 + warpA))) * 0.62
+               + (1.0 - abs(cos((worldPx.x + 2.0) * (6.28318530718 / 69120.0) * 1080.0 - worldPx.y * 0.028 + warpB))) * 0.38;
+      float dy = (1.0 - abs(sin(wx * 540.0 + (worldPx.y - 2.0) * 0.038 + warpA))) * 0.62
+               + (1.0 - abs(cos(wx * 1080.0 - (worldPx.y - 2.0) * 0.028 + warpB))) * 0.38;
+      float sandGrit = worldNoise(worldPx / 5.0, 13824.0);
+      N = normalize(N + vec3(-(dx - d0) * 0.65, -(dy - d0) * 0.65, 0.0) * duneW);
+      vec3 duneShadow = vec3(0.56, 0.42, 0.25);
+      vec3 duneCrest = mix(vec3(0.74, 0.60, 0.38), vec3(0.80, 0.66, 0.43), sandGrit);
+      vec3 warmSand = mix(duneShadow, duneCrest, smoothstep(0.28, 0.85, d0));
+      albedo = mix(albedo, warmSand, 0.56 * duneW * (1.0 - isWater));
+    }
+  }
+
+  vec3 lit = vec3(0.0);
+  if (isWater < 0.96) {
+    // 4. 固体地形与建筑：立体凹凸法线漫反射 + 微光泽高光 + 半球环境光 + 阴影
+    float ndotlS = max(dot(N, sunDir), 0.0);
+    float rimS = pow(1.0 - max(dot(N, viewDir), 0.0), 2.2) * (0.14 + 0.18 * uDuskMix + 0.12 * uDawnMix);
+    vec3 halfVecS = normalize(sunDir + viewDir);
+    float matSpec = specStr > 0.88 ? mix(0.03, 0.10, uIsSea) : specStr;
+    float specPow = mix(12.0, 44.0, matSpec);
+    float spec = pow(max(dot(N, halfVecS), 0.0), specPow) * matSpec * 0.45;
+    vec3 direct = sunCol * (ndotlS * 0.95 + spec) * sunShadow;
+    float ambShadow = mix(0.66, 1.0, sunShadow);
+    vec3 ambient = skyAmb * (0.78 + 0.22 * N.z) * ao * ambShadow + vec3(0.08, 0.06, 0.04) * max(0.0, -N.y) * ao * ambShadow;
+    lit = albedo * (ambient + direct) + sunCol * rimS * sunShadow;
+  }
+  if (isWater > 0.04) {
+    // 3. 动态高清海水：港口微波 vs 远海长涌 + 动态岸浪 + 船只V字白浪尾迹 (与陆地海岸平滑混溶，绝无硬切线)
     vec3 wN = uIsSea > 0.5
       ? evalSeaWaveNormal(worldPx, uTimeSec * (1.0 + uStormMix * 0.9), 1.0 + uStormMix * 0.85)
       : evalWaveNormal(worldPx, uTimeSec);
     vec3 surfN = normalize(mix(N, wN, 0.92));
 
-    // 开阔深水采用连续均匀海水基色，海上保留较丰润近岸浅蓝与大陆架过渡
     float deepMask = smoothstep(0.45, 0.95, isWater);
-    vec3 pureOcean = uIsSea > 0.5 ? vec3(0.052, 0.225, 0.52) : vec3(0.032, 0.165, 0.42);
-    pureOcean = mix(pureOcean, vec3(0.028, 0.105, 0.24), uStormMix * 0.72);
-    vec3 oceanAlbedo = mix(albedo, pureOcean, deepMask * mix(0.82, 0.34, uIsSea));
+    vec3 pureOcean = uIsSea > 0.5 ? vec3(0.052, 0.24, 0.55) : vec3(0.032, 0.165, 0.42);
     if (uIsSea > 0.5) {
-      float crestShade = clamp(wN.y * 0.48 + wN.x * 0.20, -0.14, 0.24);
+      float depthVar = worldFbm2(worldPx / 120.0, 576.0);
+      pureOcean = mix(vec3(0.032, 0.17, 0.45), vec3(0.068, 0.28, 0.60), depthVar);
+      pureOcean = mix(pureOcean, vec3(0.028, 0.11, 0.26), uStormMix * 0.72);
+    }
+    vec3 oceanAlbedo = mix(albedo, pureOcean, deepMask * mix(0.62, 0.56, uIsSea));
+    float surfFoam = 0.0;
+    if (uIsSea > 0.5) {
+      float crestShade = clamp(wN.y * 0.55 + wN.x * 0.22, -0.15, 0.26);
       oceanAlbedo *= 1.0 + crestShade * deepMask;
+
+      // 近岸呼吸式动态拍岸白浪动画 + 透亮翡翠浅滩
+      if (isWater < 0.78) {
+        float wJitter = worldFbm2(worldPx / 24.0, 2880.0);
+        float surfWave = sin(isWater * 26.0 + uTimeSec * 2.3 + wJitter * 3.0);
+        float shoreEnv = smoothstep(0.05, 0.22, isWater) * (1.0 - smoothstep(0.34, 0.76, isWater));
+        surfFoam = smoothstep(0.32, 0.90, surfWave) * shoreEnv * 0.72;
+        float shelfTint = smoothstep(0.04, 0.35, isWater) * (1.0 - smoothstep(0.35, 0.78, isWater));
+        oceanAlbedo = mix(oceanAlbedo, vec3(0.11, 0.46, 0.62), shelfTint * 0.45);
+      }
+
+      // 旗舰航行实时 V 字船尾散沫浪迹（用高频噪点打碎直线条，形成真实海面泡沫波纹）
+      if (length(uHeroMoveDir) > 0.1) {
+        vec2 heroPx = vec2(uHeroUv.x * uViewSize.x, (1.0 - uHeroUv.y) * uViewSize.y) + vec2(0.0, 6.0);
+        vec2 rel = screenPx - heroPx;
+        vec2 back = -normalize(uHeroMoveDir);
+        vec2 side = vec2(-back.y, back.x);
+        float b = dot(rel, back);
+        float s = dot(rel, side);
+        if (b > 4.0 && b < 88.0) {
+          float wNoise1 = worldNoise(worldPx / 5.0 - uHeroMoveDir * uTimeSec * 2.2, 13824.0);
+          float wNoise2 = worldNoise(worldPx / 10.0 - uHeroMoveDir * uTimeSec * 1.4, 6912.0);
+          float froth = smoothstep(0.28, 0.78, wNoise1 * 0.65 + wNoise2 * 0.45);
+          float armWidth = mix(3.2, 8.5, clamp(b / 80.0, 0.0, 1.0));
+          float arm = abs(abs(s) - (5.0 + b * 0.34 + (wNoise2 - 0.5) * 4.5));
+          float vArm = smoothstep(armWidth, 0.5, arm) * smoothstep(4.0, 14.0, b) * (1.0 - smoothstep(18.0, 86.0, b));
+          float centerWake = smoothstep(6.5, 0.8, abs(s)) * (1.0 - smoothstep(8.0, 58.0, b)) * 0.60;
+          float ripple = 0.55 + 0.45 * sin(b * 0.42 - uTimeSec * 6.0 + wNoise2 * 4.0);
+          surfFoam = max(surfFoam, clamp((vArm + centerWake) * froth * ripple * 0.92, 0.0, 0.78));
+        }
+      }
+
       // 暴风雨白沫浪峰
       if (uStormMix > 0.1) {
         float foam = smoothstep(0.20, 0.48, wN.y - abs(wN.x) * 0.4) * uStormMix * deepMask;
-        oceanAlbedo = mix(oceanAlbedo, vec3(0.55, 0.72, 0.82), foam * 0.45);
+        surfFoam = max(surfFoam, foam * 0.52);
       }
+      oceanAlbedo = mix(oceanAlbedo, vec3(0.76, 0.88, 0.94), surfFoam * (1.0 - uNightMix * 0.45));
+    } else if (isWater < 0.86) {
+      // 港内浅水：柔顺翡翠近岸透色与轻柔防波堤拍岸白浪（告别生硬锯齿白花）
+      float wJitter = worldFbm2(worldPx / 18.0, 2880.0);
+      float surfWave = sin(isWater * 20.0 + uTimeSec * 2.0 + wJitter * 2.6);
+      float shoreEnv = smoothstep(0.04, 0.24, isWater) * (1.0 - smoothstep(0.38, 0.80, isWater));
+      surfFoam = smoothstep(0.38, 0.92, surfWave) * shoreEnv * 0.48;
+      float shelfTint = smoothstep(0.04, 0.36, isWater) * (1.0 - smoothstep(0.38, 0.82, isWater));
+      oceanAlbedo = mix(oceanAlbedo, vec3(0.10, 0.44, 0.60), shelfTint * 0.52);
+      oceanAlbedo = mix(oceanAlbedo, vec3(0.84, 0.94, 0.98), surfFoam * (1.0 - uNightMix * 0.45));
     }
 
     // 平面反射采样上方岸堤/船只/灯火
@@ -376,7 +845,6 @@ void main() {
     vec3 envRefl = mix(reflCol * mix(0.68, 0.36, uNightMix), skyRefl, clamp(reflMatWater * 0.85 + 0.38, 0.34, 0.90));
     envRefl += vec3(1.15, 0.66, 0.22) * reflEm * (uNightMix * 1.1 + uDuskMix * 0.55);
 
-    // 水面高光严格锁定极陡波峰（细碎星芒 + 海面柔和日耀粼粼光路径）
     vec3 waterLightDir = normalize(vec3(sunDir.x * 0.75, 0.72, 0.42));
     vec3 waterHalf = normalize(waterLightDir + vec3(0.0, -0.35, 1.0));
     float specBase = max(dot(wN, waterHalf), 0.0);
@@ -386,30 +854,22 @@ void main() {
 
     float ndotl = max(dot(surfN, sunDir), 0.0);
     float fresnel = pow(1.0 - max(dot(surfN, viewDir), 0.0), 2.6) * 0.42 + 0.14;
-    vec3 waterBase = oceanAlbedo * (skyAmb * mix(1.25, 1.55, uIsSea) + sunCol * ndotl * mix(0.68, 0.86, uIsSea) * sunShadow) * ao;
-    lit = mix(waterBase, envRefl, fresnel) + sunCol * (sparkle + waveCrest) * glintScale * sunShadow;
-  } else {
-    // 4. 固体地形与建筑：立体凹凸法线漫反射 + 微光泽高光 + 半球环境光 + 阴影
-    float ndotl = max(dot(N, sunDir), 0.0);
-    // 轻微背面边缘轮廓光（强化主体立体感）
-    float rim = pow(1.0 - max(dot(N, viewDir), 0.0), 2.2) * (0.14 + 0.18 * uDuskMix + 0.12 * uDawnMix);
-    vec3 halfVec = normalize(sunDir + viewDir);
-    float specPow = mix(12.0, 44.0, specStr);
-    float spec = pow(max(dot(N, halfVec), 0.0), specPow) * specStr * 0.45;
-
-    vec3 direct = sunCol * (ndotl * 0.95 + spec) * sunShadow;
-    vec3 ambient = skyAmb * (0.78 + 0.22 * N.z) * ao + vec3(0.08, 0.06, 0.04) * max(0.0, -N.y) * ao;
-    lit = albedo * (ambient + direct) + sunCol * rim * sunShadow;
+    float waterAmbOcc = mix(0.62, 1.0, sunShadow);
+    vec3 waterBase = oceanAlbedo * (skyAmb * mix(1.25, 1.50, uIsSea) * waterAmbOcc + sunCol * ndotl * mix(0.68, 0.88, uIsSea) * sunShadow) * ao;
+    vec3 waterLit = mix(waterBase, envRefl * mix(0.72, 1.0, sunShadow), fresnel * (1.0 - surfFoam * 0.7)) + sunCol * (sparkle + waveCrest) * glintScale * sunShadow;
+    float waterMix = smoothstep(0.06, 0.68, isWater);
+    lit = mix(lit, waterLit, waterMix);
   }
 
   // 5. 黄昏与夜晚：暖色发光窗户灯火 + 周边砖路暖光溢散 + 主角提灯照明
   float lanternPhase = uNightMix * 1.0 + uDuskMix * 0.52 + uDawnMix * 0.25;
   if (lanternPhase > 0.02) {
     float flicker = 0.93 + 0.07 * sin(uTimeSec * 4.5 + vUV.x * 40.0 + vUV.y * 30.0);
-    // 窗户本体发暖橙金光 (触发 Pass 3 HDR Bloom)
-    lit += vec3(1.55, 0.92, 0.34) * emissive * lanternPhase * flicker;
+    // 窗户本体发暖橙金光，招牌前景徽标保留清晰原色高亮避免泛黄糊成一团
+    vec3 emTint = mix(vec3(1.45, 0.88, 0.34), albedo * 1.40 + vec3(0.18, 0.15, 0.08), 0.55);
+    lit += emTint * emissive * lanternPhase * flicker;
 
-    // 9-tap 窗户暖灯溢光到附近墙壁与地砖
+    // 9-tap 窗户暖灯溢光到附近墙壁与地砖 (避开高对比自发光标识本身以保留夜间锐利度)
     float spill = 0.0;
     for (int i = -1; i <= 1; i++) {
       for (int j = -1; j <= 1; j++) {
@@ -417,11 +877,14 @@ void main() {
         spill += texture(uMatTex, suv).g;
       }
     }
-    lit += albedo * vec3(1.15, 0.68, 0.28) * (spill / 9.0) * lanternPhase * 1.35 * flicker;
+    float spillDamp = 1.0 - smoothstep(0.08, 0.42, emissive);
+    lit += albedo * vec3(1.15, 0.68, 0.28) * (spill / 9.0) * lanternPhase * 1.35 * flicker * spillDamp;
 
-    // 玩家身边柔和便携提灯暖光圈
+    // 玩家身边提灯暖光圈（海上仅微弱照亮船身附近避免深海刺眼探照光斑）
     vec2 dHero = (vUV - uHeroUv) * vec2(uViewSize.x / uViewSize.y, 1.0);
-    float heroGlow = exp(-dot(dHero, dHero) * 32.0) * (uNightMix * 1.05 + uDuskMix * 0.28);
+    float glowRadius = mix(32.0, 240.0, uIsSea);
+    float glowAmt = mix(uNightMix * 1.05 + uDuskMix * 0.28, uNightMix * 0.42 + uDuskMix * 0.14, uIsSea);
+    float heroGlow = exp(-dot(dHero, dHero) * glowRadius) * glowAmt;
     lit += albedo * vec3(1.35, 0.86, 0.42) * heroGlow;
   }
 
@@ -430,8 +893,8 @@ void main() {
     float rayCoord = (vUV.x * 0.72 + (1.0 - vUV.y) * 0.55) * 9.0 - uTimeSec * 0.14;
     float shafts = pow(max(0.0, sin(rayCoord) * 0.5 + 0.5), 3.0) * vnoise(vec2(rayCoord * 1.3, uTimeSec * 0.18));
     float cornerMask = smoothstep(0.0, 0.85, vUV.y) * smoothstep(1.0, 0.1, vUV.x);
-    vec3 rayCol = mix(vec3(0.45, 0.40, 0.28), vec3(0.65, 0.36, 0.16), uDuskMix);
-    lit += rayCol * shafts * cornerMask * (0.14 - 0.10 * uNightMix);
+    vec3 rayCol = mix(vec3(0.42, 0.36, 0.24), vec3(0.65, 0.36, 0.16), uDuskMix);
+    lit += rayCol * shafts * cornerMask * (0.06 - 0.04 * uNightMix);
   }
 
   // 稀疏微光浮尘 / 夜晚萤火 (仅港内近景开启，远海大地图保持清晰视野)
@@ -445,8 +908,16 @@ void main() {
       float dist = length(fcell - center);
       float mote = smoothstep(0.075, 0.0, dist) * (0.35 + 0.65 * sin(uTimeSec * 2.0 + rnd * 30.0));
       vec3 moteCol = mix(vec3(1.10, 0.92, 0.58), vec3(1.30, 0.76, 0.26), uNightMix + uDuskMix * 0.5);
-      lit += moteCol * mote * (0.16 + 0.34 * (uNightMix + uDuskMix));
+      lit += moteCol * mote * (0.12 + 0.30 * (uNightMix + uDuskMix));
     }
+  }
+
+  // 远海北部地平线柔和空气透视薄雾（提升微缩大地图纵向空间感）
+  if (uIsSea > 0.5) {
+    float horizonFog = smoothstep(0.76, 1.0, vUV.y) * 0.08 * (1.0 - uNightMix * 0.55);
+    vec3 fogCol = mix(vec3(0.42, 0.64, 0.86), vec3(0.76, 0.46, 0.36), uDuskMix);
+    fogCol = mix(fogCol, vec3(0.74, 0.58, 0.66), uDawnMix);
+    lit = mix(lit, fogCol, horizonFog);
   }
 
   // 半档 HDR 打包到 RGBA8 ([0..2.0] -> [0..1.0]), 让 Pass 3 Bloom 真实捕捉高光
@@ -462,7 +933,7 @@ out vec4 fragColor;
 void main() {
   vec3 c = texture(uLitTex, vUV).rgb * 2.0; // 解包 [0..2] HDR
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  float soft = smoothstep(0.68, 1.25, lum);
+  float soft = smoothstep(1.06, 1.65, lum);
   fragColor = vec4(c * soft * 0.5, 1.0);
 }`;
 
@@ -505,7 +976,7 @@ void main() {
 
   vec3 hdr;
   if (coc > 0.02) {
-    vec2 rad = (coc * 2.6) / uViewSize;
+    vec2 rad = (coc * 1.35) / uViewSize;
     vec3 sum = texture(uLitTex, vUV).rgb;
     sum += texture(uLitTex, vUV + vec2(rad.x, 0.0)).rgb;
     sum += texture(uLitTex, vUV - vec2(rad.x, 0.0)).rgb;
@@ -521,10 +992,10 @@ void main() {
   }
 
   vec3 bloom = texture(uBloomTex, vUV).rgb * 2.0;
-  hdr += bloom * 0.62;
+  hdr += bloom * 0.38;
 
   // ACES Filmic 色调映射 + 电影级微暗角
-  vec3 mapped = acesFilm(hdr * 1.08);
+  vec3 mapped = acesFilm(hdr * 0.95);
   // 微弱 S 型质感对比与暖高光微润色
   mapped = mix(mapped, mapped * mapped * (3.0 - 2.0 * mapped), 0.18);
 
@@ -585,6 +1056,7 @@ export class Hd2dPortRenderer {
 
   private progTerrain: WebGLProgram;
   private progSprite: WebGLProgram;
+  private progBld: WebGLProgram;
   private progLight: WebGLProgram;
   private progBloomExt: WebGLProgram;
   private progBloomBlur: WebGLProgram;
@@ -604,7 +1076,9 @@ export class Hd2dPortRenderer {
   private texBloomB: WebGLTexture | null = null;
 
   private texMap: WebGLTexture;
+  private texGroundMap: WebGLTexture;
   private mapHash = 0;
+  private groundHash = 0;
   private imgTexCache = new Map<string, TexEntry>();
 
   constructor() {
@@ -625,6 +1099,7 @@ export class Hd2dPortRenderer {
 
     this.progTerrain = linkProgram(gl, VS_QUAD, FS_TERRAIN_GBUF);
     this.progSprite = linkProgram(gl, VS_SPRITE, FS_SPRITE);
+    this.progBld = linkProgram(gl, VS_BLD, FS_BLD);
     this.progLight = linkProgram(gl, VS_QUAD, FS_HD2D_LIGHT);
     this.progBloomExt = linkProgram(gl, VS_QUAD, FS_BLOOM_EXTRACT);
     this.progBloomBlur = linkProgram(gl, VS_QUAD, FS_BLOOM_BLUR);
@@ -632,6 +1107,13 @@ export class Hd2dPortRenderer {
 
     this.texMap = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.texMap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    this.texGroundMap = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.texGroundMap);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -713,6 +1195,19 @@ export class Hd2dPortRenderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, mapW, mapH, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, mapBytes);
   }
 
+  private syncGroundMapTexture(bytes: Uint8Array, w: number, hMap: number) {
+    const gl = this.gl;
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < bytes.length; i++) {
+      h = Math.imul(h ^ bytes[i], 16777619);
+    }
+    if (h === this.groundHash) return;
+    this.groundHash = h;
+    gl.bindTexture(gl.TEXTURE_2D, this.texGroundMap);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, w, hMap, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, bytes);
+  }
+
   render(p: Hd2dRenderParams): HTMLCanvasElement {
     const gl = this.gl;
     const isSea = p.sceneKind === "sea";
@@ -728,6 +1223,11 @@ export class Hd2dPortRenderer {
 
     const tiltStrength = 0.0;
 
+    const useHdGround = Boolean(!isSea && p.groundBytes && p.groundAtlas && p.groundNrm);
+    if (useHdGround && p.groundBytes) {
+      this.syncGroundMapTexture(p.groundBytes, p.mapW, p.mapH);
+    }
+
     // ---- Pass 1: MRT G-Buffer ----
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboGbuf);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
@@ -740,66 +1240,147 @@ export class Hd2dPortRenderer {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, albTex);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, nrmTex);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, matTex);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.texGroundMap);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, useHdGround ? this.getImageTex("ground_alb", p.groundAtlas!, true) : albTex);
+    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, useHdGround ? this.getImageTex("ground_nrm", p.groundNrm!, true) : nrmTex);
     gl.uniform1i(gl.getUniformLocation(this.progTerrain, "uMapTex"), 0);
     gl.uniform1i(gl.getUniformLocation(this.progTerrain, "uAlbTex"), 1);
     gl.uniform1i(gl.getUniformLocation(this.progTerrain, "uNrmTex"), 2);
     gl.uniform1i(gl.getUniformLocation(this.progTerrain, "uMatTex"), 3);
+    gl.uniform1i(gl.getUniformLocation(this.progTerrain, "uGroundMapTex"), 4);
+    gl.uniform1i(gl.getUniformLocation(this.progTerrain, "uGroundAtlas"), 5);
+    gl.uniform1i(gl.getUniformLocation(this.progTerrain, "uGroundNrmTex"), 6);
     gl.uniform2f(gl.getUniformLocation(this.progTerrain, "uViewSize"), p.vw, p.vh);
     gl.uniform2f(gl.getUniformLocation(this.progTerrain, "uCamPx"), p.camPxX, p.camPxY);
     gl.uniform2f(gl.getUniformLocation(this.progTerrain, "uMapSize"), p.mapW, p.mapH);
     gl.uniform2f(gl.getUniformLocation(this.progTerrain, "uAtlasGrid"), p.sheetCols, p.sheetRows);
     gl.uniform1f(gl.getUniformLocation(this.progTerrain, "uTilePx"), p.tilePx);
     gl.uniform1f(gl.getUniformLocation(this.progTerrain, "uTiltStrength"), tiltStrength);
+    gl.uniform1f(gl.getUniformLocation(this.progTerrain, "uIsSea"), isSea ? 1 : 0);
+    gl.uniform1f(gl.getUniformLocation(this.progTerrain, "uUseHdGround"), useHdGround ? 1 : 0);
+    gl.uniform1f(gl.getUniformLocation(this.progTerrain, "uPortStyle"), p.portStyle ?? 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    // ---- Pass 1B: 角色地面阴影与直立角色精灵 ----
-    const sorted = [...p.sprites].sort((a, b) => a.sortY - b.sortY);
-    if (sorted.length > 0) {
-      gl.useProgram(this.progSprite);
+    // ---- Pass 1B: 港内整栋高清建筑 + 角色地面阴影与直立角色精灵 (严格按 sortY 交错深度遮挡) ----
+    const sortedSpr = [...p.sprites].sort((a, b) => a.sortY - b.sortY);
+    const hasBlds = Boolean(p.buildings && p.buildings.length > 0 && p.bldAlb && p.bldNrm && p.bldMat);
+    const bldList = hasBlds ? [...p.buildings!].sort((a, b) => a.sortY - b.sortY) : [];
+    const hasArrows = Boolean(p.doorArrows && p.doorArrows.length > 0 && p.doorArrowAlb && p.doorArrowNrm);
+
+    if (sortedSpr.length > 0 || bldList.length > 0 || hasArrows) {
       gl.bindVertexArray(this.spriteVao);
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, chAlbTex);
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, chNrmTex);
-      gl.uniform1i(gl.getUniformLocation(this.progSprite, "uCharsAlb"), 0);
-      gl.uniform1i(gl.getUniformLocation(this.progSprite, "uCharsNrm"), 1);
-      gl.uniform2f(gl.getUniformLocation(this.progSprite, "uViewSize"), p.vw, p.vh);
-      gl.uniform1f(gl.getUniformLocation(this.progSprite, "uTiltStrength"), tiltStrength);
-      gl.uniform1f(gl.getUniformLocation(this.progSprite, "uIsSea"), isSea ? 1 : 0);
 
-      const shadowShiftX = p.mode === "dusk" ? 0.56 : p.mode === "dawn" ? -0.48 : -0.28;
-      gl.uniform2f(
-        gl.getUniformLocation(this.progSprite, "uShadowShear"),
-        isSea ? shadowShiftX * 0.65 : shadowShiftX,
-        isSea ? 0.28 : 0.42,
-      );
-
-      const uRectLoc = gl.getUniformLocation(this.progSprite, "uRect");
-      const uUvLoc = gl.getUniformLocation(this.progSprite, "uUvRect");
-      const uShadowLoc = gl.getUniformLocation(this.progSprite, "uIsShadow");
+      const shadowShiftX = p.mode === "dusk" ? 0.42 : p.mode === "dawn" ? -0.34 : -0.18;
       const padU = 0.5 / Math.max(1, p.charsAlb.naturalWidth || p.charsAlb.width || p.charsCols * 128);
       const padV = 0.5 / Math.max(1, p.charsAlb.naturalHeight || p.charsAlb.height || p.charsRows * 128);
 
-      // 先画脚底/水线软阴影 (仅对 COLOR_ATTACHMENT0 混色，不覆盖地形法线/高程)
-      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-      gl.uniform1f(uShadowLoc, 1.0);
-      for (const sp of sorted) {
-        const col = sp.spriteIdx % p.charsCols;
-        const row = Math.floor(sp.spriteIdx / p.charsCols);
-        gl.uniform4f(uRectLoc, sp.xPx, sp.yPx, sp.w, sp.h);
-        gl.uniform4f(uUvLoc, col / p.charsCols + padU, row / p.charsRows + padV, (col + 1) / p.charsCols - padU, (row + 1) / p.charsRows - padV);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      // 1) 先把全部角色脚底软阴影贴于地面 (不写高程/法线)
+      if (sortedSpr.length > 0) {
+        gl.useProgram(this.progSprite);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, chAlbTex);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, chNrmTex);
+        gl.uniform1i(gl.getUniformLocation(this.progSprite, "uCharsAlb"), 0);
+        gl.uniform1i(gl.getUniformLocation(this.progSprite, "uCharsNrm"), 1);
+        gl.uniform2f(gl.getUniformLocation(this.progSprite, "uViewSize"), p.vw, p.vh);
+        gl.uniform1f(gl.getUniformLocation(this.progSprite, "uTiltStrength"), tiltStrength);
+        gl.uniform1f(gl.getUniformLocation(this.progSprite, "uIsSea"), isSea ? 1 : 0);
+        gl.uniform2f(
+          gl.getUniformLocation(this.progSprite, "uShadowShear"),
+          isSea ? shadowShiftX * 0.60 : shadowShiftX,
+          isSea ? 0.22 : 0.24,
+        );
+        const uRectS = gl.getUniformLocation(this.progSprite, "uRect");
+        const uUvS = gl.getUniformLocation(this.progSprite, "uUvRect");
+        const uShdS = gl.getUniformLocation(this.progSprite, "uIsShadow");
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+        gl.uniform1f(uShdS, 1.0);
+        for (const sp of sortedSpr) {
+          const col = sp.spriteIdx % p.charsCols;
+          const row = Math.floor(sp.spriteIdx / p.charsCols);
+          gl.uniform4f(uRectS, sp.xPx, sp.yPx, sp.w, sp.h);
+          gl.uniform4f(uUvS, col / p.charsCols + padU, row / p.charsRows + padV, (col + 1) / p.charsCols - padU, (row + 1) / p.charsRows - padV);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
       }
 
-      // 再画立体角色/船只实体并写入法线/高程
+      // 2) 交错合并建筑、门前箭头与人物实体队列，确保箭头清晰盖在门槛上不被建筑物底边截断，且人物踩在箭头上方
+      type DrawItem =
+        | { sortY: number; kind: "bld"; b: Hd2dBuilding }
+        | { sortY: number; kind: "arr"; b: Hd2dBuilding }
+        | { sortY: number; kind: "spr"; s: Hd2dSprite };
+      const queue: DrawItem[] = [];
+      for (const b of bldList) queue.push({ sortY: b.sortY, kind: "bld", b });
+      if (hasArrows) {
+        for (const a of p.doorArrows!) queue.push({ sortY: a.sortY, kind: "arr", b: a });
+      }
+      for (const s of sortedSpr) queue.push({ sortY: s.sortY, kind: "spr", s });
+      queue.sort((a, b) => a.sortY - b.sortY);
+
+      const bAlbTex = hasBlds ? this.getImageTex("bld_alb", p.bldAlb!, true) : null;
+      const bNrmTex = hasBlds ? this.getImageTex("bld_nrm", p.bldNrm!, true) : null;
+      const bMatTex = hasBlds ? this.getImageTex("bld_mat", p.bldMat!, true) : null;
+      const aAlbTex = hasArrows ? this.getImageTex("door_arrow_alb", p.doorArrowAlb!, true) : null;
+      const aNrmTex = hasArrows ? this.getImageTex("door_arrow_nrm", p.doorArrowNrm!, true) : null;
+
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
-      gl.uniform1f(uShadowLoc, 0.0);
-      for (const sp of sorted) {
-        const col = sp.spriteIdx % p.charsCols;
-        const row = Math.floor(sp.spriteIdx / p.charsCols);
-        gl.uniform4f(uRectLoc, sp.xPx, sp.yPx, sp.w, sp.h);
-        gl.uniform4f(uUvLoc, col / p.charsCols + padU, row / p.charsRows + padV, (col + 1) / p.charsCols - padU, (row + 1) / p.charsRows - padV);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      let activeProg = -1;
+      for (const it of queue) {
+        if (it.kind === "bld") {
+          if (activeProg !== 0) {
+            activeProg = 0;
+            gl.useProgram(this.progBld);
+            gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bAlbTex);
+            gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bNrmTex);
+            gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, bMatTex);
+            gl.uniform1i(gl.getUniformLocation(this.progBld, "uBldAlb"), 0);
+            gl.uniform1i(gl.getUniformLocation(this.progBld, "uBldNrm"), 1);
+            gl.uniform1i(gl.getUniformLocation(this.progBld, "uBldMat"), 2);
+            gl.uniform2f(gl.getUniformLocation(this.progBld, "uViewSize"), p.vw, p.vh);
+            gl.uniform1f(gl.getUniformLocation(this.progBld, "uIsFloorDecal"), 0.0);
+          }
+          const { b } = it;
+          gl.uniform4f(gl.getUniformLocation(this.progBld, "uRect"), b.xPx, b.yPx, b.w, b.h);
+          gl.uniform4f(gl.getUniformLocation(this.progBld, "uUvRect"), b.uvRect[0], b.uvRect[1], b.uvRect[2], b.uvRect[3]);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        } else if (it.kind === "arr") {
+          if (activeProg !== 2) {
+            activeProg = 2;
+            gl.useProgram(this.progBld);
+            gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, aAlbTex);
+            gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, aNrmTex);
+            gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, matTex);
+            gl.uniform1i(gl.getUniformLocation(this.progBld, "uBldAlb"), 0);
+            gl.uniform1i(gl.getUniformLocation(this.progBld, "uBldNrm"), 1);
+            gl.uniform1i(gl.getUniformLocation(this.progBld, "uBldMat"), 2);
+            gl.uniform2f(gl.getUniformLocation(this.progBld, "uViewSize"), p.vw, p.vh);
+            gl.uniform1f(gl.getUniformLocation(this.progBld, "uIsFloorDecal"), 1.0);
+          }
+          const { b } = it;
+          gl.uniform4f(gl.getUniformLocation(this.progBld, "uRect"), b.xPx, b.yPx, b.w, b.h);
+          gl.uniform4f(gl.getUniformLocation(this.progBld, "uUvRect"), b.uvRect[0], b.uvRect[1], b.uvRect[2], b.uvRect[3]);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        } else {
+          if (activeProg !== 1) {
+            activeProg = 1;
+            gl.useProgram(this.progSprite);
+            gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, chAlbTex);
+            gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, chNrmTex);
+            gl.uniform1i(gl.getUniformLocation(this.progSprite, "uCharsAlb"), 0);
+            gl.uniform1i(gl.getUniformLocation(this.progSprite, "uCharsNrm"), 1);
+            gl.uniform2f(gl.getUniformLocation(this.progSprite, "uViewSize"), p.vw, p.vh);
+            gl.uniform1f(gl.getUniformLocation(this.progSprite, "uTiltStrength"), tiltStrength);
+            gl.uniform1f(gl.getUniformLocation(this.progSprite, "uIsSea"), isSea ? 1 : 0);
+            gl.uniform1f(gl.getUniformLocation(this.progSprite, "uIsShadow"), 0.0);
+          }
+          const sp = it.s;
+          const col = sp.spriteIdx % p.charsCols;
+          const row = Math.floor(sp.spriteIdx / p.charsCols);
+          gl.uniform4f(gl.getUniformLocation(this.progSprite, "uRect"), sp.xPx, sp.yPx, sp.w, sp.h);
+          gl.uniform4f(gl.getUniformLocation(this.progSprite, "uUvRect"), col / p.charsCols + padU, row / p.charsRows + padV, (col + 1) / p.charsCols - padU, (row + 1) / p.charsRows - padV);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
       }
       gl.disable(gl.BLEND);
     }
@@ -829,6 +1410,8 @@ export class Hd2dPortRenderer {
     gl.uniform1f(gl.getUniformLocation(this.progLight, "uIsSea"), isSea ? 1 : 0);
     gl.uniform1f(gl.getUniformLocation(this.progLight, "uStormMix"), p.stormMix ?? 0);
     gl.uniform2f(gl.getUniformLocation(this.progLight, "uHeroUv"), p.heroScreenX / p.vw, 1.0 - p.heroScreenY / p.vh);
+    const md = p.heroMoveDir ?? [0, 0];
+    gl.uniform2f(gl.getUniformLocation(this.progLight, "uHeroMoveDir"), md[0], md[1]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // ---- Pass 3: 1/4 分辨率 HDR Bloom ----

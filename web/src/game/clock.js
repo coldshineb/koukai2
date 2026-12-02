@@ -21,6 +21,7 @@ import {
 } from "../model/world_helpers.ts";
 import { hasDom, runDomStoryCard } from "../ui/modals.ts";
 import { hideDomBattleHud } from "../ui/battle_hud.ts";
+import { fadeOutDomTitleScreen, hasActiveDomTitleScreen } from "../ui/hud.ts";
 import { captureConsoleText, toSimp } from "../ui/text_util.ts";
 
 const clockWarned = new Set();
@@ -186,14 +187,24 @@ export class GameClock {
   async run() {
     this.c.clock = this;
     const { sys, palette, bgm } = this.c, g = this.m.globals;
-    this.c.portAssets ??= await loadPortAssets(this.c);
+    this.c.portAssets ??= await (this.c.portAssetsPromise ?? loadPortAssets(this.c));
     this.portScene = new SeaScene(this.c, this.c.portAssets); this.portScene.clock = this;
     for (;;) {
-      if (g.port !== GameConst.EMPTY_SLOT) await this.portScene.enter();             // 1721f: 8c53 进港
-      else await this.portScene.enterSea();                                          //        851f 出海
+      const fromTitle = hasDom() && !!this.c.codec && hasActiveDomTitleScreen();
+      if (g.port !== GameConst.EMPTY_SLOT) await this.portScene.enter({ immediate: fromTitle });   // 1721f: 8c53 进港
+      else await this.portScene.enterSea({ immediate: fromTitle });                               //        851f 出海
       if (!(g.options & OptionFlag.BGM)) bgm.fadeOut();
       sys.mouseShow();
-      await palette.fadeToTarget();
+      if (fromTitle) {
+        palette.cur.set(palette.target);
+        palette.writeDAC();
+        // 先在底画布绘制出完整的港口/海域与首帧 HUD，再平滑淡出主标题遮罩
+        delete document.body.dataset.uw2TitleActive;
+        this.c.scr.present?.();
+        await fadeOutDomTitleScreen();
+      } else {
+        await palette.fadeToTarget();
+      }
       await this.mainLoop();
       // 162c8: [03ea] ≠ 0 → 隐藏光标、淡出 (此时 99f2 因 [03ea] ≠ 0 不动作) → 1764f 结束处理 → 1757d 回到标题
       sys.mouseHide(); await palette.fadeBlack();

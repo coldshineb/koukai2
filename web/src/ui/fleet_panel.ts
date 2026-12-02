@@ -1,4 +1,4 @@
-// ui/fleet_panel.ts — 舰队经营一体化大面板 + 人物/舰船情报卡
+// ui/fleet_panel.ts — 舰队经营面板与人物情报卡
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { heroOrDockSlot, personRawBytes } from "../model/world_helpers.ts";
 import { domS16 } from "../domain/economy.ts";
@@ -7,7 +7,7 @@ import { createDomModal, getPersonPortraitSrc, preserveScroll, runDomYesNo } fro
 import { mountCargoShipEditor } from "./buildings/shipyard_parts.ts";
 import { UI_STR } from "./strings.ts";
 // ============================================================================
-// 3. 舰队经营一体化大面板（左选船、右切 船长与舰船 / 水手与比例 / 人事变更 / 积载）
+// 3. 舰队经营面板（船长与舰船 / 水手与比例 / 人事变更 / 积载）
 // ============================================================================
 export function runDomFleetHub(cmd: any): Promise<void> {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, { codec, art } = c;
@@ -373,7 +373,7 @@ export function runDomFleetHub(cmd: any): Promise<void> {
 }
 
 // ============================================================================
-// 4. 现代人物情报弹窗（支持具名头像 + 5 层拼合随机头像，彻底修复艾德瓦等伙伴头像错误）
+// 4. 人物情报弹窗（支持具名头像与拼合头像）
 // ============================================================================
 export async function runDomPersonInfo(
   art: any,

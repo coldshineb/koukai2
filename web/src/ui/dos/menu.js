@@ -452,7 +452,7 @@ export class MenuSystem {
       this.scr.wideDialog.waiting = true;
       this.scr.dirty = true;
       await this.waitPress();
-      this.scr.wideDialog.waiting = false;
+      if (this.scr.wideDialog) this.scr.wideDialog.waiting = false;
       this.scr.dirty = true;
       await this.waitRelease();
       return;

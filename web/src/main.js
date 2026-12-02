@@ -1,4 +1,4 @@
-// main.js — 现代混合引擎入口 (阶段 4: 移除 DOS cpucost / 软件光标，接入现代倍速、独立音量与高清 DOM/CSS 壳层)
+// main.js — 游戏主入口：初始化核心模块、现代 HUD 与场景调度循环
 import { Screen } from "./core/screen.js";
 import { Font } from "./core/font.js";
 import { Sys } from "./core/sys.js";
@@ -50,22 +50,42 @@ const state = new GameState(initState, schema);
 
 const prefs = loadPrefs();
 state._prefs = prefs;
-const bgm = await new BGM(ASSETS).init();
+
+const bgm = new BGM(ASSETS);
+const art = new ArtRegistry(ASSETS);
+const font = new Font();
+const [
+  ,
+  ,
+  names,
+  ,
+  palettesJson,
+  newgameData,
+  mapNodesJson,
+] = await Promise.all([
+  bgm.init(),
+  art.load(),
+  loadJSON(ASSETS + "/data/names.json"),
+  font.load(ASSETS),
+  loadJSON(ASSETS + "/data/palettes.json"),
+  loadJSON(ASSETS + "/data/newgame.json"),
+  loadJSON(ASSETS + "/data/mapnodes.json"),
+]);
 bgm.pack = prefs.bgmPack;
 
 const ctx = {
   scr, sys, ASSETS, state, initState, schema, codec, prefs,
-  art: await new ArtRegistry(ASSETS).load(),
-  names: await loadJSON(ASSETS + "/data/names.json"),
-  font: await new Font().load(ASSETS),
+  art,
+  names,
+  font,
   bgm,
   sfx: new SfxPort("./src/core/sfx_worklet.js", { gain: +(new URLSearchParams(location.search).get("sfxvol") ?? 2) }),
   options: { get animate() { return !!(state.model.globals.options & 1); } },
   portMove: new URLSearchParams(location.search).get("portmove") !== "0",
 };
-ctx.palettes = (await loadJSON(ASSETS + "/data/palettes.json")).palettes;
-ctx.newgameData = await loadJSON(ASSETS + "/data/newgame.json");
-ctx.mapNodes = decodeMapNodesJson(await loadJSON(ASSETS + "/data/mapnodes.json"));
+ctx.palettes = palettesJson.palettes;
+ctx.newgameData = newgameData;
+ctx.mapNodes = decodeMapNodesJson(mapNodesJson);
 ctx.palette = new Palette(scr, sys, paletteTables({ palettes: ctx.palettes }));
 ctx.palette.writeDAC();
 Object.assign(ctx, await createUI(ctx));
@@ -138,20 +158,26 @@ globalThis.UW2Save = {
   },
 };
 
-// 原生 60fps 呈现循环 (无 DOS 虚拟时钟节流与软件光标)
+// 原生 60fps 呈现循环 (无 DOS 虚拟时钟节流与软件光标；主标题全屏 DOM 覆盖期间暂停底层像素重绘以节省 GPU/CPU)
 scr.cursor = null;
 function frame() {
-  scr.present();
+  if (document.body.dataset.uw2TitleActive !== "1") scr.present();
   if (!ctx.halted) requestAnimationFrame(frame);
 }
 
 (async () => {
-  const opening = new Opening(ctx, await loadOpeningData(ASSETS, loadBinary, loadJSON, ctx.art));
-  ctx.scr.full = opening.full;
-  ctx.scr.setPaletteRaw(new Uint8Array(48));
-  requestAnimationFrame(frame);
-  await opening.run();
-  if (ctx.halted) return;
+  const playOpening = !new URLSearchParams(location.search).has("noopening");
+  if (playOpening) {
+    if (hasDom() && ctx.codec) document.body.dataset.uw2FromOpening = "1";
+    const opening = new Opening(ctx, await loadOpeningData(ASSETS, loadBinary, loadJSON, ctx.art));
+    ctx.scr.full = opening.full;
+    ctx.scr.setPaletteRaw(new Uint8Array(48));
+    requestAnimationFrame(frame);
+    await opening.run();
+    if (ctx.halted) return;
+  } else {
+    requestAnimationFrame(frame);
+  }
   if (!(hasDom() && ctx.codec)) await ctx.bgm.stopped();
   while (!ctx.halted) {
     const r = await new Title(ctx).run();

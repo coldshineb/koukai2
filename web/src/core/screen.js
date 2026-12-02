@@ -520,7 +520,7 @@ export class Screen {
       for (let i = 0; i < f.length; i++) out[i] = lut[f[i] & 15];
       if (key) this.drawCursor(cur);
       this.fbCtx.putImageData(this.img, 0, 0);
-      this.ctx.fillStyle = "#070f1c";
+      this.ctx.fillStyle = "#000000";
       this.ctx.fillRect(0, 0, vw, vh);
       const scale = Math.min(vw / SCREEN_W, vh / CANVAS_H);
       const dw = Math.round(SCREEN_W * scale), dh = Math.round(CANVAS_H * scale);
@@ -558,6 +558,13 @@ export class Screen {
       return;
     }
     if (hasDom()) { syncDomDialog(null, null); hideDomWorldHud(); hideDomBattleHud(); hideDomDuelHud(); }
+
+    if (typeof document !== "undefined" && document.body?.dataset?.uw2FromOpening === "1") {
+      this.ctx.fillStyle = "#000000";
+      this.ctx.fillRect(0, 0, vw, vh);
+      this.dirty = false;
+      return;
+    }
 
     // 模式 B: 非全屏过渡场景 (标题 / 建筑内景 / 海战 / 一骑打) 按 4:3 等比居中显示
     this.ctx.fillStyle = "#081222";

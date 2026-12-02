@@ -6,7 +6,7 @@ import { getBuildingArtUrl, getPersonPortraitSrc, preserveScroll } from "../moda
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plUmin } from "./shared.ts";
 // ============================================================================
-// 7. 酒馆一体化工作台 (Tavern — 与交易所 / 码头 / 道具店 / 王宫 1:1 统一结构)
+// 7. 酒馆面板 (Tavern)
 // ============================================================================
 export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, onGamble: () => Promise<void>): Promise<void> {
   const c = b.c, m = b.st.model, codec = c.codec, art = c.art;

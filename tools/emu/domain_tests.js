@@ -140,7 +140,7 @@
     eq("default prefs all rule toggles off",
       prefs.unlock1552 || prefs.unlockCashCap || prefs.fixItemShopNight || prefs.fixPalaceHeroCaptain || prefs.fixScoutSpeedArgs || prefs.unlockTradeLogCap,
       false);
-    eq("default prefs experimental smooth toggles off", prefs.smoothMove || prefs.smoothCamera, false);
+    eq("default prefs smoothPortMove on, smoothSeaMove & smoothCamera off", prefs.smoothPortMove && !prefs.smoothSeaMove && !prefs.smoothCamera, true);
     eq("default prefs expeditionConsole off", prefs.expeditionConsole, false);
     {
       const [mHdr, cHdr] = U.splitLordHeader("所持金     贡献度");

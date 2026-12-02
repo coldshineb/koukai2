@@ -25,10 +25,14 @@ export class PortMove {
   }
   // 能否从主角目前位置走到入口 k (4 方向 BFS; 主角每步只走上下左右一格, 66be 被挡住时也只横移一格)
   static reachable(p, k) {
-    const G = PortMove.guards(p), tx = p.door[k * 2], ty = p.door[k * 2 + 1];
+    const G = PortMove.guards(p), tx = p.door[k * 2], rawTy = p.door[k * 2 + 1];
+    const ty = p.doorEntryY ? p.doorEntryY(rawTy) : rawTy;
     const nearGuard = (x, y) => G.some(n => n.x - 1 <= x && n.x + 1 >= x && n.y - 1 <= y && n.y + 1 >= y);
     const openDoor = new Set();
-    for (let j = 0; j < 12; j++) if (j !== k && PortMove.present(p, j) && p.isOpen(j)) openDoor.add(p.door[j * 2 + 1] * PM_W + p.door[j * 2]);
+    for (let j = 0; j < 12; j++) if (j !== k && PortMove.present(p, j) && p.isOpen(j)) {
+      const oy = p.doorEntryY ? p.doorEntryY(p.door[j * 2 + 1]) : p.door[j * 2 + 1];
+      openDoor.add(oy * PM_W + p.door[j * 2]);
+    }
     if (!PortMove.walkable(p, tx, ty) || nearGuard(tx, ty)) return false;
     const sx = p.hx + p.vx, sy = p.hy + p.vy;
     if (sx === tx && sy === ty) return true;
@@ -69,7 +73,8 @@ export class PortMove {
   }
   // 瞬移到入口 k: 主角座标 = 入口, 窗口照 8c53 的规则, [bdba]; 然后 1b1a3 (清缓存、画地图、主角朝下)。之后由调用端照原版进门 (1b6ba)
   static teleport(p, k) {
-    const ex = p.door[k * 2], ey = p.door[k * 2 + 1];
+    const ex = p.door[k * 2], rawEy = p.door[k * 2 + 1];
+    const ey = p.doorEntryY ? p.doorEntryY(rawEy) : rawEy;
     if (!p.night() && !p.isOpen(k)) PortMove.clearDoor(p, ex, ey);
     const vx = pmClamp(ex - 12), vy = pmClamp(ey - 13);
     p.vx = vx; p.vy = vy; p.hx = ex - vx; p.hy = ey - vy;

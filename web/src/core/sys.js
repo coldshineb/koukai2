@@ -54,6 +54,7 @@ export class Sys {
     this.timeScale = 1;                  // 现代倍速: 0 = 暂停, 1 = 1x, 2 = 2x, 4 = 4x
     this.timer = new Timer(virtual, () => this.timeScale);
     this.keybuf = [];
+    this.heldDirs = [];
     this.mouse = { x: 320, y: 240, buttons: 0, present: true, hotspot: 0, visible: 0, shape: 0x2570 };
     this.speed = 2;                      // 环境设置「显示速度」
     this.poll = poll || yieldFrame;
@@ -61,6 +62,12 @@ export class Sys {
   }
   // ---- 浏览器事件输入 ----
   pushKey(scan, ascii) { if (this.keybuf.length < 15) this.keybuf.push((scan << 8) | ascii); }
+  setDirHeld(code, key, down) {
+    this.heldDirs = this.heldDirs.filter(entry => entry.code !== code);
+    if (down && key) this.heldDirs.push({ code, key });
+  }
+  clearHeldDirs() { this.heldDirs.length = 0; }
+  heldDirKey() { return this.heldDirs.length ? this.heldDirs[this.heldDirs.length - 1].key : 0; }
   // ---- 键盘 ----
   kbhit() { this.onIO?.(this); return this.keybuf.length > 0; }
   readRaw() { const w = this.keybuf.shift() ?? 0; const al = w & 0xff; return al ? al : 0x100 | (w >> 8); }

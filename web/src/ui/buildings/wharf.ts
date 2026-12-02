@@ -1,4 +1,4 @@
-// ui/buildings/wharf.ts — 码头一体化工作台
+// ui/buildings/wharf.ts — 码头面板
 import { GameConst, SeaFlag2, ShipSlotFlag } from "../../model/flags.ts";
 import { WorldConst, fleetByAddr, heroOrDockSlot, setDaysAtSea, writePortName } from "../../model/world_helpers.ts";
 import { domS16, domUmin16 } from "../../domain/economy.ts";
@@ -8,7 +8,7 @@ import { encodeTextForFont } from "../t2s.ts";
 import { createDomModal, getBuildingArtUrl, mountBuildingBanner, preserveScroll } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 // ============================================================================
-// 2. 码头一体化工作台（合并「补给」+「船坞」双标签 + 购物车差额结算 + 一键按比例全补给 + 出航）
+// 2. 码头面板（补给 / 船坞 / 出航）
 // ============================================================================
 export async function runDomWharfWorkbench(b: any): Promise<number> {
   const c = b.c, st = b.st, m = st.model, codec = c.codec;

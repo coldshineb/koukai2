@@ -272,6 +272,34 @@ export class ArtRegistry {
     return null;
   }
 
+  hdBuildingUrl(style: number): string {
+    return `${this.baseUrl}/hd/buildings/bld_style_${style}.png`;
+  }
+
+  hdBuildingNormalUrl(style: number): string {
+    return `${this.baseUrl}/hd/buildings/bld_style_${style}_nrm.png`;
+  }
+
+  hdBuildingMatUrl(style: number): string {
+    return `${this.baseUrl}/hd/buildings/bld_style_${style}_mat.png`;
+  }
+
+  hdGroundAtlasUrl(): string {
+    return `${this.baseUrl}/hd/buildings/hd_ground_atlas.png`;
+  }
+
+  hdGroundNormalUrl(): string {
+    return `${this.baseUrl}/hd/buildings/hd_ground_atlas_nrm.png`;
+  }
+
+  hdDoorArrowsUrl(): string {
+    return `${this.baseUrl}/hd/buildings/hd_door_arrows.png`;
+  }
+
+  hdDoorArrowsNormalUrl(): string {
+    return `${this.baseUrl}/hd/buildings/hd_door_arrows_nrm.png`;
+  }
+
   endingUrl(index: number): string | null {
     return this.resolve(this.manifest?.ending?.[index]);
   }

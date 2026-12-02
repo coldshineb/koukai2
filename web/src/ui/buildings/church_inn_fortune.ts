@@ -5,7 +5,7 @@ import { getBuildingArtUrl, getPersonPortraitSrc, preserveScroll } from "../moda
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 // ============================================================================
-// 4. 旅馆一体化工作台 (Inn — 补齐原先不可见的海港支持度表)
+// 4. 旅馆面板 (Inn)
 // ============================================================================
 export async function runDomInnWorkbench(b: any): Promise<void> {
   const c = b.c, m = b.st.model, codec = c.codec, art = c.art;

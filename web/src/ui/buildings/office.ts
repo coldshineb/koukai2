@@ -44,7 +44,7 @@ function resolveJobHintText(office: any): string {
 }
 
 // ============================================================================
-// 3. 事务所一体化工作台 (Office — 补齐原先不可见的各国情报表)
+// 3. 事务所面板 (Office)
 // ============================================================================
 export async function runDomOfficeWorkbench(office: any): Promise<void> {
   const b = office.b, c = office.c, m = office.m, g = m.globals, codec = c.codec;

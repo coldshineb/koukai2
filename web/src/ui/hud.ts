@@ -1,5 +1,4 @@
-// ui/hud.ts — 16:9 港口/海面主界面羊皮纸现代 HTML/CSS HUD + 新建游戏选角界面
-// 与「读取进度 (save_modal.ts)」1:1 同套暖羊皮纸 + 古铜金边视觉，彻底取代老 Canvas 黑蓝框 HUD 与黑底选角页。
+// ui/hud.ts — 港口/海面主 HUD、标题菜单、主人公选择与环境设定弹窗
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { fleetByAddr, fleetShipSlot, getSeaEnv, personRawBytes, toS16, WorldConst } from "../model/world_helpers.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
@@ -364,7 +363,16 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
   }
 }
 
-/** 现代羊皮纸「新建游戏 — 选择主角 + 可选改名」一体化界面 */
+const HERO_ORIGINS = [
+  { origin: "葡萄牙 · 里斯本", diff: "难度 ★★☆", role: "探险贵族" },
+  { origin: "西班牙 · 塞维利亚", diff: "难度 ★★★", role: "复仇女海盗" },
+  { origin: "英格兰 · 伦敦", diff: "难度 ★★★", role: "私掠舰长" },
+  { origin: "荷兰 · 阿姆斯特丹", diff: "难度 ★★☆", role: "制图学者" },
+  { origin: "意大利 · 热那亚", diff: "难度 ★★☆", role: "冒险商人" },
+  { origin: "奥斯曼 · 伊斯坦堡", diff: "难度 ★☆☆", role: "商界雄主" },
+];
+
+/** 新建游戏：选择主角与档案界面 */
 export function runDomNewGameSelect(
   heroes: { id: number; name: string; given: string; family: string; age: number; stats: number[]; skill: string; intro: string; portraitUrl: string | null }[],
   statLabels: string[],
@@ -374,26 +382,30 @@ export function runDomNewGameSelect(
     let selected = 0;
     let settled = false;
     const customNames = heroes.map(h => ({ given: h.given, family: h.family }));
-    const done = (v: { id: number; given: string; family: string } | null) => {
-      if (settled) return;
-      settled = true;
-      h.close();
-      resolve(v);
-    };
 
     const h = createDomModal({
-      title: "开始新航海",
+      title: "开始新航海 · 选择主人公",
       size: "wide",
       cancelable,
       closeLabel: "关闭",
       onCancel: () => done(null),
     });
+    h.modal.classList.add("uw2-hero-modal");
+
+    const done = (v: { id: number; given: string; family: string } | null) => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener("keydown", onKey, true);
+      h.close();
+      resolve(v);
+    };
 
     const footer = document.createElement("div");
     footer.className = "uw2-modal-footer";
+    footer.style.justifyContent = "flex-end";
     const okBtn = document.createElement("button");
     okBtn.className = "uw2-btn uw2-btn-primary";
-    okBtn.style.padding = "8px 28px";
+    okBtn.style.padding = "9px 30px";
     okBtn.textContent = "开始航海";
     okBtn.addEventListener("click", () => {
       const nm = customNames[selected];
@@ -402,140 +414,642 @@ export function runDomNewGameSelect(
     footer.appendChild(okBtn);
     h.modal.appendChild(footer);
 
-    const render = () => {
-      h.body.innerHTML = "";
-      const split = document.createElement("div");
-      split.className = "uw2-split";
+    const split = document.createElement("div");
+    split.className = "uw2-hero-split";
 
-      const grid = document.createElement("div");
-      grid.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:10px;";
-      heroes.forEach((hero, i) => {
-        const card = document.createElement("button");
-        card.className = `uw2-pers-card ${i === selected ? "selected" : ""}`;
-        card.style.cssText = `padding:10px;gap:6px;${i === selected ? "border-color:#9e6d1c;background:#f7e4b2;box-shadow:0 0 0 2px rgba(158,109,28,0.28);" : ""}`;
-        if (hero.portraitUrl) {
-          const img = document.createElement("img");
-          img.className = "uw2-portrait-img";
-          img.style.cssText = "width:76px;height:95px;";
-          img.src = hero.portraitUrl;
-          card.appendChild(img);
-        }
-        const nm = document.createElement("div");
-        nm.style.cssText = "font-weight:700;font-size:13px;color:var(--uw2-ink);text-align:center;";
-        nm.textContent = hero.name;
-        card.appendChild(nm);
-        card.addEventListener("click", () => { selected = i; render(); });
-        grid.appendChild(card);
+    const grid = document.createElement("div");
+    grid.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:start;";
+    const cards: HTMLButtonElement[] = [];
+
+    heroes.forEach((hero, i) => {
+      const card = document.createElement("button");
+      card.className = `uw2-pers-card ${i === selected ? "selected" : ""}`;
+      if (hero.portraitUrl) {
+        const img = document.createElement("img");
+        img.className = "uw2-portrait-img";
+        img.style.cssText = "width:78px;height:98px;";
+        img.src = hero.portraitUrl;
+        card.appendChild(img);
+      }
+      const nm = document.createElement("div");
+      nm.style.cssText = "font-weight:700;font-size:12px;color:var(--uw2-ink);text-align:center;line-height:1.25;white-space:nowrap;";
+      nm.textContent = hero.name;
+      const meta = HERO_ORIGINS[i] ?? { origin: "", diff: "", role: "" };
+      const tag = document.createElement("div");
+      tag.className = "uw2-pers-tag";
+      tag.textContent = meta.origin.split(" · ")[0] || meta.role;
+      card.append(nm, tag);
+      card.addEventListener("click", () => { selected = i; syncHero(); });
+      card.addEventListener("dblclick", () => {
+        selected = i;
+        const nmObj = customNames[selected];
+        done({ id: selected, given: nmObj.given.trim(), family: nmObj.family.trim() });
       });
+      cards.push(card);
+      grid.appendChild(card);
+    });
 
+    const dossier = document.createElement("div");
+    dossier.className = "uw2-dossier";
+
+    const head = document.createElement("div");
+    head.className = "uw2-dossier-head";
+    const titleEl = document.createElement("div");
+    titleEl.style.cssText = "font-size:21px;font-weight:800;color:var(--uw2-ink);letter-spacing:1px;";
+    const badgeRow = document.createElement("div");
+    badgeRow.className = "uw2-dossier-badge-row";
+    const originChip = document.createElement("span");
+    originChip.className = "uw2-seal-chip navy";
+    const diffChip = document.createElement("span");
+    diffChip.className = "uw2-seal-chip";
+    const ageSkillChip = document.createElement("span");
+    ageSkillChip.className = "uw2-seal-chip";
+    badgeRow.append(originChip, diffChip, ageSkillChip);
+    head.append(titleEl, badgeRow);
+
+    const nameRow = document.createElement("div");
+    nameRow.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:10px;";
+    const mkInkField = (label: string) => {
+      const box = document.createElement("label");
+      box.className = "uw2-ink-field";
+      const span = document.createElement("span");
+      span.textContent = label;
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.maxLength = 6;
+      box.append(span, inp);
+      return { box, inp };
+    };
+    const givenField = mkInkField("名字");
+    const familyField = mkInkField("姓氏");
+    givenField.inp.addEventListener("input", () => { customNames[selected].given = givenField.inp.value; });
+    familyField.inp.addEventListener("input", () => { customNames[selected].family = familyField.inp.value; });
+    nameRow.append(givenField.box, familyField.box);
+
+    const intro = document.createElement("div");
+    intro.className = "uw2-dossier-quote";
+
+    const statsGrid = document.createElement("div");
+    statsGrid.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:8px 16px;";
+    const statEls = (heroes[0]?.stats ?? []).map((_, idx) => {
+      const row = document.createElement("div");
+      const top = document.createElement("div");
+      top.style.cssText = "display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:3px;color:var(--uw2-ink-muted);";
+      const lbl = document.createElement("span");
+      lbl.textContent = statLabels[idx] || "";
+      const val = document.createElement("span");
+      val.style.color = "var(--uw2-ink)";
+      top.append(lbl, val);
+      const track = document.createElement("div");
+      track.className = "uw2-bar-track";
+      const fill = document.createElement("div");
+      fill.className = "uw2-bar-fill uw2-stat-bar-anim";
+      track.appendChild(fill);
+      row.append(top, track);
+      statsGrid.appendChild(row);
+      return { val, fill };
+    });
+
+    dossier.append(head, nameRow, intro, statsGrid);
+    split.append(grid, dossier);
+    h.body.appendChild(split);
+
+    const syncHero = () => {
+      cards.forEach((c, i) => c.classList.toggle("selected", i === selected));
       const cur = heroes[selected];
       const curName = customNames[selected];
-      const detail = document.createElement("div");
-      detail.className = "uw2-action-box";
-      detail.style.gap = "10px";
-
-      const head = document.createElement("div");
-      head.style.cssText = "display:flex;justify-content:space-between;align-items:baseline;";
-      head.innerHTML = `<span style="font-size:19px;font-weight:700;color:var(--uw2-ink);">${cur.name}</span><span style="font-size:13px;color:#7a4e10;font-weight:600;">${cur.age}岁 · ${cur.skill}</span>`;
-
-      const nameRow = document.createElement("div");
-      nameRow.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px;";
-      const mkField = (label: string, val: string, onChange: (v: string) => void) => {
-        const box = document.createElement("label");
-        box.style.cssText = "display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--uw2-ink-muted);";
-        const span = document.createElement("span");
-        span.textContent = label;
-        const inp = document.createElement("input");
-        inp.type = "text";
-        inp.maxLength = 6;
-        inp.value = val;
-        inp.style.cssText = "flex:1;min-width:0;padding:4px 8px;font-size:13px;font-weight:600;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);";
-        inp.addEventListener("input", () => onChange(inp.value));
-        box.append(span, inp);
-        return box;
-      };
-      nameRow.append(
-        mkField("名字", curName.given, v => { curName.given = v; }),
-        mkField("姓氏", curName.family, v => { curName.family = v; }),
-      );
-
-      const intro = document.createElement("div");
-      intro.style.cssText = "font-size:14px;line-height:1.65;color:var(--uw2-ink);padding:8px 10px;background:rgba(255,252,242,0.7);border-radius:6px;border:1px solid rgba(154,119,56,0.25);";
+      const meta = HERO_ORIGINS[selected] ?? { origin: "未知海域", diff: "标准", role: "航海家" };
+      titleEl.textContent = cur.name;
+      originChip.textContent = meta.origin;
+      diffChip.textContent = meta.diff;
+      ageSkillChip.textContent = `${cur.age}岁 · ${cur.skill || meta.role}`;
+      givenField.inp.value = curName.given;
+      familyField.inp.value = curName.family;
       intro.textContent = cur.intro;
-
-      const statsGrid = document.createElement("div");
-      statsGrid.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:8px 14px;";
       cur.stats.forEach((v, idx) => {
-        const row = document.createElement("div");
-        row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:2px;"><span>${statLabels[idx] || ""}</span><span>${v}</span></div><div class="uw2-bar-track"><div class="uw2-bar-fill ${v >= 80 ? "" : "green"}" style="width:${Math.min(100, v)}%"></div></div>`;
-        statsGrid.appendChild(row);
+        const el = statEls[idx];
+        if (!el) return;
+        el.val.textContent = String(v);
+        el.fill.className = `uw2-bar-fill uw2-stat-bar-anim ${v >= 80 ? "" : "green"}`;
+        el.fill.style.width = `${Math.min(100, Math.max(0, v))}%`;
       });
-
-      detail.append(head, nameRow, intro, statsGrid);
-      split.append(grid, detail);
-      h.body.appendChild(split);
     };
 
-    render();
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); selected = (selected + heroes.length - 1) % heroes.length; syncHero(); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); selected = (selected + 1) % heroes.length; syncHero(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); selected = (selected + heroes.length - 3) % heroes.length; syncHero(); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); selected = (selected + 3) % heroes.length; syncHero(); }
+      else if (e.key === "Enter") {
+        e.preventDefault();
+        const nm = customNames[selected];
+        done({ id: selected, given: nm.given.trim(), family: nm.family.trim() });
+      }
+    };
+
+    window.addEventListener("keydown", onKey, true);
+    syncHero();
   });
 }
 
-/** 现代 16:9 标题开始界面（深海航海罗盘全屏底图 + 古铜金标题 + 暖羊皮纸主菜单，彻底取代模糊 KOEI Canvas） */
-export function runDomTitleMenu(labels: string[]): Promise<number> {
+const SVG_ANCHOR = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><path d="M12 7.2V21"/><path d="M7.5 10.5h9"/><path d="M5 14.5a7 7 0 0 0 14 0"/><path d="M3.5 15.5 5 14.5l1.5 1.5"/><path d="M17.5 16 19 14.5l1.5 1.5"/></svg>`;
+const SVG_COMPASS = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="15.8 8.2 13.7 13.7 8.2 15.8 10.3 10.3 15.8 8.2"/></svg>`;
+const SVG_HELM = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M4.9 4.9l2.9 2.9m8.4 8.4 2.9 2.9M19.1 4.9l-2.9 2.9M7.8 16.2l-2.9 2.9"/></svg>`;
+const SVG_QUIT = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
+
+const TITLE_MENU_META: Record<string, { ico: string; sub: string }> = {
+  继续航海进度: { ico: SVG_ANCHOR, sub: "CONTINUE VOYAGE" },
+  开始新航海: { ico: SVG_COMPASS, sub: "NEW EXPEDITION" },
+  环境设定: { ico: SVG_HELM, sub: "PREFERENCES" },
+  结束游戏: { ico: SVG_QUIT, sub: "QUIT TO PORT" },
+};
+
+let activeTitleScreen: {
+  backdrop: HTMLElement;
+  stop: () => void;
+  rearm: () => Promise<number>;
+} | null = null;
+
+/** 保持主标题底图覆盖在底层画布之上，待首帧港口/海面渲染就绪后平滑淡出 */
+export function hasActiveDomTitleScreen(): boolean {
+  return !!(activeTitleScreen && activeTitleScreen.backdrop.isConnected);
+}
+
+/** 立即销毁主标题画布层 */
+export function disposeDomTitleScreen(): void {
+  if (!activeTitleScreen) return;
+  activeTitleScreen.stop();
+  activeTitleScreen.backdrop.remove();
+  activeTitleScreen = null;
+  delete document.body.dataset.uw2TitleActive;
+}
+
+/** 在首帧港口/海域就绪后，将保留的主标题画面平滑交叉淡出（无黑屏闪烁） */
+export async function fadeOutDomTitleScreen(): Promise<void> {
+  if (!activeTitleScreen || !activeTitleScreen.backdrop.isConnected) {
+    disposeDomTitleScreen();
+    return;
+  }
+  const ref = activeTitleScreen;
+  ref.backdrop.style.pointerEvents = "none";
+  // 等浏览器实际合成出底层港口/海面首帧后，再开始交叉淡出
+  await new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+  ref.backdrop.classList.add("fade-out");
+  await new Promise<void>(r => window.setTimeout(r, 380));
+  if (activeTitleScreen === ref) disposeDomTitleScreen();
+}
+
+/** 主标题界面：全屏动态海景 Canvas、旋转星盘与菜单面板 */
+export function runDomTitleMenu(labels: string[], keepBackdrop = false): Promise<number> {
   if (!hasDom()) return Promise.resolve(0);
   hideDomWorldHud();
+  if (keepBackdrop && activeTitleScreen && activeTitleScreen.backdrop.isConnected) {
+    return activeTitleScreen.rearm();
+  }
+  disposeDomTitleScreen();
+
+  let selected = 0;
+  let rafId = 0;
+  let settled = false;
+  let resolveCurrent: (v: number) => void = () => {};
+
+  const backdrop = document.createElement("div");
+  backdrop.className = "uw2-title-screen";
+
+  const canvas = document.createElement("canvas");
+  canvas.className = "uw2-title-canvas";
+  backdrop.appendChild(canvas);
+
+  const vignette = document.createElement("div");
+  vignette.className = "uw2-title-vignette";
+  backdrop.appendChild(vignette);
+
+  const compassWrap = document.createElement("div");
+  compassWrap.innerHTML =
+    `<svg class="uw2-title-compass" viewBox="0 0 260 260" aria-hidden="true">` +
+      `<circle cx="130" cy="130" r="122" fill="none" stroke="rgba(232,192,107,0.22)" stroke-width="1.2" stroke-dasharray="3 6"/>` +
+      `<circle cx="130" cy="130" r="102" fill="none" stroke="rgba(232,192,107,0.16)" stroke-width="1"/>` +
+      `<polygon points="130,8 142,118 252,130 142,142 130,252 118,142 8,130 118,118" fill="rgba(232,192,107,0.06)" stroke="rgba(232,192,107,0.26)" stroke-width="1"/>` +
+      `<polygon points="130,36 138,122 224,130 138,138 130,224 122,138 36,130 122,122" fill="rgba(255,222,148,0.05)"/>` +
+    `</svg>` +
+    `<svg class="uw2-title-compass-inner" viewBox="0 0 200 200" aria-hidden="true">` +
+      `<circle cx="100" cy="100" r="92" fill="none" stroke="rgba(232,192,107,0.18)" stroke-width="1" stroke-dasharray="10 4 2 4"/>` +
+      `<circle cx="100" cy="100" r="64" fill="none" stroke="rgba(232,192,107,0.14)" stroke-width="1"/>` +
+    `</svg>`;
+  backdrop.appendChild(compassWrap);
+
+  const stage = document.createElement("div");
+  stage.className = "uw2-title-stage";
+
+  const hero = document.createElement("div");
+  hero.className = "uw2-title-hero";
+  hero.innerHTML =
+    `<div class="uw2-title-sub">UNCHARTED WATERS II</div>` +
+    `<h1 class="uw2-title-main">大航海时代 II</h1>` +
+    `<div class="uw2-title-rule"><span class="uw2-title-rule-gem"></span></div>`;
+  stage.appendChild(hero);
+
+  const card = document.createElement("div");
+  card.className = "uw2-title-menu";
+  const btns: HTMLButtonElement[] = [];
+
+  const sync = () => btns.forEach((b, i) => b.classList.toggle("selected", i === selected));
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); selected = (selected + labels.length - 1) % labels.length; sync(); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); selected = (selected + 1) % labels.length; sync(); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); done(selected); }
+  };
+
+  let resizeCanvas = () => {};
+  const stopLoop = () => {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    window.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("resize", resizeCanvas);
+  };
+
+  const done = (idx: number) => {
+    if (settled) return;
+    settled = true;
+    window.removeEventListener("keydown", onKey, true);
+    delete document.body.dataset.uw2Modal;
+    if (keepBackdrop) {
+      backdrop.classList.add("dimmed");
+    } else {
+      stopLoop();
+      delete document.body.dataset.uw2TitleActive;
+      backdrop.remove();
+      activeTitleScreen = null;
+    }
+    resolveCurrent(idx);
+  };
+
+  labels.forEach((raw, i) => {
+    const label = toSimp(raw).replace(/\s+/g, "");
+    const meta = TITLE_MENU_META[label] ?? { ico: SVG_COMPASS, sub: "" };
+    const btn = document.createElement("button");
+    btn.className = `uw2-title-btn ${i === selected ? "selected" : ""}`;
+    btn.innerHTML =
+      `<span class="uw2-title-btn-ico">${meta.ico}</span>` +
+      `<span class="uw2-title-btn-text">` +
+        `<span class="uw2-title-btn-main">${label}</span>` +
+      `</span>` +
+      `<span class="uw2-title-btn-arr">▸</span>`;
+    btn.addEventListener("mouseenter", () => { selected = i; sync(); });
+    btn.addEventListener("click", () => done(i));
+    btns.push(btn);
+    card.appendChild(btn);
+  });
+
+  stage.appendChild(card);
+  backdrop.appendChild(stage);
+
+  if (document.body.dataset.uw2FromOpening === "1") {
+    delete document.body.dataset.uw2FromOpening;
+    const curtain = document.createElement("div");
+    curtain.className = "uw2-title-curtain";
+    curtain.addEventListener("animationend", () => curtain.remove(), { once: true });
+    backdrop.appendChild(curtain);
+  }
 
   return new Promise(resolve => {
-    let settled = false;
-    let selected = 0;
-
-    const backdrop = document.createElement("div");
-    backdrop.className = "uw2-title-screen";
-    backdrop.innerHTML =
-      `<svg class="uw2-title-compass" viewBox="0 0 240 240" aria-hidden="true">` +
-        `<circle cx="120" cy="120" r="112" fill="none" stroke="rgba(214,174,96,0.22)" stroke-width="1.2" stroke-dasharray="4 6"/>` +
-        `<circle cx="120" cy="120" r="88" fill="none" stroke="rgba(214,174,96,0.18)" stroke-width="1"/>` +
-        `<polygon points="120,10 134,106 230,120 134,134 120,230 106,134 10,120 106,106" fill="rgba(214,174,96,0.08)" stroke="rgba(214,174,96,0.26)" stroke-width="1"/>` +
-        `<polygon points="120,38 128,112 202,120 128,128 120,202 112,128 38,120 112,112" fill="rgba(230,198,124,0.07)"/>` +
-      `</svg>` +
-      `<div class="uw2-title-hero">` +
-        `<div class="uw2-title-sub">UNCHARTED WATERS II</div>` +
-        `<h1 class="uw2-title-main">大航海时代 II</h1>` +
-        `<div class="uw2-title-rule"></div>` +
-      `</div>`;
-
-    const card = document.createElement("div");
-    card.className = "uw2-card uw2-title-menu";
-    const btns: HTMLButtonElement[] = [];
-
-    const done = (idx: number) => {
-      if (settled) return;
-      settled = true;
-      window.removeEventListener("keydown", onKey, true);
-      delete document.body.dataset.uw2Modal;
-      backdrop.remove();
-      resolve(idx);
+    resolveCurrent = resolve;
+    activeTitleScreen = {
+      backdrop,
+      stop: stopLoop,
+      rearm: () => new Promise(res => {
+        settled = false;
+        resolveCurrent = res;
+        backdrop.classList.remove("dimmed");
+        document.body.dataset.uw2Modal = "open";
+        sync();
+        window.addEventListener("keydown", onKey, true);
+      }),
     };
 
-    labels.forEach((raw, i) => {
-      const btn = document.createElement("button");
-      btn.className = `uw2-title-btn ${i === selected ? "selected" : ""}`;
-      btn.textContent = toSimp(raw).replace(/\s+/g, "");
-      btn.addEventListener("mouseenter", () => { selected = i; sync(); });
-      btn.addEventListener("click", () => done(i));
-      btns.push(btn);
-      card.appendChild(btn);
-    });
+    // ── 动态海洋黄昏帆船 Canvas 舞台 ──
+    const ctx = canvas.getContext("2d");
+    const mapImg = new Image();
+    mapImg.src = "./assets/art/backgrounds/worldmap.png";
 
-    const sync = () => btns.forEach((b, i) => b.classList.toggle("selected", i === selected));
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); selected = (selected + labels.length - 1) % labels.length; sync(); }
-      else if (e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); selected = (selected + 1) % labels.length; sync(); }
-      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); done(selected); }
+    const stars = Array.from({ length: 68 }, (_, idx) => ({
+      x: ((idx * 173) % 1000) / 1000,
+      y: ((idx * 317) % 520) / 1000,
+      r: 0.7 + ((idx * 29) % 10) * 0.14,
+      phase: idx * 0.87,
+      speed: 0.9 + ((idx * 17) % 7) * 0.25,
+    }));
+    const embers = Array.from({ length: 28 }, (_, idx) => ({
+      x: ((idx * 241) % 1000) / 1000,
+      y: 0.15 + ((idx * 193) % 800) / 1000,
+      r: 1.0 + ((idx * 13) % 8) * 0.24,
+      vx: -0.008 - ((idx * 7) % 5) * 0.003,
+      vy: -0.006 - ((idx * 11) % 6) * 0.0025,
+      phase: idx * 1.13,
+    }));
+
+    let cw = 1280;
+    let ch = 720;
+    const bgCanvas = document.createElement("canvas");
+    const bgCtx = bgCanvas.getContext("2d");
+
+    const bakeBg = () => {
+      if (!bgCtx) return;
+      bgCanvas.width = cw;
+      bgCanvas.height = ch;
+      const horizonY = ch * 0.56;
+
+      // 1. 深空暮光海天渐变
+      const sky = bgCtx.createLinearGradient(0, 0, 0, ch);
+      sky.addColorStop(0, "#050b16");
+      sky.addColorStop(0.36, "#0b1a30");
+      sky.addColorStop(0.55, "#192d4a");
+      sky.addColorStop(0.58, "#3e373a");
+      sky.addColorStop(0.75, "#0d2038");
+      sky.addColorStop(1, "#050c18");
+      bgCtx.fillStyle = sky;
+      bgCtx.fillRect(0, 0, cw, ch);
+
+      // 2. 古世界海图暗纹叠加（预烘焙进离屏画布，避免每帧放大绘制）
+      if (mapImg.complete && mapImg.naturalWidth > 0) {
+        bgCtx.save();
+        bgCtx.globalAlpha = 0.08;
+        const sx = mapImg.naturalWidth * 0.08;
+        const sy = mapImg.naturalHeight * 0.1;
+        const sw = mapImg.naturalWidth * 0.84;
+        const sh = mapImg.naturalHeight * 0.8;
+        const scale = Math.max((cw + 48) / sw, (ch + 48) / sh);
+        const mw = sw * scale;
+        const mh = sh * scale;
+        bgCtx.drawImage(mapImg, sx, sy, sw, sh, (cw - mw) * 0.5, (ch - mh) * 0.5, mw, mh);
+        bgCtx.restore();
+      }
+
+      // 3. 大气地平线金晖
+      const sunX = cw * 0.72;
+      const sunGlow = bgCtx.createRadialGradient(sunX, horizonY, 8, sunX, horizonY, cw * 0.36);
+      sunGlow.addColorStop(0, "rgba(255,204,118,0.42)");
+      sunGlow.addColorStop(0.35, "rgba(218,144,72,0.18)");
+      sunGlow.addColorStop(1, "rgba(18,34,58,0)");
+      bgCtx.fillStyle = sunGlow;
+      bgCtx.fillRect(0, 0, cw, ch);
+
+      // 4. 航海恒星经纬线
+      bgCtx.strokeStyle = "rgba(232,192,107,0.06)";
+      bgCtx.lineWidth = 1;
+      for (let gx = 0; gx < cw; gx += 160) {
+        bgCtx.beginPath();
+        bgCtx.moveTo(gx, 0);
+        bgCtx.lineTo(gx, horizonY);
+        bgCtx.stroke();
+      }
+      for (let gy = 80; gy < horizonY; gy += 120) {
+        bgCtx.beginPath();
+        bgCtx.moveTo(0, gy);
+        bgCtx.lineTo(cw, gy);
+        bgCtx.stroke();
+      }
     };
 
-    backdrop.appendChild(card);
+    mapImg.onload = bakeBg;
+
+    resizeCanvas = () => {
+      cw = Math.max(640, window.innerWidth);
+      ch = Math.max(360, window.innerHeight);
+      canvas.width = cw;
+      canvas.height = ch;
+      if (ctx) ctx.setTransform(1, 0, 0, 1, 0, 0);
+      bakeBg();
+    };
+
+    const drawGalleon = (
+      gCtx: CanvasRenderingContext2D,
+      cx: number,
+      cy: number,
+      scale: number,
+      tilt: number,
+      time: number,
+      alpha: number,
+    ) => {
+      gCtx.save();
+      gCtx.translate(cx, cy);
+      gCtx.rotate(tilt);
+      gCtx.scale(scale, scale);
+      gCtx.globalAlpha = alpha;
+
+      // 船尾吃水浪花
+      gCtx.strokeStyle = "rgba(195,228,255,0.28)";
+      gCtx.lineWidth = 2;
+      for (let w = 0; w < 3; w++) {
+        gCtx.beginPath();
+        const wy = 24 + w * 4;
+        gCtx.moveTo(-78 - w * 14, wy);
+        gCtx.quadraticCurveTo(0, wy + Math.sin(time * 2.4 + w) * 3, 74 + w * 8, wy);
+        gCtx.stroke();
+      }
+
+      // 索具缆绳与瞭望台
+      gCtx.strokeStyle = "rgba(232,192,107,0.22)";
+      gCtx.lineWidth = 0.9;
+      gCtx.beginPath();
+      gCtx.moveTo(-34, -72); gCtx.lineTo(2, -96); gCtx.lineTo(36, -66); gCtx.lineTo(76, -18);
+      gCtx.moveTo(-48, -6); gCtx.lineTo(-34, -72);
+      gCtx.moveTo(-10, -2); gCtx.lineTo(2, -96);
+      gCtx.stroke();
+      gCtx.fillStyle = "#162133";
+      gCtx.fillRect(-39, -68, 10, 2.5);
+      gCtx.fillRect(-4, -88, 12, 2.8);
+
+      // 主桅与前桅、后桅
+      gCtx.strokeStyle = "#162133";
+      gCtx.fillStyle = "#111b2b";
+      const masts = [
+        { x: -34, h: 72 },
+        { x: 2, h: 96 },
+        { x: 36, h: 66 },
+      ];
+      for (const m of masts) {
+        gCtx.fillRect(m.x - 1.5, -m.h, 3, m.h + 10);
+      }
+      // 斜帆首桁
+      gCtx.beginPath();
+      gCtx.moveTo(42, 4);
+      gCtx.lineTo(78, -18);
+      gCtx.lineWidth = 2.6;
+      gCtx.stroke();
+
+      // 鼓风双色调立面帆面（受光面暖金 + 阴影褶皱）
+      const billow = 11 + Math.sin(time * 1.9) * 2.5;
+      const drawSail = (mx: number, top: number, bot: number, w: number, tint: string, shadow: string, crest = false) => {
+        gCtx.beginPath();
+        gCtx.moveTo(mx - w * 0.45, top);
+        gCtx.quadraticCurveTo(mx + billow, (top + bot) * 0.5, mx - w * 0.45, bot);
+        gCtx.lineTo(mx + w * 0.55, bot + 2);
+        gCtx.quadraticCurveTo(mx + w * 0.55 + billow * 0.85, (top + bot) * 0.5, mx + w * 0.55, top + 2);
+        gCtx.closePath();
+        gCtx.fillStyle = tint;
+        gCtx.fill();
+
+        // 左侧阴影褶边增加立体受光感
+        gCtx.beginPath();
+        gCtx.moveTo(mx - w * 0.45, top);
+        gCtx.quadraticCurveTo(mx + billow, (top + bot) * 0.5, mx - w * 0.45, bot);
+        gCtx.lineTo(mx - w * 0.12, bot + 1);
+        gCtx.quadraticCurveTo(mx + billow * 0.5, (top + bot) * 0.5, mx - w * 0.12, top + 1);
+        gCtx.closePath();
+        gCtx.fillStyle = shadow;
+        gCtx.fill();
+
+        gCtx.strokeStyle = "rgba(232,192,107,0.38)";
+        gCtx.lineWidth = 1;
+        gCtx.stroke();
+
+        if (crest) {
+          const cy2 = (top + bot) * 0.5;
+          const cx2 = mx + billow * 0.52;
+          gCtx.fillStyle = "rgba(176,56,42,0.72)";
+          gCtx.fillRect(cx2 - 1.5, cy2 - 7, 3, 14);
+          gCtx.fillRect(cx2 - 6, cy2 - 1.5, 12, 3);
+        }
+      };
+
+      drawSail(-34, -62, -26, 26, "rgba(226,204,166,0.9)", "rgba(150,126,96,0.38)");
+      drawSail(2, -84, -44, 34, "rgba(248,228,188,0.95)", "rgba(172,140,104,0.34)", true);
+      drawSail(2, -40, -10, 38, "rgba(232,208,168,0.9)", "rgba(156,128,96,0.38)");
+      drawSail(36, -54, -22, 24, "rgba(222,198,158,0.88)", "rgba(146,122,94,0.4)");
+
+      // 旗帜飘扬
+      gCtx.beginPath();
+      gCtx.moveTo(2, -96);
+      gCtx.quadraticCurveTo(-10, -101 + Math.sin(time * 5) * 2.5, -22, -95 + Math.cos(time * 4.5) * 2);
+      gCtx.lineTo(2, -90);
+      gCtx.closePath();
+      gCtx.fillStyle = "rgba(214,154,64,0.88)";
+      gCtx.fill();
+
+      // 船体剪影 + 船舷金线装饰
+      gCtx.beginPath();
+      gCtx.moveTo(-54, 4);
+      gCtx.lineTo(-48, -6);
+      gCtx.lineTo(-22, 0);
+      gCtx.lineTo(36, 2);
+      gCtx.lineTo(58, -4);
+      gCtx.lineTo(50, 22);
+      gCtx.lineTo(-42, 24);
+      gCtx.closePath();
+      gCtx.fillStyle = "#162033";
+      gCtx.fill();
+      gCtx.strokeStyle = "rgba(232,192,107,0.52)";
+      gCtx.lineWidth = 1.2;
+      gCtx.stroke();
+      gCtx.beginPath();
+      gCtx.moveTo(-47, 1);
+      gCtx.lineTo(48, 4);
+      gCtx.strokeStyle = "rgba(214,174,96,0.42)";
+      gCtx.lineWidth = 1;
+      gCtx.stroke();
+
+      // 船尾灯笼微光（轻量半透明同心晕，避免每帧分配径向渐变）
+      gCtx.fillStyle = "rgba(255,198,98,0.16)";
+      gCtx.beginPath();
+      gCtx.arc(-37, 6, 16, 0, Math.PI * 2);
+      gCtx.fill();
+      gCtx.fillStyle = "rgba(255,208,118,0.34)";
+      gCtx.beginPath();
+      gCtx.arc(-37, 6, 7, 0, Math.PI * 2);
+      gCtx.fill();
+      gCtx.fillStyle = `rgba(255,220,140,${(0.68 + Math.sin(time * 4) * 0.2).toFixed(2)})`;
+      for (let lx = -43; lx <= -31; lx += 6) {
+        gCtx.fillRect(lx, 4, 3, 4);
+      }
+
+      gCtx.restore();
+    };
+
+    const startTs = performance.now();
+    const renderFrame = (now: number) => {
+      if (!ctx || !backdrop.isConnected) return;
+      // 当子弹窗打开遮住主标题时暂停逐帧绘制以节省 GPU/CPU，仅保留画面作为优雅背景
+      if (document.body.dataset.uw2Modal === "open" && backdrop.classList.contains("dimmed")) {
+        rafId = requestAnimationFrame(renderFrame);
+        return;
+      }
+      const t = (now - startTs) * 0.001;
+      const horizonY = ch * 0.56;
+      const sunX = cw * 0.72;
+
+      // 1-4. 直接拷贝预烘焙海天+海图+金晖+经纬底图
+      ctx.drawImage(bgCanvas, 0, 0, cw, ch);
+
+      // 5. 闪烁星辰
+      for (const s of stars) {
+        const a = 0.2 + 0.55 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
+        ctx.fillStyle = `rgba(255,238,196,${a.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(s.x * cw, s.y * horizonY * 0.92, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 6. 远景小帆船剪影 + 前景双桅旗舰
+      const farX = ((cw * 0.44 - t * 9) % (cw + 160) + (cw + 160)) % (cw + 160) - 80;
+      const farY = horizonY + 8 + Math.sin(t * 1.1) * 2.5;
+      drawGalleon(ctx, farX, farY, 0.52, Math.sin(t * 1.2) * 0.025, t + 2.1, 0.65);
+
+      const heroShipX = cw * 0.72 + Math.sin(t * 0.25) * 18;
+      const heroShipY = horizonY + 22 + Math.sin(t * 1.45) * 5.0;
+      drawGalleon(ctx, heroShipX, heroShipY, 1.48, Math.sin(t * 1.45 - 0.6) * 0.032, t, 0.96);
+
+      // 7. 5 层波浪与海面金光碎影
+      const waveLayers = [
+        { y: horizonY + 2, amp: 4, freq: 0.012, speed: 0.9, col: "rgba(18,44,76,0.72)" },
+        { y: horizonY + 26, amp: 6, freq: 0.010, speed: 1.35, col: "rgba(13,34,62,0.82)" },
+        { y: horizonY + 58, amp: 9, freq: 0.008, speed: 1.75, col: "rgba(10,27,51,0.88)" },
+        { y: horizonY + 98, amp: 12, freq: 0.007, speed: 2.1, col: "rgba(7,19,38,0.92)" },
+        { y: horizonY + 148, amp: 15, freq: 0.006, speed: 2.45, col: "rgba(4,12,25,0.96)" },
+      ];
+      for (let li = 0; li < waveLayers.length; li++) {
+        const wl = waveLayers[li];
+        ctx.beginPath();
+        ctx.moveTo(0, ch);
+        for (let x = 0; x <= cw + 24; x += 24) {
+          const wy = wl.y + Math.sin(x * wl.freq + t * wl.speed + li * 1.3) * wl.amp;
+          ctx.lineTo(x, wy);
+        }
+        ctx.lineTo(cw, ch);
+        ctx.closePath();
+        ctx.fillStyle = wl.col;
+        ctx.fill();
+      }
+
+      // 海面碎金倒影
+      for (let i = 0; i < 22; i++) {
+        const ry = horizonY + 8 + i * ((ch - horizonY) / 24);
+        const rw = 26 + Math.sin(t * 2.8 + i * 0.9) * 18 + i * 2.2;
+        const rx = sunX + Math.sin(t * 1.6 + i * 1.7) * (10 + i * 1.6) - rw * 0.5;
+        ctx.fillStyle = `rgba(255,212,130,${Math.max(0.03, 0.22 - i * 0.008).toFixed(3)})`;
+        ctx.fillRect(rx, ry, rw, 2);
+      }
+
+      // 8. 漂浮金色微尘
+      for (const e of embers) {
+        const px = (((e.x + t * e.vx) % 1) + 1) % 1;
+        const py = (((e.y + t * e.vy) % 1) + 1) % 1;
+        const ea = 0.18 + 0.35 * (0.5 + 0.5 * Math.sin(t * 2.2 + e.phase));
+        ctx.fillStyle = `rgba(255,216,128,${ea.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px * cw, py * ch, e.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+    rafId = requestAnimationFrame(renderFrame);
+
     document.body.dataset.uw2Modal = "open";
+    document.body.dataset.uw2TitleActive = "1";
     document.body.appendChild(backdrop);
     window.addEventListener("keydown", onKey, true);
   });

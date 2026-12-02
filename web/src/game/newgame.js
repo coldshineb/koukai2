@@ -73,11 +73,10 @@ export class NewGame {
         };
       };
       const heroes = Array.from({ length: 6 }, (_, i) => buildHero(i));
-      await Promise.all(heroes.map(h => h.portraitUrl ? art.loadImage(h.portraitUrl).catch(() => {}) : null));
       const statLabels = [...UI_STR.heroStats];
 
       hideDomWorldHud();
-      scr.wideRenderer = (c2d, s) => renderWideTitle(c2d, art, s);
+      scr.wideRenderer = null;
       scr.dirty = true;
       const res = await runDomNewGameSelect(heroes, statLabels, di < 1);
       if (!res) return -1;

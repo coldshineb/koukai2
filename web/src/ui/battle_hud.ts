@@ -1,6 +1,5 @@
-// ui/battle_hud.ts — 16:9 现代羊皮纸海战 HUD + 战场 Canvas 缩放渲染器 + 无遮挡右侧指令/确认栏 + 羊皮纸情报卡
-// 左侧 (20, 10, 728×700) 清晰呈现 1.75× 缩放六角格海战场（绝不被菜单模糊遮挡），
-// 右侧以暖羊皮纸卡片呈现旗舰状态、风向、战术小地图，底部卡位无缝承载战况消息、战斗指令与是/否确认。
+// ui/battle_hud.ts — 海战 HUD、战场 Canvas 视图与信息弹窗
+// 左侧 (20, 10, 728×700) 渲染 1.75× 缩放六角格海战场，右侧显示旗舰状态、风向与战术小地图。
 import { createDomModal, hasDom, getPersonPortraitSrc, preserveScroll } from "./modals.ts";
 import { hideDomWorldHud } from "./hud.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
@@ -233,7 +232,7 @@ export function runDomBattleYesNo(promptText: string, yesLabel = "是", noLabel 
   });
 }
 
-/** 现代羊皮纸海战舰队情报弹窗（取代老 Canvas 蓝底舰队一览） */
+/** 海战舰队情报弹窗 */
 export async function runDomBattleFleetModal(battle: any, personId: number): Promise<void> {
   if (!hasDom()) return;
   const m = battle.m, art = battle.c.art, codec = battle.c.codec;
@@ -420,7 +419,7 @@ export async function runDomBattleCrewModal(battle: any, personIds: number[], ti
   });
 }
 
-/** 现代羊皮纸作战一览弹窗（取代原版 Canvas 列表） */
+/** 海战作战一览弹窗 */
 export function runDomBattleOrdersModal(battle: any): Promise<void> {
   if (!hasDom()) return Promise.resolve();
   const m = battle.m, codec = battle.c.codec;

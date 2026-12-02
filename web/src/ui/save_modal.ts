@@ -79,6 +79,7 @@ export class ModernSaveModal {
         closeLabel: "关闭",
         onCancel: () => finish(null),
       });
+      h.modal.dataset.noTabArrows = "1";
 
       const countPill = document.createElement("span");
       countPill.className = "uw2-pill";

@@ -18,7 +18,7 @@ import {
 
 export { runDomLeftoversModal };
 // ============================================================================
-// 8. 造船厂一体化工作台 (Shipyard — 6 分页全部内置操作，零层叠弹窗)
+// 8. 造船厂面板 (Shipyard)
 // ============================================================================
 export async function runDomShipyardWorkbench(b: any): Promise<void> {
   const c = b.c, m = b.st.model, codec = c.codec, art = c.art;
@@ -194,7 +194,7 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
         right.className = "uw2-pane";
 
         if (tab === 0) {
-          // ---- 0. 造新船 & 交船（全部就地完成，零层叠弹窗） ----
+          // ---- 0. 造新船与交船 ----
           const buildDays = ecoEx.buildDays;
           const types = getBuildableTypes();
           if (selIdx >= types.length) selIdx = Math.max(0, types.length - 1);
@@ -385,7 +385,7 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
           }
           right.appendChild(box);
         } else if (tab === 1) {
-          // ---- 1. 买旧船（全部就地完成，零层叠弹窗） ----
+          // ---- 1. 买旧船 ----
           if (selIdx >= usedList.length) selIdx = Math.max(0, usedList.length - 1);
           const lt = document.createElement("div");
           lt.className = "uw2-pane-title";
@@ -656,7 +656,7 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
           box.className = "uw2-action-box";
 
           const subBar = document.createElement("div");
-          subBar.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+          subBar.style.cssText = "display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;";
           remodelLabels.forEach((rl, ri) => {
             const sb = document.createElement("button");
             sb.className = `uw2-btn ${rmSub === ri ? "active" : ""}`;

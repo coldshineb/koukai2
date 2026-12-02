@@ -1,5 +1,5 @@
-// ui/modals.ts — 与「读取进度 (save_modal.ts)」1:1 同套视觉的现代羊皮纸 HTML/CSS 弹层组件库
-// 所有游戏内菜单、清单、确认框、数字输入、情报卡、控制面板与底部对话栏皆共用本套组件。
+// ui/modals.ts — 通用弹窗与基础交互组件库
+// 统一管理弹窗栈、头像合成与确认/列表/数值输入窗口。
 // 严格遵守：100% 原版游戏文本、支持多层嵌套弹窗 (modalDepth)、Node 测试环境自动回退无副作用。
 
 let modalDepth = 0;
@@ -223,6 +223,33 @@ export function mountBuildingBanner(modal: HTMLElement, body: HTMLElement, artUr
   return toolbar;
 }
 
+/** 使用左右方向键或 A/D 在当前弹窗标签栏间循环切换，跳过输入控件与不可用页签 */
+export function handleModalTabArrowKey(root: HTMLElement, e: KeyboardEvent): boolean {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
+  const delta = (e.key === "ArrowLeft" || e.code === "KeyA") ? -1
+    : (e.key === "ArrowRight" || e.code === "KeyD") ? 1
+    : 0;
+  if (delta === 0) return false;
+  if (root.dataset.noTabArrows === "1") return false;
+  const isEditable = (el: Element | null): boolean => {
+    if (!el || !(el instanceof HTMLElement)) return false;
+    const tag = el.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+  };
+  if (isEditable(e.target as Element | null) || isEditable(document.activeElement)) return false;
+  const bar = root.querySelector<HTMLElement>(".uw2-bld-banner-tabs, .uw2-modal-toolbar, .uw2-tabs");
+  if (!bar) return false;
+  const btns = Array.from(bar.querySelectorAll<HTMLButtonElement>(".uw2-tab-btn:not(:disabled)"));
+  if (btns.length < 2) return false;
+  const cur = btns.findIndex(b => b.classList.contains("active"));
+  if (cur < 0) return false;
+  const next = (cur + delta + btns.length) % btns.length;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  btns[next].click();
+  return true;
+}
+
 export function createDomModal(opts: {
   title: string;
   size?: "sm" | "md" | "wide";
@@ -292,12 +319,15 @@ export function createDomModal(opts: {
   });
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && cancelable && modalStack[modalStack.length - 1] === backdrop) {
+    if (modalStack[modalStack.length - 1] !== backdrop) return;
+    if (e.key === "Escape" && cancelable) {
       e.preventDefault();
       e.stopImmediatePropagation();
       doClose();
       opts.onCancel?.();
+      return;
     }
+    handleModalTabArrowKey(modal, e);
   };
   window.addEventListener("keydown", onKey, true);
 
@@ -312,7 +342,7 @@ export function createDomModal(opts: {
   return { backdrop, modal, header, headerRight, titleEl, body, close: doClose };
 }
 
-// ---------------- 1. 现代菜单弹窗 (取代 listMenu) ----------------
+// ---------------- 1. 菜单弹窗 ----------------
 export function runDomMenu(
   items: string[],
   disabledMask: number,
@@ -395,7 +425,7 @@ function appendModalPrompt(container: HTMLElement, promptText: string, portrait?
   container.appendChild(row);
 }
 
-// ---------------- 2. 现代确认弹窗 (取代 yesNo) ----------------
+// ---------------- 2. 确认弹窗 ----------------
 export function runDomYesNo(promptText: string, yesLabel: string, noLabel: string, portrait?: DomDialogPortrait): Promise<number> {
   return new Promise(resolve => {
     let settled = false;
@@ -430,7 +460,7 @@ export function runDomYesNo(promptText: string, yesLabel: string, noLabel: strin
   });
 }
 
-// ---------------- 3. 现代清单弹窗 (取代 ListSelect 21 种清单) ----------------
+// ---------------- 3. 清单弹窗 ----------------
 export function runDomList(title: string, rows: string[]): Promise<number> {
   return new Promise(resolve => {
     let settled = false;
@@ -456,7 +486,7 @@ export function runDomList(title: string, rows: string[]): Promise<number> {
   });
 }
 
-// ---------------- 4. 现代数字输入弹窗 (取代 NumPad) ----------------
+// ---------------- 4. 数字输入弹窗 ----------------
 export function runDomNumPad(min: number, max: number, promptText = "", portrait?: DomDialogPortrait): Promise<number> {
   return new Promise(resolve => {
     let settled = false;

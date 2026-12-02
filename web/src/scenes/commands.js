@@ -820,7 +820,8 @@ export class Commands {
         ctx.imageSmoothingEnabled = false;
         const scaleX = (sheetImg.naturalWidth || meta.w) / meta.w;
         const scaleY = (sheetImg.naturalHeight || meta.h) / meta.h;
-        const M = p.map;
+        const useHdLayout = Boolean(this.c?.prefs?.hdPortTextures !== false && p.hdBaseMap && p.hdLayout);
+        const M = useHdLayout ? p.hdBaseMap : p.map;
         for (let r = 0; r < 48; r++) {
           const mr = startRow + r;
           for (let c = 0; c < 48; c++) {
@@ -830,6 +831,18 @@ export class Commands {
             const sx = (t % meta.cols) * meta.tileW * scaleX;
             const sy = Math.floor(t / meta.cols) * meta.tileH * scaleY;
             ctx.drawImage(sheetImg, sx, sy, meta.tileW * scaleX, meta.tileH * scaleY, mx + c * tilePx, my + r * tilePx, tilePx, tilePx);
+          }
+        }
+        if (useHdLayout && Array.isArray(p.hdLayout?.buildings)) {
+          for (const b of p.hdLayout.buildings) {
+            const bx = mx + (b.x - startCol) * tilePx, by = my + (b.y - startRow) * tilePx;
+            const bw = b.w * tilePx, bh = b.h * tilePx;
+            if (bx + bw <= mx || bx >= mx + mapPx || by + bh <= my || by >= my + mapPx) continue;
+            ctx.fillStyle = "#b85a3a";
+            ctx.fillRect(Math.max(mx, bx + 1), Math.max(my, by + 1), Math.max(2, Math.min(mx + mapPx, bx + bw - 1) - Math.max(mx, bx + 1)), Math.max(2, Math.min(my + mapPx, by + bh - 1) - Math.max(my, by + 1)));
+            ctx.strokeStyle = "#3a1d12";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(bx + 1.5, by + 1.5, Math.max(1, bw - 3), Math.max(1, bh - 3));
           }
         }
       }

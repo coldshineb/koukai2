@@ -388,7 +388,8 @@ export function mountDomPortMap(container: HTMLElement, c: any, p: any) {
       if (hdImg) ctx.imageSmoothingQuality = "high";
       const scaleX = (sheetImg.naturalWidth || meta.w) / meta.w;
       const scaleY = (sheetImg.naturalHeight || meta.h) / meta.h;
-      const M = p.map;
+      const useHdLayout = Boolean(useHd && p.hdBaseMap && p.hdLayout);
+      const M = useHdLayout ? p.hdBaseMap : p.map;
       for (let r = 0; r < 96; r++) {
         const rowOff = r * 96;
         for (let col = 0; col < 96; col++) {
@@ -397,6 +398,16 @@ export function mountDomPortMap(container: HTMLElement, c: any, p: any) {
           const sx = (t % meta.cols) * meta.tileW * scaleX;
           const sy = Math.floor(t / meta.cols) * meta.tileH * scaleY;
           ctx.drawImage(sheetImg, sx, sy, meta.tileW * scaleX, meta.tileH * scaleY, col * tilePx, r * tilePx, tilePx, tilePx);
+        }
+      }
+      if (useHdLayout && Array.isArray(p.hdLayout?.buildings)) {
+        for (const b of p.hdLayout.buildings) {
+          const bx = b.x * tilePx, by = b.y * tilePx, bw = b.w * tilePx, bh = b.h * tilePx;
+          ctx.fillStyle = "#b85a3a";
+          ctx.fillRect(bx + 1, by + 1, Math.max(2, bw - 2), Math.max(2, bh - 2));
+          ctx.strokeStyle = "#3a1d12";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(bx + 1.5, by + 1.5, Math.max(1, bw - 3), Math.max(1, bh - 3));
         }
       }
     }

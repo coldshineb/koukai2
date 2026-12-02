@@ -13,7 +13,8 @@ export interface UserPrefs {
   fixPalaceHeroCaptain: boolean;
   fixScoutSpeedArgs: boolean;
   unlockTradeLogCap: boolean;
-  smoothMove: boolean;
+  smoothPortMove: boolean;
+  smoothSeaMove: boolean;
   smoothCamera: boolean;
   expeditionConsole: boolean;
 }
@@ -29,7 +30,8 @@ export const DEFAULT_PREFS: Readonly<UserPrefs> = Object.freeze({
   fixPalaceHeroCaptain: false,
   fixScoutSpeedArgs: false,
   unlockTradeLogCap: false,
-  smoothMove: false,
+  smoothPortMove: true,
+  smoothSeaMove: false,
   smoothCamera: false,
   expeditionConsole: false,
 });
@@ -44,7 +46,7 @@ export function loadPrefs(): UserPrefs {
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
     if (!raw) return out;
-    const parsed = JSON.parse(raw) as Partial<UserPrefs>;
+    const parsed = JSON.parse(raw) as Partial<UserPrefs> & { smoothMove?: boolean };
     if (parsed.bgmPack === "ps1" || parsed.bgmPack === "cd30") out.bgmPack = parsed.bgmPack;
     if (parsed.hdPortTextures !== undefined) out.hdPortTextures = Boolean(parsed.hdPortTextures);
     out.unlock1552 = Boolean(parsed.unlock1552);
@@ -53,7 +55,9 @@ export function loadPrefs(): UserPrefs {
     out.fixPalaceHeroCaptain = Boolean(parsed.fixPalaceHeroCaptain);
     out.fixScoutSpeedArgs = Boolean(parsed.fixScoutSpeedArgs);
     out.unlockTradeLogCap = Boolean(parsed.unlockTradeLogCap);
-    out.smoothMove = Boolean(parsed.smoothMove);
+    if (parsed.smoothPortMove !== undefined) out.smoothPortMove = Boolean(parsed.smoothPortMove);
+    if (parsed.smoothSeaMove !== undefined) out.smoothSeaMove = Boolean(parsed.smoothSeaMove);
+    else if (parsed.smoothMove !== undefined) out.smoothSeaMove = Boolean(parsed.smoothMove);
     out.smoothCamera = Boolean(parsed.smoothCamera);
     out.expeditionConsole = Boolean(parsed.expeditionConsole);
   } catch {
@@ -124,9 +128,14 @@ export const RULE_TOGGLES: readonly RuleToggleMeta[] = [
 
 export const EXPERIMENTAL_TOGGLES: readonly RuleToggleMeta[] = [
   {
-    key: "smoothMove",
-    label: "角色与船只平滑移动",
-    hint: "港口步行与海上航行改为 60fps 连续插值移动（海上速度波动尚不稳定）",
+    key: "smoothPortMove",
+    label: "港内角色平滑移动",
+    hint: "港口内主角与 NPC 步行采用 60fps 连续插值移动（默认开启）",
+  },
+  {
+    key: "smoothSeaMove",
+    label: "海上船只平滑航行",
+    hint: "海上舰队航行改为 60fps 连续插值移动（默认关闭，使用原版逐格移动）",
   },
   {
     key: "smoothCamera",

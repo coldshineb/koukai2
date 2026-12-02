@@ -123,7 +123,7 @@ export class SeaScene extends PortScene {
   }
 
   // ================= 进入海上 seg0:851f =================
-  async enterSea() {
+  async enterSea(opts = {}) {
     const { palette, sys, con } = this.c, m = this.m, g = m.globals;
     if (palette.ending) { await palette.fadeBlack(); return; }
     // 地点表 [0c96] (DATA1 #4, [bd7e] = DATA1 #5 笔): DS:1046 比特表中已探索的地点 +1 |= 0x80 (运行期缓冲, 不在存盘内)
@@ -134,7 +134,8 @@ export class SeaScene extends PortScene {
     g.port = 0xff;
     this.item = Math.trunc(this.vx1006 / 0x2d0) & 0xff;               // [06ca]
     // 849a: WORLDMAP 第 [06ca] 项 → [06ce]; 84de: DATA1 #11 → [03ee] (海上图块与船只精灵); DATA1 #7 → [0c86]+0x3ea0 (罗盘指针)
-    await palette.fadeBlack();                                         // 99f2 (先淡黑再切换海图缓冲，避免切换瞬间闪出错位图块)
+    const immediate = !!opts.immediate;
+    if (!immediate) await palette.fadeBlack();                         // 99f2 (先淡黑再切换海图缓冲，避免切换瞬间闪出错位图块)
     if (this.map && this.map !== this.seaBuf) this.seaBuf.set(this.map.subarray(0, 0x2400));   // [03f6] 原本是出港港口的 PORTMAP
     this.map = this.seaBuf; this.chipSetName = "seachip"; this.tileCache.clear();
     this.c.bgm.playSong(g.hero + 4);                                   // 9670 主角的海上曲目
@@ -147,6 +148,7 @@ export class SeaScene extends PortScene {
     this.region = 0xffff;
     this.seaView();                                                    // 6b30
     palette.selectTimePalette(this.time, true, g.weather);             // 0fea:98ce = 1976e
+    if (immediate) { palette.cur.set(palette.target); palette.writeDAC(); }
     this.c.scr.setAtmosphere?.({ active: true, atSea: true, weather: g.weather & 15 });
     this.c.scr.wideRenderer = (ctx, scr) => renderWideSea(ctx, scr, this);
     this.a9c8 = 0;
@@ -154,7 +156,7 @@ export class SeaScene extends PortScene {
     this.needle = 0xff;
     if ((g.weather & 15) === 1) this.stormSound();                     // 9768(DS:0c5a) + 9804(0x30)
     sys.mouseShow();
-    await palette.fadeToTarget();
+    if (!immediate) await palette.fadeToTarget();
   }
   // 9768(DS:0c5a) + 9804(0x30) FM 效果音 (暴风雨, 持续到 9888; core/sfx.js)
   stormSound() { this.c.sfx?.voice(0x0c5a); this.c.sfx?.note(0x30); }

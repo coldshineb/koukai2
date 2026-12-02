@@ -1,5 +1,5 @@
-// ui/info_hub.ts — F1「情报中心」一体化多标签页工作台
-// 与「读取进度 (save_modal.ts)」1:1 同套暖羊皮纸视觉，彻底消灭多层嵌套菜单，并完整呈现所有原版插图
+// ui/info_hub.ts — F1「情报中心」多标签页弹窗
+// 汇总各类船只、人物、主公、积载与地图标签视图。
 // （发现物插图、道具插图、高清船图、船首像、具名与 5 层拼合人物头像）。100% 原版游戏文本。
 import { DiscoveryFlag, GameConst, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
 import {
@@ -24,7 +24,7 @@ export { mountDomPortMap, mountDomWorldChart, runDomPortMapModal, runDomWorldCha
 const s16 = (v: number) => (v << 16) >> 16;
 const umin = (a: number, b: number) => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);
 
-/** F1 情报中心：10 项原版情报全部平铺为一体化标签页，零嵌套菜单 */
+/** F1 情报中心多标签页弹窗 */
 export async function runDomInfoHub(cmd: any): Promise<void> {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, p = cmd.p, art = c.art;
   const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);

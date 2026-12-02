@@ -12,16 +12,32 @@ function browserReserved(e) {
   return false;
 }
 
+const MOVE_CODE_TO_KEY = {
+  ArrowUp: 0x1e, Numpad8: 0x1e, KeyW: 0x1e,
+  ArrowRight: 0x1c, Numpad6: 0x1c, KeyD: 0x1c,
+  ArrowDown: 0x1f, Numpad2: 0x1f, KeyS: 0x1f,
+  ArrowLeft: 0x1d, Numpad4: 0x1d, KeyA: 0x1d,
+};
+
 export function bindInput(canvas, sys, scr = null) {
   const uiBusy = () => document.body?.dataset.uw2Modal === "open" || document.body?.dataset.uw2DialogChoice === "open";
   addEventListener("keydown", e => {
-    if (uiBusy()) return;
+    if (uiBusy()) { sys.clearHeldDirs?.(); return; }
     const tag = e.target?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if (browserReserved(e)) return;
     const k = keyToBios(e); if (!k) return;
+    const dirKey = !e.ctrlKey && !e.altKey && !e.metaKey ? MOVE_CODE_TO_KEY[e.code] : 0;
+    if (dirKey && !e.repeat) sys.setDirHeld?.(e.code, dirKey, true);
     e.preventDefault();
     sys.pushKey(k[0], k[1]);
+  });
+  addEventListener("keyup", e => {
+    if (e.code in MOVE_CODE_TO_KEY) sys.setDirHeld?.(e.code, 0, false);
+  });
+  addEventListener("blur", () => sys.clearHeldDirs?.());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) sys.clearHeldDirs?.();
   });
   const pos = e => {
     const r = canvas.getBoundingClientRect();

@@ -34,9 +34,28 @@ const P_MAP_W = 96, P_VIEW = 24, P_VIEW_X = 96, P_VIEW_Y = 8;
 const P_CURSORS = [0x2570, 0x29f0, 0x28d0, 0x2690, 0x27b0];        // 1b966: 无 / ↑ / → / ↓ / ←
 const pS16 = v => (v << 16) >> 16;
 
+function decodeHdRle(s, len = 0x2400) {
+  const out = new Uint8Array(len);
+  if (!s) return out;
+  let idx = 0;
+  for (const tok of s.split(" ")) {
+    if (!tok) continue;
+    const star = tok.indexOf("*");
+    if (star >= 0) {
+      const v = parseInt(tok.slice(0, star), 16);
+      const cnt = parseInt(tok.slice(star + 1), 10);
+      out.fill(v, idx, Math.min(len, idx + cnt));
+      idx += cnt;
+    } else if (idx < len) {
+      out[idx++] = parseInt(tok, 16);
+    }
+  }
+  return out;
+}
+
 export async function loadPortAssets(ctx) {
   const A = ctx.ASSETS;
-  const [zaJson, mapJson, data, windJson, portchipMeta, colony, itemMes, commands, worldmapJson, sea, battle, fleet, duel, monsterJson] = await Promise.all([
+  const [zaJson, mapJson, data, windJson, portchipMeta, colony, itemMes, commands, worldmapJson, sea, battle, fleet, duel, monsterJson, hdPorts] = await Promise.all([
     loadJSON(A + "/data/za_dat.json"),
     loadJSON(A + "/data/portmap.json"),
     loadJSON(A + "/data/port.json"),
@@ -51,6 +70,7 @@ export async function loadPortAssets(ctx) {
     loadJSON(A + "/data/fleet.json"),
     loadDuelAssets(A, loadBinary, loadJSON),
     loadJSON(A + "/data/monster.json"),
+    loadJSON(A + "/data/hd_ports.json").catch(() => null),
   ]);
   const za = decodeZaDatJson(zaJson);
   const map = decodePortMapJson(mapJson);
@@ -58,20 +78,42 @@ export async function loadPortAssets(ctx) {
   const worldmap = decodeWorldMapJson(worldmapJson);
   const monster = decodeMonsterJson(monsterJson);
   data.bld2 = await loadJSON(A + "/data/buildings2.json");
-  // 预载全部场景 PNG 图集，确保港口 / 海上 / 海战 / 赌博零延迟呈现
+  // 预加载港口与航海图集；战斗与单挑图集异步加载
   if (ctx.art) {
-    const sheets = [
+    const coreSheets = [
       "portchip_0", "portchip_1", "portchip_2", "portchip_3", "portchip_4", "portchip_5", "portchip_6",
       "chars", "seachip", "sea_ships", "compass", "seacompass",
-      "naval_battle", "battle_ships", "battle_fx_lg", "battle_fx_sm", "battle_ball",
-      "dials", "supply_icons", "gamble_cards", "gamble_dice", "hud_buttons",
+      "dials", "supply_icons", "hud_buttons",
     ];
+    const deferredSheets = [
+      "naval_battle", "battle_ships", "battle_fx_lg", "battle_fx_sm", "battle_ball",
+      "gamble_cards", "gamble_dice",
+    ];
+    const hdBldUrls = hdPorts
+      ? [
+          ctx.art.hdGroundAtlasUrl(),
+          ctx.art.hdGroundNormalUrl(),
+          ctx.art.hdDoorArrowsUrl(),
+          ctx.art.hdDoorArrowsNormalUrl(),
+          ...[0, 1, 2, 3, 4, 5, 6].flatMap(i => [
+            ctx.art.hdBuildingUrl(i),
+            ctx.art.hdBuildingNormalUrl(i),
+            ctx.art.hdBuildingMatUrl(i),
+          ]),
+        ]
+      : [];
     await ctx.art.preloadUrls([
-      ...sheets.map(s => ctx.art.sheetUrl(s)),
-      ...sheets.map(s => ctx.art.hdSheetUrl(s)),
-      ...sheets.map(s => ctx.art.hdSheetNormalUrl(s)),
-      ...sheets.map(s => ctx.art.hdSheetMatUrl(s)),
+      ...coreSheets.map(s => ctx.art.sheetUrl(s)),
+      ...coreSheets.map(s => ctx.art.hdSheetUrl(s)),
+      ...coreSheets.map(s => ctx.art.hdSheetNormalUrl(s)),
+      ...coreSheets.map(s => ctx.art.hdSheetMatUrl(s)),
+      ...hdBldUrls,
     ]);
+    // 异步加载海战、赌博与单挑贴图
+    void ctx.art.preloadUrls([
+      ...deferredSheets.map(s => ctx.art.sheetUrl(s)),
+      ...deferredSheets.map(s => ctx.art.hdSheetUrl(s)),
+    ]).catch(() => {});
     const dm = ctx.art.manifest?.duel;
     if (dm) {
       const duelUrls = [
@@ -81,7 +123,7 @@ export async function loadPortAssets(ctx) {
         dm.rails?.right?.path,
         ...Object.values(dm.fighters ?? {}).map(f => f.path),
       ].filter(Boolean).map(p => `${ctx.art.baseUrl}/${p}`);
-      await ctx.art.preloadUrls(duelUrls);
+      void ctx.art.preloadUrls(duelUrls).catch(() => {});
     }
   }
   return {
@@ -89,6 +131,7 @@ export async function loadPortAssets(ctx) {
     chipNo: portchipMeta.chipNo,
     tilesets: portchipMeta.tilesets,
     colony, itemMes, commands, worldmap, sea, fleet, battle, duel, monster,
+    hdPorts,
   };
 }
 
@@ -123,7 +166,7 @@ export class PortScene {
   get time() { return this.c.rt.time; }
 
   // ================= 进港 seg0:8c53 =================
-  async enter() {
+  async enter(opts = {}) {
     const { palette, sys, graph, state: st } = this.c, g = this.m.globals;
     if (palette.ending) { await palette.fadeBlack(); return; }
     if (g.lastPort !== this.port) {
@@ -139,13 +182,16 @@ export class PortScene {
       g.lastPort = this.port;
       this.talkCool = 10;
     } else this.loadZa();                                             // (移植版没有常驻的 DS:0904, 每次进港重新取得)
-    await palette.fadeBlack();
+    const immediate = !!opts.immediate;
+    if (!immediate) await palette.fadeBlack();
     this.loadPort();                                                  // 88e9 (先淡黑再切换港图缓冲，避免进港瞬间闪出错位图块)
+    this.placeHdNpcsCleanly();
     sys.mouseHide();
     this.toggle = 0;
     this.c.scr.clear(0);
     this.bdba = this.vy * P_MAP_W + this.vx;
     palette.selectTimePalette(this.time, false, g.weather);          // 0fea:98ce = 1976e (先设置目标调色盘供 HD 文字取色)
+    if (immediate) { palette.cur.set(palette.target); palette.writeDAC(); }
     this.redraw();                                                    // 0fea:b303 = 1b1a3
     this.panels();                                                    // 8894
     this.c.scr.setAtmosphere?.({ active: true, atSea: false });
@@ -154,10 +200,18 @@ export class PortScene {
     this.needle = 0xff;
     this.portBgm();                                                   // 0fea:b516 = 1b3b6
     sys.mouseShow();
-    await palette.fadeToTarget();
+    if (!immediate) await palette.fadeToTarget();
   }
-  // 88a7: ZA_DAT.DAT 第 min(港,100) 笔 24 bytes → DS:0904
-  loadZa() { const k = Math.min(this.port, 100) * 24; this.door.set(this.P.za.subarray(k, k + 24)); }
+  // 88a7: ZA_DAT.DAT 第 min(港,100) 笔 24 bytes → DS:0904 (启用高清港口布局时优先加载重构后入口)
+  loadZa() {
+    const m = Math.min(this.port, 100);
+    const hdDoors = this.c?.prefs?.hdPortTextures !== false ? this.P.hdPorts?.ports?.[m]?.doors : null;
+    if (hdDoors && hdDoors.length >= 24) {
+      for (let i = 0; i < 24; i++) this.door[i] = hdDoors[i];
+    } else {
+      this.door.set(this.P.za.subarray(m * 24, m * 24 + 24));
+    }
+  }
   // 88e9: 图块组 (CHIP_NO.DAT) / 参数 bd78 / 地图; 港口编号 >= 100 用第 3 组与第 100 张
   loadPort() {
     const p = this.port, set = p < 100 ? this.P.chipNo[p] : 3;
@@ -165,6 +219,28 @@ export class PortScene {
     this.bd78.set(this.P.tilesets[set]);
     const m = p < 100 ? p : 100; this.map = this.P.map.subarray(m * 0x2400, (m + 1) * 0x2400);
     this.tileCache.clear();
+    const hdPack = this.P.hdPorts;
+    const hdRec = hdPack?.ports?.[m];
+    if (hdRec && hdPack?.styles?.[hdRec.s]) {
+      hdRec._baseDecoded ??= decodeHdRle(hdRec.base, 0x2400);
+      hdRec._solidDecoded ??= decodeHdRle(hdRec.solid, 0x2400);
+      hdRec._groundDecoded ??= hdRec.ground ? decodeHdRle(hdRec.ground, 0x2400) : null;
+      if (!hdRec._buildings) {
+        const spMap = hdPack.styles[hdRec.s].sprites || {};
+        hdRec._buildings = (hdRec.b || []).map(([kStr, x, y, w, h]) => ({
+          kStr, x, y, w, h, uvRect: spMap[kStr] || null,
+        })).filter(b => b.uvRect);
+      }
+      this.hdBaseMap = hdRec._baseDecoded;
+      this.hdSolid = hdRec._solidDecoded;
+      this.hdGroundMap = hdRec._groundDecoded;
+      this.hdLayout = { style: hdRec.s, tilePx: hdPack.tilePx || 96, buildings: hdRec._buildings };
+    } else {
+      this.hdBaseMap = null;
+      this.hdSolid = null;
+      this.hdGroundMap = null;
+      this.hdLayout = null;
+    }
   }
   // 8b3b: 行人初始位置 (各入口旁); 白天且港口所属国对主角国籍有标志 0x10 且主角站在码头入口下方时, 码头两侧加 3 名卫兵
   initNpcs() {
@@ -177,15 +253,126 @@ export class PortScene {
       if (si === 2) { this.setNpc(si, 0, x); this.setNpc(si, 1, y); this.setNpc(si + 4, 0, 0xff); this.setNpc(si + 4, 1, 0xff); }
     }
     const m = this.m, nation = m.port(this.port).region & 7;
-    if (this.night() || nation >= 6) return;
-    const di = m.heroPerson().face & 15;
-    if (!(m.country(nation).getTreaties(di) & TreatyFlag.BLOCKADE)) return;
-    if (this.door[6] - this.hx !== this.vx) return;
-    if (this.door[7] - this.hy - this.vy + 1 !== 0) return;
-    for (let si = 0; si < 3; si++) {
-      this.setNpc(si + 4, 0, (si - 1) * 2 + this.door[6]);
-      this.setNpc(si + 4, 1, (si % 2) + this.door[7] + 2);
-      this.setNpc(si + 4, 2, 2);
+    if (!this.night() && nation < 6) {
+      const di = m.heroPerson().face & 15;
+      if ((m.country(nation).getTreaties(di) & TreatyFlag.BLOCKADE)
+        && this.door[6] - this.hx === this.vx
+        && this.door[7] - this.hy - this.vy + 1 === 0) {
+        for (let si = 0; si < 3; si++) {
+          this.setNpc(si + 4, 0, (si - 1) * 2 + this.door[6]);
+          this.setNpc(si + 4, 1, (si % 2) + this.door[7] + 2);
+          this.setNpc(si + 4, 2, 2);
+        }
+      }
+    }
+    if (!this.night()) this.placeHdNpcsCleanly();
+  }
+  /** HD 模式下判定 (x,y) 对 NPC 是否安全（不占门前、留出绕行通道且不进入野外） */
+  hdNpcSafeSpot(x, y, allowWallSide = false) {
+    if (!this.hdGroundMap || !this.hdSolid || this.c?.prefs?.hdPortTextures === false) return true;
+    const isRoadTile = (px, py) => {
+      if (px < 2 || py < 2 || px > 0x5c || py > 0x5c) return false;
+      if (this.blockedAt((py + 1) * P_MAP_W + px)) return false;
+      return this.hdGroundMap[(py + 1) * P_MAP_W + px] === 3 && this.hdGroundMap[(py + 1) * P_MAP_W + px + 1] === 3;
+    };
+    if (!isRoadTile(x, y)) return false;
+    for (let k = 0; k < 12; k++) {
+      const dx = this.door[k * 2], rawDy = this.door[k * 2 + 1];
+      if (dx >= 0xfe || rawDy >= 0xfe) continue;
+      const ey = this.doorEntryY(rawDy);
+      if (Math.abs(x - dx) <= 2 && Math.abs(y - ey) <= 2) return false;
+      if (Math.abs(x - dx) <= 2 && Math.abs(y - rawDy) <= 2) return false;
+    }
+    const clearRow = py => {
+      if (py < 2 || py > 0x5c) return false;
+      for (let cx = x - 2; cx <= x + 2; cx++) if (this.blockedAt((py + 1) * P_MAP_W + cx)) return false;
+      return true;
+    };
+    const clearCol = px => {
+      if (px < 2 || px > 0x5c) return false;
+      for (let cy = y - 2; cy <= y + 2; cy++) if (this.blockedAt((cy + 1) * P_MAP_W + px)) return false;
+      return true;
+    };
+    if ((clearRow(y - 2) || clearRow(y + 2)) && (clearCol(x - 2) || clearCol(x + 2))) return true;
+    // 贴墙站在建筑正面门口旁 (y = rawEy) 时，身后是墙，只需正前方留出宽敞绕行车道 (clearRow(y + 2)) 即可顺畅通行
+    if (allowWallSide && this.blockedAt(y * P_MAP_W + x) && clearRow(y + 2)) return true;
+    return false;
+  }
+  /** HD 模式下依原版 initNpcs() 对应关系重整 NPC（集市青年紧邻集市门口、老头紧邻旅馆门口靠墙站立），并经全局 BFS 校验绝不堵死通路 */
+  placeHdNpcsCleanly() {
+    if (!this.hdGroundMap || !this.hdSolid || this.c?.prefs?.hdPortTextures === false) return;
+    if (this.npc(5).d === 1) { this.setNpc(5, 0, 0xff); this.setNpc(5, 1, 0xff); } // 仅在 HD-2D 模式下移除狗 NPC，保留原版 classic 模式狗
+    const taken = [];
+    const freeFromTaken = (x, y) => taken.every(([tx, ty]) => Math.abs(tx - x) > 3 || Math.abs(ty - y) > 3);
+    const doorTargets = [];
+    for (let k = 0; k < 12; k++) {
+      const dx = this.door[k * 2], rawDy = this.door[k * 2 + 1];
+      if (dx < 0x5f && rawDy < 0x5f) doorTargets.push([dx, this.doorEntryY(rawDy)]);
+    }
+    const sx = this.vx + this.hx, sy = this.vy + this.hy;
+    const bfsAllDoorsReachable = (candX, candY) => {
+      const npcBlk = new Uint8Array(P_MAP_W * P_MAP_W);
+      for (const [nx, ny] of [...taken, [candX, candY]]) {
+        for (let oy = Math.max(0, ny - 1); oy <= Math.min(0x5e, ny + 1); oy++) {
+          for (let ox = Math.max(0, nx - 1); ox <= Math.min(0x5e, nx + 1); ox++) npcBlk[oy * P_MAP_W + ox] = 1;
+        }
+      }
+      const seen = new Uint8Array(P_MAP_W * P_MAP_W);
+      const q = [sy * P_MAP_W + sx];
+      seen[q[0]] = 1;
+      for (let h = 0; h < q.length; h++) {
+        const cur = q[h], cx = cur % P_MAP_W, cy = (cur / P_MAP_W) | 0;
+        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+          const nx = cx + dx, ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx > 0x5e || ny > 0x5e) continue;
+          const idx = ny * P_MAP_W + nx;
+          if (seen[idx] || npcBlk[idx] || this.blockedAt((ny + 1) * P_MAP_W + nx)) continue;
+          seen[idx] = 1;
+          q.push(idx);
+        }
+      }
+      return doorTargets.every(([tx, ty]) => seen[ty * P_MAP_W + tx]);
+    };
+    const UW2_NPC_ANCHOR = [0, 1, 2, 4, 0, 1, 2, 4];
+    const fallbackAnchors = [0, 1, 4, 3, 2, 6, 8, 9].filter(k => this.door[k * 2] < 0x5f);
+    for (let idx = 0; idx < 8; idx++) {
+      const cur = this.npc(idx);
+      if (cur.x >= 0xfe || cur.y >= 0xfe) continue;
+      const prefK = UW2_NPC_ANCHOR[idx];
+      const k = this.door[prefK * 2] < 0x5f ? prefK : (fallbackAnchors[idx % Math.max(1, fallbackAnchors.length)] ?? 3);
+      const ax = this.door[k * 2], ay = this.door[k * 2 + 1];
+      const isStanding = idx >= 4;
+      let best = null;
+      const dyOrder = isStanding ? [0, 1, 2] : [2, 3, 1, 4];
+      const sideOrder = isStanding ? [-3, 3, -4, 4, -5, 5, -6, 6] : [-3, 3, -4, 4, -5, 5, -6, 6, -7, 7, -8, 8];
+      for (const dy of dyOrder) {
+        for (const side of sideOrder) {
+          const tx = ax + side, ty = ay + dy;
+          if (!this.hdNpcSafeSpot(tx, ty, isStanding) || !freeFromTaken(tx, ty)) continue;
+          if (!bfsAllDoorsReachable(tx, ty)) continue;
+          best = [tx, ty];
+          break;
+        }
+        if (best) break;
+      }
+      if (!best) {
+        for (let r = 1; r <= 28 && !best; r++) {
+          for (let oy = -r; oy <= r && !best; oy++) {
+            for (let ox = -r; ox <= r && !best; ox++) {
+              const tx = ax + ox, ty = ay + oy;
+              if (this.hdNpcSafeSpot(tx, ty, isStanding) && freeFromTaken(tx, ty) && bfsAllDoorsReachable(tx, ty)) best = [tx, ty];
+            }
+          }
+        }
+      }
+      if (best) {
+        this.setNpc(idx, 0, best[0]);
+        this.setNpc(idx, 1, best[1]);
+        taken.push(best);
+      } else {
+        this.setNpc(idx, 0, 0xff);
+        this.setNpc(idx, 1, 0xff);
+      }
     }
   }
   // 615d 夜间 (时刻 < 12 或 >= 60)
@@ -323,6 +510,9 @@ export class PortScene {
   outOfView(x, y) { return !(this.vx <= x && this.vx + 0x17 > x && this.vy <= y && this.vy + 0x17 > y); }
   // 6116 / 6076 可否通行: 0 = 可以
   blockedAt(i) {
+    if (this.hdSolid && this.c?.prefs?.hdPortTextures !== false) {
+      return (this.hdSolid[i] | this.hdSolid[i + 1]) ? 1 : 0;
+    }
     const M = this.map, [, P1, P2, P3] = this.bd78, m0 = M[i], m1 = M[i + 1];
     if (m0 >= P2) return 1;
     if (m1 >= P1 && m1 < P2) return 1;
@@ -345,7 +535,8 @@ export class PortScene {
   }
   // 6269 行人: 站立者原地动画, 走动者随机移动
   npcs() {
-    if (this.night()) { this.initNpcs(); return; }
+    if (this.night()) { this._hdNeedNpcClean = true; this.initNpcs(); return; }
+    if (this._hdNeedNpcClean) { this._hdNeedNpcClean = false; this.placeHdNpcsCleanly(); }
     const rng = this.c.sys.rng;
     const frames = (this._npcFrames ??= [0, 0, 0, 0]);
     for (let si = 4; si < 8; si++) {
@@ -369,7 +560,9 @@ export class PortScene {
       }
       const set = (di & 1) * 4 + dir + 4;
       let nd;
-      if (!this.collide(di, x, y) && (x & 0xffff) < 0x5e && (y & 0xffff) < 0x5e && !this.blockedAt((y + 1) * P_MAP_W + x)) {   // 63c1 / 63c7: word 无号比较 (x 或 y 从 0 减 1 = FFFF 时不能走)
+      const hdStayOnRoad = !this.hdGroundMap || this.c?.prefs?.hdPortTextures === false
+        || this.hdNpcSafeSpot(x, y);
+      if (!this.collide(di, x, y) && (x & 0xffff) < 0x5e && (y & 0xffff) < 0x5e && !this.blockedAt((y + 1) * P_MAP_W + x) && hdStayOnRoad) {   // 63c1 / 63c7: word 无号比较 (x 或 y 从 0 减 1 = FFFF 时不能走)
         if (!this.outOfView(x, y)) this.drawFigure(x - this.vx, y - this.vy, set * 0x500 + (((x + y) & 1) === 0 ? 0x280 : 0));
         this.setNpc(di, 0, x); this.setNpc(di, 1, y);
         nd = dir;
@@ -494,10 +687,13 @@ export class PortScene {
     sys.mouseShow();
     return 1;
   }
+  doorEntryY(ey) {
+    return (this.hdSolid && this.c?.prefs?.hdPortTextures !== false && ey > 0 && ey < 0xfe) ? ey - 1 : ey;
+  }
   // 6031 主角是否站在建筑入口
   doorAt() {
     const x = (this.hx + this.vx) & 0xff, y = (this.hy + this.vy) & 0xff;
-    for (let k = 0; k < 12; k++) if (this.door[k * 2] === x && this.door[k * 2 + 1] === y) return k;
+    for (let k = 0; k < 12; k++) if (this.door[k * 2] === x && this.doorEntryY(this.door[k * 2 + 1]) === y) return k;
     return -1;
   }
   // 1b6ba 进入建筑的时刻限制
@@ -671,7 +867,11 @@ export class PortScene {
         if (r) return r;
         continue;
       }
-      const b = await this.buttons(key);
+      const heldKey = modern ? (sys.heldDirKey?.() ?? 0) : 0;
+      const effKey = (key && key !== 0xff && ![0x1e, 0x38, 0x77, 0x57, 0x1c, 0x36, 0x64, 0x44, 0x1f, 0x32, 0x73, 0x53, 0x1d, 0x34, 0x61, 0x41].includes(key))
+        ? key
+        : (heldKey || key);
+      const b = await this.buttons(effKey);
       if (modern) di = (b >= 1 && b <= 4) ? b : 0;
       else if (b !== 0xff) di = b;
       if (this.port === 0xff) return 0;
@@ -679,7 +879,7 @@ export class PortScene {
       const shape = P_CURSORS[modern ? 0 : di];
       if (shape !== this.cursor) { this.cursor = shape; sys.setCursorShape(shape); }
       sys.timer.set(this.m.globals.options & 1 ? 8 : 4);
-      if (key && di) {
+      if (effKey && di) {
         face = di - 1;
         await this.move(di - 1);
         const r = await this.tryEnter();
@@ -697,7 +897,7 @@ export class PortScene {
       await sys.poll();
       while (sys.timer.get()) {
         if (this.pendingCmd !== undefined || this.pmTarget !== undefined || this.port === GameConst.EMPTY_SLOT) break;
-        if (!key && this.c.menu.source()) break;
+        if (!effKey && (this.c.menu.source() || (modern && sys.heldDirKey?.()))) break;
         await sys.poll();
       }
     }

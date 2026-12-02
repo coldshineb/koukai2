@@ -2,9 +2,14 @@
   "name": "uw2-remake",
   "version": "0.1.0",
   "private": true,
+  "description": "大航海时代 II · HD-2D 复刻版",
+  "author": "Yukinoshita Coldshine",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "electron:dev": "npm run build && node tools/prepare_www.mjs && electron .",
+    "pack:exe": "npm run build && node tools/prepare_www.mjs && electron-builder --win",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test:prep": "python tools/emu/prep_local.py && python tools/emu/make_runf.py",
@@ -17,10 +22,48 @@
     "test:all": "npm run test:prep && node tools/emu/run_regress.js --all"
   },
   "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.8.2",
     "vite": "^6.2.0"
   },
   "dependencies": {
     "opencc-js": "^1.4.2"
+  },
+  "build": {
+    "appId": "xyz.coldshine.unchartedwaters2",
+    "productName": "大航海时代 II",
+    "asar": true,
+    "directories": {
+      "output": "release_exe"
+    },
+    "files": [
+      "electron/main.cjs",
+      "desktop/uw2.ico",
+      "www/**/*",
+      "!node_modules/**/*"
+    ],
+    "afterPack": "tools/after_pack.cjs",
+    "extraResources": [
+      {
+        "from": "web/assets",
+        "to": "game_data/assets"
+      },
+      {
+        "from": "web/bgm",
+        "to": "game_data/bgm"
+      }
+    ],
+    "win": {
+      "icon": "desktop/uw2.ico",
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
   }
 }
