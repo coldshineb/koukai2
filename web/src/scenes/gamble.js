@@ -16,6 +16,7 @@ export class Gamble {
       ...Object.fromEntries(Object.entries(G.fmt).map(([k, v]) => [k, gHex(v)])) };
   }
   get c() { return this.b.c; }
+  get st() { return this.b.st; }
   get m() { return this.b.m; }
   get money() { return this.b.money; } set money(v) { this.b.money = v; }
   get rng() { return this.c.sys.rng; }

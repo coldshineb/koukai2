@@ -63,7 +63,7 @@ export async function runDomGamble(gamble: any): Promise<void> {
   const rollFive = () => Array.from({ length: 5 }, () => gamble.rng.random(6) + 1);
 
   const art = gamble.c?.art;
-  const heroRec = personRawBytes(gamble.st.model.heroPerson());
+  const heroRec = personRawBytes(gamble.m.heroPerson());
   let heroPortraitUrl: string | null = null;
   let dealerPortraitUrl: string | null = null;
   let opp1PortraitUrl: string | null = null;
