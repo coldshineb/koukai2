@@ -304,6 +304,11 @@ export class ArtRegistry {
     return this.manifest?.sheets?.[name] ?? null;
   }
 
+  /** 本篇基础图集元数据 (用于 HD 图集切片行列数，避免被外传原版 256 格 portchip 覆盖行列数) */
+  baseSheet(name: string): ArtSheetEntry | null {
+    return this.manifest?.sheets?.[name] ?? null;
+  }
+
   sheetUrl(name: string): string | null {
     return this.resolveEntry(this.sheet(name) as any);
   }

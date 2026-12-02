@@ -191,10 +191,13 @@ class LivePortCutsceneStage {
     this.proxy.loadPort();
 
     const mode = gameTime >= 24 && gameTime < 48 ? "day" : gameTime >= 12 && gameTime < 24 ? "dawn" : gameTime >= 48 && gameTime < 60 ? "dusk" : "night";
+    const palRawSrc = ctx.palette?.table?.(mode);
+    const palRaw = palRawSrc && palRawSrc.length >= 48 ? Uint8Array.from(palRawSrc) : undefined;
     this.fakeScr = {
       viewW: 1280,
       viewH: 720,
       _skipHud: true,
+      raw: palRaw,
       atmosphere: { active: true, atSea: false, mode },
     };
   }
@@ -927,16 +930,25 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
   };
 
   try {
+    const isHdPort = ctx?.prefs?.hdPortTextures !== false;
     if (heroId === 0 && introData.miranda) {
       const md = introData.miranda;
       const act1Lines: IntroDialogLine[] = md.act1Dialog ?? [];
 
-      // 第一幕: 1522 热那亚实机 HD-2D 街道 —— 皮耶德在银行门口被债主追赶，一路跑进贝尔蒂家
+      // 第一幕: 1522 热那亚实机街道 —— 皮耶德在银行门口被债主追赶，一路跑进贝尔蒂家
+      // 同时适配 HD-2D 布局 (银行 51,52 -> 贝尔蒂家 69,41) 与原版像素布局 (银行 66,42 -> 贝尔蒂家 90,59)
       ctx.bgm?.playGaidenSong?.(1);
-      const genoaStage = mountPortStage(8, 51, 53, 32);
-      const pietro: CutscenePortActor = { row: 4, wx: 51, wy: 53, dir: 2, phase: 0 };
-      const creditor: CutscenePortActor = { row: 7, wx: 44, wy: 54, dir: 1, phase: 0, hidden: true };
-      const miranda: CutscenePortActor = { row: 0, wx: 69, wy: 42, dir: 2, phase: 0 };
+      const bankCam = isHdPort ? [51, 53] : [66, 43];
+      const genoaStage = mountPortStage(8, bankCam[0], bankCam[1], 32);
+      const pietro: CutscenePortActor = isHdPort
+        ? { row: 4, wx: 51, wy: 53, dir: 2, phase: 0 }
+        : { row: 4, wx: 66, wy: 43, dir: 2, phase: 0 };
+      const creditor: CutscenePortActor = isHdPort
+        ? { row: 7, wx: 44, wy: 54, dir: 1, phase: 0, hidden: true }
+        : { row: 7, wx: 58, wy: 44, dir: 1, phase: 0, hidden: true };
+      const miranda: CutscenePortActor = isHdPort
+        ? { row: 0, wx: 69, wy: 42, dir: 2, phase: 0 }
+        : { row: 0, wx: 90, wy: 60, dir: 2, phase: 0 };
       genoaStage.actors = [pietro, creditor, miranda];
 
       await showTitleCard([md.act1Title, "", ...(md.act1Prologue ?? [])], 2600);
@@ -945,31 +957,46 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
       if (!skipped && act1Lines.length >= 3) {
         await playDialogList(act1Lines.slice(0, 1));
         creditor.hidden = false;
-        await walkPortActors(genoaStage, [{ actor: creditor, path: [[49, 54]], speedTilesPerSec: 11 }]);
+        await walkPortActors(genoaStage, [
+          { actor: creditor, path: [isHdPort ? [49, 54] : [64, 44]], speedTilesPerSec: 11 },
+        ]);
         await playDialogList(act1Lines.slice(1, 3));
-        // 实机 60fps 街道追逐：皮耶德从热那亚银行奔向贝尔蒂家，债主紧追不舍！
+        // 实机 60fps 街道追逐：皮耶德从热那亚银行沿可通行道路奔向贝尔蒂家，债主紧追不舍！
         await walkPortActors(
           genoaStage,
-          [
-            { actor: pietro, path: [[51, 54], [69, 54], [69, 43]], speedTilesPerSec: 12 },
-            { actor: creditor, path: [[66, 54], [66, 46]], speedTilesPerSec: 10 },
-          ],
+          isHdPort
+            ? [
+                { actor: pietro, path: [[51, 54], [69, 54], [69, 43]], speedTilesPerSec: 12 },
+                { actor: creditor, path: [[66, 54], [66, 46]], speedTilesPerSec: 10 },
+              ]
+            : [
+                { actor: pietro, path: [[80, 43], [80, 60], [90, 61]], speedTilesPerSec: 14 },
+                { actor: creditor, path: [[78, 44], [78, 61], [86, 61]], speedTilesPerSec: 12 },
+              ],
           pietro,
         );
         // 镜头稳稳对准贝尔蒂家门前，演绎屋内与皮耶德初遇的完整剧情
         pietro.dir = 0;
         miranda.dir = 2;
-        creditor.wx = 67;
-        creditor.wy = 44;
-        creditor.dir = 1;
-        genoaStage.camX = 68;
-        genoaStage.camY = 41;
+        if (isHdPort) {
+          creditor.wx = 67;
+          creditor.wy = 44;
+          creditor.dir = 1;
+          genoaStage.camX = 68;
+          genoaStage.camY = 41;
+        } else {
+          creditor.wx = 87;
+          creditor.wy = 61;
+          creditor.dir = 1;
+          genoaStage.camX = 88;
+          genoaStage.camY = 59;
+        }
         await playDialogList(act1Lines.slice(3));
       } else if (!skipped) {
         await playDialogList(act1Lines);
       }
 
-      // 第二幕: 3年后 · 热那亚海上真实 WorldMap + WebGL2 HD-2D 60fps 自动航行入港
+      // 第二幕: 3年后 · 热那亚海上真实 WorldMap + 60fps 自动航行入港
       if (!skipped) {
         const ship: CutsceneShip = {
           x: md.seaStart?.x ?? 200,
@@ -986,20 +1013,32 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
         await playSeaLeg(seaStage, ship, md.leg2 ?? [], undefined, 24);
       }
 
-      // 第三幕: 热那亚码头广场实机 HD-2D (弗里奥、商人与米兰达)
+      // 第三幕: 热那亚码头广场实机演出 (弗里奥、商人与米兰达)
       if (!skipped) {
         const act3Lines: IntroDialogLine[] = md.act3Dialog ?? [];
-        const dockStage = mountPortStage(8, 46, 63, 34);
-        const furio: CutscenePortActor = { row: 5, wx: 45, wy: 64, dir: 1, phase: 0 };
-        const merchant: CutscenePortActor = { row: 7, wx: 48, wy: 64, dir: 3, phase: 0 };
-        const mirandaDock: CutscenePortActor = { row: 0, wx: 46, wy: 65, dir: 0, phase: 0 };
+        const dockStage = isHdPort
+          ? mountPortStage(8, 46, 63, 34)
+          : mountPortStage(8, 36, 68, 34);
+        const furio: CutscenePortActor = isHdPort
+          ? { row: 5, wx: 45, wy: 64, dir: 1, phase: 0 }
+          : { row: 5, wx: 34, wy: 69, dir: 1, phase: 0 };
+        const merchant: CutscenePortActor = isHdPort
+          ? { row: 7, wx: 48, wy: 64, dir: 3, phase: 0 }
+          : { row: 7, wx: 37, wy: 69, dir: 3, phase: 0 };
+        const mirandaDock: CutscenePortActor = isHdPort
+          ? { row: 0, wx: 46, wy: 65, dir: 0, phase: 0 }
+          : { row: 0, wx: 35, wy: 70, dir: 0, phase: 0 };
         dockStage.actors = [furio, merchant, mirandaDock];
         await showTitleCard(md.act3Title ?? "热那亚港", 1200);
         if (act3Lines.length >= 7) {
           await playDialogList(act3Lines.slice(0, 7));
           // 米兰达说完「我得赶快走」后跑向城内
           await walkPortActors(dockStage, [
-            { actor: mirandaDock, path: [[53, 65], [53, 55]], speedTilesPerSec: 12 },
+            {
+              actor: mirandaDock,
+              path: isHdPort ? [[53, 65], [53, 55]] : [[30, 70], [30, 63]],
+              speedTilesPerSec: 12,
+            },
           ]);
           mirandaDock.hidden = true;
           await playDialogList(act3Lines.slice(7));
@@ -1009,26 +1048,39 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
       }
     } else if (heroId === 1 && introData.salvador) {
       const sd = introData.salvador;
-      // 第一幕: 阿尔及尔月夜实机 HD-2D 港口 —— 萨尔瓦多童年记忆
+      // 第一幕: 阿尔及尔月夜实机港口 —— 萨尔瓦多童年记忆
+      // HD-2D: 阿尔及尔海盗总部广场 (48, 84); 原版像素: 阿尔及尔海盗总部宫殿门前广场 (78, 82)
       ctx.bgm?.playGaidenSong?.(13);
-      const algiersNight = mountPortStage(4, 48, 84, 4);
-      const esmeralda: CutscenePortActor = { row: 6, wx: 47, wy: 83, dir: 2, phase: 0 };
-      const jose: CutscenePortActor = { row: 5, wx: 49, wy: 83, dir: 3, phase: 0 };
-      const aydin: CutscenePortActor = { row: 2, wx: 40, wy: 84, dir: 1, phase: 0, hidden: true };
-      const hilton: CutscenePortActor = { row: 7, wx: 39, wy: 84, dir: 1, phase: 0, hidden: true };
+      const algiersNight = isHdPort
+        ? mountPortStage(4, 48, 84, 4)
+        : mountPortStage(4, 78, 80, 4);
+      const esmeralda: CutscenePortActor = isHdPort
+        ? { row: 6, wx: 47, wy: 83, dir: 2, phase: 0 }
+        : { row: 6, wx: 77, wy: 82, dir: 2, phase: 0 };
+      const jose: CutscenePortActor = isHdPort
+        ? { row: 5, wx: 49, wy: 83, dir: 3, phase: 0 }
+        : { row: 5, wx: 79, wy: 82, dir: 3, phase: 0 };
+      const aydin: CutscenePortActor = isHdPort
+        ? { row: 2, wx: 40, wy: 84, dir: 1, phase: 0, hidden: true }
+        : { row: 2, wx: 70, wy: 82, dir: 1, phase: 0, hidden: true };
+      const hilton: CutscenePortActor = isHdPort
+        ? { row: 7, wx: 39, wy: 84, dir: 1, phase: 0, hidden: true }
+        : { row: 7, wx: 69, wy: 82, dir: 1, phase: 0, hidden: true };
       algiersNight.actors = [esmeralda, jose, aydin, hilton];
 
       const s1Lines: IntroDialogLine[] = sd.act1Dialog ?? [];
       if (s1Lines.length >= 6) {
         await playDialogList(s1Lines.slice(0, 3));
-        await walkPortActors(algiersNight, [{ actor: jose, path: [[49, 84], [43, 84]], speedTilesPerSec: 8 }]);
+        await walkPortActors(algiersNight, [
+          { actor: jose, path: isHdPort ? [[49, 84], [43, 84]] : [[72, 82]], speedTilesPerSec: 8 },
+        ]);
         jose.hidden = true;
         await playDialogList(s1Lines.slice(3, 5));
         aydin.hidden = false;
         hilton.hidden = false;
         await walkPortActors(algiersNight, [
-          { actor: aydin, path: [[45, 84]], speedTilesPerSec: 9 },
-          { actor: hilton, path: [[44, 84]], speedTilesPerSec: 8 },
+          { actor: aydin, path: [isHdPort ? [45, 84] : [75, 82]], speedTilesPerSec: 9 },
+          { actor: hilton, path: [isHdPort ? [44, 84] : [74, 82]], speedTilesPerSec: 8 },
         ]);
         await playDialogList(s1Lines.slice(5));
       } else {

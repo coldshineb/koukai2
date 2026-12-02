@@ -1789,6 +1789,32 @@ def extract_gaiden_art(pe, kd_dir):
         )
     print("  [IAP/IAE] 7 Gaiden duel fighter spritesheets extracted (iap1..2, iae2..6)")
 
+    # 8. PORTCHIP.LZW (7 tilesets × 256 tiles of 16x16 packed 4bpp hi_lo = 256x256 PNGs; includes tiles 240..243!)
+    pc_entries = uw2lib.ls_unpack(open(os.path.join(kd_dir, "PORTCHIP.LZW"), "rb").read())
+    for idx in range(7):
+        raw = pc_entries[idx * 2]
+        n_tiles = len(raw) // 128
+        cols = 16
+        rows = (n_tiles + cols - 1) // cols
+        pw, ph = cols * 16, rows * 16
+        pix = [(0, 0, 0)] * (pw * ph)
+        for t in range(n_tiles):
+            tbuf = raw[t * 128 : (t + 1) * 128]
+            gx, gy = (t % cols) * 16, (t // cols) * 16
+            for y in range(16):
+                row_off = (gy + y) * pw + gx
+                for x2 in range(8):
+                    b = tbuf[y * 8 + x2]
+                    pix[row_off + x2 * 2] = pal_day[(b >> 4) & 15]
+                    pix[row_off + x2 * 2 + 1] = pal_day[b & 15]
+        rel = f"sheets/portchip_{idx}.png"
+        save_rgb(os.path.join(GAIDEN_ART, rel), pw, ph, pix)
+        manifest["sheets"][f"portchip_{idx}"] = {
+            "path": rel, "w": pw, "h": ph,
+            "tileW": 16, "tileH": 16, "cols": cols, "rows": rows, "count": n_tiles,
+        }
+    print("  [PORTCHIP.LZW] 7 Gaiden port tilesets (256 tiles each, incl. 240..243 signs) extracted")
+
     os.makedirs(GAIDEN_ART, exist_ok=True)
     mpath = os.path.join(GAIDEN_ART, "manifest.json")
     json.dump(manifest, open(mpath, "w", encoding="utf-8"), ensure_ascii=False, indent=2)

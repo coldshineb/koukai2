@@ -252,7 +252,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
           btn.addEventListener("click", e => {
             e.stopPropagation();
             if (document.body.dataset.uw2Modal === "open" || document.body.dataset.uw2DialogChoice === "open") return;
-            if (!currentScene) return;
+            if (!currentScene || currentScene.c?.scr?.wideDialog) return;
             currentScene.pmTarget = it.k;
             currentSys?.pushKey?.(0, 0);
           });

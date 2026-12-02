@@ -285,22 +285,27 @@ function drawSheetTileDirect(
   const row = Math.floor(tileIdx / meta.cols);
 
   if (useHd) {
-    const hd = getExtrudedHdSheet(art, sheetName, meta);
-    if (hd) {
-      const cellW = hd.tileW + hd.pad * 2;
-      const cellH = hd.tileH + hd.pad * 2;
-      ctx.drawImage(
-        hd.canvas,
-        col * cellW + hd.pad,
-        row * cellH + hd.pad,
-        hd.tileW,
-        hd.tileH,
-        dx,
-        dy,
-        dw,
-        dh,
-      );
-      return true;
+    const hdMeta = art?.baseSheet?.(sheetName) ?? meta;
+    if (hdMeta && tileIdx < hdMeta.count) {
+      const hd = getExtrudedHdSheet(art, sheetName, hdMeta);
+      if (hd) {
+        const hCol = tileIdx % hdMeta.cols;
+        const hRow = Math.floor(tileIdx / hdMeta.cols);
+        const cellW = hd.tileW + hd.pad * 2;
+        const cellH = hd.tileH + hd.pad * 2;
+        ctx.drawImage(
+          hd.canvas,
+          hCol * cellW + hd.pad,
+          hRow * cellH + hd.pad,
+          hd.tileW,
+          hd.tileH,
+          dx,
+          dy,
+          dw,
+          dh,
+        );
+        return true;
+      }
     }
   }
 
@@ -576,8 +581,8 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
 
   // 优先走 WebGL2 HD-2D 实时光影/法线/阴影/波光水面/移轴景深管线
   if (useHd) {
-    const sheetMeta = art.sheet?.(sheetName);
-    const charsMeta = art.sheet?.("chars");
+    const sheetMeta = art.baseSheet?.(sheetName) ?? art.sheet?.(sheetName);
+    const charsMeta = art.baseSheet?.("chars") ?? art.sheet?.("chars");
     const albSheet = art.getImage(art.hdSheetUrl?.(sheetName));
     const nrmSheet = art.getImage(art.hdSheetNormalUrl?.(sheetName));
     const matSheet = art.getImage(art.hdSheetMatUrl?.(sheetName));

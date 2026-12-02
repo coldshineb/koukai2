@@ -259,13 +259,14 @@ export async function activateCampaign(
     ctx.gaidenAssets = gd;
     ctx.art?.setCampaignOverlay?.(gd.artManifest, "gaiden");
     ctx.bgm?.setCampaignOverlay?.(gd.bgmMap);
-    // 预加载外传核心精灵表 (chars + battle_fortress + 主角头像)
+    // 预加载外传核心精灵表 (chars + battle_fortress + 256 格 portchip_0..6 + 主角头像)
     if (ctx.art) {
       void ctx.art.preloadUrls([
         ctx.art.sheetUrl("chars"),
         ctx.art.sheetUrl("battle_fortress"),
-        ctx.art.portraitUrl(128),
-        ctx.art.portraitUrl(129),
+        ...[0, 1, 2, 3, 4, 5, 6].map(i => ctx.art.sheetUrl(`portchip_${i}`)),
+        ctx.art.portraitUrl(130),
+        ctx.art.portraitUrl(131),
         ctx.art.shipUrl(25),
       ]).catch(() => {});
     }

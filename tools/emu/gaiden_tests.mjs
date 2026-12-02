@@ -185,6 +185,9 @@ await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, dueli
   assert.equal(art.shipUrl(25), "./assets/art/gaiden/ships/ship_25.png");
   assert.equal(art.sheetUrl("chars"), "./assets/art/gaiden/sheets/chars.png");
   assert.equal(art.sheetUrl("battle_fortress"), "./assets/art/gaiden/sheets/battle_fortress.png");
+  assert.equal(art.sheetUrl("portchip_0"), "./assets/art/gaiden/sheets/portchip_0.png");
+  assert.equal(art.sheet("portchip_2")?.count, 256);
+  assert.equal(art.baseSheet("portchip_2")?.count, 240); // HD sheet metadata stays 16x15
   assert.equal(art.hdSheetUrl("chars"), null); // uses Gaiden pixel chars instead of UW2 HD 6-hero sheet
   assert.equal(art.duelFighter("iae4")?.url, "./assets/art/gaiden/duel/iae4.png");
   assert.equal(art.duelFighter("iae1")?.url, "./assets/art/duel/iae1.png"); // fallback to UW2 IAE1
