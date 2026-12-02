@@ -496,7 +496,13 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
 
   const hDir = portScene._lastDir ?? 2;
   const hPhase = portScene.phase ? 1 : 0;
-  const heroSpriteIdx = portScene.m.globals.hero * 8 + hDir * 2 + hPhase;
+  const isMirandaDisguised = Boolean(
+    portScene.m.isGaiden &&
+    portScene.m.globals.hero === 0 &&
+    (portScene.m.item(99).kindFlags & 0x01) !== 0,
+  );
+  const heroSpriteRow = isMirandaDisguised ? 3 : portScene.m.globals.hero;
+  const heroSpriteIdx = heroSpriteRow * 8 + hDir * 2 + hPhase;
   const hxPx = Math.round(visHeroX * TILE) - camPxX;
   const hyPx = Math.round(visHeroY * TILE) - camPxY;
   visibleSprites.push({ spriteIdx: heroSpriteIdx, xPx: hxPx, yPx: hyPx, w: TILE * 2, h: TILE * 2, sortY: hyPx + TILE * 2, isHero: true });

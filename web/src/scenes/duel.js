@@ -428,16 +428,22 @@ export async function duelInBattle(b, ax, T) {
 }
 
 // ================= 剧本命令 E8 (32377 → 0fea:2ca9 = 12b49) =================
-// sc: Scenario; person: 人物编号 (命令的操作数)
-export async function duelFromScenario(sc, person) {
+// sc: Scenario; person: 人物编号 (命令的操作数); duelVar: 外传 3 字节 E8 附带变量值 (初始血量平衡)
+export async function duelFromScenario(sc, person, duelVar) {
   const c = sc.c, m = c.state.model, g = m.globals, scene = sc.scene, P = scene?.P ?? c.portAssets;
   const opp = m.person(person & 0xff);
+  const isGaiden = c.state?.campaign === "gaiden";
   await sc.closeAll();                                                  // 31dbb
   const d = new Duel(c, P); d.scene = scene;
   await c.palette.fadeBlack();                                          // 99f2
   d.set16(0x9d44, m.heroPerson().addr); d.set16(0x9d46, opp.addr); d.set16(0x9d48, 0);
-  d.set8(0x9c2a, 0x64);
+  const initHp = isGaiden && typeof duelVar === "number" && duelVar > 0 && duelVar < 200 ? duelVar : 0x64;
+  d.set8(0x9c2a, initHp);
   await d.body();                                                       // 12998
+  // 外传 0x441D40: 萨尔瓦多对阵 portrait === 0x93 特殊剧本单挑直接返回剧本
+  if (isGaiden && g.hero === 1 && (opp.portrait & 0xff) === 0x93 && d.u8(0x9c2a) === 0) {
+    d.set8(0x9c2a, 1);
+  }
   c.con.puts(d.ds(0xa127));
   await c.palette.fadeBlack();                                          // 99f2
   if (g.port === GameConst.EMPTY_SLOT) { /* 84de: 海上图块常驻 (移植版不需要) */ } else scene?.loadPort?.();   // 88e9

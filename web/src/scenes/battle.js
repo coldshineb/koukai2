@@ -16,6 +16,14 @@
 import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.js";
 import { duelInBattle } from "./duel.js";
 import {
+  SEA_FORTRESS_HEX_OFFSETS,
+  fortressSpriteIndex,
+  isFortressCoreProtected,
+  isSeaFortressType,
+  mapFortressBattleResult,
+  prepareSeaFortressEnemyFleet,
+} from "../game/gaiden_fortress.ts";
+import {
   WorldConst,
   appendTradeLog,
   fleetByAddr,
@@ -389,8 +397,26 @@ export class NavalBattle {
   // f66f 旗舰放在 (x, y) 附近 (±8 的空海格), 其余的船在旗舰 ±4 内 (找到空海格为止, 同一艘一直重抽); 地图格 |= 0x20 << (方 & 1)
   placeSide(E, cx, cy) {
     let x = cx, y = cy;
-    while (!this.inMap(x, y) || (this.u8(this.mapAt(x, y)) & 0xe0)) { x = this.rnd(0x10) + cx - 8; y = this.rnd(0x10) + cy - 8; }
     let di = this.u16(E);
+    const flagSlot = di ? shipSlotByAddr(this.m, this.u16(di + 2)) : null;
+    const isFortress = Boolean(this.m.isGaiden && flagSlot && isSeaFortressType(this.m.ship(flagSlot.ship).type));
+    if (isFortress) {
+      x = Math.max(4, Math.min(0x2f, cx));
+      y = Math.max(4, Math.min(0x2b, cy));
+      const bit = 0x20 << (this.side(di) & 1);
+      let partIdx = 0;
+      for (; di; di = this.u16(di + 8), partIdx++) {
+        const [ox, oy] = SEA_FORTRESS_HEX_OFFSETS[partIdx] ?? [0, 0];
+        const sx = Math.max(1, Math.min(0x32, x + ox));
+        const sy = Math.max(1, Math.min(0x2e, y + oy));
+        const q = (0x34 * sy + sx) & 0xffff;
+        this.and8(0x8e14 + q, 0x1f); // 确保要塞占用格为海面
+        this.set16(di + 4, q);
+        this.or8(0x8e14 + q, bit);
+      }
+      return;
+    }
+    while (!this.inMap(x, y) || (this.u8(this.mapAt(x, y)) & 0xe0)) { x = this.rnd(0x10) + cx - 8; y = this.rnd(0x10) + cy - 8; }
     const p = (0x34 * y + x) & 0xffff;
     this.set16(di + 4, p);
     const bit = 0x20 << (this.side(di) & 1);
@@ -522,10 +548,14 @@ export class NavalBattle {
   drawShips() {
     for (let k = 0; k < 4; k++) for (let si = this.u16(0x97e0 + 8 * k); si; si = this.u16(si + 8)) { this.drawShip(si); this.miniShip(si); }
   }
-  // c05d: 在窗口内、船位 +2 (耐久) ≠ 0、未沉 (+0c bit6) → bf16
+  // c05d: 在窗口内、船位 +2 (耐久) ≠ 0、未沉 (+0c bit6) → bf16 (外传洋上要塞损毁部件仍绘制残骸)
   drawShip(B) {
     const [x, y] = this.pos(B);
-    if (!this.inView(x, y) || !shipSlotByAddr(this.m, this.u16(B + 2)).durability || (this.u8(B + 0x0c) & 0x40)) return;
+    if (!this.inView(x, y)) return;
+    const S = shipSlotByAddr(this.m, this.u16(B + 2));
+    const shipType = this.m.ship(S.ship).type;
+    const destroyed = !S.durability || Boolean(this.u8(B + 0x0c) & 0x40);
+    if (destroyed && !(this.m.isGaiden && isSeaFortressType(shipType))) return;
     this.shipSprite(B, x, y);
   }
   // bf16 船的图: 种类 = (攻守 bit7 = 0 ? 1 : 0) + (船 +10 bit4 = 0 ? 2 : 0); 图 = 0x1a00 + (种类 × 6 + 方向) × 0x280:
@@ -534,10 +564,20 @@ export class NavalBattle {
     const { scr, con, printf, art } = this.c, m = this.m, fl = this.u8(B + 0x0d);
     const S = shipSlotByAddr(m, this.u16(B + 2));
     const cx = x - this.u8(0x9bef), cy = y - this.u8(0x9bf0), dy = x % 2 === 1 ? 0x10 : 0;
+    const X = cx << 2, Y = (cy << 5) + dy;
+    const shipType = m.ship(S.ship).type;
+    if (m.isGaiden && isSeaFortressType(shipType)) {
+      const destroyed = !S.durability || Boolean(this.u8(B + 0x0c) & 0x40);
+      art?.drawSheetTile(scr, "battle_fortress", fortressSpriteIndex(shipType, destroyed), X * 8, Y, { transparent: true });
+      if (destroyed || !S.crew) return;
+      con.puts(this.ds(this.u16(0x97e0 + ((fl & 0x30) >> 1)) === B ? 0x9ca6 : 0x9cad));
+      con.setCursor((fl & 0x20 ? 3 : 0) + X, Y);
+      printf(this.ds(0x9cb4), fl & 0x0f);
+      return;
+    }
     let di = fl & 0x80 ? 0 : 1;
     if (!(m.ship(S.ship).flags & 0x10)) di += 2;
     const idx = di * 6 + this.u8(B + 0x0a);
-    const X = cx << 2, Y = (cy << 5) + dy;
     art?.drawSheetTile(scr, "battle_ships", idx, X * 8, Y, { transparent: true });
     if (!S.crew) return;
     con.puts(this.ds(this.u16(0x97e0 + ((fl & 0x30) >> 1)) === B ? 0x9ca6 : 0x9cad));
@@ -1749,6 +1789,11 @@ export class NavalBattle {
     S.durability = S.durability - btUmin(S.durability, di);
     S.durability = btUmin(S.durability, S.maxDurability);
     { const v = (this.rnd(3) + (di >>> 1)) & 0xffff; S.crew = S.crew - btUmin(S.crew, v); }
+    // 外传 0x409980: 外围炮台尚存时, 洋上要塞主体 (type 25) 无法被击沉或全灭水手
+    if (isFortressCoreProtected(this, T)) {
+      if (S.durability < 1) S.durability = 1;
+      if (S.crew < 1) S.crew = 1;
+    }
     if (k & 1) {
       const t = m.shipType(m.ship(S.ship).type).durability >> 2;
       S.maxDurability = btUmax(t, (S.maxDurability - 1) & 0xffff);        // 4d87 (最大耐久 0 时是 FFFF → 写入 FF, 照搬)
@@ -1892,6 +1937,12 @@ export class NavalBattle {
   //   前后 [9c2a] = 200 − [9c2a]), 不接舷; 否则 e91f 白刃战 → d1eb 动画 → 目标水手 = 0 → e6bb 无人船, 否则目前这方是主角舰队时 e616(本船船长, 10)
   async board(T) {
     const cur = this.u16(0x9bc2), m = this.m;
+    // 外传 0x409980: 外围 6 座炮台未全毁前不可接舷洋上要塞核心
+    if (isFortressCoreProtected(this, T)) {
+      this._wideMsg = "外围炮台尚存，无法对要塞本体接舷！";
+      if (this.c.scr) this.c.scr.dirty = true;
+      return;
+    }
     if (this.u16(this.u16(0x9bc0)) === cur) {
       const di = this.enemySide(cur), d2 = (di + 0x10) & 0xffff;
       if ((this.u16(di + 4) === this.heroFleet && this.u16(di) === T) || (this.u16(d2 + 4) === this.heroFleet && this.u16(d2) === T)) {
@@ -2426,4 +2477,20 @@ export class NavalBattle {
     if (this.c.palette.ending) return;
     await this.sea.enterSea();
   }
+}
+
+/** 外传 d9(2,2) 专用入口: 编成洋上要塞舰队 (person #60) 并启动最终海战, 返回 0=胜, 1=负, 2=撤退 */
+export async function launchSeaFortressBattle(runner) {
+  const c = runner.c;
+  const m = c.state.model;
+  const sea = c.seaScene ?? c.events?.scene;
+  if (!sea || !sea.P?.battle) return 0;
+  prepareSeaFortressEnemyFleet(m, 60);
+  if (c.art?.sheetUrl) {
+    const u = c.art.sheetUrl("battle_fortress");
+    if (u) await c.art.loadImage(u).catch(() => {});
+  }
+  const nb = new NavalBattle(sea);
+  await nb.run(m.globals.hero, 60, 0xff, 0xff);
+  return mapFortressBattleResult(nb.u8(0x9bfb));
 }

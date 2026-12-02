@@ -606,7 +606,7 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
           const d = Math.trunc(w / 31), mon = Math.trunc(d / 12);
           const date = cap(() => c.printf(S.logDate, mon + 1501, d % 12 + 1, w % 31 + 1));
           const t = e.type;
-          const text = cap(() => {
+          let text = cap(() => {
             if (t === 0 || t === 1) c.message(t ? 0x16f : 0x16e, e.argU16(0), m.port(e.argU8(2)).nameBytes);
             else if (t === 2) {
               const m34 = c.menuItems(0x34), m35 = c.menuItems(0x35), v = e.argU16(0);
@@ -615,6 +615,16 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
             } else if (t === 9) c.message(0x17d, m.port(e.argU8(0)).nameBytes);
             else if (t === 12) c.message(0x180, p.goods[e.argU16(0)], e.argI32HiLo(2), e.argU16(6));
           });
+          if (!text && m.isGaiden) {
+            if (t === 60) text = `米兰达冒险日志 (#${e.argU16(0) + 1})`;
+            else if (t === 120) {
+              const rankNames = ["晋升战士海盗", "晋升猛士海盗", "晋升英雄海盗"];
+              const sub = e.argU16(0);
+              text = sub < rankNames.length ? `阿尔及尔海盗总部：${rankNames[sub]}` : `萨尔瓦多航海纪事 (#${sub})`;
+            } else if (t >= 13 && t <= 17) {
+              text = `外传委托记录 (#${t})`;
+            }
+          }
           entries.push({ date, text });
         }
         const list = document.createElement("div");

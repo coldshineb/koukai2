@@ -444,6 +444,27 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
             });
             right.appendChild(btn);
           }
+
+          // 外传 0x42BF35: 汉堡 (port=35) 沃尔夫博士特殊改良火药选项
+          if (isGun && m.isGaiden && b.port === 35 && m.globals.hero === 1 && m.gaidenExt?.wolfGunpowderFlag) {
+            const gBtn = document.createElement("button");
+            gBtn.className = "uw2-btn uw2-btn-primary";
+            gBtn.style.cssText = "padding:9px 22px;align-self:flex-start;margin-top:8px;";
+            gBtn.textContent = "领取改良火药（补满舰队弹药）";
+            gBtn.addEventListener("click", () => {
+              for (let s = 0; s < GameConst.FLEET_SHIPS; s++) {
+                const cs = m.crewSlot(s);
+                if (cs.captain !== GameConst.EMPTY_SLOT) {
+                  cs.ammo = Math.max(cs.ammo, 200);
+                }
+              }
+              speechText = "沃尔夫博士：「改良火药已经全部装船完毕，定能击穿洋上要塞的装甲！」";
+              notice = "舰队火炮弹药已补充至满编。";
+              b.p.panels();
+              render();
+            });
+            right.appendChild(gBtn);
+          }
         }
 
         split.append(left, right);
@@ -460,4 +481,163 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
     b.after();
     break;
   }
+}
+
+const PIRATE_RANK_NAMES = ["见习海盗", "战士", "猛士", "英雄"] as const;
+const PIRATE_RANK_THRESHOLDS = [30, 80, 200, 200] as const;
+
+/** 外传特殊住宅工作台: 阿尔及尔海盗总部 (port=4) / 热那亚贝尔蒂家 (port=8) / 沃尔夫实验室 */
+export async function runDomGaidenSpecialHouse(
+  house: any,
+  mode: "pirate_hq" | "miranda_home" | "wolf_lab" | "generic",
+): Promise<void> {
+  const b = house.b, c = house.c, m = house.m, noble = house.noble;
+  const { codec, art } = c;
+  const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
+  const hero = m.heroPerson();
+  const heroId = m.globals.hero;
+  const titleMap: Record<typeof mode, string> = {
+    pirate_hq: `${portName} · 海盗总部`,
+    miranda_home: `${portName} · 贝尔蒂家`,
+    wolf_lab: `${portName} · 沃尔夫研究室`,
+    generic: `${portName} · 住宅`,
+  };
+  const fallbackPortrait = mode === "pirate_hq" ? 138 : mode === "miranda_home" ? 130 : (noble?.portrait ?? 130);
+  const hostName = mode === "pirate_hq"
+    ? "希尔顿·雷斯"
+    : mode === "miranda_home"
+      ? "弗里奥·贝尔蒂"
+      : decodeCleanCstr(codec, noble?.nameBytes ?? new Uint8Array());
+
+  let speechText = mode === "pirate_hq"
+    ? (heroId === 1
+        ? "希尔顿·雷斯：「萨尔瓦多，阿尔及尔海盗的旗帜绝不能倒下。去地中海闯出名堂吧！」"
+        : "海盗卫兵：「这里是阿尔及尔海盗总部，外人少来凑热闹。」")
+    : mode === "miranda_home"
+      ? (heroId === 0
+          ? "弗里奥·贝尔蒂：「米兰达，出海要多保重！不管遇到什么困难，贝尔蒂家永远是你的港湾。」"
+          : "「贝尔蒂家目前只有托尼在看家。」")
+      : "「欢迎光临。」";
+  let notice = speechText;
+
+  await new Promise<void>(resolve => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      shell.h.close();
+      resolve();
+    };
+    const shell = createWorkbenchShell(titleMap[mode], house.money, finish, getBuildingArtUrl(c, 7, b.p));
+
+    const render = () => preserveScroll(shell.h.body, () => {
+      shell.moneyPill.textContent = fmtMoneyPill(house.money);
+      shell.toastEl.textContent = notice;
+      shell.toolbar.innerHTML = "";
+      shell.h.body.innerHTML = "";
+
+      const split = document.createElement("div");
+      split.className = "uw2-split";
+      const left = document.createElement("div");
+      left.className = "uw2-pane";
+      const right = document.createElement("div");
+      right.className = "uw2-pane";
+
+      const profile = document.createElement("div");
+      profile.style.cssText = "display:flex;gap:14px;align-items:center;";
+      const url = art?.portraitUrl?.(fallbackPortrait);
+      if (url) {
+        const img = document.createElement("img");
+        img.className = "uw2-portrait-img";
+        img.src = url;
+        profile.appendChild(img);
+      }
+      const meta = document.createElement("div");
+      meta.style.cssText = "display:flex;flex-direction:column;gap:4px;";
+      const subText = mode === "pirate_hq" ? "阿尔及尔海盗首领" : mode === "miranda_home" ? "热那亚商船船长" : "外传人物";
+      meta.innerHTML = `<div class="uw2-detail-title">${hostName}</div><div class="uw2-detail-sub">${subText}</div>`;
+      profile.appendChild(meta);
+      left.appendChild(profile);
+
+      if (mode === "pirate_hq" && heroId === 1) {
+        const hd = m.heroData(1);
+        const ext = m.gaidenExt;
+        const rank = Math.max(0, Math.min(3, hd.rank));
+        const total = ext?.tributeTotal ?? 0;
+        const nextNeed = rank < 3 ? Math.max(0, PIRATE_RANK_THRESHOLDS[rank] - total) : 0;
+        const kv = document.createElement("div");
+        kv.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-top:10px;";
+        kv.innerHTML =
+          `<div class="uw2-kv-row"><span class="uw2-kv-label">海盗等级</span><span class="uw2-kv-val">${PIRATE_RANK_NAMES[rank]} (${rank}/3)</span></div>` +
+          `<div class="uw2-kv-row"><span class="uw2-kv-label">累计上缴金块</span><span class="uw2-kv-val">${total} 金块</span></div>` +
+          `<div class="uw2-kv-row"><span class="uw2-kv-label">距下一等级</span><span class="uw2-kv-val">${rank >= 3 ? "已达最高等级（免缴贡金）" : `${nextNeed} 金块`}</span></div>`;
+        left.appendChild(kv);
+
+        const rt = document.createElement("div");
+        rt.className = "uw2-pane-title";
+        rt.textContent = "海盗总部事务";
+        right.appendChild(rt);
+
+        const box = document.createElement("div");
+        box.className = "uw2-speech-box";
+        box.textContent = speechText;
+        right.appendChild(box);
+
+        if (rank < 3) {
+          const btn = document.createElement("button");
+          btn.className = "uw2-btn uw2-btn-primary";
+          btn.style.cssText = "padding:9px 22px;align-self:flex-start;";
+          btn.textContent = "主动上缴 10 金块（100,000 金币）";
+          btn.disabled = house.money < 100000;
+          btn.addEventListener("click", () => {
+            if (house.money < 100000) return;
+            house.money = (house.money - 100000) | 0;
+            const newTotal = (ext?.tributeTotal ?? 0) + 10;
+            let newRank = 0;
+            if (newTotal >= 200) newRank = 3;
+            else if (newTotal >= 80) newRank = 2;
+            else if (newTotal >= 30) newRank = 1;
+            hd.rank = newRank;
+            if (ext) {
+              ext.tributeTotal = newTotal;
+              ext.pirateRank = newRank;
+            }
+            speechText = newRank > rank
+              ? `希尔顿·雷斯：「干得好！你现在已经晋升为「${PIRATE_RANK_NAMES[newRank]}」等级的海盗了！」`
+              : `希尔顿·雷斯：「收下了这 10 个金块，累计已上缴 ${newTotal} 金块。继续努力！」`;
+            notice = speechText;
+            b.p.panels();
+            render();
+          });
+          right.appendChild(btn);
+        }
+      } else {
+        const rt = document.createElement("div");
+        rt.className = "uw2-pane-title";
+        rt.textContent = mode === "miranda_home" ? "家中叙旧" : "会客";
+        right.appendChild(rt);
+
+        const box = document.createElement("div");
+        box.className = "uw2-speech-box";
+        box.textContent = speechText;
+        right.appendChild(box);
+
+        if (mode === "miranda_home" && heroId === 0) {
+          const kv = document.createElement("div");
+          kv.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-top:10px;";
+          kv.innerHTML =
+            `<div class="uw2-kv-row"><span class="uw2-kv-label">当前章节</span><span class="uw2-kv-val">第 ${m.globals.heroChap + 1} 章</span></div>` +
+            `<div class="uw2-kv-row"><span class="uw2-kv-label">航海等级</span><span class="uw2-kv-val">Lv.${hero.navLevel}</span></div>` +
+            `<div class="uw2-kv-row"><span class="uw2-kv-label">战斗等级</span><span class="uw2-kv-val">Lv.${hero.battleLevel}</span></div>`;
+          left.appendChild(kv);
+        }
+      }
+
+      split.append(left, right);
+      shell.h.body.appendChild(split);
+    });
+
+    render();
+  });
+  b.after();
 }

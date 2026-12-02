@@ -161,6 +161,29 @@ export function runDomDuelMove(round: number, isAttack: boolean, labels: string[
   });
 }
 
+/** 外传单挑立绘映射 (对照 KOUKAIGD.EXE 0x414344) */
+export function selectGaidenDuelFighter(
+  sideIdx: number,
+  heroId: number,
+  oppPortrait: number,
+  isGaiden: boolean,
+): string {
+  if (!isGaiden) {
+    return sideIdx === 0 ? `iap${(heroId & 7) + 1}` : "iae1";
+  }
+  if (sideIdx === 0) {
+    return heroId === 0 ? "iap1" : "iap2";
+  }
+  switch (oppPortrait & 0xff) {
+    case 0x58: return "iae2";
+    case 0x59: return "iae3";
+    case 0x88: return "iae4";
+    case 0x87: return "iae5";
+    case 0x89: return "iae6";
+    default: return "iae1";
+  }
+}
+
 export function renderWideDuel(ctx: CanvasRenderingContext2D, _scr: any, duel: any) {
   ctx.fillStyle = "#081222";
   ctx.fillRect(0, 0, 1280, 720);
@@ -193,9 +216,13 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, _scr: any, duel: a
   const vs = duel.viewState;
 
   const drawFighter = (sideIdx: number, winColOffset: number, actionVal: number, offDx: number, offDy: number) => {
-    const fighterKey = sideIdx === 0 ? `iap${(duel.m.globals.hero & 7) + 1}` : "iae1";
-    const sheet = dm?.fighters?.[fighterKey];
-    const sheetImg = getImg(sheet);
+    const isGaiden = duel.st?.campaign === "gaiden";
+    const oppAddr = duel.h === 0 ? duel.u16(0x9d46) : duel.u16(0x9d44);
+    const oppPortrait = oppAddr ? personByAddr(duel.m, oppAddr).portrait : 0;
+    const fighterKey = selectGaidenDuelFighter(sideIdx, duel.m.globals.hero, oppPortrait, isGaiden);
+    const resolved = art?.duelFighter?.(fighterKey);
+    const sheet = resolved?.sheet ?? dm?.fighters?.[fighterKey];
+    const sheetImg = resolved?.url ? art.getImage(resolved.url) : getImg(sheet);
     if (!sheet || !sheetImg) return;
     const isWalk = actionVal < 6;
     const baseAction = isWalk ? 0 : (duel.curAction?.[sideIdx] ?? 0);

@@ -89,7 +89,7 @@ export async function getPersonPortraitSrc(art: any, rec: Uint8Array): Promise<s
   if (!art || !rec || rec.length < 0x32) return null;
   const parts = rec[0x1a] | (rec[0x1b] << 8);
   if (!(rec[0x1b] & 0xc0)) {
-    return art.portraitUrl?.(parts & 0x7f) ?? null;
+    return art.portraitUrl?.(parts & 0xff) ?? null;
   }
   return getComposedPortraitSrc(art, rec[0x31] & 15, parts);
 }
@@ -393,7 +393,7 @@ function appendModalPrompt(container: HTMLElement, promptText: string, portrait?
   const pc = portrait?.portraitComposed ?? null;
   const pid = portrait?.portraitId ?? null;
   const art = portrait?.art;
-  const hasPortrait = !!(pc || (pid !== null && pid >= 0 && pid < 128 && art?.portraitUrl?.(pid)));
+  const hasPortrait = !!(pc || (pid !== null && pid >= 0 && pid < 256 && art?.portraitUrl?.(pid)));
   if (!promptText && !hasPortrait) return;
 
   const row = document.createElement("div");
@@ -406,7 +406,7 @@ function appendModalPrompt(container: HTMLElement, promptText: string, portrait?
     if (cached) img.src = cached;
     else void getComposedPortraitSrc(art, pc.type, pc.parts).then(src => { if (src) img.src = src; });
     row.appendChild(img);
-  } else if (pid !== null && pid >= 0 && pid < 128 && art?.portraitUrl) {
+  } else if (pid !== null && pid >= 0 && pid < 256 && art?.portraitUrl) {
     const url = art.portraitUrl(pid);
     if (url) {
       const img = document.createElement("img");
@@ -924,7 +924,7 @@ export function syncDomDialog(
       });
     }
     dialogEl.appendChild(img);
-  } else if (d.portraitId !== null && d.portraitId >= 0 && d.portraitId < 128) {
+  } else if (d.portraitId !== null && d.portraitId >= 0 && d.portraitId < 256) {
     const url = art?.portraitUrl?.(d.portraitId);
     if (url) {
       const img = document.createElement("img");
@@ -1019,7 +1019,7 @@ export function runDomFloatingYesNo(scr: any, yesLabel = "是", noLabel = "否")
 /** 通用底部对话提示（显示文本并等待玩家按键/点击；若当前已有居中弹窗打开，则直接在顶层弹窗提示避免被遮挡） */
 export async function showWideNotice(ctx: any, text: string, portraitId: number | null = null) {
   if (hasDom() && document.body?.dataset.uw2Modal === "open") {
-    const imgUrl = portraitId !== null && portraitId >= 0 && portraitId < 128 ? (ctx.scr?.wideArt?.portraitUrl?.(portraitId) ?? null) : null;
+    const imgUrl = portraitId !== null && portraitId >= 0 && portraitId < 256 ? (ctx.scr?.wideArt?.portraitUrl?.(portraitId) ?? null) : null;
     await runDomInfoLines("提示", [text], ["确定"], imgUrl);
     return;
   }

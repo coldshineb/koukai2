@@ -24,7 +24,19 @@ export { BGM } from "../../web/src/core/audio.js";
 export { StoryRunner } from "../../web/src/game/story_runner.ts";
 export { ScenarioMemoryAdapter, ENV_COMMON, ENV_HERO } from "../../web/src/game/scenario_adapter.ts";
 export { settleGaidenPirateTribute } from "../../web/src/game/gaiden_callbacks.ts";
-export { collectTradeLogEntries } from "../../web/src/model/world_helpers.ts";
+export { collectTradeLogEntries, appendTradeLog, clearTradeLogsBuffer, collectAvailableCaptains } from "../../web/src/model/world_helpers.ts";
+export {
+  isSeaFortressType,
+  isSeaFortressCore,
+  fortressSpriteIndex,
+  isFortressCoreProtected,
+  prepareSeaFortressEnemyFleet,
+  mapFortressBattleResult,
+} from "../../web/src/game/gaiden_fortress.ts";
+export { selectGaidenDuelFighter } from "../../web/src/ui/duel_hud.ts";
+export { simulateWaypointLeg } from "../../web/src/game/gaiden_intro.ts";
+export { formatGaidenEndingText } from "../../web/src/game/gaiden_ending.ts";
+export { addCashClamped, getCashCap } from "../../web/src/core/prefs.ts";
 `,
   "utf8",
 );
@@ -371,6 +383,94 @@ await test("Phase 3: SNR0 d9(0,2/3/4), d9(2,2) Sea Fortress v49, d9(4,0) harbor 
   assert.equal(runner.getVar(49), 2, "d9(2,2) wrote Sea Fortress outcome into v49");
   assert.equal(ctx.gaidenForceHarborCheck, true, "d9(4,0) set harbor departure check flag");
   assert.equal(st.model.inventory(19), 0xff, "discard_item freed full inventory slot");
+});
+
+// ---- Phase 4: Sea Fortress, Duelists, Waypoints, Endings & Prefs ----
+await test("Phase 4: Sea Fortress 7-part fleet, core immunity until all 6 turrets destroyed & result map", () => {
+  const { st } = makeGaidenRunner(worldSalvador);
+  const m = st.model;
+  M.prepareSeaFortressEnemyFleet(m, 60);
+  const fl = m.fleet(m.person(60).fleet);
+  // Build mock NavalBattle DS ship chain for side 1 (7 fortress parts at 0x98f0 + i*0x18)
+  const W = new Uint8Array(0x10000);
+  const set16 = (a, v) => { W[a] = v & 0xff; W[a + 1] = (v >> 8) & 0xff; };
+  const baseB = 0x98f0;
+  set16(0x97e8, baseB); // side 1 flagship = core
+  for (let i = 0; i < 7; i++) {
+    const B = baseB + i * 0x18;
+    const slotAddr = fl.addr + 0x2b + i * 9;
+    set16(B + 2, slotAddr);
+    set16(B + 8, i < 6 ? B + 0x18 : 0);
+    W[B + 0x0d] = (1 << 4) | i; // side 1
+  }
+  const mockBattle = {
+    m,
+    u8: a => W[a & 0xffff],
+    u16: a => W[a & 0xffff] | (W[(a + 1) & 0xffff] << 8),
+  };
+  // All 7 parts alive -> core (B0) is protected; turrets (B1..B6) are NOT protected
+  assert.equal(M.isFortressCoreProtected(mockBattle, baseB), true);
+  assert.equal(M.isFortressCoreProtected(mockBattle, baseB + 0x18), false);
+  // Destroy 5 turrets -> 1 turret left -> core STILL protected
+  for (let i = 1; i <= 5; i++) {
+    m.st.set8(fl.addr + 0x2b + i * 9 + 2, 0); // durability = 0
+  }
+  assert.equal(M.isFortressCoreProtected(mockBattle, baseB), true);
+  // Destroy 6th turret -> only core remains -> core NOW vulnerable!
+  m.st.set8(fl.addr + 0x2b + 6 * 9 + 2, 0);
+  assert.equal(M.isFortressCoreProtected(mockBattle, baseB), false);
+  // Sprite indices & battle result mapping
+  assert.equal(M.fortressSpriteIndex(25, false), 0);
+  assert.equal(M.fortressSpriteIndex(31, false), 6);
+  assert.equal(M.fortressSpriteIndex(25, true), 7);
+  assert.equal(M.fortressSpriteIndex(31, true), 13);
+  assert.equal(M.mapFortressBattleResult(4), 0);
+  assert.equal(M.mapFortressBattleResult(6), 0);
+  assert.equal(M.mapFortressBattleResult(5), 1);
+  assert.equal(M.mapFortressBattleResult(1), 2);
+  assert.equal(M.mapFortressBattleResult(2), 2);
+});
+
+await test("Phase 4: Gaiden duelist fighter mapping (iap1/2, iae2..6) preserves UW2 defaults", () => {
+  assert.equal(M.selectGaidenDuelFighter(0, 0, 0, true), "iap1");
+  assert.equal(M.selectGaidenDuelFighter(0, 1, 0, true), "iap2");
+  assert.equal(M.selectGaidenDuelFighter(1, 0, 0x58, true), "iae2");
+  assert.equal(M.selectGaidenDuelFighter(1, 0, 0x59, true), "iae3");
+  assert.equal(M.selectGaidenDuelFighter(1, 0, 0x88, true), "iae4");
+  assert.equal(M.selectGaidenDuelFighter(1, 0, 0x87, true), "iae5");
+  assert.equal(M.selectGaidenDuelFighter(1, 0, 0x89, true), "iae6");
+  assert.equal(M.selectGaidenDuelFighter(1, 0, 0x04, true), "iae1");
+  // UW2 unchanged
+  assert.equal(M.selectGaidenDuelFighter(0, 4, 0x58, false), "iap5");
+  assert.equal(M.selectGaidenDuelFighter(1, 4, 0x58, false), "iae1");
+});
+
+await test("Phase 4: Miranda auto-sailing waypoints arrive at Genoa (~230,322) & ending formatter works", () => {
+  const intro = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/intro_data.json"), "utf8"));
+  const p1 = M.simulateWaypointLeg(intro.miranda.seaStart.x, intro.miranda.seaStart.y, intro.miranda.leg1);
+  const p2 = M.simulateWaypointLeg(p1.x, p1.y, intro.miranda.leg2);
+  assert.ok(Math.abs(p2.x - 230) <= 2 && Math.abs(p2.y - 322) <= 2, `Miranda should arrive near Genoa (230,322), got (${p2.x},${p2.y})`);
+  const ending = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/ending_data.json"), "utf8"));
+  const formatted = M.formatGaidenEndingText(ending.badEndings.defeat, 1525, 6, 15, "萨尔瓦多", "雷斯");
+  assert.ok(formatted.includes("1525年6月15日") && formatted.includes("萨尔瓦多·雷斯"), `Formatted bad ending: ${formatted}`);
+});
+
+await test("Phase 4: Global prefs toggles (cash cap, trade log cap, hero captain fix) work in Gaiden", () => {
+  const { st } = makeGaidenRunner(worldMiranda);
+  const ctxUnlocked = { prefs: { unlockCashCap: true, unlockTradeLogCap: true, fixPalaceHeroCaptain: true } };
+  assert.equal(M.getCashCap(ctxUnlocked), 2000000000);
+  assert.equal(M.addCashClamped(1000000000, 500000000, ctxUnlocked), 1500000000);
+  // Trade log cap unlock in Gaiden
+  M.clearTradeLogsBuffer(st.model);
+  st._prefs = ctxUnlocked.prefs;
+  for (let i = 0; i < 55; i++) {
+    M.appendTradeLog(st.model, { year: 24, month: 4, day: 8 }, 60, i, 0, 0);
+  }
+  assert.equal(M.collectTradeLogEntries(st.model).length, 55);
+  // Palace hero captain fix for Miranda (hero === 0)
+  for (let s = 0; s < 10; s++) st.model.crewSlot(s).captain = 0xff;
+  const caps = M.collectAvailableCaptains(st.model, true);
+  assert.ok(caps.includes(0), "fixPalaceHeroCaptain includes Miranda (hero=0)");
 });
 
 console.log(`[gaiden_tests] passed=${passed} failed=${failed}`);

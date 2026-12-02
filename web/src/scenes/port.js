@@ -22,7 +22,7 @@ import { Commands } from "./commands.js";
 import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.js";
 import { loadDuelAssets } from "./duel.js";
 import { PortMove } from "./portmove.js";
-import { GameConst, OptionFlag, TreatyFlag } from "../model/flags.ts";
+import { GameConst, ItemFlag, OptionFlag, TreatyFlag } from "../model/flags.ts";
 import { getPortNpc, getWorkState, setPortNpc } from "../model/world_helpers.ts";
 import { renderWidePort, hitWideCommandButton } from "../renderer/world.ts";
 import { renderWideBuilding } from "../renderer/building.ts";
@@ -774,7 +774,9 @@ export class PortScene {
     if (!this.isOpen(k)) { await this.closed(); return 0; }
     const cost = sys.rng.random(3) + 2;
     await this.interior(k);
-    if (k === 1) bgm.playSong(0x13); else if (k === 5) bgm.playSong(0x12);
+    if (k === 1) bgm.playSong(0x13);
+    else if (k === 5) bgm.playSong(0x12);
+    else if (k === 7 && this.m.isGaiden && this.port === 4) bgm.playGaidenSong?.(13);
     this.hy++;
     sys.mouseHide();
     // 剧本事件: 2e09:5481/53f0 (共用 SNR0), [0de6]=0 时 2e09:55c2/5546 (主角 SNRn); 返回 0 (命令 F8) 时不进入建筑处理
@@ -783,13 +785,18 @@ export class PortScene {
       const sc = (this.c.events ??= new Scenario(this.c)); sc.scene = this;       // ctx.scenario 是剧本档编号 (newgame.js)
       if (await sc.check(ENV_COMMON, this.port, k)) r1 = await sc.run(ENV_COMMON);
       if (!getWorkState(this.m).commonEvent && await sc.check(ENV_HERO, this.port, k)) r2 = await sc.run(ENV_HERO);
+      if (this.c.gaidenForceHarborCheck) {
+        this.c.gaidenForceHarborCheck = false;
+        if (await sc.check(ENV_HERO, this.port, 0x13)) await sc.run(ENV_HERO);
+      }
     }
     sys.mouseShow();
     if (!((r1 && r2) || k === 4)) { sys.mouseHide(); this.portBgm(); this.redraw(); sys.mouseShow(); return cost; }   // 1b7ef → 1b8ab
     sys.mouseHide();
-    // 1b7fc: 港口所属国对主角声望不足时的入场检查 (码头/造船厂/教会/商馆?/10 号除外)
+    // 1b7fc: 港口所属国对主角声望不足时的入场检查 (码头/造船厂/教会/商馆?/10 号除外; 外传米兰达装备 #99 伊斯兰女装可潜入奥斯曼港)
     const m = this.m, hd = m.heroInfo(), nation = m.port(this.port).region & 7;
-    if (![5, 7, 3, 10].includes(k) && nation !== 6 && hd.getCountryStanding(nation) < 80) {
+    const ottomanDisguised = m.isGaiden && m.globals.hero === 0 && nation === 2 && Boolean(m.item(99).kindFlags & ItemFlag.EQUIPPED);
+    if (![5, 7, 3, 10].includes(k) && nation !== 6 && !ottomanDisguised && hd.getCountryStanding(nation) < 80) {
       if (sys.rng.random(3) === 0 && sys.rng.random(100) > hd.getCountryStanding(nation) + 20) {
         await this.refused(nation, hd);                                // 1b5c1
         if (this.port !== GameConst.EMPTY_SLOT) { this.portBgm(); this.redraw(); }

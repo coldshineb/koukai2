@@ -20,6 +20,9 @@ import { Opening, loadOpeningData } from "./game/opening.js";
 import { Ending, loadEndingData } from "./game/ending.js";
 import { MainExit, mainEnding } from "./game/endgame.js";
 import { duelFromScenario } from "./scenes/duel.js";
+import { launchSeaFortressBattle } from "./scenes/battle.js";
+import { runGaidenEnding } from "./game/gaiden_ending.ts";
+import { activateCampaign } from "./model/campaign.ts";
 import { GameRuntime } from "./core/runtime.ts";
 import { ModernShell } from "./ui/shell.ts";
 import { toggleExpeditionWindow } from "./ui/expedition_window.ts";
@@ -124,6 +127,7 @@ ctx.scenarioHost = new ModernScenarioHost(ctx, shell.overlay, () => ctx.events?.
   runDuel: (sc, person, duelVar) => duelFromScenario(sc, person, duelVar),
   triggerEnding: (scene, code) => mainEnding(scene, code),
 });
+ctx.launchSeaFortressBattle = runner => launchSeaFortressBattle(runner);
 
 globalThis.UW2Save = {
   async list() { const f = await ensureSaveFile(); return f.store?.bundle.slots.map(s => s?.summary ?? null) ?? []; },
@@ -188,8 +192,12 @@ function frame() {
     } catch (e) {
       if (!(e instanceof MainExit)) throw e;
       ctx.bgm.optionOff = null;
-      const end = await loadEndingData(ASSETS, loadBinary, loadJSON, ctx.art);
-      await new Ending({ scr, sys, bgm: ctx.bgm, font: ctx.font }, end).run(e.params);
+      if (e.params?.campaign === "gaiden" || ctx.state.campaign === "gaiden") {
+        await runGaidenEnding(ctx, e.params?.code ?? e.code, e.params?.hero ?? ctx.state.model.globals.hero);
+      } else {
+        const end = await loadEndingData(ASSETS, loadBinary, loadJSON, ctx.art);
+        await new Ending({ scr, sys, bgm: ctx.bgm, font: ctx.font }, end).run(e.params);
+      }
       // 结局播完后回到主菜单：重置状态、调色盘、时钟倍速与临时镜像，避免卡黑屏
       ctx.bgm?.fadeOut?.();
       ctx.sfx?.off?.();
@@ -197,7 +205,11 @@ function frame() {
       ctx.palette.ending = 0;
       ctx.palette.invert = 0;
       ctx.palette.fadeState = 0;
-      ctx.state.resetFromSnapshot(ctx.initState);
+      if (ctx.campaign === "gaiden") {
+        await activateCampaign(ctx, "uw2");
+      } else {
+        ctx.state.resetFromSnapshot(ctx.initState);
+      }
       ctx.nodesRT = null;
       ctx.battleDS = null;
       ctx.duelDSInit = 0;

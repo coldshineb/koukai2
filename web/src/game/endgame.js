@@ -27,6 +27,14 @@ export async function mainEnding(scene, code) {
   c.sys._battleViewport = null;
   hideDomBattleHud();
   scr.clear(0);                                                     // 07f7
+  const isGaiden = c.state?.campaign === "gaiden";
+  if (isGaiden && code === 27) {
+    // 外传 Bad Ending (如单挑/要塞撤退战败): 直接跳转外传败北演出, 不弹通关存盘
+    c.bgm?.fadeOut?.();
+    palette.ending = 0;
+    palette.stopCycle?.();
+    throw new MainExit(code, { campaign: "gaiden", hero: g.hero, code: "defeat" });
+  }
   if (hasDom() && c.codec) {
     const txt = toSimp(captureConsoleText(c, () => message(0x2ea)));
     await runDomStoryCard(c.art, null, txt, "伟大航程的终点", "保存通关存档");
@@ -47,6 +55,9 @@ export async function mainEnding(scene, code) {
   scr.clear(0);
   palette.ending = 0;
   palette.stopCycle?.();
+  if (isGaiden) {
+    throw new MainExit(code, { campaign: "gaiden", hero: g.hero, code });
+  }
   // DS:bb14 = 主角名 + DS:a3d7 (" ") + 姓; KOUKAI2.COM (AH=01) 拷贝 0x15 bytes
   const hero = m.heroPerson(), z = a => { const b = Array.from(a), i = b.indexOf(0); return i < 0 ? b : b.slice(0, i); };   // 4d1a / 4d31 strcpy / strcat
   const s = [...z(hero.givenNameBytes), 0x20, ...z(hero.familyNameBytes), 0];

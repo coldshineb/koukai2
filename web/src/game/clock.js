@@ -9,6 +9,7 @@ import { Scenario, ENV_HERO } from "./scenario.js";
 import { Title } from "./title.js";
 import { Monthly } from "./monthly.js";
 import { mainEnding } from "./endgame.js";
+import { runGaidenEnding } from "./gaiden_ending.ts";
 import { GameConst, OptionFlag } from "../model/flags.ts";
 import {
   getDaysAtSea,
@@ -189,6 +190,7 @@ export class GameClock {
     const { sys, palette, bgm } = this.c, g = this.m.globals;
     this.c.portAssets ??= await (this.c.portAssetsPromise ?? loadPortAssets(this.c));
     this.portScene = new SeaScene(this.c, this.c.portAssets); this.portScene.clock = this;
+    this.c.seaScene = this.portScene;
     for (;;) {
       const fromTitle = hasDom() && !!this.c.codec && hasActiveDomTitleScreen();
       if (g.port !== GameConst.EMPTY_SLOT) await this.portScene.enter({ immediate: fromTitle });   // 1721f: 8c53 进港
@@ -214,6 +216,7 @@ export class GameClock {
       const r = await new Title(this.c).run(true);
       if (r !== 1 || this.c.halted) return;
       this.portScene = new SeaScene(this.c, this.c.portAssets); this.portScene.clock = this;
+    this.c.seaScene = this.portScene;
     }
   }
   // 1764f 结束处理 (RE_NOTES 30.13): 9888, 99f2 ([03ea] ≠ 0 时不动作), 清画面, 光标 (0,0), ESC C7 ESC B0 →
@@ -238,6 +241,13 @@ export class GameClock {
     hideDomBattleHud();
     scr.clear(0);
     con.setCursor(0, 0); con.puts(Uint8Array.of(0x1b, 0x43, 0x37, 0x1b, 0x42, 0x30, 0));   // DS:a3d0
+    if (hi === 0x10 && this.m.isGaiden && hasDom()) {
+      palette.ending = 0;
+      const badKey = { 0: "journal", 8: "storm", 9: "noCrew", 0x0a: "defeat" }[code & 0x0f] ?? "defeat";
+      await runGaidenEnding(this.c, badKey, this.m.globals.hero);
+      scr.clear(0);
+      return true;
+    }
     let m = 0;
     if (hi === 0x10) { bgm.playSong(0x14); m = { 0: 0x83f8, 8: 0x3f6, 9: 0x3f7, 0x0a: 0x3f5 }[code & 0x0f] ?? 0; }
     palette.ending = 0;

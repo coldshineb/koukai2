@@ -7,7 +7,7 @@ import { DiscoveryFlag, GameConst, NobleFlag, SkillFlag } from "../model/flags.t
 import { addCashClamped, getCashCap } from "../core/prefs.ts";
 import { getWorkState, revealEntireWorldMap, setExploreUnrep } from "../model/world_helpers.ts";
 import { hasDom, runDomStoryCard } from "../ui/modals.ts";
-import { runDomHouseWorkbench } from "../ui/buildings/house.ts";
+import { runDomHouseWorkbench, runDomGaidenSpecialHouse } from "../ui/buildings/house.ts";
 import { captureConsoleText, toSimp } from "../ui/text_util.ts";
 
 const hsS16 = v => (v << 16) >> 16;
@@ -26,12 +26,25 @@ export class House {
   // ================= 入口 2e034 =================
   async run() {
     const m = this.m, b = this.b;
-    for (let i = 0; i < 20; i++) {
+    // 外传特殊建筑 #7: 阿尔及尔海盗总部 (port=4, noble[17]), 热那亚贝尔蒂家 (port=8, noble[16])
+    if (m.isGaiden && (b.port === 4 || b.port === 8)) {
+      this.noble = m.noble(b.port === 4 ? 17 : 16);
+      if (hasDom() && this.c.codec) return runDomGaidenSpecialHouse(this, b.port === 4 ? "pirate_hq" : "miranda_home");
+      return;
+    }
+    const maxNobles = m.isGaiden ? 22 : 20;
+    for (let i = 0; i < maxNobles; i++) {
       const noble = m.noble(i);
       if (noble.port !== b.port) continue;
       this.noble = noble;                                                        // [bd80]
       const t = noble.kind;
-      if (t > 3) { console.warn("住宅種類 " + t + " 沒有處理函式 (原版會跳到 DS:b4e4 表外)"); return; }
+      if (t > 3) {
+        if (m.isGaiden && hasDom() && this.c.codec) {
+          return runDomGaidenSpecialHouse(this, b.port === 35 ? "wolf_lab" : "generic");
+        }
+        console.warn("住宅種類 " + t + " 沒有處理函式 (原版會跳到 DS:b4e4 表外)");
+        return;
+      }
       if (hasDom() && this.c.codec) return runDomHouseWorkbench(this);
       return [() => this.collector(), () => this.mapper(), () => this.school(0), () => this.school(1)][t]();
     }

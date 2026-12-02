@@ -76,7 +76,7 @@ export class Buildings {
     if (parts & 0xc000) {
       return { portraitId: null, portraitComposed: { type: p.face & 15, parts } };
     }
-    return { portraitId: parts & 0x7f, portraitComposed: null };
+    return { portraitId: parts & 0xff, portraitComposed: null };
   }
   // ---------------- 共用 ----------------
   beginWideTalk(portrait = null, prefix = "") {

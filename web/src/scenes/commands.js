@@ -1078,7 +1078,7 @@ export class Commands {
           return {
             roleLabel: roleLabels[k],
             personName: this.dec(P.givenNameBytes),
-            portraitUrl: face < 0x80 ? art?.portraitUrl?.(face) ?? null : null,
+            portraitUrl: !(P.portrait & 0xc000) && face < 256 ? art?.portraitUrl?.(face) ?? null : null,
           };
         });
         const r = await runDomPersonnelSelect(title, cards);

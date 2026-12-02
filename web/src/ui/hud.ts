@@ -372,16 +372,48 @@ const HERO_ORIGINS = [
   { origin: "奥斯曼 · 伊斯坦堡", diff: "难度 ★☆☆", role: "商界雄主" },
 ];
 
-/** 新建游戏：选择主角与档案界面 */
+const GAIDEN_HERO_ORIGINS = [
+  { origin: "热那亚 · 贝尔蒂家", diff: "难度 ★☆☆", role: "少女冒险家" },
+  { origin: "阿尔及尔 · 海盗总部", diff: "难度 ★★★", role: "地中海海盗" },
+];
+
+export interface NewGameHeroOption {
+  id: number;
+  name: string;
+  given: string;
+  family: string;
+  age: number;
+  stats: number[];
+  skill: string;
+  intro: string;
+  portraitUrl: string | null;
+}
+
+export interface NewGameGaidenOptions {
+  heroes: NewGameHeroOption[];
+  onPlayVideo?: () => Promise<void>;
+  initialCampaign?: "uw2" | "gaiden";
+}
+
+/** 新建游戏：选择主角与档案界面（支持 本篇 1521 / 外传 1524 双战役页签） */
 export function runDomNewGameSelect(
-  heroes: { id: number; name: string; given: string; family: string; age: number; stats: number[]; skill: string; intro: string; portraitUrl: string | null }[],
+  heroes: NewGameHeroOption[],
   statLabels: string[],
   cancelable: boolean,
-): Promise<{ id: number; given: string; family: string } | null> {
+  gaidenOpts?: NewGameGaidenOptions,
+): Promise<{ id: number; given: string; family: string; campaign: "uw2" | "gaiden" } | null> {
   return new Promise(resolve => {
+    let activeCampaign: "uw2" | "gaiden" = gaidenOpts?.initialCampaign ?? "uw2";
     let selected = 0;
     let settled = false;
-    const customNames = heroes.map(h => ({ given: h.given, family: h.family }));
+    const customNamesByCamp = {
+      uw2: heroes.map(h => ({ given: h.given, family: h.family })),
+      gaiden: (gaidenOpts?.heroes ?? []).map(h => ({ given: h.given, family: h.family })),
+    };
+
+    const curHeroes = () => (activeCampaign === "gaiden" && gaidenOpts?.heroes?.length ? gaidenOpts.heroes : heroes);
+    const curNames = () => (activeCampaign === "gaiden" ? customNamesByCamp.gaiden : customNamesByCamp.uw2);
+    const curOrigins = () => (activeCampaign === "gaiden" ? GAIDEN_HERO_ORIGINS : HERO_ORIGINS);
 
     const h = createDomModal({
       title: "开始新航海 · 选择主人公",
@@ -392,7 +424,7 @@ export function runDomNewGameSelect(
     });
     h.modal.classList.add("uw2-hero-modal");
 
-    const done = (v: { id: number; given: string; family: string } | null) => {
+    const done = (v: { id: number; given: string; family: string; campaign: "uw2" | "gaiden" } | null) => {
       if (settled) return;
       settled = true;
       window.removeEventListener("keydown", onKey, true);
@@ -408,46 +440,93 @@ export function runDomNewGameSelect(
     okBtn.style.padding = "9px 30px";
     okBtn.textContent = "开始航海";
     okBtn.addEventListener("click", () => {
-      const nm = customNames[selected];
-      done({ id: selected, given: nm.given.trim(), family: nm.family.trim() });
+      const nm = curNames()[selected];
+      done({ id: selected, given: nm.given.trim(), family: nm.family.trim(), campaign: activeCampaign });
     });
     footer.appendChild(okBtn);
     h.modal.appendChild(footer);
+
+    // 战役页签栏 (本篇 1521 | 外传 1524 + 播放外传开场动画)
+    let tabUw2Btn: HTMLButtonElement | null = null;
+    let tabGdBtn: HTMLButtonElement | null = null;
+    let videoBtn: HTMLButtonElement | null = null;
+    if (gaidenOpts?.heroes?.length) {
+      const tabBar = document.createElement("div");
+      tabBar.className = "uw2-campaign-tabs";
+      tabBar.style.cssText = "display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;";
+
+      tabUw2Btn = document.createElement("button");
+      tabUw2Btn.type = "button";
+      tabUw2Btn.dataset.campaign = "uw2";
+      tabUw2Btn.className = "uw2-tab-btn";
+      tabUw2Btn.textContent = "本篇 · 1521 (6人)";
+      tabUw2Btn.addEventListener("click", () => switchCampaign("uw2"));
+
+      tabGdBtn = document.createElement("button");
+      tabGdBtn.type = "button";
+      tabGdBtn.dataset.campaign = "gaiden";
+      tabGdBtn.className = "uw2-tab-btn";
+      tabGdBtn.textContent = "外传 · 1524 (2人)";
+      tabGdBtn.addEventListener("click", () => switchCampaign("gaiden"));
+
+      tabBar.append(tabUw2Btn, tabGdBtn);
+
+      if (gaidenOpts.onPlayVideo) {
+        videoBtn = document.createElement("button");
+        videoBtn.type = "button";
+        videoBtn.className = "uw2-step-btn uw2-gaiden-video-btn";
+        videoBtn.style.cssText = "margin-left:auto;padding:6px 14px;font-size:13px;";
+        videoBtn.textContent = "▶ 播放外传开场动画";
+        videoBtn.addEventListener("click", async () => {
+          await gaidenOpts.onPlayVideo?.();
+        });
+        tabBar.appendChild(videoBtn);
+      }
+      h.body.appendChild(tabBar);
+    }
 
     const split = document.createElement("div");
     split.className = "uw2-hero-split";
 
     const grid = document.createElement("div");
-    grid.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:start;";
-    const cards: HTMLButtonElement[] = [];
+    let cards: HTMLButtonElement[] = [];
 
-    heroes.forEach((hero, i) => {
-      const card = document.createElement("button");
-      card.className = `uw2-pers-card ${i === selected ? "selected" : ""}`;
-      if (hero.portraitUrl) {
-        const img = document.createElement("img");
-        img.className = "uw2-portrait-img";
-        img.style.cssText = "width:78px;height:98px;";
-        img.src = hero.portraitUrl;
-        card.appendChild(img);
-      }
-      const nm = document.createElement("div");
-      nm.style.cssText = "font-weight:700;font-size:12px;color:var(--uw2-ink);text-align:center;line-height:1.25;white-space:nowrap;";
-      nm.textContent = hero.name;
-      const meta = HERO_ORIGINS[i] ?? { origin: "", diff: "", role: "" };
-      const tag = document.createElement("div");
-      tag.className = "uw2-pers-tag";
-      tag.textContent = meta.origin.split(" · ")[0] || meta.role;
-      card.append(nm, tag);
-      card.addEventListener("click", () => { selected = i; syncHero(); });
-      card.addEventListener("dblclick", () => {
-        selected = i;
-        const nmObj = customNames[selected];
-        done({ id: selected, given: nmObj.given.trim(), family: nmObj.family.trim() });
+    const rebuildGrid = () => {
+      const list = curHeroes();
+      const origins = curOrigins();
+      grid.innerHTML = "";
+      grid.style.cssText = activeCampaign === "gaiden"
+        ? "display:grid;grid-template-columns:repeat(2,1fr);gap:14px;align-content:start;"
+        : "display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:start;";
+      cards = [];
+      list.forEach((hero, i) => {
+        const card = document.createElement("button");
+        card.className = `uw2-pers-card ${i === selected ? "selected" : ""}`;
+        if (hero.portraitUrl) {
+          const img = document.createElement("img");
+          img.className = "uw2-portrait-img";
+          img.style.cssText = activeCampaign === "gaiden" ? "width:96px;height:120px;" : "width:78px;height:98px;";
+          img.src = hero.portraitUrl;
+          card.appendChild(img);
+        }
+        const nm = document.createElement("div");
+        nm.style.cssText = "font-weight:700;font-size:12px;color:var(--uw2-ink);text-align:center;line-height:1.25;white-space:nowrap;";
+        nm.textContent = hero.name;
+        const meta = origins[i] ?? { origin: "", diff: "", role: "" };
+        const tag = document.createElement("div");
+        tag.className = "uw2-pers-tag";
+        tag.textContent = meta.origin.split(" · ")[0] || meta.role;
+        card.append(nm, tag);
+        card.addEventListener("click", () => { selected = i; syncHero(); });
+        card.addEventListener("dblclick", () => {
+          selected = i;
+          const nmObj = curNames()[selected];
+          done({ id: selected, given: nmObj.given.trim(), family: nmObj.family.trim(), campaign: activeCampaign });
+        });
+        cards.push(card);
+        grid.appendChild(card);
       });
-      cards.push(card);
-      grid.appendChild(card);
-    });
+    };
 
     const dossier = document.createElement("div");
     dossier.className = "uw2-dossier";
@@ -482,8 +561,8 @@ export function runDomNewGameSelect(
     };
     const givenField = mkInkField("名字");
     const familyField = mkInkField("姓氏");
-    givenField.inp.addEventListener("input", () => { customNames[selected].given = givenField.inp.value; });
-    familyField.inp.addEventListener("input", () => { customNames[selected].family = familyField.inp.value; });
+    givenField.inp.addEventListener("input", () => { curNames()[selected].given = givenField.inp.value; });
+    familyField.inp.addEventListener("input", () => { curNames()[selected].family = familyField.inp.value; });
     nameRow.append(givenField.box, familyField.box);
 
     const intro = document.createElement("div");
@@ -515,10 +594,14 @@ export function runDomNewGameSelect(
     h.body.appendChild(split);
 
     const syncHero = () => {
+      tabUw2Btn?.classList.toggle("active", activeCampaign === "uw2");
+      tabGdBtn?.classList.toggle("active", activeCampaign === "gaiden");
+      if (videoBtn) videoBtn.style.display = activeCampaign === "gaiden" ? "" : "none";
       cards.forEach((c, i) => c.classList.toggle("selected", i === selected));
-      const cur = heroes[selected];
-      const curName = customNames[selected];
-      const meta = HERO_ORIGINS[selected] ?? { origin: "未知海域", diff: "标准", role: "航海家" };
+      const list = curHeroes();
+      const cur = list[selected] ?? list[0];
+      const curName = curNames()[selected] ?? { given: cur.given, family: cur.family };
+      const meta = curOrigins()[selected] ?? { origin: "未知海域", diff: "标准", role: "航海家" };
       titleEl.textContent = cur.name;
       originChip.textContent = meta.origin;
       diffChip.textContent = meta.diff;
@@ -535,20 +618,32 @@ export function runDomNewGameSelect(
       });
     };
 
+    const switchCampaign = (next: "uw2" | "gaiden") => {
+      if (activeCampaign === next) return;
+      activeCampaign = next;
+      selected = 0;
+      rebuildGrid();
+      syncHero();
+    };
+
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
-      if (e.key === "ArrowLeft") { e.preventDefault(); selected = (selected + heroes.length - 1) % heroes.length; syncHero(); }
-      else if (e.key === "ArrowRight") { e.preventDefault(); selected = (selected + 1) % heroes.length; syncHero(); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); selected = (selected + heroes.length - 3) % heroes.length; syncHero(); }
-      else if (e.key === "ArrowDown") { e.preventDefault(); selected = (selected + 3) % heroes.length; syncHero(); }
+      if (document.querySelector(".uw2-gaiden-video-overlay")) return;
+      const list = curHeroes();
+      const cols = activeCampaign === "gaiden" ? 2 : 3;
+      if (e.key === "ArrowLeft") { e.preventDefault(); selected = (selected + list.length - 1) % list.length; syncHero(); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); selected = (selected + 1) % list.length; syncHero(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); selected = (selected + list.length - cols) % list.length; syncHero(); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); selected = (selected + cols) % list.length; syncHero(); }
       else if (e.key === "Enter") {
         e.preventDefault();
-        const nm = customNames[selected];
-        done({ id: selected, given: nm.given.trim(), family: nm.family.trim() });
+        const nm = curNames()[selected];
+        done({ id: selected, given: nm.given.trim(), family: nm.family.trim(), campaign: activeCampaign });
       }
     };
 
     window.addEventListener("keydown", onKey, true);
+    rebuildGrid();
     syncHero();
   });
 }

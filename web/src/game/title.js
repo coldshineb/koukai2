@@ -55,7 +55,10 @@ export class Title {
       await this.c.palette.fadeToTarget();
     }
     this.c.bgm.playSong(SONG_TITLE);
-    if (restart) this.c.state.resetFromSnapshot(this.c.initState);
+    if (restart) {
+      if (this.c.campaign === "gaiden") await activateCampaign(this.c, "uw2");
+      else this.c.state.resetFromSnapshot(this.c.initState);
+    }
     else { this.c.palette.invert = 0; this.c.barColors = [2, 1]; }   // 162fd: [c2d6] = 0, seg0:9376(2, 1) 百分比条颜色 DS:bafa / bafc
     // 171f5: 期间 [03d8] = GRAPH2.DAT (是/否框也取自它; 与 GRAPH.DAT 第 0 张相同)
     this.c.graph.useFile("GRAPH2.DAT");
