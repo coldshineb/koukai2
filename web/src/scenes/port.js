@@ -172,7 +172,7 @@ export class PortScene {
     if (g.lastPort !== this.port) {
       this.loadZa();                                                  // 88a7
       if (g.lastPort === GameConst.EMPTY_SLOT) {
-        const ex = this.door[6], ey = this.door[7];                   // [090a]/[090b] = 第 3 个入口 (码头)
+        const ex = this.door[6], ey = this.doorEntryY(this.door[7]);  // [090a]/[090b] = 第 3 个入口 (码头)
         this.vy = ey - 13; this.vx = ex - 12;
         if (this.vx < 0) this.vx = 0; else if (this.vx >= 0x48) this.vx = 0x48;
         if (this.vy < 0) this.vy = 0; else if (this.vy >= 0x48) this.vy = 0x48;
@@ -186,7 +186,7 @@ export class PortScene {
     if (!immediate) await palette.fadeBlack();
     this.loadPort();                                                  // 88e9 (先淡黑再切换港图缓冲，避免进港瞬间闪出错位图块)
     if (this.heroBlocked() && this.door[6] < 0x5f && this.door[7] < 0x5f) {
-      const ex = this.door[6], ey = this.door[7];
+      const ex = this.door[6], ey = this.doorEntryY(this.door[7]);
       this.vy = Math.max(0, Math.min(0x47, ey - 13));
       this.vx = Math.max(0, Math.min(0x47, ex - 12));
       this.hx = Math.max(0, Math.min(23, ex - this.vx));
@@ -266,7 +266,7 @@ export class PortScene {
     const validDoor = k => k >= 0 && this.door[k * 2] < 0x5f && this.door[k * 2 + 1] < 0x5f && (this.door[k * 2] || this.door[k * 2 + 1]);
     const targetK = validDoor(nearK) ? nearK : (validDoor(3) ? 3 : -1);
     if (targetK >= 0) {
-      const ex = this.door[targetK * 2], ey = this.door[targetK * 2 + 1];
+      const ex = this.door[targetK * 2], ey = this.doorEntryY(this.door[targetK * 2 + 1]);
       this.vx = Math.max(0, Math.min(0x47, ex - 12));
       this.vy = Math.max(0, Math.min(0x47, ey - 13));
       this.hx = Math.max(0, Math.min(23, ex - this.vx));
@@ -289,13 +289,13 @@ export class PortScene {
     }
     const m = this.m, nation = m.port(this.port).region & 7;
     if (!this.night() && nation < 6) {
-      const di = m.heroPerson().face & 15;
+      const di = m.heroPerson().face & 15, wy = this.doorEntryY(this.door[7]);
       if ((m.country(nation).getTreaties(di) & TreatyFlag.BLOCKADE)
         && this.door[6] - this.hx === this.vx
-        && this.door[7] - this.hy - this.vy + 1 === 0) {
+        && wy - this.hy - this.vy + 1 === 0) {
         for (let si = 0; si < 3; si++) {
           this.setNpc(si + 4, 0, (si - 1) * 2 + this.door[6]);
-          this.setNpc(si + 4, 1, (si % 2) + this.door[7] + 2);
+          this.setNpc(si + 4, 1, (si % 2) + wy + 2);
           this.setNpc(si + 4, 2, 2);
         }
       }
@@ -338,6 +338,15 @@ export class PortScene {
     if (!this.hdGroundMap || !this.hdSolid || this.c?.prefs?.hdPortTextures === false) return;
     if (this.npc(5).d === 1) { this.setNpc(5, 0, 0xff); this.setNpc(5, 1, 0xff); } // 仅在 HD-2D 模式下移除狗 NPC，保留原版 classic 模式狗
     const taken = [];
+    const nonGuardTaken = [];
+    const preservedGuards = new Set();
+    for (let idx = 4; idx < 8; idx++) {
+      const cur = this.npc(idx);
+      if (cur.d === 2 && cur.x < 0x5e && cur.y < 0x5e && !this.blockedAt((cur.y + 1) * P_MAP_W + cur.x)) {
+        preservedGuards.add(idx);
+        taken.push([cur.x, cur.y]);
+      }
+    }
     const freeFromTaken = (x, y) => taken.every(([tx, ty]) => Math.abs(tx - x) > 3 || Math.abs(ty - y) > 3);
     const doorTargets = [];
     for (let k = 0; k < 12; k++) {
@@ -347,7 +356,7 @@ export class PortScene {
     const sx = this.vx + this.hx, sy = this.vy + this.hy;
     const bfsAllDoorsReachable = (candX, candY) => {
       const npcBlk = new Uint8Array(P_MAP_W * P_MAP_W);
-      for (const [nx, ny] of [...taken, [candX, candY]]) {
+      for (const [nx, ny] of [...nonGuardTaken, [candX, candY]]) {
         for (let oy = Math.max(0, ny - 1); oy <= Math.min(0x5e, ny + 1); oy++) {
           for (let ox = Math.max(0, nx - 1); ox <= Math.min(0x5e, nx + 1); ox++) npcBlk[oy * P_MAP_W + ox] = 1;
         }
@@ -371,6 +380,7 @@ export class PortScene {
     const UW2_NPC_ANCHOR = [0, 1, 2, 4, 0, 1, 2, 4];
     const fallbackAnchors = [0, 1, 4, 3, 2, 6, 8, 9].filter(k => this.door[k * 2] < 0x5f);
     for (let idx = 0; idx < 8; idx++) {
+      if (preservedGuards.has(idx)) continue;
       const cur = this.npc(idx);
       if (cur.x >= 0xfe || cur.y >= 0xfe) continue;
       const prefK = UW2_NPC_ANCHOR[idx];
@@ -404,6 +414,7 @@ export class PortScene {
         this.setNpc(idx, 0, best[0]);
         this.setNpc(idx, 1, best[1]);
         taken.push(best);
+        nonGuardTaken.push(best);
       } else {
         this.setNpc(idx, 0, 0xff);
         this.setNpc(idx, 1, 0xff);
@@ -723,7 +734,10 @@ export class PortScene {
     return 1;
   }
   doorEntryY(ey) {
-    return (this.hdSolid && this.c?.prefs?.hdPortTextures !== false && ey > 0 && ey < 0xfe) ? ey - 1 : ey;
+    if (this.c?.prefs?.hdPortTextures === false || ey <= 0 || ey >= 0xfe) return ey;
+    const m = Math.min(this.port, 100);
+    const hasHd = Boolean(this.hdSolid || (this.P.hdPorts?.ports?.[m] && this.P.hdPorts?.styles?.[this.P.hdPorts.ports[m].s]));
+    return hasHd ? ey - 1 : ey;
   }
   // 6031 主角是否站在建筑入口
   doorAt() {

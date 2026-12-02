@@ -58,8 +58,9 @@ class WharfMixin {
     for (let i = 0, extra = 0; i < 4; i++) {
       if (i === 3) extra++;
       const d = (i + extra) * 2;
+      const gy = (this.p.doorEntryY ? this.p.doorEntryY(this.p.door[d + 1]) : this.p.door[d + 1]) + 1;
       setPortNpc(m, 4 + i, 0, this.p.door[d] + 2);
-      setPortNpc(m, 4 + i, 1, this.p.door[d + 1] + 1);
+      setPortNpc(m, 4 + i, 1, gy);
       setPortNpc(m, 4 + i, 2, i);
       if (i === 2) { setPortNpc(m, 4 + i, 0, 0xff); setPortNpc(m, 4 + i, 1, 0xff); }
     }
