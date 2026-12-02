@@ -121,7 +121,7 @@ ctx.runtime = runtime;
 ctx.shell = shell;
 ctx.modernUI = new ModernGameUI(shell.overlay, ctx);
 ctx.scenarioHost = new ModernScenarioHost(ctx, shell.overlay, () => ctx.events?.scene, {
-  runDuel: (sc, person) => duelFromScenario(sc, person),
+  runDuel: (sc, person, duelVar) => duelFromScenario(sc, person, duelVar),
   triggerEnding: (scene, code) => mainEnding(scene, code),
 });
 

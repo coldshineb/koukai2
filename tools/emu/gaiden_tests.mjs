@@ -21,6 +21,10 @@ export { SaveStore } from "../../web/src/save/store.ts";
 export { createEmptyBundleV2, createSaveSlotV2, decodeGaidenExtHex } from "../../web/src/save/format.ts";
 export { ArtRegistry } from "../../web/src/core/art_registry.ts";
 export { BGM } from "../../web/src/core/audio.js";
+export { StoryRunner } from "../../web/src/game/story_runner.ts";
+export { ScenarioMemoryAdapter, ENV_COMMON, ENV_HERO } from "../../web/src/game/scenario_adapter.ts";
+export { settleGaidenPirateTribute } from "../../web/src/game/gaiden_callbacks.ts";
+export { collectTradeLogEntries } from "../../web/src/model/world_helpers.ts";
 `,
   "utf8",
 );
@@ -37,9 +41,9 @@ const M = await import("file://" + TMP.replace(/\\/g, "/"));
 
 let passed = 0;
 let failed = 0;
-function test(name, fn) {
+async function test(name, fn) {
   try {
-    fn();
+    await fn();
     console.log("OK  ", name);
     passed++;
   } catch (e) {
@@ -57,7 +61,7 @@ const worldMiranda = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/w
 const worldSalvador = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/world_salvador.json"), "utf8"));
 const uw2Init = M.encodeState(worldUw2, schema, codec);
 
-test("Miranda & Salvador worlds encode to exact 0x8074 bytes (1524-04-08)", () => {
+await test("Miranda & Salvador worlds encode to exact 0x8074 bytes (1524-04-08)", () => {
   const bM = M.encodeState(worldMiranda, schema, codec);
   const bS = M.encodeState(worldSalvador, schema, codec);
   assert.equal(bM.length, M.STATE_SIZE);
@@ -71,7 +75,7 @@ test("Miranda & Salvador worlds encode to exact 0x8074 bytes (1524-04-08)", () =
   assert.equal(stS.model.globals.port, 4); // Algiers
 });
 
-test("Gaiden ext buffer encodes nobles[20..21], Sea Fortress ships[65..71] & shipTypes[25..31]", () => {
+await test("Gaiden ext buffer encodes nobles[20..21], Sea Fortress ships[65..71] & shipTypes[25..31]", () => {
   const bM = M.encodeState(worldMiranda, schema, codec);
   const ext = M.encodeGaidenExtBuffer(worldMiranda, codec);
   assert.equal(ext.length, M.EXT_TAIL_SIZE);
@@ -108,7 +112,7 @@ test("Gaiden ext buffer encodes nobles[20..21], Sea Fortress ships[65..71] & shi
   assert.equal(st.exportSaveBytes().length, M.STATE_SIZE);
 });
 
-test("SaveStore dual-campaign roundtrip preserves Gaiden campaign & extBytes without affecting UW2", () => {
+await test("SaveStore dual-campaign roundtrip preserves Gaiden campaign & extBytes without affecting UW2", () => {
   const store = new M.SaveStore(M.createEmptyBundleV2(0), schema, codec, uw2Init);
   // Slot 0: UW2 save
   store.saveSlot(0, uw2Init);
@@ -137,7 +141,7 @@ test("SaveStore dual-campaign roundtrip preserves Gaiden campaign & extBytes wit
   assert.equal(st2.model.shipType(25).durability, 100);
 });
 
-test("ArtRegistry campaign overlay switches portraits, Sea Fortress, duelists, and chars cleanly", () => {
+await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, duelists, and chars cleanly", () => {
   const uwManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/manifest.json"), "utf8"));
   const gdManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/gaiden/manifest.json"), "utf8"));
   const art = new M.ArtRegistry("./assets");
@@ -163,7 +167,7 @@ test("ArtRegistry campaign overlay switches portraits, Sea Fortress, duelists, a
   assert.equal(art.hdSheetUrl("chars"), "./assets/art/hd/sheets/chars.png");
 });
 
-test("Gaiden BGM overlay maps all 14 tracks & every referenced MP3 exists on disk", () => {
+await test("Gaiden BGM overlay maps all 14 tracks & every referenced MP3 exists on disk", () => {
   const bgmGaiden = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/bgm_gaiden.json"), "utf8"));
   for (const [id, rel] of Object.entries(bgmGaiden.songs)) {
     const full = path.join(ROOT, "web/bgm", rel);
@@ -172,7 +176,7 @@ test("Gaiden BGM overlay maps all 14 tracks & every referenced MP3 exists on dis
   assert.ok(fs.existsSync(path.join(assets, "gaiden/video/open.webm")), "Missing open.webm");
 });
 
-test("Gaiden lifted stories (story0..2), colony, intro_data, ending_data are valid", () => {
+await test("Gaiden lifted stories (story0..2), colony, intro_data, ending_data are valid", () => {
   for (let i = 0; i < 3; i++) {
     const doc = JSON.parse(fs.readFileSync(path.join(assets, `gaiden/scenario/story${i}.json`), "utf8"));
     assert.equal(doc.format, "uw2-story-v1");
@@ -190,6 +194,183 @@ test("Gaiden lifted stories (story0..2), colony, intro_data, ending_data are val
   const ending = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/ending_data.json"), "utf8"));
   assert.ok(ending.miranda.letterLines.length >= 30);
   assert.ok(ending.salvador.dialog.length >= 15);
+});
+
+// ---- Phase 3: StoryRunner, ScenarioAdapter & Gaiden Callbacks ----
+const vmConfig = JSON.parse(fs.readFileSync(path.join(assets, "scenario/vm.json"), "utf8"));
+const story0 = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/scenario/story0.json"), "utf8"));
+const story1 = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/scenario/story1.json"), "utf8"));
+const story2 = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/scenario/story2.json"), "utf8"));
+const personNames = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/person_names.json"), "utf8"));
+const goodsNames = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/goods_names.json"), "utf8"));
+const colonyGaiden = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/text/colony.json"), "utf8"));
+
+function makeGaidenRunner(worldJson) {
+  const b = M.encodeState(worldJson, schema, codec);
+  const ext = M.encodeGaidenExtBuffer(worldJson, codec);
+  const st = new M.GameState(b, schema);
+  st.setCampaign("gaiden");
+  st.loadExtBytes(ext);
+  const log = { texts: [], faces: [], songs: [], duels: [], endings: [], sleeps: [], buildings: [] };
+  const ctx = {
+    state: st,
+    codec,
+    font: { encode: s => codec.encode(s) },
+    rt: { year: 24, month: 4, day: 8, time: 0 },
+    gaidenAssets: { personNames, goodsNames },
+    portAssets: { colony: colonyGaiden },
+    launchSeaFortressBattle: async () => 0,
+  };
+  const host = {
+    openWindow() {},
+    async closeWindow() {},
+    clearWindowText() {},
+    selectWindow() {},
+    drawFace(id) { log.faces.push(id); },
+    showText() {},
+    showTextUtf8(t) { log.texts.push(t); },
+    async waitKey() {},
+    async selectMenu() { return 0; },
+    async selectMenuUtf8() { return 0; },
+    async confirmYesNo() { return true; },
+    playMusic(s) { log.songs.push(["uw2", s]); },
+    playGaidenMusic(s) { log.songs.push(["gd", s]); },
+    async showPicture() {},
+    async sleep(t) { log.sleeps.push(t); },
+    async screenOp() {},
+    async refreshBuilding(bld) { log.buildings.push(bld); },
+    refreshPanels() {},
+    recalcFleetStrength() { return true; },
+    resumeFleet() { return true; },
+    async runDuel(_sc, person, duelVar) { log.duels.push([person, duelVar]); },
+    async triggerEnding(code) { log.endings.push(code); },
+  };
+  const warns = [];
+  const mem = new M.ScenarioMemoryAdapter(ctx, m => warns.push(m));
+  const runner = new M.StoryRunner(ctx, mem, host, m => warns.push(m));
+  runner.setVmConfig(vmConfig);
+  return { ctx, st, mem, runner, log, warns };
+}
+
+await test("Phase 3: Miranda Ch0 s0 runs real story1.json (Genoa Tavern -> Shipyard -> Harbor -> Home)", async () => {
+  const { runner, log, warns } = makeGaidenRunner(worldMiranda);
+  runner.env = M.ENV_HERO;
+  runner.chap = 0;
+  runner.sec = 0;
+  for (const bld of [1, 2, 3, 7]) {
+    if (runner.matchTrigger(story1, M.ENV_HERO, 8, bld)) {
+      await runner.runHandler(story1, M.ENV_HERO);
+    }
+  }
+  assert.ok(log.texts.length >= 10, `Expected Miranda dialogue lines, got ${log.texts.length}`);
+  assert.ok(log.texts.some(t => t.includes("米兰达") || t.includes("玛琪露塔")));
+  assert.ok(log.faces.some(f => f >= 128), `Expected Gaiden portrait >= 128, got ${log.faces}`);
+  assert.equal(warns.length, 0, `Unexpected warnings: ${warns}`);
+});
+
+await test("Phase 3: Salvador Ch0 s0 runs real story2.json (Algiers Pirate HQ, 166 steps) with d9(3,2), log_add, music & portraits", async () => {
+  const { st, runner, log, warns } = makeGaidenRunner(worldSalvador);
+  runner.env = M.ENV_HERO;
+  runner.chap = 0;
+  runner.sec = 0;
+  // Algiers (port=4) Pirate HQ (building=7): 希尔顿·雷斯 166 步开篇主线
+  assert.ok(runner.matchTrigger(story2, M.ENV_HERO, 4, 7));
+  await runner.runHandler(story2, M.ENV_HERO);
+  assert.ok(log.texts.length >= 10, `Expected Salvador dialogue lines, got ${log.texts.length}`);
+  assert.ok(log.songs.some(([kind, s]) => kind === "gd" && s === 13), `Expected Gaiden Pirate HQ music(13), got ${JSON.stringify(log.songs)}`);
+  assert.ok(log.buildings.includes(2), `Expected d9(3,2) building redraw, got ${log.buildings}`);
+  const logs = M.collectTradeLogEntries(st.model);
+  assert.ok(logs.some(e => e.type === 120 && e.argU16(0) === 3), "Expected log_add [120, 3] recorded");
+  assert.ok(st.model.globals.heroChap > 0 || st.model.globals.heroSec > 0, "Expected Salvador chapter/section advance");
+  assert.equal(warns.length, 0, `Unexpected warnings: ${warns}`);
+});
+
+await test("Phase 3: Dynamic boss rename (persons[60].givenNameIdx/familyNameIdx) & goods.name $rNN", async () => {
+  const { st, mem, runner } = makeGaidenRunner(worldMiranda);
+  runner.env = M.ENV_HERO;
+  runner.doc = story1;
+  // Rename person[60] to index 117 / 116 (used in Miranda ch5 s3)
+  const gAddr = mem.recordAddr(3, 60, 100);
+  const fAddr = mem.recordAddr(3, 60, 101);
+  mem.wr8(gAddr, 117);
+  mem.wr8(fAddr, 116);
+  assert.equal(mem.rd8(gAddr), 117);
+  assert.equal(mem.rd8(fAddr), 116);
+  const decodedGiven = codec.decode(st.model.person(60).givenNameBytes).replace(/\{00\}.*/, "").trim();
+  const decodedFamily = codec.decode(st.model.person(60).familyNameBytes).replace(/\{00\}.*/, "").trim();
+  assert.equal(decodedGiven, personNames.given[117]);
+  assert.equal(decodedFamily, personNames.family[116]);
+  // Goods name kind=19 -> $r01 UTF-8 expansion
+  const ptr = mem.recordAddr(19, 2, 0); // 胡椒
+  runner.setVar(1, ptr);
+  assert.equal(runner.expandTextUtf8("请运送$r01！"), "请运送胡椒！");
+  // globals.heroGivenName kind=2, field=100
+  const hPtr = mem.recordAddr(2, 0, 100);
+  runner.setVar(0, hPtr);
+  assert.equal(runner.expandTextUtf8("你好，$r00"), "你好，米兰达");
+});
+
+await test("Phase 3: Salvador d9(2,0) Pirate Tribute + 32-bit var math (no 16-bit overflow!)", async () => {
+  const { st, runner } = makeGaidenRunner(worldSalvador);
+  runner.env = M.ENV_HERO;
+  runner.doc = story2;
+  // Start with 800,000 gold (80金块) -> tribute = 40金块 (400,000 gold!) -> Rank 1 (战士, >=30)
+  st.model.globals.money = 800000;
+  const r1 = M.settleGaidenPirateTribute(runner);
+  assert.equal(r1.paid, 40);
+  assert.equal(r1.total, 40);
+  assert.equal(r1.rank, 1);
+  assert.equal(r1.remaining, 40); // 80 - 40
+  assert.equal(st.model.heroData(1).rank, 1);
+  assert.equal(st.model.gaidenExt.tributeTotal, 40);
+  // Execute exact story2 ch4 s0 deduction sequence: v41 * 100 * 100 -> money_sub(41)
+  runner.setVar(41, runner.getVar(41) * 100);
+  runner.setVar(41, runner.getVar(41) * 100);
+  assert.equal(runner.getVar(41), 400000, "32-bit var must hold 400,000 without 16-bit wrap!");
+  // Simulate money_sub
+  st.model.globals.money -= runner.getVar(41);
+  assert.equal(st.model.globals.money, 400000);
+  // Second tribute with 3,600,000 gold -> paid=180 -> total=220 -> Rank 3 (英雄, >=200)
+  st.model.globals.money = 3600000;
+  const r2 = M.settleGaidenPirateTribute(runner);
+  assert.equal(r2.paid, 180);
+  assert.equal(r2.total, 220);
+  assert.equal(r2.rank, 3);
+  assert.equal(r2.remaining, 0);
+  assert.equal(st.model.heroData(1).rank, 3);
+});
+
+await test("Phase 3: SNR0 d9(0,2/3/4), d9(2,2) Sea Fortress v49, d9(4,0) harbor flag & discard_item", async () => {
+  const { ctx, st, runner, log } = makeGaidenRunner(worldSalvador);
+  runner.env = M.ENV_COMMON;
+  runner.doc = story0;
+  runner.setVar(12, 0); // region 0
+  runner.setVar(11, 0);
+  runner.setVar(19, 50); // 50箱
+  runner.setVar(20, 2);  // 2个月
+  const portPtr = runner.mem.recordAddr(12, 4, 4); // 阿尔及尔
+  runner.setVar(33, portPtr);
+  // Execute mini synthetic handler covering d9(0,2), d9(0,3), d9(0,4), d9(2,2), d9(4,0), discard_item
+  runner.handler = {
+    steps: [
+      { op: "gd_call", group: 0, id: 2 },
+      { op: "gd_call", group: 0, id: 3 },
+      { op: "gd_call", group: 0, id: 4 },
+      { op: "gd_call", group: 2, id: 2 },
+      { op: "gd_call", group: 4, id: 0 },
+      { op: "discard_item" },
+    ],
+  };
+  // Fill all 20 inventory slots so discard_item clears slot 19
+  for (let i = 0; i < 20; i++) st.model.setInventory(i, i + 1);
+  ctx.launchSeaFortressBattle = async () => 2; // test retreat code = 2
+  await runner.runHandler(story0, M.ENV_COMMON);
+  assert.ok(runner.getVar(18) < 46, "d9(0,2) picked valid goods ID");
+  assert.ok(runner.getVar(13) > 0, "d9(0,3) looked up positive sell price");
+  assert.ok(log.texts.some(t => t.includes("2个月以内") && t.includes("50箱")), `d9(0,4) formatted prompt: ${log.texts}`);
+  assert.equal(runner.getVar(49), 2, "d9(2,2) wrote Sea Fortress outcome into v49");
+  assert.equal(ctx.gaidenForceHarborCheck, true, "d9(4,0) set harbor departure check flag");
+  assert.equal(st.model.inventory(19), 0xff, "discard_item freed full inventory slot");
 });
 
 console.log(`[gaiden_tests] passed=${passed} failed=${failed}`);

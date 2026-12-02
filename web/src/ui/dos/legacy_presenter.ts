@@ -44,7 +44,7 @@ export class LegacyGameUI implements IGameUI {
 }
 
 export interface LegacyScenarioDeps {
-  runDuel: (scenario: any, person: number) => Promise<void>;
+  runDuel: (scenario: any, person: number, duelVar?: number) => Promise<void>;
   triggerEnding: (scene: any, code: number) => Promise<void>;
 }
 
@@ -162,8 +162,8 @@ export class LegacyScenarioHost implements IScenarioHost {
     ai.resume(fleetAddr);
     return true;
   }
-  async runDuel(scenario: any, person: number): Promise<void> {
-    await this.deps.runDuel(scenario, person);
+  async runDuel(scenario: any, person: number, duelVar?: number): Promise<void> {
+    await this.deps.runDuel(scenario, person, duelVar);
   }
   async triggerEnding(code: number): Promise<void> {
     await this.deps.triggerEnding(this.getScene(), code & 0xff);

@@ -42,14 +42,21 @@ export interface IScenarioHost {
   selectWindow(def: ScenarioWindowDef, textColor: Uint8Array): void;
   drawFace(faceId: number, def: ScenarioWindowDef): void;
   showText(bytes: Uint8Array): void;
+  showTextUtf8?(text: string): void;
   waitKey(): Promise<void>;
   selectMenu(items: Uint8Array[]): Promise<number>;
+  selectMenuUtf8?(labels: string[]): Promise<number>;
   confirmYesNo(): Promise<boolean>;
   playMusic(song: number): void;
+  playGaidenMusic?(song: number): void;
   showPicture(x: number, y: number, pic: number): Promise<void>;
+  sleep?(ticks: number): Promise<void>;
+  screenOp?(mode: number): Promise<void>;
+  discardItem?(): Promise<void>;
+  refreshBuilding?(bld: number): Promise<void>;
   refreshPanels(): void;
   recalcFleetStrength(fleetAddr: number): boolean;
   resumeFleet(fleetAddr: number): boolean;
-  runDuel(scenario: unknown, person: number): Promise<void>;
+  runDuel(scenario: unknown, person: number, duelVar?: number): Promise<void>;
   triggerEnding(code: number): Promise<void>;
 }

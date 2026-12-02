@@ -22,6 +22,8 @@ export const DS = {
   EXT_SHIP_TYPE_BASE: 0x8dde,   // shipTypes[25..31] 洋上要塞规格 (7 × 0x0C = 84B)
   EXT_GAIDEN_STATE: 0x8e32,     // 外传专有状态: +0 tributeTotal(u32), +4 pirateRank, +5 wolfGunpowder, +6 endingReady, +8 extraMates[10], +18 extraMatePay[10](u16)
   EXT_PERSON_NAMES: 0x8e60,     // 外传人物名索引表 120 × 2B ([givenIdx, familyIdx])
+  EXT_HERO_VARS: 0x8f60,        // 外传主角剧本 32 位变量表 (64 × 4B = 256B, 0x8F60..0x9060)
+  EXT_COMMON_VARS: 0x9060,      // 外传共用剧本 32 位变量表 (64 × 4B = 256B, 0x9060..0x9160)
   EXT_STATE_END: 0x9200,
   NPCS: 0x0cbc,            // 港内行人 (8 × 3 bytes)
   WIND_CUR: 0x0cb2,        // 海流 (u8)

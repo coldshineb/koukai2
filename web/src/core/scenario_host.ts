@@ -6,7 +6,7 @@ import { stripEscBytes, toSimp } from "../ui/text_util.ts";
 import { waitDomContinue } from "../ui/modals.ts";
 
 export interface ModernScenarioDeps {
-  runDuel: (scenario: any, person: number) => Promise<void>;
+  runDuel: (scenario: any, person: number, duelVar?: number) => Promise<void>;
   triggerEnding: (scene: any, code: number) => Promise<void>;
 }
 
@@ -19,6 +19,8 @@ export class ModernScenarioHost implements IScenarioHost {
   private cardEl: HTMLElement | null = null;
   private textEl: HTMLElement | null = null;
   private portraitImg: HTMLImageElement | null = null;
+  private cgEl: HTMLElement | null = null;
+  private fadeEl: HTMLElement | null = null;
   private buffer = "";
   private activePictureWin = false;
   private readonly windowFaces = new Map<ScenarioWindowDef, number | null>();
@@ -61,6 +63,16 @@ export class ModernScenarioHost implements IScenarioHost {
     this.portraitImg = img;
   }
 
+  private destroyCg(): void {
+    this.cgEl?.remove();
+    this.cgEl = null;
+  }
+
+  private destroyFade(): void {
+    this.fadeEl?.remove();
+    this.fadeEl = null;
+  }
+
   private destroyCard(): void {
     this.cardEl?.remove();
     this.cardEl = null;
@@ -73,7 +85,7 @@ export class ModernScenarioHost implements IScenarioHost {
   private syncPortrait(faceId: number | null): void {
     const img = this.portraitImg;
     if (!img) return;
-    if (faceId !== null && faceId >= 0 && faceId < 128) {
+    if (faceId !== null && faceId >= 0 && faceId < 256) {
       const url = this.c?.art?.portraitUrl?.(faceId);
       if (url) {
         img.src = url;
@@ -92,11 +104,13 @@ export class ModernScenarioHost implements IScenarioHost {
   }
 
   openWindow(id: number, w: ScenarioWindowDef): void {
-    // 窗口 3 为剧情插图大框 (EVENT*.DAT)，照原版在主 Canvas 绘制外框
+    // 窗口 3 为剧情插图大框 (EVENT*.DAT / 外传事件 CG)
     if (id === 3) {
       this.activePictureWin = true;
-      this.c.win.save(w.x, w.y, w.w, w.h);
-      this.c.win.frame(w.x, w.y, w.w, w.h, 0);
+      if (this.c.state?.campaign !== "gaiden") {
+        this.c.win.save(w.x, w.y, w.w, w.h);
+        this.c.win.frame(w.x, w.y, w.w, w.h, 0);
+      }
       return;
     }
     this.ensureCard();
@@ -107,11 +121,16 @@ export class ModernScenarioHost implements IScenarioHost {
   async closeWindow(id: number, w: ScenarioWindowDef): Promise<void> {
     if (id === 3 && this.activePictureWin) {
       this.activePictureWin = false;
-      await this.c.win.close();
+      this.destroyCg();
+      if (this.c.state?.campaign !== "gaiden") {
+        await this.c.win.close();
+      }
       return;
     }
     this.windowFaces.delete(w);
     this.destroyCard();
+    this.destroyCg();
+    this.destroyFade();
   }
 
   clearWindowText(_w: ScenarioWindowDef): void {
@@ -140,6 +159,14 @@ export class ModernScenarioHost implements IScenarioHost {
     if (this.textEl) this.textEl.textContent = this.buffer;
   }
 
+  showTextUtf8(text: string): void {
+    this.ensureCard();
+    const s = (text ?? "").trim();
+    if (!s) return;
+    this.buffer = this.buffer ? this.buffer + "\n" + s : s;
+    if (this.textEl) this.textEl.textContent = this.buffer;
+  }
+
   async waitKey(): Promise<void> {
     this.ensureCard();
     const next = document.createElement("div");
@@ -155,6 +182,10 @@ export class ModernScenarioHost implements IScenarioHost {
 
   async selectMenu(items: Uint8Array[]): Promise<number> {
     const labels = items.map(it => this.decodeBytes(it).replace(/[\s\u3000]+/g, ""));
+    return this.selectMenuUtf8(labels);
+  }
+
+  async selectMenuUtf8(labels: string[]): Promise<number> {
     if (labels.length === 0) return 0;
     this.ensureCard();
     const body = this.textEl?.parentElement;
@@ -259,12 +290,110 @@ export class ModernScenarioHost implements IScenarioHost {
     this.c.bgm.playSong(song);
   }
 
+  playGaidenMusic(song: number): void {
+    if (song === 45 || song === 46) {
+      this.c.bgm?.stop?.();
+      return;
+    }
+    if ((song >= 0 && song <= 13) || song === 21 || song === 22) {
+      if (this.c.bgm?.playGaidenSong) this.c.bgm.playGaidenSong(song);
+      else this.c.bgm?.playSong?.(song);
+      return;
+    }
+    // 14..44 为外传音效 (炮击/挥剑/鼓掌等), 映射到 SfxPort
+    if (this.c.sfx?.play) {
+      const sfxId = song === 35 || song === 36 ? 0x05 : song === 40 || song === 41 ? 0x09 : 0x01;
+      this.c.sfx.play(sfxId);
+    }
+  }
+
   async showPicture(x: number, y: number, pic: number): Promise<void> {
+    if (this.c.state?.campaign === "gaiden") {
+      const url = this.c.art?.eventUrl?.(0, pic);
+      if (url && typeof document !== "undefined") {
+        this.destroyCg();
+        const wrap = document.createElement("div");
+        wrap.className = "uw2-event-cg-overlay";
+        wrap.style.cssText = [
+          "position:absolute",
+          "left:50%",
+          "top:42%",
+          "transform:translate(-50%,-50%)",
+          "z-index:25",
+          "padding:8px",
+          "border-radius:10px",
+          "background:rgba(18,12,8,0.88)",
+          "border:2px solid rgba(212,175,95,0.7)",
+          "box-shadow:0 16px 48px rgba(0,0,0,0.7)",
+          "pointer-events:none",
+        ].join(";");
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = "";
+        img.style.cssText = "display:block;max-width:520px;max-height:360px;width:auto;height:auto;image-rendering:pixelated;border-radius:4px;";
+        wrap.appendChild(img);
+        this.root.appendChild(wrap);
+        this.cgEl = wrap;
+      }
+      return;
+    }
     const { graph, state } = this.c;
     const name = this.c.eventFile ?? `EVENT${state.model.globals.hero + 1}.DAT`;
     await graph.ensure(this.c.ASSETS, name, "event/" + name);
     graph.drawFrom(name, pic, x, y);
     graph.useFile("GRAPH.DAT");
+  }
+
+  async sleep(ticks: number): Promise<void> {
+    const ms = Math.min(2000, Math.max(0, ticks) * 20);
+    if (!ms) return;
+    await new Promise<void>(r => setTimeout(r, ms));
+  }
+
+  async screenOp(mode: number): Promise<void> {
+    if (typeof document === "undefined") return;
+    if (mode === 0) {
+      if (!this.fadeEl) {
+        const el = document.createElement("div");
+        el.style.cssText = "position:absolute;inset:0;background:#000;opacity:0.85;z-index:20;pointer-events:none;transition:opacity 220ms;";
+        this.root.appendChild(el);
+        this.fadeEl = el;
+      }
+    } else {
+      this.destroyFade();
+    }
+  }
+
+  async discardItem(): Promise<void> {
+    const m = this.c.state?.model;
+    if (!m) return;
+    const invSlots: { slot: number; itemId: number; name: string }[] = [];
+    for (let i = 0; i < GameConst.INV_SLOTS; i++) {
+      const id = m.inventory(i);
+      if (id === GameConst.EMPTY_SLOT) continue;
+      // 跳过已装备或关键剧情道具 (flags bit0=已装备)
+      const it = m.item(id);
+      const rawName = this.c.codec ? toSimp(this.c.codec.decode(it.name).trim()) : `道具#${id}`;
+      invSlots.push({ slot: i, itemId: id, name: rawName || `道具#${id}` });
+    }
+    if (invSlots.length < GameConst.INV_SLOTS) return;
+    // DOM 模式提供丢弃选择面板; 无 DOM 时丢弃最后一格
+    if (typeof document === "undefined" || !this.root) {
+      const last = invSlots[invSlots.length - 1];
+      m.setInventory(last.slot, GameConst.EMPTY_SLOT);
+      return;
+    }
+    const labels = invSlots.slice(0, 8).map(x => `丢弃: ${x.name}`);
+    this.showTextUtf8("随身物品已满，请选择要丢弃的物品：");
+    const picked = await this.selectMenuUtf8(labels);
+    const chosen = invSlots[picked] ?? invSlots[invSlots.length - 1];
+    m.setInventory(chosen.slot, GameConst.EMPTY_SLOT);
+  }
+
+  async refreshBuilding(bld: number): Promise<void> {
+    const url = this.c.art?.buildingUrl?.(bld);
+    if (url) this.c.scenarioFallbackArtUrl = url;
+    this.refreshPanels();
   }
 
   refreshPanels(): void {
@@ -285,13 +414,17 @@ export class ModernScenarioHost implements IScenarioHost {
     return true;
   }
 
-  async runDuel(scenario: any, person: number): Promise<void> {
+  async runDuel(scenario: any, person: number, duelVar?: number): Promise<void> {
     this.destroyCard();
-    await this.deps.runDuel(scenario, person);
+    this.destroyCg();
+    this.destroyFade();
+    await this.deps.runDuel(scenario, person, duelVar);
   }
 
   async triggerEnding(code: number): Promise<void> {
     this.destroyCard();
+    this.destroyCg();
+    this.destroyFade();
     await this.deps.triggerEnding(this.getScene(), code & 0xff);
   }
 }

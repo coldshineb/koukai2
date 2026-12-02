@@ -1,8 +1,10 @@
 // game/story_runner.ts — 语义化剧情 JSON (uw2-story-v1) 的直接执行引擎
 // 支持高层融合指令 (say / get_field / set_field / alu_field / set / calc / when) 与结构化流程树。
+import { DS } from "../model/schema_views.ts";
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { getCashCap } from "../core/prefs.ts";
 import {
+  appendTradeLog,
   fleetShipSlot,
   heroFleet,
   setHeroMoney,
@@ -11,7 +13,9 @@ import {
 } from "../model/world_helpers.ts";
 import { calcCargoUsed, calcShipFreeCargo } from "../domain/fleet.ts";
 import type { IScenarioHost, ScenarioWindowDef } from "../ui/dos/protocol.ts";
-import { ScenarioMemoryAdapter, SC_STRLEN, type ScenarioEnv } from "./scenario_adapter.ts";
+import { ENV_HERO, ScenarioMemoryAdapter, SC_STRLEN, type ScenarioEnv } from "./scenario_adapter.ts";
+import { runGaidenCallback } from "./gaiden_callbacks.ts";
+import { toSimp } from "../ui/text_util.ts";
 import {
   parseFieldTarget,
   parseOperandToken,
@@ -55,6 +59,7 @@ export class StoryRunner {
   count = 0;
 
   env!: ScenarioEnv;
+  doc: StoryDoc | null = null;
   chap = 0;
   sec = 0;
   section: StorySection | null = null;
@@ -65,6 +70,7 @@ export class StoryRunner {
   ret = 1;
   duelHpFn: (() => number) | null = null;
   scenarioRef: any = null;
+  lastUtf8Text = "";
 
   constructor(
     ctx: any,
@@ -84,6 +90,8 @@ export class StoryRunner {
 
   get m() { return this.c.state.model; }
   get str() { return this.mem.str; }
+  get isGaiden(): boolean { return this.doc?.campaign === "gaiden" || this.c.state?.campaign === "gaiden"; }
+  get isUtf8Doc(): boolean { return this.doc?.encoding === "utf8"; }
   get money(): number { return this.m.globals.money; }
   set money(v: number) { setHeroMoney(this.m, v, getCashCap(this.c)); }
 
@@ -98,9 +106,24 @@ export class StoryRunner {
   wr8(a: number, v: number): void { this.mem.wr8(a, v); }
   rd16(a: number): number { return this.mem.rd16(a); }
   wr16(a: number, v: number): void { this.mem.wr16(a, v); }
-  varAddr(i: number): number { return this.env.vars + 2 * i; }
-  getVar(i: number): number { return this.rd16(this.varAddr(i)); }
-  setVar(i: number, v: number): void { this.wr16(this.varAddr(i), v); }
+  varAddr(i: number): number {
+    if (this.isGaiden) {
+      return (this.env === ENV_HERO ? DS.EXT_HERO_VARS : DS.EXT_COMMON_VARS) + 4 * i;
+    }
+    return this.env.vars + 2 * i;
+  }
+  getVar(i: number): number {
+    return this.isGaiden ? this.mem.rd32(this.varAddr(i)) : this.rd16(this.varAddr(i));
+  }
+  setVar(i: number, v: number): void {
+    if (this.isGaiden) this.mem.wr32(this.varAddr(i), v | 0);
+    else this.wr16(this.varAddr(i), v);
+  }
+  nextRand(range: number): number {
+    if (!range) return 0;
+    this.seed = (Math.imul(this.seed, 0x5d588b65) + 1) >>> 0;
+    return ((this.seed >>> 8) & 0x7fff) % range;
+  }
   getFlag(i: number): number { return (this.rd8(this.env.flags + (i >> 3)) >> (i & 7)) & 1; }
   setFlag(i: number, on: boolean | number): void {
     const a = this.env.flags + (i >> 3), m = 1 << (i & 7);
@@ -108,15 +131,22 @@ export class StoryRunner {
   }
 
   evalSrc(o: StoryOperand): { w: number; b: number } {
-    if ("var" in o) { const a = this.varAddr(o.var); return { w: this.rd16(a), b: this.rd8(a) }; }
-    if ("ptr" in o) { const a = this.getVar(o.ptr); return { w: this.rd16(a), b: this.rd8(a) }; }
+    if ("var" in o) {
+      if (this.isGaiden) {
+        const v = this.getVar(o.var);
+        return { w: v, b: v & 0xff };
+      }
+      const a = this.varAddr(o.var);
+      return { w: this.rd16(a), b: this.rd8(a) };
+    }
+    if ("ptr" in o) { const a = this.getVar(o.ptr) & 0xffff; return { w: this.rd16(a), b: this.rd8(a) }; }
     if ("flag" in o) { const v = this.getFlag(o.flag) ? 0xffff : 0; return { w: v, b: v & 0xff }; }
-    if ("imm" in o) return { w: o.imm & 0xffff, b: o.imm & 0xff };
+    if ("imm" in o) return { w: this.isGaiden ? (o.imm | 0) : (o.imm & 0xffff), b: o.imm & 0xff };
     return { w: 0, b: 0 };
   }
 
   dstAddr(o: StoryOperand): number {
-    return "var" in o ? this.varAddr(o.var) : this.getVar((o as { ptr: number }).ptr);
+    return "var" in o ? this.varAddr(o.var) : (this.getVar((o as { ptr: number }).ptr) & 0xffff);
   }
 
   evalCond(c: StoryCond): boolean {
@@ -132,7 +162,7 @@ export class StoryRunner {
       res = a === b;
     } else {
       const s = this.evalSrc(c.src).w;
-      const d = this.rd16(this.dstAddr(c.dst));
+      const d = "var" in c.dst ? this.getVar(c.dst.var) : this.rd16(this.dstAddr(c.dst));
       switch (c.cmp) {
         case "eq": res = s === d; break;
         case "ne": res = s !== d; break;
@@ -149,12 +179,12 @@ export class StoryRunner {
       case "sub": return di - si;
       case "mul": return Math.imul(di, si);
       case "div":
-        if (si) return Math.trunc((di & 0xffff) / si);
+        if (si) return this.isGaiden ? Math.trunc(di / si) : Math.trunc((di & 0xffff) / si);
         console.error("劇本除以 0", step);
         return 0xffff;
       case "or": return di | si;
       case "and": return di & si;
-      case "shr": return (di & 0xffff) >>> (si & 7);
+      case "shr": return this.isGaiden ? (di >> (si & 7)) : ((di & 0xffff) >>> (si & 7));
       case "shl": return di << (si & 7);
     }
   }
@@ -188,6 +218,10 @@ export class StoryRunner {
     }
     const s = this.evalSrc(src);
     if ("flag" in dst) { this.setFlag(dst.flag, s.w !== 0); return; }
+    if ("var" in dst && this.isGaiden) {
+      this.setVar(dst.var, size === "byte" ? s.b : s.w);
+      return;
+    }
     const a = this.dstAddr(dst);
     if (size === "word") this.wr16(a, s.w);
     else if ("var" in dst) this.wr16(a, s.b);
@@ -197,6 +231,60 @@ export class StoryRunner {
   // ---------------- 文本编码与 $dNN/$n/$s/$rNN 展开 ----------------
   encodeText(text: string): Uint8Array {
     return this.c.font.encode(text ?? "{00}");
+  }
+
+  decodeCstrUtf8(addr: number): string {
+    const a = addr & 0xffff;
+    const hit = this.mem.utf8Ptrs.get(a);
+    if (hit !== undefined) return hit;
+    const bytes: number[] = [];
+    for (let i = 0; i < 128; i++) {
+      const b = this.rd8(a + i);
+      if (!b) break;
+      bytes.push(b);
+    }
+    if (!bytes.length) return "";
+    const u8 = Uint8Array.from(bytes);
+    if (this.c.codec?.decode) {
+      return toSimp(this.c.codec.decode(u8).replace(/\{[0-9A-F]{2}\}/g, "").trim());
+    }
+    return new TextDecoder("utf-8", { fatal: false }).decode(u8).trim();
+  }
+
+  expandTextUtf8(text: string): string {
+    const H = this.m.heroPerson().addr;
+    const expanded = (text ?? "").replace(/\$([nsdrxy])(\d{2})?/g, (full, code: string, num?: string) => {
+      if (code === "n") return this.decodeCstrUtf8(H);
+      if (code === "s") return this.decodeCstrUtf8(H + 0x0d);
+      if (code === "d" && num) return String(this.getVar(parseInt(num, 10)));
+      if (code === "r" && num) return this.decodeCstrUtf8(this.getVar(parseInt(num, 10)) & 0xffff);
+      if (code === "x" && num) return String(this.getVar(parseInt(num, 10)));
+      if (code === "y" && num) return String(this.getVar(parseInt(num, 10)));
+      return full;
+    });
+    this.lastUtf8Text = expanded;
+    this.str.fill(0);
+    if (this.c.font?.encode) {
+      try {
+        const enc = this.c.font.encode(expanded);
+        this.str.set(enc.slice(0, SC_STRLEN - 1));
+      } catch {
+        // 简体 UTF-8 文本包含旧繁体字库未收录字符时, 跳过旧字节缓冲回写 (现代宿主直接走 showTextUtf8)
+      }
+    }
+    return expanded;
+  }
+
+  showUtf8Text(text: string): void {
+    if (this.host.showTextUtf8) {
+      this.host.showTextUtf8(text);
+      return;
+    }
+    if (this.c.font?.encode) {
+      this.str.fill(0);
+      this.str.set(this.c.font.encode(text).slice(0, SC_STRLEN - 1));
+    }
+    this.host.showText(this.str);
   }
 
   expandText(text: string): void {
@@ -286,6 +374,7 @@ export class StoryRunner {
 
   // ---------------- 章节与触发匹配 ----------------
   matchTrigger(doc: StoryDoc, env: ScenarioEnv, port: number, building: number): boolean {
+    this.doc = doc;
     if (this.chap === 0xff) { this.section = null; return false; }
     const ch = doc.chapters[this.chap];
     if (!ch) { this.chap = 0xff; this.section = null; return false; }
@@ -338,6 +427,7 @@ export class StoryRunner {
 
   // ---------------- 执行剧情动作树 ----------------
   async runHandler(doc: StoryDoc, env: ScenarioEnv): Promise<number> {
+    this.doc = doc;
     const hero = this.m.heroPerson(), r = this.c.rt, old = this.mem.getChapter(env).chap;
     let v = Math.imul(Math.imul(srS16(hero.navExp) + hero.navLevel, r.month), r.year) + r.day;
     if (env.addTime) v += r.time;
@@ -401,8 +491,13 @@ export class StoryRunner {
           if (step.face !== undefined) this.host.drawFace(step.face & 0xff, this.W(this.cur));
           else if (step.faceVar !== undefined) this.host.drawFace(this.getVar(step.faceVar) & 0xff, this.W(this.cur));
         }
-        this.expandText(step.text);
-        this.host.showText(this.str);
+        if (this.isUtf8Doc) {
+          const expanded = this.expandTextUtf8(step.text);
+          this.showUtf8Text(expanded);
+        } else {
+          this.expandText(step.text);
+          this.host.showText(this.str);
+        }
         if (step.wait) await this.host.waitKey();
         return SIG_NONE;
       }
@@ -444,7 +539,7 @@ export class StoryRunner {
         const dstOp = parseOperandToken(step.dst);
         if (step.ptrLoad === "u8") {
           const ptrOp = parseOperandToken(step.value) as { ptr: number };
-          const val = this.rd8(this.getVar(ptrOp.ptr));
+          const val = this.rd8(this.getVar(ptrOp.ptr) & 0xffff);
           this.setVar((dstOp as { var: number }).var, val);
           return SIG_NONE;
         }
@@ -456,7 +551,14 @@ export class StoryRunner {
       case "calc": {
         const dstOp = parseOperandToken(step.dst);
         const srcOp = parseOperandToken(step.value);
-        const byteDst = "ptr" in dstOp, a = this.dstAddr(dstOp), sv = this.evalSrc(srcOp);
+        const sv = this.evalSrc(srcOp);
+        if ("var" in dstOp && this.isGaiden) {
+          const di = this.getVar(dstOp.var);
+          const si = "var" in srcOp ? sv.w : ("imm" in srcOp ? (srcOp.imm | 0) : sv.b);
+          this.setVar(dstOp.var, this.applyAlu(step.fn, di, si, step));
+          return SIG_NONE;
+        }
+        const byteDst = "ptr" in dstOp, a = this.dstAddr(dstOp);
         const di = byteDst ? this.rd8(a) : this.rd16(a);
         const si = "var" in srcOp ? sv.w : sv.b;
         const next = this.applyAlu(step.fn, di, si, step);
@@ -484,16 +586,29 @@ export class StoryRunner {
         if (this.cur >= 0) this.host.drawFace(this.getVar(step.var) & 0xff, this.W(this.cur));
         return SIG_NONE;
       case "msg":
-        this.expandText(step.text);
-        this.host.showText(this.str);
+        if (this.isUtf8Doc) {
+          const expanded = this.expandTextUtf8(step.text);
+          this.showUtf8Text(expanded);
+        } else {
+          this.expandText(step.text);
+          this.host.showText(this.str);
+        }
         return SIG_NONE;
       case "msg_expand":
-        this.expandText(step.text);
+        if (this.isUtf8Doc) this.expandTextUtf8(step.text);
+        else this.expandText(step.text);
         return SIG_NONE;
       case "wait_key":
         await this.host.waitKey();
         return SIG_NONE;
       case "menu": {
+        if (this.isUtf8Doc && this.host.selectMenuUtf8) {
+          const expanded = this.expandTextUtf8(step.text);
+          const labels = expanded.split("\n").map(s => s.trim()).filter(Boolean);
+          const r = await this.host.selectMenuUtf8(labels);
+          this.setVar(step.var, r & 0xff);
+          return SIG_NONE;
+        }
         const b = this.encodeText(step.text), items: Uint8Array[] = [];
         let cur: number[] = [];
         for (let i = 0; i < SC_STRLEN && i < b.length; i++) {
@@ -506,7 +621,10 @@ export class StoryRunner {
         this.setVar(step.var, r & 0xff);
         return SIG_NONE;
       }
-      case "music": this.host.playMusic(step.song); return SIG_NONE;
+      case "music":
+        if (this.isGaiden && this.host.playGaidenMusic) this.host.playGaidenMusic(step.song);
+        else this.host.playMusic(step.song);
+        return SIG_NONE;
       case "picture": await this.host.showPicture(step.x, step.y, step.pic); return SIG_NONE;
       case "yes_no": this.setFlag(step.flag, await this.host.confirmYesNo()); return SIG_NONE;
 
@@ -520,7 +638,14 @@ export class StoryRunner {
         this.execMov(step.size, step.dst, step.src);
         return SIG_NONE;
       case "alu": {
-        const byteDst = "ptr" in step.dst, a = this.dstAddr(step.dst), sv = this.evalSrc(step.src);
+        const sv = this.evalSrc(step.src);
+        if ("var" in step.dst && this.isGaiden) {
+          const di = this.getVar(step.dst.var);
+          const si = "var" in step.src ? sv.w : ("imm" in step.src ? (step.src.imm | 0) : sv.b);
+          this.setVar(step.dst.var, this.applyAlu(step.fn, di, si, step));
+          return SIG_NONE;
+        }
+        const byteDst = "ptr" in step.dst, a = this.dstAddr(step.dst);
         const di = byteDst ? this.rd8(a) : this.rd16(a);
         const si = "var" in step.src ? sv.w : sv.b;
         const next = this.applyAlu(step.fn, di, si, step);
@@ -529,17 +654,22 @@ export class StoryRunner {
         return SIG_NONE;
       }
       case "random":
-        if (!step.range) { this.setVar(step.var, 0); return SIG_NONE; }
-        this.seed = (Math.imul(this.seed, 0x5d588b65) + 1) >>> 0;
-        this.setVar(step.var, ((this.seed >>> 8) & 0x7fff) % step.range);
+        this.setVar(step.var, this.nextRand(step.range));
         return SIG_NONE;
       case "seed_set": this.seed = (srS16(this.getVar(step.var)) << 8) >>> 0; return SIG_NONE;
       case "seed_get": this.setVar(step.var, (this.seed >>> 8) & 0xffff); return SIG_NONE;
 
-      case "money_set": this.money = srS16(this.getVar(step.var)); this.panels(); return SIG_NONE;
-      case "money_add": this.money = (this.money + srS16(this.getVar(step.var))) | 0; this.panels(); return SIG_NONE;
+      case "money_set":
+        this.money = this.isGaiden ? this.getVar(step.var) : srS16(this.getVar(step.var));
+        this.panels();
+        return SIG_NONE;
+      case "money_add":
+        this.money = (this.money + (this.isGaiden ? this.getVar(step.var) : srS16(this.getVar(step.var)))) | 0;
+        this.panels();
+        return SIG_NONE;
       case "money_sub": {
-        const x = srS16(this.getVar(step.var)) >>> 0, cur = this.money >>> 0;
+        const x = this.isGaiden ? Math.max(0, this.getVar(step.var)) : (srS16(this.getVar(step.var)) >>> 0);
+        const cur = this.money >>> 0;
         this.money = x >= cur ? 0 : (cur - x) | 0;
         this.panels();
         return SIG_NONE;
@@ -618,7 +748,8 @@ export class StoryRunner {
       }
       case "ship_name": {
         const m = this.m;
-        this.expandText(step.text);
+        if (this.isUtf8Doc) this.expandTextUtf8(step.text);
+        else this.expandText(step.text);
         const cap = this.captainCandidate();
         let slot = 0;
         for (; slot < GameConst.FLEET_SHIPS; slot++) if ((this.slotView(slot).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.BUILDING) break;
@@ -636,7 +767,8 @@ export class StoryRunner {
       }
       case "crew_join": {
         const m = this.m;
-        for (let i = 0; i < GameConst.PARTY_SLOTS; i++) if (m.partyCrew(i) === GameConst.EMPTY_SLOT) { m.setPartyCrew(i, step.person); break; }
+        const maxParty = this.isGaiden ? 30 : GameConst.PARTY_SLOTS;
+        for (let i = 0; i < maxParty; i++) if (m.partyCrew(i) === GameConst.EMPTY_SLOT) { m.setPartyCrew(i, step.person); break; }
         const pv = m.person(step.person), hv = m.heroPerson();
         pv.role = 6; pv.fleet = hv.fleet; pv.stayPort = hv.stayPort;
         return SIG_NONE;
@@ -652,13 +784,34 @@ export class StoryRunner {
         return SIG_NONE;
       }
       case "duel":
-        await this.host.runDuel(this.scenarioRef ?? this, step.person);
+        await this.host.runDuel(this.scenarioRef ?? this, step.person, step.var !== undefined ? this.getVar(step.var) : undefined);
         return SIG_NONE;
       case "sleep":
+        if (this.host.sleep) await this.host.sleep(step.ticks);
+        return SIG_NONE;
       case "screen_op":
+        if (this.host.screenOp) await this.host.screenOp(step.mode);
+        return SIG_NONE;
       case "discard_item":
-      case "log_add":
+        if (this.host.discardItem) {
+          await this.host.discardItem();
+        } else {
+          // 无 UI 测试宿主回退: 若背包满则清空最后一格
+          let full = true;
+          for (let i = 0; i < GameConst.INV_SLOTS; i++) {
+            if (this.m.inventory(i) === GameConst.EMPTY_SLOT) { full = false; break; }
+          }
+          if (full) this.m.setInventory(GameConst.INV_SLOTS - 1, GameConst.EMPTY_SLOT);
+        }
+        return SIG_NONE;
+      case "log_add": {
+        const r = step.args.map(b => ((b & 0x80) ? (this.getVar(b & 0x7f) & 0xff) : (b & 0xff)));
+        appendTradeLog(this.m, this.c.rt, r[0] ?? 0, r[1] ?? 0, r[2] ?? 0, r[3] ?? 0, r[4] ?? 0);
+        return SIG_NONE;
+      }
       case "gd_call":
+        await runGaidenCallback(this, step.group, step.id);
+        return SIG_NONE;
       case "stage_nop":
         return SIG_NONE;
       case "ending":

@@ -18,7 +18,7 @@ export class Scenario {
     this.c = ctx;
     this.mem = ctx.scenarioMemory ?? new ScenarioMemoryAdapter(ctx, scTodo);
     this.host = ctx.scenarioHost ?? new LegacyScenarioHost(ctx, () => this.scene, {
-      runDuel: (sc, person) => duelFromScenario(sc, person),
+      runDuel: (sc, person, duelVar) => duelFromScenario(sc, person, duelVar),
       triggerEnding: (scene, code) => mainEnding(scene, code),
     });
     this.runner = new StoryRunner(ctx, this.mem, this.host, scTodo, () => this.duelHp(), this);
@@ -59,17 +59,20 @@ export class Scenario {
   }
 
   async file(n) {
-    if (this.files[n]) return this.files[n];
+    const camp = this.st?.campaign === "gaiden" ? "gaiden" : "uw2";
+    const key = `${camp}:${n}`;
+    if (this.files[key]) return this.files[key];
     const D = this.c.scenarioData;
-    let story = D?.story?.[n];
+    let story = camp === "uw2" ? D?.story?.[n] : D?.gaidenStory?.[n];
     if (!story) {
-      if (D?.snr?.[n] && D?.mes?.[n]) {
+      if (camp === "uw2" && D?.snr?.[n] && D?.mes?.[n]) {
         story = liftScenarioToStory(n, D.snr[n], D.mes[n]);
       } else {
-        story = await loadJSON(`${this.c.ASSETS}/scenario/story${n}.json`);
+        const sub = camp === "gaiden" ? "gaiden/scenario" : "scenario";
+        story = await loadJSON(`${this.c.ASSETS}/${sub}/story${n}.json`);
       }
     }
-    return (this.files[n] = story);
+    return (this.files[key] = story);
   }
 
   // 2e09:5481 (共用) / 55c2 (主角): 返回 1 = 有事件 (命中触发器并已选定 handler)
