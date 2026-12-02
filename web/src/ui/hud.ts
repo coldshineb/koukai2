@@ -228,7 +228,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
         if (!PortMove.present(scene, k)) continue;
         items.push({ k, open: !!scene.isOpen?.(k), ok: PortMove.reachable(scene, k) });
       }
-      const pmKey = `${P}|${rt.time}|${scene.hx},${scene.hy},${scene.vx},${scene.vy}|` + items.map(x => `${x.k}:${x.open ? 1 : 0}${x.ok ? 1 : 0}`).join(",");
+      const pmKey = `${m.isGaiden ? "G" : "U"}|${P}|${rt.time}|${scene.hx},${scene.hy},${scene.vx},${scene.vy}|` + items.map(x => `${x.k}:${x.open ? 1 : 0}${x.ok ? 1 : 0}`).join(",");
       pmEl.style.display = items.length ? "grid" : "none";
       pmEl.style.gridTemplateColumns = items.length === 1 ? "1fr" : "";
       pmEl.style.gap = "";
@@ -239,7 +239,15 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
           const btn = document.createElement("button");
           btn.className = `uw2-pm-btn ${it.open ? "open" : "closed"}`;
           btn.disabled = !it.ok;
-          btn.innerHTML = `<span class="uw2-pm-dot"></span><span>${BLD_NAMES[it.k] || ""}</span>`;
+          const bldLabel =
+            it.k === 7 && m.isGaiden
+              ? P === 4
+                ? "海盗总部"
+                : P === 8
+                  ? "贝尔蒂家"
+                  : BLD_NAMES[it.k]
+              : BLD_NAMES[it.k] || "";
+          btn.innerHTML = `<span class="uw2-pm-dot"></span><span>${bldLabel}</span>`;
           btn.addEventListener("pointerdown", e => e.stopPropagation());
           btn.addEventListener("click", e => {
             e.stopPropagation();
@@ -466,7 +474,7 @@ export function runDomNewGameSelect(
       tabGdBtn.type = "button";
       tabGdBtn.dataset.campaign = "gaiden";
       tabGdBtn.className = "uw2-tab-btn";
-      tabGdBtn.textContent = "外传 · 1524 (2人)";
+      tabGdBtn.textContent = "外传 · 1525 (2人)";
       tabGdBtn.addEventListener("click", () => switchCampaign("gaiden"));
 
       tabBar.append(tabUw2Btn, tabGdBtn);

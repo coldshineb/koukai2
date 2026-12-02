@@ -15,7 +15,7 @@
       },
       {
         "speaker": "相貌凶恶的男人",
-        "portrait": 154,
+        "portrait": 151,
         "text": "嘿！皮耶德！你这个臭小子！！"
       },
       {
@@ -30,7 +30,7 @@
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "你是谁？"
       },
       {
@@ -40,12 +40,12 @@
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "啊，救命啊！\n色鬼，强盗，杀人犯……！！"
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "是有坏人追你吗？"
       },
       {
@@ -60,37 +60,37 @@
       },
       {
         "speaker": "面貌凶恶的男人",
-        "portrait": 154,
+        "portrait": 151,
         "text": "喂喂，藏起来也没有用！！"
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "喂，你干什么？\n不许随便闯进别人家！"
       },
       {
         "speaker": "面貌凶恶的男人",
-        "portrait": 154,
+        "portrait": 151,
         "text": "小姐，刚才有个小白脸\n跑到这儿来了吗？"
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "我不、不知道！！"
       },
       {
         "speaker": "面貌凶恶的男人",
-        "portrait": 154,
+        "portrait": 151,
         "text": "我找他有重要的事，\n还是快乖乖告诉我吧！"
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "我已经说过不知道了。\n快点出去！"
       },
       {
         "speaker": "面貌凶恶的男人",
-        "portrait": 154,
+        "portrait": 151,
         "text": "小姐，我是个急性子。\n你要是还不告诉我，\n我可要让你吃苦头了！"
       },
       {
@@ -100,7 +100,7 @@
       },
       {
         "speaker": "面貌凶恶的男人",
-        "portrait": 154,
+        "portrait": 151,
         "text": "啊！你想干什么！"
       },
       {
@@ -110,7 +110,7 @@
       },
       {
         "speaker": "面貌凶恶的男人",
-        "portrait": 154,
+        "portrait": 151,
         "text": "那、那是因为\n你跑到这里来了。"
       },
       {
@@ -120,7 +120,7 @@
       },
       {
         "speaker": "面貌凶恶的男人",
-        "portrait": 154,
+        "portrait": 151,
         "text": "好啊，你还欠我钱呢……\n你等着！"
       },
       {
@@ -130,7 +130,7 @@
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "嗯，不要紧……"
       },
       {
@@ -140,7 +140,7 @@
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "我……可爱？"
       },
       {
@@ -150,7 +150,7 @@
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "你是要娶我吗？"
       },
       {
@@ -170,12 +170,12 @@
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "啊。"
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "……向我求婚了。"
       }
     ],
@@ -214,37 +214,37 @@
     "midSeaDialog": [
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "左转舵３０度，去热那亚！"
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "怎么样？已经相当不错了吧。"
       },
       {
         "speaker": "弗里奥",
-        "portrait": 30,
+        "portrait": 152,
         "text": "你这么喜欢船啊？"
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "要嫁给世界头号的冒险家，\n怎么能不会……"
       },
       {
         "speaker": "弗里奥",
-        "portrait": 30,
+        "portrait": 152,
         "text": "冒险家？那个皮耶德吗？\n还说孩子话……"
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "他向我求过婚。"
       },
       {
         "speaker": "弗里奥",
-        "portrait": 30,
+        "portrait": 152,
         "text": "好好，我知道了。"
       }
     ],
@@ -283,7 +283,7 @@
       },
       {
         "speaker": "弗里奥",
-        "portrait": 30,
+        "portrait": 152,
         "text": "这里该进些什么货？"
       },
       {
@@ -298,7 +298,7 @@
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "大叔！真的吗！？"
       },
       {
@@ -308,7 +308,7 @@
       },
       {
         "speaker": "米兰达",
-        "portrait": 128,
+        "portrait": 130,
         "text": "我得赶快走。"
       },
       {
@@ -318,7 +318,7 @@
       },
       {
         "speaker": "弗里奥",
-        "portrait": 30,
+        "portrait": 152,
         "text": "那孩子就是崇拜皮耶德……"
       },
       {
@@ -328,7 +328,7 @@
       },
       {
         "speaker": "弗里奥",
-        "portrait": 30,
+        "portrait": 152,
         "text": "哎呀……"
       }
     ]
@@ -337,17 +337,17 @@
     "act1Dialog": [
       {
         "speaker": "艾丝米拉达",
-        "portrait": 152,
+        "portrait": 154,
         "text": "今天狗怎么总叫？"
       },
       {
         "speaker": "何塞",
-        "portrait": 151,
+        "portrait": 155,
         "text": "嗯，可能有什么事吧……"
       },
       {
         "speaker": "何塞",
-        "portrait": 151,
+        "portrait": 155,
         "text": "慎重起见，\n我出去看看吧。"
       },
       {
@@ -357,7 +357,7 @@
       },
       {
         "speaker": "艾丝米拉达",
-        "portrait": 152,
+        "portrait": 154,
         "text": "……！！"
       },
       {
@@ -367,7 +367,7 @@
       },
       {
         "speaker": "艾丝米拉达",
-        "portrait": 152,
+        "portrait": 154,
         "text": "你为什么要杀死何塞？！"
       },
       {
@@ -387,7 +387,7 @@
       },
       {
         "speaker": "艾丝米拉达",
-        "portrait": 152,
+        "portrait": 154,
         "text": "只有那个孩子……"
       },
       {
@@ -402,7 +402,7 @@
       },
       {
         "speaker": "艾丝米拉达",
-        "portrait": 152,
+        "portrait": 154,
         "text": "啊！"
       },
       {
@@ -462,79 +462,79 @@
     "boardDialog": [
       {
         "speaker": "萨尔瓦多",
-        "portrait": 129,
+        "portrait": 131,
         "text": "哪里？敌人在哪里？"
       },
       {
         "speaker": "萨尔瓦多",
-        "portrait": 129,
+        "portrait": 131,
         "text": "太弱了！\n就没有个厉害点的吗？"
       },
       {
         "speaker": "霍莱斯",
-        "portrait": 132,
+        "portrait": 133,
         "text": "少爷，请到后面的船上来吧。"
       },
       {
         "speaker": "萨尔瓦多",
-        "portrait": 129,
+        "portrait": 131,
         "text": "住口！"
       },
       {
         "speaker": "霍莱斯",
-        "portrait": 132,
+        "portrait": 133,
         "text": "少爷！"
       },
       {
         "speaker": "萨尔瓦多",
-        "portrait": 129,
+        "portrait": 131,
         "text": "你是这条船的船长吧。\n对不起，这条船我要了。"
       },
       {
         "speaker": "敌船长",
-        "portrait": 154,
+        "portrait": 151,
         "text": "你就是海盗的首领？\n小子，别得意！"
       },
       {
         "speaker": "萨尔瓦多",
-        "portrait": 129,
+        "portrait": 131,
         "text": "你说什么！"
       },
       {
         "speaker": "霍莱斯",
-        "portrait": 132,
+        "portrait": 133,
         "text": "少爷！"
       },
       {
         "speaker": "萨尔瓦多",
-        "portrait": 129,
+        "portrait": 131,
         "text": "霍莱斯，你别出手！"
       },
       {
         "speaker": "萨尔瓦多",
-        "portrait": 129,
+        "portrait": 131,
         "text": "你最好老老实实交出船。"
       },
       {
         "speaker": "敌船长",
-        "portrait": 154,
+        "portrait": 151,
         "text": "嘿，真是笑话！\n小子！嘴上功夫算你厉害。\n不过，你的剑术怎么样？"
       }
     ],
     "postDuelDialog": [
       {
         "speaker": "霍莱斯",
-        "portrait": 132,
+        "portrait": 133,
         "text": "好像没有人反抗了。\n这下这条船就是少爷的了。"
       },
       {
         "speaker": "萨尔瓦多",
-        "portrait": 129,
+        "portrait": 131,
         "text": "嗯。可是老对付这种商船队……\n不行。约克整天跟战舰队交手呢。"
       },
       {
         "speaker": "霍莱斯",
-        "portrait": 132,
+        "portrait": 133,
         "text": "啊，不用着急。\n头一次出战，这样已经不错了。赶快回去吧。"
       }
     ],
@@ -546,7 +546,7 @@
       },
       {
         "speaker": "萨尔瓦多",
-        "portrait": 129,
+        "portrait": 131,
         "text": "……你怎么在这儿？"
       },
       {
@@ -556,7 +556,7 @@
       },
       {
         "speaker": "萨尔瓦多",
-        "portrait": 129,
+        "portrait": 131,
         "text": "父亲……"
       },
       {
@@ -571,7 +571,7 @@
       },
       {
         "speaker": "霍莱斯",
-        "portrait": 132,
+        "portrait": 133,
         "text": "啊？！难道黑胡子大爷也来了……"
       },
       {
@@ -586,7 +586,7 @@
       },
       {
         "speaker": "霍莱斯",
-        "portrait": 132,
+        "portrait": 133,
         "text": "对不起，\n是我带的路……"
       },
       {
@@ -616,7 +616,7 @@
       },
       {
         "speaker": "霍莱斯",
-        "portrait": 132,
+        "portrait": 133,
         "text": "是！"
       }
     ]

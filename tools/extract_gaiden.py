@@ -32,6 +32,7 @@
   python tools/extract_gaiden.py [--cd <KGDW95.bin>] [--koukaigd <dir>] [--skip-media]
 """
 import argparse
+import copy
 import json
 import os
 import struct
@@ -864,10 +865,8 @@ process.stdin.on('end', () => {
                 "flags": tail[5],
             })
         else:
-            barmaids.append({
-                "name": "", "age": 0, "port": 255, "affection": 0,
-                "quest": 255, "questDays": 0, "flags": 0,
-            })
+            # 槽位 30..33 承载 DS:2e18..2e63 (DAYS_AT_SEA / PARTY_CREW 0xFF / MATE_PAY / INVENTORY 0xFF)
+            barmaids.append(copy.deepcopy(uw2_world["tables"]["barmaids"][i]))
 
     # 5) fleets (70 x 133B — exact same layout as UW2!)
     fleets = []
@@ -1069,11 +1068,13 @@ process.stdin.on('end', () => {
     # Emit world_miranda.json and world_salvador.json
     for hero_idx, tag in [(0, "miranda"), (1, "salvador")]:
         persons, name_indices = build_persons(hero_idx)
-        # Clone UW2 globals & raw structure, then set Gaiden 1524-04-08 start date & hero
+        # Clone UW2 globals & raw structure, then set Gaiden 1525-04-08 start date & hero (1501 + 24 = 1525)
         wdoc = json.loads(json.dumps(uw2_world))
+        hero_t52d4 = copy.deepcopy(t52d4)
+        hero_t52d4[0]["captain"] = hero_idx
         wdoc["campaign"] = "gaiden"
         wdoc["gaidenHero"] = hero_idx
-        wdoc["globals"]["year"] = 24       # 1524
+        wdoc["globals"]["year"] = 24       # 1501 + 24 = 1525
         wdoc["globals"]["month"] = 3       # April (0-based)
         wdoc["globals"]["day"] = 7         # 8th (0-based)
         wdoc["globals"]["time"] = 32       # morning
@@ -1091,7 +1092,7 @@ process.stdin.on('end', () => {
             "nobles": nobles_all[:20],
             "barmaids": barmaids,
             "fleets": fleets,
-            "t52d4": t52d4,
+            "t52d4": hero_t52d4,
             "dockSlots": dock_slots,
             "ships": ships_all[:65],
             "shipTypes": ship_types_all[:25],
@@ -1265,85 +1266,85 @@ def extract_port_and_text_data(pe, kd_dir):
             "act1Prologue": [s(0x47E444), s(0x47E428), s(0x47E418)],
             "act1Dialog": [
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E46C)},
-                {"speaker": s(0x47E4BC), "portrait": 154, "text": s(0x47E49C)},
+                {"speaker": s(0x47E4BC), "portrait": 151, "text": s(0x47E49C)},
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E4CC)},
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E538)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E55C)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E55C)},
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E568)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E580)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E524)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E580)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E524)},
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E508)},
                 {"speaker": s(0x47E6D0), "portrait": -1, "text": s(0x47E6BC)},
-                {"speaker": s(0x47E6AC), "portrait": 154, "text": s(0x47E690)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E66C)},
-                {"speaker": s(0x47E6AC), "portrait": 154, "text": s(0x47E644)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E630)},
-                {"speaker": s(0x47E6AC), "portrait": 154, "text": s(0x47E608)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E5E8)},
-                {"speaker": s(0x47E6AC), "portrait": 154, "text": s(0x47E5A8)},
+                {"speaker": s(0x47E6AC), "portrait": 151, "text": s(0x47E690)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E66C)},
+                {"speaker": s(0x47E6AC), "portrait": 151, "text": s(0x47E644)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E630)},
+                {"speaker": s(0x47E6AC), "portrait": 151, "text": s(0x47E608)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E5E8)},
+                {"speaker": s(0x47E6AC), "portrait": 151, "text": s(0x47E5A8)},
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E898)},
-                {"speaker": s(0x47E6AC), "portrait": 154, "text": s(0x47E884)},
+                {"speaker": s(0x47E6AC), "portrait": 151, "text": s(0x47E884)},
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E85C)},
-                {"speaker": s(0x47E6AC), "portrait": 154, "text": s(0x47E83C)},
+                {"speaker": s(0x47E6AC), "portrait": 151, "text": s(0x47E83C)},
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E824)},
-                {"speaker": s(0x47E6AC), "portrait": 154, "text": s(0x47E804)},
+                {"speaker": s(0x47E6AC), "portrait": 151, "text": s(0x47E804)},
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E7EC)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E7DC)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E7DC)},
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E7B0)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E7A0)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E7A0)},
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E774)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E764)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E764)},
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E73C)},
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E720)},
                 {"speaker": s(0x47E494), "portrait": 4, "text": s(0x47E6FC)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E6F4)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E6E0)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E6F4)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E6E0)},
             ],
             "act2Title": [s(0x47E988), s(0x47E97C)],  # ["３年后", "热那亚海上"]
             "seaStart": {"x": 200, "y": 350, "dir": 2},
             "seaBgm": 1,
             "leg1": [[0, 3], [1, 60], [0, 20], [1, 48], [2, 19]],
             "midSeaDialog": [
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E960)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E944)},
-                {"speaker": "弗里奥", "portrait": 30, "text": s(0x47E920)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E8F8)},
-                {"speaker": "弗里奥", "portrait": 30, "text": s(0x47E8D0)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E8C0)},
-                {"speaker": "弗里奥", "portrait": 30, "text": s(0x47E8AC)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E960)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E944)},
+                {"speaker": "弗里奥", "portrait": 152, "text": s(0x47E920)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E8F8)},
+                {"speaker": "弗里奥", "portrait": 152, "text": s(0x47E8D0)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E8C0)},
+                {"speaker": "弗里奥", "portrait": 152, "text": s(0x47E8AC)},
             ],
             "leg2": [[1, 56], [2, 39], [1, 14], [0, 10], [1, 3], [0, 11]],
             "act3Title": s(0x47EA9C),  # "热那亚港"
             "act3Dialog": [
                 {"speaker": "商人", "portrait": -1, "text": s(0x47EA84)},
-                {"speaker": s(0x47EA68), "portrait": 30, "text": s(0x47EA70)},
+                {"speaker": s(0x47EA68), "portrait": 152, "text": s(0x47EA70)},
                 {"speaker": "商人", "portrait": -1, "text": s(0x47EA44)},
                 {"speaker": "商人", "portrait": -1, "text": s(0x47EA18)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47EA04)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47EA04)},
                 {"speaker": "商人", "portrait": -1, "text": s(0x47E9F0)},
-                {"speaker": "米兰达", "portrait": 128, "text": s(0x47E9E0)},
+                {"speaker": "米兰达", "portrait": 130, "text": s(0x47E9E0)},
                 {"speaker": "商人", "portrait": -1, "text": s(0x47E9D4)},
-                {"speaker": s(0x47EA68), "portrait": 30, "text": s(0x47E9B8)},
+                {"speaker": s(0x47EA68), "portrait": 152, "text": s(0x47E9B8)},
                 {"speaker": "商人", "portrait": -1, "text": s(0x47E99C)},
-                {"speaker": s(0x47EA68), "portrait": 30, "text": s(0x47E990)},
+                {"speaker": s(0x47EA68), "portrait": 152, "text": s(0x47E990)},
             ],
         },
         "salvador": {
             "act1Dialog": [
-                {"speaker": s(0x47EBF8), "portrait": 152, "text": s(0x47EBDC)},
-                {"speaker": s(0x47EBF0), "portrait": 151, "text": s(0x47EBC4)},
-                {"speaker": s(0x47EBF0), "portrait": 151, "text": s(0x47EBA8)},
+                {"speaker": s(0x47EBF8), "portrait": 154, "text": s(0x47EBDC)},
+                {"speaker": s(0x47EBF0), "portrait": 155, "text": s(0x47EBC4)},
+                {"speaker": s(0x47EBF0), "portrait": 155, "text": s(0x47EBA8)},
                 {"speaker": s(0x47EB94), "portrait": -1, "text": s(0x47EB8C)},
-                {"speaker": s(0x47EBF8), "portrait": 152, "text": s(0x47EB80)},
+                {"speaker": s(0x47EBF8), "portrait": 154, "text": s(0x47EB80)},
                 {"speaker": s(0x47EB78), "portrait": 135, "text": s(0x47EB54)},
-                {"speaker": s(0x47EBF8), "portrait": 152, "text": s(0x47EB3C)},
+                {"speaker": s(0x47EBF8), "portrait": 154, "text": s(0x47EB3C)},
                 {"speaker": s(0x47EB34), "portrait": 127, "text": s(0x47EB14)},
                 {"speaker": s(0x47EB78), "portrait": 135, "text": s(0x47EB08)},
                 {"speaker": s(0x47EB34), "portrait": 127, "text": s(0x47EAF8)},
-                {"speaker": s(0x47EBF8), "portrait": 152, "text": s(0x47EAE4)},
+                {"speaker": s(0x47EBF8), "portrait": 154, "text": s(0x47EAE4)},
                 {"speaker": s(0x47EB34), "portrait": 127, "text": s(0x47EAC8)},
                 {"speaker": s(0x47EB34), "portrait": 127, "text": s(0x47EAB0)},
-                {"speaker": s(0x47EBF8), "portrait": 152, "text": s(0x47EB8C)},
+                {"speaker": s(0x47EBF8), "portrait": 154, "text": s(0x47EB8C)},
                 {"speaker": "萨尔瓦多(幼年)", "portrait": -1, "text": s(0x47EAA8)},
             ],
             "act2Title": s(0x47EC04),  # "1525年  地中海"
@@ -1352,41 +1353,41 @@ def extract_port_and_text_data(pe, kd_dir):
             "targetStart": {"x": 176, "y": 367, "dir": 1, "dx": 4, "dy": -4},
             "chasePath": [[0, 11], [7, 24], [0, 10], [7, 51], [0, 60], [1, 37], [0, 21], [1, 32]],
             "boardDialog": [
-                {"speaker": "萨尔瓦多", "portrait": 129, "text": s(0x47EC34)},
-                {"speaker": "萨尔瓦多", "portrait": 129, "text": s(0x47EC14)},
-                {"speaker": s(0x47E3DC), "portrait": 132, "text": s(0x47EC58)},
-                {"speaker": "萨尔瓦多", "portrait": 129, "text": s(0x47EC50)},
-                {"speaker": s(0x47E3DC), "portrait": 132, "text": s(0x47EC48)},
-                {"speaker": "萨尔瓦多", "portrait": 129, "text": s(0x47ED10)},
-                {"speaker": s(0x47E3F8), "portrait": 154, "text": s(0x47ECEC)},
-                {"speaker": "萨尔瓦多", "portrait": 129, "text": s(0x47ECE0)},
-                {"speaker": s(0x47E3DC), "portrait": 132, "text": s(0x47EC48)},
-                {"speaker": "萨尔瓦多", "portrait": 129, "text": s(0x47ECCC)},
-                {"speaker": "萨尔瓦多", "portrait": 129, "text": s(0x47ECB4)},
-                {"speaker": s(0x47E3F8), "portrait": 154, "text": s(0x47EC74)},
+                {"speaker": "萨尔瓦多", "portrait": 131, "text": s(0x47EC34)},
+                {"speaker": "萨尔瓦多", "portrait": 131, "text": s(0x47EC14)},
+                {"speaker": s(0x47E3DC), "portrait": 133, "text": s(0x47EC58)},
+                {"speaker": "萨尔瓦多", "portrait": 131, "text": s(0x47EC50)},
+                {"speaker": s(0x47E3DC), "portrait": 133, "text": s(0x47EC48)},
+                {"speaker": "萨尔瓦多", "portrait": 131, "text": s(0x47ED10)},
+                {"speaker": s(0x47E3F8), "portrait": 151, "text": s(0x47ECEC)},
+                {"speaker": "萨尔瓦多", "portrait": 131, "text": s(0x47ECE0)},
+                {"speaker": s(0x47E3DC), "portrait": 133, "text": s(0x47EC48)},
+                {"speaker": "萨尔瓦多", "portrait": 131, "text": s(0x47ECCC)},
+                {"speaker": "萨尔瓦多", "portrait": 131, "text": s(0x47ECB4)},
+                {"speaker": s(0x47E3F8), "portrait": 151, "text": s(0x47EC74)},
             ],
             "postDuelDialog": [
-                {"speaker": s(0x47E3DC), "portrait": 132, "text": s(0x47E2E0)},
-                {"speaker": "萨尔瓦多", "portrait": 129, "text": s(0x47E2A4)},
-                {"speaker": s(0x47E3DC), "portrait": 132, "text": s(0x47E26C)},
+                {"speaker": s(0x47E3DC), "portrait": 133, "text": s(0x47E2E0)},
+                {"speaker": "萨尔瓦多", "portrait": 131, "text": s(0x47E2A4)},
+                {"speaker": s(0x47E3DC), "portrait": 133, "text": s(0x47E26C)},
             ],
             "yorkDialog": [
                 {"speaker": s(0x47EED4), "portrait": 136, "text": s(0x47EEC0)},
-                {"speaker": "萨尔瓦多", "portrait": 129, "text": s(0x47EEAC)},
+                {"speaker": "萨尔瓦多", "portrait": 131, "text": s(0x47EEAC)},
                 {"speaker": s(0x47EED4), "portrait": 136, "text": s(0x47EE90)},
-                {"speaker": "萨尔瓦多", "portrait": 129, "text": s(0x47EE84)},
+                {"speaker": "萨尔瓦多", "portrait": 131, "text": s(0x47EE84)},
                 {"speaker": s(0x47EED4), "portrait": 136, "text": s(0x47EE5C)},
                 {"speaker": s(0x47EED4), "portrait": 136, "text": s(0x47EE40)},
-                {"speaker": s(0x47E3DC), "portrait": 132, "text": s(0x47EE20)},
+                {"speaker": s(0x47E3DC), "portrait": 133, "text": s(0x47EE20)},
                 {"speaker": s(0x47EB78), "portrait": 135, "text": s(0x47EE10)},
                 {"speaker": s(0x47EB78), "portrait": 135, "text": s(0x47EDF8).replace("%s", "萨尔瓦多")},
-                {"speaker": s(0x47E3DC), "portrait": 132, "text": s(0x47EDE0)},
+                {"speaker": s(0x47E3DC), "portrait": 133, "text": s(0x47EDE0)},
                 {"speaker": s(0x47EB78), "portrait": 135, "text": s(0x47EDD0)},
                 {"speaker": s(0x47EB78), "portrait": 135, "text": s(0x47ED94)},
                 {"speaker": s(0x47EED4), "portrait": 136, "text": s(0x47ED68)},
                 {"speaker": s(0x47EB78), "portrait": 135, "text": s(0x47ED54)},
                 {"speaker": s(0x47EB78), "portrait": 135, "text": s(0x47ED44)},
-                {"speaker": s(0x47E3DC), "portrait": 132, "text": s(0x47ED3C)},
+                {"speaker": s(0x47E3DC), "portrait": 133, "text": s(0x47ED3C)},
             ],
         },
     }

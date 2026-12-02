@@ -502,7 +502,7 @@ export async function runDomGaidenSpecialHouse(
     wolf_lab: `${portName} · 沃尔夫研究室`,
     generic: `${portName} · 住宅`,
   };
-  const fallbackPortrait = mode === "pirate_hq" ? 138 : mode === "miranda_home" ? 130 : (noble?.portrait ?? 130);
+  const fallbackPortrait = mode === "pirate_hq" ? 127 : mode === "miranda_home" ? 152 : (noble?.portrait ?? 152);
   const hostName = mode === "pirate_hq"
     ? "希尔顿·雷斯"
     : mode === "miranda_home"

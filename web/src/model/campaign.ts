@@ -36,7 +36,7 @@ export const CAMPAIGN_PROFILES: Readonly<Record<CampaignId, CampaignProfile>> = 
   gaiden: {
     id: "gaiden",
     label: "外传",
-    startYear: 1524,
+    startYear: 1525,
     heroCount: 2,
     nobleCount: 22,
     shipCount: 72,

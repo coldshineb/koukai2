@@ -207,7 +207,7 @@ export function buildSaveSummary(
   const family = typeof heroRec?.familyName === "string" ? heroRec.familyName : "";
   const heroName = (given && family ? `${given} ${family}` : given || family).trim();
 
-  const year = 1500 + ((g.year ?? 0) & 0xff);
+  const year = (state.campaign === "gaiden" ? 1501 : 1500) + ((g.year ?? 0) & 0xff);
   const month = ((g.month ?? 0) & 0xff) + 1;
   const day = ((g.day ?? 0) & 0xff) + 1;
   const time = (g.time ?? 0) & 0xff;

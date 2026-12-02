@@ -319,6 +319,7 @@ export function createDomModal(opts: {
   });
 
   const onKey = (e: KeyboardEvent) => {
+    if (document.querySelector(".uw2-gaiden-video-overlay, .uw2-gaiden-intro-overlay, .uw2-gaiden-ending-overlay")) return;
     if (modalStack[modalStack.length - 1] !== backdrop) return;
     if (e.key === "Escape" && cancelable) {
       e.preventDefault();

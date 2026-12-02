@@ -38,12 +38,12 @@ export async function runGaidenEnding(
 ): Promise<void> {
   if (!hasDom()) return;
   const ed = ctx.gaidenAssets?.endingData;
-  const host = document.getElementById("uw2-overlay") ?? document.body;
+  const host = document.body;
   const { given, family } = getHeroNamePair(ctx, heroId);
-  const rt = ctx.rt ?? { year: 24, month: 4, day: 8 };
-  const year = 1500 + (rt.year & 0xff);
-  const month = rt.month & 0xff;
-  const day = rt.day & 0xff;
+  const rt = ctx.rt ?? { year: 24, month: 3, day: 7 };
+  const year = 1501 + (rt.year & 0xff);
+  const month = (rt.month & 0xff) + 1;
+  const day = (rt.day & 0xff) + 1;
 
   const isVictory = code === 1 || code === 2;
   ctx.bgm?.playGaidenSong?.(isVictory ? 11 : 12);
@@ -53,7 +53,7 @@ export async function runGaidenEnding(
   root.style.cssText = [
     "position:fixed",
     "inset:0",
-    "z-index:9700",
+    "z-index:20500",
     "background:#050811",
     "display:flex",
     "flex-direction:column",

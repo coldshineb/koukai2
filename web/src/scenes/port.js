@@ -33,6 +33,11 @@ const pHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => pa
 const P_MAP_W = 96, P_VIEW = 24, P_VIEW_X = 96, P_VIEW_Y = 8;
 const P_CURSORS = [0x2570, 0x29f0, 0x28d0, 0x2690, 0x27b0];        // 1b966: 无 / ↑ / → / ↓ / ←
 const pS16 = v => (v << 16) >> 16;
+// 外传在阿尔及尔(4)与热那亚(8)新增了建筑 7 (海盗总部 / 贝尔蒂家)，动态叠加入 HD 港口布局 (不污染本篇 hd_ports.json)
+const GAIDEN_HD_EXTRA_HOUSES = {
+  4: { kStr: "house_res|7x5|7:4", x: 45, y: 86, w: 7, h: 5, doorX: 49, doorY: 90 },
+  8: { kStr: "house_res|7x5|7:4", x: 65, y: 37, w: 7, h: 5, doorX: 69, doorY: 41 },
+};
 
 function decodeHdRle(s, len = 0x2400) {
   const out = new Uint8Array(len);
@@ -223,6 +228,11 @@ export class PortScene {
     const hdDoors = this.c?.prefs?.hdPortTextures !== false ? this.P.hdPorts?.ports?.[m]?.doors : null;
     if (hdDoors && hdDoors.length >= 24) {
       for (let i = 0; i < 24; i++) this.door[i] = hdDoors[i];
+      const extra = this.m.isGaiden ? GAIDEN_HD_EXTRA_HOUSES[m] : null;
+      if (extra && this.door[14] >= 0x5f) {
+        this.door[14] = extra.doorX;
+        this.door[15] = extra.doorY;
+      }
     } else {
       this.door.set(this.P.za.subarray(m * 24, m * 24 + 24));
     }
@@ -240,16 +250,32 @@ export class PortScene {
       hdRec._baseDecoded ??= decodeHdRle(hdRec.base, 0x2400);
       hdRec._solidDecoded ??= decodeHdRle(hdRec.solid, 0x2400);
       hdRec._groundDecoded ??= hdRec.ground ? decodeHdRle(hdRec.ground, 0x2400) : null;
+      const spMap = hdPack.styles[hdRec.s].sprites || {};
       if (!hdRec._buildings) {
-        const spMap = hdPack.styles[hdRec.s].sprites || {};
         hdRec._buildings = (hdRec.b || []).map(([kStr, x, y, w, h]) => ({
           kStr, x, y, w, h, uvRect: spMap[kStr] || null,
         })).filter(b => b.uvRect);
       }
+      let solidBuf = hdRec._solidDecoded;
+      let buildings = hdRec._buildings;
+      const extra = this.m.isGaiden ? GAIDEN_HD_EXTRA_HOUSES[m] : null;
+      if (extra && spMap[extra.kStr]) {
+        solidBuf = new Uint8Array(hdRec._solidDecoded);
+        for (let yy = extra.y; yy < extra.y + extra.h; yy++) {
+          for (let xx = extra.x; xx < extra.x + extra.w; xx++) {
+            const isDoorGap = yy === extra.y + extra.h - 1 && (xx === extra.doorX || xx === extra.doorX + 1);
+            if (!isDoorGap) solidBuf[yy * P_MAP_W + xx] = 1;
+          }
+        }
+        buildings = [
+          ...hdRec._buildings,
+          { kStr: extra.kStr, x: extra.x, y: extra.y, w: extra.w, h: extra.h, uvRect: spMap[extra.kStr] },
+        ];
+      }
       this.hdBaseMap = hdRec._baseDecoded;
-      this.hdSolid = hdRec._solidDecoded;
+      this.hdSolid = solidBuf;
       this.hdGroundMap = hdRec._groundDecoded;
-      this.hdLayout = { style: hdRec.s, tilePx: hdPack.tilePx || 96, buildings: hdRec._buildings };
+      this.hdLayout = { style: hdRec.s, tilePx: hdPack.tilePx || 96, buildings };
     } else {
       this.hdBaseMap = null;
       this.hdSolid = null;

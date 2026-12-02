@@ -73,18 +73,31 @@ const worldMiranda = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/w
 const worldSalvador = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/world_salvador.json"), "utf8"));
 const uw2Init = M.encodeState(worldUw2, schema, codec);
 
-await test("Miranda & Salvador worlds encode to exact 0x8074 bytes (1524-04-08)", () => {
+await test("Miranda & Salvador worlds encode to exact 0x8074 bytes (1525-04-08) with clean partyCrew/inventory/portraits", () => {
   const bM = M.encodeState(worldMiranda, schema, codec);
   const bS = M.encodeState(worldSalvador, schema, codec);
   assert.equal(bM.length, M.STATE_SIZE);
   assert.equal(bS.length, M.STATE_SIZE);
   const stM = new M.GameState(bM, schema);
+  stM.setCampaign("gaiden");
+  stM.loadExtBytes(M.encodeGaidenExtBuffer(worldMiranda, codec));
   const stS = new M.GameState(bS, schema);
-  assert.equal(1500 + stM.model.globals.year, 1524);
+  stS.setCampaign("gaiden");
+  stS.loadExtBytes(M.encodeGaidenExtBuffer(worldSalvador, codec));
+  assert.equal(1501 + stM.model.globals.year, 1525);
   assert.equal(stM.model.globals.hero, 0);
   assert.equal(stM.model.globals.port, 8); // Genoa
+  assert.equal(stM.model.person(0).portrait, 130);
+  assert.equal(stM.model.crewSlot(0).captain, 0);
   assert.equal(stS.model.globals.hero, 1);
   assert.equal(stS.model.globals.port, 4); // Algiers
+  assert.equal(stS.model.person(1).portrait, 131);
+  assert.equal(stS.model.crewSlot(0).captain, 1);
+  // 校验 barmaids[30..33] 承载的 DS:PARTY_CREW (0..29) 与 DS:INVENTORY (0..19) 全为空槽 0xFF
+  for (const st of [stM, stS]) {
+    for (let i = 0; i < 30; i++) assert.equal(st.model.partyCrew(i), 0xff, `partyCrew[${i}] must be 0xff`);
+    for (let i = 0; i < 20; i++) assert.equal(st.model.inventory(i), 0xff, `inventory[${i}] must be 0xff`);
+  }
 });
 
 await test("Gaiden ext buffer encodes nobles[20..21], Sea Fortress ships[65..71] & shipTypes[25..31]", () => {
@@ -141,6 +154,8 @@ await test("SaveStore dual-campaign roundtrip preserves Gaiden campaign & extByt
   store.saveSlot(1, st.exportSaveBytes(), undefined, [], { campaign: "gaiden", extBytes: st.exportExtBytes() });
   assert.equal(store.loadSlotCampaign(1), "gaiden");
   assert.equal(store.getSlot(1).summary.campaign, "gaiden");
+  assert.equal(store.getSlot(1).summary.year, 1525);
+  assert.equal(store.getSlot(1).summary.dateStr, "1525-04-08");
   const loadedBytes = store.loadSlotBytes(1);
   const loadedExt = store.loadSlotExtBytes(1);
   assert.deepEqual(loadedBytes, bS);
@@ -203,6 +218,10 @@ await test("Gaiden lifted stories (story0..2), colony, intro_data, ending_data a
   assert.equal(intro.miranda.leg1.length, 5);
   assert.equal(intro.miranda.leg2.length, 6);
   assert.equal(intro.salvador.chasePath.length, 8);
+  assert.ok(intro.miranda.act1Dialog.some(d => d.speaker === "米兰达" && d.portrait === 130));
+  assert.ok(intro.miranda.midSeaDialog.some(d => d.speaker === "弗里奥" && d.portrait === 152));
+  assert.ok(intro.salvador.boardDialog.some(d => d.speaker === "萨尔瓦多" && d.portrait === 131));
+  assert.ok(intro.salvador.boardDialog.some(d => d.portrait === 133));
   const ending = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/ending_data.json"), "utf8"));
   assert.ok(ending.miranda.letterLines.length >= 30);
   assert.ok(ending.salvador.dialog.length >= 15);

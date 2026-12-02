@@ -38,7 +38,7 @@ export function simulateWaypointLeg(
 /** 播放外传独立开场视频 (web/assets/gaiden/video/open.webm) */
 export async function playGaidenOpenVideo(ctx: any): Promise<void> {
   if (!hasDom()) return;
-  const host = document.getElementById("uw2-overlay") ?? document.body;
+  const host = document.body;
   const src = `${ctx.ASSETS.replace(/\/+$/, "")}/gaiden/video/open.webm`;
 
   const prevPaused = Boolean(ctx.bgm?.paused);
@@ -51,7 +51,7 @@ export async function playGaidenOpenVideo(ctx: any): Promise<void> {
     wrap.style.cssText = [
       "position:fixed",
       "inset:0",
-      "z-index:9999",
+      "z-index:21000",
       "background:#050810",
       "display:flex",
       "align-items:center",
@@ -74,7 +74,7 @@ export async function playGaidenOpenVideo(ctx: any): Promise<void> {
       "position:fixed",
       "top:18px",
       "right:22px",
-      "z-index:10001",
+      "z-index:21001",
       "padding:8px 18px",
       "background:rgba(16,22,36,0.85)",
       "color:#f3e2b7",
@@ -271,7 +271,7 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
     } catch { /* fallback colors */ }
   }
 
-  const host = document.getElementById("uw2-overlay") ?? document.body;
+  const host = document.body;
   let skipped = false;
   let cancelWait: (() => void) | null = null;
 
@@ -280,7 +280,7 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
   root.style.cssText = [
     "position:fixed",
     "inset:0",
-    "z-index:9500",
+    "z-index:20000",
     "background:#08101e",
     "display:flex",
     "align-items:center",
@@ -342,7 +342,7 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
     "position:fixed",
     "top:18px",
     "right:22px",
-    "z-index:9600",
+    "z-index:20001",
     "padding:8px 18px",
     "background:rgba(16,22,36,0.86)",
     "color:#f3e2b7",

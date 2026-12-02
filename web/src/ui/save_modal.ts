@@ -453,7 +453,7 @@ export class ModernSaveModal {
           const s = curSlot.summary;
           const label = selKey === "auto" ? "自动存档" : `槽位 ${selKey + 1}`;
           const savedTime = formatSavedAt(s.savedAt);
-          const campLabel = (s.campaign ?? curSlot.state.campaign) === "gaiden" ? "外传 · 1524" : "本篇 · 1521";
+          const campLabel = (s.campaign ?? curSlot.state.campaign) === "gaiden" ? "外传 · 1525" : "本篇 · 1521";
           box.innerHTML =
             `<div class="uw2-detail-title">${label} · ${s.heroName || "主角 #" + (s.heroId + 1)}</div>` +
             `<div class="uw2-kv-row"><span class="uw2-kv-label">篇章</span><span class="uw2-kv-val">${campLabel}</span></div>` +
