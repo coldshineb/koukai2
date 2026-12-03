@@ -130,7 +130,7 @@
       decodeMapNodesJson,
       decodeWorldMapJson,
       decodePortMapJson,
-    } = require(path.resolve(__dirname, "../../web/src/decoders/bin_json.ts"));
+    } = U;
     const dataDir = path.resolve(__dirname, "../../web/assets/data");
     const rd = (f) => JSON.parse(fs.readFileSync(path.join(dataDir, f), "utf8"));
     eq("windcur.json decoded byte length", decodeWindCurJson(rd("windcur.json")).length, 1350);
