@@ -18,7 +18,7 @@ import { renderWideTitle } from "../renderer/title.ts";
 import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
 import { hasDom } from "../ui/modals.ts";
 import { runDomNewGameSelect, hideDomWorldHud } from "../ui/hud.ts";
-import { encodeTextForFont } from "../ui/t2s.ts";
+import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
 import { UI_STR } from "../ui/strings.ts";
 import { activateCampaign, loadGaidenAssets } from "../model/campaign.ts";
 import { playGaidenOpenVideo, runGaidenHeroIntro } from "./gaiden_intro.ts";
@@ -103,7 +103,9 @@ export class NewGame {
             stats: (p?.stats ?? [70, 70, 65, 75, 80, 65, 90]).slice(0, 7),
             skill,
             intro,
-            portraitUrl: `${art.baseUrl}/gaiden/portraits/portrait_${portraitId}.png`,
+            portraitUrl: art.gaidenPortraitUrl
+              ? art.gaidenPortraitUrl(portraitId)
+              : `${art.baseUrl}/gaiden/portraits/portrait_${portraitId}.png`,
           };
         };
         gaidenOpts = {
@@ -142,14 +144,13 @@ export class NewGame {
       if (!res) return -1;
 
       const writeIfChanged = (isFamily, origStr, newStr) => {
-        if (!newStr || newStr === origStr) return;
-        try {
-          const bts = encodeTextForFont(this.c.font, newStr)?.subarray(0, 12);
-          if (!bts) return;
-          const padded = new Uint8Array(13);
-          padded.set(bts);
-          writePersonNamePart(this.m.heroPerson(), isFamily, padded);
-        } catch { /* 若输入含字库未收录字符则保留原名 */ }
+        const trimmed = String(newStr ?? "").trim();
+        if (!trimmed || trimmed === origStr) return;
+        const bts = encodeUtf8FieldBytes(trimmed, 12);
+        if (!bts.length) return;
+        const padded = new Uint8Array(13);
+        padded.set(bts.subarray(0, 12));
+        writePersonNamePart(this.m.heroPerson(), isFamily, padded);
       };
 
       if (res.campaign === "gaiden") {

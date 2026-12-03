@@ -40,6 +40,9 @@ import {
   splitLordHeader,
   runDomInfoLines,
   runDomLogBook,
+  clearComposedPortraitCache,
+  syncDomDialog,
+  syncPortraitRenderingClass,
 } from "../ui/modals.ts";
 import { runDomSettingsModal } from "../ui/hud.ts";
 import { UI_STR } from "../ui/strings.ts";
@@ -156,8 +159,8 @@ export class Commands {
       if (skipScrapped && scrapped) continue;
       const ship = m.ship(S.ship);
       const crew = S.crew, maxCrew = ship.maxCrew;
-      const drv = Math.trunc(crew * M.navRatio / 100);
-      const look = Math.trunc(crew * M.lookRatio / 100);
+      const drv = Math.trunc(crew * M.lookRatio / 100);
+      const look = Math.trunc(crew * M.navRatio / 100);
       const deck = Math.max(0, crew - drv - look);
       const capLoad = ship.maxCargo || 1;
       const loadPct = Math.trunc((b.cargoUsed(slot) * 100) / capLoad);
@@ -2051,6 +2054,24 @@ export async function openDomSettings(ctx) {
           const ps = ctx.clock?.portScene;
           if (ps && gCur && gCur.port !== GameConst.EMPTY_SLOT) {
             ps.syncPortTextureMode?.();
+          }
+        },
+      },
+      {
+        label: "角色头像",
+        onText: "高清重绘",
+        offText: "原版像素",
+        hint: "切换全角色、外传人物及随机海盗/航海士拼合头像为复刻水彩重绘或原版像素",
+        get: () => prefs.hdPortraits !== false,
+        toggle: () => {
+          prefs.hdPortraits = !(prefs.hdPortraits !== false);
+          savePrefs(prefs);
+          ctx.art?.setHdPortraits?.(prefs.hdPortraits);
+          clearComposedPortraitCache();
+          syncPortraitRenderingClass(prefs.hdPortraits);
+          if (ctx.scr) {
+            ctx.scr.dirty = true;
+            if (ctx.scr.wideDialog) syncDomDialog(ctx.art, ctx.scr.wideDialog);
           }
         },
       },

@@ -95,6 +95,42 @@
     const impJson = store2.importBuffer(new TextEncoder().encode(cleanJson));
     check("SaveStore.importBuffer detects json-bundle", impJson.kind === "json-bundle" && impJson.importedSlots === impDat.importedSlots, impJson);
 
+    // Default SaveStore persistence must NOT emit _compat, while still preserving mutated gaps/tail/unknownFields!
+    const runtimeSt = new U.GameState(newgame, schema);
+    runtimeSt.set8(U.WorkDS.EXPLORE_MAP + 17, 0xab);
+    runtimeSt.set8(U.DS.DAYS_AT_SEA, 42);
+    runtimeSt.set8(U.DS.TRADE_LOGS + 3, 0x5c);
+    const buildDaysAddr = schema.tables.find(t => t.name === "portEconomy").ds + 5 * 37 + 0x23;
+    runtimeSt.set8(buildDaysAddr, 9);
+    // Direct UTF-8 player inputs (outside charmap.json & >12 UTF-8 bytes!)
+    const heroGivenUtf8 = "艾露希娅维多利亚";
+    const shipUtf8 = "无敌圣玛利亚号";
+    const portUtf8 = "新世界自由贸易港";
+    U.writePersonNamePart(runtimeSt.model.heroPerson(), false, U.encodeUtf8FieldBytes(heroGivenUtf8, 12));
+    U.writeShipName(runtimeSt.model.ship(0), U.encodeUtf8FieldBytes(shipUtf8, 14));
+    U.writePortName(runtimeSt.model.port(100), U.encodeUtf8FieldBytes(portUtf8, 16));
+
+    const savedRuntimeSlot = store2.saveSlot(3, runtimeSt.exportSaveBytes(), undefined, []);
+    check("SaveStore.saveSlot omits _compat by default", savedRuntimeSlot.state._compat === undefined);
+    const exportedDefault = JSON.parse(store2.exportJson({ slotIndex: 3 }));
+    check("SaveStore.exportJson defaults stripCompat=true", exportedDefault.state._compat === undefined);
+    check("JSON saves custom hero name in direct clean UTF-8", exportedDefault.state.tables.persons[0].givenName === heroGivenUtf8, exportedDefault.state.tables.persons[0].givenName);
+    check("JSON saves custom ship name in direct clean UTF-8", exportedDefault.state.tables.ships[0].name === shipUtf8, exportedDefault.state.tables.ships[0].name);
+    check("JSON saves custom port name in direct clean UTF-8", exportedDefault.state.tables.ports[100].name === portUtf8, exportedDefault.state.tables.ports[100].name);
+
+    const store3 = new U.SaveStore(U.createEmptyBundleV2(0), schema, codec, newgame);
+    store3.importBuffer(new TextEncoder().encode(JSON.stringify(exportedDefault)), 0);
+    const reloadedBytes = store3.loadSlotBytes(0);
+    const reloadedSt = new U.GameState(reloadedBytes, schema);
+    check("Non-_compat save preserves WorkDS.EXPLORE_MAP", reloadedSt.u8(U.WorkDS.EXPLORE_MAP + 17) === 0xab);
+    check("Non-_compat save preserves DAYS_AT_SEA", reloadedSt.u8(U.DS.DAYS_AT_SEA) === 42);
+    check("Non-_compat save preserves TRADE_LOGS tail", reloadedSt.u8(U.DS.TRADE_LOGS + 3) === 0x5c);
+    check("Non-_compat save preserves portEconomy.buildDays (+0x23)", reloadedSt.u8(buildDaysAddr) === 9);
+    check("Reloaded UTF-8 hero/ship/port decode cleanly via decodeCleanCstr",
+      U.decodeCleanCstr(codec, reloadedSt.model.heroPerson().givenNameBytes) === heroGivenUtf8 &&
+      U.decodeCleanCstr(codec, reloadedSt.model.ship(0).nameBytes) === shipUtf8 &&
+      U.decodeCleanCstr(codec, reloadedSt.model.port(100).nameBytes) === portUtf8);
+
     // Auto-save roundtrip
     store2.saveAuto(newgame);
     const autoBytes = store2.loadAutoBytes();
@@ -160,7 +196,7 @@
       gdSlot.summary.dateStr === "1530-06-13" &&
       gdSlot.summary.portId === 49 &&
       gdSlot.summary.money === 1725239 &&
-      gdSlot.summary.heroName === "米蘭達 貝爾蒂",
+      (gdSlot.summary.heroName === "米兰达 贝尔蒂" || gdSlot.summary.heroName === "米蘭達 貝爾蒂"),
       gdSlot.summary);
     const gdExt = gdStore.loadSlotExtBytes(0);
     check("Imported Gaiden slot produces 1256B extBytes", gdExt !== null && gdExt.length === 1256, gdExt?.length);

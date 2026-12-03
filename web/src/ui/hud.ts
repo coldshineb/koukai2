@@ -167,9 +167,10 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
     seaLumber = toS16(l);
     seaAmmo = toS16(a);
   }
+  const hdPor = art?.hdPortraits ? 1 : 0;
   const tlKey = atSea && ss
-    ? `S|${heroId}|${dateText}|${seaWater}|${seaFood}|${seaLumber}|${seaAmmo}`
-    : `P|${heroId}|${dateText}|${fame}|${bars}|${gold}`;
+    ? `S|${heroId}|${hdPor}|${dateText}|${seaWater}|${seaFood}|${seaLumber}|${seaAmmo}`
+    : `P|${heroId}|${hdPor}|${dateText}|${fame}|${bars}|${gold}`;
   if (tlKey !== lastTlKey) {
     lastTlKey = tlKey;
     tlEl.innerHTML = "";

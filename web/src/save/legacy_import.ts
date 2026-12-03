@@ -8,6 +8,7 @@ import type { SaveBundleV2 } from "./format.ts";
 import { DS, OFF } from "../model/schema_views.ts";
 import { WorkDS } from "../model/flags.ts";
 import { EXT_TAIL_SIZE } from "../game/state.js";
+import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
 import { toCharmapTrad } from "../ui/t2s.ts";
 
 export const LEGACY_HEADER_OFF = 1;
@@ -144,7 +145,7 @@ function normalizeFullwidth(s: string): string {
   return out;
 }
 
-/** 将 UTF-8/GBK 解码后的中文安全编码为原版 charmap 字节串并写入定长 C 字符串槽 (绝不抛异常) */
+/** 将 UTF-8/GBK 解码后的中文优先编码为原版 charmap，若有字库外字符则改用直接 UTF-8 帧保存 */
 function writeSafeCharmapCstr(
   dst: Uint8Array,
   off: number,
@@ -159,6 +160,7 @@ function writeSafeCharmapCstr(
   const u2c: Map<string, number> | undefined = codec?.u2c;
   let pos = 0;
   const limit = maxLen - 1;
+  let unmapped = false;
   for (const ch of src) {
     const cp = ch.codePointAt(0)!;
     if (cp < 0x80) {
@@ -171,10 +173,18 @@ function writeSafeCharmapCstr(
       const fb = RARE_TRAD_FALLBACK[ch];
       if (fb) code = u2c?.get(fb);
     }
-    if (code === undefined) continue;
+    if (code === undefined) {
+      unmapped = true;
+      break;
+    }
     if (pos + 2 > limit) break;
     dst[off + pos++] = (code >> 8) & 0xff;
     dst[off + pos++] = code & 0xff;
+  }
+  if (unmapped) {
+    dst.fill(0, off, off + maxLen);
+    const utf8 = encodeUtf8FieldBytes(text, limit);
+    dst.set(utf8.subarray(0, limit), off);
   }
 }
 

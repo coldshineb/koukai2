@@ -166,7 +166,7 @@ export function mountNegotiateAndNameBox(opts: {
   nLbl.textContent = "新船名";
   const nameInp = document.createElement("input");
   nameInp.type = "text";
-  nameInp.maxLength = 7;
+  nameInp.maxLength = 12;
   nameInp.value = state.customShipName;
   nameInp.style.cssText = "flex:1;padding:6px 10px;font-size:14px;font-weight:700;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);";
   nameInp.addEventListener("input", () => { state.customShipName = nameInp.value; });

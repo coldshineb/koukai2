@@ -44,8 +44,11 @@ export class Font {
   // 浏览器: 从提取后的 PNG 图集还原
   async load(base) {
     const [a1, a2, r, cm] = await Promise.all([
-      loadBitmap(base + "/font/font1.png"), loadBitmap(base + "/font/font2.png"),
-      loadBitmap(base + "/font/rom8x8.png"), loadJSON(base + "/font/charmap.json")]);
+      loadBitmap(base + "/font/font1.png", { cache: false }),
+      loadBitmap(base + "/font/font2.png", { cache: false }),
+      loadBitmap(base + "/font/rom8x8.png", { cache: false }),
+      loadJSON(base + "/font/charmap.json", { cache: false }),
+    ]);
     const fromAtlas = (a, n) => {
       const out = new Uint8Array(n * 28);
       for (let g = 0; g < n; g++) {
@@ -63,7 +66,7 @@ export class Font {
       let v = 0; for (let x = 0; x < 8; x++) v = (v << 1) | r.data[y * r.w + ch * 8 + x];
       this.rom[ch * 8 + y] = v;
     }
-    this.cm = cm; this.u2c = new Map(); this.c2u = new Map();
+    this.cm = null; this.u2c = new Map(); this.c2u = new Map();
     for (const [code, , , u] of cm.table) { this.u2c.set(u, code); this.c2u.set(code, u); }
     return this;
   }

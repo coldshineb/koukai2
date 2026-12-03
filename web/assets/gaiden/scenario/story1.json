@@ -128,7 +128,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F20 != 1",
+                      "when": "F20 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -554,7 +554,7 @@
                     },
                     {
                       "op": "if",
-                      "when": "F20 != 1",
+                      "when": "F20 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -1904,7 +1904,7 @@
                             },
                             {
                               "op": "if",
-                              "when": "F21 != 1",
+                              "when": "F21 == 1",
                               "then": [
                                 {
                                   "op": "say",
@@ -2528,7 +2528,7 @@
                                           "else": [
                                             {
                                               "op": "if",
-                                              "when": "F8 != 1",
+                                              "when": "F8 == 1",
                                               "then": [
                                                 {
                                                   "op": "stage_nop",
@@ -2658,7 +2658,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F7 != 1",
+                  "when": "F7 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -2771,7 +2771,7 @@
                     },
                     {
                       "op": "if",
-                      "when": "F0 != 1",
+                      "when": "F0 == 1",
                       "then": [
                         {
                           "op": "if",
@@ -2841,7 +2841,7 @@
                           "else": [
                             {
                               "op": "if",
-                              "when": "F2 != 1",
+                              "when": "F2 == 1",
                               "then": [
                                 {
                                   "op": "say",
@@ -2881,7 +2881,7 @@
                       "else": [
                         {
                           "op": "if",
-                          "when": "F2 != 1",
+                          "when": "F2 == 1",
                           "then": [
                             {
                               "op": "say",
@@ -3714,7 +3714,7 @@
                                               "else": [
                                                 {
                                                   "op": "if",
-                                                  "when": "F8 != 1",
+                                                  "when": "F8 == 1",
                                                   "then": [
                                                     {
                                                       "op": "stage_nop",
@@ -5547,7 +5547,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F28 != 1",
+                  "when": "F28 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -6213,7 +6213,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F40 != 1",
+                      "when": "F40 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -7409,7 +7409,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F20 != 1",
+                  "when": "F20 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -7523,7 +7523,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F21 != 1",
+                  "when": "F21 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -8503,7 +8503,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -8661,7 +8661,7 @@
                   "body": [
                     {
                       "op": "if",
-                      "when": "F0 != 1",
+                      "when": "F0 == 1",
                       "then": [
                         {
                           "op": "stage_nop",
@@ -8821,7 +8821,7 @@
                     },
                     {
                       "op": "if",
-                      "when": "F23 != 1",
+                      "when": "F23 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -9136,7 +9136,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F40 != 1",
+                      "when": "F40 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -9534,7 +9534,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F25 != 1",
+                  "when": "F25 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -9900,7 +9900,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F40 != 1",
+                      "when": "F40 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -10638,7 +10638,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F40 != 1",
+                      "when": "F40 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -11885,7 +11885,7 @@
                       "then": [
                         {
                           "op": "if",
-                          "when": "F21 != 1",
+                          "when": "F21 == 1",
                           "then": [
                             {
                               "op": "say",
@@ -12023,7 +12023,7 @@
                       "then": [
                         {
                           "op": "if",
-                          "when": "F22 != 1",
+                          "when": "F22 == 1",
                           "then": [
                             {
                               "op": "set",
@@ -12143,7 +12143,7 @@
                                 },
                                 {
                                   "op": "if",
-                                  "when": "F20 != 1",
+                                  "when": "F20 == 1",
                                   "then": [
                                     {
                                       "op": "say",
@@ -12194,7 +12194,7 @@
                             },
                             {
                               "op": "if",
-                              "when": "F21 != 1",
+                              "when": "F21 == 1",
                               "then": [
                                 {
                                   "op": "stage_nop",
@@ -15135,7 +15135,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "get_field",
@@ -16241,7 +16241,7 @@
                       "then": [
                         {
                           "op": "if",
-                          "when": "F22 != 1",
+                          "when": "F22 == 1",
                           "then": [
                             {
                               "op": "say",
@@ -16398,7 +16398,7 @@
                             },
                             {
                               "op": "if",
-                              "when": "F1 != 1",
+                              "when": "F1 == 1",
                               "then": [
                                 {
                                   "op": "say",
@@ -16488,7 +16488,7 @@
                         },
                         {
                           "op": "if",
-                          "when": "F2 != 1",
+                          "when": "F2 == 1",
                           "then": [
                             {
                               "op": "say",
@@ -16554,7 +16554,7 @@
                         },
                         {
                           "op": "if",
-                          "when": "F1 != 1",
+                          "when": "F1 == 1",
                           "then": [
                             {
                               "op": "say",
@@ -16644,7 +16644,7 @@
                     },
                     {
                       "op": "if",
-                      "when": "F2 != 1",
+                      "when": "F2 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -17123,7 +17123,7 @@
                         },
                         {
                           "op": "if",
-                          "when": "F0 != 1",
+                          "when": "F0 == 1",
                           "then": [
                             {
                               "op": "say",
@@ -17177,7 +17177,7 @@
                           "then": [
                             {
                               "op": "if",
-                              "when": "F24 != 1",
+                              "when": "F24 == 1",
                               "then": [
                                 {
                                   "op": "say",
@@ -17426,7 +17426,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -17522,7 +17522,7 @@
                     },
                     {
                       "op": "if",
-                      "when": "F1 != 1",
+                      "when": "F1 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -17691,11 +17691,11 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F0 != 1",
+                      "when": "F0 == 1",
                       "then": [
                         {
                           "op": "if",
-                          "when": "F2 != 1",
+                          "when": "F2 == 1",
                           "then": [
                             {
                               "op": "next_chapter"
@@ -18729,7 +18729,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -19057,7 +19057,7 @@
                           "then": [
                             {
                               "op": "if",
-                              "when": "F28 != 1",
+                              "when": "F28 == 1",
                               "then": [
                                 {
                                   "op": "stage_nop",
@@ -19374,7 +19374,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -19425,7 +19425,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -19481,7 +19481,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -19532,7 +19532,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -19583,7 +19583,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -19643,7 +19643,7 @@
                   "body": [
                     {
                       "op": "if",
-                      "when": "F2 != 1",
+                      "when": "F2 == 1",
                       "then": [
                         {
                           "op": "stage_nop",
@@ -20983,7 +20983,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -21531,7 +21531,7 @@
                     },
                     {
                       "op": "if",
-                      "when": "F27 != 1",
+                      "when": "F27 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -24091,7 +24091,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F27 != 1",
+                  "when": "F27 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -24268,7 +24268,7 @@
                     },
                     {
                       "op": "if",
-                      "when": "F3 != 1",
+                      "when": "F3 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -26004,7 +26004,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -26019,7 +26019,7 @@
                   "else": [
                     {
                       "op": "if",
-                      "when": "F22 != 1",
+                      "when": "F22 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -26034,7 +26034,7 @@
                       "else": [
                         {
                           "op": "if",
-                          "when": "F21 != 1",
+                          "when": "F21 == 1",
                           "then": [
                             {
                               "op": "say",
@@ -26049,7 +26049,7 @@
                           "else": [
                             {
                               "op": "if",
-                              "when": "F20 != 1",
+                              "when": "F20 == 1",
                               "then": [
                                 {
                                   "op": "say",
@@ -26402,7 +26402,7 @@
                                                 },
                                                 {
                                                   "op": "if",
-                                                  "when": "F21 != 1",
+                                                  "when": "F21 == 1",
                                                   "then": [
                                                     {
                                                       "op": "say",
@@ -26553,7 +26553,7 @@
                                             },
                                             {
                                               "op": "if",
-                                              "when": "F21 != 1",
+                                              "when": "F21 == 1",
                                               "then": [
                                                 {
                                                   "op": "say",
@@ -26708,7 +26708,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -28724,7 +28724,7 @@
                     },
                     {
                       "op": "if",
-                      "when": "F1 != 1",
+                      "when": "F1 == 1",
                       "then": [
                         {
                           "op": "stage_nop",
@@ -29271,11 +29271,11 @@
                           "then": [
                             {
                               "op": "if",
-                              "when": "F0 == 1",
+                              "when": "F0 != 1",
                               "then": [
                                 {
                                   "op": "if",
-                                  "when": "F20 != 1",
+                                  "when": "F20 == 1",
                                   "then": [
                                     {
                                       "op": "stage_nop",
@@ -29424,11 +29424,11 @@
                               "then": [
                                 {
                                   "op": "if",
-                                  "when": "F0 == 1",
+                                  "when": "F0 != 1",
                                   "then": [
                                     {
                                       "op": "if",
-                                      "when": "F20 != 1",
+                                      "when": "F20 == 1",
                                       "then": [
                                         {
                                           "op": "stage_nop",
@@ -29577,11 +29577,11 @@
                                   "then": [
                                     {
                                       "op": "if",
-                                      "when": "F0 == 1",
+                                      "when": "F0 != 1",
                                       "then": [
                                         {
                                           "op": "if",
-                                          "when": "F20 != 1",
+                                          "when": "F20 == 1",
                                           "then": [
                                             {
                                               "op": "stage_nop",
@@ -29736,11 +29736,11 @@
                           "then": [
                             {
                               "op": "if",
-                              "when": "F0 == 1",
+                              "when": "F0 != 1",
                               "then": [
                                 {
                                   "op": "if",
-                                  "when": "F20 != 1",
+                                  "when": "F20 == 1",
                                   "then": [
                                     {
                                       "op": "stage_nop",
@@ -29889,11 +29889,11 @@
                               "then": [
                                 {
                                   "op": "if",
-                                  "when": "F0 == 1",
+                                  "when": "F0 != 1",
                                   "then": [
                                     {
                                       "op": "if",
-                                      "when": "F20 != 1",
+                                      "when": "F20 == 1",
                                       "then": [
                                         {
                                           "op": "stage_nop",
@@ -30111,7 +30111,7 @@
                             },
                             {
                               "op": "if",
-                              "when": "F0 != 1",
+                              "when": "F0 == 1",
                               "then": [
                                 {
                                   "op": "stage_nop",
@@ -30561,7 +30561,7 @@
                                 },
                                 {
                                   "op": "if",
-                                  "when": "F0 != 1",
+                                  "when": "F0 == 1",
                                   "then": [
                                     {
                                       "op": "stage_nop",
@@ -31011,7 +31011,7 @@
                                     },
                                     {
                                       "op": "if",
-                                      "when": "F0 != 1",
+                                      "when": "F0 == 1",
                                       "then": [
                                         {
                                           "op": "stage_nop",
@@ -31467,7 +31467,7 @@
                             },
                             {
                               "op": "if",
-                              "when": "F0 != 1",
+                              "when": "F0 == 1",
                               "then": [
                                 {
                                   "op": "stage_nop",
@@ -31917,7 +31917,7 @@
                                 },
                                 {
                                   "op": "if",
-                                  "when": "F0 != 1",
+                                  "when": "F0 == 1",
                                   "then": [
                                     {
                                       "op": "stage_nop",
@@ -35105,15 +35105,15 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "if",
-                      "when": "F1 != 1",
+                      "when": "F1 == 1",
                       "then": [
                         {
                           "op": "if",
-                          "when": "F2 != 1",
+                          "when": "F2 == 1",
                           "then": [
                             {
                               "op": "if",
@@ -35456,7 +35456,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -38415,7 +38415,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -38545,7 +38545,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -39331,7 +39331,7 @@
                     },
                     {
                       "op": "if",
-                      "when": "F20 != 1",
+                      "when": "F20 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -39457,7 +39457,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F3 != 1",
+                  "when": "F3 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -39488,7 +39488,7 @@
                   "else": [
                     {
                       "op": "if",
-                      "when": "F2 != 1",
+                      "when": "F2 == 1",
                       "then": [
                         {
                           "op": "stage_nop",
@@ -40059,7 +40059,7 @@
                       "else": [
                         {
                           "op": "if",
-                          "when": "F20 != 1",
+                          "when": "F20 == 1",
                           "then": [
                             {
                               "op": "stage_nop",
@@ -40067,7 +40067,7 @@
                             },
                             {
                               "op": "if",
-                              "when": "F21 != 1",
+                              "when": "F21 == 1",
                               "then": [
                                 {
                                   "op": "say",
@@ -40149,7 +40149,7 @@
                             },
                             {
                               "op": "if",
-                              "when": "F21 != 1",
+                              "when": "F21 == 1",
                               "then": [
                                 {
                                   "op": "say",
@@ -40252,7 +40252,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F3 != 1",
+                  "when": "F3 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -40711,7 +40711,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F22 != 1",
+                  "when": "F22 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -40912,7 +40912,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F4 != 1",
+                  "when": "F4 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -41158,7 +41158,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F4 != 1",
+                  "when": "F4 == 1",
                   "then": [
                     {
                       "op": "win_close_all"
@@ -41252,7 +41252,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F26 != 1",
+                      "when": "F26 == 1",
                       "then": [
                         {
                           "op": "stage_nop",
@@ -41439,7 +41439,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F24 != 1",
+                      "when": "F24 == 1",
                       "then": [
                         {
                           "op": "stage_nop",
@@ -41577,7 +41577,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F4 != 1",
+                  "when": "F4 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -43792,7 +43792,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -43918,7 +43918,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -44245,7 +44245,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -45516,7 +45516,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "set",
@@ -46545,7 +46545,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F3 != 1",
+                  "when": "F3 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -46755,7 +46755,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F3 != 1",
+                  "when": "F3 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -46830,7 +46830,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F3 != 1",
+                  "when": "F3 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -47430,7 +47430,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F4 != 1",
+                  "when": "F4 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -47738,7 +47738,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F22 != 1",
+                  "when": "F22 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -47811,7 +47811,7 @@
                     },
                     {
                       "op": "if",
-                      "when": "F4 != 1",
+                      "when": "F4 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -47848,7 +47848,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F21 != 1",
+                      "when": "F21 == 1",
                       "then": [
                         {
                           "op": "block",
@@ -49122,7 +49122,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -49257,7 +49257,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -49333,7 +49333,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -49779,7 +49779,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -49857,7 +49857,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F20 != 1",
+                      "when": "F20 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -50301,7 +50301,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -50676,7 +50676,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -51017,7 +51017,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -53385,7 +53385,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -53732,7 +53732,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -54204,7 +54204,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "set",
@@ -54486,7 +54486,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F6 != 1",
+                  "when": "F6 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -54520,7 +54520,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F4 != 1",
+                  "when": "F4 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -54615,7 +54615,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F6 != 1",
+                  "when": "F6 == 1",
                   "then": [
                     {
                       "op": "set",
@@ -54651,7 +54651,7 @@
                   "else": [
                     {
                       "op": "if",
-                      "when": "F5 != 1",
+                      "when": "F5 == 1",
                       "then": [
                         {
                           "op": "stage_nop",
@@ -55023,7 +55023,7 @@
                       "else": [
                         {
                           "op": "if",
-                          "when": "F4 != 1",
+                          "when": "F4 == 1",
                           "then": [
                             {
                               "op": "stage_nop",
@@ -55062,7 +55062,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F6 != 1",
+                  "when": "F6 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -55105,11 +55105,11 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F6 != 1",
+                  "when": "F6 == 1",
                   "then": [
                     {
                       "op": "if",
-                      "when": "F3 != 1",
+                      "when": "F3 == 1",
                       "then": [
                         {
                           "op": "set",
@@ -55982,7 +55982,7 @@
                               "else": [
                                 {
                                   "op": "if",
-                                  "when": "F6 != 1",
+                                  "when": "F6 == 1",
                                   "then": [
                                     {
                                       "op": "set",
@@ -56065,7 +56065,7 @@
                           "else": [
                             {
                               "op": "if",
-                              "when": "F6 != 1",
+                              "when": "F6 == 1",
                               "then": [
                                 {
                                   "op": "set",
@@ -56148,7 +56148,7 @@
                       "else": [
                         {
                           "op": "if",
-                          "when": "F6 != 1",
+                          "when": "F6 == 1",
                           "then": [
                             {
                               "op": "set",
@@ -56231,7 +56231,7 @@
                   "else": [
                     {
                       "op": "if",
-                      "when": "F6 != 1",
+                      "when": "F6 == 1",
                       "then": [
                         {
                           "op": "set",
@@ -56635,7 +56635,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F8 != 1",
+                  "when": "F8 == 1",
                   "then": [
                     {
                       "op": "set",
@@ -57037,7 +57037,7 @@
                     },
                     {
                       "op": "if",
-                      "when": "F7 != 1",
+                      "when": "F7 == 1",
                       "then": [
                         {
                           "op": "set",
@@ -57724,7 +57724,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F8 != 1",
+                  "when": "F8 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -57760,7 +57760,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F7 != 1",
+                      "when": "F7 == 1",
                       "then": [
                         {
                           "op": "stage_nop",
@@ -57832,7 +57832,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F8 != 1",
+                      "when": "F8 == 1",
                       "then": [
                         {
                           "op": "set",
@@ -58025,7 +58025,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F21 != 1",
+                  "when": "F21 == 1",
                   "then": [
                     {
                       "op": "stage_nop",
@@ -58483,7 +58483,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F22 != 1",
+                  "when": "F22 == 1",
                   "then": [
                     {
                       "op": "stage_nop",

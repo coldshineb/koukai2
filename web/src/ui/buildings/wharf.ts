@@ -4,7 +4,7 @@ import { WorldConst, fleetByAddr, heroOrDockSlot, setDaysAtSea, writePortName } 
 import { domS16, domUmin16 } from "../../domain/economy.ts";
 import { marketTradeLog } from "../../scenes/market.js";
 import { decodeCleanCstr } from "../text_util.ts";
-import { encodeTextForFont } from "../t2s.ts";
+import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
 import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 // ============================================================================
@@ -373,19 +373,20 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
               if (!trimmed) {
                 toastOk = false; toastMsg = b.captureMessage(0x39e) || "请输入名称"; render(false); return;
               }
-              const bytes = encodeTextForFont(c.font, trimmed);
-              if (!bytes) {
-                toastOk = false; toastMsg = "含字库未收录字符"; render(false); return;
+              const bytes = encodeUtf8FieldBytes(trimmed, 16);
+              if (!bytes.length) {
+                toastOk = false; toastMsg = b.captureMessage(0x39e) || "请输入名称"; render(false); return;
               }
               const portRec = m.port(b.port);
               const old = portRec.nameBytes.slice();
               writePortName(portRec, bytes);
               const cur = portRec.nameBytes;
+              const curName = dec(cur);
               let dup = false;
               for (let pn = 0; pn < WorldConst.TOTAL_PORTS && !dup; pn++) {
                 if (pn === b.port) continue;
                 const o = m.port(pn).nameBytes;
-                if (o.length === cur.length && o.every((v: number, idx: number) => v === cur[idx])) dup = true;
+                if ((o.length === cur.length && o.every((v: number, idx: number) => v === cur[idx])) || dec(o) === curName) dup = true;
               }
               if (dup) {
                 writePortName(portRec, old);

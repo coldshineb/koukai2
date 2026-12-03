@@ -272,7 +272,7 @@
                   "face": 40,
                   "speaker": "加漢·薩達姆",
                   "msg": 15,
-                  "text": "我是想幫我父親做買賣，才特意離開海軍到這裡來的．他為了賺錢，速命都軋進去了．{00}",
+                  "text": "我是想幫我父親做買賣，才特意離開海軍到這裡來的．他為了賺錢，連命都軋進去了．{00}",
                   "wait": true
                 },
                 {
@@ -796,7 +796,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -966,11 +966,11 @@
                     },
                     {
                       "op": "if",
-                      "when": "F1 != 1",
+                      "when": "F1 == 1",
                       "then": [
                         {
                           "op": "if",
-                          "when": "F2 != 1",
+                          "when": "F2 == 1",
                           "then": [
                             {
                               "op": "next_section"
@@ -995,7 +995,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -1129,11 +1129,11 @@
                     },
                     {
                       "op": "if",
-                      "when": "F0 != 1",
+                      "when": "F0 == 1",
                       "then": [
                         {
                           "op": "if",
-                          "when": "F2 != 1",
+                          "when": "F2 == 1",
                           "then": [
                             {
                               "op": "next_section"
@@ -1158,7 +1158,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -1333,11 +1333,11 @@
                     },
                     {
                       "op": "if",
-                      "when": "F0 != 1",
+                      "when": "F0 == 1",
                       "then": [
                         {
                           "op": "if",
-                          "when": "F1 != 1",
+                          "when": "F1 == 1",
                           "then": [
                             {
                               "op": "next_section"
@@ -1964,7 +1964,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F3 != 1",
+                  "when": "F3 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -2202,7 +2202,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F3 != 1",
+                  "when": "F3 == 1",
                   "then": [
                     {
                       "op": "next_chapter"
@@ -2334,7 +2334,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "get_field",
@@ -2747,23 +2747,23 @@
                             },
                             {
                               "op": "if",
-                              "when": "F1 != 1",
+                              "when": "F1 == 1",
                               "then": [
                                 {
                                   "op": "if",
-                                  "when": "F2 != 1",
+                                  "when": "F2 == 1",
                                   "then": [
                                     {
                                       "op": "if",
-                                      "when": "F3 != 1",
+                                      "when": "F3 == 1",
                                       "then": [
                                         {
                                           "op": "if",
-                                          "when": "F4 != 1",
+                                          "when": "F4 == 1",
                                           "then": [
                                             {
                                               "op": "if",
-                                              "when": "F5 != 1",
+                                              "when": "F5 == 1",
                                               "then": [
                                                 {
                                                   "op": "next_section"
@@ -2800,7 +2800,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "get_field",
@@ -3233,7 +3233,7 @@
                             },
                             {
                               "op": "if",
-                              "when": "F10 != 1",
+                              "when": "F10 == 1",
                               "then": [
                                 {
                                   "op": "set",
@@ -3348,23 +3348,23 @@
                             },
                             {
                               "op": "if",
-                              "when": "F0 != 1",
+                              "when": "F0 == 1",
                               "then": [
                                 {
                                   "op": "if",
-                                  "when": "F2 != 1",
+                                  "when": "F2 == 1",
                                   "then": [
                                     {
                                       "op": "if",
-                                      "when": "F3 != 1",
+                                      "when": "F3 == 1",
                                       "then": [
                                         {
                                           "op": "if",
-                                          "when": "F4 != 1",
+                                          "when": "F4 == 1",
                                           "then": [
                                             {
                                               "op": "if",
-                                              "when": "F5 != 1",
+                                              "when": "F5 == 1",
                                               "then": [
                                                 {
                                                   "op": "next_section"
@@ -3401,7 +3401,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F2 != 1",
+                  "when": "F2 == 1",
                   "then": [
                     {
                       "op": "get_field",
@@ -3715,23 +3715,23 @@
                             },
                             {
                               "op": "if",
-                              "when": "F0 != 1",
+                              "when": "F0 == 1",
                               "then": [
                                 {
                                   "op": "if",
-                                  "when": "F1 != 1",
+                                  "when": "F1 == 1",
                                   "then": [
                                     {
                                       "op": "if",
-                                      "when": "F3 != 1",
+                                      "when": "F3 == 1",
                                       "then": [
                                         {
                                           "op": "if",
-                                          "when": "F4 != 1",
+                                          "when": "F4 == 1",
                                           "then": [
                                             {
                                               "op": "if",
-                                              "when": "F5 != 1",
+                                              "when": "F5 == 1",
                                               "then": [
                                                 {
                                                   "op": "next_section"
@@ -3768,7 +3768,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F3 != 1",
+                  "when": "F3 == 1",
                   "then": [
                     {
                       "op": "get_field",
@@ -4087,23 +4087,23 @@
                             },
                             {
                               "op": "if",
-                              "when": "F0 != 1",
+                              "when": "F0 == 1",
                               "then": [
                                 {
                                   "op": "if",
-                                  "when": "F1 != 1",
+                                  "when": "F1 == 1",
                                   "then": [
                                     {
                                       "op": "if",
-                                      "when": "F2 != 1",
+                                      "when": "F2 == 1",
                                       "then": [
                                         {
                                           "op": "if",
-                                          "when": "F4 != 1",
+                                          "when": "F4 == 1",
                                           "then": [
                                             {
                                               "op": "if",
-                                              "when": "F5 != 1",
+                                              "when": "F5 == 1",
                                               "then": [
                                                 {
                                                   "op": "next_section"
@@ -4294,23 +4294,23 @@
                         },
                         {
                           "op": "if",
-                          "when": "F0 != 1",
+                          "when": "F0 == 1",
                           "then": [
                             {
                               "op": "if",
-                              "when": "F1 != 1",
+                              "when": "F1 == 1",
                               "then": [
                                 {
                                   "op": "if",
-                                  "when": "F2 != 1",
+                                  "when": "F2 == 1",
                                   "then": [
                                     {
                                       "op": "if",
-                                      "when": "F3 != 1",
+                                      "when": "F3 == 1",
                                       "then": [
                                         {
                                           "op": "if",
-                                          "when": "F4 != 1",
+                                          "when": "F4 == 1",
                                           "then": [
                                             {
                                               "op": "next_section"
@@ -4491,23 +4491,23 @@
                                     },
                                     {
                                       "op": "if",
-                                      "when": "F0 != 1",
+                                      "when": "F0 == 1",
                                       "then": [
                                         {
                                           "op": "if",
-                                          "when": "F1 != 1",
+                                          "when": "F1 == 1",
                                           "then": [
                                             {
                                               "op": "if",
-                                              "when": "F2 != 1",
+                                              "when": "F2 == 1",
                                               "then": [
                                                 {
                                                   "op": "if",
-                                                  "when": "F3 != 1",
+                                                  "when": "F3 == 1",
                                                   "then": [
                                                     {
                                                       "op": "if",
-                                                      "when": "F5 != 1",
+                                                      "when": "F5 == 1",
                                                       "then": [
                                                         {
                                                           "op": "next_section"
@@ -4588,23 +4588,23 @@
                                 },
                                 {
                                   "op": "if",
-                                  "when": "F0 != 1",
+                                  "when": "F0 == 1",
                                   "then": [
                                     {
                                       "op": "if",
-                                      "when": "F1 != 1",
+                                      "when": "F1 == 1",
                                       "then": [
                                         {
                                           "op": "if",
-                                          "when": "F2 != 1",
+                                          "when": "F2 == 1",
                                           "then": [
                                             {
                                               "op": "if",
-                                              "when": "F3 != 1",
+                                              "when": "F3 == 1",
                                               "then": [
                                                 {
                                                   "op": "if",
-                                                  "when": "F5 != 1",
+                                                  "when": "F5 == 1",
                                                   "then": [
                                                     {
                                                       "op": "next_section"
@@ -4685,23 +4685,23 @@
                             },
                             {
                               "op": "if",
-                              "when": "F0 != 1",
+                              "when": "F0 == 1",
                               "then": [
                                 {
                                   "op": "if",
-                                  "when": "F1 != 1",
+                                  "when": "F1 == 1",
                                   "then": [
                                     {
                                       "op": "if",
-                                      "when": "F2 != 1",
+                                      "when": "F2 == 1",
                                       "then": [
                                         {
                                           "op": "if",
-                                          "when": "F3 != 1",
+                                          "when": "F3 == 1",
                                           "then": [
                                             {
                                               "op": "if",
-                                              "when": "F5 != 1",
+                                              "when": "F5 == 1",
                                               "then": [
                                                 {
                                                   "op": "next_section"
@@ -4733,23 +4733,23 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "if",
-                      "when": "F1 != 1",
+                      "when": "F1 == 1",
                       "then": [
                         {
                           "op": "if",
-                          "when": "F2 != 1",
+                          "when": "F2 == 1",
                           "then": [
                             {
                               "op": "if",
-                              "when": "F3 != 1",
+                              "when": "F3 == 1",
                               "then": [
                                 {
                                   "op": "if",
-                                  "when": "F4 != 1",
+                                  "when": "F4 == 1",
                                   "then": [
                                     {
                                       "op": "next_section"
@@ -5852,7 +5852,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -6220,7 +6220,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "set",
@@ -6582,7 +6582,7 @@
                       "face": 5,
                       "speaker": "阿蘭·維斯特",
                       "msg": 362,
-                      "text": "薩莎，是我失敢的妹妹，現在有六、七歲．{00}",
+                      "text": "薩莎，是我失散的妹妹，現在有六、七歲．{00}",
                       "wait": true
                     },
                     {
@@ -6781,7 +6781,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -7446,7 +7446,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F1 != 1",
+                      "when": "F1 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -7501,7 +7501,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -7598,7 +7598,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -8004,7 +8004,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -8401,7 +8401,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "win_close_all"
@@ -8870,7 +8870,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -8972,7 +8972,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -9118,7 +9118,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -9184,7 +9184,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -9264,7 +9264,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -9327,7 +9327,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -10147,7 +10147,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -10270,7 +10270,7 @@
                     },
                     {
                       "op": "if",
-                      "when": "F10 != 1",
+                      "when": "F10 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -10356,7 +10356,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -10948,7 +10948,7 @@
                       "face": 5,
                       "speaker": "阿蘭·維斯特",
                       "msg": 628,
-                      "text": "我有一個失敢多年的妹妹，多虧約翰的幫助，才使我們得以重逢．{00}",
+                      "text": "我有一個失散多年的妹妹，多虧約翰的幫助，才使我們得以重逢．{00}",
                       "wait": true
                     },
                     {
@@ -11162,7 +11162,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -11698,7 +11698,7 @@
                     },
                     {
                       "op": "if",
-                      "when": "F1 != 1",
+                      "when": "F1 == 1",
                       "then": [
                         {
                           "op": "money_div10000",
@@ -11865,7 +11865,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -11884,7 +11884,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F0 != 1",
+                      "when": "F0 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -12386,7 +12386,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -12405,7 +12405,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F0 != 1",
+                      "when": "F0 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -12549,7 +12549,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -12795,7 +12795,7 @@
                   "else": [
                     {
                       "op": "if",
-                      "when": "F0 != 1",
+                      "when": "F0 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -12899,7 +12899,7 @@
                   "else": [
                     {
                       "op": "if",
-                      "when": "F0 != 1",
+                      "when": "F0 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -13937,7 +13937,7 @@
                           "then": [
                             {
                               "op": "if",
-                              "when": "F0 != 1",
+                              "when": "F0 == 1",
                               "then": [
                                 {
                                   "op": "set",
@@ -14896,7 +14896,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -14923,7 +14923,7 @@
                   "then": [
                     {
                       "op": "if",
-                      "when": "F0 != 1",
+                      "when": "F0 == 1",
                       "then": [
                         {
                           "op": "say",
@@ -15101,7 +15101,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "say",
@@ -15151,7 +15151,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -15161,7 +15161,7 @@
                           "op": "say",
                           "win": 0,
                           "msg": 846,
-                          "text": "聽說你找到了失敢多年的妹妹，恭喜你啦．{00}",
+                          "text": "聽說你找到了失散多年的妹妹，恭喜你啦．{00}",
                           "wait": true
                         },
                         {
@@ -15249,7 +15249,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -15410,7 +15410,7 @@
                 },
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "if",
@@ -15493,7 +15493,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F0 != 1",
+                  "when": "F0 == 1",
                   "then": [
                     {
                       "op": "set",
@@ -15745,7 +15745,7 @@
                       "else": [
                         {
                           "op": "if",
-                          "when": "F1 != 1",
+                          "when": "F1 == 1",
                           "then": [
                             {
                               "op": "if",
@@ -15995,7 +15995,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "money_div10000",
@@ -16031,7 +16031,7 @@
                           "then": [
                             {
                               "op": "if",
-                              "when": "F0 != 1",
+                              "when": "F0 == 1",
                               "then": [
                                 {
                                   "op": "say",
@@ -16083,7 +16083,7 @@
                       "then": [
                         {
                           "op": "if",
-                          "when": "F0 != 1",
+                          "when": "F0 == 1",
                           "then": [
                             {
                               "op": "say",
@@ -16138,7 +16138,7 @@
               "steps": [
                 {
                   "op": "if",
-                  "when": "F1 != 1",
+                  "when": "F1 == 1",
                   "then": [
                     {
                       "op": "money_div10000",
@@ -16174,7 +16174,7 @@
                           "then": [
                             {
                               "op": "if",
-                              "when": "F0 != 1",
+                              "when": "F0 == 1",
                               "then": [
                                 {
                                   "op": "say",
@@ -16223,7 +16223,7 @@
                       "then": [
                         {
                           "op": "if",
-                          "when": "F0 != 1",
+                          "when": "F0 == 1",
                           "then": [
                             {
                               "op": "say",

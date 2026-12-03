@@ -45,6 +45,8 @@ export interface SaveStateV2 {
   extraTradeLogs?: ExtraTradeLogRecord[];
   /** 外传 (campaign === "gaiden") 扩展区 0x8D18..0x9200 十六进制快照 (1256 bytes) */
   gaidenExtHex?: string;
+  /** 精简非 schema 差异补丁 (offHex:bytesHex,...)：无 _compat 时保留探索位图/剧情变量/贸易日志等动态字节 */
+  statePatch?: string;
   _compat?: SaveCompatLayer;
 }
 
@@ -125,14 +127,47 @@ function mergeRecordUnknowns(
   return out;
 }
 
-/** 将 0x8074 bytes 游戏状态转换为现代 uw2-save-v2 具名状态对象 */
+function buildStatePatch(actual: Uint8Array, rebuilt: Uint8Array): string | undefined {
+  const n = Math.min(actual.length, rebuilt.length);
+  const parts: string[] = [];
+  let i = 0;
+  while (i < n) {
+    if (actual[i] === rebuilt[i]) { i++; continue; }
+    const start = i;
+    let end = i + 1;
+    while (end < n) {
+      if (actual[end] !== rebuilt[end]) { end++; continue; }
+      // 合并相距 <= 2 字节的连续差异，避免零散小段头开销
+      let look = end + 1;
+      while (look < n && look <= end + 2 && actual[look] === rebuilt[look]) look++;
+      if (look < n && actual[look] !== rebuilt[look]) { end = look + 1; continue; }
+      break;
+    }
+    parts.push(`${start.toString(16)}:${bytesToHex(actual.subarray(start, end))}`);
+    i = end;
+  }
+  return parts.length ? parts.join(",") : undefined;
+}
+
+function applyStatePatch(target: Uint8Array, patch: string): void {
+  for (const part of patch.split(",")) {
+    const colon = part.indexOf(":");
+    if (colon <= 0) continue;
+    const off = parseInt(part.slice(0, colon), 16);
+    const bytes = hexToBytes(part.slice(colon + 1));
+    if (!Number.isFinite(off) || off < 0 || off + bytes.length > target.length) continue;
+    target.set(bytes, off);
+  }
+}
+
+/** 将 0x8074 bytes 游戏状态转换为现代 uw2-save-v2 具名状态对象（默认不落盘冗余 _compat） */
 export function stateBytesToV2(
   bytes: Uint8Array,
   schema: any,
   codec: any,
-  opts: { includeCompat?: boolean } = {},
+  opts: { includeCompat?: boolean; baseStateBytes?: Uint8Array } = {},
 ): SaveStateV2 {
-  const includeCompat = opts.includeCompat ?? true;
+  const includeCompat = opts.includeCompat ?? false;
   const raw: any = decodeState(bytes, schema, codec);
   const tables: Record<string, Record<string, unknown>[]> = {};
   const unknownFields: Record<string, Record<number, Record<string, string>>> = {};
@@ -157,6 +192,10 @@ export function stateBytesToV2(
       tail: raw.tail,
       ...(Object.keys(unknownFields).length > 0 ? { unknownFields } : {}),
     };
+  } else if (opts.baseStateBytes) {
+    const rebuilt = v2ToStateBytes(out, schema, codec, opts.baseStateBytes);
+    const patch = buildStatePatch(bytes, rebuilt);
+    if (patch) out.statePatch = patch;
   }
   return out;
 }
@@ -190,7 +229,9 @@ export function v2ToStateBytes(
     gaps: compat.gaps,
     tail: compat.tail,
   };
-  return encodeState(doc, schema, codec);
+  const out = encodeState(doc, schema, codec);
+  if (v2.statePatch) applyStatePatch(out, v2.statePatch);
+  return out;
 }
 
 /** 从具名状态创建可读存盘摘要 */
@@ -248,13 +289,17 @@ export function createSaveSlotV2(
   codec: any,
   opts: {
     includeCompat?: boolean;
+    baseStateBytes?: Uint8Array;
     savedAt?: string;
     extraTradeLogs?: ExtraTradeLogRecord[];
     campaign?: CampaignId;
     extBytes?: Uint8Array | null;
   } = {},
 ): SaveSlotV2 {
-  const state = stateBytesToV2(stateBytes, schema, codec, { includeCompat: opts.includeCompat ?? true });
+  const state = stateBytesToV2(stateBytes, schema, codec, {
+    includeCompat: opts.includeCompat ?? false,
+    baseStateBytes: opts.baseStateBytes,
+  });
   if (opts.campaign === "gaiden") {
     state.campaign = "gaiden";
     if (opts.extBytes && opts.extBytes.length > 0) {

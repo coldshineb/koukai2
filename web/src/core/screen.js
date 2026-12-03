@@ -37,8 +37,11 @@ export class Screen {
     this.dirty = true;
     this.full = null;                  // 片头 (OPEN.EXE) 用: 640x480 索引画面 (整个 VRAM 可见范围), 设置时取代 fb + 上下黑边
     this.border = 0;                   // 片头: VGA 外框色 (overscan) 索引 — 在画布 (可见区) 之外, 仅记录
-    this.hdCanvas = null;
-    this.hdCtx = null;
+    this._hdCanvas = null;
+    this._hdCtx = null;
+    this._lastCssW = VIEW_W;
+    this._lastCssH = VIEW_H;
+    this._lastWideDpr = false;
     this.fbCanvas = null;
     this.fbCtx = null;
     this.fbImg = null;
@@ -64,13 +67,6 @@ export class Screen {
       this.ctx.fillStyle = "#070f1c";
       this.ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-      // HD RGBA 美术层 (1280x800, 对应逻辑 640x400 游戏区)
-      this.hdCanvas = document.createElement("canvas");
-      this.hdCanvas.width = SCREEN_W * HD_SCALE;
-      this.hdCanvas.height = SCREEN_H * HD_SCALE;
-      this.hdCtx = this.hdCanvas.getContext("2d", { willReadFrequently: true });
-      this.hdCtx.imageSmoothingEnabled = false;
-
       // 索引层合成用离屏画布 (640x480, 支持完整片头与透明打洞)
       this.fbCanvas = document.createElement("canvas");
       this.fbCanvas.width = SCREEN_W;
@@ -79,6 +75,29 @@ export class Screen {
       this.img = this.fbCtx.createImageData(SCREEN_W, CANVAS_H);
       this.out = new Uint32Array(this.img.data.buffer);
     }
+  }
+  get hdCanvas() {
+    if (!this._hdCanvas && this.canvas) {
+      const c = document.createElement("canvas");
+      c.width = SCREEN_W * HD_SCALE;
+      c.height = SCREEN_H * HD_SCALE;
+      this._hdCanvas = c;
+      this._hdCtx = c.getContext("2d", { willReadFrequently: true });
+      if (this._hdCtx) this._hdCtx.imageSmoothingEnabled = false;
+    }
+    return this._hdCanvas;
+  }
+  get hdCtx() {
+    if (!this._hdCtx && this.canvas) void this.hdCanvas;
+    return this._hdCtx;
+  }
+  releaseHdCanvas() {
+    if (this._hdCanvas) {
+      this._hdCanvas.width = 0;
+      this._hdCanvas.height = 0;
+      this._hdCanvas = null;
+    }
+    this._hdCtx = null;
   }
   clearHdRect(x, y, w, h) {
     const x0 = Math.max(0, x | 0), y0 = Math.max(0, y | 0);
@@ -304,7 +323,7 @@ export class Screen {
   clear(c = 0) {
     this.fb.fill(c);
     this.hdMask.fill(0);
-    if (this.hdCtx) this.hdCtx.clearRect(0, 0, SCREEN_W * HD_SCALE, SCREEN_H * HD_SCALE);
+    if (this._hdCtx) this._hdCtx.clearRect(0, 0, SCREEN_W * HD_SCALE, SCREEN_H * HD_SCALE);
     this.dirty = true;
   }
   inBounds(col, y, w, h) { return col >= 0 && w > 0 && col + w <= 80 && y >= 0 && h > 0 && y + h <= 400; }
@@ -485,7 +504,12 @@ export class Screen {
   /** 根据舞台容器实际 CSS 宽高自适应调整逻辑视口，保持 1:1 正方形像素与零黑边铺满 */
   resize(cssW, cssH) {
     if (!this.canvas || !this.ctx || !(cssW >= 64) || !(cssH >= 64)) return;
-    this.dpr = typeof window !== "undefined" ? Math.min(2, Math.max(1, window.devicePixelRatio || 1)) : 1;
+    this._lastCssW = cssW;
+    this._lastCssH = cssH;
+    const isWide = !!this.wideRenderer;
+    this._lastWideDpr = isWide;
+    const maxDpr = isWide ? 1 : 1.5;
+    this.dpr = typeof window !== "undefined" ? Math.min(maxDpr, Math.max(1, window.devicePixelRatio || 1)) : 1;
     const vh = cssH <= 540
       ? 540
       : cssH <= 760
@@ -527,6 +551,10 @@ export class Screen {
   }
   present() {
     if (!this.ctx) return;
+    const isWide = !!this.wideRenderer;
+    if (isWide !== this._lastWideDpr && this._lastCssW >= 64 && this._lastCssH >= 64) {
+      this.resize(this._lastCssW, this._lastCssH);
+    }
     const vw = this.viewW || VIEW_W, vh = this.viewH || VIEW_H;
     if (this.canvas) {
       this.ctx.setTransform(this.canvas.width / vw, 0, 0, this.canvas.height / vh, 0, 0);
@@ -571,6 +599,7 @@ export class Screen {
     for (let i = 0; i < 48; i++) if (this.raw[i] > maxPal) maxPal = this.raw[i];
 
     if (this.wideRenderer) {
+      if (this._hdCanvas) this.releaseHdCanvas();
       if (this.canvas?.style) this.canvas.style.imageRendering = "auto";
       // 模式 A: 自适应全屏现代游戏布局
       this.wideRenderer(this.ctx, this);
@@ -606,7 +635,7 @@ export class Screen {
     const dx = safe.left + Math.round((areaW - dw) / 2), dy = safe.top + Math.round((areaH - dh) / 2);
     this.legacyRect = { x: dx, y: dy, w: dw, h: dh, scale };
     this.ctx.imageSmoothingEnabled = true;
-    this.ctx.drawImage(this.hdCanvas, 0, 0, SCREEN_W * HD_SCALE, SCREEN_H * HD_SCALE, dx, dy, dw, dh);
+    if (this._hdCanvas) this.ctx.drawImage(this._hdCanvas, 0, 0, SCREEN_W * HD_SCALE, SCREEN_H * HD_SCALE, dx, dy, dw, dh);
     if (maxPal < 15) {
       this.ctx.fillStyle = `rgba(0,0,0,${(1 - maxPal / 15).toFixed(3)})`;
       this.ctx.fillRect(dx, dy, dw, dh);

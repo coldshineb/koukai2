@@ -2473,6 +2473,7 @@ export class NavalBattle {
     this.c.scr._battleMsg = null;
     this.c.sys._battleViewport = null;
     hideDomBattleHud();
+    this.c.art?.retainPortHdStyle?.(null, null);
     await this.fadeOutField();                                          // bd26
     if (this.c.palette.ending) return;
     await this.sea.enterSea();

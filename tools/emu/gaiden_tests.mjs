@@ -214,6 +214,39 @@ await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, dueli
   assert.equal(art.hdSheetUrl("chars"), "./assets/art/hd/sheets/chars.png");
 });
 
+await test("ArtRegistry hdPortraits toggles UW2 named, Gaiden overlay, and kaoParts HD assets & all files exist", () => {
+  const uwManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/manifest.json"), "utf8"));
+  const gdManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/gaiden/manifest.json"), "utf8"));
+  const art = new M.ArtRegistry("./assets");
+  art.manifest = uwManifest;
+  art.setHdPortraits(true);
+  assert.equal(art.portraitUrl(0), "./assets/art/hd/portraits/named/portrait_000.png");
+  assert.equal(art.kaoPartSheet("a")?.path, "hd/portraits/parts/part_a.png");
+  assert.equal(art.gaidenPortraitUrl(130), "./assets/art/gaiden/hd/portraits/portrait_130.png");
+  art.setCampaignOverlay(gdManifest, "gaiden");
+  assert.equal(art.portraitUrl(130), "./assets/art/gaiden/hd/portraits/portrait_130.png");
+  assert.equal(art.portraitUrl(4), "./assets/art/hd/portraits/named/portrait_004.png");
+  // Verify all 128 UW2 HD portraits, 30 Gaiden HD portraits, and 5 HD kaoPart sheets exist on disk
+  for (let i = 0; i < 128; i++) {
+    const p = path.join(assets, `art/hd/portraits/named/portrait_${String(i).padStart(3, "0")}.png`);
+    assert.ok(fs.existsSync(p), `Missing UW2 HD portrait: ${p}`);
+  }
+  for (const k of Object.keys(gdManifest.portraits)) {
+    const p = path.join(assets, "art/gaiden/hd", gdManifest.portraits[k].path);
+    assert.ok(fs.existsSync(p), `Missing Gaiden HD portrait: ${p}`);
+  }
+  for (const k of ["a", "b", "c", "d", "e"]) {
+    const p = path.join(assets, `art/hd/portraits/parts/part_${k}.png`);
+    assert.ok(fs.existsSync(p), `Missing HD kaoPart sheet: ${p}`);
+  }
+  // Toggle back to classic pixel portraits
+  art.setHdPortraits(false);
+  assert.equal(art.portraitUrl(130), "./assets/art/gaiden/portraits/portrait_130.png");
+  assert.equal(art.portraitUrl(0), "./assets/art/portraits/named/portrait_000.png");
+  assert.equal(art.kaoPartSheet("c")?.path, "portraits/parts/part_c.png");
+  assert.equal(art.gaidenPortraitUrl(131), "./assets/art/gaiden/portraits/portrait_131.png");
+});
+
 await test("Gaiden BGM overlay maps all 14 tracks & every referenced MP3 exists on disk", () => {
   const bgmGaiden = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/bgm_gaiden.json"), "utf8"));
   for (const [id, rel] of Object.entries(bgmGaiden.songs)) {
@@ -835,6 +868,46 @@ await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles
   assert.ok(events.some(e => e[0] === "refreshBuilding" && e[1] === 1), `Expected gd_call(3,1) refreshBuilding(1), got ${JSON.stringify(events)}`);
   assert.equal(st2.model.globals.port, 49, "Expected gd_call(3,1) to restore g.port=49 when g.port=0xFF & lastPort=0xFF");
   assert.equal(warns.length, 0, `Unexpected warnings: ${warns}`);
+});
+
+await test("Gaiden SNR0 ch3 sec0 courier delivery (Naples -> Venice -> Naples) sets F1=1 and pays reward", async () => {
+  const story0 = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/scenario/story0.json"), "utf8"));
+  const { st, runner, log } = makeGaidenRunner(worldMiranda);
+  const startMoney = st.model.globals.money;
+  // Setup active letter delivery: origin Naples (#12), target Venice (#13), reward 700, fame 50, deadline future
+  st.model.globals.commonChap = 3;
+  st.model.globals.commonSec = 0;
+  runner.env = M.ENV_COMMON;
+  runner.setVar(16, 12);
+  runner.setVar(17, 13);
+  runner.setVar(21, 700);
+  runner.setVar(22, 50);
+  const rt = runner.c.rt;
+  runner.setVar(24, (rt.year * 12 + rt.month + 1) * 30 + rt.day);
+  runner.setFlag(1, false);
+  runner.setFlag(2, false);
+
+  // 1) Arrive at Venice (#13) guild (building 6): should deliver letter and set F1=1
+  st.model.globals.port = 13;
+  runner.chap = 3;
+  runner.sec = 0;
+  assert.equal(runner.matchTrigger(story0, M.ENV_COMMON, 13, 6), true);
+  const retVenice = await runner.runHandler(story0, M.ENV_COMMON);
+  assert.equal(retVenice, 0, "Venice courier delivery should return 0 to intercept guild menu");
+  assert.equal(runner.getFlag(1), 1, "Venice delivery should set F1=1");
+  assert.ok(log.texts.some(t => t.includes("来的信")), `Expected Venice courier dialog, got ${JSON.stringify(log.texts)}`);
+
+  // 2) Return to Naples (#12) guild (building 6): should pay 700 gold and clear commonChap
+  log.texts.length = 0;
+  st.model.globals.port = 12;
+  runner.chap = 3;
+  runner.sec = 0;
+  assert.equal(runner.matchTrigger(story0, M.ENV_COMMON, 12, 6), true);
+  const retNaples = await runner.runHandler(story0, M.ENV_COMMON);
+  assert.equal(retNaples, 0);
+  assert.equal(st.model.globals.money, startMoney + 700, "Naples guild should pay 700 gold courier reward");
+  assert.equal(st.model.globals.commonChap, 0, "Completing courier mission should reset commonChap to 0");
+  assert.equal(runner.getFlag(1), 0, "Completing courier mission should clear common flags");
 });
 
 console.log(`[gaiden_tests] passed=${passed} failed=${failed}`);

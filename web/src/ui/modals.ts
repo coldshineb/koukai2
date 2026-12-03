@@ -108,17 +108,31 @@ export function createScrollMemory(root: HTMLElement): ScrollMemory {
   };
 }
 
-/** 渲染 5 层拼合随机头像 (kao_parts_a..e.png)，缓存命中时同步返回 dataURL */
-export function getComposedPortraitCached(type: number, parts: number): string | null {
+const COMPOSED_CACHE_MAX = 64;
+
+/** 清理拼合头像 dataURL 缓存（如切换高清重绘 / 原版像素头像模式时） */
+export function clearComposedPortraitCache(): void {
+  composedCache.clear();
+}
+
+/** 同步 body 像素头像渲染类名：高清重绘走平滑缩放，原版像素保持 crisp pixelated */
+export function syncPortraitRenderingClass(hd: boolean): void {
+  if (!hasDom()) return;
+  document.body.classList.toggle("uw2-pixel-portraits", !hd);
+}
+
+/** 渲染 5 层拼合随机头像 (part_a..e.png)，缓存命中时同步返回 dataURL */
+export function getComposedPortraitCached(type: number, parts: number, hd = true): string | null {
   const s = Math.max(0, Math.min(6, type & 0xffff));
-  return composedCache.get(`${s}_${parts & 0xffff}`) ?? null;
+  return composedCache.get(`${hd ? "hd" : "px"}_${s}_${parts & 0xffff}`) ?? null;
 }
 
 export async function getComposedPortraitSrc(art: any, type: number, parts: number): Promise<string | null> {
   if (!art || !hasDom()) return null;
   const s = Math.max(0, Math.min(6, type & 0xffff));
   const p = parts & 0xffff;
-  const key = `${s}_${p}`;
+  const hd = Boolean(art.hdPortraits);
+  const key = `${hd ? "hd" : "px"}_${s}_${p}`;
   if (composedCache.has(key)) return composedCache.get(key)!;
 
   const layers: [string, number, number][] = [
@@ -136,14 +150,19 @@ export async function getComposedPortraitSrc(art: any, type: number, parts: numb
       return art.getImage?.(url) || (await art.loadImage?.(url).catch(() => null));
     }),
   );
+  const metaA = art.kaoPartSheet?.("a");
+  const imgA = imgs[0];
+  const scale = metaA && imgA ? Math.max(1, Math.min(4, Math.round((imgA.naturalWidth || metaA.w) / metaA.w))) : 1;
+  const cw = 64 * scale;
+  const ch = 80 * scale;
   const cv = document.createElement("canvas");
-  cv.width = 64;
-  cv.height = 80;
+  cv.width = cw;
+  cv.height = ch;
   const ctx = cv.getContext("2d");
   if (!ctx) return null;
   ctx.fillStyle = "#141c2b";
-  ctx.fillRect(0, 0, 64, 80);
-  ctx.imageSmoothingEnabled = false;
+  ctx.fillRect(0, 0, cw, ch);
+  ctx.imageSmoothingEnabled = scale > 1;
   for (let i = 0; i < layers.length; i++) {
     const [k, idx, yOff] = layers[i];
     const meta = art.kaoPartSheet?.(k);
@@ -151,9 +170,23 @@ export async function getComposedPortraitSrc(art: any, type: number, parts: numb
     if (!meta || !img) continue;
     const scaleX = (img.naturalWidth || meta.w) / meta.w;
     const scaleY = (img.naturalHeight || meta.h) / meta.h;
-    ctx.drawImage(img, idx * meta.tileW * scaleX, s * meta.tileH * scaleY, meta.tileW * scaleX, meta.tileH * scaleY, 0, yOff, meta.tileW, meta.tileH);
+    ctx.drawImage(
+      img,
+      idx * meta.tileW * scaleX,
+      s * meta.tileH * scaleY,
+      meta.tileW * scaleX,
+      meta.tileH * scaleY,
+      0,
+      yOff * scale,
+      meta.tileW * scale,
+      meta.tileH * scale,
+    );
   }
-  const dataUrl = cv.toDataURL();
+  const dataUrl = scale > 1 ? cv.toDataURL("image/jpeg", 0.92) : cv.toDataURL("image/png");
+  if (composedCache.size >= COMPOSED_CACHE_MAX) {
+    const oldest = composedCache.keys().next().value;
+    if (oldest !== undefined) composedCache.delete(oldest);
+  }
   composedCache.set(key, dataUrl);
   return dataUrl;
 }
@@ -477,7 +510,7 @@ function appendModalPrompt(container: HTMLElement, promptText: string, portrait?
   if (pc && art) {
     const img = document.createElement("img");
     img.className = "uw2-portrait-img";
-    const cached = getComposedPortraitCached(pc.type, pc.parts);
+    const cached = getComposedPortraitCached(pc.type, pc.parts, Boolean(art.hdPortraits));
     if (cached) img.src = cached;
     else void getComposedPortraitSrc(art, pc.type, pc.parts).then(src => { if (src) img.src = src; });
     row.appendChild(img);
@@ -973,8 +1006,9 @@ export function syncDomDialog(
     return;
   }
   const pcKey = pc ? `${pc.type}_${pc.parts}` : "";
+  const hdPor = art?.hdPortraits ? 1 : 0;
   const fyn = floatingYesNo;
-  const key = `${d.portraitId ?? ""}|${pcKey}|${d.waiting ? 1 : 0}|${fyn ? `${fyn.yesLabel}/${fyn.noLabel}` : ""}|${d.text}`;
+  const key = `${hdPor}|${d.portraitId ?? ""}|${pcKey}|${d.waiting ? 1 : 0}|${fyn ? `${fyn.yesLabel}/${fyn.noLabel}` : ""}|${d.text}`;
   if (key === lastDialogKey && dialogEl) return;
   lastDialogKey = key;
 
@@ -988,7 +1022,7 @@ export function syncDomDialog(
   if (pc) {
     const img = document.createElement("img");
     img.className = "uw2-portrait-img";
-    const cached = getComposedPortraitCached(pc.type, pc.parts);
+    const cached = getComposedPortraitCached(pc.type, pc.parts, Boolean(art?.hdPortraits));
     if (cached) {
       img.src = cached;
     } else {

@@ -74,7 +74,7 @@ def decode_one(b, p):
         if d == 2:
             if s == 2:
                 return {"k": "jmp_if_not", "cmp": CMP[c], "dst": {"flag": rb(1)}, "src": {"flag": rb(2)}, "to": rw(3)}, 5
-            return {"k": "jmp_if_not", "cmp": CMP[c], "dst": {"flag": rb(1)}, "src": {"imm": c & 1}, "to": rw(2)}, 4
+            return {"k": "jmp_if_not", "cmp": "eq", "dst": {"flag": rb(1)}, "src": {"imm": c & 1}, "to": rw(2)}, 4
         return {"k": "jmp_if_not", "cmp": CMP[c], "dst": {DST_MODE[d]: rb(1)}, "src": {SRC_MODE[s]: rb(2)}, "to": rw(3)}, 5
     if op not in CMDS:
         return {"k": "bad"}, 1

@@ -506,24 +506,28 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
     } catch { /* ignore */ }
   }
 
-  // 确保港口与海上 HD 贴图在序章首帧前全部就绪
+  // 确保当前外传主角序章首港与海上 HD 贴图就绪，不再冗余双倍预加载未使用的风格与 mat 贴图
   if (ctx.art?.preloadUrls) {
-    const sheets = ["seachip", "sea_ships", "chars", "portchip_0", "portchip_2"];
+    const portChip = heroId === 1 ? "portchip_2" : "portchip_0";
+    const styleIdx = heroId === 1 ? 2 : 0;
     const urls: (string | null | undefined)[] = [
-      ...sheets.map(s => ctx.art.sheetUrl?.(s)),
-      ...sheets.map(s => ctx.art.hdSheetUrl?.(s)),
-      ...sheets.map(s => ctx.art.hdSheetNormalUrl?.(s)),
-      ...sheets.map(s => ctx.art.hdSheetMatUrl?.(s)),
+      ctx.art.hdSheetUrl?.("seachip"),
+      ctx.art.hdSheetNormalUrl?.("seachip"),
+      ctx.art.hdSheetMatUrl?.("seachip"),
+      ctx.art.hdSheetUrl?.("sea_ships"),
+      ctx.art.hdSheetNormalUrl?.("sea_ships"),
+      ctx.art.hdSheetUrl?.("chars"),
+      ctx.art.hdSheetNormalUrl?.("chars"),
+      ctx.art.hdSheetUrl?.(portChip),
+      ctx.art.hdSheetNormalUrl?.(portChip),
+      ctx.art.hdSheetMatUrl?.(portChip),
       ctx.art.hdGroundAtlasUrl?.(),
       ctx.art.hdGroundNormalUrl?.(),
       ctx.art.hdDoorArrowsUrl?.(),
       ctx.art.hdDoorArrowsNormalUrl?.(),
-      ctx.art.hdBuildingUrl?.(0),
-      ctx.art.hdBuildingNormalUrl?.(0),
-      ctx.art.hdBuildingMatUrl?.(0),
-      ctx.art.hdBuildingUrl?.(2),
-      ctx.art.hdBuildingNormalUrl?.(2),
-      ctx.art.hdBuildingMatUrl?.(2),
+      ctx.art.hdBuildingUrl?.(styleIdx),
+      ctx.art.hdBuildingNormalUrl?.(styleIdx),
+      ctx.art.hdBuildingMatUrl?.(styleIdx),
     ];
     try {
       await ctx.art.preloadUrls(urls);

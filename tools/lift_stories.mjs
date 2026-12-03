@@ -16,6 +16,15 @@ buildSync({
 });
 
 const { liftScenarioToStory, liftEntryControlFlow, mapGaidenAddrField } = await import("file://" + TMP.replace(/\\/g, "/"));
+const TMP_SCHEMA = path.join(ROOT, "tools/work/story_schema_bundle.mjs");
+buildSync({
+  entryPoints: [path.join(ROOT, "web/src/game/story_schema.ts")],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outfile: TMP_SCHEMA,
+});
+const { formatCondExpr, parseWhenExpr } = await import("file://" + TMP_SCHEMA.replace(/\\/g, "/"));
 
 const isGaiden = process.argv.includes("--gaiden");
 const assetsDir = path.join(ROOT, isGaiden ? "web/assets/gaiden" : "web/assets");
@@ -124,8 +133,22 @@ function verifyEntryEquivalence(rawCode, entryAt, astSteps, mes) {
 
   function evalAstCondWith(cond, atomicMatch, expectedCfgCond) {
     if ("cmp" in cond) {
+      // 同时校验 formatCondExpr -> parseWhenExpr 的字符串往返不会翻转语义（含旗标 == / !=）
+      const whenStr = formatCondExpr(cond);
+      const reparsed = parseWhenExpr(whenStr);
+      const evalFlagPair = (cObj, rawIsEq) => {
+        const eqMatch = cObj.cmp === "ne" ? !rawIsEq : rawIsEq;
+        return cObj.not ? !eqMatch : eqMatch;
+      };
+      if ("flag" in cond.dst) {
+        const direct = evalFlagPair(cond, atomicMatch);
+        const viaWhen = evalFlagPair(reparsed, atomicMatch);
+        assert.equal(viaWhen, direct, `Flag when-expr roundtrip mismatch: ${JSON.stringify(cond)} -> ${whenStr} -> ${JSON.stringify(reparsed)}`);
+        return viaWhen;
+      }
+      const expCmp = expectedCfgCond ? expectedCfgCond.cmp : cond.cmp;
       let res = cond.not ? !atomicMatch : atomicMatch;
-      if (expectedCfgCond && cond.cmp !== expectedCfgCond.cmp) res = !res;
+      if (expectedCfgCond && cond.cmp !== expCmp) res = !res;
       return res;
     }
     if (cond.op === "not") return !evalAstCondWith(cond.expr, atomicMatch, expectedCfgCond);

@@ -18,6 +18,7 @@ import { CellSelect } from "../ui/dos/cellsel.js";
 import { FleetAI } from "../game/fleetai.js";
 import { Land } from "./land.js";
 import { getSharedHd2dRenderer } from "../renderer/hd2d_gl.ts";
+import { releaseWorldRendererCaches } from "../renderer/world.ts";
 import { GameConst } from "../model/flags.ts";
 import {
   WorldConst,
@@ -138,6 +139,7 @@ export class SeaScene extends PortScene {
     const immediate = !!opts.immediate;
     if (!immediate) await palette.fadeBlack();                         // 99f2 (先淡黑再切换海图缓冲，避免切换瞬间闪出错位图块)
     getSharedHd2dRenderer()?.releasePortTextures?.();
+    releaseWorldRendererCaches();
     this.c.art?.retainPortHdStyle?.(null, null);
     if (this.map && this.map !== this.seaBuf) this.seaBuf.set(this.map.subarray(0, 0x2400));   // [03f6] 原本是出港港口的 PORTMAP
     this.map = this.seaBuf; this.chipSetName = "seachip"; this.tileCache.clear();
@@ -390,14 +392,27 @@ export class SeaScene extends PortScene {
       this.c.palette.selectTimePalette(this.time, false, g.weather);
       if (this.c.art && this.c.prefs?.hdPortTextures !== false) {
         const art = this.c.art, sn = this.chipSetName || "portchip_0", stIdx = this.hdLayout?.style;
+        const gl = getSharedHd2dRenderer();
+        gl?.releaseSeaTextures?.();
         art.retainPortHdStyle?.(sn, typeof stIdx === "number" ? stIdx : null);
+        const needUrl = (key, u) => (u && !gl?.hasImageTex?.(key, u) ? u : null);
         const urls = [
-          art.hdSheetUrl?.(sn), art.hdSheetNormalUrl?.(sn), art.hdSheetMatUrl?.(sn),
-          art.hdGroundAtlasUrl?.(), art.hdGroundNormalUrl?.(),
-          art.hdDoorArrowsUrl?.(), art.hdDoorArrowsNormalUrl?.(),
-          ...(typeof stIdx === "number" ? [art.hdBuildingUrl?.(stIdx), art.hdBuildingNormalUrl?.(stIdx), art.hdBuildingMatUrl?.(stIdx)] : []),
+          needUrl("alb", art.hdSheetUrl?.(sn)),
+          needUrl("nrm", art.hdSheetNormalUrl?.(sn)),
+          needUrl("mat", art.hdSheetMatUrl?.(sn)),
+          needUrl("chAlb", art.hdSheetUrl?.("chars")),
+          needUrl("chNrm", art.hdSheetNormalUrl?.("chars")),
+          needUrl("ground_alb", art.hdGroundAtlasUrl?.()),
+          needUrl("ground_nrm", art.hdGroundNormalUrl?.()),
+          needUrl("door_arrow_alb", art.hdDoorArrowsUrl?.()),
+          needUrl("door_arrow_nrm", art.hdDoorArrowsNormalUrl?.()),
+          ...(typeof stIdx === "number" ? [
+            needUrl("bld_alb", art.hdBuildingUrl?.(stIdx)),
+            needUrl("bld_nrm", art.hdBuildingNormalUrl?.(stIdx)),
+            needUrl("bld_mat", art.hdBuildingMatUrl?.(stIdx)),
+          ] : []),
         ].filter(Boolean);
-        void art.preloadUrls(urls).then(() => { if (this.c?.scr) this.c.scr.dirty = true; }).catch(() => {});
+        if (urls.length > 0) void art.preloadUrls(urls).then(() => { if (this.c?.scr) this.c.scr.dirty = true; }).catch(() => {});
       }
       this.redraw();
       this.panels();

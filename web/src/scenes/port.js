@@ -9,7 +9,7 @@
 // 与原版的差异 (尚未移植, 见 docs/RE_NOTES.md 第 15 节):
 //   - 建筑内部: 见 scenes/buildings.js (部分移植); 4 个指令按钮见 scenes/commands.js
 //   - 剧本事件 (2e09:5481/53f0/55c2/5546): 目前视为「没有事件」
-import { loadBinary, loadJSON } from "../core/assets.js";
+import { loadBinary, loadJSON, evictAsset } from "../core/assets.js";
 import {
   decodeMonsterJson,
   decodePortMapJson,
@@ -24,7 +24,7 @@ import { loadDuelAssets } from "./duel.js";
 import { PortMove } from "./portmove.js";
 import { GameConst, ItemFlag, OptionFlag, TreatyFlag } from "../model/flags.ts";
 import { getPortNpc, getWorkState, setPortNpc } from "../model/world_helpers.ts";
-import { renderWidePort, hitWideCommandButton } from "../renderer/world.ts";
+import { renderWidePort, hitWideCommandButton, releaseWorldRendererCaches } from "../renderer/world.ts";
 import { renderWideBuilding } from "../renderer/building.ts";
 import { getSharedHd2dRenderer } from "../renderer/hd2d_gl.ts";
 import { hasDom } from "../ui/modals.ts";
@@ -90,24 +90,14 @@ export async function loadPortAssets(ctx) {
   const worldmap = decodeWorldMapJson(worldmapJson);
   const monster = decodeMonsterJson(monsterJson);
   data.bld2 = await loadJSON(A + "/data/buildings2.json");
-  // 仅预加载轻量级经典图集与海上共有 HD 贴图；7 套港口高清图块与大型建筑图集 (>880MB 解码体积) 在进港时按需单套加载并释放
+  // 已解码为紧凑 TypedArray/结构的数据立即退出 assets 缓存，避免双倍保留大 JSON 对象
+  for (const rel of ["za_dat.json", "portmap.json", "windcur.json", "worldmap.json", "monster.json"]) {
+    evictAsset(`${A}/data/${rel}`);
+  }
+  // 仅预加载常驻轻量 HUD 图集；7 套港口、海面、海战、赌博图集全部按进入场景按需加载并在离开时释放
   if (ctx.art) {
-    const classicSheets = [
-      "portchip_0", "portchip_1", "portchip_2", "portchip_3", "portchip_4", "portchip_5", "portchip_6",
-      "chars", "seachip", "sea_ships", "compass", "seacompass",
-      "dials", "supply_icons", "hud_buttons",
-      "naval_battle", "battle_ships", "battle_fx_lg", "battle_fx_sm", "battle_ball",
-      "gamble_cards", "gamble_dice",
-    ];
-    const sharedHdSheets = ["seachip", "sea_ships", "chars"];
-    await ctx.art.preloadUrls([
-      ...classicSheets.map(s => ctx.art.sheetUrl(s)),
-      ...sharedHdSheets.flatMap(s => [
-        ctx.art.hdSheetUrl(s),
-        ctx.art.hdSheetNormalUrl(s),
-        ctx.art.hdSheetMatUrl(s),
-      ]),
-    ]);
+    const hudSheets = ["compass", "seacompass", "dials", "supply_icons", "hud_buttons"];
+    await ctx.art.preloadUrls(hudSheets.map(s => ctx.art.sheetUrl(s)));
   }
   const result = {
     za, map, data, wind,
@@ -169,14 +159,15 @@ export class PortScene {
     if (this.c.art && this.c.prefs?.hdPortTextures !== false && hasDom()) {
       const art = this.c.art, sn = this.chipSetName || "portchip_0";
       const stIdx = this.hdLayout?.style;
-      art.retainPortHdStyle?.(sn, typeof stIdx === "number" ? stIdx : null);
       const gl = getSharedHd2dRenderer();
+      gl?.releaseSeaTextures?.();
+      art.retainPortHdStyle?.(sn, typeof stIdx === "number" ? stIdx : null);
       const needUrl = (key, u) => (u && !gl?.hasImageTex?.(key, u) ? u : null);
       const urls = [
-        art.hdSheetUrl?.(sn),
+        needUrl("alb", art.hdSheetUrl?.(sn)),
         needUrl("nrm", art.hdSheetNormalUrl?.(sn)),
         needUrl("mat", art.hdSheetMatUrl?.(sn)),
-        art.hdSheetUrl?.("chars"),
+        needUrl("chAlb", art.hdSheetUrl?.("chars")),
         needUrl("chNrm", art.hdSheetNormalUrl?.("chars")),
         needUrl("ground_alb", art.hdGroundAtlasUrl?.()),
         needUrl("ground_nrm", art.hdGroundNormalUrl?.()),

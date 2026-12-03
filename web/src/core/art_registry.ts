@@ -60,11 +60,20 @@ export class ArtRegistry {
   manifest: ArtManifest | null = null;
   overlayManifest: ArtManifest | null = null;
   overlayBaseUrl = "";
+  hdPortraits = false;
   private images = new Map<string, HTMLImageElement>();
   private loading = new Map<string, Promise<HTMLImageElement | null>>();
 
   constructor(assetsBase: string) {
     this.baseUrl = assetsBase.replace(/\/+$/, "") + "/art";
+  }
+
+  /** 切换角色头像画质模式（true = 复刻高清重绘头像，false = 原版 64×80 像素头像），并释放旧套缓存 */
+  setHdPortraits(enabled: boolean): void {
+    const next = Boolean(enabled);
+    if (this.hdPortraits === next) return;
+    this.hdPortraits = next;
+    this.evictPrefix("/portraits/");
   }
 
   /** 切换战役覆盖清单 (如外传 art/gaiden/manifest.json); 传 null 恢复纯本篇 */
@@ -191,7 +200,25 @@ export class ArtRegistry {
       }
       if (/\/art\/(?:gaiden\/)?(?:opening|ending|events|duel)\//.test(url)) {
         if (this.evictUrl(url)) evicted++;
+        continue;
       }
+      if (/\/sheets\/(?:battle_|naval_battle|gamble_)/.test(url)) {
+        if (this.evictUrl(url)) evicted++;
+        continue;
+      }
+      if (dropGround && /\/(?:hd\/)?sheets\/portchip_\d+\.png$/.test(url)) {
+        if (this.evictUrl(url)) evicted++;
+      }
+    }
+    if (evicted > 0) this.trimNativeCache();
+    return evicted;
+  }
+
+  /** 按 URL 子串前缀释放不再使用的解码大图（例如片头/海战/赌博退出后） */
+  evictPrefix(substr: string): number {
+    let evicted = 0;
+    for (const url of [...this.images.keys()]) {
+      if (url.includes(substr) && this.evictUrl(url)) evicted++;
     }
     if (evicted > 0) this.trimNativeCache();
     return evicted;
@@ -270,8 +297,13 @@ export class ArtRegistry {
   portraitEntry(faceId: number): ArtEntry | null {
     const k = String(faceId & 0xff);
     const ov = this.overlayManifest?.portraits?.[k];
-    if (ov) return this.markOverlay(ov);
-    return this.manifest?.portraits[k] ?? null;
+    if (ov) {
+      const e = this.hdPortraits ? { ...ov, path: `hd/${ov.path}` } : ov;
+      return this.markOverlay(e);
+    }
+    const base = this.manifest?.portraits[k] ?? null;
+    if (!base) return null;
+    return this.hdPortraits ? { ...base, path: `hd/${base.path}` } : base;
   }
 
   discoveryEntry(id: number): ArtEntry | null {
@@ -304,11 +336,19 @@ export class ArtRegistry {
   }
 
   kaoPartSheet(name: string): ArtSheetEntry | null {
-    return this.manifest?.kaoParts?.[name] ?? null;
+    const base = this.manifest?.kaoParts?.[name] ?? null;
+    if (!base) return null;
+    return this.hdPortraits ? { ...base, path: `hd/${base.path}` } : base;
   }
 
   portraitUrl(faceId: number): string | null {
     return this.resolveEntry(this.portraitEntry(faceId) as any);
+  }
+
+  /** 外传角色预览头像路径（新游戏角色选择卡片在激活外传 overlay 前调用，同样跟随 hdPortraits 开关） */
+  gaidenPortraitUrl(faceId: number): string {
+    const idStr = String(faceId & 0xff).padStart(3, "0");
+    return `${this.baseUrl}/gaiden/${this.hdPortraits ? "hd/" : ""}portraits/portrait_${idStr}.png`;
   }
 
   discoveryUrl(id: number): string | null {

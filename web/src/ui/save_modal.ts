@@ -203,7 +203,7 @@ export class ModernSaveModal {
         exportAllBtn.textContent = "导出全部";
         exportAllBtn.addEventListener("click", async () => {
           try {
-            const text = await this.bridge.exportJson(undefined, false);
+            const text = await this.bridge.exportJson(undefined, true);
             const status = await exportText(this.bridge, "uw2-saves-v2.json", text);
             notice = status === "canceled" ? "已取消导出" : "已导出 uw2-saves-v2.json";
             this.bridge.onToast(notice);
@@ -527,7 +527,7 @@ export class ModernSaveModal {
             expBtn.textContent = "导出 JSON";
             expBtn.addEventListener("click", async () => {
               try {
-                const text = await this.bridge.exportJson(idx, false);
+                const text = await this.bridge.exportJson(idx, true);
                 const fileName = `uw2-slot-${idx + 1}.json`;
                 const status = await exportText(this.bridge, fileName, text);
                 notice = status === "canceled" ? "已取消导出" : `已导出 ${fileName}`;

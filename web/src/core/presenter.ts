@@ -227,8 +227,9 @@ export class ModernGameUI implements IGameUI {
 
       const inp = document.createElement("input");
       inp.type = "text";
+      inp.maxLength = 16;
       inp.value = opts.defaultValue ?? "";
-      inp.placeholder = "支持直接输入中文或英文";
+      inp.placeholder = "支持直接输入简体/繁体中文或英文 (UTF-8)";
       inp.style.width = "100%";
       inp.style.padding = "8px 12px";
       inp.style.fontSize = "16px";
@@ -249,15 +250,16 @@ export class ModernGameUI implements IGameUI {
           if (b.length > opts.maxBytes) return { ok: false, err: `超过长度上限 (${b.length}/${opts.maxBytes} 字节)` };
           return { ok: true, bytes: b };
         } catch (e: any) {
-          return { ok: false, err: `包含字库不支持的字符 (${e?.message ?? ""})` };
+          return { ok: false, err: e?.message || "输入格式无效" };
         }
       };
 
       const updateStatus = () => {
+        const len = inp.value.trim().length;
         const r = tryEncode(inp.value);
         if (r.ok) {
           statusEl.style.color = "var(--uw2-ink-muted)";
-          statusEl.textContent = `${r.bytes?.length ?? 0} / ${opts.maxBytes} 字节`;
+          statusEl.textContent = `${len} / 16 字 · UTF-8`;
         } else {
           statusEl.style.color = "var(--uw2-danger)";
           statusEl.textContent = r.err ?? "输入无效";

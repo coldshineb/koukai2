@@ -3,7 +3,7 @@ import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
 import { getPortEcoExtra, heroOrDockSlot, setPortBuildDays, writeShipName } from "../../model/world_helpers.ts";
 import { domS16 } from "../../domain/economy.ts";
 import { decodeCleanCstr } from "../text_util.ts";
-import { encodeTextForFont } from "../t2s.ts";
+import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
 import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plUmin, renderUnifiedInvestPane } from "./shared.ts";
@@ -80,7 +80,8 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
   const encodeShipNameSafe = (txt: string, fallback: Uint8Array): Uint8Array => {
     const trimmed = txt.trim();
     if (!trimmed) return fallback;
-    return encodeTextForFont(c.font, trimmed) ?? fallback;
+    const utf8 = encodeUtf8FieldBytes(trimmed, 14);
+    return utf8.length ? utf8 : fallback;
   };
 
   for (;;) {
@@ -810,7 +811,7 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
             const curName = decodeCleanCstr(codec, ship.nameBytes);
             const inp = document.createElement("input");
             inp.type = "text";
-            inp.maxLength = 7;
+            inp.maxLength = 12;
             inp.value = curName;
             inp.style.cssText = "width:100%;padding:8px 12px;font-size:16px;font-weight:700;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);";
             const btn = document.createElement("button");
@@ -820,8 +821,8 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
             btn.addEventListener("click", () => {
               const nv = inp.value.trim();
               if (!nv) return;
-              const encoded = encodeTextForFont(c.font, nv);
-              if (!encoded) { notice = "含字库未收录字符"; render(); return; }
+              const encoded = encodeUtf8FieldBytes(nv, 14);
+              if (!encoded.length) return;
               writeShipName(ship, encoded);
               b.p.panels();
               notice = nv;

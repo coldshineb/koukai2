@@ -174,7 +174,7 @@ export class ModernScenarioHost implements IScenarioHost {
     if (!img) return;
     if (faceId !== null && faceId !== 0xff && faceId !== 0xffff && (faceId & 0xc000) !== 0) {
       const style = this.resolveComposedStyle(faceId);
-      const cached = getComposedPortraitCached(style, faceId);
+      const cached = getComposedPortraitCached(style, faceId, Boolean(this.c?.art?.hdPortraits));
       if (cached) {
         img.src = cached;
         img.style.display = "block";

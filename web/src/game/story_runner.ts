@@ -16,7 +16,8 @@ import type { IScenarioHost, ScenarioWindowDef } from "../ui/dos/protocol.ts";
 import { ENV_HERO, ScenarioMemoryAdapter, SC_STRLEN, type ScenarioEnv } from "./scenario_adapter.ts";
 import { runGaidenCallback } from "./gaiden_callbacks.ts";
 import { encodeTextForFont, encodeTextLossy } from "../ui/t2s.ts";
-import { toSimp } from "../ui/text_util.ts";
+import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
+import { decodeCleanCstr } from "../ui/text_util.ts";
 import {
   parseFieldTarget,
   parseOperandToken,
@@ -161,7 +162,7 @@ export class StoryRunner {
     if ("flag" in c.dst) {
       const a = this.getFlag(c.dst.flag);
       const b = "flag" in c.src ? this.getFlag(c.src.flag) : (c.src as { imm: number }).imm;
-      res = a === b;
+      res = c.cmp === "ne" ? a !== b : a === b;
     } else {
       const s = this.evalSrc(c.src).w;
       const d = "var" in c.dst ? this.getVar(c.dst.var) : this.rd16(this.dstAddr(c.dst));
@@ -248,7 +249,7 @@ export class StoryRunner {
     if (!bytes.length) return "";
     const u8 = Uint8Array.from(bytes);
     if (this.c.codec?.decode) {
-      return toSimp(this.c.codec.decode(u8).replace(/\{[0-9A-F]{2}\}/g, "").trim());
+      return decodeCleanCstr(this.c.codec, u8);
     }
     return new TextDecoder("utf-8", { fatal: false }).decode(u8).trim();
   }
@@ -783,7 +784,12 @@ export class StoryRunner {
           m.person(cap).role = cap === m.globals.hero ? 1 : 2;
         }
         setPortBuildDays(m.portEconomy(m.globals.port), GameConst.EMPTY_SLOT);
-        writeShipName(ship, this.str);
+        if (this.isUtf8Doc) {
+          const utfBytes = encodeUtf8FieldBytes(this.lastUtf8Text || step.text || "", 14);
+          writeShipName(ship, utfBytes.length ? utfBytes : this.str);
+        } else {
+          writeShipName(ship, this.str);
+        }
         const fl = heroFleet(m);
         if (!this.host.recalcFleetStrength(fl.addr)) this.onWarn("劇本新船命名後的 0fea:83f9 (艦隊重算)");
         return SIG_NONE;

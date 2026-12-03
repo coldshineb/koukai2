@@ -1,12 +1,14 @@
 // data.js — 游戏状态 JSON <-> 原版字节 (与 tools/gamedata.py 相同规则, 依 assets/data/schema.json)
 //   world.json  = 新游戏初值 (DATA1.LZW #15 + DGROUP 尾段), 运行时编码成 0x8074 bytes 的 GameState
 //   存盘仍是原版二进位格式; 需要时可用 decodeState() 转成 JSON 查看/修改, encodeState() 写回
+import { decodeUtf8Frames, encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
+
 export class TextCodec {
   constructor(charmap) {
     this.c2u = new Map(); this.u2c = new Map();
     for (const [code, , , u] of charmap.table) { this.c2u.set(code, u); this.u2c.set(u, code); }
   }
-  decode(b) {
+  decodeLegacy(b) {
     let s = "";
     for (let i = 0; i < b.length; ) {
       const c = b[i];
@@ -16,6 +18,10 @@ export class TextCodec {
       else { s += "{" + c.toString(16).toUpperCase().padStart(2, "0") + "}"; i++; }
     }
     return s;
+  }
+  decode(b) {
+    if (!b || !b.length) return "";
+    return decodeUtf8Frames(b, sub => this.decodeLegacy(sub));
   }
   encode(s) {
     const out = [];
@@ -71,9 +77,20 @@ function encodeRecord(rec, fields, size, codec) {
     if (!f) { out.set(unhex(rec[key(off)]), off); continue; }
     const v = rec[f.name], c = f.count;
     if (f.type === "str") {
-      const e = codec.encode(v), tail = unhex(rec[f.name + "Tail"] ?? "");
-      if (e.length + tail.length > n) throw new Error(`${f.name} too long: ${v}`);
-      out.set(e, off); out.set(tail, off + e.length);
+      const tail = unhex(rec[f.name + "Tail"] ?? "");
+      let e = null;
+      if (typeof v === "string" && !v.includes("\u007f")) {
+        try {
+          const legacy = codec.encode(v);
+          if (legacy.length + tail.length <= n) e = legacy;
+        } catch { /* 含字库外 UTF-8 字符时转自定义 UTF-8 存储 */ }
+      }
+      if (e) {
+        out.set(e, off); out.set(tail, off + e.length);
+      } else {
+        const utf8 = encodeUtf8FieldBytes(typeof v === "string" ? v : String(v ?? ""), Math.max(0, n - 1));
+        out.set(utf8.subarray(0, Math.max(0, n - 1)), off);
+      }
     } else if (f.type === "struct") v.forEach((r, i) => out.set(encodeRecord(r, f.fields, f.size, codec), off + i * f.size));
     else if (f.type === "u8") { if (c) out.set(v, off); else out[off] = v; }
     else (c ? v : [v]).forEach((x, i) => { out[off + i * 2] = x & 255; out[off + i * 2 + 1] = (x >> 8) & 255; });

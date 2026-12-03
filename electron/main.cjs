@@ -7,6 +7,9 @@ const { pathToFileURL } = require("url");
 if (process.platform === "win32" || process.platform === "linux") {
   app.commandLine.appendSwitch("no-sandbox");
 }
+// 限制 V8 老年代堆上限与本地协议磁盘缓存，促成 scene 切换后及时回收已淘汰 JSON/图块对象
+app.commandLine.appendSwitch("js-flags", "--max-old-space-size=384");
+app.commandLine.appendSwitch("disk-cache-size", "1048576");
 
 const WWW_ROOT = path.resolve(__dirname, "..", "www");
 const DATA_ROOT = app.isPackaged

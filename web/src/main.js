@@ -6,7 +6,7 @@ import { bindInput } from "./core/input.js";
 import { BGM } from "./core/audio.js";
 import { loadPrefs } from "./core/prefs.ts";
 import { SfxPort } from "./core/sfx.js";
-import { loadJSON, loadBinary } from "./core/assets.js";
+import { loadJSON, loadBinary, evictAsset } from "./core/assets.js";
 import { Palette, paletteTables } from "./core/palette.js";
 import { decodeMapNodesJson } from "./decoders/bin_json.ts";
 import { createUI } from "./ui/dos/index.js";
@@ -21,7 +21,7 @@ import {
   exportViaNativeDialog,
 } from "./save/storage_bridge.ts";
 import { Title } from "./game/title.js";
-import { hasDom, initSafeAreaSync, onSafeInsetsChange } from "./ui/modals.ts";
+import { hasDom, initSafeAreaSync, onSafeInsetsChange, syncPortraitRenderingClass } from "./ui/modals.ts";
 import { GameClock } from "./game/clock.js";
 import { Opening, loadOpeningData } from "./game/opening.js";
 import { Ending, loadEndingData } from "./game/ending.js";
@@ -36,6 +36,9 @@ import { toggleExpeditionWindow } from "./ui/expedition_window.ts";
 import { ModernGameUI } from "./core/presenter.ts";
 import { ModernScenarioHost } from "./core/scenario_host.ts";
 import { ArtRegistry } from "./core/art_registry.ts";
+import { getSharedHd2dRenderer } from "./renderer/hd2d_gl.ts";
+import { releaseWorldRendererCaches } from "./renderer/world.ts";
+import { ensureCn2t } from "./ui/t2s.ts";
 
 const ASSETS = "./assets";
 const canvas = document.getElementById("screen");
@@ -57,8 +60,8 @@ if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncStageSize).obs
 addEventListener("resize", syncStageSize);
 bindInput(canvas, sys, scr);
 
-// 加载结构化游戏数据 (world.json -> GameState)
-const [schema, charmap, world] = await Promise.all(["schema", "../font/charmap", "world"].map(n => loadJSON(`${ASSETS}/data/${n}.json`)));
+// 加载结构化游戏数据 (world.json -> GameState); world/charmap 用完即从 assets 缓存释放
+const [schema, charmap, world] = await Promise.all(["schema", "../font/charmap", "world"].map(n => loadJSON(`${ASSETS}/data/${n}.json`, { cache: false })));
 const codec = new TextCodec(charmap);
 const initState = encodeState(world, schema, codec);
 const state = new GameState(initState, schema);
@@ -68,6 +71,8 @@ state._prefs = prefs;
 
 const bgm = new BGM(ASSETS);
 const art = new ArtRegistry(ASSETS);
+art.setHdPortraits(prefs.hdPortraits !== false);
+syncPortraitRenderingClass(prefs.hdPortraits !== false);
 const font = new Font();
 const [
   ,
@@ -128,19 +133,19 @@ const shell = new ModernShell({
     getSlots: async () => (await ensureSaveFile()).store?.bundle.slots ?? [],
     getAutoSave: async () => (await ensureSaveFile()).store?.bundle.autoSave ?? null,
     deleteSlot: async (slotIndex) => (await ensureSaveFile()).deleteSlot(slotIndex),
-    exportJson: async (slotIndex, stripCompat = false) => {
+    exportJson: async (slotIndex, stripCompat = true) => {
       const f = await ensureSaveFile();
       return f.exportJson({ pretty: true, stripCompat, ...(typeof slotIndex === "number" ? { slotIndex } : {}) });
     },
     inspectImportBuffer: async (buf) => {
       const f = await ensureSaveFile();
-      if (isLegacyGaidenDat(buf)) await f.ensureGaidenImportContext(ctx.gaidenAssets);
+      if (isLegacyGaidenDat(buf)) await Promise.all([f.ensureGaidenImportContext(ctx.gaidenAssets), ensureCn2t()]);
       return f.inspectImportBuffer(buf);
     },
     importSlots: async (items, heroId) => (await ensureSaveFile()).importSlots(items, heroId),
     importBuffer: async (buf, targetSlot) => {
       const f = await ensureSaveFile();
-      if (isLegacyGaidenDat(buf)) await f.ensureGaidenImportContext(ctx.gaidenAssets);
+      if (isLegacyGaidenDat(buf)) await Promise.all([f.ensureGaidenImportContext(ctx.gaidenAssets), ensureCn2t()]);
       return f.importBuffer(buf, targetSlot);
     },
     getSaveLocation: async () => {
@@ -163,11 +168,11 @@ ctx.launchSeaFortressBattle = runner => launchSeaFortressBattle(runner);
 
 globalThis.UW2Save = {
   async list() { const f = await ensureSaveFile(); return f.store?.bundle.slots.map(s => s?.summary ?? null) ?? []; },
-  async exportJson(slotIndex, stripCompat = false) {
+  async exportJson(slotIndex, stripCompat = true) {
     const f = await ensureSaveFile();
     return f.exportJson({ pretty: true, stripCompat, ...(typeof slotIndex === "number" ? { slotIndex } : {}) });
   },
-  async downloadJson(slotIndex, stripCompat = false) {
+  async downloadJson(slotIndex, stripCompat = true) {
     const text = await this.exportJson(slotIndex, stripCompat);
     const filename = typeof slotIndex === "number" ? `uw2-slot-${slotIndex + 1}.json` : "uw2-saves-v2.json";
     const nativeRes = await exportViaNativeDialog(filename, text);
@@ -189,7 +194,7 @@ globalThis.UW2Save = {
           const file = inp.files?.[0];
           if (!file) { resolve(null); return; }
           const buf = await file.arrayBuffer();
-          if (isLegacyGaidenDat(buf)) await f.ensureGaidenImportContext(ctx.gaidenAssets);
+          if (isLegacyGaidenDat(buf)) await Promise.all([f.ensureGaidenImportContext(ctx.gaidenAssets), ensureCn2t()]);
           resolve(f.importBuffer(buf, targetSlot));
         } catch (e) { reject(e); }
       };
@@ -209,11 +214,12 @@ function frame() {
   const playOpening = !new URLSearchParams(location.search).has("noopening");
   if (playOpening) {
     if (hasDom() && ctx.codec) document.body.dataset.uw2FromOpening = "1";
-    const opening = new Opening(ctx, await loadOpeningData(ASSETS, loadBinary, loadJSON, ctx.art));
+    const opening = new Opening(ctx, await loadOpeningData(ASSETS, (u) => loadBinary(u, { cache: false }), (u) => loadJSON(u, { cache: false }), ctx.art));
     ctx.scr.full = opening.full;
     ctx.scr.setPaletteRaw(new Uint8Array(48));
     requestAnimationFrame(frame);
     await opening.run();
+    ctx.art?.evictPrefix?.("/opening/");
     if (ctx.halted) return;
   } else {
     requestAnimationFrame(frame);
@@ -231,10 +237,15 @@ function frame() {
       if (e.params?.campaign === "gaiden" || ctx.state.campaign === "gaiden") {
         await runGaidenEnding(ctx, e.params?.code ?? e.code, e.params?.hero ?? ctx.state.model.globals.hero);
       } else {
-        const end = await loadEndingData(ASSETS, loadBinary, loadJSON, ctx.art);
+        const end = await loadEndingData(ASSETS, (u) => loadBinary(u, { cache: false }), (u) => loadJSON(u, { cache: false }), ctx.art);
         await new Ending({ scr, sys, bgm: ctx.bgm, font: ctx.font }, end).run(e.params);
       }
-      // 结局播完后回到主菜单：重置状态、调色盘、时钟倍速与临时镜像，避免卡黑屏
+      // 结局播完后回到主菜单：重置状态、调色盘、时钟倍速与 GPU/图集缓存，避免内存驻留与黑屏
+      getSharedHd2dRenderer()?.releaseAllTextures?.();
+      releaseWorldRendererCaches();
+      ctx.art?.retainPortHdStyle?.(null, null);
+      evictAsset(`${ASSETS}/opening/`);
+      evictAsset(`${ASSETS}/ending/`);
       ctx.bgm?.fadeOut?.();
       ctx.sfx?.off?.();
       ctx.palette.setTarget(ctx.palette.table("default"));

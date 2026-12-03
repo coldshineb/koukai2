@@ -285,7 +285,7 @@ class WharfMixin {
         const slot = L[i], M = m.crewSlot(slot), S = heroShipSlot(m, slot), ship = m.ship(S.ship);
         const crew = domS16(S.crew);
         waterT = (waterT + M.water) & 0xffff; foodT = (foodT + M.food) & 0xffff; crewT = (crewT + S.crew) & 0xffff;
-        const drv = Math.trunc(crew * M.navRatio / 100), look = Math.trunc(crew * M.lookRatio / 100);
+        const drv = Math.trunc(crew * M.lookRatio / 100), look = Math.trunc(crew * M.navRatio / 100);
         const deck = domS16(S.crew - look - drv);
         const loadPct = domS16(Math.floor((Math.imul(domS16(this.cargoUsed(slot)), 100) >>> 0) / (domS16(ship.maxCargo) >>> 0 || 1)) & 0xffff);
         const w = Math.trunc(domS16(M.water) / 10), f = Math.trunc(domS16(M.food) / 10);
@@ -328,7 +328,7 @@ class WharfMixin {
         const slot = L[i], M = m.crewSlot(slot), S = heroShipSlot(m, slot), ship = m.ship(S.ship);
         const crew = domS16(S.crew);
         waterT = (waterT + M.water) & 0xffff; foodT = (foodT + M.food) & 0xffff; crewT = (crewT + S.crew) & 0xffff;
-        const drv = Math.trunc(crew * M.navRatio / 100), look = Math.trunc(crew * M.lookRatio / 100);
+        const drv = Math.trunc(crew * M.lookRatio / 100), look = Math.trunc(crew * M.navRatio / 100);
         con.setCursor(0x0f, ((i + 3) * 0x18) & 0xffff);
         printf(this.WF.departRow, ship.nameBytes, drv, look, domS16(S.crew - look - drv),
           domS16(Math.floor((Math.imul(domS16(this.cargoUsed(slot)), 100) >>> 0) / (domS16(ship.maxCargo) >>> 0 || 1)) & 0xffff), Math.trunc(domS16(M.water) / 10), Math.trunc(domS16(M.food) / 10));

@@ -1,5 +1,6 @@
 // ui/text_util.ts — 控制码清理、文字截取、繁转简与字体常数
 // 过滤 console.js 的 ESC 控制串行并做简繁转换。
+import { isPureUtf8FrameBytes } from "../core/utf8_cstr.ts";
 import { toSimp } from "./t2s.ts";
 export { toSimp };
 export const UI_FONT = '"Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif';
@@ -26,8 +27,9 @@ export function stripEscBytes(bytes: Uint8Array): Uint8Array {
 }
 
 const cleanDecoded = (codec: any, bytes: number[] | Uint8Array): string => {
-  const s = codec.decode(Uint8Array.from(bytes)).replace(/\{[0-9A-F]{2}\}/g, "").replace(/\uE2BE/g, "十").trim();
-  return toSimp(s);
+  const raw = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+  const s = codec.decode(raw).replace(/\{[0-9A-F]{2}\}/g, "").replace(/\uE2BE/g, "十").trim();
+  return isPureUtf8FrameBytes(raw) ? s : toSimp(s);
 };
 
 export function decodeCleanCstr(codec: any, bytes: Uint8Array): string {

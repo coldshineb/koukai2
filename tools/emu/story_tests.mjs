@@ -288,6 +288,25 @@ class ReferenceBytecodeVM {
       }
       case "barmaid_love": { const bm = this.m.barmaid(ins.girl); bm.affection = refUmin(bm.affection + ins.amount, 100); return true; }
       case "d1": this.host.resumeFleet(this.m.fleet(this.getVar(ins.var) & 0xff).addr); return true;
+      case "cargo_unload": {
+        const m = this.m, g = this.getVar(ins.var_goods) & 0xff;
+        let want = this.getVar(ins.var_amount);
+        this.setVar(ins.var_amount, 0);
+        for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
+          const fl = heroFleet(m);
+          if ((fleetShipSlot(fl, i).flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
+          const cs = m.crewSlot(i);
+          for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
+            if (cs.getCargoGoods(k) !== g) continue;
+            const have = cs.getCargoAmts(k), take = refUmin(want, have), nextAmt = (have - take) & 0xffff;
+            cs.setCargoAmts(k, nextAmt);
+            want = (want - take) & 0xffff;
+            if (!nextAmt) cs.setCargoGoods(k, GameConst.EMPTY_SLOT);
+            this.setVar(ins.var_amount, (this.getVar(ins.var_amount) + nextAmt) & 0xffff);
+          }
+        }
+        return true;
+      }
       case "duel": await this.host.runDuel(this, ins.person); return true;
       case "ending": await this.host.triggerEnding(ins.code & 0xff); return false;
       default: throw new Error("Ref VM unhandled: " + ins.k);
@@ -295,6 +314,7 @@ class ReferenceBytecodeVM {
   }
 }
 
+const namesJson = JSON.parse(fs.readFileSync(path.join(assetsDir, "data/names.json"), "utf8"));
 const snrDocs = [], snrMes = [], storyDocs = [];
 for (let n = 0; n < 7; n++) {
   snrDocs.push(JSON.parse(fs.readFileSync(path.join(assetsDir, `scenario/snr${n}.json`), "utf8")));
@@ -324,6 +344,7 @@ async function runEquivalenceCase({ label, env, hero = 0, chap = 0, sec = 0, por
       state: st,
       rt: { year: 22, month: 4, day: 10, time: 18 },
       font: testFont,
+      names: namesJson,
       persons: [],
       scenarioHost: host,
       scenarioData: { vm: vmJson, story: { [fileNo]: storyDocs[fileNo] } },
@@ -423,6 +444,74 @@ await runEquivalenceCase({ label: "SNR3 ch0 sec0 奥托开篇触发", env: ENV_H
 await runEquivalenceCase({ label: "SNR4 ch0 sec0 恩斯特开篇触发", env: ENV_HERO, hero: 3, chap: 0, sec: 0, port: 1, building: 7 });
 await runEquivalenceCase({ label: "SNR5 ch0 sec0 皮耶德开篇触发", env: ENV_HERO, hero: 4, chap: 0, sec: 0, port: 13, building: 7 });
 await runEquivalenceCase({ label: "SNR6 ch0 sec0 阿兰开篇触发", env: ENV_HERO, hero: 5, chap: 0, sec: 0, port: 33, building: 1 });
+
+// 回归测试：本篇事务所送信任务 (SNR0 ch3 sec0: 那不勒斯 #12 -> 威尼斯 #13) 与旗标取反分支 (F1 != 1 / F2 != 1)
+await runEquivalenceCase({
+  label: "SNR0 ch3 sec0 送信至威尼斯事务所(F1=0,F2=0 -> 交付并置F1=1)",
+  env: ENV_COMMON, hero: 0, chap: 3, sec: 0, port: 13, building: 6,
+  mutateState: st => {
+    st.set16(0x0d68 + 2 * 16, 12); // v16 = 起港 那不勒斯 #12
+    st.set16(0x0d68 + 2 * 17, 13); // v17 = 目的港 威尼斯 #13
+    st.set16(0x0d68 + 2 * 21, 700); // v21 = 报酬
+    st.set16(0x0d68 + 2 * 22, 50); // v22 = 声望奖励
+    st.set16(0x0d68 + 2 * 24, 22 * 360 + 5 * 30 + 10); // v24 = 截止日(晚于 22-4-10)
+    st.set8(ENV_COMMON.flags, 0); // F0=0, F1=0, F2=0
+  },
+});
+await runEquivalenceCase({
+  label: "SNR0 ch3 sec0 送信完成后回那不勒斯领酬(F1=1 -> 领赏并清章节)",
+  env: ENV_COMMON, hero: 0, chap: 3, sec: 0, port: 12, building: 6,
+  mutateState: st => {
+    st.set16(0x0d68 + 2 * 16, 12);
+    st.set16(0x0d68 + 2 * 17, 13);
+    st.set16(0x0d68 + 2 * 21, 700);
+    st.set16(0x0d68 + 2 * 22, 50);
+    st.set16(0x0d68 + 2 * 24, 22 * 360 + 5 * 30 + 10);
+    st.set8(ENV_COMMON.flags, 0x02); // F1=1
+  },
+});
+await runEquivalenceCase({
+  label: "SNR0 ch3 sec0 未送信回那不勒斯(选否继续做 -> 保留任务不扣声望)",
+  env: ENV_COMMON, hero: 0, chap: 3, sec: 0, port: 12, building: 6,
+  yesNoScript: [0],
+  mutateState: st => {
+    st.model.heroInfo(0).tradeFame = 1000;
+    st.set16(0x0d68 + 2 * 16, 12);
+    st.set16(0x0d68 + 2 * 17, 13);
+    st.set16(0x0d68 + 2 * 24, 22 * 360 + 5 * 30 + 10);
+    st.set16(0x0d68 + 2 * 32, st.model.port(13).addr + 4); // v32 = $r32 目的港名指针 (威尼斯)
+    st.set8(ENV_COMMON.flags, 0);
+  },
+});
+await runEquivalenceCase({
+  label: "SNR0 ch3 sec0 未送信回那不勒斯(选是放弃 -> 扣声望并清任务)",
+  env: ENV_COMMON, hero: 0, chap: 3, sec: 0, port: 12, building: 6,
+  yesNoScript: [1],
+  mutateState: st => {
+    st.model.heroInfo(0).tradeFame = 1000;
+    st.set16(0x0d68 + 2 * 16, 12);
+    st.set16(0x0d68 + 2 * 17, 13);
+    st.set16(0x0d68 + 2 * 24, 22 * 360 + 5 * 30 + 10);
+    st.set16(0x0d68 + 2 * 32, st.model.port(13).addr + 4);
+    st.set8(ENV_COMMON.flags, 0);
+  },
+});
+await runEquivalenceCase({
+  label: "SNR0 ch1 sec1 运货目的港交货(F0=0 且备足50箱货物 -> F0 != 1 触发交货并置F0=1)",
+  env: ENV_COMMON, hero: 0, chap: 1, sec: 1, port: 13, building: 0,
+  mutateState: st => {
+    st.set16(0x0d68 + 2 * 16, 12);
+    st.set16(0x0d68 + 2 * 17, 13);
+    st.set16(0x0d68 + 2 * 18, 0);
+    st.set16(0x0d68 + 2 * 19, 50);
+    st.set16(0x0d68 + 2 * 24, 22 * 360 + 5 * 30 + 10);
+    st.set16(0x0d68 + 2 * 33, st.model.port(12).addr + 4); // v33 = 起港名指针
+    st.set16(0x0d68 + 2 * 35, st.model.item(0).addr);      // v35 = 有效字符串指针
+    st.model.crewSlot(0).setCargoGoods(0, 0);
+    st.model.crewSlot(0).setCargoAmts(0, 50);
+    st.set8(ENV_COMMON.flags, 0); // F0=0
+  },
+});
 
 // 3. 验证注入原始 snr/mes 兼容路径时 Scenario 能即时 lift 后照常跑通
 {

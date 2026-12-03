@@ -225,7 +225,7 @@ class ShipyardMixin {
       if (M.captain & 0x80) con.puts(F.fleetGone);
       else {
         const T = m.shipType(ship.type), s0 = S.crew;
-        const a = Math.floor(((M.navRatio * s0) & 0xffff) / 100), b = Math.floor(((M.lookRatio * s0) & 0xffff) / 100);
+        const a = Math.floor(((M.lookRatio * s0) & 0xffff) / 100), b = Math.floor(((M.navRatio * s0) & 0xffff) / 100);
         const c = (s0 - b - a) & 0xffff;
         const ld = domS16((this.cargoUsed(i) + S.guns + S.crew) & 0xffff);                          // seg0:5d8b
         const d = Math.floor((Math.imul(ld, 100) >>> 0) / (domS16(T.capacity) >>> 0 || 1)) & 0xffff;   // seg0:38ba 无号长整数除法

@@ -5,7 +5,7 @@ import { getCountryExtra, getWorkState, writeShipName } from "../../model/world_
 import { ENV_COMMON, ENV_HERO } from "../../game/scenario.js";
 import { mainEnding } from "../../game/endgame.js";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
-import { encodeTextForFont } from "../t2s.ts";
+import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
 import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16, plUmax, plUmin } from "./shared.ts";
@@ -447,16 +447,7 @@ export async function runDomPalaceWorkbench(palace: any): Promise<void> {
             okBtn.textContent = "确认";
             okBtn.addEventListener("click", () => {
               const trimmed = inp.value.trim();
-              let nameBytes = tmpl.nameBytes;
-              if (trimmed) {
-                const enc = encodeTextForFont(c.font, trimmed);
-                if (!enc) {
-                  notice = capMsg(c, 0x22b);
-                  render();
-                  return;
-                }
-                nameBytes = enc;
-              }
+              const nameBytes = trimmed ? encodeUtf8FieldBytes(trimmed, 14) : tmpl.nameBytes;
               const shipIdx = palace.makeShip(country.aidShipType);
               country.aidShipCount--;
               if (typeof shipIdx === "number") writeShipName(m.ship(shipIdx), nameBytes);

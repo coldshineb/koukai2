@@ -362,6 +362,7 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
           const contracts = getGaidenContracts(c, m);
           const gdRow = document.createElement("div");
           gdRow.className = "uw2-split";
+          gdRow.style.flex = "0 0 auto";
           gdRow.style.marginBottom = "10px";
 
           const workBox = document.createElement("div");

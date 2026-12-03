@@ -105,6 +105,11 @@ export class ScenarioMemoryAdapter {
     }
     if (a >= SC_COLONY && a < SC_COLONY + 0xb1) return this.extra[a];
     if (a >= SC_GOODS_BUF && a < SC_GOODS_BUF + SC_GOODS_LEN) return this.extra[a];
+    if (!this.isGaiden && a >= 0xbd06 && a < 0xbd06 + 128) {
+      const off = a - 0xbd06;
+      if ((off & 1) === 0) this.goodsNameRead(off >> 1);
+      return (SC_GOODS_BUF >> ((off & 1) * 8)) & 0xff;
+    }
     this.onTodo("劇本讀取 DS:" + a.toString(16));
     return this.extra[a];
   }
@@ -166,8 +171,9 @@ export class ScenarioMemoryAdapter {
 
   goodsNameRead(i: number): void {
     const gn = this.c.gaidenAssets?.goodsNames;
-    const utf8 = gn?.items?.[i] ?? "";
-    const trad = gn?.itemsTrad?.[i] ?? utf8;
+    const uwName = !this.isGaiden ? (this.c.names?.goods?.items?.[i] ?? "") : "";
+    const utf8 = this.isGaiden ? (gn?.items?.[i] ?? "") : uwName;
+    const trad = this.isGaiden ? (gn?.itemsTrad?.[i] ?? utf8) : uwName;
     this.utf8Ptrs.set(SC_GOODS_BUF, utf8);
     for (let k = 0; k < SC_GOODS_LEN; k++) this.extra[SC_GOODS_BUF + k] = 0;
     if (this.c.font?.encode && trad) {

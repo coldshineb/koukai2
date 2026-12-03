@@ -361,7 +361,7 @@ export class Buildings {
     printf(this.T.fmt.shipName, ship.nameBytes);
     printf(this.T.fmt.captain, m.person(M.captain).givenNameBytes);
     printf(this.T.fmt.crewHdr);
-    const crew = S.crew, a = Math.trunc(M.navRatio * crew / 100) & 0xffff, b = Math.trunc(M.lookRatio * crew / 100) & 0xffff;
+    const crew = S.crew, a = Math.trunc(M.lookRatio * crew / 100) & 0xffff, b = Math.trunc(M.navRatio * crew / 100) & 0xffff;
     printf(this.T.fmt.crew, a, b, (crew - b - a) << 16 >> 16);
     printf(this.T.fmt.need, T.minCrew);
   }
@@ -520,7 +520,7 @@ export class Buildings {
     const M = m.crewSlot(slot), P = m.person(M.captain);
     return calcShipSpeed({
       speedRate: this.LO.speedRate[t], propulsion: S.propulsion,
-      sailRatio: M.navRatio, crew: S.crew, minCrew: T.minCrew,
+      sailRatio: M.lookRatio, crew: S.crew, minCrew: T.minCrew,
       loadTotal: M.loadTotal, capacity: T.capacity,
       captainNavLevel: P.navLevel, captainSailing: P.getStats(1),
     });

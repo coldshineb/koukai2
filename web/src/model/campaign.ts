@@ -5,6 +5,7 @@ import { decodePortMapJson, decodeZaDatJson } from "../decoders/bin_json.ts";
 import { DS } from "./schema_views.ts";
 import { EXT_TAIL_SIZE } from "../game/state.js";
 import { getSharedHd2dRenderer } from "../renderer/hd2d_gl.ts";
+import { releaseWorldRendererCaches } from "../renderer/world.ts";
 
 export type CampaignId = "uw2" | "gaiden";
 
@@ -248,7 +249,8 @@ export async function activateCampaign(
 
   ctx.campaign = campaignId;
   ctx.state.setCampaign(campaignId);
-  getSharedHd2dRenderer()?.releasePortTextures?.();
+  getSharedHd2dRenderer()?.releaseAllTextures?.();
+  releaseWorldRendererCaches();
   ctx.art?.retainPortHdStyle?.(null, null);
   // 清除与战役绑定的运行期缓存
   ctx.scenarioData = null;
@@ -265,16 +267,8 @@ export async function activateCampaign(
     // 必须等待外传 HD 角色贴图就绪后再进场景，避免首帧因 chars 未加载完成回退到 2D 纯色地板闪屏
     if (ctx.art) {
       await ctx.art.preloadUrls([
-        ctx.art.sheetUrl("chars"),
         ctx.art.hdSheetUrl?.("chars"),
         ctx.art.hdSheetNormalUrl?.("chars"),
-      ]).catch(() => {});
-      void ctx.art.preloadUrls([
-        ctx.art.sheetUrl("battle_fortress"),
-        ...[0, 1, 2, 3, 4, 5, 6].map(i => ctx.art.sheetUrl(`portchip_${i}`)),
-        ctx.art.portraitUrl(130),
-        ctx.art.portraitUrl(131),
-        ctx.art.shipUrl(25),
       ]).catch(() => {});
     }
     if (ctx.portAssets) {

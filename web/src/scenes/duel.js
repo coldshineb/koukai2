@@ -477,6 +477,7 @@ export async function duelInBattle(b, ax, T) {
   await palette.fadeBlack();                                            // 99f2
   if (scr) scr.wideRenderer = prevRenderer;
   hideDomDuelHud();
+  b.c.art?.evictPrefix?.("/duel/");
   scr.clear(0);                                                         // be20 (HDAT 重读, 移植版不需要) / 07f7
   b.drawPanel(); b.redraw();                                            // c581 / c608
   await b.fadeIn();                                                     // bcfa
@@ -504,6 +505,7 @@ export async function duelFromScenario(sc, person, duelVar) {
   await c.palette.fadeBlack();                                          // 99f2
   if (c.scr) c.scr.wideRenderer = null;
   hideDomDuelHud();
+  c.art?.evictPrefix?.("/duel/");
   if (g.port === GameConst.EMPTY_SLOT) {
     // 海上剧情单挑结束必须恢复海面渲染器，严禁调用 PortScene.interior() 切回港口贴图
     if (c.scr) {

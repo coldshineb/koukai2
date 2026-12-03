@@ -44,6 +44,7 @@ export class Gamble {
       if (sel !== 0xff) await [() => this.blackjack(), () => this.dice()][sel]();
     } while (sel !== 0xff);
     await palette.fadeBlack();
+    this.c.art?.evictPrefix?.("/gamble_");
     graph.draw8(this.m.globals.options & 0x80 ? 3 : 5, 0, 0);                     // seg0:5a91
     await this.b.p.interior(1);                                                     // seg0:8ebc(1)
     await palette.fadeToTarget();

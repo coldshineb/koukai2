@@ -101,6 +101,32 @@
       loadTotal: 300, capacity: 300, captainNavLevel: 5, captainSailing: 75,
     });
     check("calcShipSpeed full load slower than light load", spdFull < spdNormal, { spdFull, spdNormal });
+
+    // Regression: Buildings.shipSpeed reads crewSlot.lookRatio (+0x09 = 驾驶) NOT navRatio (+0x08 = 瞭望)
+    const speedSt = new U.GameState();
+    const mSpd = speedSt.model;
+    mSpd.globals.hero = 0;
+    mSpd.person(0).fleet = 0;
+    mSpd.person(0).navLevel = 5;
+    mSpd.person(0).setStats(1, 75);
+    mSpd.ship(0).type = 0;
+    mSpd.shipType(0).minCrew = 10;
+    mSpd.shipType(0).capacity = 300;
+    const slot0 = U.heroOrDockSlot(mSpd, 0);
+    slot0.ship = 0;
+    slot0.propulsion = 60;
+    slot0.crew = 30;
+    const cs0 = mSpd.crewSlot(0);
+    cs0.captain = 0;
+    cs0.loadTotal = 50;
+    cs0.navRatio = 0;    // 瞭望 = 0%
+    cs0.lookRatio = 100; // 驾驶 = 100%
+    const fakeBld = { m: mSpd, LO: { speedRate: [15] } };
+    const spdZeroWatch = U.Buildings.prototype.shipSpeed.call(fakeBld, 0);
+    check("Buildings.shipSpeed uses lookRatio (+0x09 驾驶) when navRatio (+0x08 瞭望) = 0", spdZeroWatch > 0, spdZeroWatch);
+    cs0.navRatio = 100;
+    cs0.lookRatio = 0;
+    eq("Buildings.shipSpeed returns 0 when lookRatio (+0x09 驾驶) = 0", U.Buildings.prototype.shipSpeed.call(fakeBld, 0), 0);
   }
 
   // ---- 4. ScenarioMemoryAdapter ----
@@ -148,6 +174,7 @@
     const prefs = U.createDefaultPrefs();
     eq("default prefs bgmPack == ps1", prefs.bgmPack, "ps1");
     eq("default prefs hdPortTextures on", prefs.hdPortTextures, true);
+    eq("default prefs hdPortraits on", prefs.hdPortraits, true);
     eq("default prefs all rule toggles off",
       prefs.unlock1552 || prefs.unlockCashCap || prefs.fixItemShopNight || prefs.fixPalaceHeroCaptain || prefs.fixScoutSpeedArgs || prefs.unlockTradeLogCap,
       false);

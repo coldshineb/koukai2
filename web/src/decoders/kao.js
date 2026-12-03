@@ -105,7 +105,10 @@ export class Kao {
           const scaleY = (img.naturalHeight || meta.h) / meta.h;
           const sx = idx * meta.tileW * scaleX;
           const sy = s * meta.tileH * scaleY;
-          scr.drawImage(img, sx, sy, meta.tileW * scaleX, meta.tileH * scaleY, dx, y + yOff, meta.tileW, meta.tileH, { transparent });
+          scr.drawImage(img, sx, sy, meta.tileW * scaleX, meta.tileH * scaleY, dx, y + yOff, meta.tileW, meta.tileH, {
+            transparent,
+            smooth: scaleX > 1 || scaleY > 1,
+          });
         };
         const img = this.art.getImage(url);
         if (img) drawLayer(img);

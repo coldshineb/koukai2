@@ -33,6 +33,8 @@ export * from "./web/src/core/prefs.ts";
 export * from "./web/src/core/sfx.js";
 export * from "./web/src/core/screen.js";
 export * from "./web/src/core/font.js";
+export * from "./web/src/core/utf8_cstr.ts";
+export * from "./web/src/ui/text_util.ts";
 export * from "./web/src/core/sys.js";
 export * from "./web/src/core/palette.js";
 export * from "./web/src/core/ls11.js";

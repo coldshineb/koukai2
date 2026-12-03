@@ -367,6 +367,21 @@ function drawFloatingHud(scene: any, atSea: boolean) {
 let wideStageCanvas: HTMLCanvasElement | null = null;
 let wideStageCtx: CanvasRenderingContext2D | null = null;
 
+/** 出海或回主菜单时清理港内 2D 离屏画布、调色盘/挤压图集及海图块缓存 */
+export function releaseWorldRendererCaches() {
+  palSheetCache.clear();
+  extrudedHdCache.clear();
+  seaChunkCache.clear();
+  seaChunkTmp = null;
+  seaChunkWmRef = null;
+  if (wideStageCanvas) {
+    wideStageCanvas.width = 0;
+    wideStageCanvas.height = 0;
+    wideStageCanvas = null;
+  }
+  wideStageCtx = null;
+}
+
 /** 取得与屏幕 DPR 无关的 1:1 整数像素离屏舞台画布，杜绝 HiDPI 缩放下拼接图块产生 1px 黑线 */
 function getWideStageCtx(fallback: CanvasRenderingContext2D, vw: number, vh: number): CanvasRenderingContext2D {
   if (typeof document === "undefined") return fallback;
@@ -673,7 +688,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
         portStyle: hdLayout?.style ?? 0,
       });
       evictUploadedGlImages(art, [
-        nrmS, matS, chNrmS, bldAlbS, bldNrmS, bldMatS, groundAlbS, groundNrmS, arrowAlbS, arrowNrmS,
+        albS, nrmS, matS, chAlbS, chNrmS, bldAlbS, bldNrmS, bldMatS, groundAlbS, groundNrmS, arrowAlbS, arrowNrmS,
       ]);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
@@ -1148,7 +1163,7 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
           chNrm: shipsNrmS.url,
         },
       });
-      evictUploadedGlImages(art, [nrmS, matS, shipsNrmS]);
+      evictUploadedGlImages(art, [albS, nrmS, matS, shipsAlbS, shipsNrmS]);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);

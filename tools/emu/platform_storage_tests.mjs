@@ -142,10 +142,13 @@ await test("loadPrefs & savePrefs read from and mirror to native disk storage", 
   assert.equal(p.bgmPack, "cd30");
   assert.equal(p.unlock1552, true);
   assert.equal(p.expeditionConsole, true);
+  assert.equal(p.hdPortraits, true);
 
-  M.savePrefs({ ...p, unlockCashCap: true });
+  M.savePrefs({ ...p, unlockCashCap: true, hdPortraits: false });
   assert.equal(JSON.parse(diskPrefs).unlockCashCap, true);
+  assert.equal(JSON.parse(diskPrefs).hdPortraits, false);
   assert.equal(JSON.parse(ls.getItem("uw2.prefs.v1")).unlockCashCap, true);
+  assert.equal(M.loadPrefs().hdPortraits, false);
 
   delete globalThis.uw2Storage;
   delete globalThis.localStorage;

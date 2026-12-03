@@ -62,6 +62,10 @@ export class Scenario {
     const camp = this.st?.campaign === "gaiden" ? "gaiden" : "uw2";
     const key = `${camp}:${n}`;
     if (this.files[key]) return this.files[key];
+    // 仅保留公用剧本 (0) 与当前激活主角剧本，避免把 7 份大体积剧情 AST 全量滞留在 V8 堆内
+    for (const oldKey of Object.keys(this.files)) {
+      if (oldKey !== `${camp}:0` && oldKey !== key) delete this.files[oldKey];
+    }
     const D = this.c.scenarioData;
     let story = camp === "uw2" ? D?.story?.[n] : D?.gaidenStory?.[n];
     if (!story) {
@@ -69,7 +73,7 @@ export class Scenario {
         story = liftScenarioToStory(n, D.snr[n], D.mes[n]);
       } else {
         const sub = camp === "gaiden" ? "gaiden/scenario" : "scenario";
-        story = await loadJSON(`${this.c.ASSETS}/${sub}/story${n}.json`);
+        story = await loadJSON(`${this.c.ASSETS}/${sub}/story${n}.json`, { cache: false });
       }
     }
     return (this.files[key] = story);

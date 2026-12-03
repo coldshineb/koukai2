@@ -1001,7 +1001,10 @@ export function liftEntryControlFlow(
 
       if (ins.k === "jmp_if_not") {
         const to: number = ins.to;
-        const cond: StoryCond = { cmp: ins.cmp, dst: ins.dst, src: ins.src };
+        // 原版剧本 VM 对旗标测试指令 (0xAC=flag==0 / 0xAD=flag==1) 恒做等值比较；
+        // snr2json.py 因 0xAD 低 2 位 c=1 把其标为 cmp="ne"，此处统一归一化为 "eq" 防止条件取反串位
+        const cmp = "flag" in ins.dst ? "eq" : ins.cmp;
+        const cond: StoryCond = { cmp, dst: ins.dst, src: ins.src };
         let lim = Infinity;
         for (const s of stopSet) if (s < lim) lim = s;
 

@@ -1,5 +1,5 @@
 // save/store.ts — 现代无限槽位 JSON 存盘保存管理 (桌面/安卓原生文件主存盘 + IndexedDB + localStorage 同步 + 导入导出)
-import { createEmptyBundleV2, createSaveSlotV2, decodeGaidenExtHex, isSaveBundleV2, parseSaveJsonV2, slotV2ToLegacyHeader, v2ToStateBytes, SAVE_SLOTS_COUNT } from "./format.ts";
+import { createEmptyBundleV2, createSaveSlotV2, decodeGaidenExtHex, isSaveBundleV2, parseSaveJsonV2, slotV2ToLegacyHeader, stateBytesToV2, v2ToStateBytes, SAVE_SLOTS_COUNT } from "./format.ts";
 import type { SaveBundleV2, SaveSlotV2 } from "./format.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import type { CampaignId } from "../model/campaign.ts";
@@ -293,6 +293,8 @@ export class SaveStore {
   ): SaveSlotV2 {
     this.ensureSlotCapacity(i);
     const slot = createSaveSlotV2(i, stateBytes, header15, this.schema, this.codec, {
+      includeCompat: false,
+      baseStateBytes: this.baseState,
       extraTradeLogs,
       campaign: meta?.campaign,
       extBytes: meta?.extBytes,
@@ -318,6 +320,8 @@ export class SaveStore {
     meta?: { campaign?: CampaignId; extBytes?: Uint8Array | null },
   ): SaveSlotV2 {
     const slot = createSaveSlotV2("auto", stateBytes, header15, this.schema, this.codec, {
+      includeCompat: false,
+      baseStateBytes: this.baseState,
       extraTradeLogs,
       campaign: meta?.campaign,
       extBytes: meta?.extBytes,
@@ -373,11 +377,12 @@ export class SaveStore {
     return out;
   }
 
-  /** 导出纯 JSON 字符串 (可选择省略 _compat 以取得最精简人类可读存盘) */
+  /** 导出纯 JSON 字符串 (默认省略 _compat 以取得精简可读存盘) */
   exportJson(opts: { pretty?: boolean; stripCompat?: boolean; slotIndex?: number } = {}): string {
+    const stripCompat = opts.stripCompat ?? true;
     const strip = (slot: SaveSlotV2 | null): SaveSlotV2 | null => {
       if (!slot) return null;
-      if (!opts.stripCompat) return slot;
+      if (!stripCompat) return slot;
       const { _compat, ...cleanState } = slot.state;
       return { ...slot, state: cleanState };
     };
@@ -430,13 +435,25 @@ export class SaveStore {
     return { kind: "json-slot", entries: [{ sourceIndex: srcIdx, slot: parsed }] };
   }
 
-  /** 将用户选定的存盘项写入指定目标槽位 (不限 1–10 号，可自动扩充至任意后方槽位) */
+  /** 将用户选定的存盘项写入指定目标槽位 (不限 1–10 号，可自动扩充至任意后方槽位；自动剥离冗余 _compat) */
   importSlots(items: Array<{ slot: SaveSlotV2; targetIndex: number }>, heroId?: number): number {
     let count = 0;
     for (const { slot, targetIndex } of items) {
       if (targetIndex < 0) continue;
       this.ensureSlotCapacity(targetIndex);
-      this.bundle.slots[targetIndex] = { ...slot, slotIndex: targetIndex };
+      let normalizedState = slot.state;
+      if (normalizedState._compat) {
+        const rawBytes = v2ToStateBytes(normalizedState, this.schema, this.codec, this.baseState);
+        const clean = stateBytesToV2(rawBytes, this.schema, this.codec, {
+          includeCompat: false,
+          baseStateBytes: this.baseState,
+        });
+        if (normalizedState.campaign === "gaiden") clean.campaign = "gaiden";
+        if (normalizedState.gaidenExtHex) clean.gaidenExtHex = normalizedState.gaidenExtHex;
+        if (normalizedState.extraTradeLogs?.length) clean.extraTradeLogs = normalizedState.extraTradeLogs;
+        normalizedState = clean;
+      }
+      this.bundle.slots[targetIndex] = { ...slot, slotIndex: targetIndex, state: normalizedState };
       count++;
     }
     if (typeof heroId === "number") this.bundle.heroId = heroId;

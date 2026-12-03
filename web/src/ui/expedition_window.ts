@@ -17,7 +17,7 @@ import { ListSelect } from "./dos/listsel.js";
 import { createScrollMemory, getPersonPortraitSrc, getSafeInsets, handleModalTabArrowKey, hasDom } from "./modals.ts";
 import type { ScrollMemory } from "./modals.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
-import { encodeTextForFont } from "./t2s.ts";
+import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
 
 type TabId = "ports" | "villages" | "hero" | "navigators" | "ships";
 type PortFilter = "all" | "normal" | "supply" | "found" | "unfound";
@@ -1542,16 +1542,12 @@ function renderShipsTab(root: HTMLElement, ctx: any): void {
     renameBtn.textContent = "改名";
     renameBtn.addEventListener("click", () => {
       const txt = nameInp.value.trim();
-      if (!txt || !ctx.font) return;
-      try {
-        const enc = encodeTextForFont(ctx.font, txt);
-        if (!enc) throw new Error("unmapped");
-        writeShipName(rec, enc);
-        syncGameVisuals(ctx, `已改名为 ${txt}`);
-        renderContents();
-      } catch {
-        syncGameVisuals(ctx, "船名含字库未收录字符，未能改名");
-      }
+      if (!txt) return;
+      const enc = encodeUtf8FieldBytes(txt, 14);
+      if (!enc.length) return;
+      writeShipName(rec, enc);
+      syncGameVisuals(ctx, `已改名为 ${txt}`);
+      renderContents();
     });
     nameRow.append(nameInp, renameBtn);
 
@@ -1739,8 +1735,8 @@ function renderShipsTab(root: HTMLElement, ctx: any): void {
       makeNumEditor("货舱上限", rec.maxCargo, 0, 9999, v => { rec.maxCargo = v; syncGameVisuals(ctx); }),
       makeNumEditor("船体材质标志", rec.flags, 0, 255, v => { rec.flags = v; syncGameVisuals(ctx); }),
       makeNumEditor("水手士气", cs.morale, 0, 100, v => { cs.morale = v; syncGameVisuals(ctx); }),
-      makeNumEditor("驾驶比例 %", cs.navRatio, 0, 100, v => { cs.navRatio = v; syncGameVisuals(ctx); }),
-      makeNumEditor("瞭望比例 %", cs.lookRatio, 0, 100, v => { cs.lookRatio = v; syncGameVisuals(ctx); }),
+      makeNumEditor("驾驶比例 %", cs.lookRatio, 0, 100, v => { cs.lookRatio = v; syncGameVisuals(ctx); }),
+      makeNumEditor("瞭望比例 %", cs.navRatio, 0, 100, v => { cs.navRatio = v; syncGameVisuals(ctx); }),
     );
     specBox.append(specTitle, specFields);
 

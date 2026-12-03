@@ -594,10 +594,10 @@ export class CrewSlotView {
   /** +0x06: 砲弹 */
   get ammo(): number { return this.st.u16(this.addr + 0x06); }
   set ammo(v: number) { this.st.set16(this.addr + 0x06, v); }
-  /** +0x08: 驾驶水手比例 (%) */
+  /** +0x08: 瞭望水手比例 (%) (注: 兼容 schema.json 原命名 navRatio，默认 25%) */
   get navRatio(): number { return this.st.u8(this.addr + 0x08); }
   set navRatio(v: number) { this.st.set8(this.addr + 0x08, v); }
-  /** +0x09: 瞭望水手比例 (%) */
+  /** +0x09: 驾驶(操帆)水手比例 (%) (注: 兼容 schema.json 原命名 lookRatio，默认 50%) */
   get lookRatio(): number { return this.st.u8(this.addr + 0x09); }
   set lookRatio(v: number) { this.st.set8(this.addr + 0x09, v); }
   /** +0x0a: 总载重 (seg0:5db1) */
