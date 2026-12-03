@@ -27,29 +27,36 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
   const remodelLabels = [...UI_STR.remodelTabs];
   const initGreet = capMsg(c, 0x4d);
 
-  // 依原版 rmFigure / rmGuns 规则：每次切换到「船首像」或「武装」子分页时都进行 1/20 稀有品判定（与原版反复进出子菜单刷彩蛋完全一致）
+  const hexToU8 = (s: string) => Uint8Array.from([...(s.match(/../g) || []).map(h => parseInt(h, 16)), 0]);
+  const matTab = (c.portAssets?.data?.build?.materials || []).map(hexToU8);
+  const figTab = (c.portAssets?.data?.build?.figureheads || []).map(hexToU8);
+
+  // 依原版 rmFigure / rmGuns 规则：切入「船首像」或「武装」时进行 1/20 稀有品判定；
+  // 同一次进造船厂内保留已刷出的最高稀有档位（不因误点页签丢失，未达最高档仍可继续刷升级），且切到无稀有品的子页时清掉旧提示
   const eco = m.portEconomy(b.port), ecoEx = getPortEcoExtra(eco), hero = m.heroPerson(), rng = c.sys.rng;
-  let figCount = Math.min(8, Math.trunc(eco.commerce / 100) + 1);
-  let gunCount = Math.min(6, Math.trunc(((eco.industry + eco.commerce) & 0xffff) / 200) + 1);
-  let specialNotice = "";
+  const baseFigCount = () => Math.min(8, Math.trunc(eco.commerce / 100) + 1);
+  const baseGunCount = () => Math.min(6, Math.trunc(((eco.industry + eco.commerce) & 0xffff) / 200) + 1);
+  let figCount = baseFigCount();
+  let gunCount = baseGunCount();
+  const specialMsgText = capMsg(c, 0x10a);
   const rollFigureheads = () => {
-    figCount = Math.min(8, Math.trunc(eco.commerce / 100) + 1);
+    const base = baseFigCount();
+    let rolled = base;
     if (eco.industry > 800 && eco.commerce > 800 && hero.getStats(7) > 80 && !rng.random(20)) {
-      figCount++;
-      if (rng.random(hero.getStats(7)) >= 90) figCount++;
-      specialNotice = capMsg(c, 0x10a);
-      return true;
+      rolled++;
+      if (rng.random(hero.getStats(7)) >= 90) rolled++;
     }
-    return false;
+    figCount = Math.max(figCount, rolled);
+    return figCount > base;
   };
   const rollGuns = () => {
-    gunCount = Math.min(6, Math.trunc(((eco.industry + eco.commerce) & 0xffff) / 200) + 1);
+    const base = baseGunCount();
+    let rolled = base;
     if (eco.industry > 900 && eco.commerce > 900 && hero.getStats(7) > 90 && !rng.random(20)) {
-      gunCount++;
-      specialNotice = capMsg(c, 0x10a);
-      return true;
+      rolled++;
     }
-    return false;
+    gunCount = Math.max(gunCount, rolled);
+    return gunCount > base;
   };
 
   let tab = 0; // 0:造新船, 1:买旧船, 2:修理, 3:卖船, 4:改造, 5:工业投资
@@ -71,11 +78,33 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
     haggleOpen: false,
     haggleAccRand: 5,
   };
-  let notice = specialNotice || initGreet;
+  let notice = initGreet;
 
-  const hexToU8 = (s: string) => Uint8Array.from([...(s.match(/../g) || []).map(h => parseInt(h, 16)), 0]);
-  const matTab = (c.portAssets?.data?.build?.materials || []).map(hexToU8);
-  const figTab = (c.portAssets?.data?.build?.figureheads || []).map(hexToU8);
+  const syncRemodelNotice = () => {
+    if (rmSub === 0) {
+      if (rollFigureheads()) {
+        const rares: string[] = [];
+        for (let v = baseFigCount() + 1; v <= figCount; v++) {
+          rares.push(figTab[v] ? decodeCleanCstr(codec, figTab[v]) : `#${v}`);
+        }
+        notice = `${specialMsgText}（稀有船首像：${rares.join(" / ")}）`;
+      } else if (notice.startsWith(specialMsgText)) {
+        notice = initGreet;
+      }
+    } else if (rmSub === 1) {
+      if (rollGuns()) {
+        const rares: string[] = [];
+        for (let v = baseGunCount() + 1; v <= gunCount; v++) {
+          rares.push(decodeCleanCstr(codec, b.BT.cannons[v]));
+        }
+        notice = `${specialMsgText}（稀有武装：${rares.join(" / ")}）`;
+      } else if (notice.startsWith(specialMsgText)) {
+        notice = initGreet;
+      }
+    } else if (notice.startsWith(specialMsgText)) {
+      notice = initGreet;
+    }
+  };
 
   const encodeShipNameSafe = (txt: string, fallback: Uint8Array): Uint8Array => {
     const trimmed = txt.trim();
@@ -167,7 +196,7 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
         return { S, M, si };
       };
 
-      const render = () => scrollMem.run(`tab:${tab}`, () => {
+      const render = () => scrollMem.run(tab === 4 ? `tab:4:${rmSub}` : `tab:${tab}`, () => {
         shell.moneyPill.textContent = fmtMoneyPill(b.money);
         shell.toastEl.textContent = notice;
 
@@ -187,10 +216,8 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
             replaceSlot = -1;
             designState.crew = -1;
             designState.guns = -1;
-            if (tab === 4) {
-              if (rmSub === 0 && rollFigureheads()) notice = specialNotice;
-              else if (rmSub === 1 && rollGuns()) notice = specialNotice;
-            }
+            if (tab === 4) syncRemodelNotice();
+            else if (notice.startsWith(specialMsgText)) notice = initGreet;
             render();
           });
           shell.toolbar.appendChild(btn);
@@ -662,11 +689,8 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
           rt.textContent = tabLabels[4];
           right.appendChild(rt);
 
-          const box = document.createElement("div");
-          box.className = "uw2-action-box";
-
           const subBar = document.createElement("div");
-          subBar.style.cssText = "display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;";
+          subBar.style.cssText = "display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;flex-shrink:0;";
           remodelLabels.forEach((rl, ri) => {
             const sb = document.createElement("button");
             sb.className = `uw2-btn ${rmSub === ri ? "active" : ""}`;
@@ -674,13 +698,17 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
             sb.textContent = rl;
             sb.addEventListener("click", () => {
               rmSub = ri;
-              if (ri === 0 && rollFigureheads()) notice = specialNotice;
-              else if (ri === 1 && rollGuns()) notice = specialNotice;
+              syncRemodelNotice();
               render();
             });
             subBar.appendChild(sb);
           });
-          box.appendChild(subBar);
+          right.appendChild(subBar);
+
+          const box = document.createElement("div");
+          box.className = "uw2-action-box";
+          box.style.cssText = "flex:1 1 0;min-height:0;overflow-y:auto;";
+          box.setAttribute("data-uw2-scroll", "1");
 
           const slot = fleetSlots[selIdx];
           const slotView = heroOrDockSlot(m, slot), cs = m.crewSlot(slot), ship = m.ship(slotView.ship);
@@ -688,15 +716,31 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
           if (rmSub === 0) {
             // 船首像
             if (selFig > figCount) selFig = 1;
+            const baseF = baseFigCount();
+            if (figCount > baseF) {
+              const rares: string[] = [];
+              for (let v = baseF + 1; v <= figCount; v++) {
+                rares.push(figTab[v] ? decodeCleanCstr(codec, figTab[v]) : `#${v}`);
+              }
+              const rareBan = document.createElement("div");
+              rareBan.style.cssText = "padding:6px 10px;border-radius:6px;background:rgba(218,165,32,0.16);border:1px solid rgba(184,134,11,0.55);color:#7c4d08;font-size:12.5px;font-weight:700;";
+              rareBan.textContent = `★ 稀有船首像已出现：${rares.join(" / ")}`;
+              box.appendChild(rareBan);
+            }
             const fGrid = document.createElement("div");
             fGrid.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:6px;";
             for (let v = 1; v <= figCount; v++) {
               const nm = figTab[v] ? decodeCleanCstr(codec, figTab[v]) : `#${v}`;
               const price = v * v * 500;
+              const isRare = v > baseF;
+              const equipped = cs.figurehead === v;
               const fb = document.createElement("button");
               fb.className = `uw2-row-card ${selFig === v ? "selected" : ""}`;
-              fb.style.cssText = "display:flex;justify-content:space-between;padding:7px 10px;font-size:13px;";
-              fb.innerHTML = `<span>${nm}</span><span style="color:#7c5216;">${price.toLocaleString()}</span>`;
+              fb.style.cssText =
+                "display:flex;justify-content:space-between;align-items:center;padding:7px 10px;font-size:13px;" +
+                (isRare ? "border-color:rgba(184,134,11,0.75);background:rgba(255,244,204,0.72);" : "");
+              const labelTxt = `${isRare ? "★ " : ""}${nm}${equipped ? " · 已装" : ""}`;
+              fb.innerHTML = `<span style="${isRare ? "font-weight:700;color:#7c4d08;" : ""}">${labelTxt}</span><span style="color:#7c5216;">${price.toLocaleString()}</span>`;
               fb.addEventListener("click", () => { selFig = v; render(); });
               fGrid.appendChild(fb);
             }
@@ -719,15 +763,29 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
           } else if (rmSub === 1) {
             // 武装
             if (selGun > gunCount) selGun = 1;
+            const baseG = baseGunCount();
+            if (gunCount > baseG) {
+              const rares: string[] = [];
+              for (let v = baseG + 1; v <= gunCount; v++) {
+                rares.push(decodeCleanCstr(codec, b.BT.cannons[v]));
+              }
+              const rareBan = document.createElement("div");
+              rareBan.style.cssText = "padding:6px 10px;border-radius:6px;background:rgba(218,165,32,0.16);border:1px solid rgba(184,134,11,0.55);color:#7c4d08;font-size:12.5px;font-weight:700;";
+              rareBan.textContent = `★ 稀有武装已出现：${rares.join(" / ")}`;
+              box.appendChild(rareBan);
+            }
             const gGrid = document.createElement("div");
             gGrid.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:6px;";
             for (let v = 1; v <= gunCount; v++) {
               const nm = decodeCleanCstr(codec, b.BT.cannons[v]);
               const unitP = domS16(b.BT.cannonPrice[v]);
+              const isRare = v > baseG;
               const gb = document.createElement("button");
               gb.className = `uw2-row-card ${selGun === v ? "selected" : ""}`;
-              gb.style.cssText = "display:flex;justify-content:space-between;padding:7px 10px;font-size:13px;";
-              gb.innerHTML = `<span>${nm}</span><span style="color:#7c5216;">${unitP.toLocaleString()}</span>`;
+              gb.style.cssText =
+                "display:flex;justify-content:space-between;align-items:center;padding:7px 10px;font-size:13px;" +
+                (isRare ? "border-color:rgba(184,134,11,0.75);background:rgba(255,244,204,0.72);" : "");
+              gb.innerHTML = `<span style="${isRare ? "font-weight:700;color:#7c4d08;" : ""}">${isRare ? "★ " : ""}${nm}</span><span style="color:#7c5216;">${unitP.toLocaleString()}</span>`;
               gb.addEventListener("click", () => { selGun = v; render(); });
               gGrid.appendChild(gb);
             }
