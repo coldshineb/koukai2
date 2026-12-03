@@ -4,7 +4,7 @@
 import { GameConst, ItemFlag } from "../model/flags.ts";
 import { personByAddr, personRawBytes } from "../model/world_helpers.ts";
 import { hasDom, runDomStoryCard } from "../ui/modals.ts";
-import { renderWideDuel, hideDomDuelHud, runDomDuelMove } from "../ui/duel_hud.ts";
+import { renderWideDuel, hideDomDuelHud, runDomDuelMove, selectGaidenDuelFighter } from "../ui/duel_hud.ts";
 import { renderWideSea } from "../renderer/world.ts";
 import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
 
@@ -130,15 +130,28 @@ export class Duel {
     const siP = personByAddr(m, h === 0 ? this.u16(0x9d46) : this.u16(0x9d44));
     const bgMode = this.duelBgMode();
     if (this.c.art && hasDom()) {
-      const bgEntry = bgMode === "port" ? this.c.art.graphEntry?.("GRAPH.DAT", 0x18) : null;
+      const art = this.c.art;
+      const dm = art.manifest?.duel;
+      const bgEntry = bgMode === "port" ? art.graphEntry?.("GRAPH.DAT", 0x18) : null;
       const bgUrl = bgMode === "cliff"
-        ? this.c.art.backgroundUrl?.("ending_cliff")
+        ? art.backgroundUrl?.("ending_cliff")
         : bgMode === "port"
-          ? (bgEntry ? `${this.c.art.baseUrl}/${bgEntry.path}` : null)
-          : this.c.art.backgroundUrl?.("duel_bg");
-      const deckUrl = this.c.art.duelDeckUrl?.(bgMode);
-      const urls = [bgUrl, deckUrl].filter(Boolean);
-      if (urls.length) await this.c.art.preloadUrls(urls).catch(() => {});
+          ? (bgEntry ? `${art.baseUrl}/${bgEntry.path}` : null)
+          : art.backgroundUrl?.("duel_bg");
+      const deckUrl = art.duelDeckUrl?.(bgMode) ?? (dm?.decks?.[bgMode] ? `${art.baseUrl}/${dm.decks[bgMode].path}` : null);
+      const isGaiden = this.st?.campaign === "gaiden";
+      const fHero = selectGaidenDuelFighter(0, g.hero, 0, isGaiden);
+      const fOpp = selectGaidenDuelFighter(1, g.hero, diP.portrait, isGaiden);
+      const fighterUrl = key => art.duelFighter?.(key)?.url ?? (dm?.fighters?.[key] ? `${art.baseUrl}/${dm.fighters[key].path}` : null);
+      const urls = [
+        bgUrl,
+        deckUrl,
+        ...(bgMode === "sea" && dm?.rails?.left ? [`${art.baseUrl}/${dm.rails.left.path}`] : []),
+        ...(bgMode === "sea" && dm?.rails?.right ? [`${art.baseUrl}/${dm.rails.right.path}`] : []),
+        fighterUrl(fHero),
+        fighterUrl(fOpp),
+      ].filter(Boolean);
+      if (urls.length) await art.preloadUrls(urls).catch(() => {});
     }
     scr.clear(0);                                                       // 07f7
     graph.draw(0x17, 0, 0);

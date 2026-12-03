@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webFrame } = require("electron");
 
 contextBridge.exposeInMainWorld("uw2Storage", {
   platform: "electron",
@@ -10,4 +10,7 @@ contextBridge.exposeInMainWorld("uw2Storage", {
   getSaveDir: () => ipcRenderer.invoke("uw2:get-save-dir"),
   openSaveDir: () => ipcRenderer.invoke("uw2:open-save-dir"),
   exportFile: (filename, content) => ipcRenderer.invoke("uw2:export-file", filename, content),
+  trimMemory: () => {
+    try { webFrame.clearCache(); } catch { /* ignore */ }
+  },
 });

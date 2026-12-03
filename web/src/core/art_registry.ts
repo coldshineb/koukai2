@@ -139,6 +139,64 @@ export class ArtRegistry {
     await Promise.all(urls.filter((u): u is string => !!u).map(u => this.loadImage(u)));
   }
 
+  /** 释放单张缓存位图及其底层解码内存（若仍在页面渲染需确保不再直接通过 getImage 读取） */
+  evictUrl(url: string | null | undefined): boolean {
+    if (!url) return false;
+    this.loading.delete(url);
+    const img = this.images.get(url);
+    if (!img) return false;
+    this.images.delete(url);
+    try {
+      img.onload = null;
+      img.onerror = null;
+      img.src = "";
+    } catch { /* ignore */ }
+    return true;
+  }
+
+  /** 触发宿主内存缓存清理（如 Electron Blink MemoryCache），立刻回收已释放解码图块 */
+  trimNativeCache(): void {
+    try {
+      if (typeof window !== "undefined") {
+        (window as any).uw2Storage?.trimMemory?.();
+      }
+    } catch { /* ignore */ }
+  }
+
+  /**
+   * 仅保留当前所在港口风貌的高清图集与建筑图集，其余风貌与一次性过场/单挑大图全部释放。
+   * 传 `(null, null)`（如出海时）会连带清理全部港口高清资源与共享地面/门前箭头图集。
+   */
+  retainPortHdStyle(activeChipSet: string | null, activeStyle: number | null): number {
+    let evicted = 0;
+    const dropGround = activeChipSet === null && activeStyle === null;
+    for (const url of [...this.images.keys()]) {
+      const mSheet = /\/hd\/sheets\/(portchip_\d+)(?:_nrm|_mat)?\.png$/.exec(url);
+      if (mSheet) {
+        if (mSheet[1] !== activeChipSet) {
+          if (this.evictUrl(url)) evicted++;
+        }
+        continue;
+      }
+      const mBld = /\/hd\/buildings\/bld_style_(\d+)(?:_nrm|_mat)?\.png$/.exec(url);
+      if (mBld) {
+        if (Number(mBld[1]) !== activeStyle) {
+          if (this.evictUrl(url)) evicted++;
+        }
+        continue;
+      }
+      if (dropGround && /\/hd\/buildings\/hd_(?:ground_atlas|door_arrows)(?:_nrm)?\.png$/.test(url)) {
+        if (this.evictUrl(url)) evicted++;
+        continue;
+      }
+      if (/\/art\/(?:gaiden\/)?(?:opening|ending|events|duel)\//.test(url)) {
+        if (this.evictUrl(url)) evicted++;
+      }
+    }
+    if (evicted > 0) this.trimNativeCache();
+    return evicted;
+  }
+
   // 直接将单张 PNG (支持任意倍数高清重绘版本) 绘制到 Screen 的 HD 2D 画布
   drawEntry(
     scr: any,

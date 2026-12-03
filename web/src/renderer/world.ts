@@ -331,6 +331,35 @@ function drawSheetTileDirect(
   return false;
 }
 
+const readyImg = (im: HTMLImageElement | null | undefined) => Boolean(im && im.complete && (im.naturalWidth || im.width) > 0);
+
+interface ResolvedGlTex {
+  ready: boolean;
+  img: HTMLImageElement | null;
+  url: string | null;
+}
+
+function resolveGlTex(
+  gl: ReturnType<typeof getSharedHd2dRenderer>,
+  art: any,
+  key: string,
+  url: string | null | undefined,
+): ResolvedGlTex {
+  if (!url) return { ready: false, img: null, url: null };
+  if (gl?.hasImageTex(key, url)) return { ready: true, img: null, url };
+  const img = art?.getImage?.(url) ?? null;
+  return readyImg(img) ? { ready: true, img, url } : { ready: false, img: null, url };
+}
+
+function evictUploadedGlImages(art: any, items: (ResolvedGlTex | null | undefined)[]) {
+  if (!art?.evictUrl) return;
+  let dropped = false;
+  for (const it of items) {
+    if (it?.img && it.url && art.evictUrl(it.url)) dropped = true;
+  }
+  if (dropped) art.trimNativeCache?.();
+}
+
 function drawFloatingHud(scene: any, atSea: boolean) {
   syncDomWorldHud(scene, atSea);
 }
@@ -530,16 +559,16 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
 
   const portMode = typeof portScene.time === "number" ? portModeFromTime(portScene.time) : undefined;
 
-  const readyImg = (im: HTMLImageElement | null | undefined) => Boolean(im && im.complete && (im.naturalWidth || im.width) > 0);
+  const glCandidate = useHd ? getSharedHd2dRenderer() : null;
   const hdLayout = useHd && portScene.hdBaseMap && portScene.hdLayout ? portScene.hdLayout : null;
-  const bldAlb = hdLayout ? art.getImage(art.hdBuildingUrl?.(hdLayout.style)) : null;
-  const bldNrm = hdLayout ? art.getImage(art.hdBuildingNormalUrl?.(hdLayout.style)) : null;
-  const bldMat = hdLayout ? art.getImage(art.hdBuildingMatUrl?.(hdLayout.style)) : null;
-  const groundAtlas = hdLayout ? art.getImage(art.hdGroundAtlasUrl?.()) : null;
-  const groundNrm = hdLayout ? art.getImage(art.hdGroundNormalUrl?.()) : null;
-  const arrowAlb = art.getImage(art.hdDoorArrowsUrl?.());
-  const arrowNrm = art.getImage(art.hdDoorArrowsNormalUrl?.());
-  const useHdBuildings = Boolean(hdLayout && (hdLayout.buildings.length === 0 || readyImg(bldAlb)));
+  const bldAlbS = resolveGlTex(glCandidate, art, "bld_alb", hdLayout ? art.hdBuildingUrl?.(hdLayout.style) : null);
+  const bldNrmS = resolveGlTex(glCandidate, art, "bld_nrm", hdLayout ? art.hdBuildingNormalUrl?.(hdLayout.style) : null);
+  const bldMatS = resolveGlTex(glCandidate, art, "bld_mat", hdLayout ? art.hdBuildingMatUrl?.(hdLayout.style) : null);
+  const groundAlbS = resolveGlTex(glCandidate, art, "ground_alb", hdLayout ? art.hdGroundAtlasUrl?.() : null);
+  const groundNrmS = resolveGlTex(glCandidate, art, "ground_nrm", hdLayout ? art.hdGroundNormalUrl?.() : null);
+  const arrowAlbS = resolveGlTex(glCandidate, art, "door_arrow_alb", art.hdDoorArrowsUrl?.());
+  const arrowNrmS = resolveGlTex(glCandidate, art, "door_arrow_nrm", art.hdDoorArrowsNormalUrl?.());
+  const useHdBuildings = Boolean(hdLayout && (hdLayout.buildings.length === 0 || bldAlbS.ready));
   const mapBytes: Uint8Array = useHdBuildings ? portScene.hdBaseMap : M;
   const visibleBuildings: Hd2dBuilding[] = [];
   if (useHdBuildings && hdLayout) {
@@ -562,7 +591,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
 
   const visibleDoorArrows: Hd2dBuilding[] = [];
   const doorBytes: Uint8Array | undefined = portScene.door;
-  if (useHdBuildings && doorBytes && readyImg(arrowAlb)) {
+  if (useHdBuildings && doorBytes && arrowAlbS.ready) {
     const arrowStyle = (hdLayout?.style ?? 0) % 7;
     const u0 = arrowStyle / 7 + 0.002;
     const u1 = (arrowStyle + 1) / 7 - 0.002;
@@ -581,64 +610,81 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
   }
 
   // 优先走 WebGL2 HD-2D 实时光影/法线/阴影/波光水面/移轴景深管线
-  if (useHd) {
+  if (useHd && glCandidate) {
     const sheetMeta = art.baseSheet?.(sheetName) ?? art.sheet?.(sheetName);
     const charsMeta = art.baseSheet?.("chars") ?? art.sheet?.("chars");
-    const albSheet = art.getImage(art.hdSheetUrl?.(sheetName));
-    const nrmSheet = art.getImage(art.hdSheetNormalUrl?.(sheetName));
-    const matSheet = art.getImage(art.hdSheetMatUrl?.(sheetName));
-    const charsAlb = art.getImage(art.hdSheetUrl?.("chars"));
-    const charsNrm = art.getImage(art.hdSheetNormalUrl?.("chars"));
-    const glBldReady = !useHdBuildings || visibleBuildings.length === 0 || (readyImg(bldAlb) && readyImg(bldNrm) && readyImg(bldMat));
-    if (sheetMeta && charsMeta && glBldReady && readyImg(albSheet) && readyImg(nrmSheet) && readyImg(matSheet) && readyImg(charsAlb) && readyImg(charsNrm)) {
-      const glRenderer = getSharedHd2dRenderer();
-      if (glRenderer) {
-        const { mode, fade } = calcHdFadeFactor(scr, portMode);
-        const glOut = glRenderer.render({
-          vw,
-          vh,
-          mapBytes,
-          mapW: P_MAP_W,
-          mapH: P_MAP_W,
-          camPxX,
-          camPxY,
-          tilePx: TILE,
-          timeSec: tNow * 0.001,
-          gameTime: portScene.time ?? portScene.m?.globals?.time ?? 30,
-          mode,
-          fade,
-          heroScreenX: hxPx + TILE,
-          heroScreenY: hyPx + TILE * 1.4,
-          albSheet: albSheet!,
-          nrmSheet: nrmSheet!,
-          matSheet: matSheet!,
-          charsAlb: charsAlb!,
-          charsNrm: charsNrm!,
-          sheetCols: sheetMeta.cols,
-          sheetRows: sheetMeta.rows,
-          charsCols: charsMeta.cols,
-          charsRows: charsMeta.rows,
-          sprites: visibleSprites,
-          bldAlb: useHdBuildings ? bldAlb : null,
-          bldNrm: useHdBuildings ? bldNrm : null,
-          bldMat: useHdBuildings ? bldMat : null,
-          buildings: useHdBuildings ? visibleBuildings : undefined,
-          doorArrows: visibleDoorArrows.length > 0 ? visibleDoorArrows : undefined,
-          doorArrowAlb: readyImg(arrowAlb) ? arrowAlb : null,
-          doorArrowNrm: readyImg(arrowNrm) ? arrowNrm : null,
-          groundBytes: useHdBuildings ? portScene.hdGroundMap : null,
-          groundAtlas: useHdBuildings && readyImg(groundAtlas) ? groundAtlas : null,
-          groundNrm: useHdBuildings && readyImg(groundNrm) ? groundNrm : null,
-          portStyle: hdLayout?.style ?? 0,
-        });
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
-        if (!scr?._skipHud) drawFloatingHud(portScene, false);
-        return;
-      }
+    const albS = resolveGlTex(glCandidate, art, "alb", art.hdSheetUrl?.(sheetName));
+    const nrmS = resolveGlTex(glCandidate, art, "nrm", art.hdSheetNormalUrl?.(sheetName));
+    const matS = resolveGlTex(glCandidate, art, "mat", art.hdSheetMatUrl?.(sheetName));
+    const chAlbS = resolveGlTex(glCandidate, art, "chAlb", art.hdSheetUrl?.("chars"));
+    const chNrmS = resolveGlTex(glCandidate, art, "chNrm", art.hdSheetNormalUrl?.("chars"));
+    const glBldReady = !useHdBuildings || visibleBuildings.length === 0 || (bldAlbS.ready && bldNrmS.ready && bldMatS.ready);
+    if (sheetMeta && charsMeta && glBldReady && albS.ready && nrmS.ready && matS.ready && chAlbS.ready && chNrmS.ready) {
+      const { mode, fade } = calcHdFadeFactor(scr, portMode);
+      const glOut = glCandidate.render({
+        vw,
+        vh,
+        mapBytes,
+        mapW: P_MAP_W,
+        mapH: P_MAP_W,
+        camPxX,
+        camPxY,
+        tilePx: TILE,
+        timeSec: tNow * 0.001,
+        gameTime: portScene.time ?? portScene.m?.globals?.time ?? 30,
+        mode,
+        fade,
+        heroScreenX: hxPx + TILE,
+        heroScreenY: hyPx + TILE * 1.4,
+        albSheet: albS.img,
+        nrmSheet: nrmS.img,
+        matSheet: matS.img,
+        charsAlb: chAlbS.img,
+        charsNrm: chNrmS.img,
+        sheetCols: sheetMeta.cols,
+        sheetRows: sheetMeta.rows,
+        charsCols: charsMeta.cols,
+        charsRows: charsMeta.rows,
+        sprites: visibleSprites,
+        bldAlb: useHdBuildings ? bldAlbS.img : null,
+        bldNrm: useHdBuildings ? bldNrmS.img : null,
+        bldMat: useHdBuildings ? bldMatS.img : null,
+        buildings: useHdBuildings ? visibleBuildings : undefined,
+        doorArrows: visibleDoorArrows.length > 0 ? visibleDoorArrows : undefined,
+        doorArrowAlb: arrowAlbS.ready ? arrowAlbS.img : null,
+        doorArrowNrm: arrowAlbS.ready && arrowNrmS.ready ? arrowNrmS.img : null,
+        groundBytes: useHdBuildings ? portScene.hdGroundMap : null,
+        groundAtlas: useHdBuildings && groundAlbS.ready ? groundAlbS.img : null,
+        groundNrm: useHdBuildings && groundNrmS.ready ? groundNrmS.img : null,
+        imgUrls: {
+          alb: albS.url,
+          nrm: nrmS.url,
+          mat: matS.url,
+          chAlb: chAlbS.url,
+          chNrm: chNrmS.url,
+          bld_alb: useHdBuildings ? bldAlbS.url : null,
+          bld_nrm: useHdBuildings ? bldNrmS.url : null,
+          bld_mat: useHdBuildings ? bldMatS.url : null,
+          ground_alb: useHdBuildings ? groundAlbS.url : null,
+          ground_nrm: useHdBuildings ? groundNrmS.url : null,
+          door_arrow_alb: arrowAlbS.url,
+          door_arrow_nrm: arrowNrmS.url,
+        },
+        portStyle: hdLayout?.style ?? 0,
+      });
+      evictUploadedGlImages(art, [
+        nrmS, matS, chNrmS, bldAlbS, bldNrmS, bldMatS, groundAlbS, groundNrmS, arrowAlbS, arrowNrmS,
+      ]);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
+      if (!scr?._skipHud) drawFloatingHud(portScene, false);
+      return;
     }
   }
+
+  const bldAlb = bldAlbS.img;
+  const arrowAlb = arrowAlbS.img;
 
   const wctx = getWideStageCtx(ctx, vw, vh);
   wctx.fillStyle = "#081424";
@@ -1030,79 +1076,84 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
   }
 
   // 优先走 WebGL2 HD-2D 全球实时洋面波光/大陆架浅水/山脉浮雕光影管线
-  if (useHd) {
+  const glCandidate = useHd ? getSharedHd2dRenderer() : null;
+  if (useHd && glCandidate) {
     const seaMeta = art.sheet?.("seachip");
     const shipsMeta = art.sheet?.("sea_ships");
-    const albSheet = art.getImage(art.hdSheetUrl?.("seachip"));
-    const nrmSheet = art.getImage(art.hdSheetNormalUrl?.("seachip"));
-    const matSheet = art.getImage(art.hdSheetMatUrl?.("seachip"));
-    const shipsAlb = art.getImage(art.hdSheetUrl?.("sea_ships"));
-    const shipsNrm = art.getImage(art.hdSheetNormalUrl?.("sea_ships"));
-    const ready = (im: HTMLImageElement | null) => Boolean(im && im.complete && (im.naturalWidth || im.width) > 0);
-    if (seaMeta && shipsMeta && ready(albSheet) && ready(nrmSheet) && ready(matSheet) && ready(shipsAlb) && ready(shipsNrm)) {
-      const glRenderer = getSharedHd2dRenderer();
-      if (glRenderer) {
-        const padW = viewCols + 4;
-        const padH = viewRows + 4;
-        const seaBuf = new Uint8Array(padW * padH);
-        for (let r = 0; r < padH; r++) {
-          const wy = baseWY - 2 + r;
-          if (wy < 0 || wy >= SEA_WORLD_H) continue;
-          const rowOff = r * padW;
-          for (let c = 0; c < padW; c++) {
-            seaBuf[rowOff + c] = getGlobalSeaTile(seaScene, baseWX - 2 + c, wy);
-          }
+    const albS = resolveGlTex(glCandidate, art, "sea_alb", art.hdSheetUrl?.("seachip"));
+    const nrmS = resolveGlTex(glCandidate, art, "sea_nrm", art.hdSheetNormalUrl?.("seachip"));
+    const matS = resolveGlTex(glCandidate, art, "sea_mat", art.hdSheetMatUrl?.("seachip"));
+    const shipsAlbS = resolveGlTex(glCandidate, art, "sea_chAlb", art.hdSheetUrl?.("sea_ships"));
+    const shipsNrmS = resolveGlTex(glCandidate, art, "sea_chNrm", art.hdSheetNormalUrl?.("sea_ships"));
+    if (seaMeta && shipsMeta && albS.ready && nrmS.ready && matS.ready && shipsAlbS.ready && shipsNrmS.ready) {
+      const padW = viewCols + 4;
+      const padH = viewRows + 4;
+      const seaBuf = new Uint8Array(padW * padH);
+      for (let r = 0; r < padH; r++) {
+        const wy = baseWY - 2 + r;
+        if (wy < 0 || wy >= SEA_WORLD_H) continue;
+        const rowOff = r * padW;
+        for (let c = 0; c < padW; c++) {
+          seaBuf[rowOff + c] = getGlobalSeaTile(seaScene, baseWX - 2 + c, wy);
         }
-        const seaTime = typeof seaScene.time === "number" ? seaScene.time : (m.globals.time ?? 30);
-        const weatherMode = scr?.atmosphere?.mode || (w === 1 ? "night" : w === 3 ? "overcast" : portModeFromTime(seaTime));
-        const { mode, fade } = calcHdFadeFactor(scr, weatherMode);
-        let heroMoveDir: [number, number] = [0, 0];
-        if (!heroStopped) {
-          const mv = Math.hypot(heroTr.velX, heroTr.velY);
-          if (mv > 1e-6) {
-            heroMoveDir = [heroTr.velX / mv, heroTr.velY / mv];
-          } else {
-            // 原版 dir (0=北,1=东北,2=东,3=东南,4=南,5=西南,6=西,7=西北)
-            const ang = ((heroFl.dir & 7) * Math.PI) / 4;
-            heroMoveDir = [Math.sin(ang), -Math.cos(ang)];
-          }
-        }
-        const glOut = glRenderer.render({
-          vw,
-          vh,
-          mapBytes: seaBuf,
-          mapW: padW,
-          mapH: padH,
-          camPxX: offPxX + 2 * TILE,
-          camPxY: offPxY + 2 * TILE,
-          tilePx: TILE,
-          timeSec: tNow * 0.001,
-          gameTime: seaTime,
-          mode,
-          fade,
-          heroScreenX,
-          heroScreenY,
-          albSheet: albSheet!,
-          nrmSheet: nrmSheet!,
-          matSheet: matSheet!,
-          charsAlb: shipsAlb!,
-          charsNrm: shipsNrm!,
-          sheetCols: seaMeta.cols,
-          sheetRows: seaMeta.rows,
-          charsCols: shipsMeta.cols,
-          charsRows: shipsMeta.rows,
-          sprites: visibleSprites,
-          sceneKind: "sea",
-          worldOriginPx: [camWX * TILE, camWY * TILE],
-          stormMix: w === 1 ? 1.0 : w === 2 ? 0.35 : 0.0,
-          heroMoveDir,
-        });
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
-        drawFloatingHud(seaScene, true);
-        return;
       }
+      const seaTime = typeof seaScene.time === "number" ? seaScene.time : (m.globals.time ?? 30);
+      const weatherMode = scr?.atmosphere?.mode || (w === 1 ? "night" : w === 3 ? "overcast" : portModeFromTime(seaTime));
+      const { mode, fade } = calcHdFadeFactor(scr, weatherMode);
+      let heroMoveDir: [number, number] = [0, 0];
+      if (!heroStopped) {
+        const mv = Math.hypot(heroTr.velX, heroTr.velY);
+        if (mv > 1e-6) {
+          heroMoveDir = [heroTr.velX / mv, heroTr.velY / mv];
+        } else {
+          // 原版 dir (0=北,1=东北,2=东,3=东南,4=南,5=西南,6=西,7=西北)
+          const ang = ((heroFl.dir & 7) * Math.PI) / 4;
+          heroMoveDir = [Math.sin(ang), -Math.cos(ang)];
+        }
+      }
+      const glOut = glCandidate.render({
+        vw,
+        vh,
+        mapBytes: seaBuf,
+        mapW: padW,
+        mapH: padH,
+        camPxX: offPxX + 2 * TILE,
+        camPxY: offPxY + 2 * TILE,
+        tilePx: TILE,
+        timeSec: tNow * 0.001,
+        gameTime: seaTime,
+        mode,
+        fade,
+        heroScreenX,
+        heroScreenY,
+        albSheet: albS.img,
+        nrmSheet: nrmS.img,
+        matSheet: matS.img,
+        charsAlb: shipsAlbS.img,
+        charsNrm: shipsNrmS.img,
+        sheetCols: seaMeta.cols,
+        sheetRows: seaMeta.rows,
+        charsCols: shipsMeta.cols,
+        charsRows: shipsMeta.rows,
+        sprites: visibleSprites,
+        sceneKind: "sea",
+        worldOriginPx: [camWX * TILE, camWY * TILE],
+        stormMix: w === 1 ? 1.0 : w === 2 ? 0.35 : 0.0,
+        heroMoveDir,
+        imgUrls: {
+          alb: albS.url,
+          nrm: nrmS.url,
+          mat: matS.url,
+          chAlb: shipsAlbS.url,
+          chNrm: shipsNrmS.url,
+        },
+      });
+      evictUploadedGlImages(art, [nrmS, matS, shipsNrmS]);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
+      drawFloatingHud(seaScene, true);
+      return;
     }
   }
 

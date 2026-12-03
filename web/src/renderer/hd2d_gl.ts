@@ -38,11 +38,11 @@ export interface Hd2dRenderParams {
   fade: number;
   heroScreenX: number;
   heroScreenY: number;
-  albSheet: HTMLImageElement;
-  nrmSheet: HTMLImageElement;
-  matSheet: HTMLImageElement;
-  charsAlb: HTMLImageElement;
-  charsNrm: HTMLImageElement;
+  albSheet?: HTMLImageElement | null;
+  nrmSheet?: HTMLImageElement | null;
+  matSheet?: HTMLImageElement | null;
+  charsAlb?: HTMLImageElement | null;
+  charsNrm?: HTMLImageElement | null;
   sheetCols: number;
   sheetRows: number;
   charsCols: number;
@@ -58,6 +58,7 @@ export interface Hd2dRenderParams {
   groundBytes?: Uint8Array | null;
   groundAtlas?: HTMLImageElement | null;
   groundNrm?: HTMLImageElement | null;
+  imgUrls?: Partial<Record<string, string | null>>;
   portStyle?: number;
   sceneKind?: "port" | "sea";
   worldOriginPx?: [number, number];
@@ -68,6 +69,9 @@ export interface Hd2dRenderParams {
 interface TexEntry {
   tex: WebGLTexture;
   imgRef: HTMLImageElement | Uint8Array | null;
+  url?: string;
+  w?: number;
+  h?: number;
   ver?: number;
 }
 
@@ -1224,10 +1228,36 @@ export class Hd2dPortRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  private getImageTex(key: string, img: HTMLImageElement, linear: boolean): WebGLTexture {
+  hasImageTex(key: string, url: string | null | undefined): boolean {
+    if (!url || this.gl.isContextLost()) return false;
+    const ent = this.imgTexCache.get(key);
+    return Boolean(ent && ent.url === url);
+  }
+
+  releasePortTextures(): void {
+    const gl = this.gl;
+    for (const key of [
+      "alb", "nrm", "mat", "chAlb", "chNrm",
+      "ground_alb", "ground_nrm",
+      "bld_alb", "bld_nrm", "bld_mat",
+      "door_arrow_alb", "door_arrow_nrm",
+    ]) {
+      const ent = this.imgTexCache.get(key);
+      if (ent) {
+        gl.deleteTexture(ent.tex);
+        this.imgTexCache.delete(key);
+      }
+    }
+  }
+
+  private getImageTex(key: string, img: HTMLImageElement | null | undefined, linear: boolean, url?: string | null): WebGLTexture {
     const gl = this.gl;
     let ent = this.imgTexCache.get(key);
-    if (!ent || ent.imgRef !== img) {
+    if (ent && url && ent.url === url && !gl.isContextLost()) {
+      return ent.tex;
+    }
+    if (!img) throw new Error(`HD2D missing texture image for ${key}`);
+    if (!ent || ent.imgRef !== img || (url && ent.url !== url)) {
       const tex = ent?.tex ?? gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -1236,7 +1266,13 @@ export class Hd2dPortRenderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, linear ? gl.LINEAR : gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      ent = { tex, imgRef: img };
+      ent = {
+        tex,
+        imgRef: url ? null : img,
+        url: url || undefined,
+        w: img.naturalWidth || img.width,
+        h: img.naturalHeight || img.height,
+      };
       this.imgTexCache.set(key, ent);
     }
     return ent.tex;
@@ -1275,15 +1311,18 @@ export class Hd2dPortRenderer {
     this.ensureTargets(p.vw, p.vh);
     this.syncMapTexture(p.mapBytes, p.mapW, p.mapH);
 
-    const albTex = this.getImageTex(keyPfx + "alb", p.albSheet, true);
-    const nrmTex = this.getImageTex(keyPfx + "nrm", p.nrmSheet, true);
-    const matTex = this.getImageTex(keyPfx + "mat", p.matSheet, true);
-    const chAlbTex = this.getImageTex(keyPfx + "chAlb", p.charsAlb, true);
-    const chNrmTex = this.getImageTex(keyPfx + "chNrm", p.charsNrm, true);
+    const urls = p.imgUrls;
+    const albTex = this.getImageTex(keyPfx + "alb", p.albSheet, true, urls?.alb);
+    const nrmTex = this.getImageTex(keyPfx + "nrm", p.nrmSheet, true, urls?.nrm);
+    const matTex = this.getImageTex(keyPfx + "mat", p.matSheet, true, urls?.mat);
+    const chAlbTex = this.getImageTex(keyPfx + "chAlb", p.charsAlb, true, urls?.chAlb);
+    const chNrmTex = this.getImageTex(keyPfx + "chNrm", p.charsNrm, true, urls?.chNrm);
 
     const tiltStrength = 0.0;
 
-    const useHdGround = Boolean(!isSea && p.groundBytes && p.groundAtlas && p.groundNrm);
+    const useHdGround = Boolean(
+      !isSea && p.groundBytes && (p.groundAtlas || urls?.ground_alb) && (p.groundNrm || urls?.ground_nrm),
+    );
     if (useHdGround && p.groundBytes) {
       this.syncGroundMapTexture(p.groundBytes, p.mapW, p.mapH);
     }
@@ -1301,8 +1340,8 @@ export class Hd2dPortRenderer {
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, nrmTex);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, matTex);
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.texGroundMap);
-    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, useHdGround ? this.getImageTex("ground_alb", p.groundAtlas!, true) : albTex);
-    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, useHdGround ? this.getImageTex("ground_nrm", p.groundNrm!, true) : nrmTex);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, useHdGround ? this.getImageTex("ground_alb", p.groundAtlas, true, urls?.ground_alb) : albTex);
+    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, useHdGround ? this.getImageTex("ground_nrm", p.groundNrm, true, urls?.ground_nrm) : nrmTex);
     gl.uniform1i(gl.getUniformLocation(this.progTerrain, "uMapTex"), 0);
     gl.uniform1i(gl.getUniformLocation(this.progTerrain, "uAlbTex"), 1);
     gl.uniform1i(gl.getUniformLocation(this.progTerrain, "uNrmTex"), 2);
@@ -1323,9 +1362,9 @@ export class Hd2dPortRenderer {
 
     // ---- Pass 1B: 港内整栋高清建筑 + 角色地面阴影与直立角色精灵 (严格按 sortY 交错深度遮挡) ----
     const sortedSpr = [...p.sprites].sort((a, b) => a.sortY - b.sortY);
-    const hasBlds = Boolean(p.buildings && p.buildings.length > 0 && p.bldAlb && p.bldNrm && p.bldMat);
+    const hasBlds = Boolean(p.buildings && p.buildings.length > 0 && (p.bldAlb || urls?.bld_alb) && (p.bldNrm || urls?.bld_nrm) && (p.bldMat || urls?.bld_mat));
     const bldList = hasBlds ? [...p.buildings!].sort((a, b) => a.sortY - b.sortY) : [];
-    const hasArrows = Boolean(p.doorArrows && p.doorArrows.length > 0 && p.doorArrowAlb && p.doorArrowNrm);
+    const hasArrows = Boolean(p.doorArrows && p.doorArrows.length > 0 && (p.doorArrowAlb || urls?.door_arrow_alb) && (p.doorArrowNrm || urls?.door_arrow_nrm));
 
     if (sortedSpr.length > 0 || bldList.length > 0 || hasArrows) {
       gl.bindVertexArray(this.spriteVao);
@@ -1333,8 +1372,9 @@ export class Hd2dPortRenderer {
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
       const shadowShiftX = p.mode === "dusk" ? 0.42 : p.mode === "dawn" ? -0.34 : -0.18;
-      const padU = 0.5 / Math.max(1, p.charsAlb.naturalWidth || p.charsAlb.width || p.charsCols * 128);
-      const padV = 0.5 / Math.max(1, p.charsAlb.naturalHeight || p.charsAlb.height || p.charsRows * 128);
+      const chAlbEnt = this.imgTexCache.get(keyPfx + "chAlb");
+      const padU = 0.5 / Math.max(1, p.charsAlb?.naturalWidth || p.charsAlb?.width || chAlbEnt?.w || p.charsCols * 128);
+      const padV = 0.5 / Math.max(1, p.charsAlb?.naturalHeight || p.charsAlb?.height || chAlbEnt?.h || p.charsRows * 128);
 
       // 1) 先把全部角色脚底软阴影贴于地面 (不写高程/法线)
       if (sortedSpr.length > 0) {
@@ -1378,11 +1418,11 @@ export class Hd2dPortRenderer {
       for (const s of sortedSpr) queue.push({ sortY: s.sortY, kind: "spr", s });
       queue.sort((a, b) => a.sortY - b.sortY);
 
-      const bAlbTex = hasBlds ? this.getImageTex("bld_alb", p.bldAlb!, true) : null;
-      const bNrmTex = hasBlds ? this.getImageTex("bld_nrm", p.bldNrm!, true) : null;
-      const bMatTex = hasBlds ? this.getImageTex("bld_mat", p.bldMat!, true) : null;
-      const aAlbTex = hasArrows ? this.getImageTex("door_arrow_alb", p.doorArrowAlb!, true) : null;
-      const aNrmTex = hasArrows ? this.getImageTex("door_arrow_nrm", p.doorArrowNrm!, true) : null;
+      const bAlbTex = hasBlds ? this.getImageTex("bld_alb", p.bldAlb, true, urls?.bld_alb) : null;
+      const bNrmTex = hasBlds ? this.getImageTex("bld_nrm", p.bldNrm, true, urls?.bld_nrm) : null;
+      const bMatTex = hasBlds ? this.getImageTex("bld_mat", p.bldMat, true, urls?.bld_mat) : null;
+      const aAlbTex = hasArrows ? this.getImageTex("door_arrow_alb", p.doorArrowAlb, true, urls?.door_arrow_alb) : null;
+      const aNrmTex = hasArrows ? this.getImageTex("door_arrow_nrm", p.doorArrowNrm, true, urls?.door_arrow_nrm) : null;
 
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
       let activeProg = -1;

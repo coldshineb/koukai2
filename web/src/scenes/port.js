@@ -26,6 +26,7 @@ import { GameConst, ItemFlag, OptionFlag, TreatyFlag } from "../model/flags.ts";
 import { getPortNpc, getWorkState, setPortNpc } from "../model/world_helpers.ts";
 import { renderWidePort, hitWideCommandButton } from "../renderer/world.ts";
 import { renderWideBuilding } from "../renderer/building.ts";
+import { getSharedHd2dRenderer } from "../renderer/hd2d_gl.ts";
 import { hasDom } from "../ui/modals.ts";
 import { captureConsoleText } from "../ui/text_util.ts";
 
@@ -89,60 +90,24 @@ export async function loadPortAssets(ctx) {
   const worldmap = decodeWorldMapJson(worldmapJson);
   const monster = decodeMonsterJson(monsterJson);
   data.bld2 = await loadJSON(A + "/data/buildings2.json");
-  // 预加载港口与航海图集；战斗与单挑图集异步加载
+  // 仅预加载轻量级经典图集与海上共有 HD 贴图；7 套港口高清图块与大型建筑图集 (>880MB 解码体积) 在进港时按需单套加载并释放
   if (ctx.art) {
-    const coreSheets = [
+    const classicSheets = [
       "portchip_0", "portchip_1", "portchip_2", "portchip_3", "portchip_4", "portchip_5", "portchip_6",
       "chars", "seachip", "sea_ships", "compass", "seacompass",
       "dials", "supply_icons", "hud_buttons",
-    ];
-    const deferredSheets = [
       "naval_battle", "battle_ships", "battle_fx_lg", "battle_fx_sm", "battle_ball",
       "gamble_cards", "gamble_dice",
     ];
-    const hdBldUrls = hdPorts
-      ? [
-          ctx.art.hdGroundAtlasUrl(),
-          ctx.art.hdGroundNormalUrl(),
-          ctx.art.hdDoorArrowsUrl(),
-          ctx.art.hdDoorArrowsNormalUrl(),
-          ...[0, 1, 2, 3, 4, 5, 6].flatMap(i => [
-            ctx.art.hdBuildingUrl(i),
-            ctx.art.hdBuildingNormalUrl(i),
-            ctx.art.hdBuildingMatUrl(i),
-          ]),
-        ]
-      : [];
+    const sharedHdSheets = ["seachip", "sea_ships", "chars"];
     await ctx.art.preloadUrls([
-      ...coreSheets.map(s => ctx.art.sheetUrl(s)),
-      ...coreSheets.map(s => ctx.art.hdSheetUrl(s)),
-      ...coreSheets.map(s => ctx.art.hdSheetNormalUrl(s)),
-      ...coreSheets.map(s => ctx.art.hdSheetMatUrl(s)),
-      ...hdBldUrls,
+      ...classicSheets.map(s => ctx.art.sheetUrl(s)),
+      ...sharedHdSheets.flatMap(s => [
+        ctx.art.hdSheetUrl(s),
+        ctx.art.hdSheetNormalUrl(s),
+        ctx.art.hdSheetMatUrl(s),
+      ]),
     ]);
-    // 异步加载海战、赌博与单挑贴图
-    void ctx.art.preloadUrls([
-      ...deferredSheets.map(s => ctx.art.sheetUrl(s)),
-      ...deferredSheets.map(s => ctx.art.hdSheetUrl(s)),
-    ]).catch(() => {});
-    const dm = ctx.art.manifest?.duel;
-    if (dm) {
-      const portBg = ctx.art.graphEntry?.("GRAPH.DAT", 0x18);
-      const duelUrls = [
-        ...[
-          dm.decks?.sea?.path,
-          dm.decks?.port?.path,
-          dm.rails?.left?.path,
-          dm.rails?.right?.path,
-          portBg?.path,
-          ...Object.values(dm.fighters ?? {}).map(f => f.path),
-        ].filter(Boolean).map(p => `${ctx.art.baseUrl}/${p}`),
-        ctx.art.backgroundUrl?.("duel_bg"),
-        ctx.art.backgroundUrl?.("ending_cliff"),
-        ctx.art.duelDeckUrl?.("cliff"),
-      ].filter(Boolean);
-      void ctx.art.preloadUrls(duelUrls).catch(() => {});
-    }
   }
   const result = {
     za, map, data, wind,
@@ -204,17 +169,33 @@ export class PortScene {
     if (this.c.art && this.c.prefs?.hdPortTextures !== false && hasDom()) {
       const art = this.c.art, sn = this.chipSetName || "portchip_0";
       const stIdx = this.hdLayout?.style;
+      art.retainPortHdStyle?.(sn, typeof stIdx === "number" ? stIdx : null);
+      const gl = getSharedHd2dRenderer();
+      const needUrl = (key, u) => (u && !gl?.hasImageTex?.(key, u) ? u : null);
       const urls = [
-        art.hdSheetUrl?.(sn), art.hdSheetNormalUrl?.(sn), art.hdSheetMatUrl?.(sn),
-        art.hdSheetUrl?.("chars"), art.hdSheetNormalUrl?.("chars"),
-        art.hdGroundAtlasUrl?.(), art.hdGroundNormalUrl?.(),
-        art.hdDoorArrowsUrl?.(), art.hdDoorArrowsNormalUrl?.(),
-        ...(typeof stIdx === "number" ? [art.hdBuildingUrl?.(stIdx), art.hdBuildingNormalUrl?.(stIdx), art.hdBuildingMatUrl?.(stIdx)] : []),
-      ];
-      await Promise.race([
-        art.preloadUrls(urls).catch(() => {}),
-        new Promise(r => setTimeout(r, 2500)),
-      ]);
+        art.hdSheetUrl?.(sn),
+        needUrl("nrm", art.hdSheetNormalUrl?.(sn)),
+        needUrl("mat", art.hdSheetMatUrl?.(sn)),
+        art.hdSheetUrl?.("chars"),
+        needUrl("chNrm", art.hdSheetNormalUrl?.("chars")),
+        needUrl("ground_alb", art.hdGroundAtlasUrl?.()),
+        needUrl("ground_nrm", art.hdGroundNormalUrl?.()),
+        needUrl("door_arrow_alb", art.hdDoorArrowsUrl?.()),
+        needUrl("door_arrow_nrm", art.hdDoorArrowsNormalUrl?.()),
+        ...(typeof stIdx === "number"
+          ? [
+              needUrl("bld_alb", art.hdBuildingUrl?.(stIdx)),
+              needUrl("bld_nrm", art.hdBuildingNormalUrl?.(stIdx)),
+              needUrl("bld_mat", art.hdBuildingMatUrl?.(stIdx)),
+            ]
+          : []),
+      ].filter(Boolean);
+      if (urls.length > 0) {
+        await Promise.race([
+          art.preloadUrls(urls).catch(() => {}),
+          new Promise(r => setTimeout(r, 2500)),
+        ]);
+      }
     }
     if (changedPort) {
       if (enteringFromSea) {

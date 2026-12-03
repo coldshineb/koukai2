@@ -17,6 +17,7 @@ import { WorldMap } from "../decoders/worldmap.js";
 import { CellSelect } from "../ui/dos/cellsel.js";
 import { FleetAI } from "../game/fleetai.js";
 import { Land } from "./land.js";
+import { getSharedHd2dRenderer } from "../renderer/hd2d_gl.ts";
 import { GameConst } from "../model/flags.ts";
 import {
   WorldConst,
@@ -136,6 +137,8 @@ export class SeaScene extends PortScene {
     // 849a: WORLDMAP 第 [06ca] 项 → [06ce]; 84de: DATA1 #11 → [03ee] (海上图块与船只精灵); DATA1 #7 → [0c86]+0x3ea0 (罗盘指针)
     const immediate = !!opts.immediate;
     if (!immediate) await palette.fadeBlack();                         // 99f2 (先淡黑再切换海图缓冲，避免切换瞬间闪出错位图块)
+    getSharedHd2dRenderer()?.releasePortTextures?.();
+    this.c.art?.retainPortHdStyle?.(null, null);
     if (this.map && this.map !== this.seaBuf) this.seaBuf.set(this.map.subarray(0, 0x2400));   // [03f6] 原本是出港港口的 PORTMAP
     this.map = this.seaBuf; this.chipSetName = "seachip"; this.tileCache.clear();
     this.c.bgm.playSong(g.hero + 4);                                   // 9670 主角的海上曲目
@@ -387,8 +390,11 @@ export class SeaScene extends PortScene {
       this.c.palette.selectTimePalette(this.time, false, g.weather);
       if (this.c.art && this.c.prefs?.hdPortTextures !== false) {
         const art = this.c.art, sn = this.chipSetName || "portchip_0", stIdx = this.hdLayout?.style;
+        art.retainPortHdStyle?.(sn, typeof stIdx === "number" ? stIdx : null);
         const urls = [
           art.hdSheetUrl?.(sn), art.hdSheetNormalUrl?.(sn), art.hdSheetMatUrl?.(sn),
+          art.hdGroundAtlasUrl?.(), art.hdGroundNormalUrl?.(),
+          art.hdDoorArrowsUrl?.(), art.hdDoorArrowsNormalUrl?.(),
           ...(typeof stIdx === "number" ? [art.hdBuildingUrl?.(stIdx), art.hdBuildingNormalUrl?.(stIdx), art.hdBuildingMatUrl?.(stIdx)] : []),
         ].filter(Boolean);
         void art.preloadUrls(urls).then(() => { if (this.c?.scr) this.c.scr.dirty = true; }).catch(() => {});
