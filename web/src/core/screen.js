@@ -39,9 +39,6 @@ export class Screen {
     this.border = 0;                   // 片头: VGA 外框色 (overscan) 索引 — 在画布 (可见区) 之外, 仅记录
     this._hdCanvas = null;
     this._hdCtx = null;
-    this._lastCssW = VIEW_W;
-    this._lastCssH = VIEW_H;
-    this._lastWideDpr = false;
     this.fbCanvas = null;
     this.fbCtx = null;
     this.fbImg = null;
@@ -504,12 +501,7 @@ export class Screen {
   /** 根据舞台容器实际 CSS 宽高自适应调整逻辑视口，保持 1:1 正方形像素与零黑边铺满 */
   resize(cssW, cssH) {
     if (!this.canvas || !this.ctx || !(cssW >= 64) || !(cssH >= 64)) return;
-    this._lastCssW = cssW;
-    this._lastCssH = cssH;
-    const isWide = !!this.wideRenderer;
-    this._lastWideDpr = isWide;
-    const maxDpr = isWide ? 1 : 1.5;
-    this.dpr = typeof window !== "undefined" ? Math.min(maxDpr, Math.max(1, window.devicePixelRatio || 1)) : 1;
+    this.dpr = typeof window !== "undefined" ? Math.min(2, Math.max(1, window.devicePixelRatio || 1)) : 1;
     const vh = cssH <= 540
       ? 540
       : cssH <= 760
@@ -551,10 +543,6 @@ export class Screen {
   }
   present() {
     if (!this.ctx) return;
-    const isWide = !!this.wideRenderer;
-    if (isWide !== this._lastWideDpr && this._lastCssW >= 64 && this._lastCssH >= 64) {
-      this.resize(this._lastCssW, this._lastCssH);
-    }
     const vw = this.viewW || VIEW_W, vh = this.viewH || VIEW_H;
     if (this.canvas) {
       this.ctx.setTransform(this.canvas.width / vw, 0, 0, this.canvas.height / vh, 0, 0);

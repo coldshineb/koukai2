@@ -1297,28 +1297,9 @@ export class Hd2dPortRenderer {
       const tex = ent?.tex ?? gl.createTexture()!;
       const iw = img.naturalWidth || img.width;
       const ih = img.naturalHeight || img.height;
-      // 对大尺寸切线法线贴图 (≥1024px) 按 0.5x 上传（LINEAR 平滑法线肉眼无损，可省 ~50MB GPU 显存）
-      const isNormalHalf = iw >= 1024 && (key === "nrm" || key === "chNrm" || key === "bld_nrm" || key === "ground_nrm" || key === "sea_nrm" || key === "sea_chNrm");
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      if (isNormalHalf && typeof document !== "undefined") {
-        const tmp = document.createElement("canvas");
-        tmp.width = Math.max(1, iw >> 1);
-        tmp.height = Math.max(1, ih >> 1);
-        const tctx = tmp.getContext("2d");
-        if (tctx) {
-          tctx.imageSmoothingEnabled = true;
-          tctx.imageSmoothingQuality = "medium";
-          tctx.drawImage(img, 0, 0, tmp.width, tmp.height);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tmp);
-        } else {
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-        }
-        tmp.width = 0;
-        tmp.height = 0;
-      } else {
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, linear ? gl.LINEAR : gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, linear ? gl.LINEAR : gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
