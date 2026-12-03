@@ -115,7 +115,7 @@ async function runJS(rng0) {
   const message = (n, ...a) => { const off = (msg[n * 2] << 8) | msg[n * 2 + 1]; U.cprintf(msg.subarray(off, off + 256), a, ch => con.putc(ch)); };
   const printf = (fmt, ...a) => U.cprintf(typeof fmt === "string" ? font.encode(fmt + "\0") : fmt, a, ch => con.putc(ch));
   const menuItems = n => menuText[n].replace(/^(?:\{[0-9A-F]{2}\}|[^{]){2}/, "").split("{00}").slice(0, -1).map(s => font.encode(s + "{00}"));
-  Object.assign(ctx, { con, win, graph, menu, message, printf, menuItems, gfx: S.D1[14], kao: new U.Kao(f["KAO.LZW"]), newgameData: ngData, mapNodes: nodes, portAssets });
+  Object.assign(ctx, { con, win, graph, menu, message, printf, menuItems, gfx: S.D1[14], kao: new U.Kao(f["KAO.LZW"]), newgameData: ngData, mapNodes: nodes, portAssets, names: rdj("data/names.json") });
   const prJ = S.probeJ = [];
   if (S.PROBES?.length) ctx.probe = name => { if (S.PROBES.some(p => p.name === name) && prJ.length < 200) prJ.push({ name, x: (S.EXTRA_DS || []).map(([a, b]) => (ctx.battleDS || new Uint8Array(0x10000)).slice(a, b)), st: state.b.slice(0, 0x8a18 - 0x0ca4), rng: sys.rng.state, fb: scr.fb.slice(), shot: shots.length }); };
   ctx.saveFile = new U.SaveFile(new Uint8Array(save0)); ctx.saveFile.flush = () => {};   // 原版运行时会写入 f["KOUKAI2.DAT"] (模拟磁盘), 移植版用运行前的副本

@@ -97,7 +97,12 @@
     const st = new U.GameState();
     const rt = { year: 22, month: 5, day: 17, time: 9 };
     const todos = [];
-    const mem = new U.ScenarioMemoryAdapter({ state: st, rt, persons: [0x1234, 0x5678] }, m => todos.push(m));
+    const mockFont = { encode: s => Uint8Array.from(s, ch => ch.charCodeAt(0) & 0xff) };
+    const mem = new U.ScenarioMemoryAdapter({
+      state: st, rt, persons: [0x1234, 0x5678],
+      names: { goods: { items: ["CLOVE", "CINN", "PEPPER"] } },
+      font: mockFont,
+    }, m => todos.push(m));
     mem.wr16(U.DS.MONEY, 0x4240);
     eq("ScenarioMemoryAdapter rd16 DS.MONEY", mem.rd16(U.DS.MONEY), 0x4240);
     eq("ScenarioMemoryAdapter rt year/month/day/time", mem.rd8(0x0532) * 100 + mem.rd8(0x0533), 2205);
@@ -105,6 +110,17 @@
     mem.wr8(0x041e, 0x41);
     eq("ScenarioMemoryAdapter str buffer", mem.str[0], 0x41);
     eq("ScenarioMemoryAdapter recordAddr country[2]+4", mem.recordAddr(0, 2, 4), (U.DS.TBL_COUNTRY + 2 * 0x20 + 4) & 0xffff);
+    const goodsPtrAddr = mem.recordAddr(19, 2, 0);
+    eq("ScenarioMemoryAdapter recordAddr kind=19 goods[2]", goodsPtrAddr, 0xbd06 + 4);
+    const goodsBuf = mem.rd16(goodsPtrAddr);
+    eq("ScenarioMemoryAdapter rd16 DS:0xbd06+4 -> SC_GOODS_BUF", goodsBuf, 0xbc20);
+    let goodsStr = "";
+    for (let a = goodsBuf; ; a++) {
+      const b = mem.rd8(a);
+      if (!b) break;
+      goodsStr += String.fromCharCode(b);
+    }
+    eq("ScenarioMemoryAdapter DS:0xbd06 goods[2] decoded", goodsStr, "PEPPER");
     eq("ScenarioMemoryAdapter zero unexpected todos", todos.length, 0);
   }
 

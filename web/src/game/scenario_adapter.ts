@@ -6,6 +6,8 @@ import { DS } from "../model/schema_views.ts";
 export const SC_STRBUF = 0x041e;
 export const SC_STRLEN = 0x100;
 export const SC_COLONY = 0xbb64;
+export const SC_GOODS_BUF = 0xbc20;
+export const SC_GOODS_LEN = 0x20;
 
 // 31f0b 记录种类 → [基底, 每笔大小] (7 = 舰队船位, 18 = COLONY.DAT 记录, 另行处理)
 export const SC_KINDS: ReadonlyArray<readonly [number, number] | null> = [
@@ -41,6 +43,12 @@ export class ScenarioMemoryAdapter {
       return ((p[i] ?? 0) >> ((a & 1) * 8)) & 0xff;
     }
     if (a >= SC_COLONY && a < SC_COLONY + 0xb1) return this.extra[a];
+    if (a >= SC_GOODS_BUF && a < SC_GOODS_BUF + SC_GOODS_LEN) return this.extra[a];
+    if (a >= 0xbd06 && a < 0xbd06 + 128) {
+      const off = a - 0xbd06;
+      if ((off & 1) === 0) this.goodsNameRead(off >> 1);
+      return (SC_GOODS_BUF >> ((off & 1) * 8)) & 0xff;
+    }
     this.onTodo("劇本讀取 DS:" + a.toString(16));
     return this.extra[a];
   }
@@ -53,6 +61,7 @@ export class ScenarioMemoryAdapter {
       this.c.rt[["year", "month", "day", "time"][a - 0x0532]] = v;
       return;
     }
+    if (a >= SC_GOODS_BUF && a < SC_GOODS_BUF + SC_GOODS_LEN) { this.extra[a] = v; return; }
     this.onTodo("劇本寫入 DS:" + a.toString(16));
     this.extra[a] = v;
   }
@@ -65,6 +74,21 @@ export class ScenarioMemoryAdapter {
     if (!col || i >= col.length) return;
     const r = (c._colony ??= [])[i] ??= c.font.encode(col[i]);
     for (let k = 0; k < 0xb1; k++) this.extra[SC_COLONY + k] = r[k] ?? 0;
+  }
+
+  goodsNameRead(i: number): void {
+    const name = this.c.names?.goods?.items?.[i] ?? "";
+    for (let k = 0; k < SC_GOODS_LEN; k++) this.extra[SC_GOODS_BUF + k] = 0;
+    if (this.c.font?.encode && name) {
+      try {
+        const enc = this.c.font.encode(name);
+        for (let k = 0; k < Math.min(SC_GOODS_LEN - 1, enc.length); k++) {
+          this.extra[SC_GOODS_BUF + k] = enc[k];
+        }
+      } catch {
+        // 忽略个别字库缺字
+      }
+    }
   }
 
   recordAddr(kind: number, i: number, field: number): number {
