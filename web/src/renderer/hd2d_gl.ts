@@ -487,13 +487,25 @@ uniform float uIsSea;
 uniform float uStormMix;
 uniform vec2 uHeroUv;
 uniform vec2 uHeroMoveDir;
+uniform float uLitDither;
 
 out vec4 fragColor;
 
+const float TAU = 6.28318530718;
+const float INV_TAU = 0.15915494309;
+
 float hash21(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float wrapSin(float cyc) {
+  return sin(fract(cyc) * TAU);
+}
+
+float wrapCos(float cyc) {
+  return cos(fract(cyc) * TAU);
 }
 
 float vnoise(vec2 p) {
@@ -538,38 +550,48 @@ float foliageField(vec2 worldPx) {
   return macro * 0.52 + mid * 0.34 + fine * 0.14;
 }
 
-vec3 evalWaveNormal(vec2 worldPx, float t) {
-  vec2 p1 = worldPx * 0.055 + vec2(t * 0.48, t * 0.22);
-  vec2 p2 = worldPx * 0.115 + vec2(-t * 0.36, t * 0.52);
-  float eps = 0.08;
-  float h0 = sin(p1.x + 1.2 * vnoise(p1 * 0.40)) * 0.55 + cos(p2.y - p2.x * 0.65) * 0.45 + vnoise(p2) * 0.45;
-  float hx = sin(p1.x + eps + 1.2 * vnoise(p1 * 0.40 + vec2(eps, 0.0))) * 0.55 + cos(p2.y - (p2.x + eps) * 0.65) * 0.45 + vnoise(p2 + vec2(eps, 0.0)) * 0.45;
-  float hy = sin(p1.x + 1.2 * vnoise(p1 * 0.40 + vec2(0.0, eps))) * 0.55 + cos(p2.y + eps - p2.x * 0.65) * 0.45 + vnoise(p2 + vec2(0.0, eps)) * 0.45;
-  vec2 grad = vec2(hx - h0, hy - h0) / eps;
-  return normalize(vec3(-grad.x * 0.14, -grad.y * 0.14, 1.0));
+// 港内各向同性有机水波：多角度交叉波 + 域扭曲噪波，彻底消除单向正弦竖条纹与极小 eps 精度噪点
+float portWaveHeight(vec2 worldPx, float t) {
+  float warp = 0.25 * worldNoise(worldPx / 26.0 + vec2(t * 0.08, -t * 0.06), 2048.0);
+  float n1 = worldNoise(worldPx / 14.0 + vec2(t * 0.22 + warp * 0.6, t * 0.14), 4096.0);
+  float n2 = worldNoise(worldPx / 7.5 + vec2(-t * 0.26, t * 0.31 - warp * 0.5), 4096.0);
+  float s = wrapSin(worldPx.x * (0.060 * INV_TAU) + worldPx.y * (0.020 * INV_TAU) + fract(t * 0.16) + warp * 0.30) * 0.28
+          + wrapCos(worldPx.x * (0.036 * INV_TAU) + worldPx.y * (0.052 * INV_TAU) - fract(t * 0.19) - warp * 0.25) * 0.26
+          + wrapSin(worldPx.x * (-0.022 * INV_TAU) + worldPx.y * (0.064 * INV_TAU) + fract(t * 0.21)) * 0.24
+          + wrapCos(worldPx.x * (-0.058 * INV_TAU) + worldPx.y * (0.032 * INV_TAU) - fract(t * 0.24)) * 0.24
+          + wrapSin(worldPx.x * (-0.072 * INV_TAU) - worldPx.y * (0.026 * INV_TAU) + fract(t * 0.27)) * 0.20;
+  return n1 * 0.75 + n2 * 0.45 + s * 0.55;
 }
 
-// 大航海全球洋面连续周期涌浪：多方向无条纹自然波浪，横向与 2160*32=69120px 全球周长严格整数倍频对齐
+vec3 evalWaveNormal(vec2 worldPx, float t) {
+  float eps = 1.2;
+  float h0 = portWaveHeight(worldPx, t);
+  float hx = portWaveHeight(worldPx + vec2(eps, 0.0), t);
+  float hy = portWaveHeight(worldPx + vec2(0.0, eps), t);
+  vec2 grad = vec2(hx - h0, hy - h0) / eps;
+  return normalize(vec3(-grad.x * 0.90, -grad.y * 0.90, 1.0));
+}
+
+// 大航海全球洋面连续周期涌浪：全角度各向同性域扭曲，相位严格归约至 [0, 2π) 防止移动端 GPU 精度拍频，并与 69120px 周长严格整数周期无缝对齐
 float seaWaveHeight(vec2 worldPx, float t, float amp) {
-  float wx = worldPx.x * (6.28318530718 / 69120.0);
-  float wy = worldPx.y * 0.022;
-  // 低频域扭曲打破规则条纹感，保持完全周期性
-  float warp = 0.65 * sin(wx * 90.0 + wy * 0.45 + t * 0.28) + 0.45 * cos(wx * 150.0 - wy * 0.62 - t * 0.22);
-  float s1 = sin(wx * 210.0 + wy * 0.85 + warp + t * 0.85);
-  float s2 = cos(wx * 390.0 - wy * 1.15 - warp * 0.8 - t * 1.05) * 0.72;
-  float s3 = sin(wx * 760.0 + wy * 0.32 - t * 1.35) * 0.48;
-  float s4 = cos(wx * 160.0 + wy * 2.10 + t * 1.15) * 0.42;
-  float s5 = sin(wx * 1380.0 - wy * 1.95 + warp * 0.5 + t * 1.75) * 0.22;
-  return (s1 + s2 + s3 + s4 + s5) * amp;
+  float ux = fract(worldPx.x / 69120.0);
+  float n1 = worldNoise(worldPx / 45.0 + vec2(t * 0.14, t * 0.08), 1536.0);
+  float n2 = worldNoise(worldPx / 20.0 + vec2(-t * 0.19, t * 0.23), 3456.0);
+  float s = wrapSin(ux * 310.0 + worldPx.y * (0.011 * INV_TAU) + fract(t * 0.13) + n1 * 0.35) * 0.32
+          + wrapCos(ux * 190.0 + worldPx.y * (0.030 * INV_TAU) - fract(t * 0.16) - n1 * 0.30) * 0.28
+          + wrapSin(ux * -230.0 + worldPx.y * (0.033 * INV_TAU) + fract(t * 0.18) + n1 * 0.25) * 0.26
+          + wrapCos(ux * -480.0 + worldPx.y * (0.018 * INV_TAU) - fract(t * 0.21)) * 0.24
+          + wrapSin(ux * 720.0 - worldPx.y * (0.042 * INV_TAU) + fract(t * 0.26)) * 0.16;
+  return (n1 * 0.85 + n2 * 0.45 + s * 0.72) * amp;
 }
 
 vec3 evalSeaWaveNormal(vec2 worldPx, float t, float amp) {
-  float eps = 1.8;
+  float eps = 1.5;
   float h0 = seaWaveHeight(worldPx, t, amp);
   float hx = seaWaveHeight(worldPx + vec2(eps, 0.0), t, amp);
   float hy = seaWaveHeight(worldPx + vec2(0.0, eps), t, amp);
   vec2 grad = vec2(hx - h0, hy - h0) / eps;
-  return normalize(vec3(-grad.x * 0.28, -grad.y * 0.28, 1.0));
+  return normalize(vec3(-grad.x * 0.95, -grad.y * 0.95, 1.0));
 }
 
 void main() {
@@ -780,7 +802,7 @@ void main() {
     vec3 oceanAlbedo = mix(albedo, pureOcean, deepMask * mix(0.62, 0.56, uIsSea));
     float surfFoam = 0.0;
     if (uIsSea > 0.5) {
-      float crestShade = clamp(wN.y * 0.55 + wN.x * 0.22, -0.15, 0.26);
+      float crestShade = clamp((wN.x + wN.y) * 0.30, -0.14, 0.24);
       oceanAlbedo *= 1.0 + crestShade * deepMask;
 
       // 近岸呼吸式动态拍岸白浪动画 + 透亮翡翠浅滩
@@ -920,8 +942,10 @@ void main() {
     lit = mix(lit, fogCol, horizonFog);
   }
 
-  // 半档 HDR 打包到 RGBA8 ([0..2.0] -> [0..1.0]), 让 Pass 3 Bloom 真实捕捉高光
-  fragColor = vec4(clamp(lit * 0.5, 0.0, 1.0), 1.0);
+  // 半档 HDR 打包到渲染目标（支持 RGBA16F 时零量化；RGBA8 回退时叠加蓝噪点微抖动消除暗海面横向色阶条纹）
+  float litIgn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  vec3 outLit = clamp(lit * 0.5 + (litIgn - 0.5) * uLitDither, 0.0, 1.0);
+  fragColor = vec4(outLit, 1.0);
 }`;
 
 // Pass 3: HDR 高光阈值抽取 & 双向高斯模糊 (Bloom)
@@ -1003,6 +1027,8 @@ void main() {
   float vigMul = 1.0 - dot(vig, vig) * 0.42;
   mapped *= clamp(vigMul, 0.65, 1.0) * uFade;
 
+  float finalIgn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  mapped = clamp(mapped + (finalIgn - 0.5) / 255.0, 0.0, 1.0);
   fragColor = vec4(mapped, 1.0);
 }`;
 
@@ -1046,6 +1072,39 @@ function createRgbaTex(gl: WebGL2RenderingContext, w: number, h: number, linear:
   return t;
 }
 
+function createLitTarget(gl: WebGL2RenderingContext, w: number, h: number): { tex: WebGLTexture; fbo: WebGLFramebuffer; isFloat: boolean } {
+  gl.getExtension("EXT_color_buffer_half_float");
+  gl.getExtension("EXT_color_buffer_float");
+  for (const useFloat of [true, false]) {
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      useFloat ? gl.RGBA16F : gl.RGBA8,
+      w,
+      h,
+      0,
+      gl.RGBA,
+      useFloat ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE,
+      null,
+    );
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+      return { tex, fbo, isFloat: useFloat };
+    }
+    gl.deleteFramebuffer(fbo);
+    gl.deleteTexture(tex);
+  }
+  throw new Error("HD2D failed to allocate lit framebuffer");
+}
+
 export class Hd2dPortRenderer {
   readonly canvas: HTMLCanvasElement;
   readonly gl: WebGL2RenderingContext;
@@ -1069,6 +1128,7 @@ export class Hd2dPortRenderer {
 
   private fboLit: WebGLFramebuffer | null = null;
   private texLit: WebGLTexture | null = null;
+  private litIsFloat = false;
 
   private fboBloomA: WebGLFramebuffer | null = null;
   private texBloomA: WebGLTexture | null = null;
@@ -1144,10 +1204,10 @@ export class Hd2dPortRenderer {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.texGNrm, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, this.texGMat, 0);
 
-    this.texLit = createRgbaTex(gl, vw, vh, true);
-    this.fboLit = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboLit);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.texLit, 0);
+    const litTarget = createLitTarget(gl, vw, vh);
+    this.texLit = litTarget.tex;
+    this.fboLit = litTarget.fbo;
+    this.litIsFloat = litTarget.isFloat;
 
     const bw = Math.max(64, Math.floor(vw / 4));
     const bh = Math.max(64, Math.floor(vh / 4));
@@ -1412,6 +1472,7 @@ export class Hd2dPortRenderer {
     gl.uniform2f(gl.getUniformLocation(this.progLight, "uHeroUv"), p.heroScreenX / p.vw, 1.0 - p.heroScreenY / p.vh);
     const md = p.heroMoveDir ?? [0, 0];
     gl.uniform2f(gl.getUniformLocation(this.progLight, "uHeroMoveDir"), md[0], md[1]);
+    gl.uniform1f(gl.getUniformLocation(this.progLight, "uLitDither"), this.litIsFloat ? 0.0 : 1.0 / 255.0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // ---- Pass 3: 1/4 分辨率 HDR Bloom ----

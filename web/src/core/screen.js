@@ -539,6 +539,7 @@ export class Screen {
     this.lastCursor = key;
     const fb = this.fb, hm = this.hdMask, out = this.out, lut = this.lut, base = Y_OFFSET * SCREEN_W;
     if (this.full) {
+      if (this.canvas?.style) this.canvas.style.imageRendering = "";
       const f = this.full;
       for (let i = 0; i < f.length; i++) out[i] = lut[f[i] & 15];
       if (key) this.drawCursor(cur);
@@ -570,6 +571,7 @@ export class Screen {
     for (let i = 0; i < 48; i++) if (this.raw[i] > maxPal) maxPal = this.raw[i];
 
     if (this.wideRenderer) {
+      if (this.canvas?.style) this.canvas.style.imageRendering = "auto";
       // 模式 A: 自适应全屏现代游戏布局
       this.wideRenderer(this.ctx, this);
       // 现代底部对话栏（浏览器使用与读取进度同款的羊皮纸 DOM 对话卡）
@@ -584,6 +586,7 @@ export class Screen {
       return;
     }
     if (hasDom()) { syncDomDialog(null, null); hideDomWorldHud(); hideDomBattleHud(); hideDomDuelHud(); }
+    if (this.canvas?.style) this.canvas.style.imageRendering = "";
 
     if (typeof document !== "undefined" && document.body?.dataset?.uw2FromOpening === "1") {
       this.ctx.fillStyle = "#000000";

@@ -631,7 +631,8 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
           groundNrm: useHdBuildings && readyImg(groundNrm) ? groundNrm : null,
           portStyle: hdLayout?.style ?? 0,
         });
-        ctx.imageSmoothingEnabled = false;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
         ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
         if (!scr?._skipHud) drawFloatingHud(portScene, false);
         return;
@@ -1096,7 +1097,8 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
           stormMix: w === 1 ? 1.0 : w === 2 ? 0.35 : 0.0,
           heroMoveDir,
         });
-        ctx.imageSmoothingEnabled = false;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
         ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
         drawFloatingHud(seaScene, true);
         return;

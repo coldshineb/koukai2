@@ -1,8 +1,19 @@
 // domain_tests.js — 纯 TS 领域层 (economy.ts / fleet.ts) 与 ScenarioMemoryAdapter 单元测试
 (function () {
   if (typeof session === "undefined" && typeof globalThis.UI === "undefined") {
+    const fs = require("fs");
     const path = require("path");
-    require(path.resolve(__dirname, "../work/ui_bundle.js"));
+    const { execFileSync } = require("child_process");
+    const bundlePath = path.resolve(__dirname, "../work/ui_bundle.js");
+    if (!fs.existsSync(bundlePath)) {
+      const rootDir = path.resolve(__dirname, "../..");
+      const py = process.platform === "win32" ? "python" : "python3";
+      execFileSync(py, [path.join(__dirname, "make_test_bundle.py"), rootDir, bundlePath], {
+        cwd: rootDir,
+        stdio: "inherit",
+      });
+    }
+    require(bundlePath);
   }
   const U = (typeof session !== "undefined" ? session : globalThis).UI;
   let passed = 0, failed = 0;

@@ -411,7 +411,8 @@ class LiveSeaCutsceneStage {
             stormMix: 0.0,
             heroMoveDir,
           });
-          g.imageSmoothingEnabled = false;
+          g.imageSmoothingEnabled = true;
+          g.imageSmoothingQuality = "high";
           g.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
           return;
         }
