@@ -67,6 +67,7 @@ export async function runDomOfficeWorkbench(office: any): Promise<void> {
   let selNation = 0;
   let paidNation = -1;
   let notice = initGreet;
+  const scrollMem = createScrollMemory();
 
   for (;;) {
     let pickJobIdx = -1;
@@ -78,12 +79,13 @@ export async function runDomOfficeWorkbench(office: any): Promise<void> {
       const done = () => {
         if (settled) return;
         settled = true;
+        scrollMem.save();
         shell.h.close();
         resolve();
       };
 
       const shell = createWorkbenchShell(`${portName} · 事务所`, b.money, done, getBuildingArtUrl(c, 6, b.p));
-      const scrollMem = createScrollMemory(shell.h.body);
+      scrollMem.attach(shell.h.body);
 
       const render = () => scrollMem.run(`tab:${tab}`, () => {
         shell.moneyPill.textContent = fmtMoneyPill(b.money);

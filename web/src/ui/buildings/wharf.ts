@@ -47,6 +47,8 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
     return sum;
   };
 
+  const scrollMem = createScrollMemory();
+
   for (;;) {
     const action = await new Promise<{ type: "close" | "depart"; days?: number }>(resolve => {
       let activeTab: 0 | 1 = (isSupplyPort && b.fleetShips() === 0) ? 1 : 0; // 0 = 补给, 1 = 船坞 / 命名
@@ -168,7 +170,7 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
         size: "wide",
         cancelable: true,
         closeLabel: "关闭",
-        onCancel: () => resolve({ type: "close" }),
+        onCancel: () => { scrollMem.save(); resolve({ type: "close" }); },
       });
 
       const daysPill = document.createElement("span");
@@ -210,11 +212,12 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
         if (dirty && !commitDraft()) return;
         if (curNoDriver) { toastOk = false; toastMsg = b.captureMessage(0x39); render(); return; }
         if (curDays <= 0) { toastOk = false; toastMsg = b.captureMessage(0x3b); render(); return; }
+        scrollMem.save();
         h.close();
         resolve({ type: "depart", days: curDays });
       });
 
-    const scrollMem = createScrollMemory(h.body);
+    scrollMem.attach(h.body);
 
     const render = (keepScroll = true) => {
         const n = b.fleetShips();

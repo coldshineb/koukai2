@@ -84,6 +84,8 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
     return utf8.length ? utf8 : fallback;
   };
 
+  const scrollMem = createScrollMemory();
+
   for (;;) {
     let pendingLeftovers: null | { goods: number[]; amt: number[] } = null;
     let kickedOut = false;
@@ -94,12 +96,13 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
       const done = () => {
         if (settled) return;
         settled = true;
+        scrollMem.save();
         shell.h.close();
         resolve();
       };
 
       const shell = createWorkbenchShell(`${portName} · 造船厂`, b.money, done, getBuildingArtUrl(c, 2, b.p));
-      const scrollMem = createScrollMemory(shell.h.body);
+      scrollMem.attach(shell.h.body);
       const selByTab = new Map<number, number>();
 
       const getFleetSlots = () => {

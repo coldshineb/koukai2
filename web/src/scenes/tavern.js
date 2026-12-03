@@ -245,7 +245,12 @@ class TavernMixin {
     this.aef0 = 0;
     if (m.heroPerson().fleet === M.fleet) { const r = sys.rng.random(3); message(r === 0 ? 0x86 : r === 1 ? 0x87 : 0x88); await this.wait(); return 0; }
     const f = M.fleet;
-    if (f < 0x46 && f >= 0x3c) { message(0x35b + sys.rng.random(2)); await this.wait(); this.aef0 = 1; return 1; }
+    if (f < 0x46 && f >= 0x3c) {
+      message(0x35b + sys.rng.random(2));
+      if (!hasDom()) await this.wait();
+      this.aef0 = 1;
+      return 1;
+    }
     message(0x29); await this.wait();
     this.talkClear();
     if (f === GameConst.EMPTY_SLOT) message(0x2b);
@@ -255,7 +260,8 @@ class TavernMixin {
       if (M.role === 1) message(0x89, nation, kind, M.givenNameBytes);
       else message(0x8a, nation, kind, this.T.crewRoles[M.role], M.givenNameBytes);
     }
-    await this.wait();
+    // 现代 DOM 模式下菜单弹窗顶部会直接内嵌当前自我介绍，与旅馆一致，无需先停顿多点一次对话栏
+    if (!hasDom()) await this.wait();
     return 1;
   }
   // [0d5e] 剧本中, 对象是剧本人物时: 返回 null = 没有剧本动作

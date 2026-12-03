@@ -210,6 +210,30 @@ await test("createScrollMemory isolates scrollTop per viewKey & resets fresh/zer
   mem.run("tabB", () => { active = listB; });
   assert.equal(root.scrollTop, 90, "tabB root.scrollTop restored");
   assert.equal(listB.scrollTop, 140, "tabB list.scrollTop restored");
+
+  // Reopening a fresh modal DOM (Inn/Tavern navigator chat loop): save() + attach(root2) restores scrollTop
+  const pane1 = { scrollTop: 0 };
+  const root1 = {
+    scrollTop: 0,
+    querySelectorAll: sel => (sel === ".uw2-pane" ? [pane1] : []),
+  };
+  const modalMem = M.createScrollMemory();
+  modalMem.attach(root1);
+  modalMem.run("tab:3", () => {});
+  root1.scrollTop = 180;
+  pane1.scrollTop = 415;
+  modalMem.save();
+
+  // Simulate modal close & reopen with brand-new zeroed DOM nodes
+  const pane2 = { scrollTop: 0 };
+  const root2 = {
+    scrollTop: 0,
+    querySelectorAll: sel => (sel === ".uw2-pane" ? [pane2] : []),
+  };
+  modalMem.attach(root2);
+  modalMem.run("tab:3", () => {});
+  assert.equal(root2.scrollTop, 180, "reopened modal restores root scrollTop");
+  assert.equal(pane2.scrollTop, 415, "reopened modal restores .uw2-pane scrollTop");
 });
 
 await test("BGM uses Android native uw2Bgm bridge when present (loop, jingle, fadeOut)", async () => {

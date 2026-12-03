@@ -37,6 +37,7 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
   let reportedGeo = false;
   let speechText = "";
   let notice = initGreet;
+  const scrollMem = createScrollMemory();
 
   for (;;) {
     const pendingStory = await new Promise<{ txt: string } | null>(resolve => {
@@ -44,11 +45,13 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
       const finish = (story: { txt: string } | null) => {
         if (settled) return;
         settled = true;
+        scrollMem.save();
         shell.h.close();
         resolve(story);
       };
 
       const shell = createWorkbenchShell(`${portName} · 住宅`, house.money, () => finish(null), getBuildingArtUrl(c, 7, b.p));
+      scrollMem.attach(shell.h.body);
 
       const hasTreasureMap = () => {
         for (let i = 0; i < GameConst.INV_SLOTS; i++) {
@@ -67,7 +70,6 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
         return out;
       };
 
-      const scrollMem = createScrollMemory(shell.h.body);
       const render = () => scrollMem.run(`tab:${activeTab}`, () => {
         shell.moneyPill.textContent = fmtMoneyPill(house.money);
         shell.toastEl.textContent = notice;

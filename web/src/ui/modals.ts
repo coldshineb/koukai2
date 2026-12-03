@@ -75,27 +75,40 @@ export function preserveScroll(root: HTMLElement, fn: () => void, keep = true) {
 }
 
 export interface ScrollMemory {
+  attach: (nextRoot: HTMLElement) => void;
+  save: () => void;
   run: (viewKey: string, fn: () => void, opts?: { keep?: boolean; resetSelectors?: readonly string[] }) => void;
   clear: () => void;
 }
 
-/** 分页签独立的滚动位置记忆，切换页签后再切回仍保持原位置，新页签固定从顶部开始 */
-export function createScrollMemory(root: HTMLElement): ScrollMemory {
+/** 分页签独立的滚动位置记忆；支持通过 save()/attach() 在关闭重开工作台弹窗后继续恢复原位置，新页签固定从顶部开始 */
+export function createScrollMemory(initialRoot: HTMLElement | null = null): ScrollMemory {
   const map = new Map<string, ScrollSnapshot>();
+  let root: HTMLElement | null = initialRoot;
   let activeKey: string | null = null;
   let seq = 0;
 
   return {
+    attach(nextRoot: HTMLElement) {
+      root = nextRoot;
+      activeKey = null;
+      seq++;
+    },
+    save() {
+      if (root && activeKey !== null) map.set(activeKey, captureScrollSnapshot(root));
+    },
     run(viewKey: string, fn: () => void, opts?: { keep?: boolean; resetSelectors?: readonly string[] }) {
-      if (activeKey !== null) map.set(activeKey, captureScrollSnapshot(root));
+      if (root && activeKey !== null) map.set(activeKey, captureScrollSnapshot(root));
       activeKey = viewKey;
       const mySeq = ++seq;
+      const curRoot = root;
       fn();
+      if (!curRoot) return;
       const snap = opts?.keep === false ? null : map.get(viewKey);
       const apply = () => {
-        if (mySeq !== seq) return;
-        if (snap) restoreScrollSnapshot(root, snap, opts?.resetSelectors);
-        else resetScrollSnapshot(root);
+        if (mySeq !== seq || root !== curRoot) return;
+        if (snap) restoreScrollSnapshot(curRoot, snap, opts?.resetSelectors);
+        else resetScrollSnapshot(curRoot);
       };
       apply();
       if (typeof requestAnimationFrame === "function") requestAnimationFrame(apply);

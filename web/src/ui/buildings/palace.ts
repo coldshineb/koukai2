@@ -67,6 +67,7 @@ export async function runDomPalaceWorkbench(palace: any): Promise<void> {
   let aidNamingOpen = false;
   let aidShipName = "";
   let notice = initGreet;
+  const scrollMem = createScrollMemory();
 
   for (;;) {
     let pendingAction: null | "royal_event" = null;
@@ -77,13 +78,14 @@ export async function runDomPalaceWorkbench(palace: any): Promise<void> {
       const done = () => {
         if (settled) return;
         settled = true;
+        scrollMem.save();
         shell.h.close();
         resolve();
       };
 
       const shell = createWorkbenchShell(`${portName} · 王宫`, palace.money, done, getBuildingArtUrl(c, 5, b.p));
 
-      const scrollMem = createScrollMemory(shell.h.body);
+      scrollMem.attach(shell.h.body);
       const render = () => scrollMem.run(`tab:${tab}`, () => {
         shell.moneyPill.textContent = fmtMoneyPill(palace.money);
         shell.toastEl.textContent = notice;

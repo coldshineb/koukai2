@@ -20,6 +20,7 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
   let notice = initGreet;
   let customWakeMode = false;
   let customWakeHour = 8;
+  const scrollMem = createScrollMemory();
 
   for (;;) {
     let talkTarget = -1;
@@ -32,12 +33,13 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
       const done = () => {
         if (settled) return;
         settled = true;
+        scrollMem.save();
         shell.h.close();
         resolve();
       };
 
       const shell = createWorkbenchShell(`${portName} · 旅馆`, b.money, done, getBuildingArtUrl(c, 4, b.p));
-      const scrollMem = createScrollMemory(shell.h.body);
+      scrollMem.attach(shell.h.body);
 
       const render = () => scrollMem.run(`inn:${tab}`, () => {
         shell.moneyPill.textContent = fmtMoneyPill(b.money);

@@ -23,6 +23,7 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
   let notice = initGreet;
   const hireAdds = new Map<number, number>();
   const dismissSubs = new Map<number, number>();
+  const scrollMem = createScrollMemory();
 
   for (;;) {
     let pending: null | { kind: "drink" | "chat" | "girl" | "gamble"; arg?: number } = null;
@@ -33,11 +34,13 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
       const done = () => {
         if (settled) return;
         settled = true;
+        scrollMem.save();
         shell.h.close();
         resolve();
       };
 
       const shell = createWorkbenchShell(`${portName} · 酒馆`, b.money, done, getBuildingArtUrl(c, 1, b.p));
+      scrollMem.attach(shell.h.body);
 
       const renderCrewAllocator = (isHire: boolean, hiredToday: boolean) => {
         const nShips = b.fleetShips();
@@ -284,7 +287,6 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
         return wrap;
       };
 
-      const scrollMem = createScrollMemory(shell.h.body);
       const render = () => scrollMem.run(`tab:${tab}`, () => {
         shell.moneyPill.textContent = fmtMoneyPill(b.money);
         shell.toastEl.textContent = notice;
