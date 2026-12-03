@@ -1080,7 +1080,7 @@ process.stdin.on('end', () => {
         wdoc["globals"]["time"] = 32       # morning
         wdoc["globals"]["hero"] = hero_idx
         wdoc["globals"]["port"] = 8 if hero_idx == 0 else 4  # Genoa / Algiers
-        wdoc["globals"]["lastPort"] = 8 if hero_idx == 0 else 4
+        wdoc["globals"]["lastPort"] = 255  # EMPTY_SLOT so first port entry runs initNpcs()
         wdoc["globals"]["heroChap"] = 0
         wdoc["globals"]["heroSec"] = 0
         wdoc["globals"]["commonChap"] = 0

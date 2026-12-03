@@ -48,7 +48,13 @@ export class ScenarioMemoryAdapter {
   get st() { return this.c.state; }
   get isGaiden(): boolean { return this.st?.campaign === "gaiden"; }
 
-  clearEvent(env: ScenarioEnv): void { this.st.set16(env.event, 0); }
+  clearEvent(env: ScenarioEnv): void {
+    this.st.set16(env.event, 0);
+    if (this.isGaiden) {
+      const a = (env === ENV_HERO ? DS.EXT_HERO_VARS : DS.EXT_COMMON_VARS) + 63 * 4;
+      this.wr32(a, 0);
+    }
+  }
   getChapter(env: ScenarioEnv): { chap: number; sec: number } {
     return { chap: this.st.u8(env.ch), sec: this.st.u8(env.ch + 1) };
   }
@@ -165,9 +171,13 @@ export class ScenarioMemoryAdapter {
     this.utf8Ptrs.set(SC_GOODS_BUF, utf8);
     for (let k = 0; k < SC_GOODS_LEN; k++) this.extra[SC_GOODS_BUF + k] = 0;
     if (this.c.font?.encode && trad) {
-      const enc = this.c.font.encode(trad);
-      for (let k = 0; k < Math.min(SC_GOODS_LEN - 1, enc.length); k++) {
-        this.extra[SC_GOODS_BUF + k] = enc[k];
+      try {
+        const enc = this.c.font.encode(trad);
+        for (let k = 0; k < Math.min(SC_GOODS_LEN - 1, enc.length); k++) {
+          this.extra[SC_GOODS_BUF + k] = enc[k];
+        }
+      } catch {
+        // 忽略个别字库缺字
       }
     }
   }

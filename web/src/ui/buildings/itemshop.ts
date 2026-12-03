@@ -153,7 +153,9 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
         const item = m.item(it);
         const name = decodeCleanCstr(codec, item.nameBytes);
         const imgUrl = art?.discoveryUrl?.(item.icon + 0x55) ?? null;
-        const infoLines = captureConsoleText(c, () => b.itemInfo(it, 0)).split("\n").map(s => toSimp(s.trim())).filter(Boolean);
+        const infoLines = typeof b.itemInfoLines === "function"
+          ? b.itemInfoLines(it, 0)
+          : captureConsoleText(c, () => b.itemInfo(it, 0)).split("\n").map(s => toSimp(s.trim())).filter(Boolean);
 
         const head = document.createElement("div");
         head.style.cssText = "display:flex;align-items:center;gap:12px;";

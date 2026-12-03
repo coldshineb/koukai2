@@ -3,7 +3,9 @@ import { createEmptyBundleV2, createSaveSlotV2, decodeGaidenExtHex, isSaveBundle
 import type { SaveBundleV2, SaveSlotV2 } from "./format.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import type { CampaignId } from "../model/campaign.ts";
-import { importLegacySave, isLegacyKoukaiDat } from "./legacy_import.ts";
+import { encodeState } from "../game/data.js";
+import { importLegacyGaidenSave, importLegacySave, isLegacyGaidenDat, isLegacyKoukaiDat } from "./legacy_import.ts";
+import type { GaidenImportContext } from "./legacy_import.ts";
 
 export const SAVE_STORAGE_KEY_V2 = "uw2.saves.v2";
 export const LEGACY_STORAGE_KEY = "uw2.KOUKAI2.DAT";
@@ -11,7 +13,7 @@ const IDB_NAME = "uw2-saves-db";
 const IDB_STORE = "bundles";
 
 export interface InspectedImport {
-  kind: "json-bundle" | "json-slot" | "legacy-dat";
+  kind: "json-bundle" | "json-slot" | "legacy-dat" | "legacy-gaiden-dat";
   heroId?: number;
   entries: Array<{ sourceIndex: number; slot: SaveSlotV2 }>;
 }
@@ -83,12 +85,58 @@ export class SaveStore {
   readonly schema: any;
   readonly codec: any;
   readonly baseState: Uint8Array;
+  readonly assetsUrl: string;
+  gaidenImportCtx?: GaidenImportContext;
 
-  constructor(bundle: SaveBundleV2, schema: any, codec: any, baseState: Uint8Array) {
+  constructor(bundle: SaveBundleV2, schema: any, codec: any, baseState: Uint8Array, assetsUrl = "") {
     this.bundle = bundle;
     this.schema = schema;
     this.codec = codec;
     this.baseState = baseState;
+    this.assetsUrl = assetsUrl;
+  }
+
+  setGaidenImportContext(ctx: GaidenImportContext): void {
+    this.gaidenImportCtx = ctx;
+  }
+
+  /** 按需加载并缓存外传 KOUKAIGD.DAT 导入所需的人物名表与世界初值模板 */
+  async ensureGaidenImportContext(preloaded?: any): Promise<GaidenImportContext | undefined> {
+    if (this.gaidenImportCtx) return this.gaidenImportCtx;
+    if (preloaded?.personNames && preloaded?.worldMiranda && preloaded?.worldSalvador) {
+      this.gaidenImportCtx = {
+        personNames: preloaded.personNames,
+        worldMiranda: preloaded.worldMiranda,
+        worldSalvador: preloaded.worldSalvador,
+        baseStateMiranda: preloaded.initStateMiranda ?? encodeState(preloaded.worldMiranda, this.schema, this.codec),
+        baseStateSalvador: preloaded.initStateSalvador ?? encodeState(preloaded.worldSalvador, this.schema, this.codec),
+      };
+      return this.gaidenImportCtx;
+    }
+    if (typeof fetch === "undefined" || !this.assetsUrl) return undefined;
+    try {
+      const fetchJson = async (rel: string) => {
+        const r = await fetch(`${this.assetsUrl}/${rel}`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      };
+      const [personNames, worldMiranda, worldSalvador] = await Promise.all([
+        fetchJson("gaiden/data/person_names.json"),
+        fetchJson("gaiden/data/world_miranda.json"),
+        fetchJson("gaiden/data/world_salvador.json"),
+      ]);
+      this.gaidenImportCtx = {
+        personNames,
+        worldMiranda,
+        worldSalvador,
+        baseStateMiranda: encodeState(worldMiranda, this.schema, this.codec),
+        baseStateSalvador: encodeState(worldSalvador, this.schema, this.codec),
+      };
+      return this.gaidenImportCtx;
+    } catch (e) {
+      console.warn("加载外传导入模板失败，降级为无模板模式:", e);
+      return undefined;
+    }
   }
 
   /**
@@ -101,7 +149,7 @@ export class SaveStore {
   static async open(ASSETS: string, initState: Uint8Array, schema: any, codec: any): Promise<SaveStore> {
     const idbBundle = await readIdbBundle();
     if (idbBundle) {
-      return new SaveStore(idbBundle, schema, codec, initState);
+      return new SaveStore(idbBundle, schema, codec, initState, ASSETS);
     }
 
     const ls = getBrowserStorage();
@@ -111,7 +159,7 @@ export class SaveStore {
         try {
           const parsed = JSON.parse(rawV2);
           if (isSaveBundleV2(parsed)) {
-            const store = new SaveStore(parsed, schema, codec, initState);
+            const store = new SaveStore(parsed, schema, codec, initState, ASSETS);
             store.persist();
             return store;
           }
@@ -125,7 +173,7 @@ export class SaveStore {
           const bytes = decodeLegacyB64(rawLegacy);
           if (isLegacyKoukaiDat(bytes)) {
             const bundle = importLegacySave(bytes, schema, codec);
-            const store = new SaveStore(bundle, schema, codec, initState);
+            const store = new SaveStore(bundle, schema, codec, initState, ASSETS);
             store.persist();
             return store;
           }
@@ -142,7 +190,7 @@ export class SaveStore {
           const bytes = new Uint8Array(await r.arrayBuffer());
           if (isLegacyKoukaiDat(bytes)) {
             const bundle = importLegacySave(bytes, schema, codec);
-            const store = new SaveStore(bundle, schema, codec, initState);
+            const store = new SaveStore(bundle, schema, codec, initState, ASSETS);
             store.persist();
             return store;
           }
@@ -153,7 +201,7 @@ export class SaveStore {
     }
 
     const empty = createEmptyBundleV2(initState[0x12b5 - 0x0ca4] ?? 0);
-    const store = new SaveStore(empty, schema, codec, initState);
+    const store = new SaveStore(empty, schema, codec, initState, ASSETS);
     store.persist();
     return store;
   }
@@ -301,6 +349,16 @@ export class SaveStore {
       });
       return { kind: "legacy-dat", heroId: imported.heroId, entries };
     }
+    if (isLegacyGaidenDat(bytes)) {
+      const imported = importLegacyGaidenSave(bytes, this.schema, this.codec, {
+        gaidenCtx: this.gaidenImportCtx,
+      });
+      const entries: Array<{ sourceIndex: number; slot: SaveSlotV2 }> = [];
+      imported.slots.forEach((slot, idx) => {
+        if (slot) entries.push({ sourceIndex: idx, slot });
+      });
+      return { kind: "legacy-gaiden-dat", heroId: imported.heroId, entries };
+    }
 
     const text = new TextDecoder("utf-8").decode(bytes);
     const parsed = parseSaveJsonV2(text);
@@ -331,7 +389,7 @@ export class SaveStore {
   }
 
   /** 兼容旧版直接导入界面 (支持可选 targetSlot 作为单槽或起始槽位偏移) */
-  importBuffer(data: Uint8Array | ArrayBuffer, targetSlot?: number): { kind: "json-bundle" | "json-slot" | "legacy-dat"; importedSlots: number } {
+  importBuffer(data: Uint8Array | ArrayBuffer, targetSlot?: number): { kind: "json-bundle" | "json-slot" | "legacy-dat" | "legacy-gaiden-dat"; importedSlots: number } {
     const inspected = this.inspectImportBuffer(data);
     if (inspected.kind === "json-slot") {
       const entry = inspected.entries[0];

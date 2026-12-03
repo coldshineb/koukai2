@@ -102,6 +102,11 @@ export class SaveFile {
     return this.store.exportJson(opts);
   }
 
+  async ensureGaidenImportContext(preloaded) {
+    if (!this.store) return undefined;
+    return this.store.ensureGaidenImportContext(preloaded);
+  }
+
   inspectImportBuffer(data) {
     if (!this.store) throw new Error("SaveFile 尚未連接 JSON SaveStore");
     return this.store.inspectImportBuffer(data);

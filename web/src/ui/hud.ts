@@ -431,6 +431,7 @@ export function runDomNewGameSelect(
       onCancel: () => done(null),
     });
     h.modal.classList.add("uw2-hero-modal");
+    h.modal.dataset.noTabArrows = "1";
 
     const done = (v: { id: number; given: string; family: string; campaign: "uw2" | "gaiden" } | null) => {
       if (settled) return;
@@ -637,12 +638,17 @@ export function runDomNewGameSelect(
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
       if (document.querySelector(".uw2-gaiden-video-overlay")) return;
+      if (gaidenOpts?.heroes?.length && (e.code === "KeyQ" || e.code === "KeyE" || e.key === "Tab")) {
+        e.preventDefault();
+        switchCampaign(activeCampaign === "uw2" ? "gaiden" : "uw2");
+        return;
+      }
       const list = curHeroes();
       const cols = activeCampaign === "gaiden" ? 2 : 3;
-      if (e.key === "ArrowLeft") { e.preventDefault(); selected = (selected + list.length - 1) % list.length; syncHero(); }
-      else if (e.key === "ArrowRight") { e.preventDefault(); selected = (selected + 1) % list.length; syncHero(); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); selected = (selected + list.length - cols) % list.length; syncHero(); }
-      else if (e.key === "ArrowDown") { e.preventDefault(); selected = (selected + cols) % list.length; syncHero(); }
+      if (e.key === "ArrowLeft" || e.code === "KeyA") { e.preventDefault(); selected = (selected + list.length - 1) % list.length; syncHero(); }
+      else if (e.key === "ArrowRight" || e.code === "KeyD") { e.preventDefault(); selected = (selected + 1) % list.length; syncHero(); }
+      else if (e.key === "ArrowUp" || e.code === "KeyW") { e.preventDefault(); selected = (selected + list.length - cols) % list.length; syncHero(); }
+      else if (e.key === "ArrowDown" || e.code === "KeyS") { e.preventDefault(); selected = (selected + cols) % list.length; syncHero(); }
       else if (e.key === "Enter") {
         e.preventDefault();
         const nm = curNames()[selected];

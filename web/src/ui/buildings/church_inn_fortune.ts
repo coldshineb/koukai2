@@ -1,5 +1,6 @@
 // ui/buildings/church_inn_fortune.ts — 旅馆 / 教会 / 占卜师一体化工作台
 import { WorldConst, personRawBytes } from "../../model/world_helpers.ts";
+import { getGaidenFortuneFameHint } from "../../game/gaiden_info.ts";
 import { decodeCleanCstr } from "../text_util.ts";
 import { getBuildingArtUrl, getPersonPortraitSrc, preserveScroll } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
@@ -17,10 +18,13 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
 
   let tab = 0;
   let notice = initGreet;
+  let customWakeMode = false;
+  let customWakeHour = 8;
 
   for (;;) {
     let talkTarget = -1;
     let doSleep = false;
+    let chosenWakeHour = 8;
 
     await new Promise<void>(resolve => {
       let settled = false;
@@ -44,7 +48,14 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
           btn.className = `uw2-btn uw2-tab-btn ${tab === idx ? "active" : ""}`;
           btn.disabled = idx === 1 && isCapital;
           btn.textContent = lbl;
-          btn.addEventListener("click", () => { tab = idx; render(); });
+          btn.addEventListener("click", () => {
+            tab = idx;
+            if (idx === 2) {
+              customWakeMode = false;
+              notice = "明天8∶00出发。可以吗？";
+            }
+            render();
+          });
           shell.toolbar.appendChild(btn);
         });
 
@@ -121,12 +132,114 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
         } else {
           const box = document.createElement("div");
           box.className = "uw2-action-box";
-          const btn = document.createElement("button");
-          btn.className = "uw2-btn uw2-btn-primary";
-          btn.style.alignSelf = "flex-start";
-          btn.textContent = tabLabels[2] || "就寝";
-          btn.addEventListener("click", () => { doSleep = true; done(); });
-          box.append(btn);
+          box.style.gap = "12px";
+
+          if (!customWakeMode) {
+            const ask = document.createElement("div");
+            ask.style.cssText = "font-size:15px;font-weight:600;color:var(--uw2-ink);white-space:pre-line;line-height:1.6;";
+            ask.textContent = "明天8∶00出发。\n可以吗？";
+
+            const row = document.createElement("div");
+            row.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;align-items:center;";
+
+            const btnYes = document.createElement("button");
+            btnYes.className = "uw2-btn uw2-btn-primary";
+            btnYes.textContent = "是（8∶00 出发）";
+            btnYes.addEventListener("click", () => {
+              notice = "那好，就那么安排吧。";
+              chosenWakeHour = 8;
+              doSleep = true;
+              done();
+            });
+
+            const btnNo = document.createElement("button");
+            btnNo.className = "uw2-btn";
+            btnNo.textContent = "否（自选时间）";
+            btnNo.addEventListener("click", () => {
+              customWakeMode = true;
+              notice = "那么您想几点出发呢？";
+              render();
+            });
+
+            row.append(btnYes, btnNo);
+            box.append(ask, row);
+          } else {
+            const ask = document.createElement("div");
+            ask.style.cssText = "font-size:15px;font-weight:600;color:var(--uw2-ink);";
+            ask.textContent = "那么您想几点出发呢？（0-23）";
+
+            const ctrlRow = document.createElement("div");
+            ctrlRow.style.cssText = "display:flex;align-items:center;gap:12px;flex-wrap:wrap;";
+
+            const numInp = document.createElement("input");
+            numInp.type = "number";
+            numInp.min = "0";
+            numInp.max = "23";
+            numInp.value = String(customWakeHour);
+            numInp.style.cssText = "width:88px;padding:6px 10px;font-size:18px;font-weight:700;text-align:center;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);";
+
+            const slider = document.createElement("input");
+            slider.type = "range";
+            slider.className = "uw2-slider";
+            slider.style.cssText = "flex:1;min-width:180px;";
+            slider.min = "0";
+            slider.max = "23";
+            slider.value = String(customWakeHour);
+
+            const periodLabel = (hr: number) =>
+              hr < 4 || hr >= 20 ? "深夜" : hr < 8 ? "黎明" : hr < 16 ? "白天" : "黄昏";
+            const preview = document.createElement("span");
+            preview.style.cssText = "font-size:15px;font-weight:700;color:#7a4f12;min-width:100px;";
+            preview.textContent = `${customWakeHour}∶00（${periodLabel(customWakeHour)}）`;
+
+            const syncHr = (v: number) => {
+              customWakeHour = Math.max(0, Math.min(23, Math.trunc(Number.isFinite(v) ? v : 8)));
+              numInp.value = String(customWakeHour);
+              slider.value = String(customWakeHour);
+              preview.textContent = `${customWakeHour}∶00（${periodLabel(customWakeHour)}）`;
+              btnConfirm.textContent = `${customWakeHour}∶00 出发`;
+            };
+            numInp.addEventListener("input", () => syncHr(Number(numInp.value)));
+            slider.addEventListener("input", () => syncHr(Number(slider.value)));
+
+            const presets = document.createElement("div");
+            presets.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+            for (const [hr, tag] of [[0, "0∶00 深夜"], [4, "4∶00 黎明"], [8, "8∶00 上午"], [12, "12∶00 正午"], [16, "16∶00 黄昏"], [20, "20∶00 夜晚"]] as const) {
+              const pb = document.createElement("button");
+              pb.className = "uw2-btn";
+              pb.style.cssText = "padding:4px 10px !important;min-height:28px;font-size:12px;";
+              pb.textContent = tag;
+              pb.addEventListener("click", () => syncHr(hr));
+              presets.appendChild(pb);
+            }
+
+            const actRow = document.createElement("div");
+            actRow.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;align-items:center;";
+
+            const btnConfirm = document.createElement("button");
+            btnConfirm.className = "uw2-btn uw2-btn-primary";
+            btnConfirm.textContent = `${customWakeHour}∶00 出发`;
+            btnConfirm.addEventListener("click", () => {
+              notice = `${customWakeHour}∶00。\n那好，就那么安排吧。`;
+              chosenWakeHour = customWakeHour;
+              doSleep = true;
+              done();
+            });
+
+            const btnBack = document.createElement("button");
+            btnBack.className = "uw2-btn";
+            btnBack.textContent = "返回";
+            btnBack.addEventListener("click", () => {
+              customWakeMode = false;
+              notice = "明天8∶00出发。可以吗？";
+              render();
+            });
+
+            ctrlRow.append(numInp, slider, preview);
+            actRow.append(btnConfirm, btnBack);
+            box.append(ask, ctrlRow, presets, actRow);
+          }
+
           shell.h.body.appendChild(box);
         }
       });
@@ -142,7 +255,7 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
       continue;
     }
     if (doSleep) {
-      await b.innSleep();
+      await b.innSleep(chosenWakeHour);
       return;
     }
     break;
@@ -354,7 +467,9 @@ export function runDomFortuneWorkbench(b: any): Promise<void> {
         b.p.panels();
         notice = capMsg(c, 0x12d);
         if (tab === 0) {
-          reading = capMsg(c, Math.trunc(m.heroPerson().getStats(7) / 25) + 0x12e);
+          const baseLife = capMsg(c, Math.trunc(m.heroPerson().getStats(7) / 25) + 0x12e);
+          const fameHint = getGaidenFortuneFameHint(m);
+          reading = fameHint ? `${baseLife}\n\n${fameHint}` : baseLife;
         } else if (tab === 1) {
           const hero = m.heroPerson(), hd = m.heroInfo();
           const lines = [

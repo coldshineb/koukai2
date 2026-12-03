@@ -27,7 +27,7 @@ export class BGM {
   setCampaignOverlay(map) {
     this.campaignMap = map || null;
   }
-  /** 直接播放外传原生曲目编号 (0..13, 21, 22), 供外传剧本 CA 命令/开场/海盗总部/结局调用 */
+  /** 直接播放外传原生 CD 曲目编号 (0..13), 45/46 为淡出停止 */
   playGaidenSong(gdId) {
     if (!this.campaignMap?.songs) return this.playSong(gdId);
     if (gdId === 45 || gdId === 46) { this.fadeOut(); return Promise.resolve(); }
@@ -40,6 +40,18 @@ export class BGM {
       return this.playFile(f, !(this.campaignMap.once || []).includes(gdId));
     }
     return Promise.resolve();
+  }
+  /** 叠加播放外传原生 WAVES.K2 音效 (song 14..44)，不打断或替换当前 BGM */
+  playGaidenSfx(songId, sfxPort) {
+    if (typeof Audio === "undefined") return;
+    if (sfxPort?.muted || sfxPort?.volume === 0) return;
+    if (sfxPort?.state && !(sfxPort.state.model.globals.options & 8)) return;
+    const rel = songId === 27 ? "gaiden/gd_inn_sleep.wav" : `gaiden/sfx/gd_sfx_${songId}.wav`;
+    const el = new Audio(this.base + "/../bgm/" + rel);
+    el.loop = false;
+    const vol = sfxPort ? Math.max(0, Math.min(1, sfxPort.volume ?? 0.8)) : this.effectiveVolume;
+    el.volume = vol;
+    el.play().catch(() => {});
   }
   async setPack(pack) {
     const nextPack = pack === "cd30" ? "cd30" : "ps1";
@@ -113,4 +125,50 @@ export class BGM {
     step();
   }
   stop() { this.token = (this.token || 0) + 1; this.next = null; this.fading = false; if (this.el) this.el.pause(); this.cur = null; this.done(); }
+  /** 播放一次性短曲（如旅馆就寝曲）并等待播完或玩家按键/点击跳过，结束后自动恢复原 BGM */
+  async playJingleAndWait(f, maxMs = 7500) {
+    if (!this.el || !this.enabled || !f || this.optionOff?.()) return;
+    const prevFile = this.cur;
+    const prevLoop = this.el.loop;
+    const prevPaused = this.el.paused;
+    this.stop();
+    const el = this.el;
+    el.loop = false;
+    el.src = this.base + "/../bgm/" + f;
+    el.currentTime = 0;
+    el.volume = this.effectiveVolume;
+    await new Promise(resolve => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        el.removeEventListener("ended", finish);
+        el.removeEventListener("error", finish);
+        if (typeof window !== "undefined") {
+          window.removeEventListener("keydown", onSkip, true);
+          window.removeEventListener("pointerdown", onSkip, true);
+        }
+        el.pause();
+        resolve();
+      };
+      const startAt = Date.now();
+      const onSkip = () => {
+        if (Date.now() - startAt < 350) return;
+        finish();
+      };
+      const timer = setTimeout(finish, maxMs);
+      el.addEventListener("ended", finish);
+      el.addEventListener("error", finish);
+      if (typeof window !== "undefined") {
+        window.addEventListener("keydown", onSkip, true);
+        window.addEventListener("pointerdown", onSkip, true);
+      }
+      el.play().catch(() => finish());
+    });
+    if (prevFile && !prevPaused && !this.optionOff?.()) {
+      this.next = { f: prevFile, loop: prevLoop };
+      this.start();
+    }
+  }
 }

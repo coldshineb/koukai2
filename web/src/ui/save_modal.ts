@@ -203,9 +203,11 @@ export class ModernSaveModal {
           const imp = pendingImport;
           const kindLabel = imp.inspected.kind === "legacy-dat"
             ? "KOUKAI2.DAT"
-            : imp.inspected.kind === "json-bundle"
-              ? "JSON 存档包"
-              : "JSON 存档";
+            : imp.inspected.kind === "legacy-gaiden-dat"
+              ? "KOUKAIGD.DAT（外传）"
+              : imp.inspected.kind === "json-bundle"
+                ? "JSON 存档包"
+                : "JSON 存档";
 
           const split = document.createElement("div");
           split.className = "uw2-split";
@@ -221,10 +223,14 @@ export class ModernSaveModal {
           list.className = "uw2-list-col";
           imp.inspected.entries.forEach((entry, idx) => {
             const s = entry.slot.summary;
+            const isGd = (s.campaign ?? entry.slot.state.campaign) === "gaiden";
+            const badge = isGd
+              ? `<span style="display:inline-block;padding:1px 6px;margin:0 6px;border-radius:4px;font-size:11px;font-weight:700;background:#7c3a14;color:#ffe7c2;vertical-align:1px;">外传</span>`
+              : `<span style="display:inline-block;padding:1px 6px;margin:0 6px;border-radius:4px;font-size:11px;font-weight:700;background:#1e4a73;color:#d8eeff;vertical-align:1px;">本篇</span>`;
             const row = document.createElement("button");
             row.className = `uw2-row-card ${imp.selected[idx] ? "selected" : ""}`;
             row.innerHTML =
-              `<span class="uw2-item-name">${imp.selected[idx] ? "☑" : "☐"} 槽位 ${entry.sourceIndex + 1} · ${s.heroName || "主角 #" + (s.heroId + 1)}</span>` +
+              `<span class="uw2-item-name">${imp.selected[idx] ? "☑" : "☐"}${badge}槽位 ${entry.sourceIndex + 1} · ${s.heroName || "主角 #" + (s.heroId + 1)}</span>` +
               `<span class="uw2-item-meta">${s.dateStr} · ${s.portName}</span>`;
             row.addEventListener("click", () => {
               imp.selected[idx] = !imp.selected[idx];

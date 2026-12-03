@@ -24,7 +24,7 @@ export { BGM } from "../../web/src/core/audio.js";
 export { StoryRunner } from "../../web/src/game/story_runner.ts";
 export { ScenarioMemoryAdapter, ENV_COMMON, ENV_HERO } from "../../web/src/game/scenario_adapter.ts";
 export { settleGaidenPirateTribute } from "../../web/src/game/gaiden_callbacks.ts";
-export { collectTradeLogEntries, appendTradeLog, clearTradeLogsBuffer, collectAvailableCaptains } from "../../web/src/model/world_helpers.ts";
+export { collectTradeLogEntries, appendTradeLog, clearTradeLogsBuffer, collectAvailableCaptains, getWorkState, setWorkCurParam } from "../../web/src/model/world_helpers.ts";
 export {
   isSeaFortressType,
   isSeaFortressCore,
@@ -35,8 +35,21 @@ export {
 } from "../../web/src/game/gaiden_fortress.ts";
 export { selectGaidenDuelFighter } from "../../web/src/ui/duel_hud.ts";
 export { simulateWaypointLeg } from "../../web/src/game/gaiden_intro.ts";
-export { formatGaidenEndingText } from "../../web/src/game/gaiden_ending.ts";
+export { formatGaidenEndingText, GaidenEnding } from "../../web/src/game/gaiden_ending.ts";
+export { Screen } from "../../web/src/core/screen.js";
+export { Sys } from "../../web/src/core/sys.js";
 export { addCashClamped, getCashCap } from "../../web/src/core/prefs.ts";
+export {
+  getGaidenActiveMissions,
+  getGaidenContracts,
+  getGaidenFortuneFameHint,
+  formatGaidenLogEntry,
+} from "../../web/src/game/gaiden_info.ts";
+export { toSimp, encodeTextLossy, encodeTextForFont } from "../../web/src/ui/t2s.ts";
+export { GameClock } from "../../web/src/game/clock.js";
+export { Buildings } from "../../web/src/scenes/buildings.js";
+export { ItemShop } from "../../web/src/scenes/itemshop.js";
+export { cprintf } from "../../web/src/ui/dos/printf.js";
 `,
   "utf8",
 );
@@ -188,7 +201,10 @@ await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, dueli
   assert.equal(art.sheetUrl("portchip_0"), "./assets/art/gaiden/sheets/portchip_0.png");
   assert.equal(art.sheet("portchip_2")?.count, 256);
   assert.equal(art.baseSheet("portchip_2")?.count, 240); // HD sheet metadata stays 16x15
-  assert.equal(art.hdSheetUrl("chars"), null); // uses Gaiden pixel chars instead of UW2 HD 6-hero sheet
+  assert.equal(art.hdSheetUrl("chars"), "./assets/art/gaiden/hd/sheets/chars.png");
+  assert.equal(art.hdSheetNormalUrl("chars"), "./assets/art/gaiden/hd/sheets/chars_nrm.png");
+  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/hd/sheets/chars.png")), "Missing gaiden HD chars.png");
+  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/hd/sheets/chars_nrm.png")), "Missing gaiden HD chars_nrm.png");
   assert.equal(art.duelFighter("iae4")?.url, "./assets/art/gaiden/duel/iae4.png");
   assert.equal(art.duelFighter("iae1")?.url, "./assets/art/duel/iae1.png"); // fallback to UW2 IAE1
   // Clear overlay restores pure UW2
@@ -493,6 +509,233 @@ await test("Phase 4: Global prefs toggles (cash cap, trade log cap, hero captain
   for (let s = 0; s < 10; s++) st.model.crewSlot(s).captain = 0xff;
   const caps = M.collectAvailableCaptains(st.model, true);
   assert.ok(caps.includes(0), "fixPalaceHeroCaptain includes Miranda (hero=0)");
+});
+
+await test("Phase 5: GlobalsView daysAtSea/windCur/cooldown10a6 & ship_name '南风'/'胜利者' encoding", async () => {
+  const { ctx, st, runner } = makeGaidenRunner(worldMiranda);
+  const g = st.model.globals;
+  g.daysAtSea = 0;
+  assert.equal(g.daysAtSea, 0);
+  assert.equal(g.daysAtSea <= 0x1e, true, "Day 0 at sea must block ratsStart()");
+  g.daysAtSea = 35;
+  assert.equal(st.u8(M.DS.DAYS_AT_SEA), 35);
+  assert.equal(g.daysAtSea, 35);
+  g.windCur = 0x25;
+  assert.equal(st.u8(M.DS.WIND_CUR), 0x25);
+  assert.equal(g.windCur, 0x25);
+  g.cooldown10a6 = 12;
+  assert.equal(st.u8(M.DS.COOLDOWN_10A6), 12);
+  assert.equal(g.cooldown10a6, 12);
+
+  // StoryRunner ship_name with simplified Chinese ("南风", "胜利者") must encode cleanly into ship.nameBytes
+  ctx.font = { encode: s => codec.encode(s) };
+  runner.env = M.ENV_HERO;
+  runner.doc = story1;
+  runner.handler = {
+    steps: [
+      { op: "ship_new", type: 0 },
+      { op: "ship_name", text: "南风" },
+      { op: "ship_new", type: 2 },
+      { op: "ship_name", text: "胜利者" },
+    ],
+  };
+  await runner.runHandler(story1, M.ENV_HERO);
+  const fl = st.model.fleet(st.model.heroPerson().fleet);
+  const ship0 = st.model.ship(fl.shipSlot(0).ship);
+  const ship1 = st.model.ship(fl.shipSlot(1).ship);
+  assert.equal(M.toSimp(codec.decode(ship0.nameBytes).replace(/\{00\}.*/, "").trim()), "南风");
+  assert.equal(M.toSimp(codec.decode(ship1.nameBytes).replace(/\{00\}.*/, "").trim()), "胜利者");
+});
+
+await test("Phase 5: Gaiden current missions, contracts, voyage log & inn wake-up hour", async () => {
+  const { ctx, st } = makeGaidenRunner(worldMiranda);
+  const m = st.model;
+  // Miranda Ch1 s1 -> Bordeaux letter mission
+  m.globals.heroChap = 1;
+  m.globals.heroSec = 1;
+  assert.equal(M.getGaidenActiveMissions(ctx, m).mainTask, "给波尔多港的摩尔迪斯教授送去信件。");
+  // Miranda Ch2 -> Sphinx before & after discovery
+  m.globals.heroChap = 2;
+  m.discovery(2).flags = 0;
+  assert.equal(M.getGaidenActiveMissions(ctx, m).mainTask, "调查埃及的狮身人面像。");
+  m.discovery(2).flags = 0x20;
+  assert.equal(M.getGaidenActiveMissions(ctx, m).mainTask, "向朱亚诺教授报告狮身人面像。");
+  // Contracts (noble[18] Giuliano + noble[9] Mercator)
+  m.noble(18).flags |= 0x10;
+  m.noble(9).flags |= 0x10;
+  const ctr = M.getGaidenContracts(ctx, m);
+  assert.equal(ctr.scholar, "朱亚诺秘密研究所");
+  assert.equal(ctr.mapmaker, "梅尔卡特和洛佩斯地图工房");
+  // Fortune fame hint
+  m.heroInfo().adventureFame = 1000;
+  assert.ok(M.getGaidenFortuneFameHint(m)?.includes("冒险"));
+  m.heroInfo().adventureFame = 35000;
+  assert.equal(M.getGaidenFortuneFameHint(m), null);
+  // Gaiden log formatter (Miranda #0, #22 with goods/qty, Salvador #0, #44)
+  M.clearTradeLogsBuffer(m);
+  M.appendTradeLog(m, { year: 25, month: 4, day: 10 }, 60, 0, 0, 0, 0);
+  M.appendTradeLog(m, { year: 25, month: 4, day: 11 }, 60, 22, 30, 0, 2);
+  M.appendTradeLog(m, { year: 25, month: 4, day: 12 }, 120, 0, 0, 0, 0);
+  M.appendTradeLog(m, { year: 25, month: 4, day: 13 }, 120, 44, 0, 0, 0);
+  const logs = M.collectTradeLogEntries(m).map(e => M.formatGaidenLogEntry(ctx, m, e));
+  assert.equal(logs[0], "与那不勒斯的朱亚诺教授签订了合同。");
+  assert.equal(logs[1], "受朱亚诺教授的委托去购买30箱胡椒。");
+  assert.equal(logs[2], "被提拔为勇士。");
+  assert.equal(logs[3], "得到了约克在新大陆的大河流域的情报。");
+
+  // Inn custom wake-up hour in GameClock.dayEnd()
+  const mockClock = new M.GameClock({
+    state: st,
+    innWakeSlot: 20 * 3,
+    sys: { rng: { random: () => 0 } },
+  });
+  mockClock.portScene = { seaDaily: async () => {}, seaPanel: () => {} };
+  m.globals.dailyFlags = 0x80;
+  await mockClock.dayEnd();
+  assert.equal(m.globals.time, 60, "20:00 wake-up should set g.time = 60");
+  assert.equal(mockClock.c.innWakeSlot, undefined, "innWakeSlot should reset after dayEnd");
+});
+
+await test("Phase 6: Gaiden SFX 21/22 WAVs exist (not in BGM map), guild cancel clears curKind, ending data 1:1", async () => {
+  // 1. bgm_gaiden.json must ONLY contain CD tracks 0..13 (never 21/22 SFX!)
+  const bgmGaiden = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/bgm_gaiden.json"), "utf8"));
+  assert.equal("21" in bgmGaiden.songs, false, "song 21 is WAVES.K2 SFX, must not be in BGM songs map");
+  assert.equal("22" in bgmGaiden.songs, false, "song 22 is WAVES.K2 SFX, must not be in BGM songs map");
+  for (const sfxSong of [15, 16, 20, 21, 22, 23, 25, 26, 35, 36, 37, 40, 41, 42]) {
+    const p = path.join(ROOT, "web/bgm/gaiden/sfx", `gd_sfx_${sfxSong}.wav`);
+    assert.ok(fs.existsSync(p), `Missing extracted WAVES.K2 SFX: ${p}`);
+    const hdr = fs.readFileSync(p).subarray(0, 12).toString("ascii");
+    assert.ok(hdr.startsWith("RIFF") && hdr.endsWith("WAVE"), `Invalid WAV header for song ${sfxSong}`);
+  }
+
+  // 2. Guild right-click cancel must NOT leave stale WorkDS.CUR_KIND locking g.commonChap
+  const { st, runner, mem } = makeGaidenRunner(worldMiranda);
+  const m = st.model;
+  // Simulate stale non-zero UW2 WorkDS.CUR_KIND (0x0d74) as happens after importing KOUKAIGD.DAT
+  st.set16(0x0d74, 3);
+  runner.env = M.ENV_COMMON;
+  runner.chap = 0;
+  runner.sec = 1; // cargo transport job offer
+  // User cancels (right-click -> confirmYesNo returns false)
+  runner.host.confirmYesNo = async () => false;
+  assert.ok(runner.matchTrigger(story0, M.ENV_COMMON, 8, 6));
+  await runner.runHandler(story0, M.ENV_COMMON);
+  assert.equal(M.getWorkState(m).curKind, 0, "Canceling guild job must yield curKind === 0 in Gaiden");
+  // User accepts (confirmYesNo returns true)
+  runner.host.confirmYesNo = async () => true;
+  assert.ok(runner.matchTrigger(story0, M.ENV_COMMON, 8, 6));
+  await runner.runHandler(story0, M.ENV_COMMON);
+  assert.equal(M.getWorkState(m).curKind, 1, "Accepting guild job sec=1 must yield curKind === 1 in Gaiden");
+  // clearEvent clears Gaiden EXT_COMMON_VARS[63]
+  mem.wr32(M.DS.EXT_COMMON_VARS + 63 * 4, 1);
+  assert.equal(M.getWorkState(m).commonEvent, 1);
+  mem.clearEvent(M.ENV_COMMON);
+  assert.equal(M.getWorkState(m).commonEvent, 0);
+
+  // 3. Gaiden 1:1 ending assets & data integrity
+  const ending = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/ending_data.json"), "utf8"));
+  assert.equal(ending.miranda.introDialog[1].portrait, 152, "Furio portrait must be 152 (0x98)");
+  assert.equal(ending.miranda.letterLines.length, 47, "Miranda letter must have exact 47 (0x2f) lines");
+  assert.equal(ending.miranda.letterLines[26], "", "Line 26 (0x1a) is exact event_09 swap break");
+  assert.equal(ending.salvador.dialog.length, 21, "Salvador ending dialog must have all 21 lines");
+  assert.equal(ending.uiTilesHex.length, 1088, "uiTilesHex must be 544B (cursor 0x20b0 + corners + 3 styles)");
+  assert.equal(
+    ending.uiTilesHex.slice(0, 64),
+    "ffffffff60066006300c300c181818180c300c300660066003c003c001800180",
+    "uiTilesHex[0..31] must match DATA1[14] 0x20b0 hollow ▽ cursor",
+  );
+  assert.equal(ending.wallpaperHex.length, 1024, "wallpaperHex must be 512B (DATA1[14] 0x3ca0..0x3ea0)");
+  for (const rel of ["events/event_08.png", "events/event_09.png", "events/event_10.png", "events/event_11.png", "backgrounds/end_logo.png", "portraits/portrait_152.png"]) {
+    assert.ok(fs.existsSync(path.join(assets, "art/gaiden", rel)), `Missing ending art: ${rel}`);
+  }
+
+  // 4. Execute real 1:1 Screen.fb VGA framebuffer emulator (wallpaper, DATA1[14] borders, saveBg/restoreBg, Miranda/Salvador/Bad flows)
+  const scr = new M.Screen(null);
+  const sys = new M.Sys({ virtual: true, poll: async () => {} });
+  const playedSongs = [];
+  const emu = new M.GaidenEnding(
+    { scr, sys, bgm: { playGaidenSong: s => playedSongs.push(s), fadeOut: () => {} }, font: null, art: null },
+    ending,
+  );
+  emu.drawWallpaper(1);
+  // Full 640x400 wallpaper (left col 1, center col 40, right col 78 all have sailing-ship halftone pixels — zero sidebars)
+  assert.ok(scr.fb.subarray(16 * 640, 16 * 640 + 64).some(v => v === 1), "Left edge must be wallpaper, not sidebar");
+  assert.ok(scr.fb.subarray(16 * 640 + 576, 16 * 640 + 640).some(v => v === 1), "Right edge must be wallpaper, not sidebar");
+  const snapBefore = new Uint8Array(scr.fb);
+  await emu.openWinAnim(18, 216, 44, 168, 1);
+  assert.equal(emu.bgStack.length, 1);
+  assert.equal(scr.fb[240 * 640 + 200], 7, "Window interior must be VGA color index 7");
+  await emu.restoreBg();
+  assert.equal(emu.bgStack.length, 0);
+  assert.deepEqual(scr.fb, snapBefore, "restoreBg must losslessly restore scr.fb pixels");
+
+  // Full Miranda & Salvador victory runs on virtual timer
+  await emu.run(1, 0);
+  assert.equal(scr.wideRenderer, null);
+  assert.equal(emu.bgStack.length, 0);
+  assert.ok(playedSongs.includes(11), "Miranda victory ending must play Gaiden track 11");
+  await emu.run(2, 1);
+  assert.equal(emu.bgStack.length, 0);
+  // Bad ending with simulated key press to exit infinite promptWait
+  let ioCalls = 0;
+  sys.onIO = s => { if (++ioCalls === 5) s.pushKey(0x1c, 0x0d); };
+  await emu.run("storm", 0);
+  sys.onIO = null;
+  assert.equal(emu.bgStack.length, 0);
+  assert.ok(playedSongs.includes(12), "Bad ending must play Gaiden track 12");
+});
+
+await test("Phase 7: Gaiden ItemShop (Genoa [9,21,58]), encodeTextLossy & itemInfo/itemInfoLines for all 100 items", () => {
+  const bM = M.encodeState(worldMiranda, schema, codec);
+  const st = new M.GameState(bM, schema);
+  st.setCampaign("gaiden");
+  st.loadExtBytes(M.encodeGaidenExtBuffer(worldMiranda, codec));
+
+  const portJson = JSON.parse(fs.readFileSync(path.join(assets, "data/port.json"), "utf8"));
+  portJson.bld2 = JSON.parse(fs.readFileSync(path.join(assets, "data/buildings2.json"), "utf8"));
+  const menuJson = JSON.parse(fs.readFileSync(path.join(assets, "text/menu.json"), "utf8"));
+  const itemMesGaiden = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/text/item_mes.json"), "utf8"));
+
+  for (let i = 0; i < itemMesGaiden.length; i++) {
+    const enc = M.encodeTextLossy({ encode: s => codec.encode(s) }, itemMesGaiden[i]);
+    assert.ok(enc.length > 0, `encodeTextLossy failed on itemMes[${i}]`);
+  }
+
+  const scr = { wideRenderer: () => {}, dirty: true };
+  const con = {
+    x: 0, y: 0, left: 0, right: 79, lineH: 24,
+    putc() {},
+    puts(bytes) { for (let i = 0; i < bytes.length && bytes[i]; i++) this.putc(bytes[i]); },
+    setCursor() {},
+  };
+  const menuItems = n => menuJson[n].replace(/^(?:\{[0-9A-F]{2}\}|[^{]){2}/, "").split("{00}").slice(0, -1).map(s => codec.encode(s + "{00}"));
+  const c = {
+    state: st,
+    codec,
+    scr,
+    con,
+    rt: { year: 24, month: 3, day: 7, time: 32 },
+    font: { encode: s => codec.encode(s) },
+    menuItems,
+    printf(fmt, ...args) { M.cprintf(fmt, args, ch => con.putc(ch)); },
+    portAssets: { data: portJson, itemMes: itemMesGaiden },
+    persons: new Array(0x50).fill(0),
+  };
+  const b = new M.Buildings({ c, P: { data: portJson } });
+  const shop = new M.ItemShop(b);
+
+  // Miranda opens at Genoa (port=8, time=32 -> 3 items: 9 短弯刀, 21 六分仪, 58 天鹅绒大氅)
+  assert.equal(shop.shopList(), 3);
+  assert.deepEqual(c.persons.slice(0, 3), [9, 21, 58]);
+
+  // All 100 Gaiden items render cleanly through itemInfo & itemInfoLines (no "unmapped 长" / "unmapped ～" throw!)
+  for (let it = 0; it < 100; it++) {
+    const lines = b.itemInfoLines(it, 0);
+    const hasDesc = Boolean(itemMesGaiden[it]?.trim());
+    assert.ok(lines.length >= (hasDesc ? 2 : 1), `Expected lines for item ${it}, got ${lines.length}`);
+  }
+  const swordLines = b.itemInfoLines(9, 0);
+  assert.ok(swordLines.some(l => l.includes("刀身长四十～五十厘米的厚刃蛮刀")), `Expected verbatim description for item 9: ${swordLines}`);
 });
 
 console.log(`[gaiden_tests] passed=${passed} failed=${failed}`);

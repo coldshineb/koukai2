@@ -566,8 +566,8 @@ export class Screen {
       return;
     }
 
-    // 模式 B: 非全屏过渡场景 (标题 / 建筑内景 / 海战 / 一骑打) 按 4:3 等比居中显示
-    this.ctx.fillStyle = "#081222";
+    // 模式 B: 非全屏过渡场景 (标题 / 建筑内景 / 海战 / 一骑打 / 结局) 按 4:3 等比居中显示
+    this.ctx.fillStyle = this.matteColor || "#081222";
     this.ctx.fillRect(0, 0, vw, vh);
     const scale = Math.min(vw / SCREEN_W, vh / SCREEN_H);
     const dw = Math.round(SCREEN_W * scale), dh = Math.round(SCREEN_H * scale);

@@ -381,23 +381,25 @@ export function mountDomPortMap(container: HTMLElement, c: any, p: any) {
     ctx.fillStyle = "#0c1a2e";
     ctx.fillRect(0, 0, mapPx, mapPx);
     const useHd = Boolean(c.prefs?.hdPortTextures);
-    const hdImg = useHd && meta ? art.getImage(art.hdSheetUrl?.(sheetName)) : null;
+    const hdUrl = useHd ? art?.hdSheetUrl?.(sheetName) : null;
+    const hdImg = hdUrl ? art.getImage(hdUrl) : null;
+    const drawMeta = hdImg ? (art?.baseSheet?.(sheetName) ?? meta) : meta;
     const sheetImg = hdImg ?? (meta ? art.getImage(art.sheetUrl(sheetName)) : null);
-    if (meta && sheetImg) {
+    if (drawMeta && sheetImg) {
       ctx.imageSmoothingEnabled = Boolean(hdImg);
       if (hdImg) ctx.imageSmoothingQuality = "high";
-      const scaleX = (sheetImg.naturalWidth || meta.w) / meta.w;
-      const scaleY = (sheetImg.naturalHeight || meta.h) / meta.h;
+      const scaleX = (sheetImg.naturalWidth || drawMeta.w) / drawMeta.w;
+      const scaleY = (sheetImg.naturalHeight || drawMeta.h) / drawMeta.h;
       const useHdLayout = Boolean(useHd && p.hdBaseMap && p.hdLayout);
       const M = useHdLayout ? p.hdBaseMap : p.map;
       for (let r = 0; r < 96; r++) {
         const rowOff = r * 96;
         for (let col = 0; col < 96; col++) {
           const t = M[rowOff + col];
-          if (t < 0 || t >= meta.count) continue;
-          const sx = (t % meta.cols) * meta.tileW * scaleX;
-          const sy = Math.floor(t / meta.cols) * meta.tileH * scaleY;
-          ctx.drawImage(sheetImg, sx, sy, meta.tileW * scaleX, meta.tileH * scaleY, col * tilePx, r * tilePx, tilePx, tilePx);
+          if (t < 0 || t >= drawMeta.count) continue;
+          const sx = (t % drawMeta.cols) * drawMeta.tileW * scaleX;
+          const sy = Math.floor(t / drawMeta.cols) * drawMeta.tileH * scaleY;
+          ctx.drawImage(sheetImg, sx, sy, drawMeta.tileW * scaleX, drawMeta.tileH * scaleY, col * tilePx, r * tilePx, tilePx, tilePx);
         }
       }
       if (useHdLayout && Array.isArray(p.hdLayout?.buildings)) {
@@ -426,10 +428,15 @@ export function mountDomPortMap(container: HTMLElement, c: any, p: any) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (let k = 0; k < 12; k++) {
-      if (k === 7) continue;
+      let text = "";
+      if (k === 7) {
+        if (!st.model.isGaiden || (p.port !== 4 && p.port !== 8)) continue;
+        text = p.port === 4 ? "海盗总部" : "贝尔蒂家";
+      } else {
+        text = dec(lab[k]);
+      }
       const dx = p.door[k * 2], dy = p.door[k * 2 + 1];
       if ((!dx && !dy) || dx >= 96 || dy >= 96) continue;
-      const text = dec(lab[k]);
       if (!text) continue;
       const tw = ctx.measureText(text).width + 10;
       const lx = Math.min(mapPx - tw / 2 - 3, Math.max(tw / 2 + 3, dx * tilePx + tilePx / 2));
@@ -445,6 +452,10 @@ export function mountDomPortMap(container: HTMLElement, c: any, p: any) {
   };
 
   draw();
+  const initHdUrl = c.prefs?.hdPortTextures ? art?.hdSheetUrl?.(sheetName) : null;
+  if (initHdUrl && !art.getImage(initHdUrl)) {
+    void art.loadImage(initHdUrl).then(() => draw()).catch(() => {});
+  }
   if (meta && !art.getImage(art.sheetUrl(sheetName))) {
     void art.loadImage(art.sheetUrl(sheetName)).then(() => draw()).catch(() => {});
   }

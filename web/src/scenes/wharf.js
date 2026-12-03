@@ -18,6 +18,7 @@ import { domS16, domUmin16 } from "../domain/economy.ts";
 import { runDomTableSelect } from "../ui/modals.ts";
 import { runDomWharfWorkbench } from "../ui/buildings/wharf.ts";
 import { decodeCleanCstr } from "../ui/text_util.ts";
+import { encodeTextLossy } from "../ui/t2s.ts";
 
 class WharfMixin {
   async wharf() {
@@ -389,7 +390,7 @@ class WharfMixin {
         if (sel === -2) { mode ^= 1; continue; }
         const slot = this.c.persons[sel];
         const supNames = hdr.split(/\s+/).filter(Boolean).slice(0, 4);
-        const itemLabels = supNames.length === 4 ? supNames.map(s => this.c.font.encode(s + "{00}")) : this.c.menuItems(9).slice(0, 4);
+        const itemLabels = supNames.length === 4 ? supNames.map(s => encodeTextLossy(this.c.font, s + "{00}")) : this.c.menuItems(9).slice(0, 4);
         const item = await menu.listMenu(0x20, 0x60, itemLabels, 1);
         if (item !== 0xff && item < 4) {
           if (mode === 0) await this.load(slot, item); else await this.unload(slot, item);

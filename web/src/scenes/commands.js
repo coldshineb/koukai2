@@ -29,6 +29,7 @@ import {
 } from "../model/world_helpers.ts";
 import { runDomFleetHub } from "../ui/fleet_panel.ts";
 import { captureConsoleText, decodeCleanCstr, UI_FONT } from "../ui/text_util.ts";
+import { encodeTextLossy } from "../ui/t2s.ts";
 import {
   hasDom,
   showWideNotice,
@@ -531,7 +532,12 @@ export class Commands {
       if (mode) {
         if (isHero) {
           const ti = H.rank;
-          detailLines.push(cap(() => { message(0x383); if (ti) printf(S0.piTitle, g.hero === 5 ? b.T.ottomanTitles[ti] : b.T.titles[ti]); else message(0x384); }));
+          if (m.isGaiden && g.hero === 1) {
+            const prNames = ["见习海盗", "战士", "猛士", "英雄"];
+            detailLines.push(`海盗等级  ${prNames[Math.max(0, Math.min(3, ti))]}`);
+          } else {
+            detailLines.push(cap(() => { message(0x383); if (ti) printf(S0.piTitle, g.hero === 5 ? b.T.ottomanTitles[ti] : b.T.titles[ti]); else message(0x384); }));
+          }
         } else {
           for (let i = 0; i < GameConst.PARTY_SLOTS; i++) if (m.partyCrew(i) === n) detailLines.push(cap(() => message(0x385, 10 * getPartySalaryUnit(m, i))));
         }
@@ -863,10 +869,15 @@ export class Commands {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       for (let k = 0; k < 12; k++) {
-        if (k === 7) continue;
+        let text = "";
+        if (k === 7) {
+          if (!this.st.model.isGaiden || (p.port !== 4 && p.port !== 8)) continue;
+          text = p.port === 4 ? "海盗总部" : "贝尔蒂家";
+        } else {
+          text = this.dec(lab[k]);
+        }
         const dx = p.door[k * 2], dy = p.door[k * 2 + 1];
         if (dx < startCol || dx >= startCol + 48 || dy < startRow || dy >= startRow + 48) continue;
-        const text = this.dec(lab[k]);
         if (!text) continue;
         const lx = mx + (dx - startCol) * tilePx + tilePx / 2;
         const ly = Math.max(my + 12, my + (dy - startRow) * tilePx - 10);
@@ -964,7 +975,7 @@ export class Commands {
         if (g < 46 && amt > 0) entries.push({ kind: "good", k, g, label: this.dec(b.LO.goods[g]), have: amt });
       }
       if (!entries.length) continue;
-      const pickItem = await this.c.menu.listMenu(0x20, 0x60, entries.map(e => this.c.font.encode(`${e.label} ${e.have}{00}`)), 1);
+      const pickItem = await this.c.menu.listMenu(0x20, 0x60, entries.map(e => encodeTextLossy(this.c.font, `${e.label} ${e.have}{00}`)), 1);
       if (pickItem === 0xff || !entries[pickItem]) continue;
       const item = entries[pickItem];
       const dstIdx = await runDomFleetTableSelect({ title: `${title} → ${item.label}`, rows });
@@ -1630,8 +1641,7 @@ export class Commands {
       const it = this.c.persons[si];
       let r;
       if (scr.wideRenderer && this.c.codec) {
-        const text = this.cap(() => this.b.itemInfo(it, 1));
-        const lines = text.split("\n").filter(Boolean);
+        const lines = this.b.itemInfoLines ? this.b.itemInfoLines(it, 1) : this.cap(() => this.b.itemInfo(it, 1)).split("\n").filter(Boolean);
         const title = this.dec(this.m.item(it).nameBytes);
         r = await runDomInfoLines(title, lines, items.map(x => this.dec(x)));
       } else {

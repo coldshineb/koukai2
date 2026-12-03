@@ -315,8 +315,9 @@ export class ArtRegistry {
 
   hdSheetUrl(name: string): string | null {
     if (!this.sheet(name)) return null;
-    // 外传启用独立主角行走精灵 (米兰达/萨尔瓦多), 不使用本篇 6 人高清 chars 贴图
-    if (name === "chars" && this.overlayManifest?.sheets?.chars) return null;
+    if (name === "chars" && this.overlayManifest?.sheets?.chars && this.overlayBaseUrl) {
+      return `${this.overlayBaseUrl}/hd/sheets/chars.png`;
+    }
     if (name === "chars" || name === "seachip" || name === "sea_ships" || /^portchip_[0-6]$/.test(name)) {
       return `${this.baseUrl}/hd/sheets/${name}.png`;
     }
@@ -325,7 +326,9 @@ export class ArtRegistry {
 
   hdSheetNormalUrl(name: string): string | null {
     if (!this.sheet(name)) return null;
-    if (name === "chars" && this.overlayManifest?.sheets?.chars) return null;
+    if (name === "chars" && this.overlayManifest?.sheets?.chars && this.overlayBaseUrl) {
+      return `${this.overlayBaseUrl}/hd/sheets/chars_nrm.png`;
+    }
     if (name === "chars" || name === "seachip" || name === "sea_ships" || /^portchip_[0-6]$/.test(name)) {
       return `${this.baseUrl}/hd/sheets/${name}_nrm.png`;
     }

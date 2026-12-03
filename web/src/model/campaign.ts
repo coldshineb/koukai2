@@ -259,10 +259,14 @@ export async function activateCampaign(
     ctx.gaidenAssets = gd;
     ctx.art?.setCampaignOverlay?.(gd.artManifest, "gaiden");
     ctx.bgm?.setCampaignOverlay?.(gd.bgmMap);
-    // 预加载外传核心精灵表 (chars + battle_fortress + 256 格 portchip_0..6 + 主角头像)
+    // 必须等待外传 HD 角色贴图就绪后再进场景，避免首帧因 chars 未加载完成回退到 2D 纯色地板闪屏
     if (ctx.art) {
-      void ctx.art.preloadUrls([
+      await ctx.art.preloadUrls([
         ctx.art.sheetUrl("chars"),
+        ctx.art.hdSheetUrl?.("chars"),
+        ctx.art.hdSheetNormalUrl?.("chars"),
+      ]).catch(() => {});
+      void ctx.art.preloadUrls([
         ctx.art.sheetUrl("battle_fortress"),
         ...[0, 1, 2, 3, 4, 5, 6].map(i => ctx.art.sheetUrl(`portchip_${i}`)),
         ctx.art.portraitUrl(130),

@@ -85,8 +85,14 @@ class ChurchInnFortuneMixin {
     }
     await this.wait();
   }
-  // 1fd9:8eb8 就寝
-  async innSleep() { this.m.globals.dailyFlags |= 0x80; await this.c.palette.fadeBlack(); }
+  // 1fd9:8eb8 就寝 (支持 0..23 点自选起床时间与就寝短曲, 本篇与外传共用)
+  async innSleep(wakeHour = 8) {
+    const hr = Math.max(0, Math.min(23, Math.trunc(wakeHour) || 0));
+    this.c.innWakeSlot = hr * 3;
+    this.m.globals.dailyFlags |= 0x80;
+    await this.c.palette.fadeBlack();
+    await this.c.bgm?.playJingleAndWait?.("gaiden/gd_inn_sleep.wav");
+  }
   // ================= 10 教会 1fd9:cede =================
   async church() {
     const m = this.m;

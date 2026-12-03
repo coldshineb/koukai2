@@ -74,7 +74,7 @@ export class ItemShop {
       if (owned) { b.greet(0x14c); await b.wait(); continue; }
       const price = Math.imul(100, isS16(item.priceDiv100));
       if (this.c.scr.wideRenderer && this.c.codec) {
-        const infoLines = captureConsoleText(this.c, () => b.itemInfo(it, 0)).split("\n").filter(Boolean);
+        const infoLines = b.itemInfoLines ? b.itemInfoLines(it, 0) : captureConsoleText(this.c, () => b.itemInfo(it, 0)).split("\n").filter(Boolean);
         const ask = captureConsoleText(this.c, () => { message(0xf0, item.nameBytes); printf(this.F.ld, price); message(0xf1); });
         const imgUrl = this.c.art?.discoveryUrl?.(item.icon + 0x55) ?? null;
         const ok = await runDomInfoLines(decodeCleanCstr(this.c.codec, item.nameBytes), [...infoLines, "", ask], ["是", "否"], imgUrl);
@@ -106,7 +106,7 @@ export class ItemShop {
       let price = Math.imul(isS16(Math.trunc(isS16(item.priceDiv100) / 2)), 100);
       if (item.power === 0) { b.greet(0x3a1); await b.wait(); continue; }
       if (this.c.scr.wideRenderer && this.c.codec) {
-        const infoLines = captureConsoleText(this.c, () => b.itemInfo(it, 0)).split("\n").filter(Boolean);
+        const infoLines = b.itemInfoLines ? b.itemInfoLines(it, 0) : captureConsoleText(this.c, () => b.itemInfo(it, 0)).split("\n").filter(Boolean);
         const imgUrl = this.c.art?.discoveryUrl?.(item.icon + 0x55) ?? null;
         const ask1 = captureConsoleText(this.c, () => { message(0xf5, item.nameBytes); printf(this.F.ld2, price); message(0xf7); });
         if ((await runDomInfoLines(decodeCleanCstr(this.c.codec, item.nameBytes), [...infoLines, "", ask1], ["是", "否"], imgUrl)) !== 0) {

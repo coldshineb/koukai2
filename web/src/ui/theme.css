@@ -219,6 +219,25 @@ html, body {
   margin-top: 4px;
 }
 
+.uw2-card:not(.uw2-modal) .uw2-btn:not(.uw2-btn-primary):not(.active) {
+  color: var(--uw2-ink);
+  background: rgba(255, 252, 244, 0.92);
+  border-color: rgba(154, 119, 56, 0.6);
+  font-weight: 600;
+}
+
+.uw2-card:not(.uw2-modal) .uw2-btn:not(.uw2-btn-primary):not(.active):hover:not(:disabled) {
+  background: rgba(200, 162, 88, 0.28);
+  border-color: var(--uw2-gold);
+  color: var(--uw2-ink);
+}
+
+.uw2-scenario-menu .uw2-btn {
+  font-size: 14px;
+  padding: 7px 16px;
+  border-radius: 6px;
+}
+
 #uw2-stage canvas#screen {
   display: block;
   width: 100%;

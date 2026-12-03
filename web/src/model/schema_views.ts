@@ -287,6 +287,9 @@ export class GlobalsView {
   /** DS:0x0cb1: 港内状态标志 */
   get portFlags(): number { return this.st.u8(0x0cb1); }
   set portFlags(v: number) { this.st.set8(0x0cb1, v); }
+  /** DS:0x0cb2: 海流 (u8) */
+  get windCur(): number { return this.st.u8(0x0cb2); }
+  set windCur(v: number) { this.st.set8(0x0cb2, v); }
   /** DS:0x0cb3: 天候 (0..5) */
   get weather(): number { return this.st.u8(0x0cb3); }
   set weather(v: number) { this.st.set8(0x0cb3, v); }
@@ -326,6 +329,12 @@ export class GlobalsView {
   /** DS:0x1008: 世界地图窗口左上 Y */
   get seaViewY(): number { return this.st.u16(0x1008); }
   set seaViewY(v: number) { this.st.set16(0x1008, v); }
+  /** DS:0x10a6: 每日倒数计数器 (暴风雨冷却) */
+  get cooldown10a6(): number { return this.st.u8(0x10a6); }
+  set cooldown10a6(v: number) { this.st.set8(0x10a6, v); }
+  /** DS:0x2e18: 出港天数 (u8) */
+  get daysAtSea(): number { return this.st.u8(0x2e18); }
+  set daysAtSea(v: number) { this.st.set8(0x2e18, v); }
   /** DS:0x12ae: 所持现金 (32 比特, 上限 6 亿) */
   get money(): number { return (this.st.u16(0x12ae) | (this.st.u16(0x12b0) << 16)) | 0; }
   set money(v: number) { this.st.set16(0x12ae, v & 0xffff); this.st.set16(0x12b0, (v >>> 16) & 0xffff); }

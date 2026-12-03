@@ -187,7 +187,8 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
               btn.style.cssText = "padding:9px 22px;align-self:flex-start;";
               btn.textContent = tabLabels[0];
               btn.addEventListener("click", () => {
-                for (let i = 0; i < 20; i++) { const n = m.noble(i); if (n.kind === 0) n.flags &= ~NobleFlag.CONTRACTED; }
+                const maxNobles = m.isGaiden ? 22 : 20;
+                for (let i = 0; i < maxNobles; i++) { const n = m.noble(i); if (n.kind === 0) n.flags &= ~NobleFlag.CONTRACTED; }
                 noble.flags |= NobleFlag.CONTRACTED;
                 speechText = capMsg(c, 0x1e3);
                 notice = speechText;
@@ -287,7 +288,8 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
               btn.textContent = tabLabels[0];
               btn.addEventListener("click", () => {
                 if (!(hero.skills & SkillFlag.CARTOGRAPHY)) { speechText = capMsg(c, 0x1f0); notice = speechText; render(); return; }
-                for (let i = 0; i < 20; i++) { const n = m.noble(i); if (n.kind === 1) n.flags &= ~NobleFlag.CONTRACTED; }
+                const maxNobles = m.isGaiden ? 22 : 20;
+                for (let i = 0; i < maxNobles; i++) { const n = m.noble(i); if (n.kind === 1) n.flags &= ~NobleFlag.CONTRACTED; }
                 noble.flags |= NobleFlag.CONTRACTED;
                 setExploreUnrep(m, 0);
                 speechText = capMsg(c, 0x1f4);

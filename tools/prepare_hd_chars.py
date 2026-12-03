@@ -16,8 +16,10 @@ from scipy.ndimage import binary_dilation, distance_transform_edt, gaussian_filt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_CHARS = os.path.join(ROOT, "web", "assets", "art", "sheets", "chars.png")
+GAIDEN_SRC_CHARS = os.path.join(ROOT, "web", "assets", "art", "gaiden", "sheets", "chars.png")
 ASSETS_DIR = os.path.join(ROOT, "tools", "hd_assets")
 HD_SHEETS = os.path.join(ROOT, "web", "assets", "art", "hd", "sheets")
+GAIDEN_HD_SHEETS = os.path.join(ROOT, "web", "assets", "art", "gaiden", "hd", "sheets")
 
 PAINTER_CHAR_PAL = np.array([
     [40, 31, 31],     # 0: 温润深栗褐描边 / 深衣阴影
@@ -378,8 +380,12 @@ def _norm_from_char(cell: np.ndarray) -> np.ndarray:
     return out
 
 
-def build_hd_chars_sheet() -> str:
-    src = np.array(Image.open(SRC_CHARS).convert("RGBA"))
+def build_hd_chars_sheet(
+    src_path: str = SRC_CHARS,
+    out_dir: str = HD_SHEETS,
+    write_master: bool = True,
+) -> str:
+    src = np.array(Image.open(src_path).convert("RGBA"))
     idx_all = _extract_indices(src)
     rows, cols = idx_all.shape[0] // 32, idx_all.shape[1] // 32
     tile = 128
@@ -395,18 +401,27 @@ def build_hd_chars_sheet() -> str:
             alb_out[dy:dy + tile, dx:dx + tile] = frame
             nrm_out[dy:dy + tile, dx:dx + tile] = _norm_from_char(frame)
 
-    os.makedirs(ASSETS_DIR, exist_ok=True)
-    os.makedirs(HD_SHEETS, exist_ok=True)
-    Image.fromarray(alb_out, mode="RGBA").save(os.path.join(ASSETS_DIR, "chars_hd_master.png"), optimize=True)
-    Image.fromarray(nrm_out, mode="RGBA").save(os.path.join(ASSETS_DIR, "chars_hd_nrm_master.png"), optimize=True)
+    if write_master:
+        os.makedirs(ASSETS_DIR, exist_ok=True)
+        Image.fromarray(alb_out, mode="RGBA").save(os.path.join(ASSETS_DIR, "chars_hd_master.png"), optimize=True)
+        Image.fromarray(nrm_out, mode="RGBA").save(os.path.join(ASSETS_DIR, "chars_hd_nrm_master.png"), optimize=True)
 
-    p_alb = os.path.join(HD_SHEETS, "chars.png")
-    p_nrm = os.path.join(HD_SHEETS, "chars_nrm.png")
+    os.makedirs(out_dir, exist_ok=True)
+    p_alb = os.path.join(out_dir, "chars.png")
+    p_nrm = os.path.join(out_dir, "chars_nrm.png")
     Image.fromarray(alb_out, mode="RGBA").save(p_alb, optimize=True)
     Image.fromarray(nrm_out, mode="RGBA").save(p_nrm, optimize=True)
     return p_alb
 
 
 if __name__ == "__main__":
-    p = build_hd_chars_sheet()
-    print("Built classic HD-2D painterly chars sheet:", p)
+    import sys
+    if "--gaiden" in sys.argv:
+        p = build_hd_chars_sheet(GAIDEN_SRC_CHARS, GAIDEN_HD_SHEETS, write_master=False)
+        print("Built Gaiden HD-2D painterly chars sheet:", p)
+    else:
+        p = build_hd_chars_sheet()
+        print("Built classic HD-2D painterly chars sheet:", p)
+        if "--all" in sys.argv and os.path.exists(GAIDEN_SRC_CHARS):
+            pg = build_hd_chars_sheet(GAIDEN_SRC_CHARS, GAIDEN_HD_SHEETS, write_master=False)
+            print("Built Gaiden HD-2D painterly chars sheet:", pg)

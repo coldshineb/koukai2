@@ -15,6 +15,7 @@ import { calcCargoUsed, calcShipFreeCargo } from "../domain/fleet.ts";
 import type { IScenarioHost, ScenarioWindowDef } from "../ui/dos/protocol.ts";
 import { ENV_HERO, ScenarioMemoryAdapter, SC_STRLEN, type ScenarioEnv } from "./scenario_adapter.ts";
 import { runGaidenCallback } from "./gaiden_callbacks.ts";
+import { encodeTextForFont, encodeTextLossy } from "../ui/t2s.ts";
 import { toSimp } from "../ui/text_util.ts";
 import {
   parseFieldTarget,
@@ -265,11 +266,19 @@ export class StoryRunner {
     this.lastUtf8Text = expanded;
     this.str.fill(0);
     if (this.c.font?.encode) {
-      try {
-        const enc = this.c.font.encode(expanded);
+      const enc = encodeTextForFont(this.c.font, expanded);
+      if (enc) {
         this.str.set(enc.slice(0, SC_STRLEN - 1));
-      } catch {
-        // 简体 UTF-8 文本包含旧繁体字库未收录字符时, 跳过旧字节缓冲回写 (现代宿主直接走 showTextUtf8)
+      } else {
+        // 逐字尽量回写旧字库编码（避免个别生僻字或标点导致整串清空）
+        const out: number[] = [];
+        for (const ch of expanded) {
+          const b = encodeTextForFont(this.c.font, ch);
+          if (b && out.length + b.length < SC_STRLEN) {
+            for (let i = 0; i < b.length; i++) out.push(b[i]);
+          }
+        }
+        if (out.length) this.str.set(out);
       }
     }
     return expanded;
@@ -282,7 +291,7 @@ export class StoryRunner {
     }
     if (this.c.font?.encode) {
       this.str.fill(0);
-      this.str.set(this.c.font.encode(text).slice(0, SC_STRLEN - 1));
+      this.str.set(encodeTextLossy(this.c.font, text).slice(0, SC_STRLEN - 1));
     }
     this.host.showText(this.str);
   }
@@ -806,7 +815,8 @@ export class StoryRunner {
         return SIG_NONE;
       case "log_add": {
         const r = step.args.map(b => ((b & 0x80) ? (this.getVar(b & 0x7f) & 0xff) : (b & 0xff)));
-        appendTradeLog(this.m, this.c.rt, r[0] ?? 0, r[1] ?? 0, r[2] ?? 0, r[3] ?? 0, r[4] ?? 0);
+        // appendTradeLog 写盘顺序: +2=kind, +4=g, +6=a6, +8=price, +10=amount; 外传剧本参数按 +2/+4/+6/+8/+10 顺序排列
+        appendTradeLog(this.m, this.c.rt, r[0] ?? 0, r[1] ?? 0, r[3] ?? 0, r[4] ?? 0, r[2] ?? 0);
         return SIG_NONE;
       }
       case "gd_call":

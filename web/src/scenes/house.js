@@ -74,7 +74,8 @@ export class House {
     await this.sayWait(0x1e0, m.heroPerson().familyNameBytes);
     this.say(0x1e1);
     if (!(await this.c.menu.yesNo())) return this.sayWait(0x1e2);
-    for (let i = 0; i < 20; i++) { const n = m.noble(i); if (n.kind === 0) n.flags &= ~NobleFlag.CONTRACTED; }
+    const maxNobles = m.isGaiden ? 22 : 20;
+    for (let i = 0; i < maxNobles; i++) { const n = m.noble(i); if (n.kind === 0) n.flags &= ~NobleFlag.CONTRACTED; }
     this.noble.flags |= NobleFlag.CONTRACTED;
     await this.sayWait(0x1e3);
   }
@@ -155,7 +156,8 @@ export class House {
     if (!(m.heroPerson().skills & SkillFlag.CARTOGRAPHY)) return this.sayWait(0x1f0);
     this.say(0x1f1);
     if (!(await this.c.menu.yesNo())) return this.sayWait(0x1f3);
-    for (let i = 0; i < 20; i++) { const n = m.noble(i); if (n.kind === 1) n.flags &= ~NobleFlag.CONTRACTED; }
+    const maxNobles = m.isGaiden ? 22 : 20;
+    for (let i = 0; i < maxNobles; i++) { const n = m.noble(i); if (n.kind === 1) n.flags &= ~NobleFlag.CONTRACTED; }
     this.noble.flags |= NobleFlag.CONTRACTED;
     await this.sayWait(0x1f4);
     setExploreUnrep(m, 0);

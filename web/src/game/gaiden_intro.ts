@@ -186,6 +186,7 @@ class LivePortCutsceneStage {
     this.proxy.bd78 = new Uint8Array(4);
     this.proxy.tileCache = new Map();
     this.proxy._hideHeroSprite = true;
+    this.proxy._rawCutsceneCamera = true;
     this.proxy._extraCutsceneSprites = [];
     this.proxy.loadZa();
     this.proxy.loadPort();
@@ -668,6 +669,7 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
       cancelWait = null;
       window.removeEventListener("keydown", onKey, true);
       root.removeEventListener("click", onClick);
+      root.removeEventListener("contextmenu", onRightClick);
       resolve();
     };
     const onKey = (e: KeyboardEvent) => {
@@ -681,12 +683,18 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
       if (e.target === skipBtn) return;
       finish();
     };
+    const onRightClick = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      finish();
+    };
     cancelWait = finish;
     window.addEventListener("keydown", onKey, true);
     root.addEventListener("click", onClick);
+    root.addEventListener("contextmenu", onRightClick);
   });
 
-  /** 标题卡等待：支持超时自动推进，也支持点击/空格/回车立刻继续 */
+  /** 标题卡等待：支持超时自动推进，也支持左/右键、空格、回车立刻继续 */
   const waitCardOrClick = (ms: number) => new Promise<void>(resolve => {
     if (skipped) { resolve(); return; }
     let done = false;
@@ -697,6 +705,7 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
       cancelWait = null;
       window.removeEventListener("keydown", onKey, true);
       root.removeEventListener("click", onClick);
+      root.removeEventListener("contextmenu", onRightClick);
       resolve();
     };
     const timer = setTimeout(finish, ms);
@@ -711,9 +720,15 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
       if (e.target === skipBtn) return;
       finish();
     };
+    const onRightClick = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      finish();
+    };
     cancelWait = finish;
     window.addEventListener("keydown", onKey, true);
     root.addEventListener("click", onClick);
+    root.addEventListener("contextmenu", onRightClick);
   });
 
   const showTitleCard = async (lines: string | string[], ms = 2200) => {
@@ -752,11 +767,12 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
     return stage;
   };
 
-  /** 在实机 HD-2D 港口画布上以 60fps 驱动角色沿航点行走 (可同时跟随镜头) */
+  /** 在实机 HD-2D 港口画布上以 60fps 驱动角色沿航点行走 (可同时平滑跟随并过渡最终机位偏移) */
   const walkPortActors = async (
     stage: LivePortCutsceneStage,
     moves: Array<{ actor: CutscenePortActor; path: Array<[number, number]>; speedTilesPerSec?: number }>,
     followActor?: CutscenePortActor,
+    camEndOffset?: readonly [number, number],
   ) => {
     if (skipped) return;
     const tracks = moves.map(m => {
@@ -776,6 +792,10 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
       return { actor: m.actor, segs, totalDist, durMs: Math.max(150, (totalDist / speed) * 1000) };
     });
     const maxDur = Math.max(...tracks.map(t => t.durMs), 150);
+    const startCamOffX = followActor ? stage.camX - followActor.wx : 0;
+    const startCamOffY = followActor ? stage.camY - followActor.wy : 0;
+    const endCamOffX = camEndOffset ? camEndOffset[0] : startCamOffX;
+    const endCamOffY = camEndOffset ? camEndOffset[1] : startCamOffY;
 
     await new Promise<void>(resolve => {
       let rafId = 0;
@@ -793,8 +813,8 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
           }
         }
         if (followActor) {
-          stage.camX = followActor.wx;
-          stage.camY = followActor.wy;
+          stage.camX = followActor.wx + endCamOffX;
+          stage.camY = followActor.wy + endCamOffY;
         }
         resolve();
       };
@@ -819,8 +839,10 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
           }
         }
         if (followActor) {
-          stage.camX = followActor.wx;
-          stage.camY = followActor.wy;
+          const cp = Math.min(1, elapsed / maxDur);
+          const s = cp * cp * (3 - 2 * cp);
+          stage.camX = followActor.wx + startCamOffX + (endCamOffX - startCamOffX) * s;
+          stage.camY = followActor.wy + startCamOffY + (endCamOffY - startCamOffY) * s;
         }
         if (elapsed >= maxDur) { finish(); return; }
         rafId = requestAnimationFrame(tick);
@@ -961,36 +983,25 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
           { actor: creditor, path: [isHdPort ? [49, 54] : [64, 44]], speedTilesPerSec: 11 },
         ]);
         await playDialogList(act1Lines.slice(1, 3));
-        // 实机 60fps 街道追逐：皮耶德从热那亚银行沿可通行道路奔向贝尔蒂家，债主紧追不舍！
+        // 实机 60fps 街道追逐：皮耶德从热那亚银行沿可通行道路奔向贝尔蒂家，债主紧追不舍，镜头同步平滑过渡至门前机位！
         await walkPortActors(
           genoaStage,
           isHdPort
             ? [
                 { actor: pietro, path: [[51, 54], [69, 54], [69, 43]], speedTilesPerSec: 12 },
-                { actor: creditor, path: [[66, 54], [66, 46]], speedTilesPerSec: 10 },
+                { actor: creditor, path: [[67, 54], [67, 44]], speedTilesPerSec: 11.2 },
               ]
             : [
                 { actor: pietro, path: [[80, 43], [80, 60], [90, 61]], speedTilesPerSec: 14 },
-                { actor: creditor, path: [[78, 44], [78, 61], [86, 61]], speedTilesPerSec: 12 },
+                { actor: creditor, path: [[78, 44], [78, 61], [87, 61]], speedTilesPerSec: 13.6 },
               ],
           pietro,
+          isHdPort ? [-1, -2] : [-2, -2],
         );
-        // 镜头稳稳对准贝尔蒂家门前，演绎屋内与皮耶德初遇的完整剧情
+        // 抵达门前仅调整朝向，机位与债主已在行走末帧平滑就位，避免突然跳帧位移
         pietro.dir = 0;
         miranda.dir = 2;
-        if (isHdPort) {
-          creditor.wx = 67;
-          creditor.wy = 44;
-          creditor.dir = 1;
-          genoaStage.camX = 68;
-          genoaStage.camY = 41;
-        } else {
-          creditor.wx = 87;
-          creditor.wy = 61;
-          creditor.dir = 1;
-          genoaStage.camX = 88;
-          genoaStage.camY = 59;
-        }
+        creditor.dir = 1;
         await playDialogList(act1Lines.slice(3));
       } else if (!skipped) {
         await playDialogList(act1Lines);

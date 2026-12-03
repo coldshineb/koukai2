@@ -295,12 +295,17 @@ export class ModernScenarioHost implements IScenarioHost {
       this.c.bgm?.stop?.();
       return;
     }
-    if ((song >= 0 && song <= 13) || song === 21 || song === 22) {
+    // 外传声音表 0x459270: 0..13 为 CD BGM 音轨; 14..44 为 WAVES.K2 一次性 WAV 音效 (21=死亡短号, 22=军乐短号, 25=门声, 26=拔剑等)，绝不可覆盖当前循环 BGM
+    if (song >= 0 && song <= 13) {
       if (this.c.bgm?.playGaidenSong) this.c.bgm.playGaidenSong(song);
       else this.c.bgm?.playSong?.(song);
       return;
     }
-    // 14..44 为外传音效 (炮击/挥剑/鼓掌等), 映射到 SfxPort
+    const GAIDEN_WAV_SFX = new Set([15, 16, 20, 21, 22, 23, 25, 26, 27, 35, 36, 37, 40, 41, 42]);
+    if (GAIDEN_WAV_SFX.has(song) && this.c.bgm?.playGaidenSfx) {
+      this.c.bgm.playGaidenSfx(song, this.c.sfx);
+      return;
+    }
     if (this.c.sfx?.play) {
       const sfxId = song === 35 || song === 36 ? 0x05 : song === 40 || song === 41 ? 0x09 : 0x01;
       this.c.sfx.play(sfxId);

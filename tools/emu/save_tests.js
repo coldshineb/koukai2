@@ -109,6 +109,74 @@
     check("SaveFile(store).header(9)[0] == '1'", sf.header(9)[0] === 0x31);
   }
 
+  // ---- 4. Gaiden KOUKAIGD.DAT read-only import (312,411 bytes = 0x97 + 10 × 0x79FA) ----
+  {
+    const personNames = JSON.parse(fs.readFileSync(path.join(A, "gaiden/data/person_names.json"), "utf8"));
+    const worldMiranda = JSON.parse(fs.readFileSync(path.join(A, "gaiden/data/world_miranda.json"), "utf8"));
+    const worldSalvador = JSON.parse(fs.readFileSync(path.join(A, "gaiden/data/world_salvador.json"), "utf8"));
+    const baseStateMiranda = U.encodeState(worldMiranda, schema, codec);
+    const baseStateSalvador = U.encodeState(worldSalvador, schema, codec);
+
+    const gdDat = new Uint8Array(U.GAIDEN_LEGACY_FILE_SIZE);
+    check("GAIDEN_LEGACY_FILE_SIZE == 312411", gdDat.length === 312411, gdDat.length);
+    check("isLegacyGaidenDat accepts 312411B buffer", U.isLegacyGaidenDat(gdDat));
+    check("isLegacyGaidenDat rejects KOUKAI2.DAT", !U.isLegacyGaidenDat(k2));
+
+    // Populate synthetic Miranda slot 0 (13/Jun/1530, port 49, money 1725239, chap 12/6, rank 8)
+    const hdrStr = "13/Jun/1530";
+    for (let k = 0; k < hdrStr.length; k++) gdDat[1 + k] = hdrStr.charCodeAt(k);
+    gdDat[1 + 12] = 49;
+    const s0 = 0x97;
+    gdDat[s0 + 0x0000] = 0x7f; // options
+    gdDat[s0 + 0x0001] = 5;    // seaSpeed
+    gdDat[s0 + 0x0004] = 29;   // year -> 1501 + 29 = 1530
+    gdDat[s0 + 0x0005] = 5;    // month -> June
+    gdDat[s0 + 0x0006] = 12;   // day -> 13
+    gdDat[s0 + 0x0007] = 30;   // time
+    gdDat[s0 + 0x0008] = 49;   // port (Veracruz)
+    gdDat[s0 + 0x0009] = 0x82; // lastPort
+    gdDat[s0 + 0x0038] = 12;   // heroChap
+    gdDat[s0 + 0x0039] = 6;    // heroSec
+    gdDat[s0 + 0x04de] = 0;    // heroId = Miranda
+    // GBK "米兰达" (C3 D7 C0 BC B4 EF) & "贝尔蒂" (B1 B4 B6 FB B5 D9)
+    gdDat.set([0xc3, 0xd7, 0xc0, 0xbc, 0xb4, 0xef], s0 + 0x188e);
+    gdDat.set([0xb1, 0xb4, 0xb6, 0xfb, 0xb5, 0xd9], s0 + 0x188e + 13);
+    // money = 1725239 (0x001a5337)
+    gdDat.set([0x37, 0x53, 0x1a, 0x00], s0 + 0x188e + 26);
+    // heroData[0]: advFame = 38819 (0x97a3), rank = 8
+    gdDat[s0 + 0x18b0 + 4] = 0xa3; gdDat[s0 + 0x18b0 + 5] = 0x97;
+    gdDat[s0 + 0x18b0 + 13] = 8;
+    // partyCrew[0] = 69 (Tony), pay = 20 gold -> 2 units
+    gdDat[s0 + 0x3d2a + 3] = 69;
+    gdDat[s0 + 0x3d2a + 33] = 20;
+
+    const gdStore = new U.SaveStore(U.createEmptyBundleV2(0), schema, codec, baseStateMiranda);
+    gdStore.setGaidenImportContext({ personNames, worldMiranda, worldSalvador, baseStateMiranda, baseStateSalvador });
+    const impGd = gdStore.importBuffer(gdDat);
+    check("SaveStore.importBuffer detects legacy-gaiden-dat", impGd.kind === "legacy-gaiden-dat" && impGd.importedSlots === 1, impGd);
+    check("Imported Gaiden slot marks campaign=gaiden", gdStore.loadSlotCampaign(0) === "gaiden");
+    const gdSlot = gdStore.getSlot(0);
+    check("Imported Gaiden summary year/date/port/money exact",
+      gdSlot.summary.dateStr === "1530-06-13" &&
+      gdSlot.summary.portId === 49 &&
+      gdSlot.summary.money === 1725239 &&
+      gdSlot.summary.heroName === "米蘭達 貝爾蒂",
+      gdSlot.summary);
+    const gdExt = gdStore.loadSlotExtBytes(0);
+    check("Imported Gaiden slot produces 1256B extBytes", gdExt !== null && gdExt.length === 1256, gdExt?.length);
+    const gdBytes = gdStore.loadSlotBytes(0);
+    const gdSt = new U.GameState(baseStateMiranda);
+    gdSt.setCampaign("gaiden");
+    gdSt.loadSaveBytes(gdBytes);
+    gdSt.loadExtBytes(gdExt);
+    check("Loaded Gaiden state preserves heroChap/rank/money/partyCrew",
+      gdSt.model.globals.heroChap === 12 &&
+      gdSt.model.globals.heroSec === 6 &&
+      gdSt.model.globals.money === 1725239 &&
+      gdSt.model.heroInfo().rank === 8 &&
+      gdSt.model.partyCrew(0) === 69);
+  }
+
   console.log(`[save_tests] passed=${passed} failed=${failed}`);
   if (failed > 0) process.exit(1);
 })();

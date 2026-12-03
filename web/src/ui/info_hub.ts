@@ -16,6 +16,7 @@ import { ListSelect } from "./dos/listsel.js";
 import { captureConsoleText, decodeCleanCstr } from "./text_util.ts";
 import { createDomModal, getPersonPortraitSrc, preserveScroll, splitLordHeader } from "./modals.ts";
 import { UI_STR } from "./strings.ts";
+import { formatGaidenLogEntry, getGaidenActiveMissions, getGaidenContracts } from "../game/gaiden_info.ts";
 import { mountDomPortMap, mountDomWorldChart, runDomPortMapModal, runDomWorldChartModal } from "./info_maps.ts";
 import { runDomBelongings, runDomFormation } from "./info_modals.ts";
 
@@ -354,6 +355,56 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
         const split = document.createElement("div");
         split.className = "uw2-split";
 
+        if (m.isGaiden) {
+          const { mainTask, guildTask } = getGaidenActiveMissions(c, m);
+          const contracts = getGaidenContracts(c, m);
+          const gdRow = document.createElement("div");
+          gdRow.className = "uw2-split";
+          gdRow.style.marginBottom = "10px";
+
+          const workBox = document.createElement("div");
+          workBox.className = "uw2-action-box";
+          const wh = document.createElement("div");
+          wh.className = "uw2-pane-title";
+          wh.textContent = "工作";
+          workBox.appendChild(wh);
+          if (!mainTask && !guildTask) {
+            const empty = document.createElement("div");
+            empty.style.cssText = "font-size:14px;color:var(--uw2-ink-muted);";
+            empty.textContent = "无";
+            workBox.appendChild(empty);
+          } else {
+            if (mainTask) {
+              const mt = document.createElement("div");
+              mt.style.cssText = "font-size:14px;font-weight:700;color:#7a4f12;line-height:1.6;";
+              mt.textContent = mainTask;
+              workBox.appendChild(mt);
+            }
+            if (guildTask) {
+              const gt = document.createElement("div");
+              gt.style.cssText = "font-size:14px;color:var(--uw2-ink);line-height:1.6;";
+              gt.textContent = guildTask;
+              workBox.appendChild(gt);
+            }
+          }
+
+          const contractBox = document.createElement("div");
+          contractBox.className = "uw2-action-box";
+          const cth = document.createElement("div");
+          cth.className = "uw2-pane-title";
+          cth.textContent = "合同";
+          contractBox.appendChild(cth);
+          for (const [lbl, val] of [["学者", contracts.scholar], ["地图", contracts.mapmaker]] as const) {
+            const line = document.createElement("div");
+            line.style.cssText = "display:flex;justify-content:space-between;gap:8px;font-size:14px;line-height:1.6;";
+            line.innerHTML = `<span style="color:var(--uw2-ink-muted);font-weight:600;">${lbl}：</span><span style="color:var(--uw2-ink);font-weight:600;">${val}</span>`;
+            contractBox.appendChild(line);
+          }
+
+          gdRow.append(workBox, contractBox);
+          root.appendChild(gdRow);
+        }
+
         const left = document.createElement("div");
         left.className = "uw2-pane";
         const topCard = document.createElement("div");
@@ -616,14 +667,7 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
             else if (t === 12) c.message(0x180, p.goods[e.argU16(0)], e.argI32HiLo(2), e.argU16(6));
           });
           if (!text && m.isGaiden) {
-            if (t === 60) text = `米兰达冒险日志 (#${e.argU16(0) + 1})`;
-            else if (t === 120) {
-              const rankNames = ["晋升战士海盗", "晋升猛士海盗", "晋升英雄海盗"];
-              const sub = e.argU16(0);
-              text = sub < rankNames.length ? `阿尔及尔海盗总部：${rankNames[sub]}` : `萨尔瓦多航海纪事 (#${sub})`;
-            } else if (t >= 13 && t <= 17) {
-              text = `外传委托记录 (#${t})`;
-            }
+            text = formatGaidenLogEntry(c, m, e) ?? "";
           }
           entries.push({ date, text });
         }

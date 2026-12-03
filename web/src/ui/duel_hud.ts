@@ -184,12 +184,20 @@ export function selectGaidenDuelFighter(
   }
 }
 
-export function renderWideDuel(ctx: CanvasRenderingContext2D, _scr: any, duel: any) {
+export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: any, duel: any) {
+  const vw = scr?.viewW || 1280;
+  const vh = scr?.viewH || 720;
   ctx.fillStyle = "#081222";
-  ctx.fillRect(0, 0, 1280, 720);
+  ctx.fillRect(0, 0, vw, vh);
 
-  // 原版单挑动画舞台逻辑尺寸为 400 × 120 (cols 0x0f..0x41, rows 0xb0..0x128)，以 2.4× 居中呈现于 960×288
-  const dx = 160, dy = 190, dw = 960, dh = 288, scale = 2.4;
+  // 原版单挑动画舞台逻辑尺寸为 400 × 120 (cols 0x0f..0x41, rows 0xb0..0x128)，按当前视口等比缩放并水平/垂直居中
+  const maxW = Math.max(400, vw - 120);
+  const maxH = Math.max(120, vh - 310);
+  const scale = Math.min(maxW / 400, maxH / 120, 3.0);
+  const dw = Math.round(400 * scale);
+  const dh = Math.round(120 * scale);
+  const dx = Math.round((vw - dw) * 0.5);
+  const dy = Math.round((vh - dh) * 0.46);
   const art = duel.c?.art;
   const dm = art?.manifest?.duel;
   const getImg = (entry: any) => (entry ? art.getImage(`${art.baseUrl}/${entry.path}`) : null);
@@ -287,5 +295,5 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, _scr: any, duel: a
   ctx.strokeRect(dx - 2, dy - 2, dw + 4, dh + 4);
   ctx.restore();
 
-  if (hasDom()) syncDomDuelHud(duel);
+  if (hasDom() && duel.active !== false) syncDomDuelHud(duel);
 }

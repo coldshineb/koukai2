@@ -13,6 +13,7 @@ import {
 } from "../model/world_helpers.ts";
 import { domS16, domUmin16 } from "../domain/economy.ts";
 import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
+import { encodeTextLossy, toSimp } from "../ui/t2s.ts";
 import { runDomInfoLines } from "../ui/modals.ts";
 import { hasDom } from "../ui/modals.ts";
 import { runDomTavernWorkbench } from "../ui/buildings/tavern.ts";
@@ -470,7 +471,7 @@ class TavernMixin {
       it = this.c.persons[r] & 0xff;
       if (this.c.scr.wideRenderer && this.c.codec) {
         const item = m.item(it);
-        const lines = captureConsoleText(this.c, () => this.itemInfo(it, 0)).split("\n").filter(Boolean);
+        const lines = this.itemInfoLines(it, 0);
         const title = decodeCleanCstr(this.c.codec, item.nameBytes);
         const imgUrl = this.c.art?.discoveryUrl?.(item.icon + 0x55) ?? null;
         if ((await runDomInfoLines(title, lines, ["是", "否"], imgUrl)) === 0) break;
@@ -494,17 +495,31 @@ class TavernMixin {
     for (let i = 0; i < GameConst.INV_SLOTS; i++) if (m.inventory(i) === it) { m.setInventory(i, GameConst.EMPTY_SLOT); break; }
     await this.closeTalk();
   }
+  /** 取得道具详情行数组（DOM 与弹窗共用：保留外传原生 UTF-8 说明中的全角标点如「～」） */
+  itemInfoLines(it, flag = 0) {
+    const item = this.m.item(it);
+    const lines = captureConsoleText(this.c, () => this.itemInfo(it, flag)).split("\n").map(s => toSimp(s.trim())).filter(Boolean);
+    const rawDesc = String(this.c.portAssets?.itemMes?.[it] ?? "").replace(/\{00\}/g, "").trim();
+    if (this.m.isGaiden && rawDesc) {
+      const t = item.kindFlags & ItemFlag.KIND_MASK;
+      const keepCount = t <= 3 || t === 6 ? 2 : 1;
+      lines.splice(keepCount, Math.max(0, lines.length - keepCount), ...rawDesc.split("\n").map(s => toSimp(s.trim())).filter(Boolean));
+    }
+    return lines;
+  }
   // 29340 道具数据 (随身物 it; flag ≠ 0 且已装备 (+13 bit4) 时加「装备」): 名称 (种类), 图 (KAO 小图 icon + 0x55), 攻击力 / 防御力 (MENU #0x22), ITEM.MES 说明
   itemInfo(it, flag) {
     const { con, printf, kao, scr, font } = this.c, B = this.BG, item = this.m.item(it), t = item.kindFlags & ItemFlag.KIND_MASK, v = item.power;
-    const desc = font.encode(this.c.portAssets.itemMes[it]);
+    const rawMes = String(this.c.portAssets?.itemMes?.[it] ?? "");
+    const mesWithZero = rawMes.endsWith("{00}") ? rawMes : `${rawMes}{00}`;
+    const desc = encodeTextLossy(font, mesWithZero);
     con.setCursor(0x10, 0x90); printf(B.itemHdr, item.nameBytes, B.itemTypes[t]);
     if (!scr.wideRenderer) kao.drawItem(scr, item.icon + 0x55, 0x10, 0xc0);
     if (flag && (item.kindFlags & ItemFlag.EQUIPPED)) con.puts(B.equip);
     const lv = this.c.menuItems(0x22);
     con.setCursor(0x10, 0xa8);
-    if (t <= 3) printf(B.atk, lv[v >= 0x23 ? 4 : Math.trunc((v - 5) / 6)]);
-    if (t === 6) printf(B.def, lv[v > 0x28 ? 4 : Math.trunc((v - 10) / 10)]);
+    if (t <= 3) printf(B.atk, lv[Math.max(0, Math.min(4, v >= 0x23 ? 4 : Math.trunc((v - 5) / 6)))]);
+    if (t === 6) printf(B.def, lv[Math.max(0, Math.min(4, v > 0x28 ? 4 : Math.trunc((v - 10) / 10)))]);
     con.puts(B.color0);
     con.right = 0x35; con.lineH = 0x10; con.left = 0x1e; con.setCursor(0x1e, 0xb0);
     con.puts(desc);

@@ -17,6 +17,7 @@ import { handleModalTabArrowKey } from "./modals.ts";
 import { ListSelect } from "./dos/listsel.js";
 import { getPersonPortraitSrc, hasDom } from "./modals.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
+import { encodeTextForFont } from "./t2s.ts";
 
 type TabId = "ports" | "villages" | "hero" | "navigators" | "ships";
 type PortFilter = "all" | "normal" | "supply" | "found" | "unfound";
@@ -79,6 +80,7 @@ const SKILL_ITEMS: Array<[number, string]> = [
 const COUNTRY_NAMES = ["葡萄牙", "西班牙", "奥斯曼帝国", "英国", "意大利", "荷兰", "无所属/海盗"];
 const ROLE_NAMES = ["提督", "船长", "助手", "会计", "水手长", "水手"];
 const RANK_NAMES = ["无爵位", "士爵", "准爵士", "爵士", "准男爵", "男爵", "子爵", "伯爵", "侯爵", "公爵"];
+const PIRATE_RANK_NAMES = ["见习海盗", "战士", "猛士", "英雄"];
 const DISC_KIND_NAMES = ["遗迹/历史", "村落/部族", "生物", "植物", "地质奇观", "海兽/传闻", "珍宝", "秘境"];
 
 function formatLatLon(x: number, y: number): { lat: string; lon: string; full: string } {
@@ -852,17 +854,19 @@ function renderHeroTab(root: HTMLElement, ctx: any): void {
   bankRow.append(bankInp, bankApply);
   finBox.append(cashRow, presets, bankRow);
 
-  // 2. 爵位、名声与各国功绩
+  // 2. 爵位/海盗等级、名声与各国功绩
+  const isSalvador = Boolean(m.isGaiden && m.globals.hero === 1);
   const fameBox = document.createElement("div");
   fameBox.className = "uw2-action-box";
-  fameBox.innerHTML = `<div class="uw2-pane-title">爵位、名声与各国声望</div>`;
+  fameBox.innerHTML = `<div class="uw2-pane-title">${isSalvador ? "海盗等级、上缴金块与名声" : "爵位、名声与各国声望"}</div>`;
   const rankRow = document.createElement("div");
   rankRow.className = "uw2-exp-field";
   const rankLbl = document.createElement("label");
-  rankLbl.textContent = "爵位";
+  rankLbl.textContent = isSalvador ? "海盗等级" : "爵位";
   const rankSel = document.createElement("select");
   rankSel.className = "uw2-input";
-  RANK_NAMES.forEach((rn, idx) => {
+  const rankList = isSalvador ? PIRATE_RANK_NAMES : RANK_NAMES;
+  rankList.forEach((rn, idx) => {
     const opt = document.createElement("option");
     opt.value = String(idx);
     opt.textContent = `${idx}: ${rn}`;
@@ -870,11 +874,22 @@ function renderHeroTab(root: HTMLElement, ctx: any): void {
     rankSel.appendChild(opt);
   });
   rankSel.addEventListener("change", () => {
-    hd.rank = Number(rankSel.value) & 0xff;
-    syncGameVisuals(ctx, `爵位已改为 ${RANK_NAMES[hd.rank] ?? hd.rank}`);
+    const nextRank = Number(rankSel.value) & 0xff;
+    hd.rank = nextRank;
+    if (isSalvador && m.gaidenExt) m.gaidenExt.pirateRank = nextRank;
+    syncGameVisuals(ctx, `${isSalvador ? "海盗等级" : "爵位"}已改为 ${rankList[nextRank] ?? nextRank}`);
     renderContents();
   });
   rankRow.append(rankLbl, rankSel);
+
+  const tributeRow = isSalvador && m.gaidenExt
+    ? makeNumEditor("累计上缴金块", m.gaidenExt.tributeTotal ?? 0, 0, 9999, v => {
+        if (!m.gaidenExt) return;
+        m.gaidenExt.tributeTotal = v;
+        syncGameVisuals(ctx, `累计上缴金块已改为 ${v}`);
+        renderContents();
+      })
+    : null;
 
   const fameGrid = document.createElement("div");
   fameGrid.className = "uw2-exp-fields";
@@ -893,7 +908,9 @@ function renderHeroTab(root: HTMLElement, ctx: any): void {
       }),
     );
   }
-  fameBox.append(rankRow, fameGrid, standGrid);
+  fameBox.append(rankRow);
+  if (tributeRow) fameBox.append(tributeRow);
+  fameBox.append(fameGrid, standGrid);
 
   // 3. 主角自身能力与等级
   const heroStatBox = document.createElement("div");
@@ -1518,7 +1535,9 @@ function renderShipsTab(root: HTMLElement, ctx: any): void {
       const txt = nameInp.value.trim();
       if (!txt || !ctx.font) return;
       try {
-        writeShipName(rec, ctx.font.encode(txt));
+        const enc = encodeTextForFont(ctx.font, txt);
+        if (!enc) throw new Error("unmapped");
+        writeShipName(rec, enc);
         syncGameVisuals(ctx, `已改名为 ${txt}`);
         renderContents();
       } catch {

@@ -48,17 +48,77 @@ export function toSimp(text: string): string {
   return out;
 }
 
+/** 将原版字库未收录的常见全角标点规整为可编码字符 */
+function normalizeForCharmap(text: string): string {
+  return text
+    .replace(/～/g, "~")
+    .replace(/―/g, "—")
+    .replace(/・/g, "·");
+}
+
+/** 将简体/繁体中文转为匹配 charmap.json（含 5 组字形对调修正）的繁体字符串 */
+export function toCharmapTrad(text: string): string {
+  if (!text) return text;
+  return toTradConverter(normalizeForCharmap(text)).replace(/[速連散敢髯髮匾區綞緩]/g, ch => CHARMAP_SWAP[ch] ?? ch);
+}
+
 /** 将玩家输入的简/繁体中文安全编码为原版字库字节（不收录字符返回 null） */
 export function encodeTextForFont(font: any, text: string): Uint8Array | null {
   if (!text) return new Uint8Array([0]);
+  if (!font?.encode) return null;
   try {
-    const tw = toTradConverter(text).replace(/[速連散敢髯髮匾區綞緩]/g, ch => CHARMAP_SWAP[ch] ?? ch);
-    return font.encode(tw);
+    return font.encode(toCharmapTrad(text));
   } catch {
     try {
-      return font.encode(text);
+      return font.encode(normalizeForCharmap(text));
     } catch {
       return null;
     }
+  }
+}
+
+/** 将任意简/繁体 UTF-8 文本容错编码为原版字库字节（保留 {XX}/{#XXXX} 控制码；遇到极少数生僻/未收录字符时降级为占位符而不抛异常） */
+export function encodeTextLossy(font: any, text: string, fallbackChar = "?"): Uint8Array {
+  if (!text) return new Uint8Array([0]);
+  if (!font?.encode) return new Uint8Array([0]);
+  const trad = toCharmapTrad(text);
+  try {
+    return font.encode(trad);
+  } catch {
+    const rawNorm = normalizeForCharmap(text);
+    const fbByte = (fallbackChar.charCodeAt(0) || 0x3f) & 0x7f;
+    const out: number[] = [];
+    for (let i = 0; i < trad.length; ) {
+      if (trad[i] === "{") {
+        const j = trad.indexOf("}", i);
+        if (j > i) {
+          const tok = trad.slice(i, j + 1);
+          try {
+            const b = font.encode(tok);
+            for (let k = 0; k < b.length; k++) out.push(b[k]);
+            i = j + 1;
+            continue;
+          } catch { /* fall through */ }
+        }
+      }
+      const cp = trad.codePointAt(i) ?? 0x3f;
+      const ch = String.fromCodePoint(cp);
+      let b: Uint8Array | null = null;
+      try {
+        b = font.encode(ch);
+      } catch {
+        const altCp = rawNorm.codePointAt(i);
+        if (altCp !== undefined) {
+          try { b = font.encode(String.fromCodePoint(altCp)); } catch { /* ignore */ }
+        }
+      }
+      if (b) {
+        for (let k = 0; k < b.length; k++) out.push(b[k]);
+      } else {
+        out.push(fbByte);
+      }
+      i += ch.length;
+    }
+    return Uint8Array.from(out);
   }
 }

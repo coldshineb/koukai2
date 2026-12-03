@@ -140,7 +140,7 @@ export async function runDomOfficeWorkbench(office: any): Promise<void> {
             const btn = document.createElement("button");
             btn.className = "uw2-row-card";
             btn.disabled = locked;
-            btn.textContent = decodeCleanCstr(codec, office.jobs[k]);
+            btn.textContent = decodeCleanCstr(codec, office.jobs[k] ?? office.jobs[0]);
             btn.addEventListener("click", () => { pickJobIdx = i; done(); });
             list.appendChild(btn);
           }

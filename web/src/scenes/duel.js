@@ -5,6 +5,7 @@ import { GameConst, ItemFlag } from "../model/flags.ts";
 import { personByAddr, personRawBytes } from "../model/world_helpers.ts";
 import { hasDom, runDomStoryCard } from "../ui/modals.ts";
 import { renderWideDuel, hideDomDuelHud, runDomDuelMove } from "../ui/duel_hud.ts";
+import { renderWideSea } from "../renderer/world.ts";
 import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
 
 const duHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
@@ -47,12 +48,28 @@ export class Duel {
   rnd(n) { n &= 0xffff; return n ? this.c.sys.rng.random(n) & 0xffff : 0; }         // seg0:4dc4 (n = 0 时不取随机数)
   get h() { return this.u16(0x9d48); }                                                // 1 = 电脑发起
   get side() { return (this.u16(0x9d4e) + this.h) % 2; }                              // 0 = 主角那方是攻方
-  wait(n) { return this.c.sys.waitTicks(n); }                                         // seg0:5998
+  wait(n) {
+    if (this.c.sys.timer?.virtual) return this.c.sys.waitTicks(n);
+    // 原版 DOS seg0:5998 使用 BIOS 18.2 Hz 计时器 (~55ms/tick)，不受 60Hz/倍速影响
+    const ms = Math.max(16, Math.round(Math.max(1, n) * 55));
+    return new Promise(resolve => {
+      const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const step = () => {
+        const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+        if (now - t0 >= ms) { resolve(); return; }
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(step);
+        else setTimeout(step, 16);
+      };
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(step);
+      else setTimeout(step, Math.min(16, ms));
+    });
+  }
   itemName(n) { return this.m.item(n & 0xff).nameBytes; }                             // 5cde
 
   // ================= 12998 本体 =================
   async body() {
     const { con, sys, scr } = this.c;
+    this.active = true;
     if (scr) {
       scr.wideDialog = null;
       scr.wideOverlays.length = 0;
@@ -89,7 +106,7 @@ export class Duel {
   alloc() {
     this.c.win.stack.length = 0;
   }
-  free() { hideDomDuelHud(); this.c.win.stack.length = 0; this.viewState = null; }
+  free() { this.active = false; hideDomDuelHud(); this.c.win.stack.length = 0; this.viewState = null; }
   isAtSea() { return this.m.globals.port === GameConst.EMPTY_SLOT; }
   weaponKind(sideIdx) {
     const k = 7 * this.h;
@@ -409,6 +426,7 @@ export async function duelInBattle(b, ax, T) {
     if (b.u16(0x9c2c) !== b.u16(T)) b.set8(0x9c2a, 0x64);
     b.set16(0x9c2c, b.u16(T));
   }
+  const prevRenderer = b.c.scr?.wideRenderer ?? null;
   await b.fadeOutField();                                               // bd26
   d.set16(0x9d44, b.u16(b.u16(0x9bc2))); d.set16(0x9d46, b.u16(T)); d.set16(0x9d48, ax < 1 ? 1 : 0);
   await d.body();                                                       // 12998
@@ -422,6 +440,8 @@ export async function duelInBattle(b, ax, T) {
   }
   const { palette, scr } = b.c;
   await palette.fadeBlack();                                            // 99f2
+  if (scr) scr.wideRenderer = prevRenderer;
+  hideDomDuelHud();
   scr.clear(0);                                                         // be20 (HDAT 重读, 移植版不需要) / 07f7
   b.drawPanel(); b.redraw();                                            // c581 / c608
   await b.fadeIn();                                                     // bcfa
@@ -433,6 +453,7 @@ export async function duelFromScenario(sc, person, duelVar) {
   const c = sc.c, m = c.state.model, g = m.globals, scene = sc.scene, P = scene?.P ?? c.portAssets;
   const opp = m.person(person & 0xff);
   const isGaiden = c.state?.campaign === "gaiden";
+  const prevRenderer = c.scr?.wideRenderer ?? null;
   await sc.closeAll();                                                  // 31dbb
   const d = new Duel(c, P); d.scene = scene;
   await c.palette.fadeBlack();                                          // 99f2
@@ -446,9 +467,21 @@ export async function duelFromScenario(sc, person, duelVar) {
   }
   c.con.puts(d.ds(0xa127));
   await c.palette.fadeBlack();                                          // 99f2
-  if (g.port === GameConst.EMPTY_SLOT) { /* 84de: 海上图块常驻 (移植版不需要) */ } else scene?.loadPort?.();   // 88e9
-  c.graph.draw8(g.options & 0x80 ? 3 : 5, 0, 0);                      // 5a91 ([8b1e] 前后各反转一次, 两次相同)
-  sc.panels();                                                          // 8894
-  if (scene?.interior) await scene.interior(sc.b876);                  // 8ebc([b876])
+  if (c.scr) c.scr.wideRenderer = null;
+  hideDomDuelHud();
+  if (g.port === GameConst.EMPTY_SLOT) {
+    // 海上剧情单挑结束必须恢复海面渲染器，严禁调用 PortScene.interior() 切回港口贴图
+    if (c.scr) {
+      c.scr.wideRenderer = prevRenderer || (scene ? (ctx, s) => renderWideSea(ctx, s, scene) : null);
+      c.scr.setAtmosphere?.({ active: true, atSea: true });
+      c.scr.dirty = true;
+    }
+    scene?.drawMap?.();
+  } else {
+    scene?.loadPort?.();                                                // 88e9
+    c.graph.draw8(g.options & 0x80 ? 3 : 5, 0, 0);                      // 5a91 ([8b1e] 前后各反转一次, 两次相同)
+    sc.panels();                                                        // 8894
+    if (scene?.interior) await scene.interior(sc.b876);                 // 8ebc([b876])
+  }
   await c.palette.fadeToTarget();                                       // 99e8
 }

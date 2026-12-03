@@ -4,7 +4,7 @@
 //   164b7 改名 (2e09:2a38 键盘)   164e0 / 16506 姓名备份/还原
 //   16949 新游戏初始化: 162e4, 16854 (发现物/宝物), 168ea (地图窗口), 1681a, 167bd + 1fd9:333a (已探索范围)
 import { NameInput } from "../ui/dos/nameinput.js";
-import { DiscoveryFlag, FleetFlag } from "../model/flags.ts";
+import { DiscoveryFlag, FleetFlag, GameConst } from "../model/flags.ts";
 import {
   clearExploreMap,
   clearTradeLogsBuffer,
@@ -18,6 +18,7 @@ import { renderWideTitle } from "../renderer/title.ts";
 import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
 import { hasDom } from "../ui/modals.ts";
 import { runDomNewGameSelect, hideDomWorldHud } from "../ui/hud.ts";
+import { encodeTextForFont } from "../ui/t2s.ts";
 import { UI_STR } from "../ui/strings.ts";
 import { activateCampaign, loadGaidenAssets } from "../model/campaign.ts";
 import { playGaidenOpenVideo, runGaidenHeroIntro } from "./gaiden_intro.ts";
@@ -143,7 +144,8 @@ export class NewGame {
       const writeIfChanged = (isFamily, origStr, newStr) => {
         if (!newStr || newStr === origStr) return;
         try {
-          const bts = this.c.font.encode(newStr).subarray(0, 12);
+          const bts = encodeTextForFont(this.c.font, newStr)?.subarray(0, 12);
+          if (!bts) return;
           const padded = new Uint8Array(13);
           padded.set(bts);
           writePersonNamePart(this.m.heroPerson(), isFamily, padded);
@@ -244,7 +246,9 @@ export class NewGame {
     p.setStats(7, rng.random(0x65));
     if (m.isGaiden) {
       // 外传保留 world_miranda / world_salvador 指定的初始港口 (热那亚=8 / 阿尔及尔=4)
+      // 并将 lastPort 重置为 EMPTY_SLOT，确保首次进港执行 initNpcs() 与码头定位
       fl.homePort = g.port;
+      g.lastPort = GameConst.EMPTY_SLOT;
     } else {
       g.port = fl.homePort;                                               // 出发港
     }

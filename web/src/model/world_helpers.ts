@@ -99,36 +99,78 @@ export function isWorldCellExplored(m: WorldModel, col: number, row: number): bo
   return (m.st.u8(WorkDS.EXPLORE_MAP + 12 * row + (c0 >> 3)) & (0x80 >> (c0 & 7))) !== 0;
 }
 
+function rdCommonVar(m: WorldModel, idx: number, uw2Addr: number): number {
+  const st = m.st;
+  if (m.isGaiden) {
+    const a = DS.EXT_COMMON_VARS + idx * 4;
+    return (st.u8(a) | (st.u8(a + 1) << 8) | (st.u8(a + 2) << 16) | (st.u8(a + 3) << 24)) | 0;
+  }
+  return st.u16(uw2Addr);
+}
+
+function wrCommonVar(m: WorldModel, idx: number, uw2Addr: number, v: number): void {
+  const st = m.st;
+  if (m.isGaiden) {
+    const a = DS.EXT_COMMON_VARS + idx * 4;
+    st.set8(a, v & 0xff);
+    st.set8(a + 1, (v >> 8) & 0xff);
+    st.set8(a + 2, (v >> 16) & 0xff);
+    st.set8(a + 3, (v >> 24) & 0xff);
+  }
+  st.set16(uw2Addr, v & 0xffff);
+}
+
+function rdHeroVar(m: WorldModel, idx: number, uw2Addr: number): number {
+  const st = m.st;
+  if (m.isGaiden) {
+    const a = DS.EXT_HERO_VARS + idx * 4;
+    return (st.u8(a) | (st.u8(a + 1) << 8) | (st.u8(a + 2) << 16) | (st.u8(a + 3) << 24)) | 0;
+  }
+  return st.u16(uw2Addr);
+}
+
+function wrHeroVar(m: WorldModel, idx: number, uw2Addr: number, v: number): void {
+  const st = m.st;
+  if (m.isGaiden) {
+    const a = DS.EXT_HERO_VARS + idx * 4;
+    st.set8(a, v & 0xff);
+    st.set8(a + 1, (v >> 8) & 0xff);
+    st.set8(a + 2, (v >> 16) & 0xff);
+    st.set8(a + 3, (v >> 24) & 0xff);
+  }
+  st.set16(uw2Addr, v & 0xffff);
+}
+
 /** 共用剧本（工作 / 国王召见 / 探索进度）状态 */
 export function getWorkState(m: WorldModel) {
   const st = m.st;
   return {
     get flags(): number { return st.u8(WorkDS.FLAGS); },
     set flags(v: number) { st.set8(WorkDS.FLAGS, v); },
-    get curKind(): number { return st.u16(WorkDS.CUR_KIND); },
-    get curParam(): number { return st.u16(WorkDS.CUR_PARAM); },
-    set curParam(v: number) { st.set16(WorkDS.CUR_PARAM, v); },
-    get targetPort(): number { return st.u16(WorkDS.TARGET_PORT); },
-    set targetPort(v: number) { st.set16(WorkDS.TARGET_PORT, v); },
-    get targetPerson(): number { return st.u16(WorkDS.TARGET_PERSON); },
-    set targetPerson(v: number) { st.set16(WorkDS.TARGET_PERSON, v); },
-    get targetItem(): number { return st.u8(WorkDS.TARGET_ITEM); },
-    get targetItemWord(): number { return st.u16(WorkDS.TARGET_ITEM); },
-    set targetItemWord(v: number) { st.set16(WorkDS.TARGET_ITEM, v); },
-    get rewardScale(): number { return st.u16(0x0d8e); },
-    get randRange(): number { return st.u16(WorkDS.RAND_RANGE); },
-    get royalChap(): number { return st.u8(WorkDS.ROYAL_CHAP); },
-    get commonEvent(): number { return st.u16(0x0de6); },
-    get heroEvent(): number { return st.u16(0x0d5c); },
-    get commonBattleTarget(): number { return st.u16(0x0de0); },
-    set commonBattleTarget(v: number) { st.set16(0x0de0, v); },
-    get heroBattleTarget(): number { return st.u16(0x0d56); },
-    set heroBattleTarget(v: number) { st.set16(0x0d56, v); },
+    get curKind(): number { return rdCommonVar(m, 6, WorkDS.CUR_KIND) & 0xffff; },
+    get curParam(): number { return rdCommonVar(m, 8, WorkDS.CUR_PARAM) & 0xffff; },
+    set curParam(v: number) { wrCommonVar(m, 8, WorkDS.CUR_PARAM, v); },
+    get targetPort(): number { return rdCommonVar(m, 16, WorkDS.TARGET_PORT) & 0xffff; },
+    set targetPort(v: number) { wrCommonVar(m, 16, WorkDS.TARGET_PORT, v); },
+    get targetPerson(): number { return rdCommonVar(m, 17, WorkDS.TARGET_PERSON) & 0xffff; },
+    set targetPerson(v: number) { wrCommonVar(m, 17, WorkDS.TARGET_PERSON, v); },
+    get targetItem(): number { return rdCommonVar(m, 18, WorkDS.TARGET_ITEM) & 0xff; },
+    get targetItemWord(): number { return rdCommonVar(m, 18, WorkDS.TARGET_ITEM) & 0xffff; },
+    set targetItemWord(v: number) { wrCommonVar(m, 18, WorkDS.TARGET_ITEM, v); },
+    get rewardScale(): number { return rdCommonVar(m, 19, 0x0d8e) & 0xffff; },
+    get randRange(): number { return rdCommonVar(m, 23, WorkDS.RAND_RANGE) & 0xffff; },
+    get royalChap(): number { return rdCommonVar(m, 30, WorkDS.ROYAL_CHAP) & 0xff; },
+    get commonEvent(): number { return rdCommonVar(m, 63, 0x0de6) & 0xffff; },
+    get heroEvent(): number { return rdHeroVar(m, 63, 0x0d5c) & 0xffff; },
+    get commonBattleTarget(): number { return rdCommonVar(m, 60, 0x0de0) & 0xffff; },
+    set commonBattleTarget(v: number) { wrCommonVar(m, 60, 0x0de0, v); },
+    get heroBattleTarget(): number { return rdHeroVar(m, 60, 0x0d56) & 0xffff; },
+    set heroBattleTarget(v: number) { wrHeroVar(m, 60, 0x0d56, v); },
     get exploreTotal(): number { return st.u16(WorkDS.EXPLORE_TOTAL); },
     get exploreUnrep(): number { return st.u16(WorkDS.EXPLORE_UNREP); },
     set exploreUnrep(v: number) { st.set16(WorkDS.EXPLORE_UNREP, v); },
-    kindAt: (i: number) => st.u16(WorkDS.KINDS + i * 2),
-    paramAt: (i: number) => st.u16(WorkDS.PARAMS + i * 2),
+    kindAt: (i: number) => rdCommonVar(m, i, WorkDS.KINDS + i * 2) & 0xffff,
+    paramAt: (i: number) => rdCommonVar(m, 3 + i, WorkDS.PARAMS + i * 2) & 0xffff,
   };
 }
 
@@ -236,7 +278,7 @@ export function writeShipName(ship: ShipView, encodedBytes: Uint8Array): void {
 
 /** 写入当前工作参数 */
 export function setWorkCurParam(m: WorldModel, v: number): void {
-  m.st.set16(WorkDS.CUR_PARAM, v);
+  wrCommonVar(m, 8, WorkDS.CUR_PARAM, v);
 }
 
 /** 写入未报告探索格数 */

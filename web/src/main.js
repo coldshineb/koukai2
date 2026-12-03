@@ -13,6 +13,7 @@ import { createUI } from "./ui/dos/index.js";
 import { GameState } from "./game/state.js";
 import { TextCodec, encodeState } from "./game/data.js";
 import { SaveFile } from "./save/savefile.js";
+import { isLegacyGaidenDat } from "./save/legacy_import.ts";
 import { Title } from "./game/title.js";
 import { hasDom } from "./ui/modals.ts";
 import { GameClock } from "./game/clock.js";
@@ -115,9 +116,17 @@ const shell = new ModernShell({
       const f = await ensureSaveFile();
       return f.exportJson({ pretty: true, stripCompat, ...(typeof slotIndex === "number" ? { slotIndex } : {}) });
     },
-    inspectImportBuffer: async (buf) => (await ensureSaveFile()).inspectImportBuffer(buf),
+    inspectImportBuffer: async (buf) => {
+      const f = await ensureSaveFile();
+      if (isLegacyGaidenDat(buf)) await f.ensureGaidenImportContext(ctx.gaidenAssets);
+      return f.inspectImportBuffer(buf);
+    },
     importSlots: async (items, heroId) => (await ensureSaveFile()).importSlots(items, heroId),
-    importBuffer: async (buf, targetSlot) => (await ensureSaveFile()).importBuffer(buf, targetSlot),
+    importBuffer: async (buf, targetSlot) => {
+      const f = await ensureSaveFile();
+      if (isLegacyGaidenDat(buf)) await f.ensureGaidenImportContext(ctx.gaidenAssets);
+      return f.importBuffer(buf, targetSlot);
+    },
   },
 });
 ctx.runtime = runtime;
@@ -154,6 +163,7 @@ globalThis.UW2Save = {
           const file = inp.files?.[0];
           if (!file) { resolve(null); return; }
           const buf = await file.arrayBuffer();
+          if (isLegacyGaidenDat(buf)) await f.ensureGaidenImportContext(ctx.gaidenAssets);
           resolve(f.importBuffer(buf, targetSlot));
         } catch (e) { reject(e); }
       };

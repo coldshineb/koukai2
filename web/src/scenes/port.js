@@ -33,10 +33,16 @@ const pHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => pa
 const P_MAP_W = 96, P_VIEW = 24, P_VIEW_X = 96, P_VIEW_Y = 8;
 const P_CURSORS = [0x2570, 0x29f0, 0x28d0, 0x2690, 0x27b0];        // 1b966: 无 / ↑ / → / ↓ / ←
 const pS16 = v => (v << 16) >> 16;
-// 外传在阿尔及尔(4)与热那亚(8)新增了建筑 7 (海盗总部 / 贝尔蒂家)，动态叠加入 HD 港口布局 (不污染本篇 hd_ports.json)
+// 外传在阿尔及尔(4)与热那亚(8)新增了建筑 7 (海盗总部 / 贝尔蒂家)，动态叠加入 HD 港口布局 (仅外传态生效，不修改本篇 hd_ports.json)
 const GAIDEN_HD_EXTRA_HOUSES = {
-  4: { kStr: "house_res|7x5|7:4", x: 45, y: 86, w: 7, h: 5, doorX: 49, doorY: 90 },
-  8: { kStr: "house_res|7x5|7:4", x: 65, y: 37, w: 7, h: 5, doorX: 69, doorY: 41 },
+  4: {
+    kStr: "house_res|7x5|7:4", x: 45, y: 86, w: 7, h: 5, doorX: 49, doorY: 90,
+    roadRects: [[49, 90, 2, 1], [42, 86, 3, 7], [43, 91, 9, 2]],
+  },
+  8: {
+    kStr: "house_res|7x5|7:4", x: 65, y: 37, w: 7, h: 5, doorX: 69, doorY: 41,
+    roadRects: [[69, 41, 2, 1], [63, 42, 9, 5], [67, 47, 4, 9]],
+  },
 };
 
 function decodeHdRle(s, len = 0x2400) {
@@ -182,9 +188,29 @@ export class PortScene {
   async enter(opts = {}) {
     const { palette, sys, graph, state: st } = this.c, g = this.m.globals;
     if (palette.ending) { await palette.fadeBlack(); return; }
-    if (g.lastPort !== this.port) {
-      this.loadZa();                                                  // 88a7
-      if (g.lastPort === GameConst.EMPTY_SLOT) {
+    const immediate = !!opts.immediate;
+    if (!immediate) await palette.fadeBlack();
+    const changedPort = g.lastPort !== this.port;
+    const enteringFromSea = g.lastPort === GameConst.EMPTY_SLOT;
+    this.loadZa();                                                    // 88a7 (移植版没有常驻的 DS:0904, 每次进港重新取得)
+    this.loadPort();                                                  // 88e9 (先淡黑再切换港图与高清碰撞表，避免进港闪错图块及用旧港地图做 NPC 寻路)
+    if (this.c.art && this.c.prefs?.hdPortTextures !== false && hasDom()) {
+      const art = this.c.art, sn = this.chipSetName || "portchip_0";
+      const stIdx = this.hdLayout?.style;
+      const urls = [
+        art.hdSheetUrl?.(sn), art.hdSheetNormalUrl?.(sn), art.hdSheetMatUrl?.(sn),
+        art.hdSheetUrl?.("chars"), art.hdSheetNormalUrl?.("chars"),
+        art.hdGroundAtlasUrl?.(), art.hdGroundNormalUrl?.(),
+        art.hdDoorArrowsUrl?.(), art.hdDoorArrowsNormalUrl?.(),
+        ...(typeof stIdx === "number" ? [art.hdBuildingUrl?.(stIdx), art.hdBuildingNormalUrl?.(stIdx), art.hdBuildingMatUrl?.(stIdx)] : []),
+      ];
+      await Promise.race([
+        art.preloadUrls(urls).catch(() => {}),
+        new Promise(r => setTimeout(r, 2500)),
+      ]);
+    }
+    if (changedPort) {
+      if (enteringFromSea) {
         const ex = this.door[6], ey = this.doorEntryY(this.door[7]);  // [090a]/[090b] = 第 3 个入口 (码头)
         this.vy = ey - 13; this.vx = ex - 12;
         if (this.vx < 0) this.vx = 0; else if (this.vx >= 0x48) this.vx = 0x48;
@@ -194,10 +220,7 @@ export class PortScene {
       }
       g.lastPort = this.port;
       this.talkCool = 10;
-    } else this.loadZa();                                             // (移植版没有常驻的 DS:0904, 每次进港重新取得)
-    const immediate = !!opts.immediate;
-    if (!immediate) await palette.fadeBlack();
-    this.loadPort();                                                  // 88e9 (先淡黑再切换港图缓冲，避免进港瞬间闪出错位图块)
+    }
     if (this.heroBlocked() && this.door[6] < 0x5f && this.door[7] < 0x5f) {
       const ex = this.door[6], ey = this.doorEntryY(this.door[7]);
       this.vy = Math.max(0, Math.min(0x47, ey - 13));
@@ -205,7 +228,9 @@ export class PortScene {
       this.hx = Math.max(0, Math.min(23, ex - this.vx));
       this.hy = Math.max(0, Math.min(23, ey - this.vy + 1));
     }
-    this.placeHdNpcsCleanly();
+    // 防御性修复：若旧档/初始态中站立 NPC 表全为 0 (npc(5)/npc(7) 均为 d=0 商贩)，重跑 initNpcs() 恢复狗/卫兵/老人
+    if (this.npc(5).d === 0 && this.npc(7).d === 0) this.initNpcs();
+    if (!this.night()) this.placeHdNpcsCleanly();
     sys.mouseHide();
     this.toggle = 0;
     this.c.scr.clear(0);
@@ -257,6 +282,7 @@ export class PortScene {
         })).filter(b => b.uvRect);
       }
       let solidBuf = hdRec._solidDecoded;
+      let groundBuf = hdRec._groundDecoded;
       let buildings = hdRec._buildings;
       const extra = this.m.isGaiden ? GAIDEN_HD_EXTRA_HOUSES[m] : null;
       if (extra && spMap[extra.kStr]) {
@@ -267,6 +293,19 @@ export class PortScene {
             if (!isDoorGap) solidBuf[yy * P_MAP_W + xx] = 1;
           }
         }
+        if (hdRec._groundDecoded && Array.isArray(extra.roadRects)) {
+          groundBuf = new Uint8Array(hdRec._groundDecoded);
+          for (const [rx, ry, rw, rh] of extra.roadRects) {
+            for (let yy = ry; yy < ry + rh; yy++) {
+              if (yy < 0 || yy >= P_MAP_W) continue;
+              for (let xx = rx; xx < rx + rw; xx++) {
+                if (xx < 0 || xx >= P_MAP_W) continue;
+                const off = yy * P_MAP_W + xx;
+                if (!solidBuf[off]) groundBuf[off] = 3;
+              }
+            }
+          }
+        }
         buildings = [
           ...hdRec._buildings,
           { kStr: extra.kStr, x: extra.x, y: extra.y, w: extra.w, h: extra.h, uvRect: spMap[extra.kStr] },
@@ -274,7 +313,7 @@ export class PortScene {
       }
       this.hdBaseMap = hdRec._baseDecoded;
       this.hdSolid = solidBuf;
-      this.hdGroundMap = hdRec._groundDecoded;
+      this.hdGroundMap = groundBuf;
       this.hdLayout = { style: hdRec.s, tilePx: hdPack.tilePx || 96, buildings };
     } else {
       this.hdBaseMap = null;
@@ -308,7 +347,7 @@ export class PortScene {
       this.bdba = this.vy * P_MAP_W + this.vx;
     }
     this.initNpcs();
-    this.placeHdNpcsCleanly();
+    if (!this.night()) this.placeHdNpcsCleanly();
     this.redraw();
   }
   // 8b3b: 行人初始位置 (各入口旁); 白天且港口所属国对主角国籍有标志 0x10 且主角站在码头入口下方时, 码头两侧加 3 名卫兵
@@ -334,7 +373,6 @@ export class PortScene {
         }
       }
     }
-    if (!this.night()) this.placeHdNpcsCleanly();
   }
   /** HD 模式下判定 (x,y) 对 NPC 是否安全（不占门前、留出绕行通道且不进入野外） */
   hdNpcSafeSpot(x, y, allowWallSide = false) {
@@ -388,28 +426,55 @@ export class PortScene {
       if (dx < 0x5f && rawDy < 0x5f) doorTargets.push([dx, this.doorEntryY(rawDy)]);
     }
     const sx = this.vx + this.hx, sy = this.vy + this.hy;
-    const bfsAllDoorsReachable = (candX, candY) => {
-      const npcBlk = new Uint8Array(P_MAP_W * P_MAP_W);
-      for (const [nx, ny] of [...nonGuardTaken, [candX, candY]]) {
+    const npcBlk = new Uint8Array(P_MAP_W * P_MAP_W);
+    const seen = new Uint8Array(P_MAP_W * P_MAP_W);
+    const q = new Int32Array(P_MAP_W * P_MAP_W);
+    const runBfs = (extraX, extraY) => {
+      npcBlk.fill(0);
+      for (let i = 0; i < nonGuardTaken.length; i++) {
+        const nx = nonGuardTaken[i][0], ny = nonGuardTaken[i][1];
         for (let oy = Math.max(0, ny - 1); oy <= Math.min(0x5e, ny + 1); oy++) {
           for (let ox = Math.max(0, nx - 1); ox <= Math.min(0x5e, nx + 1); ox++) npcBlk[oy * P_MAP_W + ox] = 1;
         }
       }
-      const seen = new Uint8Array(P_MAP_W * P_MAP_W);
-      const q = [sy * P_MAP_W + sx];
-      seen[q[0]] = 1;
-      for (let h = 0; h < q.length; h++) {
-        const cur = q[h], cx = cur % P_MAP_W, cy = (cur / P_MAP_W) | 0;
-        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
-          const nx = cx + dx, ny = cy + dy;
-          if (nx < 0 || ny < 0 || nx > 0x5e || ny > 0x5e) continue;
-          const idx = ny * P_MAP_W + nx;
-          if (seen[idx] || npcBlk[idx] || this.blockedAt((ny + 1) * P_MAP_W + nx)) continue;
-          seen[idx] = 1;
-          q.push(idx);
+      if (extraX >= 0) {
+        for (let oy = Math.max(0, extraY - 1); oy <= Math.min(0x5e, extraY + 1); oy++) {
+          for (let ox = Math.max(0, extraX - 1); ox <= Math.min(0x5e, extraX + 1); ox++) npcBlk[oy * P_MAP_W + ox] = 1;
         }
       }
-      return doorTargets.every(([tx, ty]) => seen[ty * P_MAP_W + tx]);
+      seen.fill(0);
+      let head = 0, tail = 0;
+      const start = sy * P_MAP_W + sx;
+      if (start >= 0 && start < P_MAP_W * P_MAP_W) {
+        q[tail++] = start;
+        seen[start] = 1;
+      }
+      while (head < tail) {
+        const cur = q[head++], cx = cur % P_MAP_W, cy = (cur / P_MAP_W) | 0;
+        if (cy > 0) {
+          const idx = cur - P_MAP_W;
+          if (!seen[idx] && !npcBlk[idx] && !this.blockedAt(cur)) { seen[idx] = 1; q[tail++] = idx; }
+        }
+        if (cx < 0x5e) {
+          const idx = cur + 1;
+          if (!seen[idx] && !npcBlk[idx] && !this.blockedAt(idx + P_MAP_W)) { seen[idx] = 1; q[tail++] = idx; }
+        }
+        if (cy < 0x5e) {
+          const idx = cur + P_MAP_W;
+          if (!seen[idx] && !npcBlk[idx] && !this.blockedAt(idx + P_MAP_W)) { seen[idx] = 1; q[tail++] = idx; }
+        }
+        if (cx > 0) {
+          const idx = cur - 1;
+          if (!seen[idx] && !npcBlk[idx] && !this.blockedAt(idx + P_MAP_W)) { seen[idx] = 1; q[tail++] = idx; }
+        }
+      }
+    };
+    runBfs(-1, -1);
+    const reachableDoors = doorTargets.filter(([tx, ty]) => seen[ty * P_MAP_W + tx]);
+    const bfsAllDoorsReachable = (candX, candY) => {
+      if (reachableDoors.length === 0) return true;
+      runBfs(candX, candY);
+      return reachableDoors.every(([tx, ty]) => seen[ty * P_MAP_W + tx]);
     };
     const UW2_NPC_ANCHOR = [0, 1, 2, 4, 0, 1, 2, 4];
     const fallbackAnchors = [0, 1, 4, 3, 2, 6, 8, 9].filter(k => this.door[k * 2] < 0x5f);
@@ -438,6 +503,7 @@ export class PortScene {
         for (let r = 1; r <= 28 && !best; r++) {
           for (let oy = -r; oy <= r && !best; oy++) {
             for (let ox = -r; ox <= r && !best; ox++) {
+              if (Math.abs(ox) !== r && Math.abs(oy) !== r) continue;
               const tx = ax + ox, ty = ay + oy;
               if (this.hdNpcSafeSpot(tx, ty, isStanding) && freeFromTaken(tx, ty) && bfsAllDoorsReachable(tx, ty)) best = [tx, ty];
             }
@@ -570,6 +636,7 @@ export class PortScene {
   }
   // 8ebc 进入建筑: 现代 DOM 模式下保持干净的 16:9 港口底图，不再在后方 Canvas 弹出老黑蓝建筑框
   async interior(k) {
+    if (this.port === GameConst.EMPTY_SLOT) return;
     const { scr, art } = this.c;
     if (hasDom()) {
       scr.wideRenderer = (ctx, s) => renderWidePort(ctx, s, this);

@@ -148,7 +148,8 @@ export class GameClock {
   // 19717 一天结束
   async dayEnd() {
     const m = this.m, g = m.globals;
-    g.time = g.dailyFlags & 0x80 ? 0x18 : 0;
+    g.time = g.dailyFlags & 0x80 ? (this.c.innWakeSlot ?? 0x18) : 0;
+    this.c.innWakeSlot = undefined;
     g.weather &= 0x7f;
     g.dailyFlags = 0;
     setDaysAtSea(m, getDaysAtSea(m) + 1);

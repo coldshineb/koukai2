@@ -442,14 +442,15 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
   const speedScale = Math.max(0.25, portScene.c?.sys?.timeScale || 1);
   const stepDur = Math.max(24, (baseTicks * 16.75) / speedScale);
 
-  const heroTw = stepGridTween(portSmooth?.hero, heroWX, heroWY, dt, stepDur, gapReset || !useSmoothMove);
-  const [visHeroX, visHeroY] = useSmoothMove ? evalGridTween(heroTw) : [heroWX, heroWY];
+  const rawCam = Boolean(portScene._rawCutsceneCamera);
+  const heroTw = stepGridTween(portSmooth?.hero, heroWX, heroWY, dt, stepDur, gapReset || !useSmoothMove || rawCam);
+  const [visHeroX, visHeroY] = useSmoothMove && !rawCam ? evalGridTween(heroTw) : [heroWX, heroWY];
   const targetCamX = clamp(visHeroX - (viewCols / 2 - 1), 0, maxCamX);
   const targetCamY = clamp(visHeroY - (viewRows / 2 - 1), 0, maxCamY);
 
   let camX = targetCamX;
   let camY = targetCamY;
-  if (useSmoothCam && !gapReset && portSmooth && Math.hypot(targetCamX - portSmooth.camX, targetCamY - portSmooth.camY) < 4) {
+  if (useSmoothCam && !rawCam && !gapReset && portSmooth && Math.hypot(targetCamX - portSmooth.camX, targetCamY - portSmooth.camY) < 4) {
     const camAlpha = 1 - Math.exp((-12 * Math.max(1, speedScale) * dt) / 1000);
     camX = clamp(portSmooth.camX + (targetCamX - portSmooth.camX) * camAlpha, 0, maxCamX);
     camY = clamp(portSmooth.camY + (targetCamY - portSmooth.camY) * camAlpha, 0, maxCamY);
