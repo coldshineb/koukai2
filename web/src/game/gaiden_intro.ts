@@ -369,7 +369,7 @@ class LiveSeaCutsceneStage {
       const shipsNrm = art.getImage(art.hdSheetNormalUrl?.("sea_ships"));
       if (seaMeta && shipsMeta && readyImg(albSheet) && readyImg(nrmSheet) && readyImg(matSheet) && readyImg(shipsAlb) && readyImg(shipsNrm)) {
         const glRenderer = getSharedHd2dRenderer();
-        if (glRenderer) {
+        if (glRenderer && glRenderer.isReady()) {
           const padW = viewCols + 4;
           const padH = viewRows + 4;
           const seaBuf = new Uint8Array(padW * padH);
@@ -411,10 +411,12 @@ class LiveSeaCutsceneStage {
             stormMix: 0.0,
             heroMoveDir,
           });
-          g.imageSmoothingEnabled = true;
-          g.imageSmoothingQuality = "high";
-          g.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
-          return;
+          if (glOut) {
+            g.imageSmoothingEnabled = true;
+            g.imageSmoothingQuality = "high";
+            g.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
+            return;
+          }
         }
       }
     }
@@ -620,7 +622,7 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
   const dialogBody = document.createElement("div");
   dialogBody.className = "uw2-scenario-body";
   const speakerEl = document.createElement("div");
-  speakerEl.style.cssText = "font-size:13px;font-weight:800;color:#9b4a16;margin-bottom:4px;letter-spacing:1px;";
+  speakerEl.className = "uw2-dialog-speaker";
   const textEl = document.createElement("div");
   textEl.className = "uw2-dialog-text";
   const nextEl = document.createElement("div");
@@ -860,7 +862,9 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
     for (const line of list) {
       if (skipped) return;
       dialogCard.style.display = "flex";
-      speakerEl.textContent = line.speaker || "";
+      const spName = (line.speaker || "").trim();
+      speakerEl.textContent = spName;
+      speakerEl.style.display = spName ? "" : "none";
       textEl.textContent = line.text || "";
       if (line.portrait >= 0 && ctx.art?.portraitUrl) {
         const u = ctx.art.portraitUrl(line.portrait);

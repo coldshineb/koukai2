@@ -366,6 +366,12 @@ function drawFloatingHud(scene: any, atSea: boolean) {
 
 let wideStageCanvas: HTMLCanvasElement | null = null;
 let wideStageCtx: CanvasRenderingContext2D | null = null;
+let lastHdPortId = -1;
+let lastHdPortW = 0;
+let lastHdPortH = 0;
+let hdPortWaitStartMs = 0;
+let lastHdSeaReady = false;
+let hdSeaWaitStartMs = 0;
 
 /** 出海或回主菜单时清理港内 2D 离屏画布、调色盘/挤压图集及海图块缓存 */
 export function releaseWorldRendererCaches() {
@@ -374,6 +380,12 @@ export function releaseWorldRendererCaches() {
   seaChunkCache.clear();
   seaChunkTmp = null;
   seaChunkWmRef = null;
+  lastHdPortId = -1;
+  lastHdPortW = 0;
+  lastHdPortH = 0;
+  hdPortWaitStartMs = 0;
+  lastHdSeaReady = false;
+  hdSeaWaitStartMs = 0;
   if (wideStageCanvas) {
     wideStageCanvas.width = 0;
     wideStageCanvas.height = 0;
@@ -575,14 +587,19 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
   const portMode = typeof portScene.time === "number" ? portModeFromTime(portScene.time) : undefined;
 
   const glCandidate = useHd ? getSharedHd2dRenderer() : null;
+  const glLive = glCandidate && glCandidate.isReady() ? glCandidate : null;
   const hdLayout = useHd && portScene.hdBaseMap && portScene.hdLayout ? portScene.hdLayout : null;
-  const bldAlbS = resolveGlTex(glCandidate, art, "bld_alb", hdLayout ? art.hdBuildingUrl?.(hdLayout.style) : null);
-  const bldNrmS = resolveGlTex(glCandidate, art, "bld_nrm", hdLayout ? art.hdBuildingNormalUrl?.(hdLayout.style) : null);
-  const bldMatS = resolveGlTex(glCandidate, art, "bld_mat", hdLayout ? art.hdBuildingMatUrl?.(hdLayout.style) : null);
-  const groundAlbS = resolveGlTex(glCandidate, art, "ground_alb", hdLayout ? art.hdGroundAtlasUrl?.() : null);
-  const groundNrmS = resolveGlTex(glCandidate, art, "ground_nrm", hdLayout ? art.hdGroundNormalUrl?.() : null);
-  const arrowAlbS = resolveGlTex(glCandidate, art, "door_arrow_alb", art.hdDoorArrowsUrl?.());
-  const arrowNrmS = resolveGlTex(glCandidate, art, "door_arrow_nrm", art.hdDoorArrowsNormalUrl?.());
+  const bldAlbS = resolveGlTex(glLive, art, "bld_alb", hdLayout ? art.hdBuildingUrl?.(hdLayout.style) : null);
+  const bldNrmS = resolveGlTex(glLive, art, "bld_nrm", hdLayout ? art.hdBuildingNormalUrl?.(hdLayout.style) : null);
+  const bldMatS = resolveGlTex(glLive, art, "bld_mat", hdLayout ? art.hdBuildingMatUrl?.(hdLayout.style) : null);
+  const groundAlbS = resolveGlTex(glLive, art, "ground_alb", hdLayout ? art.hdGroundAtlasUrl?.() : null);
+  const groundNrmS = resolveGlTex(glLive, art, "ground_nrm", hdLayout ? art.hdGroundNormalUrl?.() : null);
+  const arrowAlbS = resolveGlTex(glLive, art, "door_arrow_alb", art.hdDoorArrowsUrl?.());
+  const arrowNrmS = resolveGlTex(glLive, art, "door_arrow_nrm", art.hdDoorArrowsNormalUrl?.());
+  const propsAlbS = resolveGlTex(glLive, art, "port_props_alb", hdLayout ? art.hdPortPropsUrl?.() : null);
+  const propsNrmS = resolveGlTex(glLive, art, "port_props_nrm", hdLayout ? art.hdPortPropsNormalUrl?.() : null);
+  const portShipsAlbS = resolveGlTex(glLive, art, "port_ships_alb", hdLayout ? art.hdSheetUrl?.("sea_ships") : null);
+  const portShipsNrmS = resolveGlTex(glLive, art, "port_ships_nrm", hdLayout ? art.hdSheetNormalUrl?.("sea_ships") : null);
   const useHdBuildings = Boolean(hdLayout && (hdLayout.buildings.length === 0 || bldAlbS.ready));
   const mapBytes: Uint8Array = useHdBuildings ? portScene.hdBaseMap : M;
   const visibleBuildings: Hd2dBuilding[] = [];
@@ -601,6 +618,56 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
         sortY: by + bh,
         uvRect: b.uvRect,
       });
+    }
+  }
+
+  // 港湾固定停泊帆船（配置写死在 hd_ports.json，位置恒定不随进港随机变化）
+  const visiblePortShips: Hd2dBuilding[] = [];
+  if (useHdBuildings && hdLayout && Array.isArray(hdLayout.ships) && hdLayout.ships.length > 0 && portShipsAlbS.ready) {
+    const shipsMeta = art.baseSheet?.("sea_ships") ?? art.sheet?.("sea_ships");
+    const scols = shipsMeta?.cols || 8;
+    const srows = shipsMeta?.rows || 4;
+    const spPadU = 0.5 / Math.max(1, scols * 128);
+    const spPadV = 0.5 / Math.max(1, srows * 128);
+    for (const sh of hdLayout.ships) {
+      const sw = Math.round(sh.size * TILE);
+      const shPx = sw;
+      const sx = Math.round(sh.x * TILE - sw * 0.5 - camPxX);
+      const sy = Math.round(sh.y * TILE - shPx * 0.90 - camPxY);
+      if (sx + sw <= 0 || sx >= vw || sy + shPx <= 0 || sy >= vh) continue;
+      const col = sh.spriteIdx % scols;
+      const row = Math.floor(sh.spriteIdx / scols);
+      visiblePortShips.push({
+        xPx: sx,
+        yPx: sy,
+        w: sw,
+        h: shPx,
+        sortY: Math.round(sh.y * TILE - camPxY),
+        uvRect: [col / scols + spPadU, row / srows + spPadV, (col + 1) / scols - spPadU, (row + 1) / srows - spPadV],
+      });
+    }
+  }
+
+  // 草地固定装饰：低矮野草/花丛（贴地绘于人物脚下）与立面树木/灌木（按树干底 sortY 交错遮挡，100% 不阻挡行走）
+  const visibleGroundProps: Hd2dBuilding[] = [];
+  const visibleUprightProps: Hd2dBuilding[] = [];
+  if (useHdBuildings && hdLayout && Array.isArray(hdLayout.props) && hdLayout.props.length > 0 && propsAlbS.ready) {
+    for (const pr of hdLayout.props) {
+      const pw = Math.round(pr.size * TILE);
+      const ph = pw;
+      const px = Math.round(pr.x * TILE - pw * 0.5 - camPxX);
+      const py = Math.round(pr.y * TILE - ph * 0.95 - camPxY);
+      if (px + pw <= 0 || px >= vw || py + ph <= 0 || py >= vh) continue;
+      const item: Hd2dBuilding = {
+        xPx: px,
+        yPx: py,
+        w: pw,
+        h: ph,
+        sortY: Math.round(pr.y * TILE - camPxY),
+        uvRect: pr.uvRect,
+      };
+      if (pr.ground) visibleGroundProps.push(item);
+      else visibleUprightProps.push(item);
     }
   }
 
@@ -628,15 +695,38 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
   if (useHd && glCandidate) {
     const sheetMeta = art.baseSheet?.(sheetName) ?? art.sheet?.(sheetName);
     const charsMeta = art.baseSheet?.("chars") ?? art.sheet?.("chars");
-    const albS = resolveGlTex(glCandidate, art, "alb", art.hdSheetUrl?.(sheetName));
-    const nrmS = resolveGlTex(glCandidate, art, "nrm", art.hdSheetNormalUrl?.(sheetName));
-    const matS = resolveGlTex(glCandidate, art, "mat", art.hdSheetMatUrl?.(sheetName));
-    const chAlbS = resolveGlTex(glCandidate, art, "chAlb", art.hdSheetUrl?.("chars"));
-    const chNrmS = resolveGlTex(glCandidate, art, "chNrm", art.hdSheetNormalUrl?.("chars"));
-    const glBldReady = !useHdBuildings || visibleBuildings.length === 0 || (bldAlbS.ready && bldNrmS.ready && bldMatS.ready);
-    if (sheetMeta && charsMeta && glBldReady && albS.ready && nrmS.ready && matS.ready && chAlbS.ready && chNrmS.ready) {
+    const albS = resolveGlTex(glLive, art, "alb", art.hdSheetUrl?.(sheetName));
+    const nrmS = resolveGlTex(glLive, art, "nrm", art.hdSheetNormalUrl?.(sheetName));
+    const matS = resolveGlTex(glLive, art, "mat", art.hdSheetMatUrl?.(sheetName));
+    const chAlbS = resolveGlTex(glLive, art, "chAlb", art.hdSheetUrl?.("chars"));
+    const chNrmS = resolveGlTex(glLive, art, "chNrm", art.hdSheetNormalUrl?.("chars"));
+    const glBldReady = !hdLayout || hdLayout.buildings.length === 0 || (bldAlbS.ready && bldNrmS.ready && bldMatS.ready);
+    const glGroundReady = !hdLayout || !portScene.hdGroundMap || (groundAlbS.ready && groundNrmS.ready);
+    const glArrowReady = !hdLayout || visibleDoorArrows.length === 0 || (arrowAlbS.ready && arrowNrmS.ready);
+    const useGlGround = Boolean(useHdBuildings && portScene.hdGroundMap && groundAlbS.ready && groundNrmS.ready);
+    const useGlArrows = Boolean(useHdBuildings && visibleDoorArrows.length > 0 && arrowAlbS.ready && arrowNrmS.ready);
+    const useGlPortShips = Boolean(useHdBuildings && visiblePortShips.length > 0 && portShipsAlbS.ready && portShipsNrmS.ready);
+    const useGlPortProps = Boolean(
+      useHdBuildings &&
+      (visibleGroundProps.length > 0 || visibleUprightProps.length > 0) &&
+      propsAlbS.ready &&
+      propsNrmS.ready,
+    );
+    if (
+      glLive &&
+      sheetMeta &&
+      charsMeta &&
+      glBldReady &&
+      glGroundReady &&
+      glArrowReady &&
+      albS.ready &&
+      nrmS.ready &&
+      matS.ready &&
+      chAlbS.ready &&
+      chNrmS.ready
+    ) {
       const { mode, fade } = calcHdFadeFactor(scr, portMode);
-      const glOut = glCandidate.render({
+      const glOut = glLive.render({
         vw,
         vh,
         mapBytes,
@@ -661,45 +751,84 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
         charsCols: charsMeta.cols,
         charsRows: charsMeta.rows,
         sprites: visibleSprites,
-        bldAlb: useHdBuildings ? bldAlbS.img : null,
-        bldNrm: useHdBuildings ? bldNrmS.img : null,
-        bldMat: useHdBuildings ? bldMatS.img : null,
-        buildings: useHdBuildings ? visibleBuildings : undefined,
-        doorArrows: visibleDoorArrows.length > 0 ? visibleDoorArrows : undefined,
-        doorArrowAlb: arrowAlbS.ready ? arrowAlbS.img : null,
-        doorArrowNrm: arrowAlbS.ready && arrowNrmS.ready ? arrowNrmS.img : null,
-        groundBytes: useHdBuildings ? portScene.hdGroundMap : null,
-        groundAtlas: useHdBuildings && groundAlbS.ready ? groundAlbS.img : null,
-        groundNrm: useHdBuildings && groundNrmS.ready ? groundNrmS.img : null,
+        bldAlb: useHdBuildings && bldAlbS.ready ? bldAlbS.img : null,
+        bldNrm: useHdBuildings && bldNrmS.ready ? bldNrmS.img : null,
+        bldMat: useHdBuildings && bldMatS.ready ? bldMatS.img : null,
+        buildings: useHdBuildings && glBldReady ? visibleBuildings : undefined,
+        doorArrows: useGlArrows ? visibleDoorArrows : undefined,
+        doorArrowAlb: useGlArrows ? arrowAlbS.img : null,
+        doorArrowNrm: useGlArrows ? arrowNrmS.img : null,
+        portShips: useGlPortShips ? visiblePortShips : undefined,
+        portShipsAlb: useGlPortShips ? portShipsAlbS.img : null,
+        portShipsNrm: useGlPortShips ? portShipsNrmS.img : null,
+        groundProps: useGlPortProps ? visibleGroundProps : undefined,
+        uprightProps: useGlPortProps ? visibleUprightProps : undefined,
+        portPropsAlb: useGlPortProps ? propsAlbS.img : null,
+        portPropsNrm: useGlPortProps ? propsNrmS.img : null,
+        groundBytes: useGlGround ? portScene.hdGroundMap : null,
+        groundAtlas: useGlGround ? groundAlbS.img : null,
+        groundNrm: useGlGround ? groundNrmS.img : null,
         imgUrls: {
           alb: albS.url,
           nrm: nrmS.url,
           mat: matS.url,
           chAlb: chAlbS.url,
           chNrm: chNrmS.url,
-          bld_alb: useHdBuildings ? bldAlbS.url : null,
-          bld_nrm: useHdBuildings ? bldNrmS.url : null,
-          bld_mat: useHdBuildings ? bldMatS.url : null,
-          ground_alb: useHdBuildings ? groundAlbS.url : null,
-          ground_nrm: useHdBuildings ? groundNrmS.url : null,
-          door_arrow_alb: arrowAlbS.url,
-          door_arrow_nrm: arrowNrmS.url,
+          bld_alb: useHdBuildings && glBldReady ? bldAlbS.url : null,
+          bld_nrm: useHdBuildings && glBldReady ? bldNrmS.url : null,
+          bld_mat: useHdBuildings && glBldReady ? bldMatS.url : null,
+          ground_alb: useGlGround ? groundAlbS.url : null,
+          ground_nrm: useGlGround ? groundNrmS.url : null,
+          door_arrow_alb: useGlArrows ? arrowAlbS.url : null,
+          door_arrow_nrm: useGlArrows ? arrowNrmS.url : null,
+          port_ships_alb: useGlPortShips ? portShipsAlbS.url : null,
+          port_ships_nrm: useGlPortShips ? portShipsNrmS.url : null,
+          port_props_alb: useGlPortProps ? propsAlbS.url : null,
+          port_props_nrm: useGlPortProps ? propsNrmS.url : null,
         },
         portStyle: hdLayout?.style ?? 0,
       });
-      evictUploadedGlImages(art, [
-        albS, nrmS, matS, chAlbS, chNrmS, bldAlbS, bldNrmS, bldMatS, groundAlbS, groundNrmS, arrowAlbS, arrowNrmS,
-      ]);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
+      if (glOut && glLive.isReady()) {
+        lastHdPortId = portId;
+        lastHdPortW = vw;
+        lastHdPortH = vh;
+        hdPortWaitStartMs = 0;
+        evictUploadedGlImages(art, [
+          albS, nrmS, matS, chAlbS, chNrmS, bldAlbS, bldNrmS, bldMatS, groundAlbS, groundNrmS, arrowAlbS, arrowNrmS,
+          ...(useGlPortShips ? [portShipsAlbS, portShipsNrmS] : []),
+          ...(useGlPortProps ? [propsAlbS, propsNrmS] : []),
+        ]);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
+        if (!scr?._skipHud) drawFloatingHud(portScene, false);
+        return;
+      }
+    }
+
+    // 切后台恢复 WebGL2 上下文或重传高清贴图期间，保持上一帧干净画面而不回落到旧版 2D 图块，彻底杜绝新旧材质重叠闪烁
+    if (!hdPortWaitStartMs) hdPortWaitStartMs = tNow;
+    if (tNow - hdPortWaitStartMs < 1500) {
+      if (lastHdPortId !== portId || lastHdPortW !== vw || lastHdPortH !== vh) {
+        ctx.fillStyle = "#081424";
+        ctx.fillRect(0, 0, vw, vh);
+      }
       if (!scr?._skipHud) drawFloatingHud(portScene, false);
       return;
     }
+  } else {
+    lastHdPortId = -1;
+    hdPortWaitStartMs = 0;
   }
 
-  const bldAlb = bldAlbS.img;
-  const arrowAlb = arrowAlbS.img;
+  const bldAlb = readyImg(bldAlbS.img) ? bldAlbS.img : null;
+  const arrowAlb = readyImg(arrowAlbS.img) ? arrowAlbS.img : null;
+  const propsAlb = readyImg(propsAlbS.img) ? propsAlbS.img : null;
+  const portShipsAlb = readyImg(portShipsAlbS.img) ? portShipsAlbS.img : null;
+  const hdMeta2d = useHd ? (art.baseSheet?.(sheetName) ?? art.sheet?.(sheetName)) : null;
+  const hdSheetReady2d = Boolean(useHd && hdMeta2d && getExtrudedHdSheet(art, sheetName, hdMeta2d));
+  const useHdBuildings2d = Boolean(useHd && hdLayout && hdSheetReady2d && (hdLayout.buildings.length === 0 || bldAlb));
+  const mapBytes2d: Uint8Array = useHdBuildings2d ? portScene.hdBaseMap : M;
 
   const wctx = getWideStageCtx(ctx, vw, vh);
   wctx.fillStyle = "#081424";
@@ -712,58 +841,64 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
     const rowOff = my * P_MAP_W;
     const dy = my * TILE - camPxY;
     for (let mx = startCol; mx <= endCol; mx++) {
-      const t = mapBytes[rowOff + mx];
+      const t = mapBytes2d[rowOff + mx];
       if (drawSheetTileDirect(wctx, art, sheetName, t, mx * TILE - camPxX, dy, TILE, TILE, scr, true, useHd)) {
         usedHdMap = true;
       }
     }
   }
 
-  if (visibleDoorArrows.length > 0 && readyImg(arrowAlb)) {
-    const sw = arrowAlb!.naturalWidth || arrowAlb!.width;
-    const sh = arrowAlb!.naturalHeight || arrowAlb!.height;
-    for (const a of visibleDoorArrows) {
-      const [u0, v0, u1, v1] = a.uvRect;
-      wctx.drawImage(
-        arrowAlb!,
-        Math.round(u0 * sw),
-        Math.round(v0 * sh),
-        Math.round((u1 - u0) * sw),
-        Math.round((v1 - v0) * sh),
-        a.xPx,
-        a.yPx,
-        a.w,
-        a.h,
-      );
-    }
+  const drawAtlasSprite2d = (img: HTMLImageElement, b: Hd2dBuilding) => {
+    const [u0, v0, u1, v1] = b.uvRect;
+    const sw = img.naturalWidth || img.width;
+    const sh = img.naturalHeight || img.height;
+    wctx.drawImage(
+      img,
+      Math.round(u0 * sw),
+      Math.round(v0 * sh),
+      Math.round((u1 - u0) * sw),
+      Math.round((v1 - v0) * sh),
+      b.xPx,
+      b.yPx,
+      b.w,
+      b.h,
+    );
+  };
+
+  if (useHdBuildings2d && visibleGroundProps.length > 0 && propsAlb) {
+    for (const g of visibleGroundProps) drawAtlasSprite2d(propsAlb, g);
+  }
+
+  if (useHdBuildings2d && visibleDoorArrows.length > 0 && arrowAlb) {
+    for (const a of visibleDoorArrows) drawAtlasSprite2d(arrowAlb, a);
   }
 
   type DrawItem =
     | { kind: "bld"; sortY: number; b: Hd2dBuilding }
+    | { kind: "prop"; sortY: number; b: Hd2dBuilding }
+    | { kind: "ship"; sortY: number; b: Hd2dBuilding }
     | { kind: "sp"; sortY: number; sp: Hd2dSprite };
   const drawItems: DrawItem[] = [];
-  for (const b of visibleBuildings) drawItems.push({ kind: "bld", sortY: b.sortY, b });
+  if (useHdBuildings2d && bldAlb) {
+    for (const b of visibleBuildings) drawItems.push({ kind: "bld", sortY: b.sortY, b });
+  }
+  if (useHdBuildings2d && propsAlb) {
+    for (const pr of visibleUprightProps) drawItems.push({ kind: "prop", sortY: pr.sortY, b: pr });
+  }
+  if (useHdBuildings2d && portShipsAlb) {
+    for (const sh of visiblePortShips) drawItems.push({ kind: "ship", sortY: sh.sortY, b: sh });
+  }
   for (const sp of visibleSprites) drawItems.push({ kind: "sp", sortY: sp.sortY, sp });
   drawItems.sort((a, b) => a.sortY - b.sortY);
 
   for (const it of drawItems) {
-    if (it.kind === "bld") {
-      const b = it.b;
-      const [u0, v0, u1, v1] = b.uvRect;
-      const sw = bldAlb!.naturalWidth || bldAlb!.width;
-      const sh = bldAlb!.naturalHeight || bldAlb!.height;
-      wctx.drawImage(
-        bldAlb!,
-        Math.round(u0 * sw),
-        Math.round(v0 * sh),
-        Math.round((u1 - u0) * sw),
-        Math.round((v1 - v0) * sh),
-        b.xPx,
-        b.yPx,
-        b.w,
-        b.h,
-      );
-    } else {
+    if (it.kind === "bld" && bldAlb) {
+      drawAtlasSprite2d(bldAlb, it.b);
+    } else if (it.kind === "prop" && propsAlb) {
+      drawAtlasSprite2d(propsAlb, it.b);
+    } else if (it.kind === "ship" && portShipsAlb) {
+      drawAtlasSprite2d(portShipsAlb, it.b);
+    } else if (it.kind === "sp") {
       const sp = it.sp;
       drawSheetTileDirect(wctx, art, "chars", sp.spriteIdx, sp.xPx, sp.yPx, sp.w, sp.h, scr, false, useHd);
     }
@@ -1092,15 +1227,16 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
 
   // 优先走 WebGL2 HD-2D 全球实时洋面波光/大陆架浅水/山脉浮雕光影管线
   const glCandidate = useHd ? getSharedHd2dRenderer() : null;
+  const glLive = glCandidate && glCandidate.isReady() ? glCandidate : null;
   if (useHd && glCandidate) {
     const seaMeta = art.sheet?.("seachip");
     const shipsMeta = art.sheet?.("sea_ships");
-    const albS = resolveGlTex(glCandidate, art, "sea_alb", art.hdSheetUrl?.("seachip"));
-    const nrmS = resolveGlTex(glCandidate, art, "sea_nrm", art.hdSheetNormalUrl?.("seachip"));
-    const matS = resolveGlTex(glCandidate, art, "sea_mat", art.hdSheetMatUrl?.("seachip"));
-    const shipsAlbS = resolveGlTex(glCandidate, art, "sea_chAlb", art.hdSheetUrl?.("sea_ships"));
-    const shipsNrmS = resolveGlTex(glCandidate, art, "sea_chNrm", art.hdSheetNormalUrl?.("sea_ships"));
-    if (seaMeta && shipsMeta && albS.ready && nrmS.ready && matS.ready && shipsAlbS.ready && shipsNrmS.ready) {
+    const albS = resolveGlTex(glLive, art, "sea_alb", art.hdSheetUrl?.("seachip"));
+    const nrmS = resolveGlTex(glLive, art, "sea_nrm", art.hdSheetNormalUrl?.("seachip"));
+    const matS = resolveGlTex(glLive, art, "sea_mat", art.hdSheetMatUrl?.("seachip"));
+    const shipsAlbS = resolveGlTex(glLive, art, "sea_chAlb", art.hdSheetUrl?.("sea_ships"));
+    const shipsNrmS = resolveGlTex(glLive, art, "sea_chNrm", art.hdSheetNormalUrl?.("sea_ships"));
+    if (glLive && seaMeta && shipsMeta && albS.ready && nrmS.ready && matS.ready && shipsAlbS.ready && shipsNrmS.ready) {
       const padW = viewCols + 4;
       const padH = viewRows + 4;
       const seaBuf = new Uint8Array(padW * padH);
@@ -1126,7 +1262,7 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
           heroMoveDir = [Math.sin(ang), -Math.cos(ang)];
         }
       }
-      const glOut = glCandidate.render({
+      const glOut = glLive.render({
         vw,
         vh,
         mapBytes: seaBuf,
@@ -1163,13 +1299,29 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
           chNrm: shipsNrmS.url,
         },
       });
-      evictUploadedGlImages(art, [albS, nrmS, matS, shipsAlbS, shipsNrmS]);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
+      if (glOut && glLive.isReady()) {
+        lastHdSeaReady = true;
+        hdSeaWaitStartMs = 0;
+        evictUploadedGlImages(art, [albS, nrmS, matS, shipsAlbS, shipsNrmS]);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
+        drawFloatingHud(seaScene, true);
+        return;
+      }
+    }
+    if (!hdSeaWaitStartMs) hdSeaWaitStartMs = tNow;
+    if (tNow - hdSeaWaitStartMs < 1500) {
+      if (!lastHdSeaReady) {
+        ctx.fillStyle = "#082040";
+        ctx.fillRect(0, 0, vw, vh);
+      }
       drawFloatingHud(seaScene, true);
       return;
     }
+  } else {
+    lastHdSeaReady = false;
+    hdSeaWaitStartMs = 0;
   }
 
   const wctx = getWideStageCtx(ctx, vw, vh);

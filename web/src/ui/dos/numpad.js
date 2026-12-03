@@ -163,6 +163,9 @@ export class NumPad {
         art: this.c.scr.wideArt,
         portraitId: this.c.scr.wideDialog?.portraitId ?? null,
         portraitComposed: this.c.scr.wideDialog?.portraitComposed ?? null,
+        portraitUrl: this.c.scr.wideDialog?.portraitUrl ?? null,
+        portraitKind: this.c.scr.wideDialog?.portraitKind,
+        speaker: this.c.scr.wideDialog?.speaker ?? null,
       });
     }
     const { con, sys, win } = this.c;

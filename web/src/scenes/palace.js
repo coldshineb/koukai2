@@ -37,7 +37,7 @@ export class Palace {
       if (art?.portraitUrl) void art.loadImage(art.portraitUrl(fid)).catch(() => {});
       this._kingPrefix = decodeCleanCstr(codec, K.nameBytes);
       this._kingPortrait = fid;
-      scr.wideDialog = { text: this._kingPrefix, portraitId: fid, waiting: false };
+      scr.wideDialog = { text: "", portraitId: fid, speaker: this._kingPrefix || null, waiting: false };
       scr.dirty = true;
       return;
     }
@@ -51,8 +51,12 @@ export class Palace {
     const { sys, con, scr, message, codec } = this.c;
     if (scr.wideRenderer && codec) {
       const body = captureConsoleText(this.c, () => message(n, ...a));
-      const text = this._kingPrefix ? `〔${this._kingPrefix}〕\n${body}` : body;
-      scr.wideDialog = { text, portraitId: this._kingPortrait ?? null, waiting: false };
+      scr.wideDialog = {
+        text: body,
+        portraitId: this._kingPortrait ?? null,
+        speaker: this._kingPrefix || null,
+        waiting: false,
+      };
       scr.dirty = true;
       return;
     }

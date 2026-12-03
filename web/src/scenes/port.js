@@ -27,7 +27,8 @@ import { getPortNpc, getWorkState, setPortNpc } from "../model/world_helpers.ts"
 import { renderWidePort, hitWideCommandButton, releaseWorldRendererCaches } from "../renderer/world.ts";
 import { renderWideBuilding } from "../renderer/building.ts";
 import { getSharedHd2dRenderer } from "../renderer/hd2d_gl.ts";
-import { hasDom } from "../ui/modals.ts";
+import { getBuildingArtUrl, hasDom } from "../ui/modals.ts";
+import { getBuildingLabel } from "../ui/speaker_names.ts";
 import { captureConsoleText } from "../ui/text_util.ts";
 
 const pHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
@@ -173,6 +174,10 @@ export class PortScene {
         needUrl("ground_nrm", art.hdGroundNormalUrl?.()),
         needUrl("door_arrow_alb", art.hdDoorArrowsUrl?.()),
         needUrl("door_arrow_nrm", art.hdDoorArrowsNormalUrl?.()),
+        needUrl("port_props_alb", art.hdPortPropsUrl?.()),
+        needUrl("port_props_nrm", art.hdPortPropsNormalUrl?.()),
+        needUrl("port_ships_alb", art.hdSheetUrl?.("sea_ships")),
+        needUrl("port_ships_nrm", art.hdSheetNormalUrl?.("sea_ships")),
         ...(typeof stIdx === "number"
           ? [
               needUrl("bld_alb", art.hdBuildingUrl?.(stIdx)),
@@ -260,6 +265,36 @@ export class PortScene {
           kStr, x, y, w, h, uvRect: spMap[kStr] || null,
         })).filter(b => b.uvRect);
       }
+      if (!hdRec._ships) {
+        hdRec._ships = (hdRec.ships || []).map(([spriteIdx, x, y, size]) => ({
+          spriteIdx, x, y, size,
+        }));
+      }
+      if (!hdRec._props) {
+        const pDefs = hdPack.propDefs || [];
+        const pAtlas = hdPack.propAtlas || { cols: 4, rows: 3, cellPx: 256 };
+        const cols = pAtlas.cols || 4;
+        const rows = pAtlas.rows || 3;
+        const padU = 1 / Math.max(1, cols * (pAtlas.cellPx || 256));
+        const padV = 1 / Math.max(1, rows * (pAtlas.cellPx || 256));
+        hdRec._props = (hdRec.props || []).map(([propIdx, x, y, scale]) => {
+          const def = pDefs[propIdx];
+          if (!def) return null;
+          return {
+            propIdx,
+            x,
+            y,
+            size: (def.size || 1.5) * (scale || 1),
+            ground: def.ground ? 1 : 0,
+            uvRect: [
+              def.col / cols + padU,
+              def.row / rows + padV,
+              (def.col + 1) / cols - padU,
+              (def.row + 1) / rows - padV,
+            ],
+          };
+        }).filter(Boolean);
+      }
       let solidBuf = hdRec._solidDecoded;
       let groundBuf = hdRec._groundDecoded;
       let buildings = hdRec._buildings;
@@ -293,7 +328,13 @@ export class PortScene {
       this.hdBaseMap = hdRec._baseDecoded;
       this.hdSolid = solidBuf;
       this.hdGroundMap = groundBuf;
-      this.hdLayout = { style: hdRec.s, tilePx: hdPack.tilePx || 96, buildings };
+      this.hdLayout = {
+        style: hdRec.s,
+        tilePx: hdPack.tilePx || 96,
+        buildings,
+        ships: hdRec._ships,
+        props: hdRec._props,
+      };
     } else {
       this.hdBaseMap = null;
       this.hdSolid = null;
@@ -745,7 +786,8 @@ export class PortScene {
       }
     };
     if (scr.wideRenderer && codec) {
-      scr.wideDialog = { text: captureConsoleText(this.c, emit), portraitId: null, waiting: false };
+      const npcSpeaker = code === 7 ? "卫兵" : code === 6 ? "市民" : "港内行人";
+      scr.wideDialog = { text: captureConsoleText(this.c, emit), portraitId: null, speaker: npcSpeaker, waiting: false };
       scr.dirty = true;
       sys.flush();
       await menu.waitPrompt();
@@ -859,7 +901,7 @@ export class PortScene {
     const k = this.doorAt();
     if (k < 0) return 0;
     this.cursor = 0x2570; sys.setCursorShape(0x2570);
-    if (!this.isOpen(k)) { await this.closed(); return 0; }
+    if (!this.isOpen(k)) { await this.closed(k); return 0; }
     const cost = sys.rng.random(3) + 2;
     await this.interior(k);
     if (k === 1) bgm.playSong(0x13);
@@ -886,7 +928,7 @@ export class PortScene {
     const ottomanDisguised = m.isGaiden && m.globals.hero === 0 && nation === 2 && Boolean(m.item(99).kindFlags & ItemFlag.EQUIPPED);
     if (![5, 7, 3, 10].includes(k) && nation !== 6 && !ottomanDisguised && hd.getCountryStanding(nation) < 80) {
       if (sys.rng.random(3) === 0 && sys.rng.random(100) > hd.getCountryStanding(nation) + 20) {
-        await this.refused(nation, hd);                                // 1b5c1
+        await this.refused(nation, hd, k);                                // 1b5c1
         if (this.port !== GameConst.EMPTY_SLOT) { this.portBgm(); this.redraw(); }
         sys.mouseShow(); return cost;
       }
@@ -902,32 +944,53 @@ export class PortScene {
   }
   // 1b5c1 入场被拒: 可疑的人靠近 → 被包围; (主角 +21) + (主角 +25) × (+21) / 100 ≥ random(150) 时逃脱,
   //   否则没收 3/4 现金, 而且对该国声望 **加** 20 (原版写 add byte [H+6+国], 14h; 照搬); 现金改变后不重画面板 (之后的 1b1a3 才重画)
-  async refused(nation, hd) {
+  async refused(nation, hd, buildingKind = -1) {
     const b = (this.buildings ??= new Buildings(this)), { sys, message, menu } = this.c, m = this.m, hero = m.heroPerson();
-    b.crewSpeaks(); message(0x347); await menu.waitPrompt(); await b.closeTalk();
-    b.greet(0x348, hero.familyNameBytes); await menu.waitPrompt();
-    let si = hero.getStats(5);
-    b.talkPerson(m.globals.hero);
-    const r = sys.rng.random(150);
-    si = (si + Math.trunc((hero.battleLevel * si) / 100)) & 0xffff;
-    if (si < r) {
-      message(0x349); await menu.waitPrompt();
-      b.greet(0x34d); await menu.waitPrompt();
-      b.money = (b.money - Math.trunc(Math.imul(b.money, 3) / 4)) | 0;         // _ldiv(现金 × 3, 4)
-      hd.setCountryStanding(nation, (hd.getCountryStanding(nation) + 20) & 0xff);
-    } else {
-      message(0x34a); await menu.waitPrompt(); await b.closeTalk();
-      b.crewSpeaks(); message(0x34b); await menu.waitPrompt();
+    const prevKind = b._curBuildingKind, prevName = b._curBuildingName, prevUrl = b._curBuildingArtUrl;
+    if (buildingKind >= 0 && buildingKind <= 11) {
+      b._curBuildingKind = buildingKind;
+      b._curBuildingName = getBuildingLabel(buildingKind, this) ?? "";
+      b._curBuildingArtUrl = hasDom() ? getBuildingArtUrl(this.c, buildingKind, this) : null;
     }
-    await b.closeTalk();
+    try {
+      b.crewSpeaks(); message(0x347); await menu.waitPrompt(); await b.closeTalk();
+      b.greet(0x348, hero.familyNameBytes); await menu.waitPrompt();
+      let si = hero.getStats(5);
+      b.talkPerson(m.globals.hero);
+      const r = sys.rng.random(150);
+      si = (si + Math.trunc((hero.battleLevel * si) / 100)) & 0xffff;
+      if (si < r) {
+        message(0x349); await menu.waitPrompt();
+        b.greet(0x34d); await menu.waitPrompt();
+        b.money = (b.money - Math.trunc(Math.imul(b.money, 3) / 4)) | 0;         // _ldiv(现金 × 3, 4)
+        hd.setCountryStanding(nation, (hd.getCountryStanding(nation) + 20) & 0xff);
+      } else {
+        message(0x34a); await menu.waitPrompt(); await b.closeTalk();
+        b.crewSpeaks(); message(0x34b); await menu.waitPrompt();
+      }
+      await b.closeTalk();
+    } finally {
+      b._curBuildingKind = prevKind;
+      b._curBuildingName = prevName;
+      b._curBuildingArtUrl = prevUrl;
+    }
   }
   // 建筑内部 (1fd9 段, DS:a612[k]) — scenes/buildings.js
   async building(k) { return (this.buildings ??= new Buildings(this)).enter(k); }
   // 1b58d 关门了
-  async closed() {
+  async closed(buildingKind = -1) {
     const { sys, win, menu, message, scr, con, codec } = this.c;
     if (scr.wideRenderer && codec) {
-      scr.wideDialog = { text: captureConsoleText(this.c, () => message(0x2fd)), portraitId: null, waiting: false };
+      const bldUrl = buildingKind >= 0 ? getBuildingArtUrl(this.c, buildingKind, this) : null;
+      const bldLabel = buildingKind >= 0 ? getBuildingLabel(buildingKind, this) : null;
+      scr.wideDialog = {
+        text: captureConsoleText(this.c, () => message(0x2fd)),
+        portraitId: null,
+        portraitUrl: bldUrl,
+        portraitKind: bldUrl ? "building" : undefined,
+        speaker: bldLabel,
+        waiting: false,
+      };
       scr.dirty = true;
       await menu.waitPrompt();
       scr.wideDialog = null;

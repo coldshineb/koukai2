@@ -83,6 +83,7 @@ export class Scenario {
   async check(env, port, building) {
     await this.init();
     this.mem.clearEvent(env);
+    this.runner.triggerPort = port;
     this.runner.b876 = building;
     if (env === ENV_HERO && (this.m.globals.heroChap === GameConst.EMPTY_SLOT || !(this.m.globals.options & OptionFlag.SCENARIO))) return 0;
     this.env = env;

@@ -34,7 +34,8 @@ import { addCashClamped, getCashCap } from "../core/prefs.ts";
 import { domS16, domUmin16 } from "../domain/economy.ts";
 import { calcCargoUsed, calcShipLoadTotal, calcShipSpeed } from "../domain/fleet.ts";
 import { captureConsoleText, createEscStripper, decodeCleanCstr, toSimp } from "../ui/text_util.ts";
-import { hasDom } from "../ui/modals.ts";
+import { getBuildingArtUrl, hasDom } from "../ui/modals.ts";
+import { getBuildingLabel, resolvePersonSpeakerName } from "../ui/speaker_names.ts";
 
 const bHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
 const B_SPEECH = Uint8Array.of(0x1b, 0x43, 0x30, 0x01, 0x1b, 0x42, 0x37, 0);   // DS:8c12
@@ -45,6 +46,9 @@ const bTodo = n => { if (!bWarned.has(n)) { bWarned.add(n); console.warn("尚未
 export class Buildings {
   constructor(scene) {
     this.p = scene; this.c = scene.c; this.numpad = this.c.numpad ??= new NumPad(this.c); this.c.cargoUsed = s => this.cargoUsed(s); this.c.persons ??= new Array(0x50).fill(0);
+    this._curBuildingKind = -1;
+    this._curBuildingName = "";
+    this._curBuildingArtUrl = null;
     const T = scene.P.data.tavern, h = a => a.map(bHex);                 // port.json (tools/extract_port.py 由 MAIN.EXE 产生)
     this.T = { liquors: h(T.liquors), liquorPrice: T.liquorPrice, titles: h(T.titles), ottomanTitles: h(T.ottomanTitles),
       stats: h(T.stats), crewRoles: h(T.crewRoles), fmt: Object.fromEntries(Object.entries(T.fmt).map(([k, v]) => [k, bHex(v)])) };
@@ -70,13 +74,15 @@ export class Buildings {
       return {
         portraitId: null,
         portraitComposed: { type: sys.rng.random(7), parts: sys.rng.random(0x3fff) | 0xc000 },
+        speaker: this._curBuildingKind === 1 ? "酒馆客人" : (this._curBuildingName || null),
       };
     }
     const p = m.person(n), parts = p.portrait;
+    const speaker = resolvePersonSpeakerName(this.c, n);
     if (parts & 0xc000) {
-      return { portraitId: null, portraitComposed: { type: p.face & 15, parts } };
+      return { portraitId: null, portraitComposed: { type: p.face & 15, parts }, speaker };
     }
-    return { portraitId: parts & 0xff, portraitComposed: null };
+    return { portraitId: parts & 0xff, portraitComposed: null, speaker };
   }
   // ---------------- 共用 ----------------
   beginWideTalk(portrait = null, prefix = "") {
@@ -85,18 +91,27 @@ export class Buildings {
     if (this._wideTalk) this.endWideTalk();
     const portraitId = typeof portrait === "number" ? portrait : (portrait?.portraitId ?? null);
     const portraitComposed = (portrait && typeof portrait === "object") ? (portrait.portraitComposed ?? null) : null;
+    const hasPersonPortrait = portraitId !== null || portraitComposed !== null;
+    let portraitUrl = (portrait && typeof portrait === "object") ? (portrait.portraitUrl ?? null) : null;
+    let portraitKind = (portrait && typeof portrait === "object") ? portrait.portraitKind : undefined;
+    let speaker = (portrait && typeof portrait === "object") ? (portrait.speaker ?? null) : null;
+    if (!hasPersonPortrait && !portraitUrl && this._curBuildingKind >= 0) {
+      portraitUrl = this._curBuildingArtUrl ?? null;
+      if (portraitUrl) portraitKind = "building";
+      if (!speaker && this._curBuildingName) speaker = this._curBuildingName;
+    }
     const origPutc = con.putc;
     const raw = [];
     const sync = () => {
       const body = toSimp(codec.decode(Uint8Array.from(raw)).replace(/\{[0-9A-F]{2}\}/g, "").trim());
       const text = prefix ? (body ? `${prefix}\n${body}` : prefix) : body;
-      scr.wideDialog = { text, portraitId, portraitComposed, waiting: false };
+      scr.wideDialog = { text, portraitId, portraitComposed, portraitUrl, portraitKind, speaker, waiting: false };
       scr.dirty = true;
     };
     const marker = { wideTalk: true, onClose: () => this.endWideTalk() };
     win?.stack?.push(marker);
     con.putc = createEscStripper(b => { raw.push(b); sync(); });
-    this._wideTalk = { origPutc, raw, portraitId, portraitComposed, prefix, sync, marker };
+    this._wideTalk = { origPutc, raw, portraitId, portraitComposed, portraitUrl, portraitKind, speaker, prefix, sync, marker };
     sync();
     return true;
   }
@@ -186,7 +201,11 @@ export class Buildings {
   // seg0:7e35 指定种类与部件的无名人物
   talkFace(type, parts) {
     if (this.c.scr.wideRenderer && this.c.codec) {
-      this.beginWideTalk({ portraitId: null, portraitComposed: { type, parts } });
+      this.beginWideTalk({
+        portraitId: null,
+        portraitComposed: { type, parts },
+        speaker: this._curBuildingKind === 1 ? "酒馆客人" : (this._curBuildingName || "路人"),
+      });
       return;
     }
     this.talkWindow(0x14, 0xc0); this.c.kao.drawComposed(this.c.scr, type, parts, 0x16, 0xd0);
@@ -229,8 +248,9 @@ export class Buildings {
   }
   // ---------------- 建筑分派 ----------------
   async enter(k) {
-    const bldNames = ["交易所", "酒馆", "造船厂", "码头", "旅馆", "王宫", "事务所", "住宅", "银行", "道具店", "教会", "占卜师"];
-    this._curBuildingName = bldNames[k] ?? "";
+    this._curBuildingKind = k;
+    this._curBuildingName = getBuildingLabel(k, this.p) ?? "";
+    this._curBuildingArtUrl = hasDom() ? getBuildingArtUrl(this.c, k, this.p) : null;
     try {
       switch (k) {
         case 0: return await (this.marketM ??= new Market(this)).run();
@@ -248,7 +268,9 @@ export class Buildings {
         default: bTodo(["交易所", "酒館", "造船廠", "碼頭", "旅館", "王宮", "事務所", "住宅", "銀行?", "道具店", "教會", "占卜師"][k] + " (1fd9 段建築 " + k + ")");
       }
     } finally {
+      this._curBuildingKind = -1;
       this._curBuildingName = "";
+      this._curBuildingArtUrl = null;
       this.endWideTalk();
       this.c.scr.wideDialog = null;
       this.c.scr.dirty = true;
@@ -272,7 +294,7 @@ export class Buildings {
     const nameBytes = rec ? barmaidByAddr(this.m, rec).nameBytes : Uint8Array.of(0);
     if (scr.wideRenderer && codec) {
       const nm = decodeCleanCstr(codec, nameBytes);
-      this.beginWideTalk(face, nm);
+      this.beginWideTalk({ portraitId: face, speaker: nm || null });
       return;
     }
     this.talkWindow(0x14, 0xc0);
@@ -342,6 +364,7 @@ export class Buildings {
       this.beginWideTalk({
         portraitId: null,
         portraitComposed: { type: sys.rng.random(7), parts: sys.rng.random(0x3fff) | 0xc000 },
+        speaker: this._curBuildingKind === 1 ? "酒馆客人" : (this._curBuildingName || "路人"),
       });
       return;
     }

@@ -11,6 +11,11 @@ import {
   waitDomContinue,
 } from "../ui/modals.ts";
 import { hideDomWorldHud } from "../ui/hud.ts";
+import {
+  extractLeadingSpeakerTag,
+  getBuildingLabel,
+  resolveUnifiedSpeaker,
+} from "../ui/speaker_names.ts";
 
 export interface ModernScenarioDeps {
   runDuel: (scenario: any, person: number, duelVar?: number) => Promise<void>;
@@ -24,6 +29,7 @@ export class ModernScenarioHost implements IScenarioHost {
   readonly deps: ModernScenarioDeps;
 
   private cardEl: HTMLElement | null = null;
+  private speakerEl: HTMLElement | null = null;
   private textEl: HTMLElement | null = null;
   private portraitImg: HTMLImageElement | null = null;
   private cgEl: HTMLElement | null = null;
@@ -31,9 +37,11 @@ export class ModernScenarioHost implements IScenarioHost {
   private stageBgEl: HTMLElement | null = null;
   private captionEl: HTMLElement | null = null;
   private activeFaceId: number | null = null;
+  private curWin: ScenarioWindowDef | null = null;
   private buffer = "";
   private activePictureWin = false;
   private readonly windowFaces = new Map<ScenarioWindowDef, number | null>();
+  private readonly windowSpeakers = new Map<ScenarioWindowDef, string | null>();
   private readonly composedStyleCache = new Map<number, number>();
 
   constructor(ctx: any, root: HTMLElement, getScene: () => any, deps: ModernScenarioDeps) {
@@ -62,14 +70,19 @@ export class ModernScenarioHost implements IScenarioHost {
     const body = document.createElement("div");
     body.className = "uw2-scenario-body";
 
+    const speaker = document.createElement("div");
+    speaker.className = "uw2-dialog-speaker";
+    speaker.style.display = "none";
+
     const text = document.createElement("div");
     text.className = "uw2-dialog-text";
 
-    body.appendChild(text);
+    body.append(speaker, text);
     card.append(img, body);
     this.root.appendChild(card);
 
     this.cardEl = card;
+    this.speakerEl = speaker;
     this.textEl = text;
     this.portraitImg = img;
   }
@@ -104,11 +117,14 @@ export class ModernScenarioHost implements IScenarioHost {
   private destroyCard(): void {
     this.cardEl?.remove();
     this.cardEl = null;
+    this.speakerEl = null;
     this.textEl = null;
     this.portraitImg = null;
     this.activeFaceId = null;
+    this.curWin = null;
     this.buffer = "";
     this.windowFaces.clear();
+    this.windowSpeakers.clear();
   }
 
   private ensureFade(): void {
@@ -168,11 +184,35 @@ export class ModernScenarioHost implements IScenarioHost {
     return style;
   }
 
+  private syncSpeaker(name: string | null): void {
+    const el = this.speakerEl;
+    if (!el) return;
+    const clean = (name ?? "").trim();
+    el.textContent = clean;
+    el.style.display = clean ? "" : "none";
+  }
+
+  private refreshCurrentSpeaker(extractedTag: string | null = null): void {
+    const sticky = this.curWin ? (this.windowSpeakers.get(this.curWin) ?? null) : null;
+    const speaker = resolveUnifiedSpeaker({
+      ctx: this.c,
+      faceId: this.activeFaceId,
+      extractedTag,
+      stickySpeaker: sticky,
+      fallbackSpeaker: this.c?.scenarioFallbackSpeaker ?? null,
+    });
+    if (extractedTag && this.curWin) {
+      this.windowSpeakers.set(this.curWin, speaker);
+    }
+    this.syncSpeaker(speaker);
+  }
+
   private syncPortrait(faceId: number | null): void {
     this.activeFaceId = faceId;
     const img = this.portraitImg;
     if (!img) return;
     if (faceId !== null && faceId !== 0xff && faceId !== 0xffff && (faceId & 0xc000) !== 0) {
+      img.classList.remove("is-building");
       const style = this.resolveComposedStyle(faceId);
       const cached = getComposedPortraitCached(style, faceId, Boolean(this.c?.art?.hdPortraits));
       if (cached) {
@@ -185,6 +225,7 @@ export class ModernScenarioHost implements IScenarioHost {
       void getComposedPortraitSrc(this.c?.art, style, faceId)
         .then(src => {
           if (!src || this.portraitImg !== img || this.activeFaceId !== faceId) return;
+          img.classList.remove("is-building");
           img.src = src;
           img.style.display = "block";
         })
@@ -194,6 +235,7 @@ export class ModernScenarioHost implements IScenarioHost {
     if (faceId !== null && faceId >= 0 && faceId < 256) {
       const url = this.c?.art?.portraitUrl?.(faceId);
       if (url) {
+        img.classList.remove("is-building");
         img.src = url;
         img.style.display = "block";
         return;
@@ -201,10 +243,12 @@ export class ModernScenarioHost implements IScenarioHost {
     }
     const fallbackUrl = this.c?.scenarioFallbackArtUrl;
     if (fallbackUrl) {
+      img.classList.add("is-building");
       img.src = fallbackUrl;
       img.style.display = "block";
       return;
     }
+    img.classList.remove("is-building");
     img.removeAttribute("src");
     img.style.display = "none";
   }
@@ -220,8 +264,11 @@ export class ModernScenarioHost implements IScenarioHost {
       return;
     }
     this.ensureCard();
+    this.curWin = w;
     this.windowFaces.set(w, null);
+    this.windowSpeakers.set(w, null);
     this.syncPortrait(null);
+    this.refreshCurrentSpeaker();
   }
 
   async closeWindow(id: number, w: ScenarioWindowDef): Promise<void> {
@@ -234,6 +281,8 @@ export class ModernScenarioHost implements IScenarioHost {
       return;
     }
     this.windowFaces.delete(w);
+    this.windowSpeakers.delete(w);
+    if (this.curWin === w) this.curWin = null;
     if (this.windowFaces.size === 0) {
       this.destroyCard();
     } else {
@@ -252,31 +301,49 @@ export class ModernScenarioHost implements IScenarioHost {
 
   selectWindow(w: ScenarioWindowDef, _textColor: Uint8Array): void {
     this.ensureCard();
+    this.curWin = w;
     this.clearWindowText(w);
     this.syncPortrait(this.windowFaces.get(w) ?? null);
+    this.refreshCurrentSpeaker();
   }
 
   drawFace(faceId: number, w: ScenarioWindowDef): void {
     this.ensureCard();
+    this.curWin = w;
+    const prevFid = this.windowFaces.get(w) ?? null;
     const fid = faceId & 0xffff;
     this.windowFaces.set(w, fid);
+    if (prevFid !== fid) this.windowSpeakers.set(w, null);
     this.syncPortrait(fid);
+    this.refreshCurrentSpeaker();
+  }
+
+  private appendDialogText(raw: string): void {
+    this.ensureCard();
+    const s = (raw ?? "").trim();
+    if (!s) return;
+    if (!this.buffer) {
+      const { speaker, body } = extractLeadingSpeakerTag(s);
+      if (speaker) {
+        this.refreshCurrentSpeaker(speaker);
+      } else {
+        this.refreshCurrentSpeaker();
+      }
+      const cleanBody = body.trim();
+      if (!cleanBody) return;
+      this.buffer = cleanBody;
+    } else {
+      this.buffer = this.buffer + "\n" + s;
+    }
+    if (this.textEl) this.textEl.textContent = this.buffer;
   }
 
   showText(bytes: Uint8Array): void {
-    this.ensureCard();
-    const s = this.decodeBytes(bytes);
-    if (!s) return;
-    this.buffer = this.buffer ? this.buffer + "\n" + s : s;
-    if (this.textEl) this.textEl.textContent = this.buffer;
+    this.appendDialogText(this.decodeBytes(bytes));
   }
 
   showTextUtf8(text: string): void {
-    this.ensureCard();
-    const s = (text ?? "").trim();
-    if (!s) return;
-    this.buffer = this.buffer ? this.buffer + "\n" + s : s;
-    if (this.textEl) this.textEl.textContent = this.buffer;
+    this.appendDialogText(text ?? "");
   }
 
   async waitKey(): Promise<void> {
@@ -469,6 +536,10 @@ export class ModernScenarioHost implements IScenarioHost {
   }
 
   async screenOp(mode: number): Promise<void> {
+    if (mode === 0) {
+      this.c.scenarioFallbackArtUrl = null;
+      this.c.scenarioFallbackSpeaker = null;
+    }
     if (mode !== 0 && !this.fadeEl && !this.cgEl && !this.captionEl && !this.stageBgEl) return;
     this.destroyCg();
     this.destroyCaption();
@@ -511,9 +582,10 @@ export class ModernScenarioHost implements IScenarioHost {
     this.destroyFade();
     this.destroyCaption();
     this.destroyCg();
-    const url = getBuildingArtUrl(this.c, bld, this.getScene()) ?? this.c.art?.buildingUrl?.(bld);
+    const url = getBuildingArtUrl(this.c, bld, this.getScene()) ?? this.c.art?.buildingUrl?.(bld) ?? null;
+    this.c.scenarioFallbackArtUrl = url;
+    this.c.scenarioFallbackSpeaker = getBuildingLabel(bld, this.getScene());
     if (url) {
-      this.c.scenarioFallbackArtUrl = url;
       if (hasDom()) {
         hideDomWorldHud();
         this.destroyStageBg();

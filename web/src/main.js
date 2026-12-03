@@ -36,7 +36,7 @@ import { toggleExpeditionWindow } from "./ui/expedition_window.ts";
 import { ModernGameUI } from "./core/presenter.ts";
 import { ModernScenarioHost } from "./core/scenario_host.ts";
 import { ArtRegistry } from "./core/art_registry.ts";
-import { getSharedHd2dRenderer } from "./renderer/hd2d_gl.ts";
+import { getSharedHd2dRenderer, recoverSharedHd2dOnForeground } from "./renderer/hd2d_gl.ts";
 import { releaseWorldRendererCaches } from "./renderer/world.ts";
 import { ensureCn2t } from "./ui/t2s.ts";
 import { maybeRunStartupUpdateCheck } from "./core/updater.ts";
@@ -115,9 +115,19 @@ ctx.sfx.state = state;
 addEventListener("pointerdown", () => { ctx.bgm.resume(); ctx.sfx.resume(); });
 addEventListener("touchstart", () => { ctx.bgm.resume(); ctx.sfx.resume(); }, { passive: true });
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) { ctx.bgm.resume(); ctx.sfx.resume(); }
+  if (!document.hidden) {
+    ctx.bgm.resume();
+    ctx.sfx.resume();
+    recoverSharedHd2dOnForeground();
+    scr.dirty = true;
+  }
 });
-addEventListener("focus", () => { ctx.bgm.resume(); ctx.sfx.resume(); });
+addEventListener("focus", () => {
+  ctx.bgm.resume();
+  ctx.sfx.resume();
+  recoverSharedHd2dOnForeground();
+  scr.dirty = true;
+});
 addEventListener("keydown", () => { ctx.bgm.resume(); ctx.sfx.resume(); });
 
 // 现代存盘访问桥接 (uw2-save-v2 JSON + 只读导入原版 KOUKAI2.DAT)
@@ -243,6 +253,8 @@ function frame() {
         await new Ending({ scr, sys, bgm: ctx.bgm, font: ctx.font }, end).run(e.params);
       }
       // 结局播完后回到主菜单：重置状态、调色盘、时钟倍速与 GPU/图集缓存，避免内存驻留与黑屏
+      ctx.scenarioFallbackArtUrl = null;
+      ctx.scenarioFallbackSpeaker = null;
       getSharedHd2dRenderer()?.releaseAllTextures?.();
       releaseWorldRendererCaches();
       ctx.art?.retainPortHdStyle?.(null, null);

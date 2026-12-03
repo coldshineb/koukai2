@@ -55,6 +55,13 @@ export interface Hd2dRenderParams {
   doorArrows?: Hd2dBuilding[];
   doorArrowAlb?: HTMLImageElement | null;
   doorArrowNrm?: HTMLImageElement | null;
+  portShips?: Hd2dBuilding[];
+  portShipsAlb?: HTMLImageElement | null;
+  portShipsNrm?: HTMLImageElement | null;
+  groundProps?: Hd2dBuilding[];
+  uprightProps?: Hd2dBuilding[];
+  portPropsAlb?: HTMLImageElement | null;
+  portPropsNrm?: HTMLImageElement | null;
   groundBytes?: Uint8Array | null;
   groundAtlas?: HTMLImageElement | null;
   groundNrm?: HTMLImageElement | null;
@@ -409,6 +416,7 @@ uniform sampler2D uCharsAlb;
 uniform sampler2D uCharsNrm;
 uniform float uIsShadow;
 uniform float uIsSea;
+uniform float uAlphaCut;
 
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNrmHeight;
@@ -416,7 +424,7 @@ layout(location = 2) out vec4 outMat;
 
 void main() {
   vec4 alb = texture(uCharsAlb, vTexUV);
-  if (alb.a < 0.25) discard;
+  if (alb.a < uAlphaCut) discard;
   if (uIsShadow > 0.5) {
     // 软接地阴影写入暗化与极弱遮蔽 (贴紧脚底与水线，避免向下拉伸出倒影鬼影)
     outColor = vec4(0.06, 0.08, 0.14, alb.a * mix(0.28, 0.20, uIsSea));
@@ -428,7 +436,7 @@ void main() {
   outColor = vec4(alb.rgb, alb.a);
   outNrmHeight = vec4(nrm.rgb, 0.78);
   // 统一写入 0.94 (>0.88) 使航行战船与港内角色均免受地面植被纹理覆盖，保持纯正手绘材质色彩
-  outMat = vec4(0.0, 0.0, 0.94, alb.a);
+  outMat = vec4(0.0, 0.0, 0.94, 1.0);
 }`;
 
 const VS_BLD = `#version 300 es
@@ -451,22 +459,36 @@ in vec2 vTexUV;
 uniform sampler2D uBldAlb;
 uniform sampler2D uBldNrm;
 uniform sampler2D uBldMat;
-uniform float uIsFloorDecal;
+uniform float uEntityMode;
+uniform float uAlphaCut;
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNrmHeight;
 layout(location = 2) out vec4 outMat;
 void main() {
   vec4 alb = texture(uBldAlb, vTexUV);
-  if (alb.a < 0.18) discard;
+  if (alb.a < uAlphaCut) discard;
   vec4 nrm = texture(uBldNrm, vTexUV);
-  vec4 mat = texture(uBldMat, vTexUV);
   outColor = vec4(alb.rgb, alb.a);
-  if (uIsFloorDecal > 0.5) {
-    outNrmHeight = vec4(nrm.rgb, 0.08);
-    outMat = vec4(0.0, 0.48, 0.95, alb.a);
+  if (uEntityMode > 3.5) {
+    // 港湾固定停泊帆船：与远海战船一致的 0.78 高度与零自发光，自动产生水面投影与波光倒影
+    outNrmHeight = vec4(nrm.rgb, 0.78);
+    outMat = vec4(0.0, 0.0, 0.92, 1.0);
+  } else if (uEntityMode > 2.5) {
+    // 草地立面树木与灌木：零自发光，按法线图 alpha 保留灌木(0.52)到乔木(0.88)的柔和层次投影
+    outNrmHeight = vec4(nrm.rgb, clamp(nrm.a, 0.50, 0.90));
+    outMat = vec4(0.0, 0.0, 0.92, 1.0);
+  } else if (uEntityMode > 1.5) {
+    // 贴地野草/蕨类/花丛：低高程 0.06 且零自发光，绝不遮挡或向人物投射硬影
+    outNrmHeight = vec4(nrm.rgb, 0.06);
+    outMat = vec4(0.0, 0.0, 0.90, 1.0);
+  } else if (uEntityMode > 0.5) {
+    // 门前入口箭头不写 emissive (0.0)，避免向周围地砖溢光拓印；通过 specStr=0.96 标记维持夜间柔和清晰可见
+    outNrmHeight = vec4(nrm.rgb, 0.06);
+    outMat = vec4(0.0, 0.0, 0.96, 1.0);
   } else {
-    outNrmHeight = vec4(nrm.rgb, max(nrm.a, 0.48));
-    outMat = vec4(0.0, mat.g, 0.92, alb.a);
+    vec4 mat = texture(uBldMat, vTexUV);
+    outNrmHeight = vec4(nrm.rgb, max(nrm.a, 0.52));
+    outMat = vec4(0.0, mat.g, 0.92, 1.0);
   }
 }`;
 
@@ -623,12 +645,12 @@ void main() {
 
   vec3 sunCol = mix(vec3(1.06, 1.00, 0.90), vec3(1.12, 0.70, 0.50), uDawnMix);
   sunCol = mix(sunCol, vec3(1.24, 0.66, 0.30), uDuskMix);
-  sunCol = mix(sunCol, vec3(0.18, 0.32, 0.64), uNightMix);
+  sunCol = mix(sunCol, vec3(0.26, 0.36, 0.56), uNightMix);
   sunCol = mix(sunCol, vec3(0.68, 0.74, 0.84), uOvercastMix * 0.70);
 
   vec3 skyAmb = mix(vec3(0.32, 0.36, 0.43), vec3(0.26, 0.24, 0.39), uDawnMix);
   skyAmb = mix(skyAmb, vec3(0.23, 0.18, 0.34), uDuskMix);
-  skyAmb = mix(skyAmb, vec3(0.055, 0.085, 0.19), uNightMix);
+  skyAmb = mix(skyAmb, vec3(0.11, 0.15, 0.25), uNightMix);
   skyAmb = mix(skyAmb, vec3(0.28, 0.33, 0.42), uOvercastMix * 0.65);
 
   vec2 texel = 1.0 / uViewSize;
@@ -649,6 +671,7 @@ void main() {
       maxHit = max(maxHit, occ * atten * 0.92);
     }
     float shadowFloor = mix(0.32, 0.54, uIsSea);
+    shadowFloor = mix(shadowFloor, 0.52, uNightMix * (1.0 - uIsSea));
     sunShadow = clamp(1.0 - maxHit * mix(1.0, 0.40, uOvercastMix), shadowFloor, 1.0);
   }
 
@@ -786,8 +809,13 @@ void main() {
     float spec = pow(max(dot(N, halfVecS), 0.0), specPow) * matSpec * 0.45;
     vec3 direct = sunCol * (ndotlS * 0.95 + spec) * sunShadow;
     float ambShadow = mix(0.66, 1.0, sunShadow);
-    vec3 ambient = skyAmb * (0.78 + 0.22 * N.z) * ao * ambShadow + vec3(0.08, 0.06, 0.04) * max(0.0, -N.y) * ao * ambShadow;
+    vec3 groundBounce = vec3(0.08, 0.06, 0.04) * (1.0 - uNightMix * 0.88);
+    vec3 ambient = skyAmb * (0.78 + 0.22 * N.z) * ao * ambShadow + groundBounce * max(0.0, -N.y) * ao * ambShadow;
     lit = albedo * (ambient + direct) + sunCol * rimS * sunShadow;
+    if (specStr > 0.955) {
+      // 门前入口箭头夜间保持柔和清晰的原本金色，零外溢光晕与拓印
+      lit = mix(lit, albedo * 0.88, uNightMix * 0.52 + uDuskMix * 0.20);
+    }
   }
   if (isWater > 0.04) {
     // 3. 动态高清海水：港口微波 vs 远海长涌 + 动态岸浪 + 船只V字白浪尾迹 (与陆地海岸平滑混溶，绝无硬切线)
@@ -887,31 +915,36 @@ void main() {
     lit = mix(lit, waterLit, waterMix);
   }
 
-  // 5. 黄昏与夜晚：暖色发光窗户灯火 + 周边砖路暖光溢散 + 主角提灯照明
+  // 5. 黄昏与夜晚：暖色发光铭牌/窗灯 + 平滑紧致高斯近距柔光（彻底摒弃旧版 ±22px 稀疏 3×3 拓印采样）+ 主角提灯照明
   float lanternPhase = uNightMix * 1.0 + uDuskMix * 0.52 + uDawnMix * 0.25;
   if (lanternPhase > 0.02) {
-    float flicker = 0.93 + 0.07 * sin(uTimeSec * 4.5 + vUV.x * 40.0 + vUV.y * 30.0);
-    // 窗户本体发暖橙金光，招牌前景徽标保留清晰原色高亮避免泛黄糊成一团
-    vec3 emTint = mix(vec3(1.45, 0.88, 0.34), albedo * 1.40 + vec3(0.18, 0.15, 0.08), 0.55);
-    lit += emTint * emissive * lanternPhase * flicker;
+    float flicker = 0.95 + 0.05 * sin(uTimeSec * 4.5 + vUV.x * 40.0 + vUV.y * 30.0);
+    vec3 emTint = mix(vec3(1.18, 0.78, 0.36), albedo * 1.15 + vec3(0.10, 0.08, 0.04), 0.62);
+    lit += emTint * emissive * lanternPhase * 0.78 * flicker;
 
-    // 9-tap 窗户暖灯溢光到附近墙壁与地砖 (避开高对比自发光标识本身以保留夜间锐利度)
-    float spill = 0.0;
-    for (int i = -1; i <= 1; i++) {
-      for (int j = -1; j <= 1; j++) {
-        vec2 suv = clamp(vUV + vec2(float(i), float(j)) * texel * 22.0, vec2(0.002), vec2(0.998));
-        spill += texture(uMatTex, suv).g;
-      }
+    // 12-tap 黄金角旋转高斯近距溢光（半径 2..8.5px，零离散拓印影）
+    float spillIgn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float baseAng = spillIgn * TAU;
+    float spillSum = 0.0;
+    float spillW = 0.0;
+    for (int i = 0; i < 12; i++) {
+      float fi = float(i) + 0.5;
+      float r = sqrt(fi / 12.0) * 8.5;
+      float ang = baseAng + fi * 2.39996323;
+      vec2 suv = clamp(vUV + vec2(cos(ang), sin(ang)) * texel * r, vec2(0.002), vec2(0.998));
+      float w = exp(-(r * r) / 22.0);
+      spillSum += texture(uMatTex, suv).g * w;
+      spillW += w;
     }
     float spillDamp = 1.0 - smoothstep(0.08, 0.42, emissive);
-    lit += albedo * vec3(1.15, 0.68, 0.28) * (spill / 9.0) * lanternPhase * 1.35 * flicker * spillDamp;
+    lit += albedo * vec3(1.05, 0.66, 0.30) * (spillSum / max(spillW, 0.001)) * lanternPhase * 0.42 * flicker * spillDamp;
 
     // 玩家身边提灯暖光圈（海上仅微弱照亮船身附近避免深海刺眼探照光斑）
     vec2 dHero = (vUV - uHeroUv) * vec2(uViewSize.x / uViewSize.y, 1.0);
     float glowRadius = mix(32.0, 240.0, uIsSea);
-    float glowAmt = mix(uNightMix * 1.05 + uDuskMix * 0.28, uNightMix * 0.42 + uDuskMix * 0.14, uIsSea);
+    float glowAmt = mix(uNightMix * 0.92 + uDuskMix * 0.25, uNightMix * 0.42 + uDuskMix * 0.14, uIsSea);
     float heroGlow = exp(-dot(dHero, dHero) * glowRadius) * glowAmt;
-    lit += albedo * vec3(1.35, 0.86, 0.42) * heroGlow;
+    lit += albedo * vec3(1.25, 0.84, 0.44) * heroGlow;
   }
 
   // 6. 大气斜向体积阳光束 (God Rays) & 稀疏柔光浮尘粒子
@@ -1114,16 +1147,17 @@ export class Hd2dPortRenderer {
   readonly gl: WebGL2RenderingContext;
   private vw = 0;
   private vh = 0;
-  private vao: WebGLVertexArrayObject;
-  private spriteVao: WebGLVertexArrayObject;
+  private vao!: WebGLVertexArrayObject;
+  private spriteVao!: WebGLVertexArrayObject;
+  private spriteVbo: WebGLBuffer | null = null;
 
-  private progTerrain: WebGLProgram;
-  private progSprite: WebGLProgram;
-  private progBld: WebGLProgram;
-  private progLight: WebGLProgram;
-  private progBloomExt: WebGLProgram;
-  private progBloomBlur: WebGLProgram;
-  private progFinal: WebGLProgram;
+  private progTerrain!: WebGLProgram;
+  private progSprite!: WebGLProgram;
+  private progBld!: WebGLProgram;
+  private progLight!: WebGLProgram;
+  private progBloomExt!: WebGLProgram;
+  private progBloomBlur!: WebGLProgram;
+  private progFinal!: WebGLProgram;
 
   private fboGbuf: WebGLFramebuffer | null = null;
   private texGCol: WebGLTexture | null = null;
@@ -1139,12 +1173,17 @@ export class Hd2dPortRenderer {
   private fboBloomB: WebGLFramebuffer | null = null;
   private texBloomB: WebGLTexture | null = null;
 
-  private texMap: WebGLTexture;
-  private texGroundMap: WebGLTexture;
+  private texMap!: WebGLTexture;
+  private texGroundMap!: WebGLTexture;
   private mapHash = 0;
   private groundHash = 0;
   private imgTexCache = new Map<string, TexEntry>();
   private uCache = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+  private contextLost = false;
+  private permanentlyBroken = false;
+  private lostSinceForegroundMs = 0;
+  private readonly onContextLostBound: (e: Event) => void;
+  private readonly onContextRestoredBound: () => void;
 
   constructor() {
     this.canvas = document.createElement("canvas");
@@ -1152,10 +1191,46 @@ export class Hd2dPortRenderer {
     if (!gl) throw new Error("WebGL2 unavailable");
     this.gl = gl;
 
-    this.vao = gl.createVertexArray()!;
-    this.spriteVao = gl.createVertexArray()!;
+    this.onContextLostBound = (e: Event) => {
+      e.preventDefault();
+      this.handleContextLost();
+    };
+    this.onContextRestoredBound = () => {
+      this.handleContextRestored();
+    };
+    this.canvas.addEventListener("webglcontextlost", this.onContextLostBound, false);
+    this.canvas.addEventListener("webglcontextrestored", this.onContextRestoredBound, false);
+
+    this.initGlResources();
+  }
+
+  private initGlResources(): void {
+    const gl = this.gl;
+    this.uCache.clear();
+    this.imgTexCache.clear();
+    this.fboGbuf = null;
+    this.texGCol = null;
+    this.texGNrm = null;
+    this.texGMat = null;
+    this.fboLit = null;
+    this.texLit = null;
+    this.fboBloomA = null;
+    this.texBloomA = null;
+    this.fboBloomB = null;
+    this.texBloomB = null;
+    this.vw = 0;
+    this.vh = 0;
+    this.mapHash = 0;
+    this.groundHash = 0;
+
+    const vao = gl.createVertexArray();
+    const spriteVao = gl.createVertexArray();
+    const vbo = gl.createBuffer();
+    if (!vao || !spriteVao || !vbo) throw new Error("WebGL2 VAO/VBO allocation failed");
+    this.vao = vao;
+    this.spriteVao = spriteVao;
+    this.spriteVbo = vbo;
     gl.bindVertexArray(this.spriteVao);
-    const vbo = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
@@ -1170,19 +1245,117 @@ export class Hd2dPortRenderer {
     this.progBloomBlur = linkProgram(gl, VS_QUAD, FS_BLOOM_BLUR);
     this.progFinal = linkProgram(gl, VS_QUAD, FS_FINAL);
 
-    this.texMap = gl.createTexture()!;
+    const texMap = gl.createTexture();
+    const texGroundMap = gl.createTexture();
+    if (!texMap || !texGroundMap) throw new Error("WebGL2 map texture allocation failed");
+    this.texMap = texMap;
     gl.bindTexture(gl.TEXTURE_2D, this.texMap);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
-    this.texGroundMap = gl.createTexture()!;
+    this.texGroundMap = texGroundMap;
     gl.bindTexture(gl.TEXTURE_2D, this.texGroundMap);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  private handleContextLost(): void {
+    this.contextLost = true;
+    this.lostSinceForegroundMs = (typeof document === "undefined" || !document.hidden) ? performance.now() : 0;
+    this.imgTexCache.clear();
+    this.uCache.clear();
+    this.fboGbuf = null;
+    this.texGCol = null;
+    this.texGNrm = null;
+    this.texGMat = null;
+    this.fboLit = null;
+    this.texLit = null;
+    this.fboBloomA = null;
+    this.texBloomA = null;
+    this.fboBloomB = null;
+    this.texBloomB = null;
+    this.vw = 0;
+    this.vh = 0;
+    this.mapHash = 0;
+    this.groundHash = 0;
+  }
+
+  private handleContextRestored(): void {
+    try {
+      if (this.gl.isContextLost()) return;
+      this.initGlResources();
+      this.contextLost = false;
+      this.lostSinceForegroundMs = 0;
+    } catch (e) {
+      console.warn("WebGL2 HD-2D 上下文恢复失败，将重建渲染实例:", e);
+      this.permanentlyBroken = true;
+    }
+  }
+
+  isReady(): boolean {
+    if (this.permanentlyBroken || this.contextLost) return false;
+    if (this.gl.isContextLost()) {
+      this.handleContextLost();
+      return false;
+    }
+    return true;
+  }
+
+  isLost(): boolean {
+    return !this.isReady();
+  }
+
+  isPermanentlyBroken(): boolean {
+    return this.permanentlyBroken;
+  }
+
+  markForegroundResume(): void {
+    if (this.isLost() && !this.lostSinceForegroundMs) {
+      this.lostSinceForegroundMs = performance.now();
+    }
+  }
+
+  getForegroundLostMs(): number {
+    if (!this.isLost()) return 0;
+    if (!this.lostSinceForegroundMs) {
+      this.lostSinceForegroundMs = performance.now();
+      return 0;
+    }
+    return performance.now() - this.lostSinceForegroundMs;
+  }
+
+  dispose(): void {
+    this.canvas.removeEventListener("webglcontextlost", this.onContextLostBound, false);
+    this.canvas.removeEventListener("webglcontextrestored", this.onContextRestoredBound, false);
+    if (!this.gl.isContextLost()) {
+      try {
+        this.releaseAllTextures();
+        const gl = this.gl;
+        if (this.texGCol) gl.deleteTexture(this.texGCol);
+        if (this.texGNrm) gl.deleteTexture(this.texGNrm);
+        if (this.texGMat) gl.deleteTexture(this.texGMat);
+        if (this.fboGbuf) gl.deleteFramebuffer(this.fboGbuf);
+        if (this.texLit) gl.deleteTexture(this.texLit);
+        if (this.fboLit) gl.deleteFramebuffer(this.fboLit);
+        if (this.texBloomA) gl.deleteTexture(this.texBloomA);
+        if (this.fboBloomA) gl.deleteFramebuffer(this.fboBloomA);
+        if (this.texBloomB) gl.deleteTexture(this.texBloomB);
+        if (this.fboBloomB) gl.deleteFramebuffer(this.fboBloomB);
+        if (this.texMap) gl.deleteTexture(this.texMap);
+        if (this.texGroundMap) gl.deleteTexture(this.texGroundMap);
+        if (this.spriteVbo) gl.deleteBuffer(this.spriteVbo);
+        if (this.vao) gl.deleteVertexArray(this.vao);
+        if (this.spriteVao) gl.deleteVertexArray(this.spriteVao);
+      } catch { /* ignore */ }
+    }
+    this.imgTexCache.clear();
+    this.uCache.clear();
+    this.canvas.width = 0;
+    this.canvas.height = 0;
   }
 
   private ensureTargets(vw: number, vh: number) {
@@ -1244,9 +1417,9 @@ export class Hd2dPortRenderer {
   }
 
   hasImageTex(key: string, url: string | null | undefined): boolean {
-    if (!url || this.gl.isContextLost()) return false;
+    if (!url || !this.isReady()) return false;
     const ent = this.imgTexCache.get(key);
-    return Boolean(ent && ent.url === url);
+    return Boolean(ent && ent.url === url && ent.tex);
   }
 
   releasePortTextures(): void {
@@ -1256,6 +1429,8 @@ export class Hd2dPortRenderer {
       "ground_alb", "ground_nrm",
       "bld_alb", "bld_nrm", "bld_mat",
       "door_arrow_alb", "door_arrow_nrm",
+      "port_props_alb", "port_props_nrm",
+      "port_ships_alb", "port_ships_nrm",
     ]) {
       const ent = this.imgTexCache.get(key);
       if (ent) {
@@ -1287,14 +1462,19 @@ export class Hd2dPortRenderer {
   }
 
   private getImageTex(key: string, img: HTMLImageElement | null | undefined, linear: boolean, url?: string | null): WebGLTexture {
+    if (!this.isReady()) throw new Error(`HD2D context lost while binding ${key}`);
     const gl = this.gl;
     let ent = this.imgTexCache.get(key);
-    if (ent && url && ent.url === url && !gl.isContextLost()) {
+    if (ent && ent.tex && url && ent.url === url) {
       return ent.tex;
     }
     if (!img) throw new Error(`HD2D missing texture image for ${key}`);
-    if (!ent || ent.imgRef !== img || (url && ent.url !== url)) {
-      const tex = ent?.tex ?? gl.createTexture()!;
+    if (!ent || !ent.tex || ent.imgRef !== img || (url && ent.url !== url)) {
+      const tex = ent?.tex ?? gl.createTexture();
+      if (!tex) {
+        this.handleContextLost();
+        throw new Error(`HD2D createTexture failed for ${key}`);
+      }
       const iw = img.naturalWidth || img.width;
       const ih = img.naturalHeight || img.height;
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -1304,6 +1484,10 @@ export class Hd2dPortRenderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, linear ? gl.LINEAR : gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (gl.isContextLost()) {
+        this.handleContextLost();
+        throw new Error(`HD2D context lost during texImage2D for ${key}`);
+      }
       ent = {
         tex,
         imgRef: url ? null : img,
@@ -1342,7 +1526,20 @@ export class Hd2dPortRenderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, w, hMap, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, bytes);
   }
 
-  render(p: Hd2dRenderParams): HTMLCanvasElement {
+  render(p: Hd2dRenderParams): HTMLCanvasElement | null {
+    if (!this.isReady()) return null;
+    try {
+      return this.renderInternal(p);
+    } catch (e) {
+      if (this.gl.isContextLost() || this.contextLost) {
+        this.handleContextLost();
+        return null;
+      }
+      throw e;
+    }
+  }
+
+  private renderInternal(p: Hd2dRenderParams): HTMLCanvasElement | null {
     const gl = this.gl;
     const isSea = p.sceneKind === "sea";
     const keyPfx = isSea ? "sea_" : "";
@@ -1359,7 +1556,10 @@ export class Hd2dPortRenderer {
     const tiltStrength = 0.0;
 
     const useHdGround = Boolean(
-      !isSea && p.groundBytes && (p.groundAtlas || urls?.ground_alb) && (p.groundNrm || urls?.ground_nrm),
+      !isSea &&
+      p.groundBytes &&
+      (p.groundAtlas || this.hasImageTex("ground_alb", urls?.ground_alb)) &&
+      (p.groundNrm || this.hasImageTex("ground_nrm", urls?.ground_nrm)),
     );
     if (useHdGround && p.groundBytes) {
       this.syncGroundMapTexture(p.groundBytes, p.mapW, p.mapH);
@@ -1400,14 +1600,83 @@ export class Hd2dPortRenderer {
 
     // ---- Pass 1B: 港内整栋高清建筑 + 角色地面阴影与直立角色精灵 (严格按 sortY 交错深度遮挡) ----
     const sortedSpr = [...p.sprites].sort((a, b) => a.sortY - b.sortY);
-    const hasBlds = Boolean(p.buildings && p.buildings.length > 0 && (p.bldAlb || urls?.bld_alb) && (p.bldNrm || urls?.bld_nrm) && (p.bldMat || urls?.bld_mat));
+    const hasBlds = Boolean(
+      p.buildings &&
+      p.buildings.length > 0 &&
+      (p.bldAlb || this.hasImageTex("bld_alb", urls?.bld_alb)) &&
+      (p.bldNrm || this.hasImageTex("bld_nrm", urls?.bld_nrm)) &&
+      (p.bldMat || this.hasImageTex("bld_mat", urls?.bld_mat)),
+    );
     const bldList = hasBlds ? [...p.buildings!].sort((a, b) => a.sortY - b.sortY) : [];
-    const hasArrows = Boolean(p.doorArrows && p.doorArrows.length > 0 && (p.doorArrowAlb || urls?.door_arrow_alb) && (p.doorArrowNrm || urls?.door_arrow_nrm));
+    const hasArrows = Boolean(
+      p.doorArrows &&
+      p.doorArrows.length > 0 &&
+      (p.doorArrowAlb || this.hasImageTex("door_arrow_alb", urls?.door_arrow_alb)) &&
+      (p.doorArrowNrm || this.hasImageTex("door_arrow_nrm", urls?.door_arrow_nrm)),
+    );
+    const hasPortShips = Boolean(
+      !isSea &&
+      p.portShips &&
+      p.portShips.length > 0 &&
+      (p.portShipsAlb || this.hasImageTex("port_ships_alb", urls?.port_ships_alb)) &&
+      (p.portShipsNrm || this.hasImageTex("port_ships_nrm", urls?.port_ships_nrm)),
+    );
+    const hasPropsTex = Boolean(
+      !isSea &&
+      (p.portPropsAlb || this.hasImageTex("port_props_alb", urls?.port_props_alb)) &&
+      (p.portPropsNrm || this.hasImageTex("port_props_nrm", urls?.port_props_nrm)),
+    );
+    const hasGroundProps = Boolean(hasPropsTex && p.groundProps && p.groundProps.length > 0);
+    const hasUprightProps = Boolean(hasPropsTex && p.uprightProps && p.uprightProps.length > 0);
 
-    if (sortedSpr.length > 0 || bldList.length > 0 || hasArrows) {
+    if (sortedSpr.length > 0 || bldList.length > 0 || hasArrows || hasPortShips || hasGroundProps || hasUprightProps) {
       gl.bindVertexArray(this.spriteVao);
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+      const uBldAlbL = this.uLoc(this.progBld, "uBldAlb");
+      const uBldNrmL = this.uLoc(this.progBld, "uBldNrm");
+      const uBldMatL = this.uLoc(this.progBld, "uBldMat");
+      const uBldViewL = this.uLoc(this.progBld, "uViewSize");
+      const uBldModeL = this.uLoc(this.progBld, "uEntityMode");
+      const uBldCutL = this.uLoc(this.progBld, "uAlphaCut");
+      const uBldRectL = this.uLoc(this.progBld, "uRect");
+      const uBldUvL = this.uLoc(this.progBld, "uUvRect");
+
+      const pPropsAlbTex = (hasGroundProps || hasUprightProps)
+        ? this.getImageTex("port_props_alb", p.portPropsAlb, true, urls?.port_props_alb)
+        : null;
+      const pPropsNrmTex = (hasGroundProps || hasUprightProps)
+        ? this.getImageTex("port_props_nrm", p.portPropsNrm, true, urls?.port_props_nrm)
+        : null;
+
+      // 0) 先绘制贴地草丛/蕨类/野花 (位于人物脚底阴影与全部实体下方，完全不影响行走观感)
+      if (hasGroundProps && pPropsAlbTex && pPropsNrmTex) {
+        const drawGroundProps = (alphaCut: number) => {
+          gl.useProgram(this.progBld);
+          gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pPropsAlbTex);
+          gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pPropsNrmTex);
+          gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, matTex);
+          gl.uniform1i(uBldAlbL, 0);
+          gl.uniform1i(uBldNrmL, 1);
+          gl.uniform1i(uBldMatL, 2);
+          gl.uniform2f(uBldViewL, p.vw, p.vh);
+          gl.uniform1f(uBldModeL, 2.0);
+          gl.uniform1f(uBldCutL, alphaCut);
+          for (const g of p.groundProps!) {
+            gl.uniform4f(uBldRectL, g.xPx, g.yPx, g.w, g.h);
+            gl.uniform4f(uBldUvL, g.uvRect[0], g.uvRect[1], g.uvRect[2], g.uvRect[3]);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          }
+        };
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+        gl.enable(gl.BLEND);
+        drawGroundProps(0.04);
+        gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
+        gl.disable(gl.BLEND);
+        drawGroundProps(0.45);
+        gl.enable(gl.BLEND);
+      }
 
       const shadowShiftX = p.mode === "dusk" ? 0.42 : p.mode === "dawn" ? -0.34 : -0.18;
       const chAlbEnt = this.imgTexCache.get(keyPfx + "chAlb");
@@ -1432,8 +1701,10 @@ export class Hd2dPortRenderer {
         const uRectS = this.uLoc(this.progSprite, "uRect");
         const uUvS = this.uLoc(this.progSprite, "uUvRect");
         const uShdS = this.uLoc(this.progSprite, "uIsShadow");
+        const uCutS = this.uLoc(this.progSprite, "uAlphaCut");
         gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
         gl.uniform1f(uShdS, 1.0);
+        gl.uniform1f(uCutS, 0.12);
         for (const sp of sortedSpr) {
           const col = sp.spriteIdx % p.charsCols;
           const row = Math.floor(sp.spriteIdx / p.charsCols);
@@ -1443,15 +1714,23 @@ export class Hd2dPortRenderer {
         }
       }
 
-      // 2) 交错合并建筑、门前箭头与人物实体队列，确保箭头清晰盖在门槛上不被建筑物底边截断，且人物踩在箭头上方
+      // 2) 交错合并建筑、门前箭头、草地树木/灌木、港湾停泊帆船与人物实体队列，按 sortY 精确纵深遮挡
       type DrawItem =
         | { sortY: number; kind: "bld"; b: Hd2dBuilding }
         | { sortY: number; kind: "arr"; b: Hd2dBuilding }
+        | { sortY: number; kind: "prop"; b: Hd2dBuilding }
+        | { sortY: number; kind: "ship"; b: Hd2dBuilding }
         | { sortY: number; kind: "spr"; s: Hd2dSprite };
       const queue: DrawItem[] = [];
       for (const b of bldList) queue.push({ sortY: b.sortY, kind: "bld", b });
       if (hasArrows) {
         for (const a of p.doorArrows!) queue.push({ sortY: a.sortY, kind: "arr", b: a });
+      }
+      if (hasUprightProps) {
+        for (const pr of p.uprightProps!) queue.push({ sortY: pr.sortY, kind: "prop", b: pr });
+      }
+      if (hasPortShips) {
+        for (const sh of p.portShips!) queue.push({ sortY: sh.sortY, kind: "ship", b: sh });
       }
       for (const s of sortedSpr) queue.push({ sortY: s.sortY, kind: "spr", s });
       queue.sort((a, b) => a.sortY - b.sortY);
@@ -1461,14 +1740,8 @@ export class Hd2dPortRenderer {
       const bMatTex = hasBlds ? this.getImageTex("bld_mat", p.bldMat, true, urls?.bld_mat) : null;
       const aAlbTex = hasArrows ? this.getImageTex("door_arrow_alb", p.doorArrowAlb, true, urls?.door_arrow_alb) : null;
       const aNrmTex = hasArrows ? this.getImageTex("door_arrow_nrm", p.doorArrowNrm, true, urls?.door_arrow_nrm) : null;
-
-      const uBldAlbL = this.uLoc(this.progBld, "uBldAlb");
-      const uBldNrmL = this.uLoc(this.progBld, "uBldNrm");
-      const uBldMatL = this.uLoc(this.progBld, "uBldMat");
-      const uBldViewL = this.uLoc(this.progBld, "uViewSize");
-      const uBldDecalL = this.uLoc(this.progBld, "uIsFloorDecal");
-      const uBldRectL = this.uLoc(this.progBld, "uRect");
-      const uBldUvL = this.uLoc(this.progBld, "uUvRect");
+      const shAlbTex = hasPortShips ? this.getImageTex("port_ships_alb", p.portShipsAlb, true, urls?.port_ships_alb) : null;
+      const shNrmTex = hasPortShips ? this.getImageTex("port_ships_nrm", p.portShipsNrm, true, urls?.port_ships_nrm) : null;
 
       const uSprAlbL = this.uLoc(this.progSprite, "uCharsAlb");
       const uSprNrmL = this.uLoc(this.progSprite, "uCharsNrm");
@@ -1476,68 +1749,118 @@ export class Hd2dPortRenderer {
       const uSprTiltL = this.uLoc(this.progSprite, "uTiltStrength");
       const uSprSeaL = this.uLoc(this.progSprite, "uIsSea");
       const uSprShdL = this.uLoc(this.progSprite, "uIsShadow");
+      const uSprCutL = this.uLoc(this.progSprite, "uAlphaCut");
       const uSprRectL = this.uLoc(this.progSprite, "uRect");
       const uSprUvL = this.uLoc(this.progSprite, "uUvRect");
 
-      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
-      let activeProg = -1;
-      for (const it of queue) {
-        if (it.kind === "bld") {
-          if (activeProg !== 0) {
-            activeProg = 0;
-            gl.useProgram(this.progBld);
-            gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bAlbTex);
-            gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bNrmTex);
-            gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, bMatTex);
-            gl.uniform1i(uBldAlbL, 0);
-            gl.uniform1i(uBldNrmL, 1);
-            gl.uniform1i(uBldMatL, 2);
-            gl.uniform2f(uBldViewL, p.vw, p.vh);
-            gl.uniform1f(uBldDecalL, 0.0);
+      const drawQueue = (alphaCut: number) => {
+        let activeProg = -1;
+        for (const it of queue) {
+          if (it.kind === "bld") {
+            if (activeProg !== 0) {
+              activeProg = 0;
+              gl.useProgram(this.progBld);
+              gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bAlbTex);
+              gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bNrmTex);
+              gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, bMatTex);
+              gl.uniform1i(uBldAlbL, 0);
+              gl.uniform1i(uBldNrmL, 1);
+              gl.uniform1i(uBldMatL, 2);
+              gl.uniform2f(uBldViewL, p.vw, p.vh);
+              gl.uniform1f(uBldModeL, 0.0);
+              gl.uniform1f(uBldCutL, alphaCut);
+            }
+            const { b } = it;
+            gl.uniform4f(uBldRectL, b.xPx, b.yPx, b.w, b.h);
+            gl.uniform4f(uBldUvL, b.uvRect[0], b.uvRect[1], b.uvRect[2], b.uvRect[3]);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          } else if (it.kind === "arr") {
+            if (activeProg !== 2) {
+              activeProg = 2;
+              gl.useProgram(this.progBld);
+              gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, aAlbTex);
+              gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, aNrmTex);
+              gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, matTex);
+              gl.uniform1i(uBldAlbL, 0);
+              gl.uniform1i(uBldNrmL, 1);
+              gl.uniform1i(uBldMatL, 2);
+              gl.uniform2f(uBldViewL, p.vw, p.vh);
+              gl.uniform1f(uBldModeL, 1.0);
+              gl.uniform1f(uBldCutL, alphaCut);
+            }
+            const { b } = it;
+            gl.uniform4f(uBldRectL, b.xPx, b.yPx, b.w, b.h);
+            gl.uniform4f(uBldUvL, b.uvRect[0], b.uvRect[1], b.uvRect[2], b.uvRect[3]);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          } else if (it.kind === "prop") {
+            if (activeProg !== 3) {
+              activeProg = 3;
+              gl.useProgram(this.progBld);
+              gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pPropsAlbTex);
+              gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pPropsNrmTex);
+              gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, matTex);
+              gl.uniform1i(uBldAlbL, 0);
+              gl.uniform1i(uBldNrmL, 1);
+              gl.uniform1i(uBldMatL, 2);
+              gl.uniform2f(uBldViewL, p.vw, p.vh);
+              gl.uniform1f(uBldModeL, 3.0);
+              gl.uniform1f(uBldCutL, alphaCut);
+            }
+            const { b } = it;
+            gl.uniform4f(uBldRectL, b.xPx, b.yPx, b.w, b.h);
+            gl.uniform4f(uBldUvL, b.uvRect[0], b.uvRect[1], b.uvRect[2], b.uvRect[3]);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          } else if (it.kind === "ship") {
+            if (activeProg !== 4) {
+              activeProg = 4;
+              gl.useProgram(this.progBld);
+              gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shAlbTex);
+              gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shNrmTex);
+              gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, matTex);
+              gl.uniform1i(uBldAlbL, 0);
+              gl.uniform1i(uBldNrmL, 1);
+              gl.uniform1i(uBldMatL, 2);
+              gl.uniform2f(uBldViewL, p.vw, p.vh);
+              gl.uniform1f(uBldModeL, 4.0);
+              gl.uniform1f(uBldCutL, alphaCut);
+            }
+            const { b } = it;
+            gl.uniform4f(uBldRectL, b.xPx, b.yPx, b.w, b.h);
+            gl.uniform4f(uBldUvL, b.uvRect[0], b.uvRect[1], b.uvRect[2], b.uvRect[3]);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          } else {
+            if (activeProg !== 1) {
+              activeProg = 1;
+              gl.useProgram(this.progSprite);
+              gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, chAlbTex);
+              gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, chNrmTex);
+              gl.uniform1i(uSprAlbL, 0);
+              gl.uniform1i(uSprNrmL, 1);
+              gl.uniform2f(uSprViewL, p.vw, p.vh);
+              gl.uniform1f(uSprTiltL, tiltStrength);
+              gl.uniform1f(uSprSeaL, isSea ? 1 : 0);
+              gl.uniform1f(uSprShdL, 0.0);
+              gl.uniform1f(uSprCutL, alphaCut);
+            }
+            const sp = it.s;
+            const col = sp.spriteIdx % p.charsCols;
+            const row = Math.floor(sp.spriteIdx / p.charsCols);
+            gl.uniform4f(uSprRectL, sp.xPx, sp.yPx, sp.w, sp.h);
+            gl.uniform4f(uSprUvL, col / p.charsCols + padU, row / p.charsRows + padV, (col + 1) / p.charsCols - padU, (row + 1) / p.charsRows - padV);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           }
-          const { b } = it;
-          gl.uniform4f(uBldRectL, b.xPx, b.yPx, b.w, b.h);
-          gl.uniform4f(uBldUvL, b.uvRect[0], b.uvRect[1], b.uvRect[2], b.uvRect[3]);
-          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-        } else if (it.kind === "arr") {
-          if (activeProg !== 2) {
-            activeProg = 2;
-            gl.useProgram(this.progBld);
-            gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, aAlbTex);
-            gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, aNrmTex);
-            gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, matTex);
-            gl.uniform1i(uBldAlbL, 0);
-            gl.uniform1i(uBldNrmL, 1);
-            gl.uniform1i(uBldMatL, 2);
-            gl.uniform2f(uBldViewL, p.vw, p.vh);
-            gl.uniform1f(uBldDecalL, 1.0);
-          }
-          const { b } = it;
-          gl.uniform4f(uBldRectL, b.xPx, b.yPx, b.w, b.h);
-          gl.uniform4f(uBldUvL, b.uvRect[0], b.uvRect[1], b.uvRect[2], b.uvRect[3]);
-          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-        } else {
-          if (activeProg !== 1) {
-            activeProg = 1;
-            gl.useProgram(this.progSprite);
-            gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, chAlbTex);
-            gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, chNrmTex);
-            gl.uniform1i(uSprAlbL, 0);
-            gl.uniform1i(uSprNrmL, 1);
-            gl.uniform2f(uSprViewL, p.vw, p.vh);
-            gl.uniform1f(uSprTiltL, tiltStrength);
-            gl.uniform1f(uSprSeaL, isSea ? 1 : 0);
-            gl.uniform1f(uSprShdL, 0.0);
-          }
-          const sp = it.s;
-          const col = sp.spriteIdx % p.charsCols;
-          const row = Math.floor(sp.spriteIdx / p.charsCols);
-          gl.uniform4f(uSprRectL, sp.xPx, sp.yPx, sp.w, sp.h);
-          gl.uniform4f(uSprUvL, col / p.charsCols + padU, row / p.charsRows + padV, (col + 1) / p.charsCols - padU, (row + 1) / p.charsRows - padV);
-          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
-      }
+      };
+
+      // Pass 1B-i: 色彩通道开启透明混合，保留丝滑抗锯齿边缘
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      gl.enable(gl.BLEND);
+      drawQueue(0.04);
+
+      // Pass 1B-ii: 法线/高度与材质通道关闭混合并精确 alpha-test 覆写，杜绝半透明边缘串高程及建筑/地面法线互混
+      gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
       gl.disable(gl.BLEND);
+      drawQueue(0.45);
     }
 
     // ---- Pass 2: 光影 + 投影 + 动态水面倒影 + 暖灯火 + 体积光 + 微尘 ----
@@ -1611,12 +1934,52 @@ export class Hd2dPortRenderer {
     gl.uniform1f(this.uLoc(this.progFinal, "uDofStrength"), isSea ? 0.08 : 0.45);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
+    if (gl.isContextLost()) {
+      this.handleContextLost();
+      return null;
+    }
     return this.canvas;
   }
 }
 
 let sharedHd2d: Hd2dPortRenderer | null = null;
 let sharedFailed = false;
+let recreateAttempts = 0;
+let lastRecreateMs = 0;
+
+function tryRebuildSharedHd2d(): Hd2dPortRenderer | null {
+  const now = performance.now();
+  if (recreateAttempts >= 6 && now - lastRecreateMs < 5000) return sharedHd2d;
+  if (now - lastRecreateMs >= 5000) recreateAttempts = 0;
+  recreateAttempts++;
+  lastRecreateMs = now;
+  const prev = sharedHd2d;
+  sharedHd2d = null;
+  try {
+    prev?.dispose();
+  } catch { /* ignore */ }
+  try {
+    sharedHd2d = new Hd2dPortRenderer();
+    return sharedHd2d;
+  } catch (e) {
+    console.warn("WebGL2 HD-2D 重建失败，自动回退 2D 高清管线:", e);
+    sharedFailed = true;
+    return null;
+  }
+}
+
+/** 切回前台时唤醒已丢失的 WebGL2 上下文（若 WebView 未自动触发 contextrestored 则在短延迟后重建实例） */
+export function recoverSharedHd2dOnForeground(): void {
+  if (typeof document === "undefined" || document.hidden) return;
+  if (!sharedHd2d) return;
+  if (sharedHd2d.isPermanentlyBroken()) {
+    tryRebuildSharedHd2d();
+    return;
+  }
+  if (sharedHd2d.isLost()) {
+    sharedHd2d.markForegroundResume();
+  }
+}
 
 export function getSharedHd2dRenderer(): Hd2dPortRenderer | null {
   if (sharedFailed || typeof document === "undefined") return null;
@@ -1628,6 +1991,13 @@ export function getSharedHd2dRenderer(): Hd2dPortRenderer | null {
       sharedFailed = true;
       return null;
     }
+    return sharedHd2d;
+  }
+  if (sharedHd2d.isPermanentlyBroken()) {
+    return tryRebuildSharedHd2d();
+  }
+  if (sharedHd2d.isLost() && !document.hidden && sharedHd2d.getForegroundLostMs() > 250) {
+    return tryRebuildSharedHd2d();
   }
   return sharedHd2d;
 }

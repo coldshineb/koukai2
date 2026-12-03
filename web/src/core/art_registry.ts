@@ -194,7 +194,7 @@ export class ArtRegistry {
         }
         continue;
       }
-      if (dropGround && /\/hd\/buildings\/hd_(?:ground_atlas|door_arrows)(?:_nrm)?\.png$/.test(url)) {
+      if (dropGround && /\/hd\/buildings\/hd_(?:ground_atlas|door_arrows|port_props)(?:_nrm)?\.png$/.test(url)) {
         if (this.evictUrl(url)) evicted++;
         continue;
       }
@@ -473,6 +473,14 @@ export class ArtRegistry {
 
   hdDoorArrowsNormalUrl(): string {
     return `${this.baseUrl}/hd/buildings/hd_door_arrows_nrm.png`;
+  }
+
+  hdPortPropsUrl(): string {
+    return `${this.baseUrl}/hd/buildings/hd_port_props.png`;
+  }
+
+  hdPortPropsNormalUrl(): string {
+    return `${this.baseUrl}/hd/buildings/hd_port_props_nrm.png`;
   }
 
   endingUrl(index: number): string | null {

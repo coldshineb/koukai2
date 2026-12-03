@@ -18,6 +18,8 @@ import { runGaidenCallback } from "./gaiden_callbacks.ts";
 import { encodeTextForFont, encodeTextLossy } from "../ui/t2s.ts";
 import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
 import { decodeCleanCstr } from "../ui/text_util.ts";
+import { getBuildingArtUrl, hasDom } from "../ui/modals.ts";
+import { getBuildingLabel } from "../ui/speaker_names.ts";
 import {
   parseFieldTarget,
   parseOperandToken,
@@ -66,6 +68,7 @@ export class StoryRunner {
   sec = 0;
   section: StorySection | null = null;
   handler: StoryHandler | null = null;
+  triggerPort = 0xff;
   b876 = 0;
   nextSec = 0;
   nextChap = 0;
@@ -387,6 +390,8 @@ export class StoryRunner {
   // ---------------- 章节与触发匹配 ----------------
   matchTrigger(doc: StoryDoc, env: ScenarioEnv, port: number, building: number): boolean {
     this.doc = doc;
+    this.triggerPort = port;
+    this.b876 = building;
     if (this.chap === 0xff) { this.section = null; return false; }
     const ch = doc.chapters[this.chap];
     if (!ch) { this.chap = 0xff; this.section = null; return false; }
@@ -449,12 +454,27 @@ export class StoryRunner {
     this.nextChap = 0;
     this.ret = 1;
     this.blackout = false;
-    if (this.handler) {
-      await this.execSteps(this.handler.steps);
+    const prevFallbackArt = this.c.scenarioFallbackArtUrl ?? null;
+    const prevFallbackSpeaker = this.c.scenarioFallbackSpeaker ?? null;
+    const sceneRef = this.scenarioRef?.scene;
+    const isPortBuilding = this.triggerPort < 0xa0 && this.b876 >= 0 && this.b876 <= 11;
+    this.c.scenarioFallbackArtUrl = isPortBuilding && hasDom()
+      ? getBuildingArtUrl(this.c, this.b876, sceneRef)
+      : null;
+    this.c.scenarioFallbackSpeaker = isPortBuilding
+      ? getBuildingLabel(this.b876, sceneRef)
+      : null;
+    try {
+      if (this.handler) {
+        await this.execSteps(this.handler.steps);
+      }
+      this.blackout = false;
+      await this.closeAll();
+      if (this.isGaiden && this.host.screenOp) await this.host.screenOp(1);
+    } finally {
+      this.c.scenarioFallbackArtUrl = prevFallbackArt;
+      this.c.scenarioFallbackSpeaker = prevFallbackSpeaker;
     }
-    this.blackout = false;
-    await this.closeAll();
-    if (this.isGaiden && this.host.screenOp) await this.host.screenOp(1);
     this.advanceSectionOrChapter(doc);
 
     if (env.addTime === false && this.chap !== old) this.mem.setChapter(env, 0, 0);

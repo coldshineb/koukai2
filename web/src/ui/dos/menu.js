@@ -316,6 +316,9 @@ export class MenuSystem {
               art: this.scr.wideArt,
               portraitId: this.scr.wideDialog?.portraitId ?? null,
               portraitComposed: this.scr.wideDialog?.portraitComposed ?? null,
+              portraitUrl: this.scr.wideDialog?.portraitUrl ?? null,
+              portraitKind: this.scr.wideDialog?.portraitKind,
+              speaker: this.scr.wideDialog?.speaker ?? null,
             },
           );
       this.disabled = 0; this.lineH = 0x10; this.con.bg = 0x0f;
@@ -431,6 +434,9 @@ export class MenuSystem {
               art: this.scr.wideArt,
               portraitId: this.scr.wideDialog?.portraitId ?? null,
               portraitComposed: this.scr.wideDialog?.portraitComposed ?? null,
+              portraitUrl: this.scr.wideDialog?.portraitUrl ?? null,
+              portraitKind: this.scr.wideDialog?.portraitKind,
+              speaker: this.scr.wideDialog?.speaker ?? null,
             });
       await this.waitRelease();
       return r;

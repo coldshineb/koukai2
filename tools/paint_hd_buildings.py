@@ -508,9 +508,9 @@ def _stamp_bold_facility_plaque(alb_im: Image.Image, em_im: Image.Image, k: int,
     em_sub = np.zeros((sz, sz, 4), dtype=np.uint8)
     em_sub[:, :, 3] = 255
     rim_em = Image.new("L", (SS, SS), 0)
-    ImageDraw.Draw(rim_em).rounded_rectangle([C - R - 2, C - R - 2, C + R + 2, C + R + 2], radius=34, outline=72, width=14)
+    ImageDraw.Draw(rim_em).rounded_rectangle([C - R - 2, C - R - 2, C + R + 2, C + R + 2], radius=34, outline=48, width=14)
     rim_vals = np.asarray(rim_em.resize((sz, sz), Image.LANCZOS), dtype=np.uint8)
-    em_g = np.where(is_glyph, 195, rim_vals).astype(np.uint8)
+    em_g = np.where(is_glyph, 150, rim_vals).astype(np.uint8)
     em_sub[:, :, 0] = em_g
     em_sub[:, :, 1] = em_g
     em_sub[:, :, 2] = em_g
@@ -583,12 +583,9 @@ def _assemble_building(style: int, role: str, w_tiles: int, h_tiles: int, doors:
     oy = H - 2 - nh
     alb_im.alpha_composite(resized, (ox, oy))
 
-    # 提取原画暖金窗户自发光 mask
-    a_np = np.asarray(alb_im, dtype=np.float32)
-    r, g, b, al = a_np[:, :, 0], a_np[:, :, 1], a_np[:, :, 2], a_np[:, :, 3]
-    is_glow = (al > 120.0) & (r > 198.0) & (g > 118.0) & (b < 118.0) & ((r - b) > 68.0)
+    # 初始自发光图保持全 0：建筑原画为日间手绘，不再按橙黄色阈值误把陶瓦屋顶/暖色石墙标成夜间自发光；
+    # 夜间自发光仅由下方 _stamp_bold_facility_plaque 精确写入设施铭牌图标。
     em_arr = np.zeros((H, W, 4), dtype=np.uint8)
-    em_arr[:, :, :3] = np.where(is_glow[:, :, None], 195, 0)
     em_arr[:, :, 3] = 255
     em_im = Image.fromarray(em_arr, "RGBA")
 
@@ -600,20 +597,27 @@ def _assemble_building(style: int, role: str, w_tiles: int, h_tiles: int, doors:
         door_cx = min(W - 44, max(44, actual_door_cx))
         _stamp_bold_facility_plaque(alb_im, em_im, k, W, H, door_cx, T)
 
-    # 合成 PBR 切线法线图 (_nrm) 与高度图
+    # 合成 PBR 切线法线图 (_nrm) 与高度图：使用归一化高斯滤波消除剪影外缘 Sobel 陡坎法线伪影，
+    # 并采用连续屋檐坡度斜率与克制凹凸强度，避免手绘墨线/瓦缝在夜间月光下反相起棱。
     a_fin = np.asarray(alb_im, dtype=np.float32)
-    solid_m = a_fin[:, :, 3] > 32.0
+    solid_f = (a_fin[:, :, 3] >= 115.0).astype(np.float32)
+    solid_m = solid_f > 0.5
     lum = (0.299 * a_fin[:, :, 0] + 0.587 * a_fin[:, :, 1] + 0.114 * a_fin[:, :, 2]) / 255.0
     yy, _ = np.mgrid[0:H, 0:W].astype(np.float32)
     rel_y = np.clip((yy - oy) / max(1.0, float(nh)), 0.0, 1.0)
 
-    # 上半段屋檐具有向前倾斜坡度法线，墙砖与轮廓线提供细腻凹凸高度
-    h_field = lum * 0.55 + (1.0 - rel_y) * 0.45
-    h_smooth = gaussian_filter(np.where(solid_m, h_field, 0.0), sigma=0.85, mode="nearest")
+    h_field = lum * 0.42 + (1.0 - rel_y) * 0.58
+    h_num = gaussian_filter(h_field * solid_f, sigma=1.1, mode="nearest")
+    h_den = np.maximum(gaussian_filter(solid_f, sigma=1.1, mode="nearest"), 1e-4)
+    h_smooth = h_num / h_den
     gx = sobel(h_smooth, axis=1, mode="nearest") / 4.0
     gy = sobel(h_smooth, axis=0, mode="nearest") / 4.0
-    roof_tilt = np.where((rel_y < 0.42) & solid_m, 0.34, 0.0)
-    nx, ny, nz = -gx * 2.4, -gy * 2.4 + roof_tilt, np.ones_like(gx)
+    # 剪影外 1px 过渡区衰减梯度，防止贴图边缘产生硬光环
+    inner_weight = np.clip((gaussian_filter(solid_f, sigma=1.2, mode="nearest") - 0.55) / 0.45, 0.0, 1.0)
+    roof_tilt = 0.24 * np.clip((0.48 - rel_y) / 0.20, 0.0, 1.0) * solid_f
+    nx = -gx * 1.35 * inner_weight
+    ny = -gy * 1.35 * inner_weight + roof_tilt
+    nz = np.ones_like(gx)
     nlen = np.sqrt(nx * nx + ny * ny + nz * nz) + 1e-6
 
     elev_arr = np.where(solid_m, np.clip(0.84 + (1.0 - rel_y) * 0.14, 0.0, 1.0), 0.0)
@@ -625,7 +629,7 @@ def _assemble_building(style: int, role: str, w_tiles: int, h_tiles: int, doors:
 
     em_fin = np.asarray(em_im, dtype=np.uint8)
     mat_rgba = np.zeros((H, W, 4), dtype=np.uint8)
-    mat_rgba[:, :, 1] = em_fin[:, :, 0]
+    mat_rgba[:, :, 1] = np.where(solid_m, em_fin[:, :, 0], 0).astype(np.uint8)
     spec_v = 0.55 if style in (2, 4, 6) else 0.24
     mat_rgba[:, :, 2] = np.clip(np.where(solid_m, spec_v * 255.0, 0.0), 0, 255).astype(np.uint8)
     mat_rgba[:, :, 3] = a_fin[:, :, 3].astype(np.uint8)

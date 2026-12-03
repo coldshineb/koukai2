@@ -1,6 +1,7 @@
 // ui/modals.ts — 通用弹窗与基础交互组件库
 // 统一管理弹窗栈、头像合成与确认/列表/数值输入窗口。
 // 严格遵守：100% 原版游戏文本、支持多层嵌套弹窗 (modalDepth)、Node 测试环境自动回退无副作用。
+import { extractLeadingSpeakerTag } from "./speaker_names.ts";
 
 let modalDepth = 0;
 const modalStack: HTMLElement[] = [];
@@ -325,7 +326,12 @@ export function getGraphArtUrl(c: any, picId: number): string | null {
 }
 
 export function getBuildingArtUrl(c: any, buildingKind: number, portScene?: any): string | null {
-  const picId = buildingKind === 10 && portScene?.colonyChurch?.() ? 0x14 : buildingKind + 6;
+  if (!Number.isInteger(buildingKind) || buildingKind < 0 || buildingKind > 11) return null;
+  const isMosque = buildingKind === 10 && Boolean(portScene?.colonyChurch?.());
+  const bldArtId = isMosque ? 14 : buildingKind;
+  const fromBld = c?.art?.buildingUrl?.(bldArtId);
+  if (fromBld) return fromBld;
+  const picId = isMosque ? 0x14 : buildingKind + 6;
   return getGraphArtUrl(c, picId);
 }
 
@@ -534,14 +540,23 @@ export interface DomDialogPortrait {
   art?: any;
   portraitId?: number | null;
   portraitComposed?: { type: number; parts: number } | null;
+  portraitUrl?: string | null;
+  portraitKind?: "person" | "building";
+  speaker?: string | null;
 }
 
 function appendModalPrompt(container: HTMLElement, promptText: string, portrait?: DomDialogPortrait, textClass = "uw2-dialog-text") {
   const pc = portrait?.portraitComposed ?? null;
   const pid = portrait?.portraitId ?? null;
+  const purl = portrait?.portraitUrl ?? null;
+  const isBuilding = portrait?.portraitKind === "building";
   const art = portrait?.art;
-  const hasPortrait = !!(pc || (pid !== null && pid >= 0 && pid < 256 && art?.portraitUrl?.(pid)));
-  if (!promptText && !hasPortrait) return;
+  const personUrl = pid !== null && pid >= 0 && pid < 256 ? (art?.portraitUrl?.(pid) ?? null) : null;
+  const hasPortrait = !!(pc || personUrl || purl);
+  const extracted = extractLeadingSpeakerTag(promptText || "");
+  const speakerName = (portrait?.speaker ?? extracted.speaker ?? "").trim();
+  const bodyText = extracted.speaker ? extracted.body.trim() : (promptText || "");
+  if (!bodyText && !speakerName && !hasPortrait) return;
 
   const row = document.createElement("div");
   row.className = hasPortrait ? "uw2-modal-prompt-row" : "";
@@ -553,21 +568,34 @@ function appendModalPrompt(container: HTMLElement, promptText: string, portrait?
     if (cached) img.src = cached;
     else void getComposedPortraitSrc(art, pc.type, pc.parts).then(src => { if (src) img.src = src; });
     row.appendChild(img);
-  } else if (pid !== null && pid >= 0 && pid < 256 && art?.portraitUrl) {
-    const url = art.portraitUrl(pid);
-    if (url) {
-      const img = document.createElement("img");
-      img.className = "uw2-portrait-img";
-      img.src = url;
-      row.appendChild(img);
-    }
+  } else if (personUrl) {
+    const img = document.createElement("img");
+    img.className = "uw2-portrait-img";
+    img.src = personUrl;
+    row.appendChild(img);
+  } else if (purl) {
+    const img = document.createElement("img");
+    img.className = isBuilding ? "uw2-portrait-img is-building" : "uw2-portrait-img";
+    img.src = purl;
+    row.appendChild(img);
   }
 
-  if (promptText) {
-    const p = document.createElement("div");
-    p.className = textClass;
-    p.textContent = promptText;
-    row.appendChild(p);
+  if (speakerName || bodyText) {
+    const wrap = document.createElement("div");
+    wrap.className = "uw2-modal-prompt-body";
+    if (speakerName) {
+      const sp = document.createElement("div");
+      sp.className = "uw2-dialog-speaker";
+      sp.textContent = speakerName;
+      wrap.appendChild(sp);
+    }
+    if (bodyText) {
+      const p = document.createElement("div");
+      p.className = textClass;
+      p.textContent = bodyText;
+      wrap.appendChild(p);
+    }
+    row.appendChild(wrap);
   }
   container.appendChild(row);
 }
@@ -1032,22 +1060,33 @@ let dialogEl: HTMLElement | null = null;
 let lastDialogKey = "";
 let floatingYesNo: { yesLabel: string; noLabel: string; onPick: (v: number) => void } | null = null;
 
+export interface WideDialogState {
+  text: string;
+  portraitId: number | null;
+  portraitComposed?: { type: number; parts: number } | null;
+  portraitUrl?: string | null;
+  portraitKind?: "person" | "building";
+  speaker?: string | null;
+  waiting: boolean;
+}
+
 export function syncDomDialog(
   art: any,
-  d: { text: string; portraitId: number | null; portraitComposed?: { type: number; parts: number } | null; waiting: boolean } | null,
+  d: WideDialogState | null,
 ) {
   if (!hasDom()) return;
   const host = document.getElementById("uw2-overlay");
   if (!host) return;
   const pc = d?.portraitComposed ?? null;
-  if (!d || (!d.text && d.portraitId === null && !pc)) {
+  const purl = d?.portraitUrl ?? null;
+  if (!d || (!d.text && !d.speaker && d.portraitId === null && !pc && !purl)) {
     if (dialogEl) { dialogEl.remove(); dialogEl = null; lastDialogKey = ""; }
     return;
   }
   const pcKey = pc ? `${pc.type}_${pc.parts}` : "";
   const hdPor = art?.hdPortraits ? 1 : 0;
   const fyn = floatingYesNo;
-  const key = `${hdPor}|${d.portraitId ?? ""}|${pcKey}|${d.waiting ? 1 : 0}|${fyn ? `${fyn.yesLabel}/${fyn.noLabel}` : ""}|${d.text}`;
+  const key = `${hdPor}|${d.portraitId ?? ""}|${pcKey}|${purl ?? ""}|${d.portraitKind ?? ""}|${d.speaker ?? ""}|${d.waiting ? 1 : 0}|${fyn ? `${fyn.yesLabel}/${fyn.noLabel}` : ""}|${d.text}`;
   if (key === lastDialogKey && dialogEl) return;
   lastDialogKey = key;
 
@@ -1079,11 +1118,28 @@ export function syncDomDialog(
       img.src = url;
       dialogEl.appendChild(img);
     }
+  } else if (purl) {
+    const img = document.createElement("img");
+    img.className = d.portraitKind === "building" ? "uw2-portrait-img is-building" : "uw2-portrait-img";
+    img.src = purl;
+    dialogEl.appendChild(img);
+  }
+  const extracted = extractLeadingSpeakerTag(d.text || "");
+  const speakerName = (d.speaker ?? extracted.speaker ?? "").trim();
+  const bodyText = extracted.speaker ? extracted.body.trim() : (d.text || "");
+  const bodyWrap = document.createElement("div");
+  bodyWrap.className = "uw2-dialog-floating-body";
+  if (speakerName) {
+    const sp = document.createElement("div");
+    sp.className = "uw2-dialog-speaker";
+    sp.textContent = speakerName;
+    bodyWrap.appendChild(sp);
   }
   const txt = document.createElement("div");
   txt.className = "uw2-dialog-floating-text";
-  txt.textContent = d.text;
-  dialogEl.appendChild(txt);
+  txt.textContent = bodyText;
+  bodyWrap.appendChild(txt);
+  dialogEl.appendChild(bodyWrap);
 
   if (fyn) {
     const row = document.createElement("div");
@@ -1185,15 +1241,25 @@ export function runDomFloatingYesNo(scr: any, yesLabel = "是", noLabel = "否")
 }
 
 /** 通用底部对话提示（显示文本并等待玩家按键/点击；若当前已有居中弹窗打开，则直接在顶层弹窗提示避免被遮挡） */
-export async function showWideNotice(ctx: any, text: string, portraitId: number | null = null) {
+export async function showWideNotice(
+  ctx: any,
+  text: string,
+  portrait: number | { portraitId?: number | null; portraitUrl?: string | null; portraitKind?: "person" | "building"; speaker?: string | null } | null = null,
+) {
+  const portraitId = typeof portrait === "number" ? portrait : (portrait?.portraitId ?? null);
+  const portraitUrl = portrait && typeof portrait === "object" ? (portrait.portraitUrl ?? null) : null;
+  const portraitKind = portrait && typeof portrait === "object" ? portrait.portraitKind : undefined;
+  const speaker = portrait && typeof portrait === "object" ? (portrait.speaker ?? null) : null;
   if (hasDom() && document.body?.dataset.uw2Modal === "open") {
-    const imgUrl = portraitId !== null && portraitId >= 0 && portraitId < 256 ? (ctx.scr?.wideArt?.portraitUrl?.(portraitId) ?? null) : null;
-    await runDomInfoLines("提示", [text], ["确定"], imgUrl);
+    const imgUrl =
+      (portraitId !== null && portraitId >= 0 && portraitId < 256 ? (ctx.scr?.wideArt?.portraitUrl?.(portraitId) ?? null) : null) ??
+      portraitUrl;
+    await runDomInfoLines(speaker || "提示", [text], ["确定"], imgUrl);
     return;
   }
   const { scr, menu } = ctx;
   const prev = scr.wideDialog;
-  scr.wideDialog = { text, portraitId, waiting: false };
+  scr.wideDialog = { text, portraitId, portraitUrl, portraitKind, speaker, waiting: false };
   scr.dirty = true;
   try {
     await menu.waitPrompt();
