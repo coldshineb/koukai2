@@ -1,65 +1,44 @@
 # 大航海时代 II · HD-2D 复刻版（Uncharted Waters II Remake）
 
-基于《大航海时代 II》（DOS 繁体中文版 `MAIN.EXE`）与《大航海时代 II 外传》（Windows 光盘版 `koukaigd.exe`）逆向还原打造，采用 **TypeScript + ES Modules + Vite + WebGL2 HD-2D / Canvas 2D + DOM** 架构，支持 **Web、Windows / macOS / Linux 桌面端与 Android**，完整涵盖**本篇 6 位主角**与**外传 2 位主角（米兰达、萨尔瓦多）**的航海、贸易、海战、单挑、探索与剧情演出。
+基于《大航海时代 II》（DOS 繁体中文版 `MAIN.EXE`）与《大航海时代 II 外传》（Windows 光盘版 `koukaigd.exe`）逆向还原打造，采用 **TypeScript + Vite + WebGL2 / Canvas 2D + DOM** 架构，支持 **Web、Windows / macOS / Linux 与 Android**，完整涵盖**本篇 6 位主角**与**外传 2 位主角（米兰达、萨尔瓦多）**的航海、贸易、海战、单挑、探索与剧情演出。
 
-> - 分支说明：`main` 为 HD-2D 宽屏、外传双战役与现代 DOM 界面主线；`legacy` 为 DOS `640×400` VGA 像素基线分支。
-> - 技术手册：[docs/RE_NOTES.md](docs/RE_NOTES.md) 收录 `MAIN.EXE` / `OPEN.EXE` / `END.EXE` / `FMDRV.COM` 的逆向公式、内存地址与文件格式规范。
+> - 分支说明：`main` 为 HD-2D 宽屏、外传双战役与现代界面主线；`legacy` 为 DOS `640×400` VGA 基线分支。
+> - 技术手册：[docs/RE_NOTES.md](docs/RE_NOTES.md) 收录原版逆向公式、内存布局与文件格式说明。
 
 ---
 
 ## 核心特性
 
-### 1. 16:9 宽屏渲染与 2D-HD / 原版材质切换
-- **双材质模式实时切换**（`web/src/renderer/world.ts`、`hd2d_gl.ts`）：支持 **2D-HD 材质**与 **原版像素材质** 随时切换，港口与出海视角同步坐标、建筑入口与指引箭头。
-- **HD-2D PBR 贴图与 WebGL2 着色**（`web/assets/art/hd/`、`web/assets/art/gaiden/hd/`）：包含 7 个文化圈港口地貌与建筑图集（`portchip_0..6`、`bld_style_0..6`）、补给港图块、高清角色/海船图集（含外传独占角色与要塞图集）与全球海面图块（`seachip`），附带法线（`_nrm`）与材质（`_mat`）贴图及水面波纹、阴影与原版 5 时段调色盘光照。
-- **全场景与单挑多地貌渲染**（`renderer/title.ts`、`building.ts`、`ui/duel_hud.ts`）：
-  - `1280×720` 港口（`96×96`）与全球无缝环绕海面（`2160×1080`），以及 `OPEN.EXE` 片头、标题界面、海战视口与上陆探索；
-  - 单挑视口按战斗场景呈现 **海上甲板**（`duel_bg` + `deck_sea` + 船舷栏杆）、**港内石砖火把**（`g1_24` + `deck_port`）与 **外传山巅崖壁**（`ending_cliff` + `deck_cliff`）三种背景与舞台条带。
+### 1. 16:9 宽屏与 HD-2D 渲染
+- **双材质切换**：支持 **2D-HD 材质**与 **原版像素材质** 实时切换，覆盖港口、全球海面、海战、上陆及片头/结局场景。
+- **HD-2D 光照与地貌**：涵盖 7 个文化圈港口与建筑图集、海船与人物图集、法线/材质贴图、水面波纹及原版 5 时段调色盘；单挑按海面、港口、山巅崖壁切换不同舞台背景。
 
-### 2. 本篇与《外传》双战役系统
-- **双战役切换与资源叠层**（`core/art_registry.ts`、`model/campaign.ts`）：主菜单直接选择「大航海时代 II」或「大航海时代 II 外传」，外传叠加载入独占头像（`128..156`）、船只、港口标牌图块（256 块 `portchip`）、建筑及 7 套外传剑士动作图集（`iap1..2`、`iae2..6`）。
-- **外传开篇、过场演出与海盗机制**：
-  - **开篇动画与实景引航**（`gaiden_intro.ts`）：集成外传片头动画（`open.webm`）、经典开场航线、港口步行过场、黑屏居中白色字幕（`0x443A50`）、`EVENT.DAT` 事件 CG、`gd_call` 回调（海盗总部进贡晋爵、建筑场景切换）与 16 位拼合随机头像；
-  - **洋上要塞海战**（`game/gaiden_fortress.ts`）：7 部位海盗要塞编队，全部 6 座炮台击毁后核心进入可受击状态；
-  - **1:1 通关结局模拟器**（`game/ending.js`、`game/gaiden_ending.ts`）：本篇运行 `END.EXE` 模拟；外传依据 `koukaigd.exe` `DATA1.LZW[14]` 运行米兰达、萨尔瓦多胜利结局与海上遇难败北结局。
+### 2. 本篇与《外传》双战役
+- **双战役入口与资源叠层**：主菜单可选本篇或《外传》，外传完整加载独占头像、船只、港口标牌、建筑与剑士动作图集。
+- **外传专属机制与演出**：集成片头动画、开场航线与步行过场、海盗洋上要塞 7 部位海战、海盗总部与 1:1 通关/败北结局。
 
-### 3. 现代羊皮纸 DOM 交互系统
-- **顶部控制栏与自适应界面**（`web/src/ui/shell.ts`、`theme.css`）：倍速控制（暂停 / `1×` / `2×` / `4×`）、BGM 与 SFX 独立静音/音量滑杆、图文《航海教程》（含外传教学）、可选「航海统筹」悬浮窗、存档管理与全屏幕切换，适配桌面与移动端横屏触控（悬浮方向盘、单指航行与手势返回）。
-- **全建筑一体化工作台**（`web/src/ui/buildings/`）：
-  - **交易所 / 造船厂 / 码头与补给港 / 酒馆（含二十一点、扑克骰子赌博）/ 旅馆 / 银行 / 道具店 / 教会 / 占卜师 / 王宫 / 事务所 / 住宅**；
-  - 支持港内建筑直达（`PortMove`）、`←/→` 与 `A/D` 键切换页签、右键返回，各列表页签独立记忆滚动位置。
-- **情报、海战与单挑界面**：
-  - **情报与经营**（`info_hub.ts`、`info_maps.ts`、`info_modals.ts`、`fleet_panel.ts`、`gaiden_info.ts`）：舰队、舰船、人物、主公、积载分配、发现物、交互式海港/世界地图与航海日志；
-  - **海战、单挑与探索**（`battle_hud.ts`、`duel_hud.ts`、`sea_modals.ts`）；
-  - **航海统筹面板**（`expedition_window.ts`，在设置中开启）：提供港口传送、未发现村落、主角与金币、航海家与舰队、船舰与积载编辑，支持 `←/→` 与 `A/D` 切换页签。
-- **高阶剧本与简繁本地化**（`story_lifter.ts`、`story_runner.ts`、`scenario_host.ts`、`opencc-js`）：支持本篇 `story0..6.json` 与外传 `gaiden/scenario/story0..2.json`（`uw2-story-v1`）执行与简体中文显示/取名输入。
+### 3. 现代交互界面与多端适配
+- **全局工具与工作台**：提供倍速/暂停、独立音量控制、《航海教程》、存档管理及交易所、造船厂、码头、酒馆（含赌博）、王宫、银行等全建筑界面，支持港内建筑直达与键鼠/触屏虚拟手柄操作。
+- **情报、战斗与辅助工具**：包含舰队/人物/海图/航海日志、自适应海战与单挑界面、简繁中文切换，以及可选「航海统筹」面板（快速传送与舰队/角色排查）。
 
-### 4. 三版本原声配乐与 FM / WAV 音效
-- **BGM 实时切换**（`web/src/core/audio.js`、`web/assets/data/bgm.json`）：
-  - **PS1 版**：全 27 首音轨（`web/bgm/ps1_01..27.mp3`）；
-  - **30 周年 CD 版**：12 首官方重编曲目（`web/bgm/cd30/cd30_01..12.mp3`）配合其余 PS1 曲目；
-  - **外传 CD 叠层**（`web/bgm/gaiden/`）：14 轨映射表（4 首外传独占曲目 `gd_01/02/12/13.mp3` + 10 首共用曲目）；
-  - **多端音频驱动**：桌面与浏览器使用 `<audio>` 播放；Android 端直连原生 `MediaPlayer` 播放离线打包音轨。
-- **OPL2 FM 与外传 WAV 音效**（`core/opl.js`、`sfx.js`、`sfx_worklet.js`、`web/bgm/gaiden/sfx/`）：`AudioWorklet` OPL2 实时合成航行/战斗音效，外传剧情与单挑搭配来自 `WAVES.K2` 的 14 个 WAV 音效与宿屋睡眠音效。
+### 4. 三版本原声配乐与音效
+- **BGM 切换**：内置 **PS1 版（27 首）**、**30 周年纪念 CD 版（12 首重编）** 与 **外传 CD 音轨（14 首映射）**，支持设置中实时切换。
+- **FM 与 WAV 音效**：集成 OPL2 FM 合成音效与外传 WAV 音效。
 
-### 5. 双战役跨平台存档与原版导入
-- **跨端持久化存储**（`web/src/save/store.ts`、`storage_bridge.ts`、`ui/save_modal.ts`）：采用 `uw2-save-v2` JSON 格式（隔离保存本篇与外传 `1256B extBytes` 扩展状态），提供自动存档与多槽位手动存盘，支持单槽/整包导出及选槽导入：
-  - **桌面端（Windows / macOS / Linux）**：原子持久化写入系统用户配置目录下的 `saves/`（`uw2_saves_v2.json` 与 `uw2_prefs_v1.json`），支持直接打开存档目录及系统保存对话框导出；
-  - **Android 端**：持久化写入应用私有目录 `files/saves/`，支持通过系统文件选择器（SAF）导入导出存档；
-  - **浏览器端**：以 IndexedDB（`uw2-saves-db`）为主存储、`localStorage` 为备援。
-- **原版旧存档导入**（`web/src/save/legacy_import.ts`）：支持导入本篇 DOS 版 `KOUKAI2.DAT`（内置示例档位于 `web/assets/save/KOUKAI2.DAT`）与外传 Windows 版 `KOUKAIGD.DAT`（`312,411B`）。
+### 5. 跨平台存档与旧档兼容
+- **持久化存盘**：支持自动存档、多槽手动存盘与 JSON 导入导出，自动保存于各端本地目录（桌面用户目录 / Android 应用私有存储 / 浏览器 IndexedDB）。
+- **原版存档导入**：支持直接导入 DOS 版 `KOUKAI2.DAT`（内置示例档）与外传 Windows 版 `KOUKAIGD.DAT`。
 
-### 6. 全局设定与扩展开关（`web/src/core/prefs.ts`）
-持久化保存于各平台偏好文件及 `localStorage["uw2.prefs.v1"]`：
-- **规则扩展与可选开关（6 项）**：
-  1. `unlock1552` — 1552 年底后继续航海。
-  2. `unlockCashCap` — 随身现金上限设为 20 亿金币。
-  3. `fixItemShopNight` — 道具店特殊夜市问候于凌晨 02:00–03:00 触发。
-  4. `fixPalaceHeroCaptain` — 王宫船舶援助支持识别 0 号主角船长。
-  5. `fixScoutSpeedArgs` — 侦察船速按真实风向与海流参数计算。
-  6. `unlockTradeLogCap` — 航海日志全量记录并随现代存档保存。
-- **画面与辅助偏好**：
-  - `bgmPack`（默认 `"ps1"`）、`hdPortTextures`（默认开启）、`smoothPortMove`（默认开启）、`smoothSeaMove`（默认关闭）、`smoothCamera`（默认关闭）、`expeditionConsole`（默认关闭）。
+### 6. 可选扩展设定
+可在游戏设定中按需开启：
+1. `unlock1552` — 1552 年底后继续航海
+2. `unlockCashCap` — 随身现金上限提升至 20 亿金币
+3. `fixItemShopNight` — 道具店特殊夜市问候于凌晨 02:00–03:00 触发
+4. `fixPalaceHeroCaptain` — 王宫船舶援助识别 0 号主角船长
+5. `fixScoutSpeedArgs` — 侦察船速按真实风向与海流计算
+6. `unlockTradeLogCap` — 航海日志全量记录
+
+另有音轨包选择（`bgmPack`）、HD 材质开关（`hdPortTextures`）、平滑移动/镜头及「航海统筹」开关。
 
 ---
 
@@ -67,8 +46,8 @@
 
 ### 环境要求
 - **Node.js**（18+）与 **npm**
-- 可选：**Python 3**（资源提取 / HD-2D 纹理构建 / `test:prep`）
-- 可选（Android 构建）：**JDK 17+**、**Android SDK**（API 35 / Build-Tools 35）与 **Gradle 8.x**
+- 可选：**Python 3**（资源提取 / HD 图集构建 / `test:prep`）
+- 可选（Android 打包）：**JDK 17+**、**Android SDK**（API 35）与 **Gradle 8.x**
 
 ### Web 开发与构建
 ```bash
@@ -76,64 +55,41 @@ cd uw2_remake
 npm install
 npm run dev
 ```
-Windows 可直接双击根目录 [`start.bat`](start.bat)，默认入口为 `http://localhost:8080/`。
+Windows 可直接双击 [`start.bat`](start.bat) 启动开发服务器（`http://localhost:8080/`）。
 
 ```bash
-# 严格 TypeScript 与未定义符号检查
+# 类型与静态检查
 npx tsc --noEmit --noUnusedLocals && npm run typecheck
 
-# 构建生产包到 dist/
+# 生产构建与本地预览
 npm run build
-
-# 本地预览生产构建
 npm run preview
 ```
 
-### Electron 桌面端打包
+### 桌面端与 Android 打包
 ```bash
-# 启动 Electron 桌面窗口
+# Electron 桌面运行与打包
 npm run electron:dev
+npm run pack:win      # release_exe/
+npm run pack:linux    # release_linux/
+npm run pack:mac      # release_mac/（需在 macOS 运行）
 
-# Windows：打包绿色目录包至 release_exe/win-unpacked/
-npm run pack:win
-
-# Linux：打包 AppImage 与 tar.gz 至 release_linux/
-npm run pack:linux
-
-# macOS：在 macOS 上打包 DMG 与 ZIP（arm64 + x64）至 release_mac/
-npm run pack:mac
-```
-
-### Android 打包
-```bash
-# 仅同步离线 WebView 资源至 android/app/src/main/assets/www/
+# Android 打包（release_android/）
 npm run prepare:android
-
-# 构建 Debug 与签名 Release APK 至 release_android/
 npm run pack:android
 ```
-Release 签名通过被忽略的 `android/keystore.properties` 或环境变量 `UW2_KEYSTORE_FILE`、`UW2_KEYSTORE_PASS`、`UW2_KEY_ALIAS`、`UW2_KEY_PASS` 配置。
+Android 正式版签名可通过被忽略的 `android/keystore.properties` 或环境变量 `UW2_KEYSTORE_FILE`、`UW2_KEYSTORE_PASS`、`UW2_KEY_ALIAS`、`UW2_KEY_PASS` 指定。
 
 ---
 
-## 测试套件
+## 测试
 
 ```bash
-# 1. 外传双战役、扩展表、存档、音效、单挑背景、剧本演出与结局模拟单测（20 项）
-npm run test:gaiden
-
-# 2. 领域逻辑、偏好开关与二进制 JSON 解码单测（69 项）
-npm run test:domain
-
-# 3. 本篇剧本结构（story0..6.json，uw2-story-v1）与剧情虚拟机单测（20 项）
-npm run test:story
-
-# 4. 现代存档、原版 DAT 导入、跨端持久化与平台适配测试（52 项）
-npm run test:save
-
-# 5. 世界初值编码 / 解码一致性测试
-npm run test:prep
-npm run test:data
+npm run test:gaiden   # 外传战役、剧本、要塞与结局测试（20 项）
+npm run test:domain   # 经济、舰队与数据解码测试（69 项）
+npm run test:story    # 本篇剧本与虚拟机测试（20 项）
+npm run test:save     # 存档兼容、跨端存储与平台桥接测试（52 项）
+npm run test:prep && npm run test:data   # 世界初值编解码校验
 ```
 
 ---
@@ -142,58 +98,15 @@ npm run test:data
 
 ```text
 uw2_remake/
-├── package.json                 工程脚本与 electron-builder 配置
-├── tsconfig.json                TypeScript 编译配置
-├── vite.config.ts               Vite 配置（root=web, port=8080, outDir=dist）
-├── start.bat                    Windows 一键启动脚本
-├── electron/
-│   ├── main.cjs                 Electron 主进程（uw2:// 自定义协议、跨平台窗口与原生存档 IPC）
-│   └── preload.cjs              Preload 安全桥接（暴露 window.uw2Storage）
-├── android/
-│   ├── build.gradle / settings.gradle  Android 原生 WebView 容器工程
-│   └── app/src/main/java/.../MainActivity.java  离线资源服务、原生 BGM 播放、存档持久化与 SAF
-├── desktop/                     应用图标资源（uw2.ico / icon.png）
-├── docs/
-│   └── RE_NOTES.md              DOS 原版完整逆向技术手册
+├── package.json         工程脚本与打包配置
+├── electron/            Electron 桌面端主进程与预加载桥接
+├── android/             Android 原生 WebView 工程
+├── desktop/             桌面端与 Android 图标资源
+├── docs/                逆向技术笔记（RE_NOTES.md）
 ├── web/
-│   ├── index.html               页面入口
-│   ├── bgm/                     PS1（27 首）、30 周年 CD 版（cd30/）与外传（gaiden/ 含 WAVES.K2 SFX）
-│   ├── assets/
-│   │   ├── art/                 普通/HD-2D 图集（含 hd/、gaiden/ 外传资源与 manifest.json）
-│   │   ├── data/                世界、港口、航道、风向海流、BGM 映射、教程等 JSON
-│   │   ├── font/                点阵字库与字符映射表（charmap.json）
-│   │   ├── gaiden/              外传独占世界/开场/结局数据、剧本（story0..2.json）、文本与片头视频
-│   │   ├── save/                示例原版存档 KOUKAI2.DAT
-│   │   ├── scenario/            本篇底层剧本（snr0..6.json）与高阶剧本（story0..6.json）
-│   │   └── text/                全部对白、道具与国情文本 JSON
-│   └── src/
-│       ├── main.js              引擎初始化、音频、存档桥与主循环
-│       ├── core/                Screen/Palette/Sys/Input/Audio/BGM/OPL2/SFX/Prefs/ScenarioHost
-│       ├── model/               强类型视图（schema_views.ts）、枚举（flags.ts）、战役与世界读写助手
-│       ├── domain/              纯领域计算（经济物价、舰队载重与航速）
-│       ├── decoders/            二进制 JSON 编解码与地图/头像/PNG 解码器
-│       ├── renderer/            世界渲染（world.ts）、WebGL2 HD-2D 着色器（hd2d_gl.ts）、建筑/标题渲染
-│       ├── save/                uw2-save-v2 读写、跨端原生存储桥（storage_bridge.ts）与 DAT 导入器
-│       ├── game/                时间循环、AI 舰队、月/年末结算、开场、标题、新建、剧本 VM、结局与外传模块
-│       ├── scenes/              港口、出海、建筑分发、海战、单挑、上陆、谈判、各建筑场景与指令
-│       └── ui/                  羊皮纸 DOM 工作台（buildings/）、HUD、情报、海战/单挑、存档、教程与统筹面板
-└── tools/
-    ├── extract*.py              原版及外传美术、地图、数据、音频提取脚本
-    ├── build_hd_*.py / paint_hd_*.py / prepare_hd_*.py  HD-2D 贴图、法线与图集生成管线
-    ├── prepare_*.mjs / build_android.mjs / after_pack.cjs  Electron 与 Android 打包脚本
-    ├── check_undef.mjs          全源码静态标识符与未定义引用校验
-    ├── snr2json.py / lift_stories.mjs  原版剧本反编译与高阶结构提升
-    ├── dis86.py / re/           x86 反汇编与逆向脚本
-    ├── emu/                     单元测试与 DOS 模拟器差分测试套件
-    └── work/                    本地构建与分析临时产物（由 .gitignore 管理）
-```
-
----
-
-## 提交与校验
-
-每次提交前建议运行：
-
-```bash
-npx tsc --noEmit --noUnusedLocals && npm run build && npm run test:gaiden && npm run test:domain && npm run test:story && npm run test:save
+│   ├── index.html       页面入口
+│   ├── bgm/             PS1 / CD30 / 外传音轨与 WAV 音效
+│   ├── assets/          图集、数据 JSON、字库、剧本、示例存档与文本
+│   └── src/             引擎核心、渲染器、存档、游戏流程、场景与现代 UI
+└── tools/               资源提取、HD 纹理管线、打包、反编译与测试脚本
 ```
