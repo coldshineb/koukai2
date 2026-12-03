@@ -2,7 +2,7 @@
 import { WorldConst, personRawBytes } from "../../model/world_helpers.ts";
 import { getGaidenFortuneFameHint } from "../../game/gaiden_info.ts";
 import { decodeCleanCstr } from "../text_util.ts";
-import { getBuildingArtUrl, getPersonPortraitSrc, preserveScroll } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, getPersonPortraitSrc } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 // ============================================================================
@@ -37,8 +37,9 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
       };
 
       const shell = createWorkbenchShell(`${portName} · 旅馆`, b.money, done, getBuildingArtUrl(c, 4, b.p));
+      const scrollMem = createScrollMemory(shell.h.body);
 
-      const render = () => preserveScroll(shell.h.body, () => {
+      const render = () => scrollMem.run(`inn:${tab}`, () => {
         shell.moneyPill.textContent = fmtMoneyPill(b.money);
         shell.toastEl.textContent = notice;
 
@@ -287,8 +288,9 @@ export function runDomChurchWorkbench(b: any, base: number): Promise<void> {
     };
 
     const shell = createWorkbenchShell(`${portName} · ${b.mosque ? "清真寺" : "教会"}`, b.money, done, getBuildingArtUrl(c, 10, b.p));
+    const scrollMem = createScrollMemory(shell.h.body);
 
-    const render = () => preserveScroll(shell.h.body, () => {
+    const render = () => scrollMem.run(`church:${tab}`, () => {
       shell.moneyPill.textContent = fmtMoneyPill(b.money);
       shell.toastEl.textContent = notice;
 
@@ -414,8 +416,9 @@ export function runDomFortuneWorkbench(b: any): Promise<void> {
     };
 
     const shell = createWorkbenchShell(`${portName} · 占卜师`, b.money, done, getBuildingArtUrl(c, 11, b.p));
+    const scrollMem = createScrollMemory(shell.h.body);
 
-    const render = () => preserveScroll(shell.h.body, () => {
+    const render = () => scrollMem.run(`fortune:${tab}`, () => {
       shell.moneyPill.textContent = fmtMoneyPill(b.money);
       shell.toastEl.textContent = notice;
 

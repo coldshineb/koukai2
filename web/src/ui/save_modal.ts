@@ -1,7 +1,7 @@
 // ui/save_modal.ts — 现代无限槽位存盘工作台（IndexedDB 本地保存 + 导出 JSON + 导入 JSON/原版 KOUKAI2.DAT 自由选槽）
 import type { SaveSlotV2 } from "../save/format.ts";
 import type { InspectedImport } from "../save/store.ts";
-import { createDomModal, preserveScroll } from "./modals.ts";
+import { createDomModal, createScrollMemory } from "./modals.ts";
 
 export interface SaveModalBridge {
   getSlots: () => Promise<Array<SaveSlotV2 | null>>;
@@ -11,16 +11,28 @@ export interface SaveModalBridge {
   inspectImportBuffer: (buf: ArrayBuffer) => Promise<InspectedImport>;
   importSlots: (items: Array<{ slot: SaveSlotV2; targetIndex: number }>, heroId?: number) => Promise<number>;
   importBuffer: (buf: ArrayBuffer, targetSlot?: number) => Promise<{ kind: string; importedSlots: number }>;
+  getSaveLocation?: () => Promise<string | null>;
+  openSaveFolder?: () => Promise<boolean>;
+  exportSaveFile?: (filename: string, text: string) => Promise<"saved" | "canceled" | "unsupported">;
   onToast: (msg: string) => void;
 }
 
-function downloadText(filename: string, text: string): void {
+async function exportText(
+  bridge: SaveModalBridge,
+  filename: string,
+  text: string,
+): Promise<"saved" | "canceled"> {
+  if (bridge.exportSaveFile) {
+    const res = await bridge.exportSaveFile(filename, text);
+    if (res !== "unsupported") return res;
+  }
   const blob = new Blob([text], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = filename;
   a.click();
   URL.revokeObjectURL(a.href);
+  return "saved";
 }
 
 function formatSavedAt(iso: string): string {
@@ -91,10 +103,16 @@ export class ModernSaveModal {
 
       const footer = document.createElement("div");
       footer.className = "uw2-modal-footer";
+      footer.style.cssText = "justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;";
       const toastEl = document.createElement("span");
       toastEl.style.cssText = "font-size:13px;font-weight:600;color:#247544;";
-      footer.appendChild(toastEl);
+      const locEl = document.createElement("span");
+      locEl.style.cssText = "font-size:12px;color:var(--uw2-text-muted,#5d4a36);word-break:break-all;";
+      footer.append(toastEl, locEl);
       h.modal.appendChild(footer);
+      void this.bridge.getSaveLocation?.().then(dir => {
+        if (!settled && dir) locEl.textContent = `存档位置：${dir}`;
+      });
 
       const nextAppendIndex = () => {
         let lastUsed = -1;
@@ -157,7 +175,8 @@ export class ModernSaveModal {
         render();
       };
 
-      const render = () => preserveScroll(h.body, () => {
+      const scrollMem = createScrollMemory(h.body);
+      const render = () => scrollMem.run(pendingImport ? `import:${pendingImport.fileName}` : `list:${mode}`, () => {
         const usedCount = cachedSlots.filter(Boolean).length;
         countPill.textContent = `存档 ${usedCount}`;
         toastEl.textContent = notice;
@@ -185,8 +204,8 @@ export class ModernSaveModal {
         exportAllBtn.addEventListener("click", async () => {
           try {
             const text = await this.bridge.exportJson(undefined, false);
-            downloadText("uw2-saves-v2.json", text);
-            notice = "已导出 uw2-saves-v2.json";
+            const status = await exportText(this.bridge, "uw2-saves-v2.json", text);
+            notice = status === "canceled" ? "已取消导出" : "已导出 uw2-saves-v2.json";
             this.bridge.onToast(notice);
             render();
           } catch (e: any) {
@@ -195,6 +214,20 @@ export class ModernSaveModal {
           }
         });
         toolbar.appendChild(exportAllBtn);
+
+        if (this.bridge.openSaveFolder) {
+          const openDirBtn = document.createElement("button");
+          openDirBtn.className = "uw2-tab-btn";
+          openDirBtn.textContent = "打开存档目录";
+          openDirBtn.addEventListener("click", async () => {
+            const ok = await this.bridge.openSaveFolder?.();
+            if (!ok) {
+              notice = "无法直接打开存档目录，请查看底部路径";
+              render();
+            }
+          });
+          toolbar.appendChild(openDirBtn);
+        }
 
         h.body.innerHTML = "";
 
@@ -366,7 +399,6 @@ export class ModernSaveModal {
 
         const list = document.createElement("div");
         list.className = "uw2-list-col";
-        list.style.maxHeight = "390px";
 
         const addRow = (key: number | "auto" | "new", nameHtml: string, metaText: string, empty = false) => {
           const row = document.createElement("button");
@@ -496,8 +528,9 @@ export class ModernSaveModal {
             expBtn.addEventListener("click", async () => {
               try {
                 const text = await this.bridge.exportJson(idx, false);
-                downloadText(`uw2-slot-${idx + 1}.json`, text);
-                notice = `已导出 uw2-slot-${idx + 1}.json`;
+                const fileName = `uw2-slot-${idx + 1}.json`;
+                const status = await exportText(this.bridge, fileName, text);
+                notice = status === "canceled" ? "已取消导出" : `已导出 ${fileName}`;
                 this.bridge.onToast(notice);
                 render();
               } catch (e: any) {

@@ -1,0 +1,13 @@
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("uw2Storage", {
+  platform: "electron",
+  getPlatform: () => "electron",
+  readPrefsSync: () => ipcRenderer.sendSync("uw2:read-prefs-sync"),
+  writePrefs: (json) => ipcRenderer.invoke("uw2:write-prefs", json),
+  readSaves: () => ipcRenderer.invoke("uw2:read-saves"),
+  writeSaves: (json) => ipcRenderer.invoke("uw2:write-saves", json),
+  getSaveDir: () => ipcRenderer.invoke("uw2:get-save-dir"),
+  openSaveDir: () => ipcRenderer.invoke("uw2:open-save-dir"),
+  exportFile: (filename, content) => ipcRenderer.invoke("uw2:export-file", filename, content),
+});

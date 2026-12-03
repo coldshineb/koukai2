@@ -10,28 +10,102 @@ export function hasDom(): boolean {
   return typeof document !== "undefined" && !!document.body;
 }
 
+const SCROLL_SELECTORS = [
+  ".uw2-list-col",
+  ".uw2-wharf-grid",
+  ".uw2-slot-list",
+  ".uw2-pane",
+  ".uw2-tut-list",
+  ".uw2-tut-tips-list",
+  ".uw2-tut-reader",
+  ".uw2-exp-list",
+  ".uw2-float-body",
+  ".uw2-modal-body",
+  "[data-uw2-scroll]",
+] as const;
+
+interface ScrollSnapshot {
+  rootTop: number;
+  lists: number[][];
+}
+
+function captureScrollSnapshot(root: HTMLElement): ScrollSnapshot {
+  return {
+    rootTop: root.scrollTop,
+    lists: SCROLL_SELECTORS.map(sel =>
+      Array.from(root.querySelectorAll<HTMLElement>(sel)).map(el => el.scrollTop),
+    ),
+  };
+}
+
+function restoreScrollSnapshot(root: HTMLElement, snap: ScrollSnapshot, resetSelectors?: readonly string[]): void {
+  root.scrollTop = snap.rootTop;
+  SCROLL_SELECTORS.forEach((sel, si) => {
+    const next = root.querySelectorAll<HTMLElement>(sel);
+    if (resetSelectors?.includes(sel)) {
+      next.forEach(el => { el.scrollTop = 0; });
+      return;
+    }
+    const arr = snap.lists[si] ?? [];
+    for (let i = 0; i < Math.min(arr.length, next.length); i++) {
+      next[i].scrollTop = arr[i];
+    }
+  });
+}
+
+function resetScrollSnapshot(root: HTMLElement): void {
+  root.scrollTop = 0;
+  for (const sel of SCROLL_SELECTORS) {
+    root.querySelectorAll<HTMLElement>(sel).forEach(el => {
+      el.scrollTop = 0;
+    });
+  }
+}
+
 /** 重绘弹窗内容时自动保留所有清单与滚动区的位置，避免点击项目后跳回顶部 */
 export function preserveScroll(root: HTMLElement, fn: () => void, keep = true) {
-  const sels = [".uw2-list-col", ".uw2-wharf-grid", ".uw2-slot-list", ".uw2-pane"];
-  const bodyTop = keep ? root.scrollTop : 0;
-  const saved = keep
-    ? sels.map(s => Array.from(root.querySelectorAll<HTMLElement>(s)).map(el => el.scrollTop))
-    : [];
+  const saved = keep ? captureScrollSnapshot(root) : null;
   fn();
-  if (keep) {
-    const restore = () => {
-      root.scrollTop = bodyTop;
-      sels.forEach((s, si) => {
-        const next = root.querySelectorAll<HTMLElement>(s);
-        const arr = saved[si];
-        for (let i = 0; i < Math.min(arr.length, next.length); i++) {
-          if (arr[i] > 0) next[i].scrollTop = arr[i];
-        }
-      });
-    };
-    restore();
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(restore);
-  }
+  const apply = () => {
+    if (saved) restoreScrollSnapshot(root, saved);
+    else resetScrollSnapshot(root);
+  };
+  apply();
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(apply);
+}
+
+export interface ScrollMemory {
+  run: (viewKey: string, fn: () => void, opts?: { keep?: boolean; resetSelectors?: readonly string[] }) => void;
+  clear: () => void;
+}
+
+/** 分页签独立的滚动位置记忆，切换页签后再切回仍保持原位置，新页签固定从顶部开始 */
+export function createScrollMemory(root: HTMLElement): ScrollMemory {
+  const map = new Map<string, ScrollSnapshot>();
+  let activeKey: string | null = null;
+  let seq = 0;
+
+  return {
+    run(viewKey: string, fn: () => void, opts?: { keep?: boolean; resetSelectors?: readonly string[] }) {
+      if (activeKey !== null) map.set(activeKey, captureScrollSnapshot(root));
+      activeKey = viewKey;
+      const mySeq = ++seq;
+      fn();
+      const snap = opts?.keep === false ? null : map.get(viewKey);
+      const apply = () => {
+        if (mySeq !== seq) return;
+        if (snap) restoreScrollSnapshot(root, snap, opts?.resetSelectors);
+        else resetScrollSnapshot(root);
+      };
+      apply();
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(apply);
+    },
+    clear() {
+      map.clear();
+      activeKey = null;
+      seq++;
+    },
+  };
 }
 
 /** 渲染 5 层拼合随机头像 (kao_parts_a..e.png)，缓存命中时同步返回 dataURL */
@@ -803,7 +877,6 @@ export function runDomLogBook(title: string, entries: { date: string; text: stri
     const h = createDomModal({ title, size: "wide", cancelable: true, onCancel: () => resolve() });
     const list = document.createElement("div");
     list.className = "uw2-list-col";
-    list.style.maxHeight = "520px";
     for (const e of [...entries].reverse()) {
       const card = document.createElement("div");
       card.className = "uw2-slot-card";
@@ -1073,3 +1146,113 @@ export async function runDomTableSelect(
   if (hasToggle) return sel === 0 ? -2 : sel - 1;
   return sel;
 }
+
+export interface SafeInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+let cachedSafeInsets: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+let rawAndroidSafe: { top: number; right: number; bottom: number; left: number; density: number } | null = null;
+let safeSyncInitialized = false;
+const safeInsetListeners = new Set<(insets: SafeInsets) => void>();
+
+function readResolvedCssSafeInsets(): SafeInsets {
+  if (!hasDom() || typeof getComputedStyle !== "function") {
+    return { top: 0, right: 0, bottom: 0, left: 0 };
+  }
+  const cs = getComputedStyle(document.documentElement);
+  const px = (v: string) => {
+    const n = parseFloat(v);
+    return Number.isFinite(n) && n > 0 ? Math.ceil(n) : 0;
+  };
+  return {
+    top: px(cs.scrollPaddingTop),
+    right: px(cs.scrollPaddingRight),
+    bottom: px(cs.scrollPaddingBottom),
+    left: px(cs.scrollPaddingLeft),
+  };
+}
+
+function recomputeAndEmitSafeInsets(): SafeInsets {
+  if (!hasDom()) return cachedSafeInsets;
+  const rootStyle = document.documentElement.style;
+  let aTop = 0, aRight = 0, aBottom = 0, aLeft = 0;
+  if (rawAndroidSafe) {
+    const dpr = Math.max(0.5, (typeof window !== "undefined" ? window.devicePixelRatio : 0) || rawAndroidSafe.density || 1);
+    aTop = Math.ceil(Math.max(0, rawAndroidSafe.top) / dpr);
+    aRight = Math.ceil(Math.max(0, rawAndroidSafe.right) / dpr);
+    aBottom = Math.ceil(Math.max(0, rawAndroidSafe.bottom) / dpr);
+    aLeft = Math.ceil(Math.max(0, rawAndroidSafe.left) / dpr);
+    rootStyle.setProperty("--uw2-android-safe-top", `${aTop}px`);
+    rootStyle.setProperty("--uw2-android-safe-right", `${aRight}px`);
+    rootStyle.setProperty("--uw2-android-safe-bottom", `${aBottom}px`);
+    rootStyle.setProperty("--uw2-android-safe-left", `${aLeft}px`);
+  }
+  const css = readResolvedCssSafeInsets();
+  const next: SafeInsets = {
+    top: Math.max(aTop, css.top),
+    right: Math.max(aRight, css.right),
+    bottom: Math.max(aBottom, css.bottom),
+    left: Math.max(aLeft, css.left),
+  };
+  if (
+    next.top !== cachedSafeInsets.top ||
+    next.right !== cachedSafeInsets.right ||
+    next.bottom !== cachedSafeInsets.bottom ||
+    next.left !== cachedSafeInsets.left
+  ) {
+    cachedSafeInsets = next;
+    for (const cb of safeInsetListeners) cb(next);
+  }
+  return cachedSafeInsets;
+}
+
+export function syncAndroidSafeInsets(topPx: number, rightPx: number, bottomPx: number, leftPx: number, density = 1): SafeInsets {
+  rawAndroidSafe = {
+    top: Number(topPx) || 0,
+    right: Number(rightPx) || 0,
+    bottom: Number(bottomPx) || 0,
+    left: Number(leftPx) || 0,
+    density: Number(density) || 1,
+  };
+  return recomputeAndEmitSafeInsets();
+}
+
+export function getSafeInsets(): SafeInsets {
+  return { ...cachedSafeInsets };
+}
+
+export function onSafeInsetsChange(cb: (insets: SafeInsets) => void): () => void {
+  safeInsetListeners.add(cb);
+  cb({ ...cachedSafeInsets });
+  return () => safeInsetListeners.delete(cb);
+}
+
+export function initSafeAreaSync(): SafeInsets {
+  if (!hasDom()) return cachedSafeInsets;
+  if (!safeSyncInitialized) {
+    safeSyncInitialized = true;
+    const g = window as unknown as Record<string, any>;
+    g.__uw2SetSafeInsets = (t: number, r: number, b: number, l: number, d: number) => {
+      syncAndroidSafeInsets(t, r, b, l, d);
+    };
+    window.addEventListener("resize", () => { recomputeAndEmitSafeInsets(); });
+  }
+  const storage = (window as unknown as Record<string, any>).uw2Storage;
+  if (storage && typeof storage.getSafeInsets === "function") {
+    try {
+      const raw = String(storage.getSafeInsets() || "");
+      const parts = raw.split(",").map(s => Number(s));
+      if (parts.length >= 4 && parts.slice(0, 4).every(Number.isFinite)) {
+        syncAndroidSafeInsets(parts[0], parts[1], parts[2], parts[3], parts[4] || 1);
+      }
+    } catch { /* ignore */ }
+  } else {
+    recomputeAndEmitSafeInsets();
+  }
+  return getSafeInsets();
+}
+

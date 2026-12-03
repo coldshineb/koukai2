@@ -1,0 +1,98 @@
+apply plugin: "com.android.application"
+
+def ksPropsFile = rootProject.file("keystore.properties")
+def releaseSigningReady = false
+def resolvedStoreFile = null
+def resolvedStorePassword = null
+def resolvedKeyAlias = null
+def resolvedKeyPassword = null
+
+if (ksPropsFile.exists()) {
+    def props = new Properties()
+    ksPropsFile.withInputStream { props.load(it) }
+    def sf = props.getProperty("storeFile")
+    if (sf) {
+        def cand = file(sf)
+        if (cand.exists()) {
+            resolvedStoreFile = cand
+            resolvedStorePassword = props.getProperty("storePassword")
+            resolvedKeyAlias = props.getProperty("keyAlias")
+            resolvedKeyPassword = props.getProperty("keyPassword", resolvedStorePassword)
+            releaseSigningReady = true
+        }
+    }
+} else {
+    def envPath = System.getenv("UW2_KEYSTORE_FILE")
+    def envPass = System.getenv("UW2_KEYSTORE_PASS")
+    def envAlias = System.getenv("UW2_KEY_ALIAS")
+    if (envPath && envPass && envAlias) {
+        def cand = file(envPath)
+        if (cand.exists()) {
+            resolvedStoreFile = cand
+            resolvedStorePassword = envPass
+            resolvedKeyAlias = envAlias
+            resolvedKeyPassword = System.getenv("UW2_KEY_PASS") ?: envPass
+            releaseSigningReady = true
+        }
+    }
+}
+
+android {
+    namespace "xyz.coldshine.unchartedwaters2"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "xyz.coldshine.unchartedwaters2"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "0.1.0"
+    }
+
+    signingConfigs {
+        if (releaseSigningReady) {
+            customRelease {
+                storeFile resolvedStoreFile
+                storePassword resolvedStorePassword
+                keyAlias resolvedKeyAlias
+                keyPassword resolvedKeyPassword
+                v1SigningEnabled true
+                v2SigningEnabled true
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig releaseSigningReady ? signingConfigs.customRelease : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        noCompress += [
+            "html", "js", "mjs", "css", "json", "txt",
+            "png", "jpg", "jpeg", "webp", "svg", "gif",
+            "mp3", "wav", "ogg", "webm",
+            "bin", "dat", "lzw", "woff2", "wasm"
+        ]
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+}

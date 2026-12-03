@@ -14,7 +14,7 @@ import {
 } from "../model/world_helpers.ts";
 import { ListSelect } from "./dos/listsel.js";
 import { captureConsoleText, decodeCleanCstr } from "./text_util.ts";
-import { createDomModal, getPersonPortraitSrc, preserveScroll, splitLordHeader } from "./modals.ts";
+import { createDomModal, createScrollMemory, getPersonPortraitSrc, splitLordHeader } from "./modals.ts";
 import { UI_STR } from "./strings.ts";
 import { formatGaidenLogEntry, getGaidenActiveMissions, getGaidenContracts } from "../game/gaiden_info.ts";
 import { mountDomPortMap, mountDomWorldChart, runDomPortMapModal, runDomWorldChartModal } from "./info_maps.ts";
@@ -68,6 +68,8 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
     toolbar.className = "uw2-modal-toolbar";
     h.modal.insertBefore(toolbar, h.body);
 
+    const scrollMem = createScrollMemory(h.body);
+
     const render = (keepScroll = true) => {
       if (isDisabled(activeTab)) activeTab = hasShips() ? 0 : 3;
 
@@ -79,12 +81,12 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
         btn.textContent = lb;
         btn.addEventListener("click", () => {
           activeTab = i;
-          render(false);
+          render();
         });
         toolbar.appendChild(btn);
       });
 
-      preserveScroll(h.body, () => {
+      scrollMem.run(`tab:${activeTab}`, () => {
         h.body.innerHTML = "";
         if (activeTab === 0) renderFleetTab(h.body);
         else if (activeTab === 1) renderShipTab(h.body);
@@ -96,7 +98,7 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
         else if (activeTab === 7) mountDomWorldChart(h.body, c, p);
         else if (activeTab === 8) renderLogTab(h.body);
         else if (activeTab === 9) mountDomPortMap(h.body, c, p);
-      }, keepScroll);
+      }, { keep: keepScroll });
     };
 
       // ---- Tab 0: 自舰队情报 ----
@@ -673,7 +675,6 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
         }
         const list = document.createElement("div");
         list.className = "uw2-list-col";
-        list.style.maxHeight = "500px";
         for (const e of [...entries].reverse()) {
           const card = document.createElement("div");
           card.className = "uw2-slot-card";

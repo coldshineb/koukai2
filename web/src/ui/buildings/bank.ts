@@ -3,7 +3,7 @@ import { GameConst } from "../../model/flags.ts";
 import { getCashCap } from "../../core/prefs.ts";
 import { domS16, calcDepositLimit, canTakeLoan, calcLoanLimit } from "../../domain/economy.ts";
 import { decodeCleanCstr } from "../text_util.ts";
-import { getBuildingArtUrl, preserveScroll } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 // ============================================================================
@@ -58,7 +58,8 @@ export function runDomBankWorkbench(bank: any): Promise<void> {
       return { max: Math.min(owe, bank.money), blockMsg: "" };
     };
 
-    const render = () => preserveScroll(shell.h.body, () => {
+    const scrollMem = createScrollMemory(shell.h.body);
+    const render = () => scrollMem.run(`tab:${tab}`, () => {
       shell.moneyPill.textContent = fmtMoneyPill(bank.money);
       shell.toastEl.textContent = notice;
 

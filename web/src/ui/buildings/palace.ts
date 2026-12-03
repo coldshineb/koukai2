@@ -6,7 +6,7 @@ import { ENV_COMMON, ENV_HERO } from "../../game/scenario.js";
 import { mainEnding } from "../../game/endgame.js";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { encodeTextForFont } from "../t2s.ts";
-import { getBuildingArtUrl, preserveScroll } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16, plUmax, plUmin } from "./shared.ts";
 // ============================================================================
@@ -83,7 +83,8 @@ export async function runDomPalaceWorkbench(palace: any): Promise<void> {
 
       const shell = createWorkbenchShell(`${portName} · 王宫`, palace.money, done, getBuildingArtUrl(c, 5, b.p));
 
-      const render = () => preserveScroll(shell.h.body, () => {
+      const scrollMem = createScrollMemory(shell.h.body);
+      const render = () => scrollMem.run(`tab:${tab}`, () => {
         shell.moneyPill.textContent = fmtMoneyPill(palace.money);
         shell.toastEl.textContent = notice;
 
@@ -214,7 +215,6 @@ export async function runDomPalaceWorkbench(palace: any): Promise<void> {
           if (ports.length) {
             const list = document.createElement("div");
             list.className = "uw2-list-col";
-            list.style.maxHeight = "300px";
             ports.forEach(p => {
               const row = document.createElement("div");
               row.className = "uw2-slot-card";

@@ -1,4 +1,4 @@
-// save/store.ts — 现代无限槽位 JSON 存盘保存管理 (IndexedDB 主保存 + localStorage 备援 + 导入槽位选择 + 导出 JSON)
+// save/store.ts — 现代无限槽位 JSON 存盘保存管理 (桌面/安卓原生文件主存盘 + IndexedDB + localStorage 同步 + 导入导出)
 import { createEmptyBundleV2, createSaveSlotV2, decodeGaidenExtHex, isSaveBundleV2, parseSaveJsonV2, slotV2ToLegacyHeader, v2ToStateBytes, SAVE_SLOTS_COUNT } from "./format.ts";
 import type { SaveBundleV2, SaveSlotV2 } from "./format.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
@@ -6,6 +6,7 @@ import type { CampaignId } from "../model/campaign.ts";
 import { encodeState } from "../game/data.js";
 import { importLegacyGaidenSave, importLegacySave, isLegacyGaidenDat, isLegacyKoukaiDat } from "./legacy_import.ts";
 import type { GaidenImportContext } from "./legacy_import.ts";
+import { readNativeSavesJson, writeNativeSavesJson } from "./storage_bridge.ts";
 
 export const SAVE_STORAGE_KEY_V2 = "uw2.saves.v2";
 export const LEGACY_STORAGE_KEY = "uw2.KOUKAI2.DAT";
@@ -19,8 +20,11 @@ export interface InspectedImport {
 }
 
 function getBrowserStorage(): Storage | null {
-  if (typeof window === "undefined") return null;
-  try { return window.localStorage ?? null; } catch { return null; }
+  try {
+    return (globalThis as { localStorage?: Storage }).localStorage ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function openIdb(): Promise<IDBDatabase | null> {
@@ -78,6 +82,41 @@ function decodeLegacyB64(s: string): Uint8Array {
   const u = new Uint8Array(bin.length);
   for (let i = 0; i < u.length; i++) u[i] = bin.charCodeAt(i);
   return u;
+}
+
+function parseBundleSafe(raw: string | null): SaveBundleV2 | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return isSaveBundleV2(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function countFilledSlots(bundle: SaveBundleV2): number {
+  let n = bundle.autoSave ? 1 : 0;
+  for (const s of bundle.slots) if (s) n++;
+  return n;
+}
+
+function pickBestBundle(candidates: Array<SaveBundleV2 | null>): SaveBundleV2 | null {
+  let best: SaveBundleV2 | null = null;
+  for (const cand of candidates) {
+    if (!cand) continue;
+    if (!best) {
+      best = cand;
+      continue;
+    }
+    const bc = countFilledSlots(best);
+    const cc = countFilledSlots(cand);
+    if (bc === 0 && cc > 0) { best = cand; continue; }
+    if (cc === 0 && bc > 0) continue;
+    const bt = Date.parse(best.updatedAt || "") || 0;
+    const ct = Date.parse(cand.updatedAt || "") || 0;
+    if (ct > bt || (ct === bt && cc > bc)) best = cand;
+  }
+  return best;
 }
 
 export class SaveStore {
@@ -141,32 +180,43 @@ export class SaveStore {
 
   /**
    * 启动打开存盘库:
-   * 1. 优先读取 IndexedDB (支持无限槽位、无 5MB 限制)
-   * 2. 其次读取 localStorage["uw2.saves.v2"] 并同步迁移至 IndexedDB
-   * 3. 其次自动只读迁移旧版 localStorage["uw2.KOUKAI2.DAT"] 或 assets/save/KOUKAI2.DAT
-   * 4. 皆无则创建空白 uw2-save-v2 存盘库
+   * 1. 同时检查原生持久文件 (Electron userData/saves / Android files/saves)、IndexedDB 与 localStorage["uw2.saves.v2"]，自动选取有效且最新的一份并双向同步
+   * 2. 若皆无有效 uw2-save-v2 档案，则自动只读迁移旧版 localStorage["uw2.KOUKAI2.DAT"] 或 assets/save/KOUKAI2.DAT
+   * 3. 皆无则创建空白 uw2-save-v2 存盘库
    */
   static async open(ASSETS: string, initState: Uint8Array, schema: any, codec: any): Promise<SaveStore> {
-    const idbBundle = await readIdbBundle();
-    if (idbBundle) {
-      return new SaveStore(idbBundle, schema, codec, initState, ASSETS);
+    const ls = getBrowserStorage();
+    const [nativeRaw, idbBundle] = await Promise.all([
+      readNativeSavesJson(),
+      readIdbBundle(),
+    ]);
+    const fileBundle = parseBundleSafe(nativeRaw);
+    const lsBundle = (() => {
+      if (!ls) return null;
+      try {
+        return parseBundleSafe(ls.getItem(SAVE_STORAGE_KEY_V2));
+      } catch (e) {
+        console.warn("读取 uw2.saves.v2 失败，尝试回退:", e);
+        return null;
+      }
+    })();
+
+    const bestBundle = pickBestBundle([fileBundle, idbBundle, lsBundle]);
+    if (bestBundle) {
+      const store = new SaveStore(bestBundle, schema, codec, initState, ASSETS);
+      const needsNative = bestBundle !== fileBundle;
+      const needsBrowser =
+        !idbBundle ||
+        !lsBundle ||
+        idbBundle.updatedAt !== bestBundle.updatedAt ||
+        lsBundle.updatedAt !== bestBundle.updatedAt;
+      if (needsNative || needsBrowser) {
+        store.syncAllMirrors({ skipNative: !needsNative });
+      }
+      return store;
     }
 
-    const ls = getBrowserStorage();
     if (ls) {
-      const rawV2 = ls.getItem(SAVE_STORAGE_KEY_V2);
-      if (rawV2) {
-        try {
-          const parsed = JSON.parse(rawV2);
-          if (isSaveBundleV2(parsed)) {
-            const store = new SaveStore(parsed, schema, codec, initState, ASSETS);
-            store.persist();
-            return store;
-          }
-        } catch (e) {
-          console.warn("读取 uw2.saves.v2 失败，尝试回退:", e);
-        }
-      }
       const rawLegacy = ls.getItem(LEGACY_STORAGE_KEY);
       if (rawLegacy) {
         try {
@@ -206,16 +256,22 @@ export class SaveStore {
     return store;
   }
 
-  persist(): void {
-    this.bundle.updatedAt = new Date().toISOString();
+  private syncAllMirrors(opts?: { skipNative?: boolean }): void {
+    const json = JSON.stringify(this.bundle);
+    if (!opts?.skipNative) void writeNativeSavesJson(json);
     void writeIdbBundle(this.bundle);
     const ls = getBrowserStorage();
     if (!ls) return;
     try {
-      ls.setItem(SAVE_STORAGE_KEY_V2, JSON.stringify(this.bundle));
+      ls.setItem(SAVE_STORAGE_KEY_V2, json);
     } catch {
-      /* 超过 localStorage 5MB 配额时已由 IndexedDB 完整保存 */
+      /* 超过 localStorage 5MB 配额时已由原生文件/IndexedDB 完整保存 */
     }
+  }
+
+  persist(): void {
+    this.bundle.updatedAt = new Date().toISOString();
+    this.syncAllMirrors();
   }
 
   getSlot(i: number): SaveSlotV2 | null {

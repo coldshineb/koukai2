@@ -11,6 +11,8 @@ let tlEl: HTMLElement | null = null;
 let trWrapEl: HTMLElement | null = null;
 let trEl: HTMLElement | null = null;
 let pmEl: HTMLElement | null = null;
+let pmToggleEl: HTMLButtonElement | null = null;
+let seaStatsExpanded = false;
 let blEl: HTMLElement | null = null;
 let brEl: HTMLElement | null = null;
 let lastTlKey = "";
@@ -54,10 +56,22 @@ function ensureHudRoot(): HTMLElement | null {
   trEl = document.createElement("div");
   trEl.className = "uw2-card uw2-hud-card";
 
+  pmToggleEl = document.createElement("button");
+  pmToggleEl.type = "button";
+  pmToggleEl.className = "uw2-btn uw2-hud-pm-toggle";
+  pmToggleEl.style.display = "none";
+  pmToggleEl.addEventListener("pointerdown", e => e.stopPropagation());
+  pmToggleEl.addEventListener("click", e => {
+    e.stopPropagation();
+    seaStatsExpanded = !seaStatsExpanded;
+    hudRoot?.classList.toggle("compact-sea", !seaStatsExpanded);
+    if (pmToggleEl) pmToggleEl.textContent = seaStatsExpanded ? "收起船况 ▴" : "船况详情 ▾";
+  });
+
   pmEl = document.createElement("div");
   pmEl.className = "uw2-card uw2-hud-pm";
 
-  trWrapEl.append(trEl, pmEl);
+  trWrapEl.append(trEl, pmToggleEl, pmEl);
 
   blEl = document.createElement("div");
   blEl.className = "uw2-card uw2-hud-compass";
@@ -104,6 +118,12 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
   const root = ensureHudRoot();
   if (!root || !tlEl || !trEl || !pmEl || !blEl) return;
   root.style.display = "block";
+  root.classList.toggle("at-sea", atSea);
+  root.classList.toggle("compact-sea", atSea && !seaStatsExpanded);
+  if (pmToggleEl) {
+    pmToggleEl.style.display = atSea ? "" : "none";
+    if (atSea) pmToggleEl.textContent = seaStatsExpanded ? "收起船况 ▴" : "船况详情 ▾";
+  }
 
   const c = scene.c, st = c.state, m = st.model, rt = c.rt, art = c.art, codec = c.codec;
   currentSys = c.sys;
@@ -154,16 +174,15 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
     lastTlKey = tlKey;
     tlEl.innerHTML = "";
     const img = document.createElement("img");
-    img.className = "uw2-portrait-img";
-    img.style.cssText = "width:62px;height:78px;";
+    img.className = "uw2-portrait-img uw2-hud-portrait";
     void getPersonPortraitSrc(art, personRawBytes(m.person(heroId))).then(src => { if (src) img.src = src; });
 
     const info = document.createElement("div");
-    info.style.cssText = "display:flex;flex-direction:column;gap:5px;min-width:258px;";
+    info.className = "uw2-hud-tl-info";
     if (atSea && ss) {
       info.innerHTML = `
-        <div style="font-size:15.5px;font-weight:700;color:#7a4e10;font-variant-numeric:tabular-nums;">${dateText}</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;font-size:15px;font-weight:600;color:var(--uw2-ink);font-variant-numeric:tabular-nums;">
+        <div class="uw2-hud-tl-date">${dateText}</div>
+        <div class="uw2-hud-tl-grid">
           <span style="white-space:nowrap;">水 <b style="color:${seaWater <= 10 ? "#b83d3d" : "#2a6bb8"};">${seaWater}</b></span>
           <span style="white-space:nowrap;">粮食 <b style="color:${seaFood <= 10 ? "#b83d3d" : "#247544"};">${seaFood}</b></span>
           <span style="white-space:nowrap;">物资 <b>${seaLumber}</b></span>
@@ -172,8 +191,8 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
       `;
     } else {
       info.innerHTML = `
-        <div style="font-size:15.5px;font-weight:700;color:#7a4e10;font-variant-numeric:tabular-nums;">${dateText}</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;font-size:15px;font-weight:600;color:var(--uw2-ink);font-variant-numeric:tabular-nums;">
+        <div class="uw2-hud-tl-date">${dateText}</div>
+        <div class="uw2-hud-tl-grid">
           <span style="white-space:nowrap;">声望 <b>${fame}</b></span>
           <span style="white-space:nowrap;">金块 <b style="color:#8a5d17;">${bars}</b></span>
           <span style="white-space:nowrap;">金币 <b style="color:#8a5d17;">${gold}</b></span>
@@ -271,18 +290,18 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
     if (trKey !== lastTrKey) {
       lastTrKey = trKey;
       const arrowSvg = (dir: number, active: boolean, color: string) => active && dir < 8
-        ? `<svg viewBox="0 0 28 28" width="30" height="30" style="display:block;margin:2px auto;">
+        ? `<svg class="uw2-hud-sea-svg" viewBox="0 0 28 28" aria-hidden="true">
              <circle cx="14" cy="14" r="12" fill="rgba(255,252,244,0.9)" stroke="#b3873a" stroke-width="1.3"/>
              <g transform="rotate(${dir * 45} 14 14)">
                <polygon points="14,4 18.5,18 14,15 9.5,18" fill="${color}"/>
              </g>
            </svg>`
-        : `<svg viewBox="0 0 28 28" width="30" height="30" style="display:block;margin:2px auto;">
+        : `<svg class="uw2-hud-sea-svg" viewBox="0 0 28 28" aria-hidden="true">
              <circle cx="14" cy="14" r="12" fill="rgba(255,252,244,0.75)" stroke="#b3873a" stroke-width="1.3"/>
              <circle cx="14" cy="14" r="3" fill="#8a7a62"/>
            </svg>`;
       trEl.innerHTML = `
-        <div style="display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:6px;align-items:center;font-size:14.5px;color:var(--uw2-ink);width:100%;text-align:center;font-variant-numeric:tabular-nums;">
+        <div class="uw2-hud-sea-env">
           <div style="min-width:0;">
             <div style="color:var(--uw2-ink-muted);margin-bottom:2px;font-weight:600;">风向</div>
             ${arrowSvg(windDir, windStr > 0, "#247544")}
@@ -355,7 +374,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
   if (blKey !== lastBlKey) {
     lastBlKey = blKey;
     blEl.innerHTML = `
-      <svg viewBox="0 0 64 64" width="58" height="58" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true">
         <circle cx="32" cy="32" r="28" fill="none" stroke="#b3873a" stroke-width="1.5" opacity="0.55"/>
         <text x="32" y="12" text-anchor="middle" font-size="9" font-weight="700" fill="#7a4e10">N</text>
         <text x="32" y="58" text-anchor="middle" font-size="9" font-weight="700" fill="#7a4e10">S</text>
@@ -498,28 +517,26 @@ export function runDomNewGameSelect(
     split.className = "uw2-hero-split";
 
     const grid = document.createElement("div");
+    grid.className = "uw2-hero-grid";
     let cards: HTMLButtonElement[] = [];
 
     const rebuildGrid = () => {
       const list = curHeroes();
       const origins = curOrigins();
       grid.innerHTML = "";
-      grid.style.cssText = activeCampaign === "gaiden"
-        ? "display:grid;grid-template-columns:repeat(2,1fr);gap:14px;align-content:start;"
-        : "display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:start;";
+      grid.classList.toggle("gaiden", activeCampaign === "gaiden");
       cards = [];
       list.forEach((hero, i) => {
         const card = document.createElement("button");
         card.className = `uw2-pers-card ${i === selected ? "selected" : ""}`;
         if (hero.portraitUrl) {
           const img = document.createElement("img");
-          img.className = "uw2-portrait-img";
-          img.style.cssText = activeCampaign === "gaiden" ? "width:96px;height:120px;" : "width:78px;height:98px;";
+          img.className = `uw2-portrait-img uw2-hero-card-img ${activeCampaign === "gaiden" ? "gaiden" : ""}`;
           img.src = hero.portraitUrl;
           card.appendChild(img);
         }
         const nm = document.createElement("div");
-        nm.style.cssText = "font-weight:700;font-size:12px;color:var(--uw2-ink);text-align:center;line-height:1.25;white-space:nowrap;";
+        nm.className = "uw2-hero-card-name";
         nm.textContent = hero.name;
         const meta = origins[i] ?? { origin: "", diff: "", role: "" };
         const tag = document.createElement("div");
@@ -543,7 +560,7 @@ export function runDomNewGameSelect(
     const head = document.createElement("div");
     head.className = "uw2-dossier-head";
     const titleEl = document.createElement("div");
-    titleEl.style.cssText = "font-size:21px;font-weight:800;color:var(--uw2-ink);letter-spacing:1px;";
+    titleEl.className = "uw2-dossier-title";
     const badgeRow = document.createElement("div");
     badgeRow.className = "uw2-dossier-badge-row";
     const originChip = document.createElement("span");
@@ -556,7 +573,7 @@ export function runDomNewGameSelect(
     head.append(titleEl, badgeRow);
 
     const nameRow = document.createElement("div");
-    nameRow.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:10px;";
+    nameRow.className = "uw2-hero-name-row";
     const mkInkField = (label: string) => {
       const box = document.createElement("label");
       box.className = "uw2-ink-field";
@@ -578,7 +595,7 @@ export function runDomNewGameSelect(
     intro.className = "uw2-dossier-quote";
 
     const statsGrid = document.createElement("div");
-    statsGrid.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:8px 16px;";
+    statsGrid.className = "uw2-hero-stats";
     const statEls = (heroes[0]?.stats ?? []).map((_, idx) => {
       const row = document.createElement("div");
       const top = document.createElement("div");

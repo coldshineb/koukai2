@@ -39,7 +39,7 @@ function ensureBattleRoot(): HTMLElement | null {
   battleRoot.className = "uw2-battle-hud";
 
   statusCard = document.createElement("div");
-  statusCard.className = "uw2-card uw2-battle-card";
+  statusCard.className = "uw2-card uw2-battle-card uw2-battle-status-card";
 
   const miniCard = document.createElement("div");
   miniCard.className = "uw2-card uw2-battle-card uw2-battle-mini-card";
@@ -299,7 +299,6 @@ export async function runDomBattleFleetModal(battle: any, personId: number): Pro
 
     const grid = document.createElement("div");
     grid.className = "uw2-list-col";
-    grid.style.maxHeight = "340px";
     ships.forEach((s, idx) => {
       const card = document.createElement("div");
       card.className = "uw2-slot-card";
@@ -788,14 +787,18 @@ export function syncDomBattleHud(battle: any) {
 export function renderWideBattle(ctx: CanvasRenderingContext2D, scr: any, battle: any) {
   const vw = scr?.viewW || 1280;
   const vh = scr?.viewH || 720;
-  const hudReserve = Math.min(vw * 0.41, 512);
-  const availW = Math.max(260, vw - hudReserve - 24);
-  const availH = Math.max(260, vh - 20);
+  const safe = typeof scr?.getSafeViewInsets === "function"
+    ? scr.getSafeViewInsets()
+    : { top: 0, right: 0, bottom: 0, left: 0 };
+  const leftPad = Math.max(20, 12 + (safe.left || 0));
+  const hudReserve = Math.min(vw * 0.41, 512) + (safe.right || 0);
+  const availW = Math.max(240, vw - hudReserve - leftPad - 8);
+  const availH = Math.max(240, vh - 20 - (safe.top || 0) - (safe.bottom || 0));
   const scale = Math.min(availW / BATTLE_VIEWPORT.srcW, availH / BATTLE_VIEWPORT.srcH);
   const w = Math.round(BATTLE_VIEWPORT.srcW * scale);
   const h = Math.round(BATTLE_VIEWPORT.srcH * scale);
-  const x = 20;
-  const y = Math.round((vh - h) / 2);
+  const x = leftPad;
+  const y = (safe.top || 0) + Math.round((vh - (safe.top || 0) - (safe.bottom || 0) - h) / 2);
   const vp = { x, y, w, h, srcW: BATTLE_VIEWPORT.srcW, srcH: BATTLE_VIEWPORT.srcH };
   if (battle?.c?.sys) battle.c.sys._battleViewport = vp;
 

@@ -4,7 +4,7 @@ import { getPortEcoExtra, heroOrDockSlot, setPortBuildDays, writeShipName } from
 import { domS16 } from "../../domain/economy.ts";
 import { decodeCleanCstr } from "../text_util.ts";
 import { encodeTextForFont } from "../t2s.ts";
-import { getBuildingArtUrl, preserveScroll } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plUmin, renderUnifiedInvestPane } from "./shared.ts";
 import {
@@ -98,6 +98,8 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
       };
 
       const shell = createWorkbenchShell(`${portName} · 造船厂`, b.money, done, getBuildingArtUrl(c, 2, b.p));
+      const scrollMem = createScrollMemory(shell.h.body);
+      const selByTab = new Map<number, number>();
 
       const getFleetSlots = () => {
         const n = b.fleetShips();
@@ -161,7 +163,7 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
         return { S, M, si };
       };
 
-      const render = () => preserveScroll(shell.h.body, () => {
+      const render = () => scrollMem.run(`tab:${tab}`, () => {
         shell.moneyPill.textContent = fmtMoneyPill(b.money);
         shell.toastEl.textContent = notice;
 
@@ -175,7 +177,12 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
           btn.disabled = (idx === 1 && usedList.length === 0) || ((idx === 2 || idx === 3 || idx === 4) && fleetSlots.length === 0);
           btn.textContent = lbl;
           btn.addEventListener("click", () => {
-            tab = idx; selIdx = 0; replaceSlot = -1; designState.crew = -1; designState.guns = -1;
+            selByTab.set(tab, selIdx);
+            tab = idx;
+            selIdx = selByTab.get(idx) ?? 0;
+            replaceSlot = -1;
+            designState.crew = -1;
+            designState.guns = -1;
             if (tab === 4) {
               if (rmSub === 0 && rollFigureheads()) notice = specialNotice;
               else if (rmSub === 1 && rollGuns()) notice = specialNotice;
@@ -206,7 +213,6 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
 
           const list = document.createElement("div");
           list.className = "uw2-list-col";
-          list.style.maxHeight = "390px";
           types.forEach((t, idx) => {
             const tmpl = m.ship(t + 40);
             const stype = m.shipType(t);
@@ -660,6 +666,7 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
           remodelLabels.forEach((rl, ri) => {
             const sb = document.createElement("button");
             sb.className = `uw2-btn ${rmSub === ri ? "active" : ""}`;
+            sb.style.cssText = "white-space:nowrap;flex-shrink:0;";
             sb.textContent = rl;
             sb.addEventListener("click", () => {
               rmSub = ri;

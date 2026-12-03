@@ -184,7 +184,6 @@ export function runDomFormation(cmd: any, title: string): Promise<void> {
         h.body.innerHTML = "";
         const list = document.createElement("div");
         list.className = "uw2-list-col";
-        list.style.maxHeight = "440px";
 
         order.forEach((slot, idx) => {
           const slotView = heroOrDockSlot(m, slot), cs = m.crewSlot(slot);

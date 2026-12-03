@@ -2,7 +2,7 @@
 import { GameConst, TreatyFlag } from "../../model/flags.ts";
 import { getCountryExtra, getWorkState, setWorkCurParam } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
-import { getBuildingArtUrl, preserveScroll } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16 } from "./shared.ts";
 
@@ -83,8 +83,9 @@ export async function runDomOfficeWorkbench(office: any): Promise<void> {
       };
 
       const shell = createWorkbenchShell(`${portName} · 事务所`, b.money, done, getBuildingArtUrl(c, 6, b.p));
+      const scrollMem = createScrollMemory(shell.h.body);
 
-      const render = () => preserveScroll(shell.h.body, () => {
+      const render = () => scrollMem.run(`tab:${tab}`, () => {
         shell.moneyPill.textContent = fmtMoneyPill(b.money);
         shell.toastEl.textContent = notice;
 

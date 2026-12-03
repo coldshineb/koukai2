@@ -2,7 +2,7 @@
 import { GameConst, ItemFlag } from "../../model/flags.ts";
 import { addCashClamped } from "../../core/prefs.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
-import { createDomModal, getBuildingArtUrl, mountBuildingBanner, preserveScroll } from "../modals.ts";
+import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, fmtMoneyPill, plS16 } from "./shared.ts";
 
@@ -67,7 +67,10 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
       return false;
     };
 
-    const render = () => preserveScroll(h.body, () => {
+    const scrollMem = createScrollMemory(h.body);
+    const selByTab = [0, 0];
+
+    const render = () => scrollMem.run(`tab:${tab}`, () => {
       moneyPill.textContent = fmtMoneyPill(shop.money);
       toastEl.textContent = notice;
 
@@ -77,8 +80,9 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
         btn.className = `uw2-btn uw2-tab-btn ${tab === idx ? "active" : ""}`;
         btn.textContent = lbl || (idx === 0 ? "买进" : "卖出");
         btn.addEventListener("click", () => {
+          selByTab[tab] = selIdx;
           tab = idx;
-          selIdx = 0;
+          selIdx = selByTab[idx] ?? 0;
           haggleState = null;
           render();
         });
@@ -102,7 +106,6 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
 
       const listWrap = document.createElement("div");
       listWrap.className = "uw2-list-col";
-      listWrap.style.maxHeight = "410px";
 
       if (!listIds.length) {
         const empty = document.createElement("div");

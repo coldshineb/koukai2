@@ -39,11 +39,12 @@ export function bindInput(canvas, sys, scr = null) {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) sys.clearHeldDirs?.();
   });
-  const pos = e => {
+  const updatePosFromClient = (clientX, clientY) => {
     const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
     const vw = scr?.viewW || VIEW_W, vh = scr?.viewH || VIEW_H;
-    const vx = Math.max(0, Math.min(vw - 1, Math.floor(((e.clientX - r.left) * vw) / r.width)));
-    const vy = Math.max(0, Math.min(vh - 1, Math.floor(((e.clientY - r.top) * vh) / r.height)));
+    const vx = Math.max(0, Math.min(vw - 1, Math.floor(((clientX - r.left) * vw) / r.width)));
+    const vy = Math.max(0, Math.min(vh - 1, Math.floor(((clientY - r.top) * vh) / r.height)));
     sys.mouse.vx = vx;
     sys.mouse.vy = vy;
     const bv = sys._battleViewport;
@@ -57,9 +58,25 @@ export function bindInput(canvas, sys, scr = null) {
       sys.mouse.y = Math.max(0, Math.min(CANVAS_H - 1, Math.floor((vy - ly) / ls) + Y_OFFSET));
     }
   };
+  const pos = e => updatePosFromClient(e.clientX, e.clientY);
+
+  let rightPulseTimer = 0;
+  const triggerRightClick = () => {
+    if (uiBusy()) {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+      return;
+    }
+    sys.mouse.buttons = (sys.mouse.buttons & ~1) | 2;
+    if (rightPulseTimer) clearTimeout(rightPulseTimer);
+    rightPulseTimer = setTimeout(() => {
+      sys.mouse.buttons &= ~2;
+      rightPulseTimer = 0;
+    }, 110);
+  };
+
   // INT 33h 移动量 (mickey): 每 8 像素 = sys.mickeyRatio (seg0:5022 依「鼠标速度」设置, 默认水平 8 / 垂直 16)
   canvas.addEventListener("mousemove", e => {
-    const r = canvas.getBoundingClientRect(), k = SCREEN_W / r.width, m = sys.mouse;
+    const r = canvas.getBoundingClientRect(), k = r.width ? SCREEN_W / r.width : 1, m = sys.mouse;
     m.mdx = (m.mdx | 0) + Math.round(e.movementX * k * (sys.mickeyRatio?.[0] ?? 8) / 8);
     m.mdy = (m.mdy | 0) + Math.round(e.movementY * k * (sys.mickeyRatio?.[1] ?? 16) / 8);
     pos(e);
@@ -73,7 +90,125 @@ export function bindInput(canvas, sys, scr = null) {
     e.preventDefault();
   });
   addEventListener("mouseup", e => { sys.mouse.buttons &= ~(e.button === 2 ? 2 : e.button === 0 ? 1 : 0); });
+
+  // 触屏适配：单指点击/拖动等价左键与航行拖拽；长按 (460ms) 或双指轻触触发右键返回
+  let activeTouchId = null;
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let lastTouchX = 0;
+  let lastTouchY = 0;
+  let touchMoved = false;
+  let longPressTriggered = false;
+  let longPressTimer = 0;
+  const cancelLongPress = () => {
+    if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = 0; }
+  };
+  const endActiveTouch = (shouldRecordClick) => {
+    cancelLongPress();
+    sys.mouse.buttons &= ~1;
+    if (shouldRecordClick && !longPressTriggered && !touchMoved && !uiBusy()) {
+      sys.mouse.lastClick = { vx: sys.mouse.vx, vy: sys.mouse.vy, t: performance.now() };
+    }
+    activeTouchId = null;
+  };
+  canvas.addEventListener("touchstart", e => {
+    if (sys._touchSelectMode) {
+      const t = e.touches[0] || e.changedTouches[0];
+      if (t) updatePosFromClient(t.clientX, t.clientY);
+      e.preventDefault();
+      return;
+    }
+    if (e.touches.length >= 2) {
+      cancelLongPress();
+      longPressTriggered = true;
+      sys.mouse.buttons &= ~1;
+      triggerRightClick();
+      e.preventDefault();
+      return;
+    }
+    const t = e.changedTouches[0];
+    if (!t) return;
+    activeTouchId = t.identifier;
+    touchStartX = lastTouchX = t.clientX;
+    touchStartY = lastTouchY = t.clientY;
+    touchMoved = false;
+    longPressTriggered = false;
+    updatePosFromClient(t.clientX, t.clientY);
+    if (!uiBusy()) sys.mouse.buttons |= 1;
+    cancelLongPress();
+    longPressTimer = setTimeout(() => {
+      longPressTimer = 0;
+      if (activeTouchId !== null && !touchMoved) {
+        longPressTriggered = true;
+        triggerRightClick();
+      }
+    }, 460);
+    e.preventDefault();
+  }, { passive: false });
+  canvas.addEventListener("touchmove", e => {
+    if (sys._touchSelectMode) {
+      const t = e.touches[0];
+      if (t) updatePosFromClient(t.clientX, t.clientY);
+      e.preventDefault();
+      return;
+    }
+    if (activeTouchId === null) return;
+    const t = Array.from(e.touches).find(it => it.identifier === activeTouchId);
+    if (!t) return;
+    const r = canvas.getBoundingClientRect(), k = r.width ? SCREEN_W / r.width : 1, m = sys.mouse;
+    const dx = t.clientX - lastTouchX;
+    const dy = t.clientY - lastTouchY;
+    lastTouchX = t.clientX;
+    lastTouchY = t.clientY;
+    m.mdx = (m.mdx | 0) + Math.round(dx * k * (sys.mickeyRatio?.[0] ?? 8) / 8);
+    m.mdy = (m.mdy | 0) + Math.round(dy * k * (sys.mickeyRatio?.[1] ?? 16) / 8);
+    if (!touchMoved && Math.hypot(t.clientX - touchStartX, t.clientY - touchStartY) > 12) {
+      touchMoved = true;
+      cancelLongPress();
+    }
+    updatePosFromClient(t.clientX, t.clientY);
+    e.preventDefault();
+  }, { passive: false });
+  canvas.addEventListener("touchend", e => {
+    if (sys._touchSelectMode) {
+      const t = e.changedTouches[0];
+      if (t) updatePosFromClient(t.clientX, t.clientY);
+      cancelLongPress();
+      activeTouchId = null;
+      sys.mouse.buttons &= ~1;
+      e.preventDefault();
+      return;
+    }
+    const released = Array.from(e.changedTouches).some(it => it.identifier === activeTouchId);
+    if (released || e.touches.length === 0) {
+      endActiveTouch(released);
+    }
+    e.preventDefault();
+  }, { passive: false });
+  canvas.addEventListener("touchcancel", () => endActiveTouch(false));
+
+  const gInput = /** @type {Record<string, unknown>} */ (globalThis);
+  gInput.__uw2TriggerRightClick = triggerRightClick;
+  gInput.__uw2SetTouchDir = (keyCode, down) => {
+    sys.setDirHeld?.(`touch_${keyCode}`, keyCode, Boolean(down));
+  };
+  gInput.__uw2HandleBack = () => {
+    if (document.querySelector(".uw2-gaiden-video-overlay, .uw2-gaiden-intro-overlay, .uw2-gaiden-ending-overlay")) {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+      return true;
+    }
+    if (uiBusy()) {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+      return true;
+    }
+    if (document.body?.dataset.uw2TitleActive === "1") return false;
+    sys.pushKey(0x01, 0x1b);
+    triggerRightClick();
+    return true;
+  };
+
   window.addEventListener("contextmenu", e => e.preventDefault());
   window.addEventListener("dragstart", e => e.preventDefault());
+  canvas.style.touchAction = "none";
   canvas.style.cursor = "default";        // 阶段 4: 使用浏览器原生高精度指针
 }

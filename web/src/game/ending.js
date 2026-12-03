@@ -90,7 +90,7 @@ export class Ending {
     this.musicFlag(1);
     this.sb(0x0e46, k);
   }
-  musicFlag(v) { if (!this.b(0x1ff6)) return; this.int66(4, v); if (this.bgm?.el) this.bgm.el.loop = !!v; }   // 35fc (fn 4)
+  musicFlag(v) { if (!this.b(0x1ff6)) return; this.int66(4, v); if (this.bgm?.setLoop) this.bgm.setLoop(!!v); else if (this.bgm?.el) this.bgm.el.loop = !!v; }   // 35fc (fn 4)
   musicFade(speed) { if (!this.b(0x1ff6)) return; this.int66(2, speed); this.bgm?.fadeOut?.(); }            // 3623 (fn 2)
   async beep(n) { await this.waitTicks(n); }                                                                // 357c (喇叭 4b3e 开/关之间等待)
   // ---- 调色盘 (DS:1f92 目前 16 色 × B,R,G 4 比特; [200c] 单色反转) ----

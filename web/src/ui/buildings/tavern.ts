@@ -2,7 +2,7 @@
 import { barmaidByAddr, heroOrDockSlot, personRawBytes } from "../../model/world_helpers.ts";
 import { domS16 } from "../../domain/economy.ts";
 import { decodeCleanCstr } from "../text_util.ts";
-import { getBuildingArtUrl, getPersonPortraitSrc, preserveScroll } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, getPersonPortraitSrc } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plUmin } from "./shared.ts";
 // ============================================================================
@@ -120,7 +120,6 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
 
         const list = document.createElement("div");
         list.className = "uw2-list-col";
-        list.style.maxHeight = "330px";
 
         const rowSyncs: (() => void)[] = [];
         const getTotalSelected = () => ships.reduce((acc, s) => acc + (draftMap.get(s.slot) || 0), 0);
@@ -285,7 +284,8 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
         return wrap;
       };
 
-      const render = () => preserveScroll(shell.h.body, () => {
+      const scrollMem = createScrollMemory(shell.h.body);
+      const render = () => scrollMem.run(`tab:${tab}`, () => {
         shell.moneyPill.textContent = fmtMoneyPill(b.money);
         shell.toastEl.textContent = notice;
 

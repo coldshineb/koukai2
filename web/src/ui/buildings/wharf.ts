@@ -5,7 +5,7 @@ import { domS16, domUmin16 } from "../../domain/economy.ts";
 import { marketTradeLog } from "../../scenes/market.js";
 import { decodeCleanCstr } from "../text_util.ts";
 import { encodeTextForFont } from "../t2s.ts";
-import { createDomModal, getBuildingArtUrl, mountBuildingBanner, preserveScroll } from "../modals.ts";
+import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 // ============================================================================
 // 2. 码头面板（补给 / 船坞 / 出航）
@@ -214,6 +214,8 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
         resolve({ type: "depart", days: curDays });
       });
 
+    const scrollMem = createScrollMemory(h.body);
+
     const render = (keepScroll = true) => {
         const n = b.fleetShips();
         curShips = n;
@@ -265,7 +267,7 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
           btn.className = `uw2-btn uw2-tab-btn ${i === activeTab ? "active" : ""}`;
           btn.disabled = dis;
           btn.textContent = lb;
-          btn.addEventListener("click", () => { activeTab = i as 0 | 1; toastMsg = ""; render(false); });
+          btn.addEventListener("click", () => { activeTab = i as 0 | 1; toastMsg = ""; render(); });
           toolbar.appendChild(btn);
         });
 
@@ -286,7 +288,7 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
           toolbar.append(spacer, btnFull, btnReset);
         }
 
-        preserveScroll(h.body, () => {
+        scrollMem.run(`tab:${activeTab}`, () => {
           h.body.innerHTML = "";
 
           if (activeTab === 0) {
@@ -548,7 +550,7 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
             split.append(left, right);
             h.body.appendChild(split);
           }
-        }, keepScroll);
+        }, { keep: keepScroll });
       };
 
       render(false);

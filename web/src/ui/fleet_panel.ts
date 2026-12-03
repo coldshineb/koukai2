@@ -3,7 +3,7 @@ import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { heroOrDockSlot, personRawBytes } from "../model/world_helpers.ts";
 import { domS16 } from "../domain/economy.ts";
 import { decodeCleanCstr } from "./text_util.ts";
-import { createDomModal, getPersonPortraitSrc, preserveScroll, runDomYesNo } from "./modals.ts";
+import { createDomModal, createScrollMemory, getPersonPortraitSrc, runDomYesNo } from "./modals.ts";
 import { mountCargoShipEditor } from "./buildings/shipyard_parts.ts";
 import { UI_STR } from "./strings.ts";
 // ============================================================================
@@ -148,6 +148,8 @@ export function runDomFleetHub(cmd: any): Promise<void> {
       render();
     };
 
+    const scrollMem = createScrollMemory(h.body);
+
     const render = (keepScroll = true) => {
       poolPill.style.display = pool > 0 ? "inline-flex" : "none";
       poolPill.textContent = `${dec(cmd.S.slRest)}: ${pool}`;
@@ -158,7 +160,7 @@ export function runDomFleetHub(cmd: any): Promise<void> {
         const btn = document.createElement("button");
         btn.className = `uw2-btn uw2-tab-btn ${i === activeTab ? "active" : ""}`;
         btn.textContent = lb;
-        btn.addEventListener("click", () => { activeTab = i; render(false); });
+        btn.addEventListener("click", () => { activeTab = i; render(); });
         toolbar.appendChild(btn);
       });
 
@@ -166,7 +168,7 @@ export function runDomFleetHub(cmd: any): Promise<void> {
       if (selShipIdx >= ships.length) selShipIdx = Math.max(0, ships.length - 1);
       const curShip = ships[selShipIdx];
 
-      preserveScroll(h.body, () => {
+      scrollMem.run(`tab:${activeTab}`, () => {
       h.body.innerHTML = "";
       if (activeTab === 2) {
         const posts = scanPosts();
@@ -365,7 +367,7 @@ export function runDomFleetHub(cmd: any): Promise<void> {
 
       split.append(left, right);
       h.body.appendChild(split);
-      }, keepScroll);
+      }, { keep: keepScroll });
     };
 
     render(false);

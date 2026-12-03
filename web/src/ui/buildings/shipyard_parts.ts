@@ -243,6 +243,13 @@ export function mountNegotiateAndNameBox(opts: {
   const decBtn = document.createElement("button");
   decBtn.className = "uw2-step-btn";
   decBtn.textContent = "-5%";
+  const hintOffer = accHint >= 0 ? Math.min(opts.listPrice, accHint) : -1;
+  const hintBtn = accHint >= 0 ? document.createElement("button") : null;
+  if (hintBtn) {
+    hintBtn.className = "uw2-step-btn";
+    hintBtn.textContent = "按提示价";
+    hintBtn.disabled = opts.listPrice <= 0 || avail < hintOffer;
+  }
   const resetBtn = document.createElement("button");
   resetBtn.className = "uw2-step-btn";
   resetBtn.textContent = "原价";
@@ -260,10 +267,13 @@ export function mountNegotiateAndNameBox(opts: {
   syncOffer(state.offerPrice);
   sl.addEventListener("input", () => syncOffer(Number(sl.value)));
   decBtn.addEventListener("click", () => syncOffer(state.offerPrice - Math.max(100, Math.trunc(opts.listPrice * 0.05))));
+  hintBtn?.addEventListener("click", () => syncOffer(hintOffer));
   resetBtn.addEventListener("click", () => syncOffer(maxOffer));
   goBtn.addEventListener("click", () => tryCommit(state.offerPrice));
 
-  btnRow.append(decBtn, resetBtn, goBtn);
+  btnRow.append(decBtn);
+  if (hintBtn) btnRow.append(hintBtn);
+  btnRow.append(resetBtn, goBtn);
   priceWrap.append(topLine, sl, btnRow);
   opts.box.appendChild(priceWrap);
 }

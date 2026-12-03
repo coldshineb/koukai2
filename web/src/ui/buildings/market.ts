@@ -3,7 +3,7 @@ import { GameConst, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot } from "../../model/world_helpers.ts";
 import { domS16, domUmin16, domUmax16, calcHaggleBounds, calcBuyPriceShift, calcSellPriceShift, clampPriceIndexUp, clampPriceIndexDown } from "../../domain/economy.ts";
 import { decodeCleanCstr, toSimp } from "../text_util.ts";
-import { createDomModal, getBuildingArtUrl, mountBuildingBanner, preserveScroll } from "../modals.ts";
+import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner } from "../modals.ts";
 import { renderUnifiedInvestPane } from "./shared.ts";
 import { UI_STR } from "../strings.ts";
 // ============================================================================
@@ -20,6 +20,7 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
     let activeTab = 0;
     let selGoodIdx = 0;
     let selShipIdx = 0;
+    const cargoSelByShip = new Map<number, number>();
     let selCargoIdx = 0;
     let selPriceCat = 0;
     let qty = 0;
@@ -174,6 +175,8 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
       opts.parent.appendChild(dock);
     };
 
+    const scrollMem = createScrollMemory(h.body);
+
     const render = (keepScroll = true) => {
       const money = market.money;
       moneyPill.textContent = `金块 ${Math.trunc(money / 10000)}  ·  金币 ${money % 10000}`;
@@ -190,11 +193,18 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
         btn.className = `uw2-btn uw2-tab-btn ${i === activeTab ? "active" : ""}`;
         btn.disabled = (i === 0 || i === 1) && ships.length === 0;
         btn.textContent = lb;
-        btn.addEventListener("click", () => { activeTab = i; qty = 0; selCargoIdx = 0; haggleOpen = false; agreedUnit = null; render(false); });
+        btn.addEventListener("click", () => {
+          activeTab = i;
+          qty = 0;
+          selCargoIdx = cargoSelByShip.get(selShipIdx) ?? 0;
+          haggleOpen = false;
+          agreedUnit = null;
+          render();
+        });
         toolbar.appendChild(btn);
       });
 
-      preserveScroll(h.body, () => {
+      scrollMem.run(`tab:${activeTab}`, () => {
       h.body.innerHTML = "";
 
       if (activeTab === 0) {
@@ -221,7 +231,6 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
         right.className = "uw2-pane";
         const slist = document.createElement("div");
         slist.className = "uw2-list-col";
-        slist.style.maxHeight = "210px";
         ships.forEach((s, i) => {
           const row = document.createElement("button");
           row.className = `uw2-row-card ${i === selShipIdx ? "selected" : ""}`;
@@ -346,7 +355,7 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
           const row = document.createElement("button");
           row.className = `uw2-row-card ${i === selShipIdx ? "selected" : ""}`;
           row.innerHTML = `<span style="font-weight:700;">${s.name}</span><span style="font-weight:700;">${s.cargoSlots.length}</span>`;
-          row.addEventListener("click", () => { selShipIdx = i; selCargoIdx = 0; qty = 0; render(); });
+          row.addEventListener("click", () => { selShipIdx = i; selCargoIdx = cargoSelByShip.get(i) ?? 0; qty = 0; render(); });
           left.appendChild(row);
         });
 
@@ -358,12 +367,11 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
 
         const clist = document.createElement("div");
         clist.className = "uw2-list-col";
-        clist.style.maxHeight = "210px";
         cargos.forEach((cg, i) => {
           const row = document.createElement("button");
           row.className = `uw2-row-card ${i === selCargoIdx ? "selected" : ""}`;
           row.innerHTML = `<span class="uw2-item-name">${cg.name} ×${cg.amt}</span><span class="uw2-item-price ok">${cg.sellPrice}</span>`;
-          row.addEventListener("click", () => { selCargoIdx = i; qty = cg.amt; render(); });
+          row.addEventListener("click", () => { selCargoIdx = i; cargoSelByShip.set(selShipIdx, i); qty = cg.amt; render(); });
           clist.appendChild(row);
         });
 
@@ -463,7 +471,7 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
         split.append(left, right);
         h.body.appendChild(split);
       }
-      }, keepScroll);
+      }, { keep: keepScroll });
     };
 
     render(false);

@@ -20,6 +20,140 @@ function clientPosToView(canvas, scr, e) {
   };
 }
 
+function createWidePromptBar(promptText, onCancel) {
+  if (typeof document === "undefined" || !document.body) return null;
+  const bar = document.createElement("div");
+  bar.className = "uw2-card uw2-cellpick-bar";
+  bar.style.cssText =
+    "position:fixed;top:calc(var(--uw2-topbar-h, 40px) + var(--uw2-safe-top, 0px) + 6px);left:50%;transform:translateX(-50%);z-index:60;pointer-events:auto;" +
+    "display:flex;align-items:center;gap:10px;padding:6px 12px;border-radius:8px;font-size:14px;" +
+    "font-weight:700;color:var(--uw2-ink);box-shadow:0 6px 20px rgba(0,0,0,0.35);white-space:nowrap;" +
+    "max-width:calc(100vw - 16px - var(--uw2-safe-left, 0px) - var(--uw2-safe-right, 0px));";
+  const txt = document.createElement("span");
+  txt.textContent = promptText || "点选目标";
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "uw2-btn";
+  cancelBtn.textContent = "取消";
+  cancelBtn.style.cssText = "padding:3px 10px;font-size:12px;";
+  const stop = e => e.stopPropagation();
+  bar.addEventListener("touchstart", stop, { passive: true });
+  bar.addEventListener("pointerdown", stop);
+  bar.addEventListener("mousedown", stop);
+  cancelBtn.addEventListener("click", e => {
+    e.stopPropagation();
+    onCancel();
+  });
+  bar.append(txt, cancelBtn);
+  document.body.appendChild(bar);
+  return bar;
+}
+
+function attachWideCanvasPicker(canvas, scr, sys, applyViewPos, setResult) {
+  let touchId = null;
+  let startX = 0;
+  let startY = 0;
+  let moved = false;
+  let touchCancelled = false;
+  let lpTimer = 0;
+  const clearLp = () => {
+    if (lpTimer) { clearTimeout(lpTimer); lpTimer = 0; }
+  };
+
+  const onMove = e => {
+    const { vx, vy } = clientPosToView(canvas, scr, e);
+    applyViewPos(vx, vy);
+  };
+  const onDown = e => {
+    if (e.button === 2) { setResult("cancel"); e.preventDefault(); return; }
+    if (e.button === 0) {
+      const { vx, vy } = clientPosToView(canvas, scr, e);
+      applyViewPos(vx, vy);
+      setResult("ok");
+      e.preventDefault();
+    }
+  };
+  const onTouchStart = e => {
+    if (e.touches.length >= 2) {
+      clearLp();
+      touchCancelled = true;
+      touchId = null;
+      setResult("cancel");
+      e.preventDefault();
+      return;
+    }
+    const t = e.changedTouches[0];
+    if (!t) return;
+    touchId = t.identifier;
+    startX = t.clientX;
+    startY = t.clientY;
+    moved = false;
+    touchCancelled = false;
+    const { vx, vy } = clientPosToView(canvas, scr, t);
+    applyViewPos(vx, vy);
+    clearLp();
+    lpTimer = setTimeout(() => {
+      lpTimer = 0;
+      if (touchId !== null && !moved) {
+        touchCancelled = true;
+        setResult("cancel");
+      }
+    }, 460);
+    e.preventDefault();
+  };
+  const onTouchMove = e => {
+    const t = Array.from(e.touches).find(it => it.identifier === touchId) || e.touches[0];
+    if (!t) return;
+    if (!moved && Math.hypot(t.clientX - startX, t.clientY - startY) > 12) {
+      moved = true;
+      clearLp();
+    }
+    const { vx, vy } = clientPosToView(canvas, scr, t);
+    applyViewPos(vx, vy);
+    e.preventDefault();
+  };
+  const onTouchEnd = e => {
+    clearLp();
+    const t = Array.from(e.changedTouches).find(it => it.identifier === touchId);
+    if (!t) return;
+    touchId = null;
+    if (!touchCancelled) {
+      const { vx, vy } = clientPosToView(canvas, scr, t);
+      applyViewPos(vx, vy);
+      setResult("ok");
+    }
+    if (sys?.mouse) {
+      sys.mouse.lastClick = null;
+      sys.mouse.buttons &= ~1;
+    }
+    e.preventDefault();
+  };
+  const onTouchCancel = () => {
+    clearLp();
+    touchId = null;
+    touchCancelled = true;
+  };
+
+  sys._touchSelectMode = true;
+  canvas?.addEventListener("mousemove", onMove);
+  canvas?.addEventListener("mousedown", onDown);
+  canvas?.addEventListener("touchstart", onTouchStart, { passive: false });
+  canvas?.addEventListener("touchmove", onTouchMove, { passive: false });
+  canvas?.addEventListener("touchend", onTouchEnd, { passive: false });
+  canvas?.addEventListener("touchcancel", onTouchCancel);
+
+  return () => {
+    clearLp();
+    sys._touchSelectMode = false;
+    canvas?.removeEventListener("mousemove", onMove);
+    canvas?.removeEventListener("mousedown", onDown);
+    canvas?.removeEventListener("touchstart", onTouchStart);
+    canvas?.removeEventListener("touchmove", onTouchMove);
+    canvas?.removeEventListener("touchend", onTouchEnd);
+    canvas?.removeEventListener("touchcancel", onTouchCancel);
+  };
+}
+
 function drawWideTargetBox(ctx, x, y, size) {
   const pulse = 0.72 + 0.28 * Math.sin(performance.now() * 0.008);
   ctx.fillStyle = `rgba(245, 200, 92, ${(0.18 * pulse).toFixed(3)})`;
@@ -142,42 +276,19 @@ export class CellSelect {
       ctx.restore();
     };
 
-    // 使用原生 DOM 羊皮纸提示牌显示「请指定目的地」等文字，避免画在 Canvas 上被拉伸变扁发糊
-    let promptEl = null;
-    if (promptText && typeof document !== "undefined" && document.body) {
-      promptEl = document.createElement("div");
-      promptEl.className = "uw2-card";
-      promptEl.style.cssText =
-        "position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:60;pointer-events:none;" +
-        "padding:8px 22px;border-radius:8px;font-size:16px;font-weight:700;color:var(--uw2-ink);" +
-        "box-shadow:0 6px 20px rgba(0,0,0,0.35);white-space:nowrap;";
-      promptEl.textContent = promptText;
-      document.body.appendChild(promptEl);
-    }
-
-    // 直接监听 canvas 鼠标移动与左/右键点击，确保浏览器中 100% 实时响应（不依赖轮询时机）
-    const canvas = scr.canvas;
-    let clickResult = null;
-    const onMove = e => {
-      const { vx, vy } = clientPosToView(canvas, scr, e);
+    let clickStatus = null;
+    const setStatus = s => {
+      if (clickStatus === null) clickStatus = s;
+    };
+    const promptEl = createWidePromptBar(promptText, () => setStatus("cancel"));
+    const applyPos = (vx, vy) => {
       const hov = screenToCell(vx, vy, true);
       if (hov >= 0 && hov !== cur) {
         cur = hov;
         scr.dirty = true;
       }
     };
-    const onDown = e => {
-      if (e.button === 2) { clickResult = -1; e.preventDefault(); return; }
-      if (e.button === 0) {
-        const { vx, vy } = clientPosToView(canvas, scr, e);
-        const hov = screenToCell(vx, vy, true);
-        if (hov >= 0) cur = hov;
-        clickResult = cur;
-        e.preventDefault();
-      }
-    };
-    canvas?.addEventListener("mousemove", onMove);
-    canvas?.addEventListener("mousedown", onDown);
+    const detachPicker = attachWideCanvasPicker(scr.canvas, scr, sys, applyPos, setStatus);
 
     scr.wideOverlays.push(drawFn);
     scr.dirty = true;
@@ -186,25 +297,18 @@ export class CellSelect {
     let lastVx = -1, lastVy = -1;
     try {
       for (;;) {
-        if (clickResult !== null) { result = clickResult; break; }
+        if (clickStatus === "cancel") { result = -1; break; }
+        if (clickStatus === "ok") { result = cur; break; }
         const vx = sys.mouse?.vx ?? -1;
         const vy = sys.mouse?.vy ?? -1;
         if (vx !== lastVx || vy !== lastVy) {
           lastVx = vx; lastVy = vy;
-          const hov = screenToCell(vx, vy, true);
-          if (hov >= 0 && hov !== cur) {
-            cur = hov;
-            scr.dirty = true;
-          }
+          applyPos(vx, vy);
         }
         const k = m.readEvent();
         if (k === 0x1b || k === 0x30) { result = -1; break; }
         if (k === 0x0d) {
-          if (m.mouseFlag) {
-            const hov = screenToCell(vx, vy, true);
-            if (hov >= 0) cur = hov;
-            result = cur; break;
-          }
+          if (m.mouseFlag) applyPos(vx, vy);
           result = cur; break;
         }
         const c = cur % cols;
@@ -217,8 +321,7 @@ export class CellSelect {
       }
     } finally {
       promptEl?.remove();
-      canvas?.removeEventListener("mousemove", onMove);
-      canvas?.removeEventListener("mousedown", onDown);
+      detachPicker();
       const idx = scr.wideOverlays.indexOf(drawFn);
       if (idx >= 0) scr.wideOverlays.splice(idx, 1);
       scr.dirty = true;
@@ -260,49 +363,40 @@ export class CellSelect {
       ctx.restore();
     };
 
-    let promptEl = null;
-    if (promptText && typeof document !== "undefined" && document.body) {
-      promptEl = document.createElement("div");
-      promptEl.className = "uw2-card";
-      promptEl.style.cssText =
-        "position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:60;pointer-events:none;" +
-        "padding:8px 22px;border-radius:8px;font-size:16px;font-weight:700;color:var(--uw2-ink);" +
-        "box-shadow:0 6px 20px rgba(0,0,0,0.35);white-space:nowrap;";
-      promptEl.textContent = promptText;
-      document.body.appendChild(promptEl);
-    }
-
-    const canvas = scr.canvas;
     let clickResult = null;
+    const setStatus = s => {
+      if (clickResult === null) clickResult = s;
+    };
+    const promptEl = createWidePromptBar(promptText, () => setStatus("cancel"));
     const updateFromView = (vx, vy) => {
+      if (vx < 0 || vy < 0) return;
       const nc = Math.max(0, Math.min(maxCol, Math.round((cam.camX ?? 0) + vx / cam.tile - 1)));
       const nr = Math.max(0, Math.min(maxRow, Math.round((cam.camY ?? 0) + vy / cam.tile - 1)));
       if (nc !== curCol || nr !== curRow) { curCol = nc; curRow = nr; scr.dirty = true; }
     };
-    const onMove = e => { const { vx, vy } = clientPosToView(canvas, scr, e); updateFromView(vx, vy); };
-    const onDown = e => {
-      if (e.button === 2) { clickResult = "cancel"; e.preventDefault(); return; }
-      if (e.button === 0) {
-        const { vx, vy } = clientPosToView(canvas, scr, e);
-        updateFromView(vx, vy);
-        clickResult = "ok";
-        e.preventDefault();
-      }
-    };
-    canvas?.addEventListener("mousemove", onMove);
-    canvas?.addEventListener("mousedown", onDown);
+    const detachPicker = attachWideCanvasPicker(scr.canvas, scr, sys, updateFromView, setStatus);
 
     scr.wideOverlays.push(drawFn);
     scr.dirty = true;
     sys.mouseShow();
     let ok = false;
+    let lastVx = -1, lastVy = -1;
     try {
       for (;;) {
         if (clickResult === "cancel") { ok = false; break; }
         if (clickResult === "ok") { ok = true; break; }
+        const vx = sys.mouse?.vx ?? -1;
+        const vy = sys.mouse?.vy ?? -1;
+        if (vx !== lastVx || vy !== lastVy) {
+          lastVx = vx; lastVy = vy;
+          updateFromView(vx, vy);
+        }
         const k = m.readEvent();
         if (k === 0x1b || k === 0x30) { ok = false; break; }
-        if (k === 0x0d) { ok = true; break; }
+        if (k === 0x0d) {
+          if (m.mouseFlag) updateFromView(vx, vy);
+          ok = true; break;
+        }
         if (k === 0x1c || k === 0x36) curCol = curCol < maxCol ? curCol + 1 : 0;
         else if (k === 0x1d || k === 0x34) curCol = curCol > 0 ? curCol - 1 : maxCol;
         else if (k === 0x1e || k === 0x38) curRow = curRow > 0 ? curRow - 1 : maxRow;
@@ -312,8 +406,7 @@ export class CellSelect {
       }
     } finally {
       promptEl?.remove();
-      canvas?.removeEventListener("mousemove", onMove);
-      canvas?.removeEventListener("mousedown", onDown);
+      detachPicker();
       const idx = scr.wideOverlays.indexOf(drawFn);
       if (idx >= 0) scr.wideOverlays.splice(idx, 1);
       scr.dirty = true;

@@ -494,28 +494,44 @@ export class PortScene {
       const ax = this.door[k * 2], ay = this.door[k * 2 + 1];
       const isStanding = idx >= 4;
       let best = null;
+      const walkRoomDirs = (tx, ty) => {
+        let dirs = 0;
+        for (const [ox, oy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+          const nx = tx + ox, ny = ty + oy;
+          if ((nx & 0xffff) < 0x5e && (ny & 0xffff) < 0x5e && !this.blockedAt((ny + 1) * P_MAP_W + nx) && this.hdNpcSafeSpot(nx, ny, false)) {
+            dirs++;
+          }
+        }
+        return dirs;
+      };
+      const canPlace = (tx, ty, minDirs) =>
+        this.hdNpcSafeSpot(tx, ty, isStanding) &&
+        (isStanding || walkRoomDirs(tx, ty) >= minDirs) &&
+        freeFromTaken(tx, ty) &&
+        bfsAllDoorsReachable(tx, ty);
       const dyOrder = isStanding ? [0, 1, 2] : [2, 3, 1, 4];
       const sideOrder = isStanding ? [-3, 3, -4, 4, -5, 5, -6, 6] : [-3, 3, -4, 4, -5, 5, -6, 6, -7, 7, -8, 8];
-      for (const dy of dyOrder) {
-        for (const side of sideOrder) {
-          const tx = ax + side, ty = ay + dy;
-          if (!this.hdNpcSafeSpot(tx, ty, isStanding) || !freeFromTaken(tx, ty)) continue;
-          if (!bfsAllDoorsReachable(tx, ty)) continue;
-          best = [tx, ty];
-          break;
+      for (const minDirs of isStanding ? [0] : [2, 1, 0]) {
+        for (const dy of dyOrder) {
+          for (const side of sideOrder) {
+            const tx = ax + side, ty = ay + dy;
+            if (!canPlace(tx, ty, minDirs)) continue;
+            best = [tx, ty];
+            break;
+          }
+          if (best) break;
         }
         if (best) break;
-      }
-      if (!best) {
         for (let r = 1; r <= 28 && !best; r++) {
           for (let oy = -r; oy <= r && !best; oy++) {
             for (let ox = -r; ox <= r && !best; ox++) {
               if (Math.abs(ox) !== r && Math.abs(oy) !== r) continue;
               const tx = ax + ox, ty = ay + oy;
-              if (this.hdNpcSafeSpot(tx, ty, isStanding) && freeFromTaken(tx, ty) && bfsAllDoorsReachable(tx, ty)) best = [tx, ty];
+              if (canPlace(tx, ty, minDirs)) best = [tx, ty];
             }
           }
         }
+        if (best) break;
       }
       if (best) {
         this.setNpc(idx, 0, best[0]);

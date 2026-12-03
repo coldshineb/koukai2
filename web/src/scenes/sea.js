@@ -357,19 +357,42 @@ export class SeaScene extends PortScene {
       this.region = 0xffff;
       this.loadZa();
       this.loadPort();
-      const ex = this.door[6] < 0x60 ? this.door[6] : (this.door[0] < 0x60 ? this.door[0] : 24);
-      const ey = this.door[7] < 0x60 ? this.door[7] : (this.door[1] < 0x60 ? this.door[1] : 24);
+      const hasDock = this.door[6] < 0x60 && this.door[7] < 0x60;
+      const ex = hasDock ? this.door[6] : (this.door[0] < 0x60 ? this.door[0] : 24);
+      const rawEy = hasDock ? this.door[7] : (this.door[1] < 0x60 ? this.door[1] : 24);
+      const ey = this.doorEntryY(rawEy);
       this.vx = Math.max(0, Math.min(0x48, ex - 12));
       this.vy = Math.max(0, Math.min(0x48, ey - 13));
       this.hx = Math.max(0, Math.min(23, ex - this.vx));
       this.hy = Math.max(0, Math.min(23, ey - this.vy + 1));
+      if (this.heroBlocked() && this.door[6] < 0x5f && this.door[7] < 0x5f) {
+        const dex = this.door[6], dey = this.doorEntryY(this.door[7]);
+        this.vy = Math.max(0, Math.min(0x47, dey - 13));
+        this.vx = Math.max(0, Math.min(0x47, dex - 12));
+        this.hx = Math.max(0, Math.min(23, dex - this.vx));
+        this.hy = Math.max(0, Math.min(23, dey - this.vy + 1));
+      }
       this.bdba = this.vy * 96 + this.vx;
       this.initNpcs();
+      if (!this.night()) {
+        this._hdNeedNpcClean = false;
+        this.placeHdNpcsCleanly();
+      } else {
+        this._hdNeedNpcClean = true;
+      }
       g.lastPort = pid;
       this.talkCool = 10;
       this.toggle = 0;
       this.needle = 0xff;
       this.c.palette.selectTimePalette(this.time, false, g.weather);
+      if (this.c.art && this.c.prefs?.hdPortTextures !== false) {
+        const art = this.c.art, sn = this.chipSetName || "portchip_0", stIdx = this.hdLayout?.style;
+        const urls = [
+          art.hdSheetUrl?.(sn), art.hdSheetNormalUrl?.(sn), art.hdSheetMatUrl?.(sn),
+          ...(typeof stIdx === "number" ? [art.hdBuildingUrl?.(stIdx), art.hdBuildingNormalUrl?.(stIdx), art.hdBuildingMatUrl?.(stIdx)] : []),
+        ].filter(Boolean);
+        void art.preloadUrls(urls).then(() => { if (this.c?.scr) this.c.scr.dirty = true; }).catch(() => {});
+      }
       this.redraw();
       this.panels();
       this.portBgm();

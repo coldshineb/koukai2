@@ -51,6 +51,7 @@ export class Screen {
     this.winStackRef = null;           // 链接 WindowSystem.stack，在宽屏幕地图上仅叠加打开中的窗口
     this.viewW = VIEW_W;
     this.viewH = VIEW_H;
+    this.safeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
     this.legacyRect = { x: LEGACY_OFF_X, y: 0, w: Math.round(SCREEN_W * LEGACY_SCALE), h: VIEW_H, scale: LEGACY_SCALE };
     if (canvas) {
       this.canvas = canvas;
@@ -502,6 +503,28 @@ export class Screen {
     }
     this.dirty = true;
   }
+  getSafeViewInsets() {
+    const s = this.safeInsets || { top: 0, right: 0, bottom: 0, left: 0 };
+    const vw = this.viewW || VIEW_W;
+    const vh = this.viewH || VIEW_H;
+    const rect = this.canvas?.getBoundingClientRect?.();
+    const cssW = Math.max(1, rect?.width || this.canvas?.clientWidth || vw);
+    const cssH = Math.max(1, rect?.height || this.canvas?.clientHeight || vh);
+    const sx = vw / cssW;
+    const sy = vh / cssH;
+    const winW = typeof window !== "undefined" ? window.innerWidth : cssW;
+    const winH = typeof window !== "undefined" ? window.innerHeight : cssH;
+    const covTop = rect ? Math.max(0, rect.top) : 0;
+    const covLeft = rect ? Math.max(0, rect.left) : 0;
+    const covRight = rect ? Math.max(0, winW - rect.right) : 0;
+    const covBottom = rect ? Math.max(0, winH - rect.bottom) : 0;
+    return {
+      top: Math.max(0, Math.round(Math.max(0, (s.top || 0) - covTop) * sy)),
+      right: Math.max(0, Math.round(Math.max(0, (s.right || 0) - covRight) * sx)),
+      bottom: Math.max(0, Math.round(Math.max(0, (s.bottom || 0) - covBottom) * sy)),
+      left: Math.max(0, Math.round(Math.max(0, (s.left || 0) - covLeft) * sx)),
+    };
+  }
   present() {
     if (!this.ctx) return;
     const vw = this.viewW || VIEW_W, vh = this.viewH || VIEW_H;
@@ -522,9 +545,12 @@ export class Screen {
       this.fbCtx.putImageData(this.img, 0, 0);
       this.ctx.fillStyle = "#000000";
       this.ctx.fillRect(0, 0, vw, vh);
-      const scale = Math.min(vw / SCREEN_W, vh / CANVAS_H);
+      const safe = this.getSafeViewInsets();
+      const areaW = Math.max(240, vw - safe.left - safe.right);
+      const areaH = Math.max(180, vh - safe.top - safe.bottom);
+      const scale = Math.min(areaW / SCREEN_W, areaH / CANVAS_H);
       const dw = Math.round(SCREEN_W * scale), dh = Math.round(CANVAS_H * scale);
-      const dx = Math.round((vw - dw) / 2), dy = Math.round((vh - dh) / 2);
+      const dx = safe.left + Math.round((areaW - dw) / 2), dy = safe.top + Math.round((areaH - dh) / 2);
       this.legacyRect = { x: dx, y: dy, w: dw, h: dh, scale };
       this.ctx.imageSmoothingEnabled = false;
       this.ctx.drawImage(this.fbCanvas, 0, 0, SCREEN_W, CANVAS_H, dx, dy, dw, dh);
@@ -569,9 +595,12 @@ export class Screen {
     // 模式 B: 非全屏过渡场景 (标题 / 建筑内景 / 海战 / 一骑打 / 结局) 按 4:3 等比居中显示
     this.ctx.fillStyle = this.matteColor || "#081222";
     this.ctx.fillRect(0, 0, vw, vh);
-    const scale = Math.min(vw / SCREEN_W, vh / SCREEN_H);
+    const safe = this.getSafeViewInsets();
+    const areaW = Math.max(240, vw - safe.left - safe.right);
+    const areaH = Math.max(180, vh - safe.top - safe.bottom);
+    const scale = Math.min(areaW / SCREEN_W, areaH / SCREEN_H);
     const dw = Math.round(SCREEN_W * scale), dh = Math.round(SCREEN_H * scale);
-    const dx = Math.round((vw - dw) / 2), dy = Math.round((vh - dh) / 2);
+    const dx = safe.left + Math.round((areaW - dw) / 2), dy = safe.top + Math.round((areaH - dh) / 2);
     this.legacyRect = { x: dx, y: dy, w: dw, h: dh, scale };
     this.ctx.imageSmoothingEnabled = true;
     this.ctx.drawImage(this.hdCanvas, 0, 0, SCREEN_W * HD_SCALE, SCREEN_H * HD_SCALE, dx, dy, dw, dh);

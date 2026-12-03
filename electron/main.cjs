@@ -1,15 +1,42 @@
-const { app, BrowserWindow, Menu, net, protocol } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { pathToFileURL } = require("url");
 
-// 允许从任意 NTFS 目录 ACL（如用户桌面/非 ProgramFiles 盘）正常启动渲染进程，避免 AppContainer 沙盒报错退出
-app.commandLine.appendSwitch("no-sandbox");
+// Windows (任意 NTFS ACL 目录) 与 Linux (AppImage / Ubuntu userns 沙盒) 关闭 Chromium SUID/AppContainer 沙盒避免无法启动
+if (process.platform === "win32" || process.platform === "linux") {
+  app.commandLine.appendSwitch("no-sandbox");
+}
 
 const WWW_ROOT = path.resolve(__dirname, "..", "www");
 const DATA_ROOT = app.isPackaged
   ? path.join(process.resourcesPath, "game_data")
   : path.resolve(__dirname, "..", "web");
+
+function getSavesDir() {
+  const dir = path.join(app.getPath("userData"), "saves");
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function writeFileAtomic(filePath, content) {
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${filePath}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, content, "utf8");
+  fs.renameSync(tmp, filePath);
+}
+
+function readUtf8Safe(filePath) {
+  try {
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      return fs.readFileSync(filePath, "utf8");
+    }
+  } catch {
+    // 忽略损坏文件读入错误，由上层走默认/备份恢复
+  }
+  return null;
+}
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -42,19 +69,85 @@ function resolveStaticPath(urlStr) {
   return safeJoin(WWW_ROOT, rel);
 }
 
+function registerStorageIpc() {
+  ipcMain.on("uw2:read-prefs-sync", (event) => {
+    event.returnValue = readUtf8Safe(path.join(getSavesDir(), "uw2_prefs_v1.json"));
+  });
+
+  ipcMain.handle("uw2:write-prefs", (_event, json) => {
+    writeFileAtomic(path.join(getSavesDir(), "uw2_prefs_v1.json"), String(json ?? "{}"));
+    return true;
+  });
+
+  ipcMain.handle("uw2:read-saves", () => {
+    return readUtf8Safe(path.join(getSavesDir(), "uw2_saves_v2.json"));
+  });
+
+  ipcMain.handle("uw2:write-saves", (_event, json) => {
+    writeFileAtomic(path.join(getSavesDir(), "uw2_saves_v2.json"), String(json ?? "{}"));
+    return true;
+  });
+
+  ipcMain.handle("uw2:get-save-dir", () => getSavesDir());
+
+  ipcMain.handle("uw2:open-save-dir", async () => {
+    const err = await shell.openPath(getSavesDir());
+    return !err;
+  });
+
+  ipcMain.handle("uw2:export-file", async (event, defaultName, content) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    let docsDir;
+    try { docsDir = app.getPath("documents"); } catch { docsDir = getSavesDir(); }
+    const res = await dialog.showSaveDialog(win || undefined, {
+      title: "导出存档备份",
+      defaultPath: path.join(docsDir, defaultName || "uw2-saves-v2.json"),
+      filters: [
+        { name: "JSON 存档文件", extensions: ["json"] },
+        { name: "所有文件", extensions: ["*"] },
+      ],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    writeFileAtomic(res.filePath, String(content ?? ""));
+    return { ok: true, path: res.filePath };
+  });
+}
+
+function setupAppMenu() {
+  if (process.platform === "darwin") {
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        { role: "appMenu" },
+        { role: "editMenu" },
+        { role: "viewMenu" },
+        { role: "windowMenu" },
+      ]),
+    );
+  } else {
+    Menu.setApplicationMenu(null);
+  }
+}
+
+function getWindowIcon() {
+  if (process.platform === "win32") return path.join(__dirname, "..", "desktop", "uw2.ico");
+  if (process.platform === "linux") return path.join(__dirname, "..", "desktop", "icon.png");
+  return undefined;
+}
+
 function createWindow() {
-  Menu.setApplicationMenu(null);
+  setupAppMenu();
   const win = new BrowserWindow({
     width: 1360,
     height: 820,
-    minWidth: 1024,
-    minHeight: 620,
+    minWidth: 960,
+    minHeight: 540,
     title: "大航海时代 II",
-    icon: path.join(__dirname, "..", "desktop", "uw2.ico"),
+    ...(getWindowIcon() ? { icon: getWindowIcon() } : {}),
     backgroundColor: "#040914",
     autoHideMenuBar: true,
     show: true,
     webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
@@ -65,6 +158,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  registerStorageIpc();
   protocol.handle("uw2", (request) => {
     const filePath = resolveStaticPath(request.url);
     if (!filePath) return new Response("Not Found", { status: 404 });

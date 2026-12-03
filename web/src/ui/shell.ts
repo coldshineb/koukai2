@@ -4,6 +4,8 @@ import { ModernSaveModal } from "./save_modal.ts";
 import type { SaveModalBridge } from "./save_modal.ts";
 import { openTutorialModal } from "./tutorial_modal.ts";
 import { closeExpeditionWindow } from "./expedition_window.ts";
+import { getNativePlatform } from "../save/storage_bridge.ts";
+import { initSafeAreaSync } from "./modals.ts";
 
 export interface ModernShellDeps {
   runtime: GameRuntime;
@@ -39,7 +41,12 @@ export class ModernShell {
     this.pauseBadge.style.display = "none";
     document.getElementById("uw2-stage")?.appendChild(this.pauseBadge);
 
+    const plat = getNativePlatform();
+    if (plat) document.documentElement.classList.add(`uw2-platform-${plat}`);
+    initSafeAreaSync();
+
     this.mountTopbar();
+    this.mountTouchAssist(plat === "android");
     this.bindHotkeys();
   }
 
@@ -115,6 +122,7 @@ export class ModernShell {
     saveBtn.addEventListener("click", () => this.saveModal.open());
 
     const fsBtn = document.createElement("button");
+    fsBtn.id = "uw2-fs-btn";
     fsBtn.className = "uw2-btn";
     fsBtn.textContent = "全屏";
     fsBtn.addEventListener("click", () => {
@@ -142,6 +150,68 @@ export class ModernShell {
       this.expeditionBtn.style.display = enabled ? "inline-flex" : "none";
     }
     if (!enabled) closeExpeditionWindow();
+  }
+
+  private mountTouchAssist(forceTouch: boolean): void {
+    const isCoarse = typeof window !== "undefined"
+      && (window.matchMedia?.("(pointer: coarse)")?.matches || (navigator.maxTouchPoints ?? 0) > 0);
+    if (!forceTouch && !isCoarse) return;
+    const stage = document.getElementById("uw2-stage");
+    if (!stage) return;
+
+    const hud = document.createElement("div");
+    hud.className = "uw2-touch-hud";
+
+    const dpad = document.createElement("div");
+    dpad.className = "uw2-touch-dpad";
+    dpad.hidden = true;
+    const dirSpecs: Array<[string, number, string]> = [
+      ["up", 0x1e, "▲"],
+      ["left", 0x1d, "◀"],
+      ["right", 0x1c, "▶"],
+      ["down", 0x1f, "▼"],
+    ];
+    for (const [cls, keyCode, sym] of dirSpecs) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `uw2-dpad-btn uw2-dpad-${cls}`;
+      btn.textContent = sym;
+      const setHeld = (down: boolean, e: Event) => {
+        e.preventDefault();
+        const fn = (globalThis as { __uw2SetTouchDir?: (code: number, d: boolean) => void }).__uw2SetTouchDir;
+        fn?.(keyCode, down);
+        btn.classList.toggle("active", down);
+      };
+      btn.addEventListener("pointerdown", e => setHeld(true, e));
+      btn.addEventListener("pointerup", e => setHeld(false, e));
+      btn.addEventListener("pointercancel", e => setHeld(false, e));
+      btn.addEventListener("pointerleave", e => { if (btn.classList.contains("active")) setHeld(false, e); });
+      dpad.appendChild(btn);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "uw2-touch-actions";
+    const padToggle = document.createElement("button");
+    padToggle.type = "button";
+    padToggle.className = "uw2-touch-pill";
+    padToggle.textContent = "方向盘";
+    padToggle.addEventListener("click", () => {
+      dpad.hidden = !dpad.hidden;
+      padToggle.classList.toggle("active", !dpad.hidden);
+    });
+
+    const rightBtn = document.createElement("button");
+    rightBtn.type = "button";
+    rightBtn.className = "uw2-touch-pill";
+    rightBtn.textContent = "右键 / 返回";
+    rightBtn.addEventListener("click", () => {
+      const fn = (globalThis as { __uw2TriggerRightClick?: () => void }).__uw2TriggerRightClick;
+      fn?.();
+    });
+
+    actions.append(padToggle, rightBtn);
+    hud.append(dpad, actions);
+    stage.appendChild(hud);
   }
 
   private bindHotkeys(): void {

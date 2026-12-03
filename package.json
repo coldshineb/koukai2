@@ -10,12 +10,17 @@
     "build": "npm run typecheck && vite build",
     "electron:dev": "npm run build && node tools/prepare_www.mjs && electron .",
     "pack:exe": "npm run build && node tools/prepare_www.mjs && electron-builder --win",
+    "pack:win": "npm run pack:exe",
+    "pack:mac": "npm run build && node tools/prepare_www.mjs && electron-builder --mac --config.directories.output=release_mac",
+    "pack:linux": "npm run build && node tools/prepare_www.mjs && electron-builder --linux --config.directories.output=release_linux",
+    "prepare:android": "npm run build && node tools/prepare_www.mjs && node tools/prepare_android.mjs",
+    "pack:android": "npm run prepare:android && node tools/build_android.mjs",
     "preview": "vite preview",
     "typecheck": "node tools/check_undef.mjs",
     "test:prep": "python tools/emu/prep_local.py && python tools/emu/make_runf.py",
     "test:data": "node tools/emu/run_local.js data_tests.js",
     "test:domain": "node tools/emu/domain_tests.js",
-    "test:save": "node tools/emu/save_tests.js",
+    "test:save": "node tools/emu/save_tests.js && node tools/emu/platform_storage_tests.mjs",
     "test:story": "node tools/emu/story_tests.mjs",
     "test:gaiden": "node tools/emu/gaiden_tests.mjs",
     "lift:stories": "node tools/lift_stories.mjs",
@@ -40,7 +45,9 @@
     },
     "files": [
       "electron/main.cjs",
+      "electron/preload.cjs",
       "desktop/uw2.ico",
+      "desktop/icon.png",
       "www/**/*",
       "!node_modules/**/*"
     ],
@@ -60,6 +67,48 @@
       "target": [
         {
           "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "mac": {
+      "icon": "desktop/icon.png",
+      "category": "public.app-category.role-playing-games",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "linux": {
+      "icon": "desktop/icon.png",
+      "executableName": "uw2-remake",
+      "category": "Game",
+      "synopsis": "大航海时代 II · HD-2D 复刻版",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "tar.gz",
           "arch": [
             "x64"
           ]

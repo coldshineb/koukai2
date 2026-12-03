@@ -14,8 +14,14 @@ import { GameState } from "./game/state.js";
 import { TextCodec, encodeState } from "./game/data.js";
 import { SaveFile } from "./save/savefile.js";
 import { isLegacyGaidenDat } from "./save/legacy_import.ts";
+import {
+  getNativePlatform,
+  getNativeSaveDir,
+  openNativeSaveDir,
+  exportViaNativeDialog,
+} from "./save/storage_bridge.ts";
 import { Title } from "./game/title.js";
-import { hasDom } from "./ui/modals.ts";
+import { hasDom, initSafeAreaSync, onSafeInsetsChange } from "./ui/modals.ts";
 import { GameClock } from "./game/clock.js";
 import { Opening, loadOpeningData } from "./game/opening.js";
 import { Ending, loadEndingData } from "./game/ending.js";
@@ -35,6 +41,11 @@ const ASSETS = "./assets";
 const canvas = document.getElementById("screen");
 
 const scr = new Screen(canvas);
+initSafeAreaSync();
+onSafeInsetsChange(insets => {
+  scr.safeInsets = insets;
+  scr.dirty = true;
+});
 const sys = new Sys();
 const stageEl = document.getElementById("uw2-stage") || canvas;
 const syncStageSize = () => {
@@ -96,6 +107,11 @@ Object.assign(ctx, await createUI(ctx));
 ctx.sfx.state = state;
 
 addEventListener("pointerdown", () => { ctx.bgm.resume(); ctx.sfx.resume(); });
+addEventListener("touchstart", () => { ctx.bgm.resume(); ctx.sfx.resume(); }, { passive: true });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) { ctx.bgm.resume(); ctx.sfx.resume(); }
+});
+addEventListener("focus", () => { ctx.bgm.resume(); ctx.sfx.resume(); });
 addEventListener("keydown", () => { ctx.bgm.resume(); ctx.sfx.resume(); });
 
 // 现代存盘访问桥接 (uw2-save-v2 JSON + 只读导入原版 KOUKAI2.DAT)
@@ -127,6 +143,13 @@ const shell = new ModernShell({
       if (isLegacyGaidenDat(buf)) await f.ensureGaidenImportContext(ctx.gaidenAssets);
       return f.importBuffer(buf, targetSlot);
     },
+    getSaveLocation: async () => {
+      const nativeDir = await getNativeSaveDir();
+      if (nativeDir) return nativeDir;
+      return "浏览器本地存储 IndexedDB（建议定期导出备份）";
+    },
+    ...(getNativePlatform() === "electron" ? { openSaveFolder: () => openNativeSaveDir() } : {}),
+    exportSaveFile: (filename, text) => exportViaNativeDialog(filename, text),
   },
 });
 ctx.runtime = runtime;
@@ -146,10 +169,13 @@ globalThis.UW2Save = {
   },
   async downloadJson(slotIndex, stripCompat = false) {
     const text = await this.exportJson(slotIndex, stripCompat);
+    const filename = typeof slotIndex === "number" ? `uw2-slot-${slotIndex + 1}.json` : "uw2-saves-v2.json";
+    const nativeRes = await exportViaNativeDialog(filename, text);
+    if (nativeRes !== "unsupported") return;
     const blob = new Blob([text], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = typeof slotIndex === "number" ? `uw2-slot-${slotIndex + 1}.json` : "uw2-saves-v2.json";
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(a.href);
   },

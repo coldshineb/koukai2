@@ -13,9 +13,9 @@ import {
 } from "../model/world_helpers.ts";
 import { calcCargoUsed, calcShipLoadTotal } from "../domain/fleet.ts";
 import { getCashCap } from "../core/prefs.ts";
-import { handleModalTabArrowKey } from "./modals.ts";
 import { ListSelect } from "./dos/listsel.js";
-import { getPersonPortraitSrc, hasDom } from "./modals.ts";
+import { createScrollMemory, getPersonPortraitSrc, getSafeInsets, handleModalTabArrowKey, hasDom } from "./modals.ts";
+import type { ScrollMemory } from "./modals.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { encodeTextForFont } from "./t2s.ts";
 
@@ -45,6 +45,7 @@ interface WinState {
   loadingColony: boolean;
   posX: number | null;
   posY: number | null;
+  scrollMem: ScrollMemory | null;
 }
 
 const state: WinState = {
@@ -67,6 +68,7 @@ const state: WinState = {
   loadingColony: false,
   posX: null,
   posY: null,
+  scrollMem: null,
 };
 
 const STAT_LABELS = ["统御力", "航海术", "知识", "直觉", "勇气", "剑术", "魅力", "运气"];
@@ -253,16 +255,20 @@ export function openExpeditionWindow(ctx: any): void {
   });
 
   if (state.posX === null || state.posY === null) {
-    const w = Math.min(920, window.innerWidth - 36);
-    const h = Math.min(640, window.innerHeight - 64);
-    state.posX = Math.max(12, Math.round((window.innerWidth - w) / 2));
-    state.posY = Math.max(46, Math.round((window.innerHeight - h) / 2));
+    const safe = getSafeInsets();
+    const minX = 12 + safe.left;
+    const minY = 46 + safe.top;
+    const w = Math.min(920, window.innerWidth - 24 - safe.left - safe.right);
+    const h = Math.min(640, window.innerHeight - minY - 12 - safe.bottom);
+    state.posX = Math.max(minX, Math.round(safe.left + (window.innerWidth - safe.left - safe.right - w) / 2));
+    state.posY = Math.max(minY, Math.round(minY + Math.max(0, (window.innerHeight - minY - safe.bottom - h) / 2)));
   }
   win.style.left = `${state.posX}px`;
   win.style.top = `${state.posY}px`;
 
   document.body.appendChild(win);
   state.root = win;
+  state.scrollMem = createScrollMemory(win);
   renderContents();
 }
 
@@ -282,8 +288,9 @@ function attachDrag(head: HTMLElement, win: HTMLElement): void {
   });
   head.addEventListener("pointermove", e => {
     if (!dragging) return;
-    const nx = Math.max(8, Math.min(window.innerWidth - 160, ox + (e.clientX - sx)));
-    const ny = Math.max(42, Math.min(window.innerHeight - 52, oy + (e.clientY - sy)));
+    const safe = getSafeInsets();
+    const nx = Math.max(8 + safe.left, Math.min(window.innerWidth - 160 - safe.right, ox + (e.clientX - sx)));
+    const ny = Math.max(42 + safe.top, Math.min(window.innerHeight - 52 - safe.bottom, oy + (e.clientY - sy)));
     state.posX = nx;
     state.posY = ny;
     win.style.left = `${nx}px`;
@@ -366,16 +373,18 @@ function renderContents(): void {
 
   const body = document.createElement("div");
   body.className = "uw2-float-body";
-  const oldScroll = win.querySelector(".uw2-float-body")?.scrollTop ?? 0;
 
-  if (state.activeTab === "ports") renderPortsTab(body, ctx);
-  else if (state.activeTab === "villages") renderVillagesTab(body, ctx);
-  else if (state.activeTab === "hero") renderHeroTab(body, ctx);
-  else if (state.activeTab === "navigators") renderNavigatorsTab(body, ctx);
-  else renderShipsTab(body, ctx);
+  const mount = () => {
+    if (state.activeTab === "ports") renderPortsTab(body, ctx);
+    else if (state.activeTab === "villages") renderVillagesTab(body, ctx);
+    else if (state.activeTab === "hero") renderHeroTab(body, ctx);
+    else if (state.activeTab === "navigators") renderNavigatorsTab(body, ctx);
+    else renderShipsTab(body, ctx);
+    win.replaceChildren(head, tabs, body);
+  };
 
-  win.replaceChildren(head, tabs, body);
-  body.scrollTop = oldScroll;
+  if (state.scrollMem) state.scrollMem.run(`exp:${state.activeTab}`, mount);
+  else mount();
 
   if (prevFocus) {
     const inp = win.querySelector<HTMLInputElement>(`input[data-uw2-field="${prevFocus}"]`);

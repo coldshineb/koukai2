@@ -1,0 +1,309 @@
+// tools/emu/platform_storage_tests.mjs — 跨端持久化存储桥接、偏好设置同步与分页滚动状态保持测试
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { buildSync } from "esbuild";
+
+const ROOT = process.cwd();
+const ENTRY = path.join(ROOT, "tools/work/platform_storage_test_entry.ts");
+const TMP = path.join(ROOT, "tools/work/platform_storage_test_bundle.mjs");
+
+fs.mkdirSync(path.dirname(ENTRY), { recursive: true });
+fs.writeFileSync(
+  ENTRY,
+  `
+export { SaveStore } from "../../web/src/save/store.ts";
+export { createEmptyBundleV2, createSaveSlotV2 } from "../../web/src/save/format.ts";
+export { loadPrefs, savePrefs } from "../../web/src/core/prefs.ts";
+export { getNativePlatform, exportViaNativeDialog } from "../../web/src/save/storage_bridge.ts";
+export { createScrollMemory, syncAndroidSafeInsets, initSafeAreaSync, getSafeInsets } from "../../web/src/ui/modals.ts";
+export { TextCodec, encodeState } from "../../web/src/game/data.js";
+`,
+  "utf8",
+);
+
+buildSync({
+  entryPoints: [ENTRY],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outfile: TMP,
+});
+
+const M = await import("file://" + TMP.replace(/\\/g, "/"));
+
+const assets = path.join(ROOT, "web/assets");
+const schema = JSON.parse(fs.readFileSync(path.join(assets, "data/schema.json"), "utf8"));
+const charmap = JSON.parse(fs.readFileSync(path.join(assets, "font/charmap.json"), "utf8"));
+const world = JSON.parse(fs.readFileSync(path.join(assets, "data/world.json"), "utf8"));
+const codec = new M.TextCodec(charmap);
+const initState = M.encodeState(world, schema, codec);
+
+function makeMemoryLocalStorage() {
+  const map = new Map();
+  return {
+    getItem: k => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: k => map.delete(k),
+    _map: map,
+  };
+}
+
+let passed = 0;
+let failed = 0;
+async function test(name, fn) {
+  try {
+    await fn();
+    console.log("OK  ", name);
+    passed++;
+  } catch (e) {
+    console.error("FAIL", name, "->", e?.stack || e);
+    failed++;
+  }
+}
+
+await test("getNativePlatform detects electron property & android getPlatform()", async () => {
+  globalThis.uw2Storage = { platform: "electron" };
+  assert.equal(M.getNativePlatform(), "electron");
+  globalThis.uw2Storage = { getPlatform: () => "android" };
+  assert.equal(M.getNativePlatform(), "android");
+  delete globalThis.uw2Storage;
+  assert.equal(M.getNativePlatform(), null);
+});
+
+await test("SaveStore.open prefers native disk saves over empty/stale localStorage & syncs", async () => {
+  const ls = makeMemoryLocalStorage();
+  globalThis.localStorage = ls;
+
+  const nativeBundle = M.createEmptyBundleV2(initState.length);
+  nativeBundle.updatedAt = "2026-12-03T10:00:00.000Z";
+  nativeBundle.slots[0] = M.createSaveSlotV2(0, initState, undefined, schema, codec);
+  let diskSaves = JSON.stringify(nativeBundle);
+
+  globalThis.uw2Storage = {
+    platform: "electron",
+    readSaves: async () => diskSaves,
+    writeSaves: async json => { diskSaves = json; return true; },
+  };
+
+  const store = await M.SaveStore.open("", initState, schema, codec);
+  assert.ok(store.getSlot(0) !== null, "native save slot 0 loaded");
+  const syncedLs = ls.getItem("uw2.saves.v2");
+  assert.ok(syncedLs && JSON.parse(syncedLs).slots[0] !== null, "localStorage backfilled from native file");
+
+  // Save another slot and verify native disk receives update
+  store.saveSlot(2, initState);
+  await Promise.resolve();
+  const parsedDisk = JSON.parse(diskSaves);
+  assert.ok(parsedDisk.slots[2] !== null, "disk file updated after saveSlot(2)");
+
+  delete globalThis.uw2Storage;
+  delete globalThis.localStorage;
+});
+
+await test("SaveStore.open migrates existing localStorage saves into empty native Android storage", async () => {
+  const ls = makeMemoryLocalStorage();
+  globalThis.localStorage = ls;
+
+  const lsBundle = M.createEmptyBundleV2(initState.length);
+  lsBundle.slots[1] = M.createSaveSlotV2(1, initState, undefined, schema, codec);
+  ls.setItem("uw2.saves.v2", JSON.stringify(lsBundle));
+
+  let androidDiskSaves = null;
+  globalThis.uw2Storage = {
+    getPlatform: () => "android",
+    readSaves: async () => androidDiskSaves,
+    writeSaves: async json => { androidDiskSaves = json; return true; },
+  };
+
+  const store = await M.SaveStore.open("", initState, schema, codec);
+  await Promise.resolve();
+  assert.ok(store.getSlot(1) !== null);
+  assert.ok(androidDiskSaves !== null, "localStorage migrated to Android persistent file");
+  assert.ok(JSON.parse(androidDiskSaves).slots[1] !== null);
+
+  delete globalThis.uw2Storage;
+  delete globalThis.localStorage;
+});
+
+await test("loadPrefs & savePrefs read from and mirror to native disk storage", async () => {
+  const ls = makeMemoryLocalStorage();
+  globalThis.localStorage = ls;
+  let diskPrefs = JSON.stringify({ bgmPack: "cd30", unlock1552: true, expeditionConsole: true });
+
+  globalThis.uw2Storage = {
+    getPlatform: () => "android",
+    readPrefsSync: () => diskPrefs,
+    writePrefs: json => { diskPrefs = json; return true; },
+  };
+
+  const p = M.loadPrefs();
+  assert.equal(p.bgmPack, "cd30");
+  assert.equal(p.unlock1552, true);
+  assert.equal(p.expeditionConsole, true);
+
+  M.savePrefs({ ...p, unlockCashCap: true });
+  assert.equal(JSON.parse(diskPrefs).unlockCashCap, true);
+  assert.equal(JSON.parse(ls.getItem("uw2.prefs.v1")).unlockCashCap, true);
+
+  delete globalThis.uw2Storage;
+  delete globalThis.localStorage;
+});
+
+await test("exportViaNativeDialog handles Electron promise & Android async SAF callback", async () => {
+  globalThis.uw2Storage = {
+    platform: "electron",
+    exportFile: async () => ({ ok: false, canceled: true }),
+  };
+  assert.equal(await M.exportViaNativeDialog("a.json", "{}"), "canceled");
+
+  let capturedReq = "";
+  globalThis.uw2Storage = {
+    getPlatform: () => "android",
+    exportFileAsync: (reqId) => {
+      capturedReq = reqId;
+      queueMicrotask(() => globalThis.__uw2NativeExportDone(reqId, "saved"));
+    },
+  };
+  assert.equal(await M.exportViaNativeDialog("b.json", "{}"), "saved");
+  assert.ok(capturedReq.startsWith("exp_"));
+  delete globalThis.uw2Storage;
+});
+
+await test("createScrollMemory isolates scrollTop per viewKey & resets fresh/zero tabs cleanly", async () => {
+  const listA = { scrollTop: 0 };
+  const listB = { scrollTop: 0 };
+  let active = listA;
+  const root = {
+    scrollTop: 0,
+    querySelectorAll: sel => (sel === ".uw2-list-col" ? [active] : []),
+  };
+  const mem = M.createScrollMemory(root);
+
+  mem.run("tabA", () => { active = listA; });
+  root.scrollTop = 260;
+  listA.scrollTop = 320;
+
+  // Switching to never-visited tabB MUST reset root.scrollTop and reused container to 0
+  mem.run("tabB", () => { active = listB; });
+  assert.equal(root.scrollTop, 0, "fresh tabB resets root.scrollTop to 0");
+  assert.equal(listB.scrollTop, 0, "fresh tabB list starts at 0");
+  listB.scrollTop = 140;
+  root.scrollTop = 90;
+
+  // Back to tabA: restores tabA's exact scroll positions
+  mem.run("tabA", () => { active = listA; });
+  assert.equal(root.scrollTop, 260, "tabA root.scrollTop restored");
+  assert.equal(listA.scrollTop, 320, "tabA list.scrollTop restored");
+
+  // Fresh tabC (or zero-scrolled tab) also starts at 0, never inherits tabA
+  const listC = listA;
+  mem.run("tabC", () => { active = listC; });
+  assert.equal(root.scrollTop, 0, "tabC root.scrollTop starts at 0");
+  assert.equal(listC.scrollTop, 0, "reused list in tabC starts at 0");
+
+  // Back to tabB: restores tabB's independent scroll positions
+  mem.run("tabB", () => { active = listB; });
+  assert.equal(root.scrollTop, 90, "tabB root.scrollTop restored");
+  assert.equal(listB.scrollTop, 140, "tabB list.scrollTop restored");
+});
+
+await test("BGM uses Android native uw2Bgm bridge when present (loop, jingle, fadeOut)", async () => {
+  const calls = [];
+  let seq = 0;
+  let endedCb = null;
+  const origWin = globalThis.window;
+  globalThis.window = {
+    addEventListener() {},
+    removeEventListener() {},
+    set uw2Bgm(v) {},
+    get uw2Bgm() { return this._b; },
+  };
+  const bridge = {
+    play: (rel, loop, vol) => {
+      const gen = ++seq;
+      calls.push({ op: "play", rel, loop, vol, gen });
+      return gen;
+    },
+    setLoop: (gen, loop) => calls.push({ op: "setLoop", gen, loop }),
+    setVolume: (gen, vol) => calls.push({ op: "setVolume", gen, vol }),
+    stop: gen => calls.push({ op: "stop", gen }),
+    resume: gen => calls.push({ op: "resume", gen }),
+  };
+  globalThis.window._b = bridge;
+  globalThis.window.__uw2NativeBgmEnded = undefined;
+
+  // Dynamic import after window stub ensures module top-level hooks register on our stub
+  const audioMod = await import(`file://${ROOT.replace(/\\/g, "/")}/web/src/core/audio.js?t=${Date.now()}`);
+  endedCb = globalThis.window.__uw2NativeBgmEnded;
+  assert.equal(typeof endedCb, "function");
+
+  const bgm = new audioMod.BGM("./assets");
+  bgm.playFile("ps1_03.mp3", true);
+  assert.equal(calls[0].op, "play");
+  assert.equal(calls[0].rel, "ps1_03.mp3");
+  assert.equal(calls[0].loop, true);
+  const g1 = calls[0].gen;
+
+  bgm.setLoop(false);
+  assert.deepEqual(calls[1], { op: "setLoop", gen: g1, loop: false });
+
+  bgm.setLoop(true);
+  // Jingle saves previous looping track, stops it, waits for ended, restores previous track
+  const jp = bgm.playJingleAndWait("gaiden/gd_inn_sleep.wav", 2000);
+  const playJingleCall = calls.find(c => c.op === "play" && c.rel === "gaiden/gd_inn_sleep.wav");
+  assert.ok(playJingleCall && playJingleCall.loop === false);
+  endedCb(playJingleCall.gen);
+  await jp;
+
+  const restored = calls[calls.length - 1];
+  assert.equal(restored.op, "play");
+  assert.equal(restored.rel, "ps1_03.mp3");
+  assert.equal(restored.loop, true);
+
+  bgm.fadeOut();
+  await bgm.stopped();
+  assert.equal(bgm.cur, null);
+
+  if (origWin === undefined) delete globalThis.window;
+  else globalThis.window = origWin;
+});
+
+await test("initSafeAreaSync converts physical Android display cutout px via devicePixelRatio", async () => {
+  const vars = new Map();
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origGcs = globalThis.getComputedStyle;
+  globalThis.document = {
+    body: {},
+    documentElement: {
+      style: { setProperty: (k, v) => vars.set(k, v) },
+    },
+  };
+  globalThis.window = {
+    devicePixelRatio: 3,
+    addEventListener() {},
+    uw2Storage: { getSafeInsets: () => "0,24,0,98,3.0000" },
+  };
+  globalThis.getComputedStyle = () => ({
+    scrollPaddingTop: vars.get("--uw2-android-safe-top") || "0px",
+    scrollPaddingRight: vars.get("--uw2-android-safe-right") || "0px",
+    scrollPaddingBottom: vars.get("--uw2-android-safe-bottom") || "0px",
+    scrollPaddingLeft: vars.get("--uw2-android-safe-left") || "0px",
+  });
+
+  const insets = M.initSafeAreaSync();
+  assert.deepEqual(insets, { top: 0, right: 8, bottom: 0, left: 33 });
+  assert.equal(vars.get("--uw2-android-safe-left"), "33px");
+
+  // Rotation flips notch from left to right
+  globalThis.window.__uw2SetSafeInsets(0, 102, 0, 0, 3);
+  assert.deepEqual(M.getSafeInsets(), { top: 0, right: 34, bottom: 0, left: 0 });
+
+  if (origDoc === undefined) delete globalThis.document; else globalThis.document = origDoc;
+  if (origWin === undefined) delete globalThis.window; else globalThis.window = origWin;
+  if (origGcs === undefined) delete globalThis.getComputedStyle; else globalThis.getComputedStyle = origGcs;
+});
+
+console.log(`[platform_storage_tests] passed=${passed} failed=${failed}`);
+if (failed > 0) process.exit(1);

@@ -1,6 +1,7 @@
-// core/prefs.ts — 跨存档全局用户偏好与复刻扩展开关 (保存于 localStorage "uw2.prefs.v1")
+// core/prefs.ts — 跨存档全局用户偏好与复刻扩展开关 (保存于原生配置目录 uw2_prefs_v1.json 与 localStorage "uw2.prefs.v1")
 // 所有「原版限制解除 / Bug 修复」开关默认全部关闭，以确保默认游玩及 tools/emu 差分测试与原版 100% 一致。
 import { GameConst } from "../model/flags.ts";
+import { readNativePrefsSync, writeNativePrefs } from "../save/storage_bridge.ts";
 
 export type BgmPackId = "ps1" | "cd30";
 
@@ -42,10 +43,14 @@ export function createDefaultPrefs(): UserPrefs {
 
 export function loadPrefs(): UserPrefs {
   const out = createDefaultPrefs();
-  if (typeof localStorage === "undefined") return out;
+  const nativeRaw = readNativePrefsSync();
+  const lsRaw = (() => {
+    if (typeof localStorage === "undefined") return null;
+    try { return localStorage.getItem(PREFS_STORAGE_KEY); } catch { return null; }
+  })();
+  const raw = nativeRaw ?? lsRaw;
+  if (!raw) return out;
   try {
-    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
-    if (!raw) return out;
     const parsed = JSON.parse(raw) as Partial<UserPrefs> & { smoothMove?: boolean };
     if (parsed.bgmPack === "ps1" || parsed.bgmPack === "cd30") out.bgmPack = parsed.bgmPack;
     if (parsed.hdPortTextures !== undefined) out.hdPortTextures = Boolean(parsed.hdPortTextures);
@@ -60,6 +65,7 @@ export function loadPrefs(): UserPrefs {
     else if (parsed.smoothMove !== undefined) out.smoothSeaMove = Boolean(parsed.smoothMove);
     out.smoothCamera = Boolean(parsed.smoothCamera);
     out.expeditionConsole = Boolean(parsed.expeditionConsole);
+    if (!nativeRaw && lsRaw) writeNativePrefs(JSON.stringify(out));
   } catch {
     // 忽略损坏的本地存储
   }
@@ -67,9 +73,11 @@ export function loadPrefs(): UserPrefs {
 }
 
 export function savePrefs(prefs: UserPrefs): void {
+  const json = JSON.stringify(prefs);
+  writeNativePrefs(json);
   if (typeof localStorage === "undefined") return;
   try {
-    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    localStorage.setItem(PREFS_STORAGE_KEY, json);
   } catch {
     // 忽略容量限制等写入错误
   }

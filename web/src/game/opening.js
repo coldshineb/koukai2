@@ -288,7 +288,7 @@ export class Opening {
     this.musicFlag(1);
     this.song = n;
   }
-  musicFlag(v) { if (this.bgm?.el) this.bgm.el.loop = !!v; }        // 49e4 (fn 4: 重播标志; 0 = 本遍播完即停)
+  musicFlag(v) { if (this.bgm?.setLoop) this.bgm.setLoop(!!v); else if (this.bgm?.el) this.bgm.el.loop = !!v; }        // 49e4 (fn 4: 重播标志; 0 = 本遍播完即停)
   musicFade(speed) { if (this.musicOn) this.bgm?.fadeOut?.(); }      // 4a0b (fn 2)
 
   // ================= 绘图函数库 (0000..1000 段, 与 MAIN.EXE 同一套汇编语言库) =================
