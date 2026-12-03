@@ -410,7 +410,7 @@ export async function runDomPersonInfo(
       top.appendChild(img);
     }
     const hCol = document.createElement("div");
-    hCol.style.cssText = "display:flex;flex-direction:column;gap:4px;";
+    hCol.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;";
     headerLines.forEach((l, i) => {
       const d = document.createElement("div");
       d.style.cssText = i === 0 ? "font-size:20px;font-weight:700;" : "font-size:14px;color:var(--uw2-ink-muted);";

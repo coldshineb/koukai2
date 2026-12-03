@@ -5,6 +5,14 @@ import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { createDomModal, hasDom, getPersonPortraitSrc } from "./modals.ts";
 import { hideDomBattleHud } from "./battle_hud.ts";
 import { PortMove } from "../scenes/portmove.js";
+import { getBuildBadgeLabel, getBuildInfo } from "../core/build_info.ts";
+import type { UserPrefs } from "../core/prefs.ts";
+import {
+  getCachedUpdateResult,
+  isUpdateAvailableForUser,
+  subscribeUpdateResult,
+  type UpdateCheckResult,
+} from "../core/updater.ts";
 
 let hudRoot: HTMLElement | null = null;
 let tlEl: HTMLElement | null = null;
@@ -728,7 +736,11 @@ export async function fadeOutDomTitleScreen(): Promise<void> {
 }
 
 /** 主标题界面：全屏动态海景 Canvas、旋转星盘与菜单面板 */
-export function runDomTitleMenu(labels: string[], keepBackdrop = false): Promise<number> {
+export function runDomTitleMenu(
+  labels: string[],
+  keepBackdrop = false,
+  opts?: { prefs?: UserPrefs; onOpenUpdate?: () => void | Promise<void> },
+): Promise<number> {
   if (!hasDom()) return Promise.resolve(0);
   hideDomWorldHud();
   if (keepBackdrop && activeTitleScreen && activeTitleScreen.backdrop.isConnected) {
@@ -740,6 +752,7 @@ export function runDomTitleMenu(labels: string[], keepBackdrop = false): Promise
   let rafId = 0;
   let settled = false;
   let resolveCurrent: (v: number) => void = () => {};
+  let unsubUpdate: (() => void) | null = null;
 
   const backdrop = document.createElement("div");
   backdrop.className = "uw2-title-screen";
@@ -751,6 +764,40 @@ export function runDomTitleMenu(labels: string[], keepBackdrop = false): Promise
   const vignette = document.createElement("div");
   vignette.className = "uw2-title-vignette";
   backdrop.appendChild(vignette);
+
+  const updateBtn = document.createElement("button");
+  updateBtn.type = "button";
+  updateBtn.className = "uw2-title-update-btn";
+  const syncUpdateBadge = (res: UpdateCheckResult | null) => {
+    const info = getBuildInfo();
+    const baseLabel = getBuildBadgeLabel(info);
+    if (isUpdateAvailableForUser(res, opts?.prefs)) {
+      const cnt = res?.newCommits.length ?? 0;
+      const suffix = cnt > 0 ? ` · ${cnt} 项新提交` : "";
+      updateBtn.classList.add("has-update");
+      updateBtn.innerHTML = `<span class="uw2-title-update-dot"></span><span>发现新版 Nightly (${res!.latest!.shortSha}${suffix})</span>`;
+    } else {
+      updateBtn.classList.remove("has-update");
+      updateBtn.textContent = baseLabel;
+    }
+  };
+  syncUpdateBadge(getCachedUpdateResult());
+  unsubUpdate = subscribeUpdateResult(syncUpdateBadge);
+  if (opts?.onOpenUpdate) {
+    updateBtn.addEventListener("click", async () => {
+      if (settled || backdrop.classList.contains("dimmed")) return;
+      backdrop.classList.add("dimmed");
+      try {
+        await opts.onOpenUpdate!();
+      } finally {
+        if (!settled && backdrop.isConnected) {
+          backdrop.classList.remove("dimmed");
+          document.body.dataset.uw2Modal = "open";
+        }
+      }
+    });
+  }
+  backdrop.appendChild(updateBtn);
 
   const compassWrap = document.createElement("div");
   compassWrap.innerHTML =
@@ -783,6 +830,7 @@ export function runDomTitleMenu(labels: string[], keepBackdrop = false): Promise
 
   const sync = () => btns.forEach((b, i) => b.classList.toggle("selected", i === selected));
   const onKey = (e: KeyboardEvent) => {
+    if (backdrop.classList.contains("dimmed") || document.querySelector(".uw2-modal-backdrop")) return;
     if (e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); selected = (selected + labels.length - 1) % labels.length; sync(); }
     else if (e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); selected = (selected + 1) % labels.length; sync(); }
     else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); done(selected); }
@@ -793,6 +841,7 @@ export function runDomTitleMenu(labels: string[], keepBackdrop = false): Promise
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     window.removeEventListener("keydown", onKey, true);
     window.removeEventListener("resize", resizeCanvas);
+    if (unsubUpdate) { unsubUpdate(); unsubUpdate = null; }
   };
 
   const done = (idx: number) => {
@@ -1207,6 +1256,12 @@ export function runDomSettingsModal(opts: {
   ruleToggles?: DomSettingsToggle[];
   experimentalToggles?: DomSettingsToggle[];
   assistToggles?: DomSettingsToggle[];
+  updateInfo?: {
+    buildLabel: string;
+    buildHint: string;
+    autoCheckToggle: DomSettingsToggle;
+    onOpenUpdate: () => void | Promise<void>;
+  };
 }): Promise<void> {
   if (!hasDom()) return Promise.resolve();
 
@@ -1372,6 +1427,35 @@ export function runDomSettingsModal(opts: {
 
     if (opts.assistToggles?.length) {
       renderToggleSection("辅助与便捷选项（默认关）", opts.assistToggles, false);
+    }
+
+    if (opts.updateInfo) {
+      const updInfo = opts.updateInfo;
+      renderToggleSection("版本与更新", [updInfo.autoCheckToggle], false);
+      const lastSec = wrap.lastElementChild;
+      if (lastSec) {
+        const row = document.createElement("div");
+        row.className = "uw2-settings-row";
+
+        const labelWrap = document.createElement("div");
+        labelWrap.style.cssText = "display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;";
+        const lbl = document.createElement("span");
+        lbl.className = "uw2-settings-label";
+        lbl.textContent = updInfo.buildLabel;
+        const hintEl = document.createElement("span");
+        hintEl.className = "uw2-settings-hint";
+        hintEl.textContent = updInfo.buildHint;
+        labelWrap.append(lbl, hintEl);
+
+        const checkBtn = document.createElement("button");
+        checkBtn.type = "button";
+        checkBtn.className = "uw2-btn";
+        checkBtn.textContent = "检查更新与日志";
+        checkBtn.addEventListener("click", () => { void updInfo.onOpenUpdate(); });
+
+        row.append(labelWrap, checkBtn);
+        lastSec.appendChild(row);
+      }
     }
 
     h.body.appendChild(wrap);

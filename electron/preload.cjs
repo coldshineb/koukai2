@@ -14,3 +14,10 @@ contextBridge.exposeInMainWorld("uw2Storage", {
     try { webFrame.clearCache(); } catch { /* ignore */ }
   },
 });
+
+contextBridge.exposeInMainWorld("uw2App", {
+  platform: "electron",
+  getRuntimeInfo: () => ipcRenderer.invoke("uw2:get-runtime-info"),
+  openExternalUrl: (url) => ipcRenderer.invoke("uw2:open-external", url),
+  fetchExternalText: (url) => ipcRenderer.invoke("uw2:fetch-update-text", url),
+});

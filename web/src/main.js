@@ -39,6 +39,7 @@ import { ArtRegistry } from "./core/art_registry.ts";
 import { getSharedHd2dRenderer } from "./renderer/hd2d_gl.ts";
 import { releaseWorldRendererCaches } from "./renderer/world.ts";
 import { ensureCn2t } from "./ui/t2s.ts";
+import { maybeRunStartupUpdateCheck } from "./core/updater.ts";
 
 const ASSETS = "./assets";
 const canvas = document.getElementById("screen");
@@ -225,6 +226,7 @@ function frame() {
     requestAnimationFrame(frame);
   }
   if (!(hasDom() && ctx.codec)) await ctx.bgm.stopped();
+  if (hasDom()) void maybeRunStartupUpdateCheck(ctx.prefs);
   while (!ctx.halted) {
     const r = await new Title(ctx).run();
     if (ctx.halted || r !== 1) break;

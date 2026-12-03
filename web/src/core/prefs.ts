@@ -19,6 +19,8 @@ export interface UserPrefs {
   smoothSeaMove: boolean;
   smoothCamera: boolean;
   expeditionConsole: boolean;
+  autoCheckUpdate: boolean;
+  ignoredNightlySha: string;
 }
 
 export const PREFS_STORAGE_KEY = "uw2.prefs.v1";
@@ -37,6 +39,8 @@ export const DEFAULT_PREFS: Readonly<UserPrefs> = Object.freeze({
   smoothSeaMove: false,
   smoothCamera: false,
   expeditionConsole: false,
+  autoCheckUpdate: true,
+  ignoredNightlySha: "",
 });
 
 export function createDefaultPrefs(): UserPrefs {
@@ -68,6 +72,8 @@ export function loadPrefs(): UserPrefs {
     else if (parsed.smoothMove !== undefined) out.smoothSeaMove = Boolean(parsed.smoothMove);
     out.smoothCamera = Boolean(parsed.smoothCamera);
     out.expeditionConsole = Boolean(parsed.expeditionConsole);
+    if (parsed.autoCheckUpdate !== undefined) out.autoCheckUpdate = Boolean(parsed.autoCheckUpdate);
+    if (typeof parsed.ignoredNightlySha === "string") out.ignoredNightlySha = parsed.ignoredNightlySha;
     if (!nativeRaw && lsRaw) writeNativePrefs(JSON.stringify(out));
   } catch {
     // 忽略损坏的本地存储
@@ -99,7 +105,7 @@ export function addCashClamped(curCash: number, delta: number, ctx: { prefs?: Pa
 }
 
 export interface RuleToggleMeta {
-  key: Exclude<keyof UserPrefs, "bgmPack" | "hdPortTextures" | "hdPortraits" | "expeditionConsole">;
+  key: Exclude<keyof UserPrefs, "bgmPack" | "hdPortTextures" | "hdPortraits" | "expeditionConsole" | "autoCheckUpdate" | "ignoredNightlySha">;
   label: string;
   hint: string;
 }

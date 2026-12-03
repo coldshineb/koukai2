@@ -2,6 +2,7 @@ package xyz.coldshine.unchartedwaters2;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.res.AssetFileDescriptor;
 import android.content.res.AssetManager;
 import android.graphics.Color;
@@ -33,6 +34,8 @@ import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
@@ -46,10 +49,16 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -66,6 +75,7 @@ public class MainActivity extends Activity {
 
     private final Object fileLock = new Object();
     private final AndroidBgmController bgmController = new AndroidBgmController();
+    private final AndroidAppBridge appBridge = new AndroidAppBridge();
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
     private String pendingExportReqId;
@@ -173,6 +183,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         unregisterPredictiveBackIfSupported();
         bgmController.shutdown();
+        appBridge.shutdown();
         if (fileChooserCallback != null) {
             fileChooserCallback.onReceiveValue(null);
             fileChooserCallback = null;
@@ -180,6 +191,7 @@ public class MainActivity extends Activity {
         if (webView != null) {
             webView.removeJavascriptInterface("uw2Storage");
             webView.removeJavascriptInterface("uw2Bgm");
+            webView.removeJavascriptInterface("uw2App");
             webView.destroy();
             webView = null;
         }
@@ -302,6 +314,7 @@ public class MainActivity extends Activity {
 
         view.addJavascriptInterface(new AndroidSaveBridge(), "uw2Storage");
         view.addJavascriptInterface(bgmController, "uw2Bgm");
+        view.addJavascriptInterface(appBridge, "uw2App");
         view.setOnApplyWindowInsetsListener((v, insets) -> {
             updateSafeInsetsFromWindow(insets);
             return v.onApplyWindowInsets(insets);
@@ -568,6 +581,167 @@ public class MainActivity extends Activity {
                     notifyExportDone(dropped, "unsupported");
                 }
             });
+        }
+    }
+
+    private static final Set<String> ALLOWED_UPDATE_HOSTS = new HashSet<>(Arrays.asList(
+        "github.com",
+        "api.github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com"
+    ));
+
+    private static boolean isAllowedUpdateUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isEmpty()) return false;
+        try {
+            Uri uri = Uri.parse(rawUrl);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            return "https".equalsIgnoreCase(scheme)
+                && host != null
+                && ALLOWED_UPDATE_HOSTS.contains(host.toLowerCase(Locale.ROOT));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private final class AndroidAppBridge {
+        private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "uw2-app-net");
+            t.setDaemon(true);
+            return t;
+        });
+
+        @JavascriptInterface
+        public String getRuntimeInfo() {
+            String appVer = "0.1.0";
+            try {
+                PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                if (pi != null && pi.versionName != null) {
+                    appVer = pi.versionName;
+                }
+            } catch (Throwable ignored) {
+            }
+            String arch = "arm64";
+            try {
+                if (Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0) {
+                    arch = Build.SUPPORTED_ABIS[0];
+                }
+            } catch (Throwable ignored) {
+            }
+            try {
+                JSONObject obj = new JSONObject();
+                obj.put("platform", "android");
+                obj.put("arch", arch);
+                obj.put("appVersion", appVer);
+                return obj.toString();
+            } catch (Throwable t) {
+                return "{\"platform\":\"android\"}";
+            }
+        }
+
+        @JavascriptInterface
+        public void openExternalUrl(String rawUrl) {
+            if (!isAllowedUpdateUrl(rawUrl)) return;
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl));
+                    startActivity(intent);
+                } catch (Throwable t) {
+                    Log.w(TAG, "openExternalUrl failed", t);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void fetchExternalTextAsync(String reqId, String rawUrl) {
+            if (reqId == null || reqId.isEmpty()) return;
+            if (!isAllowedUpdateUrl(rawUrl)) {
+                notifyFetchDone(reqId, false, 403, "", "Disallowed URL");
+                return;
+            }
+            executor.execute(() -> performFetch(reqId, rawUrl));
+        }
+
+        private void performFetch(String reqId, String initialUrl) {
+            HttpURLConnection conn = null;
+            String curUrl = initialUrl;
+            try {
+                for (int hop = 0; hop <= 5; hop++) {
+                    if (!isAllowedUpdateUrl(curUrl)) {
+                        notifyFetchDone(reqId, false, 403, "", "Disallowed redirect host");
+                        return;
+                    }
+                    URI baseUri = URI.create(curUrl);
+                    URL parsed = baseUri.toURL();
+                    conn = (HttpURLConnection) parsed.openConnection();
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setConnectTimeout(8000);
+                    conn.setReadTimeout(8000);
+                    conn.setRequestMethod("GET");
+                    conn.setRequestProperty("Accept", "application/json");
+                    conn.setRequestProperty("User-Agent", "uw2-remake-android-updater");
+                    int code = conn.getResponseCode();
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                        String loc = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        conn = null;
+                        if (loc == null || loc.isEmpty()) {
+                            notifyFetchDone(reqId, false, code, "", "Empty redirect location");
+                            return;
+                        }
+                        curUrl = baseUri.resolve(loc).toString();
+                        continue;
+                    }
+                    InputStream stream = (code >= 200 && code < 400) ? conn.getInputStream() : conn.getErrorStream();
+                    String body = "";
+                    if (stream != null) {
+                        try (InputStream in = stream;
+                             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                            byte[] buf = new byte[8192];
+                            int total = 0;
+                            int n;
+                            while ((n = in.read(buf)) >= 0) {
+                                total += n;
+                                if (total > 2 * 1024 * 1024) {
+                                    notifyFetchDone(reqId, false, 413, "", "Response too large");
+                                    return;
+                                }
+                                out.write(buf, 0, n);
+                            }
+                            body = out.toString(StandardCharsets.UTF_8.name());
+                        }
+                    }
+                    notifyFetchDone(reqId, code >= 200 && code < 300, code, body, code >= 200 && code < 300 ? "" : ("HTTP " + code));
+                    return;
+                }
+                notifyFetchDone(reqId, false, 0, "", "Too many redirects");
+            } catch (Throwable t) {
+                notifyFetchDone(reqId, false, 0, "", t.getMessage() != null ? t.getMessage() : "Network error");
+            } finally {
+                if (conn != null) {
+                    try { conn.disconnect(); } catch (Throwable ignored) {}
+                }
+            }
+        }
+
+        private void notifyFetchDone(String reqId, boolean ok, int status, String text, String error) {
+            if (webView == null) return;
+            String js = "window.__uw2NativeFetchDone && window.__uw2NativeFetchDone("
+                + JSONObject.quote(reqId) + ","
+                + (ok ? "true" : "false") + ","
+                + status + ","
+                + JSONObject.quote(text == null ? "" : text) + ","
+                + JSONObject.quote(error == null ? "" : error) + ")";
+            webView.post(() -> {
+                if (webView != null) {
+                    webView.evaluateJavascript(js, null);
+                }
+            });
+        }
+
+        void shutdown() {
+            executor.shutdownNow();
         }
     }
 

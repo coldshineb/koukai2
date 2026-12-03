@@ -11,6 +11,7 @@ import { renderWideTitle } from "../renderer/title.ts";
 import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
 import { hasDom } from "../ui/modals.ts";
 import { runDomTitleMenu } from "../ui/hud.ts";
+import { openDomUpdateModal } from "../ui/update_modal.ts";
 import { UI_STR } from "../ui/strings.ts";
 
 const ESC = 0x1b;
@@ -97,7 +98,10 @@ export class Title {
       if (hasDom() && this.c.codec) {
         scr.wideRenderer = null;
         scr.dirty = true;
-        sel = await runDomTitleMenu([...UI_STR.titleMenu], true);
+        sel = await runDomTitleMenu([...UI_STR.titleMenu], true, {
+          prefs: this.c.prefs,
+          onOpenUpdate: () => openDomUpdateModal(this.c),
+        });
         if (sel === 0xff) continue;
       } else if (useWide) {
         scr.wideRenderer = (c2d, s) => renderWideTitle(c2d, art, s);

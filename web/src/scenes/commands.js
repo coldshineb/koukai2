@@ -45,6 +45,8 @@ import {
   syncPortraitRenderingClass,
 } from "../ui/modals.ts";
 import { runDomSettingsModal } from "../ui/hud.ts";
+import { openDomUpdateModal } from "../ui/update_modal.ts";
+import { formatBuildTimestamp, getBuildBadgeLabel, getBuildInfo } from "../core/build_info.ts";
 import { UI_STR } from "../ui/strings.ts";
 import { createDefaultPrefs, EXPERIMENTAL_TOGGLES, RULE_TOGGLES, savePrefs } from "../core/prefs.ts";
 import { runDomPersonInfo, runDomShipInfo } from "../ui/fleet_panel.ts";
@@ -2096,5 +2098,24 @@ export async function openDomSettings(ctx) {
         },
       },
     ],
+    updateInfo: (() => {
+      const info = getBuildInfo();
+      return {
+        buildLabel: `当前版本：${getBuildBadgeLabel(info)}`,
+        buildHint: `构建时间：${formatBuildTimestamp(info.builtAt)}（v${info.version}）`,
+        autoCheckToggle: {
+          label: "启动时自动检查 Nightly 更新",
+          hint: "仅 Nightly 发布版在进入标题画面时于后台静默检查，不阻塞开屏且不自动下载",
+          onText: "开",
+          offText: "关",
+          get: () => prefs.autoCheckUpdate !== false,
+          toggle: () => {
+            prefs.autoCheckUpdate = !(prefs.autoCheckUpdate !== false);
+            savePrefs(prefs);
+          },
+        },
+        onOpenUpdate: () => openDomUpdateModal(ctx),
+      };
+    })(),
   });
 }

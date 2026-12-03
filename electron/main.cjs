@@ -72,6 +72,22 @@ function resolveStaticPath(urlStr) {
   return safeJoin(WWW_ROOT, rel);
 }
 
+const ALLOWED_UPDATE_HOSTS = new Set([
+  "github.com",
+  "api.github.com",
+  "objects.githubusercontent.com",
+  "release-assets.githubusercontent.com",
+]);
+
+function isAllowedUpdateUrl(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || ""));
+    return u.protocol === "https:" && ALLOWED_UPDATE_HOSTS.has(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 function registerStorageIpc() {
   ipcMain.on("uw2:read-prefs-sync", (event) => {
     event.returnValue = readUtf8Safe(path.join(getSavesDir(), "uw2_prefs_v1.json"));
@@ -113,6 +129,52 @@ function registerStorageIpc() {
     if (res.canceled || !res.filePath) return { ok: false, canceled: true };
     writeFileAtomic(res.filePath, String(content ?? ""));
     return { ok: true, path: res.filePath };
+  });
+
+  ipcMain.handle("uw2:get-runtime-info", () => ({
+    platform: process.platform,
+    arch: process.arch,
+    appVersion: app.getVersion(),
+  }));
+
+  ipcMain.handle("uw2:open-external", async (_event, rawUrl) => {
+    if (!isAllowedUpdateUrl(rawUrl)) return false;
+    await shell.openExternal(String(rawUrl));
+    return true;
+  });
+
+  ipcMain.handle("uw2:fetch-update-text", async (_event, rawUrl) => {
+    if (!isAllowedUpdateUrl(rawUrl)) {
+      return { ok: false, status: 403, text: "", error: "Disallowed URL" };
+    }
+    try {
+      const res = await net.fetch(String(rawUrl), {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": `uw2-remake/${app.getVersion()}`,
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (res.url && !isAllowedUpdateUrl(res.url)) {
+        return { ok: false, status: 403, text: "", error: "Disallowed redirect host" };
+      }
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.byteLength > 2 * 1024 * 1024) {
+        return { ok: false, status: res.status || 413, text: "", error: "Response too large" };
+      }
+      return {
+        ok: res.ok,
+        status: res.status,
+        text: buf.toString("utf8"),
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        status: 0,
+        text: "",
+        error: err && err.message ? String(err.message) : "Network error",
+      };
+    }
   });
 }
 

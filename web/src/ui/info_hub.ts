@@ -225,7 +225,7 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
           if (data) {
             const topRow = document.createElement("div");
             topRow.className = "uw2-action-box";
-            topRow.style.cssText = "flex-direction:row;align-items:center;gap:12px;";
+            topRow.style.cssText = "flex-direction:row;flex-wrap:wrap;align-items:center;gap:12px;";
             const shipUrl = art?.shipUrl?.(data.typeId);
             if (shipUrl) {
               const img = document.createElement("img");
@@ -244,7 +244,7 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
             }
             const supNames = UI_STR.supplies;
             const supGrid = document.createElement("div");
-            supGrid.style.cssText = "flex:1;display:grid;grid-template-columns:repeat(2,1fr);gap:6px;";
+            supGrid.style.cssText = "flex:1 1 200px;min-width:0;display:grid;grid-template-columns:repeat(2,1fr);gap:6px;";
             for (let k = 0; k < 4; k++) {
               const box = document.createElement("div");
               box.className = "uw2-slot-card";
@@ -310,11 +310,11 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
             top.style.cssText = "flex-direction:row;align-items:center;gap:14px;";
             const img = document.createElement("img");
             img.className = "uw2-portrait-img";
-            img.style.cssText = "width:80px;height:100px;";
+            img.style.cssText = "width:80px;height:100px;flex-shrink:0;";
             void getPersonPortraitSrc(art, data.personBytes).then(src => { if (src) img.src = src; });
             top.appendChild(img);
             const hCol = document.createElement("div");
-            hCol.style.cssText = "display:flex;flex-direction:column;gap:4px;";
+            hCol.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;";
             data.headerLines.forEach((l: string, idx: number) => {
               const d = document.createElement("div");
               d.style.cssText = idx === 0 ? "font-size:18px;font-weight:700;" : "font-size:13px;color:var(--uw2-ink-muted);";
@@ -485,6 +485,8 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
           left.appendChild(btn);
         });
 
+        const rightPane = document.createElement("div");
+        rightPane.className = "uw2-pane";
         const right = document.createElement("div");
         right.className = "uw2-action-box";
         if (slots.length) {
@@ -511,7 +513,8 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
             right.appendChild(empty);
           }
         }
-        split.append(left, right);
+        rightPane.appendChild(right);
+        split.append(left, rightPane);
         root.appendChild(split);
       };
 
@@ -608,6 +611,8 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
           left.appendChild(btn);
         });
 
+        const rightPane = document.createElement("div");
+        rightPane.className = "uw2-pane";
         const right = document.createElement("div");
         right.className = "uw2-action-box";
         if (ids.length) {
@@ -646,7 +651,8 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
 
           right.append(head, descEl);
         }
-        split.append(left, right);
+        rightPane.appendChild(right);
+        split.append(left, rightPane);
         root.appendChild(split);
       };
 

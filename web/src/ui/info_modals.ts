@@ -56,6 +56,8 @@ export async function runDomBelongings(cmd: any): Promise<void> {
             left.appendChild(btn);
           });
 
+          const rightPane = document.createElement("div");
+          rightPane.className = "uw2-pane";
           const right = document.createElement("div");
           right.className = "uw2-action-box";
           const it = itemIds[selIdx];
@@ -114,7 +116,8 @@ export async function runDomBelongings(cmd: any): Promise<void> {
           btnRow.append(eqBtn, useBtn);
           right.append(head, btnRow);
 
-          split.append(left, right);
+          rightPane.appendChild(right);
+          split.append(left, rightPane);
           h.body.appendChild(split);
         }, true);
       };

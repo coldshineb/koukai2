@@ -706,8 +706,7 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
           right.appendChild(subBar);
 
           const box = document.createElement("div");
-          box.className = "uw2-action-box";
-          box.style.cssText = "flex:1 1 0;min-height:0;overflow-y:auto;";
+          box.className = "uw2-action-box uw2-pane-scroll-box";
           box.setAttribute("data-uw2-scroll", "1");
 
           const slot = fleetSlots[selIdx];

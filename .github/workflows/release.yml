@@ -12,6 +12,9 @@ on:
 permissions:
   contents: write
 
+env:
+  UW2_BUILD_CHANNEL: nightly
+
 concurrency:
   group: rolling-release-${{ github.ref }}
   cancel-in-progress: true
@@ -268,6 +271,15 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 60
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
 
       - name: Download build artifacts
         uses: actions/download-artifact@v8
@@ -285,21 +297,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="nightly"
-          SHORT_SHA="${GITHUB_SHA::7}"
-          STAMP="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M UTC+8')"
-
           git tag -f "$TAG" "$GITHUB_SHA"
           git push -f origin "$TAG"
 
           NOTES_FILE="$RUNNER_TEMP/release_notes.md"
-          printf '%s\n' \
-            "滚动更新的 \`main\` 分支最新测试版（固定覆盖 \`${TAG}\` 标签，每次构建先删除旧附件再上传新包）。" \
-            "" \
-            "- **构建提交**：\`${GITHUB_SHA}\`（\`${SHORT_SHA}\`）" \
-            "- **构建时间**：${STAMP}" \
-            "" \
-            "> 未配置仓库签名密钥时，Android APK 默认使用调试签名构建。" \
-            > "$NOTES_FILE"
+          MANIFEST_FILE="$RUNNER_TEMP/release_assets/nightly-manifest.json"
+          node tools/gen_nightly_manifest.mjs --sha "$GITHUB_SHA" --tag "$TAG" --out "$MANIFEST_FILE" --notes "$NOTES_FILE"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             OLD_ASSETS="$(gh release view "$TAG" --json assets --jq '.assets[].name' || true)"
