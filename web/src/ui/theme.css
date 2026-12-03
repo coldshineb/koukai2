@@ -262,8 +262,90 @@ html, body {
   pointer-events: auto;
 }
 #uw2-overlay > .uw2-world-hud,
-#uw2-overlay > .uw2-dialog-floating {
+#uw2-overlay > .uw2-dialog-floating,
+#uw2-overlay > .uw2-theater-fade,
+#uw2-overlay > .uw2-theater-bg,
+#uw2-overlay > .uw2-event-cg-overlay,
+#uw2-overlay > .uw2-theater-caption {
   pointer-events: none;
+}
+
+.uw2-theater-fade {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  z-index: 41;
+}
+
+.uw2-theater-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 41;
+  background: radial-gradient(circle at 50% 38%, rgba(20, 32, 52, 0.94), #040912 78%);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: min(8vh, 52px);
+}
+
+.uw2-theater-bg-frame {
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(14, 18, 28, 0.9);
+  border: 2px solid rgba(212, 175, 95, 0.72);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.78);
+}
+
+.uw2-theater-bg-img {
+  display: block;
+  width: min(408px, 60vw);
+  height: auto;
+  aspect-ratio: 136 / 112;
+  border-radius: 6px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.uw2-event-cg-overlay {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%);
+  z-index: 42;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(18, 12, 8, 0.92);
+  border: 2px solid rgba(212, 175, 95, 0.75);
+  box-shadow: 0 18px 54px rgba(0, 0, 0, 0.8);
+}
+
+.uw2-event-cg-img {
+  display: block;
+  max-width: min(520px, 78vw);
+  max-height: min(360px, 50vh);
+  width: auto;
+  height: auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  border-radius: 4px;
+}
+
+.uw2-theater-caption {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  transform: translate(-50%, -50%);
+  z-index: 43;
+  max-width: min(84%, 680px);
+  text-align: center;
+  white-space: pre-line;
+  font-family: var(--uw2-font-serif);
+  font-size: clamp(22px, 2.4vw, 30px);
+  font-weight: 600;
+  line-height: 1.7;
+  letter-spacing: 2px;
+  color: #f8f5ec;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
 }
 #uw2-overlay > .uw2-dialog-floating.has-actions {
   pointer-events: auto;

@@ -72,6 +72,7 @@ export class StoryRunner {
   duelHpFn: (() => number) | null = null;
   scenarioRef: any = null;
   lastUtf8Text = "";
+  blackout = false;
 
   constructor(
     ctx: any,
@@ -353,6 +354,7 @@ export class StoryRunner {
   }
   async closeAll(): Promise<void> {
     while (this.count) await this.closeTop();
+    if (this.isGaiden) this.host.closeAllPictures?.();
     this.cur = -1;
   }
 
@@ -445,10 +447,13 @@ export class StoryRunner {
     this.nextSec = 0;
     this.nextChap = 0;
     this.ret = 1;
+    this.blackout = false;
     if (this.handler) {
       await this.execSteps(this.handler.steps);
     }
+    this.blackout = false;
     await this.closeAll();
+    if (this.isGaiden && this.host.screenOp) await this.host.screenOp(1);
     this.advanceSectionOrChapter(doc);
 
     if (env.addTime === false && this.chap !== old) this.mem.setChapter(env, 0, 0);
@@ -496,13 +501,18 @@ export class StoryRunner {
       // 融合高层对话步骤
       case "say": {
         if (step.win !== undefined) this.winOpen(step.win);
+        const faceMask = this.isGaiden ? 0xffff : 0xff;
         if (this.cur >= 0) {
-          if (step.face !== undefined) this.host.drawFace(step.face & 0xff, this.W(this.cur));
-          else if (step.faceVar !== undefined) this.host.drawFace(this.getVar(step.faceVar) & 0xff, this.W(this.cur));
+          if (step.face !== undefined) this.host.drawFace(step.face & faceMask, this.W(this.cur));
+          else if (step.faceVar !== undefined) this.host.drawFace(this.getVar(step.faceVar) & faceMask, this.W(this.cur));
         }
         if (this.isUtf8Doc) {
           const expanded = this.expandTextUtf8(step.text);
-          this.showUtf8Text(expanded);
+          if (this.isGaiden && this.blackout && this.count === 0 && step.win === undefined && this.host.showBlackoutText) {
+            await this.host.showBlackoutText(expanded);
+          } else {
+            this.showUtf8Text(expanded);
+          }
         } else {
           this.expandText(step.text);
           this.host.showText(this.str);
@@ -589,15 +599,19 @@ export class StoryRunner {
         }
         return SIG_NONE;
       case "face":
-        if (this.cur >= 0) this.host.drawFace(step.face & 0xff, this.W(this.cur));
+        if (this.cur >= 0) this.host.drawFace(step.face & (this.isGaiden ? 0xffff : 0xff), this.W(this.cur));
         return SIG_NONE;
       case "face_var":
-        if (this.cur >= 0) this.host.drawFace(this.getVar(step.var) & 0xff, this.W(this.cur));
+        if (this.cur >= 0) this.host.drawFace(this.getVar(step.var) & (this.isGaiden ? 0xffff : 0xff), this.W(this.cur));
         return SIG_NONE;
       case "msg":
         if (this.isUtf8Doc) {
           const expanded = this.expandTextUtf8(step.text);
-          this.showUtf8Text(expanded);
+          if (this.isGaiden && this.blackout && this.count === 0 && this.host.showBlackoutText) {
+            await this.host.showBlackoutText(expanded);
+          } else {
+            this.showUtf8Text(expanded);
+          }
         } else {
           this.expandText(step.text);
           this.host.showText(this.str);
@@ -799,6 +813,8 @@ export class StoryRunner {
         if (this.host.sleep) await this.host.sleep(step.ticks);
         return SIG_NONE;
       case "screen_op":
+        if (this.isGaiden) await this.closeAll();
+        this.blackout = step.mode === 0;
         if (this.host.screenOp) await this.host.screenOp(step.mode);
         return SIG_NONE;
       case "discard_item":
@@ -825,6 +841,11 @@ export class StoryRunner {
       case "stage_nop":
         return SIG_NONE;
       case "ending":
+        this.blackout = false;
+        if (this.isGaiden) {
+          await this.closeAll();
+          await this.host.screenOp?.(1);
+        }
         await this.host.triggerEnding(step.code & 0xff);
         return SIG_STOP;
     }

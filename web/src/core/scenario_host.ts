@@ -3,7 +3,14 @@
 import type { IScenarioHost, ScenarioWindowDef } from "../ui/dos/protocol.ts";
 import { GameConst } from "../model/flags.ts";
 import { stripEscBytes, toSimp } from "../ui/text_util.ts";
-import { waitDomContinue } from "../ui/modals.ts";
+import {
+  getBuildingArtUrl,
+  getComposedPortraitCached,
+  getComposedPortraitSrc,
+  hasDom,
+  waitDomContinue,
+} from "../ui/modals.ts";
+import { hideDomWorldHud } from "../ui/hud.ts";
 
 export interface ModernScenarioDeps {
   runDuel: (scenario: any, person: number, duelVar?: number) => Promise<void>;
@@ -21,9 +28,13 @@ export class ModernScenarioHost implements IScenarioHost {
   private portraitImg: HTMLImageElement | null = null;
   private cgEl: HTMLElement | null = null;
   private fadeEl: HTMLElement | null = null;
+  private stageBgEl: HTMLElement | null = null;
+  private captionEl: HTMLElement | null = null;
+  private activeFaceId: number | null = null;
   private buffer = "";
   private activePictureWin = false;
   private readonly windowFaces = new Map<ScenarioWindowDef, number | null>();
+  private readonly composedStyleCache = new Map<number, number>();
 
   constructor(ctx: any, root: HTMLElement, getScene: () => any, deps: ModernScenarioDeps) {
     this.c = ctx;
@@ -73,18 +84,113 @@ export class ModernScenarioHost implements IScenarioHost {
     this.fadeEl = null;
   }
 
+  private destroyStageBg(): void {
+    this.stageBgEl?.remove();
+    this.stageBgEl = null;
+  }
+
+  private destroyCaption(): void {
+    this.captionEl?.remove();
+    this.captionEl = null;
+  }
+
+  private destroyTheaterLayers(): void {
+    this.destroyCg();
+    this.destroyCaption();
+    this.destroyStageBg();
+    this.destroyFade();
+  }
+
   private destroyCard(): void {
     this.cardEl?.remove();
     this.cardEl = null;
     this.textEl = null;
     this.portraitImg = null;
+    this.activeFaceId = null;
     this.buffer = "";
     this.windowFaces.clear();
   }
 
+  private ensureFade(): void {
+    if (!hasDom()) return;
+    hideDomWorldHud();
+    if (!this.fadeEl) {
+      const el = document.createElement("div");
+      el.className = "uw2-theater-fade";
+      this.root.appendChild(el);
+      this.fadeEl = el;
+    }
+  }
+
+  private waitTheaterPause(ms: number): Promise<void> {
+    if (!hasDom() || ms <= 0) return Promise.resolve();
+    return new Promise<void>(resolve => {
+      let settled = false;
+      const scope: HTMLElement | Window = document.getElementById("uw2-stage") ?? window;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        scope.removeEventListener("click", onClick as EventListener, true);
+        window.removeEventListener("keydown", onKey, true);
+        resolve();
+      };
+      const onClick = (e: MouseEvent) => {
+        if (document.querySelector(".uw2-modal-backdrop")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        done();
+      };
+      const onKey = (e: KeyboardEvent) => {
+        if (document.querySelector(".uw2-modal-backdrop")) return;
+        if (e.key === "Enter" || e.key === " " || e.key === "Escape") {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          done();
+        }
+      };
+      const timer = setTimeout(done, ms);
+      scope.addEventListener("click", onClick as EventListener, true);
+      window.addEventListener("keydown", onKey, true);
+    });
+  }
+
+  private resolveComposedStyle(faceId: number): number {
+    const hit = this.composedStyleCache.get(faceId);
+    if (hit !== undefined) return hit;
+    const m = this.c?.state?.model;
+    const portId = m?.globals?.port;
+    const style =
+      m && portId !== undefined && portId !== GameConst.EMPTY_SLOT
+        ? (m.port(portId).region & 7) % 7
+        : ((faceId & 0x3f) + ((faceId >> 8) & 0x3f)) % 7;
+    this.composedStyleCache.set(faceId, style);
+    return style;
+  }
+
   private syncPortrait(faceId: number | null): void {
+    this.activeFaceId = faceId;
     const img = this.portraitImg;
     if (!img) return;
+    if (faceId !== null && faceId !== 0xff && faceId !== 0xffff && (faceId & 0xc000) !== 0) {
+      const style = this.resolveComposedStyle(faceId);
+      const cached = getComposedPortraitCached(style, faceId);
+      if (cached) {
+        img.src = cached;
+        img.style.display = "block";
+        return;
+      }
+      img.removeAttribute("src");
+      img.style.display = "none";
+      void getComposedPortraitSrc(this.c?.art, style, faceId)
+        .then(src => {
+          if (!src || this.portraitImg !== img || this.activeFaceId !== faceId) return;
+          img.src = src;
+          img.style.display = "block";
+        })
+        .catch(() => {});
+      return;
+    }
     if (faceId !== null && faceId >= 0 && faceId < 256) {
       const url = this.c?.art?.portraitUrl?.(faceId);
       if (url) {
@@ -128,9 +234,15 @@ export class ModernScenarioHost implements IScenarioHost {
       return;
     }
     this.windowFaces.delete(w);
-    this.destroyCard();
+    if (this.windowFaces.size === 0) {
+      this.destroyCard();
+    } else {
+      this.clearWindowText(w);
+    }
+  }
+
+  closeAllPictures(): void {
     this.destroyCg();
-    this.destroyFade();
   }
 
   clearWindowText(_w: ScenarioWindowDef): void {
@@ -146,7 +258,7 @@ export class ModernScenarioHost implements IScenarioHost {
 
   drawFace(faceId: number, w: ScenarioWindowDef): void {
     this.ensureCard();
-    const fid = faceId & 0xff;
+    const fid = faceId & 0xffff;
     this.windowFaces.set(w, fid);
     this.syncPortrait(fid);
   }
@@ -315,30 +427,18 @@ export class ModernScenarioHost implements IScenarioHost {
   async showPicture(x: number, y: number, pic: number): Promise<void> {
     if (this.c.state?.campaign === "gaiden") {
       const url = this.c.art?.eventUrl?.(0, pic);
-      if (url && typeof document !== "undefined") {
+      if (url && hasDom()) {
         this.destroyCg();
         const wrap = document.createElement("div");
         wrap.className = "uw2-event-cg-overlay";
-        wrap.style.cssText = [
-          "position:absolute",
-          "left:50%",
-          "top:42%",
-          "transform:translate(-50%,-50%)",
-          "z-index:25",
-          "padding:8px",
-          "border-radius:10px",
-          "background:rgba(18,12,8,0.88)",
-          "border:2px solid rgba(212,175,95,0.7)",
-          "box-shadow:0 16px 48px rgba(0,0,0,0.7)",
-          "pointer-events:none",
-        ].join(";");
         const img = document.createElement("img");
+        img.className = "uw2-event-cg-img";
         img.src = url;
         img.alt = "";
-        img.style.cssText = "display:block;max-width:520px;max-height:360px;width:auto;height:auto;image-rendering:pixelated;border-radius:4px;";
         wrap.appendChild(img);
         this.root.appendChild(wrap);
         this.cgEl = wrap;
+        await this.waitTheaterPause(2000);
       }
       return;
     }
@@ -349,6 +449,19 @@ export class ModernScenarioHost implements IScenarioHost {
     graph.useFile("GRAPH.DAT");
   }
 
+  async showBlackoutText(text: string): Promise<void> {
+    const clean = (text ?? "").trim();
+    if (!clean || !hasDom()) return;
+    this.ensureFade();
+    this.destroyCaption();
+    const el = document.createElement("div");
+    el.className = "uw2-theater-caption";
+    el.textContent = clean;
+    this.root.appendChild(el);
+    this.captionEl = el;
+    await this.waitTheaterPause(2000);
+  }
+
   async sleep(ticks: number): Promise<void> {
     const ms = Math.min(2000, Math.max(0, ticks) * 20);
     if (!ms) return;
@@ -356,14 +469,13 @@ export class ModernScenarioHost implements IScenarioHost {
   }
 
   async screenOp(mode: number): Promise<void> {
-    if (typeof document === "undefined") return;
+    if (mode !== 0 && !this.fadeEl && !this.cgEl && !this.captionEl && !this.stageBgEl) return;
+    this.destroyCg();
+    this.destroyCaption();
+    this.destroyStageBg();
+    if (!hasDom()) return;
     if (mode === 0) {
-      if (!this.fadeEl) {
-        const el = document.createElement("div");
-        el.style.cssText = "position:absolute;inset:0;background:#000;opacity:0.85;z-index:20;pointer-events:none;transition:opacity 220ms;";
-        this.root.appendChild(el);
-        this.fadeEl = el;
-      }
+      this.ensureFade();
     } else {
       this.destroyFade();
     }
@@ -396,8 +508,29 @@ export class ModernScenarioHost implements IScenarioHost {
   }
 
   async refreshBuilding(bld: number): Promise<void> {
-    const url = this.c.art?.buildingUrl?.(bld);
-    if (url) this.c.scenarioFallbackArtUrl = url;
+    this.destroyFade();
+    this.destroyCaption();
+    this.destroyCg();
+    const url = getBuildingArtUrl(this.c, bld, this.getScene()) ?? this.c.art?.buildingUrl?.(bld);
+    if (url) {
+      this.c.scenarioFallbackArtUrl = url;
+      if (hasDom()) {
+        hideDomWorldHud();
+        this.destroyStageBg();
+        const bg = document.createElement("div");
+        bg.className = "uw2-theater-bg";
+        const frame = document.createElement("div");
+        frame.className = "uw2-theater-bg-frame";
+        const img = document.createElement("img");
+        img.className = "uw2-theater-bg-img";
+        img.src = url;
+        img.alt = "";
+        frame.appendChild(img);
+        bg.appendChild(frame);
+        this.root.appendChild(bg);
+        this.stageBgEl = bg;
+      }
+    }
     this.refreshPanels();
   }
 
@@ -421,15 +554,13 @@ export class ModernScenarioHost implements IScenarioHost {
 
   async runDuel(scenario: any, person: number, duelVar?: number): Promise<void> {
     this.destroyCard();
-    this.destroyCg();
-    this.destroyFade();
+    this.destroyTheaterLayers();
     await this.deps.runDuel(scenario, person, duelVar);
   }
 
   async triggerEnding(code: number): Promise<void> {
     this.destroyCard();
-    this.destroyCg();
-    this.destroyFade();
+    this.destroyTheaterLayers();
     await this.deps.triggerEnding(this.getScene(), code & 0xff);
   }
 }

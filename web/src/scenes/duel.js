@@ -107,7 +107,17 @@ export class Duel {
     this.c.win.stack.length = 0;
   }
   free() { this.active = false; hideDomDuelHud(); this.c.win.stack.length = 0; this.viewState = null; }
-  isAtSea() { return this.m.globals.port === GameConst.EMPTY_SLOT; }
+  duelBgMode() {
+    const g = this.m.globals;
+    if (g.port !== GameConst.EMPTY_SLOT) return "port";
+    if (this.c.state?.campaign === "gaiden") {
+      const oppAddr = this.u16(0x9d46);
+      const opp = oppAddr ? personByAddr(this.m, oppAddr) : null;
+      if (opp && (opp.portrait & 0xff) === 0x87) return "cliff";
+    }
+    return "sea";
+  }
+  isAtSea() { return this.duelBgMode() === "sea"; }
   weaponKind(sideIdx) {
     const k = 7 * this.h;
     return sideIdx === 0 ? this.u8(0xa020 + k) : this.u8(0xa027 - k);
@@ -118,6 +128,18 @@ export class Duel {
     const { scr, graph, kao, con, printf } = this.c, m = this.m, g = m.globals, h = this.h;
     const diP = personByAddr(m, h === 0 ? this.u16(0x9d44) : this.u16(0x9d46));
     const siP = personByAddr(m, h === 0 ? this.u16(0x9d46) : this.u16(0x9d44));
+    const bgMode = this.duelBgMode();
+    if (this.c.art && hasDom()) {
+      const bgEntry = bgMode === "port" ? this.c.art.graphEntry?.("GRAPH.DAT", 0x18) : null;
+      const bgUrl = bgMode === "cliff"
+        ? this.c.art.backgroundUrl?.("ending_cliff")
+        : bgMode === "port"
+          ? (bgEntry ? `${this.c.art.baseUrl}/${bgEntry.path}` : null)
+          : this.c.art.backgroundUrl?.("duel_bg");
+      const deckUrl = this.c.art.duelDeckUrl?.(bgMode);
+      const urls = [bgUrl, deckUrl].filter(Boolean);
+      if (urls.length) await this.c.art.preloadUrls(urls).catch(() => {});
+    }
     scr.clear(0);                                                       // 07f7
     graph.draw(0x17, 0, 0);
     if (g.port !== GameConst.EMPTY_SLOT) graph.draw(0x18, 0x50, 0xa8);

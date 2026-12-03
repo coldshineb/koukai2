@@ -49,6 +49,7 @@ export { toSimp, encodeTextLossy, encodeTextForFont } from "../../web/src/ui/t2s
 export { GameClock } from "../../web/src/game/clock.js";
 export { Buildings } from "../../web/src/scenes/buildings.js";
 export { ItemShop } from "../../web/src/scenes/itemshop.js";
+export { Duel } from "../../web/src/scenes/duel.js";
 export { cprintf } from "../../web/src/ui/dos/printf.js";
 `,
   "utf8",
@@ -736,6 +737,104 @@ await test("Phase 7: Gaiden ItemShop (Genoa [9,21,58]), encodeTextLossy & itemIn
   }
   const swordLines = b.itemInfoLines(9, 0);
   assert.ok(swordLines.some(l => l.includes("刀身长四十～五十厘米的厚刃蛮刀")), `Expected verbatim description for item 9: ${swordLines}`);
+});
+
+await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles, 16-bit portraits & gd_call(3,1)", async () => {
+  const duelData = JSON.parse(fs.readFileSync(path.join(assets, "data/duel.json"), "utf8"));
+  const battleData = JSON.parse(fs.readFileSync(path.join(assets, "data/battle.json"), "utf8"));
+  const baseArt = JSON.parse(fs.readFileSync(path.join(assets, "art/manifest.json"), "utf8"));
+  const gaidenArt = JSON.parse(fs.readFileSync(path.join(assets, "art/gaiden/manifest.json"), "utf8"));
+
+  const reg = new M.ArtRegistry("assets");
+  reg.manifest = baseArt;
+  reg.setCampaignOverlay(gaidenArt, "gaiden");
+  assert.equal(reg.duelDeckUrl("sea"), "assets/art/duel/deck_sea.png");
+  assert.equal(reg.duelDeckUrl("port"), "assets/art/duel/deck_port.png");
+  assert.equal(reg.duelDeckUrl("cliff"), "assets/art/gaiden/duel/deck_cliff.png");
+  assert.equal(reg.backgroundUrl("ending_cliff"), "assets/art/gaiden/backgrounds/ending_cliff.png");
+
+  const bM = M.encodeState(worldMiranda, schema, codec);
+  const st = new M.GameState(bM, schema);
+  st.setCampaign("gaiden");
+  const d = new M.Duel({ state: st, art: reg }, { duel: { J: duelData }, battle: battleData });
+  const gil = st.model.person(60);
+  gil.portrait = 0x87; // story1 ch12 s7 [111] sets person[60].portrait = 135 (基尔) before duel
+  assert.equal(gil.portrait & 0xff, 0x87);
+  d.set16(0x9d44, st.model.heroPerson().addr);
+  d.set16(0x9d46, gil.addr);
+
+  st.model.globals.port = 0xff;
+  assert.equal(d.duelBgMode(), "cliff");
+  assert.equal(d.isAtSea(), false);
+
+  st.model.globals.port = 8;
+  assert.equal(d.duelBgMode(), "port");
+  assert.equal(d.isAtSea(), false);
+
+  st.model.globals.port = 0xff;
+  d.set16(0x9d46, st.model.person(1).addr);
+  assert.equal(d.duelBgMode(), "sea");
+  assert.equal(d.isAtSea(), true);
+
+  // StoryRunner blackout intertitles, 16-bit portrait IDs, and gd_call(3,1) port restore
+  const { st: st2, runner } = makeGaidenRunner(worldMiranda);
+  const events = [];
+  const customHost = {
+    openWindow() { events.push(["open"]); },
+    async closeWindow() { events.push(["close"]); },
+    clearWindowText() {},
+    selectWindow() {},
+    drawFace(id) { events.push(["face", id]); },
+    showText() {},
+    showTextUtf8(t) { events.push(["text", t]); },
+    async showBlackoutText(t) { events.push(["blackoutText", t]); },
+    closeAllPictures() { events.push(["closePics"]); },
+    async waitKey() {},
+    async selectMenu() { return 0; },
+    async selectMenuUtf8() { return 0; },
+    async confirmYesNo() { return true; },
+    playMusic() {},
+    playGaidenMusic() {},
+    async showPicture(_x, _y, pic) { events.push(["pic", pic]); },
+    async sleep() {},
+    async screenOp(mode) { events.push(["screenOp", mode]); },
+    async refreshBuilding(bld) { events.push(["refreshBuilding", bld]); },
+    refreshPanels() {},
+    recalcFleetStrength() { return true; },
+    resumeFleet() { return true; },
+    async runDuel() {},
+    async triggerEnding(code) { events.push(["ending", code]); },
+  };
+  const warns = [];
+  const mem2 = new M.ScenarioMemoryAdapter(runner.c, m => warns.push(m));
+  const r2 = new M.StoryRunner(runner.c, mem2, customHost, m => warns.push(m));
+  r2.setVmConfig(vmConfig);
+  st2.model.globals.port = 0xff;
+  st2.model.globals.lastPort = 0xff;
+  const mockDoc = {
+    id: "test",
+    campaign: "gaiden",
+    encoding: "utf8",
+    chapters: [{
+      sections: [{
+        handlers: [{
+          steps: [
+            { op: "say", win: 2, face: 53925, text: "全16位头像" },
+            { op: "screen_op", mode: 0 },
+            { op: "say", text: "在山崖上" },
+            { op: "gd_call", group: 3, id: 1 },
+          ],
+        }],
+      }],
+    }],
+  };
+  r2.handler = mockDoc.chapters[0].sections[0].handlers[0];
+  await r2.runHandler(mockDoc, M.ENV_HERO);
+  assert.ok(events.some(e => e[0] === "face" && e[1] === 53925), `Expected full 16-bit portrait 53925, got ${JSON.stringify(events)}`);
+  assert.ok(events.some(e => e[0] === "blackoutText" && e[1] === "在山崖上"), `Expected blackoutText 在山崖上, got ${JSON.stringify(events)}`);
+  assert.ok(events.some(e => e[0] === "refreshBuilding" && e[1] === 1), `Expected gd_call(3,1) refreshBuilding(1), got ${JSON.stringify(events)}`);
+  assert.equal(st2.model.globals.port, 49, "Expected gd_call(3,1) to restore g.port=49 when g.port=0xFF & lastPort=0xFF");
+  assert.equal(warns.length, 0, `Unexpected warnings: ${warns}`);
 });
 
 console.log(`[gaiden_tests] passed=${passed} failed=${failed}`);

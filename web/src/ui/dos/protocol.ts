@@ -50,6 +50,8 @@ export interface IScenarioHost {
   playMusic(song: number): void;
   playGaidenMusic?(song: number): void;
   showPicture(x: number, y: number, pic: number): Promise<void>;
+  showBlackoutText?(text: string): Promise<void>;
+  closeAllPictures?(): void;
   sleep?(ticks: number): Promise<void>;
   screenOp?(mode: number): Promise<void>;
   discardItem?(): Promise<void>;

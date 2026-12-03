@@ -202,10 +202,27 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: any, duel: an
   const dm = art?.manifest?.duel;
   const getImg = (entry: any) => (entry ? art.getImage(`${art.baseUrl}/${entry.path}`) : null);
 
-  const deckEntry = duel.isAtSea?.() ? dm?.decks?.sea : dm?.decks?.port;
-  const deckImg = getImg(deckEntry);
-  const bgEntry = art?.backgroundUrl?.("duel_bg");
-  const bgImg = bgEntry ? art.getImage(bgEntry) : null;
+  const bgMode: "sea" | "port" | "cliff" = duel.duelBgMode?.() ?? (duel.isAtSea?.() ? "sea" : "port");
+  const deckUrl = art?.duelDeckUrl?.(bgMode)
+    ?? (dm?.decks?.[bgMode] ? `${art.baseUrl}/${dm.decks[bgMode].path}` : null);
+  const deckImg = deckUrl ? art.getImage(deckUrl) : null;
+
+  let bgUrl: string | null = null;
+  let bgCrop: readonly [number, number, number, number] = [120, 176, 400, 120];
+  let bgFallback = "#101b2d";
+  if (bgMode === "cliff") {
+    bgUrl = art?.backgroundUrl?.("ending_cliff") ?? null;
+    bgCrop = [40, 8, 400, 120];
+    bgFallback = "#0098ff";
+  } else if (bgMode === "port") {
+    const portBgEntry = art?.graphEntry?.("GRAPH.DAT", 0x18);
+    bgUrl = portBgEntry ? `${art.baseUrl}/${portBgEntry.path}` : null;
+    bgCrop = [40, 8, 400, 120];
+    bgFallback = "#120906";
+  } else {
+    bgUrl = art?.backgroundUrl?.("duel_bg") ?? null;
+  }
+  const bgImg = bgUrl ? art.getImage(bgUrl) : null;
 
   ctx.save();
   ctx.beginPath();
@@ -213,10 +230,10 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: any, duel: an
   ctx.clip();
 
   if (bgImg) {
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(bgImg, 120, 176, 400, 120, dx, dy, dw, dh);
+    ctx.imageSmoothingEnabled = bgMode === "sea" && (bgImg.naturalWidth || 640) > 640;
+    ctx.drawImage(bgImg, bgCrop[0], bgCrop[1], bgCrop[2], bgCrop[3], dx, dy, dw, dh);
   } else {
-    ctx.fillStyle = "#101b2d";
+    ctx.fillStyle = bgFallback;
     ctx.fillRect(dx, dy, dw, dh);
   }
 
@@ -246,7 +263,7 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: any, duel: an
   };
 
   const drawRail = (pos: number, winColOffset: number) => {
-    if (!duel.isAtSea?.()) return;
+    if (bgMode !== "sea") return;
     const p = pos + 7;
     if (p <= 8) {
       const railL = getImg(dm?.rails?.left);

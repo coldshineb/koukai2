@@ -4,6 +4,7 @@
 //   Group 2: 0 萨尔瓦多海盗进贡与爵位结算 (30/80/200 金块); 1 萨尔瓦多海上追逐过场; 2 洋上要塞最终海战
 //   Group 3: 重绘港内建筑背景与标题
 //   Group 4: 强制触发离港/码头剧情检查 (building = 0x13)
+import { GameConst } from "../model/flags.ts";
 import type { StoryRunner } from "./story_runner.ts";
 
 /** 萨尔瓦多海盗进贡门槛 (单位: 1 万金币 = 1 金块; 对照 0x47F068: 30, 80, 200) */
@@ -153,8 +154,15 @@ export async function runGaidenCallback(runner: StoryRunner, group: number, id: 
     }
 
     case 3: {
-      // 0x442f30: 重绘当前港口建筑场景背景与栏位 (id = 建筑编号)
+      // 0x442f30: 若在海域 (port === 0xFF) 则先恢复 lastPort (或港口 49)，关窗、清除黑屏并重绘港口建筑背景
+      const m = runner.m;
+      const g = m.globals;
+      if (g.port === GameConst.EMPTY_SLOT) {
+        g.port = g.lastPort < 0x82 ? g.lastPort : 49;
+      }
       const bld = id & 0x7f;
+      await runner.closeAll();
+      runner.blackout = false;
       if (runner.host.refreshBuilding) {
         await runner.host.refreshBuilding(bld);
       } else {

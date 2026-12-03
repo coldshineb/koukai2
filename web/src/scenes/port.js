@@ -127,13 +127,20 @@ export async function loadPortAssets(ctx) {
     ]).catch(() => {});
     const dm = ctx.art.manifest?.duel;
     if (dm) {
+      const portBg = ctx.art.graphEntry?.("GRAPH.DAT", 0x18);
       const duelUrls = [
-        dm.decks?.sea?.path,
-        dm.decks?.port?.path,
-        dm.rails?.left?.path,
-        dm.rails?.right?.path,
-        ...Object.values(dm.fighters ?? {}).map(f => f.path),
-      ].filter(Boolean).map(p => `${ctx.art.baseUrl}/${p}`);
+        ...[
+          dm.decks?.sea?.path,
+          dm.decks?.port?.path,
+          dm.rails?.left?.path,
+          dm.rails?.right?.path,
+          portBg?.path,
+          ...Object.values(dm.fighters ?? {}).map(f => f.path),
+        ].filter(Boolean).map(p => `${ctx.art.baseUrl}/${p}`),
+        ctx.art.backgroundUrl?.("duel_bg"),
+        ctx.art.backgroundUrl?.("ending_cliff"),
+        ctx.art.duelDeckUrl?.("cliff"),
+      ].filter(Boolean);
       void ctx.art.preloadUrls(duelUrls).catch(() => {});
     }
   }

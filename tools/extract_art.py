@@ -164,7 +164,7 @@ def extract_graph_art(pals, manifest):
     g1_reuse[25] = manifest["backgrounds"]["worldmap"]
     g1_reuse[27] = manifest["backgrounds"]["gamble_bg"]
     g1_8col = {0, 2, 3, 4, 5, 62}
-    g1_pal = {26: "battle"}
+    g1_pal = {24: "battle", 26: "battle"}
 
     js_g1 = r"""
 const fs = require('fs');

@@ -32,7 +32,7 @@ export interface DuelFighterSheet extends ArtEntry {
 }
 
 export interface DuelManifest {
-  decks: { sea: ArtEntry; port: ArtEntry };
+  decks: { sea: ArtEntry; port: ArtEntry; cliff?: ArtEntry };
   rails: { left: ArtEntry; right: ArtEntry };
   fighters: Record<string, DuelFighterSheet>;
 }
@@ -287,6 +287,12 @@ export class ArtRegistry {
     const ov = this.overlayManifest?.backgrounds?.[name];
     if (ov) return this.resolve(ov, true);
     return this.resolve(this.manifest?.backgrounds[name]);
+  }
+
+  duelDeckUrl(mode: "sea" | "port" | "cliff"): string | null {
+    const ov = this.overlayManifest?.duel?.decks?.[mode];
+    if (ov) return this.resolve(ov, true);
+    return this.resolve(this.manifest?.duel?.decks?.[mode]);
   }
 
   duelFighter(key: string): { sheet: DuelFighterSheet; url: string } | null {

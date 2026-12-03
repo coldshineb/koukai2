@@ -1676,7 +1676,7 @@ def extract_gaiden_art(pe, kd_dir):
         return {"path": rel, "w": w, "h": h}
 
     manifest["ships"]["25"] = extract_graph(69, "ships/ship_25.png", pal_ships)
-    manifest["backgrounds"]["ending_cliff"] = extract_graph(70, "backgrounds/ending_cliff.png", pal_day)
+    manifest["backgrounds"]["ending_cliff"] = extract_graph(70, "backgrounds/ending_cliff.png", pal_battle)
     manifest["backgrounds"]["hero_select_gaiden"] = extract_graph(71, "backgrounds/hero_select_gaiden.png", pal_day)
     manifest["backgrounds"]["worldmap_gaiden"] = extract_graph(66, "backgrounds/worldmap_gaiden.png", pal_day)
     for b in range(16):
@@ -1777,7 +1777,16 @@ def extract_gaiden_art(pe, kd_dir):
     }
     print("  [HDAT.PUT] 14 alpha-masked Sea Fortress hex sprites extracted")
 
-    # 7. Duel fighters: IAP1 (Miranda), IAP2 (Salvador), IAE2..IAE6 (5 unique Gaiden duelists)
+    # 7. Duel fighters & Gaiden mountain duel deck: IAP1 (Miranda), IAP2 (Salvador), IAE2..IAE6, DATA1[19]
+    d1_entries = uw2lib.ls_unpack(open(os.path.join(kd_dir, "DATA1.LZW"), "rb").read())
+    cliff_idx = uw2lib.planar(d1_entries[19], 384, 120, 4, "byte").flatten()
+    save_rgb(
+        os.path.join(GAIDEN_ART, "duel/deck_cliff.png"),
+        384,
+        120,
+        [pal_battle[int(c) & 15] for c in cliff_idx],
+    )
+    manifest["duel"]["decks"] = {"cliff": {"path": "duel/deck_cliff.png", "w": 384, "h": 120}}
     for fn, key in [
         ("IAP1.LZW", "iap1"), ("IAP2.LZW", "iap2"),
         ("IAE2.LZW", "iae2"), ("IAE3.LZW", "iae3"),
@@ -1787,7 +1796,7 @@ def extract_gaiden_art(pe, kd_dir):
         manifest["duel"]["fighters"][key] = extract_duel_fighter(
             os.path.join(kd_dir, fn), pal_battle, os.path.join(GAIDEN_ART, rel), rel
         )
-    print("  [IAP/IAE] 7 Gaiden duel fighter spritesheets extracted (iap1..2, iae2..6)")
+    print("  [IAP/IAE/DATA1] deck_cliff + 7 Gaiden duel fighter spritesheets extracted (iap1..2, iae2..6)")
 
     # 8. PORTCHIP.LZW (7 tilesets × 256 tiles of 16x16 packed 4bpp hi_lo = 256x256 PNGs; includes tiles 240..243!)
     pc_entries = uw2lib.ls_unpack(open(os.path.join(kd_dir, "PORTCHIP.LZW"), "rb").read())

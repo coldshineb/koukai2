@@ -10163,6 +10163,13 @@
           ]
         ]
       }
+    },
+    "decks": {
+      "cliff": {
+        "path": "duel/deck_cliff.png",
+        "w": 384,
+        "h": 120
+      }
     }
   }
 }
