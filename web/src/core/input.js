@@ -190,7 +190,14 @@ export function bindInput(canvas, sys, scr = null) {
   const gInput = /** @type {Record<string, unknown>} */ (globalThis);
   gInput.__uw2TriggerRightClick = triggerRightClick;
   gInput.__uw2SetTouchDir = (keyCode, down) => {
+    if (down && uiBusy()) {
+      sys.clearHeldDirs?.();
+      return;
+    }
     sys.setDirHeld?.(`touch_${keyCode}`, keyCode, Boolean(down));
+  };
+  gInput.__uw2ClearHeldDirs = () => {
+    sys.clearHeldDirs?.();
   };
   gInput.__uw2HandleBack = () => {
     if (document.querySelector(".uw2-gaiden-video-overlay, .uw2-gaiden-intro-overlay, .uw2-gaiden-ending-overlay")) {

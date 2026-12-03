@@ -214,9 +214,18 @@ export async function getPersonPortraitSrc(art: any, rec: Uint8Array): Promise<s
   return getComposedPortraitSrc(art, rec[0x31] & 15, parts);
 }
 
+function clearWorldHeldInputs(): void {
+  const fn = (globalThis as { __uw2ClearHeldDirs?: () => void }).__uw2ClearHeldDirs;
+  fn?.();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("uw2:modal-open"));
+  }
+}
+
 function pushModalLock() {
   modalDepth++;
   document.body.dataset.uw2Modal = "open";
+  clearWorldHeldInputs();
 }
 
 function popModalLock() {
@@ -419,6 +428,23 @@ export function createDomModal(opts: {
       if (e.target === backdrop) { doClose(); opts.onCancel?.(); }
     });
   }
+
+  // 吞掉弹窗挂载瞬间由底层方向盘/画布遗留的抬手幽灵 click，防止未在弹窗内按下就误触列表项
+  let sawGestureDownInside = false;
+  const markGestureDown = () => { sawGestureDownInside = true; };
+  backdrop.addEventListener("pointerdown", markGestureDown, true);
+  backdrop.addEventListener("mousedown", markGestureDown, true);
+  backdrop.addEventListener("touchstart", markGestureDown, true);
+  backdrop.addEventListener("click", e => {
+    if (!e.isTrusted) return;
+    const pe = e as PointerEvent;
+    if (pe.pointerType === "" && e.detail === 0) return;
+    if (!sawGestureDownInside) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    }
+  }, true);
 
   // 原版大航海时代 II 右键返回/关闭手感：在最顶层弹窗内任意处右键即等同 Esc 返回
   const openedAt = performance.now();
@@ -1092,10 +1118,31 @@ export function runDomFloatingYesNo(scr: any, yesLabel = "是", noLabel = "否")
   if (!hasDom()) return Promise.resolve(0);
   return new Promise(resolve => {
     let settled = false;
+    let sawChoiceDownInside = false;
     document.body.dataset.uw2DialogChoice = "open";
+    clearWorldHeldInputs();
+    const markChoiceDown = () => { sawChoiceDownInside = true; };
+    const guardChoiceClick = (e: MouseEvent) => {
+      if (!e.isTrusted) return;
+      const pe = e as PointerEvent;
+      if (pe.pointerType === "" && e.detail === 0) return;
+      if (!sawChoiceDownInside) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+      }
+    };
+    dialogEl?.addEventListener("pointerdown", markChoiceDown, true);
+    dialogEl?.addEventListener("mousedown", markChoiceDown, true);
+    dialogEl?.addEventListener("touchstart", markChoiceDown, true);
+    dialogEl?.addEventListener("click", guardChoiceClick, true);
     const cleanup = () => {
       floatingYesNo = null;
       delete document.body.dataset.uw2DialogChoice;
+      dialogEl?.removeEventListener("pointerdown", markChoiceDown, true);
+      dialogEl?.removeEventListener("mousedown", markChoiceDown, true);
+      dialogEl?.removeEventListener("touchstart", markChoiceDown, true);
+      dialogEl?.removeEventListener("click", guardChoiceClick, true);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("contextmenu", onContext, true);
       lastDialogKey = "";

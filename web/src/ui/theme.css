@@ -2798,7 +2798,9 @@ body.uw2-pixel-portraits .uw2-gamble-portrait {
   z-index: 32;
 }
 
-body[data-uw2-title-active="1"] .uw2-touch-hud {
+body[data-uw2-title-active="1"] .uw2-touch-hud,
+body[data-uw2-modal="open"] .uw2-touch-hud,
+body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
   display: none;
 }
 

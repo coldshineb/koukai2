@@ -171,6 +171,13 @@ export class ModernShell {
       ["right", 0x1c, "▶"],
       ["down", 0x1f, "▼"],
     ];
+    const dirBtns: HTMLButtonElement[] = [];
+    const clearDpadButtons = () => {
+      for (const b of dirBtns) b.classList.remove("active");
+      const clearFn = (globalThis as { __uw2ClearHeldDirs?: () => void }).__uw2ClearHeldDirs;
+      clearFn?.();
+    };
+
     for (const [cls, keyCode, sym] of dirSpecs) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -178,16 +185,32 @@ export class ModernShell {
       btn.textContent = sym;
       const setHeld = (down: boolean, e: Event) => {
         e.preventDefault();
+        e.stopPropagation();
+        const uiLocked = document.body.dataset.uw2Modal === "open" || document.body.dataset.uw2DialogChoice === "open";
+        const activeDown = down && !uiLocked;
         const fn = (globalThis as { __uw2SetTouchDir?: (code: number, d: boolean) => void }).__uw2SetTouchDir;
-        fn?.(keyCode, down);
-        btn.classList.toggle("active", down);
+        fn?.(keyCode, activeDown);
+        btn.classList.toggle("active", activeDown);
       };
-      btn.addEventListener("pointerdown", e => setHeld(true, e));
+      btn.addEventListener("pointerdown", e => {
+        setHeld(true, e);
+        if (document.body.dataset.uw2Modal !== "open" && document.body.dataset.uw2DialogChoice !== "open") {
+          try { btn.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
+        }
+      });
       btn.addEventListener("pointerup", e => setHeld(false, e));
       btn.addEventListener("pointercancel", e => setHeld(false, e));
+      btn.addEventListener("lostpointercapture", e => { if (btn.classList.contains("active")) setHeld(false, e); });
       btn.addEventListener("pointerleave", e => { if (btn.classList.contains("active")) setHeld(false, e); });
+      btn.addEventListener("touchstart", e => { e.stopPropagation(); }, { passive: false });
+      btn.addEventListener("touchend", e => { e.preventDefault(); e.stopPropagation(); }, { passive: false });
+      btn.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); });
+      dirBtns.push(btn);
       dpad.appendChild(btn);
     }
+
+    window.addEventListener("uw2:modal-open", clearDpadButtons);
+    window.addEventListener("blur", clearDpadButtons);
 
     const actions = document.createElement("div");
     actions.className = "uw2-touch-actions";
@@ -195,16 +218,23 @@ export class ModernShell {
     padToggle.type = "button";
     padToggle.className = "uw2-touch-pill";
     padToggle.textContent = "方向盘";
-    padToggle.addEventListener("click", () => {
+    padToggle.addEventListener("pointerdown", e => e.stopPropagation());
+    padToggle.addEventListener("touchstart", e => e.stopPropagation(), { passive: true });
+    padToggle.addEventListener("click", e => {
+      e.stopPropagation();
       dpad.hidden = !dpad.hidden;
       padToggle.classList.toggle("active", !dpad.hidden);
+      if (dpad.hidden) clearDpadButtons();
     });
 
     const rightBtn = document.createElement("button");
     rightBtn.type = "button";
     rightBtn.className = "uw2-touch-pill";
     rightBtn.textContent = "右键 / 返回";
-    rightBtn.addEventListener("click", () => {
+    rightBtn.addEventListener("pointerdown", e => e.stopPropagation());
+    rightBtn.addEventListener("touchstart", e => e.stopPropagation(), { passive: true });
+    rightBtn.addEventListener("click", e => {
+      e.stopPropagation();
       const fn = (globalThis as { __uw2TriggerRightClick?: () => void }).__uw2TriggerRightClick;
       fn?.();
     });
