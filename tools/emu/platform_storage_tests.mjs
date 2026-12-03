@@ -17,6 +17,7 @@ export { createEmptyBundleV2, createSaveSlotV2 } from "../../web/src/save/format
 export { loadPrefs, savePrefs } from "../../web/src/core/prefs.ts";
 export { getNativePlatform, exportViaNativeDialog } from "../../web/src/save/storage_bridge.ts";
 export { createScrollMemory, syncAndroidSafeInsets, initSafeAreaSync, getSafeInsets } from "../../web/src/ui/modals.ts";
+export { calcLandWaterMatchFood } from "../../web/src/ui/sea_modals.ts";
 export { ArtRegistry } from "../../web/src/core/art_registry.ts";
 export { TextCodec, encodeState } from "../../web/src/game/data.js";
 `,
@@ -380,6 +381,23 @@ await test("ArtRegistry.retainPortHdStyle evicts inactive styles and notifies El
 
   if (origImg === undefined) delete globalThis.Image; else globalThis.Image = origImg;
   if (origWin === undefined) delete globalThis.window; else globalThis.window = origWin;
+});
+
+await test("calcLandWaterMatchFood fills ship deficits first then fleet water shortfall", async () => {
+  const ships = [
+    { slot: 0, name: "A", captain: "C1", crew: 30, waterRaw: 15, foodRaw: 300, usedCargo: 45, maxCargo: 50, free: 5 },
+    { slot: 1, name: "B", captain: "C2", crew: 40, waterRaw: 200, foodRaw: 200, usedCargo: 40, maxCargo: 90, free: 50 },
+  ];
+  const adds = M.calcLandWaterMatchFood(ships);
+  assert.equal(adds.get(0), 5, "ship 0 fills its max free 5 barrels toward its own deficit");
+  assert.equal(adds.get(1), 24, "ship 1 covers remaining 240 raw water shortfall");
+  const nextWater = (Math.trunc(15 / 10) + 5) * 10 + (Math.trunc(200 / 10) + 24) * 10;
+  assert.equal(nextWater, 500, "total fleet water exactly matches total food (500)");
+
+  const alreadyFull = M.calcLandWaterMatchFood([
+    { slot: 0, name: "A", captain: "C1", crew: 30, waterRaw: 250, foodRaw: 200, usedCargo: 45, maxCargo: 50, free: 5 },
+  ]);
+  assert.equal(alreadyFull.size, 0, "returns empty map when water already >= food");
 });
 
 console.log(`[platform_storage_tests] passed=${passed} failed=${failed}`);

@@ -7,6 +7,289 @@ export interface LandRepairRow {
   max: number;
 }
 
+export interface LandWaterShip {
+  slot: number;
+  name: string;
+  captain: string;
+  shipImgUrl?: string | null;
+  crew: number;
+  /** 船上当前原版水点数（1 桶 = 10 点） */
+  waterRaw: number;
+  /** 船上当前原版粮食点数（1 桶 = 10 点） */
+  foodRaw: number;
+  usedCargo: number;
+  maxCargo: number;
+  free: number;
+}
+
+export interface LandWaterModalOptions {
+  ships: readonly LandWaterShip[];
+  greetMsg?: string;
+  fullMsg?: string;
+}
+
+/** 计算「按粮补水」各船补水桶数：优先补齐单船水<粮缺口，再补齐整支舰队淡水至不低于粮食天数 */
+export function calcLandWaterMatchFood(ships: readonly LandWaterShip[]): Map<number, number> {
+  const out = new Map<number, number>();
+  let totalWater = 0;
+  let totalFood = 0;
+  for (const s of ships) {
+    totalWater += Math.max(0, s.waterRaw);
+    totalFood += Math.max(0, s.foodRaw);
+  }
+  let remRaw = Math.max(0, totalFood - totalWater);
+  if (remRaw <= 0) return out;
+
+  const addOnShip = (s: LandWaterShip, targetRaw: number) => {
+    const prev = out.get(s.slot) || 0;
+    const avail = Math.max(0, s.free - prev);
+    if (avail <= 0 || targetRaw <= 0) return;
+    const lostRem = prev === 0 ? (Math.max(0, s.waterRaw) % 10) : 0;
+    const want = Math.ceil((targetRaw + lostRem) / 10);
+    const take = Math.min(avail, Math.max(0, want));
+    if (take <= 0) return;
+    const beforeRaw = prev > 0 ? (Math.trunc(s.waterRaw / 10) + prev) * 10 : s.waterRaw;
+    const afterRaw = (Math.trunc(s.waterRaw / 10) + prev + take) * 10;
+    out.set(s.slot, prev + take);
+    remRaw = Math.max(0, remRaw - Math.max(0, afterRaw - beforeRaw));
+  };
+
+  // 第 1 轮：优先补足单船水 < 粮的缺口
+  for (const s of ships) {
+    if (remRaw <= 0) break;
+    const shipGap = Math.max(0, s.foodRaw - s.waterRaw);
+    if (shipGap > 0) addOnShip(s, Math.min(shipGap, remRaw));
+  }
+  // 第 2 轮：按舰队顺序补齐剩余整队淡水缺口
+  for (const s of ships) {
+    if (remRaw <= 0) break;
+    addOnShip(s, remRaw);
+  }
+  return out;
+}
+
+/** 上陆探索期间的现代多船一键补水弹窗（复用酒馆/码头同款卡片滑块与快捷操作），确认返回各船补水桶数 Map，取消返回 null */
+export function runDomLandWaterModal(opts: LandWaterModalOptions): Promise<Map<number, number> | null> {
+  const { ships, greetMsg = "发现清泉。", fullMsg = "不能再装了。" } = opts;
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = (res: Map<number, number> | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(res);
+    };
+
+    const totalFree = ships.reduce((acc, s) => acc + Math.max(0, s.free), 0);
+    const totalCrew = ships.reduce((acc, s) => acc + Math.max(0, s.crew), 0);
+    const baseWaterRaw = ships.reduce((acc, s) => acc + Math.max(0, s.waterRaw), 0);
+    const totalFoodRaw = ships.reduce((acc, s) => acc + Math.max(0, s.foodRaw), 0);
+    const curWaterDays = totalCrew > 0 ? Math.trunc(baseWaterRaw / totalCrew) : 0;
+    const foodDays = totalCrew > 0 ? Math.trunc(totalFoodRaw / totalCrew) : 0;
+
+    const h = createDomModal({
+      title: "上陆补水",
+      size: "wide",
+      cancelable: true,
+      closeLabel: totalFree > 0 ? "取消" : "关闭",
+      onCancel: () => finish(null),
+    });
+
+    const daysPill = document.createElement("span");
+    daysPill.className = "uw2-pill";
+    h.headerRight.prepend(daysPill);
+
+    const draft = new Map<number, number>();
+    const wrap = document.createElement("div");
+    wrap.className = "uw2-pane";
+
+    const headBox = document.createElement("div");
+    headBox.className = "uw2-action-box";
+
+    const msgEl = document.createElement("div");
+    msgEl.className = "uw2-speech-box";
+    msgEl.textContent = totalFree > 0 ? greetMsg : `${greetMsg} ${fullMsg}`.trim();
+    headBox.appendChild(msgEl);
+
+    const summaryBar = document.createElement("div");
+    summaryBar.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between;";
+    const totalBadge = document.createElement("span");
+    totalBadge.style.cssText = "font-size:14px;font-weight:700;color:var(--uw2-ink);";
+    const btnBar = document.createElement("div");
+    btnBar.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto;";
+
+    const matchFoodBtn = document.createElement("button");
+    matchFoodBtn.className = "uw2-step-btn";
+    matchFoodBtn.textContent = "按粮补水";
+
+    const fillAllBtn = document.createElement("button");
+    fillAllBtn.className = "uw2-step-btn";
+    fillAllBtn.textContent = "全补满";
+    fillAllBtn.disabled = totalFree <= 0;
+
+    const clearBtn = document.createElement("button");
+    clearBtn.className = "uw2-step-btn";
+    clearBtn.textContent = "0";
+
+    const commitBtn = document.createElement("button");
+    commitBtn.className = "uw2-btn uw2-btn-primary";
+    commitBtn.textContent = "确认补水";
+
+    btnBar.append(matchFoodBtn, fillAllBtn, clearBtn, commitBtn);
+    summaryBar.append(totalBadge, btnBar);
+    headBox.appendChild(summaryBar);
+    wrap.appendChild(headBox);
+
+    const list = document.createElement("div");
+    list.className = "uw2-list-col";
+
+    const rowSyncs: (() => void)[] = [];
+    const syncAll = () => {
+      let totalAdd = 0;
+      let nextWaterRaw = 0;
+      for (const s of ships) {
+        const add = draft.get(s.slot) || 0;
+        totalAdd += add;
+        nextWaterRaw += add > 0 ? (Math.trunc(s.waterRaw / 10) + add) * 10 : Math.max(0, s.waterRaw);
+      }
+      const nextWaterDays = totalCrew > 0 ? Math.trunc(nextWaterRaw / totalCrew) : 0;
+      const sailDays = totalCrew > 0 ? Math.trunc(Math.min(nextWaterRaw, totalFoodRaw) / totalCrew) : 0;
+
+      daysPill.textContent = totalAdd > 0 && nextWaterDays !== curWaterDays
+        ? `淡水 ${curWaterDays}→${nextWaterDays} 天 · 粮食 ${foodDays} 天`
+        : `淡水 ${nextWaterDays} 天 · 粮食 ${foodDays} 天`;
+      daysPill.className = `uw2-pill ${sailDays > 0 && nextWaterDays >= foodDays ? "ok" : nextWaterDays > 0 ? "" : "err"}`;
+
+      totalBadge.textContent = totalFree > 0
+        ? `+${totalAdd} 桶（余空舱 ${totalFree - totalAdd}/${totalFree}）`
+        : "全舰队货舱已满";
+
+      matchFoodBtn.disabled = totalFree <= 0 || baseWaterRaw >= totalFoodRaw;
+      fillAllBtn.disabled = totalFree <= 0 || totalAdd >= totalFree;
+      clearBtn.disabled = totalAdd <= 0;
+      commitBtn.disabled = totalAdd <= 0;
+      rowSyncs.forEach(fn => fn());
+    };
+
+    for (const s of ships) {
+      const card = document.createElement("div");
+      card.className = "uw2-slot-card";
+      card.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;";
+
+      const leftInfo = document.createElement("div");
+      leftInfo.style.cssText = "display:flex;align-items:center;gap:10px;min-width:240px;flex:1;";
+      if (s.shipImgUrl) {
+        const img = document.createElement("img");
+        img.src = s.shipImgUrl;
+        img.style.cssText = "width:56px;height:42px;object-fit:contain;border-radius:6px;border:1px solid rgba(154,119,56,0.35);background:#1b2a40;flex-shrink:0;";
+        leftInfo.appendChild(img);
+      }
+      const txt = document.createElement("div");
+      txt.style.cssText = "display:flex;flex-direction:column;gap:2px;";
+      const titleLine = document.createElement("div");
+      titleLine.style.cssText = "font-weight:700;font-size:14px;color:var(--uw2-ink);";
+      titleLine.textContent = s.captain ? `${s.name}（船长 ${s.captain}）` : s.name;
+      const metaLine = document.createElement("div");
+      metaLine.style.cssText = "font-size:12px;color:var(--uw2-ink-muted);";
+      txt.append(titleLine, metaLine);
+      leftInfo.appendChild(txt);
+
+      const ctrl = document.createElement("div");
+      ctrl.className = "uw2-step-row";
+      ctrl.style.flexWrap = "nowrap";
+
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = "0";
+      slider.max = String(Math.max(0, s.free));
+      slider.value = "0";
+      slider.style.width = "120px";
+      slider.disabled = s.free <= 0;
+
+      const deltaBadge = document.createElement("span");
+      deltaBadge.style.cssText = "min-width:46px;text-align:right;font-weight:700;font-size:13px;font-variant-numeric:tabular-nums;";
+
+      const setDelta = (desired: number) => {
+        const nextVal = Math.max(0, Math.min(s.free, Math.trunc(desired) || 0));
+        if (nextVal > 0) draft.set(s.slot, nextVal);
+        else draft.delete(s.slot);
+        syncAll();
+      };
+
+      slider.addEventListener("input", () => setDelta(Number(slider.value)));
+
+      const stepBtns: HTMLButtonElement[] = [];
+      for (const [lb, delta] of [["-10", -10], ["-1", -1], ["+1", 1], ["+10", 10]] as const) {
+        const sb = document.createElement("button");
+        sb.className = "uw2-step-btn";
+        sb.textContent = lb;
+        sb.addEventListener("click", () => setDelta((draft.get(s.slot) || 0) + delta));
+        stepBtns.push(sb);
+      }
+      const maxBtn = document.createElement("button");
+      maxBtn.className = "uw2-step-btn";
+      maxBtn.textContent = "满";
+      maxBtn.addEventListener("click", () => setDelta(s.free));
+
+      const curWater = Math.trunc(s.waterRaw / 10);
+      const curFood = Math.trunc(s.foodRaw / 10);
+
+      rowSyncs.push(() => {
+        const v = draft.get(s.slot) || 0;
+        metaLine.textContent = v > 0
+          ? `水 ${curWater} → ${curWater + v} · 粮 ${curFood} · 货舱 ${s.usedCargo} → ${s.usedCargo + v}/${s.maxCargo}（余 ${s.free - v}）`
+          : `水 ${curWater} · 粮 ${curFood} · 货舱 ${s.usedCargo}/${s.maxCargo}（余 ${s.free}）`;
+        slider.value = String(v);
+        deltaBadge.textContent = v > 0 ? `+${v}` : "0";
+        deltaBadge.style.color = v > 0 ? "#247544" : "var(--uw2-ink-muted)";
+        stepBtns[0].disabled = v <= 0;
+        stepBtns[1].disabled = v <= 0;
+        stepBtns[2].disabled = v >= s.free;
+        stepBtns[3].disabled = v >= s.free;
+        maxBtn.disabled = s.free <= 0 || v >= s.free;
+      });
+
+      ctrl.append(slider, ...stepBtns, maxBtn, deltaBadge);
+      card.append(leftInfo, ctrl);
+      list.appendChild(card);
+    }
+
+    matchFoodBtn.addEventListener("click", () => {
+      draft.clear();
+      for (const [slot, add] of calcLandWaterMatchFood(ships)) {
+        if (add > 0) draft.set(slot, add);
+      }
+      syncAll();
+    });
+
+    fillAllBtn.addEventListener("click", () => {
+      draft.clear();
+      for (const s of ships) {
+        if (s.free > 0) draft.set(s.slot, s.free);
+      }
+      syncAll();
+    });
+
+    clearBtn.addEventListener("click", () => {
+      draft.clear();
+      syncAll();
+    });
+
+    commitBtn.addEventListener("click", () => {
+      const result = new Map<number, number>();
+      for (const [slot, add] of draft) {
+        if (add > 0) result.set(slot, add);
+      }
+      if (result.size === 0) return;
+      h.close();
+      finish(result);
+    });
+
+    syncAll();
+    wrap.appendChild(list);
+    h.body.appendChild(wrap);
+  });
+}
+
 /** 上陆探索期间使用资材修理船只的现代羊皮纸弹窗，返回选中项索引（0..2），取消返回 -1 */
 export function runDomLandRepairModal(shipName: string, rows: readonly LandRepairRow[]): Promise<number> {
   return new Promise(resolve => {

@@ -4,7 +4,7 @@
 import { DiscoveryFlag, GameConst, MenuId, SeaFlag2, ShipSlotFlag } from "../model/flags.ts";
 import { heroShipSlot } from "../model/world_helpers.ts";
 import { hasDom } from "../ui/modals.ts";
-import { runDomLandRepairModal } from "../ui/sea_modals.ts";
+import { runDomLandRepairModal, runDomLandWaterModal } from "../ui/sea_modals.ts";
 import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
 
 const ldS16 = v => (v << 16) >> 16;
@@ -277,8 +277,49 @@ export class Land {
   async water() {
     if (!this.flag && !(await this.ask(0x1a8))) return;
     if (!this.rt.b8e0) return this.talk(0x1a9);
+    if (this.c.scr.wideRenderer && hasDom() && this.c.codec) {
+      await this.fillWaterDom();
+      return;
+    }
     await this.talk(0x1aa);
     await this.fillWater();                                             // 345b2
+  }
+  // 现代羊皮纸多船一体化上陆补水工作台（单窗批量调配各船水量、按粮补水/全补满）
+  async fillWaterDom() {
+    const m = this.m, sea = this.sea, codec = this.c.codec, art = this.c.art;
+    const nShips = this.b.fleetShips();
+    const ships = [];
+    for (let i = 0; i < nShips; i++) {
+      const slot = this.c.persons[i] & 0xff;
+      const slotView = heroShipSlot(m, slot);
+      const cs = m.crewSlot(slot);
+      const ship = m.ship(slotView.ship);
+      const usedCargo = this.b.cargoUsed(slot);
+      const maxCargo = ldS16(ship.maxCargo);
+      const free = Math.max(0, maxCargo - usedCargo);
+      ships.push({
+        slot,
+        name: toSimp(decodeCleanCstr(codec, ship.nameBytes)),
+        captain: toSimp(decodeCleanCstr(codec, m.person(cs.captain).givenNameBytes)),
+        shipImgUrl: art?.shipUrl?.(ship.type) ?? null,
+        crew: Math.max(0, ldS16(slotView.crew)),
+        waterRaw: Math.max(0, ldS16(cs.water)),
+        foodRaw: Math.max(0, ldS16(cs.food)),
+        usedCargo,
+        maxCargo,
+        free,
+      });
+    }
+    const greetMsg = toSimp(this.b.captureMessage(0x1aa).trim());
+    const fullMsg = toSimp(this.b.captureMessage(0x1a6).trim());
+    const adds = await runDomLandWaterModal({ ships, greetMsg, fullMsg });
+    if (!adds) return;
+    for (const [slot, add] of adds) {
+      if (add <= 0) continue;
+      const cs = m.crewSlot(slot);
+      cs.water = Math.imul(Math.trunc(ldS16(cs.water) / 10) + add, 10) & 0xffff;
+    }
+    sea.seaPanel();                                                     // 8067
   }
   // 345b2: 清单 0x8b 选船 → 尚可装载量 → 计算机 → 水 = (水 / 10 + n) × 10
   async fillWater() {
