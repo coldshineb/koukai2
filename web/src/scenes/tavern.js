@@ -17,6 +17,7 @@ import { encodeTextLossy, toSimp } from "../ui/t2s.ts";
 import { runDomInfoLines } from "../ui/modals.ts";
 import { hasDom } from "../ui/modals.ts";
 import { runDomTavernWorkbench } from "../ui/buildings/tavern.ts";
+import { runDomPersonInfo } from "../ui/fleet_panel.ts";
 
 class TavernMixin {
   // 27592 / 275d2 本港的酒吧女郎 (m.barmaid(i))
@@ -232,11 +233,11 @@ class TavernMixin {
   // 2682c
   async chatMenu() {
     if (!(await this.chatIntro())) return;
-    const items = this.c.menuItems(12).slice(0, 3);                      // 「决斗」不在酒馆 (bl = 3)
+    const items = [...this.c.menuItems(12).slice(0, 3), this.mateStatsLabel()]; // 「决斗」不在酒馆 (bl = 3); 末项为新增「查看能力」
     let sel;
     do {
       sel = await this.menu(items);
-      if (sel !== 0xff && !(await [() => this.treat(), () => this.mateInfo(), () => this.mateHire(1)][sel]())) sel = 0xff;
+      if (sel !== 0xff && !(await [() => this.treat(), () => this.mateInfo(), () => this.mateHire(1), () => this.mateStats()][sel]())) sel = 0xff;
     } while (sel !== 0xff);
   }
   // 26000 对象的自我介绍; 返回 0 = 已是自己的船员
@@ -306,6 +307,25 @@ class TavernMixin {
     else if (i !== WorldConst.TOTAL_PERSONS) message(0x23a, P.nameBytes, rec.familyNameBytes);
     else message(0x23b, P.nameBytes);
     await this.wait();
+    return 1;
+  }
+  // 新增 (非原版): 查看航海者能力 — 复用「情报 → 人物情报」的 Commands.personInfo
+  mateStatsLabel() { return encodeTextLossy(this.c.font, "查看能力{00}"); }
+  async mateStats() {
+    const { win, scr, art } = this.c, cm = this.p.commandsObj?.();
+    if (!cm) return 1;
+    const wide = scr.wideRenderer && this.c.codec;
+    const keep = this._wideTalk ? this._wideTalk.raw.slice() : null;
+    if (wide) this.endWideTalk();                                       // 避免 personInfo 的文字写进对话框
+    win.save(0x0f, 0x20, 0x28, 0x160);
+    const data = cm.personInfo(this.mateNo, 0x0f, 0);
+    if (wide && hasDom() && data) await runDomPersonInfo(art, data.personBytes, data.headerLines, data.stats, data.detailLines);
+    else await this.wait();
+    await win.close();
+    if (wide) {
+      this.talkPerson(this.mateNo);
+      if (keep && this._wideTalk) { this._wideTalk.raw.push(...keep); this._wideTalk.sync(); }
+    }
     return 1;
   }
   // 26708 雇用 (strict: 需要好感 > 30)
