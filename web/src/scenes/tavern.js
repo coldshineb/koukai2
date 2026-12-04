@@ -313,6 +313,7 @@ class TavernMixin {
     const m = this.m, { message, sys } = this.c, M = personByAddr(m, this.mate), H = m.heroPerson();
     const sc = await this.mateScenario(false); if (sc !== null) return sc;
     this.talkTop(m.globals.hero); message(0x30); await this.wait(); await this.closeTalk();
+    if (this.c.scr.wideRenderer && this.c.codec) this.talkPerson(this.mateNo);
     if (!(await this.mateHireCheck(strict))) return 1;
     let mx = 0, di = 0;
     for (let i = 0; i < 7; i++) if (M.getStats(i) > mx) { di = i; mx = M.getStats(i); }
