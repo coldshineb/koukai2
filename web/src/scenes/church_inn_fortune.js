@@ -57,8 +57,8 @@ class ChurchInnFortuneMixin {
       if (mate.role === 1) message(0x49, nation, kind, mate.givenNameBytes);
       else message(0x4a, nation, kind, this.T.crewRoles[mate.role], mate.givenNameBytes);
     }
-    const sel = await this.menu(this.c.menuItems(3).slice(0, 2));            // 「决斗」不在旅馆 (bl = 2)
-    if (sel !== 0xff) await [() => this.mateInfo(), () => this.mateHire(0)][sel]();
+    const sel = await this.menu([...this.c.menuItems(3).slice(0, 2), this.mateStatsLabel()]); // 「决斗」不在旅馆 (bl = 2); 末项为新增「查看能力」
+    if (sel !== 0xff) await [() => this.mateInfo(), () => this.mateHire(0), () => this.mateStats()][sel]();
     return 1;
   }
   // 28a16

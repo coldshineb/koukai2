@@ -137,6 +137,7 @@ export class PortScene {
   }
   get st() { return this.c.state; }
   get m() { return this.c.state.model; }
+  commandsObj() { return (this.commands ??= new Commands(this)); }
   get port() { return this.m.globals.port; }
   // ---- 状态字段 (具名访问) ----
   get vx() { return pS16(this.m.globals.portViewX); } set vx(v) { this.m.globals.portViewX = v; }
