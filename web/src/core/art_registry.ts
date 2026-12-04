@@ -202,7 +202,7 @@ export class ArtRegistry {
         if (this.evictUrl(url)) evicted++;
         continue;
       }
-      if (/\/sheets\/(?:battle_|naval_battle|gamble_)/.test(url)) {
+      if (/\/(?:hd\/)?sheets\/(?:battle_|naval_battle|board_fx|gamble_)/.test(url)) {
         if (this.evictUrl(url)) evicted++;
         continue;
       }
@@ -422,7 +422,18 @@ export class ArtRegistry {
     if (name === "chars" && this.overlayManifest?.sheets?.chars && this.overlayBaseUrl) {
       return `${this.overlayBaseUrl}/hd/sheets/chars.png`;
     }
-    if (name === "chars" || name === "seachip" || name === "sea_ships" || /^portchip_[0-6]$/.test(name)) {
+    if (
+      name === "chars" ||
+      name === "seachip" ||
+      name === "sea_ships" ||
+      name === "battle_ships" ||
+      name === "naval_battle" ||
+      name === "battle_fx_lg" ||
+      name === "battle_fx_sm" ||
+      name === "battle_ball" ||
+      name === "board_fx" ||
+      /^portchip_[0-6]$/.test(name)
+    ) {
       return `${this.baseUrl}/hd/sheets/${name}.png`;
     }
     return null;
@@ -481,6 +492,10 @@ export class ArtRegistry {
 
   hdPortPropsNormalUrl(): string {
     return `${this.baseUrl}/hd/buildings/hd_port_props_nrm.png`;
+  }
+
+  hdBattleTerrainPropsUrl(): string {
+    return `${this.baseUrl}/hd/sheets/battle_terrain_props.png`;
   }
 
   endingUrl(index: number): string | null {

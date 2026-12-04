@@ -65,6 +65,9 @@ export class NavalBattle {
       const W = new Uint8Array(0x10000); for (const [a, h] of Object.entries(J.ds)) W.set(btHex(h), parseInt(a, 16)); this.c.battleDS = W;
     }
     this.W = this.c.battleDS;
+    this._hdMarks = new Map();
+    this._hdPickActive = false;
+    this._hdFx = { ball: null, impact: null, board: null };
   }
   get m() { return this.c.state.model; }
   // ---- DS 工作区访问 (全部位于 W, 不再桥接 GameState 存盘字节) ----
@@ -126,14 +129,32 @@ export class NavalBattle {
     scr.wideDialog = null;
     scr.wideOverlays.length = 0;
     await palette.fadeBlack();                                          // 99f2（先在原海上画面淡黑，避免未初始化的战场层闪现原版 UI）
+    scr.clear(0);                                                       // 清空上一场景残留的 fb/hdCanvas 像素，确保经典像素海战无串图
     bgm.playSong(0x10);                                                 // 9670(0x10)
     this.sea.cursor = 0x2570; sys.setCursorShape(0x2570);               // [06d6] = 0x2570, 5050
     const di = this.setup(al, dl, bl, arg);                             // f84d
+    if (this.c.art && hasDom()) {
+      const art = this.c.art;
+      const baseUrls = ["naval_battle", "battle_ships", "battle_fx_lg", "battle_fx_sm", "battle_ball", "board_fx", "dials"]
+        .map(s => art.sheetUrl?.(s));
+      const hdUrls = this.c.prefs?.hdPortTextures !== false
+        ? [
+            ...["battle_ships", "naval_battle", "battle_fx_lg", "battle_fx_sm", "battle_ball", "board_fx"].map(s => art.hdSheetUrl?.(s)),
+            art.hdBattleTerrainPropsUrl?.(),
+          ]
+        : [];
+      await Promise.race([
+        art.preloadUrls([...baseUrls, ...hdUrls].filter(Boolean)).catch(() => {}),
+        new Promise(r => setTimeout(r, 2000)),
+      ]);
+    }
+    if (hasDom()) {
+      scr._battleHudActive = true;
+    }
     this.drawPanel();                                                   // c581
     this.drawField();                                                   // c5ff
     if (hasDom()) {
       scr.wideRenderer = (ctx, s) => renderWideBattle(ctx, s, this);
-      scr._battleHudActive = true;
       scr._battleMsg = () => this._wideMsg || "";
       sys._battleViewport = BATTLE_VIEWPORT;
       this._msgRaw = [];
@@ -504,6 +525,7 @@ export class NavalBattle {
   }
   // c5ff = c2cf 窗口内所有图块 (c2a4 → c14e) + c0e6 小地图的陆地
   drawField() {
+    this._hdMarks?.clear();
     for (let y = 0; y < 0x30; y++) for (let x = 0; x < 0x34; x++) if (this.inView(x, y)) this.tile(x, y);
     this.miniLand();
   }
@@ -1488,6 +1510,7 @@ export class NavalBattle {
   }
   // bd3f 标记图 (HD Canvas 六角框 / 方向标记，取代原版点阵)
   mark(x, y, t) {
+    this._hdMarks?.set(`${x},${y}`, t);
     const { scr } = this.c;
     const dx = (x - this.u8(0x9bef)) * 32, dy = (y - this.u8(0x9bf0)) * 32 + (btImod(x, 2) === 0 ? 0 : 16);
     const di = t === 1 ? 2 : t === 3 ? 6 : t === 4 ? 3 : 4;
@@ -1545,7 +1568,13 @@ export class NavalBattle {
     const menu = this.c.menu, p = this.s16(0x9bd0 + 2 * this.u8(0x9bee));
     menu.cur = (btImod(p, 0x34) + (btIdiv(p, 0x34) - this.u8(0x9bf0)) * 0x0d - this.u8(0x9bef)) & 0xffff;
     menu.hexX = this.u8(0x9bef);                                       // 13e0e 的斜向键读 DS:9bef
-    const r = (await menu.customMenu(0x9c, 0x0d, 3)) & 0xff;
+    this._hdPickActive = true;
+    let r;
+    try {
+      r = (await menu.customMenu(0x9c, 0x0d, 3)) & 0xff;
+    } finally {
+      this._hdPickActive = false;
+    }
     if (r === 0xff) return -1;
     return btS16(((Math.floor(r / 0x0d) + this.u8(0x9bf0)) * 0x34 + r % 0x0d + this.u8(0x9bef)) & 0xffff);
   }
@@ -1818,31 +1847,41 @@ export class NavalBattle {
       const o = this.rnd(2) ? 0 : 2;
       for (let i = 0; i < 4; i++) {
         win.save(col, y, 4, 0x20);                                      // 50c4
+        this._hdFx.impact = { tx, ty, lgFrame: i, smFrame: i, smOffset: o };
         this.c.art?.drawSheetTile(this.c.scr, "battle_fx_lg", i, col * 8, y, { transparent: true });
         this.c.art?.drawSheetTile(this.c.scr, "battle_fx_sm", i, (col + o) * 8, y + 0x0c, { transparent: true });
         await sys.waitTicks(8);
+        this._hdFx.impact = null;
         this.restoreUnder();                                            // c744
       }
     };
-    await both();
-    const r = this.u8(B + 0x15);
-    if (r >= 4 && this.shipDist(T, B) === r) {                          // 射程 ≥ 4 且距离 = 射程: 只有小的那一组
-      const o = this.rnd(2) ? 0 : 2;
-      for (let i = 0; i < 4; i++) {
-        win.save(col, y, 4, 0x20);
-        this.c.art?.drawSheetTile(this.c.scr, "battle_fx_sm", i, (col + o) * 8, y + 0x0c, { transparent: true });
-        await sys.waitTicks(8);
-        this.restoreUnder();
+    try {
+      await both();
+      const r = this.u8(B + 0x15);
+      if (r >= 4 && this.shipDist(T, B) === r) {                          // 射程 ≥ 4 且距离 = 射程: 只有小的那一组
+        const o = this.rnd(2) ? 0 : 2;
+        for (let i = 0; i < 4; i++) {
+          win.save(col, y, 4, 0x20);
+          this._hdFx.impact = { tx, ty, lgFrame: -1, smFrame: i, smOffset: o };
+          this.c.art?.drawSheetTile(this.c.scr, "battle_fx_sm", i, (col + o) * 8, y + 0x0c, { transparent: true });
+          await sys.waitTicks(8);
+          this._hdFx.impact = null;
+          this.restoreUnder();
+        }
+      } else {
+        for (let i = 0; i < 4; i++) {
+          win.save(col, y, 4, 0x20);
+          this._hdFx.impact = { tx, ty, lgFrame: i, smFrame: -1, smOffset: 0 };
+          this.c.art?.drawSheetTile(this.c.scr, "battle_fx_lg", i, col * 8, y, { transparent: true });
+          await sys.waitTicks(8);
+          this._hdFx.impact = null;
+          this.restoreUnder();
+        }
       }
-    } else {
-      for (let i = 0; i < 4; i++) {
-        win.save(col, y, 4, 0x20);
-        this.c.art?.drawSheetTile(this.c.scr, "battle_fx_lg", i, col * 8, y, { transparent: true });
-        await sys.waitTicks(8);
-        this.restoreUnder();
-      }
+      await both();
+    } finally {
+      this._hdFx.impact = null;
     }
-    await both();
   }
   // c853 砲弹轨迹: 主轴每个计时单位走 1 点, 副轴以 32 比特定点抛物线 (0xe100 / d², 0x7080 / d, ×600); 每进入新的 8 × 8 点就存背景 (50c4)、
   //   不在射击者自己那格内时画砲弹 (HDAT 7b60 / 7b68, 1 栏 × 8 行), 换格时还原 (c744)
@@ -1853,47 +1892,59 @@ export class NavalBattle {
     const X1 = (tx << 5) & 0xffff, Y1 = ((ty << 5) + (btImod(tx, 2) >= 1 ? 0x10 : 0)) & 0xffff;
     const DX = X0 > X1 ? X0 - X1 : X1 - X0, DY = Y1 >= Y0 ? Y1 - Y0 : Y0 - Y1;
     let drawn = 0, pc, pr;                                              // [bp-2a], [bp-0c], [bp-0e]
+    const hdTrail = [];
     this.c.sfx?.voice(0x0bec); this.c.sfx?.note(0x24);                // c906: 9768(DS:0bec) + 9804(0x24) (不放键)
     const body = (x, y) => {
       const c = x >>> 3, r = y >>> 3;
+      const vx = x - (this.u8(0x9bef) << 5) + 12;
+      const vy = y - (this.u8(0x9bf0) << 5) + 12;
+      const inSrcPx = !(x + 8 < X0) && !(x + 8 >= X0 + 0x20) && !(y + 8 < Y0) && Y0 + 0x20 > y + 8;
+      if (!inSrcPx) {
+        hdTrail.push([vx, vy]);
+        if (hdTrail.length > 14) hdTrail.shift();
+        this._hdFx.ball = { vx, vy, x0: X0 - (this.u8(0x9bef) << 5) + 16, y0: Y0 - (this.u8(0x9bf0) << 5) + 16, x1: X1 - (this.u8(0x9bef) << 5) + 16, y1: Y1 - (this.u8(0x9bf0) << 5) + 16, trail: hdTrail.slice() };
+      }
       if (drawn && this.inView(pc >>> 2, pr >>> 2) && (pc !== c || pr !== r)) { this.restoreUnder(); drawn = 0; }
       if (drawn || !this.inView(c >>> 2, r >>> 2) || (pc === c && pr === r)) return;
       const col = (c - (this.u8(0x9bef) << 2) + 1) & 0xffff, yy = (y - (this.u8(0x9bf0) << 5) + 8) & 0xffff;
       win.save(col, yy, 1, 8); drawn = 1;                               // 50c4
-      const inSrc = !(x + 8 < X0) && !(x + 8 >= X0 + 0x20) && !(y + 8 < Y0) && Y0 + 0x20 > y + 8;
-      if (!inSrc) this.c.art?.drawSheetTile(this.c.scr, "battle_ball", 0, col * 8, yy, { transparent: true });
+      if (!inSrcPx) this.c.art?.drawSheetTile(this.c.scr, "battle_ball", 0, col * 8, yy, { transparent: true });
       pc = c; pr = r;
     };
-    if (DY <= DX) {
-      const Bq = btUdiv32(0xe100, (DX * DX) & 0xffff);                 // mul 之后高字节被清成 0 (照搬)
-      let A = btUdiv32(0x7080, DX), acc = btMul32(Y0, 0x258);
-      const slope = btS16(btSdiv32(btMul32(Y1 >= Y0 ? 0x258 : -0x258, DY), DX) & 0xffff);
-      const step = X0 > X1 ? -1 : 1;
-      let x = X0, y = Y0; pc = x >>> 3; pr = y >>> 3;
-      for (;;) {
-        body(x, y);
-        if (x === X1) break;
-        A = (A - Bq) >>> 0; acc = (acc + ((slope - A) | 0)) >>> 0;
-        y = btUdiv32(acc, 0x258) & 0xffff;
-        await sys.waitTicks(1);
-        x = (x + step) & 0xffff;
+    try {
+      if (DY <= DX) {
+        const Bq = btUdiv32(0xe100, (DX * DX) & 0xffff);                 // mul 之后高字节被清成 0 (照搬)
+        let A = btUdiv32(0x7080, DX), acc = btMul32(Y0, 0x258);
+        const slope = btS16(btSdiv32(btMul32(Y1 >= Y0 ? 0x258 : -0x258, DY), DX) & 0xffff);
+        const step = X0 > X1 ? -1 : 1;
+        let x = X0, y = Y0; pc = x >>> 3; pr = y >>> 3;
+        for (;;) {
+          body(x, y);
+          if (x === X1) break;
+          A = (A - Bq) >>> 0; acc = (acc + ((slope - A) | 0)) >>> 0;
+          y = btUdiv32(acc, 0x258) & 0xffff;
+          await sys.waitTicks(1);
+          x = (x + step) & 0xffff;
+        }
+      } else {
+        const Bq = btUdiv32(0xe100, (DY * DY) & 0xffff);
+        let A = btUdiv32(0x7080, DY), acc = btMul32(0x258, X0);
+        const slope = btS16(btSdiv32(btMul32(X0 > X1 ? -0x258 : 0x258, DX), DY) & 0xffff);
+        const step = Y0 > Y1 ? -1 : 1;
+        let x = X0, y = Y0; pc = x >>> 3; pr = y >>> 3;
+        for (;;) {
+          body(x, y);
+          if (y === Y1) break;
+          A = (A - Bq) >>> 0; acc = (acc + ((slope - A) | 0)) >>> 0;
+          x = btUdiv32(acc, 0x258) & 0xffff;
+          await sys.waitTicks(1);
+          y = (y + step) & 0xffff;
+        }
       }
-    } else {
-      const Bq = btUdiv32(0xe100, (DY * DY) & 0xffff);
-      let A = btUdiv32(0x7080, DY), acc = btMul32(0x258, X0);
-      const slope = btS16(btSdiv32(btMul32(X0 > X1 ? -0x258 : 0x258, DX), DY) & 0xffff);
-      const step = Y0 > Y1 ? -1 : 1;
-      let x = X0, y = Y0; pc = x >>> 3; pr = y >>> 3;
-      for (;;) {
-        body(x, y);
-        if (y === Y1) break;
-        A = (A - Bq) >>> 0; acc = (acc + ((slope - A) | 0)) >>> 0;
-        x = btUdiv32(acc, 0x258) & 0xffff;
-        await sys.waitTicks(1);
-        y = (y + step) & 0xffff;
-      }
+      if (drawn && this.inView(pc >>> 2, pr >>> 2)) { await sys.waitTicks(1); this.restoreUnder(); }
+    } finally {
+      this._hdFx.ball = null;
     }
-    if (drawn && this.inView(pc >>> 2, pr >>> 2)) { await sys.waitTicks(1); this.restoreUnder(); }
   }
   // e616 战斗经验: 1bb9c(P +25 等级, P +28 经验, n) 的升级次数, 每次 +20 += random(3)、+21 += random(2) (上限 100)
   gainExp(pAddr, n) {
@@ -1992,16 +2043,22 @@ export class NavalBattle {
     if (!this.inView(cx, cy) && !this.inView(tx, ty)) return;
     this.c.sfx?.voice(0x0c02); this.c.sfx?.note(0x30);                // d2ea
     const tab = [0, 1, 2, 3, 1, 3, 0, 2];
-    for (let k = 0; k < 3; k++) {
-      const [x, y] = k % 2 ? [cx, cy] : [tx, ty];
-      if (!this.inView(x, y)) continue;
-      const col = ((x - this.u8(0x9bef)) << 2) & 0xffff, yy = ((((y - this.u8(0x9bf0)) << 5) + (btImod(x, 2) >= 1 ? 0x10 : 0))) & 0xffff;
-      for (let i = 0; i < 8; i++) {
-        win.save(col, yy, 4, 0x20);                                     // 50c4
-        art?.drawSheetTile?.(scr, "board_fx", tab[i], col * 8, yy, { transparent: true });
-        await sys.waitTicks(2);
-        this.restoreUnder();                                            // c744
+    try {
+      for (let k = 0; k < 3; k++) {
+        const [x, y] = k % 2 ? [cx, cy] : [tx, ty];
+        if (!this.inView(x, y)) continue;
+        const col = ((x - this.u8(0x9bef)) << 2) & 0xffff, yy = ((((y - this.u8(0x9bf0)) << 5) + (btImod(x, 2) >= 1 ? 0x10 : 0))) & 0xffff;
+        for (let i = 0; i < 8; i++) {
+          win.save(col, yy, 4, 0x20);                                     // 50c4
+          this._hdFx.board = { x, y, frame: tab[i] };
+          art?.drawSheetTile?.(scr, "board_fx", tab[i], col * 8, yy, { transparent: true });
+          await sys.waitTicks(2);
+          this._hdFx.board = null;
+          this.restoreUnder();                                            // c744
+        }
       }
+    } finally {
+      this._hdFx.board = null;
     }
     this.c.sfx?.off();                                                  // d3d0: 9888
     this.drawShip(T); this.drawShip(cur);                               // c05d
@@ -2020,6 +2077,7 @@ export class NavalBattle {
       scr.wideRenderer = prevWide;
       scr._battleHudActive = prevActive;
       sys._battleViewport = prevBv;
+      if (prevActive) this.redraw();
       scr.dirty = true;
     }
   }             // 0fea:2d1a = 12bba (scenes/duel.js)

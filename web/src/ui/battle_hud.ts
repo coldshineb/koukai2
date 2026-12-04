@@ -5,6 +5,7 @@ import { hideDomWorldHud } from "./hud.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { fleetShipSlot, personRawBytes, shipSlotByAddr } from "../model/world_helpers.ts";
+import { renderHdBattle, resetBattleSmoothState } from "../renderer/battle_hd.ts";
 
 export const BATTLE_VIEWPORT = { x: 20, y: 10, w: 728, h: 700, srcW: 416, srcH: 400 };
 
@@ -72,6 +73,7 @@ export function hideDomBattleHud() {
   if (hasDom()) delete document.body.dataset.uw2Battle;
   lastStatusKey = "";
   lastMsgText = "";
+  resetBattleSmoothState();
 }
 
 /** 在右侧海战 HUD 底部无遮挡呈现战斗指令菜单（绝不模糊或盖住左侧战场） */
@@ -805,13 +807,17 @@ export function renderWideBattle(ctx: CanvasRenderingContext2D, scr: any, battle
   ctx.fillStyle = "#081222";
   ctx.fillRect(0, 0, vw, vh);
 
-  if (scr.hdCanvas) {
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(scr.hdCanvas, 0, 0, vp.srcW * 2, vp.srcH * 2, x, y, w, h);
-  }
-  if (scr.fbCanvas) {
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(scr.fbCanvas, 0, 40, vp.srcW, vp.srcH, x, y, w, h);
+  const useHd = battle?.c?.prefs?.hdPortTextures !== false;
+  const drewHd = useHd && renderHdBattle(ctx, scr, battle, vp);
+  if (!drewHd) {
+    if (scr.hdCanvas) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(scr.hdCanvas, 0, 0, vp.srcW * 2, vp.srcH * 2, x, y, w, h);
+    }
+    if (scr.fbCanvas) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(scr.fbCanvas, 0, 40, vp.srcW, vp.srcH, x, y, w, h);
+    }
   }
 
   ctx.save();
