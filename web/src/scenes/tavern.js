@@ -265,6 +265,42 @@ class TavernMixin {
     if (!hasDom()) await this.wait();
     return 1;
   }
+  // 26000 自我介绍文本 (不弹对话框, 供工作台人物卡显示); 同时设置 treat() 需要的 aef0
+  chatIntroText(who) {
+    const m = this.m, { sys } = this.c, M = m.person(who);
+    this.aef0 = 0;
+    if (m.heroPerson().fleet === M.fleet) {
+      const r = sys.rng.random(3);
+      return this.captureMessage(r === 0 ? 0x86 : r === 1 ? 0x87 : 0x88);
+    }
+    const f = M.fleet;
+    if (f < 0x46 && f >= 0x3c) {
+      this.aef0 = 1;
+      return this.captureMessage(0x35b + sys.rng.random(2));
+    }
+    const lead = this.captureMessage(0x29);
+    if (f === GameConst.EMPTY_SLOT) return `${lead}\n${this.captureMessage(0x2b)}`;
+    const kinds = this.c.menuItems(11), r = f % 10;
+    const kind = kinds[r ? Math.trunc(r / 5) + 1 : 0], nation = this.p.nations[Math.trunc(f / 10)];
+    const body = M.role === 1
+      ? this.captureMessage(0x89, nation, kind, M.givenNameBytes)
+      : this.captureMessage(0x8a, nation, kind, this.T.crewRoles[M.role], M.givenNameBytes);
+    return `${lead}\n${body}`;
+  }
+  // 工作台人物卡的行动入口: 保持原版 2633b / 264a0 / 26708 的行为与台词
+  async chatAction(who, action, strict = 1) {
+    const m = this.m;
+    this.mate = m.person(who).addr;
+    this.mateNo = who;
+    this.talkPerson(who);
+    let r = 1;
+    if (action === "treat") r = await this.treat();
+    else if (action === "info") r = await this.mateInfo();
+    else if (action === "hire") r = await this.mateHire(strict);
+    else if (action === "stats") r = await this.mateStats();
+    await this.closeTalk();
+    return r;
+  }
   // [0d5e] 剧本中, 对象是剧本人物时: 返回 null = 没有剧本动作
   async mateScenario(needItem) {
     const m = this.m, w = getWorkState(m), ev = domS16(w.curKind);

@@ -61,6 +61,33 @@ class ChurchInnFortuneMixin {
     if (sel !== 0xff) await [() => this.mateInfo(), () => this.mateHire(0), () => this.mateStats()][sel]();
     return 1;
   }
+  // 28a7b 自我介绍文本 (不弹对话框, 供工作台人物卡显示)
+  innGreetText(n) {
+    const m = this.m, { sys } = this.c, hero = m.heroPerson(), mate = m.person(n), f = mate.fleet;
+    if (hero.fleet === f) return this.captureMessage(0x45 + sys.rng.random(3));
+    if (f < 0x46 && f >= 0x3c) return this.captureMessage(0x35b + sys.rng.random(2));
+    const lead = this.captureMessage(0x48);
+    if (f === GameConst.EMPTY_SLOT) return `${lead}\n${this.captureMessage(0x4b)}`;
+    const kinds = this.c.menuItems(2), r = f % 10;
+    const kind = kinds[r ? Math.trunc(r / 5) + 1 : 0], nation = this.p.nations[Math.trunc(f / 10)];
+    const body = mate.role === 1
+      ? this.captureMessage(0x49, nation, kind, mate.givenNameBytes)
+      : this.captureMessage(0x4a, nation, kind, this.T.crewRoles[mate.role], mate.givenNameBytes);
+    return `${lead}\n${body}`;
+  }
+  // 工作台人物卡的行动入口: 保持原版 264a0 / 26708 的行为与台词 (旅馆雇用不要求好感)
+  async innTalkAction(who, action) {
+    const m = this.m;
+    this.mateNo = who;
+    this.mate = m.person(who).addr;
+    this.talkPerson(who);
+    let r = 1;
+    if (action === "info") r = await this.mateInfo();
+    else if (action === "hire") r = await this.mateHire(0);
+    else if (action === "stats") r = await this.mateStats();
+    await this.closeTalk();
+    return r;
+  }
   // 28a16
   async innChatList() {
     const { win } = this.c;

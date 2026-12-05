@@ -2297,6 +2297,36 @@ body[data-uw2-modal="open"] .uw2-dialog-floating {
   background: rgba(255, 252, 242, 0.72);
   border: 1px solid rgba(154, 119, 56, 0.24);
 }
+
+/* 酒馆 / 旅馆「与航海者闲聊」人物卡 */
+.uw2-talk-card {
+  align-items: start;
+}
+.uw2-talk-card > .uw2-action-box {
+  min-height: 100%;
+}
+.uw2-talk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.uw2-talk-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+}
+@media (max-width: 760px) {
+  .uw2-talk-split,
+  .uw2-talk-card {
+    grid-template-columns: 1fr;
+  }
+  .uw2-talk-stats {
+    grid-template-columns: 1fr;
+  }
+  .uw2-talk-actions > .uw2-btn {
+    flex: 1 1 140px;
+  }
+}
 .uw2-detail-title {
   font-size: 17px;
   font-weight: 700;

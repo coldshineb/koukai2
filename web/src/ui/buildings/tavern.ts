@@ -2,9 +2,9 @@
 import { barmaidByAddr, heroOrDockSlot, personRawBytes } from "../../model/world_helpers.ts";
 import { domS16 } from "../../domain/economy.ts";
 import { decodeCleanCstr } from "../text_util.ts";
-import { createScrollMemory, getBuildingArtUrl, getPersonPortraitSrc } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
-import { capMsg, createWorkbenchShell, fmtMoneyPill, plUmin } from "./shared.ts";
+import { capMsg, createWorkbenchShell, fmtMoneyPill, plUmin, renderTalkCard, renderTalkSplit, talkCardData } from "./shared.ts";
 // ============================================================================
 // 7. 酒馆面板 (Tavern)
 // ============================================================================
@@ -21,12 +21,15 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
   if (b.fleetShips() && !(m.globals.dailyFlags & 1)) tab = 0;
   let rounds = 1;
   let notice = initGreet;
+  let chatPid = -1;
+  let chatGreetingPid = -1;
+  let chatGreeting = "";
   const hireAdds = new Map<number, number>();
   const dismissSubs = new Map<number, number>();
   const scrollMem = createScrollMemory();
 
   for (;;) {
-    let pending: null | { kind: "drink" | "chat" | "girl" | "gamble"; arg?: number } = null;
+    let pending: null | { kind: "drink" | "talk" | "girl" | "gamble"; arg?: number; action?: string } = null;
 
     await new Promise<void>(resolve => {
       let settled = false;
@@ -354,45 +357,53 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
           box.append(p, row, btn);
           shell.h.body.appendChild(box);
         } else if (tab === 3) {
-          const pane = document.createElement("div");
-          pane.className = "uw2-pane";
-          const pt = document.createElement("div");
-          pt.className = "uw2-pane-title";
-          pt.textContent = "酒馆内的航海者";
-          pane.appendChild(pt);
-
           const n = b.tavernPersons();
           const hasPeople = n > 0 && c.persons[0] !== 0xff;
-          if (!hasPeople) {
-            const box = document.createElement("div");
-            box.className = "uw2-action-box";
-            box.textContent = "现在酒馆里没有可交谈的航海者。";
-            pane.appendChild(box);
-          } else {
-            const grid = document.createElement("div");
-            grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;";
-            for (let i = 0; i < n; i++) {
-              const pid = c.persons[i] & 0xff;
-              const pv = m.person(pid);
-              const rec = personRawBytes(pv);
-              const nm = `${decodeCleanCstr(codec, pv.givenNameBytes)} ${decodeCleanCstr(codec, pv.familyNameBytes)}`.trim();
-              const card = document.createElement("button");
-              card.className = "uw2-row-card";
-              card.style.cssText = "display:flex;align-items:center;gap:10px;text-align:left;";
-              const img = document.createElement("img");
-              img.className = "uw2-portrait-img";
-              img.style.cssText = "width:44px;height:55px;flex-shrink:0;";
-              void getPersonPortraitSrc(art, rec).then(src => { if (src) img.src = src; });
-              const sp = document.createElement("span");
-              sp.style.fontWeight = "700";
-              sp.textContent = nm;
-              card.append(img, sp);
-              card.addEventListener("click", () => { pending = { kind: "chat", arg: pid }; done(); });
-              grid.appendChild(card);
-            }
-            pane.appendChild(grid);
+          const pids = hasPeople ? Array.from({ length: n }, (_, i) => c.persons[i] & 0xff) : [];
+          if (!pids.includes(chatPid)) chatPid = pids[0] ?? -1;
+          const emptyText = b.tvA >= 0x32 ? capMsg(c, 0x26) : capMsg(c, 0x27);
+          const chatLabels = c.menuItems(12).slice(0, 3).map((it: Uint8Array) => decodeCleanCstr(codec, it));
+
+          const people = pids.map(pid => {
+            const pv = m.person(pid);
+            const nm = `${decodeCleanCstr(codec, pv.givenNameBytes)} ${decodeCleanCstr(codec, pv.familyNameBytes)}`.trim();
+            const role = decodeCleanCstr(codec, b.T.crewRoles[pv.role] ?? b.T.crewRoles[0]);
+            return { pid, name: nm, role, portraitBytes: personRawBytes(pv) };
+          });
+
+          if (chatGreetingPid !== chatPid) {
+            chatGreetingPid = chatPid;
+            chatGreeting = chatPid >= 0 ? b.chatIntroText(chatPid) : "";
           }
-          shell.h.body.appendChild(pane);
+
+          let card: HTMLElement | null = null;
+          if (chatPid >= 0) {
+            const data = talkCardData(b, chatPid);
+            const actions = data.sameFleet ? [] : [
+              {
+                label: chatLabels[0], primary: true,
+                onClick: () => { pending = { kind: "talk", arg: chatPid, action: "treat" }; done(); },
+              },
+              {
+                label: chatLabels[1],
+                onClick: () => { pending = { kind: "talk", arg: chatPid, action: "info" }; done(); },
+              },
+              {
+                label: chatLabels[2],
+                onClick: () => { pending = { kind: "talk", arg: chatPid, action: "hire" }; done(); },
+              },
+            ];
+            card = renderTalkCard(b, data, chatGreeting, actions);
+          }
+
+          shell.h.body.appendChild(renderTalkSplit(art, {
+            title: tabLabels[3],
+            emptyText,
+            people,
+            selectedPid: chatPid,
+            onSelect: pid => { chatPid = pid; render(); },
+            card,
+          }));
         } else if (tab === 4) {
           const box = document.createElement("div");
           box.className = "uw2-action-box";
@@ -440,7 +451,7 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
     });
 
     if (!pending) break;
-    const act: { kind: string; arg?: number } = pending;
+    const act: { kind: string; arg?: number; action?: string } = pending;
     if (act.kind === "drink") {
       const v = act.arg ?? 1;
       const heat = Math.trunc(((v * 200) & 0xffff) / m.portEconomy(b.port).commerce);
@@ -448,17 +459,8 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
       b.tvA = Math.min(100, d);
       b.payMoney(domS16(drinkPrice * v));
       await b.rumor(heat);
-    } else if (act.kind === "chat") {
-      if (act.arg !== undefined) {
-        const who = act.arg;
-        b.mate = m.person(who).addr;
-        b.talkPerson(who);
-        b.mateNo = who;
-        await b.chatMenu();
-        await b.closeTalk();
-      } else {
-        await b.chat();
-      }
+    } else if (act.kind === "talk") {
+      if (act.arg !== undefined && act.action) await b.chatAction(act.arg, act.action, 1);
     } else if (act.kind === "girl") await b.barGirl();
     else if (act.kind === "gamble") await onGamble();
     b.after();

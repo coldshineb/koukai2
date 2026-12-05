@@ -2,9 +2,9 @@
 import { WorldConst, personRawBytes } from "../../model/world_helpers.ts";
 import { getGaidenFortuneFameHint } from "../../game/gaiden_info.ts";
 import { decodeCleanCstr } from "../text_util.ts";
-import { createScrollMemory, getBuildingArtUrl, getPersonPortraitSrc } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
-import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
+import { capMsg, createWorkbenchShell, fmtMoneyPill, renderTalkCard, renderTalkSplit, talkCardData } from "./shared.ts";
 // ============================================================================
 // 4. 旅馆面板 (Inn)
 // ============================================================================
@@ -20,10 +20,14 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
   let notice = initGreet;
   let customWakeMode = false;
   let customWakeHour = 8;
+  let chatPid = -1;
+  let chatGreetingPid = -1;
+  let chatGreeting = "";
   const scrollMem = createScrollMemory();
 
   for (;;) {
     let talkTarget = -1;
+    let talkAction = "";
     let doSleep = false;
     let chosenWakeHour = 8;
 
@@ -67,43 +71,47 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
         if (tab === 0) {
           const n = b.portPersons();
           const hasPeople = n > 0 && c.persons[0] !== 0xff;
-          const pane = document.createElement("div");
-          pane.className = "uw2-pane";
-          const pt = document.createElement("div");
-          pt.className = "uw2-pane-title";
-          pt.textContent = "在港航海者";
-          pane.appendChild(pt);
+          const pids = hasPeople ? Array.from({ length: n }, (_, i) => c.persons[i] & 0xff) : [];
+          if (!pids.includes(chatPid)) chatPid = pids[0] ?? -1;
+          const emptyText = n === 0 ? capMsg(c, 0x43) : capMsg(c, 0x44);
+          const chatLabels = c.menuItems(3).slice(0, 2).map((it: Uint8Array) => decodeCleanCstr(codec, it));
 
-          if (!hasPeople) {
-            const box = document.createElement("div");
-            box.className = "uw2-action-box";
-            box.textContent = n === 0 ? capMsg(c, 0x43) : capMsg(c, 0x44);
-            pane.appendChild(box);
-          } else {
-            const grid = document.createElement("div");
-            grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;";
-            for (let i = 0; i < n; i++) {
-              const pid = c.persons[i] & 0xff;
-              const pv = m.person(pid);
-              const rec = personRawBytes(pv);
-              const nm = `${decodeCleanCstr(codec, pv.givenNameBytes)} ${decodeCleanCstr(codec, pv.familyNameBytes)}`.trim();
-              const card = document.createElement("button");
-              card.className = "uw2-row-card";
-              card.style.cssText = "display:flex;align-items:center;gap:10px;text-align:left;";
-              const img = document.createElement("img");
-              img.className = "uw2-portrait-img";
-              img.style.cssText = "width:44px;height:55px;flex-shrink:0;";
-              void getPersonPortraitSrc(art, rec).then(src => { if (src) img.src = src; });
-              const sp = document.createElement("span");
-              sp.style.fontWeight = "700";
-              sp.textContent = nm;
-              card.append(img, sp);
-              card.addEventListener("click", () => { talkTarget = pid; done(); });
-              grid.appendChild(card);
-            }
-            pane.appendChild(grid);
+          const people = pids.map(pid => {
+            const pv = m.person(pid);
+            const nm = `${decodeCleanCstr(codec, pv.givenNameBytes)} ${decodeCleanCstr(codec, pv.familyNameBytes)}`.trim();
+            const role = decodeCleanCstr(codec, b.T.crewRoles[pv.role] ?? b.T.crewRoles[0]);
+            return { pid, name: nm, role, portraitBytes: personRawBytes(pv) };
+          });
+
+          if (chatGreetingPid !== chatPid) {
+            chatGreetingPid = chatPid;
+            chatGreeting = chatPid >= 0 ? b.innGreetText(chatPid) : "";
           }
-          shell.h.body.appendChild(pane);
+
+          let card: HTMLElement | null = null;
+          if (chatPid >= 0) {
+            const data = talkCardData(b, chatPid);
+            const actions = data.sameFleet ? [] : [
+              {
+                label: chatLabels[0], primary: true,
+                onClick: () => { talkTarget = chatPid; talkAction = "info"; done(); },
+              },
+              {
+                label: chatLabels[1],
+                onClick: () => { talkTarget = chatPid; talkAction = "hire"; done(); },
+              },
+            ];
+            card = renderTalkCard(b, data, chatGreeting, actions);
+          }
+
+          shell.h.body.appendChild(renderTalkSplit(art, {
+            title: tabLabels[0],
+            emptyText,
+            people,
+            selectedPid: chatPid,
+            onSelect: pid => { chatPid = pid; render(); },
+            card,
+          }));
         } else if (tab === 1) {
           const eco = m.portEconomy(b.port);
           const allyIdx = m.port(b.port).region & WorldConst.PORT_OWNER_MASK;
@@ -251,9 +259,7 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
     });
 
     if (talkTarget >= 0) {
-      b.talkPerson(talkTarget);
-      await b.innTalk(talkTarget);
-      await b.closeTalk();
+      await b.innTalkAction(talkTarget, talkAction);
       b.after();
       continue;
     }
