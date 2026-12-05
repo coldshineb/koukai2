@@ -92,6 +92,19 @@ export class ModernScenarioHost implements IScenarioHost {
     this.cgEl = null;
   }
 
+  private showCg(url: string): void {
+    this.destroyCg();
+    const wrap = document.createElement("div");
+    wrap.className = "uw2-event-cg-overlay";
+    const img = document.createElement("img");
+    img.className = "uw2-event-cg-img";
+    img.src = url;
+    img.alt = "";
+    wrap.appendChild(img);
+    this.root.appendChild(wrap);
+    this.cgEl = wrap;
+  }
+
   private destroyFade(): void {
     this.fadeEl?.remove();
     this.fadeEl = null;
@@ -495,22 +508,18 @@ export class ModernScenarioHost implements IScenarioHost {
     if (this.c.state?.campaign === "gaiden") {
       const url = this.c.art?.eventUrl?.(0, pic);
       if (url && hasDom()) {
-        this.destroyCg();
-        const wrap = document.createElement("div");
-        wrap.className = "uw2-event-cg-overlay";
-        const img = document.createElement("img");
-        img.className = "uw2-event-cg-img";
-        img.src = url;
-        img.alt = "";
-        wrap.appendChild(img);
-        this.root.appendChild(wrap);
-        this.cgEl = wrap;
+        this.showCg(url);
         await this.waitTheaterPause(2000);
       }
       return;
     }
     const { graph, state } = this.c;
     const name = this.c.eventFile ?? `EVENT${state.model.globals.hero + 1}.DAT`;
+    if (this.activePictureWin && this.c.scr?.wideRenderer && this.root && hasDom()) {
+      const url = this.c.art?.graphUrl(name, pic);
+      if (url) this.showCg(url);
+      return;
+    }
     await graph.ensure(this.c.ASSETS, name, "event/" + name);
     graph.drawFrom(name, pic, x, y);
     graph.useFile("GRAPH.DAT");

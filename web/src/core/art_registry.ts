@@ -373,6 +373,10 @@ export class ArtRegistry {
     return this.resolveEntry(this.figureheadEntry(id) as any);
   }
 
+  graphUrl(fileName: string, index: number): string | null {
+    return this.resolveEntry(this.graphEntry(fileName, index));
+  }
+
   eventUrl(heroNo: number, picId: number): string | null {
     if (this.overlayManifest?.events?.gaiden?.[picId]) {
       return this.resolve(this.overlayManifest.events.gaiden[picId], true);
