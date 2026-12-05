@@ -1088,6 +1088,7 @@ export interface WideDialogState {
   portraitId: number | null;
   portraitComposed?: { type: number; parts: number } | null;
   portraitUrl?: string | null;
+  eventArtUrl?: string | null;
   portraitKind?: "person" | "building";
   speaker?: string | null;
   waiting: boolean;
@@ -1109,7 +1110,7 @@ export function syncDomDialog(
   const pcKey = pc ? `${pc.type}_${pc.parts}` : "";
   const hdPor = art?.hdPortraits ? 1 : 0;
   const fyn = floatingYesNo;
-  const key = `${hdPor}|${d.portraitId ?? ""}|${pcKey}|${purl ?? ""}|${d.portraitKind ?? ""}|${d.speaker ?? ""}|${d.waiting ? 1 : 0}|${fyn ? `${fyn.yesLabel}/${fyn.noLabel}` : ""}|${d.text}`;
+  const key = `${hdPor}|${d.portraitId ?? ""}|${pcKey}|${purl ?? ""}|${d.portraitKind ?? ""}|${d.speaker ?? ""}|${d.eventArtUrl ?? ""}|${d.waiting ? 1 : 0}|${fyn ? `${fyn.yesLabel}/${fyn.noLabel}` : ""}|${d.text}`;
   if (key === lastDialogKey && dialogEl) return;
   lastDialogKey = key;
 
@@ -1120,6 +1121,13 @@ export function syncDomDialog(
   }
   dialogEl.classList.toggle("has-actions", !!fyn);
   dialogEl.innerHTML = "";
+  if (d.eventArtUrl) {
+    const img = document.createElement("img");
+    img.className = "uw2-dialog-event-art";
+    img.src = d.eventArtUrl;
+    img.alt = "";
+    dialogEl.appendChild(img);
+  }
   if (pc) {
     const img = document.createElement("img");
     img.className = "uw2-portrait-img";

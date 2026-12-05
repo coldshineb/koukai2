@@ -96,21 +96,23 @@ export class Land {
   }
   // 34966 调查
   async investigate() {
-    const m = this.m, hero = m.heroPerson(), d = this.disc(), { message, menu, win, graph } = this.c;
+    const m = this.m, hero = m.heroPerson(), d = this.disc(), { message, menu, win, graph, scr, art, codec } = this.c;
     if (!this.anyFood()) return this.talk(0x1ac);
     if (d.flags & DiscoveryFlag.KNOWN) return this.talk(0x1b0);
     const v = (Math.trunc((7 * hero.getStats(3)) / 20) + Math.trunc((3 * hero.getStats(7)) / 20) + this.rt.bc18) & 0xff;
     if (v <= d.importance) return this.talk(0x1ad);
     const type = d.flags & DiscoveryFlag.KIND_MASK;
+    const showEventArt = !type && scr.wideRenderer && hasDom() && codec;
     if (!type) {                                                        // 2103 + 5b5d(GRAPH #0x40, 0xa0, 0x10) + 9768(0c18) / 9804(3c), 不放键
       this.sea.clearCache();
-      graph.draw(0x40, 0xa0, 0x10);
+      if (!showEventArt) graph.draw(0x40, 0xa0, 0x10);
       this.c.sfx?.voice(0x0c18); this.c.sfx?.note(0x3c);
     }
     this.b.crewSpeaks();
     const cat = this.b.BG.discCats[type];                               // DS:0952[种类]
     if (type === 1 || type === 5) { message(0x1ae, cat); this.crewLoss(this.attackPct(), 1); }   // 土人 / 怪物
     else message(0x1af, cat);
+    if (showEventArt && scr.wideDialog) scr.wideDialog.eventArtUrl = art?.graphUrl("GRAPH.DAT", 0x40);
     d.flags |= DiscoveryFlag.KNOWN;
     await menu.waitPrompt(); await win.close();
     await this.b.discInfo(m.globals.discoveryId);                       // 347a0

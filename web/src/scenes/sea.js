@@ -1456,19 +1456,25 @@ export class SeaScene extends PortScene {
     sys.mouseShow();
   }
   // 船员发言 0x... (+1 若发言者 +2f bit3) 后等待、关闭
-  async crewSay(m0, m1, ...a) {
-    const { message, menu, win } = this.c, m = this.m, p = this.b.crewSpeaks();
-    message(p !== 0xff && (m.person(p).flags & 8) ? m1 : m0, ...a);
+  async crewSay(m0, m1, eventPic = null) {
+    const { message, menu, win, scr, graph, art, codec } = this.c, m = this.m;
+    const showEventArt = eventPic !== null && scr.wideRenderer && hasDom() && codec;
+    if (eventPic !== null) {
+      this.clearCache();
+      if (!showEventArt) graph.draw(eventPic, 0xa0, 0x10);
+    }
+    const p = this.b.crewSpeaks();
+    message(p !== 0xff && (m.person(p).flags & 8) ? m1 : m0);
+    if (showEventArt && scr.wideDialog) scr.wideDialog.eventArtUrl = art?.graphUrl("GRAPH.DAT", eventPic);
     await menu.waitPrompt(); await win.close();
   }
   // 19f48 天候进行中: 刚开始 (bit6) 时船员报告 (暴风雨先 2103 + GRAPH #0x3a), 重画地图, bit6 → bit7; 依种类 19bd1 / 19e84 / 19efc; 1976e
   async weatherOngoing() {
-    const m = this.m, g = m.globals, { sys, graph } = this.c;
+    const m = this.m, g = m.globals, { sys } = this.c;
     if (g.weather & 0x40) {
       sys.mouseHide();
-      if ((g.weather & 15) === 1) { this.clearCache(); graph.draw(0x3a, 0xa0, 0x10); }
       const si = ((g.weather & 15) + 0xaf) * 2;
-      await this.crewSay(si, si + 1);
+      await this.crewSay(si, si + 1, (g.weather & 15) === 1 ? 0x3a : null);
       this.drawMap();
       sys.mouseShow();
       g.weather = (g.weather & 0xbf) | 0x80;

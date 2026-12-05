@@ -1029,6 +1029,20 @@ html, body {
   position: relative;
   z-index: 45;
 }
+.uw2-dialog-event-art {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 240px;
+  max-width: 100%;
+  max-height: 35vh;
+  object-fit: contain;
+  border: 1px solid var(--uw2-gold);
+  border-radius: 8px;
+  background: #0c1728;
+  image-rendering: pixelated;
+}
 .uw2-dialog-floating-body {
   flex: 1 1 auto;
   min-width: 0;
