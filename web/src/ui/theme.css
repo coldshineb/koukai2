@@ -607,6 +607,40 @@ html, body {
   color: #1b1207;
 }
 
+.uw2-land-overview {
+  flex-shrink: 0;
+  padding: 10px 18px;
+  border-bottom: 1px solid rgba(61, 40, 23, 0.14);
+}
+.uw2-land-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.uw2-land-prompt:not(:empty) {
+  padding: 10px 18px 0;
+}
+.uw2-land-notice {
+  white-space: pre-line;
+}
+.uw2-land-hub > .uw2-modal-body > .uw2-land-panel {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+.uw2-land-panel > .uw2-pill {
+  align-self: flex-start;
+}
+.uw2-land-water-controls {
+  max-width: 100%;
+}
+.uw2-land-repair-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 10px;
+}
+
 .uw2-slot-list {
   padding: 12px 18px 16px;
   overflow-y: auto;

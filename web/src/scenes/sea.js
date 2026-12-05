@@ -20,7 +20,7 @@ import { MainExit } from "../game/endgame.js";
 import { Land } from "./land.js";
 import { getSharedHd2dRenderer } from "../renderer/hd2d_gl.ts";
 import { releaseWorldRendererCaches } from "../renderer/world.ts";
-import { GameConst } from "../model/flags.ts";
+import { GameConst, SeaFlag2 } from "../model/flags.ts";
 import {
   WorldConst,
   appendTradeLog,
@@ -1722,7 +1722,7 @@ export class SeaScene extends PortScene {
   //   [1005]&0x18 时直接 34d54
   async land() {
     const g = this.m.globals, F = this.fleet, { menu, message, win } = this.c;
-    if (g.seaFlags2 & 0x18) { await this.landExplore(); return; }
+    if (g.seaFlags2 & SeaFlag2.LANDED_MASK) { await this.landExplore(); return; }
     const rx = this.wx(F) - this.vx1006, ry = this.wy(F) - this.vy1008, DX = this.SJ.tab.landDX, DY = this.SJ.tab.landDY, Pn = this.c.persons;
     let n = 0;
     for (let d = 0; d < 8; d++) {
@@ -1743,10 +1743,11 @@ export class SeaScene extends PortScene {
     const bx = seaS16((this.wx(F) % 0x2d0) - 24 * cx), by = seaS16(this.wy(F) - 24 * cy);
     this.landFlag = 1;                                                 // [b8de]
     const t = this.map[((y - ry + by) * 0x60 + (x - rx + bx)) & 0xffff] ?? 0;
-    if (t === 0x41 || t === 0x49 || t === 0x51 || t === 0x59) { if (t === 0x59) this.landFlag = 0; await this.landExplore(); }
+    const site = { x: x + this.vx1006, y: y + this.vy1008 };
+    if (t === 0x41 || t === 0x49 || t === 0x51 || t === 0x59) { if (t === 0x59) this.landFlag = 0; await this.landExplore(site); }
     else if (t < 0x74) { this.b.crewSpeaks(); message(0x1b9); await menu.waitPrompt(); await win.close(); }
     else if (t < 0x7c) await this.dock();
-    else if (t < 0x80) await this.landExplore();
+    else if (t < 0x80) await this.landExplore(site);
   }
   // 34c53 窗口座标 (x, y) 的 2×2 (含左上 1 格) 内的发现物编号, 没有 → 0xff
   discNear(x, y) {
@@ -1909,7 +1910,14 @@ export class SeaScene extends PortScene {
     }
   }
   // 34d54 上陆探索 (确认、MENU #0x24 上陆菜单、34ccc 发现物) → scenes/land.js (RE_NOTES 第 36 节)
-  async landExplore() { await new Land(this).run(); }
+  async landExplore(site) {
+    if (site) this.landSite = site;
+    try {
+      await new Land(this).run();
+    } finally {
+      if (!(this.m.globals.seaFlags2 & SeaFlag2.LANDED_MASK)) this.landSite = undefined;
+    }
+  }
 
   // ================= 命令 交涉 20a6d / 战斗 0fea:1181 / 侦察 1feae =================
   // 0fea:314a = 12fea(r) 距离 <= r、出航中 (+29 bit0)、非 bit4、指挥者 (+2a) 不是主角的舰队 → DS:0538 = 指挥者, 返回数量
