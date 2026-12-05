@@ -1,5 +1,5 @@
 // ui/info_modals.ts — 随身物一体化工作台与队形变更面板（从 ui/info_hub.ts 拆分）
-import { ItemFlag } from "../model/flags.ts";
+import { GameConst, ItemFlag } from "../model/flags.ts";
 import { heroOrDockSlot } from "../model/world_helpers.ts";
 import { createDomModal, preserveScroll } from "./modals.ts";
 import { UI_STR } from "./strings.ts";
@@ -133,126 +133,140 @@ export async function runDomBelongings(cmd: any): Promise<void> {
 
 /** 现代队形变更面板：上移 / 下移 / 置顶实时调整舰队顺序，一键确定写回原版槽位 */
 export function runDomFormation(cmd: any, title: string): Promise<void> {
-  const c = cmd.c, m = cmd.st.model, b = cmd.b, art = c.art;
-  const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
-  const n = b.fleetShips();
-  if (n <= 1) return Promise.resolve();
-
-  const oldSlots: number[] = [];
-  for (let i = 0; i < n; i++) oldSlots.push(c.persons[i] & 0xff);
-  const order = [...oldSlots];
-
+  if (cmd.b.fleetShips() <= 1) return Promise.resolve();
   return new Promise(resolve => {
-    let settled = false;
-    const finish = (apply: boolean) => {
-      if (settled) return;
-      settled = true;
-      h.close();
-      if (apply) {
-        const oldArr = new Array(10).fill(0xff);
-        const nwArr = new Array(10).fill(0xff);
-        for (let i = 0; i < order.length; i++) { oldArr[i] = oldSlots[i]; nwArr[i] = order[i]; }
-        cmd.fmApply(oldArr, nwArr);
-      }
-      resolve();
-    };
-
     const h = createDomModal({
       title: title || "队形变更",
       size: "md",
       cancelable: true,
       closeLabel: "关闭",
-      onCancel: () => finish(false),
+      onCancel: () => resolve(),
     });
 
     const footer = document.createElement("div");
     footer.className = "uw2-modal-footer";
+    h.modal.appendChild(footer);
+    mountDomFormation(cmd, h.body, footer, () => { h.close(); resolve(); });
+  });
+}
+
+export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElement, onFinish?: () => void): void {
+  const c = cmd.c, m = cmd.st.model, b = cmd.b, art = c.art;
+  const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
+  const readSlots = (): number[] => c.persons.slice(0, b.fleetShips());
+  let oldSlots = readSlots();
+  let order = [...oldSlots];
+  const roster = document.createElement("div");
+  roster.className = "uw2-list-col";
+  root.prepend(roster);
+
+  if (oldSlots.length === 1) {
+    const notice = document.createElement("div");
+    notice.className = "uw2-speech-box";
+    notice.textContent = cmd.cap(() => c.message(0xd9));
+    root.prepend(notice);
+  }
+
+  const finish = (apply: boolean) => {
+    onFinish?.();
+    if (apply) {
+      const oldArr = new Array(GameConst.FLEET_SHIPS).fill(GameConst.EMPTY_SLOT);
+      const nwArr = new Array(GameConst.FLEET_SHIPS).fill(GameConst.EMPTY_SLOT);
+      for (let i = 0; i < order.length; i++) { oldArr[i] = oldSlots[i]; nwArr[i] = order[i]; }
+      cmd.fmApply(oldArr, nwArr);
+    }
+    if (!onFinish) {
+      if (apply) oldSlots = readSlots();
+      order = [...oldSlots];
+      render();
+    }
+  };
+
+  if (oldSlots.length > 1) {
     const cancelBtn = document.createElement("button");
     cancelBtn.className = "uw2-btn";
-    cancelBtn.style.padding = "7px 22px";
     cancelBtn.textContent = "取消";
     cancelBtn.addEventListener("click", () => finish(false));
 
     const okBtn = document.createElement("button");
     okBtn.className = "uw2-btn uw2-btn-primary";
-    okBtn.style.padding = "7px 22px";
     okBtn.textContent = "确定";
     okBtn.addEventListener("click", () => finish(true));
+    actions.append(cancelBtn, okBtn);
+  }
 
-    footer.append(cancelBtn, okBtn);
-    h.modal.appendChild(footer);
+  const render = () => {
+    preserveScroll(roster, () => {
+      roster.replaceChildren();
 
-    const render = () => {
-      preserveScroll(h.body, () => {
-        h.body.innerHTML = "";
-        const list = document.createElement("div");
-        list.className = "uw2-list-col";
+      order.forEach((slot, idx) => {
+        const slotView = heroOrDockSlot(m, slot), cs = m.crewSlot(slot);
+        const ship = m.ship(slotView.ship);
+        const typeId = ship.type;
+        const capId = cs.captain;
+        const capName = (capId & 0x80) ? "----" : dec(m.person(capId).givenNameBytes);
+        const dur = slotView.durability, maxDur = slotView.maxDurability;
+        const crew = slotView.crew, spd = (b.shipSpeed(slot) + 1) >> 1;
 
-        order.forEach((slot, idx) => {
-          const slotView = heroOrDockSlot(m, slot), cs = m.crewSlot(slot);
-          const ship = m.ship(slotView.ship);
-          const typeId = ship.type;
-          const capId = cs.captain;
-          const capName = (capId & 0x80) ? "----" : dec(m.person(capId).givenNameBytes);
-          const dur = slotView.durability, maxDur = slotView.maxDurability;
-          const crew = slotView.crew, spd = (b.shipSpeed(slot) + 1) >> 1;
+        const card = document.createElement("div");
+        card.className = "uw2-slot-card";
+        card.style.gap = "12px";
 
-          const card = document.createElement("div");
-          card.className = "uw2-slot-card";
-          card.style.gap = "12px";
+        const num = document.createElement("span");
+        num.style.cssText = "width:26px;font-size:16px;font-weight:700;color:#8a5d17;text-align:center;";
+        num.textContent = String(idx + 1);
+        card.appendChild(num);
 
-          const num = document.createElement("span");
-          num.style.cssText = "width:26px;font-size:16px;font-weight:700;color:#8a5d17;text-align:center;";
-          num.textContent = String(idx + 1);
-          card.appendChild(num);
+        const shipUrl = art?.shipUrl?.(typeId);
+        if (shipUrl) {
+          const img = document.createElement("img");
+          img.src = shipUrl;
+          img.style.cssText = "width:64px;height:42px;object-fit:contain;border-radius:4px;background:#0e1b30;border:1px solid var(--uw2-gold);padding:2px;flex-shrink:0;";
+          card.appendChild(img);
+        }
 
-          const shipUrl = art?.shipUrl?.(typeId);
-          if (shipUrl) {
-            const img = document.createElement("img");
-            img.src = shipUrl;
-            img.style.cssText = "width:64px;height:42px;object-fit:contain;border-radius:4px;background:#0e1b30;border:1px solid var(--uw2-gold);padding:2px;flex-shrink:0;";
-            card.appendChild(img);
-          }
+        const info = document.createElement("div");
+        info.style.cssText = "flex:1;min-width:0;";
+        const name = document.createElement("div");
+        name.className = "uw2-slot-title";
+        name.textContent = dec(ship.nameBytes);
+        const stats = document.createElement("div");
+        stats.className = "uw2-slot-sub";
+        stats.textContent = `${capName} · 耐久 ${dur}/${maxDur} · 水手 ${crew} · ${spd}kt`;
+        info.append(name, stats);
+        card.appendChild(info);
 
-          const info = document.createElement("div");
-          info.style.cssText = "flex:1;min-width:0;";
-          info.innerHTML = `<div class="uw2-slot-title">${dec(ship.nameBytes)}</div><div class="uw2-slot-sub">${capName} · 耐久 ${dur}/${maxDur} · 水手 ${crew} · ${spd}kt</div>`;
-          card.appendChild(info);
+        const ctrl = document.createElement("div");
+        ctrl.className = "uw2-step-row";
 
-          const ctrl = document.createElement("div");
-          ctrl.className = "uw2-step-row";
+        const mkBtn = (lb: string, dis: boolean, fn: () => void) => {
+          const btn = document.createElement("button");
+          btn.className = "uw2-step-btn";
+          btn.disabled = dis;
+          btn.textContent = lb;
+          btn.addEventListener("click", fn);
+          return btn;
+        };
 
-          const mkBtn = (lb: string, dis: boolean, fn: () => void) => {
-            const btn = document.createElement("button");
-            btn.className = "uw2-step-btn";
-            btn.disabled = dis;
-            btn.textContent = lb;
-            btn.addEventListener("click", fn);
-            return btn;
-          };
-
-          ctrl.append(
-            mkBtn("置顶", idx === 0, () => {
-              const [x] = order.splice(idx, 1);
-              order.unshift(x);
-              render();
-            }),
-            mkBtn("↑", idx === 0, () => {
-              [order[idx - 1], order[idx]] = [order[idx], order[idx - 1]];
-              render();
-            }),
-            mkBtn("↓", idx === order.length - 1, () => {
-              [order[idx + 1], order[idx]] = [order[idx], order[idx + 1]];
-              render();
-            }),
-          );
-          card.appendChild(ctrl);
-          list.appendChild(card);
-        });
-        h.body.appendChild(list);
-      }, true);
-    };
-
-    render();
-  });
+        ctrl.append(
+          mkBtn("置顶", idx === 0, () => {
+            const [x] = order.splice(idx, 1);
+            order.unshift(x);
+            render();
+          }),
+          mkBtn("↑", idx === 0, () => {
+            [order[idx - 1], order[idx]] = [order[idx], order[idx - 1]];
+            render();
+          }),
+          mkBtn("↓", idx === order.length - 1, () => {
+            [order[idx + 1], order[idx]] = [order[idx], order[idx + 1]];
+            render();
+          }),
+        );
+        if (order.length > 1) card.appendChild(ctrl);
+        roster.appendChild(card);
+      });
+    });
+  };
+  render();
 }

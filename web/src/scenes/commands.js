@@ -51,6 +51,7 @@ import { UI_STR } from "../ui/strings.ts";
 import { createDefaultPrefs, EXPERIMENTAL_TOGGLES, RULE_TOGGLES, savePrefs } from "../core/prefs.ts";
 import { runDomPersonInfo, runDomShipInfo } from "../ui/fleet_panel.ts";
 import { runDomInfoHub } from "../ui/info_hub.ts";
+import { runDomOrderHub } from "../ui/order_hub.ts";
 import { runDomPortMapModal, runDomWorldChartModal } from "../ui/info_maps.ts";
 import { runDomBelongings, runDomFormation } from "../ui/info_modals.ts";
 
@@ -1373,19 +1374,42 @@ export class Commands {
   }
   // ================= 命令 1fd9:10a8 (20e38) =================
   // MENU #0x1c (侦察/交涉/战斗/队形变更/粮食分配/酬金设置) 于 y=0xe0; 在港 → 0..2 禁用; 没有船 → 3,4; 没有船员 → 5
+  orderDisabledMask() {
+    let disabled = this.m.globals.port !== GameConst.EMPTY_SLOT ? 7 : 0;
+    if (!this.b.fleetShips()) disabled |= 0x18;
+    if (!this.b.crewCount()) disabled |= 0x20;
+    return disabled;
+  }
+
+  async orderSeaAction(action) {
+    if (action === 0) { await this.p.scout(); return true; }            // 1feae
+    if (action === 1) return !!(await this.p.negotiate());             // 20a6d
+    await this.p.battle();                                            // 0fea:1181
+    return false;
+  }
+
   // 侦察、队形变更、粮食分配、酬金设置 后回到菜单; 交涉 返回 0 时、战斗、取消 后结束
   async order() {
-    const m = this.m, { menu, scr } = this.c, items = this.c.menuItems(0x1c).slice(0, 6), b = this.b;
+    const { menu, scr } = this.c, items = this.c.menuItems(0x1c).slice(0, 6);
+    if (scr.wideRenderer && hasDom()) {
+      for (;;) {
+        menu.disabled |= this.orderDisabledMask();
+        menu.count = items.length;
+        await menu.waitRelease();
+        const action = await runDomOrderHub(this, items, menu.disabled);
+        menu.disabled = 0; menu.lineH = 0x10; this.c.con.bg = 0x0f;
+        await menu.waitRelease();
+        if (action === null || !(await this.orderSeaAction(action))) return;
+      }
+    }
     let si = 0;
     do {
-      if (m.globals.port !== GameConst.EMPTY_SLOT) menu.disabled |= 7;
-      if (!b.fleetShips()) menu.disabled |= 0x18;
-      if (!b.crewCount()) menu.disabled |= 0x20;
+      menu.disabled |= this.orderDisabledMask();
       const r = await this.popMenu(0xe0, items, "命令");
       switch (r) {
-        case 0: await this.p.scout(); break;                            // 1feae 侦察 (以下 3 项在港时禁用; scenes/sea.js)
-        case 1: si = (await this.p.negotiate()) ? 0 : 1; break;          // 20a6d 交涉
-        case 2: await this.p.battle(); si = 1; break;                   // 0fea:1181 战斗
+        case 0:
+        case 1:
+        case 2: si = (await this.orderSeaAction(r)) ? 0 : 1; break;
         case 3: await this.formation(this.dec(items[3])); break;        // 20587
         case 4: await this.rations(this.dec(items[4])); break;          // 208af
         case 5: await this.wages(); break;                              // 20ade
@@ -1500,26 +1524,31 @@ export class Commands {
     b.compactSlots();
   }
   // 208af 粮食分配: 水 [2e19] / 粮食 [2e1a] 0..100%
+  rationControls() {
+    const m = this.m;
+    return [
+      {
+        label: this.dec(this.S.water), kind: "slider",
+        getRatio: () => getWaterRationPct(m) / 100,
+        getValueText: () => `${getWaterRationPct(m)}%`,
+        onMinus: () => { const v = getWaterRationPct(m); if (v > 0) setWaterRationPct(m, Math.max(0, v - 5)); },
+        onPlus: () => { const v = getWaterRationPct(m); if (v < 100) setWaterRationPct(m, Math.min(100, v + 5)); },
+      },
+      {
+        label: this.dec(this.S.food), kind: "slider",
+        getRatio: () => getFoodRationPct(m) / 100,
+        getValueText: () => `${getFoodRationPct(m)}%`,
+        onMinus: () => { const v = getFoodRationPct(m); if (v > 0) setFoodRationPct(m, Math.max(0, v - 5)); },
+        onPlus: () => { const v = getFoodRationPct(m); if (v < 100) setFoodRationPct(m, Math.min(100, v + 5)); },
+      },
+    ];
+  }
+
   async rations(title = "") {
     const m = this.m, { con, menu, win, scr } = this.c;
     if (!this.b.fleetShips()) return;
     if (scr.wideRenderer && this.c.codec) {
-      await runDomControls(title, [
-        {
-          label: this.dec(this.S.water), kind: "slider",
-          getRatio: () => getWaterRationPct(m) / 100,
-          getValueText: () => `${getWaterRationPct(m)}%`,
-          onMinus: () => { const v = getWaterRationPct(m); if (v > 0) setWaterRationPct(m, Math.max(0, v - 5)); },
-          onPlus: () => { const v = getWaterRationPct(m); if (v < 100) setWaterRationPct(m, Math.min(100, v + 5)); },
-        },
-        {
-          label: this.dec(this.S.food), kind: "slider",
-          getRatio: () => getFoodRationPct(m) / 100,
-          getValueText: () => `${getFoodRationPct(m)}%`,
-          onMinus: () => { const v = getFoodRationPct(m); if (v > 0) setFoodRationPct(m, Math.max(0, v - 5)); },
-          onPlus: () => { const v = getFoodRationPct(m); if (v < 100) setFoodRationPct(m, Math.min(100, v + 5)); },
-        },
-      ]);
+      await runDomControls(title, this.rationControls());
       return;
     }
     con.puts(this.S.rtColor);
@@ -1571,22 +1600,32 @@ export class Commands {
       await this.wage(this.c.persons[r]);
     }
   }
+  wageTerms(p) {
+    const m = this.m;
+    let idx = 0;
+    for (let i = 0; i < GameConst.PARTY_SLOTS; i++) if (m.partyCrew(i) === p) { idx = i; break; }
+    const person = m.person(p);
+    return { idx, person, current: 10 * getPartySalaryUnit(m, idx), max: 2000, locked: person.loyalty >= 0x50 };
+  }
+
+  applyWage({ idx, person, current }, value) {
+    person.loyalty = cmUmin(Math.trunc(((value - current) & 0xffff) / 5) + person.loyalty, 100);
+    setPartySalaryUnit(this.m, idx, Math.trunc(value / 10));
+  }
+
   // 20933 一名船员的酬金: 忠诚 (+2b) ≥ 80 → 本人 0xdc; 否则船员 (9076 [4,3,5,2,6]) 说 0xdd (本人) / 0xde (%s = 姓名),
   //   「（%d∼2000）」目前 = 10 × [2e39 + 序号] → 计算机 (0, 2000), 低于目前 → 0xe0 再输入 (不再印范围);
   //   0xdf → 忠诚 = min(100, 忠诚 + (新 − 旧) / 5), [2e39 + 序号] = 新 / 10
   async wage(p) {
-    const m = this.m, { message, printf } = this.c, b = this.b, S = this.S;
-    let idx = 0;
-    for (let i = 0; i < GameConst.PARTY_SLOTS; i++) if (m.partyCrew(i) === p) { idx = i; break; }
-    const P = m.person(p);
-    if (P.loyalty >= 0x50) { b.talkPerson(p); message(0xdc); await this.waitClose(); return; }
-    const di = 10 * getPartySalaryUnit(m, idx);
+    const { message, printf } = this.c, b = this.b, S = this.S;
+    const terms = this.wageTerms(p), { person: P, current: di } = terms;
+    if (terms.locked) { b.talkPerson(p); message(0xdc); await this.waitClose(); return; }
     const who = b.crewSpeaks([4, 3, 5, 2, 6]);                         // seg0:9076
     if (who === p) message(0xdd); else message(0xde, P.givenNameBytes);
     printf(S.wageRange, di);
     let si;
     for (;;) {
-      const value = await b.numpad.input(0, 2000, { cancelReturnsNull: true });
+      const value = await b.numpad.input(0, terms.max, { cancelReturnsNull: true });
       if (value === null) { await b.closeTalk(); return; }
       si = value & 0xffff;
       if (who === p) b.talkClear(); else { await b.closeTalk(); b.talkPerson(p); }
@@ -1594,8 +1633,7 @@ export class Commands {
       break;
     }
     message(0xdf); await this.waitClose();
-    P.loyalty = cmUmin(Math.trunc(((si - di) & 0xffff) / 5) + P.loyalty, 100);
-    setPartySalaryUnit(m, idx, Math.trunc(si / 10));
+    this.applyWage(terms, si);
   }
 
   // ================= 航海术 1fd9:119e (20f2e) =================

@@ -409,6 +409,7 @@ export function createDomModal(opts: {
   cancelable?: boolean;
   closeLabel?: string;
   onCancel?: () => void;
+  onBack?: () => boolean;
 }): DomModalHandle {
   pushModalLock();
   const zIndex = 100 + modalDepth * 10;
@@ -449,7 +450,7 @@ export function createDomModal(opts: {
     closeBtn.addEventListener("click", () => { doClose(); opts.onCancel?.(); });
     headerRight.appendChild(closeBtn);
     backdrop.addEventListener("click", e => {
-      if (e.target === backdrop) { doClose(); opts.onCancel?.(); }
+      if (e.target === backdrop && !opts.onBack?.()) { doClose(); opts.onCancel?.(); }
     });
   }
 
@@ -482,7 +483,7 @@ export function createDomModal(opts: {
     // 忽略前序对话右键尾随过来的 contextmenu，避免刚打开的弹窗闪退
     if (!sawRightDown && performance.now() - openedAt < 180) return;
     sawRightDown = false;
-    if (cancelable && modalStack[modalStack.length - 1] === backdrop) {
+    if (cancelable && modalStack[modalStack.length - 1] === backdrop && !opts.onBack?.()) {
       doClose();
       opts.onCancel?.();
     }
@@ -494,6 +495,7 @@ export function createDomModal(opts: {
     if (e.key === "Escape" && cancelable) {
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (opts.onBack?.()) return;
       doClose();
       opts.onCancel?.();
       return;
@@ -1017,65 +1019,71 @@ export function runDomLogBook(title: string, entries: { date: string; text: stri
 }
 
 // ---------------- 8. 现代滑条/开关控制弹窗 (环境设置 / 粮食分配 / 水手比例) ----------------
-export function runDomControls(title: string, rows: {
+interface DomControlRow {
   label: string;
   kind: "toggle" | "slider";
   getValueText: () => string;
   getRatio?: () => number;
   onMinus: () => void | Promise<void>;
   onPlus: () => void | Promise<void>;
-}[]): Promise<void> {
+}
+
+export function runDomControls(title: string, rows: DomControlRow[]): Promise<void> {
   return new Promise(resolve => {
     const h = createDomModal({ title, size: "md", cancelable: true, onCancel: () => resolve() });
-    const list = document.createElement("div");
-    list.className = "uw2-list-col";
-
-    const render = () => {
-      const prevTop = list.scrollTop;
-      list.innerHTML = "";
-      for (const row of rows) {
-        const card = document.createElement("div");
-        card.className = "uw2-slot-card";
-
-        const lb = document.createElement("span");
-        lb.className = "uw2-slot-title";
-        lb.textContent = row.label;
-
-        const ctrl = document.createElement("div");
-        ctrl.className = "uw2-step-row";
-
-        if (row.kind === "toggle") {
-          const btn = document.createElement("button");
-          btn.className = "uw2-btn uw2-btn-primary";
-          btn.textContent = row.getValueText();
-          btn.addEventListener("click", async () => { await row.onPlus(); render(); });
-          ctrl.appendChild(btn);
-        } else {
-          const bm = document.createElement("button");
-          bm.className = "uw2-step-btn";
-          bm.textContent = "-";
-          bm.addEventListener("click", async () => { await row.onMinus(); render(); });
-
-          const val = document.createElement("span");
-          val.className = "uw2-sup-val";
-          val.style.minWidth = "78px";
-          val.textContent = row.getValueText();
-
-          const bp = document.createElement("button");
-          bp.className = "uw2-step-btn";
-          bp.textContent = "+";
-          bp.addEventListener("click", async () => { await row.onPlus(); render(); });
-
-          ctrl.append(bm, val, bp);
-        }
-        card.append(lb, ctrl);
-        list.appendChild(card);
-      }
-      list.scrollTop = prevTop;
-    };
-    render();
-    h.body.appendChild(list);
+    mountDomControls(h.body, rows);
   });
+}
+
+export function mountDomControls(root: HTMLElement, rows: DomControlRow[]): void {
+  const list = document.createElement("div");
+  list.className = "uw2-list-col";
+
+  const render = () => {
+    const prevTop = list.scrollTop;
+    list.innerHTML = "";
+    for (const row of rows) {
+      const card = document.createElement("div");
+      card.className = "uw2-slot-card";
+
+      const lb = document.createElement("span");
+      lb.className = "uw2-slot-title";
+      lb.textContent = row.label;
+
+      const ctrl = document.createElement("div");
+      ctrl.className = "uw2-step-row";
+
+      if (row.kind === "toggle") {
+        const btn = document.createElement("button");
+        btn.className = "uw2-btn uw2-btn-primary";
+        btn.textContent = row.getValueText();
+        btn.addEventListener("click", async () => { await row.onPlus(); render(); });
+        ctrl.appendChild(btn);
+      } else {
+        const bm = document.createElement("button");
+        bm.className = "uw2-step-btn";
+        bm.textContent = "-";
+        bm.addEventListener("click", async () => { await row.onMinus(); render(); });
+
+        const val = document.createElement("span");
+        val.className = "uw2-sup-val";
+        val.style.minWidth = "78px";
+        val.textContent = row.getValueText();
+
+        const bp = document.createElement("button");
+        bp.className = "uw2-step-btn";
+        bp.textContent = "+";
+        bp.addEventListener("click", async () => { await row.onPlus(); render(); });
+
+        ctrl.append(bm, val, bp);
+      }
+      card.append(lb, ctrl);
+      list.appendChild(card);
+    }
+    list.scrollTop = prevTop;
+  };
+  render();
+  root.appendChild(list);
 }
 
 // ---------------- 9. 底部羊皮纸对话栏 (同步 wideDialog) ----------------
