@@ -16,6 +16,7 @@ import { NavalBattle } from "./battle.js";
 import { WorldMap } from "../decoders/worldmap.js";
 import { CellSelect } from "../ui/dos/cellsel.js";
 import { FleetAI } from "../game/fleetai.js";
+import { MainExit } from "../game/endgame.js";
 import { Land } from "./land.js";
 import { getSharedHd2dRenderer } from "../renderer/hd2d_gl.ts";
 import { releaseWorldRendererCaches } from "../renderer/world.ts";
@@ -533,6 +534,7 @@ export class SeaScene extends PortScene {
     try {
       await [() => cm.info(), () => cm.manage(), () => cm.order(), () => cm.nav()][cmd]();
     } catch (err) {
+      if (err instanceof MainExit) throw err;
       console.error("runSeaCmd error:", err);
     } finally {
       this.c.menu.wideAnchorCmd = -1;
