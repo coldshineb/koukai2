@@ -13,13 +13,16 @@ export const plS16 = (v: number) => (v << 16) >> 16;
 export const plUmin = (a: number, b: number) => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);
 export const plUmax = (a: number, b: number) => ((b & 0xffff) >= (a & 0xffff) ? b & 0xffff : a & 0xffff);
 
-export function createWorkbenchShell(title: string, money: number, onClose: () => void, artUrl: string | null = null) {
+export function createWorkbenchShell(
+  title: string, money: number, onClose: () => void, artUrl: string | null = null, onBack?: () => boolean,
+) {
   const h = createDomModal({
     title,
     size: "wide",
     cancelable: true,
     closeLabel: "关闭",
     onCancel: onClose,
+    onBack,
   });
   const moneyPill = document.createElement("span");
   moneyPill.className = "uw2-pill";
@@ -173,6 +176,31 @@ export interface TalkCardAction {
   onClick: () => void;
 }
 
+export function renderTalkCardHead(name: string, subtitle: string, portrait: string | Promise<string | null> | null) {
+  const head = document.createElement("div");
+  head.style.cssText = "display:flex;gap:14px;align-items:flex-start;";
+  if (portrait) {
+    const img = document.createElement("img");
+    img.className = "uw2-portrait-img";
+    img.style.cssText = "width:96px;height:120px;flex-shrink:0;";
+    img.alt = "";
+    if (typeof portrait === "string") img.src = portrait;
+    else void portrait.then(src => { if (src) img.src = src; });
+    head.appendChild(img);
+  }
+  const ident = document.createElement("div");
+  ident.style.cssText = "display:flex;flex-direction:column;gap:4px;min-width:0;";
+  const nm = document.createElement("div");
+  nm.className = "uw2-detail-title";
+  nm.textContent = name;
+  const meta = document.createElement("div");
+  meta.className = "uw2-detail-sub";
+  meta.textContent = subtitle;
+  ident.append(nm, meta);
+  head.appendChild(ident);
+  return { head, ident };
+}
+
 /** 直接从人物记录读取人物情报所需字段，避免工作台内再走一次 DOS 人物情报窗口 */
 export function talkCardData(b: any, pid: number): TalkCardData {
   const m = b.m, c = b.c, P = m.person(pid);
@@ -216,24 +244,9 @@ export function renderTalkCard(
   left.className = "uw2-action-box";
   left.style.gap = "12px";
 
-  const head = document.createElement("div");
-  head.style.cssText = "display:flex;gap:14px;align-items:flex-start;";
-  const img = document.createElement("img");
-  img.className = "uw2-portrait-img";
-  img.style.cssText = "width:96px;height:120px;flex-shrink:0;";
-  void getPersonPortraitSrc(b.c.art, data.portraitBytes).then(src => { if (src) img.src = src; });
-  head.appendChild(img);
-
-  const ident = document.createElement("div");
-  ident.style.cssText = "display:flex;flex-direction:column;gap:4px;min-width:0;";
-  const nm = document.createElement("div");
-  nm.className = "uw2-detail-title";
-  nm.textContent = data.name;
-  const meta = document.createElement("div");
-  meta.className = "uw2-detail-sub";
-  meta.textContent = [data.age, data.role].filter(Boolean).join(" · ");
-  ident.append(nm, meta);
-  head.appendChild(ident);
+  const { head } = renderTalkCardHead(
+    data.name, [data.age, data.role].filter(Boolean).join(" · "), getPersonPortraitSrc(b.c.art, data.portraitBytes),
+  );
   left.appendChild(head);
 
   if (greeting) {
@@ -293,6 +306,21 @@ export function renderTalkCard(
   return card;
 }
 
+export function createTalkSplit(title: string) {
+  const split = document.createElement("div");
+  split.className = "uw2-split narrow-left uw2-talk-split";
+  const left = document.createElement("div");
+  left.className = "uw2-pane";
+  const heading = document.createElement("div");
+  heading.className = "uw2-pane-title";
+  heading.textContent = title;
+  left.appendChild(heading);
+  const right = document.createElement("div");
+  right.className = "uw2-pane";
+  split.append(left, right);
+  return { split, left, right };
+}
+
 /** 左侧人物列表 + 右侧人物卡的双栏闲聊界面 */
 export function renderTalkSplit(
   art: any,
@@ -305,15 +333,7 @@ export function renderTalkSplit(
     card: HTMLElement | null;
   },
 ): HTMLElement {
-  const split = document.createElement("div");
-  split.className = "uw2-split narrow-left uw2-talk-split";
-
-  const left = document.createElement("div");
-  left.className = "uw2-pane";
-  const title = document.createElement("div");
-  title.className = "uw2-pane-title";
-  title.textContent = opts.title;
-  left.appendChild(title);
+  const { split, left, right } = createTalkSplit(opts.title);
 
   if (!opts.people.length) {
     const box = document.createElement("div");
@@ -347,9 +367,6 @@ export function renderTalkSplit(
     left.appendChild(list);
   }
 
-  const right = document.createElement("div");
-  right.className = "uw2-pane";
   if (opts.card) right.appendChild(opts.card);
-  split.append(left, right);
   return split;
 }

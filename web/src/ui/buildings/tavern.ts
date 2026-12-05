@@ -1,10 +1,15 @@
 // ui/buildings/tavern.ts — 酒馆一体化工作台
+import { GameConst } from "../../model/flags.ts";
 import { barmaidByAddr, heroOrDockSlot, personRawBytes } from "../../model/world_helpers.ts";
 import { domS16 } from "../../domain/economy.ts";
-import { decodeCleanCstr } from "../text_util.ts";
+import { ListSelect } from "../dos/listsel.js";
+import { captureConsoleText, decodeCleanCstr } from "../text_util.ts";
 import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
-import { capMsg, createWorkbenchShell, fmtMoneyPill, plUmin, renderTalkCard, renderTalkSplit, talkCardData } from "./shared.ts";
+import {
+  capMsg, createTalkSplit, createWorkbenchShell, fmtMoneyPill, plUmin,
+  renderTalkCard, renderTalkCardHead, renderTalkSplit, talkCardData,
+} from "./shared.ts";
 // ============================================================================
 // 7. 酒馆面板 (Tavern)
 // ============================================================================
@@ -27,9 +32,10 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
   const hireAdds = new Map<number, number>();
   const dismissSubs = new Map<number, number>();
   const scrollMem = createScrollMemory();
+  const barmaid = createBarmaidWorkbench(b);
 
   for (;;) {
-    let pending: null | { kind: "drink" | "talk" | "girl" | "gamble"; arg?: number; action?: string } = null;
+    let pending: null | { kind: "drink" | "talk" | "gamble"; arg?: number; action?: string } = null;
 
     await new Promise<void>(resolve => {
       let settled = false;
@@ -42,7 +48,10 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
         resolve();
       };
 
-      const shell = createWorkbenchShell(`${portName} · 酒馆`, b.money, done, getBuildingArtUrl(c, 1, b.p));
+      const shell = createWorkbenchShell(
+        `${portName} · 酒馆`, b.money, done, getBuildingArtUrl(c, 1, b.p),
+        () => tab === 4 && barmaid.cancelSurvey(render),
+      );
       scrollMem.attach(shell.h.body);
 
       const renderCrewAllocator = (isHire: boolean, hiredToday: boolean) => {
@@ -290,7 +299,7 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
         return wrap;
       };
 
-      const render = () => scrollMem.run(`tab:${tab}`, () => {
+      const render = () => scrollMem.run(tab === 4 ? `barmaid:${barmaid.view}` : `tab:${tab}`, () => {
         shell.moneyPill.textContent = fmtMoneyPill(b.money);
         shell.toastEl.textContent = notice;
 
@@ -307,7 +316,11 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
             (idx === 1 && !hasFleet) ||
             (idx === 4 && !hasGirl);
           btn.textContent = lbl;
-          btn.addEventListener("click", () => { tab = idx; render(); });
+          btn.addEventListener("click", () => {
+            if (idx === 4 && tab !== 4) barmaid.enter();
+            tab = idx;
+            render();
+          });
           shell.toolbar.appendChild(btn);
         });
 
@@ -405,34 +418,7 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
             card,
           }));
         } else if (tab === 4) {
-          const box = document.createElement("div");
-          box.className = "uw2-action-box";
-          if (b.girl) {
-            const girl = barmaidByAddr(m, b.girl);
-            const gName = decodeCleanCstr(codec, girl.nameBytes);
-            const head = document.createElement("div");
-            head.style.cssText = "display:flex;align-items:center;gap:14px;";
-            const url = art?.portraitUrl?.(b.girlFace());
-            if (url) {
-              const img = document.createElement("img");
-              img.className = "uw2-portrait-img";
-              img.src = url;
-              head.appendChild(img);
-            }
-            const nm = document.createElement("div");
-            nm.className = "uw2-detail-title";
-            nm.textContent = gName;
-            head.appendChild(nm);
-            box.appendChild(head);
-
-            const btn = document.createElement("button");
-            btn.className = "uw2-btn uw2-btn-primary";
-            btn.style.alignSelf = "flex-start";
-            btn.textContent = `与${gName}交谈 / 送礼`;
-            btn.addEventListener("click", () => { pending = { kind: "girl" }; done(); });
-            box.appendChild(btn);
-          }
-          shell.h.body.appendChild(box);
+          shell.h.body.append(barmaid.render(render));
         } else {
           const box = document.createElement("div");
           box.className = "uw2-action-box";
@@ -460,8 +446,240 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
       await b.rumor(heat);
     } else if (act.kind === "talk") {
       if (act.arg !== undefined && act.action) await b.chatAction(act.arg, act.action, 1);
-    } else if (act.kind === "girl") await b.barGirl();
-    else if (act.kind === "gamble") await onGamble();
+    } else if (act.kind === "gamble") await onGamble();
     b.after();
   }
+}
+
+interface BarmaidDialogue {
+  say: (id: number, ...args: any[]) => void;
+  append: (id: number, ...args: any[]) => void;
+  position: (x: number, y: number) => void;
+  wait: () => void;
+}
+
+function createBarmaidWorkbench(b: any) {
+  const c = b.c, m = b.m;
+  const decode = (bytes: Uint8Array) => decodeCleanCstr(c.codec, bytes);
+  const shared = new Set<number>();
+  const response = ["", "", "", ""];
+  let view = 0;
+  let admitted = false;
+  let discovery = -1;
+  let gift = -1;
+  let survey: { nation: number | null } | null = null;
+
+  const enter = () => {
+    view = b.girlOffersVoyageGift() ? 0 : 2;
+    discovery = gift = -1;
+    survey = null;
+    response.fill("");
+    admitted = b.payGirlAdmission();
+    if (admitted) b.p.panels();
+  };
+  const cancelSurvey = (refresh: () => void) => {
+    if (!survey) return false;
+    survey = null;
+    refresh();
+    return true;
+  };
+
+  const render = (refresh: () => void) => {
+    const girl = barmaidByAddr(m, b.girl);
+    const labels: string[] = c.menuItems(14).map(decode);
+    const wrap = document.createElement("div");
+    wrap.className = "uw2-pane uw2-barmaid";
+    const profile = document.createElement("div");
+    profile.className = "uw2-action-box";
+    const country = girl.quest & 0x0f;
+    const kind = girl.quest >> 4;
+    const hasQuest = girl.quest !== GameConst.EMPTY_SLOT;
+    const quest = hasQuest
+      ? `${decode(b.BG.nations[country])} · ${decode(b.surveyFleetKinds(country)[kind])} · ${
+        girl.questDays ? `剩余 ${girl.questDays} 天` : "报告可领取"}`
+      : "待命";
+    const { head, ident } = renderTalkCardHead(decode(girl.nameBytes), `好感 ${girl.affection} / 100`,
+      c.art?.portraitUrl?.(b.girlFace()) ?? null);
+    const status = document.createElement("div");
+    status.className = "uw2-detail-sub";
+    status.textContent = `委托调查 · ${quest}`;
+    ident.appendChild(status);
+    profile.appendChild(head);
+    wrap.appendChild(profile);
+
+    const speech = (text: string) => {
+      const line = document.createElement("div");
+      line.className = "uw2-speech-box uw2-barmaid-speech";
+      line.textContent = text;
+      return line;
+    };
+    ident.appendChild(speech(capMsg(c, 0x92, girl.nameBytes)));
+    if (!admitted) {
+      profile.appendChild(speech(capMsg(c, 0x93)));
+      return wrap;
+    }
+
+    const button = (label: string, onClick: () => void, className = "uw2-btn") => {
+      const btn = document.createElement("button");
+      btn.className = className;
+      btn.textContent = label;
+      btn.addEventListener("click", onClick);
+      return btn;
+    };
+    const nav = document.createElement("div");
+    nav.className = "uw2-talk-actions";
+    for (const idx of b.girlOffersVoyageGift() ? [0, 1, 2, 3] : [2, 3]) {
+      const btn = button(labels[idx], () => {
+        if (view === idx) return;
+        view = idx;
+        survey = null;
+        refresh();
+      }, `uw2-btn uw2-tab-btn${view === idx ? " active" : ""}`);
+      btn.setAttribute("aria-pressed", String(view === idx));
+      nav.appendChild(btn);
+    }
+    profile.appendChild(nav);
+
+    const { split, left, right } = createTalkSplit(labels[view]);
+    const list = document.createElement("div");
+    list.className = "uw2-list-col";
+    left.appendChild(list);
+    const detail = document.createElement("div");
+    detail.className = "uw2-action-box";
+    right.appendChild(detail);
+    wrap.appendChild(split);
+
+    const addDetail = (title: string, lines: string[], imageUrl?: string | null) => {
+      const titleEl = document.createElement("div");
+      titleEl.className = "uw2-detail-title";
+      titleEl.textContent = title;
+      detail.appendChild(titleEl);
+      if (imageUrl) {
+        const img = document.createElement("img");
+        img.className = "uw2-barmaid-detail-img";
+        img.src = imageUrl;
+        img.alt = "";
+        detail.appendChild(img);
+      }
+      for (const text of lines) {
+        const line = document.createElement("div");
+        line.textContent = text;
+        detail.appendChild(line);
+      }
+    };
+    const run = async (action: (dialogue: BarmaidDialogue) => Promise<void>) => {
+      const actionView = view;
+      const lines: string[] = [];
+      const say = (id: number, ...args: any[]) => { lines.push(capMsg(c, id, ...args)); };
+      await action({
+        say, append: say,
+        position: (x, y) => { lines.push(captureConsoleText(c, () => b.latLong(x, y))); },
+        wait: () => {},
+      });
+      response[actionView] = lines.filter(Boolean).join("\n");
+      refresh();
+    };
+    const select = (label: string, onClick: () => void, selected = false) =>
+      button(label, onClick, `uw2-row-card${selected ? " selected" : ""}`);
+    const confirm = (label: string, onClick: () => void) =>
+      button(label, onClick, "uw2-btn uw2-btn-primary");
+    const beginSurvey = () => { survey = { nation: null }; };
+
+    if (survey) {
+      const nation = survey.nation;
+      const choices: Uint8Array[] = nation === null ? b.BG.nations : b.surveyFleetKinds(nation);
+      detail.appendChild(speech(capMsg(c, nation === null ? 0x216 : 0x217)));
+      if (nation !== null) addDetail(decode(b.BG.nations[nation]), []);
+      choices.forEach((bytes, idx) => {
+        list.appendChild(select(decode(bytes), () => {
+          if (nation === null) {
+            survey = { nation: idx };
+          } else {
+            b.startGirlSurvey(nation, idx);
+            response[view] = capMsg(c, 0x218, girl.questDays);
+            survey = null;
+          }
+          refresh();
+        }));
+      });
+      detail.appendChild(button("取消委托", () => cancelSurvey(refresh)));
+    } else if (view === 0) {
+      const choices: number[] = b.girlVoyageChoices();
+      if (!choices.includes(discovery)) discovery = choices[0] ?? -1;
+      choices.forEach(id => {
+        const name = decode(ListSelect.colonyRec(c, id));
+        list.appendChild(select(shared.has(id) ? `${name} · 已分享` : name,
+          () => {
+            if (discovery === id) return;
+            discovery = id;
+            response[0] = "";
+            refresh();
+          }, id === discovery));
+      });
+      if (discovery < 0) detail.appendChild(speech(capMsg(c, 0x138)));
+      else {
+        const id = discovery;
+        const { title, category, importance, description, imageUrl } = b.discoveryDetails(id);
+        addDetail(title, [category, importance, description, shared.has(id) ? "本次酒馆内已分享" : "本次酒馆内未分享"], imageUrl);
+        detail.appendChild(confirm("确认讲述", () => run(async dialogue => {
+          m.globals.discoveryId = id;
+          await b.shareGirlVoyage(id, dialogue);
+          shared.add(id);
+        })));
+      }
+    } else if (view === 1) {
+      const stock = new Map<number, number>();
+      for (const id of b.girlGiftChoices() as number[]) stock.set(id, (stock.get(id) ?? 0) + 1);
+      if (gift < 0) gift = stock.keys().next().value ?? -1;
+      for (const [id, count] of stock) {
+        list.appendChild(select(`${decode(m.item(id).nameBytes)} × ${count}`,
+          () => {
+            if (gift === id) return;
+            gift = id;
+            response[1] = "";
+            refresh();
+          }, id === gift));
+      }
+      if (gift < 0) detail.appendChild(speech(capMsg(c, girl.flags & 1 ? 0x14a : 0x14b)));
+      else {
+        const id = gift, item = m.item(id), count = stock.get(id) ?? 0;
+        const { add } = b.girlGiftEffect(id);
+        addDetail(decode(item.nameBytes), [
+          ...b.itemInfoLines(id, 0), `持有 ${count} 件 · 赠送消耗 1 件`,
+          `好感 +${Math.min(add, Math.max(0, 100 - girl.affection))}`,
+        ], c.art?.discoveryUrl?.(item.icon + 0x55));
+        const give = confirm("确认赠送", () => run(dialogue => b.giveGirlGift(id, dialogue)));
+        give.disabled = count === 0;
+        detail.appendChild(give);
+      }
+    } else if (view === 2) {
+      if (hasQuest && girl.questDays) detail.appendChild(speech(capMsg(c, 0x219)));
+      else if (hasQuest) {
+        list.appendChild(select("领取调查报告", () => run(dialogue => b.surveyReport(dialogue))));
+      } else if (girl.affection < b.girlSurveyMinimum()) {
+        detail.appendChild(speech(capMsg(c, 0x215)));
+      } else {
+        list.appendChild(select("委托调查", () => { beginSurvey(); refresh(); }));
+      }
+    } else {
+      const items: Uint8Array[] = c.menuItems(0x0d);
+      const work = select(decode(items[0]), () => run(dialogue => b.girlWork(dialogue, beginSurvey)));
+      work.disabled = !b.girlWorkAvailable();
+      list.append(
+        work,
+        select(decode(items[1]), () => run(dialogue => b.girlLikes(dialogue))),
+        select(decode(items[2]), () => run(dialogue => b.girlAge(dialogue))),
+      );
+    }
+    if (!survey) {
+      const text = response[view] || (view === 3 ? capMsg(c, 0x18e) : "");
+      if (text) {
+        const reaction = speech(text);
+        reaction.setAttribute("role", "status");
+        detail.appendChild(reaction);
+      }
+    }
+    return wrap;
+  };
+  return { enter, cancelSurvey, render, get view() { return view; } };
 }

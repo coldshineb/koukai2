@@ -47,7 +47,7 @@ class TavernMixin {
     const girlA = this.tavernGirlA();                                        // [aeec]
     this.girl = this.tavernGirl();                                           // [aeee]
     const drink = this.T.liquors[m.portEconomy(this.port).liquor];
-    if (hasDom() && this.c.codec) {
+    if (hasDom() && this.c.scr.wideRenderer && this.c.codec) {
       if (this.noEvent()) {
         if (girlA) {
           this.talkGirl(0x61, m.barmaid(0).addr);
@@ -460,14 +460,19 @@ class TavernMixin {
   // 先付 10 (不足 → 9076 + 0x93); MENU #14 (主角 +31 bit4 时没有前两项); 子功能 DS:af62 = 26941 / 26a64 / 26ece / 272c5
   // 女郎记录 m.barmaid(i): age(+0d), port(+0e), affection(+0f), quest(+10), questDays(+11), flags(+12)
   girlFace() { return Math.trunc((this.girl - this.m.barmaid(0).addr) / 0x13) + 0x61; }
+  girlOffersVoyageGift() { return !(this.m.heroPerson().face & 0x10); }
+  payGirlAdmission() {
+    if (this.money < 10) return false;
+    this.money -= 10;
+    return true;
+  }
   async barGirl() {
     const m = this.m, g = barmaidByAddr(m, this.girl), all = this.c.menuItems(14), items = [], kinds = [];
-    if (!(m.heroPerson().face & 0x10)) { items.push(all[0], all[1]); kinds.push(0, 1); }
+    if (this.girlOffersVoyageGift()) { items.push(all[0], all[1]); kinds.push(0, 1); }
     items.push(all[2], all[3]); kinds.push(2, 3);
     this.greet(0x92, g.nameBytes);
     await this.wait();
-    if (this.money < 10) { this.crewSpeaks([4, 3, 5, 2, 6]); this.c.message(0x93); await this.wait(); await this.closeTalk(); return; }
-    this.money = this.money - 10;
+    if (!this.payGirlAdmission()) { this.crewSpeaks([4, 3, 5, 2, 6]); this.c.message(0x93); await this.wait(); await this.closeTalk(); return; }
     for (;;) {
       const sel = await this.menu(items);
       if (sel === 0xff) return;
@@ -478,38 +483,54 @@ class TavernMixin {
     }
   }
   // 26941 航海见闻: 已知 (+6 bit5) 未发现 (+6 bit7) 的发现物 (90 笔) → 清单 0x12 → 发现物数据 → 好感 + (+5 / 10 + 1) (每天一次: dailyFlags bit6)
+  girlVoyageChoices() {
+    const L = [];
+    for (let i = 0; i < 0x5a; i++) { const f = this.m.discovery(i).flags; if (!(f & DiscoveryFlag.FOUND) && (f & DiscoveryFlag.KNOWN)) L.push(i); }
+    return L;
+  }
   async girlVoyage() {
-    const m = this.m, gv = m.globals, g = barmaidByAddr(m, this.girl), lvl = (g.flags & 0x30) >> 4, L = [];
-    const MSG = [0x13a, 0x13b, 0x13c, 0x13d, 0x13e, 0x13f, 0x140, 0x13b];
-    for (let i = 0; i < 0x5a; i++) { const f = m.discovery(i).flags; if (!(f & DiscoveryFlag.FOUND) && (f & DiscoveryFlag.KNOWN)) L.push(i); }
+    const g = barmaidByAddr(this.m, this.girl), lvl = (g.flags & 0x30) >> 4, L = this.girlVoyageChoices();
     if (!L.length) { this.talkMessage2(0x138); await this.wait(); return; }
     this.setPersons(L);
     const r = await this.listSel().select(0x92, L.length);
     if (r === -1) return;
-    const n = this.c.persons[r] & 0xff, d = m.discovery(n);
+    const n = this.c.persons[r] & 0xff;
     await this.discInfo(n);
+    await this.shareGirlVoyage(n, this.girlDialogue(), lvl);
+  }
+  async shareGirlVoyage(n, dialogue, lvl) {
+    const m = this.m, gv = m.globals, g = barmaidByAddr(m, this.girl), d = m.discovery(n);
+    lvl ??= (g.flags & 0x30) >> 4;
+    const MSG = [0x13a, 0x13b, 0x13c, 0x13d, 0x13e, 0x13f, 0x140, 0x13b];
     let v = (Math.trunc(d.importance / 10) + 1) & 0xff;
-    this.talkMessage2(0x139);
-    if (lvl >= 2) { v = (v << 1) & 0xff; this.c.message(MSG[d.flags & DiscoveryFlag.KIND_MASK]); gv.dailyFlags &= 0xbf; }
-    await this.wait();
+    dialogue.say(0x139);
+    if (lvl >= 2) { v = (v << 1) & 0xff; dialogue.append(MSG[d.flags & DiscoveryFlag.KIND_MASK]); gv.dailyFlags &= 0xbf; }
+    await dialogue.wait();
     if (!(gv.dailyFlags & 0x40)) { g.affection = domUmin16(g.affection + v, 100); gv.dailyFlags |= 0x40; }
+  }
+  discoveryDetails(n) {
+    const { codec, printf, art } = this.c, B = this.BG, d = this.m.discovery(n);
+    const rec = ListSelect.colonyRec(this.c, n), imp = this.c.menuItems(0x22);
+    return {
+      title: decodeCleanCstr(codec, rec),
+      category: captureConsoleText(this.c, () => printf(B.cat, B.discCats[d.flags & DiscoveryFlag.KIND_MASK])),
+      importance: captureConsoleText(this.c, () => printf(B.imp, imp[Math.trunc(d.importance / 0x19)] ?? Uint8Array.of(0))),
+      description: decodeCleanCstr(codec, rec.subarray(0x10)),
+      imageUrl: art?.discoveryUrl?.(rec[0x0f]) ?? null,
+    };
   }
   // 2e09:681c (348ac → 347a0) 发现物数据窗口: COLONY.DAT 第 n 笔 (+0 名称, +0f 图, +10 说明), 种类 DS:0952[+6 & 7], 重要度 MENU #0x22[+5 / 25]
   async discInfo(n) {
     const m = this.m, { con, printf, kao, scr, win, codec } = this.c, B = this.BG, d = m.discovery(n);
     m.globals.discoveryId = n;                                                     // 348ac: [8246] = 发现物编号
-    const imp = this.c.menuItems(0x22), rec = ListSelect.colonyRec(this.c, n);
     if (scr.wideRenderer && codec) {
-      const title = decodeCleanCstr(codec, rec);
-      const catLine = captureConsoleText(this.c, () => printf(B.cat, B.discCats[d.flags & DiscoveryFlag.KIND_MASK]));
-      const impLine = captureConsoleText(this.c, () => printf(B.imp, imp[Math.trunc(d.importance / 0x19)] ?? Uint8Array.of(0)));
-      const desc = decodeCleanCstr(codec, rec.subarray(0x10));
+      const { title, category, importance, description, imageUrl } = this.discoveryDetails(n);
       const descLines = [];
-      for (let i = 0; i < desc.length; i += 24) descLines.push(desc.slice(i, i + 24));
-      const imgUrl = this.c.art?.discoveryUrl?.(rec[0x0f]) ?? null;
-      await runDomInfoLines(title, [catLine, impLine, "", ...descLines], undefined, imgUrl);
+      for (let i = 0; i < description.length; i += 24) descLines.push(description.slice(i, i + 24));
+      await runDomInfoLines(title, [category, importance, "", ...descLines], undefined, imageUrl);
       return;
     }
+    const imp = this.c.menuItems(0x22), rec = ListSelect.colonyRec(this.c, n);
     await win.open(0x0f, 0x20, 0x1c, 0xd0, 0);                              // seg0:74f7
     kao.drawItem(scr, rec[0x0f], 0x11, 0x30);                               // seg0:7d4c
     con.puts(B.discHdr);
@@ -522,13 +543,17 @@ class TavernMixin {
     con.lineH = 0x18;
   }
   // 26a64 送她礼物: 随身物 (20 格) 中种类 0x0a / 0x0b 的 (0fea:32ca) → 清单 0x0d → 道具数据 → 是/否
-  async girlGift() {
-    const m = this.m, g = barmaidByAddr(m, this.girl), lvl = (g.flags & 0x30) >> 4, L = [];
+  girlGiftChoices() {
+    const m = this.m, L = [];
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
       const it = m.inventory(i); if (it === GameConst.EMPTY_SLOT) continue;
       const t = m.item(it).kindFlags & ItemFlag.KIND_MASK;
       if (t === 0x0a || t === 0x0b) L.push(it);
     }
+    return L;
+  }
+  async girlGift() {
+    const m = this.m, g = barmaidByAddr(m, this.girl), lvl = (g.flags & 0x30) >> 4, L = this.girlGiftChoices();
     if (!L.length) {
       this.talkGirl(this.girlFace(), g.addr);
       this.talkMessage2(g.flags & 1 ? 0x14a : 0x14b);
@@ -553,18 +578,27 @@ class TavernMixin {
       }
     }
     this.talkGirl(this.girlFace(), g.addr);
-    const item = m.item(it), t = item.kindFlags & ItemFlag.KIND_MASK;
-    this.talkMessage2(0x141);
+    await this.giveGirlGift(it, this.girlDialogue(), lvl);
+    await this.closeTalk();
+  }
+  girlGiftEffect(it, lvl = (barmaidByAddr(this.m, this.girl).flags & 0x30) >> 4) {
+    const item = this.m.item(it), t = item.kindFlags & ItemFlag.KIND_MASK;
     let add = domUmin16(item.power, 10), msg = 0;
     if (lvl === 0) { if (t === 0x0a) msg = 0x142; } else if (lvl === 1) { if (t === 0x0b) msg = 0x143; } else if (lvl === 3) msg = 0x144;
+    if (msg) add = (add << 1) & 0xff;
+    return { add, msg };
+  }
+  async giveGirlGift(it, dialogue, lvl) {
+    const m = this.m, g = barmaidByAddr(m, this.girl);
+    dialogue.say(0x141);
+    const { add, msg } = this.girlGiftEffect(it, lvl);
     if (msg) {
-      this.c.message(msg); add = (add << 1) & 0xff;
-      if (g.affection >= 0x50) { await this.wait(); this.talkMessage2(0x145); }
+      dialogue.append(msg);
+      if (g.affection >= 0x50) { await dialogue.wait(); dialogue.say(0x145); }
     }
-    await this.wait();
+    await dialogue.wait();
     g.affection = domUmin16(g.affection + add, 100);
     for (let i = 0; i < GameConst.INV_SLOTS; i++) if (m.inventory(i) === it) { m.setInventory(i, GameConst.EMPTY_SLOT); break; }
-    await this.closeTalk();
   }
   /** 取得道具详情行数组（DOM 与弹窗共用：保留外传原生 UTF-8 说明中的全角标点如「～」） */
   itemInfoLines(it, flag = 0) {
@@ -596,6 +630,19 @@ class TavernMixin {
     con.puts(desc);
     con.lineH = 0x18;
   }
+  girlDialogue() {
+    return {
+      say: (n, ...args) => this.talkMessage2(n, ...args),
+      append: (n, ...args) => this.c.message(n, ...args),
+      position: (x, y) => this.latLong(x, y),
+      wait: () => this.wait(),
+    };
+  }
+  girlSurveyMinimum() {
+    const g = barmaidByAddr(this.m, this.girl);
+    return this.m.heroPerson().face & 0x10 ? 0 : Math.trunc(0x50 / ((g.flags & 1) + 1)) & 0xff;
+  }
+  surveyFleetKinds(n) { return this.c.menuItems(n === 6 ? 0x2d : 0x2c); }
   // 26ece 调查结果: 已委托 → 还在调查 (0x219) 或报告 (26cb4); 未委托 → 好感需 ≥ 80 / (+12 bit0 + 1) (主角 +31 bit4 免) → 委托 (26bdc)
   async girlSurvey() {
     const m = this.m, g = barmaidByAddr(m, this.girl);
@@ -603,8 +650,7 @@ class TavernMixin {
       if (g.questDays) { this.talkMessage2(0x219); await this.wait(); } else await this.surveyReport();
       return;
     }
-    const f = g.flags & 1;
-    if (!(m.heroPerson().face & 0x10) && (Math.trunc(0x50 / (f + 1)) & 0xff) > g.affection) { this.talkMessage2(0x215); await this.wait(); return; }
+    if (this.girlSurveyMinimum() > g.affection) { this.talkMessage2(0x215); await this.wait(); return; }
     await this.surveyAsk();
   }
   // 26bdc 委托调查: 国家 (DS:08de) → 种类 (MENU #0x2c, 海盗为 #0x2d) → 天数 = random(3) + (110 − 好感) / ((主角 +31 bit4 + 1) × 5)
@@ -615,43 +661,48 @@ class TavernMixin {
     if (n === 0xff) return n;
     g.quest = n;
     this.talkMessage2(0x217);
-    const k = await this.menu(this.c.menuItems(n === 6 ? 0x2d : 0x2c), menuOptions);
+    const k = await this.menu(this.surveyFleetKinds(n), menuOptions);
     if (k === 0xff) { g.quest = GameConst.EMPTY_SLOT; return k; }
-    g.quest |= k << 4;
-    const r = this.c.sys.rng.random(3), div = ((m.heroPerson().face & 0x10) + 1) * 5;
-    g.questDays = (r + Math.trunc(domS16(0x6e - g.affection) / div)) & 0xff;
+    this.startGirlSurvey(n, k);
     this.talkMessage2(0x218, g.questDays);
     await this.wait();
   }
+  startGirlSurvey(n, k) {
+    const m = this.m, g = barmaidByAddr(m, this.girl);
+    g.quest = n | (k << 4);
+    const r = this.c.sys.rng.random(3), div = ((m.heroPerson().face & 0x10) + 1) * 5;
+    g.questDays = (r + Math.trunc(domS16(0x6e - g.affection) / div)) & 0xff;
+  }
   // 26cb4 调查报告: 该国舰队 nat×10 + [af52[k] .. af52[k+1]): 提督、任务、货物、位置
-  async surveyReport() {
-    const m = this.m, g = barmaidByAddr(m, this.girl), { message } = this.c, v = g.quest, nat = v & 0x0f, k = v >> 4;
-    const items = this.c.menuItems(nat === 6 ? 0x2d : 0x2c);
-    this.talkMessage2(0x21a); await this.wait();
-    if (nat !== 6) { this.talkMessage2(0x21b, this.BG.nations[nat]); message(0x21c, items[k]); } else this.talkMessage2(0x21c, items[k]);
-    await this.wait();
+  async surveyReport({ say, append, position, wait } = this.girlDialogue()) {
+    const m = this.m, g = barmaidByAddr(m, this.girl), v = g.quest, nat = v & 0x0f, k = v >> 4;
+    const items = this.surveyFleetKinds(nat);
+    say(0x21a); await wait();
+    if (nat !== 6) { say(0x21b, this.BG.nations[nat]); append(0x21c, items[k]); } else say(0x21c, items[k]);
+    await wait();
     const lo = this.BG.survey[k], hi = this.BG.survey[k + 1];
     for (let i = lo; i < hi; i++) {
       const F = m.fleet((nat * 10 + i) & 0xff);
-      if (!(F.flags & FleetFlag.AT_SEA)) { message(0x22c, i - lo + 1); await this.wait(); continue; }
+      if (!(F.flags & FleetFlag.AT_SEA)) { append(0x22c, i - lo + 1); await wait(); continue; }
       const t = F.mission, q = F.target;
       const port = () => m.port(q).nameBytes, who = () => m.person(q).familyNameBytes;
-      this.talkMessage2(0x21d, m.person(F.admiral).familyNameBytes);
-      if (t <= 2) message(0x21e, port()); else if (t === 3) message(0x226, port()); else if (t === 4) message(0x227);
-      else if (t <= 7) message(0x21f, who()); else if (t === 8) message(0x225, who()); else if (t === 9) message(0x224, port());
-      await this.wait();
-      if (F.cargoGood !== GameConst.EMPTY_SLOT) { this.talkMessage2(0x220, this.BG.goods[F.cargoGood]); await this.wait(); }
-      this.talkMessage2(0x229); this.latLong(F.x, F.y); message(0x22a);
-      await this.wait();
+      say(0x21d, m.person(F.admiral).familyNameBytes);
+      if (t <= 2) append(0x21e, port()); else if (t === 3) append(0x226, port()); else if (t === 4) append(0x227);
+      else if (t <= 7) append(0x21f, who()); else if (t === 8) append(0x225, who()); else if (t === 9) append(0x224, port());
+      await wait();
+      if (F.cargoGood !== GameConst.EMPTY_SLOT) { say(0x220, this.BG.goods[F.cargoGood]); await wait(); }
+      say(0x229); position(F.x, F.y); append(0x22a);
+      await wait();
     }
     g.quest = GameConst.EMPTY_SLOT; g.questDays = GameConst.EMPTY_SLOT;
   }
   // 272c5 探听情报: MENU #0x0d (工作的情报 / 她的喜好 / 她的芳龄), 剧本进行中 ([0d5e] 且 [0d5f]) 才能选第一项; 子功能 DS:af56 = 26f2f / 27224 / 27299
+  girlWorkAvailable() { return !!(this.m.globals.commonChap && this.m.globals.commonSec); }
   async girlInfo() {
-    const g = this.m.globals, menu = this.c.menu, items = this.c.menuItems(0x0d);
+    const menu = this.c.menu, items = this.c.menuItems(0x0d);
     this.talkMessage2(0x18e);
     for (;;) {
-      if (!g.commonChap || !g.commonSec) menu.disabled = 1;
+      if (!this.girlWorkAvailable()) menu.disabled = 1;
       const sel = await this.menu(items, { keepWideTalkOnCancel: true });
       if (sel === 0xff) return;
       const result = await [() => this.girlWork(), () => this.girlLikes(), () => this.girlAge()][sel]();
@@ -659,32 +710,35 @@ class TavernMixin {
     }
   }
   // 27224 她的喜好: random(50) < 好感 → 0x195 + 性格, 好感 + (性格 & ~1) + 2
-  async girlLikes() {
+  async girlLikes({ say, wait } = this.girlDialogue()) {
     const g = barmaidByAddr(this.m, this.girl), lvl = (g.flags & 0x30) >> 4, inc = (lvl & 0xfe) + 2;
-    if (this.c.sys.rng.random(0x32) < g.affection) { this.talkMessage2(0x195 + lvl); g.affection = domUmin16(g.affection + inc, 100); }
-    else this.talkMessage2(0x193);
-    await this.wait();
+    if (this.c.sys.rng.random(0x32) < g.affection) { say(0x195 + lvl); g.affection = domUmin16(g.affection + inc, 100); }
+    else say(0x193);
+    await wait();
   }
   // 27299 她的芳龄: 好感 > 80 才说
-  async girlAge() {
+  async girlAge({ say, wait } = this.girlDialogue()) {
     const g = barmaidByAddr(this.m, this.girl);
-    if (g.affection > 0x50) this.talkMessage2(0x194, g.age); else this.talkMessage2(0x193);
-    await this.wait();
+    if (g.affection > 0x50) say(0x194, g.age); else say(0x193);
+    await wait();
   }
   // 26f2f 工作的情报 (剧本): [0d74] 目前的剧本任务, [0d8a] 目标港 / [0d8c] 目标 (道具 / 商品 / 国家)
-  async girlWork() {
+  async girlWork(
+    { say, append, position, wait } = this.girlDialogue(),
+    askSurvey = () => this.surveyAsk({ keepWideTalkOnCancel: true }),
+  ) {
     const m = this.m, gv = m.globals, w = getWorkState(m), g = barmaidByAddr(m, this.girl);
-    const { message, sys } = this.c, t = w.curKind, a = w.targetPerson & 0xff, c8 = w.targetItemWord;
-    const end = async msg => { this.talkMessage2(msg); await this.wait(); };
-    if (t === 0x0c || t === 4) return this.surveyAsk({ keepWideTalkOnCancel: true });
+    const { sys } = this.c, t = w.curKind, a = w.targetPerson & 0xff, c8 = w.targetItemWord;
+    const end = async msg => { say(msg); await wait(); };
+    if (t === 0x0c || t === 4) return askSurvey();
     if (t === 9) return end(0x24a);
     if (t === 0x0a) return end(0x24b);
     if (t === 0x0b) {
       for (let i = 0; i < GameConst.INV_SLOTS; i++) {
         const it = m.inventory(i);
-        if (((it - c8) & 0xff) === 0xf6) { this.talkMessage2(0x3fa, m.item(it).nameBytes); return; }
+        if (((it - c8) & 0xff) === 0xf6) { say(0x3fa, m.item(it).nameBytes); return; }
         if (it === (c8 & 0xff)) {
-          this.talkMessage2(0x3fb, m.item(it).nameBytes);
+          say(0x3fb, m.item(it).nameBytes);
           if (!(gv.dailyFlags & 0x40)) { g.affection = domUmin16(g.affection + 10, 100); gv.dailyFlags |= 0x40; }
           return;
         }
@@ -693,29 +747,29 @@ class TavernMixin {
     }
     if (t === 5) return end(0x24d);
     const P = m.port(a), E = m.portEconomy(a);
-    const where = async () => { this.latLong(P.x, P.y); message(0x252); await this.wait(); };
-    if (t === 3) { this.talkMessage2(0x24e); return where(); }
+    const where = async () => { position(P.x, P.y); append(0x252); await wait(); };
+    if (t === 3) { say(0x24e); return where(); }
     if (t === 7 || t === 8) {
       if (a === gv.port) return end(0x249);
-      this.talkMessage2(domS16(c8) >= 4 ? 0x250 : 0x24f, this.BG.nations[c8]);
-      message(0x251, P.nameBytes); return where();
+      say(domS16(c8) >= 4 ? 0x250 : 0x24f, this.BG.nations[c8]);
+      append(0x251, P.nameBytes); return where();
     }
     const lucky = () => { const r = sys.rng.random(0x96); return m.heroPerson().getStats(6) + g.affection > r || (m.heroPerson().face & 0x10); };
     if (t === 1) {
       if (a === gv.port) return end(0x249);
       if (!lucky()) return end(0x18f);
-      this.talkMessage2(0x191, P.nameBytes); message(0x181 + E.priceRegion); message(0x192); await this.wait(); return;
+      say(0x191, P.nameBytes); append(0x181 + E.priceRegion); append(0x192); await wait(); return;
     }
     if (t === 2 || t === 6) {
       if (!lucky()) return end(0x18f);
       let found = 0xff;
       for (let i = 0; i < 0x28; i++) { const e = m.portEconomy(i); if (e.specialtyGood === c8 && e.specialtyLevel * 10 <= domS16(e.commerce)) { found = i; break; } }
-      if (found !== 0xff) { this.talkMessage2(0x190, this.BG.goods[c8], m.port(found).nameBytes); await this.wait(); return; }
+      if (found !== 0xff) { say(0x190, this.BG.goods[c8], m.port(found).nameBytes); await wait(); return; }
       for (let k = 0x0c; k >= 0; k--) { const R = m.regionPrice(k); for (let j = 0; j < 9; j++) if (R.getBuyGoods(j) === c8) { found = k; break; } }
       if (found === 0xff) return end(0x18f);
-      this.talkMessage2(0xca, this.BG.goods[c8]); message(0x181 + found); message(0xcb); await this.wait(); return;
+      say(0xca, this.BG.goods[c8]); append(0x181 + found); append(0xcb); await wait(); return;
     }
-    await this.wait();
+    await wait();
   }
   // 1fd9:591f 水手雇用
   async hire() {

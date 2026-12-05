@@ -2367,6 +2367,21 @@ body[data-uw2-modal="open"] .uw2-dialog-floating {
   grid-template-columns: 1fr 1fr;
   gap: 8px 14px;
 }
+.uw2-barmaid > .uw2-talk-split {
+  flex: 1 0 12rem;
+}
+.uw2-barmaid .uw2-action-box > .uw2-btn {
+  align-self: flex-start;
+}
+.uw2-barmaid-speech {
+  white-space: pre-line;
+}
+.uw2-barmaid-detail-img {
+  align-self: flex-start;
+  max-width: 100%;
+  max-height: 160px;
+  object-fit: contain;
+}
 @media (max-width: 760px) {
   .uw2-talk-split,
   .uw2-talk-card {
