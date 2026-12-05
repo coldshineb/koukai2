@@ -39,7 +39,7 @@ import {
   writeShipName,
 } from "../model/world_helpers.ts";
 import { hasDom, runDomStoryCard } from "../ui/modals.ts";
-import { BATTLE_VIEWPORT, renderWideBattle, hideDomBattleHud, runDomBattleFleetModal, runDomBattlePersonModal, runDomBattleCrewModal, runDomBattleShipModal, runDomBattleOrdersModal, runDomBattleSignal, runDomBattleShipOrders } from "../ui/battle_hud.ts";
+import { BATTLE_VIEWPORT, renderWideBattle, hideDomBattleHud, runDomBattleInfoModal, runDomBattleShipModal, runDomBattleSignal, runDomBattleShipOrders } from "../ui/battle_hud.ts";
 import { captureConsoleText, createEscStripper, toSimp } from "../ui/text_util.ts";
 
 const btHex = s => Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
@@ -1071,26 +1071,14 @@ export class NavalBattle {
   cursorCell(B) { const [x, y] = this.pos(B); return ((x - this.u8(0x9bef)) + (y - this.u8(0x9bf0)) * 0x0d) & 0xffff; }   // [a160] (customMenu 标志 1 时没有作用)
   // b258: MENU #0x33 → b19c → 0fea:46ec(7, 可取消) → DS:8d36 → c608 / bcfa; 取消 → 0
   async cmdInfo() {
+    if (this.useWideInfo()) {
+      await this.openBattleInfo("fleets");
+      return 0;
+    }
     const { menu } = this.c;
     for (;;) {
       const allItems = this.c.menuItems(0x33);
       this.infoEnable();                                                // b19c
-      if (this.c.scr._battleHudActive && hasDom()) {
-        // 现代模式移除冗余的「本方舰船」(index 2)，舰队内已含所有船只信息
-        const mapIdx = [0, 1, 3, 4, 5, 6];
-        const filtered = mapIdx.map(i => allItems[i]);
-        let dis = 0;
-        mapIdx.forEach((orig, ni) => { if (menu.disabled & (1 << orig)) dis |= (1 << ni); });
-        menu.disabled = dis;
-        menu.wideMenuTitle = "情报";
-        const r = await menu.popupMenu(filtered, 1);
-        menu.wideMenuTitle = "";
-        if (r === 0xff) return 0;
-        const orig = mapIdx[r];
-        await [() => this.fleetLook(this.m.globals.hero), () => this.infoCrew(), () => this.infoShips(), () => this.infoEnemyFleet(),
-          () => this.infoEnemyPerson(), () => this.infoEnemyShip(), () => this.infoOrders()][orig]();
-        continue;
-      }
       menu.wideMenuTitle = "情报";
       const r = await menu.popupMenu(allItems, 1);
       menu.wideMenuTitle = "";
@@ -1101,25 +1089,53 @@ export class NavalBattle {
       await this.fadeIn();                                              // bcfa
     }
   }
-  // b19c [a14c]: bit5 主角舰队以外没有窗口内的活船, bit6 目前这艘之后本方没有活船
-  infoEnable() {
-    let dis = 0, vis = 0, n = 0;
+  useWideInfo() { return this.c.scr.wideRenderer && this.c.scr._battleHudActive && hasDom(); }
+
+  async openBattleInfo(tab, entry = {}) {
+    const { menu, persons } = this.c;
+    const m = this.m;
+    const crew = Array.from({ length: this.sea.b.captainPool() }, (_, i) => persons[i] & 0xff);
+    const friendlySide = this.u16(0x9d3e) ? 0 : 1;
+    const fleets = [];
     for (let k = 0; k < 4; k++) {
-      const E = 0x97e0 + 8 * k;
-      if (this.u16(E + 4) === this.heroFleet) continue;
-      for (let B = this.u16(E); B; B = this.u16(B + 8)) { if (!this.alive(B)) continue; const [x, y] = this.pos(B); if (this.inView(x, y)) vis++; }
+      const E = 0x97e0 + 8 * k, addr = this.u16(E + 4);
+      if (!addr) continue;
+      const own = addr === this.heroFleet;
+      const role = own ? "本方" : (k & 1) === friendlySide ? "盟友" : k >= 2 ? "敌方援军" : "敌方";
+      const ships = [];
+      for (let B = this.u16(E); B; B = this.u16(B + 8)) if (this.u16(B + 2)) ships.push(B);
+      fleets.push({ addr, admiral: fleetByAddr(m, addr).admiral, own, role, ships });
     }
+
+    const currentSide = this.u16(0x9bc0);
+    const ownShips = [];
+    for (let B = this.u16(currentSide); B; B = this.u16(B + 8)) {
+      if (!(this.u8(B + 0x0c) & 0x40)) ownShips.push(B);
+    }
+    const others = Array.from(this.infoOtherShips());
+    const cells = new Set(others.filter(B => this.infoShipMarked(B)).map(B => this.s16(B + 4)));
+    // markOthers 标记格子，pickOther 按船链顺序取该格第一艘耐久非零的船。
+    const otherShips = others.filter(B => shipSlotByAddr(m, this.u16(B + 2)).durability && cells.delete(this.s16(B + 4)));
+
+    const disabled = this.infoDisabledMask();
+    await menu.waitRelease();
+    await runDomBattleInfoModal(this, { tab, ...entry }, { crew, fleets, ownShips, otherShips, disabled });
+    await menu.waitRelease();
+  }
+
+  // b19c [a14c]: bit5 主角舰队以外没有窗口内的活船, bit6 目前这艘之后本方没有活船
+  infoEnable() { this.c.menu.disabled = this.infoDisabledMask(); }
+  infoDisabledMask() {
+    let dis = 0, vis = 0, n = 0;
+    for (const B of this.infoOtherShips()) if (this.alive(B) && this.infoShipMarked(B)) vis++;
     if (!(vis & 0xff)) dis |= 0x20;
     for (let B = this.u16(this.u16(0x9bc2) + 8); B; B = this.u16(B + 8)) if (this.alive(B)) n++;
     if (!(n & 0xff)) dis |= 0x40;
-    this.c.menu.disabled = dis;
+    return dis;
   }
   // ad3d 指挥者 p 的舰队一览 (0fea:d248 = 1d0e8)
   async fleetLook(p) {
-    if (this.c.scr._battleHudActive && hasDom()) {
-      await runDomBattleFleetModal(this, p);
-      return;
-    }
+    if (this.useWideInfo()) return this.openBattleInfo("fleets", { fleetAddr: this.m.fleet(this.m.person(p).fleet).addr });
     const { con, palette } = this.c, m = this.m;
     const l = con.left, r = con.right;
     con.left = 0; con.right = 0x4f;
@@ -1134,13 +1150,8 @@ export class NavalBattle {
   }
   // ada7 人物 (主角 + 船员, 12d8c): 清单种类 6 → 1c839(人物, 6, 1)
   async infoCrew() {
+    if (this.useWideInfo()) return this.openBattleInfo("crew");
     const b = this.sea.b, cm = this.sea.commandsObj(), n = b.captainPool();
-    if (this.c.scr._battleHudActive && hasDom()) {
-      const ids = [];
-      for (let i = 0; i < n; i++) ids.push(this.c.persons[i] & 0xff);
-      await runDomBattleCrewModal(this, ids, "舰队人物");
-      return;
-    }
     for (;;) {
       const r = await b.listSel().select(6, n);
       await b.closeTalk();                                              // 796d
@@ -1150,6 +1161,7 @@ export class NavalBattle {
   }
   // addc 本方的船: 清单种类 0 → 舰船调色盘 → 1c1a3(船位, 6) → 490b → c2ee / c608 / bcfa
   async infoShips() {
+    if (this.useWideInfo()) return this.openBattleInfo("ships");
     const { palette, menu } = this.c, b = this.sea.b, cm = this.sea.commandsObj(), P = this.c.persons;
     let n = 0;
     for (let B = this.u16(this.u16(0x9bc0)); B; B = this.u16(B + 8)) if (!(this.u8(B + 0x0c) & 0x40)) P[n++] = this.heroSlotIndex(B);   // eb9e
@@ -1157,10 +1169,6 @@ export class NavalBattle {
       const r = await b.listSel().select(0, n);
       await b.closeTalk();
       if (r === -1) return;
-      if (this.c.scr._battleHudActive && hasDom()) {
-        await runDomBattleShipModal(this, heroShipSlot(this.m, P[r] & 0xff).addr);
-        continue;
-      }
       if (!palette.invert) palette.stopCycle();                         // 1743
       palette.setTarget(palette.table("ships")); await palette.fadeToTarget();   // 98fe(a730), 99e8
       cm.shipInfo(P[r] & 0xff, 6);                                      // 0fea:c303
@@ -1176,6 +1184,7 @@ export class NavalBattle {
   }
   // ae57 对方的舰队一览
   async infoEnemyFleet() {
+    if (this.useWideInfo()) return this.openBattleInfo("fleets", { other: true });
     const b = this.sea.b, P = this.c.persons, n = this.enemyCommanders();
     if (n === 1) return this.fleetLook(P[0] & 0xff);
     for (;;) {
@@ -1187,22 +1196,22 @@ export class NavalBattle {
   }
   // aebc 对方的提督数据 1c839(人物, 6, 0)
   async infoEnemyPerson() {
+    if (this.useWideInfo()) return this.openBattleInfo("crew", { other: true });
     const b = this.sea.b, cm = this.sea.commandsObj(), P = this.c.persons, n = this.enemyCommanders();
     if (n === 1) {
-      if (this.c.scr._battleHudActive && hasDom()) await runDomBattlePersonModal(this, P[0] & 0xff);
-      else { cm.personInfo(P[0] & 0xff, 6, 0); await this.c.menu.waitPrompt(); }
+      cm.personInfo(P[0] & 0xff, 6, 0); await this.c.menu.waitPrompt();
       return;
     }
     for (;;) {
       const r = await b.listSel().select(6, n);
       await b.closeTalk();
       if (r === -1) return;
-      if (this.c.scr._battleHudActive && hasDom()) await runDomBattlePersonModal(this, P[r] & 0xff);
-      else cm.personInfo(P[r] & 0xff, 6, 0);
+      cm.personInfo(P[r] & 0xff, 6, 0);
     }
   }
   // af32 对方的船: a65e 标记 → bc37 选格 → 1c652
   async infoEnemyShip() {
+    if (this.useWideInfo()) return this.openBattleInfo("otherShips");
     const { palette, menu } = this.c;
     this.mvFill(0);                                                     // d3f7(0x9c0, 0, [97d4])
     for (;;) {
@@ -1211,11 +1220,6 @@ export class NavalBattle {
       this.msgArea();
       if (!B) return;
       const E = 0x97e0 + ((this.u8(B + 0x0d) & 0x30) >> 1), F = fleetByAddr(this.m, this.u16(E + 4)), idx = this.u8(B + 0x0d) & 0x0f;
-      if (this.c.scr._battleHudActive && hasDom()) {
-        await runDomBattleShipModal(this, this.u16(B + 2));
-        this.redraw();
-        continue;
-      }
       if (!palette.invert) palette.stopCycle();
       palette.setTarget(palette.table("ships")); await palette.fadeToTarget();
       for (let i = 0; i < 10; i++) if (this.u16(B + 2) === fleetShipSlot(F, i).addr) this.enemyShipInfo(i, idx, F.admiral);   // 0fea:c7b2
@@ -1223,18 +1227,21 @@ export class NavalBattle {
       this.msgArea(); this.redraw(); await this.fadeIn();
     }
   }
-  // a65e 主角舰队以外各方、窗口内的船 (只看 +0c bit6, 不看死活) → bd3f 2、缓冲 |= 0x80
-  markOthers() {
-    let any = 0;
+  *infoOtherShips() {
     for (let k = 0; k < 4; k++) {
       const E = 0x97e0 + 8 * k;
       if (this.u16(E + 4) === this.heroFleet) continue;
-      for (let B = this.u16(E); B; B = this.u16(B + 8)) {
-        if (this.u8(B + 0x0c) & 0x40) continue;
-        const [x, y] = this.pos(B);
-        if (!this.inView(x, y)) continue;
-        this.mark(x, y, 2); this.mv[this.mvAt(this.s16(B + 4))] |= 0x80; any = 1;
-      }
+      for (let B = this.u16(E); B; B = this.u16(B + 8)) yield B;
+    }
+  }
+  infoShipMarked(B) { return !(this.u8(B + 0x0c) & 0x40) && this.inView(...this.pos(B)); }
+
+  // a65e 主角舰队以外各方、窗口内的船 (只看 +0c bit6, 不看死活) → bd3f 2、缓冲 |= 0x80
+  markOthers() {
+    let any = 0;
+    for (const B of this.infoOtherShips()) {
+      if (!this.infoShipMarked(B)) continue;
+      this.mark(...this.pos(B), 2); this.mv[this.mvAt(this.s16(B + 4))] |= 0x80; any = 1;
     }
     return any;
   }
@@ -1245,11 +1252,7 @@ export class NavalBattle {
       const c = await this.pickCell();                                  // b99c
       if (c === -1) return 0;
       if (!(this.mv[this.mvAt(c)] & 0x80)) continue;
-      for (let k = 0; k < 4; k++) {
-        const E = 0x97e0 + 8 * k;
-        if (this.u16(E + 4) === this.heroFleet) continue;
-        for (let B = this.u16(E); B; B = this.u16(B + 8)) if (this.s16(B + 4) === c && shipSlotByAddr(this.m, this.u16(B + 2)).durability) return B;
-      }
+      for (const B of this.infoOtherShips()) if (this.s16(B + 4) === c && shipSlotByAddr(this.m, this.u16(B + 2)).durability) return B;
     }
   }
   // 1c652 对方船只数据 (提督 cmdr 的舰队第 i 船位, 船链序号 idx)
@@ -1279,10 +1282,7 @@ export class NavalBattle {
   }
   // b0bc 本方各船的命令一览 (窗口不保存背景)
   async infoOrders() {
-    if (this.c.scr._battleHudActive && hasDom()) {
-      await runDomBattleOrdersModal(this);
-      return;
-    }
+    if (this.useWideInfo()) return this.openBattleInfo("orders");
     const { win, con, printf, menu } = this.c, m = this.m, flag = this.u16(this.u16(0x9bc0));
     let n = 0; for (let B = flag; B; B = this.u16(B + 8)) if (this.alive(B)) n++;
     win.frame(0, 0x20, 0x34, (n * 0x18 + 0x20) & 0xffff, 0);           // 7358
