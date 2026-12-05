@@ -636,7 +636,7 @@ export function runDomYesNo(promptText: string, yesLabel: string, noLabel: strin
 }
 
 // ---------------- 3. 清单弹窗 ----------------
-export function runDomList(title: string, rows: string[]): Promise<number> {
+export function runDomList(title: string, rows: string[], promptText = ""): Promise<number> {
   return new Promise(resolve => {
     let settled = false;
     const done = (v: number) => { if (settled) return; settled = true; h.close(); resolve(v); };
@@ -648,6 +648,7 @@ export function runDomList(title: string, rows: string[]): Promise<number> {
       onCancel: () => done(-1),
     });
 
+    if (promptText) appendModalPrompt(h.body, promptText);
     const list = document.createElement("div");
     list.className = "uw2-list-col";
     rows.forEach((txt, i) => {

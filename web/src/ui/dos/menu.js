@@ -5,7 +5,7 @@
 //   levels[1]=a164.., levels[2]=a170.. {x,y,xmax,ymax}     rects=bdcc (每项 {x0,x1,y0,y1})
 //   lastMouse=bd9a/bd9c
 // 游戏内按键码: 0D 确定, 1B / 30('0') 取消, 1C → 1D ← 1E ↑ 1F ↓, 32/34/36/38 = 数字键 2/4/6/8
-import { decodeCleanCstr } from "../text_util.ts";
+import { decodeCleanCstr, toSimp } from "../text_util.ts";
 import { hasDom, runDomFloatingYesNo, runDomMenu, runDomYesNo } from "../modals.ts";
 import { runDomBattleMenu, runDomBattleYesNo } from "../battle_hud.ts";
 
@@ -399,9 +399,9 @@ export class MenuSystem {
     this.rects[this.count + 1] = { ...this.rects[this.count] };
   }
   // 1469c 是/否 确认框 (第 2 层), 返回 1=是 0=否
-  async yesNo() {
+  async yesNo(promptText) {
     if (this.scr.wideRenderer) {
-      return this.wideYesNo();
+      return this.wideYesNo(promptText);
     }
     this.hdHl = null;
     await this.waitRelease();
@@ -423,11 +423,11 @@ export class MenuSystem {
     this.con.bg = saveBg;
     return r < 1 ? 1 : 0;
   }
-  async wideYesNo() {
+  async wideYesNo(promptText) {
     await this.waitRelease();
     if (hasDom()) {
       const r = this.scr._battleHudActive
-        ? await runDomBattleYesNo(this.scr._battleMsg?.() || this.scr.wideDialog?.text || "", "是", "否")
+        ? await runDomBattleYesNo(promptText ?? toSimp(this.scr._battleMsg?.() || this.scr.wideDialog?.text || ""), "是", "否")
         : (this.scr.wideDialog?.text && document.body?.dataset.uw2Modal !== "open")
           ? await runDomFloatingYesNo(this.scr, "是", "否")
           : await runDomYesNo(this.scr.wideDialog?.text || "", "是", "否", {

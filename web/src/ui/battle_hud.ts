@@ -199,7 +199,7 @@ export function runDomBattleYesNo(promptText: string, yesLabel = "是", noLabel 
 
     const msg = document.createElement("div");
     msg.className = "uw2-battle-msg-text";
-    msg.textContent = toSimp(promptText || "确定执行此操作？");
+    msg.textContent = promptText || "确定执行此操作？";
 
     const row = document.createElement("div");
     row.className = "uw2-dialog-actions";
@@ -625,9 +625,13 @@ export async function runDomBattleShipOrders(battle: any, B: number): Promise<vo
   }
 }
 
-/** 现代羊皮纸单船情报弹窗（海战我方/敌方舰船） */
-export async function runDomBattleShipModal(battle: any, slotAddr: number, titleOverride = ""): Promise<void> {
-  if (!hasDom()) return;
+/** 海战单船情报弹窗，俘获时返回是否收编此船。 */
+export function runDomBattleShipModal(battle: any, slotAddr: number, titleOverride?: string): Promise<void>;
+export function runDomBattleShipModal(battle: any, slotAddr: number, titleOverride: string, mode: "capture"): Promise<boolean>;
+export async function runDomBattleShipModal(battle: any, slotAddr: number, titleOverride = "", mode?: "capture"): Promise<boolean | void> {
+  const capture = mode === "capture";
+  const cancelResult = capture ? false : undefined;
+  if (!hasDom()) return cancelResult;
   const m = battle.m, art = battle.c.art, codec = battle.c.codec;
   const dec = (bts: Uint8Array) => toSimp(decodeCleanCstr(codec, bts));
   const slot = shipSlotByAddr(m, slotAddr);
@@ -649,9 +653,16 @@ export async function runDomBattleShipModal(battle: any, slotAddr: number, title
       title: titleOverride || shipName,
       size: "md",
       cancelable: true,
-      closeLabel: "关闭",
-      onCancel: () => resolve(),
+      closeLabel: capture ? "返回清单" : "关闭",
+      onCancel: () => resolve(cancelResult),
     });
+    if (capture) {
+      const recruit = document.createElement("button");
+      recruit.className = "uw2-btn uw2-btn-primary";
+      recruit.textContent = "收编此船";
+      recruit.addEventListener("click", () => { h.close(); resolve(true); });
+      h.headerRight.appendChild(recruit);
+    }
     const box = document.createElement("div");
     box.className = "uw2-action-box";
     if (shipUrl) {

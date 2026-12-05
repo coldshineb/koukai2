@@ -2390,28 +2390,30 @@ export class NavalBattle {
     const fs = b.fleetShips();                                          // 12c8a
     let left = btUmin(0x0a - fs, btUmin(b.crewList(), n)) & 0xff;      // 12de3
     const slots = new Array(10).fill(0), P = this.c.persons;
+    const wideCapture = scr.wideRenderer && scr._battleHudActive && hasDom();
     while (left) {
-      if (scr.wideRenderer) b.beginWideTalk(null);
-      else await this.scWin(0);
-      message(0x22e, n, left);
+      if (!wideCapture) {
+        if (scr.wideRenderer) b.beginWideTalk(null);
+        else await this.scWin(0);
+        message(0x22e, n, left);
+      }
       b.crewList(); const capt = P[0] & 0xff;                           // 12de3: 第一位人选
       let j = 0;
       for (let i = 0; i < n; i++) {
         if (!list[i]) continue;
         const B = list[i]; list[i] = 0; list[j] = B; slots[j] = this.u16(B + 2); P[j] = shipSlotByAddr(m, slots[j]).ship; j++;
       }
+      const listPrompt = wideCapture ? b.captureMessage(0x22e, j, left) : undefined;
       let sel, ok = 1;
       for (;;) {
-        sel = await b.listSel().select(0x0e, j);                        // 15a70 清单种类 0x0e (船记录名)
-        await b.closeTalk();                                            // 796d
+        sel = await b.listSel().select(0x0e, j, listPrompt);            // 15a70 清单种类 0x0e (船记录名)
+        if (!wideCapture) await b.closeTalk();                          // 796d
         if (sel === -1) { ok = 0; break; }
-        const ship = P[sel] & 0xff;
-        if (scr._battleHudActive && hasDom()) {
-          await runDomBattleShipModal(this, slots[sel], "俘获舰船");
-          const yes = await menu.yesNo();
-          if (yes) break;
+        if (wideCapture) {
+          if (await runDomBattleShipModal(this, slots[sel], "俘获舰船", "capture")) break;
           continue;
         }
+        const ship = P[sel] & 0xff;
         if (!palette.invert) palette.stopCycle();                       // 1743
         palette.setTarget(palette.table("ships")); await palette.fadeToTarget();   // 98fe(a730), 99e8
         win.save(0x0c, 0x80, 0x30, 0xb0);                               // 50c4
@@ -2426,7 +2428,7 @@ export class NavalBattle {
       if (scr.wideRenderer) b.beginWideTalk(null);
       else await this.scWin(0);
       message(0x22f);
-      const stopCap = await menu.yesNo();
+      const stopCap = await menu.yesNo(wideCapture ? scr.wideDialog?.text : undefined);
       if (scr.wideRenderer) await b.closeTalk();
       if (stopCap) break;
     }

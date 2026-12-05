@@ -40,9 +40,9 @@ export class ListSelect {
   get start() { return getListParam(this.model, this.k, 4); } set start(v) { setListParam(this.model, this.k, 4, v); }
 
   // 0fea:5bd0
-  async select(al, count) {
+  async select(al, count, promptText) {
     if (this.c.scr.wideRenderer && this.c.codec) {
-      return this.wideSelect(al, count);
+      return this.wideSelect(al, count, promptText);
     }
     const { sys, win } = this.c, m = this.m;
     this.total = count; m.cur = 0;                                     // [bcd2], [a160]
@@ -62,7 +62,7 @@ export class ListSelect {
   captureRowText(val) {
     return captureConsoleText(this.c, () => this.format(val));
   }
-  async wideSelect(al, count) {
+  async wideSelect(al, count, promptText) {
     const { sys, scr, codec } = this.c, m = this.m;
     this.total = count;
     this.k = al & 0x3f;
@@ -72,7 +72,7 @@ export class ListSelect {
     for (let i = 0; i < count; i++) rows.push(this.captureRowText(this.c.persons[i]));
     if (hasDom()) {
       await m.waitRelease();
-      const sel = await runDomList(title, rows);
+      const sel = await runDomList(title, rows, promptText);
       await m.waitRelease();
       return (al & 0x40) && sel !== -1 ? this.c.persons[sel] : sel;
     }
