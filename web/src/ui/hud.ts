@@ -2,7 +2,7 @@
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { fleetByAddr, fleetShipSlot, getSeaEnv, personRawBytes, toS16, WorldConst } from "../model/world_helpers.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
-import { createDomModal, hasDom, getPersonPortraitSrc } from "./modals.ts";
+import { createDomModal, hasDom, getPersonPortraitSrc, isWidePromptInputLocked, isWorldInputLocked } from "./modals.ts";
 import { hideDomBattleHud } from "./battle_hud.ts";
 import { PortMove } from "../scenes/portmove.js";
 import { getBuildBadgeLabel, getBuildInfo } from "../core/build_info.ts";
@@ -90,10 +90,18 @@ function ensureHudRoot(): HTMLElement | null {
     const btn = document.createElement("button");
     btn.className = "uw2-btn uw2-hud-cmdbtn";
     btn.textContent = label;
-    btn.addEventListener("pointerdown", e => { e.stopPropagation(); });
+    let pressedDuringPrompt = false;
+    btn.addEventListener("pointerdown", e => {
+      e.stopPropagation();
+      pressedDuringPrompt = isWidePromptInputLocked();
+      if (pressedDuringPrompt) e.preventDefault();
+    });
     btn.addEventListener("click", e => {
       e.stopPropagation();
-      if (document.body.dataset.uw2Modal === "open" || document.body.dataset.uw2DialogChoice === "open") return;
+      const startedDuringPrompt = e.detail !== 0 && pressedDuringPrompt;
+      pressedDuringPrompt = false;
+      if (startedDuringPrompt) return;
+      if (isWorldInputLocked()) return;
       if (currentScene) currentScene.pendingCmd = idx;
     });
     brEl!.appendChild(btn);
@@ -102,7 +110,7 @@ function ensureHudRoot(): HTMLElement | null {
   if (!(window as any).__uw2CmdKeyHooked) {
     (window as any).__uw2CmdKeyHooked = true;
     window.addEventListener("keydown", e => {
-      if (document.body.dataset.uw2Modal === "open" || document.body.dataset.uw2DialogChoice === "open") return;
+      if (isWorldInputLocked()) return;
       if (!hudRoot || hudRoot.style.display === "none") return;
       const idx = e.key === "F1" ? 0 : e.key === "F2" ? 1 : e.key === "F3" ? 2 : e.key === "F4" ? 3 : -1;
       if (idx < 0) return;
@@ -279,7 +287,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
           btn.addEventListener("pointerdown", e => e.stopPropagation());
           btn.addEventListener("click", e => {
             e.stopPropagation();
-            if (document.body.dataset.uw2Modal === "open" || document.body.dataset.uw2DialogChoice === "open") return;
+            if (isWorldInputLocked()) return;
             if (!currentScene || currentScene.c?.scr?.wideDialog) return;
             currentScene.pmTarget = it.k;
             currentSys?.pushKey?.(0, 0);

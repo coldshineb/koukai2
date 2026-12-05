@@ -223,6 +223,24 @@ function clearWorldHeldInputs(): void {
   }
 }
 
+export function isWorldInputLocked(): boolean {
+  if (!hasDom()) return false;
+  const { uw2Modal, uw2DialogChoice, uw2WidePrompt } = document.body.dataset;
+  return uw2Modal === "open" || uw2DialogChoice === "open" || uw2WidePrompt === "open";
+}
+
+export function isWidePromptInputLocked(): boolean {
+  return hasDom() && document.body.dataset.uw2WidePrompt === "open";
+}
+
+export function lockWidePromptInput(): (() => void) | undefined {
+  if (!hasDom()) return;
+  const { dataset } = document.body;
+  dataset.uw2WidePrompt = "open";
+  clearWorldHeldInputs();
+  return () => { delete dataset.uw2WidePrompt; };
+}
+
 function pushModalLock() {
   modalDepth++;
   document.body.dataset.uw2Modal = "open";

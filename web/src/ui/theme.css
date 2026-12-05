@@ -1456,10 +1456,14 @@ html, body {
   border-radius: 9px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
 }
-.uw2-hud-cmdbtn:hover {
+body:not([data-uw2-wide-prompt="open"]) .uw2-hud-cmdbtn:hover {
   background: linear-gradient(180deg, #fff7e2, #f2ddaa);
   border-color: #d4a64a;
   transform: translateY(-1px);
+}
+body[data-uw2-wide-prompt="open"] .uw2-hud-cmdbtn {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 /* 海战右侧 HUD */

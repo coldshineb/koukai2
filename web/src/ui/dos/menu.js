@@ -6,7 +6,7 @@
 //   lastMouse=bd9a/bd9c
 // 游戏内按键码: 0D 确定, 1B / 30('0') 取消, 1C → 1D ← 1E ↑ 1F ↓, 32/34/36/38 = 数字键 2/4/6/8
 import { decodeCleanCstr, toSimp } from "../text_util.ts";
-import { hasDom, runDomFloatingYesNo, runDomMenu, runDomYesNo } from "../modals.ts";
+import { hasDom, lockWidePromptInput, runDomFloatingYesNo, runDomMenu, runDomYesNo } from "../modals.ts";
 import { runDomBattleMenu, runDomBattleYesNo } from "../battle_hud.ts";
 
 const HL_SOLID = 0x0000;      // 外框图形 [0c86] 偏移 0: 640 bytes 全 FF, 用作高亮反白位图
@@ -453,16 +453,30 @@ export class MenuSystem {
   }
   // 147ab 等待按键: 宽屏幕模式下直接于现代底部对话栏显示动画提示三角并等待点击/按键
   async waitPrompt() {
-    await this.waitRelease();
-    if (this.scr.wideRenderer && this.scr.wideDialog) {
-      this.scr.wideDialog.waiting = true;
-      this.scr.dirty = true;
-      await this.waitPress();
-      if (this.scr.wideDialog) this.scr.wideDialog.waiting = false;
-      this.scr.dirty = true;
-      await this.waitRelease();
+    const dialog = this.scr.wideRenderer && this.scr.wideDialog;
+    if (dialog) {
+      const unlock = this.scr._battleHudActive ? undefined : lockWidePromptInput();
+      try {
+        if (unlock) this.sys.mouse.lastClick = null;
+        await this.waitRelease();
+        dialog.waiting = true;
+        this.scr.dirty = true;
+        try {
+          await this.waitPress();
+        } finally {
+          dialog.waiting = false;
+          this.scr.dirty = true;
+        }
+        await this.waitRelease();
+      } finally {
+        if (unlock) {
+          this.sys.mouse.lastClick = null;
+          unlock();
+        }
+      }
       return;
     }
+    await this.waitRelease();
     const c = this.con;
     let col = Math.trunc((c.right - c.left) / 2) + c.left;
     let y = c.x === c.left ? c.y : c.y + 0x18;

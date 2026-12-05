@@ -1,6 +1,7 @@
 // input.js — 把浏览器键盘/鼠标事件送进原版输入模型 (core/sys.js)
 import { keyToBios } from "./keymap.js";
 import { SCREEN_W, CANVAS_H, Y_OFFSET, VIEW_W, VIEW_H, LEGACY_SCALE, LEGACY_OFF_X } from "./screen.js";
+import { isWidePromptInputLocked, isWorldInputLocked } from "../ui/modals.ts";
 
 // 浏览器保留键 (刷新 / 强制刷新 / 开发者工具): 不送进游戏、不 preventDefault。
 // 原版只看单独的 F5 (numpad.js 0x3f = 填入最大值) 等; DOS 下 Ctrl+F5 是另一个扫描码 (0x62), 原版本来就不当作 F5, 所以放行不影响原版操作。
@@ -21,6 +22,16 @@ const MOVE_CODE_TO_KEY = {
 
 export function bindInput(canvas, sys, scr = null) {
   const uiBusy = () => document.body?.dataset.uw2Modal === "open" || document.body?.dataset.uw2DialogChoice === "open";
+  const promptCommandKeys = new Set();
+  addEventListener("keydown", e => {
+    if (!/^F[1-4]$/.test(e.key)) return;
+    // 对白推进后仍须吞掉这次按键的自动重复，直到玩家重新按下。
+    if (!e.repeat) promptCommandKeys.delete(e.key);
+    if (isWidePromptInputLocked()) promptCommandKeys.add(e.key);
+    if (!promptCommandKeys.has(e.key)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
   addEventListener("keydown", e => {
     if (uiBusy()) { sys.clearHeldDirs?.(); return; }
     const tag = e.target?.tagName;
@@ -28,11 +39,12 @@ export function bindInput(canvas, sys, scr = null) {
     if (browserReserved(e)) return;
     const k = keyToBios(e); if (!k) return;
     const dirKey = !e.ctrlKey && !e.altKey && !e.metaKey ? MOVE_CODE_TO_KEY[e.code] : 0;
-    if (dirKey && !e.repeat) sys.setDirHeld?.(e.code, dirKey, true);
+    if (dirKey && !e.repeat && !isWorldInputLocked()) sys.setDirHeld?.(e.code, dirKey, true);
     e.preventDefault();
     sys.pushKey(k[0], k[1]);
   });
   addEventListener("keyup", e => {
+    promptCommandKeys.delete(e.key);
     if (e.code in MOVE_CODE_TO_KEY) sys.setDirHeld?.(e.code, 0, false);
   });
   addEventListener("blur", () => sys.clearHeldDirs?.());
@@ -84,7 +96,7 @@ export function bindInput(canvas, sys, scr = null) {
   canvas.addEventListener("mousedown", e => {
     pos(e);
     sys.mouse.buttons |= e.button === 2 ? 2 : e.button === 0 ? 1 : 0;
-    if (e.button === 0 && !uiBusy()) {
+    if (e.button === 0 && !isWorldInputLocked()) {
       sys.mouse.lastClick = { vx: sys.mouse.vx, vy: sys.mouse.vy, t: performance.now() };
     }
     e.preventDefault();
@@ -106,7 +118,7 @@ export function bindInput(canvas, sys, scr = null) {
   const endActiveTouch = (shouldRecordClick) => {
     cancelLongPress();
     sys.mouse.buttons &= ~1;
-    if (shouldRecordClick && !longPressTriggered && !touchMoved && !uiBusy()) {
+    if (shouldRecordClick && !longPressTriggered && !touchMoved && !isWorldInputLocked()) {
       sys.mouse.lastClick = { vx: sys.mouse.vx, vy: sys.mouse.vy, t: performance.now() };
     }
     activeTouchId = null;
@@ -190,7 +202,7 @@ export function bindInput(canvas, sys, scr = null) {
   const gInput = /** @type {Record<string, unknown>} */ (globalThis);
   gInput.__uw2TriggerRightClick = triggerRightClick;
   gInput.__uw2SetTouchDir = (keyCode, down) => {
-    if (down && uiBusy()) {
+    if (down && isWorldInputLocked()) {
       sys.clearHeldDirs?.();
       return;
     }

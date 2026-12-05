@@ -5,7 +5,7 @@ import type { SaveModalBridge } from "./save_modal.ts";
 import { openTutorialModal } from "./tutorial_modal.ts";
 import { closeExpeditionWindow } from "./expedition_window.ts";
 import { getNativePlatform } from "../save/storage_bridge.ts";
-import { initSafeAreaSync } from "./modals.ts";
+import { initSafeAreaSync, isWorldInputLocked } from "./modals.ts";
 
 export interface ModernShellDeps {
   runtime: GameRuntime;
@@ -186,15 +186,14 @@ export class ModernShell {
       const setHeld = (down: boolean, e: Event) => {
         e.preventDefault();
         e.stopPropagation();
-        const uiLocked = document.body.dataset.uw2Modal === "open" || document.body.dataset.uw2DialogChoice === "open";
-        const activeDown = down && !uiLocked;
+        const activeDown = down && !isWorldInputLocked();
         const fn = (globalThis as { __uw2SetTouchDir?: (code: number, d: boolean) => void }).__uw2SetTouchDir;
         fn?.(keyCode, activeDown);
         btn.classList.toggle("active", activeDown);
       };
       btn.addEventListener("pointerdown", e => {
         setHeld(true, e);
-        if (document.body.dataset.uw2Modal !== "open" && document.body.dataset.uw2DialogChoice !== "open") {
+        if (!isWorldInputLocked()) {
           try { btn.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
         }
       });
@@ -246,7 +245,7 @@ export class ModernShell {
 
   private bindHotkeys(): void {
     window.addEventListener("keydown", e => {
-      const blocked = document.body.dataset.uw2Modal === "open" || document.body.dataset.uw2DialogChoice === "open";
+      const blocked = isWorldInputLocked();
       if (e.key === "F8" && this.expeditionEnabled && !blocked) {
         e.preventDefault();
         e.stopImmediatePropagation();
