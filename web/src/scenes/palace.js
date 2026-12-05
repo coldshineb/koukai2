@@ -139,15 +139,20 @@ export class Palace {
     b.p.panels();
   }
 
-  // ================= 晋见国王 2a523 =================
-  async audience() {
-    const b = this.b, g = this.m.globals, w = getWorkState(this.m), { menu } = this.c;
+  async runAudienceEvents() {
+    const g = this.m.globals, w = getWorkState(this.m);
     if (this.same() && (w.flags & 2)) {
       g.commonChap = w.royalChap; g.commonSec = 0;
       await this.event(ENV_COMMON, 5);
     }
-    if (!(await this.event(ENV_HERO, 0x15))) return;
-    if (!(await this.event(ENV_COMMON, 0x15))) return;
+    if (!(await this.event(ENV_HERO, 0x15))) return false;
+    return Boolean(await this.event(ENV_COMMON, 0x15));
+  }
+
+  // ================= 晋见国王 2a523 =================
+  async audience() {
+    const b = this.b, { menu } = this.c;
+    if (!(await this.runAudienceEvents())) return;
     b.after();
     const items = this.c.menuItems(MenuId.PALACE_AUDIENCE).slice(0, 3);
     let sel;

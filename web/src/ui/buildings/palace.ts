@@ -2,7 +2,6 @@
 import { GameConst, OptionFlag, ShipSlotFlag } from "../../model/flags.ts";
 import { getCashCap } from "../../core/prefs.ts";
 import { getCountryExtra, getWorkState, writeShipName } from "../../model/world_helpers.ts";
-import { ENV_COMMON, ENV_HERO } from "../../game/scenario.js";
 import { mainEnding } from "../../game/endgame.js";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
@@ -475,14 +474,8 @@ export async function runDomPalaceWorkbench(palace: any): Promise<void> {
     });
 
     if (pendingAction === "royal_event") {
-      const wk = getWorkState(m);
-      if (palace.same() && (wk.flags & 2)) {
-        g.commonChap = wk.royalChap; g.commonSec = 0;
-        await palace.event(ENV_COMMON, 5);
-      }
-      await palace.event(ENV_HERO, 0x15);
-      await palace.event(ENV_COMMON, 0x15);
-      if (hd.rank === 9 && (g.options & OptionFlag.ENDING_READY)) {
+      const completed = await palace.runAudienceEvents();
+      if (completed && hd.rank === 9 && (g.options & OptionFlag.ENDING_READY)) {
         await mainEnding(b.p, 0x0f);
         return;
       }
