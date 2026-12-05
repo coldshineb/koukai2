@@ -7,7 +7,7 @@
 // 游戏内按键码: 0D 确定, 1B / 30('0') 取消, 1C → 1D ← 1E ↑ 1F ↓, 32/34/36/38 = 数字键 2/4/6/8
 import { decodeCleanCstr, toSimp } from "../text_util.ts";
 import { hasDom, lockWidePromptInput, runDomFloatingYesNo, runDomMenu, runDomYesNo } from "../modals.ts";
-import { runDomBattleMenu, runDomBattleYesNo } from "../battle_hud.ts";
+import { runDomBattleMenu, runDomBattleYesNo, showDomBattleContinue } from "../battle_hud.ts";
 
 const HL_SOLID = 0x0000;      // 外框图形 [0c86] 偏移 0: 640 bytes 全 FF, 用作高亮反白位图
 const GREY_PATTERN = 0x0280;  // AA 55 交错点阵, 用于不可选项目
@@ -451,7 +451,53 @@ export class MenuSystem {
     this.graph.draw8(0, tdiv8(x) << 3, y);
     this.rects[2] = { x0: x, x1: x + 0x90, y0: y, y1: y + 0x10 };
   }
-  // 147ab 等待按键: 宽屏幕模式下直接于现代底部对话栏显示动画提示三角并等待点击/按键
+  async waitBattlePrompt() {
+    const { sys, scr } = this;
+    const unlock = lockWidePromptInput();
+    const canvas = scr.canvas;
+    let confirmed = false;
+    let confirmKey = "";
+    const confirm = () => { confirmed = true; };
+    const onClick = e => { if (e.button === 0) confirm(); };
+    const onKeyDown = e => {
+      if (document.body.dataset.uw2Modal === "open" || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat && !confirmKey) confirmKey = e.code || e.key;
+    };
+    const onKeyUp = e => {
+      if (!confirmKey || (e.code || e.key) !== confirmKey) return;
+      confirmKey = "";
+      confirm();
+    };
+    const onBlur = () => { confirmKey = ""; };
+    let hideContinue;
+    try {
+      await this.waitRelease();
+      sys.mouse.lastClick = null;
+      hideContinue = showDomBattleContinue(scr._battleMsg?.() || "", confirm);
+      canvas?.addEventListener("click", onClick);
+      window.addEventListener("keydown", onKeyDown, true);
+      window.addEventListener("keyup", onKeyUp, true);
+      window.addEventListener("blur", onBlur);
+      // 等确认键松开，防止长按产生的重复输入进入后续战斗。
+      while (!confirmed || confirmKey) {
+        if (sys.mouseLeft()) confirm();
+        sys.flush();
+        await sys.poll();
+      }
+      await this.waitRelease();
+    } finally {
+      canvas?.removeEventListener("click", onClick);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+      window.removeEventListener("blur", onBlur);
+      hideContinue?.();
+      sys.mouse.lastClick = null;
+      unlock?.();
+    }
+  }
+  // 147ab 等待按键
   async waitPrompt() {
     const dialog = this.scr.wideRenderer && this.scr.wideDialog;
     if (dialog) {
@@ -474,6 +520,10 @@ export class MenuSystem {
           unlock();
         }
       }
+      return;
+    }
+    if (this.scr.wideRenderer && this.scr._battleHudActive && hasDom()) {
+      await this.waitBattlePrompt();
       return;
     }
     await this.waitRelease();

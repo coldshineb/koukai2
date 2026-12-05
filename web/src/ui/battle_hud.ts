@@ -17,9 +17,9 @@ let statusCard: HTMLElement | null = null;
 let miniCanvas: HTMLCanvasElement | null = null;
 let miniCtx: CanvasRenderingContext2D | null = null;
 let msgCard: HTMLElement | null = null;
+let msgText: HTMLElement | null = null;
 let actionCard: HTMLElement | null = null;
 let lastStatusKey = "";
-let lastMsgText = "";
 
 function arrowSvg(deg: number): string {
   return `<svg class="uw2-dir-arrow" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">`
@@ -56,6 +56,12 @@ function ensureBattleRoot(): HTMLElement | null {
 
   msgCard = document.createElement("div");
   msgCard.className = "uw2-card uw2-battle-card uw2-battle-msg-card";
+  const msgTitle = document.createElement("div");
+  msgTitle.className = "uw2-pane-title";
+  msgTitle.textContent = "战况";
+  msgText = document.createElement("div");
+  msgText.className = "uw2-battle-msg-text";
+  msgCard.append(msgTitle, msgText);
 
   actionCard = document.createElement("div");
   actionCard.className = "uw2-card uw2-battle-card uw2-battle-action-card";
@@ -72,8 +78,34 @@ export function hideDomBattleHud() {
   if (msgCard) msgCard.style.display = "flex";
   if (hasDom()) delete document.body.dataset.uw2Battle;
   lastStatusKey = "";
-  lastMsgText = "";
   resetBattleSmoothState();
+}
+
+function syncBattleMessage(message: string) {
+  const text = toSimp(message.trim()) || "—";
+  if (msgText && msgText.textContent !== text) msgText.textContent = text;
+}
+
+export function showDomBattleContinue(message: string, onContinue: () => void): () => void {
+  ensureBattleRoot();
+  syncBattleMessage(message);
+
+  const row = document.createElement("div");
+  row.className = "uw2-battle-action-head";
+  const status = document.createElement("span");
+  status.setAttribute("role", "status");
+  status.textContent = "等待继续";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "uw2-btn uw2-btn-primary";
+  button.textContent = "继续";
+  button.onclick = onContinue;
+  row.append(status, button);
+  msgCard?.appendChild(row);
+  return () => {
+    button.onclick = null;
+    row.remove();
+  };
 }
 
 /** 在右侧海战 HUD 底部无遮挡呈现战斗指令菜单（绝不模糊或盖住左侧战场） */
@@ -789,11 +821,7 @@ export function syncDomBattleHud(battle: any) {
     }
   }
 
-  const msg = battle._wideMsg ? toSimp(battle._wideMsg.trim()) : "";
-  if (msg !== lastMsgText) {
-    lastMsgText = msg;
-    msgCard.innerHTML = `<div class="uw2-pane-title">战况</div><div class="uw2-battle-msg-text">${msg || "—"}</div>`;
-  }
+  syncBattleMessage(battle._wideMsg || "");
 }
 
 /** 自适应现代海战场渲染器：左侧等比渲染六角格战场，右侧交由羊皮纸 DOM HUD */
