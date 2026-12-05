@@ -5,7 +5,7 @@
 //   7 住宅 (house.js) / 8 银行 (bank.js) / 9 道具店 (itemshop.js)
 import { NumPad } from "../ui/dos/numpad.js";
 import { ListSelect } from "../ui/dos/listsel.js";
-import { NameInput } from "../ui/dos/nameinput.js";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { Market } from "./market.js";
 import { Palace } from "./palace.js";
 import { Office } from "./office.js";
@@ -33,8 +33,7 @@ import {
 import { addCashClamped, getCashCap } from "../core/prefs.ts";
 import { domS16, domUmin16 } from "../domain/economy.ts";
 import { calcCargoUsed, calcShipLoadTotal, calcShipSpeed } from "../domain/fleet.ts";
-import { captureConsoleText, createEscStripper, decodeCleanCstr, toSimp } from "../ui/text_util.ts";
-import { getBuildingArtUrl, hasDom } from "../ui/modals.ts";
+import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
 import { getBuildingLabel, resolvePersonSpeakerName } from "../ui/speaker_names.ts";
 
 const bHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
@@ -59,6 +58,8 @@ export class Buildings {
         ...Object.fromEntries(Object.entries(G.fmt).map(([k, v]) => [k, bHex(v)])) }; }
   }
   get st() { return this.c.state; }
+  get ui() { return getUI(this.c); }
+  get _wideTalk() { return this.ui.primitives.getActiveTalkState(); }
   get m() { return this.c.state.model; }
   get port() { return this.m.globals.port; }
   get money() { return this.m.globals.money; }
@@ -86,53 +87,14 @@ export class Buildings {
   }
   // ---------------- 共用 ----------------
   beginWideTalk(portrait = null, prefix = "") {
-    const { con, scr, codec, win } = this.c;
-    if (!scr.wideRenderer || !codec) return false;
-    if (this._wideTalk) this.endWideTalk();
-    const portraitId = typeof portrait === "number" ? portrait : (portrait?.portraitId ?? null);
-    const portraitComposed = (portrait && typeof portrait === "object") ? (portrait.portraitComposed ?? null) : null;
-    const hasPersonPortrait = portraitId !== null || portraitComposed !== null;
-    let portraitUrl = (portrait && typeof portrait === "object") ? (portrait.portraitUrl ?? null) : null;
-    let portraitKind = (portrait && typeof portrait === "object") ? portrait.portraitKind : undefined;
-    let speaker = (portrait && typeof portrait === "object") ? (portrait.speaker ?? null) : null;
-    if (!hasPersonPortrait && !portraitUrl && this._curBuildingKind >= 0) {
-      portraitUrl = this._curBuildingArtUrl ?? null;
-      if (portraitUrl) portraitKind = "building";
-      if (!speaker && this._curBuildingName) speaker = this._curBuildingName;
-    }
-    const origPutc = con.putc;
-    const raw = [];
-    const sync = () => {
-      const body = toSimp(codec.decode(Uint8Array.from(raw)).replace(/\{[0-9A-F]{2}\}/g, "").trim());
-      const text = prefix ? (body ? `${prefix}\n${body}` : prefix) : body;
-      scr.wideDialog = { text, portraitId, portraitComposed, portraitUrl, portraitKind, speaker, waiting: false };
-      scr.dirty = true;
-    };
-    const marker = { wideTalk: true, onClose: () => this.endWideTalk() };
-    win?.stack?.push(marker);
-    con.putc = createEscStripper(b => { raw.push(b); sync(); });
-    this._wideTalk = { origPutc, raw, portraitId, portraitComposed, portraitUrl, portraitKind, speaker, prefix, sync, marker };
-    sync();
-    return true;
+    return this.ui.primitives.beginTalk(portrait, prefix);
   }
   endWideTalk() {
-    if (!this._wideTalk) return false;
-    const wt = this._wideTalk;
-    this._wideTalk = null;
-    this.c.con.putc = wt.origPutc;
-    const stack = this.c.win?.stack;
-    if (stack && wt.marker) {
-      const idx = stack.lastIndexOf(wt.marker);
-      if (idx >= 0) stack.splice(idx, 1);
-    }
-    this.c.scr.wideDialog = null;
-    this.c.scr.dirty = true;
-    return true;
+    return this.ui.primitives.endTalk();
   }
   greet(n, ...args) {                                                    // seg0:8f03
-    const { sys, win, con, message, scr } = this.c;
-    if (scr.wideRenderer && this.c.codec) {
-      this.beginWideTalk(null);
+    const { sys, win, con, message } = this.c;
+    if (this.beginWideTalk(null)) {
       message(n, ...args);
       return;
     }
@@ -153,10 +115,7 @@ export class Buildings {
       const r = await this.c.menu.listMenu(0x3c, 0x68, items, 1);
       if (r === 0xff && !(keepWideTalkOnCancel && this._wideTalk)) {
         this.endWideTalk();
-        if (this.c.scr.wideDialog) {
-          this.c.scr.wideDialog = null;
-          this.c.scr.dirty = true;
-        }
+        this.ui.primitives.setDialog(null);
       }
       return r;
     } finally {
@@ -166,12 +125,13 @@ export class Buildings {
   }
   after() {                                                              // 1b580 → 1b496
     const s = this.c.scr, g = this.c.gfx;
-    if (s.wideRenderer) return;
-    for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) {
-      s.glyphMode(k * 16 + 12, r * 64 + 0x88, 8, 0x40, g.subarray(0x3ca0), 1);
-      s.glyphMode(k * 16 + 20, r * 64 + 0xa8, 8, 0x20, g.subarray(0x3ca0), 1);
-      s.glyphMode(k * 16 + 20, r * 64 + 0x88, 8, 0x20, g.subarray(0x3da0), 1);
-    }
+    this.ui.stage.drawBuildingAfter(() => {
+      for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) {
+        s.glyphMode(k * 16 + 12, r * 64 + 0x88, 8, 0x40, g.subarray(0x3ca0), 1);
+        s.glyphMode(k * 16 + 20, r * 64 + 0xa8, 8, 0x20, g.subarray(0x3ca0), 1);
+        s.glyphMode(k * 16 + 20, r * 64 + 0x88, 8, 0x20, g.subarray(0x3da0), 1);
+      }
+    });
   }
   table() {                                                              // 1b55c
     const { graph, con } = this.c;
@@ -190,24 +150,18 @@ export class Buildings {
   // seg0:7f06 人物 n 发言 (>= 0x78 为随机无名人物)
   talkPerson(n) {
     const { kao, scr, sys } = this.c;
-    if (scr.wideRenderer && this.c.codec) {
-      this.beginWideTalk(this.resolvePersonPortrait(n));
-      return;
-    }
+    if (this.beginWideTalk(() => this.resolvePersonPortrait(n))) return;
     if (n >= 0x78) { this.talkWindow(0x14, 0xc0); kao.drawRandomType(scr, sys.rng, sys.rng.random(0x3fff) | 0xc000, 0x16, 0xd0); return; }
     this.talkWindow(0x14, 0xc0);
     kao.drawPerson(scr, personRawBytes(this.m.person(n)), 0x16, 0xd0);
   }
   // seg0:7e35 指定种类与部件的无名人物
   talkFace(type, parts) {
-    if (this.c.scr.wideRenderer && this.c.codec) {
-      this.beginWideTalk({
-        portraitId: null,
-        portraitComposed: { type, parts },
-        speaker: this._curBuildingKind === 1 ? "酒馆客人" : (this._curBuildingName || "路人"),
-      });
-      return;
-    }
+    if (this.beginWideTalk(() => ({
+      portraitId: null,
+      portraitComposed: { type, parts },
+      speaker: this._curBuildingKind === 1 ? "酒馆客人" : (this._curBuildingName || "路人"),
+    }))) return;
     this.talkWindow(0x14, 0xc0); this.c.kao.drawComposed(this.c.scr, type, parts, 0x16, 0xd0);
   }
   // seg0:909b → 9010: 依职位优先序 [3,4,5,2,6] 找舰队中的船员发言
@@ -250,7 +204,8 @@ export class Buildings {
   async enter(k) {
     this._curBuildingKind = k;
     this._curBuildingName = getBuildingLabel(k, this.p) ?? "";
-    this._curBuildingArtUrl = hasDom() ? getBuildingArtUrl(this.c, k, this.p) : null;
+    const restoreCtx = this.ui.primitives.pushBuildingContext(k, this.p, this._curBuildingName);
+    this._curBuildingArtUrl = this.ui.primitives.getBuildingArtUrl(k, this.p);
     try {
       switch (k) {
         case 0: return await (this.marketM ??= new Market(this)).run();
@@ -268,12 +223,12 @@ export class Buildings {
         default: bTodo(["交易所", "酒館", "造船廠", "碼頭", "旅館", "王宮", "事務所", "住宅", "銀行?", "道具店", "教會", "占卜師"][k] + " (1fd9 段建築 " + k + ")");
       }
     } finally {
+      restoreCtx();
       this._curBuildingKind = -1;
       this._curBuildingName = "";
       this._curBuildingArtUrl = null;
       this.endWideTalk();
-      this.c.scr.wideDialog = null;
-      this.c.scr.dirty = true;
+      this.ui.primitives.setDialog(null);
     }
   }
   // ================= 1 酒馆 1fd9:78f5 =================
@@ -292,9 +247,7 @@ export class Buildings {
   talkGirl(face, rec) {
     const { kao, scr, printf, codec } = this.c;
     const nameBytes = rec ? barmaidByAddr(this.m, rec).nameBytes : Uint8Array.of(0);
-    if (scr.wideRenderer && codec) {
-      const nm = decodeCleanCstr(codec, nameBytes);
-      this.beginWideTalk({ portraitId: face, speaker: nm || null });
+    if (this.beginWideTalk(() => ({ portraitId: face, speaker: decodeCleanCstr(codec, nameBytes) || null }))) {
       return;
     }
     this.talkWindow(0x14, 0xc0);
@@ -304,8 +257,7 @@ export class Buildings {
   // seg0:7ffc 对话窗口下半的消息
   talkMessage2(n, ...args) {
     const { sys, con, scr } = this.c;
-    if (this._wideTalk) {
-      this._wideTalk.raw.length = 0;
+    if (this.ui.primitives.clearTalk()) {
       this.c.message(n, ...args);
       return;
     }
@@ -318,11 +270,7 @@ export class Buildings {
   }
   // seg0:7f6e 清除对话窗口文字区 (发言者不变)
   talkClear() {
-    if (this._wideTalk) {
-      this._wideTalk.raw.length = 0;
-      this._wideTalk.sync();
-      return;
-    }
+    if (this.ui.primitives.clearTalk()) return;
     const { con, scr } = this.c;
     con.right = 0x38; con.left = 0x1f; con.setCursor(0x1f, 0xd0);
     con.puts(B_COLOR);
@@ -337,21 +285,14 @@ export class Buildings {
   // seg0:7ed8 上方窗口 (0x0d, 0x10) 人物 n 发言; n >= 0x78 为随机无名人物 (7df5)
   talkTop(n) {
     const { kao, scr, sys } = this.c;
-    if (scr.wideRenderer && this.c.codec) {
-      this.beginWideTalk(this.resolvePersonPortrait(n));
-      return;
-    }
+    if (this.beginWideTalk(() => this.resolvePersonPortrait(n))) return;
     this.talkWindow(0x0d, 0x10);
     if (n >= 0x78) kao.drawRandomType(scr, sys.rng, sys.rng.random(0x3fff) | 0xc000, 0x0f, 0x20);
     else kao.drawPerson(scr, personRawBytes(this.m.person(n)), 0x0f, 0x20);
   }
   // seg0:7f34 清除上方窗口文字区
   talkClearTop() {
-    if (this._wideTalk) {
-      this._wideTalk.raw.length = 0;
-      this._wideTalk.sync();
-      return;
-    }
+    if (this.ui.primitives.clearTalk()) return;
     const { con, scr } = this.c;
     con.right = 0x31; con.left = 0x18; con.setCursor(0x18, 0x20);
     con.puts(this.T.fmt.talk3);
@@ -360,23 +301,17 @@ export class Buildings {
   // seg0:7e15 下方窗口, 随机无名人物
   randomTalk() {
     const { kao, scr, sys } = this.c;
-    if (scr.wideRenderer && this.c.codec) {
-      this.beginWideTalk({
-        portraitId: null,
-        portraitComposed: { type: sys.rng.random(7), parts: sys.rng.random(0x3fff) | 0xc000 },
-        speaker: this._curBuildingKind === 1 ? "酒馆客人" : (this._curBuildingName || "路人"),
-      });
-      return;
-    }
+    if (this.beginWideTalk(() => ({
+      portraitId: null,
+      portraitComposed: { type: sys.rng.random(7), parts: sys.rng.random(0x3fff) | 0xc000 },
+      speaker: this._curBuildingKind === 1 ? "酒馆客人" : (this._curBuildingName || "路人"),
+    }))) return;
     this.talkWindow(0x14, 0xc0); kao.drawRandomType(scr, sys.rng, sys.rng.random(0x3fff) | 0xc000, 0x16, 0xd0);
   }
   async shipInfo(slot) {
-    const m = this.m, { palette, con, printf, graph } = this.c;
+    const m = this.m, { con, printf, graph } = this.c;
     const M = m.crewSlot(slot), S = heroOrDockSlot(m, slot), ship = m.ship(S.ship), type = ship.type, T = m.shipType(type);
-    if (!hasDom()) {
-      palette.setTarget(palette.table("ships"));
-      await palette.fadeToTarget();
-    }
+    await this.ui.stage.applyClassicPalette("ships");
     this.table();
     con.left = 0x22; con.right = 0x35;
     graph.draw(type + 0x1c, 0x10 << 3, 0xa0);                                // seg0:8050
@@ -515,7 +450,7 @@ export class Buildings {
     }
     return this._bt;
   }
-  nameInput() { return (this.c.nameInput ??= new NameInput(this.c, this.c.newgameData)); }
+  nameInput() { return (this.c.nameInput ??= this.ui.primitives.createNameInput(this.c.newgameData)); }
   // seg0:5cee 担任职务 role 的船员 (船员栏 DS:2e1b), 没有 = FF
   roleMember(role) {
     const m = this.m;

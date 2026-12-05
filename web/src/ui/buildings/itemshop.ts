@@ -1,10 +1,11 @@
 // ui/buildings/itemshop.ts — 道具店一体化工作台
 import { GameConst, ItemFlag } from "../../model/flags.ts";
 import { addCashClamped } from "../../core/prefs.ts";
+import { calcItemBuyPrice, calcItemHaggleSellPrice, calcItemSellBasePrice } from "../../domain/economy.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
-import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner } from "../modals.ts";
+import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
-import { capMsg, fmtMoneyPill, plS16 } from "./shared.ts";
+import { capMsg, fmtMoneyPill } from "./shared.ts";
 
 export async function runDomItemShopWorkbench(shop: any): Promise<void> {
   const b = shop.b, m = shop.m, c = shop.c;
@@ -74,20 +75,21 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
       moneyPill.textContent = fmtMoneyPill(shop.money);
       toastEl.textContent = notice;
 
-      toolbar.innerHTML = "";
-      tabLabels.forEach((lbl: string, idx: number) => {
-        const btn = document.createElement("button");
-        btn.className = `uw2-btn uw2-tab-btn ${tab === idx ? "active" : ""}`;
-        btn.textContent = lbl || (idx === 0 ? "买进" : "卖出");
-        btn.addEventListener("click", () => {
-          selByTab[tab] = selIdx;
-          tab = idx;
-          selIdx = selByTab[idx] ?? 0;
-          haggleState = null;
-          render();
-        });
-        toolbar.appendChild(btn);
-      });
+      syncTabButtons(
+        toolbar,
+        tabLabels.map((lbl: string, idx: number) => ({
+          key: idx,
+          label: lbl || (idx === 0 ? "买进" : "卖出"),
+          active: tab === idx,
+          onClick: () => {
+            selByTab[tab] = selIdx;
+            tab = idx;
+            selIdx = selByTab[idx] ?? 0;
+            haggleState = null;
+            render();
+          },
+        })),
+      );
 
       h.body.innerHTML = "";
 
@@ -117,8 +119,8 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
           const item = m.item(it);
           const name = decodeCleanCstr(codec, item.nameBytes);
           const price = tab === 0
-            ? Math.imul(100, plS16(item.priceDiv100))
-            : Math.imul(plS16(Math.trunc(plS16(item.priceDiv100) / 2)), 100);
+            ? calcItemBuyPrice(item.priceDiv100)
+            : calcItemSellBasePrice(item.priceDiv100);
           const equipped = !!(item.kindFlags & ItemFlag.EQUIPPED);
           const owned = tab === 0 && isOwnedNonTool(it);
 
@@ -181,7 +183,7 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
         }
 
         if (tab === 0) {
-          const price = Math.imul(100, plS16(item.priceDiv100));
+          const price = calcItemBuyPrice(item.priceDiv100);
           const owned = isOwnedNonTool(it);
           const full = shop.invList() >= GameConst.INV_SLOTS;
           const ask = toSimp(captureConsoleText(c, () => { message(0xf0, item.nameBytes); printf(shop.F.ld, price); message(0xf1); }).trim());
@@ -210,7 +212,7 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
           detail.appendChild(buyBtn);
         } else {
           const equipped = !!(item.kindFlags & ItemFlag.EQUIPPED);
-          const basePrice = Math.imul(plS16(Math.trunc(plS16(item.priceDiv100) / 2)), 100);
+          const basePrice = calcItemSellBasePrice(item.priceDiv100);
           const activePrice = haggleState && haggleState.it === it ? haggleState.price : basePrice;
 
           const ask = haggleState && haggleState.it === it
@@ -250,7 +252,7 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
             hagBtn.addEventListener("click", () => {
               const hero = m.heroPerson();
               if (sys.rng.random(100) <= hero.getStats(7)) {
-                const boosted = (basePrice + Math.trunc(Math.imul(basePrice, hero.getStats(6)) / 200)) | 0;
+                const boosted = calcItemHaggleSellPrice(basePrice, hero.getStats(6));
                 haggleState = { it, price: boosted };
               } else {
                 notice = capMsg(c, 0xf8);

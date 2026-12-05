@@ -81,6 +81,15 @@
     eq("calcBuyPriceShift allDelta", bs.allDelta, 3);
     eq("clampPriceIndexUp 98+5 -> 100", U.clampPriceIndexUp(98, 5), 100);
     eq("clampPriceIndexDown 3-10 -> 0", U.clampPriceIndexDown(3, 10), 0);
+
+    // 道具店与码头补给共用定价公式
+    eq("calcItemBuyPrice 15 -> 1500", U.calcItemBuyPrice(15), 1500);
+    eq("calcItemSellBasePrice 15 -> 700", U.calcItemSellBasePrice(15), 700);
+    eq("calcItemHaggleSellPrice 700, 80 -> 980", U.calcItemHaggleSellPrice(700, 80), 980);
+    eq("getWharfSupplyPriceCategory water/food/lumber/ammo",
+      [0, 1, 2, 3].map(k => U.getWharfSupplyPriceCategory(k)).join(","), "-1,2,9,2");
+    eq("calcWharfSupplyUnitPrice water/food/lumber/ammo @ idx=50",
+      [0, 1, 2, 3].map(k => U.calcWharfSupplyUnitPrice(50, k)).join(","), "0,20,90,120");
   }
 
   // ---- 3. Fleet cargo, loadTotal, shipSpeed ----

@@ -23,6 +23,8 @@ export class Scenario {
     });
     this.runner = new StoryRunner(ctx, this.mem, this.host, scTodo, () => this.duelHp(), this);
     this.files = {};
+    this._vmPromise = null;
+    this._filePromises = {};
     this.vm = null;
     this.F = null;
     this.env = ENV_COMMON;
@@ -52,19 +54,33 @@ export class Scenario {
 
   async init() {
     if (this.vm) return this;
-    const D = this.c.scenarioData;
-    this.vm = D?.vm ?? await loadJSON(this.c.ASSETS + "/scenario/vm.json");
-    this.runner.setVmConfig(this.vm);
-    return this;
+    if (!this._vmPromise) {
+      const D = this.c.scenarioData;
+      this._vmPromise = (D?.vm ? Promise.resolve(D.vm) : loadJSON(this.c.ASSETS + "/scenario/vm.json"))
+        .then(vm => {
+          this.vm = vm;
+          this.runner.setVmConfig(vm);
+          return this;
+        })
+        .catch(err => {
+          this._vmPromise = null;
+          throw err;
+        });
+    }
+    return this._vmPromise;
   }
 
   async file(n) {
     const camp = this.st?.campaign === "gaiden" ? "gaiden" : "uw2";
     const key = `${camp}:${n}`;
     if (this.files[key]) return this.files[key];
+    if (this._filePromises[key]) return this._filePromises[key];
     // 仅保留公用剧本 (0) 与当前激活主角剧本，避免把 7 份大体积剧情 AST 全量滞留在 V8 堆内
+    const g = this.m?.globals;
+    const keepCommon = `${camp}:0`;
+    const keepHero = g ? `${camp}:${(g.hero & 0xff) + 1}` : null;
     for (const oldKey of Object.keys(this.files)) {
-      if (oldKey !== `${camp}:0` && oldKey !== key) delete this.files[oldKey];
+      if (oldKey !== keepCommon && oldKey !== keepHero && oldKey !== key) delete this.files[oldKey];
     }
     const D = this.c.scenarioData;
     let story = camp === "uw2" ? D?.story?.[n] : D?.gaidenStory?.[n];
@@ -73,10 +89,29 @@ export class Scenario {
         story = liftScenarioToStory(n, D.snr[n], D.mes[n]);
       } else {
         const sub = camp === "gaiden" ? "gaiden/scenario" : "scenario";
-        story = await loadJSON(`${this.c.ASSETS}/${sub}/story${n}.json`, { cache: false });
+        const p = loadJSON(`${this.c.ASSETS}/${sub}/story${n}.json`, { cache: false })
+          .then(doc => {
+            this.files[key] = doc;
+            return doc;
+          })
+          .finally(() => {
+            delete this._filePromises[key];
+          });
+        this._filePromises[key] = p;
+        return p;
       }
     }
     return (this.files[key] = story);
+  }
+
+  preload() {
+    if (this.c.noEvents) return Promise.resolve();
+    const tasks = [this.init(), this.file(0)];
+    const g = this.m?.globals;
+    if (g && g.heroChap !== GameConst.EMPTY_SLOT && (g.options & OptionFlag.SCENARIO)) {
+      tasks.push(this.file((g.hero & 0xff) + 1));
+    }
+    return Promise.all(tasks).then(() => undefined, () => undefined);
   }
 
   // 2e09:5481 (共用) / 55c2 (主角): 返回 1 = 有事件 (命中触发器并已选定 handler)

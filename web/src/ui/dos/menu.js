@@ -5,10 +5,6 @@
 //   levels[1]=a164.., levels[2]=a170.. {x,y,xmax,ymax}     rects=bdcc (每项 {x0,x1,y0,y1})
 //   lastMouse=bd9a/bd9c
 // 游戏内按键码: 0D 确定, 1B / 30('0') 取消, 1C → 1D ← 1E ↑ 1F ↓, 32/34/36/38 = 数字键 2/4/6/8
-import { decodeCleanCstr, toSimp } from "../text_util.ts";
-import { hasDom, lockWidePromptInput, runDomFloatingYesNo, runDomMenu, runDomYesNo } from "../modals.ts";
-import { runDomBattleMenu, runDomBattleYesNo, showDomBattleContinue } from "../battle_hud.ts";
-
 const HL_SOLID = 0x0000;      // 外框图形 [0c86] 偏移 0: 640 bytes 全 FF, 用作高亮反白位图
 const GREY_PATTERN = 0x0280;  // AA 55 交错点阵, 用于不可选项目
 const WAIT_ICON = 0x20b0;     // 等待按键的闪烁光标 (2 栏 x 16 行)
@@ -22,7 +18,6 @@ const tdiv8 = v => (v < 0 ? -((-v) >> 3) : v >> 3);                  // cwd/xor/
 export class MenuSystem {
   constructor({ sys, scr, con, win, gfx, graph, codec = null }) {
     Object.assign(this, { sys, scr, con, win, gfx, graph, codec });
-    this.wideAnchorCmd = -1;
     this.disabled = 0; this.mouseFlag = 0; this.hit = 0; this.cancelable = 0; this.a154 = 0; this.level = 0;
     this.count = 0; this.prev = 0; this.lineH = 0; this.cur = 0; this.bracket = 0; this.table = [];
     this.levels = [null, { x: 0x208, y: 0xd8, xmax: 0x210, ymax: 0x190 }, { x: 0x1e0, y: 0x150, xmax: 0x1f0, ymax: 0x158 }];
@@ -282,11 +277,8 @@ export class MenuSystem {
   }
   async selectLoop(C) { let r; do r = await this.select(C); while (!this.cancelable && r === 0xff); return r; }
   // ---------------- 各种菜单入口 ----------------
-  // 14364 带阴影窗口的直式菜单 (宽屏幕模式下直接绘制原生 16:9 现代 Canvas 浮动菜单，绝不使用原版窗口)
+  // 14364 带阴影窗口的直式菜单
   async listMenu(x, y, table, cancelable) {
-    if (this.scr.wideRenderer && this.codec) {
-      return this.wideListMenu(table, cancelable);
-    }
     this.hdHl = null;
     await this.waitRelease();
     this.count = table.length; this.lineH = 0x10; this.cur = 0; this.level = 0; this.cancelable = cancelable;
@@ -299,34 +291,6 @@ export class MenuSystem {
     await this.win.close();
     this.disabled = 0; this.lineH = 0x10; this.con.bg = 0x0f;
     return r;
-  }
-  async wideListMenu(table, cancelable) {
-    await this.waitRelease();
-    const labels = table.map(bytes => decodeCleanCstr(this.codec, bytes));
-    if (hasDom()) {
-      const r = this.scr._battleHudActive
-        ? await runDomBattleMenu(labels, this.disabled, !!cancelable, this.wideMenuTitle || "战斗指令")
-        : await runDomMenu(
-            labels,
-            this.disabled,
-            !!cancelable,
-            this.wideMenuTitle || "",
-            this.scr.wideDialog?.text || "",
-            {
-              art: this.scr.wideArt,
-              portraitId: this.scr.wideDialog?.portraitId ?? null,
-              portraitComposed: this.scr.wideDialog?.portraitComposed ?? null,
-              portraitUrl: this.scr.wideDialog?.portraitUrl ?? null,
-              portraitKind: this.scr.wideDialog?.portraitKind,
-              speaker: this.scr.wideDialog?.speaker ?? null,
-            },
-          );
-      this.disabled = 0; this.lineH = 0x10; this.con.bg = 0x0f;
-      await this.waitRelease();
-      return r;
-    }
-    this.disabled = 0; this.lineH = 0x10; this.con.bg = 0x0f;
-    return 0xff;
   }
   // 14411 同上但不保存背景、不关闭
   async listMenuKeep(x, y, table, cancelable) {
@@ -368,9 +332,6 @@ export class MenuSystem {
   }
   // 1458c 在鼠标位置弹出的菜单 (第 1 层)
   async popupMenu(table, cancelable) {
-    if (this.scr.wideRenderer && this.codec) {
-      return this.wideListMenu(table, cancelable);
-    }
     await this.waitRelease();
     const saveBg = this.con.bg;
     this.count = table.length; this.cur = 0; this.a154 = 1; this.level = 1; this.cancelable = cancelable; this.table = table;
@@ -399,10 +360,7 @@ export class MenuSystem {
     this.rects[this.count + 1] = { ...this.rects[this.count] };
   }
   // 1469c 是/否 确认框 (第 2 层), 返回 1=是 0=否
-  async yesNo(promptText) {
-    if (this.scr.wideRenderer) {
-      return this.wideYesNo(promptText);
-    }
+  async yesNo() {
     this.hdHl = null;
     await this.waitRelease();
     this.disabled = 0;
@@ -423,26 +381,6 @@ export class MenuSystem {
     this.con.bg = saveBg;
     return r < 1 ? 1 : 0;
   }
-  async wideYesNo(promptText) {
-    await this.waitRelease();
-    if (hasDom()) {
-      const r = this.scr._battleHudActive
-        ? await runDomBattleYesNo(promptText ?? toSimp(this.scr._battleMsg?.() || this.scr.wideDialog?.text || ""), "是", "否")
-        : (this.scr.wideDialog?.text && document.body?.dataset.uw2Modal !== "open")
-          ? await runDomFloatingYesNo(this.scr, "是", "否")
-          : await runDomYesNo(this.scr.wideDialog?.text || "", "是", "否", {
-              art: this.scr.wideArt,
-              portraitId: this.scr.wideDialog?.portraitId ?? null,
-              portraitComposed: this.scr.wideDialog?.portraitComposed ?? null,
-              portraitUrl: this.scr.wideDialog?.portraitUrl ?? null,
-              portraitKind: this.scr.wideDialog?.portraitKind,
-              speaker: this.scr.wideDialog?.speaker ?? null,
-            });
-      await this.waitRelease();
-      return r;
-    }
-    return 0;
-  }
   // 13a47 第 2 层绘制: GRAPH.DAT 第 0 张图 (8 色入口 seg0:5a91)
   drawYesNo() {
     const L = this.levels[2], x = L.x, y = L.y;
@@ -451,81 +389,8 @@ export class MenuSystem {
     this.graph.draw8(0, tdiv8(x) << 3, y);
     this.rects[2] = { x0: x, x1: x + 0x90, y0: y, y1: y + 0x10 };
   }
-  async waitBattlePrompt() {
-    const { sys, scr } = this;
-    const unlock = lockWidePromptInput();
-    const canvas = scr.canvas;
-    let confirmed = false;
-    let confirmKey = "";
-    const confirm = () => { confirmed = true; };
-    const onClick = e => { if (e.button === 0) confirm(); };
-    const onKeyDown = e => {
-      if (document.body.dataset.uw2Modal === "open" || (e.key !== "Enter" && e.key !== " ")) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if (!e.repeat && !confirmKey) confirmKey = e.code || e.key;
-    };
-    const onKeyUp = e => {
-      if (!confirmKey || (e.code || e.key) !== confirmKey) return;
-      confirmKey = "";
-      confirm();
-    };
-    const onBlur = () => { confirmKey = ""; };
-    let hideContinue;
-    try {
-      await this.waitRelease();
-      sys.mouse.lastClick = null;
-      hideContinue = showDomBattleContinue(scr._battleMsg?.() || "", confirm);
-      canvas?.addEventListener("click", onClick);
-      window.addEventListener("keydown", onKeyDown, true);
-      window.addEventListener("keyup", onKeyUp, true);
-      window.addEventListener("blur", onBlur);
-      // 等确认键松开，防止长按产生的重复输入进入后续战斗。
-      while (!confirmed || confirmKey) {
-        if (sys.mouseLeft()) confirm();
-        sys.flush();
-        await sys.poll();
-      }
-      await this.waitRelease();
-    } finally {
-      canvas?.removeEventListener("click", onClick);
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp, true);
-      window.removeEventListener("blur", onBlur);
-      hideContinue?.();
-      sys.mouse.lastClick = null;
-      unlock?.();
-    }
-  }
   // 147ab 等待按键
   async waitPrompt() {
-    const dialog = this.scr.wideRenderer && this.scr.wideDialog;
-    if (dialog) {
-      const unlock = this.scr._battleHudActive ? undefined : lockWidePromptInput();
-      try {
-        if (unlock) this.sys.mouse.lastClick = null;
-        await this.waitRelease();
-        dialog.waiting = true;
-        this.scr.dirty = true;
-        try {
-          await this.waitPress();
-        } finally {
-          dialog.waiting = false;
-          this.scr.dirty = true;
-        }
-        await this.waitRelease();
-      } finally {
-        if (unlock) {
-          this.sys.mouse.lastClick = null;
-          unlock();
-        }
-      }
-      return;
-    }
-    if (this.scr.wideRenderer && this.scr._battleHudActive && hasDom()) {
-      await this.waitBattlePrompt();
-      return;
-    }
     await this.waitRelease();
     const c = this.con;
     let col = Math.trunc((c.right - c.left) / 2) + c.left;

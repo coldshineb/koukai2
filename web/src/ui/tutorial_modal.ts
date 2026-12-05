@@ -1,5 +1,5 @@
 // ui/tutorial_modal.ts — 独立游戏内「航海教程」页面（完整收录《大航海时代外传》42 篇建筑老人/醉汉/船爱好者教程 + 60 条航海小贴士）
-import { createDomModal, createScrollMemory } from "./modals.ts";
+import { createDomModal, createScrollMemory, syncTabButtons } from "./modals.ts";
 
 interface TutorialSegment {
   t: string;
@@ -79,25 +79,28 @@ export async function openTutorialModal(): Promise<void> {
   const scrollMem = createScrollMemory(modal.body);
 
   const render = (resetReader = false) => {
-    tabBar.innerHTML = "";
-    data.categories.forEach((cat, idx) => {
-      const btn = document.createElement("button");
-      btn.className = `uw2-tab-btn${activeTab === idx ? " active" : ""}`;
-      btn.textContent = `${TAB_SHORT[cat.id] ?? cat.name} (${cat.entries.length})`;
-      btn.addEventListener("click", () => {
-        activeTab = idx;
-        render(false);
-      });
-      tabBar.appendChild(btn);
-    });
-    const tipsBtn = document.createElement("button");
-    tipsBtn.className = `uw2-tab-btn${activeTab === data.categories.length ? " active" : ""}`;
-    tipsBtn.textContent = `航海小贴士 (${data.tips.length})`;
-    tipsBtn.addEventListener("click", () => {
-      activeTab = data.categories.length;
-      render(false);
-    });
-    tabBar.appendChild(tipsBtn);
+    syncTabButtons(tabBar, [
+      ...data.categories.map((cat, idx) => ({
+        key: cat.id,
+        label: `${TAB_SHORT[cat.id] ?? cat.name} (${cat.entries.length})`,
+        active: activeTab === idx,
+        className: "uw2-tab-btn",
+        onClick: () => {
+          activeTab = idx;
+          render(false);
+        },
+      })),
+      {
+        key: "__tips__",
+        label: `航海小贴士 (${data.tips.length})`,
+        active: activeTab === data.categories.length,
+        className: "uw2-tab-btn",
+        onClick: () => {
+          activeTab = data.categories.length;
+          render(false);
+        },
+      },
+    ]);
 
     scrollMem.run(`tab:${activeTab}`, () => {
       content.innerHTML = "";

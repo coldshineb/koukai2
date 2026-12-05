@@ -2,7 +2,7 @@
 import { GameConst, TreatyFlag } from "../../model/flags.ts";
 import { getCountryExtra, getWorkState, setWorkCurParam } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
-import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16 } from "./shared.ts";
 
@@ -91,27 +91,28 @@ export async function runDomOfficeWorkbench(office: any): Promise<void> {
         shell.moneyPill.textContent = fmtMoneyPill(b.money);
         shell.toastEl.textContent = notice;
 
-        shell.toolbar.innerHTML = "";
-        tabLabels.forEach((lbl: string, idx: number) => {
-          const btn = document.createElement("button");
-          btn.className = `uw2-btn uw2-tab-btn ${tab === idx ? "active" : ""}`;
-          btn.textContent = lbl;
-          btn.addEventListener("click", () => {
-            tab = idx;
-            if (tab === 1) {
-              if (paidNation === selNation) {
-                const { rivalTxt, portTxt } = nationLines(selNation);
-                notice = `${rivalTxt}\n${portTxt}`;
+        syncTabButtons(
+          shell.toolbar,
+          tabLabels.map((lbl: string, idx: number) => ({
+            key: idx,
+            label: lbl,
+            active: tab === idx,
+            onClick: () => {
+              tab = idx;
+              if (tab === 1) {
+                if (paidNation === selNation) {
+                  const { rivalTxt, portTxt } = nationLines(selNation);
+                  notice = `${rivalTxt}\n${portTxt}`;
+                } else {
+                  notice = capMsg(c, 0xa2);
+                }
               } else {
-                notice = capMsg(c, 0xa2);
+                notice = initGreet;
               }
-            } else {
-              notice = initGreet;
-            }
-            render();
-          });
-          shell.toolbar.appendChild(btn);
-        });
+              render();
+            },
+          })),
+        );
 
         shell.h.body.innerHTML = "";
         const split = document.createElement("div");

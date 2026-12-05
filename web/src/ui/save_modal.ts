@@ -1,7 +1,7 @@
 // ui/save_modal.ts — 现代无限槽位存盘工作台（IndexedDB 本地保存 + 导出 JSON + 导入 JSON/原版 KOUKAI2.DAT 自由选槽）
 import type { SaveSlotV2 } from "../save/format.ts";
 import type { InspectedImport } from "../save/store.ts";
-import { createDomModal, createScrollMemory } from "./modals.ts";
+import { createDomModal, createScrollMemory, syncTabButtons } from "./modals.ts";
 
 export interface SaveModalBridge {
   getSlots: () => Promise<Array<SaveSlotV2 | null>>;
@@ -175,61 +175,82 @@ export class ModernSaveModal {
         render();
       };
 
+      const newSaveBtn = document.createElement("button");
+      newSaveBtn.className = "uw2-btn uw2-btn-primary";
+      newSaveBtn.addEventListener("click", () => finish(nextAppendIndex()));
+
+      const importBtn = document.createElement("button");
+      importBtn.className = "uw2-tab-btn";
+      importBtn.textContent = "导入存档";
+      importBtn.addEventListener("click", pickImportFile);
+
+      const exportAllBtn = document.createElement("button");
+      exportAllBtn.className = "uw2-tab-btn";
+      exportAllBtn.textContent = "导出全部";
+      exportAllBtn.addEventListener("click", async () => {
+        try {
+          const text = await this.bridge.exportJson(undefined, true);
+          const status = await exportText(this.bridge, "uw2-saves-v2.json", text);
+          notice = status === "canceled" ? "已取消导出" : "已导出 uw2-saves-v2.json";
+          this.bridge.onToast(notice);
+          render();
+        } catch (e: any) {
+          notice = "导出失败：" + (e?.message ?? e);
+          render();
+        }
+      });
+
+      toolbar.append(newSaveBtn, importBtn, exportAllBtn);
+      if (this.bridge.openSaveFolder) {
+        const openDirBtn = document.createElement("button");
+        openDirBtn.className = "uw2-tab-btn";
+        openDirBtn.textContent = "打开存档目录";
+        openDirBtn.addEventListener("click", async () => {
+          const ok = await this.bridge.openSaveFolder?.();
+          if (!ok) {
+            notice = "无法直接打开存档目录，请查看底部路径";
+            render();
+          }
+        });
+        toolbar.appendChild(openDirBtn);
+      }
+
+      const importSplit = document.createElement("div");
+      importSplit.className = "uw2-split";
+      const importLeft = document.createElement("div");
+      importLeft.className = "uw2-pane";
+      const importLeftTitle = document.createElement("div");
+      importLeftTitle.className = "uw2-pane-title";
+      const importLeftList = document.createElement("div");
+      importLeftList.className = "uw2-list-col";
+      importLeft.append(importLeftTitle, importLeftList);
+      const importRight = document.createElement("div");
+      importRight.className = "uw2-pane";
+      const importRightTitle = document.createElement("div");
+      importRightTitle.className = "uw2-pane-title";
+      importRightTitle.textContent = "目标槽位";
+      const importBox = document.createElement("div");
+      importBox.className = "uw2-action-box";
+      const importModeRow = document.createElement("div");
+      importModeRow.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
+      const importControlsSlot = document.createElement("div");
+      importControlsSlot.style.cssText = "display:flex;flex-direction:column;gap:8px;";
+      importBox.append(importModeRow, importControlsSlot);
+      importRight.append(importRightTitle, importBox);
+      importSplit.append(importLeft, importRight);
+
       const scrollMem = createScrollMemory(h.body);
       const render = () => scrollMem.run(pendingImport ? `import:${pendingImport.fileName}` : `list:${mode}`, () => {
         const usedCount = cachedSlots.filter(Boolean).length;
         countPill.textContent = `存档 ${usedCount}`;
         toastEl.textContent = notice;
 
-        // 顶部工具列（统一使用 uw2-tab-btn / uw2-btn-primary）
-        toolbar.innerHTML = "";
-        if (mode === "save" && !pendingImport) {
-          const newSaveBtn = document.createElement("button");
-          newSaveBtn.className = "uw2-btn uw2-btn-primary";
-          newSaveBtn.textContent = `+ 新建存档 (槽位 ${nextAppendIndex() + 1})`;
-          newSaveBtn.addEventListener("click", () => finish(nextAppendIndex()));
-          toolbar.appendChild(newSaveBtn);
-        }
-
-        const importBtn = document.createElement("button");
-        importBtn.className = `uw2-tab-btn ${pendingImport ? "active" : ""}`;
-        importBtn.textContent = "导入存档";
-        importBtn.addEventListener("click", pickImportFile);
-        toolbar.appendChild(importBtn);
-
-        const exportAllBtn = document.createElement("button");
-        exportAllBtn.className = "uw2-tab-btn";
+        const showNewSave = mode === "save" && !pendingImport;
+        newSaveBtn.style.display = showNewSave ? "" : "none";
+        if (showNewSave) newSaveBtn.textContent = `+ 新建存档 (槽位 ${nextAppendIndex() + 1})`;
+        importBtn.classList.toggle("active", !!pendingImport);
+        importBtn.setAttribute("aria-pressed", String(!!pendingImport));
         exportAllBtn.disabled = usedCount === 0 && !cachedAuto;
-        exportAllBtn.textContent = "导出全部";
-        exportAllBtn.addEventListener("click", async () => {
-          try {
-            const text = await this.bridge.exportJson(undefined, true);
-            const status = await exportText(this.bridge, "uw2-saves-v2.json", text);
-            notice = status === "canceled" ? "已取消导出" : "已导出 uw2-saves-v2.json";
-            this.bridge.onToast(notice);
-            render();
-          } catch (e: any) {
-            notice = "导出失败：" + (e?.message ?? e);
-            render();
-          }
-        });
-        toolbar.appendChild(exportAllBtn);
-
-        if (this.bridge.openSaveFolder) {
-          const openDirBtn = document.createElement("button");
-          openDirBtn.className = "uw2-tab-btn";
-          openDirBtn.textContent = "打开存档目录";
-          openDirBtn.addEventListener("click", async () => {
-            const ok = await this.bridge.openSaveFolder?.();
-            if (!ok) {
-              notice = "无法直接打开存档目录，请查看底部路径";
-              render();
-            }
-          });
-          toolbar.appendChild(openDirBtn);
-        }
-
-        h.body.innerHTML = "";
 
         // ---- 导入槽位挑选模式 ----
         if (pendingImport) {
@@ -242,18 +263,9 @@ export class ModernSaveModal {
                 ? "JSON 存档包"
                 : "JSON 存档";
 
-          const split = document.createElement("div");
-          split.className = "uw2-split";
-
-          const left = document.createElement("div");
-          left.className = "uw2-pane";
-          const lt = document.createElement("div");
-          lt.className = "uw2-pane-title";
-          lt.textContent = kindLabel;
-          left.appendChild(lt);
-
-          const list = document.createElement("div");
-          list.className = "uw2-list-col";
+          if (h.body.firstElementChild !== importSplit) h.body.replaceChildren(importSplit);
+          importLeftTitle.textContent = kindLabel;
+          importLeftList.replaceChildren();
           imp.inspected.entries.forEach((entry, idx) => {
             const s = entry.slot.summary;
             const isGd = (s.campaign ?? entry.slot.state.campaign) === "gaiden";
@@ -269,43 +281,36 @@ export class ModernSaveModal {
               imp.selected[idx] = !imp.selected[idx];
               render();
             });
-            list.appendChild(row);
+            importLeftList.appendChild(row);
           });
-          left.appendChild(list);
-
-          const right = document.createElement("div");
-          right.className = "uw2-pane";
-          const rt = document.createElement("div");
-          rt.className = "uw2-pane-title";
-          rt.textContent = "目标槽位";
-          right.appendChild(rt);
-
-          const box = document.createElement("div");
-          box.className = "uw2-action-box";
 
           const chosenCount = imp.selected.filter(Boolean).length;
           const appendIdx = nextAppendIndex();
+          syncTabButtons(importModeRow, [
+            {
+              key: "append",
+              label: `追加到末尾（槽位 ${appendIdx + 1} 起）`,
+              active: imp.targetMode === "append",
+              className: "uw2-tab-btn",
+              onClick: () => {
+                imp.targetMode = "append";
+                imp.targetStart = appendIdx;
+                render();
+              },
+            },
+            {
+              key: "slot",
+              label: "指定槽位",
+              active: imp.targetMode === "slot",
+              className: "uw2-tab-btn",
+              onClick: () => {
+                imp.targetMode = "slot";
+                render();
+              },
+            },
+          ]);
 
-          const modeRow = document.createElement("div");
-          modeRow.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
-          const btnAppend = document.createElement("button");
-          btnAppend.className = `uw2-tab-btn ${imp.targetMode === "append" ? "active" : ""}`;
-          btnAppend.textContent = `追加到末尾（槽位 ${appendIdx + 1} 起）`;
-          btnAppend.addEventListener("click", () => {
-            imp.targetMode = "append";
-            imp.targetStart = appendIdx;
-            render();
-          });
-          const btnSlot = document.createElement("button");
-          btnSlot.className = `uw2-tab-btn ${imp.targetMode === "slot" ? "active" : ""}`;
-          btnSlot.textContent = "指定槽位";
-          btnSlot.addEventListener("click", () => {
-            imp.targetMode = "slot";
-            render();
-          });
-          modeRow.append(btnAppend, btnSlot);
-          box.appendChild(modeRow);
-
+          importControlsSlot.replaceChildren();
           if (imp.targetMode === "slot") {
             const pickRow = document.createElement("div");
             pickRow.className = "uw2-kv-row";
@@ -330,7 +335,7 @@ export class ModernSaveModal {
               render();
             });
             pickRow.append(lbl, sel);
-            box.appendChild(pickRow);
+            importControlsSlot.appendChild(pickRow);
           }
 
           const startIdx = imp.targetMode === "append" ? appendIdx : imp.targetStart;
@@ -339,7 +344,7 @@ export class ModernSaveModal {
           rangeRow.innerHTML =
             `<span class="uw2-kv-label">导入范围</span>` +
             `<span class="uw2-kv-val">${chosenCount === 0 ? "—" : chosenCount === 1 ? `槽位 ${startIdx + 1}` : `槽位 ${startIdx + 1} ～ ${startIdx + chosenCount}`}</span>`;
-          box.appendChild(rangeRow);
+          importControlsSlot.appendChild(rangeRow);
 
           const actRow = document.createElement("div");
           actRow.style.cssText = "display:flex;gap:10px;align-items:center;";
@@ -378,13 +383,11 @@ export class ModernSaveModal {
             render();
           });
           actRow.append(okBtn, cancelImpBtn);
-          box.appendChild(actRow);
-
-          right.appendChild(box);
-          split.append(left, right);
-          h.body.appendChild(split);
+          importControlsSlot.appendChild(actRow);
           return;
         }
+
+        h.body.innerHTML = "";
 
         // ---- 常规浏览 / 读取 / 保存模式 ----
         const split = document.createElement("div");

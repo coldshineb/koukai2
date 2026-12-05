@@ -3,10 +3,8 @@
 // 原版运行期变量 (不在存盘内): [b8de] = sea.landFlag (34ec7 设置, 地图格 0x59 时 0)、[b8e0] 补水可行、[bc18] 雇用的向导 → ctx.landRT
 import { DiscoveryFlag, GameConst, MenuId, SeaFlag2, ShipSlotFlag } from "../model/flags.ts";
 import { heroShipSlot } from "../model/world_helpers.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { ListSelect } from "../ui/dos/listsel.js";
-import { runDomLandHub } from "../ui/land_hub.ts";
-import { hasDom } from "../ui/modals.ts";
-import { runDomLandRepairModal, runDomLandWaterModal } from "../ui/sea_modals.ts";
 import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
 
 const ldS16 = v => (v << 16) >> 16;
@@ -16,19 +14,21 @@ export class Land {
   constructor(sea) {
     this.sea = sea; this.c = sea.c; this.st = sea.st; this.b = sea.b; this.S = sea.SS;
     this.rt = (this.c.landRT ??= { b8e0: 0, bc18: 0 });
-    /** @type {import("../ui/land_hub.ts").LandWorkbench | null} */
+    /** @type {any} */
     this.workbench = null;
   }
   get m() { return this.c.state.model; }
+  get ui() { return getUI(this.c); }
   get flag() { return this.sea.landFlag ?? 0; }                         // [b8de] (BSS 初值 0)
   disc() { return this.m.discovery(this.m.globals.discoveryId); }       // seg0:5cce
   present(i) { return (heroShipSlot(this.m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE; }
   // 909b + 消息 + 490b + 796d
   async talk(n, ...a) { this.b.crewSpeaks(); this.c.message(n, ...a); await this.finishTalk(); }
   async finishTalk() {
-    const { scr, menu, win } = this.c;
+    const { menu, win } = this.c;
     try {
-      if (this.workbench && scr.wideDialog?.text) this.workbench.report(scr.wideDialog.text);
+      const text = this.ui.primitives.getDialogText();
+      if (this.workbench && text) this.workbench.report(text);
       else if (this.workbench) await this.workbench.play(() => menu.waitPrompt());
       else await menu.waitPrompt();
     } finally {
@@ -37,9 +37,9 @@ export class Land {
   }
   // 909b + 消息 + 0fea:47fc + 796d
   async ask(n, ...a) {
-    const { scr, menu, win } = this.c;
+    const { menu, win } = this.c;
     this.b.crewSpeaks(); this.c.message(n, ...a);
-    const text = scr.wideDialog?.text;
+    const text = this.ui.primitives.getDialogText();
     if (this.workbench && text) {
       await win.close();
       return !this.mustLeave() && await this.workbench.confirm(text) && !this.mustLeave();
@@ -55,7 +55,7 @@ export class Land {
   // ================= 34d54 上陆 =================
   async run() {
     const m = this.m, g = m.globals, { menu, message, win, sys, palette } = this.c;
-    const wideDom = this.c.scr.wideRenderer && hasDom();
+    const wideDom = this.ui.stage.isWideActive();
     const has = () => g.discoveryId !== GameConst.EMPTY_SLOT && !(this.disc().flags & DiscoveryFlag.FOUND);
     const landed = g.seaFlags2 & SeaFlag2.LANDED_MASK;
     if (!landed) {
@@ -75,7 +75,7 @@ export class Land {
       if (discovery) this.initDiscovery();
       else this.rt.bc18 = 0;
       g.seaFlags2 &= ~SeaFlag2.LANDED_MASK;
-      await runDomLandHub(this, discovery);
+      await this.ui.workbenches.runLandHub(this, discovery);
       if (!this.explorationInterrupted()) await palette.fadeToTarget();
       return;
     }
@@ -102,15 +102,38 @@ export class Land {
     g.seaFlags2 = (g.seaFlags2 & 0x7f) | (discovery ? 0x38 : this.flag ? 0x28 : 0x30);
   }
 
+  landTitle() {
+    const raw = this.c.menuItems?.(29)?.[3];
+    return (raw && this.c.codec ? decodeCleanCstr(this.c.codec, raw).replace(/\s+/g, "") : "") || "登陆";
+  }
+  menuLabels(discovery) {
+    const fb = discovery
+      ? ["探索", "宴请住民", "粮食掠夺", "出航", "休息"]
+      : ["出航", "紧急修理", "探索", "休息"];
+    const raw = this.c.menuItems?.(discovery ? MenuId.DISCOVERY_ACT : MenuId.LAND_ACT);
+    return fb.map((def, i) => {
+      const s = raw?.[i] && this.c.codec ? decodeCleanCstr(this.c.codec, raw[i]).replace(/\s+/g, "") : "";
+      return s || def;
+    });
+  }
+  msg(id) {
+    return this.c.messageText ? this.c.messageText(id) : "";
+  }
   overview() {
     const m = this.m, id = m.globals.discoveryId, d = id === GameConst.EMPTY_SLOT ? null : this.disc();
     const discovered = !!(d && (d.flags & (DiscoveryFlag.KNOWN | DiscoveryFlag.FOUND)));
     const name = discovered && this.c.codec ? decodeCleanCstr(this.c.codec, ListSelect.colonyRec(this.c, id)) : "";
     const site = this.sea.landSite ?? d ?? { x: this.sea.wx(this.sea.fleet), y: this.sea.wy(this.sea.fleet) };
-    const terrain = this.flag ? "上陆地点" : "沙漠岸边";
+    const terrain = (d && !(d.flags & DiscoveryFlag.FOUND)) ? "村落" : this.flag ? "海岸" : "沙漠岸边";
+    const displayName = name || terrain;
+    const coords = `${site.x}, ${site.y}`;
     const state = {
-      location: `${name || terrain}（海图 ${site.x}, ${site.y}）`,
-      discovery: d ? discovered ? "已发现" : "尚未发现" : "无发现物",
+      name: displayName,
+      coords,
+      location: `${displayName}（海图 ${coords}）`,
+      discovered,
+      discovery: d ? (discovered ? "已发现" : "尚未发现") : "",
+      discoveryDetails: discovered && id !== GameConst.EMPTY_SLOT && this.b?.discoveryDetails ? this.b.discoveryDetails(id) : null,
       guides: ldS16(this.rt.bc18), food: 0, water: 0, material: 0, crew: 0, ships: 0,
     };
     for (const i of this.shipSlots()) {
@@ -122,6 +145,29 @@ export class Land {
       state.crew += heroShipSlot(m, i).crew;
     }
     return state;
+  }
+  speakerInfo() {
+    const m = this.m, order = [3, 4, 5, 2, 6];
+    let who = GameConst.EMPTY_SLOT;
+    for (let k = 0; k < order.length; k++) {
+      let found = false;
+      for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
+        const n = m.partyCrew(i);
+        if (n === GameConst.EMPTY_SLOT) continue;
+        who = n;
+        if (m.person(n).role === order[k]) { found = true; break; }
+      }
+      if (found) break;
+    }
+    if (who === GameConst.EMPTY_SLOT) who = m.globals.hero;
+    const p = m.person(who);
+    const roles = this.b?.T?.crewRoles;
+    const roleLabel = (roles && p.role < roles.length && this.c.codec ? decodeCleanCstr(this.c.codec, roles[p.role]) : "") || "船员";
+    return {
+      personId: who,
+      name: (this.c.codec ? decodeCleanCstr(this.c.codec, p.givenNameBytes) : "") || "副官",
+      roleLabel,
+    };
   }
   explorationInterrupted() {
     return this.c.palette.ending || this.sea.timeAbort() || this.m.globals.port !== GameConst.EMPTY_SLOT;
@@ -188,9 +234,9 @@ export class Land {
     await this.revealDiscovery(d);
   }
   async revealDiscovery(d) {
-    const { message, menu, win, graph, scr, art, codec } = this.c;
+    const { message, menu, win, graph } = this.c;
     const type = d.flags & DiscoveryFlag.KIND_MASK;
-    const eventArtUrl = !type && scr.wideRenderer && hasDom() && codec ? art?.graphUrl("GRAPH.DAT", 0x40) : null;
+    const eventArtUrl = !type ? this.ui.primitives.resolveEventArtUrl("GRAPH.DAT", 0x40) : null;
     if (!type) {                                                        // 2103 + 5b5d(GRAPH #0x40, 0xa0, 0x10) + 9768(0c18) / 9804(3c), 不放键
       this.sea.clearCache();
       if (!eventArtUrl) graph.draw(0x40, 0xa0, 0x10);
@@ -200,11 +246,11 @@ export class Land {
     const cat = this.b.BG.discCats[type];                               // DS:0952[种类]
     if (type === 1 || type === 5) { message(0x1ae, cat); this.crewLoss(this.attackPct(), 1); }   // 土人 / 怪物
     else message(0x1af, cat);
-    if (eventArtUrl && scr.wideDialog) scr.wideDialog.eventArtUrl = eventArtUrl;
+    if (eventArtUrl) this.ui.primitives.setDialogEventArtUrl(eventArtUrl);
     d.flags |= DiscoveryFlag.KNOWN;
     try {
       if (this.workbench && this.mustLeave()) return;
-      this.workbench?.report(scr.wideDialog?.text);
+      this.workbench?.report(this.ui.primitives.getDialogText());
       await menu.waitPrompt();
     } finally {
       await win.close();
@@ -257,8 +303,8 @@ export class Land {
       const r = await this.b.listSel().select(0x8a, this.b.fleetShips());   // 340e5: 0fea:2dea + 清单 0x8a
       if (r < 0) break;
       const slot = this.c.persons[r] & 0xff, S = heroShipSlot(m, slot);
-      if (this.c.scr.wideRenderer && hasDom()) {
-        await this.repairDom(slot, S);
+      if (this.ui.stage.isWideActive()) {
+        await this.repairWide(slot, S);
         continue;
       }
       if (!(await this.repairWin(S))) continue;                         // 340f5
@@ -287,7 +333,7 @@ export class Land {
     });
   }
   // 340f5 现代羊皮纸上陆修理弹窗
-  async repairDom(slot, S) {
+  async repairWide(slot, S) {
     const m = this.m;
     for (;;) {
       const rows = this.repairRows(S);
@@ -296,8 +342,8 @@ export class Land {
         return;
       }
       const shipName = toSimp(decodeCleanCstr(this.c.codec, m.ship(S.ship).nameBytes));
-      const sel = await runDomLandRepairModal(shipName, rows);
-      if (sel < 0) break;
+      const sel = await this.ui.workbenches.runLandRepair(shipName, rows);
+      if (sel == null || sel < 0) break;
       await this.repairDo(slot, sel);
     }
   }
@@ -339,11 +385,11 @@ export class Land {
     const d = [S.maxDurability - S.durability, T.turn - S.turn, T.propulsion - S.propulsion];
     if (!d[k]) return this.talk(0x1a4);
     const max = ldUmin(total, Math.trunc(ldS16(d[k] + 4) / 5));
-    const { scr, win } = this.c;
+    const { win } = this.c;
     this.b.crewSpeaks(); this.c.message(0x1a5, ldS16(max));
     let amount;
     if (this.workbench) {
-      const text = scr.wideDialog?.text;
+      const text = this.ui.primitives.getDialogText();
       await win.close();
       if (this.mustLeave()) return;
       amount = await this.workbench.repairAmount(text, max);
@@ -396,8 +442,9 @@ export class Land {
     if (!this.flag && !(await this.ask(0x1a8))) return;
     if (!this.rt.b8e0) return this.talk(0x1a9);
     if (this.workbench) { this.workbench.showWater(); return; }
-    if (this.c.scr.wideRenderer && hasDom() && this.c.codec) {
-      await this.fillWaterDom();
+    if (this.ui.stage.isWideActive() && this.c.codec) {
+      const adds = await this.ui.workbenches.runLandWater(this.waterOptions());
+      if (adds) this.applyWater(adds);
       return;
     }
     await this.talk(0x1aa);
@@ -432,10 +479,6 @@ export class Land {
     const greetMsg = toSimp(this.b.captureMessage(0x1aa).trim()) || undefined;
     const fullMsg = toSimp(this.b.captureMessage(0x1a6).trim()) || undefined;
     return { ships, greetMsg, fullMsg };
-  }
-  async fillWaterDom() {
-    const adds = await runDomLandWaterModal(this.waterOptions());
-    if (adds) this.applyWater(adds);
   }
   applyWater(adds) {
     const m = this.m;

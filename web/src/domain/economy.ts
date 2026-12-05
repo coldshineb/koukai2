@@ -105,3 +105,31 @@ export function clampPriceIndexUp(cur: number, delta: number): number {
 export function clampPriceIndexDown(cur: number, delta: number): number {
   return cur - domUmin16(cur, delta);
 }
+
+// ---------------- 道具店 & 码头补给 ----------------
+
+export function calcItemBuyPrice(priceDiv100: number): number {
+  return Math.imul(100, domS16(priceDiv100));
+}
+
+export function calcItemSellBasePrice(priceDiv100: number): number {
+  return Math.imul(domS16(Math.trunc(domS16(priceDiv100) / 2)), 100);
+}
+
+export function calcItemHaggleSellPrice(basePrice: number, stat6: number): number {
+  return (basePrice + Math.trunc(Math.imul(basePrice, stat6) / 200)) | 0;
+}
+
+export function getWharfSupplyPriceCategory(itemKind: number): number {
+  if (itemKind === 1) return 2;
+  if (itemKind === 2) return 9;
+  if (itemKind === 3) return 2;
+  return -1;
+}
+
+export function calcWharfSupplyUnitPrice(priceIndex: number, itemKind: number): number {
+  if (itemKind === 0) return 0;
+  const cx = itemKind === 1 ? 0x14 : itemKind === 2 ? 0x5a : itemKind === 3 ? 0x78 : 0;
+  if (!cx) return 0;
+  return Math.trunc(((priceIndex + 0x32) * cx) / 100);
+}

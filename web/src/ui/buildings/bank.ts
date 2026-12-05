@@ -3,7 +3,7 @@ import { GameConst } from "../../model/flags.ts";
 import { getCashCap } from "../../core/prefs.ts";
 import { domS16, calcDepositLimit, canTakeLoan, calcLoanLimit } from "../../domain/economy.ts";
 import { decodeCleanCstr } from "../text_util.ts";
-import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 // ============================================================================
@@ -63,14 +63,15 @@ export function runDomBankWorkbench(bank: any): Promise<void> {
       shell.moneyPill.textContent = fmtMoneyPill(bank.money);
       shell.toastEl.textContent = notice;
 
-      shell.toolbar.innerHTML = "";
-      tabLabels.forEach((lbl: string, idx: number) => {
-        const btn = document.createElement("button");
-        btn.className = `uw2-btn uw2-tab-btn ${tab === idx ? "active" : ""}`;
-        btn.textContent = lbl;
-        btn.addEventListener("click", () => { tab = idx; amt = 0; render(); });
-        shell.toolbar.appendChild(btn);
-      });
+      syncTabButtons(
+        shell.toolbar,
+        tabLabels.map((lbl: string, idx: number) => ({
+          key: idx,
+          label: lbl,
+          active: tab === idx,
+          onClick: () => { tab = idx; amt = 0; render(); },
+        })),
+      );
 
       shell.h.body.innerHTML = "";
       const split = document.createElement("div");

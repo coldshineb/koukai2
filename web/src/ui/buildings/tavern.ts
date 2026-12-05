@@ -4,7 +4,7 @@ import { barmaidByAddr, heroOrDockSlot, personRawBytes } from "../../model/world
 import { domS16 } from "../../domain/economy.ts";
 import { ListSelect } from "../dos/listsel.js";
 import { captureConsoleText, decodeCleanCstr } from "../text_util.ts";
-import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import {
   capMsg, createTalkSplit, createWorkbenchShell, fmtMoneyPill, plUmin,
@@ -307,23 +307,28 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
         const hiredToday = !!(m.globals.dailyFlags & 1);
         const hasGirl = !!b.girl;
 
-        shell.toolbar.innerHTML = "";
-        tabLabels.forEach((lbl: string, idx: number) => {
-          const btn = document.createElement("button");
-          btn.className = `uw2-btn uw2-tab-btn ${tab === idx ? "active" : ""}`;
-          btn.disabled =
-            (idx === 0 && (hiredToday || !hasFleet)) ||
-            (idx === 1 && !hasFleet) ||
-            (idx === 4 && !hasGirl);
-          btn.textContent = lbl;
-          btn.addEventListener("click", () => {
-            if (idx === 4 && tab !== 4) barmaid.enter();
-            tab = idx;
-            render();
-          });
-          shell.toolbar.appendChild(btn);
-        });
+        syncTabButtons(
+          shell.toolbar,
+          tabLabels.map((lbl: string, idx: number) => ({
+            key: idx,
+            label: lbl,
+            active: tab === idx,
+            disabled:
+              (idx === 0 && (hiredToday || !hasFleet)) ||
+              (idx === 1 && !hasFleet) ||
+              (idx === 4 && !hasGirl),
+            onClick: () => {
+              if (idx === 4 && tab !== 4) barmaid.enter();
+              tab = idx;
+              render();
+            },
+          })),
+        );
 
+        if (tab === 4) {
+          barmaid.mount(shell.h.body, render);
+          return;
+        }
         shell.h.body.innerHTML = "";
 
         if (tab === 0 || tab === 1) {
@@ -417,8 +422,6 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
             onSelect: pid => { chatPid = pid; render(); },
             card,
           }));
-        } else if (tab === 4) {
-          shell.h.body.append(barmaid.render(render));
         } else {
           const box = document.createElement("div");
           box.className = "uw2-action-box";
@@ -484,13 +487,22 @@ function createBarmaidWorkbench(b: any) {
     return true;
   };
 
-  const render = (refresh: () => void) => {
+  const wrap = document.createElement("div");
+  wrap.className = "uw2-pane uw2-barmaid";
+  const profile = document.createElement("div");
+  profile.className = "uw2-action-box";
+  const profileHeadSlot = document.createElement("div");
+  const nav = document.createElement("div");
+  nav.className = "uw2-talk-actions";
+  const denySlot = document.createElement("div");
+  profile.append(profileHeadSlot, nav, denySlot);
+  wrap.appendChild(profile);
+  let splitSlot: HTMLElement | null = null;
+
+  const mount = (body: HTMLElement, refresh: () => void) => {
     const girl = barmaidByAddr(m, b.girl);
     const labels: string[] = c.menuItems(14).map(decode);
-    const wrap = document.createElement("div");
-    wrap.className = "uw2-pane uw2-barmaid";
-    const profile = document.createElement("div");
-    profile.className = "uw2-action-box";
+    if (body.firstElementChild !== wrap) body.replaceChildren(wrap);
     const country = girl.quest & 0x0f;
     const kind = girl.quest >> 4;
     const hasQuest = girl.quest !== GameConst.EMPTY_SLOT;
@@ -504,8 +516,6 @@ function createBarmaidWorkbench(b: any) {
     status.className = "uw2-detail-sub";
     status.textContent = `委托调查 · ${quest}`;
     ident.appendChild(status);
-    profile.appendChild(head);
-    wrap.appendChild(profile);
 
     const speech = (text: string) => {
       const line = document.createElement("div");
@@ -514,10 +524,18 @@ function createBarmaidWorkbench(b: any) {
       return line;
     };
     ident.appendChild(speech(capMsg(c, 0x92, girl.nameBytes)));
+    profileHeadSlot.replaceChildren(head);
     if (!admitted) {
-      profile.appendChild(speech(capMsg(c, 0x93)));
-      return wrap;
+      nav.style.display = "none";
+      denySlot.style.display = "";
+      denySlot.replaceChildren(speech(capMsg(c, 0x93)));
+      if (splitSlot) { splitSlot.remove(); splitSlot = null; }
+      return;
     }
+
+    denySlot.style.display = "none";
+    denySlot.replaceChildren();
+    nav.style.display = "";
 
     const button = (label: string, onClick: () => void, className = "uw2-btn") => {
       const btn = document.createElement("button");
@@ -526,19 +544,21 @@ function createBarmaidWorkbench(b: any) {
       btn.addEventListener("click", onClick);
       return btn;
     };
-    const nav = document.createElement("div");
-    nav.className = "uw2-talk-actions";
-    for (const idx of b.girlOffersVoyageGift() ? [0, 1, 2, 3] : [2, 3]) {
-      const btn = button(labels[idx], () => {
-        if (view === idx) return;
-        view = idx;
-        survey = null;
-        refresh();
-      }, `uw2-btn uw2-tab-btn${view === idx ? " active" : ""}`);
-      btn.setAttribute("aria-pressed", String(view === idx));
-      nav.appendChild(btn);
-    }
-    profile.appendChild(nav);
+    const navKeys = b.girlOffersVoyageGift() ? [0, 1, 2, 3] : [2, 3];
+    syncTabButtons(
+      nav,
+      navKeys.map(idx => ({
+        key: idx,
+        label: labels[idx],
+        active: view === idx,
+        onClick: () => {
+          if (view === idx) return;
+          view = idx;
+          survey = null;
+          refresh();
+        },
+      })),
+    );
 
     const { split, left, right } = createTalkSplit(labels[view]);
     const list = document.createElement("div");
@@ -679,7 +699,9 @@ function createBarmaidWorkbench(b: any) {
         detail.appendChild(reaction);
       }
     }
-    return wrap;
+    if (splitSlot) splitSlot.replaceWith(split);
+    else wrap.appendChild(split);
+    splitSlot = split;
   };
-  return { enter, cancelSurvey, render, get view() { return view; } };
+  return { enter, cancelSurvey, mount, get view() { return view; } };
 }

@@ -3,7 +3,6 @@
 //   seg0:5597 计算机本体: 0-9 + - * / = (含先乘除), ',' 正负号, '>' 清除, '?' 最大值, 'B' 滑杆, Enter 确定
 //   seg0:54d2 显示 (滑杆 + "%9ld")   seg0:527a 鼠标点击   seg0:542e 取得按键 ('.' 视为 '=')
 // 32 比特算术: 乘法取低 32 比特 (_lmul), 除法向零取整 (_ldiv), 与原版相同
-import { hasDom, runDomNumPad } from "../modals.ts";
 
 const NP_KEYS = "789*?456/>123-,0=+\r";                      // DS:8aa0
 const NP_STR_COLOR = Uint8Array.of(0x1b, 0x43, 0x30, 0x1b, 0x42, 0x37, 0);   // DS:8ab3
@@ -160,18 +159,8 @@ export class NumPad {
     } while (k !== 0x0d);
     return acc2 !== 0 ? acc2 : cur;
   }
-  // 592a 输入 min..max 之间的数 (负数返回 0); 16:9 模式下使用现代 DOM 滑杆步进器
+  // 592a 输入 min..max 之间的数 (负数返回 0)
   async input(min, max, { cancelReturnsNull = false } = {}) {
-    if (this.c.scr?.wideRenderer && hasDom()) {
-      return runDomNumPad(min, max, this.c.scr.wideDialog?.text || "", {
-        art: this.c.scr.wideArt,
-        portraitId: this.c.scr.wideDialog?.portraitId ?? null,
-        portraitComposed: this.c.scr.wideDialog?.portraitComposed ?? null,
-        portraitUrl: this.c.scr.wideDialog?.portraitUrl ?? null,
-        portraitKind: this.c.scr.wideDialog?.portraitKind,
-        speaker: this.c.scr.wideDialog?.speaker ?? null,
-      }, { cancelReturnsNull });
-    }
     const { con, sys, win } = this.c;
     this.saveCon();
     con.left = 0; con.right = 0x4e;

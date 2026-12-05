@@ -3,9 +3,7 @@
 // 状态都在 DS (以原版地址存放在海战的 DS 镜像 ctx.battleDS; 0ca4..8d17 走 GameState)，画面由 ArtRegistry 标准 PNG 精灵表绘制。
 import { GameConst, ItemFlag } from "../model/flags.ts";
 import { personByAddr, personRawBytes } from "../model/world_helpers.ts";
-import { hasDom, runDomStoryCard } from "../ui/modals.ts";
-import { renderWideDuel, hideDomDuelHud, runDomDuelMove, selectGaidenDuelFighter } from "../ui/duel_hud.ts";
-import { renderWideSea } from "../renderer/world.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
 
 const duHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
@@ -23,6 +21,7 @@ export async function loadDuelAssets(A, _loadBinary, loadJSON) {
 }
 
 export class Duel {
+  get ui() { return getUI(this.c); }
   // c: 共用对象; P: loadPortAssets() 的结果 (P.duel = loadDuelAssets(), P.battle = 海战常数)
   constructor(c, P) {
     this.c = c; this.P = P; const D = P.duel;
@@ -68,13 +67,11 @@ export class Duel {
 
   // ================= 12998 本体 =================
   async body() {
-    const { con, sys, scr } = this.c;
+    const { con, sys } = this.c;
     this.active = true;
-    if (scr) {
-      scr.wideDialog = null;
-      scr.wideOverlays.length = 0;
-      scr.wideRenderer = hasDom() ? (ctx, s) => renderWideDuel(ctx, s, this) : null;
-    }
+    this.ui.primitives.setDialog(null);
+    this.ui.stage.clearOverlays();
+    this.ui.stage.enterDuel(this);
     this.alloc();                                                       // 111ce
     const l = con.left, r = con.right;
     con.left = 0; con.right = 0x4f;
@@ -106,7 +103,7 @@ export class Duel {
   alloc() {
     this.c.win.stack.length = 0;
   }
-  free() { this.active = false; hideDomDuelHud(); this.c.win.stack.length = 0; this.viewState = null; }
+  free() { this.active = false; this.ui.stage.hideDuelHud(); this.c.win.stack.length = 0; this.viewState = null; }
   duelBgMode() {
     const g = this.m.globals;
     if (g.port !== GameConst.EMPTY_SLOT) return "port";
@@ -129,30 +126,12 @@ export class Duel {
     const diP = personByAddr(m, h === 0 ? this.u16(0x9d44) : this.u16(0x9d46));
     const siP = personByAddr(m, h === 0 ? this.u16(0x9d46) : this.u16(0x9d44));
     const bgMode = this.duelBgMode();
-    if (this.c.art && hasDom()) {
-      const art = this.c.art;
-      const dm = art.manifest?.duel;
-      const bgEntry = bgMode === "port" ? art.graphEntry?.("GRAPH.DAT", 0x18) : null;
-      const bgUrl = bgMode === "cliff"
-        ? art.backgroundUrl?.("ending_cliff")
-        : bgMode === "port"
-          ? (bgEntry ? `${art.baseUrl}/${bgEntry.path}` : null)
-          : art.backgroundUrl?.("duel_bg");
-      const deckUrl = art.duelDeckUrl?.(bgMode) ?? (dm?.decks?.[bgMode] ? `${art.baseUrl}/${dm.decks[bgMode].path}` : null);
-      const isGaiden = this.st?.campaign === "gaiden";
-      const fHero = selectGaidenDuelFighter(0, g.hero, 0, isGaiden);
-      const fOpp = selectGaidenDuelFighter(1, g.hero, diP.portrait, isGaiden);
-      const fighterUrl = key => art.duelFighter?.(key)?.url ?? (dm?.fighters?.[key] ? `${art.baseUrl}/${dm.fighters[key].path}` : null);
-      const urls = [
-        bgUrl,
-        deckUrl,
-        ...(bgMode === "sea" && dm?.rails?.left ? [`${art.baseUrl}/${dm.rails.left.path}`] : []),
-        ...(bgMode === "sea" && dm?.rails?.right ? [`${art.baseUrl}/${dm.rails.right.path}`] : []),
-        fighterUrl(fHero),
-        fighterUrl(fOpp),
-      ].filter(Boolean);
-      if (urls.length) await art.preloadUrls(urls).catch(() => {});
-    }
+    await this.ui.stage.preloadDuelAssets({
+      bgMode,
+      hero: g.hero,
+      oppPortrait: diP.portrait,
+      isGaiden: this.st?.campaign === "gaiden",
+    });
     scr.clear(0);                                                       // 07f7
     graph.draw(0x17, 0, 0);
     if (g.port !== GameConst.EMPTY_SLOT) graph.draw(0x18, 0x50, 0xa8);
@@ -283,10 +262,12 @@ export class Duel {
     this.set8(p, (this.u8(p) << 2) | r);
   }
   async ask(si, title, items) {
-    if (this.c.scr?.wideRenderer && hasDom() && this.c.codec) {
-      const labels = items.map(b => decodeCleanCstr(this.c.codec, b));
-      return (await runDomDuelMove(Math.trunc(si / 2) + 1, this.side === 0, labels)) & 0xff;
-    }
+    const picked = await this.ui.primitives.pickDuelMove(
+      Math.trunc(si / 2) + 1,
+      this.side === 0,
+      () => items.map(b => decodeCleanCstr(this.c.codec, b)),
+    );
+    if (picked != null) return picked & 0xff;
     const { con, printf, menu } = this.c;
     this.msgClear();
     printf(this.ds(title), Math.trunc(si / 2) + 1);
@@ -416,9 +397,10 @@ export class Duel {
     const m = this.m, { con, menu } = this.c, opp = personByAddr(m, ax ? this.u16(0x9d46) : this.u16(0x9d44)), H = m.heroPerson();
     let n;
     if ((ax === 0 && this.u8(0x9c2a) === 0) || (ax !== 0 && this.u8(0x9c2a) === 0xc8)) {
-      if (this.c.scr?.wideRenderer && hasDom() && this.c.codec) {
-        await runDomStoryCard(this.c.art, null, toSimp(decodeCleanCstr(this.c.codec, this.ds(0xa11c))));
-      } else {
+      if (!(await this.ui.primitives.showStoryCard(() => ({
+        picId: null,
+        text: toSimp(decodeCleanCstr(this.c.codec, this.ds(0xa11c))),
+      })))) {
         this.msgClear(); con.puts(this.ds(0xa11c)); await menu.waitPrompt();          // 147ab
       }
       n = (10 * opp.battleLevel) & 0xffff;
@@ -447,11 +429,13 @@ export class Duel {
 // ================= 12bba 海战的入口 (0fea:2d1a) =================
 // b: NavalBattle; ax = 1 玩家发起 / 0 电脑发起; T = 对方的船 (海战船记录地址)
 export async function duelInBattle(b, ax, T) {
+  const ui = getUI(b.c);
   const d = new Duel(b.c, b.sea.P); d.scene = b.sea;
   if (!ax) {
-    if (b.c.scr?.wideRenderer && hasDom() && b.c.codec) {
-      await runDomStoryCard(b.c.art, null, toSimp(decodeCleanCstr(b.c.codec, d.ds(0xa12e))));
-    } else {
+    if (!(await ui.primitives.showStoryCard(() => ({
+      picId: null,
+      text: toSimp(decodeCleanCstr(b.c.codec, d.ds(0xa12e))),
+    })))) {
       b.msgArea(); b.c.printf(d.ds(0xa12e)); await b.c.menu.waitPrompt();  // c2ee、a12e、147ab
     }
     const B = b.u16(0x9bc2);
@@ -461,7 +445,7 @@ export async function duelInBattle(b, ax, T) {
     if (b.u16(0x9c2c) !== b.u16(T)) b.set8(0x9c2a, 0x64);
     b.set16(0x9c2c, b.u16(T));
   }
-  const prevRenderer = b.c.scr?.wideRenderer ?? null;
+  const prevStage = ui.stage.pushStage();
   await b.fadeOutField();                                               // bd26
   d.set16(0x9d44, b.u16(b.u16(0x9bc2))); d.set16(0x9d46, b.u16(T)); d.set16(0x9d48, ax < 1 ? 1 : 0);
   await d.body();                                                       // 12998
@@ -475,8 +459,8 @@ export async function duelInBattle(b, ax, T) {
   }
   const { palette, scr } = b.c;
   await palette.fadeBlack();                                            // 99f2
-  if (scr) scr.wideRenderer = prevRenderer;
-  hideDomDuelHud();
+  ui.stage.popStage(prevStage);
+  ui.stage.hideDuelHud();
   b.c.art?.evictPrefix?.("/duel/");
   scr.clear(0);                                                         // be20 (HDAT 重读, 移植版不需要) / 07f7
   b.drawPanel(); b.redraw();                                            // c581 / c608
@@ -489,7 +473,7 @@ export async function duelFromScenario(sc, person, duelVar) {
   const c = sc.c, m = c.state.model, g = m.globals, scene = sc.scene, P = scene?.P ?? c.portAssets;
   const opp = m.person(person & 0xff);
   const isGaiden = c.state?.campaign === "gaiden";
-  const prevRenderer = c.scr?.wideRenderer ?? null;
+  const ui = getUI(c), prevStage = ui.stage.pushStage();
   await sc.closeAll();                                                  // 31dbb
   const d = new Duel(c, P); d.scene = scene;
   await c.palette.fadeBlack();                                          // 99f2
@@ -503,13 +487,13 @@ export async function duelFromScenario(sc, person, duelVar) {
   }
   c.con.puts(d.ds(0xa127));
   await c.palette.fadeBlack();                                          // 99f2
-  if (c.scr) c.scr.wideRenderer = null;
-  hideDomDuelHud();
+  ui.stage.enterClassicFramebuffer();
+  ui.stage.hideDuelHud();
   c.art?.evictPrefix?.("/duel/");
   if (g.port === GameConst.EMPTY_SLOT) {
     // 海上剧情单挑结束必须恢复海面渲染器，严禁调用 PortScene.interior() 切回港口贴图
+    ui.stage.restoreOrEnterSea(prevStage, scene);
     if (c.scr) {
-      c.scr.wideRenderer = prevRenderer || (scene ? (ctx, s) => renderWideSea(ctx, s, scene) : null);
       c.scr.setAtmosphere?.({ active: true, atSea: true });
       c.scr.dirty = true;
     }

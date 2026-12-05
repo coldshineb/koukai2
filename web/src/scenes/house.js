@@ -6,8 +6,7 @@ import { ListSelect } from "../ui/dos/listsel.js";
 import { DiscoveryFlag, GameConst, NobleFlag, SkillFlag } from "../model/flags.ts";
 import { addCashClamped, getCashCap } from "../core/prefs.ts";
 import { getWorkState, revealEntireWorldMap, setExploreUnrep } from "../model/world_helpers.ts";
-import { hasDom, runDomStoryCard } from "../ui/modals.ts";
-import { runDomHouseWorkbench, runDomGaidenSpecialHouse } from "../ui/buildings/house.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { captureConsoleText, toSimp } from "../ui/text_util.ts";
 
 const hsS16 = v => (v << 16) >> 16;
@@ -16,6 +15,7 @@ const hsUmin = (a, b) => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff)
 export class House {
   constructor(b) { this.b = b; this.D = b.p.P.data.bld2; this.stats = this.D.stats.map(s => Uint8Array.from([...(s.match(/../g) || []).map(h => parseInt(h, 16)), 0])); }
   get c() { return this.b.c; }
+  get ui() { return getUI(this.c); }
   get st() { return this.b.st; }
   get m() { return this.b.st.model; }
   get money() { return this.b.money; } set money(v) { this.b.money = v; }
@@ -29,8 +29,7 @@ export class House {
     // 外传特殊建筑 #7: 阿尔及尔海盗总部 (port=4, noble[17]), 热那亚贝尔蒂家 (port=8, noble[16])
     if (m.isGaiden && (b.port === 4 || b.port === 8)) {
       this.noble = m.noble(b.port === 4 ? 17 : 16);
-      if (hasDom() && this.c.codec) return runDomGaidenSpecialHouse(this, b.port === 4 ? "pirate_hq" : "miranda_home");
-      return;
+      return this.ui.workbenches.runGaidenSpecialHouse(this, b.port === 4 ? "pirate_hq" : "miranda_home", async () => {});
     }
     const maxNobles = m.isGaiden ? 22 : 20;
     for (let i = 0; i < maxNobles; i++) {
@@ -39,14 +38,18 @@ export class House {
       this.noble = noble;                                                        // [bd80]
       const t = noble.kind;
       if (t > 3) {
-        if (m.isGaiden && hasDom() && this.c.codec) {
-          return runDomGaidenSpecialHouse(this, b.port === 35 ? "wolf_lab" : "generic");
+        if (m.isGaiden) {
+          return this.ui.workbenches.runGaidenSpecialHouse(this, b.port === 35 ? "wolf_lab" : "generic", async () => {
+            console.warn("住宅種類 " + t + " 沒有處理函式 (原版會跳到 DS:b4e4 表外)");
+          });
         }
         console.warn("住宅種類 " + t + " 沒有處理函式 (原版會跳到 DS:b4e4 表外)");
         return;
       }
-      if (hasDom() && this.c.codec) return runDomHouseWorkbench(this);
-      return [() => this.collector(), () => this.mapper(), () => this.school(0), () => this.school(1)][t]();
+      return this.ui.workbenches.runHouse(
+        this,
+        () => [() => this.collector(), () => this.mapper(), () => this.school(0), () => this.school(1)][t](),
+      );
     }
     b.crewSpeaks(); this.c.message(0x3a5); await b.wait(); await b.closeTalk();
   }
@@ -185,10 +188,12 @@ export class House {
     if (!unrep) return this.sayWait(0x1fa);
     const total = w.exploreTotal;
     if (total >= 3300) {
-      if (this.c.scr.wideRenderer && hasDom() && this.c.codec) {
-        const txt = toSimp(captureConsoleText(this.c, () => this.c.message(0x1fb)));
-        await runDomStoryCard(this.c.art, 0x3f, txt, "世界地图完成");
-      } else {
+      const shown = await this.ui.primitives.showStoryCard(() => ({
+        picId: 0x3f,
+        text: toSimp(captureConsoleText(this.c, () => this.c.message(0x1fb))),
+        title: "世界地图完成",
+      }));
+      if (!shown) {
         await win.open(0x15, 8, 0x20, 0xb0, 1);                                 // seg0:74f7
         graph.draw(0x3f, 0xb0, 0x10);                                           // seg0:5b5d
         await this.sayWait(0x1fb);

@@ -2,9 +2,7 @@
 import { GameConst, MenuId, SkillFlag } from "../model/flags.ts";
 import { appendTradeLog, heroShipSlot } from "../model/world_helpers.ts";
 import { domS16, domUmin16, domUmax16, goodsCategory, hasTradeLicense, calcBuyPrice, calcSellPrice, calcHaggleBounds, calcBuyPriceShift, calcSellPriceShift, clampPriceIndexUp, clampPriceIndexDown } from "../domain/economy.ts";
-import { runDomTableSelect } from "../ui/modals.ts";
-import { runDomMarketWorkbench } from "../ui/buildings/market.ts";
-import { decodeCleanCstr } from "../ui/text_util.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 
 const mHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
 const mS16 = domS16, mUmin = domUmin16, mUmax = domUmax16;
@@ -23,6 +21,7 @@ export class Market {
     this.T = { cats: M.cats.map(mHex), catEnd: M.catEnd, goods: D.goods.map(mHex), ...Object.fromEntries(Object.entries(M.fmt).map(([k, v]) => [k, mHex(v)])) };
   }
   get c() { return this.b.c; }
+  get ui() { return getUI(this.c); }
   get st() { return this.b.st; }
   get m() { return this.b.st.model; }
   get eco() { return this.m.portEconomy(this.b.port); }
@@ -69,19 +68,17 @@ export class Market {
 
   // ================= 入口 252f9 =================
   async run() {
-    const m = this.m, b = this.b, hero = m.heroPerson(), menu = this.c.menu;
-    if (this.c.scr.wideRenderer && this.c.codec) {
-      await runDomMarketWorkbench(this);
-      return;
-    }
-    if (b.noEvent()) this.greet(m.heroInfo().tradeFame >= 1000 ? 1 : 0, hero.givenNameBytes, hero.familyNameBytes);
-    const items = this.c.menuItems(MenuId.MARKET);
-    let sel;
-    do {
-      if (!b.fleetShips()) menu.disabled |= 3;
-      sel = await b.menu(items);
-      if (sel !== 0xff) { await [() => this.buy(), () => this.sell(), () => this.invest(), () => this.prices()][sel](); b.after(); }
-    } while (sel !== 0xff);
+    return this.ui.workbenches.runMarket(this, async () => {
+      const m = this.m, b = this.b, hero = m.heroPerson(), menu = this.c.menu;
+      if (b.noEvent()) this.greet(m.heroInfo().tradeFame >= 1000 ? 1 : 0, hero.givenNameBytes, hero.familyNameBytes);
+      const items = this.c.menuItems(MenuId.MARKET);
+      let sel;
+      do {
+        if (!b.fleetShips()) menu.disabled |= 3;
+        sel = await b.menu(items);
+        if (sel !== 0xff) { await [() => this.buy(), () => this.sell(), () => this.invest(), () => this.prices()][sel](); b.after(); }
+      } while (sel !== 0xff);
+    });
   }
 
   // ================= 买进 24bd9 =================
@@ -116,30 +113,19 @@ export class Market {
     if (si) items.push(g);
     for (;;) {
       if (di) this.greet(3); else this.greet(si ? 5 : 4, this.goodsName(E.specialtyGood));
-      let r;
-      if (this.c.scr.wideRenderer && this.c.codec) {
-        const dec = bts => decodeCleanCstr(this.c.codec, bts);
-        const rows = items.map((v, k) => ({
-          label: dec(k < n ? this.goodsName(R.getBuyGoods(v)) : this.goodsName(E.specialtyGood)),
-          rightText: String(this.price(v)),
-          accent: k >= n,
-        }));
-        r = await runDomTableSelect({ title: dec(T.buyHdr), columns: 2, items: rows });
-      } else {
-        b.table();
-        let k = 0;
-        for (; k < items.length; k++) {
-          if (k < 2) { con.setCursor(k * 0x18 + 0x12, 0x90); con.puts(T.buyHdr); }
-          const y = ((k & 0xfe) + 0x0e) * 0x0c, col = (k & 1) * 0x16 + 0x10, v = items[k];
-          con.setCursor(col, y);
-          if (k < n) printf(T.buyRow, this.goodsName(R.getBuyGoods(v)), this.price(v));
-          else printf(T.buyRow2, this.goodsName(E.specialtyGood), this.price(v));
-          const x0 = (k & 1) * 0xb0 + 0x80;
-          menu.rects[k] = { x0, x1: x0 + 0x80, y0: y, y1: y + 0x10 };
-        }
-        menu.rects[k] = { x0: 0x68, x1: 0x1d8, y0: 0x88, y1: 0x128 };
-        r = await menu.customMenu(k, 2, 1);
+      b.table();
+      let k = 0;
+      for (; k < items.length; k++) {
+        if (k < 2) { con.setCursor(k * 0x18 + 0x12, 0x90); con.puts(T.buyHdr); }
+        const y = ((k & 0xfe) + 0x0e) * 0x0c, col = (k & 1) * 0x16 + 0x10, v = items[k];
+        con.setCursor(col, y);
+        if (k < n) printf(T.buyRow, this.goodsName(R.getBuyGoods(v)), this.price(v));
+        else printf(T.buyRow2, this.goodsName(E.specialtyGood), this.price(v));
+        const x0 = (k & 1) * 0xb0 + 0x80;
+        menu.rects[k] = { x0, x1: x0 + 0x80, y0: y, y1: y + 0x10 };
       }
+      menu.rects[k] = { x0: 0x68, x1: 0x1d8, y0: 0x88, y1: 0x128 };
+      const r = await menu.customMenu(k, 2, 1);
       if (r === 0xff) return;
       const v = items[r], p = this.price(v);
       if ((p >>> 1) > this.money) { await this.crewSays(0x16); continue; }
@@ -226,18 +212,6 @@ export class Market {
   // 24cea 一艘船的货物清单 (商品 < 0x2e)
   cargoMenu(cs) {
     const { con, printf, menu } = this.c, T = this.T, P = this.c.persons;
-    if (this.c.scr.wideRenderer && this.c.codec) {
-      const dec = bts => decodeCleanCstr(this.c.codec, bts);
-      const rows = [];
-      let si = 0;
-      for (let j = 0; j < GameConst.CARGO_SLOTS; j++) {
-        const g = cs.getCargoGoods(j);
-        if (g >= 46) continue;
-        rows.push({ label: `${dec(this.goodsName(g))}   ×${mS16(cs.getCargoAmts(j))}`, rightText: String(this.sellPrice(g)) });
-        P[si++] = j;
-      }
-      return runDomTableSelect({ title: dec(T.sellHdr), columns: 1, items: rows });
-    }
     this.b.table();
     con.setCursor(0x19, 0x90); con.puts(T.sellHdr);
     let si = 0;
@@ -307,21 +281,8 @@ export class Market {
   }
   // 251a2 分类 c 的商品: 名称、买价 (地区清单 / 本港特产 / 「 ----」)、卖价
   async priceTable(c) {
-    const E = this.eco, { con, printf, scr, codec } = this.c, T = this.T;
+    const E = this.eco, { con, printf } = this.c, T = this.T;
     this.greet(0x97, T.cats[c], E.getPrices(c) + 50);
-    if (scr.wideRenderer && codec) {
-      const dec = b => decodeCleanCstr(codec, b);
-      const di = c ? T.catEnd[c - 1] : 0;
-      const items = [];
-      for (let si = 0; T.catEnd[c] - di > si; si++) {
-        const g = (di + si) & 0xff;
-        const r = this.regionBuy(g);
-        const buyStr = r ? String(r) : g === E.specialtyGood ? String(this.price(g)) : dec(T.none);
-        items.push({ label: dec(this.goodsName(g)), rightText: `${buyStr} / ${this.sellPrice(g)}` });
-      }
-      await runDomTableSelect({ title: dec(T.cats[c]), columns: 2, items }, { interactive: false });
-      return;
-    }
     this.b.table();
     const di = c ? T.catEnd[c - 1] : 0;
     for (let si = 0; T.catEnd[c] - di > si; si++) {

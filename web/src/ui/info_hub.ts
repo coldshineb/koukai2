@@ -14,7 +14,7 @@ import {
 } from "../model/world_helpers.ts";
 import { ListSelect } from "./dos/listsel.js";
 import { captureConsoleText, decodeCleanCstr } from "./text_util.ts";
-import { createDomModal, createScrollMemory, getPersonPortraitSrc, splitLordHeader } from "./modals.ts";
+import { createDomModal, createScrollMemory, getPersonPortraitSrc, splitLordHeader, syncTabButtons } from "./modals.ts";
 import { UI_STR } from "./strings.ts";
 import { formatGaidenLogEntry, getGaidenActiveMissions, getGaidenContracts } from "../game/gaiden_info.ts";
 import { mountDomPortMap, mountDomWorldChart, runDomPortMapModal, runDomWorldChartModal } from "./info_maps.ts";
@@ -73,18 +73,19 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
     const render = (keepScroll = true) => {
       if (isDisabled(activeTab)) activeTab = hasShips() ? 0 : 3;
 
-      toolbar.innerHTML = "";
-      tabLabels.forEach((lb, i) => {
-        const btn = document.createElement("button");
-        btn.className = `uw2-btn uw2-tab-btn ${i === activeTab ? "active" : ""}`;
-        btn.disabled = isDisabled(i);
-        btn.textContent = lb;
-        btn.addEventListener("click", () => {
-          activeTab = i;
-          render();
-        });
-        toolbar.appendChild(btn);
-      });
+      syncTabButtons(
+        toolbar,
+        tabLabels.map((lb, i) => ({
+          key: i,
+          label: lb,
+          active: i === activeTab,
+          disabled: isDisabled(i),
+          onClick: () => {
+            activeTab = i;
+            render();
+          },
+        })),
+      );
 
       scrollMem.run(`tab:${activeTab}`, () => {
         h.body.innerHTML = "";

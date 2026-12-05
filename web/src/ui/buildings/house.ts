@@ -3,7 +3,7 @@ import { DiscoveryFlag, GameConst, NobleFlag, SkillFlag } from "../../model/flag
 import { addCashClamped, getCashCap } from "../../core/prefs.ts";
 import { getWorkState, revealEntireWorldMap, setExploreUnrep } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
-import { createScrollMemory, getBuildingArtUrl, preserveScroll, runDomStoryCard } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, preserveScroll, runDomStoryCard, syncTabButtons } from "../modals.ts";
 import { ListSelect } from "../dos/listsel.js";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 // =========================================================================
@@ -74,14 +74,16 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
         shell.moneyPill.textContent = fmtMoneyPill(house.money);
         shell.toastEl.textContent = notice;
 
-        shell.toolbar.innerHTML = "";
-        tabLabels.forEach((lbl: string, idx: number) => {
-          const btn = document.createElement("button");
-          btn.className = `uw2-tab-btn ${activeTab === idx ? "active" : ""}`;
-          btn.textContent = lbl;
-          btn.addEventListener("click", () => { activeTab = idx; speechText = ""; render(); });
-          shell.toolbar.appendChild(btn);
-        });
+        syncTabButtons(
+          shell.toolbar,
+          tabLabels.map((lbl: string, idx: number) => ({
+            key: idx,
+            label: lbl,
+            active: activeTab === idx,
+            className: "uw2-tab-btn",
+            onClick: () => { activeTab = idx; speechText = ""; render(); },
+          })),
+        );
 
         shell.h.body.innerHTML = "";
         const split = document.createElement("div");

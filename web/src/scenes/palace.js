@@ -6,9 +6,7 @@ import { GameConst, MenuId, OptionFlag, ShipSlotFlag } from "../model/flags.ts";
 import { collectAvailableCaptains, getCountryExtra, getWorkState, heroShipSlot, setPortBuildDays, writeShipName } from "../model/world_helpers.ts";
 import { getCashCap } from "../core/prefs.ts";
 import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
-import { runDomInfoLines } from "../ui/modals.ts";
-import { hasDom } from "../ui/modals.ts";
-import { runDomPalaceWorkbench } from "../ui/buildings/palace.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 
 const plHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
 const plS16 = v => (v << 16) >> 16;
@@ -22,6 +20,7 @@ export class Palace {
     this.div = D.regionDiv;
   }
   get c() { return this.b.c; }
+  get ui() { return getUI(this.c); }
   get st() { return this.b.st; }
   get m() { return this.b.st.model; }
   get money() { return this.b.money; } set money(v) { this.b.money = v; }
@@ -31,14 +30,13 @@ export class Palace {
   async gw(n, ...a) { this.b.greet(n, ...a); await this.b.wait(); }
   // seg0:7e60 国王窗口
   king() {
-    const { win, kao, scr, con, printf, art, codec } = this.c, K = this.kingRec;
-    if (scr.wideRenderer && codec) {
+    const { win, kao, scr, con, printf, codec } = this.c, K = this.kingRec;
+    if (this.ui.stage.isWideActive() && codec) {
       const fid = K.portrait & 0xff;
-      if (art?.portraitUrl) void art.loadImage(art.portraitUrl(fid)).catch(() => {});
+      this.ui.primitives.preloadPortrait(fid);
       this._kingPrefix = decodeCleanCstr(codec, K.nameBytes);
       this._kingPortrait = fid;
-      scr.wideDialog = { text: "", portraitId: fid, speaker: this._kingPrefix || null, waiting: false };
-      scr.dirty = true;
+      this.ui.primitives.setDialog({ text: "", portraitId: fid, speaker: this._kingPrefix || null, waiting: false });
       return;
     }
     win.frame(0x0c, 0x120, 0x2f, 0x68, 0);
@@ -49,15 +47,14 @@ export class Palace {
   // seg0:7fa8 国王说话
   kingSay(n, ...a) {
     const { sys, con, scr, message, codec } = this.c;
-    if (scr.wideRenderer && codec) {
+    if (this.ui.stage.isWideActive() && codec) {
       const body = captureConsoleText(this.c, () => message(n, ...a));
-      scr.wideDialog = {
+      this.ui.primitives.setDialog({
         text: body,
         portraitId: this._kingPortrait ?? null,
         speaker: this._kingPrefix || null,
         waiting: false,
-      };
-      scr.dirty = true;
+      });
       return;
     }
     sys.mouseHide();
@@ -89,28 +86,26 @@ export class Palace {
     if (hd.rank === 0 && (m.heroPerson().face & 0x0f) !== 6) {                   // 平民
       if (!this.same() || !(getWorkState(m).flags & 6)) return this.gw(0x54);
     }
-    if (hasDom() && this.c.codec) {
-      await runDomPalaceWorkbench(this);
-      return;
-    }
-    const t = hd.rank;
-    if (t) b.greet(0x1bc, this.heroName(), g.hero === 5 ? b.T.ottomanTitles[t] : b.T.titles[t]);
-    else b.greet(0x240);
-    await b.wait();
-    b.after();
-    let sel;
-    do {
-      const items = this.c.menuItems(MenuId.PALACE).slice(0, 4);
-      const c5e = g.commonChap, same = this.same(7), w = getWorkState(m);
-      if (same || (c5e !== 0 && c5e !== 0xff && plS16(w.curKind) >= 6) || (w.flags & 6)) menu.disabled = 2;
-      if (!same) menu.disabled |= 0x0c;
-      sel = await b.menu(items);
-      if (sel !== 0xff) {
-        await [() => this.audience(), () => this.naturalize(), () => this.funds(), () => this.shipAid()][sel]();
-        if (hd.rank === 9 && (g.options & OptionFlag.ENDING_READY)) await mainEnding(this.b.p, 0x0f);   // 2ac50: 爵位 9 结局
-      }
+    return this.ui.workbenches.runPalace(this, async () => {
+      const t = hd.rank;
+      if (t) b.greet(0x1bc, this.heroName(), g.hero === 5 ? b.T.ottomanTitles[t] : b.T.titles[t]);
+      else b.greet(0x240);
+      await b.wait();
       b.after();
-    } while (sel !== 0xff);
+      let sel;
+      do {
+        const items = this.c.menuItems(MenuId.PALACE).slice(0, 4);
+        const c5e = g.commonChap, same = this.same(7), w = getWorkState(m);
+        if (same || (c5e !== 0 && c5e !== 0xff && plS16(w.curKind) >= 6) || (w.flags & 6)) menu.disabled = 2;
+        if (!same) menu.disabled |= 0x0c;
+        sel = await b.menu(items);
+        if (sel !== 0xff) {
+          await [() => this.audience(), () => this.naturalize(), () => this.funds(), () => this.shipAid()][sel]();
+          if (hd.rank === 9 && (g.options & OptionFlag.ENDING_READY)) await mainEnding(this.b.p, 0x0f);   // 2ac50: 爵位 9 结局
+        }
+        b.after();
+      } while (sel !== 0xff);
+    });
   }
   // 2a8e8 被抓: (主角 +25 × +21 / 100 + +21) & 0xff ≥ random(150) 时逃脱; 否则没收 4/5 现金与存款, 对该国声望 = 100
   async arrest() {
@@ -182,25 +177,7 @@ export class Palace {
   }
   // 29eb1 该地区的本国港口表
   async regionPorts(sel) {
-    const m = this.m, b = this.b, { con, printf, message, scr, codec } = this.c, n = this.nation;
-    if (scr.wideRenderer && codec) {
-      const lines = [];
-      for (let q = 0; q < 100; q++) {
-        const P = m.port(q), E = m.portEconomy(q);
-        if (E.regionGroup !== sel || (P.region & 7) !== n) continue;
-        lines.push(captureConsoleText(this.c, () => printf(this.F.portRow, P.nameBytes, E.getInfluence(P.region & 7), E.industry, E.commerce)));
-      }
-      if (!lines.length) {
-        const body = captureConsoleText(this.c, () => { message(0x1d1 + sel); message(0x1c7); });
-        scr.wideDialog = { text: this._kingPrefix ? `〔${this._kingPrefix}〕\n${body}` : body, portraitId: this._kingPortrait ?? null, waiting: false };
-        scr.dirty = true;
-        await b.wait();
-        return 0;
-      }
-      const hdr = captureConsoleText(this.c, () => message(0x1db));
-      await runDomInfoLines(hdr, lines);
-      return 1;
-    }
+    const m = this.m, b = this.b, { con, printf, message } = this.c, n = this.nation;
     con.left = 0x0e; con.right = 0x37;
     let cnt = 0, row = 0;
     for (let q = 0; q < 100; q++) {
@@ -229,17 +206,6 @@ export class Palace {
     if (sel <= 2) ok = a(sel);
     else if (sel === 3) ok = (a(2) || a(4)) && a(3);
     else if (sel <= 7) { ok = true; for (let i = 4; i <= sel; i++) if (!a(i)) ok = false; }
-    if (this.c.scr.wideRenderer && this.c.codec) {
-      const body = captureConsoleText(this.c, () => {
-        this.c.message(0x1d1 + sel);
-        if (ok) this.c.message(0x1c9, Math.trunc(B[n * 8 + sel] / this.div[sel]));
-        else this.c.message(0x1c8);
-      });
-      this.c.scr.wideDialog = { text: this._kingPrefix ? `〔${this._kingPrefix}〕\n${body}` : body, portraitId: this._kingPortrait ?? null, waiting: false };
-      this.c.scr.dirty = true;
-      await this.b.wait();
-      return;
-    }
     this.kingSay(0x1d1 + sel);
     if (ok) this.c.message(0x1c9, Math.trunc(B[n * 8 + sel] / this.div[sel]));   // 29fc0
     else this.c.message(0x1c8);

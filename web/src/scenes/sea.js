@@ -18,8 +18,6 @@ import { CellSelect } from "../ui/dos/cellsel.js";
 import { FleetAI } from "../game/fleetai.js";
 import { MainExit } from "../game/endgame.js";
 import { Land } from "./land.js";
-import { getSharedHd2dRenderer } from "../renderer/hd2d_gl.ts";
-import { releaseWorldRendererCaches } from "../renderer/world.ts";
 import { GameConst, SeaFlag2 } from "../model/flags.ts";
 import {
   WorldConst,
@@ -46,10 +44,6 @@ import {
   setSeaEncounterIndex,
   shiftUsedShipCache,
 } from "../model/world_helpers.ts";
-import { renderWideSea, hitWideCommandButton } from "../renderer/world.ts";
-import { hasDom, runDomInfoLines, runDomStoryCard } from "../ui/modals.ts";
-import { runDomPersonInfo } from "../ui/fleet_panel.ts";
-import { runDomTreasureChartModal } from "../ui/sea_modals.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../ui/text_util.ts";
 
 const seaHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
@@ -139,9 +133,7 @@ export class SeaScene extends PortScene {
     // 849a: WORLDMAP 第 [06ca] 项 → [06ce]; 84de: DATA1 #11 → [03ee] (海上图块与船只精灵); DATA1 #7 → [0c86]+0x3ea0 (罗盘指针)
     const immediate = !!opts.immediate;
     if (!immediate) await palette.fadeBlack();                         // 99f2 (先淡黑再切换海图缓冲，避免切换瞬间闪出错位图块)
-    getSharedHd2dRenderer()?.releasePortTextures?.();
-    releaseWorldRendererCaches();
-    this.c.art?.retainPortHdStyle?.(null, null);
+    this.ui.stage.releasePortStageCaches();
     if (this.map && this.map !== this.seaBuf) this.seaBuf.set(this.map.subarray(0, 0x2400));   // [03f6] 原本是出港港口的 PORTMAP
     this.map = this.seaBuf; this.chipSetName = "seachip"; this.tileCache.clear();
     this.c.bgm.playSong(g.hero + 4);                                   // 9670 主角的海上曲目
@@ -156,7 +148,7 @@ export class SeaScene extends PortScene {
     palette.selectTimePalette(this.time, true, g.weather);             // 0fea:98ce = 1976e
     if (immediate) { palette.cur.set(palette.target); palette.writeDAC(); }
     this.c.scr.setAtmosphere?.({ active: true, atSea: true, weather: g.weather & 15 });
-    this.c.scr.wideRenderer = (ctx, scr) => renderWideSea(ctx, scr, this);
+    this.ui.stage.enterSea(this);
     this.a9c8 = 0;
     this.seaPanel();                                                   // 8067
     this.needle = 0xff;
@@ -169,12 +161,12 @@ export class SeaScene extends PortScene {
 
   // ================= 画面 =================
   // 7180: (col, 0x10) 印 %2d (v+1); 只在海上
-  seaNum(col, v) { if (this.c.scr.wideRenderer) return; const { con, printf } = this.c; con.right = 0x4f; con.setCursor(col, 0x10); printf(this.SS.day2, v + 1); }
+  seaNum(col, v) { if (this.ui.stage.isWideActive()) return; const { con, printf } = this.c; con.right = 0x4f; con.setCursor(col, 0x10); printf(this.SS.day2, v + 1); }
   // 71ad 年 / 71c6 月 / 71f0 日 (只在海上; 主循环 1623a 在每年 / 每月 / 每天开始时也各调用一次)
-  seaYear() { if (this.port === 0xff && !this.c.scr.wideRenderer) this.seaNum(0x43, this.c.rt.year + 0x5dc); }
-  seaMonth() { if (this.port === 0xff && !this.c.scr.wideRenderer) { const { con, printf, rt } = this.c; con.setCursor(0x48, 0x10); printf(this.SS.month, this.seaMonths[rt.month]); } }
-  seaDay() { if (this.port === 0xff && !this.c.scr.wideRenderer) this.seaNum(0x4c, this.c.rt.day); }
-  seaDate() { if (this.c.scr.wideRenderer) return; this.seaYear(); this.seaMonth(); this.seaDay(); }
+  seaYear() { if (this.port === 0xff && !this.ui.stage.isWideActive()) this.seaNum(0x43, this.c.rt.year + 0x5dc); }
+  seaMonth() { if (this.port === 0xff && !this.ui.stage.isWideActive()) { const { con, printf, rt } = this.c; con.setCursor(0x48, 0x10); printf(this.SS.month, this.seaMonths[rt.month]); } }
+  seaDay() { if (this.port === 0xff && !this.ui.stage.isWideActive()) this.seaNum(0x4c, this.c.rt.day); }
+  seaDate() { if (this.ui.stage.isWideActive()) return; this.seaYear(); this.seaMonth(); this.seaDay(); }
   // 6b30 / 6cfc / 3197c 共用: 主角所在的 3×3 海域格区域 → bda6 / bdaa (地图格) 与区域编号
   regionOf() {
     const F = this.fleet;
@@ -254,7 +246,7 @@ export class SeaScene extends PortScene {
     } else this.drawFleet(heroFleet(m), 0, true);
     this.seaDate();
     this.dials();                                                      // 8fbf
-    if (!this.c.scr.wideRenderer) { con.setCursor(0x45, 0xd0); printf(this.SS.speed, (this.speed + 1) >> 1); }
+    if (!this.ui.stage.isWideActive()) { con.setCursor(0x45, 0xd0); printf(this.SS.speed, (this.speed + 1) >> 1); }
     this.seaCursor();
     sys.mouseShow();
     // 507d: 空函数
@@ -276,7 +268,7 @@ export class SeaScene extends PortScene {
   }
   // 8f4f(y, 方向, 强度): 强度 ≠ 0 且方向 < 8 → gfx + 0x490 + 方向 × 0x320, 否则 0x1d90 (5 栏 × 0x28 行); 强度 >= 0 (有号) 时于 (0x43, y+0x18) 印出
   dial(y, dir, str) {
-    if (this.c.scr.wideRenderer) return;
+    if (this.ui.stage.isWideActive()) return;
     const { scr, con, printf, art } = this.c;
     const idx = str !== 0 && dir < 8 ? dir : 8;
     art?.drawSheetTile(scr, "dials", idx, 0x47 * 8, y);
@@ -391,30 +383,7 @@ export class SeaScene extends PortScene {
       this.toggle = 0;
       this.needle = 0xff;
       this.c.palette.selectTimePalette(this.time, false, g.weather);
-      if (this.c.art && this.c.prefs?.hdPortTextures !== false) {
-        const art = this.c.art, sn = this.chipSetName || "portchip_0", stIdx = this.hdLayout?.style;
-        const gl = getSharedHd2dRenderer();
-        gl?.releaseSeaTextures?.();
-        art.retainPortHdStyle?.(sn, typeof stIdx === "number" ? stIdx : null);
-        const needUrl = (key, u) => (u && !gl?.hasImageTex?.(key, u) ? u : null);
-        const urls = [
-          needUrl("alb", art.hdSheetUrl?.(sn)),
-          needUrl("nrm", art.hdSheetNormalUrl?.(sn)),
-          needUrl("mat", art.hdSheetMatUrl?.(sn)),
-          needUrl("chAlb", art.hdSheetUrl?.("chars")),
-          needUrl("chNrm", art.hdSheetNormalUrl?.("chars")),
-          needUrl("ground_alb", art.hdGroundAtlasUrl?.()),
-          needUrl("ground_nrm", art.hdGroundNormalUrl?.()),
-          needUrl("door_arrow_alb", art.hdDoorArrowsUrl?.()),
-          needUrl("door_arrow_nrm", art.hdDoorArrowsNormalUrl?.()),
-          ...(typeof stIdx === "number" ? [
-            needUrl("bld_alb", art.hdBuildingUrl?.(stIdx)),
-            needUrl("bld_nrm", art.hdBuildingNormalUrl?.(stIdx)),
-            needUrl("bld_mat", art.hdBuildingMatUrl?.(stIdx)),
-          ] : []),
-        ].filter(Boolean);
-        if (urls.length > 0) void art.preloadUrls(urls).then(() => { if (this.c?.scr) this.c.scr.dirty = true; }).catch(() => {});
-      }
+      void this.ui.stage.preloadPortAssets(this, { background: true });
       this.redraw();
       this.panels();
       this.portBgm();
@@ -439,7 +408,7 @@ export class SeaScene extends PortScene {
       this.region = 0xffff;
       this.item = Math.trunc(this.vx1006 / 0x2d0) & 0xff;
       this.seaView();
-      if (!this.c.scr.wideRenderer) this.drawFleet(fl, 0, true);
+      if (!this.ui.stage.isWideActive()) this.drawFleet(fl, 0, true);
       this.c.scr.dirty = true;
     } else {
       this._pendingTeleportSea = { x: sx, y: sy };
@@ -508,7 +477,7 @@ export class SeaScene extends PortScene {
       daysAtSea: g.daysAtSea,
     };
     this.c.hud?.updateSea(this._seaStats);
-    if (this.c.scr.wideRenderer) return;
+    if (this.ui.stage.isWideActive()) return;
     sys.mouseHide();
     const B = (y, v) => this.commandsObj().bar(2, y, seaS16(v));            // seg0:92f7
     for (let n = 0; n < 2; n++) {
@@ -581,11 +550,11 @@ export class SeaScene extends PortScene {
       if (k === 0x1f) return 0x32;      // ↓ -> 南 (2)
       if (k === 0x1d) return 0x34;      // ← -> 西 (4)
       if (k === 0x1c) return 0x36;      // → -> 东 (6)
-      if (k === 0xff && scr.wideRenderer && sys.mouse?.vx !== undefined) {
+      if (k === 0xff && this.ui.stage.isWideActive() && sys.mouse?.vx !== undefined) {
         sys.mouse.lastClick = null;
         return steerFromViewPos(sys.mouse.vx, sys.mouse.vy);
       }
-      if (!k && scr.wideRenderer && sys.mouse?.lastClick) {
+      if (!k && this.ui.stage.isWideActive() && sys.mouse?.lastClick) {
         const lc = sys.mouse.lastClick;
         sys.mouse.lastClick = null;
         if (performance.now() - lc.t < 600) return steerFromViewPos(lc.vx, lc.vy);
@@ -593,7 +562,7 @@ export class SeaScene extends PortScene {
       return k;
     };
     let key = translateSeaKey(this.readInput());                       // 210f1
-    if (key === 0xff && !this.c.scr.wideRenderer) {
+    if (key === 0xff && !this.ui.stage.isWideActive()) {
       this.a9c8 |= 2;
       const p = sys.mousePos(), x = p.x - 0x60, y = p.y - 8;
       if (x >= 0 && x < 0x180 && y >= 0 && y < 0x180) {
@@ -622,8 +591,8 @@ export class SeaScene extends PortScene {
   async seaButton(key) {
     const { sys, con } = this.c, g = this.m.globals, B = this.SJ.tab.buttons;
     const m = sys.mouse;
-    if (this.c.scr.wideRenderer && key === 0xff && (this.a9c8 & 3) && m?.vx !== undefined) {
-      const cmd = hitWideCommandButton(m.vx, m.vy, this.c.scr);
+    if (key === 0xff && (this.a9c8 & 3) && m?.vx !== undefined) {
+      const cmd = this.ui.stage.hitCommandButton(m.vx, m.vy);
       if (cmd >= 0) {
         sys.mouseHide();
         const cm = this.commandsObj();
@@ -649,7 +618,7 @@ export class SeaScene extends PortScene {
         if (key === B[i * 9 + 8]) { di = i; break; }
       }
     }
-    if (di === 13 && !this.c.scr.wideRenderer) {
+    if (di === 13 && !this.ui.stage.isWideActive()) {
       di = 0;
       for (; di < 13; di++) {
         const o = di * 9, i16 = k => seaS16(B[o + k] | (B[o + k + 1] << 8)), x0 = i16(0), y0 = i16(2), w = i16(4), h = i16(6);
@@ -703,19 +672,19 @@ export class SeaScene extends PortScene {
     sys.mouseHide();
     this.cursor = 0x2840; sys.setCursorShape(0x2840);                 // [06d6] = 0x2840, seg0:5050
     const deleg = g.seaFlags2 & 0x80;
-    const isWide = !!this.c.scr.wideRenderer;
+    const isWide = this.ui.stage.isWideActive();
     if (!deleg) {
-      if (isWide) this.cellSel().widePrompt = "请指定目的地";
+      if (isWide) this.ui.primitives.setCellPrompt("请指定目的地");
       else { win.labelBox(0x1b, 0xc8, 0x12, 0x20); printf(this.SS.destPrompt); con.right = 0x50; }
     }
     await this.c.menu.waitRelease();                                   // 0fea:3343 = 131e3
     let x, y;
-    if (isWide && this.c.scr._wideSeaCam) {
-      const pt = await this.cellSel().selectWideSeaWorld(seaS16(F.x), seaS16(F.y));
+    const picked = await this.ui.primitives.selectSeaWorldTarget(seaS16(F.x), seaS16(F.y), deleg ? "" : "请指定目的地");
+    if (picked.handled) {
       if (sys.mouse) sys.mouse.lastClick = null;
       sys.mouseShow();
-      if (!pt) return 0;
-      x = pt.wx; y = pt.wy;
+      if (!picked.target) return 0;
+      x = picked.target.wx; y = picked.target.wy;
     } else {
       const init = (Math.imul(0x18, seaS16(F.y - this.vy1008)) - this.vx1006 + F.x) & 0xffff;
       const si = await this.cellSel().select(0x60, 8, 0x18, 0x10, 0x10, 0x18, seaS16(init));
@@ -1196,8 +1165,7 @@ export class SeaScene extends PortScene {
     sys.mouseHide();
     this.drawMap();
     const l = con.left, r = con.right;
-    if (this.c.scr.wideRenderer) this.b.beginWideTalk(null);
-    else win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 0);                      // 30b1e
+    if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 0);                      // 30b1e
     con.puts(this.SS.captain);
     if (kind === 0) {
       printf(this.SS.foundPort, m.port(id).nameBytes);
@@ -1232,12 +1200,10 @@ export class SeaScene extends PortScene {
       const l = con.left, r = con.right;                               // [8a20] / [8a22]
       sfx?.voice(0x0c44); sfx?.note(0x30); await sys.waitTicks(0x1e); sfx?.off(); await sys.waitTicks(0x14);
       sfx?.voice(0x0c44); sfx?.note(0x30); await sys.waitTicks(0x1e); sfx?.off();
-      if (this.c.scr.wideRenderer) this.b.beginWideTalk(null);
-      else win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 0);                    // 30b1e
+      if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 0);                    // 30b1e
       con.puts(this.SS.seaEvent); await menu.waitPrompt(); await win.close();   // DS:b777, 490b, 796d
       for (let i = 0; i < 2; i++) {
-        if (this.c.scr.wideRenderer) this.b.beginWideTalk(null);
-        else win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 0);
+        if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 0);
         message((((n & 0xff) + 0xff) * 2 + i) & 0xffff); await menu.waitPrompt(); await win.close();   // 3377e
       }
       con.left = l; con.right = r;
@@ -1318,12 +1284,12 @@ export class SeaScene extends PortScene {
     g.weather |= 0x10;
   }
   async seaNotice(pic, msg) {
-    const { sys, graph, message, menu, win, scr } = this.c;
-    if (scr.wideRenderer && hasDom() && this.c.codec) {
-      const txt = toSimp(captureConsoleText(this.c, () => message(msg)));
-      await runDomStoryCard(this.c.art, pic, txt, "海上事件");
-      return;
-    }
+    const { sys, graph, message, menu, win } = this.c;
+    if (await this.ui.primitives.showStoryCard(() => ({
+      picId: pic,
+      text: toSimp(captureConsoleText(this.c, () => message(msg))),
+      title: "海上事件",
+    }))) return;
     sys.mouseHide(); this.clearCache(); graph.draw(pic, 0xa0, 0x10);
     this.b.crewSpeaks(); message(msg); await menu.waitPrompt(); await win.close(); sys.mouseShow();
   }
@@ -1348,8 +1314,7 @@ export class SeaScene extends PortScene {
     if (crew && n) return;
     if (palette.ending) return;
     sys.mouseHide();
-    if (this.c.scr.wideRenderer) this.b.beginWideTalk(null);
-    else win.shadowedSaved(0x12, 0x80, 0x22, 0x60, 0);
+    if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x12, 0x80, 0x22, 0x60, 0);
     message(n ? 0x1ba : 0x1ba + 0x87); await menu.waitPrompt(); await win.close();
     sys.mouseHide();
     await palette.fadeBlack();
@@ -1457,15 +1422,15 @@ export class SeaScene extends PortScene {
   }
   // 船员发言 0x... (+1 若发言者 +2f bit3) 后等待、关闭
   async crewSay(m0, m1, eventPic = null) {
-    const { message, menu, win, scr, graph, art, codec } = this.c, m = this.m;
-    const showEventArt = eventPic !== null && scr.wideRenderer && hasDom() && codec;
+    const { message, menu, win, graph } = this.c, m = this.m;
+    const eventArtUrl = eventPic !== null ? this.ui.primitives.resolveEventArtUrl("GRAPH.DAT", eventPic) : null;
     if (eventPic !== null) {
       this.clearCache();
-      if (!showEventArt) graph.draw(eventPic, 0xa0, 0x10);
+      if (!eventArtUrl) graph.draw(eventPic, 0xa0, 0x10);
     }
     const p = this.b.crewSpeaks();
     message(p !== 0xff && (m.person(p).flags & 8) ? m1 : m0);
-    if (showEventArt && scr.wideDialog) scr.wideDialog.eventArtUrl = art?.graphUrl("GRAPH.DAT", eventPic);
+    if (eventArtUrl) this.ui.primitives.setDialogEventArtUrl(eventArtUrl);
     await menu.waitPrompt(); await win.close();
   }
   // 19f48 天候进行中: 刚开始 (bit6) 时船员报告 (暴风雨先 2103 + GRAPH #0x3a), 重画地图, bit6 → bit7; 依种类 19bd1 / 19e84 / 19efc; 1976e
@@ -1708,9 +1673,8 @@ export class SeaScene extends PortScene {
   }
   // ================= 停船 / 出航 20ee3 =================
   async stopToggle() {
-    const g = this.m.globals, { win, con, menu, scr } = this.c;
-    if (scr.wideRenderer) this.b.beginWideTalk(null);
-    else win.shadowedSaved(0x10, 0xa0, 0x24, 0x48, 1);
+    const g = this.m.globals, { win, con, menu } = this.c;
+    if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x10, 0xa0, 0x24, 0x48, 1);
     if (g.seaFlags2 & 0x20) { con.puts(this.SS.move); g.seaFlags2 &= 0xdf; }
     else { con.puts(this.SS.stop); g.seaFlags2 = (g.seaFlags2 | 0x20) & 0x7f; }
     await menu.waitPrompt(); await win.close();
@@ -1760,78 +1724,15 @@ export class SeaScene extends PortScene {
   }
   // 0fea:37d1 = 13671 以点击区选择 (数字键 4 / 6 循环, Enter 确定, Esc / '0' 取消 → 0xff); [a160] 不重设 (超出时才归 0)
   async pickRect() {
+    const picked = await this.ui.primitives.pickLandingRect(this, "请选择登陆地点");
+    if (picked !== null) return picked;
     const { sys, menu, scr } = this.c;
-    const wide = Boolean(scr.wideRenderer);
     await menu.waitRelease();
     if (sys.mouse) sys.mouse.lastClick = null;
     if (menu.count <= menu.cur) menu.cur = 0;
 
-    let toBox = i => menu.rects[i];
-    let drawFn;
-    if (wide) {
-      const getCam = () => {
-        if (scr._wideSeaCam) return scr._wideSeaCam;
-        const vw = scr.viewW || 1280, vh = scr.viewH || 760, tile = 48;
-        const F = this.fleet;
-        const baseWX = ((this.wx(F) - Math.floor(vw / tile / 2 - 1)) % 0x870 + 0x870) % 0x870;
-        const baseWY = Math.max(0, Math.min(1080 - vh / tile, this.wy(F) - Math.floor(vh / tile / 2 - 1)));
-        return { camX: 0, camY: 0, baseWX, baseWY, tile, viewW: vw, viewH: vh, vx1006: this.vx1006, vy1008: this.vy1008, worldW: 0x870 };
-      };
-      toBox = i => {
-        const cam = getCam();
-        const r = menu.rects[i];
-        const col = Math.trunc((r.x0 - 0x60) / 16);
-        const row = Math.trunc((r.y0 - 8) / 16);
-        let dx = (cam.vx1006 + col) - cam.baseWX;
-        if (dx < -cam.worldW / 2) dx += cam.worldW;
-        else if (dx > cam.worldW / 2) dx -= cam.worldW;
-        const dy = (cam.vy1008 + row) - cam.baseWY;
-        const x0 = (dx - cam.camX) * cam.tile, y0 = (dy - cam.camY) * cam.tile;
-        const scale = cam.tile / 16;
-        return { x0, y0, x1: x0 + (r.x1 - r.x0) * scale, y1: y0 + (r.y1 - r.y0) * scale };
-      };
-      drawFn = ctx => {
-        ctx.save();
-        for (let i = 0; i < menu.count; i++) {
-          if (i === menu.cur) continue;
-          const { x0, y0, x1, y1 } = toBox(i);
-          ctx.fillStyle = "rgba(255, 224, 130, 0.10)";
-          ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-          ctx.strokeStyle = "rgba(255, 224, 130, 0.55)";
-          ctx.lineWidth = 2;
-          ctx.setLineDash([6, 4]);
-          ctx.strokeRect(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2);
-          ctx.setLineDash([]);
-        }
-        const { x0, y0, x1, y1 } = toBox(menu.cur);
-        const pulse = 0.72 + 0.28 * Math.sin(performance.now() * 0.008);
-        ctx.fillStyle = `rgba(245, 200, 92, ${(0.24 * pulse).toFixed(3)})`;
-        ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-        ctx.strokeStyle = `rgba(255, 232, 148, ${(0.98 * pulse).toFixed(3)})`;
-        ctx.lineWidth = 3.5;
-        ctx.strokeRect(x0 + 1.75, y0 + 1.75, x1 - x0 - 3.5, y1 - y0 - 3.5);
-        // 顶部提示
-        const promptText = "请选择登陆地点";
-        const vw = scr.viewW || 1280;
-        ctx.font = '700 15px "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif';
-        const pw = ctx.measureText(promptText).width + 36, ph = 38, px = (vw - pw) / 2, py = 20;
-        ctx.fillStyle = "rgba(246, 236, 212, 0.96)";
-        ctx.strokeStyle = "#9c7432";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(px, py, pw, ph, 8);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#3d2817";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(promptText, vw / 2, py + ph / 2);
-        ctx.restore();
-      };
-    }
-
+    const toBox = i => menu.rects[i];
     const pointer = (mouse = sys.mouse) => {
-      if (wide) return { x: mouse?.vx ?? -1, y: mouse?.vy ?? -1 };
       const rect = scr.legacyRect;
       if (rect && mouse?.vx != null && mouse.vy != null) {
         return { x: (mouse.vx - rect.x) / rect.scale, y: (mouse.vy - rect.y) / rect.scale };
@@ -1849,28 +1750,14 @@ export class SeaScene extends PortScene {
       if (i === menu.cur) return;
       menu.prev = menu.cur;
       menu.cur = i;
-      if (wide) scr.dirty = true;
-      else menu.moveHighlight();
+      menu.moveHighlight();
     };
 
-    let rightCancelled = false;
-    const onContext = e => {
-      if (document.body?.dataset.uw2Modal === "open" || document.body?.dataset.uw2DialogChoice === "open") return;
-      e.preventDefault();
-      rightCancelled = true;
-    };
     sys.mouseShow();
-    if (wide) {
-      if (typeof window !== "undefined") window.addEventListener("contextmenu", onContext, true);
-      scr.wideOverlays.push(drawFn);
-      scr.dirty = true;
-    } else {
-      menu.highlight(0);
-    }
+    menu.highlight(0);
     let last = pointer();
     try {
       for (;;) {
-        if (rightCancelled) return 0xff;
         const pos = pointer();
         const hov = hitIdx(pos);
         if (pos.x !== last.x || pos.y !== last.y) {
@@ -1881,29 +1768,20 @@ export class SeaScene extends PortScene {
           const hit = hitIdx(pointer(sys.mouse.lastClick));
           sys.mouse.lastClick = null;
           if (hit >= 0) { select(hit); return hit; }
-          if (wide) return 0xff;
         }
-        if (!wide) sys.rng.random(100);
+        sys.rng.random(100);
         const k = menu.readEvent();
         if (k === 0x1b || k === 0x30) return 0xff;
         if (k === 0x0d) {
           if (!menu.mouseFlag) return menu.cur;
           if (hov >= 0) { select(hov); return hov; }
-          if (wide) return 0xff;
         }
         if (k === 0x34 || k === 0x1d || k === 0x1e || k === 0x38) select((menu.cur + menu.count - 1) % menu.count);
         else if (k === 0x36 || k === 0x1c || k === 0x1f || k === 0x32) select((menu.cur + 1) % menu.count);
         await sys.poll();
       }
     } finally {
-      if (wide) {
-        if (typeof window !== "undefined") window.removeEventListener("contextmenu", onContext, true);
-        const idx = scr.wideOverlays.indexOf(drawFn);
-        if (idx >= 0) scr.wideOverlays.splice(idx, 1);
-        scr.dirty = true;
-      } else {
-        menu.highlight(menu.bracket);
-      }
+      menu.highlight(menu.bracket);
       if (sys.mouse) sys.mouse.lastClick = null;
       await menu.waitRelease();
       sys.mouseHide();
@@ -1931,9 +1809,8 @@ export class SeaScene extends PortScene {
     return n;
   }
   async smallMsg(m) {
-    const { win, message, menu, scr } = this.c;
-    if (scr.wideRenderer) this.b.beginWideTalk(null);
-    else win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+    const { win, message, menu } = this.c;
+    if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
     message(m); await menu.waitPrompt(); await win.close();
   }
   // 20a6d 交涉 → 20127 (scenes/negotiate.js, 第 30.1 节)
@@ -1949,9 +1826,8 @@ export class SeaScene extends PortScene {
       if (tg === 0xff) return;
       const nat = Math.floor(m.person(tg).fleet / 10), hn = m.heroPerson().face & 0x0f;
       if (nat === hn && hn !== 6) {
-        const { win, message, menu, scr } = this.c;
-        if (scr.wideRenderer) this.b.beginWideTalk(null);
-        else win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+        const { win, message, menu } = this.c;
+        if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
         message(0x30e);
         const ok = await menu.yesNo(); await win.close();
         if (!ok) continue;
@@ -1968,16 +1844,13 @@ export class SeaScene extends PortScene {
       const si = await this.b.listSel().select(3, n);
       await this.c.win.close();
       if (si === -1) return 0xff;
-      if (this.c.scr.wideRenderer && hasDom() && this.c.codec) {
-        const domData = this.commandsObj().personInfo(this.c.persons[si], 0x0f, 0);
-        if (domData) {
-          const ok = await runDomPersonInfo(this.c.art, domData.personBytes, domData.headerLines, domData.stats, domData.detailLines, ["取消", "开战"]);
-          if (ok) return this.c.persons[si];
-          continue;
-        }
-      }
-      this.commandsObj().personInfo(this.c.persons[si], 0x0f, 0);
-      if (await this.c.menu.yesNo()) return this.c.persons[si];
+      const domData = this.commandsObj().personInfo(this.c.persons[si], 0x0f, 0);
+      const ok = await this.ui.workbenches.runPersonInfo(
+        domData,
+        async () => Boolean(await this.c.menu.yesNo()),
+        ["取消", "开战"],
+      );
+      if (ok) return this.c.persons[si];
     }
   }
   // ================= 情报 航海图 0fea:dc2e = 1dace、随身物 地图 0fea:ded6 = 1dd76 =================
@@ -2012,7 +1885,7 @@ export class SeaScene extends PortScene {
   async worldView() {
     const m = this.m, { palette, graph, scr } = this.c, F = heroFleet(m);
     scr.setAtmosphere?.({ active: false });
-    scr.wideRenderer = null;
+    this.ui.stage.enterClassicFramebuffer();
     await palette.fadeBlack();                                         // 99f2
     graph.draw(0x19, 0, 0);
     for (let r = 0; r < 0x2d; r++) {
@@ -2076,36 +1949,42 @@ export class SeaScene extends PortScene {
   //   (x mod 24 < 12 时往左一格, y mod 24 < 12 且列 ≠ 0 时往上一格) 以 1d710 模式 1 画在地图窗口 → 航海图调色盘 → 等按键 →
   //   在港 88e9 / 海上 还原 [06ca] 与区域 → 淡出 → 1976e → 2103 + 1fac → 淡入 (不重画外框与面板)
   async mapItem(it) {
-    const m = this.m, g = m.globals, { palette, sys, menu, scr, art, codec } = this.c, item0 = this.item, inPort = this.port !== 0xff;
+    const m = this.m, g = m.globals, { palette, sys, menu, codec } = this.c, item0 = this.item, inPort = this.port !== 0xff;
     const itObj = m.item(it), R = m.discovery(itObj.power);            // seg0:5cde → +12 → seg0:5cce
     const x = seaS16(R.x), y = seaS16(R.y);
-    if (scr.wideRenderer && hasDom() && art) {
-      const itemName = codec ? toSimp(decodeCleanCstr(codec, itObj.nameBytes)) : "藏宝图";
-      await runDomTreasureChartModal({ title: itemName, x, y, art, wm: this.wm, st: m.st });
-      return;
-    }
-    if (inPort) this.item = 0xff;                                      // 84de
-    await palette.fadeBlack();                                         // 99f2
-    const T = this.chartTiles(), A = this.SJ.tab.chartX;               // 1d8ac(0x80)
-    for (let dx = 0; dx < 2; dx++) for (let di = 0; di < 8; di++) for (let si = 0; si < 4; si++) {
-      const src = T[0x41 * 32 + di * 4 + si], a = A[dx * 8 + di], b = A[dx * 8 - di + 7], o = (dx * 8 + di) * 4 + si;
-      if (si === 1) { T[0x7c * 32 + o] = src | a; T[0x7e * 32 + o] = src | b; }
-      else { T[0x7c * 32 + o] = src & ~a & 0xff; T[0x7e * 32 + o] = src & ~b & 0xff; }
-    }
-    let di = Math.trunc(x / 0x18), si = Math.trunc(y / 0x18);
-    if (x % 0x18 < 0x0c) di += 0x59;
-    if (y % 0x18 < 0x0c && si) si--;
-    this.chartQuad(0x0c, 8, di, si, T, 1); this.chartQuad(0x24, 8, di + 1, si, T, 1);
-    this.chartQuad(0x0c, 0xc8, di, si + 1, T, 1); this.chartQuad(0x24, 0xc8, di + 1, si + 1, T, 1);
-    await palette.fadeTo(palette.table("chart"));                      // 99ce(DS:a700)
-    sys.flush(); await menu.waitRelease(); await menu.waitPress();     // 131f9
-    if (inPort) this.loadPort();                                       // 88e9
-    else { if (this.item !== item0) this.item = item0; this.decodeRegion(this.region); }
-    await palette.fadeBlack();
-    palette.selectTimePalette(this.time, !inPort, g.weather);          // 1976e
-    this.clearCache(); this.drawMap();                                 // 2103 + 1fac
-    await palette.fadeToTarget();                                      // 99e8
-    sys.flush();                                                       // 3fae
+    await this.ui.workbenches.runTreasureChart(
+      () => ({
+        title: codec ? toSimp(decodeCleanCstr(codec, itObj.nameBytes)) : "藏宝图",
+        x,
+        y,
+        wm: this.wm,
+        st: m.st,
+      }),
+      async () => {
+        if (inPort) this.item = 0xff;                                      // 84de
+        await palette.fadeBlack();                                         // 99f2
+        const T = this.chartTiles(), A = this.SJ.tab.chartX;               // 1d8ac(0x80)
+        for (let dx = 0; dx < 2; dx++) for (let di = 0; di < 8; di++) for (let si = 0; si < 4; si++) {
+          const src = T[0x41 * 32 + di * 4 + si], a = A[dx * 8 + di], b = A[dx * 8 - di + 7], o = (dx * 8 + di) * 4 + si;
+          if (si === 1) { T[0x7c * 32 + o] = src | a; T[0x7e * 32 + o] = src | b; }
+          else { T[0x7c * 32 + o] = src & ~a & 0xff; T[0x7e * 32 + o] = src & ~b & 0xff; }
+        }
+        let di = Math.trunc(x / 0x18), si = Math.trunc(y / 0x18);
+        if (x % 0x18 < 0x0c) di += 0x59;
+        if (y % 0x18 < 0x0c && si) si--;
+        this.chartQuad(0x0c, 8, di, si, T, 1); this.chartQuad(0x24, 8, di + 1, si, T, 1);
+        this.chartQuad(0x0c, 0xc8, di, si + 1, T, 1); this.chartQuad(0x24, 0xc8, di + 1, si + 1, T, 1);
+        await palette.fadeTo(palette.table("chart"));                      // 99ce(DS:a700)
+        sys.flush(); await menu.waitRelease(); await menu.waitPress();     // 131f9
+        if (inPort) this.loadPort();                                       // 88e9
+        else { if (this.item !== item0) this.item = item0; this.decodeRegion(this.region); }
+        await palette.fadeBlack();
+        palette.selectTimePalette(this.time, !inPort, g.weather);          // 1976e
+        this.clearCache(); this.drawMap();                                 // 2103 + 1fac
+        await palette.fadeToTarget();                                      // 99e8
+        sys.flush();                                                       // 3fae
+      },
+    );
   }
 
   // 1feae 侦察: 1fd9c 选格 → 港口 (已显示消息) / 没有 → 再选; 舰队 → 指挥者的数据窗口 7849(0x0f, 0x20, 0x21, 0xd8, 1):
@@ -2127,7 +2006,7 @@ export class SeaScene extends PortScene {
       const spd = this.c.prefs?.fixScoutSpeedArgs
         ? this.fleetSpeed(F, (a >> 3) & 7, a & 7, b & 7, (b >> 3) & 7)
         : this.fleetSpeed(F, a & 7, a >> 3, b >> 3, b & 7);    // 0fea:ae1f = 1acbf
-      if (this.c.scr.wideRenderer && hasDom() && this.c.codec) {
+      const shown = await this.ui.primitives.showInfoLines(() => {
         const dec = bts => toSimp(decodeCleanCstr(this.c.codec, bts));
         const gName = dec(P.givenNameBytes), fName = dec(P.familyNameBytes);
         const fullName = fName ? `${gName}·${fName}` : gName;
@@ -2144,8 +2023,9 @@ export class SeaScene extends PortScene {
           `航速：${Math.trunc(seaS16(spd) / 2)} 节　航向：${headName}`,
           `舰船 (${ships.length})：${ships.join("、")}`,
         ];
-        await runDomInfoLines("侦察报告", lines);
-      } else {
+        return { title: "侦察报告", lines };
+      });
+      if (shown === null) {
         win.shadowedSaved(0x0f, 0x20, 0x21, 0xd8, 1);                    // 7849
         con.left = 0x11; con.right = 0x2e;
         con.setCursor(-1, 0x30);                                         // seg0:4434
@@ -2176,10 +2056,10 @@ export class SeaScene extends PortScene {
   // 1fd9c 侦察的选格: 0fea:5f74 地图窗口 24 × 24 格 (起点 = 主角) → 取消 0xff; 已发现港口 (+15 bit4) 的座标 = 窗口左上 + 格 → 「船长，那是%s港．」0x80;
   //   0fea:31a8 该格的他舰队: 0 → 0xd7「那儿什么也没有」0x80; 1 → 指挥者; 多个 → 清单 0x8c (种类 12) 选 (取消 0x80)
   async scoutPick() {
-    const m = this.m, g = m.globals, F = heroFleet(m), { win, printf, message, menu, scr } = this.c;
-    if (scr.wideRenderer && scr._wideSeaCam) {
-      this.cellSel().widePrompt = "请选择侦察目标";
-      const pt = await this.cellSel().selectWideSeaWorld(seaS16(F.x), seaS16(F.y));
+    const m = this.m, g = m.globals, F = heroFleet(m), { win, printf, message, menu } = this.c;
+    const picked = await this.ui.primitives.selectSeaWorldTarget(seaS16(F.x), seaS16(F.y), "请选择侦察目标");
+    if (picked.handled) {
+      const pt = picked.target;
       if (!pt) return 0xff;
       const WORLD_W = 0x870;
       const wrapX = v => ((v % WORLD_W) + WORLD_W) % WORLD_W;
@@ -2215,12 +2095,12 @@ export class SeaScene extends PortScene {
       message(0xd7); await menu.waitPrompt(); await win.close(); return 0x80;
     }
     const init = seaS16(Math.imul(seaS16(F.y - this.vy1008), 0x18) + seaS16(F.x - this.vx1006));
-    if (scr.wideRenderer) this.cellSel().widePrompt = "请选择侦察目标";
+    this.ui.primitives.setCellPrompt("请选择侦察目标");
     const c = await this.cellSel().select(0x60, 8, 0x18, 0x10, 0x10, 0x18, init);
     if (c < 0) return 0xff;
     const cCol = c % 0x18, cRow = Math.trunc(c / 0x18);
     // 宽屏幕下允许点击 2×2 船只/港口任意一格命中（优先精准格，再查相邻 ±1 格）
-    const probes = scr.wideRenderer
+    const probes = this.ui.stage.isWideActive()
       ? [c, c - 1, c - 0x18, c - 0x19, c + 1, c + 0x18]
       : [c];
     for (const pc of probes) {
@@ -2230,8 +2110,7 @@ export class SeaScene extends PortScene {
         const R = m.port(di);
         if (((R.x - (pc % 0x18)) & 0xffff) !== g.seaViewX || ((R.y - Math.trunc(pc / 0x18)) & 0xffff) !== g.seaViewY) continue;
         if (!(R.region & 0x10)) continue;
-        if (scr.wideRenderer) this.b.beginWideTalk(null);
-        else win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+        if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
         printf(this.SS.scPort, R.nameBytes);
         await menu.waitPrompt(); await win.close();
         return 0x80;
@@ -2244,8 +2123,7 @@ export class SeaScene extends PortScene {
         return this.c.persons[si] & 0xff;
       }
     }
-    if (scr.wideRenderer) this.b.beginWideTalk(null);
-    else win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+    if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
     message(0xd7); await menu.waitPrompt(); await win.close(); return 0x80;
   }
   // 0fea:31a8 = 13048 格 c (窗口内) 上的他舰队 (出航中、非 +29 bit4、指挥者不是主角) 的指挥者 → [0538]

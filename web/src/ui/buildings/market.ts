@@ -3,7 +3,7 @@ import { GameConst, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot } from "../../model/world_helpers.ts";
 import { domS16, domUmin16, domUmax16, calcHaggleBounds, calcBuyPriceShift, calcSellPriceShift, clampPriceIndexUp, clampPriceIndexDown } from "../../domain/economy.ts";
 import { decodeCleanCstr, toSimp } from "../text_util.ts";
-import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner } from "../modals.ts";
+import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modals.ts";
 import { renderUnifiedInvestPane } from "./shared.ts";
 import { UI_STR } from "../strings.ts";
 // ============================================================================
@@ -187,22 +187,23 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
       if (selGoodIdx >= goods.length) selGoodIdx = Math.max(0, goods.length - 1);
       if (selShipIdx >= ships.length) selShipIdx = Math.max(0, ships.length - 1);
 
-      toolbar.innerHTML = "";
-      tabLabels.forEach((lb: string, i: number) => {
-        const btn = document.createElement("button");
-        btn.className = `uw2-btn uw2-tab-btn ${i === activeTab ? "active" : ""}`;
-        btn.disabled = (i === 0 || i === 1) && ships.length === 0;
-        btn.textContent = lb;
-        btn.addEventListener("click", () => {
-          activeTab = i;
-          qty = 0;
-          selCargoIdx = cargoSelByShip.get(selShipIdx) ?? 0;
-          haggleOpen = false;
-          agreedUnit = null;
-          render();
-        });
-        toolbar.appendChild(btn);
-      });
+      syncTabButtons(
+        toolbar,
+        tabLabels.map((lb: string, i: number) => ({
+          key: i,
+          label: lb,
+          active: i === activeTab,
+          disabled: (i === 0 || i === 1) && ships.length === 0,
+          onClick: () => {
+            activeTab = i;
+            qty = 0;
+            selCargoIdx = cargoSelByShip.get(selShipIdx) ?? 0;
+            haggleOpen = false;
+            agreedUnit = null;
+            render();
+          },
+        })),
+      );
 
       scrollMem.run(`tab:${activeTab}`, () => {
       h.body.innerHTML = "";

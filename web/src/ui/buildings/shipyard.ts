@@ -4,7 +4,7 @@ import { getPortEcoExtra, heroOrDockSlot, setPortBuildDays, writeShipName } from
 import { domS16 } from "../../domain/economy.ts";
 import { decodeCleanCstr } from "../text_util.ts";
 import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
-import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plUmin, renderUnifiedInvestPane } from "./shared.ts";
 import {
@@ -196,6 +196,21 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
         return { S, M, si };
       };
 
+      const remodelSplit = document.createElement("div");
+      remodelSplit.className = "uw2-split";
+      const remodelLeft = document.createElement("div");
+      remodelLeft.className = "uw2-pane";
+      const remodelRight = document.createElement("div");
+      remodelRight.className = "uw2-pane";
+      const remodelTitle = document.createElement("div");
+      remodelTitle.className = "uw2-pane-title";
+      remodelTitle.textContent = tabLabels[4];
+      const remodelSubBar = document.createElement("div");
+      remodelSubBar.style.cssText = "display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;flex-shrink:0;";
+      remodelRight.append(remodelTitle, remodelSubBar);
+      remodelSplit.append(remodelLeft, remodelRight);
+      let remodelBox: HTMLElement | null = null;
+
       const render = () => scrollMem.run(tab === 4 ? `tab:4:${rmSub}` : `tab:${tab}`, () => {
         shell.moneyPill.textContent = fmtMoneyPill(b.money);
         shell.toastEl.textContent = notice;
@@ -203,25 +218,256 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
         const usedList = getUsedShips();
         const fleetSlots = getFleetSlots();
 
-        shell.toolbar.innerHTML = "";
-        tabLabels.forEach((lbl, idx) => {
-          const btn = document.createElement("button");
-          btn.className = `uw2-btn uw2-tab-btn ${tab === idx ? "active" : ""}`;
-          btn.disabled = (idx === 1 && usedList.length === 0) || ((idx === 2 || idx === 3 || idx === 4) && fleetSlots.length === 0);
-          btn.textContent = lbl;
-          btn.addEventListener("click", () => {
-            selByTab.set(tab, selIdx);
-            tab = idx;
-            selIdx = selByTab.get(idx) ?? 0;
-            replaceSlot = -1;
-            designState.crew = -1;
-            designState.guns = -1;
-            if (tab === 4) syncRemodelNotice();
-            else if (notice.startsWith(specialMsgText)) notice = initGreet;
-            render();
+        syncTabButtons(
+          shell.toolbar,
+          tabLabels.map((lbl, idx) => ({
+            key: idx,
+            label: lbl,
+            active: tab === idx,
+            disabled: (idx === 1 && usedList.length === 0) || ((idx === 2 || idx === 3 || idx === 4) && fleetSlots.length === 0),
+            onClick: () => {
+              selByTab.set(tab, selIdx);
+              tab = idx;
+              selIdx = selByTab.get(idx) ?? 0;
+              replaceSlot = -1;
+              designState.crew = -1;
+              designState.guns = -1;
+              if (tab === 4) syncRemodelNotice();
+              else if (notice.startsWith(specialMsgText)) notice = initGreet;
+              render();
+            },
+          })),
+        );
+
+        if (tab === 4) {
+          if (shell.h.body.firstElementChild !== remodelSplit) {
+            shell.h.body.replaceChildren(remodelSplit);
+          }
+          remodelLeft.replaceChildren();
+          if (selIdx >= fleetSlots.length) selIdx = Math.max(0, fleetSlots.length - 1);
+          const lt = document.createElement("div");
+          lt.className = "uw2-pane-title";
+          lt.textContent = "自舰队";
+          remodelLeft.appendChild(lt);
+
+          const list = document.createElement("div");
+          list.className = "uw2-list-col";
+          fleetSlots.forEach((slot, idx) => {
+            const slotView = heroOrDockSlot(m, slot), ship = m.ship(slotView.ship);
+            const row = document.createElement("button");
+            row.className = `uw2-row-card ${idx === selIdx ? "selected" : ""}`;
+            row.style.cssText = "display:flex;justify-content:space-between;align-items:center;";
+            row.innerHTML = `<span class="uw2-item-name">${decodeCleanCstr(codec, ship.nameBytes)}</span><span class="uw2-item-meta">火炮 ${slotView.guns}/${ship.maxGuns}</span>`;
+            row.addEventListener("click", () => { selIdx = idx; render(); });
+            list.appendChild(row);
           });
-          shell.toolbar.appendChild(btn);
-        });
+          remodelLeft.appendChild(list);
+
+          const subButtons = syncTabButtons(
+            remodelSubBar,
+            remodelLabels.map((rl, ri) => ({
+              key: ri,
+              label: rl,
+              active: rmSub === ri,
+              className: "uw2-btn",
+              onClick: () => {
+                rmSub = ri;
+                syncRemodelNotice();
+                render();
+              },
+            })),
+          );
+          for (const sb of subButtons) {
+            sb.style.whiteSpace = "nowrap";
+            sb.style.flexShrink = "0";
+          }
+
+          const box = document.createElement("div");
+          box.className = "uw2-action-box uw2-pane-scroll-box";
+          box.setAttribute("data-uw2-scroll", "1");
+
+          const slot = fleetSlots[selIdx];
+          const slotView = heroOrDockSlot(m, slot), cs = m.crewSlot(slot), ship = m.ship(slotView.ship);
+
+          if (rmSub === 0) {
+            if (selFig > figCount) selFig = 1;
+            const baseF = baseFigCount();
+            if (figCount > baseF) {
+              const rares: string[] = [];
+              for (let v = baseF + 1; v <= figCount; v++) {
+                rares.push(figTab[v] ? decodeCleanCstr(codec, figTab[v]) : `#${v}`);
+              }
+              const rareBan = document.createElement("div");
+              rareBan.style.cssText = "padding:6px 10px;border-radius:6px;background:rgba(218,165,32,0.16);border:1px solid rgba(184,134,11,0.55);color:#7c4d08;font-size:12.5px;font-weight:700;";
+              rareBan.textContent = `★ 稀有船首像已出现：${rares.join(" / ")}`;
+              box.appendChild(rareBan);
+            }
+            const fGrid = document.createElement("div");
+            fGrid.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:6px;";
+            for (let v = 1; v <= figCount; v++) {
+              const nm = figTab[v] ? decodeCleanCstr(codec, figTab[v]) : `#${v}`;
+              const price = v * v * 500;
+              const isRare = v > baseF;
+              const equipped = cs.figurehead === v;
+              const fb = document.createElement("button");
+              fb.className = `uw2-row-card ${selFig === v ? "selected" : ""}`;
+              fb.style.cssText =
+                "display:flex;justify-content:space-between;align-items:center;padding:7px 10px;font-size:13px;" +
+                (isRare ? "border-color:rgba(184,134,11,0.75);background:rgba(255,244,204,0.72);" : "");
+              const labelTxt = `${isRare ? "★ " : ""}${nm}${equipped ? " · 已装" : ""}`;
+              fb.innerHTML = `<span style="${isRare ? "font-weight:700;color:#7c4d08;" : ""}">${labelTxt}</span><span style="color:#7c5216;">${price.toLocaleString()}</span>`;
+              fb.addEventListener("click", () => { selFig = v; render(); });
+              fGrid.appendChild(fb);
+            }
+            box.appendChild(fGrid);
+
+            const price = selFig * selFig * 500;
+            const okBtn = document.createElement("button");
+            okBtn.className = "uw2-btn uw2-btn-primary";
+            okBtn.style.alignSelf = "flex-start";
+            okBtn.textContent = `${remodelLabels[0]}（${price.toLocaleString()} 金币）`;
+            okBtn.addEventListener("click", () => {
+              if (b.money < price) { notice = capMsg(c, 0xcf); render(); return; }
+              b.money = (b.money - price) | 0;
+              cs.figurehead = selFig;
+              b.p.panels();
+              notice = figTab[selFig] ? decodeCleanCstr(codec, figTab[selFig]) : "";
+              render();
+            });
+            box.appendChild(okBtn);
+          } else if (rmSub === 1) {
+            if (selGun > gunCount) selGun = 1;
+            const baseG = baseGunCount();
+            if (gunCount > baseG) {
+              const rares: string[] = [];
+              for (let v = baseG + 1; v <= gunCount; v++) {
+                rares.push(decodeCleanCstr(codec, b.BT.cannons[v]));
+              }
+              const rareBan = document.createElement("div");
+              rareBan.style.cssText = "padding:6px 10px;border-radius:6px;background:rgba(218,165,32,0.16);border:1px solid rgba(184,134,11,0.55);color:#7c4d08;font-size:12.5px;font-weight:700;";
+              rareBan.textContent = `★ 稀有武装已出现：${rares.join(" / ")}`;
+              box.appendChild(rareBan);
+            }
+            const gGrid = document.createElement("div");
+            gGrid.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:6px;";
+            for (let v = 1; v <= gunCount; v++) {
+              const nm = decodeCleanCstr(codec, b.BT.cannons[v]);
+              const unitP = domS16(b.BT.cannonPrice[v]);
+              const isRare = v > baseG;
+              const gb = document.createElement("button");
+              gb.className = `uw2-row-card ${selGun === v ? "selected" : ""}`;
+              gb.style.cssText =
+                "display:flex;justify-content:space-between;align-items:center;padding:7px 10px;font-size:13px;" +
+                (isRare ? "border-color:rgba(184,134,11,0.75);background:rgba(255,244,204,0.72);" : "");
+              gb.innerHTML = `<span style="${isRare ? "font-weight:700;color:#7c4d08;" : ""}">${isRare ? "★ " : ""}${nm}</span><span style="color:#7c5216;">${unitP.toLocaleString()}</span>`;
+              gb.addEventListener("click", () => { selGun = v; render(); });
+              gGrid.appendChild(gb);
+            }
+            box.appendChild(gGrid);
+
+            const same = (slotView.flags & ShipSlotFlag.CANNON_MASK) === selGun;
+            const maxG = ship.maxGuns;
+            const curG = slotView.guns;
+            const room = same ? Math.max(0, maxG - curG) : maxG;
+            if (gunQty > room) gunQty = room;
+            if (gunQty < 1 && room > 0) gunQty = 1;
+
+            if (room <= 0) {
+              const emp = document.createElement("div");
+              emp.style.fontSize = "13px";
+              emp.textContent = maxG === 0 ? capMsg(c, 0x3fd) : capMsg(c, 0x3fc);
+              box.appendChild(emp);
+            } else {
+              const unitP = domS16(b.BT.cannonPrice[selGun]);
+              const sRow = document.createElement("div");
+              sRow.style.cssText = "display:flex;align-items:center;gap:10px;";
+              const sl = document.createElement("input");
+              sl.type = "range";
+              sl.className = "uw2-slider";
+              sl.style.flex = "1";
+              sl.min = "1";
+              sl.max = String(room);
+              sl.value = String(gunQty);
+              const valSp = document.createElement("span");
+              valSp.style.cssText = "font-size:13px;font-weight:700;min-width:110px;text-align:right;";
+              const syncG = () => { valSp.textContent = `${gunQty} 门（${(gunQty * unitP).toLocaleString()} 金币）`; };
+              sl.addEventListener("input", () => { gunQty = Number(sl.value); syncG(); });
+              syncG();
+              sRow.append(sl, valSp);
+              box.appendChild(sRow);
+
+              const buyG = document.createElement("button");
+              buyG.className = "uw2-btn uw2-btn-primary";
+              buyG.style.alignSelf = "flex-start";
+              buyG.textContent = remodelLabels[1];
+              buyG.addEventListener("click", () => {
+                const total = Math.imul(gunQty, unitP) | 0;
+                if (total > b.money) { notice = capMsg(c, 0xcf); render(); return; }
+                b.money = (b.money - total) | 0;
+                const nextQ = same ? (curG + gunQty) & 0xff : gunQty & 0xff;
+                slotView.guns = nextQ;
+                slotView.flags = (slotView.flags & ~ShipSlotFlag.CANNON_MASK) | (selGun & 0xff);
+                b.p.panels();
+                notice = `${decodeCleanCstr(codec, b.BT.cannons[selGun])} × ${nextQ}`;
+                render();
+              });
+              box.appendChild(buyG);
+            }
+          } else if (rmSub === 2) {
+            const stype = m.shipType(ship.type);
+            const cost = domS16(stype.price);
+            const p = document.createElement("div");
+            p.style.fontSize = "14px";
+            p.textContent = `${capMsg(c, 0x112, cost)}（当前载货 ${b.cargoUsed(slot)}/${ship.maxCargo}）`;
+            box.appendChild(p);
+            mountShipDesignControls(box, stype, designState, ship.maxCrew, ship.maxGuns);
+            const btn = document.createElement("button");
+            btn.className = "uw2-btn uw2-btn-primary";
+            btn.style.alignSelf = "flex-start";
+            btn.textContent = `${remodelLabels[2]}（${cost.toLocaleString()} 金币）`;
+            btn.addEventListener("click", () => {
+              if (cost > b.money) { notice = capMsg(c, 0xcf); render(); return; }
+              const nextCargo = Math.max(0, stype.capacity - designState.crew - designState.guns);
+              if (domS16(b.cargoUsed(slot)) > domS16(nextCargo)) { notice = capMsg(c, 0x14); render(); return; }
+              b.money = (b.money - cost) | 0;
+              ship.maxCargo = nextCargo;
+              ship.maxCrew = designState.crew;
+              ship.maxGuns = designState.guns;
+              slotView.crew = plUmin(slotView.crew, ship.maxCrew);
+              slotView.guns = plUmin(slotView.guns, ship.maxGuns);
+              b.p.panels();
+              notice = `${decodeCleanCstr(codec, ship.nameBytes)}：载货 ${nextCargo} · 水手 ${designState.crew} · 火炮 ${designState.guns}`;
+              render();
+            });
+            box.appendChild(btn);
+          } else {
+            const curName = decodeCleanCstr(codec, ship.nameBytes);
+            const inp = document.createElement("input");
+            inp.type = "text";
+            inp.maxLength = 12;
+            inp.value = curName;
+            inp.style.cssText = "width:100%;padding:8px 12px;font-size:16px;font-weight:700;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);";
+            const btn = document.createElement("button");
+            btn.className = "uw2-btn uw2-btn-primary";
+            btn.style.alignSelf = "flex-start";
+            btn.textContent = remodelLabels[3];
+            btn.addEventListener("click", () => {
+              const nv = inp.value.trim();
+              if (!nv) return;
+              const encoded = encodeUtf8FieldBytes(nv, 14);
+              if (!encoded.length) return;
+              writeShipName(ship, encoded);
+              b.p.panels();
+              notice = nv;
+              render();
+            });
+            box.append(inp, btn);
+          }
+          if (remodelBox) remodelBox.replaceWith(box);
+          else remodelRight.appendChild(box);
+          remodelBox = box;
+          return;
+        }
 
         shell.h.body.innerHTML = "";
         const split = document.createElement("div");
@@ -661,234 +907,6 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
               render();
             });
             box.appendChild(sellBtn);
-          }
-          right.appendChild(box);
-        } else if (tab === 4) {
-          // ---- 4. 改造（船首像 / 武装 / 积载比例变更 / 船名变更，全部内置分页） ----
-          if (selIdx >= fleetSlots.length) selIdx = Math.max(0, fleetSlots.length - 1);
-          const lt = document.createElement("div");
-          lt.className = "uw2-pane-title";
-          lt.textContent = "自舰队";
-          left.appendChild(lt);
-
-          const list = document.createElement("div");
-          list.className = "uw2-list-col";
-          fleetSlots.forEach((slot, idx) => {
-            const slotView = heroOrDockSlot(m, slot), ship = m.ship(slotView.ship);
-            const row = document.createElement("button");
-            row.className = `uw2-row-card ${idx === selIdx ? "selected" : ""}`;
-            row.style.cssText = "display:flex;justify-content:space-between;align-items:center;";
-            row.innerHTML = `<span class="uw2-item-name">${decodeCleanCstr(codec, ship.nameBytes)}</span><span class="uw2-item-meta">火炮 ${slotView.guns}/${ship.maxGuns}</span>`;
-            row.addEventListener("click", () => { selIdx = idx; render(); });
-            list.appendChild(row);
-          });
-          left.appendChild(list);
-
-          const rt = document.createElement("div");
-          rt.className = "uw2-pane-title";
-          rt.textContent = tabLabels[4];
-          right.appendChild(rt);
-
-          const subBar = document.createElement("div");
-          subBar.style.cssText = "display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;flex-shrink:0;";
-          remodelLabels.forEach((rl, ri) => {
-            const sb = document.createElement("button");
-            sb.className = `uw2-btn ${rmSub === ri ? "active" : ""}`;
-            sb.style.cssText = "white-space:nowrap;flex-shrink:0;";
-            sb.textContent = rl;
-            sb.addEventListener("click", () => {
-              rmSub = ri;
-              syncRemodelNotice();
-              render();
-            });
-            subBar.appendChild(sb);
-          });
-          right.appendChild(subBar);
-
-          const box = document.createElement("div");
-          box.className = "uw2-action-box uw2-pane-scroll-box";
-          box.setAttribute("data-uw2-scroll", "1");
-
-          const slot = fleetSlots[selIdx];
-          const slotView = heroOrDockSlot(m, slot), cs = m.crewSlot(slot), ship = m.ship(slotView.ship);
-
-          if (rmSub === 0) {
-            // 船首像
-            if (selFig > figCount) selFig = 1;
-            const baseF = baseFigCount();
-            if (figCount > baseF) {
-              const rares: string[] = [];
-              for (let v = baseF + 1; v <= figCount; v++) {
-                rares.push(figTab[v] ? decodeCleanCstr(codec, figTab[v]) : `#${v}`);
-              }
-              const rareBan = document.createElement("div");
-              rareBan.style.cssText = "padding:6px 10px;border-radius:6px;background:rgba(218,165,32,0.16);border:1px solid rgba(184,134,11,0.55);color:#7c4d08;font-size:12.5px;font-weight:700;";
-              rareBan.textContent = `★ 稀有船首像已出现：${rares.join(" / ")}`;
-              box.appendChild(rareBan);
-            }
-            const fGrid = document.createElement("div");
-            fGrid.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:6px;";
-            for (let v = 1; v <= figCount; v++) {
-              const nm = figTab[v] ? decodeCleanCstr(codec, figTab[v]) : `#${v}`;
-              const price = v * v * 500;
-              const isRare = v > baseF;
-              const equipped = cs.figurehead === v;
-              const fb = document.createElement("button");
-              fb.className = `uw2-row-card ${selFig === v ? "selected" : ""}`;
-              fb.style.cssText =
-                "display:flex;justify-content:space-between;align-items:center;padding:7px 10px;font-size:13px;" +
-                (isRare ? "border-color:rgba(184,134,11,0.75);background:rgba(255,244,204,0.72);" : "");
-              const labelTxt = `${isRare ? "★ " : ""}${nm}${equipped ? " · 已装" : ""}`;
-              fb.innerHTML = `<span style="${isRare ? "font-weight:700;color:#7c4d08;" : ""}">${labelTxt}</span><span style="color:#7c5216;">${price.toLocaleString()}</span>`;
-              fb.addEventListener("click", () => { selFig = v; render(); });
-              fGrid.appendChild(fb);
-            }
-            box.appendChild(fGrid);
-
-            const price = selFig * selFig * 500;
-            const okBtn = document.createElement("button");
-            okBtn.className = "uw2-btn uw2-btn-primary";
-            okBtn.style.alignSelf = "flex-start";
-            okBtn.textContent = `${remodelLabels[0]}（${price.toLocaleString()} 金币）`;
-            okBtn.addEventListener("click", () => {
-              if (b.money < price) { notice = capMsg(c, 0xcf); render(); return; }
-              b.money = (b.money - price) | 0;
-              cs.figurehead = selFig;
-              b.p.panels();
-              notice = figTab[selFig] ? decodeCleanCstr(codec, figTab[selFig]) : "";
-              render();
-            });
-            box.appendChild(okBtn);
-          } else if (rmSub === 1) {
-            // 武装
-            if (selGun > gunCount) selGun = 1;
-            const baseG = baseGunCount();
-            if (gunCount > baseG) {
-              const rares: string[] = [];
-              for (let v = baseG + 1; v <= gunCount; v++) {
-                rares.push(decodeCleanCstr(codec, b.BT.cannons[v]));
-              }
-              const rareBan = document.createElement("div");
-              rareBan.style.cssText = "padding:6px 10px;border-radius:6px;background:rgba(218,165,32,0.16);border:1px solid rgba(184,134,11,0.55);color:#7c4d08;font-size:12.5px;font-weight:700;";
-              rareBan.textContent = `★ 稀有武装已出现：${rares.join(" / ")}`;
-              box.appendChild(rareBan);
-            }
-            const gGrid = document.createElement("div");
-            gGrid.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:6px;";
-            for (let v = 1; v <= gunCount; v++) {
-              const nm = decodeCleanCstr(codec, b.BT.cannons[v]);
-              const unitP = domS16(b.BT.cannonPrice[v]);
-              const isRare = v > baseG;
-              const gb = document.createElement("button");
-              gb.className = `uw2-row-card ${selGun === v ? "selected" : ""}`;
-              gb.style.cssText =
-                "display:flex;justify-content:space-between;align-items:center;padding:7px 10px;font-size:13px;" +
-                (isRare ? "border-color:rgba(184,134,11,0.75);background:rgba(255,244,204,0.72);" : "");
-              gb.innerHTML = `<span style="${isRare ? "font-weight:700;color:#7c4d08;" : ""}">${isRare ? "★ " : ""}${nm}</span><span style="color:#7c5216;">${unitP.toLocaleString()}</span>`;
-              gb.addEventListener("click", () => { selGun = v; render(); });
-              gGrid.appendChild(gb);
-            }
-            box.appendChild(gGrid);
-
-            const same = (slotView.flags & ShipSlotFlag.CANNON_MASK) === selGun;
-            const maxG = ship.maxGuns;
-            const curG = slotView.guns;
-            const room = same ? Math.max(0, maxG - curG) : maxG;
-            if (gunQty > room) gunQty = room;
-            if (gunQty < 1 && room > 0) gunQty = 1;
-
-            if (room <= 0) {
-              const emp = document.createElement("div");
-              emp.style.fontSize = "13px";
-              emp.textContent = maxG === 0 ? capMsg(c, 0x3fd) : capMsg(c, 0x3fc);
-              box.appendChild(emp);
-            } else {
-              const unitP = domS16(b.BT.cannonPrice[selGun]);
-              const sRow = document.createElement("div");
-              sRow.style.cssText = "display:flex;align-items:center;gap:10px;";
-              const sl = document.createElement("input");
-              sl.type = "range";
-              sl.className = "uw2-slider";
-              sl.style.flex = "1";
-              sl.min = "1";
-              sl.max = String(room);
-              sl.value = String(gunQty);
-              const valSp = document.createElement("span");
-              valSp.style.cssText = "font-size:13px;font-weight:700;min-width:110px;text-align:right;";
-              const syncG = () => { valSp.textContent = `${gunQty} 门（${(gunQty * unitP).toLocaleString()} 金币）`; };
-              sl.addEventListener("input", () => { gunQty = Number(sl.value); syncG(); });
-              syncG();
-              sRow.append(sl, valSp);
-              box.appendChild(sRow);
-
-              const buyG = document.createElement("button");
-              buyG.className = "uw2-btn uw2-btn-primary";
-              buyG.style.alignSelf = "flex-start";
-              buyG.textContent = remodelLabels[1];
-              buyG.addEventListener("click", () => {
-                const total = Math.imul(gunQty, unitP) | 0;
-                if (total > b.money) { notice = capMsg(c, 0xcf); render(); return; }
-                b.money = (b.money - total) | 0;
-                const nextQ = same ? (curG + gunQty) & 0xff : gunQty & 0xff;
-                slotView.guns = nextQ;
-                slotView.flags = (slotView.flags & ~ShipSlotFlag.CANNON_MASK) | (selGun & 0xff);
-                b.p.panels();
-                notice = `${decodeCleanCstr(codec, b.BT.cannons[selGun])} × ${nextQ}`;
-                render();
-              });
-              box.appendChild(buyG);
-            }
-          } else if (rmSub === 2) {
-            // 积载比例变更（就地滑杆调整，零弹窗）
-            const stype = m.shipType(ship.type);
-            const cost = domS16(stype.price);
-            const p = document.createElement("div");
-            p.style.fontSize = "14px";
-            p.textContent = `${capMsg(c, 0x112, cost)}（当前载货 ${b.cargoUsed(slot)}/${ship.maxCargo}）`;
-            box.appendChild(p);
-            mountShipDesignControls(box, stype, designState, ship.maxCrew, ship.maxGuns);
-            const btn = document.createElement("button");
-            btn.className = "uw2-btn uw2-btn-primary";
-            btn.style.alignSelf = "flex-start";
-            btn.textContent = `${remodelLabels[2]}（${cost.toLocaleString()} 金币）`;
-            btn.addEventListener("click", () => {
-              if (cost > b.money) { notice = capMsg(c, 0xcf); render(); return; }
-              const nextCargo = Math.max(0, stype.capacity - designState.crew - designState.guns);
-              if (domS16(b.cargoUsed(slot)) > domS16(nextCargo)) { notice = capMsg(c, 0x14); render(); return; }
-              b.money = (b.money - cost) | 0;
-              ship.maxCargo = nextCargo;
-              ship.maxCrew = designState.crew;
-              ship.maxGuns = designState.guns;
-              slotView.crew = plUmin(slotView.crew, ship.maxCrew);
-              slotView.guns = plUmin(slotView.guns, ship.maxGuns);
-              b.p.panels();
-              notice = `${decodeCleanCstr(codec, ship.nameBytes)}：载货 ${nextCargo} · 水手 ${designState.crew} · 火炮 ${designState.guns}`;
-              render();
-            });
-            box.appendChild(btn);
-          } else {
-            // 船名变更（就地输入改名）
-            const curName = decodeCleanCstr(codec, ship.nameBytes);
-            const inp = document.createElement("input");
-            inp.type = "text";
-            inp.maxLength = 12;
-            inp.value = curName;
-            inp.style.cssText = "width:100%;padding:8px 12px;font-size:16px;font-weight:700;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);";
-            const btn = document.createElement("button");
-            btn.className = "uw2-btn uw2-btn-primary";
-            btn.style.alignSelf = "flex-start";
-            btn.textContent = remodelLabels[3];
-            btn.addEventListener("click", () => {
-              const nv = inp.value.trim();
-              if (!nv) return;
-              const encoded = encodeUtf8FieldBytes(nv, 14);
-              if (!encoded.length) return;
-              writeShipName(ship, encoded);
-              b.p.panels();
-              notice = nv;
-              render();
-            });
-            box.append(inp, btn);
           }
           right.appendChild(box);
         } else {

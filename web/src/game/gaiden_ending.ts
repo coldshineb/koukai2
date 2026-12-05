@@ -1,17 +1,14 @@
 // game/gaiden_ending.ts — 外传结局 1:1 帧缓冲模拟器 (对照 koukaigd.exe 0x404170..0x4044cc & 0x43da60..0x43e059)
 //
 // 架构与本篇 game/ending.js (END.EXE 移植) 完全一致：
-// - 关闭 wideRenderer，切入 Screen 模式 B 原生 640×400 索引帧缓冲 (scr.fb)
+// - 切入 Screen 模式 B 原生 640×400 索引帧缓冲 (scr.fb)
 // - 直接使用原版 DATA1.LZW[14] 提取的 4 平面交错窗框图块 (0x2c20..0x2e20)、16×16 闪烁 ▽ 光标 (0x20b0) 与帆船网点墙纸 (0x3ca0..0x3ea0)
 // - 所有事件 CG (event_08..11)、角色头像 (64×80)、沉船图 (g1_61) 无损量化为原版 0x45b9b8 16 色 VGA 索引写入 scr.fb
 // - 文字以 1bpp 16×16 点阵直接写入 scr.fb (ASCII 用原版 8×8 ROM 纵向加倍，汉字以 16×16 1-bit 宋体点阵光栅化)
 // - 调色盘淡入/淡黑 (0x4045d0 / 0x404600) 逐拍步进 4-bit (B,R,G) VGA DAC；米兰达书信逐像素操作 scr.fb.copyWithin 向上滚屏
 // - 窗口保存/还原堆栈 (0x42e670 / 0x433d60) 按原版从上下两端每拍 8 行向中间收合；Bad Ending 窗按原版 0x433840 中轴向左右展开
 import { SCREEN_H, SCREEN_W, dac8 } from "../core/screen.js";
-import { hasDom } from "../ui/modals.ts";
-import { hideDomWorldHud } from "../ui/hud.ts";
-import { hideDomBattleHud } from "../ui/battle_hud.ts";
-import { hideDomDuelHud } from "../ui/duel_hud.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
 
 // koukaigd.exe 0x45b9b8 默认 16 色 VGA 调色盘 (48 bytes, 每色 B,R,G 4-bit 0..15)
@@ -943,17 +940,11 @@ export class GaidenEnding {
   // ---- 主入口 ----
   async run(code: number | string, heroId: number): Promise<void> {
     // 隐藏所有现代 HUD，切入原生 Screen Mode B (与 game/ending.js:820-825 完全一致)
-    if (hasDom()) {
-      hideDomWorldHud();
-      hideDomBattleHud();
-      hideDomDuelHud();
-    }
-    const prevRenderer = this.scr.wideRenderer;
+    const ui = getUI(this.ctx);
+    ui.stage.hideAllHuds();
     const prevMatte = this.scr.matteColor;
     const prevTimeScale = this.sys.timeScale;
-    this.scr.wideRenderer = null;
-    this.scr.wideDialog = null;
-    this.scr.wideOverlays.length = 0;
+    ui.stage.enterClassicFramebuffer();
     this.scr.setAtmosphere?.({ active: false });
     this.scr.matteColor = "#000000";
     this.scr.clear(0);
@@ -1001,7 +992,7 @@ export class GaidenEnding {
       }
       this.fastKeyHeld = false;
       this.scr.matteColor = prevMatte;
-      this.scr.wideRenderer = prevRenderer === null ? null : null;
+      ui.stage.enterClassicFramebuffer();
       this.scr.clear(0);
       this.sys.timeScale = prevTimeScale || 1;
       this.flushKeys();

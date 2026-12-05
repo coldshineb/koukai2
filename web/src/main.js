@@ -170,7 +170,10 @@ const shell = new ModernShell({
 });
 ctx.runtime = runtime;
 ctx.shell = shell;
-ctx.modernUI = new ModernGameUI(shell.overlay, ctx);
+const modernUI = new ModernGameUI(shell.overlay, ctx);
+modernUI.installControls();
+ctx.ui = modernUI;
+ctx.modernUI = modernUI;
 ctx.scenarioHost = new ModernScenarioHost(ctx, shell.overlay, () => ctx.events?.scene, {
   runDuel: (sc, person, duelVar) => duelFromScenario(sc, person, duelVar),
   triggerEnding: (scene, code) => mainEnding(scene, code),

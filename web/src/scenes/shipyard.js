@@ -10,39 +10,31 @@ import {
   writeShipName,
 } from "../model/world_helpers.ts";
 import { domS16, domUmin16 } from "../domain/economy.ts";
-import { hasDom } from "../ui/modals.ts";
-import { runDomLeftoversModal, runDomShipyardWorkbench } from "../ui/buildings/shipyard.ts";
 
 class ShipyardMixin {
   // ================= 2 造船厂 1fd9:cc01 =================
   async shipyard() {
-    const m = this.m, g = m.globals, { palette, menu } = this.c;
-    if (!hasDom()) { palette.setTarget(palette.table("ships")); await palette.fadeToTarget(); }
+    const m = this.m, g = m.globals, { menu } = this.c;
+    await this.ui.stage.applyClassicPalette("ships");
     if (g.dailyFlags & 2) { this.greet(0xf9); await this.wait(); return; }
-    if (hasDom() && this.c.codec) {
-      await runDomShipyardWorkbench(this);
-      this.fleetRecalc();
-      return;
-    }
-    this.greet(0x4d);
-    let sel;
-    do {
-      const items = this.c.menuItems(22), cache = m.usedShipCache(0);
-      let n = 0; for (let i = 0; i < 5; i++) if (cache.getShipTypes(i) !== GameConst.EMPTY_SLOT) n++;   // seg0:5cc4(0) 中古船表第 1 笔
-      if (!n) menu.disabled |= 2;
-      this.b2f4 = this.b2f5 = this.b2f6 = this.b2f7 = 0xff; this.b2f8 = 0;
-      sel = await this.menu(items);
-      if (sel !== 0xff) {
-        await [() => this.newShip(), () => this.usedShip(), () => this.repair(), () => this.sellShip(),
-          () => this.remodel(), () => this.invest()][sel]();
-        this.after();
-      }
-    } while (sel !== 0xff && !(g.dailyFlags & 2));
+    await this.ui.workbenches.runShipyard(this, async () => {
+      this.greet(0x4d);
+      let sel;
+      do {
+        const items = this.c.menuItems(22), cache = m.usedShipCache(0);
+        let n = 0; for (let i = 0; i < 5; i++) if (cache.getShipTypes(i) !== GameConst.EMPTY_SLOT) n++;   // seg0:5cc4(0) 中古船表第 1 笔
+        if (!n) menu.disabled |= 2;
+        this.b2f4 = this.b2f5 = this.b2f6 = this.b2f7 = 0xff; this.b2f8 = 0;
+        sel = await this.menu(items);
+        if (sel !== 0xff) {
+          await [() => this.newShip(), () => this.usedShip(), () => this.repair(), () => this.sellShip(),
+            () => this.remodel(), () => this.invest()][sel]();
+          this.after();
+        }
+      } while (sel !== 0xff && !(g.dailyFlags & 2));
+    });
     this.fleetRecalc();
-    if (!hasDom()) {
-      palette.selectTimePalette(this.c.rt.time, false, g.weather);             // 0fea:98ce
-      await palette.fadeToTarget();
-    }
+    await this.ui.stage.restoreClassicTimePalette(this.c.rt.time, false, g.weather);             // 0fea:98ce
   }
   sTodo(n) { this.todo(n); }
   // 2bd77 造新船
@@ -199,17 +191,15 @@ class ShipyardMixin {
   }
   // 0fea:e788 + 0fea:fe57 + 8ebc(2)
   async leftovers(left) {
-    if (this.c.scr.wideRenderer && hasDom() && this.c.codec) {
-      await runDomLeftoversModal(this, left.goods, left.amt);
-      return;
-    }
-    this.fleetTable();
-    await this.distribute(left.goods, left.amt);
-    await this.p.interior(2);
+    return this.ui.workbenches.runLeftovers(this, left.goods, left.amt, async () => {
+      this.fleetTable();
+      await this.distribute(left.goods, left.amt);
+      await this.p.interior(2);
+    });
   }
   // 1e628 舰队表 (不保存背景)
   fleetTable() {
-    if (this.c.scr.wideRenderer && hasDom()) return;
+    if (this.ui.stage.isWideActive()) return;
     const m = this.m, { win, con, printf } = this.c, F = this.LO.fmt;
     let n = 0;
     for (let i = 0; i < GameConst.FLEET_SHIPS; i++) if ((heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE) n++;
@@ -340,31 +330,29 @@ class ShipyardMixin {
   }
   // 1fcf7 (0fea:fe57) 剩余货物分配: 选舰队的船 → 装卸; Esc → 确认 (还有剩 0xd3 / 全部装完 0xdb)
   async distribute(lg, la) {
-    if (this.c.scr.wideRenderer && hasDom() && this.c.codec) {
-      await runDomLeftoversModal(this, lg, la);
-      return;
-    }
-    const { win, menu, con, message } = this.c, R = menu.rects;
-    win.shadowedSaved(0x3a, 0x40, 0x14, 0xd0, 1);
-    this.leftList(lg, la);
-    for (;;) {
-      const n = this.fleetShips();                                         // 1e8b5
-      menu.count = n;
-      for (let i = 0; i < n; i++) R[i] = { x0: 0x88, x1: 0x1b8, y0: (i + 3) * 0x18, y1: i * 0x18 + 0x58 };
-      R[n] = { x0: 0x78, x1: 0x1d0, y0: 0x20, y1: (0x18 * n + 0x50) & 0xffff };
-      con.bg = 0x0f;
-      const sel = await menu.customMenu(n, 1, 1);
-      if (sel === 0xff) {
-        let sum = 0; for (let i = 0; i < 9; i++) sum = (sum + la[i]) & 0xffff;
-        win.shadowedSaved(0x1e, 0x120, 0x1c, 0x48, 1);                     // 1edb5
-        message(sum ? 0xd3 : 0xdb);
-        if (await menu.yesNo()) { await win.close(); await win.close(); return; }
-        await win.close();
-        continue;
+    return this.ui.workbenches.runLeftovers(this, lg, la, async () => {
+      const { win, menu, con, message } = this.c, R = menu.rects;
+      win.shadowedSaved(0x3a, 0x40, 0x14, 0xd0, 1);
+      this.leftList(lg, la);
+      for (;;) {
+        const n = this.fleetShips();                                         // 1e8b5
+        menu.count = n;
+        for (let i = 0; i < n; i++) R[i] = { x0: 0x88, x1: 0x1b8, y0: (i + 3) * 0x18, y1: i * 0x18 + 0x58 };
+        R[n] = { x0: 0x78, x1: 0x1d0, y0: 0x20, y1: (0x18 * n + 0x50) & 0xffff };
+        con.bg = 0x0f;
+        const sel = await menu.customMenu(n, 1, 1);
+        if (sel === 0xff) {
+          let sum = 0; for (let i = 0; i < 9; i++) sum = (sum + la[i]) & 0xffff;
+          win.shadowedSaved(0x1e, 0x120, 0x1c, 0x48, 1);                     // 1edb5
+          message(sum ? 0xd3 : 0xdb);
+          if (await menu.yesNo()) { await win.close(); await win.close(); return; }
+          await win.close();
+          continue;
+        }
+        await this.shipLoad(this.c.persons[sel], lg, la);
+        this.fleetTable();
       }
-      await this.shipLoad(this.c.persons[sel], lg, la);
-      this.fleetTable();
-    }
+    });
   }
   // 2b326 折抵船 (b2f4) 的砲、水手、补给与货物 (原版目的船位也是 b2f4)
   transfer(flag, left) {

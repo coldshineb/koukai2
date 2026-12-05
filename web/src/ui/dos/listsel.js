@@ -6,9 +6,6 @@
 // 列格式化函数 DS:a1d8[k] (far 指针, AX = 项目值, 返回已输出字数)。
 // 沿用菜单引擎的状态: cur=a160 prev=a15a count=a158 mouseFlag=a14e hit=a150 bracket=a162 rects=bdcc
 
-import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
-import { hasDom, runDomList } from "../modals.ts";
-import { UI_STR } from "../strings.ts";
 import { GameConst, ItemFlag } from "../../model/flags.ts";
 import { fleetShipSlot, getListParam, heroFleet, heroOrDockSlot, setListParam } from "../../model/world_helpers.ts";
 
@@ -40,10 +37,7 @@ export class ListSelect {
   get start() { return getListParam(this.model, this.k, 4); } set start(v) { setListParam(this.model, this.k, 4, v); }
 
   // 0fea:5bd0
-  async select(al, count, promptText) {
-    if (this.c.scr.wideRenderer && this.c.codec) {
-      return this.wideSelect(al, count, promptText);
-    }
+  async select(al, count) {
     const { sys, win } = this.c, m = this.m;
     this.total = count; m.cur = 0;                                     // [bcd2], [a160]
     this.k = al & 0x3f;
@@ -58,25 +52,6 @@ export class ListSelect {
     if (al & 0x80) { sys.mouseHide(); await win.close(); sys.mouseShow(); }
     if ((al & 0x40) && r !== -1) r = this.c.persons[r];
     return r;
-  }
-  captureRowText(val) {
-    return captureConsoleText(this.c, () => this.format(val));
-  }
-  async wideSelect(al, count, promptText) {
-    const { sys, scr, codec } = this.c, m = this.m;
-    this.total = count;
-    this.k = al & 0x3f;
-    const titleBytes = (this.titles ??= this.c.menuItems(0x2f))[this.k] ?? Uint8Array.of(0);
-    const title = UI_STR.listTitles[this.k] ?? toSimp(decodeCleanCstr(codec, titleBytes));
-    const rows = [];
-    for (let i = 0; i < count; i++) rows.push(this.captureRowText(this.c.persons[i]));
-    if (hasDom()) {
-      await m.waitRelease();
-      const sel = await runDomList(title, rows, promptText);
-      await m.waitRelease();
-      return (al & 0x40) && sel !== -1 ? this.c.persons[sel] : sel;
-    }
-    return -1;
   }
   // 14e9b 外框、滚动条槽、标题
   drawFrame() {

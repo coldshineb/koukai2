@@ -167,6 +167,10 @@ export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElem
     root.prepend(notice);
   }
 
+  const isDirty = () => order.some((slot, i) => slot !== oldSlots[i]);
+  let resetBtn: HTMLButtonElement | null = null;
+  let okBtn: HTMLButtonElement | null = null;
+
   const finish = (apply: boolean) => {
     onFinish?.();
     if (apply) {
@@ -183,19 +187,24 @@ export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElem
   };
 
   if (oldSlots.length > 1) {
-    const cancelBtn = document.createElement("button");
-    cancelBtn.className = "uw2-btn";
-    cancelBtn.textContent = "取消";
-    cancelBtn.addEventListener("click", () => finish(false));
+    resetBtn = document.createElement("button");
+    resetBtn.className = "uw2-btn";
+    resetBtn.textContent = onFinish ? "取消" : "重置";
+    resetBtn.addEventListener("click", () => finish(false));
 
-    const okBtn = document.createElement("button");
+    okBtn = document.createElement("button");
     okBtn.className = "uw2-btn uw2-btn-primary";
     okBtn.textContent = "确定";
     okBtn.addEventListener("click", () => finish(true));
-    actions.append(cancelBtn, okBtn);
+    actions.append(resetBtn, okBtn);
   }
 
   const render = () => {
+    if (!onFinish && resetBtn && okBtn) {
+      const dirty = isDirty();
+      resetBtn.disabled = !dirty;
+      okBtn.disabled = !dirty;
+    }
     preserveScroll(roster, () => {
       roster.replaceChildren();
 
@@ -209,7 +218,7 @@ export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElem
         const crew = slotView.crew, spd = (b.shipSpeed(slot) + 1) >> 1;
 
         const card = document.createElement("div");
-        card.className = "uw2-slot-card";
+        card.className = `uw2-slot-card${slot !== oldSlots[idx] ? " is-moved" : ""}`;
         card.style.gap = "12px";
 
         const num = document.createElement("span");

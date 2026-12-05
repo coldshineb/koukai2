@@ -14,10 +14,6 @@ import {
 import { domS16, domUmin16 } from "../domain/economy.ts";
 import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
 import { encodeTextLossy, toSimp } from "../ui/t2s.ts";
-import { runDomInfoLines } from "../ui/modals.ts";
-import { hasDom } from "../ui/modals.ts";
-import { runDomTavernWorkbench } from "../ui/buildings/tavern.ts";
-import { runDomPersonInfo } from "../ui/fleet_panel.ts";
 
 class TavernMixin {
   // 27592 / 275d2 本港的酒吧女郎 (m.barmaid(i))
@@ -47,38 +43,34 @@ class TavernMixin {
     const girlA = this.tavernGirlA();                                        // [aeec]
     this.girl = this.tavernGirl();                                           // [aeee]
     const drink = this.T.liquors[m.portEconomy(this.port).liquor];
-    if (hasDom() && this.c.scr.wideRenderer && this.c.codec) {
-      if (this.noEvent()) {
-        if (girlA) {
-          this.talkGirl(0x61, m.barmaid(0).addr);
-          this.talkMessage2(0x11, hero.givenNameBytes, drink);
-          await this.wait(); await this.closeTalk();
+    return this.ui.workbenches.runTavern(
+      this,
+      drink,
+      girlA,
+      () => (this.gambleG ??= new Gamble(this)).run(),
+      async () => {
+        if (this.noEvent()) {
+          if (girlA) {
+            this.talkGirl(0x61, m.barmaid(0).addr);
+            this.talkMessage2(0x11, hero.givenNameBytes, drink);
+            await this.wait(); await this.closeTalk();
+          } else this.greet(0x12, drink);
+          if (this.girl) await this.girlHello();
         }
-        if (this.girl) await this.girlHello();
-      }
-      await runDomTavernWorkbench(this, drink, () => (this.gambleG ??= new Gamble(this)).run());
-      return;
-    }
-    if (this.noEvent()) {
-      if (girlA) {
-        this.talkGirl(0x61, m.barmaid(0).addr);
-        this.talkMessage2(0x11, hero.givenNameBytes, drink);
-        await this.wait(); await this.closeTalk();
-      } else this.greet(0x12, drink);
-      if (this.girl) await this.girlHello();
-    }
-    const items = this.c.menuItems(15);
-    let sel;
-    do {
-      if (g.dailyFlags & 1) menu.disabled |= 1;
-      if (!this.girl) menu.disabled |= 0x10;
-      if (!this.fleetShips()) menu.disabled |= 3;
-      sel = await this.menu(items);
-      if (sel !== 0xff) await [() => this.hire(), () => this.dismiss(), () => this.drink(),
-        () => this.chat(), () => this.barGirl(), () => (this.gambleG ??= new Gamble(this)).run()][sel]();
-      this.after();
-    } while (sel !== 0xff);
-    palette.selectTimePalette(g.time, false, g.weather);                     // 0fea:98ce
+        const items = this.c.menuItems(15);
+        let sel;
+        do {
+          if (g.dailyFlags & 1) menu.disabled |= 1;
+          if (!this.girl) menu.disabled |= 0x10;
+          if (!this.fleetShips()) menu.disabled |= 3;
+          sel = await this.menu(items);
+          if (sel !== 0xff) await [() => this.hire(), () => this.dismiss(), () => this.drink(),
+            () => this.chat(), () => this.barGirl(), () => (this.gambleG ??= new Gamble(this)).run()][sel]();
+          this.after();
+        } while (sel !== 0xff);
+        palette.selectTimePalette(g.time, false, g.weather);                     // 0fea:98ce
+      },
+    );
   }
   tvTodo(n) { this.todo(n); }
   // ================= 酒馆: 饮酒叙话 1fd9:5f16 =================
@@ -248,7 +240,7 @@ class TavernMixin {
     const f = M.fleet;
     if (f < 0x46 && f >= 0x3c) {
       message(0x35b + sys.rng.random(2));
-      if (!hasDom()) await this.wait();
+      if (!this.ui.isModern) await this.wait();
       this.aef0 = 1;
       return 1;
     }
@@ -262,7 +254,7 @@ class TavernMixin {
       else message(0x8a, nation, kind, this.T.crewRoles[M.role], M.givenNameBytes);
     }
     // 现代 DOM 模式下菜单弹窗顶部会直接内嵌当前自我介绍，与旅馆一致，无需先停顿多点一次对话栏
-    if (!hasDom()) await this.wait();
+    if (!this.ui.isModern) await this.wait();
     return 1;
   }
   // 26000 自我介绍文本 (不弹对话框, 供工作台人物卡显示); 同时设置 treat() 需要的 aef0
@@ -348,19 +340,18 @@ class TavernMixin {
   // 新增 (非原版): 查看航海者能力 — 复用「情报 → 人物情报」的 Commands.personInfo
   mateStatsLabel() { return encodeTextLossy(this.c.font, "查看能力{00}"); }
   async mateStats() {
-    const { win, scr, art } = this.c, cm = this.p.commandsObj?.();
+    const { win } = this.c, cm = this.p.commandsObj?.();
     if (!cm) return 1;
-    const wide = scr.wideRenderer && this.c.codec;
-    const keep = this._wideTalk ? this._wideTalk.raw.slice() : null;
+    const wide = this.ui.stage.isWideActive();
+    const keep = this.ui.primitives.saveTalkRaw();
     if (wide) this.endWideTalk();                                       // 避免 personInfo 的文字写进对话框
     win.save(0x0f, 0x20, 0x28, 0x160);
     const data = cm.personInfo(this.mateNo, 0x0f, 0);
-    if (wide && hasDom() && data) await runDomPersonInfo(art, data.personBytes, data.headerLines, data.stats, data.detailLines);
-    else await this.wait();
+    await this.ui.workbenches.runPersonInfo(data, () => this.wait());
     await win.close();
     if (wide) {
       this.talkPerson(this.mateNo);
-      if (keep && this._wideTalk) { this._wideTalk.raw.push(...keep); this._wideTalk.sync(); }
+      this.ui.primitives.restoreTalkRaw(keep);
     }
     return 1;
   }
@@ -369,7 +360,7 @@ class TavernMixin {
     const m = this.m, { message, sys } = this.c, M = personByAddr(m, this.mate), H = m.heroPerson();
     const sc = await this.mateScenario(false); if (sc !== null) return sc;
     this.talkTop(m.globals.hero); message(0x30); await this.wait(); await this.closeTalk();
-    if (this.c.scr.wideRenderer && this.c.codec) this.talkPerson(this.mateNo);
+    if (this.ui.stage.isWideActive()) this.talkPerson(this.mateNo);
     if (!(await this.mateHireCheck(strict))) return 1;
     let mx = 0, di = 0;
     for (let i = 0; i < 7; i++) if (M.getStats(i) > mx) { di = i; mx = M.getStats(i); }
@@ -424,7 +415,7 @@ class TavernMixin {
   // 26246 剧本: 交付后的报酬 (或被骗)
   async questReward() {
     const m = this.m, w = getWorkState(m), { message, sys } = this.c, M = personByAddr(m, this.mate), H = m.heroPerson();
-    const hero = m.globals.hero, wide = this.c.scr.wideRenderer && this.c.codec;
+    const hero = m.globals.hero, wide = this.ui.stage.isWideActive();
     this.talkTop(hero); message(0x260, M.givenNameBytes, M.familyNameBytes); await this.wait();
     const escaped = sys.rng.random(100) > H.getStats(7) && !sys.rng.random(3);
     const n = escaped ? 0 : domS16(w.rewardScale);
@@ -521,15 +512,15 @@ class TavernMixin {
   }
   // 2e09:681c (348ac → 347a0) 发现物数据窗口: COLONY.DAT 第 n 笔 (+0 名称, +0f 图, +10 说明), 种类 DS:0952[+6 & 7], 重要度 MENU #0x22[+5 / 25]
   async discInfo(n) {
-    const m = this.m, { con, printf, kao, scr, win, codec } = this.c, B = this.BG, d = m.discovery(n);
+    const m = this.m, { con, printf, kao, scr, win } = this.c, B = this.BG, d = m.discovery(n);
     m.globals.discoveryId = n;                                                     // 348ac: [8246] = 发现物编号
-    if (scr.wideRenderer && codec) {
+    const handled = await this.ui.primitives.showInfoLines(() => {
       const { title, category, importance, description, imageUrl } = this.discoveryDetails(n);
       const descLines = [];
       for (let i = 0; i < description.length; i += 24) descLines.push(description.slice(i, i + 24));
-      await runDomInfoLines(title, [category, importance, "", ...descLines], undefined, imageUrl);
-      return;
-    }
+      return { title, lines: [category, importance, "", ...descLines], imageUrl };
+    });
+    if (handled !== null) return;
     const imp = this.c.menuItems(0x22), rec = ListSelect.colonyRec(this.c, n);
     await win.open(0x0f, 0x20, 0x1c, 0xd0, 0);                              // seg0:74f7
     kao.drawItem(scr, rec[0x0f], 0x11, 0x30);                               // seg0:7d4c
@@ -565,12 +556,17 @@ class TavernMixin {
       const r = await this.listSel().select(0x8d, L.length);
       if (r === -1) return;
       it = this.c.persons[r] & 0xff;
-      if (this.c.scr.wideRenderer && this.c.codec) {
+      const picked = await this.ui.primitives.showInfoLines(() => {
         const item = m.item(it);
-        const lines = this.itemInfoLines(it, 0);
-        const title = decodeCleanCstr(this.c.codec, item.nameBytes);
-        const imgUrl = this.c.art?.discoveryUrl?.(item.icon + 0x55) ?? null;
-        if ((await runDomInfoLines(title, lines, ["是", "否"], imgUrl)) === 0) break;
+        return {
+          title: decodeCleanCstr(this.c.codec, item.nameBytes),
+          lines: this.itemInfoLines(it, 0),
+          buttons: ["是", "否"],
+          imageUrl: this.c.art?.discoveryUrl?.(item.icon + 0x55) ?? null,
+        };
+      });
+      if (picked !== null) {
+        if (picked === 0) break;
       } else {
         this.table();                                                        // 0fea:b6bc
         this.itemInfo(it, 0);
@@ -619,7 +615,7 @@ class TavernMixin {
     const mesWithZero = rawMes.endsWith("{00}") ? rawMes : `${rawMes}{00}`;
     const desc = encodeTextLossy(font, mesWithZero);
     con.setCursor(0x10, 0x90); printf(B.itemHdr, item.nameBytes, B.itemTypes[t]);
-    if (!scr.wideRenderer) kao.drawItem(scr, item.icon + 0x55, 0x10, 0xc0);
+    if (!this.ui.stage.isWideActive()) kao?.drawItem(scr, item.icon + 0x55, 0x10, 0xc0);
     if (flag && (item.kindFlags & ItemFlag.EQUIPPED)) con.puts(B.equip);
     const lv = this.c.menuItems(0x22);
     con.setCursor(0x10, 0xa8);
@@ -706,7 +702,7 @@ class TavernMixin {
       const sel = await this.menu(items, { keepWideTalkOnCancel: true });
       if (sel === 0xff) return;
       const result = await [() => this.girlWork(), () => this.girlLikes(), () => this.girlAge()][sel]();
-      if (result === 0xff && this._wideTalk) this.talkMessage2(0x18e);
+      if (result === 0xff && this.ui.primitives.hasActiveTalk()) this.talkMessage2(0x18e);
     }
   }
   // 27224 她的喜好: random(50) < 好感 → 0x195 + 性格, 好感 + (性格 & ~1) + 2

@@ -4,8 +4,7 @@ import { encodeState } from "../game/data.js";
 import { decodePortMapJson, decodeZaDatJson } from "../decoders/bin_json.ts";
 import { DS } from "./schema_views.ts";
 import { EXT_TAIL_SIZE } from "../game/state.js";
-import { getSharedHd2dRenderer } from "../renderer/hd2d_gl.ts";
-import { releaseWorldRendererCaches } from "../renderer/world.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 
 export type CampaignId = "uw2" | "gaiden";
 
@@ -249,9 +248,7 @@ export async function activateCampaign(
 
   ctx.campaign = campaignId;
   ctx.state.setCampaign(campaignId);
-  getSharedHd2dRenderer()?.releaseAllTextures?.();
-  releaseWorldRendererCaches();
-  ctx.art?.retainPortHdStyle?.(null, null);
+  getUI(ctx).stage.releaseAllStageCaches();
   // 清除与战役绑定的运行期缓存
   ctx.scenarioData = null;
   ctx.events = null;

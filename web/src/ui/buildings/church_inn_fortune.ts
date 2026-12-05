@@ -2,7 +2,7 @@
 import { WorldConst, personRawBytes } from "../../model/world_helpers.ts";
 import { getGaidenFortuneFameHint } from "../../game/gaiden_info.ts";
 import { decodeCleanCstr } from "../text_util.ts";
-import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, renderTalkCard, renderTalkSplit, talkCardData } from "./shared.ts";
 // ============================================================================
@@ -49,22 +49,23 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
         shell.moneyPill.textContent = fmtMoneyPill(b.money);
         shell.toastEl.textContent = notice;
 
-        shell.toolbar.innerHTML = "";
-        tabLabels.forEach((lbl: string, idx: number) => {
-          const btn = document.createElement("button");
-          btn.className = `uw2-btn uw2-tab-btn ${tab === idx ? "active" : ""}`;
-          btn.disabled = idx === 1 && isCapital;
-          btn.textContent = lbl;
-          btn.addEventListener("click", () => {
-            tab = idx;
-            if (idx === 2) {
-              customWakeMode = false;
-              notice = "明天8∶00出发。可以吗？";
-            }
-            render();
-          });
-          shell.toolbar.appendChild(btn);
-        });
+        syncTabButtons(
+          shell.toolbar,
+          tabLabels.map((lbl: string, idx: number) => ({
+            key: idx,
+            label: lbl,
+            active: tab === idx,
+            disabled: idx === 1 && isCapital,
+            onClick: () => {
+              tab = idx;
+              if (idx === 2) {
+                customWakeMode = false;
+                notice = "明天8∶00出发。可以吗？";
+              }
+              render();
+            },
+          })),
+        );
 
         shell.h.body.innerHTML = "";
 
@@ -302,14 +303,15 @@ export function runDomChurchWorkbench(b: any, base: number): Promise<void> {
       shell.moneyPill.textContent = fmtMoneyPill(b.money);
       shell.toastEl.textContent = notice;
 
-      shell.toolbar.innerHTML = "";
-      tabLabels.forEach((lbl: string, idx: number) => {
-        const btn = document.createElement("button");
-        btn.className = `uw2-btn uw2-tab-btn ${tab === idx ? "active" : ""}`;
-        btn.textContent = lbl;
-        btn.addEventListener("click", () => { tab = idx; render(); });
-        shell.toolbar.appendChild(btn);
-      });
+      syncTabButtons(
+        shell.toolbar,
+        tabLabels.map((lbl: string, idx: number) => ({
+          key: idx,
+          label: lbl,
+          active: tab === idx,
+          onClick: () => { tab = idx; render(); },
+        })),
+      );
 
       shell.h.body.innerHTML = "";
       const box = document.createElement("div");
@@ -434,15 +436,16 @@ export function runDomFortuneWorkbench(b: any): Promise<void> {
       const crewIds = Array.from({ length: crewN }, (_, i) => c.persons[i] & 0xff);
       if (selCrew >= crewIds.length) selCrew = 0;
 
-      shell.toolbar.innerHTML = "";
-      tabLabels.forEach((lbl: string, idx: number) => {
-        const btn = document.createElement("button");
-        btn.className = `uw2-btn uw2-tab-btn ${tab === idx ? "active" : ""}`;
-        btn.disabled = (idx === 3 && crewN === 0) || (idx === 2 && m.globals.hero === 1);
-        btn.textContent = lbl;
-        btn.addEventListener("click", () => { tab = idx; reading = ""; render(); });
-        shell.toolbar.appendChild(btn);
-      });
+      syncTabButtons(
+        shell.toolbar,
+        tabLabels.map((lbl: string, idx: number) => ({
+          key: idx,
+          label: lbl,
+          active: tab === idx,
+          disabled: (idx === 3 && crewN === 0) || (idx === 2 && m.globals.hero === 1),
+          onClick: () => { tab = idx; reading = ""; render(); },
+        })),
+      );
 
       shell.h.body.innerHTML = "";
       const box = document.createElement("div");

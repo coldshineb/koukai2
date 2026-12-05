@@ -376,6 +376,71 @@ export function mountBuildingBanner(modal: HTMLElement, body: HTMLElement, artUr
   return toolbar;
 }
 
+export interface TabButtonSpec {
+  key: string | number;
+  label: string;
+  active: boolean;
+  disabled?: boolean;
+  className?: string;
+  onClick: () => void;
+}
+
+const syncedTabsMap = new WeakMap<
+  HTMLElement,
+  { keys: string[]; buttons: HTMLButtonElement[]; handlers: Array<() => void> }
+>();
+
+export function syncTabButtons(
+  container: HTMLElement,
+  specs: readonly TabButtonSpec[],
+  insertBefore: Node | null = null,
+): HTMLButtonElement[] {
+  const prev = syncedTabsMap.get(container);
+  const nextKeys = specs.map(s => `${String(s.key)}\0${s.className ?? "uw2-btn uw2-tab-btn"}`);
+  const canReuse =
+    !!prev &&
+    prev.keys.length === nextKeys.length &&
+    prev.keys.every((k, i) => k === nextKeys[i]) &&
+    prev.buttons.every(btn => btn.isConnected && btn.parentNode === container);
+
+  if (canReuse && prev) {
+    specs.forEach((spec, i) => {
+      const btn = prev.buttons[i];
+      if (btn.textContent !== spec.label) btn.textContent = spec.label;
+      btn.disabled = !!spec.disabled;
+      btn.classList.toggle("active", spec.active);
+      btn.setAttribute("aria-pressed", String(spec.active));
+      prev.handlers[i] = spec.onClick;
+    });
+    return prev.buttons;
+  }
+
+  if (prev) {
+    for (const oldBtn of prev.buttons) {
+      if (oldBtn.parentNode === container) oldBtn.remove();
+    }
+  } else if (!insertBefore) {
+    container.replaceChildren();
+  }
+
+  const handlers = specs.map(s => s.onClick);
+  const buttons = specs.map((spec, i) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = spec.className ?? "uw2-btn uw2-tab-btn";
+    if (spec.active) btn.classList.add("active");
+    btn.disabled = !!spec.disabled;
+    btn.textContent = spec.label;
+    btn.setAttribute("aria-pressed", String(spec.active));
+    btn.addEventListener("click", () => { handlers[i]?.(); });
+    container.insertBefore(btn, insertBefore);
+    return btn;
+  });
+
+  syncedTabsMap.set(container, { keys: nextKeys, buttons, handlers });
+  return buttons;
+}
+
 /** 使用左右方向键或 A/D 在当前弹窗标签栏间循环切换，跳过输入控件与不可用页签 */
 export function handleModalTabArrowKey(root: HTMLElement, e: KeyboardEvent): boolean {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;

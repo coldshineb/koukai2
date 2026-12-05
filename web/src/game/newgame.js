@@ -3,7 +3,7 @@
 //   16564 主角选择 (6 位主角头像, 调色盘循环, 框选高亮)   1637a 主角数据窗口   1630f 确认框
 //   164b7 改名 (2e09:2a38 键盘)   164e0 / 16506 姓名备份/还原
 //   16949 新游戏初始化: 162e4, 16854 (发现物/宝物), 168ea (地图窗口), 1681a, 167bd + 1fd9:333a (已探索范围)
-import { NameInput } from "../ui/dos/nameinput.js";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { DiscoveryFlag, FleetFlag, GameConst } from "../model/flags.ts";
 import {
   clearExploreMap,
@@ -14,14 +14,9 @@ import {
   personRawBytes,
   writePersonNamePart,
 } from "../model/world_helpers.ts";
-import { renderWideTitle } from "../renderer/title.ts";
 import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
-import { hasDom } from "../ui/modals.ts";
-import { runDomNewGameSelect, hideDomWorldHud } from "../ui/hud.ts";
 import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
-import { UI_STR } from "../ui/strings.ts";
 import { activateCampaign, loadGaidenAssets } from "../model/campaign.ts";
-import { playGaidenOpenVideo, runGaidenHeroIntro } from "./gaiden_intro.ts";
 
 const ngHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
 const ngDiv8 = v => (v < 0 ? -((-v) >> 3) : v >> 3);
@@ -33,8 +28,9 @@ export class NewGame {
     this.c = ctx; this.d = data; this.nodes = nodes;
     this.S = { all: ngHex(data.strings.all), d3: ngHex(data.strings.d3) };
     this.skillNames = data.skillNames.map(ngHex);
-    this.kb = new NameInput(ctx, data);
+    this.kb = getUI(ctx).primitives.createNameInput(data);
   }
+  get ui() { return getUI(this.c); }
   get st() { return this.c.state; }
   get m() { return this.c.state.model; }
   // 162e4: [c2ce] = 主角人物记录, [c2d4] = 主角舰队记录 (人物 +2c = 舰队编号)
@@ -49,7 +45,7 @@ export class NewGame {
     if (this.c._pendingGaidenIntro !== null && this.c._pendingGaidenIntro !== undefined) {
       const introHero = this.c._pendingGaidenIntro;
       this.c._pendingGaidenIntro = null;
-      await runGaidenHeroIntro(this.c, introHero);
+      await this.ui.workbenches.runGaidenHeroIntro(introHero);
     }
     // [03d5] = 0 时会把姓名写进 USERNAME.DAT (本版本不会发生)
     return 1;
@@ -63,143 +59,147 @@ export class NewGame {
   }
   // 16564 主角选择; 返回主角编号, 取消返回 -1
   async select(di) {
-    const { palette, graph, menu, win, scr, art, codec, sys } = this.c;
-    if (scr.hdCtx && art && codec && hasDom()) {
-      // 若当前仍停留在外传战役态, 先切回本篇快照以便读取 6 位本篇主角初始档案
-      if (this.c.campaign === "gaiden") {
-        await activateCampaign(this.c, "uw2");
-      }
-      const dec = b => decodeCleanCstr(codec, b);
-      const buildHero = i => {
-        this.m.globals.hero = i;
-        const p = this.m.heroPerson();
-        return {
-          id: i,
-          name: this.captureMessage(0x3a6, p.givenNameBytes, p.familyNameBytes),
-          given: dec(p.givenNameBytes),
-          family: dec(p.familyNameBytes),
-          age: p.age,
-          stats: Array.from({ length: 7 }, (_, k) => p.getStats(k)),
-          skill: dec(this.skillNames[this.d.heroSkill[i]]),
-          intro: this.captureMessage(this.d.heroMessage[i]),
-          portraitUrl: art.portraitUrl(i),
-        };
-      };
-      const heroes = Array.from({ length: 6 }, (_, i) => buildHero(i));
-      const statLabels = [...UI_STR.heroStats];
-
-      // 预备外传双主角 (米兰达·贝尔蒂 & 萨尔瓦多·雷斯) 档案卡片
-      let gaidenOpts;
-      try {
-        const gd = await loadGaidenAssets(this.c);
-        const mkGaidenHero = (id, worldJson, name, given, family, skill, intro, portraitId) => {
-          const p = worldJson?.tables?.persons?.[id];
-          return {
-            id,
-            name,
-            given,
-            family,
-            age: p?.age ?? (id === 0 ? 16 : 17),
-            stats: (p?.stats ?? [70, 70, 65, 75, 80, 65, 90]).slice(0, 7),
-            skill,
-            intro,
-            portraitUrl: art.gaidenPortraitUrl
-              ? art.gaidenPortraitUrl(portraitId)
-              : `${art.baseUrl}/gaiden/portraits/portrait_${portraitId}.png`,
+    const { palette, graph, menu, win, scr, art, codec } = this.c;
+    let cachedHeroes = [];
+    let cachedGaidenHeroes;
+    return await this.ui.workbenches.runNewGame(
+      {
+        di,
+        prepareData: async () => {
+          // 若当前仍停留在外传战役态, 先切回本篇快照以便读取 6 位本篇主角初始档案
+          if (this.c.campaign === "gaiden") {
+            await activateCampaign(this.c, "uw2");
+          }
+          const dec = b => decodeCleanCstr(codec, b);
+          const buildHero = i => {
+            this.m.globals.hero = i;
+            const p = this.m.heroPerson();
+            return {
+              id: i,
+              name: this.captureMessage(0x3a6, p.givenNameBytes, p.familyNameBytes),
+              given: dec(p.givenNameBytes),
+              family: dec(p.familyNameBytes),
+              age: p.age,
+              stats: Array.from({ length: 7 }, (_, k) => p.getStats(k)),
+              skill: dec(this.skillNames[this.d.heroSkill[i]]),
+              intro: this.captureMessage(this.d.heroMessage[i]),
+              portraitUrl: art.portraitUrl(i),
+            };
           };
-        };
-        gaidenOpts = {
-          heroes: [
-            mkGaidenHero(
-              0,
-              gd.worldMiranda,
-              "米兰达·贝尔蒂",
-              "米兰达",
-              "贝尔蒂",
-              "会计",
-              "热那亚的元气少女。因三年前的一场误会，深信著名冒险家皮耶德曾向自己求婚，遂带着青梅竹马托尼扬帆出海，踏上追寻皮耶德与世界奇观的冒险之旅。",
-              130,
-            ),
-            mkGaidenHero(
-              1,
-              gd.worldSalvador,
-              "萨尔瓦多·雷斯",
-              "萨尔瓦多",
-              "雷斯",
-              "炮术",
-              "阿尔及尔海盗首领希尔顿·雷斯的养子。年少气盛、骁勇善战，立志成为地中海最强海盗，却在征战与进贡的背后逐渐揭开自己身世与洋上要塞的惊天阴谋。",
-              131,
-            ),
-          ],
-          onPlayVideo: () => playGaidenOpenVideo(this.c),
-        };
-      } catch (e) {
-        console.warn("外传主角档案加载失败，降级为纯本篇选角:", e);
-      }
+          const heroes = Array.from({ length: 6 }, (_, i) => buildHero(i));
 
-      hideDomWorldHud();
-      scr.wideRenderer = null;
-      scr.dirty = true;
-      const res = await runDomNewGameSelect(heroes, statLabels, di < 1, gaidenOpts);
-      if (!res) return -1;
+          // 预备外传双主角 (米兰达·贝尔蒂 & 萨尔瓦多·雷斯) 档案卡片
+          let gaidenHeroes;
+          try {
+            const gd = await loadGaidenAssets(this.c);
+            const mkGaidenHero = (id, worldJson, name, given, family, skill, intro, portraitId) => {
+              const p = worldJson?.tables?.persons?.[id];
+              return {
+                id,
+                name,
+                given,
+                family,
+                age: p?.age ?? (id === 0 ? 16 : 17),
+                stats: (p?.stats ?? [70, 70, 65, 75, 80, 65, 90]).slice(0, 7),
+                skill,
+                intro,
+                portraitUrl: art.gaidenPortraitUrl
+                  ? art.gaidenPortraitUrl(portraitId)
+                  : `${art.baseUrl}/gaiden/portraits/portrait_${portraitId}.png`,
+              };
+            };
+            gaidenHeroes = [
+              mkGaidenHero(
+                0,
+                gd.worldMiranda,
+                "米兰达·贝尔蒂",
+                "米兰达",
+                "贝尔蒂",
+                "会计",
+                "热那亚的元气少女。因三年前的一场误会，深信著名冒险家皮耶德曾向自己求婚，遂带着青梅竹马托尼扬帆出海，踏上追寻皮耶德与世界奇观的冒险之旅。",
+                130,
+              ),
+              mkGaidenHero(
+                1,
+                gd.worldSalvador,
+                "萨尔瓦多·雷斯",
+                "萨尔瓦多",
+                "雷斯",
+                "炮术",
+                "阿尔及尔海盗首领希尔顿·雷斯的养子。年少气盛、骁勇善战，立志成为地中海最强海盗，却在征战与进贡的背后逐渐揭开自己身世与洋上要塞的惊天阴谋。",
+                131,
+              ),
+            ];
+          } catch (e) {
+            console.warn("外传主角档案加载失败，降级为纯本篇选角:", e);
+          }
 
-      const writeIfChanged = (isFamily, origStr, newStr) => {
-        const trimmed = String(newStr ?? "").trim();
-        if (!trimmed || trimmed === origStr) return;
-        const bts = encodeUtf8FieldBytes(trimmed, 12);
-        if (!bts.length) return;
-        const padded = new Uint8Array(13);
-        padded.set(bts.subarray(0, 12));
-        writePersonNamePart(this.m.heroPerson(), isFamily, padded);
-      };
+          cachedHeroes = heroes;
+          cachedGaidenHeroes = gaidenHeroes;
+          return { heroes, gaidenHeroes };
+        },
+        applySelection: async res => {
+          const writeIfChanged = (isFamily, origStr, newStr) => {
+            const trimmed = String(newStr ?? "").trim();
+            if (!trimmed || trimmed === origStr) return;
+            const bts = encodeUtf8FieldBytes(trimmed, 12);
+            if (!bts.length) return;
+            const padded = new Uint8Array(13);
+            padded.set(bts.subarray(0, 12));
+            writePersonNamePart(this.m.heroPerson(), isFamily, padded);
+          };
 
-      if (res.campaign === "gaiden") {
-        await activateCampaign(this.c, "gaiden", { heroId: res.id });
-        const orig = gaidenOpts.heroes[res.id];
-        writeIfChanged(false, orig.given, res.given);
-        writeIfChanged(true, orig.family, res.family);
-        this.c._pendingGaidenIntro = res.id;
-        return res.id;
-      }
+          if (res.campaign === "gaiden") {
+            await activateCampaign(this.c, "gaiden", { heroId: res.id });
+            const orig = cachedGaidenHeroes[res.id];
+            writeIfChanged(false, orig.given, res.given);
+            writeIfChanged(true, orig.family, res.family);
+            this.c._pendingGaidenIntro = res.id;
+            return res.id;
+          }
 
-      this.m.globals.hero = res.id;
-      writeIfChanged(false, heroes[res.id].given, res.given);
-      writeIfChanged(true, heroes[res.id].family, res.family);
-      return res.id;
-    }
-    await palette.fadeBlack();                                           // 99f2
-    graph.draw(1, 0, 0);                                                 // 5b5d: GRAPH.DAT #1
-    this.drawPortraits();
-    await palette.fadeTo(palette.table("heroSelect"));                   // 99ce(a2ac)
-    if (!palette.invert) palette.startCycle(this.d.cycle.frames, this.d.cycle.speed);   // 16ee(a32c, 8, 8)
-    for (;;) {
-      for (let i = 5; i >= 0; i--) {
-        const [x, y] = this.d.portraits[i];
-        menu.rects[i] = { x0: x, x1: x + 0x40, y0: y, y1: y + 0x50 };
-      }
-      const sel = await menu.customMenu(6, 6, di < 1 ? 0x81 : 0x80);  // 14524
-      if (sel === 0xff) {                                                // 1663f
-        if (!palette.invert) palette.stopCycle();
-        await palette.fadeBlack(); scr.clear(0); await palette.fadeToTarget();
-        return -1;
-      }
-      this.m.globals.hero = sel;
-      await this.info();
-      let ok = await this.confirm(0);
-      if (ok) {
-        await win.close();
-        const raw = personRawBytes(this.m.heroPerson()), saved = raw.subarray(0, 26).slice(); // 164e0
-        await this.rename();                                             // 164b7
-        await this.info();
-        ok = await this.confirm(1);
-        if (!ok) raw.set(saved);                                         // 16506
-      }
-      await win.close();
-      if (ok) {
-        if (!palette.invert && di === 0) palette.stopCycle();
-        return sel;
-      }
-    }
+          this.m.globals.hero = res.id;
+          writeIfChanged(false, cachedHeroes[res.id].given, res.given);
+          writeIfChanged(true, cachedHeroes[res.id].family, res.family);
+          return res.id;
+        },
+      },
+      async () => {
+        await palette.fadeBlack();                                           // 99f2
+        graph.draw(1, 0, 0);                                                 // 5b5d: GRAPH.DAT #1
+        this.drawPortraits();
+        await palette.fadeTo(palette.table("heroSelect"));                   // 99ce(a2ac)
+        if (!palette.invert) palette.startCycle(this.d.cycle.frames, this.d.cycle.speed);   // 16ee(a32c, 8, 8)
+        for (;;) {
+          for (let i = 5; i >= 0; i--) {
+            const [x, y] = this.d.portraits[i];
+            menu.rects[i] = { x0: x, x1: x + 0x40, y0: y, y1: y + 0x50 };
+          }
+          const sel = await menu.customMenu(6, 6, di < 1 ? 0x81 : 0x80);  // 14524
+          if (sel === 0xff) {                                                // 1663f
+            if (!palette.invert) palette.stopCycle();
+            await palette.fadeBlack(); scr.clear(0); await palette.fadeToTarget();
+            return -1;
+          }
+          this.m.globals.hero = sel;
+          await this.info();
+          let ok = await this.confirm(0);
+          if (ok) {
+            await win.close();
+            const raw = personRawBytes(this.m.heroPerson()), saved = raw.subarray(0, 26).slice(); // 164e0
+            await this.rename();                                             // 164b7
+            await this.info();
+            ok = await this.confirm(1);
+            if (!ok) raw.set(saved);                                         // 16506
+          }
+          await win.close();
+          if (ok) {
+            if (!palette.invert && di === 0) palette.stopCycle();
+            return sel;
+          }
+        }
+      },
+    );
   }
   // 1637a 主角数据窗口
   async info() {

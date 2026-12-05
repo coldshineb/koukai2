@@ -7,12 +7,12 @@
 import { GameConst, MenuId } from "../model/flags.ts";
 import { getCashCap } from "../core/prefs.ts";
 import { domS16, encodeBankBalance, calcDepositLimit, canTakeLoan, calcLoanLimit } from "../domain/economy.ts";
-import { hasDom } from "../ui/modals.ts";
-import { runDomBankWorkbench } from "../ui/buildings/bank.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 
 export class Bank {
   constructor(b) { this.b = b; }
   get c() { return this.b.c; }
+  get ui() { return getUI(this.c); }
   get st() { return this.b.st; }
   get m() { return this.b.st.model; }
   get money() { return this.b.money; } set money(v) { this.b.money = v; }
@@ -27,22 +27,20 @@ export class Bank {
 
   // ================= 入口 292a1 =================
   async run() {
-    if (hasDom() && this.c.codec) {
-      await runDomBankWorkbench(this);
-      return;
-    }
-    const b = this.b, m = this.m;
-    if (b.noEvent()) {
-      if (b.port === GameConst.VENICE_PORT_ID) b.greet(0x61);                   // 威尼斯本行
-      else b.greet(0x62, m.port(b.port).nameBytes);                             // %s 分行
-    }
-    let sel;
-    do {
-      sel = await b.menu(this.c.menuItems(MenuId.BANK).slice(0, 4));
-      if (sel !== 0xff) await [() => this.deposit(), () => this.withdraw(), () => this.loan(), () => this.repay()][sel]();
-      b.after();
-    } while (sel !== 0xff);
-    await this.greetWait(0xa4);
+    return this.ui.workbenches.runBank(this, async () => {
+      const b = this.b, m = this.m;
+      if (b.noEvent()) {
+        if (b.port === GameConst.VENICE_PORT_ID) b.greet(0x61);                   // 威尼斯本行
+        else b.greet(0x62, m.port(b.port).nameBytes);                             // %s 分行
+      }
+      let sel;
+      do {
+        sel = await b.menu(this.c.menuItems(MenuId.BANK).slice(0, 4));
+        if (sel !== 0xff) await [() => this.deposit(), () => this.withdraw(), () => this.loan(), () => this.repay()][sel]();
+        b.after();
+      } while (sel !== 0xff);
+      await this.greetWait(0xa4);
+    });
   }
 
   // 28dc2 存款

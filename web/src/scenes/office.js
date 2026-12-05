@@ -4,8 +4,7 @@
 import { Scenario, ENV_COMMON } from "../game/scenario.js";
 import { GameConst, TreatyFlag } from "../model/flags.ts";
 import { getCountryExtra, getWorkState } from "../model/world_helpers.ts";
-import { hasDom } from "../ui/modals.ts";
-import { runDomOfficeWorkbench } from "../ui/buildings/office.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 
 const ofHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
 const ofS16 = v => (v << 16) >> 16;
@@ -17,24 +16,23 @@ export class Office {
     this.jobs = D.jobs.map(ofHex); this.nations = D.nations.map(ofHex);
   }
   get c() { return this.b.c; }
+  get ui() { return getUI(this.c); }
   get st() { return this.b.st; }
   get m() { return this.b.st.model; }
   portName(q) { return this.m.port(q & 0xff).nameBytes; }
 
   // ================= 入口 2d19f =================
   async run() {
-    if (hasDom() && this.c.codec) {
-      await runDomOfficeWorkbench(this);
-      return;
-    }
-    const b = this.b;
-    if (b.noEvent()) b.greet(0x55);
-    let sel;
-    do {
-      sel = await b.menu(this.c.menuItems(1).slice(0, 2));
-      if (sel !== 0xff) await [() => this.jobsMenu(), () => this.nationInfo()][sel]();
-      b.after();
-    } while (sel !== 0xff);
+    return this.ui.workbenches.runOffice(this, async () => {
+      const b = this.b;
+      if (b.noEvent()) b.greet(0x55);
+      let sel;
+      do {
+        sel = await b.menu(this.c.menuItems(1).slice(0, 2));
+        if (sel !== 0xff) await [() => this.jobsMenu(), () => this.nationInfo()][sel]();
+        b.after();
+      } while (sel !== 0xff);
+    });
   }
   // 剧本 2e09:5481 / 53f0 (共用 SNR0)
   async event(building) {

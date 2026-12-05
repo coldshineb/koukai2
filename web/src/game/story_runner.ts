@@ -18,7 +18,7 @@ import { runGaidenCallback } from "./gaiden_callbacks.ts";
 import { encodeTextForFont, encodeTextLossy } from "../ui/t2s.ts";
 import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
 import { decodeCleanCstr } from "../ui/text_util.ts";
-import { getBuildingArtUrl, hasDom } from "../ui/modals.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { getBuildingLabel } from "../ui/speaker_names.ts";
 import {
   parseFieldTarget,
@@ -458,8 +458,8 @@ export class StoryRunner {
     const prevFallbackSpeaker = this.c.scenarioFallbackSpeaker ?? null;
     const sceneRef = this.scenarioRef?.scene;
     const isPortBuilding = this.triggerPort < 0xa0 && this.b876 >= 0 && this.b876 <= 11;
-    this.c.scenarioFallbackArtUrl = isPortBuilding && hasDom()
-      ? getBuildingArtUrl(this.c, this.b876, sceneRef)
+    this.c.scenarioFallbackArtUrl = isPortBuilding
+      ? getUI(this.c).primitives.getBuildingArtUrl(this.b876, sceneRef)
       : null;
     this.c.scenarioFallbackSpeaker = isPortBuilding
       ? getBuildingLabel(this.b876, sceneRef)

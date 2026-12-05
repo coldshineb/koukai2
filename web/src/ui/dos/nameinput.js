@@ -9,9 +9,7 @@
 const kbHex = s => Uint8Array.from(s.match(/../g).map(h => parseInt(h, 16)));
 const kbCstr = s => { const b = kbHex(s), o = new Uint8Array(b.length + 1); o.set(b); return o; };
 
-import { readCstrAtAddr, writeCstrAtAddr } from "../../model/world_helpers.ts";
-import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
-import { decodeCleanCstr } from "../text_util.ts";
+import { writeCstrAtAddr } from "../../model/world_helpers.ts";
 
 // 2fdbc: 字码 → 字序; 无效码返回 0x2228 (这里只判断有效与否, 规则与 seg0:4554 略有不同: 0x91 首码视为有效)
 function tvalid(T) { return (T >= 0x30 && T <= 0x39) || (T >= 0x41 && T <= 0x5a) || (T >= 0x61 && T <= 0x7a) || (T >= 0x80 && T <= 0xfd); }
@@ -35,8 +33,6 @@ export class NameInput {
   }
   // 30a30 提示窗口: kind 0..3 = 名字？/姓氏？/船名？/暱称？, n 字
   prompt(kind, n) {
-    this._lastKind = kind;
-    if (this.c.modernUI) return;
     const { win, con } = this.c;
     this.y0 = 0x130;
     this.col0 = 0x1d - n * 2;
@@ -207,21 +203,6 @@ export class NameInput {
   }
   // 30735 键盘主循环: 输入结果写回 dest (GameState 地址); 返回 1 = 已输入, 2 = 结束 (取消), 3 = 未输入任何字
   async run(dest, max) {
-    if (this.c.modernUI) {
-      const titles = ["请输入名字", "请输入姓氏", "请输入船名", "请输入名称"];
-      const existing = this.c.codec ? decodeCleanCstr(this.c.codec, readCstrAtAddr(this.c.state.model, dest)) : "";
-      const maxPayload = Math.max(4, max * 2);
-      const res = await this.c.modernUI.inputName({
-        title: titles[this._lastKind ?? 3] ?? "请输入名称",
-        defaultValue: existing,
-        maxBytes: maxPayload,
-        encode: s => encodeUtf8FieldBytes(s, maxPayload),
-      });
-      if (res.status === 1 && res.bytes) {
-        writeCstrAtAddr(this.c.state.model, dest, res.bytes);
-      }
-      return res.status;
-    }
     const { win, menu, sys } = this.c;
     menu.count = 0x75;
     this.setRects();

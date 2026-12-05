@@ -147,7 +147,7 @@ html, body {
   padding: 4px 9px;
   border-radius: 5px;
   cursor: pointer;
-  transition: background 0.14s, border-color 0.14s, color 0.14s;
+  transition: background 0.07s ease-out, border-color 0.07s ease-out, color 0.07s ease-out;
   line-height: 1.2;
 }
 
@@ -607,23 +607,99 @@ html, body {
   color: #1b1207;
 }
 
-.uw2-land-overview {
-  flex-shrink: 0;
-  padding: 10px 18px;
-  border-bottom: 1px solid rgba(61, 40, 23, 0.14);
+.uw2-modal.uw2-land-hub {
+  height: auto !important;
 }
-.uw2-land-facts {
+.uw2-modal.uw2-land-hub > .uw2-modal-body {
+  flex: 0 1 auto;
+}
+.uw2-land-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.uw2-land-status-card {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.uw2-land-disc-head {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
-  margin-top: 6px;
-  font-variant-numeric: tabular-nums;
+  gap: 12px;
+  align-items: flex-start;
 }
-.uw2-land-prompt:not(:empty) {
-  padding: 10px 18px 0;
+.uw2-land-disc-img {
+  width: 96px;
+  height: 72px;
+  object-fit: contain;
+  border-radius: 6px;
+  border: 1px solid rgba(154, 119, 56, 0.55);
+  background: #142238;
+  flex-shrink: 0;
+  image-rendering: pixelated;
 }
-.uw2-land-notice {
+.uw2-land-disc-desc {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--uw2-ink-muted);
+}
+.uw2-land-divider {
+  height: 1px;
+  background: rgba(61, 40, 23, 0.14);
+  margin: 2px 0;
+}
+.uw2-land-console {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+.uw2-land-speech {
+  min-height: 84px;
   white-space: pre-line;
+  display: flex;
+  align-items: center;
+  line-height: 1.65;
+  transition: border-color 0.08s ease-out, background 0.08s ease-out;
+}
+.uw2-land-speech:empty {
+  background: transparent;
+  border-style: dashed;
+  border-color: rgba(154, 119, 56, 0.28);
+}
+.uw2-land-speech.is-confirm {
+  border-color: var(--uw2-gold);
+  background: rgba(255, 248, 224, 0.95);
+  font-weight: 600;
+}
+.uw2-land-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 8px;
+  min-height: 40px;
+  align-items: stretch;
+}
+.uw2-land-actions > .uw2-btn {
+  width: 100%;
+  justify-content: center;
+}
+.uw2-land-ship-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+.uw2-land-ship-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: rgba(255, 253, 246, 0.72);
+  border: 1px solid rgba(154, 119, 56, 0.25);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 .uw2-land-hub > .uw2-modal-body > .uw2-land-panel {
   flex: 0 0 auto;
@@ -632,6 +708,15 @@ html, body {
 .uw2-land-panel > .uw2-pill {
   align-self: flex-start;
 }
+.uw2-land-panel > .uw2-pane {
+  overflow: visible;
+}
+.uw2-land-hub .uw2-land-panel > .uw2-pane > .uw2-list-col {
+  flex: 0 0 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+}
 .uw2-land-water-controls {
   max-width: 100%;
 }
@@ -639,6 +724,127 @@ html, body {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
   gap: 10px;
+}
+.uw2-land-footer-toast {
+  font-size: 13px;
+  font-weight: 600;
+  color: #247544;
+  white-space: pre-line;
+}
+.uw2-land-footer-hint {
+  font-size: 12px;
+  color: var(--uw2-ink-muted);
+}
+
+.uw2-modal.uw2-order-menu {
+  height: auto !important;
+}
+.uw2-modal.uw2-order-menu > .uw2-modal-body {
+  flex: 0 1 auto;
+}
+.uw2-order-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: rgba(154, 119, 56, 0.28);
+}
+.uw2-order-act,
+.uw2-order-setting {
+  width: 100%;
+  text-align: left;
+  transition: background 0.08s ease-out, border-color 0.08s ease-out;
+}
+.uw2-order-menu .uw2-row-card:focus-visible {
+  background: rgba(200, 162, 88, 0.28);
+  border-color: var(--uw2-gold);
+}
+.uw2-order-chev {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--uw2-ink-muted);
+  line-height: 1;
+}
+.uw2-order-meta {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--uw2-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.uw2-order-ration-summary {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.uw2-order-ration-card {
+  gap: 10px;
+}
+.uw2-order-ration-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.uw2-order-ration-pct {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--uw2-ink);
+  font-variant-numeric: tabular-nums;
+}
+.uw2-order-slider {
+  width: 100%;
+  height: 6px;
+}
+.uw2-order-ration-ctrl {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.uw2-order-ration-presets {
+  margin-left: auto;
+  gap: 6px;
+}
+.uw2-order-crew-row {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+.uw2-order-crew-ava {
+  width: 36px;
+  height: 45px;
+  flex-shrink: 0;
+}
+.uw2-order-crew-role {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.uw2-order-crew-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.uw2-order-crew-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.uw2-order-wage-detail {
+  gap: 12px;
+}
+.uw2-order-wage-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.uw2-slot-card.is-moved {
+  border-color: var(--uw2-gold);
+  background: rgba(255, 248, 224, 0.92);
 }
 
 .uw2-slot-list {
@@ -851,7 +1057,7 @@ html, body {
   border-radius: 6px;
   cursor: pointer;
   line-height: 1.25;
-  transition: background 0.14s, border-color 0.14s, color 0.14s;
+  transition: background 0.07s ease-out, border-color 0.07s ease-out, color 0.07s ease-out;
 }
 .uw2-tab-btn:hover:not(:disabled) {
   background: #f3e4c2;
@@ -2295,7 +2501,7 @@ body[data-uw2-battle="1"] .uw2-dialog-floating {
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.14s, color 0.14s;
+  transition: background 0.07s ease-out, color 0.07s ease-out;
 }
 .uw2-seg-btn.active {
   background: linear-gradient(180deg, #c99a45 0%, #9b6c20 100%);
@@ -2431,7 +2637,8 @@ body[data-uw2-modal="open"] .uw2-dialog-floating {
 }
 @media (max-width: 760px) {
   .uw2-talk-split,
-  .uw2-talk-card {
+  .uw2-talk-card,
+  .uw2-land-split {
     grid-template-columns: 1fr;
   }
   .uw2-talk-stats {

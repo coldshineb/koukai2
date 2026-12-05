@@ -14,18 +14,13 @@ import {
   setPortNpc,
   writePortName,
 } from "../model/world_helpers.ts";
-import { domS16, domUmin16 } from "../domain/economy.ts";
-import { runDomTableSelect } from "../ui/modals.ts";
-import { runDomWharfWorkbench } from "../ui/buildings/wharf.ts";
-import { decodeCleanCstr } from "../ui/text_util.ts";
-import { encodeTextLossy } from "../ui/t2s.ts";
+import { calcWharfSupplyUnitPrice, domS16, domUmin16, getWharfSupplyPriceCategory } from "../domain/economy.ts";
 
 class WharfMixin {
   async wharf() {
     const m = this.m, g = m.globals, w = getWorkState(m), hero = m.heroPerson(), { menu } = this.c;
     if (this.port >= 0x64 && this.port < 0x82) {
-      if (this.c.scr.wideRenderer && this.c.codec) return await runDomWharfWorkbench(this);
-      return this.supplyPort();     // 286ac
+      return await this.ui.workbenches.runWharf(this, () => this.supplyPort());     // 286ac
     }
     this.guards();
     await this.crewDemands();
@@ -35,18 +30,17 @@ class WharfMixin {
       this.greet(0x199); this.c.message(0x19a + (hero.face & 15)); this.c.message(0x1a0); await this.wait();
       w.flags |= 2; si = 0;
     }
-    if (this.c.scr.wideRenderer && this.c.codec) {
-      return await runDomWharfWorkbench(this);
-    }
-    if (si && this.noEvent()) this.greet(0x38);
-    let sel;
-    do {
-      si = 0;
-      if (!this.isCapital()) menu.disabled = 4;
-      if (!this.fleetShips()) menu.disabled |= 3;
-      sel = await this.menu(items);
-      if (sel !== 0xff) si = await [() => this.departWrap(), () => this.supply(), () => this.dock()][sel]();
-    } while (sel !== 0xff && !si);
+    return await this.ui.workbenches.runWharf(this, async () => {
+      if (si && this.noEvent()) this.greet(0x38);
+      let sel;
+      do {
+        si = 0;
+        if (!this.isCapital()) menu.disabled = 4;
+        if (!this.fleetShips()) menu.disabled |= 3;
+        sel = await this.menu(items);
+        if (sel !== 0xff) si = await [() => this.departWrap(), () => this.supply(), () => this.dock()][sel]();
+      } while (sel !== 0xff && !si);
+    });
   }
   // 28741: 夜间 (时刻 ≤ 0x12 或 ≥ 0x36) random(3)=0 且港口所属国与主角舰队国家敌对时, 站立行人 4..7 改成卫兵站在入口旁
   guards() {
@@ -273,86 +267,31 @@ class WharfMixin {
   // 27802 出航: 舰队数据表 → 补给天数 → 是/否
   //   积载率 = 5d36 × 100 (imul cx → DX:AX 32 比特) / 船 +14 (cwd) 经 seg0:38ba 无号长整数除法 (2793a..2793e); 不是 16 比特截断
   async depart() {
-    const m = this.m, g = m.globals, { con, printf, message, menu, palette, scr, codec } = this.c, anim = g.options & OptionFlag.ANIMATION;
+    const m = this.m, g = m.globals, { con, printf, message, menu, palette, scr } = this.c, anim = g.options & OptionFlag.ANIMATION;
     const n = this.fleetShips(), L = this.c.persons.slice(0, n);
     let noDriver = 0, crewT = 0, waterT = 0, foodT = 0;
-    let wideDepartDraw = null;
-    if (scr.wideRenderer && codec) {
-      const dec = bts => decodeCleanCstr(codec, bts);
-      const hdr = dec(this.WF.departHdr);
-      const rows = [];
-      for (let i = 0; i < n; i++) {
-        const slot = L[i], M = m.crewSlot(slot), S = heroShipSlot(m, slot), ship = m.ship(S.ship);
-        const crew = domS16(S.crew);
-        waterT = (waterT + M.water) & 0xffff; foodT = (foodT + M.food) & 0xffff; crewT = (crewT + S.crew) & 0xffff;
-        const drv = Math.trunc(crew * M.lookRatio / 100), look = Math.trunc(crew * M.navRatio / 100);
-        const deck = domS16(S.crew - look - drv);
-        const loadPct = domS16(Math.floor((Math.imul(domS16(this.cargoUsed(slot)), 100) >>> 0) / (domS16(ship.maxCargo) >>> 0 || 1)) & 0xffff);
-        const w = Math.trunc(domS16(M.water) / 10), f = Math.trunc(domS16(M.food) / 10);
-        rows.push({ name: dec(ship.nameBytes), stat: `${drv}/${look}/${deck}  ${loadPct}%  ${w}  ${f}` });
-        if (!drv) noDriver = 1;
-      }
-      wideDepartDraw = c2d => {
-        c2d.save();
-        const x = 540, y = 82, w = 704, h = Math.min(428, 64 + rows.length * 36);
-        c2d.fillStyle = "rgba(10, 22, 40, 0.95)";
-        c2d.strokeStyle = "rgba(214, 174, 96, 0.85)";
-        c2d.lineWidth = 1.5;
-        c2d.fillRect(x, y, w, h);
-        c2d.strokeRect(x, y, w, h);
-        c2d.font = '700 15px "Noto Serif TC", "Microsoft JhengHei", serif';
-        c2d.fillStyle = "#f2d89b";
-        c2d.textAlign = "left";
-        c2d.textBaseline = "middle";
-        c2d.fillText(hdr, x + 18, y + 24, w - 36);
-        for (let i = 0; i < rows.length; i++) {
-          const ry = y + 54 + i * 34;
-          c2d.fillStyle = "#fff4d6";
-          c2d.textAlign = "left";
-          c2d.fillText(rows[i].name, x + 18, ry, 240);
-          c2d.font = '600 14px "Consolas", monospace';
-          c2d.fillStyle = "#d8e4f2";
-          c2d.textAlign = "right";
-          c2d.fillText(rows[i].stat, x + w - 18, ry);
-          c2d.font = '700 15px "Noto Serif TC", "Microsoft JhengHei", serif';
-        }
-        c2d.restore();
-      };
-      scr.wideOverlays.push(wideDepartDraw);
-      scr.dirty = true;
-    } else {
-      if (anim) this.wipe(); else { await palette.fadeBlack(); scr.fillCols(0x0c, 8, 0x30, 0x180, 0); }
-      this.winText(0x0d, 0x20, 0x2e, ((n + 2) * 0x18) & 0xffff);
-      con.setCursor(0x1e, 0x30); con.puts(this.WF.departHdr);
-      for (let i = 0; i < n; i++) {
-        const slot = L[i], M = m.crewSlot(slot), S = heroShipSlot(m, slot), ship = m.ship(S.ship);
-        const crew = domS16(S.crew);
-        waterT = (waterT + M.water) & 0xffff; foodT = (foodT + M.food) & 0xffff; crewT = (crewT + S.crew) & 0xffff;
-        const drv = Math.trunc(crew * M.lookRatio / 100), look = Math.trunc(crew * M.navRatio / 100);
-        con.setCursor(0x0f, ((i + 3) * 0x18) & 0xffff);
-        printf(this.WF.departRow, ship.nameBytes, drv, look, domS16(S.crew - look - drv),
-          domS16(Math.floor((Math.imul(domS16(this.cargoUsed(slot)), 100) >>> 0) / (domS16(ship.maxCargo) >>> 0 || 1)) & 0xffff), Math.trunc(domS16(M.water) / 10), Math.trunc(domS16(M.food) / 10));
-        if (!drv) noDriver = 1;
-      }
+    if (anim) this.wipe(); else { await palette.fadeBlack(); scr.fillCols(0x0c, 8, 0x30, 0x180, 0); }
+    this.winText(0x0d, 0x20, 0x2e, ((n + 2) * 0x18) & 0xffff);
+    con.setCursor(0x1e, 0x30); con.puts(this.WF.departHdr);
+    for (let i = 0; i < n; i++) {
+      const slot = L[i], M = m.crewSlot(slot), S = heroShipSlot(m, slot), ship = m.ship(S.ship);
+      const crew = domS16(S.crew);
+      waterT = (waterT + M.water) & 0xffff; foodT = (foodT + M.food) & 0xffff; crewT = (crewT + S.crew) & 0xffff;
+      const drv = Math.trunc(crew * M.lookRatio / 100), look = Math.trunc(crew * M.navRatio / 100);
+      con.setCursor(0x0f, ((i + 3) * 0x18) & 0xffff);
+      printf(this.WF.departRow, ship.nameBytes, drv, look, domS16(S.crew - look - drv),
+        domS16(Math.floor((Math.imul(domS16(this.cargoUsed(slot)), 100) >>> 0) / (domS16(ship.maxCargo) >>> 0 || 1)) & 0xffff), Math.trunc(domS16(M.water) / 10), Math.trunc(domS16(M.food) / 10));
+      if (!drv) noDriver = 1;
     }
-    const clearDepartOverlay = () => {
-      if (wideDepartDraw) {
-        const idx = scr.wideOverlays.indexOf(wideDepartDraw);
-        if (idx >= 0) scr.wideOverlays.splice(idx, 1);
-        wideDepartDraw = null;
-        scr.dirty = true;
-      }
-    };
     this.crewSpeaks();
-    const fail = async msg => { message(msg); if (!anim && !wideDepartDraw) await palette.fadeToTarget(); await this.wait(); await this.closeTalk(); clearDepartOverlay(); return 0; };
+    const fail = async msg => { message(msg); if (!anim) await palette.fadeToTarget(); await this.wait(); await this.closeTalk(); return 0; };
     if (noDriver) return fail(0x39);
     const days = Math.trunc(domUmin16(waterT, foodT) / (crewT || 1));
     if (!days) return fail(0x3b);
     if (days >= 10 && days <= 0xb4) message(0x3d, days); else message(days >= 10 ? 0x3a : 0x3c);
-    if (!anim && !wideDepartDraw) await palette.fadeToTarget();
+    if (!anim) await palette.fadeToTarget();
     const ok = await menu.yesNo();
     await this.closeTalk();
-    clearDepartOverlay();
     if (!ok) return 0;
     // 27a0c 出港: 0fea:e3e5 记录 (种类 1, +4 天数, +6 港口) → [2e18] = 0 (出港天数), 方位 = 8 (停船) → 4fe3 清鼠标移动量 → [1005] &= DF
     //   → 0fea:9348 / 9401 (扣一天的粮食与水) → 851f 进入海上 → [0caf] = FF, 返回 1 (码头菜单结束)
@@ -369,37 +308,9 @@ class WharfMixin {
   }
   // 27e31 补给
   async supply() {
-    const m = this.m, { con, menu, scr, codec } = this.c, labels = [this.WF.load, this.WF.unload];
+    const m = this.m, { con, menu } = this.c, labels = [this.WF.load, this.WF.unload];
     const n = this.fleetShips();
     if (!n) return 0;
-    if (scr.wideRenderer && codec) {
-      const dec = bts => decodeCleanCstr(codec, bts);
-      const hdr = dec(this.WF.supplyHdr);
-      let mode = 0;
-      for (;;) {
-        const ships = this.fleetShips();
-        const items = [];
-        for (let i = 0; i < ships; i++) {
-          const slot = this.c.persons[i], M = m.crewSlot(slot);
-          const nm = dec(m.ship(heroShipSlot(m, slot).ship).nameBytes);
-          const vals = [Math.trunc(domS16(M.water) / 10), Math.trunc(domS16(M.food) / 10), domS16(M.material), domS16(M.ammo)];
-          items.push({ label: nm, rightText: vals.join(" / ") });
-        }
-        const sel = await runDomTableSelect({ title: hdr, items, toggleLabel: dec(labels[mode]) });
-        if (sel === 0xff) break;
-        if (sel === -2) { mode ^= 1; continue; }
-        const slot = this.c.persons[sel];
-        const supNames = hdr.split(/\s+/).filter(Boolean).slice(0, 4);
-        const itemLabels = supNames.length === 4 ? supNames.map(s => encodeTextLossy(this.c.font, s + "{00}")) : this.c.menuItems(9).slice(0, 4);
-        const item = await menu.listMenu(0x20, 0x60, itemLabels, 1);
-        if (item !== 0xff && item < 4) {
-          if (mode === 0) await this.load(slot, item); else await this.unload(slot, item);
-          this.p.panels();
-        }
-      }
-      this.greet(0x38);
-      return 0;
-    }
     this.c.win.frame(0x0d, 0x20, 0x2e, ((n + 2) * 0x18) & 0xffff, 0);
     con.setCursor(0x10, 0x30); con.puts(labels[0]);
     con.setCursor(0x23, 0x30); con.puts(this.WF.supplyHdr);
@@ -436,24 +347,19 @@ class WharfMixin {
   }
   // 27a83 装上 (0 水 1 食物 2 资材 3 砲弹)
   async load(slot, item) {
-    const m = this.m, { message, win, scr } = this.c, M = m.crewSlot(slot), E = m.portEconomy(this.port);
+    const m = this.m, { message, win } = this.c, M = m.crewSlot(slot), E = m.portEconomy(this.port);
     let space = domS16(m.ship(heroShipSlot(m, slot).ship).maxCargo - this.cargoUsed(slot)), price = 0;
     const calcPrice = () => {
-      const [cx, idx] = [[0x14, 2], [0x5a, 9], [0x78, 2]][item - 1];
-      price = Math.trunc(((E.getPrices(idx) + 0x32) * cx) / 100);
+      const idx = getWharfSupplyPriceCategory(item);
+      price = calcWharfSupplyUnitPrice(E.getPrices(idx), item);
       let mx = Math.trunc(this.money / price);
       if (mx > space) mx = space;
       space = mx;
     };
-    if (scr.wideRenderer) {
-      if (item === 0) this.greet(0x3e, space);
-      else { calcPrice(); this.greet(0x3e + item, price, space); }
-    } else {
-      win.save(0x15, 0x148, 0x1e, 0x40);
-      this.winText(0x15, 0x148, 0x1e, 0x38);
-      if (item === 0) message(0x3e, space);
-      else { calcPrice(); message(0x3e + item, price, space); }
-    }
+    win.save(0x15, 0x148, 0x1e, 0x40);
+    this.winText(0x15, 0x148, 0x1e, 0x38);
+    if (item === 0) message(0x3e, space);
+    else { calcPrice(); message(0x3e + item, price, space); }
     const v = await this.numpad.input(0, space);
     switch (item) {
       case 0: M.water += 10 * v; break;
@@ -462,21 +368,16 @@ class WharfMixin {
       case 3: M.ammo += v; break;
     }
     if (item) this.money = (this.money - Math.imul(v, price)) | 0;
-    if (!scr.wideRenderer) await this.closeTalk();
+    await this.closeTalk();
   }
   // 27c16 卸下
   async unload(slot, item) {
-    const m = this.m, { printf, win, scr } = this.c, M = m.crewSlot(slot);
+    const m = this.m, { printf, win } = this.c, M = m.crewSlot(slot);
     const props = ["water", "food", "material", "ammo"], prop = props[item];
     const have = item < 2 ? Math.trunc(domS16(M[prop]) / 10) : domS16(M[prop]);
-    if (scr.wideRenderer) {
-      this.beginWideTalk(null);
-      printf(this.WF.unloadAsk, have);
-    } else {
-      win.save(0x15, 0x148, 0x1e, 0x40);
-      this.winText(0x15, 0x148, 0x1e, 0x38);
-      printf(this.WF.unloadAsk, have);
-    }
+    win.save(0x15, 0x148, 0x1e, 0x40);
+    this.winText(0x15, 0x148, 0x1e, 0x38);
+    printf(this.WF.unloadAsk, have);
     const v = await this.numpad.input(0, have);
     M[prop] -= item < 2 ? 10 * v : v;
     await this.closeTalk();

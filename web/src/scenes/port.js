@@ -24,10 +24,7 @@ import { loadDuelAssets } from "./duel.js";
 import { PortMove } from "./portmove.js";
 import { GameConst, ItemFlag, OptionFlag, TreatyFlag } from "../model/flags.ts";
 import { getPortNpc, getWorkState, setPortNpc } from "../model/world_helpers.ts";
-import { renderWidePort, hitWideCommandButton, releaseWorldRendererCaches } from "../renderer/world.ts";
-import { renderWideBuilding } from "../renderer/building.ts";
-import { getSharedHd2dRenderer } from "../renderer/hd2d_gl.ts";
-import { getBuildingArtUrl, hasDom } from "../ui/modals.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { getBuildingLabel } from "../ui/speaker_names.ts";
 import { captureConsoleText } from "../ui/text_util.ts";
 
@@ -118,6 +115,7 @@ export async function loadPortAssets(ctx) {
 }
 
 export class PortScene {
+  get ui() { return getUI(this.c); }
   // ctx: 游戏共用对象 (scr, sys, state, con, win, menu, graph, palette, message, printf, bgm, font)
   // P: loadPortAssets() 的结果
   constructor(ctx, P) {
@@ -158,42 +156,7 @@ export class PortScene {
     const enteringFromSea = g.lastPort === GameConst.EMPTY_SLOT;
     this.loadZa();                                                    // 88a7 (移植版没有常驻的 DS:0904, 每次进港重新取得)
     this.loadPort();                                                  // 88e9 (先淡黑再切换港图与高清碰撞表，避免进港闪错图块及用旧港地图做 NPC 寻路)
-    if (this.c.art && this.c.prefs?.hdPortTextures !== false && hasDom()) {
-      const art = this.c.art, sn = this.chipSetName || "portchip_0";
-      const stIdx = this.hdLayout?.style;
-      const gl = getSharedHd2dRenderer();
-      gl?.releaseSeaTextures?.();
-      art.retainPortHdStyle?.(sn, typeof stIdx === "number" ? stIdx : null);
-      const needUrl = (key, u) => (u && !gl?.hasImageTex?.(key, u) ? u : null);
-      const urls = [
-        needUrl("alb", art.hdSheetUrl?.(sn)),
-        needUrl("nrm", art.hdSheetNormalUrl?.(sn)),
-        needUrl("mat", art.hdSheetMatUrl?.(sn)),
-        needUrl("chAlb", art.hdSheetUrl?.("chars")),
-        needUrl("chNrm", art.hdSheetNormalUrl?.("chars")),
-        needUrl("ground_alb", art.hdGroundAtlasUrl?.()),
-        needUrl("ground_nrm", art.hdGroundNormalUrl?.()),
-        needUrl("door_arrow_alb", art.hdDoorArrowsUrl?.()),
-        needUrl("door_arrow_nrm", art.hdDoorArrowsNormalUrl?.()),
-        needUrl("port_props_alb", art.hdPortPropsUrl?.()),
-        needUrl("port_props_nrm", art.hdPortPropsNormalUrl?.()),
-        needUrl("port_ships_alb", art.hdSheetUrl?.("sea_ships")),
-        needUrl("port_ships_nrm", art.hdSheetNormalUrl?.("sea_ships")),
-        ...(typeof stIdx === "number"
-          ? [
-              needUrl("bld_alb", art.hdBuildingUrl?.(stIdx)),
-              needUrl("bld_nrm", art.hdBuildingNormalUrl?.(stIdx)),
-              needUrl("bld_mat", art.hdBuildingMatUrl?.(stIdx)),
-            ]
-          : []),
-      ].filter(Boolean);
-      if (urls.length > 0) {
-        await Promise.race([
-          art.preloadUrls(urls).catch(() => {}),
-          new Promise(r => setTimeout(r, 2500)),
-        ]);
-      }
-    }
+    await this.ui.stage.preloadPortAssets(this);
     if (changedPort) {
       if (enteringFromSea) {
         const ex = this.door[6], ey = this.doorEntryY(this.door[7]);  // [090a]/[090b] = 第 3 个入口 (码头)
@@ -225,8 +188,14 @@ export class PortScene {
     this.redraw();                                                    // 0fea:b303 = 1b1a3
     this.panels();                                                    // 8894
     this.c.scr.setAtmosphere?.({ active: true, atSea: false });
-    this.c.scr.wideDialog = null;
-    this.c.scr.wideRenderer = (ctx, scr) => renderWidePort(ctx, scr, this);
+    this.ui.primitives.setDialog(null);
+    this.ui.stage.enterPort(this);
+    this.buildings ??= new Buildings(this);
+    if (!this.c.noEvents) {
+      const sc = (this.c.events ??= new Scenario(this.c));
+      sc.scene = this;
+      void sc.preload();
+    }
     this.needle = 0xff;
     this.portBgm();                                                   // 0fea:b516 = 1b3b6
     sys.mouseShow();
@@ -377,6 +346,11 @@ export class PortScene {
     for (let si = 0, di = 0; si < 4; si++) {
       if (si === 3) di++;
       const k = (di + si) * 2, x = D[k], y = D[k + 1];
+      if (x >= 0xfe || y >= 0xfe) {
+        this.setNpc(si, 0, 0xff); this.setNpc(si, 1, 0xff); this.setNpc(si, 2, 2);
+        this.setNpc(si + 4, 0, 0xff); this.setNpc(si + 4, 1, 0xff); this.setNpc(si + 4, 2, si);
+        continue;
+      }
       this.setNpc(si, 0, x - 2); this.setNpc(si, 1, y + 1); this.setNpc(si, 2, 2);
       this.setNpc(si + 4, 0, x + 2); this.setNpc(si + 4, 1, y + 1); this.setNpc(si + 4, 2, si);
       if (si === 2) { this.setNpc(si, 0, x); this.setNpc(si, 1, y); this.setNpc(si + 4, 0, 0xff); this.setNpc(si + 4, 1, 0xff); }
@@ -429,6 +403,13 @@ export class PortScene {
   /** HD 模式下依原版 initNpcs() 对应关系重整 NPC（集市青年紧邻集市门口、老头紧邻旅馆门口靠墙站立），并经全局 BFS 校验绝不堵死通路 */
   placeHdNpcsCleanly() {
     if (!this.hdGroundMap || !this.hdSolid || this.c?.prefs?.hdPortTextures === false) return;
+    if (this.port >= 100) {
+      for (let idx = 0; idx < 8; idx++) {
+        this.setNpc(idx, 0, 0xff);
+        this.setNpc(idx, 1, 0xff);
+      }
+      return;
+    }
     if (this.npc(5).d === 1) { this.setNpc(5, 0, 0xff); this.setNpc(5, 1, 0xff); } // 仅在 HD-2D 模式下移除狗 NPC，保留原版 classic 模式狗
     const taken = [];
     const nonGuardTaken = [];
@@ -607,12 +588,12 @@ export class PortScene {
   }
   // 1b1a3 重画地图与主角
   redraw() {
-    this.c.scr.wideDialog = null;
-    this.c.scr.wideOverlays.length = 0;
+    this.ui.primitives.setDialog(null);
+    this.ui.stage.clearOverlays();
     this.clearCache();
     this.drawMap();
     this.drawHero(this.hx, this.hy, 2);
-    if (this.port !== 0xff) this.c.scr.wideRenderer = (ctx, scr) => renderWidePort(ctx, scr, this);
+    if (this.port !== 0xff) this.ui.stage.enterPort(this);
     this.c.scr.dirty = true;
   }
   // 9453 罗盘指针 (compass.png)
@@ -634,7 +615,7 @@ export class PortScene {
   panels() { const s = this.c.sys; s.mouseHide(); this.panel(); this.panel(); s.mouseShow(); this.c.hud?.updatePort(this); }
   // 869f 日期 / 时刻 / 声望 / 现金 / 港口情报
   panel() {
-    if (this.c.scr.wideRenderer) return;
+    if (this.ui.stage.isWideActive()) return;
     const { con, printf, message } = this.c, m = this.m, g = m.globals, F = this.F, rt = this.c.rt, P = this.port;
     con.puts(F.color);
     con.setCursor(6, 0x10); printf(F.year, rt.year + 1);
@@ -674,17 +655,15 @@ export class PortScene {
   // 8ebc 进入建筑: 现代 DOM 模式下保持干净的 16:9 港口底图，不再在后方 Canvas 弹出老黑蓝建筑框
   async interior(k) {
     if (this.port === GameConst.EMPTY_SLOT) return;
-    const { scr, art } = this.c;
-    if (hasDom()) {
-      scr.wideRenderer = (ctx, s) => renderWidePort(ctx, s, this);
-      scr.dirty = true;
+    if (this.ui.isModern) {
+      this.ui.stage.enterPortInterior(this);
       return;
     }
+    const { art } = this.c;
     const picId = k === 10 && this.colonyChurch() ? 0x14 : k + 6;
     const entry = art?.graphEntry?.("GRAPH.DAT", picId);
     if (entry) await art.loadImage(`${art.baseUrl}/${entry.path}`);
-    scr.wideRenderer = (ctx, s) => renderWideBuilding(ctx, s, this, k, picId);
-    scr.dirty = true;
+    this.ui.stage.enterBuilding(this, k, picId);
   }
   // 1fd9:ce07 CHIP_NO.DAT[港] == 2
   colonyChurch() { return this.port < 100 && this.P.chipNo[this.port] === 2; }
@@ -763,7 +742,10 @@ export class PortScene {
     const nation = port.region & 7;
     const emit = () => {
       switch (code) {
-        case 1: message(0x282 + P); break;
+        case 1:
+          if (P < 100) message(0x282 + P);
+          else message(0x242, port.nameBytes);
+          break;
         case 2: message((this.c.rt.day % 10) + 0x276); break;
         case 3: {
           const cache = m.usedShipCache(0); let k = 0;
@@ -781,19 +763,17 @@ export class PortScene {
         case 7: message(0x26e, this.nations[m.heroPerson().face & 15]); break;
         case 8: {
           message(0x268);
-          const g = m.portEconomy(P).specialtyGood;
-          if (g !== GameConst.EMPTY_SLOT) message(0x269, this.goods[g]); else message(0x26a);
+          const g = P < 100 ? m.portEconomy(P).specialtyGood : GameConst.EMPTY_SLOT;
+          if (g !== GameConst.EMPTY_SLOT && g < this.goods.length && this.goods[g]) message(0x269, this.goods[g]); else message(0x26a);
           break; }
       }
     };
-    if (scr.wideRenderer && codec) {
+    if (this.ui.stage.isWideActive() && codec) {
       const npcSpeaker = code === 7 ? "卫兵" : code === 6 ? "市民" : "港内行人";
-      scr.wideDialog = { text: captureConsoleText(this.c, emit), portraitId: null, speaker: npcSpeaker, waiting: false };
-      scr.dirty = true;
+      this.ui.primitives.setDialog({ text: captureConsoleText(this.c, emit), portraitId: null, speaker: npcSpeaker, waiting: false });
       sys.flush();
       await menu.waitPrompt();
-      scr.wideDialog = null;
-      scr.dirty = true;
+      this.ui.primitives.setDialog(null);
       return;
     }
     sys.mouseHide();
@@ -914,6 +894,7 @@ export class PortScene {
     let r1 = 1, r2 = 1;
     if (!this.c.noEvents) {
       const sc = (this.c.events ??= new Scenario(this.c)); sc.scene = this;       // ctx.scenario 是剧本档编号 (newgame.js)
+      if (!getWorkState(this.m).commonEvent) void sc.preload();
       if (await sc.check(ENV_COMMON, this.port, k)) r1 = await sc.run(ENV_COMMON);
       if (!getWorkState(this.m).commonEvent && await sc.check(ENV_HERO, this.port, k)) r2 = await sc.run(ENV_HERO);
       if (this.c.gaidenForceHarborCheck) {
@@ -948,10 +929,12 @@ export class PortScene {
   async refused(nation, hd, buildingKind = -1) {
     const b = (this.buildings ??= new Buildings(this)), { sys, message, menu } = this.c, m = this.m, hero = m.heroPerson();
     const prevKind = b._curBuildingKind, prevName = b._curBuildingName, prevUrl = b._curBuildingArtUrl;
+    let restoreCtx = null;
     if (buildingKind >= 0 && buildingKind <= 11) {
       b._curBuildingKind = buildingKind;
       b._curBuildingName = getBuildingLabel(buildingKind, this) ?? "";
-      b._curBuildingArtUrl = hasDom() ? getBuildingArtUrl(this.c, buildingKind, this) : null;
+      b._curBuildingArtUrl = this.ui.primitives.getBuildingArtUrl(buildingKind, this);
+      restoreCtx = this.ui.primitives.pushBuildingContext(buildingKind, this, b._curBuildingName);
     }
     try {
       b.crewSpeaks(); message(0x347); await menu.waitPrompt(); await b.closeTalk();
@@ -971,6 +954,7 @@ export class PortScene {
       }
       await b.closeTalk();
     } finally {
+      restoreCtx?.();
       b._curBuildingKind = prevKind;
       b._curBuildingName = prevName;
       b._curBuildingArtUrl = prevUrl;
@@ -980,22 +964,20 @@ export class PortScene {
   async building(k) { return (this.buildings ??= new Buildings(this)).enter(k); }
   // 1b58d 关门了
   async closed(buildingKind = -1) {
-    const { sys, win, menu, message, scr, con, codec } = this.c;
-    if (scr.wideRenderer && codec) {
-      const bldUrl = buildingKind >= 0 ? getBuildingArtUrl(this.c, buildingKind, this) : null;
+    const { sys, win, menu, message, codec } = this.c;
+    if (this.ui.stage.isWideActive() && codec) {
+      const bldUrl = buildingKind >= 0 ? this.ui.primitives.getBuildingArtUrl(buildingKind, this) : null;
       const bldLabel = buildingKind >= 0 ? getBuildingLabel(buildingKind, this) : null;
-      scr.wideDialog = {
+      this.ui.primitives.setDialog({
         text: captureConsoleText(this.c, () => message(0x2fd)),
         portraitId: null,
         portraitUrl: bldUrl,
         portraitKind: bldUrl ? "building" : undefined,
         speaker: bldLabel,
         waiting: false,
-      };
-      scr.dirty = true;
+      });
       await menu.waitPrompt();
-      scr.wideDialog = null;
-      scr.dirty = true;
+      this.ui.primitives.setDialog(null);
       return;
     }
     sys.mouseHide();
@@ -1019,8 +1001,8 @@ export class PortScene {
   // 1b8c8 画面按钮: 0..3 / 4..7 = 方向 1..4; 8..11 = 指令按钮 (scenes/commands.js), 返回 FF
   async buttons(key) {
     const m = this.c.sys.mouse;
-    if (this.c.scr.wideRenderer && key === 0xff && m?.vx !== undefined) {
-      const cmd = hitWideCommandButton(m.vx, m.vy, this.c.scr);
+    if (key === 0xff && m?.vx !== undefined) {
+      const cmd = this.ui.stage.hitCommandButton(m.vx, m.vy);
       if (cmd >= 0) {
         await (this.commands ??= new Commands(this)).button(cmd);
         return 0xff;
@@ -1037,7 +1019,7 @@ export class PortScene {
       }
     }
     // 现代 DOM 模式：港内仅允许方向键 / 小键盘 8624 / WASD 移动，禁止鼠标位置决定方向与任意键沿用方向
-    if (hasDom()) {
+    if (this.ui.isModern) {
       if (!key || key === 0xff) return 0xff;
       switch (key) {
         case 0x1e: case 0x38: case 0x77: case 0x57: return 1;         // ↑ / 8 / W
@@ -1059,7 +1041,7 @@ export class PortScene {
   }
   async walk() {
     const { sys, palette } = this.c;
-    const modern = hasDom();
+    const modern = this.ui.isModern;
     let face = 2, di = 0;                                           // 原版 di (方向) 跨循环保留；现代模式每次仅依明确方向键移动
     sys.mickeys();
     for (;;) {

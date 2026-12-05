@@ -2,9 +2,8 @@
 // 图形: 原版 DATA1.LZW 第 9 项，复刻版改为 PNG 图集 sheets/gamble_{cards,dice}.png 与 Canvas 牌面/骰子绘制
 //   扑克牌 花色 k (牌 / 13) 于 0x300×k (k = 4 为背面), 4 栏 × 48 行平面交错; 骰子 v (0..5) 于 0xf00 + 0x120×v, 3 栏 × 24 行
 // 文字与格式字符串: port.json gamble (tools/extract_port.py)
-import { hasDom } from "../ui/modals.ts";
-import { runDomGamble } from "../ui/buildings/gamble.ts";
 import { personRawBytes } from "../model/world_helpers.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 
 const gHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
 
@@ -16,6 +15,7 @@ export class Gamble {
       ...Object.fromEntries(Object.entries(G.fmt).map(([k, v]) => [k, gHex(v)])) };
   }
   get c() { return this.b.c; }
+  get ui() { return getUI(this.c); }
   get st() { return this.b.st; }
   get m() { return this.b.m; }
   get money() { return this.b.money; } set money(v) { this.b.money = v; }
@@ -31,23 +31,21 @@ export class Gamble {
   async run() {
     const { message, menu, palette, graph } = this.c;
     if (this.money === 0) { this.b.randomTalk(); message(0x3f2); await this.b.wait(); await this.b.closeTalk(); return; }
-    if (this.c.scr.wideRenderer && hasDom()) {
-      await runDomGamble(this);
-      return;
-    }
-    let sel;
-    do {
-      await palette.fadeBlack();                                                    // seg0:99f2
-      graph.draw(0x1b, 0, 0);                                                       // seg0:5b5d GRAPH.DAT #0x1b
-      await palette.fadeToTarget();                                                 // seg0:99e8
-      sel = await menu.listMenu(0x3c, 0x68, this.G.items, 1);                       // 0fea:44c4
-      if (sel !== 0xff) await [() => this.blackjack(), () => this.dice()][sel]();
-    } while (sel !== 0xff);
-    await palette.fadeBlack();
-    this.c.art?.evictPrefix?.("/gamble_");
-    graph.draw8(this.m.globals.options & 0x80 ? 3 : 5, 0, 0);                     // seg0:5a91
-    await this.b.p.interior(1);                                                     // seg0:8ebc(1)
-    await palette.fadeToTarget();
+    return this.ui.workbenches.runGamble(this, async () => {
+      let sel;
+      do {
+        await palette.fadeBlack();                                                    // seg0:99f2
+        graph.draw(0x1b, 0, 0);                                                       // seg0:5b5d GRAPH.DAT #0x1b
+        await palette.fadeToTarget();                                                 // seg0:99e8
+        sel = await menu.listMenu(0x3c, 0x68, this.G.items, 1);                       // 0fea:44c4
+        if (sel !== 0xff) await [() => this.blackjack(), () => this.dice()][sel]();
+      } while (sel !== 0xff);
+      await palette.fadeBlack();
+      this.c.art?.evictPrefix?.("/gamble_");
+      graph.draw8(this.m.globals.options & 0x80 ? 3 : 5, 0, 0);                     // seg0:5a91
+      await this.b.p.interior(1);                                                     // seg0:8ebc(1)
+      await palette.fadeToTarget();
+    });
   }
 
   // ================= 二十一点 2e8ed =================

@@ -38,9 +38,8 @@ import {
   toggleSpritePhase,
   writeShipName,
 } from "../model/world_helpers.ts";
-import { hasDom, runDomStoryCard } from "../ui/modals.ts";
-import { BATTLE_VIEWPORT, renderWideBattle, hideDomBattleHud, runDomBattleInfoModal, runDomBattleShipModal, runDomBattleSignal, runDomBattleShipOrders } from "../ui/battle_hud.ts";
-import { captureConsoleText, createEscStripper, toSimp } from "../ui/text_util.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
+import { captureConsoleText, toSimp } from "../ui/text_util.ts";
 
 const btHex = s => Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
 const btS16 = v => (v << 16) >> 16;
@@ -70,6 +69,7 @@ export class NavalBattle {
     this._hdFx = { ball: null, impact: null, board: null };
   }
   get m() { return this.c.state.model; }
+  get ui() { return getUI(this.c); }
   // ---- DS 工作区访问 (全部位于 W, 不再桥接 GameState 存盘字节) ----
   u8(a) { return this.W[a & 0xffff]; }
   u16(a) { return this.u8(a) | (this.u8(a + 1) << 8); }
@@ -115,8 +115,7 @@ export class NavalBattle {
       if (ally.d === 0xff && Math.floor(f / 10) === nD) { ally.d = p; m = 0x30b; }
       else if (ally.a === 0xff && Math.floor(f / 10) === nA) { ally.a = p; m = 0x30c; }
       else continue;
-      if (this.c.scr.wideRenderer) this.sea.b.beginWideTalk(null);
-      else this.c.win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+      if (!this.sea.b.beginWideTalk(null)) this.c.win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
       this.c.message(m, R.givenNameBytes, R.familyNameBytes);
       await this.c.menu.waitPrompt();
       await this.c.win.close();
@@ -125,56 +124,19 @@ export class NavalBattle {
 
   // ================= fcf9 开战 =================
   async open(al, dl, bl, arg) {
-    const { palette, bgm, sys, scr, con, codec } = this.c, ws = getWorkState(this.m);
-    scr.wideDialog = null;
-    scr.wideOverlays.length = 0;
+    const { palette, bgm, sys, scr, con } = this.c, ws = getWorkState(this.m);
+    this.ui.primitives.setDialog(null);
+    this.ui.stage.clearOverlays();
     await palette.fadeBlack();                                          // 99f2（先在原海上画面淡黑，避免未初始化的战场层闪现原版 UI）
     scr.clear(0);                                                       // 清空上一场景残留的 fb/hdCanvas 像素，确保经典像素海战无串图
     bgm.playSong(0x10);                                                 // 9670(0x10)
     this.sea.cursor = 0x2570; sys.setCursorShape(0x2570);               // [06d6] = 0x2570, 5050
     const di = this.setup(al, dl, bl, arg);                             // f84d
-    if (this.c.art && hasDom()) {
-      const art = this.c.art;
-      const baseUrls = ["naval_battle", "battle_ships", "battle_fx_lg", "battle_fx_sm", "battle_ball", "board_fx", "dials"]
-        .map(s => art.sheetUrl?.(s));
-      const hdUrls = this.c.prefs?.hdPortTextures !== false
-        ? [
-            ...["battle_ships", "naval_battle", "battle_fx_lg", "battle_fx_sm", "battle_ball", "board_fx"].map(s => art.hdSheetUrl?.(s)),
-            art.hdBattleTerrainPropsUrl?.(),
-          ]
-        : [];
-      await Promise.race([
-        art.preloadUrls([...baseUrls, ...hdUrls].filter(Boolean)).catch(() => {}),
-        new Promise(r => setTimeout(r, 2000)),
-      ]);
-    }
-    if (hasDom()) {
-      scr._battleHudActive = true;
-    }
+    await this.ui.stage.preloadBattleAssets(this);
+    this.ui.stage.prepareBattleStage();
     this.drawPanel();                                                   // c581
     this.drawField();                                                   // c5ff
-    if (hasDom()) {
-      scr.wideRenderer = (ctx, s) => renderWideBattle(ctx, s, this);
-      scr._battleMsg = () => this._wideMsg || "";
-      sys._battleViewport = BATTLE_VIEWPORT;
-      this._msgRaw = [];
-      this._wideMsg = "";
-      if (!this._origBattlePutc && codec) {
-        const orig = con.putc.bind(con);
-        const strip = createEscStripper(b => {
-          this._msgRaw.push(b);
-          this._wideMsg = codec.decode(Uint8Array.from(this._msgRaw)).replace(/\{[0-9A-F]{2}\}/g, "").trim();
-          scr.dirty = true;
-        });
-        this._origBattlePutc = con.putc;
-        con.putc = ch => {
-          if (con.left === 0x36 && con.right === 0x4b && con.x >= 0x35 && con.y >= 0x148 && !this.sea.b._wideTalk) strip(ch);
-          return orig(ch);
-        };
-      }
-    } else {
-      scr.wideRenderer = null;
-    }
+    this.ui.stage.activateBattleStage(this);
     await this.fadeIn();                                                // bcfa
     // 剧本: 2e09:55c2(0xa1, [0d56]) / 2e09:5546、2e09:5481(0xa1, [0de0]) / 2e09:53f0 — 剧本要求时 [9bfb] = 8, 不打
     let si = 0;
@@ -627,7 +589,7 @@ export class NavalBattle {
   // f95d: 剧本窗口 n (2e09:3c76) + 头像 (2e09:3e62 = 31ef2: 目前窗口的头像位置画人物记录 R)
   async talkWin(n, R) {
     const P = typeof R === "number" ? personByAddr(this.m, R) : R;
-    if (this.c.scr.wideRenderer && this.c.codec) {
+    if (this.ui.stage.isWideActive() && this.c.codec) {
       const id = Math.trunc(((P.addr - this.m.person(0).addr) & 0xffff) / WorldConst.PERSON_RECORD_SIZE);
       this.sea.b.beginWideTalk(this.sea.b.resolvePersonPortrait(id));
       return { op_win_close: async () => { this.sea.b.endWideTalk(); } };
@@ -638,7 +600,7 @@ export class NavalBattle {
     return sc;
   }
   async closeAllWin() {
-    if (this.c.scr.wideRenderer) { this.sea.b.endWideTalk(); return; }
+    if (this.ui.stage.isWideActive()) { this.sea.b.endWideTalk(); return; }
     const sc = (this.c.events ??= new Scenario(this.c)); await sc.init(); await sc.closeAll();
   }   // 2e09:3d2b
   async parley(arg) {
@@ -1060,7 +1022,7 @@ export class NavalBattle {
       case 3: return this.cmdSignal();                                  // b30f
       case 4: return this.cmdOrders();                                  // b6db
       case 5: return this.cmdStop();                                    // b6f2
-      case 6: await this.sea.commandsObj().belongings(); if (this.c.scr._battleHudActive) this.redraw(); return 0;     // b71b: 1fd9:9cbc = 29a4c 随身物 (commands.js), 返回 0
+      case 6: await this.sea.commandsObj().belongings(); if (this.ui.stage.isBattleHudActive()) this.redraw(); return 0;     // b71b: 1fd9:9cbc = 29a4c 随身物 (commands.js), 返回 0
       case 7: return this.cmdRetreat();                                 // b723
     }
     return 0;
@@ -1089,7 +1051,7 @@ export class NavalBattle {
       await this.fadeIn();                                              // bcfa
     }
   }
-  useWideInfo() { return this.c.scr.wideRenderer && this.c.scr._battleHudActive && hasDom(); }
+  useWideInfo() { return this.ui.stage.isWideActive() && this.ui.stage.isBattleHudActive(); }
 
   async openBattleInfo(tab, entry = {}) {
     const { menu, persons } = this.c;
@@ -1119,7 +1081,10 @@ export class NavalBattle {
 
     const disabled = this.infoDisabledMask();
     await menu.waitRelease();
-    await runDomBattleInfoModal(this, { tab, ...entry }, { crew, fleets, ownShips, otherShips, disabled });
+    await this.ui.workbenches.runBattleInfo(
+      { battle: this, tabSpec: { tab, ...entry }, data: { crew, fleets, ownShips, otherShips, disabled } },
+      async () => {},
+    );
     await menu.waitRelease();
   }
 
@@ -1314,28 +1279,21 @@ export class NavalBattle {
   // b30f 信号: 目前这艘 (旗舰) +0c bit3 / bit2 / bit0 切换 → 结束时抄给本方之后的每艘
   async cmdSignal() {
     const { con, menu, printf } = this.c, cur = this.u16(0x9bc2), R = menu.rects;
-    if (this.c.scr._battleHudActive && hasDom()) {
-      await runDomBattleSignal(this, cur);
-      for (let B = this.u16(cur + 8); B; B = this.u16(B + 8)) {
-        const f = this.u8(cur + 0x0c);
-        this.set8(B + 0x0c, (this.u8(B + 0x0c) & 0xf0) | (f & 0x0d) | ((f & 1) << 1));
+    await this.ui.workbenches.runBattleSignal(this, cur, async () => {
+      this.msgArea();                                                     // c2ee
+      this.signalText(cur);                                               // b2b5
+      for (let i = 0; i < 3; i++) R[i] = { x0: 0x1b8 + 0x30 * i, x1: 0x1d8 + 0x30 * i, y0: 0x170, y1: 0x180 };
+      R[3] = { x0: 0x1a8, x1: 0x268, y0: 0x148, y1: 0x1e0 };
+      for (;;) {
+        con.bg = 0;                                                       // [8a28]
+        con.setCursor(0x3e, 0x160); printf(this.ds(0x8d83));
+        con.setCursor(0x36, 0x170); this.signalText(cur);
+        menu.cur = this.cursorCell(cur);                                  // [a160]
+        const r = (await menu.customMenu(3, 3, 1)) & 0xff;                // 0fea:4684
+        if (r === 0xff) break;
+        if (r < 3) this.set8(cur + 0x0c, this.u8(cur + 0x0c) ^ [8, 4, 1][r]);
       }
-      this.msgArea();
-      return 0;
-    }
-    this.msgArea();                                                     // c2ee
-    this.signalText(cur);                                               // b2b5
-    for (let i = 0; i < 3; i++) R[i] = { x0: 0x1b8 + 0x30 * i, x1: 0x1d8 + 0x30 * i, y0: 0x170, y1: 0x180 };
-    R[3] = { x0: 0x1a8, x1: 0x268, y0: 0x148, y1: 0x1e0 };
-    for (;;) {
-      con.bg = 0;                                                       // [8a28]
-      con.setCursor(0x3e, 0x160); printf(this.ds(0x8d83));
-      con.setCursor(0x36, 0x170); this.signalText(cur);
-      menu.cur = this.cursorCell(cur);                                  // [a160]
-      const r = (await menu.customMenu(3, 3, 1)) & 0xff;                // 0fea:4684
-      if (r === 0xff) break;
-      if (r < 3) this.set8(cur + 0x0c, this.u8(cur + 0x0c) ^ [8, 4, 1][r]);
-    }
+    });
     for (let B = this.u16(cur + 8); B; B = this.u16(B + 8)) {
       const f = this.u8(cur + 0x0c);
       this.set8(B + 0x0c, (this.u8(B + 0x0c) & 0xf0) | (f & 0x0d) | ((f & 1) << 1));
@@ -1386,26 +1344,23 @@ export class NavalBattle {
   }
   // b61f 一艘船的命令: 0 策略 (bit1, bit0 = bit1)、1 战术 (bit4)、2 对象 (bit7 + +6)
   async shipOrders(B) {
-    if (this.c.scr._battleHudActive && hasDom()) {
-      await runDomBattleShipOrders(this, B);
+    await this.ui.workbenches.runBattleShipOrders(this, B, async () => {
+      const { menu } = this.c;
       this.msgArea();
-      return;
-    }
-    const { menu } = this.c;
-    this.msgArea();
-    for (;;) {
-      this.ordersText(B);                                               // b4a5
-      menu.cur = this.cursorCell(this.u16(0x9bc2));
-      const r = (await menu.customMenu(3, 1, 1)) & 0xff;                // 0fea:4684
-      if (r === 0xff) break;
-      if (r === 0) { this.set8(B + 0x0c, this.u8(B + 0x0c) ^ 2); this.and8(B + 0x0c, 0xfe); this.or8(B + 0x0c, (this.u8(B + 0x0c) & 2) >> 1); }
-      else if (r === 1) this.set8(B + 0x0c, this.u8(B + 0x0c) ^ 0x10);
-      else if (r === 2) {
-        if (!(this.u8(B + 0x0c) & 0x80)) { this.or8(B + 0x0c, 0x80); this.set16(B + 6, await this.pickTargetFor()); }
-        else { this.and8(B + 0x0c, 0x7f); this.set16(B + 6, 0); }
-        if (!this.u16(B + 6)) this.and8(B + 0x0c, 0x7f);
+      for (;;) {
+        this.ordersText(B);                                               // b4a5
+        menu.cur = this.cursorCell(this.u16(0x9bc2));
+        const r = (await menu.customMenu(3, 1, 1)) & 0xff;                // 0fea:4684
+        if (r === 0xff) break;
+        if (r === 0) { this.set8(B + 0x0c, this.u8(B + 0x0c) ^ 2); this.and8(B + 0x0c, 0xfe); this.or8(B + 0x0c, (this.u8(B + 0x0c) & 2) >> 1); }
+        else if (r === 1) this.set8(B + 0x0c, this.u8(B + 0x0c) ^ 0x10);
+        else if (r === 2) {
+          if (!(this.u8(B + 0x0c) & 0x80)) { this.or8(B + 0x0c, 0x80); this.set16(B + 6, await this.pickTargetFor()); }
+          else { this.and8(B + 0x0c, 0x7f); this.set16(B + 6, 0); }
+          if (!this.u16(B + 6)) this.and8(B + 0x0c, 0x7f);
+        }
       }
-    }
+    });
     this.msgArea();
   }
   // b4a5 一艘船的命令现况与点击区
@@ -2064,21 +2019,13 @@ export class NavalBattle {
     this.drawShip(T); this.drawShip(cur);                               // c05d
   }
   async duel(ax, T) {
-    const { scr, sys } = this.c;
-    const prevWide = scr.wideRenderer;
-    const prevBv = sys._battleViewport;
-    const prevActive = scr._battleHudActive;
-    scr._battleHudActive = false;
-    sys._battleViewport = null;
-    hideDomBattleHud();
+    const snap = this.ui.stage.pushStage();
+    this.ui.stage.deactivateBattleStage();
     try {
       return await duelInBattle(this, ax, T);
     } finally {
-      scr.wideRenderer = prevWide;
-      scr._battleHudActive = prevActive;
-      sys._battleViewport = prevBv;
-      if (prevActive) this.redraw();
-      scr.dirty = true;
+      this.ui.stage.popStage(snap);
+      if (this.ui.stage.isBattleHudActive()) this.redraw();
     }
   }             // 0fea:2d1a = 12bba (scenes/duel.js)
 
@@ -2260,11 +2207,11 @@ export class NavalBattle {
     const P = m.person(other), f = P.fleet, F = m.fleet(f);
     const say = async (n, ...a) => { message(n, ...a); await menu.waitPrompt(); await b.closeTalk(); };   // 消息 → 147ab → 796d
     const sayCard = async (picId, title, n, ...a) => {
-      if (this.c.scr._battleHudActive && hasDom() && this.c.codec) {
-        const txt = toSimp(captureConsoleText(this.c, () => message(n, ...a)));
-        await runDomStoryCard(this.c.art, picId, txt, title);
-        return;
-      }
+      if (await this.ui.primitives.showStoryCard(() => ({
+        picId,
+        title,
+        text: toSimp(captureConsoleText(this.c, () => message(n, ...a))),
+      }))) return;
       if (picId !== null) graph.draw(picId, 0x78, 0x20);
       win.shadowedSaved(7, 0xb0, 0x26, 0x90, 0);
       await say(n, ...a);
@@ -2341,8 +2288,7 @@ export class NavalBattle {
       if (L.length < 0x14) item = getFleetOfficer(F, 0);
     }
     const money = (((F.funds + 1) & 0xffff) * 100) >>> 0;
-    if (this.c.scr.wideRenderer) b.beginWideTalk(null);
-    else win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);                       // 7849
+    if (!b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);                       // 7849
     message(0x230, money);
     if (item !== 0xff) {
       message(0x231, m.item(item).nameBytes);                           // 5cde
@@ -2390,11 +2336,10 @@ export class NavalBattle {
     const fs = b.fleetShips();                                          // 12c8a
     let left = btUmin(0x0a - fs, btUmin(b.crewList(), n)) & 0xff;      // 12de3
     const slots = new Array(10).fill(0), P = this.c.persons;
-    const wideCapture = scr.wideRenderer && scr._battleHudActive && hasDom();
+    const wideCapture = this.ui.stage.isWideActive() && this.ui.stage.isBattleHudActive();
     while (left) {
       if (!wideCapture) {
-        if (scr.wideRenderer) b.beginWideTalk(null);
-        else await this.scWin(0);
+        if (!b.beginWideTalk(null)) await this.scWin(0);
         message(0x22e, n, left);
       }
       b.crewList(); const capt = P[0] & 0xff;                           // 12de3: 第一位人选
@@ -2410,7 +2355,7 @@ export class NavalBattle {
         if (!wideCapture) await b.closeTalk();                          // 796d
         if (sel === -1) { ok = 0; break; }
         if (wideCapture) {
-          if (await runDomBattleShipModal(this, slots[sel], "俘获舰船", "capture")) break;
+          if (await this.ui.workbenches.runBattleCaptureShip(this, slots[sel], "俘获舰船", async () => false)) break;
           continue;
         }
         const ship = P[sel] & 0xff;
@@ -2425,11 +2370,10 @@ export class NavalBattle {
         if (yes) break;
       }
       if (ok) { await this.captureShip(slots[sel], capt); list[sel] = 0; left = (left - 1) & 0xff; continue; }   // ffc1
-      if (scr.wideRenderer) b.beginWideTalk(null);
-      else await this.scWin(0);
+      if (!b.beginWideTalk(null)) await this.scWin(0);
       message(0x22f);
-      const stopCap = await menu.yesNo(wideCapture ? scr.wideDialog?.text : undefined);
-      if (scr.wideRenderer) await b.closeTalk();
+      const stopCap = await menu.yesNo(wideCapture ? this.ui.primitives.getDialogText() : undefined);
+      if (this.ui.stage.isWideActive()) await b.closeTalk();
       if (stopCap) break;
     }
     await this.closeAllWin();                                           // 2e09:3d2b
@@ -2456,7 +2400,7 @@ export class NavalBattle {
       for (let k = 0; k < 5; k++) { M.setCargoGoods(k, 0xff); M.setCargoAmts(k, 0); }
     }
     m.person(capt).role = 2;
-    if (this.c.scr.wideRenderer) b.beginWideTalk(null); else await this.scWin(0);
+    if (!b.beginWideTalk(null)) await this.scWin(0);
     this.c.message(0x22d);
     const oldName = N.nameBytes.slice();
     const ni = b.nameInput();
@@ -2497,11 +2441,11 @@ export class NavalBattle {
     }
     D.setCountryStanding(hn, D.getCountryStanding(hn) - btUmin(this.rnd(5) + 0x0a, D.getCountryStanding(hn)));
     if (D.getCountryStanding(hn) <= 0x28) {
-      if (this.c.scr.wideRenderer) b.beginWideTalk(null); else win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+      if (!b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
       message(0x238); await menu.waitPrompt(); await b.closeTalk();
       D.rank = 0; H.face = (H.face & 0xf0) | 6;                         // 变成海盗
     } else if (D.rank && D.getCountryStanding(hn) <= 0x46) {
-      if (this.c.scr.wideRenderer) b.beginWideTalk(null); else win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+      if (!b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
       message(0x239); await menu.waitPrompt(); await b.closeTalk();
       D.rank = 0;
     } else return;
@@ -2529,10 +2473,8 @@ export class NavalBattle {
       this.c.con.putc = this._origBattlePutc;
       this._origBattlePutc = null;
     }
-    this.c.scr._battleHudActive = false;
+    this.ui.stage.deactivateBattleStage();
     this.c.scr._battleMsg = null;
-    this.c.sys._battleViewport = null;
-    hideDomBattleHud();
     this.c.art?.retainPortHdStyle?.(null, null);
     await this.fadeOutField();                                          // bd26
     if (this.c.palette.ending) return;

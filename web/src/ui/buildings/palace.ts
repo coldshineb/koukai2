@@ -5,7 +5,7 @@ import { getCountryExtra, getWorkState, writeShipName } from "../../model/world_
 import { mainEnding } from "../../game/endgame.js";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
-import { createScrollMemory, getBuildingArtUrl } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16, plUmax, plUmin } from "./shared.ts";
 // ============================================================================
@@ -98,15 +98,16 @@ export async function runDomPalaceWorkbench(palace: any): Promise<void> {
           disabled: idx === 3 && !same,
         }));
 
-        shell.toolbar.innerHTML = "";
-        tabs.forEach((tb, idx) => {
-          const btn = document.createElement("button");
-          btn.className = `uw2-btn uw2-tab-btn ${tab === idx ? "active" : ""}`;
-          btn.disabled = tb.disabled;
-          btn.textContent = tb.label;
-          btn.addEventListener("click", () => { tab = idx; permConfirm = null; aidNamingOpen = false; render(); });
-          shell.toolbar.appendChild(btn);
-        });
+        syncTabButtons(
+          shell.toolbar,
+          tabs.map((tb, idx) => ({
+            key: idx,
+            label: tb.label,
+            active: tab === idx,
+            disabled: tb.disabled,
+            onClick: () => { tab = idx; permConfirm = null; aidNamingOpen = false; render(); },
+          })),
+        );
 
         shell.h.body.innerHTML = "";
         const split = document.createElement("div");

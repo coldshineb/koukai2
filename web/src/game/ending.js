@@ -12,6 +12,7 @@
 // 音乐: END.EXE 内嵌 2 曲 (0771:0002, 00ecb 以 AH=00 登记); 359f(k) → AH=01 AL=k+1, 网页版以 BGM playSong(k+1) (assets/data/bgm.json "ending")。
 
 import { cprintf } from "../ui/dos/printf.js";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { loadIndexedPng, encodeNibblePlanar, drawIndexedToFb, encodePlanar3Cols } from "../decoders/png_index.ts";
 // 剧本结局序幕 (DS:0e00 far 函数表)
 import { PROLOGUES } from "./ending_pro.js";
@@ -817,10 +818,7 @@ export class Ending {
   }
   // ---- 01a8 main (INT 65h 的值直接作为参数: v3 = AH=3, v4 = AH=4, v5 = AH=5 核对值, name = AH=2 的字符串 (名 + 空白 + 姓, 0 结尾)) ----
   async run({ v3 = 0, v4 = 0, v5 = 0, name = new Uint8Array([0]) } = {}) {
-    // 离开宽屏幕港口/海上渲染，避免 wideRenderer 盖住结局原版画面
-    this.scr.wideRenderer = null;
-    this.scr.wideDialog = null;
-    this.scr.wideOverlays.length = 0;
+    getUI(this.ctx).stage.enterClassicFramebuffer();
     this.scr.setAtmosphere?.({ active: false });
     this.scr.clear(0);
     // 001b8 / 001df 1.pat / 2.pat 开档 (Font 已加载); 73f3 / 017a 磁盘代号与文件名

@@ -42,7 +42,7 @@ export function cprintf(fmt, args, putc) {
         else { v = (v << 16) >> 16; if (v < 0) { buf.push(0x2d); si--; v = -v & 0xffff; } buf.push(...String(v & 0xffff).split("").map(c => c.charCodeAt(0))); }
         si -= buf.length - (buf[0] === 0x2d ? 1 : 0); break; }
       case 0x55: { const v = next(); buf = isLong ? ldigits(v) : String(v & 0xffff).split("").map(c => c.charCodeAt(0)); si -= buf.length; break; }  // U
-      case 0x53: { const s = next(); let n = 0; while (n < s.length && s[n]) n++; buf = Array.from(s.subarray ? s.subarray(0, n) : s.slice(0, n)); si = width - n; isStr = true; break; }  // S
+      case 0x53: { const s = next(); if (s == null || typeof s.length !== "number") { buf = []; si = width; isStr = true; break; } let n = 0; while (n < s.length && s[n]) n++; buf = Array.from(s.subarray ? s.subarray(0, n) : s.slice(0, n)); si = width - n; isStr = true; break; }  // S
       case 0x57: buf = wdigits(next()); si -= buf.length; break;                  // W
       default: putc(fmt[i - 1]); continue;                                         // 原版输出原字符
     }

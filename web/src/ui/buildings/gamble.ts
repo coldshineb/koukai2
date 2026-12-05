@@ -1,5 +1,5 @@
 // ui/buildings/gamble.ts — 酒馆赌博面板（二十一点与扑克骰子）
-import { createDomModal, getComposedPortraitSrc, getGraphArtUrl, getPersonPortraitSrc, hasDom, mountBuildingBanner } from "../modals.ts";
+import { createDomModal, getComposedPortraitSrc, getGraphArtUrl, getPersonPortraitSrc, hasDom, mountBuildingBanner, syncTabButtons } from "../modals.ts";
 import { personRawBytes } from "../../model/world_helpers.ts";
 
 const SUITS = ["♠", "♥", "♦", "♣"];
@@ -109,19 +109,21 @@ export async function runDomGamble(gamble: any): Promise<void> {
     const render = () => {
       cashPill.textContent = `金块 ${gamble.bars}  ·  金币 ${gamble.gold}`;
       toastEl.textContent = activeTab === 0 ? bjMsg : dcMsg;
-      toolbar.innerHTML = "";
-      ["二十一点", "扑克骰子"].forEach((lb, i) => {
-        const b = document.createElement("button");
-        b.className = `uw2-tab-btn ${i === activeTab ? "active" : ""}`;
-        b.textContent = lb;
-        b.addEventListener("click", () => {
-          activeTab = i;
-          bjPhase = "bet";
-          dcPhase = "bet";
-          render();
-        });
-        toolbar.appendChild(b);
-      });
+      syncTabButtons(
+        toolbar,
+        ["二十一点", "扑克骰子"].map((lb, i) => ({
+          key: i,
+          label: lb,
+          active: i === activeTab,
+          className: "uw2-tab-btn",
+          onClick: () => {
+            activeTab = i;
+            bjPhase = "bet";
+            dcPhase = "bet";
+            render();
+          },
+        })),
+      );
 
       h.body.innerHTML = "";
       const maxBet = gamble.maxBet();

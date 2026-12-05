@@ -3,7 +3,7 @@ import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { heroOrDockSlot, personRawBytes } from "../model/world_helpers.ts";
 import { domS16 } from "../domain/economy.ts";
 import { decodeCleanCstr } from "./text_util.ts";
-import { createDomModal, createScrollMemory, getPersonPortraitSrc, runDomYesNo } from "./modals.ts";
+import { createDomModal, createScrollMemory, getPersonPortraitSrc, runDomYesNo, syncTabButtons } from "./modals.ts";
 import { mountCargoShipEditor } from "./buildings/shipyard_parts.ts";
 import { UI_STR } from "./strings.ts";
 // ============================================================================
@@ -155,14 +155,15 @@ export function runDomFleetHub(cmd: any): Promise<void> {
       poolPill.textContent = `${dec(cmd.S.slRest)}: ${pool}`;
       toastEl.textContent = toastMsg;
 
-      toolbar.innerHTML = "";
-      tabLabels.forEach((lb: string, i: number) => {
-        const btn = document.createElement("button");
-        btn.className = `uw2-btn uw2-tab-btn ${i === activeTab ? "active" : ""}`;
-        btn.textContent = lb;
-        btn.addEventListener("click", () => { activeTab = i; render(); });
-        toolbar.appendChild(btn);
-      });
+      syncTabButtons(
+        toolbar,
+        tabLabels.map((lb: string, i: number) => ({
+          key: i,
+          label: lb,
+          active: i === activeTab,
+          onClick: () => { activeTab = i; render(); },
+        })),
+      );
 
       const ships = getShips();
       if (selShipIdx >= ships.length) selShipIdx = Math.max(0, ships.length - 1);

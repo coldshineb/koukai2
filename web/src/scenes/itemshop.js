@@ -5,36 +5,33 @@
 // 原版怪行为 (照搬): 问候判断夜市用的是 12 ≤ [0535] < 18 (而营业时间是 2:00–3:00 = 6..8 与 8:00–20:00), 所以「夜市」问候 0x2fc 实际上不会出现
 import { GameConst, ItemFlag, ItemKind, MenuId } from "../model/flags.ts";
 import { addCashClamped } from "../core/prefs.ts";
-import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
-import { hasDom, runDomInfoLines } from "../ui/modals.ts";
-import { runDomItemShopWorkbench } from "../ui/buildings/itemshop.ts";
+import { calcItemBuyPrice, calcItemHaggleSellPrice, calcItemSellBasePrice } from "../domain/economy.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 
 const isHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
-const isS16 = v => (v << 16) >> 16;
 
 export class ItemShop {
   constructor(b) { this.b = b; this.F = Object.fromEntries(Object.entries(b.p.P.data.bld2.fmt).map(([k, v]) => [k, isHex(v)])); }
   get c() { return this.b.c; }
+  get ui() { return getUI(this.c); }
   get st() { return this.b.st; }
   get m() { return this.b.st.model; }
   get money() { return this.b.money; } set money(v) { this.b.money = v; }
 
   // ================= 入口 29dfe =================
   async run() {
-    if (hasDom() && this.c.codec) {
-      await runDomItemShopWorkbench(this);
-      return;
-    }
-    const b = this.b, t = this.c.rt.time;
-    const isNightGreet = this.c.prefs?.fixItemShopNight ? (t >= 6 && t < 9) : (t >= 12 && t < 18);
-    if (b.noEvent()) b.greet(isNightGreet ? 0x2fc : 0xeb);
-    const items = this.c.menuItems(MenuId.ITEM_SHOP).slice(0, 2);
-    let sel;
-    do {
-      sel = await b.menu(items);
-      if (sel !== 0xff) await [() => this.buy(), () => this.sell()][sel]();
-      b.after();
-    } while (sel !== 0xff);
+    return this.ui.workbenches.runItemShop(this, async () => {
+      const b = this.b, t = this.c.rt.time;
+      const isNightGreet = this.c.prefs?.fixItemShopNight ? (t >= 6 && t < 9) : (t >= 12 && t < 18);
+      if (b.noEvent()) b.greet(isNightGreet ? 0x2fc : 0xeb);
+      const items = this.c.menuItems(MenuId.ITEM_SHOP).slice(0, 2);
+      let sel;
+      do {
+        sel = await b.menu(items);
+        if (sel !== 0xff) await [() => this.buy(), () => this.sell()][sel]();
+        b.after();
+      } while (sel !== 0xff);
+    });
   }
   // 130f7 本店商品 → [0538]
   shopList() {
@@ -72,18 +69,10 @@ export class ItemShop {
         if (m.inventory(i) === it && (item.kindFlags & ItemFlag.KIND_MASK) < ItemKind.NAVI_TOOL) { owned = 1; break; }
       }
       if (owned) { b.greet(0x14c); await b.wait(); continue; }
-      const price = Math.imul(100, isS16(item.priceDiv100));
-      if (this.c.scr.wideRenderer && this.c.codec) {
-        const infoLines = b.itemInfoLines ? b.itemInfoLines(it, 0) : captureConsoleText(this.c, () => b.itemInfo(it, 0)).split("\n").filter(Boolean);
-        const ask = captureConsoleText(this.c, () => { message(0xf0, item.nameBytes); printf(this.F.ld, price); message(0xf1); });
-        const imgUrl = this.c.art?.discoveryUrl?.(item.icon + 0x55) ?? null;
-        const ok = await runDomInfoLines(decodeCleanCstr(this.c.codec, item.nameBytes), [...infoLines, "", ask], ["是", "否"], imgUrl);
-        if (ok !== 0) continue;
-      } else {
-        b.itemInfo(it, 0);                                                        // 29340
-        b.greet(0xf0, item.nameBytes); printf(this.F.ld, price); message(0xf1);
-        if (!(await menu.yesNo())) continue;
-      }
+      const price = calcItemBuyPrice(item.priceDiv100);
+      b.itemInfo(it, 0);                                                        // 29340
+      b.greet(0xf0, item.nameBytes); printf(this.F.ld, price); message(0xf1);
+      if (!(await menu.yesNo())) continue;
       if (price > this.money) { b.greet(0xef); await b.wait(); continue; }
       this.money = (this.money - price) | 0;
       for (let i = 0; i < GameConst.INV_SLOTS; i++) if (m.inventory(i) === GameConst.EMPTY_SLOT) { m.setInventory(i, it); first = 0; break; }
@@ -103,29 +92,16 @@ export class ItemShop {
       if (sel === -1) return;
       const it = this.c.persons[sel] & 0xff, item = m.item(it);
       if (item.kindFlags & ItemFlag.EQUIPPED) { b.greet(0x14d); await b.wait(); continue; }
-      let price = Math.imul(isS16(Math.trunc(isS16(item.priceDiv100) / 2)), 100);
+      let price = calcItemSellBasePrice(item.priceDiv100);
       if (item.power === 0) { b.greet(0x3a1); await b.wait(); continue; }
-      if (this.c.scr.wideRenderer && this.c.codec) {
-        const infoLines = b.itemInfoLines ? b.itemInfoLines(it, 0) : captureConsoleText(this.c, () => b.itemInfo(it, 0)).split("\n").filter(Boolean);
-        const imgUrl = this.c.art?.discoveryUrl?.(item.icon + 0x55) ?? null;
-        const ask1 = captureConsoleText(this.c, () => { message(0xf5, item.nameBytes); printf(this.F.ld2, price); message(0xf7); });
-        if ((await runDomInfoLines(decodeCleanCstr(this.c.codec, item.nameBytes), [...infoLines, "", ask1], ["是", "否"], imgUrl)) !== 0) {
-          const hero = m.heroPerson();
-          if (sys.rng.random(100) > hero.getStats(7)) continue;
-          price = (price + Math.trunc(Math.imul(price, hero.getStats(6)) / 200)) | 0;
-          const ask2 = captureConsoleText(this.c, () => { message(0xf6); printf(this.F.ld3, price); message(0xf7); });
-          if ((await runDomInfoLines(decodeCleanCstr(this.c.codec, item.nameBytes), [...infoLines, "", ask2], ["是", "否"], imgUrl)) !== 0) continue;
-        }
-      } else {
-        b.itemInfo(it, 0);
-        b.greet(0xf5, item.nameBytes); printf(this.F.ld2, price); message(0xf7);
-        if (!(await menu.yesNo())) {
-          const hero = m.heroPerson();
-          if (sys.rng.random(100) > hero.getStats(7)) continue;
-          price = (price + Math.trunc(Math.imul(price, hero.getStats(6)) / 200)) | 0;
-          b.greet(0xf6); printf(this.F.ld3, price); message(0xf7);
-          if (!(await menu.yesNo())) continue;
-        }
+      b.itemInfo(it, 0);
+      b.greet(0xf5, item.nameBytes); printf(this.F.ld2, price); message(0xf7);
+      if (!(await menu.yesNo())) {
+        const hero = m.heroPerson();
+        if (sys.rng.random(100) > hero.getStats(7)) continue;
+        price = calcItemHaggleSellPrice(price, hero.getStats(6));
+        b.greet(0xf6); printf(this.F.ld3, price); message(0xf7);
+        if (!(await menu.yesNo())) continue;
       }
       this.money = addCashClamped(this.money, price, this.c);
       for (let i = 0; i < GameConst.INV_SLOTS; i++) if (m.inventory(i) === it) { m.setInventory(i, GameConst.EMPTY_SLOT); first = 0; break; }

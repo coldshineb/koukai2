@@ -20,9 +20,7 @@ import {
   setSeaCooldown,
   setWindCurrent,
 } from "../model/world_helpers.ts";
-import { hasDom, runDomStoryCard } from "../ui/modals.ts";
-import { hideDomBattleHud } from "../ui/battle_hud.ts";
-import { fadeOutDomTitleScreen, hasActiveDomTitleScreen } from "../ui/hud.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { captureConsoleText, toSimp } from "../ui/text_util.ts";
 
 const clockWarned = new Set();
@@ -192,8 +190,9 @@ export class GameClock {
     this.c.portAssets ??= await (this.c.portAssetsPromise ?? loadPortAssets(this.c));
     this.portScene = new SeaScene(this.c, this.c.portAssets); this.portScene.clock = this;
     this.c.seaScene = this.portScene;
+    const ui = getUI(this.c);
     for (;;) {
-      const fromTitle = hasDom() && !!this.c.codec && hasActiveDomTitleScreen();
+      const fromTitle = ui.stage.hasActiveTitleScreen();
       if (g.port !== GameConst.EMPTY_SLOT) await this.portScene.enter({ immediate: fromTitle });   // 1721f: 8c53 进港
       else await this.portScene.enterSea({ immediate: fromTitle });                               //        851f 出海
       if (!(g.options & OptionFlag.BGM)) bgm.fadeOut();
@@ -202,9 +201,7 @@ export class GameClock {
         palette.cur.set(palette.target);
         palette.writeDAC();
         // 先在底画布绘制出完整的港口/海域与首帧 HUD，再平滑淡出主标题遮罩
-        delete document.body.dataset.uw2TitleActive;
-        this.c.scr.present?.();
-        await fadeOutDomTitleScreen();
+        await ui.stage.fadeOutTitleScreen();
       } else {
         await palette.fadeToTarget();
       }
@@ -233,16 +230,12 @@ export class GameClock {
     if (code !== 0x88 && hi !== 0x10) { clockTodo("結束處理 1764f(" + code.toString(16) + ")"); return false; }
     this.c.sfx?.off();                                                  // 9888
     await palette.fadeBlack();
-    scr.wideRenderer = null;
-    scr._battleHudActive = false;
-    scr._battleMsg = null;
-    scr.wideDialog = null;
-    scr.wideOverlays.length = 0;
-    this.c.sys._battleViewport = null;
-    hideDomBattleHud();
+    const ui = getUI(this.c);
+    ui.stage.enterClassicFramebuffer();
+    ui.stage.hideAllHuds();
     scr.clear(0);
     con.setCursor(0, 0); con.puts(Uint8Array.of(0x1b, 0x43, 0x37, 0x1b, 0x42, 0x30, 0));   // DS:a3d0
-    if (hi === 0x10 && this.m.isGaiden && hasDom()) {
+    if (hi === 0x10 && this.m.isGaiden && ui.isModern) {
       palette.ending = 0;
       const badKey = { 0: "journal", 8: "storm", 9: "noCrew", 0x0a: "defeat" }[code & 0x0f] ?? "defeat";
       await runGaidenEnding(this.c, badKey, this.m.globals.hero);
@@ -254,12 +247,17 @@ export class GameClock {
     palette.ending = 0;
     if (m) {
       const hero = this.m.heroPerson(), rt = this.rt;
-      if (hasDom() && this.c.codec) {
-        const txt = toSimp(captureConsoleText(this.c, () =>
-          message(m & 0x7fff, (rt.year & 0xff) + 1, rt.month & 0xff, rt.day & 0xff, hero.givenNameBytes, hero.familyNameBytes, hero.givenNameBytes, hero.familyNameBytes),
-        ));
-        await runDomStoryCard(this.c.art, (m & 0x8000) ? null : 0x3d, txt, "航海终结", "返回标题");
-      } else {
+      if (!(await ui.primitives.showStoryCard(
+        () => ({
+          picId: (m & 0x8000) ? null : 0x3d,
+          text: toSimp(captureConsoleText(this.c, () =>
+            message(m & 0x7fff, (rt.year & 0xff) + 1, rt.month & 0xff, rt.day & 0xff, hero.givenNameBytes, hero.familyNameBytes, hero.givenNameBytes, hero.familyNameBytes),
+          )),
+          title: "航海终结",
+          buttonLabel: "返回标题",
+        }),
+        { forceWhenDom: true },
+      ))) {
         if (m & 0x8000) await win.open(0x12, 0x50, 0x2c, 0xd8, 1);
         else { graph.draw(0x3d, 0xb8, 0x20); await win.open(0x12, 0xd8, 0x2c, 0xa8, 1); }
         message(m & 0x7fff, (rt.year & 0xff) + 1, rt.month & 0xff, rt.day & 0xff, hero.givenNameBytes, hero.familyNameBytes, hero.givenNameBytes, hero.familyNameBytes);

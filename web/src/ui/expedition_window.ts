@@ -14,7 +14,7 @@ import {
 import { calcCargoUsed, calcShipLoadTotal } from "../domain/fleet.ts";
 import { getCashCap } from "../core/prefs.ts";
 import { ListSelect } from "./dos/listsel.js";
-import { createScrollMemory, getPersonPortraitSrc, getSafeInsets, handleModalTabArrowKey, hasDom } from "./modals.ts";
+import { createScrollMemory, getPersonPortraitSrc, getSafeInsets, handleModalTabArrowKey, hasDom, syncTabButtons } from "./modals.ts";
 import type { ScrollMemory } from "./modals.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
@@ -27,6 +27,10 @@ type ShipFilter = "fleet" | "dock" | "all_slots";
 
 interface WinState {
   root: HTMLElement | null;
+  statusEl: HTMLElement | null;
+  minBtn: HTMLButtonElement | null;
+  tabsEl: HTMLElement | null;
+  bodyEl: HTMLElement | null;
   ctx: any;
   activeTab: TabId;
   collapsed: boolean;
@@ -50,6 +54,10 @@ interface WinState {
 
 const state: WinState = {
   root: null,
+  statusEl: null,
+  minBtn: null,
+  tabsEl: null,
+  bodyEl: null,
   ctx: null,
   activeTab: "ports",
   collapsed: false,
@@ -209,6 +217,10 @@ export function closeExpeditionWindow(): void {
     state.root.remove();
     state.root = null;
   }
+  state.statusEl = null;
+  state.minBtn = null;
+  state.tabsEl = null;
+  state.bodyEl = null;
 }
 
 export function refreshExpeditionWindow(): void {
@@ -266,9 +278,45 @@ export function openExpeditionWindow(ctx: any): void {
   win.style.left = `${state.posX}px`;
   win.style.top = `${state.posY}px`;
 
+  const head = document.createElement("div");
+  head.className = "uw2-float-head";
+  const titleWrap = document.createElement("div");
+  titleWrap.className = "uw2-float-title-wrap";
+  const titleEl = document.createElement("span");
+  titleEl.className = "uw2-float-title";
+  titleEl.textContent = "航海统筹面板";
+  const statusEl = document.createElement("span");
+  statusEl.className = "uw2-float-status";
+  titleWrap.append(titleEl, statusEl);
+
+  const headBtns = document.createElement("div");
+  headBtns.className = "uw2-float-head-btns";
+  const minBtn = document.createElement("button");
+  minBtn.type = "button";
+  minBtn.className = "uw2-btn";
+  minBtn.addEventListener("click", () => { state.collapsed = !state.collapsed; renderContents(); });
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "uw2-modal-close";
+  closeBtn.textContent = "×";
+  closeBtn.addEventListener("click", () => closeExpeditionWindow());
+  headBtns.append(minBtn, closeBtn);
+  head.append(titleWrap, headBtns);
+  attachDrag(head, win);
+
+  const tabs = document.createElement("div");
+  tabs.className = "uw2-modal-toolbar";
+  const body = document.createElement("div");
+  body.className = "uw2-float-body";
+  win.append(head, tabs, body);
+
   document.body.appendChild(win);
   state.root = win;
-  state.scrollMem = createScrollMemory(win);
+  state.statusEl = statusEl;
+  state.minBtn = minBtn;
+  state.tabsEl = tabs;
+  state.bodyEl = body;
+  state.scrollMem = createScrollMemory(body);
   renderContents();
 }
 
@@ -304,7 +352,11 @@ function attachDrag(head: HTMLElement, win: HTMLElement): void {
 function renderContents(): void {
   const win = state.root;
   const ctx = state.ctx;
-  if (!win || !ctx?.state?.model) return;
+  const statusEl = state.statusEl;
+  const minBtn = state.minBtn;
+  const tabsEl = state.tabsEl;
+  const bodyEl = state.bodyEl;
+  if (!win || !ctx?.state?.model || !statusEl || !minBtn || !tabsEl || !bodyEl) return;
   const m = ctx.state.model;
   const g = m.globals;
   const fl = heroFleet(m);
@@ -313,44 +365,16 @@ function renderContents(): void {
   const prevFocus = document.activeElement instanceof HTMLInputElement ? document.activeElement.dataset.uw2Field : undefined;
   win.classList.toggle("collapsed", state.collapsed);
 
-  const head = document.createElement("div");
-  head.className = "uw2-float-head";
-  const titleWrap = document.createElement("div");
-  titleWrap.className = "uw2-float-title-wrap";
-  const titleEl = document.createElement("span");
-  titleEl.className = "uw2-float-title";
-  titleEl.textContent = "航海统筹面板";
-  const statusEl = document.createElement("span");
-  statusEl.className = "uw2-float-status";
   const portTxt = g.port !== GameConst.EMPTY_SLOT
     ? `停泊：${decText(ctx, m.port(g.port).nameBytes)} (#${g.port})`
     : `航行海域：${formatLatLon(toS16(fl.x), toS16(fl.y)).full}`;
   statusEl.textContent = `${1500 + (rt.year & 0xff) + 1}年${(rt.month & 0xff) + 1}月${(rt.day & 0xff) + 1}日 · ${portTxt}`;
-  titleWrap.append(titleEl, statusEl);
-
-  const headBtns = document.createElement("div");
-  headBtns.className = "uw2-float-head-btns";
-  const minBtn = document.createElement("button");
-  minBtn.type = "button";
-  minBtn.className = "uw2-btn";
   minBtn.textContent = state.collapsed ? "展开" : "收起";
-  minBtn.addEventListener("click", () => { state.collapsed = !state.collapsed; renderContents(); });
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.className = "uw2-modal-close";
-  closeBtn.textContent = "×";
-  closeBtn.addEventListener("click", () => closeExpeditionWindow());
-  headBtns.append(minBtn, closeBtn);
-  head.append(titleWrap, headBtns);
-  attachDrag(head, win);
 
-  if (state.collapsed) {
-    win.replaceChildren(head);
-    return;
-  }
+  tabsEl.style.display = state.collapsed ? "none" : "";
+  bodyEl.style.display = state.collapsed ? "none" : "";
+  if (state.collapsed) return;
 
-  const tabs = document.createElement("div");
-  tabs.className = "uw2-modal-toolbar";
   const tabDefs: Array<[TabId, string]> = [
     ["ports", "港口传送"],
     ["villages", "未发现村落"],
@@ -358,29 +382,27 @@ function renderContents(): void {
     ["navigators", "航海家与舰队"],
     ["ships", "船舰与积载"],
   ];
-  for (const [id, label] of tabDefs) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = `uw2-btn uw2-tab-btn ${state.activeTab === id ? "active" : ""}`;
-    b.textContent = label;
-    b.addEventListener("click", () => {
-      state.activeTab = id;
-      renderContents();
-      if (!document.activeElement || !win.contains(document.activeElement)) win.focus({ preventScroll: true });
-    });
-    tabs.appendChild(b);
-  }
-
-  const body = document.createElement("div");
-  body.className = "uw2-float-body";
+  syncTabButtons(
+    tabsEl,
+    tabDefs.map(([id, label]) => ({
+      key: id,
+      label,
+      active: state.activeTab === id,
+      onClick: () => {
+        state.activeTab = id;
+        renderContents();
+        if (!document.activeElement || !win.contains(document.activeElement)) win.focus({ preventScroll: true });
+      },
+    })),
+  );
 
   const mount = () => {
-    if (state.activeTab === "ports") renderPortsTab(body, ctx);
-    else if (state.activeTab === "villages") renderVillagesTab(body, ctx);
-    else if (state.activeTab === "hero") renderHeroTab(body, ctx);
-    else if (state.activeTab === "navigators") renderNavigatorsTab(body, ctx);
-    else renderShipsTab(body, ctx);
-    win.replaceChildren(head, tabs, body);
+    bodyEl.replaceChildren();
+    if (state.activeTab === "ports") renderPortsTab(bodyEl, ctx);
+    else if (state.activeTab === "villages") renderVillagesTab(bodyEl, ctx);
+    else if (state.activeTab === "hero") renderHeroTab(bodyEl, ctx);
+    else if (state.activeTab === "navigators") renderNavigatorsTab(bodyEl, ctx);
+    else renderShipsTab(bodyEl, ctx);
   };
 
   if (state.scrollMem) state.scrollMem.run(`exp:${state.activeTab}`, mount);

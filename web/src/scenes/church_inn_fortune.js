@@ -1,8 +1,6 @@
 // church_inn_fortune.js — 旅馆 (4) / 教会 (10) / 占卜师 (11)
 import { GameConst } from "../model/flags.ts";
 import { WorldConst } from "../model/world_helpers.ts";
-import { hasDom } from "../ui/modals.ts";
-import { runDomInnWorkbench, runDomChurchWorkbench, runDomFortuneWorkbench } from "../ui/buildings/church_inn_fortune.ts";
 
 const cifHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
 const B_SUPPORT_FMT = Uint8Array.of(0x25, 0x2d, 0x31, 0x34, 0x73, 0x20, 0x25, 0x33, 0x64, 0x25, 0x25, 0); // DS:b0ba "%-14s %3d%%"
@@ -14,19 +12,17 @@ class ChurchInnFortuneMixin {
   async inn() {
     const { sys } = this.c, m = this.m;
     this.c.randomParts = sys.rng.random(0x3fff) | 0xc000;              // [bdc6]
-    if (hasDom() && this.c.codec) {
-      await runDomInnWorkbench(this);
-      return;
-    }
-    if (this.noEvent()) this.greet(0x42);
-    const items = this.c.menuItems(4);
-    let sel;
-    do {
-      for (let i = 0; i < WorldConst.TOTAL_COUNTRIES; i++) if (m.country(i).capitalPort === this.port) this.c.menu.disabled = 2;
-      sel = await this.menu(items);
-      if (sel !== 0xff) await [() => this.innChat(), () => this.innSupport(), () => this.innSleep()][sel]();
-      this.after();
-    } while (sel !== 0xff && sel !== 2);
+    return this.ui.workbenches.runInn(this, async () => {
+      if (this.noEvent()) this.greet(0x42);
+      const items = this.c.menuItems(4);
+      let sel;
+      do {
+        for (let i = 0; i < WorldConst.TOTAL_COUNTRIES; i++) if (m.country(i).capitalPort === this.port) this.c.menu.disabled = 2;
+        sel = await this.menu(items);
+        if (sel !== 0xff) await [() => this.innChat(), () => this.innSupport(), () => this.innSleep()][sel]();
+        this.after();
+      } while (sel !== 0xff && sel !== 2);
+    });
   }
   // 1fd9:8e73 (线性 28c03) 与航海者闲聊: 清单 0x86 → 对象发言 (7f06) → 28a7b → 796d, 直到没有人或 Esc
   async innChat() {
@@ -129,20 +125,18 @@ class ChurchInnFortuneMixin {
     if (!this.mosque && nation === 2) { this.greet(0x5a); await this.wait(); return; }
     if (this.mosque && nation !== 2) { this.greet(0x322); await this.wait(); return; }
     const base = this.mosque * 0x2c8, items = this.c.menuItems(7);    // 2cbdb
-    if (hasDom() && this.c.codec) {
-      await runDomChurchWorkbench(this, base);
-      return;
-    }
-    if (this.noEvent()) this.greet(base + 0x5b);
-    let sel;
-    do {
-      sel = await this.menu(items);
-      if (sel !== 0xff) await [() => this.pray(base), () => this.donate(base)][sel]();
+    return this.ui.workbenches.runChurch(this, base, async () => {
+      if (this.noEvent()) this.greet(base + 0x5b);
+      let sel;
+      do {
+        sel = await this.menu(items);
+        if (sel !== 0xff) await [() => this.pray(base), () => this.donate(base)][sel]();
+        this.after();
+      } while (sel !== 0xff);
+      this.greet(base + 0x60);
+      await this.wait();
       this.after();
-    } while (sel !== 0xff);
-    this.greet(base + 0x60);
-    await this.wait();
-    this.after();
+    });
   }
   async pray(base) {                                                     // 1fd9:ccfa
     this.greet(base + 0x5c);
@@ -169,31 +163,29 @@ class ChurchInnFortuneMixin {
   }
   // ================= 11 占卜师 1fd9:d647 =================
   async fortune() {
-    if (hasDom() && this.c.codec) {
-      await runDomFortuneWorkbench(this);
-      return;
-    }
-    const { menu } = this.c;
-    if (this.noEvent()) this.greet(0x12a);
-    const items = this.c.menuItems(17);
-    let sel;
-    do {
-      if (!this.crewCount()) menu.disabled |= 8;                         // 0fea:2f1b
-      if (this.m.globals.hero === 1) menu.disabled |= 4;
-      sel = await this.menu(items);
-      if (sel !== 0xff) {
-        this.greet(0x12b);
-        if (await menu.yesNo()) {
-          if (this.money < 0x32) { this.greet(0x12c); await this.wait(); sel = 0xff; }
-          else {
-            this.money = (this.money - 0x32) | 0;
-            this.greet(0x12d); await this.wait();
-            await [() => this.fLife(), () => this.fCareer(), () => this.fLove(), () => this.fFriend()][sel]();
+    return this.ui.workbenches.runFortune(this, async () => {
+      const { menu } = this.c;
+      if (this.noEvent()) this.greet(0x12a);
+      const items = this.c.menuItems(17);
+      let sel;
+      do {
+        if (!this.crewCount()) menu.disabled |= 8;                         // 0fea:2f1b
+        if (this.m.globals.hero === 1) menu.disabled |= 4;
+        sel = await this.menu(items);
+        if (sel !== 0xff) {
+          this.greet(0x12b);
+          if (await menu.yesNo()) {
+            if (this.money < 0x32) { this.greet(0x12c); await this.wait(); sel = 0xff; }
+            else {
+              this.money = (this.money - 0x32) | 0;
+              this.greet(0x12d); await this.wait();
+              await [() => this.fLife(), () => this.fCareer(), () => this.fLove(), () => this.fFriend()][sel]();
+            }
           }
         }
-      }
-      this.after();
-    } while (sel !== 0xff);
+        this.after();
+      } while (sel !== 0xff);
+    });
   }
   // 0fea:2f1b = 12dbb: 舰队船员 [2e1b] → [0538]
   crewCount() {

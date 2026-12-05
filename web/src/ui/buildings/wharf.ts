@@ -1,11 +1,11 @@
 // ui/buildings/wharf.ts — 码头面板
 import { GameConst, SeaFlag2, ShipSlotFlag } from "../../model/flags.ts";
 import { WorldConst, fleetByAddr, heroOrDockSlot, setDaysAtSea, writePortName } from "../../model/world_helpers.ts";
-import { domS16, domUmin16 } from "../../domain/economy.ts";
+import { calcWharfSupplyUnitPrice, domS16, domUmin16, getWharfSupplyPriceCategory } from "../../domain/economy.ts";
 import { marketTradeLog } from "../../scenes/market.js";
 import { decodeCleanCstr } from "../text_util.ts";
 import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
-import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner } from "../modals.ts";
+import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modals.ts";
 import { UI_STR } from "../strings.ts";
 // ============================================================================
 // 2. 码头面板（补给 / 船坞 / 出航）
@@ -22,9 +22,9 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
   const renameTabLabel = isSupplyPort ? dec(c.menuItems(57)?.[2] ?? new Uint8Array()).replace(/\s+/g, "") || "命名" : "";
 
   const unitPrice = (item: number) => {
-    if (item === 0) return 0;
-    const [cx, priceIdx] = [[20, 2], [90, 9], [120, 2]][item - 1];
-    return Math.trunc(((m.portEconomy(b.port).getPrices(priceIdx) + 50) * cx) / 100);
+    const priceIdx = getWharfSupplyPriceCategory(item);
+    if (priceIdx < 0) return 0;
+    return calcWharfSupplyUnitPrice(m.portEconomy(b.port).getPrices(priceIdx), item);
   };
 
   const readShipVals = (slot: number): [number, number, number, number] => {
@@ -219,6 +219,21 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
 
     scrollMem.attach(h.body);
 
+    const toolbarSpacer = document.createElement("div");
+    toolbarSpacer.style.flex = "1";
+    const btnFull = document.createElement("button");
+    btnFull.type = "button";
+    btnFull.className = "uw2-btn uw2-btn-primary";
+    btnFull.textContent = "全补给";
+    btnFull.addEventListener("click", () => autoFillWaterFood());
+
+    const btnReset = document.createElement("button");
+    btnReset.type = "button";
+    btnReset.className = "uw2-btn";
+    btnReset.textContent = "重置";
+    btnReset.addEventListener("click", () => { resetDraft(); toastMsg = ""; render(); });
+    toolbar.append(toolbarSpacer, btnFull, btnReset);
+
     const render = (keepScroll = true) => {
         const n = b.fleetShips();
         curShips = n;
@@ -255,7 +270,6 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
         confirmBtn.textContent = dirty ? `确认补给 (${cost > 0 ? `-${cost}` : "0"})` : "已同步";
         departBtn.disabled = n === 0;
 
-        toolbar.innerHTML = "";
         const tabs: [string, boolean][] = isSupplyPort
           ? [
               [wharfMenu[1] || "补给", n === 0],
@@ -265,31 +279,23 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
               [wharfMenu[1] || "补给", n === 0],
               [wharfMenu[2] || "船坞", !b.isCapital()],
             ];
-        tabs.forEach(([lb, dis], i) => {
-          const btn = document.createElement("button");
-          btn.className = `uw2-btn uw2-tab-btn ${i === activeTab ? "active" : ""}`;
-          btn.disabled = dis;
-          btn.textContent = lb;
-          btn.addEventListener("click", () => { activeTab = i as 0 | 1; toastMsg = ""; render(); });
-          toolbar.appendChild(btn);
-        });
+        syncTabButtons(
+          toolbar,
+          tabs.map(([lb, dis], i) => ({
+            key: i,
+            label: lb,
+            active: i === activeTab,
+            disabled: dis,
+            onClick: () => { activeTab = i as 0 | 1; toastMsg = ""; render(); },
+          })),
+          toolbarSpacer,
+        );
 
-        if (activeTab === 0 && n > 0) {
-          const spacer = document.createElement("div");
-          spacer.style.flex = "1";
-          const btnFull = document.createElement("button");
-          btnFull.className = "uw2-btn uw2-btn-primary";
-          btnFull.textContent = "全补给";
-          btnFull.addEventListener("click", () => autoFillWaterFood());
-
-          const btnReset = document.createElement("button");
-          btnReset.className = "uw2-btn";
-          btnReset.disabled = !dirty;
-          btnReset.textContent = "重置";
-          btnReset.addEventListener("click", () => { resetDraft(); toastMsg = ""; render(); });
-
-          toolbar.append(spacer, btnFull, btnReset);
-        }
+        const showSupplyActions = activeTab === 0 && n > 0;
+        toolbarSpacer.style.display = showSupplyActions ? "" : "none";
+        btnFull.style.display = showSupplyActions ? "" : "none";
+        btnReset.style.display = showSupplyActions ? "" : "none";
+        btnReset.disabled = !dirty;
 
         scrollMem.run(`tab:${activeTab}`, () => {
           h.body.innerHTML = "";
