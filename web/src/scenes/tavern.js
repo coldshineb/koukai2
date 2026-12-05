@@ -424,16 +424,24 @@ class TavernMixin {
   // 26246 剧本: 交付后的报酬 (或被骗)
   async questReward() {
     const m = this.m, w = getWorkState(m), { message, sys } = this.c, M = personByAddr(m, this.mate), H = m.heroPerson();
-    this.talkTop(m.globals.hero); message(0x260, M.givenNameBytes, M.familyNameBytes); await this.wait();
-    if (sys.rng.random(100) > H.getStats(7) && !sys.rng.random(3)) {
-      this.talkClear(); message(0x262); await this.wait();
-      this.talkClearTop(); message(0x265); await this.wait(); await this.closeTalk();
+    const hero = m.globals.hero, wide = this.c.scr.wideRenderer && this.c.codec;
+    this.talkTop(hero); message(0x260, M.givenNameBytes, M.familyNameBytes); await this.wait();
+    const escaped = sys.rng.random(100) > H.getStats(7) && !sys.rng.random(3);
+    const n = escaped ? 0 : domS16(w.rewardScale);
+    if (wide) this.talkPerson(this.mateNo);
+    else this.talkClear();
+    if (escaped) message(0x262);
+    else message(0x261, domS16(5 * n));
+    await this.wait();
+    if (wide) this.talkTop(hero);
+    else this.talkClearTop();
+    message(escaped ? 0x265 : 0x266); await this.wait();
+    // 宽屏只有一层对话框，由外层入口统一关闭；DOS 此处先关闭上方窗口。
+    if (!wide) await this.closeTalk();
+    if (escaped) {
       M.stayPort = M.stayPort >= 0x2a ? sys.rng.random(0x3a) + 0x2a : sys.rng.random(0x2a);
       return 0;
     }
-    const n = domS16(w.rewardScale);
-    this.talkClear(); message(0x261, domS16(5 * n)); await this.wait();
-    this.talkClearTop(); message(0x266); await this.wait(); await this.closeTalk();
     this.money = (this.money + 50000 * n) | 0;
     w.targetItemWord = 0; this.p.panels();
     return 1;
