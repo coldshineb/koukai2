@@ -143,7 +143,7 @@ export class Buildings {
     message(n, ...args);
     sys.mouseShow();
   }
-  async menu(items) {                                                    // 1b46e
+  async menu(items, { keepWideTalkOnCancel = false } = {}) {              // 1b46e
     this.p.panels();
     const prev = this.c.menu.wideAnchorCmd;
     const prevTitle = this.c.menu.wideMenuTitle;
@@ -151,7 +151,7 @@ export class Buildings {
     if (this._curBuildingName) this.c.menu.wideMenuTitle = this._curBuildingName;
     try {
       const r = await this.c.menu.listMenu(0x3c, 0x68, items, 1);
-      if (r === 0xff) {
+      if (r === 0xff && !(keepWideTalkOnCancel && this._wideTalk)) {
         this.endWideTalk();
         if (this.c.scr.wideDialog) {
           this.c.scr.wideDialog = null;

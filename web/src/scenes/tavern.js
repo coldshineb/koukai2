@@ -600,15 +600,15 @@ class TavernMixin {
     await this.surveyAsk();
   }
   // 26bdc 委托调查: 国家 (DS:08de) → 种类 (MENU #0x2c, 海盗为 #0x2d) → 天数 = random(3) + (110 − 好感) / ((主角 +31 bit4 + 1) × 5)
-  async surveyAsk() {
+  async surveyAsk(menuOptions) {
     const m = this.m, g = barmaidByAddr(m, this.girl);
     this.talkMessage2(0x216);
-    const n = await this.menu(this.BG.nations);
-    if (n === 0xff) return;
+    const n = await this.menu(this.BG.nations, menuOptions);
+    if (n === 0xff) return n;
     g.quest = n;
     this.talkMessage2(0x217);
-    const k = await this.menu(this.c.menuItems(n === 6 ? 0x2d : 0x2c));
-    if (k === 0xff) { g.quest = GameConst.EMPTY_SLOT; return; }
+    const k = await this.menu(this.c.menuItems(n === 6 ? 0x2d : 0x2c), menuOptions);
+    if (k === 0xff) { g.quest = GameConst.EMPTY_SLOT; return k; }
     g.quest |= k << 4;
     const r = this.c.sys.rng.random(3), div = ((m.heroPerson().face & 0x10) + 1) * 5;
     g.questDays = (r + Math.trunc(domS16(0x6e - g.affection) / div)) & 0xff;
@@ -644,9 +644,10 @@ class TavernMixin {
     this.talkMessage2(0x18e);
     for (;;) {
       if (!g.commonChap || !g.commonSec) menu.disabled = 1;
-      const sel = await this.menu(items);
+      const sel = await this.menu(items, { keepWideTalkOnCancel: true });
       if (sel === 0xff) return;
-      await [() => this.girlWork(), () => this.girlLikes(), () => this.girlAge()][sel]();
+      const result = await [() => this.girlWork(), () => this.girlLikes(), () => this.girlAge()][sel]();
+      if (result === 0xff && this._wideTalk) this.talkMessage2(0x18e);
     }
   }
   // 27224 她的喜好: random(50) < 好感 → 0x195 + 性格, 好感 + (性格 & ~1) + 2
@@ -667,7 +668,7 @@ class TavernMixin {
     const m = this.m, gv = m.globals, w = getWorkState(m), g = barmaidByAddr(m, this.girl);
     const { message, sys } = this.c, t = w.curKind, a = w.targetPerson & 0xff, c8 = w.targetItemWord;
     const end = async msg => { this.talkMessage2(msg); await this.wait(); };
-    if (t === 0x0c || t === 4) return this.surveyAsk();
+    if (t === 0x0c || t === 4) return this.surveyAsk({ keepWideTalkOnCancel: true });
     if (t === 9) return end(0x24a);
     if (t === 0x0a) return end(0x24b);
     if (t === 0x0b) {
