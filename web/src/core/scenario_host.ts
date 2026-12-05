@@ -39,7 +39,7 @@ export class ModernScenarioHost implements IScenarioHost {
   private activeFaceId: number | null = null;
   private curWin: ScenarioWindowDef | null = null;
   private buffer = "";
-  private activePictureWin = false;
+  private pictureDialog: { parent: ScenarioWindowDef | null; text: string } | null = null;
   private readonly windowFaces = new Map<ScenarioWindowDef, number | null>();
   private readonly windowSpeakers = new Map<ScenarioWindowDef, string | null>();
   private readonly composedStyleCache = new Map<number, number>();
@@ -269,7 +269,13 @@ export class ModernScenarioHost implements IScenarioHost {
   openWindow(id: number, w: ScenarioWindowDef): void {
     // 窗口 3 为剧情插图大框 (EVENT*.DAT / 外传事件 CG)
     if (id === 3) {
-      this.activePictureWin = true;
+      this.pictureDialog = { parent: this.curWin, text: this.buffer };
+      this.curWin = w;
+      this.windowFaces.set(w, null);
+      this.windowSpeakers.set(w, null);
+      this.clearWindowText(w);
+      this.syncPortrait(null);
+      this.refreshCurrentSpeaker();
       if (this.c.state?.campaign !== "gaiden") {
         this.c.win.save(w.x, w.y, w.w, w.h);
         this.c.win.frame(w.x, w.y, w.w, w.h, 0);
@@ -285,9 +291,21 @@ export class ModernScenarioHost implements IScenarioHost {
   }
 
   async closeWindow(id: number, w: ScenarioWindowDef): Promise<void> {
-    if (id === 3 && this.activePictureWin) {
-      this.activePictureWin = false;
+    if (id === 3 && this.pictureDialog) {
+      const { parent, text } = this.pictureDialog;
+      this.pictureDialog = null;
       this.destroyCg();
+      this.windowFaces.delete(w);
+      this.windowSpeakers.delete(w);
+      if (parent && this.windowFaces.has(parent)) {
+        this.curWin = parent;
+        this.buffer = text;
+        if (this.textEl) this.textEl.textContent = text;
+        this.syncPortrait(this.windowFaces.get(parent) ?? null);
+        this.refreshCurrentSpeaker();
+      } else {
+        this.destroyCard();
+      }
       if (this.c.state?.campaign !== "gaiden") {
         await this.c.win.close();
       }
@@ -515,7 +533,7 @@ export class ModernScenarioHost implements IScenarioHost {
     }
     const { graph, state } = this.c;
     const name = this.c.eventFile ?? `EVENT${state.model.globals.hero + 1}.DAT`;
-    if (this.activePictureWin && this.c.scr?.wideRenderer && this.root && hasDom()) {
+    if (this.pictureDialog && this.c.scr?.wideRenderer && this.root && hasDom()) {
       const url = this.c.art?.graphUrl(name, pic);
       if (url) this.showCg(url);
       return;
@@ -581,10 +599,25 @@ export class ModernScenarioHost implements IScenarioHost {
       return;
     }
     const labels = invSlots.slice(0, 8).map(x => `丢弃: ${x.name}`);
-    this.showTextUtf8("随身物品已满，请选择要丢弃的物品：");
-    const picked = await this.selectMenuUtf8(labels);
-    const chosen = invSlots[picked] ?? invSlots[invSlots.length - 1];
-    m.setInventory(chosen.slot, GameConst.EMPTY_SLOT);
+    const win = this.curWin;
+    this.ensureCard();
+    if (this.textEl) this.textEl.textContent = "随身物品已满，请选择要丢弃的物品：";
+    this.syncSpeaker(null);
+    this.activeFaceId = null;
+    if (this.portraitImg) this.portraitImg.style.display = "none";
+    try {
+      const picked = await this.selectMenuUtf8(labels);
+      const chosen = invSlots[picked] ?? invSlots[invSlots.length - 1];
+      m.setInventory(chosen.slot, GameConst.EMPTY_SLOT);
+    } finally {
+      if (win) {
+        this.clearWindowText(win);
+        this.syncPortrait(this.windowFaces.get(win) ?? null);
+        this.refreshCurrentSpeaker();
+      } else {
+        this.destroyCard();
+      }
+    }
   }
 
   async refreshBuilding(bld: number): Promise<void> {
