@@ -452,7 +452,7 @@ class TavernMixin {
     const m = this.m;
     if (!(m.heroPerson().face & 0x10)) return;
     const g = barmaidByAddr(m, this.girl);
-    this.talkGirl(Math.trunc((g.addr - m.barmaid(0).addr) / 0x13) + 0x61, g.addr);
+    this.talkGirl(this.girlFace(), g.addr);
     this.talkMessage2(g.quest !== GameConst.EMPTY_SLOT && g.questDays === 0 ? 0x133 : 0x134);
     await this.wait(); await this.closeTalk();
   }

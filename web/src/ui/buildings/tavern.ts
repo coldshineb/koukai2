@@ -409,11 +409,10 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
           box.className = "uw2-action-box";
           if (b.girl) {
             const girl = barmaidByAddr(m, b.girl);
-            const face = girl.quest;
             const gName = decodeCleanCstr(codec, girl.nameBytes);
             const head = document.createElement("div");
             head.style.cssText = "display:flex;align-items:center;gap:14px;";
-            const url = art?.portraitUrl?.(face);
+            const url = art?.portraitUrl?.(b.girlFace());
             if (url) {
               const img = document.createElement("img");
               img.className = "uw2-portrait-img";
