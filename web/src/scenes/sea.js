@@ -1711,7 +1711,7 @@ export class SeaScene extends PortScene {
   }
 
   // ================= 登陆 2e09:6e37 = 34ec7 =================
-  // 主角周围 8 个 2×2 位置 (DS:b92e / b93e, 靠窗口边缘的方向略过) 做成点击区 → 0fea:37d1 选择 → [8246] = 34c53 该处的发现物
+  // 主角周围 8 个单格位置 (DS:b92e / b93e, 靠窗口边缘的方向略过) 做成点击区 → 0fea:37d1 选择 → [8246] = 34c53 该处的发现物
   //   → 该处地图格: 0x41/0x49/0x51/0x59 (0x59 时 [b8de] = 0) 或 0x7c..0x7f → 34d54 上陆; 0x74..0x7b → 靠港; < 0x74 → 0x1b9「这里不能上陆」; >= 0x80 → 无
   //   [1005]&0x18 时直接 34d54
   async land() {
@@ -1754,10 +1754,14 @@ export class SeaScene extends PortScene {
   // 0fea:37d1 = 13671 以点击区选择 (数字键 4 / 6 循环, Enter 确定, Esc / '0' 取消 → 0xff); [a160] 不重设 (超出时才归 0)
   async pickRect() {
     const { sys, menu, scr } = this.c;
-    if (scr.wideRenderer) {
-      await menu.waitRelease();
-      if (sys.mouse) sys.mouse.lastClick = null;
-      if (menu.count <= menu.cur) menu.cur = 0;
+    const wide = Boolean(scr.wideRenderer);
+    await menu.waitRelease();
+    if (sys.mouse) sys.mouse.lastClick = null;
+    if (menu.count <= menu.cur) menu.cur = 0;
+
+    let toBox = i => menu.rects[i];
+    let drawFn;
+    if (wide) {
       const getCam = () => {
         if (scr._wideSeaCam) return scr._wideSeaCam;
         const vw = scr.viewW || 1280, vh = scr.viewH || 760, tile = 48;
@@ -1766,7 +1770,7 @@ export class SeaScene extends PortScene {
         const baseWY = Math.max(0, Math.min(1080 - vh / tile, this.wy(F) - Math.floor(vh / tile / 2 - 1)));
         return { camX: 0, camY: 0, baseWX, baseWY, tile, viewW: vw, viewH: vh, vx1006: this.vx1006, vy1008: this.vy1008, worldW: 0x870 };
       };
-      const toBox = i => {
+      toBox = i => {
         const cam = getCam();
         const r = menu.rects[i];
         const col = Math.trunc((r.x0 - 0x60) / 16);
@@ -1775,28 +1779,30 @@ export class SeaScene extends PortScene {
         if (dx < -cam.worldW / 2) dx += cam.worldW;
         else if (dx > cam.worldW / 2) dx -= cam.worldW;
         const dy = (cam.vy1008 + row) - cam.baseWY;
-        return { x: (dx - cam.camX) * cam.tile, y: (dy - cam.camY) * cam.tile, size: cam.tile * 2 };
+        const x0 = (dx - cam.camX) * cam.tile, y0 = (dy - cam.camY) * cam.tile;
+        const scale = cam.tile / 16;
+        return { x0, y0, x1: x0 + (r.x1 - r.x0) * scale, y1: y0 + (r.y1 - r.y0) * scale };
       };
-      const drawFn = ctx => {
+      drawFn = ctx => {
         ctx.save();
         for (let i = 0; i < menu.count; i++) {
-          const b = toBox(i);
           if (i === menu.cur) continue;
+          const { x0, y0, x1, y1 } = toBox(i);
           ctx.fillStyle = "rgba(255, 224, 130, 0.10)";
-          ctx.fillRect(b.x, b.y, b.size, b.size);
+          ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
           ctx.strokeStyle = "rgba(255, 224, 130, 0.55)";
           ctx.lineWidth = 2;
           ctx.setLineDash([6, 4]);
-          ctx.strokeRect(b.x + 1, b.y + 1, b.size - 2, b.size - 2);
+          ctx.strokeRect(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2);
           ctx.setLineDash([]);
         }
-        const curBox = toBox(menu.cur);
+        const { x0, y0, x1, y1 } = toBox(menu.cur);
         const pulse = 0.72 + 0.28 * Math.sin(performance.now() * 0.008);
         ctx.fillStyle = `rgba(245, 200, 92, ${(0.24 * pulse).toFixed(3)})`;
-        ctx.fillRect(curBox.x, curBox.y, curBox.size, curBox.size);
+        ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
         ctx.strokeStyle = `rgba(255, 232, 148, ${(0.98 * pulse).toFixed(3)})`;
         ctx.lineWidth = 3.5;
-        ctx.strokeRect(curBox.x + 1.5, curBox.y + 1.5, curBox.size - 3, curBox.size - 3);
+        ctx.strokeRect(x0 + 1.75, y0 + 1.75, x1 - x0 - 3.5, y1 - y0 - 3.5);
         // 顶部提示
         const promptText = "请选择登陆地点";
         const vw = scr.viewW || 1280;
@@ -1815,84 +1821,86 @@ export class SeaScene extends PortScene {
         ctx.fillText(promptText, vw / 2, py + ph / 2);
         ctx.restore();
       };
-      const hitIdx = (vx, vy) => {
-        for (let i = 0; i < menu.count; i++) {
-          const b = toBox(i);
-          if (vx >= b.x && vx < b.x + b.size && vy >= b.y && vy < b.y + b.size) return i;
-        }
-        return -1;
-      };
-      let rightCancelled = false;
-      const onContext = e => {
-        if (document.body?.dataset.uw2Modal === "open" || document.body?.dataset.uw2DialogChoice === "open") return;
-        e.preventDefault();
-        rightCancelled = true;
-      };
+    }
+
+    const pointer = (mouse = sys.mouse) => {
+      if (wide) return { x: mouse?.vx ?? -1, y: mouse?.vy ?? -1 };
+      const rect = scr.legacyRect;
+      if (rect && mouse?.vx != null && mouse.vy != null) {
+        return { x: (mouse.vx - rect.x) / rect.scale, y: (mouse.vy - rect.y) / rect.scale };
+      }
+      return sys.mousePos();
+    };
+    const hitIdx = ({ x, y }) => {
+      for (let i = 0; i < menu.count; i++) {
+        const r = toBox(i);
+        if (x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1) return i;
+      }
+      return -1;
+    };
+    const select = i => {
+      if (i === menu.cur) return;
+      menu.prev = menu.cur;
+      menu.cur = i;
+      if (wide) scr.dirty = true;
+      else menu.moveHighlight();
+    };
+
+    let rightCancelled = false;
+    const onContext = e => {
+      if (document.body?.dataset.uw2Modal === "open" || document.body?.dataset.uw2DialogChoice === "open") return;
+      e.preventDefault();
+      rightCancelled = true;
+    };
+    sys.mouseShow();
+    if (wide) {
       if (typeof window !== "undefined") window.addEventListener("contextmenu", onContext, true);
       scr.wideOverlays.push(drawFn);
       scr.dirty = true;
-      sys.mouseShow();
-      let res = 0xff;
-      let lastVx = sys.mouse?.vx ?? -1, lastVy = sys.mouse?.vy ?? -1;
-      try {
-        for (;;) {
-          if (rightCancelled) { res = 0xff; break; }
-          const vx = sys.mouse?.vx ?? -1, vy = sys.mouse?.vy ?? -1;
-          const hov = hitIdx(vx, vy);
-          if (vx !== lastVx || vy !== lastVy) {
-            lastVx = vx; lastVy = vy;
-            if (hov >= 0 && hov !== menu.cur) { menu.cur = hov; scr.dirty = true; }
-          }
-          if (sys.mouse?.lastClick) {
-            const lc = sys.mouse.lastClick;
-            sys.mouse.lastClick = null;
-            const hit = hitIdx(lc.vx, lc.vy);
-            if (hit >= 0) { menu.cur = hit; res = hit; }
-            else { res = 0xff; }
-            break;
-          }
-          const k = menu.readEvent();
-          if (k === 0x1b || k === 0x30) { res = 0xff; break; }
-          if (k === 0x0d) {
-            if (menu.mouseFlag) {
-              if (hov >= 0) { menu.cur = hov; res = hov; break; }
-              res = 0xff; break;
-            }
-            res = menu.cur; break;
-          }
-          if (k === 0x34 || k === 0x1d || k === 0x1e || k === 0x38) menu.cur = menu.cur > 0 ? menu.cur - 1 : menu.count - 1;
-          else if (k === 0x36 || k === 0x1c || k === 0x1f || k === 0x32) menu.cur = menu.count - 1 > menu.cur ? menu.cur + 1 : 0;
-          scr.dirty = true;
-          await sys.poll();
+    } else {
+      menu.highlight(0);
+    }
+    let last = pointer();
+    try {
+      for (;;) {
+        if (rightCancelled) return 0xff;
+        const pos = pointer();
+        const hov = hitIdx(pos);
+        if (pos.x !== last.x || pos.y !== last.y) {
+          last = pos;
+          if (hov >= 0) select(hov);
         }
-      } finally {
+        if (sys.mouse?.lastClick) {
+          const hit = hitIdx(pointer(sys.mouse.lastClick));
+          sys.mouse.lastClick = null;
+          if (hit >= 0) { select(hit); return hit; }
+          if (wide) return 0xff;
+        }
+        if (!wide) sys.rng.random(100);
+        const k = menu.readEvent();
+        if (k === 0x1b || k === 0x30) return 0xff;
+        if (k === 0x0d) {
+          if (!menu.mouseFlag) return menu.cur;
+          if (hov >= 0) { select(hov); return hov; }
+          if (wide) return 0xff;
+        }
+        if (k === 0x34 || k === 0x1d || k === 0x1e || k === 0x38) select((menu.cur + menu.count - 1) % menu.count);
+        else if (k === 0x36 || k === 0x1c || k === 0x1f || k === 0x32) select((menu.cur + 1) % menu.count);
+        await sys.poll();
+      }
+    } finally {
+      if (wide) {
         if (typeof window !== "undefined") window.removeEventListener("contextmenu", onContext, true);
-        if (sys.mouse) sys.mouse.lastClick = null;
         const idx = scr.wideOverlays.indexOf(drawFn);
         if (idx >= 0) scr.wideOverlays.splice(idx, 1);
         scr.dirty = true;
-        await menu.waitRelease();
-        sys.mouseHide();
+      } else {
+        menu.highlight(menu.bracket);
       }
-      return res;
+      if (sys.mouse) sys.mouse.lastClick = null;
+      await menu.waitRelease();
+      sys.mouseHide();
     }
-    sys.mouseShow();
-    if (menu.count <= menu.cur) menu.cur = 0;
-    menu.highlight(0);
-    let k;
-    do {
-      k = await menu.getKeyFree();                                     // 135f0 → 13412
-      if (k === 0x0d && menu.mouseFlag && !menu.hit) k = 0xff;
-      menu.prev = menu.cur;
-      if (k === 0x34) menu.cur = menu.cur > 0 ? menu.cur - 1 : menu.count - 1;
-      else if (k === 0x36) menu.cur = menu.count - 1 > menu.cur ? menu.cur + 1 : 0;
-      if (k === 0x34 || k === 0x36) menu.moveHighlight();
-      sys.flush();
-    } while (k !== 0x0d && k !== 0x1b && k !== 0x30);
-    menu.highlight(menu.bracket);
-    await menu.waitRelease();
-    sys.mouseHide();
-    return k === 0x1b || k === 0x30 ? 0xff : menu.cur;
   }
   // 34d54 上陆探索 (确认、MENU #0x24 上陆菜单、34ccc 发现物) → scenes/land.js (RE_NOTES 第 36 节)
   async landExplore() { await new Land(this).run(); }
