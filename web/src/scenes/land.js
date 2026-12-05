@@ -181,18 +181,19 @@ export class Land {
   shipTypeOf(S) { const m = this.m; return m.shipType(m.ship(S.ship).type); }
   // 340f5 现代羊皮纸上陆修理弹窗
   async repairDom(slot, S) {
-    const m = this.m, T = this.shipTypeOf(S);
-    if (S.durability === S.maxDurability && S.turn === T.turn && T.propulsion === S.propulsion) {
-      await this.talk(0x1a2);
-      return;
-    }
-    const shipName = toSimp(decodeCleanCstr(this.c.codec, m.ship(S.ship).nameBytes));
-    const rows = [
-      { label: "耐久", cur: S.durability, max: S.maxDurability },
-      { label: "转向", cur: S.turn, max: T.turn },
-      { label: "推进", cur: S.propulsion, max: T.propulsion },
-    ];
+    const m = this.m;
     for (;;) {
+      const T = this.shipTypeOf(S);
+      const rows = [
+        { label: "耐久", cur: S.durability, max: S.maxDurability },
+        { label: "转向", cur: S.turn, max: T.turn },
+        { label: "推进", cur: S.propulsion, max: T.propulsion },
+      ];
+      if (rows.every(({ cur, max }) => cur >= max)) {
+        await this.talk(0x1a2);
+        return;
+      }
+      const shipName = toSimp(decodeCleanCstr(this.c.codec, m.ship(S.ship).nameBytes));
       const sel = await runDomLandRepairModal(shipName, rows);
       if (sel < 0) break;
       await this.repairDo(slot, sel);
