@@ -81,12 +81,15 @@ export class NumPad {
     return 0;
   }
   // 542e
-  async key() {
+  async key(cancelReturnsNull) {
     const { menu, sys } = this.c;
     await menu.waitRelease();
     for (;;) {
       const s = menu.source();
-      if (s === 1) return this.click();
+      if (s === 1) {
+        if (cancelReturnsNull && sys.mouseEvent() === 0x82) return 0x1b;
+        return this.click();
+      }
       if (s === 2) { const k = sys.getKey(); return k === 0x2e ? 0x3d : k; }
       await sys.poll();
     }
@@ -102,13 +105,14 @@ export class NumPad {
     }
   }
   // 5597
-  async calc(max) {
+  async calc(max, cancelReturnsNull) {
     const { sys } = this.c;
     let pend = 0, cur = 0, acc1 = 0, acc2 = 0, op1 = 0, op2 = 0, k;
     this.max = max;
     this.show(0, -1);
     do {
-      k = await this.key();
+      k = await this.key(cancelReturnsNull);
+      if (cancelReturnsNull && k === 0x1b) return null;
       if (k !== 0x2a && k !== 0x2f && k !== 0x2b && k !== 0x2d) pend = 0;
       if (k === 0x42) {
         let px = -1, py = -1;
@@ -157,7 +161,7 @@ export class NumPad {
     return acc2 !== 0 ? acc2 : cur;
   }
   // 592a 输入 min..max 之间的数 (负数返回 0); 16:9 模式下使用现代 DOM 滑杆步进器
-  async input(min, max) {
+  async input(min, max, { cancelReturnsNull = false } = {}) {
     if (this.c.scr?.wideRenderer && hasDom()) {
       return runDomNumPad(min, max, this.c.scr.wideDialog?.text || "", {
         art: this.c.scr.wideArt,
@@ -166,17 +170,17 @@ export class NumPad {
         portraitUrl: this.c.scr.wideDialog?.portraitUrl ?? null,
         portraitKind: this.c.scr.wideDialog?.portraitKind,
         speaker: this.c.scr.wideDialog?.speaker ?? null,
-      });
+      }, { cancelReturnsNull });
     }
     const { con, sys, win } = this.c;
     this.saveCon();
     con.left = 0; con.right = 0x4e;
     this.draw();
     let v;
-    do v = await this.calc(max); while (v < min || v > max);
+    do v = await this.calc(max, cancelReturnsNull); while (v !== null && (v < min || v > max));
     sys.mouseHide();
     await win.close();
     this.restoreCon();
-    return v < 0 ? 0 : v;
+    return v !== null && v < 0 ? 0 : v;
   }
 }

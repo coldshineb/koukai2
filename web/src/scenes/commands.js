@@ -1586,7 +1586,9 @@ export class Commands {
     printf(S.wageRange, di);
     let si;
     for (;;) {
-      si = (await b.numpad.input(0, 2000)) & 0xffff;
+      const value = await b.numpad.input(0, 2000, { cancelReturnsNull: true });
+      if (value === null) { await b.closeTalk(); return; }
+      si = value & 0xffff;
       if (who === p) b.talkClear(); else { await b.closeTalk(); b.talkPerson(p); }
       if (di > si) { message(0xe0); await this.c.menu.waitPrompt(); continue; }
       break;

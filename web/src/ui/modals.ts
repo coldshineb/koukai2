@@ -662,18 +662,22 @@ export function runDomList(title: string, rows: string[]): Promise<number> {
 }
 
 // ---------------- 4. 数字输入弹窗 ----------------
-export function runDomNumPad(min: number, max: number, promptText = "", portrait?: DomDialogPortrait): Promise<number> {
+type DomNumPadOptions = { cancelReturnsNull?: boolean };
+
+export function runDomNumPad(min: number, max: number, promptText?: string, portrait?: DomDialogPortrait): Promise<number>;
+export function runDomNumPad(min: number, max: number, promptText?: string, portrait?: DomDialogPortrait, options?: DomNumPadOptions): Promise<number | null>;
+export function runDomNumPad(min: number, max: number, promptText = "", portrait?: DomDialogPortrait, { cancelReturnsNull = false }: DomNumPadOptions = {}): Promise<number | null> {
   return new Promise(resolve => {
     let settled = false;
     const clamp = (v: number) => Math.max(min, Math.min(max, Math.trunc(v || 0)));
     let value = clamp(min);
-    const done = (v: number) => { if (settled) return; settled = true; h.close(); resolve(v); };
+    const done = (v: number | null) => { if (settled) return; settled = true; h.close(); resolve(v); };
 
     const h = createDomModal({
       title: "请输入数量",
       size: "sm",
       cancelable: true,
-      onCancel: () => done(min),
+      onCancel: () => done(cancelReturnsNull ? null : min),
     });
 
     appendModalPrompt(h.body, promptText, portrait, "uw2-dialog-text");
