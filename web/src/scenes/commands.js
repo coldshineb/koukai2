@@ -507,7 +507,7 @@ export class Commands {
             titleValue = prNames[Math.max(0, Math.min(3, ti))];
             detailLines.push(`${titleLabel}  ${titleValue}`);
           } else {
-            titleLabel = cap(() => message(0x383)).replace(/[:：\s]+$/g, "") || "爵位";
+            titleLabel = cap(() => message(0x383)).replace(/[/／:：\s]+$/g, "") || "爵位";
             titleValue = ti
               ? dec(g.hero === 5 ? b.T.ottomanTitles[ti] : b.T.titles[ti])
               : (cap(() => message(0x384)).trim() || "无");

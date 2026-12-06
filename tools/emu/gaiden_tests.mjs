@@ -787,6 +787,9 @@ await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles
   assert.equal(reg.duelDeckUrl("port"), "assets/art/duel/deck_port.png");
   assert.equal(reg.duelDeckUrl("cliff"), "assets/art/gaiden/duel/deck_cliff.png");
   assert.equal(reg.backgroundUrl("ending_cliff"), "assets/art/gaiden/backgrounds/ending_cliff.png");
+  reg.hdPortraits = true;
+  assert.equal(reg.portraitUrl(152), "assets/art/gaiden/hd/portraits/portrait_152.png");
+  assert.equal(reg.portraitUrl(152, false), "assets/art/gaiden/portraits/portrait_152.png");
 
   const bM = M.encodeState(worldMiranda, schema, codec);
   const st = new M.GameState(bM, schema);

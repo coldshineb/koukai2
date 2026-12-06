@@ -373,16 +373,17 @@ export class ArtRegistry {
     return true;
   }
 
-  portraitEntry(faceId: number): ArtEntry | null {
+  portraitEntry(faceId: number, allowHd = true): ArtEntry | null {
     const k = String(faceId & 0xff);
+    const useHd = allowHd && this.hdPortraits;
     const ov = this.overlayManifest?.portraits?.[k];
     if (ov) {
-      const e = this.hdPortraits ? { ...ov, path: `hd/${ov.path}` } : ov;
+      const e = useHd ? { ...ov, path: `hd/${ov.path}` } : ov;
       return this.markOverlay(e);
     }
     const base = this.manifest?.portraits[k] ?? null;
     if (!base) return null;
-    return this.hdPortraits ? { ...base, path: `hd/${base.path}` } : base;
+    return useHd ? { ...base, path: `hd/${base.path}` } : base;
   }
 
   discoveryEntry(id: number): ArtEntry | null {
@@ -435,8 +436,8 @@ export class ArtRegistry {
     return this.hdPortraits ? { ...base, path: `hd/${base.path}` } : base;
   }
 
-  portraitUrl(faceId: number): string | null {
-    return this.resolveEntry(this.portraitEntry(faceId) as any);
+  portraitUrl(faceId: number, allowHd = true): string | null {
+    return this.resolveEntry(this.portraitEntry(faceId, allowHd) as any);
   }
 
   /** 外传角色预览头像路径（新游戏角色选择卡片在激活外传 overlay 前调用，同样跟随 hdPortraits 开关） */

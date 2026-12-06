@@ -346,6 +346,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
       closeLabel: "关闭",
       onCancel: () => resolve(),
     });
+    h.modal.classList.add("uw2-info-hub");
 
     const toolbar = document.createElement("div");
     toolbar.className = "uw2-modal-toolbar";
@@ -734,12 +735,10 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
 
             const leftCard = document.createElement("div");
             leftCard.className = "uw2-action-box";
-            leftCard.style.gap = "12px";
             leftCard.append(renderPersonIdentityHead(getPersonPortraitSrc(art, data.personBytes), data.meta, data.headerLines, 17));
 
             const rightCard = document.createElement("div");
             rightCard.className = "uw2-action-box";
-            rightCard.style.gap = "10px";
             rightCard.append(renderPersonStatGrid(data.stats));
             const { salaryValEl } = renderPersonDetailsCard(rightCard, data.meta, data.detailLines);
 

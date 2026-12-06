@@ -104,8 +104,7 @@ export function renderPersonListItem(opts: {
   const btn = document.createElement("button");
   btn.className = `uw2-row-card is-media ${opts.selected ? "selected" : ""}`;
   const img = document.createElement("img");
-  img.className = "uw2-portrait-img";
-  img.style.cssText = "width:38px;height:48px;flex-shrink:0;";
+  img.className = "uw2-portrait-img uw2-person-row-ava";
   img.alt = "";
   if (typeof opts.portrait === "string" && opts.portrait) img.src = opts.portrait;
   else if (opts.portrait && typeof opts.portrait !== "string") {
@@ -131,8 +130,7 @@ export function renderPersonIdentityHead(
   head.style.cssText = "display:flex;gap:14px;align-items:flex-start;";
   if (portrait) {
     const img = document.createElement("img");
-    img.className = "uw2-portrait-img";
-    img.style.cssText = "width:96px;height:120px;flex-shrink:0;";
+    img.className = "uw2-portrait-img uw2-person-head-ava";
     img.alt = "";
     if (typeof portrait === "string") img.src = portrait;
     else void portrait.then(src => { if (src) img.src = src; });
@@ -150,7 +148,7 @@ export function renderPersonStatGrid(stats: { label: string; val: number }[]): H
   for (const s of stats) {
     const row = document.createElement("div");
     row.innerHTML =
-      `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:3px;"><span>${s.label}</span><span>${s.val}</span></div>` +
+      `<div class="uw2-bar-head"><span>${s.label}</span><span>${s.val}</span></div>` +
       `<div class="uw2-bar-track"><div class="uw2-bar-fill ${s.val >= 80 ? "" : "green"}" style="width:${Math.min(100, s.val)}%"></div></div>`;
     grid.appendChild(row);
   }

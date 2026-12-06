@@ -116,19 +116,21 @@ function nearestVgaIndex(r: number, g: number, b: number): number {
   return bestIdx;
 }
 
-/** 将原版 8 色 PNG 无损还原为 VGA 0..15 索引缓冲，以便直接写入 scr.fb 并随 DAC 淡入淡出 */
-function imageToIndexed(img: HTMLImageElement | null): IndexedPic | null {
+/** 将原版 8 色 PNG 无损还原为指定尺寸的 VGA 0..15 索引缓冲，以便直接写入 scr.fb 并随 DAC 淡入淡出 */
+function imageToIndexed(img: HTMLImageElement | null, targetW?: number, targetH?: number): IndexedPic | null {
   if (!img || typeof document === "undefined") return null;
-  const w = img.naturalWidth || img.width;
-  const h = img.naturalHeight || img.height;
-  if (!w || !h) return null;
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+  if (!srcW || !srcH) return null;
+  const w = targetW && targetW > 0 ? targetW : srcW;
+  const h = targetH && targetH > 0 ? targetH : srcH;
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
   const g = c.getContext("2d", { willReadFrequently: true });
   if (!g) return null;
   g.imageSmoothingEnabled = false;
-  g.drawImage(img, 0, 0, w, h);
+  g.drawImage(img, 0, 0, srcW, srcH, 0, 0, w, h);
   const rgba = g.getImageData(0, 0, w, h).data;
   const indices = new Uint8Array(w * h);
   const cache = new Map<number, number>();
@@ -674,26 +676,26 @@ export class GaidenEnding {
       loadOptImage(art, art?.eventUrl?.(0, 11)),
       loadOptImage(art, art?.backgroundUrl?.("end_logo")),
       loadOptImage(art, graphUrl(0x3d)),
-      loadOptImage(art, art?.portraitUrl?.(130)),
-      loadOptImage(art, art?.portraitUrl?.(132)),
-      loadOptImage(art, art?.portraitUrl?.(152)),
-      loadOptImage(art, art?.portraitUrl?.(134)),
-      loadOptImage(art, art?.portraitUrl?.(137)),
-      loadOptImage(art, art?.portraitUrl?.(106)),
+      loadOptImage(art, art?.portraitUrl?.(130, false)),
+      loadOptImage(art, art?.portraitUrl?.(132, false)),
+      loadOptImage(art, art?.portraitUrl?.(152, false)),
+      loadOptImage(art, art?.portraitUrl?.(134, false)),
+      loadOptImage(art, art?.portraitUrl?.(137, false)),
+      loadOptImage(art, art?.portraitUrl?.(106, false)),
     ]);
 
     this.pics = {
-      ev8: imageToIndexed(ev8),
-      ev9: imageToIndexed(ev9),
-      ev10: imageToIndexed(ev10),
-      ev11: imageToIndexed(ev11),
-      shipwreck: imageToIndexed(shipwreck),
-      p130: imageToIndexed(p130),
-      p132: imageToIndexed(p132),
-      p152: imageToIndexed(p152),
-      p134: imageToIndexed(p134),
-      p137: imageToIndexed(p137),
-      p106: imageToIndexed(p106),
+      ev8: imageToIndexed(ev8, 224, 160),
+      ev9: imageToIndexed(ev9, 224, 160),
+      ev10: imageToIndexed(ev10, 224, 160),
+      ev11: imageToIndexed(ev11, 224, 160),
+      shipwreck: imageToIndexed(shipwreck, 272, 176),
+      p130: imageToIndexed(p130, 64, 80),
+      p132: imageToIndexed(p132, 64, 80),
+      p152: imageToIndexed(p152, 64, 80),
+      p134: imageToIndexed(p134, 64, 80),
+      p137: imageToIndexed(p137, 64, 80),
+      p106: imageToIndexed(p106, 64, 80),
     };
     this.imgEndLogo = endLogo;
   }

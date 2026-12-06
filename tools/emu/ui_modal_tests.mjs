@@ -34,7 +34,7 @@ export { INFO_HUB_TAB, runDomInfoHub } from "../../web/src/ui/info_modal.ts";
 export { FLEET_HUB_TAB, runDomFleetHub } from "../../web/src/ui/fleet_modal.ts";
 export { runDomOrderHub } from "../../web/src/ui/order_modal.ts";
 export { UI_STR } from "../../web/src/ui/strings.ts";
-export { pickCrewSpeaker, setHeroMoney, setPartySalaryUnit, writeCstrAtAddr, fleetShipSlot, heroFleet } from "../../web/src/model/world_helpers.ts";
+export { pickCrewSpeaker, setHeroMoney, setPartySalaryUnit, setPortBuildDays, writeCstrAtAddr, fleetShipSlot, heroFleet } from "../../web/src/model/world_helpers.ts";
 export { GameConst, ShipSlotFlag, SkillFlag, WorkDS } from "../../web/src/model/flags.ts";
 `,
   "utf8",
@@ -479,8 +479,8 @@ await test("renderPersonDetailsCard uses SVG checkmarks in skill pills and rende
     assert.ok(btn.className.includes("is-media"));
     const imgs = findAll(btn, el => el.tagName === "IMG");
     assert.equal(imgs.length, 1, "person list item mounts portrait img");
-    assert.ok(imgs[0].style.cssText.includes("width:38px"));
-    assert.ok(imgs[0].style.cssText.includes("height:48px"));
+    assert.ok(imgs[0].className.includes("uw2-portrait-img"), "person list item uses portrait base class");
+    assert.ok(imgs[0].className.includes("uw2-person-row-ava"), "person list item uses CSS class uw2-person-row-ava instead of hardcoded inline size");
   });
 });
 
@@ -1553,6 +1553,52 @@ await test("mountDomWorldChart preloads hd seachip sheet", async () => {
       },
     });
     assert.ok(loadedUrls.includes("/assets/art/hd/sheets/seachip.png"), `expected HD seachip preload, got: ${loadedUrls.join(",")}`);
+  });
+});
+
+await test("syncDomWorldHud shows port nation, build countdown, and gates support drawer on alert ports", async () => {
+  await withFakeDom(async ({ fakeBody, fakeDoc, findAll }) => {
+    const overlay = fakeDoc.createElement("div");
+    overlay.id = "uw2-overlay";
+    fakeBody.append(overlay);
+
+    const st = new M.GameState();
+    const m = st.model;
+    const enc = s => Buffer.from(s, "utf8");
+    const codec = { decode: b => Buffer.from(b).toString("utf8") };
+    const nations = ["葡萄牙", "西班牙", "奥斯曼", "英格兰", "意大利", "荷兰"].map(enc);
+
+    // 港口 0：西班牙同盟港，主角声望 40 (<80) -> 警戒港，不泄露支持度
+    m.port(0).region = 1;
+    m.portEconomy(0).setInfluence(1, 88);
+    M.setPortBuildDays(m.portEconomy(0), 12);
+    m.heroInfo().setCountryStanding(1, 40);
+    m.globals.port = 0;
+
+    const scene = {
+      port: 0,
+      needle: 0,
+      nations,
+      months: [enc("1月")],
+      c: { state: st, rt: { year: 22, month: 0, day: 0, time: 24 }, codec, messageText: () => "伊比利亚", sys: {} },
+    };
+
+    M.syncDomWorldHud(scene, false);
+    const trWrap = findAll(overlay, el => el.className?.includes("uw2-hud-tr-wrap"))[0];
+    const trCard = findAll(trWrap, el => el.className?.includes("uw2-hud-card"))[0];
+    assert.ok(trCard.innerHTML.includes("西班牙 · ⚠ 警戒"), "alert badge shown when standing < 80");
+    assert.ok(trCard.innerHTML.includes("造船 剩12天"), "shipyard build countdown shown");
+    assert.ok(!findAll(overlay, el => el.className?.includes("uw2-hud-sup-btn")).length, "support toggle hidden on alert port");
+    assert.ok(trCard.innerHTML.includes("支持度需入旅馆打探"), "alert port hints visiting inn");
+
+    // 提升西班牙声望至 90 (>=80) -> 解锁支持度折叠按钮并可展开
+    m.heroInfo().setCountryStanding(1, 90);
+    M.syncDomWorldHud(scene, false);
+    const supBtn = findAll(overlay, el => el.className?.includes("uw2-hud-sup-btn"))[0];
+    assert.ok(supBtn, "support toggle unlocked on friendly port");
+    supBtn.dispatch("click", { stopPropagation() {} });
+    const supGrid = findAll(overlay, el => el.className?.includes("uw2-hud-sup-grid"))[0];
+    assert.ok(supGrid && supGrid.innerHTML.includes("88%"), "support percentage displayed after expanding drawer");
   });
 });
 

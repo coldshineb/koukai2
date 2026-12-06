@@ -1,6 +1,6 @@
 // ui/world_hud.ts — 港口/海面主 HUD
-import { GameConst, SeaFlag2, ShipSlotFlag } from "../model/flags.ts";
-import { fleetByAddr, fleetShipSlot, getSeaEnv, getWorkState, personRawBytes, toS16, WorldConst } from "../model/world_helpers.ts";
+import { GameConst, ItemFlag, SeaFlag2, ShipSlotFlag } from "../model/flags.ts";
+import { fleetByAddr, fleetShipSlot, getPortEcoExtra, getSeaEnv, getWorkState, personRawBytes, toS16, WorldConst } from "../model/world_helpers.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { getPersonPortraitSrc, isWorldInputLocked } from "./modal_base.ts";
 import { hideDomBattleHud } from "./battle_hud.ts";
@@ -15,6 +15,7 @@ let trEl: HTMLElement | null = null;
 let pmEl: HTMLElement | null = null;
 let pmToggleEl: HTMLButtonElement | null = null;
 let seaStatsExpanded = false;
+let portSupportExpanded = false;
 let blWrapEl: HTMLElement | null = null;
 let blEl: HTMLElement | null = null;
 let blToolsEl: HTMLElement | null = null;
@@ -41,6 +42,34 @@ const BLD_NAMES = [
   "交易所", "酒馆", "造船厂", "码头",
   "旅馆", "王宫", "事务所", "住宅",
   "银行", "道具店", "教会", "占卜师",
+];
+
+// 12 种建筑专属线性图标 (4×3 固定宫格)
+const BLD_ICONS = [
+  // 0 交易所：天平/商贸
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M3 14l2-7 2 7a2 2 0 0 1-4 0z"/><path d="M17 14l2-7 2 7a2 2 0 0 1-4 0z"/><path d="M8 21h8"/></svg>`,
+  // 1 酒馆：酒杯
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h10v9a5 5 0 0 1-10 0V4z"/><path d="M16 7h2a2 2 0 0 1 0 4h-2"/><path d="M5 20h12"/></svg>`,
+  // 2 造船厂：船锚
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21"/><path d="M5 13a7 7 0 0 0 14 0"/><path d="M8 10h8"/></svg>`,
+  // 3 码头：舵轮
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M19.1 4.9l-2.8 2.8M7.7 16.3l-2.8 2.8"/></svg>`,
+  // 4 旅馆：床铺
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8"/><path d="M3 14h18"/><path d="M7 10v4"/></svg>`,
+  // 5 王宫：皇冠
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h18l-1.5-9-4.5 4L12 5l-3 8-4.5-4L3 18z"/></svg>`,
+  // 6 事务所：公文卷轴
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 9h7M8 13h7M8 17h4"/></svg>`,
+  // 7 住宅：宅邸
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg>`,
+  // 8 银行：钱袋/金库
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="10" width="18" height="10" rx="2"/><path d="M3 10l9-6 9 6"/><path d="M8 14v3M12 14v3M16 14v3"/></svg>`,
+  // 9 道具店：剑盾/百宝箱
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>`,
+  // 10 教会：十字教堂
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v7"/><path d="M9 6h6"/><path d="M6 21V11l6-3 6 3v10"/><path d="M10 21v-4h4v4"/></svg>`,
+  // 11 占卜师：水晶球
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="10" r="6"/><path d="M9 10a3 3 0 0 1 3-3"/><path d="M7 20h10l-1.5-3h-7L7 20z"/></svg>`,
 ];
 
 // 底部常驻 3 枚主指令按钮：情报 / 经营 / 随身物（已移除 F1-F4 快捷键）
@@ -390,6 +419,27 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
     const portName = decodeCleanCstr(codec, m.port(P).nameBytes);
     const E = P < 100 ? m.portEconomy(P) : null;
     const regionName = E ? toSimp(c.messageText(0x181 + E.priceRegion).trim()) : "补给港";
+    const ownerIdx = P < 100 ? (m.port(P).region & WorldConst.PORT_OWNER_MASK) : 6;
+    const nationName = ownerIdx < WorldConst.TOTAL_COUNTRIES && scene.nations?.[ownerIdx]
+      ? decodeCleanCstr(codec, scene.nations[ownerIdx]).trim()
+      : "";
+    const standing = ownerIdx < WorldConst.TOTAL_COUNTRIES ? hd.getCountryStanding(ownerIdx) : 100;
+    const ottomanDisguised = Boolean(m.isGaiden && m.globals.hero === 0 && ownerIdx === 2 && (m.item(99).kindFlags & ItemFlag.EQUIPPED));
+    const isAlert = ownerIdx < WorldConst.TOTAL_COUNTRIES && !ottomanDisguised && standing < 80;
+    const ownerBadgeText = ownerIdx >= WorldConst.TOTAL_COUNTRIES
+      ? "中立港"
+      : isAlert
+        ? `${nationName || "他国"} · ⚠ 警戒`
+        : ottomanDisguised
+          ? `${nationName || "奥斯曼"} · 伪装`
+          : `${nationName || "本国"}同盟`;
+    const ownerBadgeCls = ownerIdx >= WorldConst.TOTAL_COUNTRIES
+      ? "is-neutral"
+      : isAlert
+        ? "is-alert"
+        : "is-ally";
+    const buildDays = E ? getPortEcoExtra(E).buildDays : GameConst.EMPTY_SLOT;
+    const hasShipBuild = buildDays !== GameConst.EMPTY_SLOT;
     let avgPrice = 100;
     const com = E ? (E.commerce << 16) >> 16 : 0;
     const ind = E ? (E.industry << 16) >> 16 : 0;
@@ -400,45 +450,94 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
       for (let i = 0; i < 10; i++) sum += E.getPrices(i);
       avgPrice = Math.trunc(sum / 10) + 50;
     }
-    const trKey = `P|${P}|${portName}|${regionName}|${com}|${ind}|${comInv}|${indInv}|${avgPrice}`;
+    const infVals: number[] = [];
+    if (E && !isAlert) {
+      for (let i = 0; i < WorldConst.TOTAL_COUNTRIES; i++) infVals.push(E.getInfluence(i));
+    }
+    const showSupportBody = Boolean(E && !isAlert && portSupportExpanded);
+    const trKey = `P|${P}|${portName}|${regionName}|${ownerBadgeText}|${buildDays}|${com}|${ind}|${comInv}|${indInv}|${avgPrice}|${showSupportBody ? infVals.join(",") : "C"}`;
     if (trKey !== lastTrKey) {
       lastTrKey = trKey;
+      const supRowsHtml = showSupportBody
+        ? infVals.map((pct, i) => {
+            const nn = scene.nations?.[i] ? decodeCleanCstr(codec, scene.nations[i]).trim() : `国${i + 1}`;
+            const isOwner = ownerIdx === i;
+            return `<div class="uw2-hud-sup-row">` +
+              `<div class="uw2-hud-sup-head"><span>${nn}${isOwner ? " ★" : ""}</span><b>${pct}%</b></div>` +
+              `<div class="uw2-bar-track" style="height:5px;"><div class="uw2-bar-fill ${isOwner ? "" : "green"}" style="width:${Math.min(100, pct)}%"></div></div>` +
+              `</div>`;
+          }).join("")
+        : "";
       trEl.innerHTML = `
-        <div style="display:flex;flex-direction:column;gap:5px;width:100%;">
-          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;">
-            <span style="font-size:19px;font-weight:700;color:var(--uw2-ink);">${portName}</span>
-            <span style="font-size:13.5px;font-weight:600;color:#7a4e10;">${regionName}</span>
+        <div class="uw2-hud-port-body">
+          <div class="uw2-hud-port-head">
+            <span class="uw2-hud-port-name">${portName}</span>
+            <div class="uw2-hud-port-tags">
+              <span class="uw2-hud-owner-pill ${ownerBadgeCls}">${ownerBadgeText}</span>
+              <span class="uw2-hud-port-region">${regionName}</span>
+            </div>
           </div>
           ${E ? `
-          <div style="display:flex;justify-content:space-between;font-size:14.5px;color:var(--uw2-ink);">
-            <span>商业 <b>${com}</b> <small style="color:#7a4e10;font-size:12.5px;">(投资 ${comInv})</small></span>
-            <span>物价 <b style="color:#8a5d17;">${avgPrice}%</b></span>
+          <div class="uw2-hud-port-row">
+            <span>商业 <b>${com}</b> <small class="uw2-hud-port-inv">(投资 ${comInv})</small></span>
+            <span>物价 <b class="uw2-hud-port-accent">${avgPrice}%</b></span>
           </div>
-          <div style="display:flex;justify-content:space-between;font-size:14.5px;color:var(--uw2-ink);">
-            <span>工业 <b>${ind}</b> <small style="color:#7a4e10;font-size:12.5px;">(投资 ${indInv})</small></span>
-          </div>` : ""}
+          <div class="uw2-hud-port-row">
+            <span>工业 <b>${ind}</b> <small class="uw2-hud-port-inv">(投资 ${indInv})</small></span>
+            ${hasShipBuild ? `<span class="uw2-hud-build-pill">${buildDays > 0 ? `造船 剩${buildDays}天` : "新船完工"}</span>` : ""}
+          </div>
+          ${isAlert ? `<div class="uw2-hud-alert-hint">⚠ 声望不足 80，进店可能遭盘查（支持度需入旅馆打探）</div>` : ""}` : ""}
         </div>
       `;
+      if (E && !isAlert) {
+        const supWrap = document.createElement("div");
+        supWrap.className = "uw2-hud-sup-wrap";
+        const supBtn = document.createElement("button");
+        supBtn.type = "button";
+        supBtn.className = "uw2-hud-sup-btn";
+        supBtn.textContent = portSupportExpanded ? "收起各国支持度 ▴" : "各国支持度 ▾";
+        supBtn.addEventListener("pointerdown", e => e.stopPropagation());
+        supBtn.addEventListener("mousedown", e => e.stopPropagation());
+        supBtn.addEventListener("click", e => {
+          e.stopPropagation();
+          if (isHudHotkeysBlocked()) return;
+          portSupportExpanded = !portSupportExpanded;
+          syncDomWorldHud(scene, false);
+        });
+        supWrap.appendChild(supBtn);
+        if (showSupportBody) {
+          const grid = document.createElement("div");
+          grid.className = "uw2-hud-sup-grid";
+          grid.innerHTML = supRowsHtml;
+          supWrap.appendChild(grid);
+        }
+        (trEl.firstElementChild ?? trEl).appendChild(supWrap);
+      }
     }
 
-    // 港内置筑一键直达（只在允许港内移动时显示）
+    // 港内建筑一键直达（4×3 固定宫格占位 + 专属图标，保持肌肉记忆位置不变）
     if (PortMove.enabled(c) && scene.door) {
-      const items: { k: number; open: boolean; ok: boolean }[] = [];
+      const items: { k: number; present: boolean; open: boolean; ok: boolean }[] = [];
+      let anyPresent = false;
       for (let k = 0; k < 12; k++) {
-        if (!PortMove.present(scene, k)) continue;
-        items.push({ k, open: !!scene.isOpen?.(k), ok: PortMove.reachable(scene, k) });
+        const present = PortMove.present(scene, k);
+        if (present) anyPresent = true;
+        items.push({ k, present, open: present && !!scene.isOpen?.(k), ok: present && PortMove.reachable(scene, k) });
       }
-      const pmKey = `${m.isGaiden ? "G" : "U"}|${P}|${rt.time}|${scene.hx},${scene.hy},${scene.vx},${scene.vy}|` + items.map(x => `${x.k}:${x.open ? 1 : 0}${x.ok ? 1 : 0}`).join(",");
-      pmEl.style.display = items.length ? "grid" : "none";
-      pmEl.style.gridTemplateColumns = items.length === 1 ? "1fr" : "";
+      const pmKey = `${m.isGaiden ? "G" : "U"}|${P}|${rt.time}|${scene.hx},${scene.hy},${scene.vx},${scene.vy}|` + items.map(x => `${x.present ? 1 : 0}${x.open ? 1 : 0}${x.ok ? 1 : 0}`).join(",");
+      pmEl.style.display = anyPresent ? "grid" : "none";
+      pmEl.style.gridTemplateColumns = "";
       pmEl.style.gap = "";
       if (pmKey !== lastPmKey) {
         lastPmKey = pmKey;
         pmEl.innerHTML = "";
         for (const it of items) {
           const btn = document.createElement("button");
-          btn.className = `uw2-pm-btn ${it.open ? "open" : "closed"}`;
-          btn.disabled = !it.ok;
+          btn.type = "button";
+          btn.className = it.present
+            ? `uw2-pm-btn ${it.open ? "open" : "closed"}`
+            : "uw2-pm-btn absent";
+          btn.disabled = !it.present || !it.ok;
           const bldLabel =
             it.k === 7 && m.isGaiden
               ? P === 4
@@ -447,15 +546,18 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
                   ? "贝尔蒂家"
                   : BLD_NAMES[it.k]
               : BLD_NAMES[it.k] || "";
-          btn.innerHTML = `<span class="uw2-pm-dot"></span><span>${bldLabel}</span>`;
+          btn.title = it.present ? bldLabel : `${bldLabel}（本港无此设施）`;
+          btn.innerHTML = `${it.present ? `<span class="uw2-pm-dot"></span>` : ""}${BLD_ICONS[it.k] || ""}<span class="uw2-pm-lbl">${bldLabel}</span>`;
           btn.addEventListener("pointerdown", e => e.stopPropagation());
           btn.addEventListener("mousedown", e => e.stopPropagation());
-          btn.addEventListener("click", e => {
-            e.stopPropagation();
-            if (isWorldInputLocked()) return;
-            if (!currentScene || currentScene.c?.scr?.wideDialog) return;
-            currentScene.pmTarget = it.k;
-          });
+          if (it.present) {
+            btn.addEventListener("click", e => {
+              e.stopPropagation();
+              if (isWorldInputLocked()) return;
+              if (!currentScene || currentScene.c?.scr?.wideDialog) return;
+              currentScene.pmTarget = it.k;
+            });
+          }
           pmEl.appendChild(btn);
         }
       }

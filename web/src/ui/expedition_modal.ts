@@ -18,8 +18,11 @@ import { createScrollMemory, getPersonPortraitSrc, getSafeInsets, handleModalTab
 import type { ScrollMemory } from "./modal_base.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
+import { renderItemsTab } from "./expedition/items_tab.ts";
+import { renderEconomyTab } from "./expedition/economy_tab.ts";
+import { renderDiplomacyTab, renderWorldDebugTab } from "./expedition/diplomacy_and_debug_tabs.ts";
 
-type TabId = "ports" | "villages" | "hero" | "navigators" | "ships";
+type TabId = "ports" | "economy" | "villages" | "hero" | "items" | "diplomacy" | "navigators" | "ships" | "world_debug";
 type PortFilter = "all" | "normal" | "supply" | "found" | "unfound";
 type VillageFilter = "unfound_active" | "sea_found" | "known_unrep" | "supply_unfound" | "all_disc";
 type NavFilter = "party" | "free" | "admirals" | "all";
@@ -377,10 +380,14 @@ function renderContents(): void {
 
   const tabDefs: Array<[TabId, string]> = [
     ["ports", "港口传送"],
+    ["economy", "港口经济"],
     ["villages", "未发现村落"],
     ["hero", "主角与金币"],
+    ["items", "随身宝物"],
+    ["diplomacy", "外交与人物"],
     ["navigators", "航海家与舰队"],
     ["ships", "船舰与积载"],
+    ["world_debug", "探索·天时·调试"],
   ];
   syncTabButtons(
     tabsEl,
@@ -399,10 +406,14 @@ function renderContents(): void {
   const mount = () => {
     bodyEl.replaceChildren();
     if (state.activeTab === "ports") renderPortsTab(bodyEl, ctx);
+    else if (state.activeTab === "economy") renderEconomyTab(bodyEl, ctx, renderContents);
     else if (state.activeTab === "villages") renderVillagesTab(bodyEl, ctx);
     else if (state.activeTab === "hero") renderHeroTab(bodyEl, ctx);
+    else if (state.activeTab === "items") renderItemsTab(bodyEl, ctx, renderContents);
+    else if (state.activeTab === "diplomacy") renderDiplomacyTab(bodyEl, ctx, renderContents);
     else if (state.activeTab === "navigators") renderNavigatorsTab(bodyEl, ctx);
-    else renderShipsTab(bodyEl, ctx);
+    else if (state.activeTab === "ships") renderShipsTab(bodyEl, ctx);
+    else renderWorldDebugTab(bodyEl, ctx, renderContents);
   };
 
   if (state.scrollMem) state.scrollMem.run(`exp:${state.activeTab}`, mount);
@@ -427,7 +438,7 @@ function makeChipRow<T extends string>(
   for (const [val, label] of items) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = `uw2-btn ${cur === val ? "active" : ""}`;
+    btn.className = `uw2-cargo-chip ${cur === val ? "selected" : ""}`;
     btn.textContent = label;
     btn.addEventListener("click", () => onPick(val));
     row.appendChild(btn);

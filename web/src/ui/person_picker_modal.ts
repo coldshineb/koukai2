@@ -486,11 +486,14 @@ export function runDomPersonPicker(
 
           const mid = makeEl("div", "uw2-row-card-text");
           const topLine = makeEl("div", "uw2-pers-pick-name-row");
-          topLine.append(makeEl("span", "uw2-item-name", e.fullName));
-          const roleText = e.shipName ? `${e.roleLabel}·${e.shipName}` : e.roleLabel;
-          topLine.append(makeEl("span", `uw2-pill ${e.isOfficer ? "is-gold" : ""}`, roleText));
+          topLine.append(makeEl("span", "uw2-item-name uw2-pers-pick-name", e.fullName));
+          const rightCol = makeEl("div", "uw2-pers-pick-metric");
+          rightCol.append(makeEl("div", "uw2-pers-pick-stat-hi", statBadgeForSort(e, sortKey)));
+          topLine.append(rightCol);
 
           const subLine = makeEl("div", "uw2-pers-pick-tags");
+          const roleText = e.shipName ? `${e.roleLabel}·${e.shipName}` : e.roleLabel;
+          subLine.append(makeEl("span", `uw2-pill ${e.isOfficer ? "is-gold" : ""}`, roleText));
           if (e.shortSkills.length) {
             for (const skName of e.shortSkills) subLine.append(makeEl("span", "uw2-pers-pick-sk", skName));
           } else {
@@ -498,10 +501,7 @@ export function runDomPersonPicker(
           }
           mid.append(topLine, subLine);
 
-          const rightCol = makeEl("div", "uw2-pers-pick-metric");
-          rightCol.append(makeEl("div", "uw2-pers-pick-stat-hi", statBadgeForSort(e, sortKey)));
-
-          row.append(img, mid, rightCol);
+          row.append(img, mid);
           row.addEventListener("click", () => {
             selectedIndex = e.index;
             for (const ch of listCol.children) ch.classList?.toggle?.("selected", ch === row);
