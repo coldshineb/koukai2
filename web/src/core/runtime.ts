@@ -42,6 +42,7 @@ function readSettings(): ModernSettings {
 export class GameRuntime {
   settings: ModernSettings;
   private lastActiveSpeed: GameSpeed = 1;
+  private pauseHoldCount = 0;
   private listeners = new Set<(s: ModernSettings) => void>();
   readonly sys: any;
   readonly bgm: any;
@@ -54,6 +55,29 @@ export class GameRuntime {
     this.settings = readSettings();
     if (this.settings.speed > 0) this.lastActiveSpeed = this.settings.speed;
     this.applyAll();
+  }
+
+  private effectiveSpeed(): GameSpeed {
+    return this.pauseHoldCount > 0 ? 0 : this.settings.speed;
+  }
+
+  get isAutoPaused(): boolean {
+    return this.pauseHoldCount > 0;
+  }
+
+  pushAutoPause(): () => void {
+    this.pauseHoldCount++;
+    if (this.sys) {
+      this.sys.timeScale = 0;
+      this.sys.clearHeldDirs?.();
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.pauseHoldCount = Math.max(0, this.pauseHoldCount - 1);
+      if (this.sys) this.sys.timeScale = this.effectiveSpeed();
+    };
   }
 
   private persist(): void {
@@ -74,7 +98,7 @@ export class GameRuntime {
   }
 
   private applyAll(): void {
-    if (this.sys) this.sys.timeScale = this.settings.speed;
+    if (this.sys) this.sys.timeScale = this.effectiveSpeed();
     this.bgm?.setVolume?.(this.settings.bgmVolume);
     this.bgm?.setMuted?.(this.settings.bgmMuted);
     this.sfx?.setVolume?.(this.settings.sfxVolume);
@@ -84,7 +108,7 @@ export class GameRuntime {
   setSpeed(speed: GameSpeed): void {
     if (speed > 0) this.lastActiveSpeed = speed;
     this.settings = { ...this.settings, speed };
-    if (this.sys) this.sys.timeScale = speed;
+    if (this.sys) this.sys.timeScale = this.effectiveSpeed();
     this.persist();
     this.emit();
   }

@@ -870,7 +870,8 @@ export class Commands {
       const r = await menu.customMenu(n, 1, 1);
       if (r === 0xff) { if (await this.heroCaptain()) return; continue; }
       const slot = this.c.persons[r];
-      const s = await b.listSel().select(0x89, b.captainPool());
+      const shipNm = this.dec(this.m.ship(heroOrDockSlot(this.m, slot).ship).nameBytes);
+      const s = await b.listSel().select(0x89, b.captainPool(), `选派「${shipNm}」船长`);
       if (s === -1) continue;
       this.setCaptain(slot, this.c.persons[s]);
       b.fleetTable();
@@ -939,7 +940,8 @@ export class Commands {
   // 1ec2b 职位 k: 清单 0x89 → 船长 (职务 2) 不行 0xe3; 原本担任 3/4/5 的职位空出; 现任者 (< 0x78) 职务改 6; 新任职务 = k+3 → 0xe4
   async setPost(k) {
     const m = this.m, { message } = this.c, b = this.b, roles = b.T.crewRoles;
-    const s = await b.listSel().select(0x89, b.crewCount());
+    const roleName = k < 3 ? this.dec(roles[3 + k]) : "";
+    const s = await b.listSel().select(0x89, b.crewCount(), roleName ? `任命${roleName}` : "人事变更");
     if (s === -1) return;
     const cur = k < 3 ? this.posts[k] : 0, p = this.c.persons[s], P = m.person(p), r = P.role;
     if (r === 2) {
@@ -1037,7 +1039,11 @@ export class Commands {
         {
           label: this.dec(S.rDeck), kind: "slider",
           getRatio: () => (100 - M.navRatio - M.lookRatio) / 100,
-          getValueText: () => { const v = 100 - M.navRatio - M.lookRatio; return `${Math.trunc(v * s0 / 100)} (${v}%)`; },
+          getValueText: () => {
+            const drv = Math.trunc(M.lookRatio * s0 / 100), watch = Math.trunc(M.navRatio * s0 / 100);
+            const v = 100 - M.navRatio - M.lookRatio;
+            return `${Math.max(0, s0 - drv - watch)} (${v}%)`;
+          },
           onMinus: () => step(4), onPlus: () => step(5),
         },
       ];
@@ -1385,7 +1391,7 @@ export class Commands {
     for (;;) {
       const n = this.b.crewCount();
       if (!n) return;
-      const r = await this.b.listSel().select(0x89, n);
+      const r = await this.b.listSel().select(0x89, n, "调整航海者酬金");
       if (r === -1) return;
       await this.wage(this.c.persons[r]);
     }
@@ -1497,6 +1503,7 @@ export class Commands {
           title: this.dec(this.m.item(it).nameBytes),
           lines: this.b.itemInfoLines ? this.b.itemInfoLines(it, 1) : this.cap(() => this.b.itemInfo(it, 1)).split("\n").filter(Boolean),
           buttons: items.map(x => this.dec(x)),
+          imageUrl: this.c.art?.itemUrl?.(this.m.item(it).icon) ?? null,
         }));
         if (r === null) {
           await win.open(0x0c, 0x80, 0x30, 0xb0, 1);
@@ -1694,7 +1701,7 @@ export class Commands {
     const m = this.m, P = this.c.persons;
     for (;;) {
       const n = this.b.crewCount();
-      const si = await this.b.listSel().select(0x89, n);
+      const si = await this.b.listSel().select(0x89, n, "指派测量航海者");
       if (si === -1) return 0;
       if (m.person(P[si] & 0xff).skills & SkillFlag.SURVEY) return 1;
       this.smallWin(); this.c.message(0x2f3); await this.waitClose();

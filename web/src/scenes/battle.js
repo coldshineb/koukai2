@@ -14,6 +14,7 @@
 //   9bfb 结束原因 (0 = 继续; 1 日落, 2/3/9 对话后不打, 4/5 一方全灭, 8 剧本)  9c2a/9c2c  9d3e 主角在攻方  9d40/9d42 双方战力
 // 一骑打 12998 以下: scenes/duel.js (RE_NOTES 30.16..30.18)
 import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.js";
+import { FleetFlag } from "../model/flags.ts";
 import { duelInBattle } from "./duel.js";
 import {
   SEA_FORTRESS_HEX_OFFSETS,
@@ -2195,6 +2196,15 @@ export class NavalBattle {
       if ((S.flags & 0x30) === 0x10 && (personByAddr(m, this.u16(B)).face & 0x20) && S.crew && S.durability && this.u8(0x9bfb) !== 6) continue;
       this.dissolve(F.admiral);                                         // ff62
     }
+    if (this.c.prefs?.fixPirateChase && f < 70 && (r === 1 || r === 2 || r === 3 || r === 9)) {
+      const enemyFl = fleetByAddr(m, m.fleet(f).addr);
+      if ((enemyFl.flags & FleetFlag.AT_SEA) && !(enemyFl.flags & FleetFlag.SCENARIO)) {
+        if (r === 2 || r === 3 || r === 9 || enemyFl.target === m.globals.hero) {
+          this.sea.ai.sendFleetHome?.(enemyFl);
+        }
+        this.sea.ai.grantEscapeGrace?.(enemyFl, r === 1 ? 36 : 72, r === 1 ? 12 : 18);
+      }
+    }
     if (!this.c.noEvents) {                                             // 2e09:5525(0xa2, [0de0]) 共用 / 2e09:5678(0xa2, [0d56]) 主角
       const sc = (this.c.events ??= new Scenario(this.c)); sc.scene = this.sea;
       if (await sc.check(ENV_COMMON, 0xa2, ws.commonBattleTarget & 0xff)) await sc.run(ENV_COMMON);
@@ -2254,7 +2264,7 @@ export class NavalBattle {
         appendTradeLog(m, rt, 2, f, 0, 0, 1); await sayCard(0x37, "日落休战", 0x233);
         break;
       case 3: case 9:
-        if (r === 9 && !(F.flags & 0x40) && F.mission !== 7) this.sea.ai.goPort(0, F.homePort, F.addr);   // 2e09:5891 回母港
+        if (r === 9 && !(F.flags & FleetFlag.SCENARIO) && F.mission !== 7) this.sea.ai.goPort(0, F.homePort, F.addr);   // 2e09:5891 回母港
         appendTradeLog(m, rt, 2, f, 0, 0, 2); await sayCard(0x36, r === 3 ? "撤离战场" : "向敌投降", r === 3 ? 0x234 : 0x236);
         for (let i = 0; i < 10; i++) {
           if ((heroShipSlot(m, i).flags & 0x30) !== 0x10) continue;

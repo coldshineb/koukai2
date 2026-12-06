@@ -5,10 +5,8 @@ export const UI_STR = {
   heroStats: ["统御力", "航海术", "知识", "直觉", "勇气", "剑术", "魅力"] as const,
 
   infoTabs: [
-    "自舰队",
-    "舰船",
+    "舰队与积载",
     "人物",
-    "积载一览",
     "发现物",
     "航海日志",
   ] as const,
@@ -22,7 +20,7 @@ export const UI_STR = {
   dockActions: ["保管", "配备", "交换"] as const,
 
   fleetHubTitle: "经营",
-  fleetHubTabs: ["船长变更", "水手比例", "队形变更", "粮食分配", "人事变更", "积载分配"] as const,
+  fleetHubTabs: ["舰船整备", "舰队统筹"] as const,
   crewPosts: ["助手", "会计", "水手长"] as const,
   crewRatios: ["驾驶", "瞭望", "甲板"] as const,
 

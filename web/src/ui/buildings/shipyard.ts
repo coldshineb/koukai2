@@ -59,6 +59,18 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
     return gunCount > base;
   };
 
+  const calcQuotedPrice = (rawBasePrice: number, mat?: number): number => {
+    const base = domS16(rawBasePrice);
+    const effective = mat === undefined
+      ? base
+      : ((Math.trunc((base * 4) / 5) + Math.trunc((base * mat) / 10)) & 0xffff);
+    return Math.imul(Math.trunc(Math.imul(b.priceIndex() + 50, effective) / 100), 10) | 0;
+  };
+  const clampMat = (shipTypeId: number): number => {
+    const matCount = shipTypeId === 0x18 ? 6 : Math.trunc((eco.industry - plUmin(500, eco.industry)) / 200) + 3;
+    return Math.max(0, Math.min(newMat, matCount - 1));
+  };
+
   let tab = 0; // 0:造新船, 1:买旧船, 2:修理, 3:卖船, 4:改造, 5:工业投资
   let selIdx = 0;
   let rmSub = 0; // 0:船首像, 1:武装, 2:积载比例变更, 3:船名变更
@@ -493,11 +505,11 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
           types.forEach((t, idx) => {
             const tmpl = m.ship(t + 40);
             const stype = m.shipType(t);
-            const basePrice = domS16(stype.price);
+            const listPrice = calcQuotedPrice(stype.price, clampMat(t));
             const row = document.createElement("button");
             row.className = `uw2-row-card ${idx === selIdx ? "selected" : ""}`;
             row.style.cssText = "display:flex;justify-content:space-between;align-items:center;";
-            row.innerHTML = `<span class="uw2-item-name">${decodeCleanCstr(codec, tmpl.nameBytes)}</span><span class="uw2-item-price">${basePrice.toLocaleString()} 金币</span>`;
+            row.innerHTML = `<span class="uw2-item-name">${decodeCleanCstr(codec, tmpl.nameBytes)}</span><span class="uw2-item-price">${listPrice.toLocaleString()} 金币</span>`;
             row.addEventListener("click", () => { selIdx = idx; designState.crew = -1; designState.guns = -1; render(); });
             list.appendChild(row);
           });
@@ -591,9 +603,7 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
 
             const durVal = plUmin(Math.trunc((newMat + 8) * stype.durability / 10), 100);
             const buildTime = Math.trunc((((100 - Math.trunc(eco.industry / 50)) & 0xffff) * stype.durability) / 100) & 0xff;
-            const base = domS16(stype.price);
-            const matPrice = (Math.trunc(base * 4 / 5) + Math.trunc(base * newMat / 10)) & 0xffff;
-            const listPrice = Math.imul(Math.trunc(Math.imul(b.priceIndex() + 50, matPrice) / 100), 10) | 0;
+            const listPrice = calcQuotedPrice(stype.price, newMat);
 
             renderShipHeader(art, box, t, decodeCleanCstr(codec, tmpl.nameBytes), `耐久 ${durVal} · 转向 ${stype.turn} · 推进 ${stype.propulsion} · 工期 ${buildTime} 天`);
             const desc = document.createElement("div");
@@ -679,7 +689,7 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
           list.className = "uw2-list-col";
           usedList.forEach((u, idx) => {
             const tmpl = m.ship(u.type + 40);
-            const price = m.shipType(u.type).price;
+            const price = calcQuotedPrice(m.shipType(u.type).price);
             const row = document.createElement("button");
             row.className = `uw2-row-card ${idx === selIdx ? "selected" : ""}`;
             row.style.cssText = "display:flex;justify-content:space-between;align-items:center;";
@@ -730,7 +740,7 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
             }
 
             const tradeInSlot = needReplace ? replaceSlot : -1;
-            const listPrice = Math.imul(Math.trunc(Math.imul(b.priceIndex() + 50, stype.price) / 100), 10) | 0;
+            const listPrice = calcQuotedPrice(stype.price);
 
             mountNegotiateAndNameBox({
               b,

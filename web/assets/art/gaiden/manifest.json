@@ -1,5 +1,6 @@
 {
   "format": "uw2-art-v1",
+  "itemIconOffset": 104,
   "portraits": {
     "122": {
       "path": "portraits/portrait_122.png",

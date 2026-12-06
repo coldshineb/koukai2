@@ -302,7 +302,7 @@ class WharfMixin {
     this.c.sys.mickeys();
     g.seaFlags2 &= ~SeaFlag2.STOPPED;
     sea.foodDaily(); sea.waterDaily();
-    await sea.enterSea();
+    await sea.enterSea({ fromPort: true });
     g.lastPort = GameConst.EMPTY_SLOT;
     return 1;
   }

@@ -39,6 +39,8 @@ export interface DuelManifest {
 
 export interface ArtManifest {
   format: "uw2-art-v1";
+  /** 道具小图在 discoveries 池中的起始偏移（本篇 0x55 = 85，外传 0x68 = 104） */
+  itemIconOffset?: number;
   portraits: Record<string, ArtEntry>;
   discoveries: Record<string, ArtEntry>;
   buildings: Record<string, ArtEntry>;
@@ -313,6 +315,21 @@ export class ArtRegistry {
     return this.manifest?.discoveries[k] ?? null;
   }
 
+  /** 道具小图在 discoveries 图集池中的起始索引偏移（本篇 0x55 = 85；外传新增 19 格发现物后移至 0x68 = 104） */
+  itemIconOffset(): number {
+    if (typeof this.overlayManifest?.itemIconOffset === "number") {
+      return this.overlayManifest.itemIconOffset;
+    }
+    if (this.hasOverlay) return 0x68;
+    return typeof this.manifest?.itemIconOffset === "number" ? this.manifest.itemIconOffset : 0x55;
+  }
+
+  itemEntry(iconId: number): ArtEntry | null {
+    const idx = (iconId & 0xff) + this.itemIconOffset();
+    if (idx < 0 || idx > 0xff) return null;
+    return this.discoveryEntry(idx);
+  }
+
   figureheadEntry(id: number): ArtEntry | null {
     const k = String(id & 0xff);
     const ov = this.overlayManifest?.figureheads?.[k];
@@ -353,6 +370,10 @@ export class ArtRegistry {
 
   discoveryUrl(id: number): string | null {
     return this.resolveEntry(this.discoveryEntry(id) as any);
+  }
+
+  itemUrl(iconId: number): string | null {
+    return this.resolveEntry(this.itemEntry(iconId) as any);
   }
 
   buildingUrl(id: number): string | null {

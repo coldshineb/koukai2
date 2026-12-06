@@ -465,6 +465,196 @@ export function syncTabButtons(
   return buttons;
 }
 
+const modalNavState = new WeakMap<HTMLElement, { activeListIdx: number }>();
+
+function isDomEl(el: unknown): el is HTMLElement {
+  return Boolean(el && typeof el === "object" && typeof (el as HTMLElement).tagName === "string");
+}
+
+function isListEditable(el: Element | null): boolean {
+  if (!isDomEl(el)) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(el.isContentEditable);
+}
+
+function getDomAttr(el: HTMLElement, name: string): string | null {
+  if (typeof el.getAttribute === "function") return el.getAttribute(name);
+  const raw = (el as any).attributes?.[name];
+  return raw !== undefined ? String(raw) : null;
+}
+
+function revealElementInView(el: HTMLElement | null): void {
+  if (!el || typeof (el as any).scrollIntoView !== "function") return;
+  (el as any).scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function getNavigableListItems(list: HTMLElement): HTMLButtonElement[] {
+  return Array.from(list.children ?? []).filter((ch): ch is HTMLButtonElement => {
+    if (!isDomEl(ch) || !ch.classList) return false;
+    const isItem = ch.classList.contains("uw2-row-card")
+      || ch.classList.contains("uw2-tut-item")
+      || (typeof ch.hasAttribute === "function" ? ch.hasAttribute("data-uw2-nav-item") : getDomAttr(ch, "data-uw2-nav-item") !== null);
+    return isItem && !(ch as HTMLButtonElement).disabled;
+  });
+}
+
+function getNavigableLists(root: HTMLElement): HTMLElement[] {
+  if (typeof root.querySelectorAll !== "function") return [];
+  const candidates = Array.from(
+    root.querySelectorAll<HTMLElement>(".uw2-list-col, .uw2-tut-list, [data-uw2-nav-list]"),
+  );
+  return candidates.filter(el => {
+    if (!el || el.hidden || (typeof el.closest === "function" && el.closest("[hidden]"))) return false;
+    if (typeof getComputedStyle === "function" && getComputedStyle(el).display === "none") return false;
+    return getNavigableListItems(el).length > 0;
+  });
+}
+
+function getListNavMode(list: HTMLElement): "select" | "focus" {
+  if (list.dataset?.uw2NavMode === "focus") return "focus";
+  if (list.dataset?.uw2NavMode === "select") return "select";
+  const hasSelected = Array.from(list.children ?? []).some(ch =>
+    isDomEl(ch) && ch.classList && (
+      ch.classList.contains("selected")
+      || ch.classList.contains("active")
+      || getDomAttr(ch, "aria-selected") === "true"
+    ),
+  );
+  return hasSelected ? "select" : "focus";
+}
+
+function findActiveItemInList(items: HTMLButtonElement[], mode: "select" | "focus"): number {
+  if (mode === "select") {
+    const selIdx = items.findIndex(el =>
+      el.classList.contains("selected")
+      || el.classList.contains("active")
+      || getDomAttr(el, "aria-selected") === "true",
+    );
+    if (selIdx >= 0) return selIdx;
+  } else {
+    const focIdx = items.findIndex(el => el.classList.contains("focused"));
+    if (focIdx >= 0) return focIdx;
+  }
+  const active = document.activeElement;
+  if (isDomEl(active) && active.tagName === "BUTTON") {
+    const idx = items.indexOf(active as HTMLButtonElement);
+    if (idx >= 0) return idx;
+  }
+  return -1;
+}
+
+function syncLiveListAfterStep(
+  modal: HTMLElement,
+  targetListIdx: number,
+  fallbackRowIdx: number,
+  mode: "select" | "focus",
+  shouldFocus: boolean,
+): void {
+  const liveLists = getNavigableLists(modal);
+  if (!liveLists.length) return;
+  const listIdx = Math.max(0, Math.min(targetListIdx, liveLists.length - 1));
+  const liveList = liveLists[listIdx];
+  const liveItems = getNavigableListItems(liveList);
+  if (!liveItems.length) return;
+  let activeEl: HTMLButtonElement | undefined;
+  if (mode === "select") {
+    activeEl = liveItems.find(el =>
+      el.classList.contains("selected")
+      || el.classList.contains("active")
+      || getDomAttr(el, "aria-selected") === "true",
+    );
+  } else {
+    activeEl = liveItems.find(el => el.classList.contains("focused"));
+  }
+  if (!activeEl) {
+    activeEl = liveItems[Math.max(0, Math.min(fallbackRowIdx, liveItems.length - 1))];
+  }
+  if (!activeEl) return;
+  if (shouldFocus && !isListEditable(document.activeElement) && typeof activeEl.focus === "function") {
+    activeEl.focus({ preventScroll: true });
+  }
+  revealElementInView(activeEl);
+}
+
+/** 使用上下方向键或 W/S 在当前弹窗的活跃列表间上下选中、维持焦点并确保选中项始终滚入可视区域 */
+export function handleModalListVerticalKey(root: HTMLElement, e: KeyboardEvent): boolean {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
+  if (root.dataset?.noListNav === "1") return false;
+  if (isListEditable(e.target as Element | null) || isListEditable(document.activeElement)) return false;
+
+  const lists = getNavigableLists(root);
+  if (!lists.length) return false;
+
+  let st = modalNavState.get(root);
+  if (!st) {
+    st = { activeListIdx: 0 };
+    modalNavState.set(root, st);
+  }
+
+  let targetListIdx = Math.max(0, Math.min(st.activeListIdx, lists.length - 1));
+  const activeEl = document.activeElement;
+  if (isDomEl(activeEl) && typeof activeEl.closest === "function") {
+    const focusContainer = activeEl.closest<HTMLElement>(".uw2-list-col, .uw2-tut-list, [data-uw2-nav-list]");
+    if (focusContainer) {
+      const idx = lists.indexOf(focusContainer);
+      if (idx >= 0) {
+        targetListIdx = idx;
+        st.activeListIdx = idx;
+      }
+    }
+  }
+
+  const list = lists[targetListIdx];
+  const items = getNavigableListItems(list);
+  if (!items.length) return false;
+  const mode = getListNavMode(list);
+
+  if (e.key === "Enter" && mode === "focus") {
+    if (isDomEl(activeEl) && activeEl.tagName === "BUTTON" && typeof activeEl.closest === "function"
+      && activeEl.closest(".uw2-modal") === root && !items.includes(activeEl as HTMLButtonElement)) {
+      return false;
+    }
+    const curIdx = findActiveItemInList(items, "focus");
+    if (curIdx >= 0 && document.activeElement !== items[curIdx]) {
+      e.preventDefault();
+      e.stopImmediatePropagation?.();
+      items[curIdx].click();
+      return true;
+    }
+    return false;
+  }
+
+  const delta = (e.key === "ArrowUp" || e.code === "KeyW" || e.key === "w" || e.key === "W") ? -1
+    : (e.key === "ArrowDown" || e.code === "KeyS" || e.key === "s" || e.key === "S") ? 1
+    : 0;
+  if (delta === 0) return false;
+
+  const curIdx = findActiveItemInList(items, mode);
+  const nextIdx = curIdx < 0
+    ? (delta > 0 ? 0 : items.length - 1)
+    : (curIdx + delta + items.length) % items.length;
+  const targetBtn = items[nextIdx];
+  if (!targetBtn) return false;
+
+  e.preventDefault();
+  e.stopImmediatePropagation?.();
+
+  if (mode === "focus") {
+    for (const b of items) b.classList.toggle("focused", b === targetBtn);
+    if (typeof targetBtn.focus === "function") targetBtn.focus({ preventScroll: true });
+    revealElementInView(targetBtn);
+    return true;
+  }
+
+  st.activeListIdx = targetListIdx;
+  targetBtn.click();
+  syncLiveListAfterStep(root, targetListIdx, nextIdx, "select", true);
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => syncLiveListAfterStep(root, targetListIdx, nextIdx, "select", false));
+  }
+  return true;
+}
+
 /** 使用左右方向键或 A/D 在当前弹窗标签栏间循环切换，跳过输入控件与不可用页签 */
 export function handleModalTabArrowKey(root: HTMLElement, e: KeyboardEvent): boolean {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
@@ -509,6 +699,27 @@ export function createDomModal(opts: {
 
   const modal = document.createElement("div");
   modal.className = `uw2-card uw2-modal ${opts.size ? `uw2-modal-${opts.size}` : ""}`;
+  modalNavState.set(modal, { activeListIdx: 0 });
+
+  const trackActiveList = (ev: Event) => {
+    const tgt = ev.target;
+    if (!isDomEl(tgt) || typeof tgt.closest !== "function") return;
+    if (tgt.closest(".uw2-tab-btn")) {
+      const st = modalNavState.get(modal);
+      if (st) st.activeListIdx = 0;
+      return;
+    }
+    const list = tgt.closest<HTMLElement>(".uw2-list-col, .uw2-tut-list, [data-uw2-nav-list]");
+    if (!list || !modal.contains(list)) return;
+    const lists = getNavigableLists(modal);
+    const idx = lists.indexOf(list);
+    if (idx >= 0) {
+      const st = modalNavState.get(modal);
+      if (st) st.activeListIdx = idx;
+    }
+  };
+  modal.addEventListener("pointerdown", trackActiveList, true);
+  modal.addEventListener("focusin", trackActiveList, true);
 
   const header = document.createElement("div");
   header.className = "uw2-modal-header";
@@ -593,7 +804,12 @@ export function createDomModal(opts: {
       opts.onCancel?.();
       return;
     }
-    handleModalTabArrowKey(modal, e);
+    if (handleModalTabArrowKey(modal, e)) {
+      const st = modalNavState.get(modal);
+      if (st) st.activeListIdx = 0;
+      return;
+    }
+    handleModalListVerticalKey(modal, e);
   };
   window.addEventListener("keydown", onKey, true);
 
@@ -637,15 +853,22 @@ export function runDomMenu(
 
     const list = document.createElement("div");
     list.className = "uw2-list-col";
+    list.dataset.uw2NavMode = "focus";
+    let firstEnabled: HTMLButtonElement | null = null;
     items.forEach((label, i) => {
       const btn = document.createElement("button");
       btn.className = "uw2-row-card";
       btn.disabled = !!(disabledMask & (1 << i));
       btn.textContent = label;
       btn.addEventListener("click", () => done(i));
+      if (!btn.disabled && !firstEnabled) firstEnabled = btn;
       list.appendChild(btn);
     });
     h.body.appendChild(list);
+    if (firstEnabled) {
+      (firstEnabled as HTMLButtonElement).classList.add("focused");
+      (firstEnabled as HTMLButtonElement).focus({ preventScroll: true });
+    }
   });
 }
 
@@ -768,14 +991,21 @@ export function runDomList(title: string, rows: string[], promptText = ""): Prom
     if (promptText) appendModalPrompt(h.body, promptText);
     const list = document.createElement("div");
     list.className = "uw2-list-col";
+    list.dataset.uw2NavMode = "focus";
+    let firstBtn: HTMLButtonElement | null = null;
     rows.forEach((txt, i) => {
       const btn = document.createElement("button");
       btn.className = "uw2-row-card";
       btn.textContent = txt;
       btn.addEventListener("click", () => done(i));
+      if (!firstBtn) firstBtn = btn;
       list.appendChild(btn);
     });
     h.body.appendChild(list);
+    if (firstBtn) {
+      (firstBtn as HTMLButtonElement).classList.add("focused");
+      (firstBtn as HTMLButtonElement).focus({ preventScroll: true });
+    }
   });
 }
 
@@ -901,7 +1131,7 @@ export function runDomStoryCard(
       }
     }
     const body = document.createElement("div");
-    body.style.cssText = "font-size:16px;line-height:1.75;color:var(--uw2-ink);white-space:pre-wrap;padding:6px 4px;";
+    body.style.cssText = "font-size:clamp(15.5px,1vw,20px);line-height:1.75;color:var(--uw2-ink);white-space:pre-wrap;padding:6px 4px;";
     body.textContent = text;
     h.body.appendChild(body);
 
@@ -942,12 +1172,12 @@ export function runDomInfoLines(
       wrap.style.cssText = "display:flex;gap:14px;align-items:flex-start;";
       const img = document.createElement("img");
       img.src = imageUrl;
-      img.style.cssText = "width:96px;height:96px;object-fit:contain;border-radius:8px;border:1px solid var(--uw2-gold);background:#141c2b;image-rendering:pixelated;flex-shrink:0;";
+      img.style.cssText = "width:clamp(96px,6.5vw,132px);height:clamp(96px,6.5vw,132px);object-fit:contain;border-radius:8px;border:1px solid var(--uw2-gold);background:#141c2b;image-rendering:pixelated;flex-shrink:0;";
       const col = document.createElement("div");
       col.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;";
       for (const line of lines) {
         const div = document.createElement("div");
-        div.style.cssText = "font-size:15px;line-height:1.55;color:var(--uw2-ink);";
+        div.style.cssText = "font-size:clamp(15px,0.95vw,18px);line-height:1.6;color:var(--uw2-ink);";
         div.textContent = line || "\u00a0";
         col.appendChild(div);
       }
@@ -956,7 +1186,7 @@ export function runDomInfoLines(
     } else {
       for (const line of lines) {
         const div = document.createElement("div");
-        div.style.cssText = "font-size:15px;line-height:1.55;color:var(--uw2-ink);";
+        div.style.cssText = "font-size:clamp(15px,0.95vw,18px);line-height:1.6;color:var(--uw2-ink);";
         div.textContent = line || "\u00a0";
         box.appendChild(div);
       }

@@ -111,7 +111,7 @@ export class GameClock {
     if (this.abort()) return;
     if (this.portScene._pendingTeleportSea) {
       this.portScene._pendingTeleportSea = undefined;
-      await this.portScene.enterSea();
+      await this.portScene.enterSea({ fromPort: true });
       return;
     }
     if (g.port !== GameConst.EMPTY_SLOT) this.portScene.redraw();                    // 1b1a3

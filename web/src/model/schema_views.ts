@@ -837,7 +837,7 @@ export class ItemView {
   constructor(st: StateBuffer, addr: number) { this.st = st; this.addr = addr; }
   /** +0x00: 道具名 */
   get nameBytes(): Uint8Array { return this.st.cstr(this.addr + 0x00); }
-  /** +0x0f: KAO 道具小图偏移 (+0x55) */
+  /** +0x0f: KAO 道具小图偏移 (本篇 +0x55 / 外传 +0x68) */
   get icon(): number { return this.st.u8(this.addr + 0x0f); }
   set icon(v: number) { this.st.set8(this.addr + 0x0f, v); }
   /** +0x10: 价格 / 100 */

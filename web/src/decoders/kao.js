@@ -85,6 +85,11 @@ export class Kao {
     if (this.art) return this.art.drawEntry(scr, this.art.discoveryEntry(n), col * 8, y) ? 0 : -1;
     return Kao.blit3(scr, col, y, 6, 48, this.entry(n + 0x80));
   }
+  drawItemIcon(scr, iconId, col, y, isGaiden = false) {
+    if (this.art) return this.art.drawEntry(scr, this.art.itemEntry(iconId), col * 8, y) ? 0 : -1;
+    const off = isGaiden ? 0x68 : 0x55;
+    return Kao.blit3(scr, col, y, 6, 48, this.entry((iconId & 0xff) + off + 0x80));
+  }
   drawComposed(scr, type, parts, col, y) {
     if (this.art) {
       const s = Math.max(0, Math.min(6, type & 0xffff));

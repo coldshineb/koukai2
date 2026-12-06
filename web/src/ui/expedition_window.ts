@@ -543,11 +543,9 @@ function drawWorldPins(
   pins: Array<{ x: number; y: number; key: number; color: string }>,
   selectedKey: number | null,
 ): void {
-  const c2d = canvas.getContext("2d");
+  const c2d = canvas.getContext?.("2d");
   if (!c2d) return;
   const W = canvas.width, H = canvas.height;
-  c2d.fillStyle = "#0a1c36";
-  c2d.fillRect(0, 0, W, H);
 
   const mapEntry = ctx.art?.graphEntry?.("GRAPH.DAT", 0x19);
   const mapUrl = mapEntry ? `${ctx.art.baseUrl}/${mapEntry.path}` : null;
@@ -556,7 +554,7 @@ function drawWorldPins(
     const m = ctx.state.model;
     const fl = heroFleet(m);
     const toPx = (wx: number, wy: number): [number, number] => {
-      const gx = (((wx + 720) % 2160) / 2160) * W;
+      const gx = (((((wx + 720) % 2160) + 2160) % 2160) / 2160) * W;
       const gy = (Math.max(0, Math.min(1080, wy)) / 1080) * H;
       return [gx, gy];
     };
@@ -584,14 +582,33 @@ function drawWorldPins(
     c2d.stroke();
   };
 
-  if (img && img.complete && (img.naturalWidth || img.width) > 0) {
-    c2d.drawImage(img, 0, 0, W, H);
-    c2d.fillStyle = "rgba(8, 22, 42, 0.30)";
+  const drawFrame = (bgImg: HTMLImageElement | null) => {
+    c2d.fillStyle = "#0a1c36";
     c2d.fillRect(0, 0, W, H);
+    if (bgImg && bgImg.complete && (bgImg.naturalWidth || bgImg.width) > 0) {
+      const nw = bgImg.naturalWidth || bgImg.width;
+      const nh = bgImg.naturalHeight || bgImg.height;
+      const sx = (50 / 640) * nw;
+      const sy = (50 / 400) * nh;
+      const sw = (540 / 640) * nw;
+      const sh = (270 / 400) * nh;
+      c2d.imageSmoothingEnabled = true;
+      c2d.drawImage(bgImg, sx, sy, sw, sh, 0, 0, W, H);
+      c2d.fillStyle = "rgba(8, 22, 42, 0.25)";
+      c2d.fillRect(0, 0, W, H);
+    }
     paintOverlay();
+  };
+
+  if (img && img.complete && (img.naturalWidth || img.width) > 0) {
+    drawFrame(img);
   } else {
-    if (mapUrl) void ctx.art?.loadImage?.(mapUrl).then(() => paintOverlay()).catch(() => {});
-    paintOverlay();
+    drawFrame(null);
+    if (mapUrl) {
+      void ctx.art?.loadImage?.(mapUrl).then((loaded: HTMLImageElement) => {
+        if (canvas.isConnected) drawFrame(loaded || ctx.art.getImage(mapUrl));
+      }).catch(() => {});
+    }
   }
 }
 

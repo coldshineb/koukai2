@@ -51,6 +51,8 @@ export { Buildings } from "../../web/src/scenes/buildings.js";
 export { ItemShop } from "../../web/src/scenes/itemshop.js";
 export { Duel } from "../../web/src/scenes/duel.js";
 export { cprintf } from "../../web/src/ui/dos/printf.js";
+export { Kao } from "../../web/src/decoders/kao.js";
+export { runDomBelongings } from "../../web/src/ui/info_modals.ts";
 `,
   "utf8",
 );
@@ -908,6 +910,183 @@ await test("Gaiden SNR0 ch3 sec0 courier delivery (Naples -> Venice -> Naples) s
   assert.equal(st.model.globals.money, startMoney + 700, "Naples guild should pay 700 gold courier reward");
   assert.equal(st.model.globals.commonChap, 0, "Completing courier mission should reset commonChap to 0");
   assert.equal(runner.getFlag(1), 0, "Completing courier mission should clear common flags");
+});
+
+await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawItemIcon & runDomBelongings", async () => {
+  const uwManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/manifest.json"), "utf8"));
+  const gdManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/gaiden/manifest.json"), "utf8"));
+  const gdColony = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/text/colony.json"), "utf8"));
+  const itemMesGaiden = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/text/item_mes.json"), "utf8"));
+  const portJson = JSON.parse(fs.readFileSync(path.join(assets, "data/port.json"), "utf8"));
+  portJson.bld2 = JSON.parse(fs.readFileSync(path.join(assets, "data/buildings2.json"), "utf8"));
+  const menuJson = JSON.parse(fs.readFileSync(path.join(assets, "text/menu.json"), "utf8"));
+
+  assert.equal(gdManifest.itemIconOffset, 104, "art/gaiden/manifest.json must declare itemIconOffset=104 (0x68)");
+
+  const art = new M.ArtRegistry("./assets");
+  art.manifest = uwManifest;
+
+  // 1) UW2 base mode uses +0x55 (85)
+  assert.equal(art.itemIconOffset(), 0x55);
+  assert.equal(art.itemUrl(0), "./assets/art/discoveries/disc_085.png");
+  for (let i = 0; i < worldUw2.tables.items.length; i++) {
+    const it = worldUw2.tables.items[i];
+    const url = art.itemUrl(it.icon);
+    const expectedIdx = String(it.icon + 0x55).padStart(3, "0");
+    assert.equal(url, `./assets/art/discoveries/disc_${expectedIdx}.png`, `UW2 item[${i}] (${it.name}) mismatch`);
+    assert.ok(fs.existsSync(path.join(assets, `art/discoveries/disc_${expectedIdx}.png`)), `Missing UW2 item PNG disc_${expectedIdx}.png`);
+  }
+
+  // 2) Gaiden overlay uses +0x68 (104), fixing 匕首=disc_104 instead of disc_085 (penguin)
+  art.setCampaignOverlay(gdManifest, "gaiden");
+  assert.equal(art.itemIconOffset(), 0x68);
+  assert.equal(art.itemUrl(0), "./assets/art/gaiden/discoveries/disc_104.png");
+  assert.notEqual(art.itemUrl(0), "./assets/art/gaiden/discoveries/disc_085.png");
+
+  for (const [tag, wDoc] of [["Miranda", worldMiranda], ["Salvador", worldSalvador]]) {
+    for (let i = 0; i < wDoc.tables.items.length; i++) {
+      const it = wDoc.tables.items[i];
+      const url = art.itemUrl(it.icon);
+      const expectedIdx = String(it.icon + 0x68).padStart(3, "0");
+      assert.equal(url, `./assets/art/gaiden/discoveries/disc_${expectedIdx}.png`, `${tag} item[${i}] (${it.name}) icon=${it.icon} mismatch`);
+      assert.ok(fs.existsSync(path.join(assets, `art/gaiden/discoveries/disc_${expectedIdx}.png`)), `Missing Gaiden item PNG disc_${expectedIdx}.png`);
+    }
+  }
+
+  // Verify discoveries (0..103) remain unshifted and exist on disk
+  for (let i = 0; i < gdColony.length; i++) {
+    const entry = gdColony[i];
+    const url = art.discoveryUrl(entry.icon);
+    assert.ok(url && url.startsWith("./assets/art/"), `Missing discoveryUrl for colony[${i}] (${entry.name}) icon=${entry.icon}`);
+    const diskRel = url.replace("./assets/", "");
+    assert.ok(fs.existsSync(path.join(assets, diskRel)), `Missing discovery file on disk: ${diskRel}`);
+  }
+  assert.equal(art.discoveryUrl(98), "./assets/art/gaiden/discoveries/disc_098.png"); // 狮身人面像
+  assert.equal(art.discoveryUrl(9), "./assets/art/discoveries/disc_009.png"); // 莱昂企鹅
+
+  // 3) Kao.drawItemIcon draws Gaiden itemEntry (+0x68) and reverts cleanly when overlay is cleared
+  const drawnPaths = [];
+  const mockScr = { drawImage(img) { drawnPaths.push(img?.src ?? img); } };
+  const kao = new M.Kao(art);
+  art.loadImage = async () => null; // prevent async image load in Node
+  art.images.set("./assets/art/gaiden/discoveries/disc_104.png", { src: "disc_104", naturalWidth: 48, naturalHeight: 48 });
+  art.images.set("./assets/art/gaiden/discoveries/disc_164.png", { src: "disc_164", naturalWidth: 48, naturalHeight: 48 });
+  art.images.set("./assets/art/discoveries/disc_085.png", { src: "uw2_disc_085", naturalWidth: 48, naturalHeight: 48 });
+  assert.equal(kao.drawItemIcon(mockScr, 0, 0x10, 0xc0, true), 0);
+  assert.equal(kao.drawItemIcon(mockScr, 60, 0x10, 0xc0, true), 0);
+  art.setCampaignOverlay(null);
+  assert.equal(art.itemIconOffset(), 0x55);
+  assert.equal(kao.drawItemIcon(mockScr, 0, 0x10, 0xc0, false), 0);
+  assert.deepEqual(drawnPaths, ["disc_104", "disc_164", "uw2_disc_085"]);
+
+  // 4) Modern runDomBelongings end-to-end check with Gaiden Miranda inventory
+  art.setCampaignOverlay(gdManifest, "gaiden");
+  const bM = M.encodeState(worldMiranda, schema, codec);
+  const st = new M.GameState(bM, schema);
+  st.setCampaign("gaiden");
+  st.loadExtBytes(M.encodeGaidenExtBuffer(worldMiranda, codec));
+  const testIds = [0, 16, 25, 24, 11, 73, 75, 21, 28, 46, 22, 42];
+  testIds.forEach((id, slot) => st.model.setInventory(slot, id));
+
+  const menuItems = n => menuJson[n].replace(/^(?:\{[0-9A-F]{2}\}|[^{]){2}/, "").split("{00}").slice(0, -1).map(s => codec.encode(s + "{00}"));
+  const cmdCtx = {
+    state: st,
+    codec,
+    art,
+    font: { encode: s => codec.encode(s) },
+    menuItems,
+    portAssets: { data: portJson, itemMes: itemMesGaiden },
+    persons: new Array(0x50).fill(0),
+    scr: { wideRenderer: () => {}, dirty: true },
+    con: { x: 0, y: 0, left: 0, right: 79, lineH: 24, putc() {}, puts() {}, setCursor() {} },
+    printf() {},
+    message() {},
+  };
+  const bld = new M.Buildings({ c: cmdCtx, P: { data: portJson } });
+  const fakeCmd = {
+    c: cmdCtx,
+    st,
+    b: bld,
+    itemList() {
+      let n = 0;
+      for (let i = 0; i < 20; i++) { const v = st.model.inventory(i); if (v !== 0xff) cmdCtx.persons[n++] = v; }
+      return n;
+    },
+    cap(fn) { fn(); return ""; },
+    toggleEquipDirect() { return { changed: false, text: "" }; },
+    abort() { return false; },
+    async use() {},
+  };
+
+  // Minimal DOM harness (like tools/emu/ui_modal_tests.mjs)
+  const origWinDesc = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const origDocDesc = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const makeEl = tag => {
+    const listeners = new Map(), children = [], classes = new Set();
+    let clsStr = "", ih = "";
+    const el = {
+      tagName: tag.toUpperCase(), id: "", textContent: "", src: "", scrollTop: 0, disabled: false,
+      style: {}, dataset: {}, attributes: {}, children, parentNode: null,
+      get parentElement() { return el.parentNode; },
+      get isConnected() { let cur = el; while (cur) { if (cur === fakeBody) return true; cur = cur.parentNode; } return false; },
+      get className() { return clsStr; },
+      set className(v) { clsStr = String(v || ""); classes.clear(); for (const t of clsStr.split(/\s+/).filter(Boolean)) classes.add(t); },
+      classList: {
+        toggle(c, f) { const on = f === undefined ? !classes.has(c) : Boolean(f); if (on) classes.add(c); else classes.delete(c); clsStr = [...classes].join(" "); return on; },
+        contains: c => classes.has(c),
+        add: (...cs) => { for (const c of cs) classes.add(c); clsStr = [...classes].join(" "); },
+        remove: (...cs) => { for (const c of cs) classes.delete(c); clsStr = [...classes].join(" "); },
+      },
+      get innerHTML() { return ih; },
+      set innerHTML(v) { ih = String(v || ""); if (!ih) children.splice(0, children.length); },
+      get firstElementChild() { return children[0] ?? null; },
+      setAttribute(k, v) { el.attributes[k] = String(v); },
+      append(...ns) { for (const n of ns) { const nd = typeof n === "string" ? { tagName: "#TEXT", textContent: n, children: [], parentNode: el } : n; children.push(nd); nd.parentNode = el; } },
+      appendChild(n) { children.push(n); n.parentNode = el; return n; },
+      querySelectorAll() { return []; },
+      focus() {},
+      remove() { if (!el.parentNode) return; const i = el.parentNode.children.indexOf(el); if (i >= 0) el.parentNode.children.splice(i, 1); el.parentNode = null; },
+      addEventListener(t, fn) { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t).add(fn); },
+      removeEventListener(t, fn) { listeners.get(t)?.delete(fn); },
+      dispatch(t, evt = {}) { for (const fn of [...(listeners.get(t) ?? [])]) fn(evt); },
+    };
+    return el;
+  };
+  const findAll = (root, pred, out = []) => { if (!root) return out; if (pred(root)) out.push(root); for (const c of root.children ?? []) findAll(c, pred, out); return out; };
+  const fakeBody = makeEl("body");
+  const fakeWin = makeEl("window");
+  fakeWin.dispatchEvent = () => true;
+  const fakeDoc = {
+    documentElement: makeEl("html"),
+    body: fakeBody,
+    createElement: makeEl,
+    querySelector: () => null,
+    getElementById: id => findAll(fakeBody, node => node.id === id)[0] ?? null,
+  };
+  Object.defineProperty(globalThis, "window", { value: fakeWin, configurable: true, writable: true });
+  Object.defineProperty(globalThis, "document", { value: fakeDoc, configurable: true, writable: true });
+  try {
+    const pBelongings = M.runDomBelongings(fakeCmd);
+    // Initial selection is index 0 -> 匕首 (icon=0 -> disc_104.png)
+    let imgs = findAll(fakeBody, el => el.tagName === "IMG");
+    assert.equal(imgs.length, 1);
+    assert.equal(imgs[0].src, "./assets/art/gaiden/discoveries/disc_104.png");
+    // Click each item row and confirm its illustration matches disc_(104 + item.icon).png
+    for (let idx = 0; idx < testIds.length; idx++) {
+      const rows = findAll(fakeBody, el => el.tagName === "BUTTON" && el.classList.contains("uw2-row-card"));
+      rows[idx].dispatch("click", {});
+      imgs = findAll(fakeBody, el => el.tagName === "IMG");
+      const it = st.model.item(testIds[idx]);
+      const expected = `./assets/art/gaiden/discoveries/disc_${String(it.icon + 0x68).padStart(3, "0")}.png`;
+      assert.equal(imgs[0]?.src, expected, `runDomBelongings row ${idx} (item ${testIds[idx]}) expected ${expected}`);
+    }
+    const closeBtn = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0];
+    closeBtn.dispatch("click", {});
+    await pBelongings;
+  } finally {
+    if (origWinDesc) Object.defineProperty(globalThis, "window", origWinDesc); else delete globalThis.window;
+    if (origDocDesc) Object.defineProperty(globalThis, "document", origDocDesc); else delete globalThis.document;
+  }
 });
 
 console.log(`[gaiden_tests] passed=${passed} failed=${failed}`);

@@ -185,8 +185,9 @@ export function runDomBattleMenu(
 
     const onKey = (e: KeyboardEvent) => {
       if (document.body?.dataset.uw2Modal === "open") return;
-      if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); move(-1); }
-      else if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); e.stopPropagation(); move(1); }
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === "ArrowUp" || e.key === "ArrowLeft" || e.code === "KeyW" || e.code === "KeyA") { e.preventDefault(); e.stopPropagation(); move(-1); }
+      else if (e.key === "ArrowDown" || e.key === "ArrowRight" || e.code === "KeyS" || e.code === "KeyD") { e.preventDefault(); e.stopPropagation(); move(1); }
       else if (e.key === "Enter" || e.key === " ") {
         e.preventDefault(); e.stopPropagation();
         if (!(disabledMask & (1 << selected))) done(selected);

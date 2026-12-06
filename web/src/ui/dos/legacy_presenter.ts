@@ -151,7 +151,6 @@ export class LegacyGameUI implements IGameUI {
       prepareBattleStage: () => {},
       activateBattleStage: () => {},
       deactivateBattleStage: () => {},
-      hitCommandButton: () => -1,
       releaseAllStageCaches: () => {},
       hasActiveTitleScreen: () => false,
       fadeOutTitleScreen: async () => {},

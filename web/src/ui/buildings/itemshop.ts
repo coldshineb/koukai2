@@ -171,7 +171,7 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
         const it = listIds[selIdx];
         const item = m.item(it);
         const name = decodeCleanCstr(codec, item.nameBytes);
-        const imgUrl = art?.discoveryUrl?.(item.icon + 0x55) ?? null;
+        const imgUrl = art?.itemUrl?.(item.icon) ?? null;
         const itemType = item.kindFlags & ItemFlag.KIND_MASK;
         const itemVal = item.power;
         const equipped = !!(item.kindFlags & ItemFlag.EQUIPPED);

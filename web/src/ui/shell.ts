@@ -127,7 +127,14 @@ export class ModernShell {
     const tutBtn = document.createElement("button");
     tutBtn.className = "uw2-btn";
     tutBtn.textContent = "航海教程";
-    tutBtn.addEventListener("click", () => { void openTutorialModal(); });
+    tutBtn.addEventListener("click", async () => {
+      const releasePause = this.runtime.pushAutoPause();
+      try {
+        await openTutorialModal();
+      } finally {
+        releasePause();
+      }
+    });
 
     const expBtn = document.createElement("button");
     expBtn.className = "uw2-btn uw2-btn-exp";
@@ -140,7 +147,14 @@ export class ModernShell {
     const saveBtn = document.createElement("button");
     saveBtn.className = "uw2-btn uw2-btn-primary";
     saveBtn.textContent = "存档管理";
-    saveBtn.addEventListener("click", () => this.saveModal.open());
+    saveBtn.addEventListener("click", async () => {
+      const releasePause = this.runtime.pushAutoPause();
+      try {
+        await this.saveModal.open();
+      } finally {
+        releasePause();
+      }
+    });
 
     const settingsBtn = document.createElement("button");
     settingsBtn.className = "uw2-btn uw2-btn-icon";
@@ -149,9 +163,11 @@ export class ModernShell {
     settingsBtn.addEventListener("click", async () => {
       if (this.settingsBusy || !this.onOpenSettings) return;
       this.settingsBusy = true;
+      const releasePause = this.runtime.pushAutoPause();
       try {
         await this.onOpenSettings();
       } finally {
+        releasePause();
         this.settingsBusy = false;
       }
     });

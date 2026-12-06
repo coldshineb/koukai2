@@ -37,6 +37,7 @@ export function bindInput(canvas, sys, scr = null) {
     const tag = e.target?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if (browserReserved(e)) return;
+    if (scr?.wideRenderer && !e.ctrlKey && !e.altKey && !e.metaKey && /^F[1-4]$/.test(e.key)) return;
     const k = keyToBios(e); if (!k) return;
     const dirKey = !e.ctrlKey && !e.altKey && !e.metaKey ? MOVE_CODE_TO_KEY[e.code] : 0;
     if (dirKey && !e.repeat && !isWorldInputLocked()) sys.setDirHeld?.(e.code, dirKey, true);

@@ -66,6 +66,72 @@ export class SeaScene extends PortScene {
     this.seaBuf = new Uint8Array(0x2400);                                // [03f4]:[03f6]
     this.region = 0xffff; this.item = 0xff; this.bda6 = 0; this.bdaa = 0;   // DS 初值: [06c8] = FFFF、[06ca] = FF、[bda6] = [bdaa] = 0
     this.speed = 0; this.sight = 0; this.a9c8 = 0; this.bda8 = 0; this.btnX = 0; this.btnY = 0;
+    this._delegatedPortId = undefined;
+    this._delegateDirectFallback = false;
+    this._lastDirectCheckKey = null;
+    this._lastPathCost = 0;
+    this._lastPathEntryCell = 0;
+  }
+  heroFixDelegate(f) {
+    const F = this.asFleet(f);
+    return Boolean(this.c.prefs?.fixDelegateRoute) && F.addr === this.fleet;
+  }
+  navFixEnabled() {
+    return Boolean(this.c.prefs?.fixDelegateRoute);
+  }
+  wrapDeltaX(ax, bx) {
+    let d = seaS16(bx) - seaS16(ax);
+    if (d > 0x438) d -= 0x870;
+    else if (d < -0x438) d += 0x870;
+    return d;
+  }
+  wrapDist2(ax, ay, bx, by) {
+    const dx = this.wrapDeltaX(ax, bx), dy = seaS16(by) - seaS16(ay);
+    return dx * dx + dy * dy;
+  }
+  resetDelegateRouteState(portId = null) {
+    this._delegatedPortId = portId;
+    this._delegateDirectFallback = false;
+    this._lastDirectCheckKey = null;
+  }
+  resolveDelegatedPortId(F) {
+    const m = this.m, g = m.globals;
+    if (!(g.seaFlags2 & 0xc0)) return null;
+    if (this._delegatedPortId !== undefined) return this._delegatedPortId;
+    if (!(g.seaFlags2 & 0x80) || F.mission !== 0) return null;
+    for (let i = 0; i < WorldConst.TOTAL_PORTS; i++) {
+      const P = m.port(i);
+      if (P.x === F.destX && P.y === F.destY) return i;
+    }
+    let found = null;
+    for (let i = 0; i < WorldConst.TOTAL_PORTS; i++) {
+      const P = m.port(i);
+      if (!(P.region & WorldConst.PORT_DISCOVERED_BIT)) continue;
+      if (Math.abs(this.wrapDeltaX(F.destX, P.x)) <= 2 && Math.abs(seaS16(P.y) - seaS16(F.destY)) <= 2) {
+        if (found !== null) return null;
+        found = i;
+      }
+    }
+    return found;
+  }
+  isAtTargetDockRing(F, pid) {
+    if (pid === null || pid === undefined || pid < 0 || pid >= WorldConst.TOTAL_PORTS) return false;
+    const R = this.m.port(pid), T = this.SJ.tab.dock12;
+    const dx = this.wrapDeltaX(F.x, R.x), dy = seaS16(R.y) - seaS16(F.y);
+    let inRing = false;
+    for (let k = 0; k < 12; k++) {
+      if (T[2 * k] === dx && T[2 * k + 1] === dy) { inRing = true; break; }
+    }
+    if (!inRing) return false;
+    if (!this.map) return true;
+    const fAddr = F.addr ?? F;
+    let cx = (Math.trunc(this.wx(fAddr) / 24) % 30) - 1, cy = (Math.trunc(this.wy(fAddr) / 24) % 45) - 1;
+    cx = cx < 0 ? 0 : cx > 0x1b ? 0x1b : cx; cy = cy < 0 ? 0 : cy > 0x2a ? 0x2a : cy;
+    const rx = seaS16((this.wx(fAddr) % 0x2d0) - 24 * cx), ry = seaS16(this.wy(fAddr) - 24 * cy);
+    const x = dx + rx, y = dy + ry;
+    if (x < 0 || x >= 0x60 || y < 0 || y >= 0x60) return false;
+    const t = this.map[y * 0x60 + x];
+    return t === 0x74 || t === 0x78;
   }
   get fleet() { return heroFleet(this.m).addr; }                       // [c2d4] (162e3, 地址兼容外部调用)
   asFleet(f) { return typeof f === "number" ? fleetByAddr(this.m, f) : f; }
@@ -137,6 +203,10 @@ export class SeaScene extends PortScene {
     this.ui.stage.releasePortStageCaches();
     if (this.map && this.map !== this.seaBuf) this.seaBuf.set(this.map.subarray(0, 0x2400));   // [03f6] 原本是出港港口的 PORTMAP
     this.map = this.seaBuf; this.chipSetName = "seachip"; this.tileCache.clear();
+    if (opts.fromPort) {
+      this.resetDelegateRouteState(null);
+      this.ai?.onPortDepart?.();
+    }
     this.c.bgm.playSong(g.hero + 4);                                   // 9670 主角的海上曲目
     sys.mouseHide();
     // 9630: [03d5] 恒为 1, 不动作
@@ -251,7 +321,14 @@ export class SeaScene extends PortScene {
     this.viewOffset();
     if (g.seaSpeed) {
       sys.timer.set(g.seaSpeed);
-      while (sys.timer.get()) { if (menu.source() || this.pendingCmd !== undefined) break; await sys.poll(); }
+      while (sys.timer.get()) {
+        if ((menu.source() && sys.timeScale !== 0) || this.pendingCmd !== undefined || this.timeAbort()) break;
+        await sys.poll();
+      }
+    } else {
+      while (sys.timeScale === 0 && !sys.timer.virtual && this.pendingCmd === undefined && !this.timeAbort()) {
+        await sys.poll();
+      }
     }
     sys.mouseHide();
     this.drawMap();
@@ -300,6 +377,33 @@ export class SeaScene extends PortScene {
   landAt(x, y) {
     const o = ((seaS16(y) - this.bdaa) * 0x60 + (seaS16(x) % 0x2d0) - this.bda6) & 0xffff, B = this.mapBuf, g = i => B[i & 0xffff] ?? 0;
     return g(o) >= 0x34 || g(o + 1) >= 0x34 || g(o + 0x60) >= 0x34 || g(o + 0x61) >= 0x34 ? 1 : 0;
+  }
+  _worldCellTileLand(wx, wy) {
+    if (wy < 0 || wy >= 0x438) return 1;
+    const x = ((wx % 0x870) + 0x870) % 0x870;
+    const cellX = Math.trunc(x / 24), cellY = Math.trunc(wy / 24);
+    const item = Math.trunc(cellX / 30), col = cellX % 30;
+    const subC = Math.trunc((x % 24) / 2), subR = Math.trunc((wy % 24) / 2);
+    const codes = this.wm?.codes, ct = this.wm?.ct;
+    if (!codes || !ct) return 0;
+    const v = codes[((item * 1350 + cellY * 30 + col) * 144 + subR * 12 + subC) | 0] ?? 0;
+    const quad = ((wy & 1) << 1) | (x & 1);
+    if (v < 0x10) return (v & (8 >> quad)) ? 1 : 0;
+    if (v === 0x10 || v === 0x11 || v === 0x12) return 1;
+    return (ct[v * 4 + quad] ?? 0) >= 0x34 ? 1 : 0;
+  }
+  safeWorldLandAt(x, y) {
+    const wx = ((seaS16(x) % 0x870) + 0x870) % 0x870;
+    const wy = seaS16(y);
+    if (wy < 0 || wy >= 0x438) return 1;
+    const item = Math.trunc(wx / 0x2d0);
+    const lx = (wx % 0x2d0) - this.bda6;
+    const ly = wy - this.bdaa;
+    if (item === (this.item & 0xff) && lx >= 0 && lx <= 94 && ly >= 0 && ly <= 94) {
+      return this.landAt(wx, wy);
+    }
+    return (this._worldCellTileLand(wx, wy) || this._worldCellTileLand(wx + 1, wy)
+      || this._worldCellTileLand(wx, wy + 1) || this._worldCellTileLand(wx + 1, wy + 1)) ? 1 : 0;
   }
 
   /** 在 (tx, ty) 附近 2×2 可航海域格搜索最接近的停泊点（防止村落坐标落在内陆上卡船） */
@@ -366,6 +470,7 @@ export class SeaScene extends PortScene {
     const [sx, sy] = this.findPortSeaCoord(pv.x, pv.y);
     pv.region |= 0x50;
     fl.x = sx; fl.y = sy; fl.subX = 0; fl.subY = 0; fl.dir = 8; fl.mission = 0; fl.routeFlags = 0;
+    this.resetDelegateRouteState(null);
     fl.flags = (fl.flags & ~0x10) | 1;
     g.seaFlags2 |= 0x20;
     const base = Math.trunc(sx / 0x2d0) * 0x2d0;
@@ -422,6 +527,7 @@ export class SeaScene extends PortScene {
     const [sx, sy] = this.findNearestSeaCoord(tx, ty);
     const m = this.m, g = m.globals, fl = heroFleet(m);
     fl.x = sx; fl.y = sy; fl.dir = 8; fl.mission = 0; fl.routeFlags = 0;
+    this.resetDelegateRouteState(null);
     g.seaFlags2 |= 0x20;
     const base = Math.trunc(sx / 0x2d0) * 0x2d0;
     g.seaViewX = Math.max(base, Math.min(base + 0x2b8, sx - 11));
@@ -619,27 +725,6 @@ export class SeaScene extends PortScene {
   // 21008 海上画面按钮 (DS:a9d8, 13 个 × 9 bytes: x, y, w, h, 键): 0..7 舵轮方向, 8 中央 (指定目的地), 9..12 情报/经营/命令/航海术
   async seaButton(key) {
     const { sys, con } = this.c, g = this.m.globals, B = this.SJ.tab.buttons;
-    const m = sys.mouse;
-    if (key === 0xff && (this.a9c8 & 3) && m?.vx !== undefined) {
-      const cmd = this.ui.stage.hitCommandButton(m.vx, m.vy);
-      if (cmd >= 0) {
-        sys.mouseHide();
-        const cm = this.commandsObj();
-        this.c.menu.wideAnchorCmd = cmd;
-        try {
-          await [() => cm.info(), () => cm.manage(), () => cm.order(), () => cm.nav()][cmd]();
-        } finally {
-          this.c.menu.wideAnchorCmd = -1;
-          sys.mouseShow();
-        }
-        if (this.timeAbort()) return;
-        con.left = 0; con.right = 0x50;
-        if (!this.c.palette.ending) this.seaPanel();
-        if (this.a9c8 & 1) await this.c.menu.waitRelease();
-        this.a9c8 &= 0xfc;
-        return;
-      }
-    }
     const p = sys.mousePos(); this.btnX = p.x; this.btnY = p.y;
     let di = 13;
     if (key && key !== 0xff) {
@@ -676,7 +761,7 @@ export class SeaScene extends PortScene {
     this.a9c8 &= 0xfc;
   }
   // 20fec 转舵: [1005] &= 0x5f, 方位 = d, 95f2(d)
-  steer(d) { const m = this.m; m.globals.seaFlags2 &= 0x5f; heroFleet(m).dir = d; this.helm(d); }
+  steer(d) { const m = this.m; m.globals.seaFlags2 &= 0x5f; this.resetDelegateRouteState(null); heroFleet(m).dir = d; this.helm(d); }
   // 95f2 舵轮指针 [8c1d]
   helm(d) {
     if (this.needle === d) return;
@@ -728,7 +813,9 @@ export class SeaScene extends PortScene {
       x = (si % 0x18) + this.vx1006; y = Math.trunc(si / 0x18) + this.vy1008;
     }
     F.destX = x; F.destY = y;
-    if (this.portIdAt(x, y) !== 0xffff) { const W = this.ptLocal(x, y); this.nearSea(F, W); F.destX = W.x; F.destY = W.y; }
+    const pickedPid = this.portIdAt(x, y);
+    this.resetDelegateRouteState(pickedPid !== 0xffff ? (pickedPid & 0xff) : null);
+    if (pickedPid !== 0xffff) { const W = this.ptLocal(x, y); this.nearSea(F, W); F.destX = W.x; F.destY = W.y; }
     F.routeFlags = 0x6000;
     g.seaFlags2 = (g.seaFlags2 & 0xdf) | 0x80;
     return 1;
@@ -745,14 +832,21 @@ export class SeaScene extends PortScene {
   async heading() {
     const m = this.m, g = m.globals, F = heroFleet(m), f = g.seaFlags2, { sys } = this.c;
     if (!(f & 0xc0)) return f & 0x20 ? 8 : F.dir;
-    if (F.x === F.destX && F.y === F.destY) {
-      sys.mouseHide(); await this.dock(); sys.mouseShow();
+    const fix = this.heroFixDelegate(F);
+    const targetPid = fix ? this.resolveDelegatedPortId(F) : null;
+    if ((fix && this.isAtTargetDockRing(F, targetPid)) || (F.x === F.destX && F.y === F.destY)) {
+      sys.mouseHide(); await this.dock(targetPid); sys.mouseShow();
       g.seaFlags2 &= 0x7f;
+      this.resetDelegateRouteState(null);
       if (g.port !== 0xff) return 0;
       await this.chooseDest();
     }
-    const si = this.autoSteer(F);
-    if (si === 0xffff || si > 7) { g.seaFlags2 &= 0x7f; return 8; }
+    let si = this.autoSteer(F);
+    if ((si === 0xffff || si > 7) && this.navFixEnabled()) {
+      this.recoverDelegateRoute(F);
+      si = this.autoSteer(F);
+    }
+    if (si === 0xffff || si > 7) { g.seaFlags2 &= 0x7f; this.resetDelegateRouteState(null); return 8; }
     F.dir = si;
     return F.dir;
   }
@@ -775,13 +869,18 @@ export class SeaScene extends PortScene {
     if (!this.route(F)) return 0xffff;
     let tx, ty;
     const fd = exR.routeMode;
-    if (fd & 0x80) { tx = F.midX; ty = F.midY; }
-    else if (fd & 0x20) { tx = F.destX; ty = F.destY; }
+    if (exR.routeMode & 0x80) { tx = F.midX; ty = F.midY; }
+    else if (exR.routeMode & 0x20) { tx = F.destX; ty = F.destY; }
     else { const n = F.getRoutePts(F.routeFlags & 7); tx = this.nodeW(n, 0) & 0x7fff; ty = this.nodeW(n, 2); }
     const fx = F.x, fy = F.y;
+    if (this.heroFixDelegate(F)) tx = this.wrapX(fx, tx);
     const di = Math.abs(seaS16(fx - tx)) & 0xffff, dy = Math.abs(seaS16(fy - ty)) & 0xffff;   // seg0:4d76
     let ex, ey;
-    if (exR.routeMode & 2) { exR.routeErr = -Math.trunc(seaS16(di) / 2); exR.routeMode &= 0xfd; }
+    if (exR.routeMode & 2) {
+      const span = this.heroFixDelegate(F) && seaS16(dy) >= seaS16(di) ? seaS16(dy) : seaS16(di);
+      exR.routeErr = -Math.trunc(span / 2);
+      exR.routeMode &= 0xfd;
+    }
     if (seaS16(dy) < seaS16(di)) {
       ex = seaSgn(seaS16(tx - fx));
       const e = seaS16(exR.routeErr + dy); exR.routeErr = e;
@@ -797,7 +896,17 @@ export class SeaScene extends PortScene {
   route(f) {
     const F = this.asFleet(f), exR = getFleetRouteExtra(F);
     const di = F.routeFlags & 7, n = F.getRoutePts(di);
-    if ((this.nodeW(n, 0) & 0x7fff) === F.x && this.nodeW(n, 2) === F.y) this.nextNode(F, di);
+    const nx = this.nodeW(n, 0) & 0x7fff, ny = this.nodeW(n, 2);
+    if (nx === F.x && ny === F.y) this.nextNode(F, di);
+    else if (this.heroFixDelegate(F) && !(exR.routeMode & 0x20) && (F.routeFlags & 0xf0)) {
+      const multiLeft = ((F.routeFlags & 0xf0) & ((F.routeFlags & 0xf0) - 0x10)) !== 0;
+      if ((multiLeft || !(exR.routeMode & 8)) && Math.abs(this.wrapDeltaX(F.x, nx)) <= 2 && Math.abs(seaS16(ny - F.y)) <= 2) {
+        if (!this.inRegion(nx, ny) || this.pathField(F, { x: nx, y: ny })) {
+          this.nextNode(F, di);
+          exR.routeMode &= 0x7f;
+        }
+      }
+    }
     if (this.inRegion(F.x, F.y)) return this.regionRoute(F);
     exR.routeMode &= 0x7f;
     if (!(exR.routeMode & 0x40)) return 1;
@@ -820,18 +929,66 @@ export class SeaScene extends PortScene {
   // 240a7 区域内的路线: 中途点无效 → 设 +0d |= 82; 已到达中途点 → (到了路线格的地点就换下一格) 重求; 否则沿用 (返回 1)
   //   需搜索 (+0d&40): 已到目的地的地点 (&8) → 直接驶向目的地 (|= 20), 否则 232a6; 之后 23e53 取目标 → 区域内就以 23a97(模式 1) 求中途点;
   //   失败时 24008 (项的左右 / 南北边界), 再失败 23ef7 把目标投影到区域边上后 23a97
-  regionRoute(F) {
-    const exR = getFleetRouteExtra(F), W = this.midPt(F);
-    if (!(exR.routeMode & 0x80)) exR.routeMode |= 0x82;
-    else {
-      if (W.x !== F.x || W.y !== F.y) return 1;
-      const di = F.routeFlags & 7, n = F.getRoutePts(di);
-      if ((this.nodeW(n, 0) & 0x7fff) === F.x && this.nodeW(n, 2) === F.y) this.nextNode(F, di);
-    }
-    if (exR.routeMode & 0x40) { if (exR.routeMode & 8) exR.routeMode |= 0x20; else this.routeSearch(F); }
+  advanceRegionStep(F, W) {
     if (this.wayTarget(F, W) && this.pathStep(F, W, 1)) return 1;
     if (this.edgeTarget(F, W)) return 1;
-    if (this.clipTarget(F, W)) return this.pathStep(F, W, 1);
+    if (this.clipTarget(F, W) && this.pathStep(F, W, 1)) return 1;
+    if (this.navFixEnabled() && this.findReachableRegionWaypoint(F, W) && this.pathStep(F, W, 1)) return 1;
+    return 0;
+  }
+  regionRoute(F) {
+    const exR = getFleetRouteExtra(F), W = this.midPt(F), fix = this.heroFixDelegate(F), navFix = this.navFixEnabled();
+    if (fix && !(exR.routeMode & 0x20) && !this._delegateDirectFallback) {
+      const close = Math.abs(this.wrapDeltaX(F.x, F.destX)) <= 22 && Math.abs(seaS16(F.destY - F.y)) <= 22 ? 1 : 0;
+      const regKey = ((this.item << 16) | (this.region & 0xffff) | (close << 24)) >>> 0;
+      if (this._lastDirectCheckKey !== regKey) {
+        this._lastDirectCheckKey = regKey;
+        if (this.tryDirectInRegionDest(F)) exR.routeMode &= ~0x80;
+      }
+    }
+    if (navFix && (exR.routeMode & 0x80)) {
+      const stale = (W.x === 0 && W.y === 0) || this.safeWorldLandAt(W.x, W.y)
+        || Math.abs(this.wrapDeltaX(F.x, W.x)) > 74 || Math.abs(seaS16(W.y) - seaS16(F.y)) > 74;
+      if (stale) exR.routeMode &= ~0x80;
+    }
+    if (!(exR.routeMode & 0x80)) exR.routeMode |= 0x82;
+    else {
+      const atMid = W.x === F.x && W.y === F.y;
+      const nearMid = navFix && (W.x !== F.destX || W.y !== F.destY) && Math.abs(this.wrapDeltaX(F.x, W.x)) <= 1 && Math.abs(seaS16(W.y - F.y)) <= 1;
+      if (!atMid && !nearMid) return 1;
+      const prevMidX = W.x, prevMidY = W.y;
+      if (nearMid && !atMid) exR.routeMode &= ~0x80;
+      const di = F.routeFlags & 7, n = F.getRoutePts(di);
+      if ((this.nodeW(n, 0) & 0x7fff) === F.x && this.nodeW(n, 2) === F.y) this.nextNode(F, di);
+      if (exR.routeMode & 0x40) { if (exR.routeMode & 8) exR.routeMode |= 0x20; else this.routeSearch(F); }
+      if (this.advanceRegionStep(F, W)) {
+        if (navFix) {
+          exR.routeMode |= 0x80;
+          if (W.x !== prevMidX || W.y !== prevMidY) exR.routeMode |= 2;
+        }
+        return 1;
+      }
+      if (fix && (exR.routeMode & 0x20)) {
+        this._delegateDirectFallback = true;
+        exR.routeMode = (exR.routeMode & ~0xa8) | 0x40;
+        F.routeFlags &= ~0xf0;
+        if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= 0x82; return 1; }
+      }
+      if (navFix) exR.routeMode &= ~0x80;
+      return 0;
+    }
+    if (exR.routeMode & 0x40) { if (exR.routeMode & 8) exR.routeMode |= 0x20; else this.routeSearch(F); }
+    if (this.advanceRegionStep(F, W)) {
+      if (navFix) exR.routeMode |= 0x82;
+      return 1;
+    }
+    if (fix && (exR.routeMode & 0x20)) {
+      this._delegateDirectFallback = true;
+      exR.routeMode = (exR.routeMode & ~0xa8) | 0x40;
+      F.routeFlags &= ~0xf0;
+      if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= 0x82; return 1; }
+    }
+    if (navFix) exR.routeMode &= ~0x80;
     return 0;
   }
   // 23e53 目标: 直接驶向目的地 (+0d&20) 时 = +4/+6 (+1b 为 0..3 或 9、目的地在区域内且是陆地 → 23e19 换成附近可到达的海面并写回 +4/+6);
@@ -855,6 +1012,29 @@ export class SeaScene extends PortScene {
   edgeTarget(F, W) {
     const fx = seaS16(F.x), fy = seaS16(F.y), fm = fx % 0x2d0;
     const si = this.wrapX(fx, seaS16(W.x));
+    if (this.navFixEnabled()) {
+      const wy = seaS16(W.y);
+      const tryEdge = (nx, ny) => {
+        if (ny < 0 || ny >= 0x438) return 0;
+        const wx = ((nx % 0x870) + 0x870) % 0x870;
+        if (this.safeWorldLandAt(wx, ny)) return 0;
+        W.x = wx; W.y = ny; return 1;
+      };
+      if (fm === 0 && fx > si) return tryEdge(fx - 2, fy);
+      if (fm === 0x2ce && si > fx) return tryEdge(fx + 2, fy);
+      if (fy === 0 && wy < fy) return tryEdge(fx, fy - 2);
+      if (fy === 0x436 && wy > fy) return tryEdge(fx, fy + 2);
+      // NPCs (or any fleet) standing right on the 72x72 region border whose target lies outside: step across the border into open water
+      if (F.addr !== this.fleet) {
+        const left = seaS16(this.item * 0x2d0 + this.bda6), top = seaS16(this.bdaa);
+        const relX = seaS16(fx - left), relY = seaS16(fy - top);
+        if (relX <= 0 && si < left && tryEdge(left - 2, fy)) return 1;
+        if (relX >= 70 && si >= left + 72 && tryEdge(left + 72, fy)) return 1;
+        if (relY <= 0 && wy < top && tryEdge(fx, top - 2)) return 1;
+        if (relY >= 70 && wy >= top + 72 && tryEdge(fx, top + 72)) return 1;
+      }
+      return 0;
+    }
     if (fm === 0 && fx > si) { W.x = fx - 2; return 1; }
     if (fm === 0x2ce && si > fx) { W.x = fx + 2; return 1; }
     if (fy === 0 && seaS16(W.y) < fy) { W.y = fy - 2; return 1; }
@@ -877,12 +1057,75 @@ export class SeaScene extends PortScene {
   // 1fd9:4089 = 23e19: 目的地 (+4/+6) 周围 12 个位置 (23d7b 堆栈上的表) 中第一个 在区域内、不是陆地、且 23872 可到达 的 → W (都不行时 W = 最后一个)
   nearSea(f, W) {
     const F = this.asFleet(f), D = [0, -2, 0, 2, 2, 0, -2, 0, -1, -2, 1, -2, 2, -1, 2, 1, -1, 2, 1, 2, -2, -1, -2, 1];
-    for (let i = 0; i < 12; i++) {
-      W.x = F.destX + D[2 * i]; W.y = F.destY + D[2 * i + 1];
-      if (!this.inRegion(W.x, W.y) || this.landAt(W.x, W.y)) continue;
-      if (this.pathField(F, W)) return 1;
+    if (!this.heroFixDelegate(F) || !this.inRegion(F.x, F.y)) {
+      for (let i = 0; i < 12; i++) {
+        W.x = F.destX + D[2 * i]; W.y = F.destY + D[2 * i + 1];
+        if (!this.inRegion(W.x, W.y) || this.landAt(W.x, W.y)) continue;
+        if (this.pathField(F, W)) return 1;
+      }
+      return 0;
     }
+    let best = null;
+    for (let i = 0; i < 12; i++) {
+      const wx = ((seaS16(F.destX) + D[2 * i]) % 0x870 + 0x870) % 0x870;
+      const wy = seaS16(F.destY) + D[2 * i + 1];
+      if (!this.inRegion(wx, wy) || this.landAt(wx, wy)) continue;
+      if (!this.pathField(F, { x: wx, y: wy })) continue;
+      const pc = this._lastPathCost ?? 0;
+      const d2 = this.wrapDist2(F.x, F.y, wx, wy);
+      if (!best || pc < best.pc || (pc === best.pc && d2 < best.d2)) best = { x: wx, y: wy, pc, d2 };
+    }
+    if (best) { W.x = best.x; W.y = best.y; return 1; }
+    W.x = F.destX + D[22]; W.y = F.destY + D[23];
     return 0;
+  }
+  pathStaysInsideRegion(F, target) {
+    const buf = this.pathBuf, D = this.SJ.tab.path8;
+    const left = (this.item * 0x2d0 + this.bda6) & 0xffff, top = this.bdaa & 0xffff;
+    const sx = (F.x - left) & 0xff, sy = (F.y - top) & 0xff;
+    const tx = (target.x - left) & 0xff, ty = (target.y - top) & 0xff;
+    const marginOk = (px, py) => {
+      const wx = (this.bda6 + px) % 0x2d0, wy = this.bdaa + py;
+      const cx = Math.max(0, Math.min(0x1b, (Math.trunc(wx / 24) % 30) - 1));
+      const cy = Math.max(0, Math.min(0x2a, Math.trunc(wy / 24) - 1));
+      const relTx = tx + this.bda6 - cx * 24, relTy = ty + this.bdaa - cy * 24;
+      const minX = cx === 0 ? 0 : 2, maxX = cx === 0x1b ? 72 : 70;
+      const minY = cy === 0 ? 0 : 2, maxY = cy === 0x2a ? 72 : 70;
+      return relTx >= minX && relTx < maxX && relTy >= minY && relTy < maxY;
+    };
+    if (!marginOk(sx, sy)) return false;
+    if (sx === tx && sy === ty) return true;
+    let cur = this._lastPathEntryCell ?? (sy * 72 + sx);
+    let px = cur % 72, py = Math.floor(cur / 72);
+    for (let step = 0; step < 256; step++) {
+      if (!marginOk(px, py)) return false;
+      if (px === tx && py === ty) return true;
+      let bestV = buf[py * 72 + px], nx = px, ny = py;
+      for (let k = 0; k < 8; k++) {
+        const qx = px + D[k * 3], qy = py + D[k * 3 + 1];
+        if (qx < 0 || qx >= 72 || qy < 0 || qy >= 72) continue;
+        const v = buf[qy * 72 + qx];
+        if (v < bestV) { bestV = v; nx = qx; ny = qy; }
+      }
+      if (nx === px && ny === py) break;
+      px = nx; py = ny;
+    }
+    return false;
+  }
+  tryDirectInRegionDest(F) {
+    if (!this.inRegion(F.destX, F.destY)) return false;
+    const exR = getFleetRouteExtra(F);
+    let target = { x: F.destX, y: F.destY };
+    if ((F.mission <= 3 || F.mission === 9) && this.landAt(F.destX, F.destY)) {
+      const tmp = this.ptLocal(F.destX, F.destY);
+      if (!this.nearSea(F, tmp)) return false;
+      target = { x: tmp.x, y: tmp.y };
+    }
+    if (!this.pathField(F, target)) return false;
+    if (!this.pathStaysInsideRegion(F, target)) return false;
+    F.routeFlags &= ~0xf0;
+    exR.routeMode = (exR.routeMode & 0xbf) | 0x28;
+    return true;
   }
   // 231c7 最近的地点 (由最后一笔往前, 距离平方, x 差依世界一圈 0x870 取近的一边; 找到距离 0 即停): 返回编号 | (距离 0 ? 0x8000 : 0)
   nearestNode(px, py) {
@@ -902,10 +1145,83 @@ export class SeaScene extends PortScene {
   //   → 从目前路线格起找第一个空格 (DS:ae30 遮罩), 依序填入, 遇到目的地的地点时 +0d |= 8; 最后 +0d &= BF。起点 = 目的地的地点且距离 0 → +0d |= 28
   routeSearch(F) {
     const N = this.nodes, AE = [0x80, 0x40, 0x20, 0x10], exR = getFleetRouteExtra(F);
+    const fix = this.heroFixDelegate(F);
+    if (fix && !this._delegateDirectFallback && this.inRegion(F.x, F.y) && this.tryDirectInRegionDest(F)) return 1;
     const link = (n, k) => this.nodeW(n, 4 + 2 * k), cost = (n, k) => N?.[((n << 4) + 0x0c + k) & 0xffff] ?? 0;
     const s0 = this.nearestNode(F.x, F.y), start = s0 & 0x7fff;
     const goal = this.nearestNode(F.destX, F.destY) & 0x7fff;
     if ((s0 & 0x8000) && start === goal) { exR.routeMode |= 0x28; return 1; }
+    if (fix) {
+      const count = this.SJ.nodeCount;
+      const bestCost = new Float64Array(count).fill(Infinity), nextHop = new Int32Array(count).fill(-1);
+      bestCost[goal] = 0;
+      const q = [goal], inQ = new Uint8Array(count); inQ[goal] = 1;
+      while (q.length) {
+        const u = q.shift(); inQ[u] = 0;
+        const cu = bestCost[u];
+        for (let k = 0; k < 4; k++) {
+          const nb = link(u, k);
+          if (nb === 0xffff || nb >= count) continue;
+          if (nb !== start && !((N?.[((nb << 4) + 1) & 0xffff] ?? 0) & 0x80)) continue;
+          let w = cost(u, k);
+          for (let j = 0; j < 4; j++) if (link(nb, j) === u) { w = cost(nb, j); break; }
+          const nc = cu + w;
+          if (nc < bestCost[nb]) {
+            bestCost[nb] = nc; nextHop[nb] = u;
+            if (!inQ[nb]) { q.push(nb); inQ[nb] = 1; }
+          }
+        }
+      }
+      let entry = -1, bestScore = Infinity;
+      if (this.inRegion(F.x, F.y)) {
+        for (let i = 0; i < count; i++) {
+          if (!Number.isFinite(bestCost[i])) continue;
+          const nx = this.nodeW(i, 0) & 0x7fff, ny = this.nodeW(i, 2);
+          if (!this.inRegion(nx, ny)) continue;
+          if (!this.pathField(F, { x: nx, y: ny })) continue;
+          const score = (this._lastPathCost ?? 0) * 2.15 + bestCost[i];
+          if (score < bestScore) { bestScore = score; entry = i; }
+        }
+      }
+      if (entry < 0) {
+        if (Number.isFinite(bestCost[start])) {
+          entry = start;
+          const n1 = nextHop[start];
+          if (n1 >= 0 && !(s0 & 0x8000)) {
+            const sx = this.nodeW(start, 0) & 0x7fff, sy = this.nodeW(start, 2);
+            const nx1 = this.nodeW(n1, 0) & 0x7fff, ny1 = this.nodeW(n1, 2);
+            const dot = this.wrapDeltaX(F.x, sx) * this.wrapDeltaX(F.x, nx1) + (seaS16(sy) - seaS16(F.y)) * (seaS16(ny1) - seaS16(F.y));
+            if (dot <= 0 && this.wrapDist2(F.x, F.y, nx1, ny1) <= this.wrapDist2(sx, sy, nx1, ny1) * 1.2) entry = n1;
+          }
+        } else {
+          seaTodo("232a6 路線搜尋失敗");
+        }
+      }
+      if (entry >= 0) {
+        const ex = this.nodeW(entry, 0) & 0x7fff, ey = this.nodeW(entry, 2);
+        if (ex === F.x && ey === F.y) {
+          if (entry === goal) { exR.routeMode = (exR.routeMode & 0xbf) | 0x28; return 1; }
+          if (nextHop[entry] >= 0) entry = nextHop[entry];
+        }
+        const path = [];
+        let cur = entry;
+        while (cur >= 0 && path.length < 4) {
+          path.push(cur);
+          if (cur === goal) break;
+          cur = nextHop[cur];
+        }
+        let slot = F.routeFlags & 7;
+        for (let g = 0; g < 4 && (AE[slot & 3] & F.routeFlags); g++) slot = (slot + 1) & 3;
+        for (let i = 0; i < path.length; i++, slot = (slot + 1) & 3) {
+          if ((F.routeFlags & 0xf0) === 0xf0) break;
+          F.routeFlags |= AE[slot & 3];
+          F.setRoutePts(slot, path[i]);
+          if (path[i] === goal) { exR.routeMode |= 8; break; }
+        }
+      }
+      exR.routeMode &= 0xbf;
+      return 1;
+    }
     const E = [{ flags: 0, node: goal, cost: 0 }], vis = new Int16Array(0x300).fill(-1);
     vis[goal] = 0;
     const hero = F.addr === this.fleet;
@@ -1015,6 +1331,119 @@ export class SeaScene extends PortScene {
     F.subX = ax + fx; F.subY = ay + fy;
     return 0;
   }
+  findReachableRegionWaypoint(F, W) {
+    const D = this.SJ.tab.path8;
+    const left = (this.item * 0x2d0 + this.bda6) & 0xffff, top = this.bdaa & 0xffff;
+    const sx = (F.x - left) & 0xff, sy = (F.y - top) & 0xff;
+    if (sx >= 72 || sy >= 72) return 0;
+    const tgt = this.ptLocal(W.x, W.y);
+    this.wayTarget(F, tgt);
+    const tx = seaS16(tgt.x), ty = seaS16(tgt.y);
+    const land = new Uint8Array(72 * 72);
+    for (let y = 0; y < 72; y++) for (let x = 0; x < 72; x++) land[y * 72 + x] = this.mapBuf[y * 0x60 + x] >= 0x34 ? 1 : 0;
+    const runBfs = allowNarrow => {
+      const dist = new Int16Array(72 * 72).fill(-1);
+      const q = [sy * 72 + sx];
+      dist[sy * 72 + sx] = 0;
+      let head = 0;
+      while (head < q.length) {
+        const cur = q[head++], x = cur % 72, y = Math.floor(cur / 72), d = dist[cur];
+        for (let k = 0; k < 8; k++) {
+          const nx = x + D[k * 3], ny = y + D[k * 3 + 1];
+          if (nx < 0 || nx >= 72 || ny < 0 || ny >= 72) continue;
+          const n = ny * 72 + nx;
+          if (dist[n] >= 0 || land[n]) continue;
+          if (!allowNarrow && ((nx + 1 < 72 && land[n + 1]) || (ny + 1 < 72 && land[n + 72]) || (nx + 1 < 72 && ny + 1 < 72 && land[n + 73]))) continue;
+          dist[n] = d + 1;
+          q.push(n);
+        }
+      }
+      return { dist, q };
+    };
+    let res = runBfs(false);
+    if (res.q.length <= 1) res = runBfs(true);
+    if (res.q.length <= 1) return 0;
+    const pickBest = cells => {
+      let bestScore = Infinity, bestX = -1, bestY = -1;
+      for (const idx of cells) {
+        const px = idx % 72, py = Math.floor(idx / 72);
+        if (px === sx && py === sy) continue;
+        const wx = (left + px) % 0x870, wy = top + py;
+        const score = Math.hypot(this.wrapDeltaX(wx, tx), ty - seaS16(wy)) + res.dist[idx] * 0.25;
+        if (score < bestScore) { bestScore = score; bestX = wx; bestY = wy; }
+      }
+      return bestX >= 0 ? { x: bestX, y: bestY, score: bestScore } : null;
+    };
+    let best = null;
+    if (!this.inRegion(tx, ty)) {
+      const edges = res.q.filter(idx => {
+        const px = idx % 72, py = Math.floor(idx / 72);
+        return px === 0 || px >= 70 || py === 0 || py >= 70;
+      });
+      best = pickBest(edges);
+      if (!best) {
+        res = runBfs(true);
+        const edges1 = res.q.filter(idx => {
+          const px = idx % 72, py = Math.floor(idx / 72);
+          return px === 0 || px >= 70 || py === 0 || py >= 70;
+        });
+        best = pickBest(edges1);
+      }
+    }
+    if (!best) best = pickBest(res.q);
+    if (!best) return 0;
+    W.x = best.x; W.y = best.y;
+    return 1;
+  }
+  recoverDelegateRoute(F) {
+    const exR = getFleetRouteExtra(F);
+    exR.routeMode = (exR.routeMode & ~0xa8) | 0x42;
+    F.routeFlags &= ~0xf0;
+    this.routeSearch(F);
+  }
+  recoverBlockedStep(F, prefDir, out) {
+    const exR = getFleetRouteExtra(F), W = this.midPt(F);
+    exR.routeMode = (exR.routeMode & ~0x80) | 2;
+    if (!this.regionRoute(F)) this.recoverDelegateRoute(F);
+    let si2 = this.autoSteer(F);
+    if (si2 === 0xffff || si2 > 7) si2 = prefDir;
+    // Order directions starting from freshly steered heading and reachable BFS next-step direction
+    const tgt = this.ptLocal(W.x, W.y);
+    if (!(exR.routeMode & 0x80)) this.wayTarget(F, tgt);
+    const bfsDir = this.bfsNextStepDir(F, tgt);
+    const order = [si2, bfsDir, prefDir, (si2 + 1) & 7, (si2 - 1) & 7, (si2 + 2) & 7, (si2 - 2) & 7, (si2 + 3) & 7, (si2 - 3) & 7, (si2 + 4) & 7];
+    const seen = new Set();
+    for (const cand of order) {
+      if (cand < 0 || cand > 7 || seen.has(cand)) continue;
+      seen.add(cand);
+      const px = F.x, py = F.y;
+      if (!this.stepFleet(cand, out) && (F.x !== px || F.y !== py || !this.landAt(F.x, F.y))) {
+        F.dir = cand;
+        return 1;
+      }
+    }
+    return 0;
+  }
+  bfsNextStepDir(f, targetOpt = null) {
+    const F = this.asFleet(f), T = targetOpt ?? this.midPt(F);
+    if (!this.pathField(F, T)) {
+      const alt = this.ptLocal(T.x, T.y);
+      if (!this.findReachableRegionWaypoint(F, alt) || !this.pathField(F, alt)) return -1;
+    }
+    const buf = this.pathBuf, D = this.SJ.tab.path8;
+    const left = (this.item * 0x2d0 + this.bda6) & 0xffff, top = this.bdaa & 0xffff;
+    const sx = seaS16(F.x - left), sy = seaS16(F.y - top);
+    if (sx < 0 || sx >= 72 || sy < 0 || sy >= 72) return -1;
+    let best = buf[sy * 72 + sx], bd = -1;
+    for (let k = 0; k < 8; k++) {
+      const nx = sx + D[k * 3], ny = sy + D[k * 3 + 1];
+      if (nx < 0 || nx >= 72 || ny < 0 || ny >= 72) continue;
+      const w = buf[ny * 72 + nx];
+      if (w < best) { best = w; bd = k; }
+    }
+    if (bd < 0) return -1;
+    return this.SJ.tab.dir3[(D[bd * 3 + 1] + 1) * 3 + (D[bd * 3] + 1)];
+  }
   async heroMove() {
     const m = this.m, F = heroFleet(m);
     let si = await this.heading();
@@ -1025,7 +1454,28 @@ export class SeaScene extends PortScene {
       const ox = F.x, oy = F.y, out = {};
       if (this.stepFleet(si, out)) {
         si = (si + 1) & 7;
-        if (this.stepFleet(si, out)) { si = (si - 2) & 7; if (this.stepFleet(si, out)) this.blocked(); }
+        if (this.stepFleet(si, out)) {
+          si = (si - 2) & 7;
+          if (this.stepFleet(si, out)) {
+            if (this.navFixEnabled() && (m.globals.seaFlags2 & 0x80)) this.recoverBlockedStep(F, (si + 1) & 7, out);
+            else this.blocked();
+          }
+        }
+      }
+      if (this.navFixEnabled() && (m.globals.seaFlags2 & 0x80)) {
+        const posKey = `${F.x},${F.y}`;
+        if (this._heroLastKey === posKey) {
+          this._heroStuckTicks = (this._heroStuckTicks || 0) + 1;
+          if (this._heroStuckTicks >= 8 && (this.speed > 0 || (m.globals.windCur & 7) > 0)) {
+            this.recoverBlockedStep(F, si, out);
+            if (F.x !== ox || F.y !== oy) this._heroStuckTicks = 0;
+          }
+        } else {
+          this._heroLastKey = posKey;
+          this._heroStuckTicks = 0;
+        }
+      } else {
+        this._heroStuckTicks = 0;
       }
       if (out.crossed) {
         this.item = Math.trunc(seaS16(F.x) / 0x2d0) & 0xff;             // 849a 换 WORLDMAP 项
@@ -1044,30 +1494,48 @@ export class SeaScene extends PortScene {
     this.scroll();
   }
   // 1fd9:44d8 = 24268: 三个方向都被挡住 → 23a97(目标 = 舰队 +8, 舰队, 0): 以 +8/+a 为目标重求中途点写回 +8/+a
-  blocked() { const F = heroFleet(this.m); this.pathStep(F, this.midPt(F), 0); }
-  // 237fb + 23872 区域距离场 (缓冲 [0c88] = 窗口保存区, 72 × 72 字): 0x800 = 未到, 0x801 = 陆地 (图块 >= 0x34); 由目标往外做带权最短路
-  //   (DS:ae18: 8 方向 dx, dy, 成本 2 / 3; 队列 = 堆栈上 72×72 字的环状缓冲, 插入排序); 船身 2×2: 该格与 东、南、东南 都不能是陆地
-  //   返回 1 = 由目标扩展到了起点 (起点 = 舰队 F, 座标以区域左上为原点的 8 比特值); 目标在陆地上或到不了 → 0
-  pathField(f, T) {
-    const F = this.asFleet(f), D = this.SJ.tab.path8, N = 72 * 72, Q = new Int32Array(N);
+  blocked() {
+    const F = heroFleet(this.m);
+    if (this.navFixEnabled() && (this.m.globals.seaFlags2 & 0x80)) {
+      const out = {};
+      this.recoverBlockedStep(F, F.dir, out);
+      return;
+    }
+    this.pathStep(F, this.midPt(F), 0);
+  }
+  _runPathFieldPass(F, T, allowNarrow1x1) {
+    const D = this.SJ.tab.path8, N = 72 * 72, Q = new Int32Array(N);
     const buf = (this.pathBuf ??= new Uint16Array(0x8000)); buf.fill(0);
     const left = (this.item * 0x2d0 + this.bda6) & 0xffff, top = this.bdaa & 0xffff;
     const sx = (F.x - left) & 0xff, sy = (F.y - top) & 0xff, tx = (T.x - left) & 0xff, ty = (T.y - top) & 0xff;
+    if (sx >= 72 || sy >= 72 || tx >= 72 || ty >= 72) return 0;
     for (let y = 0; y < 72; y++) for (let x = 0; x < 72; x++) buf[y * 72 + x] = this.mapBuf[y * 0x60 + x] >= 0x34 ? 0x801 : 0x800;
     const ti = ty * 72 + tx;
     if (buf[ti] > 0x800) return 0;
     buf[ti] = 0;
     let head = 0, tail = 1; Q[0] = ti;
-    if (buf[sy * 72 + sx] === 0) return 1;
+    if (buf[sy * 72 + sx] === 0) { this._lastPathCost = 0; this._lastPathEntryCell = ti; return 1; }
     buf[sy * 72 + sx] = 0x800;
+    const fix = this.navFixEnabled();
     while (head !== tail) {
       const cur = Q[head], x = cur % 72, y = Math.floor(cur / 72), d = buf[cur];
       for (let k = 0; k < 8; k++) {
         const nx = (x + D[k * 3]) & 0xff, ny = (y + D[k * 3 + 1]) & 0xff;          // 237c7
         if (nx >= 72 || ny >= 72) continue;
-        if (nx === sx && ny === sy) return 1;
+        if (nx === sx && ny === sy) {
+          this._lastPathCost = (d + D[k * 3 + 2]) & 0xffff;
+          this._lastPathEntryCell = cur;
+          return 1;
+        }
         const n = ny * 72 + nx;
-        if (buf[n] !== 0x800 || buf[n + 1] === 0x801 || buf[n + 72] === 0x801 || buf[n + 73] === 0x801) continue;
+        if (buf[n] !== 0x800) continue;
+        if (!allowNarrow1x1) {
+          if (fix) {
+            if ((nx + 1 < 72 && buf[n + 1] === 0x801) || (ny + 1 < 72 && buf[n + 72] === 0x801) || (nx + 1 < 72 && ny + 1 < 72 && buf[n + 73] === 0x801)) continue;
+          } else {
+            if (buf[n + 1] === 0x801 || buf[n + 72] === 0x801 || buf[n + 73] === 0x801) continue;
+          }
+        }
         buf[n] = (d + D[k * 3 + 2]) & 0xffff;
         let slot = tail, bx = tail - 1;
         for (;;) {
@@ -1083,27 +1551,60 @@ export class SeaScene extends PortScene {
     }
     return 0;
   }
+  pathField(f, T) {
+    const F = this.asFleet(f);
+    if (this._runPathFieldPass(F, T, false)) return 1;
+    if (this.navFixEnabled()) return this._runPathFieldPass(F, T, true);
+    return 0;
+  }
+  lineClearInRegion(fx, fy, x0, y0) {
+    const buf = this.pathBuf;
+    let cx = fx, cy = fy;
+    const di = Math.abs(x0 - fx), dy = Math.abs(y0 - fy);
+    let err = -Math.trunc((dy >= di ? dy : di) / 2);
+    for (let s = 0; s < 144 && (cx !== x0 || cy !== y0); s++) {
+      let ex, ey;
+      if (dy < di) {
+        ex = seaSgn(x0 - cx);
+        err += dy;
+        if (err < 0) ey = 0; else { err -= di; ey = seaSgn(y0 - cy); }
+      } else {
+        ey = seaSgn(y0 - cy);
+        err += di;
+        if (err < 0) ex = 0; else { err -= dy; ex = seaSgn(x0 - cx); }
+      }
+      cx += ex; cy += ey;
+      if (cx < 0 || cx >= 72 || cy < 0 || cy >= 72) return false;
+      if (buf[cy * 72 + cx] >= 0x801) return false;
+    }
+    return cx === x0 && cy === y0;
+  }
   // 23a97(T, F, mode): 距离场建好后由舰队沿距离递减走 (最多 256 步, 每步取 8 邻格中最小的; 都不更小时往北), 第一步的方向一直延伸到不再同向的位置 → T
   //   舰队与目标同一格时 T = 区域左上 (原版如此)。mode ≠ 0 时在路线转弯处按原版逻辑先试 方向 ±1 再延伸
   pathStep(f, T, mode) {
-    const F = this.asFleet(f), D = this.SJ.tab.path8;
+    const F = this.asFleet(f), D = this.SJ.tab.path8, navFix = this.navFixEnabled();
     if (!this.pathField(F, T)) return 0;
     const buf = this.pathBuf;
     const left = (this.item * 0x2d0 + this.bda6) & 0xffff, top = this.bdaa & 0xffff;
     const fx = seaS16(F.x - left), fy = seaS16(F.y - top), tx = seaS16(T.x - left), ty = seaS16(T.y - top);
     const ti = seaS16(ty * 72 + tx); let cur = seaS16(fy * 72 + fx);
-    if (cur === ti) { T.x = left; T.y = top; return 1; }
+    if (cur === ti) {
+      if (navFix) return 0;
+      T.x = left; T.y = top; return 1;
+    }
     const path = []; let x = fx, y = fy;
     while (cur !== ti && path.length < 0x100) {
-      let best = buf[cur & 0x7fff], bd = 0;
+      let best = buf[cur & 0x7fff], bd = 0, foundStep = false;
       for (let k = 0; k < 8; k++) {
         const nx = x + D[k * 3], ny = y + D[k * 3 + 1];
         if (nx < 0 || nx >= 72 || ny < 0 || ny >= 72) continue;
         const w = buf[(cur + D[k * 3 + 1] * 72 + D[k * 3]) & 0x7fff];
-        if (w < best) { best = w; bd = k; }
+        if (w < best) { best = w; bd = k; foundStep = true; }
       }
+      if (navFix && !foundStep) break;
       cur = seaS16(cur + D[bd * 3] + 72 * D[bd * 3 + 1]); path.push(cur); x += D[bd * 3]; y += D[bd * 3 + 1];
     }
+    if (!path.length) return 0;
     let y0 = Math.trunc(path[0] / 72), x0 = path[0] % 72, run = 0, si = 1;
     let d = this.SJ.tab.dir3[(y0 - fy) * 3 + (x0 - fx) + 4];
     const X = this.SJ.tab.dirX, Y = this.SJ.tab.dirY, next = k => (x0 + X[k]) + (y0 + Y[k]) * 72;   // DS:ae42 / ae4a (与 0718 / 0720 相同)
@@ -1111,6 +1612,7 @@ export class SeaScene extends PortScene {
       if (path[si] !== next(d)) break;
       x0 += X[d]; y0 += Y[d];
     }
+    const straightX = x0, straightY = y0;
     // 23c9c 第 3 参数 ≠ 0 (委任 / 舰队 AI 的 240a7): 路线转弯处先试 方向 +1、再试 −1 走一格; 转成功且直线段长度 ≠ 0 时沿新方向继续延伸
     if (mode && path.length > si) {
       d = (d + 1) & 7;
@@ -1120,6 +1622,13 @@ export class SeaScene extends PortScene {
       else for (;;) {
         x0 += X[d]; y0 += Y[d]; si++;
         if (!run || path.length <= si || path[si] !== next(d)) break;
+      }
+    }
+    if (navFix && !this.lineClearInRegion(fx, fy, x0, y0)) {
+      if (this.lineClearInRegion(fx, fy, straightX, straightY)) {
+        x0 = straightX; y0 = straightY;
+      } else {
+        y0 = Math.trunc(path[0] / 72); x0 = path[0] % 72;
       }
     }
     T.x = x0 + left; T.y = y0 + top;
@@ -1565,22 +2074,29 @@ export class SeaScene extends PortScene {
   // 主角周围 12 格 (DS:a6e8) 中地图缓冲 ([03f6], 96 宽, 以区域左上为原点) 是港口图块 0x74 / 0x78 的: 1bb4a 找座标相同的港口 → [0cae]
   //   → 1bf4c 确认 → [1005] |= 0x20、交易记录 (种类 0, +4 出港天数, +6 港口) → 1bd16 到港处理 → 8c53 进港; 否 → [0cae] = FF 结束
   //   **进港后循环不结束**: 继续检查其余的格, 但缓冲已换成港口地图 (原版如此, 若刚好是 0x74 / 0x78 会再问一次)
-  async dock() {
+  async dock(preferPortId = null) {
     const m = this.m, g = m.globals, F = this.fleet, T = this.SJ.tab.dock12;
     let cx = (Math.trunc(this.wx(F) / 24) % 30) - 1, cy = (Math.trunc(this.wy(F) / 24) % 45) - 1;
     cx = cx < 0 ? 0 : cx > 0x1b ? 0x1b : cx; cy = cy < 0 ? 0 : cy > 0x2a ? 0x2a : cy;
     const rx = seaS16((this.wx(F) % 0x2d0) - 24 * cx), ry = seaS16(this.wy(F) - 24 * cy);
-    for (let k = 0; k < 12; k++) {
-      const x = T[2 * k] + rx, y = T[2 * k + 1] + ry;
-      if (x < 0 || x >= 0x60 || y < 0 || y >= 0x60) continue;
-      const t = this.map[y * 0x60 + x];
-      if (t !== 0x74 && t !== 0x78) continue;
-      g.port = this.portIdAt(this.wx(F) + T[2 * k], this.wy(F) + T[2 * k + 1]) & 0xff;
-      if (!(await this.askDock())) { g.port = 0xff; return; }
-      g.seaFlags2 |= 0x20;
-      appendTradeLog(m, this.c.rt, 0, g.daysAtSea, 0, 0, g.port);
-      await this.arrival();                                            // 1bd16
-      await this.enter();                                              // 8c53
+    const passes = preferPortId !== null ? [preferPortId, null] : [null];
+    for (const targetId of passes) {
+      for (let k = 0; k < 12; k++) {
+        const x = T[2 * k] + rx, y = T[2 * k + 1] + ry;
+        if (x < 0 || x >= 0x60 || y < 0 || y >= 0x60) continue;
+        const t = this.map[y * 0x60 + x];
+        if (t !== 0x74 && t !== 0x78) continue;
+        const pid = this.portIdAt(this.wx(F) + T[2 * k], this.wy(F) + T[2 * k + 1]) & 0xff;
+        if (targetId !== null && pid !== targetId) continue;
+        g.port = pid;
+        if (!(await this.askDock())) { g.port = 0xff; return; }
+        g.seaFlags2 |= 0x20;
+        this.resetDelegateRouteState(null);
+        appendTradeLog(m, this.c.rt, 0, g.daysAtSea, 0, 0, g.port);
+        await this.arrival();                                            // 1bd16
+        await this.enter();                                              // 8c53
+        if (targetId !== null) return;
+      }
     }
   }
   // 1bb4a 座标完全相同的港口 (130 个), 没有 → 0xffff
@@ -1692,7 +2208,8 @@ export class SeaScene extends PortScene {
     if (!ok) { await this.crewSay(0x358, 0x357); return 0; }
     const si = await this.b.listSel().select(0x85, this.knownPorts());
     if (si < 0) return 0;
-    const R = m.port(this.c.persons[si] & 0xff), F = heroFleet(m);   // seg0:5c9a
+    const pid = this.c.persons[si] & 0xff, R = m.port(pid), F = heroFleet(m);   // seg0:5c9a
+    this.resetDelegateRouteState(pid);
     F.destX = R.x; F.destY = R.y;
     F.routeFlags = 0x4000; F.mission = 0;
     m.globals.seaFlags2 = (m.globals.seaFlags2 & 0xdf) | 0x80;
@@ -1768,6 +2285,8 @@ export class SeaScene extends PortScene {
     const m = this.m, g = m.globals;
     if (!(g.seaFlags2 & 0x80) || !this.c.codec) return "";
     const F = heroFleet(m);
+    const pid = this.resolveDelegatedPortId(F);
+    if (pid !== null) return toSimp(decodeCleanCstr(this.c.codec, m.port(pid).nameBytes));
     for (let i = 0; i < WorldConst.TOTAL_PORTS; i++) {
       const P = m.port(i);
       if (P.x === F.destX && P.y === F.destY) return toSimp(decodeCleanCstr(this.c.codec, P.nameBytes));
@@ -1788,6 +2307,7 @@ export class SeaScene extends PortScene {
     const R = m.port(portId);
     if (!(R.region & WorldConst.PORT_DISCOVERED_BIT)) return 0;
     const F = heroFleet(m);
+    this.resetDelegateRouteState(portId & 0xff);
     F.destX = R.x; F.destY = R.y;
     F.routeFlags = 0x4000; F.mission = 0;
     m.globals.seaFlags2 = (m.globals.seaFlags2 & 0xdf) | 0x80;
@@ -1795,6 +2315,7 @@ export class SeaScene extends PortScene {
   }
   cancelDelegate() {
     this.m.globals.seaFlags2 &= ~0x80;
+    this.resetDelegateRouteState(null);
     this.seaPanel();
   }
 
@@ -1808,13 +2329,13 @@ export class SeaScene extends PortScene {
       moveText: codec ? toSimp(decodeCleanCstr(codec, this.SS.move)) : "出航",
       apply: () => {
         if (g.seaFlags2 & 0x20) g.seaFlags2 &= 0xdf;
-        else g.seaFlags2 = (g.seaFlags2 | 0x20) & 0x7f;
+        else { g.seaFlags2 = (g.seaFlags2 | 0x20) & 0x7f; this.resetDelegateRouteState(null); }
         this.seaPanel();
       },
       classicFallback: async () => {
         if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x10, 0xa0, 0x24, 0x48, 1);
         if (g.seaFlags2 & 0x20) { con.puts(this.SS.move); g.seaFlags2 &= 0xdf; }
-        else { con.puts(this.SS.stop); g.seaFlags2 = (g.seaFlags2 | 0x20) & 0x7f; }
+        else { con.puts(this.SS.stop); g.seaFlags2 = (g.seaFlags2 | 0x20) & 0x7f; this.resetDelegateRouteState(null); }
         await menu.waitPrompt(); await win.close();
       },
     });

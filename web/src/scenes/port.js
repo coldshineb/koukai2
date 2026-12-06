@@ -999,14 +999,6 @@ export class PortScene {
   }
   // 1b8c8 画面按钮: 0..3 / 4..7 = 方向 1..4; 8..11 = 指令按钮 (scenes/commands.js), 返回 FF
   async buttons(key) {
-    const m = this.c.sys.mouse;
-    if (key === 0xff && m?.vx !== undefined) {
-      const cmd = this.ui.stage.hitCommandButton(m.vx, m.vy);
-      if (cmd >= 0) {
-        await (this.commands ??= new Commands(this)).button(cmd);
-        return 0xff;
-      }
-    }
     const B = this.P.data.buttons;
     // 先比对明确的 F1–F4 指令键，避免光标停留在旧版方向热区时吞掉快捷键
     if (key && key !== 0xff) {
@@ -1082,8 +1074,8 @@ export class PortScene {
       }
       await sys.poll();
       while (sys.timer.get()) {
-        if (this.pendingCmd !== undefined || this.pmTarget !== undefined || this.port === GameConst.EMPTY_SLOT) break;
-        if (!effKey && (this.c.menu.source() || step.shouldWakeIdle())) break;
+        if (this.pendingCmd !== undefined || this.pmTarget !== undefined || this.port === GameConst.EMPTY_SLOT || this.timeAbort()) break;
+        if (!effKey && sys.timeScale !== 0 && (this.c.menu.source() || step.shouldWakeIdle())) break;
         await sys.poll();
       }
     }

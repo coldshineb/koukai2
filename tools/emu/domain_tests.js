@@ -184,9 +184,28 @@
     eq("default prefs bgmPack == ps1", prefs.bgmPack, "ps1");
     eq("default prefs hdPortTextures on", prefs.hdPortTextures, true);
     eq("default prefs hdPortraits on", prefs.hdPortraits, true);
-    eq("default prefs all rule toggles off",
+    eq("default prefs classic rule toggles off",
       prefs.unlock1552 || prefs.unlockCashCap || prefs.fixItemShopNight || prefs.fixPalaceHeroCaptain || prefs.fixScoutSpeedArgs || prefs.unlockTradeLogCap,
       false);
+    eq("default prefs fixPirateChase & fixDelegateRoute on", prefs.fixPirateChase && prefs.fixDelegateRoute, true);
+    check("RULE_TOGGLES exposes fixPirateChase", U.RULE_TOGGLES.some(t => t.key === "fixPirateChase"), true);
+    check("RULE_TOGGLES exposes fixDelegateRoute", U.RULE_TOGGLES.some(t => t.key === "fixDelegateRoute"), true);
+    {
+      const origLS = globalThis.localStorage;
+      let stored = JSON.stringify({ bgmPack: "ps1", unlock1552: true });
+      globalThis.localStorage = { getItem: () => stored, setItem: (_k, v) => { stored = v; } };
+      try {
+        const migrated = U.loadPrefs();
+        eq("loadPrefs missing fixPirateChase preserves default true", migrated.fixPirateChase, true);
+        eq("loadPrefs missing fixDelegateRoute preserves default true", migrated.fixDelegateRoute, true);
+        stored = JSON.stringify({ fixPirateChase: false, fixDelegateRoute: false });
+        const explicitOff = U.loadPrefs();
+        eq("loadPrefs explicit fixPirateChase=false honored", explicitOff.fixPirateChase, false);
+        eq("loadPrefs explicit fixDelegateRoute=false honored", explicitOff.fixDelegateRoute, false);
+      } finally {
+        globalThis.localStorage = origLS;
+      }
+    }
     eq("default prefs smoothPortMove on, smoothSeaMove & smoothCamera off", prefs.smoothPortMove && !prefs.smoothSeaMove && !prefs.smoothCamera, true);
     eq("default prefs expeditionConsole off", prefs.expeditionConsole, false);
     {
@@ -295,6 +314,401 @@
     await clk.mainLoop();
     check("Dec->Jan rollover never produces month >= 12", yrSnaps.every(s => s.m >= 0 && s.m < 12 && s.d >= 0 && s.d < 31), yrSnaps);
     check("Jan 1 starts with incremented year=35 month=0 day=0", yrSnaps.some(s => s.at === "day" && s.y === 35 && s.m === 0 && s.d === 0), yrSnaps);
+
+    // ---- 8. Pirate chase / escape cooldown optional rule toggle ----
+    {
+      const setupAiCase = fixPirateChase => {
+        const st = new U.GameState();
+        const m = st.model;
+        m.globals.hero = 0;
+        m.globals.port = 0xff;
+        const heroFl = m.fleet(0);
+        heroFl.admiral = 0;
+        heroFl.flags = U.FleetFlag.AT_SEA;
+        heroFl.x = 580; heroFl.y = 240;
+        heroFl.stayDays = 0;
+        m.person(0).fleet = 0;
+        m.person(0).face = 0x20;
+        m.heroInfo().rank = 3;
+
+        const pirateFl = m.fleet(61);
+        pirateFl.admiral = 61;
+        pirateFl.homePort = 20;
+        pirateFl.flags = U.FleetFlag.AT_SEA;
+        pirateFl.x = 580; pirateFl.y = 240;
+        pirateFl.mission = 5;
+        pirateFl.target = 0;
+        pirateFl.strength = 80;
+        m.person(61).fleet = 61;
+        m.person(61).face = 0x26;
+        m.port(20).x = 900; m.port(20).y = 300;
+
+        let battleCalls = 0;
+        const ctxAi = {
+          state: st,
+          prefs: { ...U.createDefaultPrefs(), fixPirateChase },
+          rt: { time: 0x18 },
+          persons: new Uint16Array(64),
+          sys: {
+            rng: { random: () => 1 }, // 模拟 rnd(3) 连续掷出非 0（原版不会脱战）
+            mouseHide() {},
+            mouseShow() {},
+          },
+        };
+        const seaMock = {
+          c: ctxAi,
+          st,
+          fleet: heroFl.addr,
+          inRegion: () => 1,
+          landAt: () => 0,
+          async navalBattle() { battleCalls++; },
+        };
+        const ai = new U.FleetAI(seaMock);
+        return { st, m, heroFl, pirateFl, ctxAi, ai, getBattleCalls: () => battleCalls };
+      };
+
+      // Classic OFF: keeps chasing on rnd(3)=1 and immediately re-contacts on same square
+      const orig = setupAiCase(false);
+      await orig.ai.fight(0, orig.pirateFl);
+      eq("fixPirateChase=false (classic) keeps mission=5 when rnd(3)=1", orig.pirateFl.mission, 5);
+      eq("fixPirateChase=false (classic) re-contacts hero immediately", orig.ai.contact(orig.pirateFl), 0);
+
+      // Toggle ON: single escape stops chase 100%, adds cooldown, stops docked port camping & n=0 fallback
+      const fixed = setupAiCase(true);
+      await fixed.ai.fight(0, fixed.pirateFl);
+      eq("fixPirateChase=true exits battle with pirate mission=0 (home)", fixed.pirateFl.mission, 0);
+      fixed.pirateFl.mission = 5; // even if another fleet or aggressive state tries re-engaging
+      fixed.pirateFl.target = 0;
+      eq("fixPirateChase=true blocks immediate re-contact during escape grace", fixed.ai.contact(fixed.pirateFl), 0xff);
+      for (let i = 0; i < 80; i++) fixed.ai.tickGraceCounters();
+      eq("fixPirateChase=true allows contact again after cooldown expires", fixed.ai.contact(fixed.pirateFl), 0);
+
+      // Docked hero breaks retarget/chaseFleet instead of camping harbor door
+      fixed.m.globals.port = 0;
+      fixed.ai.retarget(fixed.pirateFl);
+      eq("fixPirateChase=true stops retarget while hero docked", fixed.pirateFl.mission, 0);
+
+      // Leaving port disperses hovering pirates within 6 tiles and grants harbor grace
+      fixed.m.globals.port = 0xff;
+      fixed.pirateFl.x = 582; fixed.pirateFl.y = 242;
+      fixed.pirateFl.mission = 4;
+      fixed.ai.onPortDepart();
+      eq("fixPirateChase=true sends nearby harbor pirates home on depart", fixed.pirateFl.mission, 0);
+      eq("fixPirateChase=true blocks ambush contact right after port depart", fixed.ai.contact(fixed.pirateFl), 0xff);
+
+      // Empty decide candidate pool with stale persons[0]=0 no longer triggers chaseFleet(5, 0)
+      fixed.pirateFl.mission = 4;
+      fixed.pirateFl.target = 0;
+      let rngStep = 0;
+      fixed.ctxAi.sys.rng.random = n => {
+        rngStep++;
+        // First roll is line 235 random home check -> non-zero; line 248 hunt trigger -> 0
+        return rngStep === 1 ? (n > 1 ? 1 : 0) : 0;
+      };
+      fixed.ctxAi.persons[0] = 0;
+      fixed.ai.v.c2ea = 61;
+      fixed.m.heroInfo().rank = 0;
+      fixed.ai.decide(fixed.pirateFl);
+      eq("fixPirateChase=true avoids chasing hero fleet 0 when n=0", fixed.pirateFl.mission, 4);
+    }
+
+    // ---- 9. Delegation initial direction & destination overshoot optional rule toggle (default ON) ----
+    {
+      const fs = require("fs");
+      const path = require("path");
+      const dataDir = path.resolve(__dirname, "../../web/assets/data");
+      const rd = (f) => JSON.parse(fs.readFileSync(path.join(dataDir, f), "utf8"));
+      const schema = rd("schema.json");
+      const worldJson = rd("world.json");
+      const seaJson = rd("sea.json");
+      const portJson = rd("port.json");
+      const commandsJson = rd("commands.json");
+      const wm = U.decodeWorldMapJson(rd("worldmap.json"));
+      const rawMapNodes = U.decodeMapNodesJson(rd("mapnodes.json"));
+      for (let i = 0; i < seaJson.nodeCount; i++) rawMapNodes[(i << 4) + 1] |= 0x80;
+
+      const simRoute = (fromPid, toPid, fixDelegateRoute, maxSteps = 220) => {
+        const codec = { decode: () => "", encode: s => Buffer.from(s, "latin1") };
+        const st = new U.GameState(U.encodeState(worldJson, schema, codec), schema);
+        const mapNodes = Uint8Array.from(rawMapNodes);
+        const ctx = {
+          state: st,
+          mapNodes,
+          prefs: { ...U.createDefaultPrefs(), fixDelegateRoute },
+          rt: { year: 22, month: 4, day: 1, time: 0 },
+          con: { left: 0, right: 0, setCursor() {}, puts() {} },
+          printf() {},
+          sys: { rng: { random: () => 0 }, mouseHide() {}, mouseShow() {}, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
+          art: { drawSheetTile() {} },
+          scr: { setAtmosphere() {}, fillRectPxPlanes() {}, box() {} },
+        };
+        const ss = new U.SeaScene(ctx, { data: portJson, commands: commandsJson, sea: seaJson, worldmap: wm, mapNodes, portmap: new Uint8Array(0) });
+        const m = st.model;
+        const pa = m.port(fromPid), pb = m.port(toPid);
+        const [sx, sy] = ss.findPortSeaCoord(pa.x, pa.y);
+        const F = U.heroFleet(m);
+        F.x = sx; F.y = sy; F.subX = 0; F.subY = 0;
+        m.globals.port = 0xff;
+        m.globals.windCur = 0;
+        ss.item = Math.trunc(F.x / 0x2d0) & 0xff;
+        let r = ss.regionOf(); ss.region = r; ss.decodeRegion(r);
+
+        // Give hero survey navigator (role=3, skill 0x10) so delegateToPort works
+        m.setPartyCrew(0, 0);
+        m.person(0).role = 3;
+        m.person(0).skills |= 0x10;
+        pb.region |= 0x10;
+        ss.delegateToPort(toPid);
+
+        const traj = [];
+        for (let t = 0; t < maxSteps; t++) {
+          if (fixDelegateRoute && ss.isAtTargetDockRing(F, ss.resolveDelegatedPortId(F))) {
+            traj.push({ x: F.x, y: F.y, d: 8 });
+            break;
+          }
+          if (F.x === F.destX && F.y === F.destY) {
+            traj.push({ x: F.x, y: F.y, d: 8 });
+            break;
+          }
+          const d = ss.autoSteer(F);
+          traj.push({ x: F.x, y: F.y, d });
+          if (d === 8 || d === 0xffff) break;
+          F.x = (F.x + ss.SJ.tab.dirX[d] + 0x870) % 0x870;
+          F.y += ss.SJ.tab.dirY[d];
+          ss.item = Math.trunc(F.x / 0x2d0) & 0xff;
+          const nr = ss.regionOf();
+          if (nr !== ss.region) { ss.region = nr; ss.decodeRegion(nr); }
+        }
+        return { ss, F, pb, traj };
+      };
+
+      const wdx = (a, b) => { let d = b - a; if (d > 0x438) d -= 0x870; else if (d < -0x438) d += 0x870; return d; };
+      const maxRetreatAfterNear = (res) => {
+        const { traj, pb } = res;
+        let minD = Infinity, minIdx = -1;
+        for (let i = 0; i < traj.length; i++) {
+          const dk = Math.hypot(wdx(traj[i].x, pb.x), pb.y - traj[i].y);
+          if (dk < minD) { minD = dk; minIdx = i; }
+        }
+        let maxAfter = 0;
+        for (let i = minIdx; i < traj.length; i++) {
+          const dk = Math.hypot(wdx(traj[i].x, pb.x), pb.y - traj[i].y);
+          if (dk > maxAfter) maxAfter = dk;
+        }
+        return { minD, retreat: +(maxAfter - minD).toFixed(2) };
+      };
+
+      // Case 1: Port 45 (1922,584) -> Port 42 (1904,588 West): classic sails East backwards first, fixed goes West directly
+      const p45Off = simRoute(45, 42, false);
+      const p45On = simRoute(45, 42, true);
+      check("fixDelegateRoute=false (classic) 45->42 goes East backwards on step 0", p45Off.traj[1].x > p45Off.traj[0].x, p45Off.traj.slice(0, 3));
+      check("fixDelegateRoute=true 45->42 goes West immediately toward dest", p45On.traj[1].x < p45On.traj[0].x && p45On.traj.at(-1).d === 8, p45On.traj.slice(0, 3));
+      check("fixDelegateRoute=true 45->42 completes strictly faster without detour", p45On.traj.length <= 25 && p45Off.traj.length > p45On.traj.length * 2, { off: p45Off.traj.length, on: p45On.traj.length });
+
+      // Case 2: Port 87 -> Port 88 (Ceylon): fixed docks cleanly on West side instead of sailing North-East past harbor
+      const ceyOff = simRoute(87, 88, false);
+      const ceyOn = simRoute(87, 88, true);
+      check("fixDelegateRoute=false (classic) 87->88 overshoots onto North-East side", ceyOff.traj.length >= 70 && ceyOff.traj.at(-1).y === 658, { len: ceyOff.traj.length, end: ceyOff.traj.at(-1) });
+      check("fixDelegateRoute=true 87->88 arrives directly on West approach (~41 vs 76 ticks)", ceyOn.traj.at(-1).d === 8 && ceyOn.traj.length <= 45 && ceyOff.traj.length > ceyOn.traj.length + 25, { off: ceyOff.traj.length, on: ceyOn.traj.length, end: ceyOn.traj.at(-1) });
+
+      // Case 3: Port 3 -> Port 26 (Ceuta): eliminates 13-tile overshoot past harbor
+      const ceuOff = simRoute(3, 26, false);
+      const ceuOn = simRoute(3, 26, true);
+      const rCeuOff = maxRetreatAfterNear(ceuOff), rCeuOn = maxRetreatAfterNear(ceuOn);
+      check("fixDelegateRoute=false (classic) 3->26 overshoots past Ceuta", rCeuOff.retreat >= 10, rCeuOff);
+      check("fixDelegateRoute=true 3->26 stops at Ceuta harbor ring immediately", ceuOn.traj.at(-1).d === 8 && rCeuOn.retreat < 0.5, rCeuOn);
+
+      // Case 4: Port 90 -> Port 91 (cape-blocked nearest node 93): fixed takes open sea south-east cleanly
+      const p90On = simRoute(90, 91, true, 120);
+      check("fixDelegateRoute=true 90->91 avoids land-locked node & arrives cleanly", p90On.traj.at(-1).d === 8 && p90On.traj.length < 100, { len: p90On.traj.length, last: p90On.traj.at(-1) });
+
+      // Case 5: Overlapping dock ring (Port 35 vs Port 38) preserves exact delegated target port id & cancel clears it
+      {
+        const { ss, F } = simRoute(38, 35, true, 1);
+        eq("resolveDelegatedPortId returns explicit target 35", ss.resolveDelegatedPortId(F), 35);
+        F.x = 242; F.y = 243; // simultaneously on dock12 ring of both Port 35 (240,244) and Port 38 (244,242)
+        eq("isAtTargetDockRing matches delegated Port 35", ss.isAtTargetDockRing(F, 35), true);
+        eq("wrapDeltaX handles Pacific date-line wrap 2158 -> 2", ss.wrapDeltaX(2158, 2), 4);
+        ss.cancelDelegate();
+        eq("cancelDelegate clears delegated port id", ss.resolveDelegatedPortId(F), null);
+      }
+
+      // Case 6: Ocean current lateral/cross drift during autoSteer keeps converging smoothly
+      {
+        const { ss, F, pb } = simRoute(42, 45, true, 1);
+        ss.m.globals.windCur = (4 << 3) | 3; // southward current
+        ss.m.globals.portFlags = 0x15; // steady wind
+        let docked = false;
+        for (let t = 0; t < 80; t++) {
+          if (ss.isAtTargetDockRing(F, ss.resolveDelegatedPortId(F)) || (F.x === F.destX && F.y === F.destY)) {
+            docked = true; break;
+          }
+          const d = ss.autoSteer(F);
+          if (d === 8 || d === 0xffff) break;
+          ss.speed = 24;
+          ss.vx1006 = Math.max(0, ss.vx1006 || (Math.trunc(F.x / 24) * 24 - 12));
+          ss.vy1008 = Math.max(0, ss.vy1008 || (Math.trunc(F.y / 24) * 24 - 12));
+          const out = {};
+          if (ss.stepFleet(d, out)) {
+            if (ss.stepFleet((d + 1) & 7, out)) ss.stepFleet((d - 1) & 7, out);
+          }
+          ss.item = Math.trunc(F.x / 0x2d0) & 0xff;
+          const nr = ss.regionOf();
+          if (nr !== ss.region) { ss.region = nr; ss.decodeRegion(nr); }
+        }
+        check("fixDelegateRoute=true 42->45 docks cleanly under lateral ocean current", docked && Math.hypot(F.x - pb.x, F.y - pb.y) <= 3, { docked, x: F.x, y: F.y, dest: [pb.x, pb.y] });
+      }
+
+      // Case 7: Calicut (625,550) & Lisbon->Sakai under SW 6 / SE 2 + item-seam crossings (0 <-> 2 and 1 <-> 0)
+      {
+        const fleetJson = rd("fleet.json");
+        const simFullSea = (startPosOrPid, toPid, wDir = 5, wStr = 6, cDir = 3, cStr = 2, maxSteps = 8000) => {
+          const codec = { decode: () => "", encode: s => Buffer.from(s, "latin1") };
+          const st = new U.GameState(U.encodeState(worldJson, schema, codec), schema);
+          const mapNodes = Uint8Array.from(rawMapNodes);
+          const ctx = {
+            state: st,
+            mapNodes,
+            nodesRT: Uint8Array.from(mapNodes),
+            prefs: { ...U.createDefaultPrefs(), fixDelegateRoute: true },
+            rt: { year: 34, month: 0, day: 9, time: 0 },
+            con: { left: 0, right: 0, setCursor() {}, puts() {} },
+            printf() {},
+            sys: { rng: { random: () => 0 }, mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
+            art: { drawSheetTile() {} },
+            scr: { wideRenderer: null, setAtmosphere() {}, fillRectPxPlanes() {}, box() {} },
+            menu: { disabled: 0 },
+            win: {},
+            palette: { ending: 0 },
+            persons: new Array(256).fill(0),
+          };
+          const ss = new U.SeaScene(ctx, { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, mapNodes, portmap: new Uint8Array(0) });
+          const m = st.model;
+          m.globals.hero = 0; m.globals.port = 0xff;
+          m.globals.portFlags = (wDir << 3) | wStr;
+          m.globals.windCur = (cDir << 3) | cStr;
+          m.setPartyCrew(0, 0); m.person(0).role = 3; m.person(0).skills |= 0x10;
+          m.port(toPid).region |= 0x10;
+          const F = U.heroFleet(m);
+          if (typeof startPosOrPid === "number") {
+            const pa = m.port(startPosOrPid);
+            const [sx, sy] = ss.findPortSeaCoord(pa.x, pa.y);
+            F.x = sx; F.y = sy;
+          } else {
+            F.x = startPosOrPid[0]; F.y = startPosOrPid[1];
+          }
+          F.subX = 0; F.subY = 0;
+          ss.item = Math.trunc(F.x / 0x2d0) & 0xff;
+          ss.region = ss.regionOf(); ss.decodeRegion(ss.region);
+          ss.delegateToPort(toPid);
+          let docked = false, lastX = F.x, minItemCrosses = 0;
+          for (let t = 0; t < maxSteps; t++) {
+            const r0 = ss.regionOf();
+            if (r0 !== ss.region) { ss.region = r0; ss.decodeRegion(r0); }
+            if (ss.isAtTargetDockRing(F, toPid) || (F.x === F.destX && F.y === F.destY)) { docked = true; break; }
+            const d = ss.autoSteer(F);
+            if (d === 8 || d === 0xffff || d > 7) break;
+            F.dir = d;
+            ss.speed = Math.max(8, Math.min(25, ss.shipSpeedAt(d, wStr, wDir) || 20));
+            const ox = F.x, oy = F.y, out = {};
+            if (ss.stepFleet(d, out)) {
+              if (ss.stepFleet((d + 1) & 7, out)) {
+                if (ss.stepFleet((d - 1) & 7, out)) ss.recoverBlockedStep(F, d, out);
+              }
+            }
+            const pk = `${F.x},${F.y}`;
+            if (ss._heroLastKey === pk) {
+              ss._heroStuckTicks = (ss._heroStuckTicks || 0) + 1;
+              if (ss._heroStuckTicks >= 8) { ss.recoverBlockedStep(F, d, out); if (F.x !== ox || F.y !== oy) ss._heroStuckTicks = 0; }
+            } else { ss._heroLastKey = pk; ss._heroStuckTicks = 0; }
+            if (out.crossed) {
+              minItemCrosses++;
+              ss.item = Math.trunc(F.x / 0x2d0) & 0xff;
+              const r = ss.regionOf(); ss.decodeRegion(r);
+              if (ss.landAt(F.x, F.y)) { F.x = ox; F.y = oy; ss.item = Math.trunc(F.x / 0x2d0) & 0xff; }
+              ss.region = 0xffff;
+            }
+            lastX = F.x;
+          }
+          return { docked, x: F.x, y: F.y, crosses: minItemCrosses, lastX };
+        };
+        const calicutRes = simFullSea([625, 550], 98, 5, 6, 3, 2, 3000);
+        check("fixDelegateRoute=true Calicut (625,550)->Sakai escapes SW6/SE2 coast cleanly", calicutRes.docked, calicutRes);
+        const sakaiLisbonRes = simFullSea(98, 0, 5, 6, 3, 2, 7000);
+        check("fixDelegateRoute=true Sakai->Lisbon crosses x=720 item boundary cleanly", sakaiLisbonRes.docked && sakaiLisbonRes.crosses >= 1, sakaiLisbonRes);
+        const lisbonCaribRes = simFullSea(0, 42, 5, 6, 3, 2, 5000);
+        check("fixDelegateRoute=true Lisbon->Port42 crosses x=0 world wrap cleanly", lisbonCaribRes.docked && lisbonCaribRes.crosses >= 1, lisbonCaribRes);
+
+        // Case 8: Med NPC fleets under FleetAI.seaTick + daily never stack on concave pockets or region borders
+        const newgameBin = fs.existsSync(path.resolve(__dirname, "../work/newgame.bin"))
+          ? new Uint8Array(fs.readFileSync(path.resolve(__dirname, "../work/newgame.bin")))
+          : null;
+        if (newgameBin) {
+          const stNpc = new U.GameState(newgameBin, schema);
+          stNpc._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
+          const ctxNpc = {
+            state: stNpc,
+            prefs: stNpc._prefs,
+            rt: { year: 34, month: 0, day: 9, time: 0 },
+            mapNodes: Uint8Array.from(rawMapNodes),
+            nodesRT: Uint8Array.from(rawMapNodes),
+            portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
+            sys: { rng: { _s: 1, random(n) { this._s = (Math.imul(this._s, 1103515245) + 12345) & 0x7fffffff; return n ? this._s % n : 0; } }, mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
+            scr: { wideRenderer: null }, menu: { disabled: 0 }, con: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
+            ui: { stage: { runClassicOnly() {} }, primitives: { notice() { return false; } } },
+          };
+          const seaNpc = new U.SeaScene(ctxNpc, ctxNpc.portAssets);
+          const aiNpc = new U.FleetAI(seaNpc);
+          const mn = stNpc.model;
+          mn.globals.port = 0xff;
+          mn.globals.portFlags = (2 << 3) | 4;
+          mn.globals.windCur = (4 << 3) | 1;
+          const H = U.heroFleet(mn); H.x = 220; H.y = 360;
+          seaNpc.item = 0; seaNpc.region = seaNpc.regionOf(); seaNpc.decodeRegion(seaNpc.region);
+          const hist = new Map();
+          for (let tick = 0; tick < 1800; tick++) {
+            ctxNpc.rt.time = tick % 72;
+            if (tick % 72 === 0) {
+              mn.globals.portFlags = (((Math.floor(tick / 72) * 3) & 7) << 3) | 4;
+              for (let k = 0; k < 70; k++) { const fl = mn.fleet(k); if (fl.addr !== H.addr) await aiNpc.daily(fl); }
+            }
+            await aiNpc.seaTick();
+            for (let k = 0; k < 70; k++) {
+              const fl = mn.fleet(k);
+              if (fl.addr === H.addr || !(fl.flags & 1) || (fl.flags & 0x20) || !seaNpc.inRegion(fl.x, fl.y)) { hist.delete(k); continue; }
+              const arr = hist.get(k) || [];
+              arr.push(`${fl.x},${fl.y}`);
+              if (arr.length > 90) arr.shift();
+              hist.set(k, arr);
+            }
+          }
+          const stuckNpc = [];
+          for (const [k, arr] of hist) if (arr.length >= 85 && new Set(arr).size <= 3) stuckNpc.push(k);
+          check("Med NPC fleets have 0 concave-bay/border stuck ships over 1800 ticks", stuckNpc.length === 0, stuckNpc);
+
+          // Case 9: Manual sailing (seaFlags2 & 0x80 === 0) blocked against land does NOT bounce or change heading
+          mn.globals.seaFlags2 &= ~0x80;
+          H.x = 220; H.y = 360;
+          seaNpc.item = 0; seaNpc.region = seaNpc.regionOf(); seaNpc.decodeRegion(seaNpc.region);
+          let bx = -1, by = -1;
+          for (let y = 1; y < 71 && bx < 0; y++) {
+            for (let x = 1; x < 71; x++) {
+              if (!seaNpc.mapBuf || seaNpc.mapBuf[y * 0x60 + x] >= 0x34) continue;
+              if (seaNpc.mapBuf[(y - 1) * 0x60 + x] >= 0x34 && seaNpc.mapBuf[(y - 1) * 0x60 + x + 1] >= 0x34 && seaNpc.mapBuf[(y - 1) * 0x60 + x - 1] >= 0x34) {
+                bx = (seaNpc.item * 0x2d0 + seaNpc.bda6 + x) % 0x870;
+                by = seaNpc.bdaa + y;
+                break;
+              }
+            }
+          }
+          if (bx >= 0) {
+            H.x = bx; H.y = by; H.dir = 0;
+            seaNpc.blocked();
+            check("Manual sailing blocked() does not bounce position or overwrite heading", H.x === bx && H.y === by && H.dir === 0, { bx, by, x: H.x, y: H.y, dir: H.dir });
+          }
+        }
+      }
+    }
 
     console.log(`[domain_tests] passed=${passed} failed=${failed}`);
     if (failed > 0) process.exit(1);

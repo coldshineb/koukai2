@@ -668,7 +668,7 @@ function createBarmaidWorkbench(b: any) {
         addDetail(decode(item.nameBytes), [
           ...b.itemInfoLines(id, 0), `持有 ${count} 件 · 赠送消耗 1 件`,
           `好感 +${Math.min(add, Math.max(0, 100 - girl.affection))}`,
-        ], c.art?.discoveryUrl?.(item.icon + 0x55));
+        ], c.art?.itemUrl?.(item.icon) ?? null);
         const give = confirm("确认赠送", () => run(dialogue => b.giveGirlGift(id, dialogue)));
         give.disabled = count === 0;
         detail.appendChild(give);

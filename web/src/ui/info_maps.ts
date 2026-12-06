@@ -62,6 +62,10 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
   const mapEntry = art?.graphEntry?.("GRAPH.DAT", 0x19);
   const mapUrl = mapEntry ? `${art.baseUrl}/${mapEntry.path}` : null;
   const seaMeta = art?.sheet?.("seachip");
+  const useHd = Boolean(c.prefs?.hdPortTextures);
+  const stdSeaUrl = seaMeta ? art?.sheetUrl?.("seachip") ?? null : null;
+  const hdSeaUrl = useHd && seaMeta ? art?.hdSheetUrl?.("seachip") ?? null : null;
+  let hdSeaPending = false;
   const wm = scene?.wm ?? null;
 
   let mode: "world" | "local" = "world";
@@ -158,7 +162,7 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
   };
 
   const drawWorld = () => {
-    const ctx = cv.getContext("2d");
+    const ctx = cv.getContext?.("2d");
     if (!ctx) return;
     cv.width = mapW;
     cv.height = mapH;
@@ -228,7 +232,7 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
   };
 
   const drawLocal = () => {
-    const ctx = cv.getContext("2d");
+    const ctx = cv.getContext?.("2d");
     if (!ctx || !wm) return;
     localPortBoxes = [];
     const tilePx = 6; // 72×6 = 432×432 清晰真实海域图
@@ -241,14 +245,21 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
     ctx.fillStyle = "#08182e";
     ctx.fillRect(0, 0, sz, sz);
 
-    const useHd = Boolean(c.prefs?.hdPortTextures);
-    const hdImg = useHd && seaMeta ? art.getImage(art.hdSheetUrl?.("seachip")) : null;
-    const sheetImg = hdImg ?? (seaMeta ? art.getImage(art.sheetUrl("seachip")) : null);
+    const hdImg = hdSeaUrl ? art?.getImage?.(hdSeaUrl) : null;
+    if (hdSeaUrl && !hdImg && !hdSeaPending) {
+      hdSeaPending = true;
+      void art?.loadImage?.(hdSeaUrl).then(() => {
+        hdSeaPending = false;
+        if (mode === "local" && container.isConnected) drawLocal();
+      }).catch(() => { hdSeaPending = false; });
+    }
+    const sheetImg = hdImg ?? (stdSeaUrl ? art?.getImage?.(stdSeaUrl) : null);
     const scaleX = sheetImg && seaMeta ? (sheetImg.naturalWidth || seaMeta.w) / seaMeta.w : 1;
     const scaleY = sheetImg && seaMeta ? (sheetImg.naturalHeight || seaMeta.h) / seaMeta.h : 1;
     ctx.imageSmoothingEnabled = Boolean(hdImg);
     if (hdImg) ctx.imageSmoothingQuality = "high";
 
+    const localTiles = new Uint8Array(72 * 72).fill(0xff);
     const decodedItems = new Map<string, Uint8Array>();
     for (let dr = 0; dr < 3; dr++) {
       const rCell = zoomRow + dr;
@@ -273,12 +284,13 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
         }
         const offC = (colInItem - c0) * 24;
         const offR = (rCell - r0) * 24;
-        if (sheetImg && seaMeta) {
-          for (let y = 0; y < 24; y++) {
-            const rowOff = (offR + y) * 96 + offC;
-            for (let x = 0; x < 24; x++) {
-              const t = buf[rowOff + x];
-              if (t < 0 || t >= seaMeta.count) continue;
+        for (let y = 0; y < 24; y++) {
+          const rowOff = (offR + y) * 96 + offC;
+          for (let x = 0; x < 24; x++) {
+            const t = buf[rowOff + x];
+            if (t < 0 || (seaMeta && t >= seaMeta.count)) continue;
+            localTiles[(dr * 24 + y) * 72 + (dc * 24 + x)] = t;
+            if (sheetImg && seaMeta) {
               const sx = (t % seaMeta.cols) * seaMeta.tileW * scaleX;
               const sy = Math.floor(t / seaMeta.cols) * seaMeta.tileH * scaleY;
               ctx.drawImage(
@@ -289,6 +301,94 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
             }
           }
         }
+      }
+    }
+
+    if (hdImg) {
+      const hash2d = (wx: number, wy: number): number => {
+        let h = Math.imul(wx + 374761393, 668265263) ^ Math.imul(wy + 1274126177, 2246822519);
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        return ((h ^ (h >>> 16)) >>> 0) & 255;
+      };
+      const isLandTile = (gx: number, gy: number): boolean => {
+        if (gx < 0 || gx >= 72 || gy < 0 || gy >= 72) return false;
+        const v = localTiles[gy * 72 + gx];
+        return v !== 0xff && v >= 0x34;
+      };
+      for (let gy = 0; gy < 72; gy++) {
+        const wy = zoomRow * 24 + gy;
+        for (let gx = 0; gx < 72; gx++) {
+          const t = localTiles[gy * 72 + gx];
+          if (t === 0xff) continue;
+          const wx = (zoomCol * 24 + gx) % 2160;
+          const px = gx * tilePx;
+          const py = gy * tilePx;
+          const h = hash2d(wx, wy);
+          if (t < 0x34) {
+            const dist1 =
+              isLandTile(gx - 1, gy) ||
+              isLandTile(gx + 1, gy) ||
+              isLandTile(gx, gy - 1) ||
+              isLandTile(gx, gy + 1);
+            const dist2 =
+              !dist1 &&
+              (isLandTile(gx - 2, gy) ||
+                isLandTile(gx + 2, gy) ||
+                isLandTile(gx, gy - 2) ||
+                isLandTile(gx, gy + 2) ||
+                isLandTile(gx - 1, gy - 1) ||
+                isLandTile(gx + 1, gy - 1) ||
+                isLandTile(gx - 1, gy + 1) ||
+                isLandTile(gx + 1, gy + 1));
+            if (dist1) {
+              ctx.fillStyle = "rgba(98, 196, 238, 0.17)";
+              ctx.fillRect(px, py, tilePx, tilePx);
+            } else if (dist2) {
+              ctx.fillStyle = "rgba(68, 160, 218, 0.08)";
+              ctx.fillRect(px, py, tilePx, tilePx);
+            } else if (h < 96) {
+              ctx.fillStyle = "rgba(6, 22, 52, 0.09)";
+              ctx.fillRect(px, py, tilePx, tilePx);
+            } else if (h > 195) {
+              ctx.fillStyle = "rgba(110, 186, 240, 0.07)";
+              ctx.fillRect(px, py, tilePx, tilePx);
+            }
+            if (((wx + wy * 3) & 3) === 0 && h > 110) {
+              ctx.fillStyle = "rgba(182, 228, 255, 0.14)";
+              ctx.fillRect(px + 1, py + ((h & 3) + 1), 4, 1);
+            }
+          } else if (t < 0x74) {
+            if (h < 85) {
+              ctx.fillStyle = "rgba(14, 38, 20, 0.10)";
+              ctx.fillRect(px, py, tilePx, tilePx);
+            } else if (h > 175) {
+              ctx.fillStyle = "rgba(226, 240, 168, 0.09)";
+              ctx.fillRect(px, py, tilePx, tilePx);
+            }
+            if (
+              (h & 7) === 0 &&
+              isLandTile(gx - 1, gy) &&
+              isLandTile(gx + 1, gy) &&
+              isLandTile(gx, gy - 1) &&
+              isLandTile(gx, gy + 1)
+            ) {
+              ctx.fillStyle = "rgba(10, 32, 16, 0.10)";
+              ctx.fillRect(px + 1, py + 2, 3, 2);
+            }
+          }
+        }
+      }
+      ctx.strokeStyle = "rgba(244, 220, 160, 0.14)";
+      ctx.lineWidth = 1;
+      for (const gLine of [24 * tilePx, 48 * tilePx]) {
+        ctx.beginPath();
+        ctx.moveTo(gLine + 0.5, 0);
+        ctx.lineTo(gLine + 0.5, sz);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, gLine + 0.5);
+        ctx.lineTo(sz, gLine + 0.5);
+        ctx.stroke();
       }
     }
 
@@ -347,10 +447,17 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
 
   renderAll();
   if (mapUrl && !art?.getImage?.(mapUrl)) {
-    void art?.loadImage?.(mapUrl).then(() => { if (mode === "world") drawWorld(); }).catch(() => {});
+    void art?.loadImage?.(mapUrl).then(() => { if (mode === "world" && container.isConnected) drawWorld(); }).catch(() => {});
   }
-  if (seaMeta && !art?.getImage?.(art.sheetUrl("seachip"))) {
-    void art?.loadImage?.(art.sheetUrl("seachip")).then(() => { if (mode === "local") drawLocal(); }).catch(() => {});
+  if (hdSeaUrl && !art?.getImage?.(hdSeaUrl)) {
+    hdSeaPending = true;
+    void art?.loadImage?.(hdSeaUrl).then(() => {
+      hdSeaPending = false;
+      if (mode === "local" && container.isConnected) drawLocal();
+    }).catch(() => { hdSeaPending = false; });
+  }
+  if (stdSeaUrl && !hdSeaUrl && !art?.getImage?.(stdSeaUrl)) {
+    void art?.loadImage?.(stdSeaUrl).then(() => { if (mode === "local" && container.isConnected) drawLocal(); }).catch(() => {});
   }
 
   const findNearestWorldPort = (mx: number, my: number) => {

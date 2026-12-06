@@ -57,6 +57,11 @@ export async function openTutorialModal(): Promise<void> {
   const selectedEntry = data.categories.map(() => 0);
   let tipFilter = "";
 
+  let resolveDone!: () => void;
+  const closedPromise = new Promise<void>(resolve => {
+    resolveDone = resolve;
+  });
+
   const modal = createDomModal({
     title: "航海教程",
     size: "wide",
@@ -64,6 +69,7 @@ export async function openTutorialModal(): Promise<void> {
     closeLabel: "关闭",
     onCancel: () => {
       openHandle = null;
+      resolveDone();
     },
   });
   openHandle = modal;
@@ -230,4 +236,5 @@ export async function openTutorialModal(): Promise<void> {
   };
 
   render();
+  return closedPromise;
 }

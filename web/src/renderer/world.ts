@@ -8,34 +8,6 @@ import { getSharedHd2dRenderer, type Hd2dBuilding, type Hd2dSprite } from "./hd2
 const TILE = 32; // 40×22.5 格 = 1280×720，无黑边铺满整个 16:9 画面
 const P_MAP_W = 0x60;
 
-// 4 枚主指令按钮 (右下悬浮)
-const CMD_LABELS = ["情报", "经营", "命令", "航海术"] as const;
-const CMD_BTN_W = 94;
-const CMD_BTN_H = 42;
-const CMD_GAP = 10;
-
-export function getCommandButtonRects(scr?: any) {
-  const vw = scr?.viewW || VIEW_W;
-  const vh = scr?.viewH || VIEW_H;
-  const barX = vw - (CMD_BTN_W * 4 + CMD_GAP * 3) - 18;
-  const barY = vh - CMD_BTN_H - 18;
-  return CMD_LABELS.map((label, i) => ({
-    index: i,
-    label,
-    x: barX + i * (CMD_BTN_W + CMD_GAP),
-    y: barY,
-    w: CMD_BTN_W,
-    h: CMD_BTN_H,
-  }));
-}
-
-export function hitWideCommandButton(vx: number, vy: number, scr?: any): number {
-  for (const r of getCommandButtonRects(scr)) {
-    if (vx >= r.x && vx <= r.x + r.w && vy >= r.y && vy <= r.y + r.h) return r.index;
-  }
-  return -1;
-}
-
 // 与 core/screen.js 与 tools/extract_art.py 完全一致的 4-bit -> 6-bit VGA DAC -> 8-bit RGB 转换
 const dac8 = (v4: number) => Math.round(((v4 & 15) * 4 * 255) / 63);
 

@@ -8,6 +8,8 @@ import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
 import { readCstrAtAddr, writeCstrAtAddr } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { UI_STR } from "../strings.ts";
+import { runDomDelegatePortPicker } from "../delegate_port_modal.ts";
+import { runDomPersonPicker } from "../person_picker_modal.ts";
 import {
   hasDom,
   lockWidePromptInput,
@@ -203,6 +205,18 @@ export class ModernListSelect extends ListSelect {
     this.k = al & 0x3f;
     const titleBytes = (this.titles ??= this.c.menuItems(0x2f))[this.k] ?? Uint8Array.of(0);
     const title = UI_STR.listTitles[this.k] ?? toSimp(decodeCleanCstr(codec, titleBytes));
+    if (this.k === 5 && hasDom()) {
+      await m.waitRelease();
+      const sel = await runDomDelegatePortPicker(this.c, count, title, promptText || "");
+      await m.waitRelease();
+      return (al & 0x40) && sel !== -1 ? this.c.persons[sel] : sel;
+    }
+    if (this.k === 9 && hasDom()) {
+      await m.waitRelease();
+      const sel = await runDomPersonPicker(this.c, count, title, promptText || "");
+      await m.waitRelease();
+      return (al & 0x40) && sel !== -1 ? this.c.persons[sel] : sel;
+    }
     const rows: string[] = [];
     for (let i = 0; i < count; i++) rows.push(this.captureRowText(this.c.persons[i]));
     if (hasDom()) {

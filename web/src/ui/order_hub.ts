@@ -1,5 +1,5 @@
-import { runDomFleetHub } from "./fleet_panel.ts";
-import { runDomInfoHub } from "./info_hub.ts";
+import { FLEET_HUB_TAB, runDomFleetHub } from "./fleet_panel.ts";
+import { INFO_HUB_TAB, runDomInfoHub } from "./info_hub.ts";
 import { createDomModal } from "./modals.ts";
 import { UI_STR } from "./strings.ts";
 
@@ -20,8 +20,8 @@ export async function runDomOrderHub(cmd: any, items: Uint8Array[], disabled: nu
   const atSea = (disabled & 7) !== 7;
 
   if (!atSea) {
-    // 港内 F3 直接跳转到统一的 F2「经营」队形变更标签页
-    await runDomFleetHub(cmd, 2);
+    // 港内 F3 直接跳转到统一的 F2「经营」舰队统筹标签页（含队形变更）
+    await runDomFleetHub(cmd, FLEET_HUB_TAB.FLEET);
     return null;
   }
 
@@ -29,9 +29,8 @@ export async function runDomOrderHub(cmd: any, items: Uint8Array[], disabled: nu
     const choice = await runSeaOrderMenu(cmd, labels, disabled);
     if (!choice) return null;
     if (choice.kind === "sea") return choice.action;
-    if (choice.tab === 0) await runDomFleetHub(cmd, 2);
-    else if (choice.tab === 1) await runDomFleetHub(cmd, 3);
-    else await runDomInfoHub(cmd, 2);
+    if (choice.tab === 0 || choice.tab === 1) await runDomFleetHub(cmd, FLEET_HUB_TAB.FLEET);
+    else await runDomInfoHub(cmd, INFO_HUB_TAB.PERSON);
   }
 }
 
@@ -68,6 +67,7 @@ function runSeaOrderMenu(cmd: any, labels: string[], disabled: number): Promise<
       },
     });
     h.modal.classList.add("uw2-order-menu");
+    h.modal.dataset.noListNav = "1";
 
     const list = element("div", "uw2-list-col");
     const rowBtns: HTMLButtonElement[] = [];
@@ -113,15 +113,21 @@ function runSeaOrderMenu(cmd: any, labels: string[], disabled: number): Promise<
     }
 
     onKey = (e: KeyboardEvent) => {
-      if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const isUp = e.key === "ArrowUp" || e.code === "KeyW" || e.key === "w" || e.key === "W";
+      const isDown = e.key === "ArrowDown" || e.code === "KeyS" || e.key === "s" || e.key === "S";
+      if (!isUp && !isDown && e.key !== "Enter") return;
       const pool = rowBtns.filter(b => !b.disabled);
       if (!pool.length) return;
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (isUp || isDown) {
         e.preventDefault();
+        e.stopPropagation();
         const cur = pool.indexOf(document.activeElement as HTMLButtonElement);
-        const step = e.key === "ArrowDown" ? 1 : -1;
+        const step = isDown ? 1 : -1;
         const next = cur === -1 ? (step > 0 ? 0 : pool.length - 1) : (cur + step + pool.length) % pool.length;
-        pool[next].focus();
+        for (const b of rowBtns) b.classList.toggle("focused", b === pool[next]);
+        pool[next].focus({ preventScroll: true });
+        pool[next].scrollIntoView?.({ block: "nearest" });
       } else if (e.key === "Enter") {
         const active = document.activeElement as HTMLButtonElement | null;
         if (active && pool.includes(active)) {

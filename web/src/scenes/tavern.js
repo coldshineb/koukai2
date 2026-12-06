@@ -556,7 +556,7 @@ class TavernMixin {
           title: decodeCleanCstr(this.c.codec, item.nameBytes),
           lines: this.itemInfoLines(it, 0),
           buttons: ["是", "否"],
-          imageUrl: this.c.art?.discoveryUrl?.(item.icon + 0x55) ?? null,
+          imageUrl: this.c.art?.itemUrl?.(item.icon) ?? null,
         };
       });
       if (picked !== null) {
@@ -602,14 +602,14 @@ class TavernMixin {
     }
     return lines;
   }
-  // 29340 道具数据 (随身物 it; flag ≠ 0 且已装备 (+13 bit4) 时加「装备」): 名称 (种类), 图 (KAO 小图 icon + 0x55), 攻击力 / 防御力 (MENU #0x22), ITEM.MES 说明
+  // 29340 道具数据 (随身物 it; flag ≠ 0 且已装备 (+13 bit4) 时加「装备」): 名称 (种类), 图 (KAO 小图 icon + 0x55 / 外传 + 0x68), 攻击力 / 防御力 (MENU #0x22), ITEM.MES 说明
   itemInfo(it, flag) {
     const { con, printf, kao, scr, font } = this.c, B = this.BG, item = this.m.item(it), t = item.kindFlags & ItemFlag.KIND_MASK, v = item.power;
     const rawMes = String(this.c.portAssets?.itemMes?.[it] ?? "");
     const mesWithZero = rawMes.endsWith("{00}") ? rawMes : `${rawMes}{00}`;
     const desc = encodeTextLossy(font, mesWithZero);
     con.setCursor(0x10, 0x90); printf(B.itemHdr, item.nameBytes, B.itemTypes[t]);
-    this.ui.stage.runClassicOnly(() => kao?.drawItem(scr, item.icon + 0x55, 0x10, 0xc0));
+    this.ui.stage.runClassicOnly(() => kao?.drawItemIcon?.(scr, item.icon, 0x10, 0xc0, this.m.isGaiden));
     if (flag && (item.kindFlags & ItemFlag.EQUIPPED)) con.puts(B.equip);
     const lv = this.c.menuItems(0x22);
     con.setCursor(0x10, 0xa8);

@@ -5,6 +5,7 @@
 
 import { FleetFlag, GameConst, ShipSlotFlag } from "../model/flags.ts";
 import {
+  WorldConst,
   fleetByAddr,
   fleetShipSlot,
   getCountryExtra,
@@ -41,6 +42,63 @@ export class FleetAI {
   get hero() { return this.m.globals.hero; }
   get heroFleet() { return this.sea.fleet; }                               // [c2d4] (地址, 供 sea / battle 比较)
   get heroRank() { return this.m.heroInfo().rank; }
+  get fixPirateChaseEnabled() { return Boolean(this.c.prefs?.fixPirateChase); }
+  isHeroDocked() { return this.m.globals.port !== GameConst.EMPTY_SLOT; }
+  sendFleetHome(fl) {
+    if (!fl) return;
+    if (fl.homePort < WorldConst.TOTAL_PORTS) return this.goPort(0, fl.homePort, fl);
+    return this.idle(fl);
+  }
+  grantEscapeGrace(flOrAddr, fleetTicks = 72, globalTicks = 18) {
+    if (!this.fixPirateChaseEnabled) return;
+    const v = this.v;
+    v.heroAmbushGrace = Math.max(v.heroAmbushGrace || 0, globalTicks);
+    if (flOrAddr !== undefined && flOrAddr !== null) {
+      const fl = this._fv(flOrAddr);
+      const map = (v.fleetCooldowns ??= new Map());
+      map.set(fl.addr, Math.max(map.get(fl.addr) || 0, fleetTicks));
+    }
+  }
+  tickGraceCounters() {
+    const v = this.v;
+    if (v.heroAmbushGrace > 0) v.heroAmbushGrace--;
+    const map = v.fleetCooldowns;
+    if (map && map.size > 0) {
+      for (const [addr, left] of map.entries()) {
+        if (left <= 1) map.delete(addr);
+        else map.set(addr, left - 1);
+      }
+    }
+  }
+  hasHeroEncounterCooldown(fl) {
+    if (!this.fixPirateChaseEnabled || (fl.flags & FleetFlag.SCENARIO)) return false;
+    if (this.isHeroDocked()) return true;
+    const v = this.v;
+    if ((v.heroAmbushGrace || 0) > 0) return true;
+    return (v.fleetCooldowns?.get(fl.addr) || 0) > 0;
+  }
+  onPortDepart() {
+    if (!this.fixPirateChaseEnabled) return;
+    const m = this.m;
+    const heroFl = fleetByAddr(m, this.heroFleet);
+    const hx = faS16(heroFl.x), hy = faS16(heroFl.y);
+    this.v.heroAmbushGrace = Math.max(this.v.heroAmbushGrace || 0, 24);
+    for (let k = 0; k < 70; k++) {
+      const fl = m.fleet(k);
+      if (fl.addr === this.heroFleet || !(fl.flags & FleetFlag.AT_SEA)) continue;
+      if (fl.flags & FleetFlag.SCENARIO) continue;
+      const fx = faS16(fl.x), fy = faS16(fl.y);
+      const dx = ((((fx - hx) % 2160) + 3240) % 2160) - 1080;
+      const dy = fy - hy;
+      const nearHarbor = !(fl.flags & FleetFlag.IN_PORT) && Math.abs(dx) <= 6 && Math.abs(dy) <= 6;
+      const targetingHero = fl.target === this.hero && fl.mission >= 4 && fl.mission <= 8;
+      if (targetingHero || nearHarbor) {
+        this.grantEscapeGrace(fl, 72, 24);
+        if (!(fl.flags & FleetFlag.IN_PORT)) this.sendFleetHome(fl);
+        else if (targetingHero) this.idle(fl);
+      }
+    }
+  }
   present(S) { const sv = typeof S === "number" ? shipSlotByAddr(this.m, S) : S; return (sv.flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE; }
   inRegion(F) { const fl = this._fv(F); return this.sea.inRegion(fl.x, fl.y); }
   inRegionMid(fl) { return this.sea.inRegion(fl.midX, fl.midY); }
@@ -98,6 +156,9 @@ export class FleetAI {
   // 2e09:5959 = 339e9 追踪舰队 t
   chaseFleet(a, t, fl) {
     const targetFl = this.m.fleet(t);
+    if (this.fixPirateChaseEnabled && !(fl.flags & FleetFlag.SCENARIO) && targetFl.admiral === this.hero && this.isHeroDocked()) {
+      return this.sendFleetHome(fl);
+    }
     if (!(fl.flags & FleetFlag.SCENARIO) && this.groupBusy()) return this.idle(fl);
     if (!(targetFl.flags & FleetFlag.AT_SEA)) return this.goPort(0, fl.homePort, fl);
     if (!this.leavePort(fl)) return this.idle(fl);
@@ -217,6 +278,10 @@ export class FleetAI {
   retarget(fl) {
     const m = this.m, b = fl.mission;
     if (!((b >= 5 && b <= 8) || b === 10)) return;
+    if (this.fixPirateChaseEnabled && !(fl.flags & FleetFlag.SCENARIO) && fl.target === this.hero) {
+      if (this.isHeroDocked()) return this.sendFleetHome(fl);
+      if (!this.sea.inRegion(fl.x, fl.y) && this.rnd(4) === 0) return this.sendFleetHome(fl);
+    }
     const cp = m.person(fl.target);
     if ((cp.face & 0x20) && cp.fleet !== GameConst.EMPTY_SLOT) {
       if (!this.sea.inRegion(fl.x, fl.y) && this.rnd(4)) return;
@@ -232,6 +297,10 @@ export class FleetAI {
       if (b >= 4 && b <= 6) {                                                     // 1a550
         const gFl = m.fleet(m.person(fl.target).fleet);
         let home = gFl.stayDays !== 0;
+        if (this.fixPirateChaseEnabled && fl.target === this.hero) {
+          if (this.isHeroDocked()) home = true;
+          else if (!home && !this.sea.inRegion(fl.x, fl.y)) home = this.rnd(3) === 0;
+        }
         if (!home) { const bit = pa.flags & 0x20; home = this.rnd(sub <= 6 ? (bit ? 30 : 15) : (bit ? 60 : 30)) === 0; }
         if (home) this.goPort(0, fl.homePort, fl);
       } else if (b === 8 || b === 9) {                                            // 1a5cb
@@ -250,10 +319,14 @@ export class FleetAI {
       for (let i = 0; i < 60; i++) {
         const gFl = m.fleet(i);
         if (gFl.admiral === this.hero && !this.heroRank) continue;
+        if (this.fixPirateChaseEnabled && gFl.addr === this.heroFleet) {
+          if (this.hasHeroEncounterCooldown(fl) || !this.sea.inRegion(gFl.x, gFl.y)) continue;
+        }
         const s = i % 10;
         if (!((s >= 1 && s < 5) || gFl.addr === this.heroFleet)) continue;
         if ((gFl.flags & FleetFlag.AT_SEA) && gFl.addr !== fl.addr) L[n++] = i; // DS:0538 (字)
       }
+      if (this.fixPirateChaseEnabled && n === 0) return;
       this.chaseFleet(5, (L[this.rnd(n)] ?? 0) & 0xffff, fl);
     }
   }
@@ -265,6 +338,7 @@ export class FleetAI {
       for (let i = 0; i < 60; i++) {
         const gFl = m.fleet(i);
         if (!(gFl.flags & FleetFlag.AT_SEA)) continue;
+        if (this.fixPirateChaseEnabled && gFl.addr === this.heroFleet && this.hasHeroEncounterCooldown(fl)) continue;
         if (((Math.imul(faIdiv(gFl.y, 24), 90) - cell) & 0xffff) !== (faIdiv(gFl.x, -24) & 0xffff)) continue;
         if (gFl.flags & (FleetFlag.IN_PORT | FleetFlag.SCENARIO)) continue;       // 原版的「k % 10 在 1..4」判断恒真
         if (fl.strength > gFl.strength) { fl.mission = 5; return gFl.admiral; }
@@ -272,6 +346,10 @@ export class FleetAI {
       return GameConst.EMPTY_SLOT;
     }
     const gFl = m.fleet(m.person(fl.target).fleet);
+    if (this.fixPirateChaseEnabled && gFl.addr === this.heroFleet && this.hasHeroEncounterCooldown(fl)) {
+      if (this.isHeroDocked()) this.sendFleetHome(fl);
+      return GameConst.EMPTY_SLOT;
+    }
     if (!(gFl.flags & FleetFlag.AT_SEA)) { this.goPort(0, fl.homePort, fl); return GameConst.EMPTY_SLOT; }
     if (gFl.flags & (FleetFlag.IN_PORT | FleetFlag.SCENARIO)) return GameConst.EMPTY_SLOT;
     return ((faIdiv(gFl.x, 24) + Math.imul(faIdiv(gFl.y, 24), 90)) & 0xffff) === cell ? fl.target : GameConst.EMPTY_SLOT;
@@ -281,11 +359,16 @@ export class FleetAI {
     const m = this.m, b = fl.mission;
     if (b < 4 || b > 7) return GameConst.EMPTY_SLOT;
     if (b === 4) {
+      if (this.hasHeroEncounterCooldown(fl)) return GameConst.EMPTY_SLOT;
       const hFl = fleetByAddr(m, this.heroFleet);
       if (this.sameXY(hFl, fl)) { fl.mission = 5; return hFl.admiral; }
       return GameConst.EMPTY_SLOT;
     }
     const gFl = m.fleet(m.person(fl.target).fleet);
+    if (this.fixPirateChaseEnabled && gFl.addr === this.heroFleet && this.hasHeroEncounterCooldown(fl)) {
+      if (this.isHeroDocked()) this.sendFleetHome(fl);
+      return GameConst.EMPTY_SLOT;
+    }
     if (!(gFl.flags & FleetFlag.AT_SEA)) { this.goPort(0, fl.homePort, fl); return GameConst.EMPTY_SLOT; }
     if (gFl.flags & (FleetFlag.IN_PORT | FleetFlag.SCENARIO)) return GameConst.EMPTY_SLOT;
     return this.sameXY(gFl, fl) ? fl.target : GameConst.EMPTY_SLOT;
@@ -296,13 +379,18 @@ export class FleetAI {
     let a = Math.trunc(fl.strength / 10);
     const b = Math.trunc(gFl.strength / 10), t = this.c.rt.time;
     if (t < 0x12 || t >= 0x36) return;
-    const home = () => this.goPort(0, fl.homePort, fl);
+    const home = () => this.sendFleetHome(fl);
     if (this.sea.inRegion(fl.x, fl.y)) {
       if (di === this.hero) {
+        if (this.hasHeroEncounterCooldown(fl)) return;
         if (!(fl.flags & FleetFlag.SCENARIO) && !this.heroRank) return home();
         sys.mouseHide();
         if (this.sea.navalBattle) await this.sea.navalBattle(fl.admiral, di, GameConst.EMPTY_SLOT, GameConst.EMPTY_SLOT); else faTodo("海戰 (10f7e)");
         sys.mouseShow();
+        if (this.fixPirateChaseEnabled && (fl.flags & FleetFlag.AT_SEA) && !(fl.flags & FleetFlag.SCENARIO)) {
+          this.grantEscapeGrace(fl, 72, 18);
+          return home();
+        }
         if (!(fl.flags & FleetFlag.AT_SEA) || (fl.flags & FleetFlag.SCENARIO) || fl.mission === 7 || this.rnd(3)) return;
         return home();
       }
@@ -389,6 +477,7 @@ export class FleetAI {
       else {
         di = faS16(di + q(tx - di, top - y2 + 0x46, ty - y2)); y2 = faS16(top + 0x46);
         if (!land(di, y2)) si = di;
+        else if (sea.navFixEnabled?.()) { si = left; while (faS16(left + 0x47) > si && land(si, y2)) si = faS16(si + 1); }
         else { si = left; while (faS16(left + 0x47) > y2 && land(si, y2)) si = faS16(si + 1); }   // 原版这里比较的是 y, 不是 si
       }
     } else { si = tx; y2 = ty; }
@@ -435,6 +524,9 @@ export class FleetAI {
     const bda6 = faS16(sea.bda6), bdaa = faS16(sea.bdaa);
     if (bda6 > di || !(faS16(bda6 + 0x48) > di)) { di = faS16(di + faSgn(faS8(ax))); y2 = faS16(fl.y); out = 1; }
     if (bdaa > y2 || !(faS16(bdaa + 0x48) > y2)) { di = faImod(fl.x, 0x2d0); y2 = faS16(y2 + faSgn(faS8(ay))); out = 1; }
+    const nextWorldX = faImod(di + faS16(Math.imul(sea.item & 0xff, 0x2d0)) + 0x870, 0x870);
+    const nextWorldY = faImod(y2 + 0x438, 0x438);
+    if (out && sea.navFixEnabled?.() && sea.safeWorldLandAt?.(nextWorldX, nextWorldY)) return 1;
     if (!out && this.land(di & 0xffff, y2 & 0xffff)) {
       if (this.land((fl.x + ex) & 0xffff, (fl.y + ey) & 0xffff)) return 1;
       fl.subX = nx; fl.subY = ny;
@@ -449,8 +541,10 @@ export class FleetAI {
   }
   // 1afe8 每支舰队 (先查鼠标右键); 循环以全域 [c2ea] 判断结束 (舰队指针另外递增): 途中开战 → 回到海上 851f → 6aae 把 [c2ea] 设成 0x46 → 这一轮剩下的舰队不处理
   async seaTick() {
+    this.tickGraceCounters();
     const m = this.m, sea = this.sea, { sys, palette } = this.c;
     const { windDir: wDir, windStr: wStr, curDir: cDir, curStr: cStr } = getSeaEnv(m);
+    const navFix = Boolean(sea.navFixEnabled?.());
     let k = 0;
     for (this.v.c2ea = 0; !palette.ending && this.v.c2ea < 70; k++, this.v.c2ea = (this.v.c2ea + 1) & 0xff) {
       if (sys.mouseEvent() === 0x82) sea.a9c8 |= 1;
@@ -465,12 +559,60 @@ export class FleetAI {
       if (this.sameDest(fl) && fl.mission !== 4) this.atDest(fl, false);
       let d = sea.autoSteer(fl) & 0xff;                                       // 2e09:3321 = 313b1 (失败 = FF)
       if (d === 8) { fl.flags = fl.flags | FleetFlag.ARRIVED; continue; }
+      if (navFix && d === 0xff) {
+        fl.routeFlags = (fl.routeFlags & 0x100) | 0x4000;
+        sea.route(fl.addr);
+        d = sea.autoSteer(fl) & 0xff;
+        if (d === 8) { fl.flags = fl.flags | FleetFlag.ARRIVED; continue; }
+        if (d === 0xff) d = Math.max(0, sea.bfsNextStepDir(fl));
+      }
       fl.dir = d;
       const v = sea.fleetSpeed(fl, wDir, wStr, cStr, cDir) & 0xff;          // 1acbf
+      const ox = fl.x, oy = fl.y;
       if (this.step(fl, d, v)) {
-        d = (d + 1) & 7;
-        if (this.step(fl, d, v)) { d = (d - 2) & 7; if (this.step(fl, d, v)) sea.pathStep(fl, sea.midPt(fl), 0); }   // 1fd9:44d8 = 24268
+        if (!navFix) {
+          d = (d + 1) & 7;
+          if (this.step(fl, d, v)) { d = (d - 2) & 7; if (this.step(fl, d, v)) sea.pathStep(fl, sea.midPt(fl), 0); }   // 1fd9:44d8 = 24268
+        } else {
+          this.recoverNpcStep(k, fl, d, v);
+        }
+      } else if (navFix && v > 0) {
+        this.trackNpcStall(k, fl, ox, oy, v);
       }
+    }
+  }
+  recoverNpcStep(k, fl, d, v) {
+    const sea = this.sea;
+    fl.routeFlags &= ~0x8000;
+    const altD = sea.autoSteer(fl) & 0xff;
+    const bfsD = sea.bfsNextStepDir(fl);
+    const effV = v > 0 ? v : 4;
+    const cands = [altD, bfsD, (d + 1) & 7, (d - 1) & 7, (d + 2) & 7, (d - 2) & 7, (d + 3) & 7, (d - 3) & 7, (d + 4) & 7];
+    const seen = new Set([d]);
+    for (const cd of cands) {
+      if (cd < 0 || cd > 7 || seen.has(cd)) continue;
+      seen.add(cd);
+      const px = fl.x, py = fl.y;
+      if (!this.step(fl, cd, effV)) {
+        fl.dir = cd;
+        if (fl.x !== px || fl.y !== py) return;
+      }
+    }
+    fl.routeFlags = (fl.routeFlags & 0x100) | 0x4000;
+  }
+  trackNpcStall(k, fl, ox, oy, v) {
+    const track = (this._npcTrack ??= new Map());
+    let rec = track.get(k);
+    if (!rec) { rec = { x: ox, y: oy, n: 0 }; track.set(k, rec); }
+    if (Math.abs(this.sea.wrapDeltaX(rec.x, fl.x)) <= 1 && Math.abs(faS16(fl.y - rec.y)) <= 1) {
+      rec.n++;
+      if (rec.n >= 20) {
+        rec.n = 0;
+        fl.routeFlags = (fl.routeFlags & 0x100) | 0x4000;
+        this.recoverNpcStep(k, fl, fl.dir, v);
+      }
+    } else {
+      rec.x = fl.x; rec.y = fl.y; rec.n = 0;
     }
   }
   // 6aae 区域改变时: 区域内、出航中、非 bit5 的他舰队 — 在陆地上 → 1a0ca (结果不用); 中途点在区域内且是陆地 → 重新搜索路线

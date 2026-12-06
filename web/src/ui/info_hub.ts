@@ -1,4 +1,5 @@
 import { DiscoveryFlag, GameConst, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
+import { domS16 } from "../domain/economy.ts";
 import {
   WorldConst,
   collectTradeLogEntries,
@@ -307,7 +308,14 @@ export function mountMateWageForm(
   return () => renderForm();
 }
 
-/** F1 情报中心多标签页弹窗（精简 6 标签：自舰队 / 舰船 / 人物 / 积载一览 / 发现物 / 航海日志） */
+export const INFO_HUB_TAB = {
+  FLEET_CARGO: 0,
+  PERSON: 1,
+  DISCOVERY: 2,
+  LOG: 3,
+} as const;
+
+/** F1 情报中心多标签页弹窗（精简 4 标签：舰队与积载 / 人物 / 发现物 / 航海日志） */
 export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, p = cmd.p, art = c.art;
   const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
@@ -320,18 +328,18 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
   const hasLog = () => hasTradeLogEntries(m);
 
   const isDisabled = (idx: number): boolean => {
-    if (idx === 0 || idx === 1 || idx === 3) return !hasShips();
-    if (idx === 4) return !hasDisc();
-    if (idx === 5) return !hasLog();
+    if (idx === INFO_HUB_TAB.FLEET_CARGO) return !hasShips();
+    if (idx === INFO_HUB_TAB.DISCOVERY) return !hasDisc();
+    if (idx === INFO_HUB_TAB.LOG) return !hasLog();
     return false;
   };
 
   let activeTab = typeof initialTab === "number" && initialTab >= 0 && initialTab < tabLabels.length
     ? initialTab
-    : (hasShips() ? 0 : 2);
+    : (hasShips() ? INFO_HUB_TAB.FLEET_CARGO : INFO_HUB_TAB.PERSON);
   let selShipIdx = 0;
   let selPersonIdx = 0;
-  let selGoodIdx = 0;
+  let selGoodId: number | null = null;
   let selDiscIdx = 0;
 
   return new Promise(resolve => {
@@ -350,7 +358,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
     const scrollMem = createScrollMemory(h.body);
 
     const render = (keepScroll = true) => {
-      if (isDisabled(activeTab)) activeTab = hasShips() ? 0 : 2;
+      if (isDisabled(activeTab)) activeTab = hasShips() ? INFO_HUB_TAB.FLEET_CARGO : INFO_HUB_TAB.PERSON;
 
       syncTabButtons(
         toolbar,
@@ -368,26 +376,21 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
 
       scrollMem.run(`tab:${activeTab}`, () => {
         h.body.innerHTML = "";
-        if (activeTab === 0) renderFleetTab(h.body);
-        else if (activeTab === 1) renderShipTab(h.body);
-        else if (activeTab === 2) renderPersonTab(h.body);
-        else if (activeTab === 3) renderCargoSummaryTab(h.body);
-        else if (activeTab === 4) renderDiscoveryTab(h.body);
-        else if (activeTab === 5) renderLogTab(h.body);
+        if (activeTab === INFO_HUB_TAB.FLEET_CARGO) renderFleetAndCargoTab(h.body);
+        else if (activeTab === INFO_HUB_TAB.PERSON) renderPersonTab(h.body);
+        else if (activeTab === INFO_HUB_TAB.DISCOVERY) renderDiscoveryTab(h.body);
+        else if (activeTab === INFO_HUB_TAB.LOG) renderLogTab(h.body);
       }, { keep: keepScroll });
     };
 
-      // ---- Tab 0: 自舰队 ----
-      const renderFleetTab = (root: HTMLElement) => {
+      // ---- Tab 0: 舰队与积载（自舰队总览 + 单船详情/补给 + 单船货舱 + 全舰队积载汇总与高价港） ----
+      const renderFleetAndCargoTab = (root: HTMLElement) => {
         const fl = heroFleet(m);
         const admiral = m.person(fl.admiral);
         const T = cmd.T;
         const wind = Math.abs(((m.globals.portFlags & 0x38) >> 3) - fl.dir) & 0xff;
         const WT = T.windSpeed, wbase = wind << 3;
         let best = 10000, slow = fleetShipSlot(fl, 0), sumSail = 0, sumGuns = 0, sumX = 0, minDur = 100;
-
-        const grid = document.createElement("div");
-        grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px;";
 
         for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
           const slot = fleetShipSlot(fl, i);
@@ -416,27 +419,6 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
           const sp = umin(40, Math.trunc(s16(v * pd) / 75) & 0xffff);
           if (sp < best) { best = sp; slow = slot; }
           if (slot.durability < minDur) minDur = slot.durability;
-
-          const card = document.createElement("button");
-          card.className = "uw2-pers-card";
-          card.style.cssText = "padding:10px;gap:6px;text-align:center;";
-          const shipUrl = art?.shipUrl?.(t);
-          if (shipUrl) {
-            const img = document.createElement("img");
-            img.src = shipUrl;
-            img.style.cssText = "width:100%;height:74px;object-fit:contain;border-radius:6px;background:#0e1b30;border:1px solid var(--uw2-gold);padding:4px;";
-            card.appendChild(img);
-          }
-          const nm = document.createElement("div");
-          nm.style.cssText = "font-weight:700;font-size:14px;color:var(--uw2-ink);";
-          nm.textContent = dec(ship.nameBytes);
-          const sub = document.createElement("div");
-          sub.className = "uw2-slot-sub";
-          sub.textContent = `耐久 ${slot.durability}/${slot.maxDurability} · 水手 ${slot.crew} · 炮 ${slot.guns}`;
-          card.append(nm, sub);
-          const targetIdx = grid.children.length;
-          card.addEventListener("click", () => { selShipIdx = targetIdx; activeTab = 1; render(); });
-          grid.appendChild(card);
         }
 
         const summary = element("div", "uw2-action-box uw2-fleet-summary");
@@ -471,43 +453,86 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
           kpiGrid.append(cell);
         }
         summary.append(pImg, admBox, kpiGrid);
-        root.append(grid, summary);
-      };
+        root.append(summary);
 
-      // ---- Tab 1: 舰船（含单船积载明细） ----
-      const renderShipTab = (root: HTMLElement) => {
+        // 统计全舰队在役船只与交易品汇总
         const n = b.fleetShips();
         const slots: number[] = [];
         for (let i = 0; i < n; i++) slots.push(c.persons[i] & 0xff);
         if (selShipIdx >= slots.length) selShipIdx = Math.max(0, slots.length - 1);
 
-        const split = document.createElement("div");
-        split.className = "uw2-split narrow-left";
-        const left = document.createElement("div");
-        left.className = "uw2-list-col";
-        slots.forEach((slot, i) => {
-          const ship = m.ship(heroOrDockSlot(m, slot).ship);
-          const btn = document.createElement("button");
-          btn.className = `uw2-row-card ${i === selShipIdx ? "selected" : ""}`;
-          btn.textContent = dec(ship.nameBytes);
-          btn.addEventListener("click", () => { selShipIdx = i; render(); });
-          left.appendChild(btn);
-        });
+        const totals = new Map<number, number>();
+        const perShip = new Map<number, { shipName: string; amt: number }[]>();
+        let totalGoodsCount = 0;
+        for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
+          const slotView = heroOrDockSlot(m, i);
+          if ((slotView.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
+          const shipName = dec(m.ship(slotView.ship).nameBytes);
+          const cs = m.crewSlot(i);
+          for (let j = 0; j < GameConst.CARGO_SLOTS; j++) {
+            const g = cs.getCargoGoods(j);
+            if (g === GameConst.EMPTY_SLOT) continue;
+            const amt = cs.getCargoAmts(j);
+            totalGoodsCount = (totalGoodsCount + amt) & 0xffff;
+            totals.set(g, ((totals.get(g) ?? 0) + amt) & 0xffff);
+            const list = perShip.get(g) ?? [];
+            const prev = list.find(x => x.shipName === shipName);
+            if (prev) prev.amt = (prev.amt + amt) & 0xffff;
+            else list.push({ shipName, amt });
+            perShip.set(g, list);
+          }
+        }
+        const goodsList = Array.from(totals.entries());
+        if (!goodsList.length) selGoodId = null;
+        else if (selGoodId === null || !totals.has(selGoodId)) selGoodId = goodsList[0][0];
 
-        const right = document.createElement("div");
-        right.className = "uw2-pane";
+        const split = element("div", "uw2-split narrow-left");
+        const leftPane = element("div", "uw2-pane");
+        leftPane.append(element("div", "uw2-pane-title", `舰队船只 (${slots.length})`));
+        const left = element("div", "uw2-list-col");
+        slots.forEach((slot, i) => {
+          const sv = heroOrDockSlot(m, slot);
+          const ship = m.ship(sv.ship);
+          const used = domS16(b.cargoUsed(slot));
+          const maxCargo = domS16(ship.maxCargo);
+          const free = Math.max(0, maxCargo - used);
+          const itemBtn = document.createElement("button");
+          itemBtn.type = "button";
+          itemBtn.className = `uw2-row-card ${i === selShipIdx ? "selected" : ""}`;
+
+          const textWrap = element("div", "uw2-row-card-text");
+          const titleRow = element("div", "uw2-row-card-main");
+          titleRow.append(element("span", "uw2-slot-title", dec(ship.nameBytes)));
+          if (i === 0) titleRow.append(element("span", "uw2-pill is-gold", "旗舰"));
+          const subLine = element(
+            "div",
+            "uw2-slot-sub",
+            `耐久 ${sv.durability}/${sv.maxDurability} · 水手 ${sv.crew} · 炮 ${sv.guns}`,
+          );
+          textWrap.append(titleRow, subLine);
+
+          const metaRight = element("div", "uw2-row-card-meta");
+          metaRight.append(
+            element("div", "uw2-fleet-row-cap", `载 ${used}/${maxCargo}`),
+            element("div", "uw2-slot-sub", `空余 ${free}`),
+          );
+          itemBtn.append(textWrap, metaRight);
+          itemBtn.addEventListener("click", () => { selShipIdx = i; render(); });
+          left.append(itemBtn);
+        });
+        leftPane.append(left);
+
+        const right = element("div", "uw2-pane");
         if (slots.length) {
           const slot = slots[selShipIdx];
           const data = cmd.shipInfo(slot, 0x0f);
           if (data) {
-            const topRow = document.createElement("div");
-            topRow.className = "uw2-action-box";
-            topRow.style.cssText = "flex-direction:row;flex-wrap:wrap;align-items:center;gap:12px;";
+            const topRow = element("div", "uw2-action-box uw2-ship-hero-row");
             const shipUrl = art?.shipUrl?.(data.typeId);
             if (shipUrl) {
               const img = document.createElement("img");
               img.src = shipUrl;
-              img.style.cssText = "width:170px;height:108px;object-fit:contain;border-radius:8px;background:#0e1b30;border:1px solid var(--uw2-gold);padding:6px;flex-shrink:0;";
+              img.className = "uw2-ship-art-lg";
               topRow.appendChild(img);
             }
             if (data.figureheadId) {
@@ -515,70 +540,159 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
               if (fhUrl) {
                 const fImg = document.createElement("img");
                 fImg.src = fhUrl;
-                fImg.style.cssText = "width:64px;height:80px;object-fit:contain;border-radius:6px;background:#0e1b30;border:1px solid var(--uw2-gold);image-rendering:pixelated;flex-shrink:0;";
+                fImg.className = "uw2-figurehead-art";
                 topRow.appendChild(fImg);
               }
             }
             const supNames = UI_STR.supplies;
-            const supGrid = document.createElement("div");
-            supGrid.style.cssText = "flex:1 1 200px;min-width:0;display:grid;grid-template-columns:repeat(2,1fr);gap:6px;";
+            const supGrid = element("div", "uw2-ship-supply-grid");
             for (let k = 0; k < 4; k++) {
-              const box = document.createElement("div");
-              box.className = "uw2-slot-card";
-              box.style.padding = "6px 10px";
-              box.innerHTML = `<span class="uw2-slot-sub">${supNames[k] || ""}</span><span style="font-weight:700;font-size:14px;">${data.supplies?.[k] ?? 0}</span>`;
+              const box = element("div", "uw2-slot-card uw2-sup-mini-card");
+              box.append(
+                element("span", "uw2-slot-sub", supNames[k] || ""),
+                element("strong", "uw2-kv-val", String(data.supplies?.[k] ?? 0)),
+              );
               supGrid.appendChild(box);
             }
             topRow.appendChild(supGrid);
 
-            const bodySplit = document.createElement("div");
-            bodySplit.className = "uw2-split";
-            const infoBox = document.createElement("div");
-            infoBox.className = "uw2-action-box";
+            const bodySplit = element("div", "uw2-split");
+            const infoBox = element("div", "uw2-action-box");
             renderShipDetailsCard(infoBox, data.meta, data.leftLines);
-            const barBox = document.createElement("div");
-            barBox.className = "uw2-action-box";
+            const barBox = element("div", "uw2-action-box");
             for (const br of data.bars) {
               const pct = br.max > 0 ? Math.min(100, Math.round((br.cur / br.max) * 100)) : 0;
               const row = document.createElement("div");
-              row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:3px;"><span>${br.label}</span><span>${br.cur} / ${br.max}</span></div><div class="uw2-bar-track"><div class="uw2-bar-fill" style="width:${pct}%"></div></div>`;
+              row.innerHTML = `<div class="uw2-bar-head"><span>${br.label}</span><span>${br.cur} / ${br.max}</span></div><div class="uw2-bar-track"><div class="uw2-bar-fill" style="width:${pct}%"></div></div>`;
               barBox.appendChild(row);
             }
             bodySplit.append(infoBox, barBox);
 
-            // 合并原「积载情报」到单船详情底部
-            const cargoBox = document.createElement("div");
-            cargoBox.className = "uw2-action-box";
+            // 单船货舱积载明细（点击货物可直接联动下方高价港提示）
+            const cargoBox = element("div", "uw2-action-box");
             const cs = m.crewSlot(slot);
-            cargoBox.append(element("div", "uw2-pane-title", "积载货物"));
-            const cargoGrid = document.createElement("div");
-            cargoGrid.className = "uw2-ship-cargo-grid";
-            let count = 0;
+            const shipCargoItems: Array<{ goodId: number; amt: number }> = [];
+            let shipCargoTotal = 0;
             for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
               const g = cs.getCargoGoods(k);
               if (g === GameConst.EMPTY_SLOT) continue;
-              count++;
-              const card = element("div", "uw2-slot-card");
-              card.append(
-                element("span", "", dec(p.goods[g])),
-                element("strong", "uw2-kv-val", `×${cs.getCargoAmts(k)}`),
-              );
-              cargoGrid.append(card);
+              const amt = cs.getCargoAmts(k);
+              shipCargoItems.push({ goodId: g, amt });
+              shipCargoTotal = (shipCargoTotal + amt) & 0xffff;
             }
-            if (!count) {
+            const cargoHead = element("div", "uw2-info-head-row");
+            cargoHead.append(
+              element("div", "uw2-pane-title", "本船积载货物"),
+              element(
+                "span",
+                "uw2-pill",
+                shipCargoItems.length ? `${shipCargoItems.length} 种 · ${shipCargoTotal} 箱` : "空舱",
+              ),
+            );
+            cargoBox.append(cargoHead);
+            if (!shipCargoItems.length) {
               cargoBox.append(element("div", "uw2-slot-sub", "—"));
             } else {
+              const cargoGrid = element("div", "uw2-ship-cargo-grid");
+              for (const item of shipCargoItems) {
+                const cardEl = document.createElement("button");
+                cardEl.type = "button";
+                cardEl.className = `uw2-slot-card uw2-cargo-slot-btn ${item.goodId === selGoodId ? "selected" : ""}`;
+                cardEl.append(
+                  element("span", "", dec(p.goods[item.goodId])),
+                  element("strong", "uw2-kv-val", `×${item.amt}`),
+                );
+                cardEl.addEventListener("click", () => { selGoodId = item.goodId; render(); });
+                cargoGrid.append(cardEl);
+              }
               cargoBox.append(cargoGrid);
             }
 
             right.append(topRow, bodySplit, cargoBox);
           }
         }
-        split.append(left, right);
-        root.appendChild(split);
+
+        // 合并原「积载一览」：全舰队交易品总和、分船分布与会计高价港口推荐
+        const fleetCargoBox = element("div", "uw2-action-box uw2-fleet-cargo-box");
+        const fleetCargoHead = element("div", "uw2-info-head-row");
+        fleetCargoHead.append(
+          element("div", "uw2-pane-title", "全舰队积载汇总与行情"),
+          element(
+            "span",
+            "uw2-pill",
+            goodsList.length ? `共 ${goodsList.length} 种 · ${totalGoodsCount} 箱` : "无交易品",
+          ),
+        );
+        fleetCargoBox.append(fleetCargoHead);
+
+        if (!goodsList.length) {
+          fleetCargoBox.append(element("div", "uw2-slot-sub", "全舰队当前未装载任何交易品。"));
+        } else {
+          const chipsBar = element("div", "uw2-cargo-chips-bar");
+          for (const [g, amt] of goodsList) {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = `uw2-cargo-chip ${g === selGoodId ? "selected" : ""}`;
+            chip.append(
+              element("span", "", dec(p.goods[g])),
+              element("strong", "uw2-cargo-chip-amt", `×${amt}`),
+            );
+            chip.addEventListener("click", () => { selGoodId = g; render(); });
+            chipsBar.append(chip);
+          }
+          fleetCargoBox.append(chipsBar);
+
+          if (selGoodId !== null) {
+            const activeGoodId = selGoodId;
+            const shipBreakdown = perShip.get(activeGoodId) ?? [];
+            if (shipBreakdown.length) {
+              const distRow = element("div", "uw2-cargo-ship-chips");
+              distRow.append(element("span", "uw2-kv-label", "分船分布"));
+              for (const item of shipBreakdown) {
+                distRow.append(element("span", "uw2-pill", `${item.shipName} ×${item.amt}`));
+              }
+              fleetCargoBox.append(distRow);
+            }
+
+            const bestPortName = m.port(cmd.bestPort(activeGoodId)).nameBytes;
+            const hero = m.heroPerson();
+            const remarks: { pid: number; text: string }[] = [];
+            if (hero.skills & SkillFlag.ACCOUNTING) {
+              remarks.push({ pid: m.globals.hero, text: cap(() => c.message(0x350, p.goods[activeGoodId], bestPortName)) });
+            } else {
+              for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
+                const cid = m.partyCrew(i);
+                if (cid === GameConst.EMPTY_SLOT) continue;
+                const cp = m.person(cid);
+                if (cp.role !== 4) continue;
+                const txt = (cp.skills & SkillFlag.ACCOUNTING)
+                  ? cap(() => c.message(0x351, p.goods[activeGoodId], bestPortName))
+                  : cap(() => c.message(0x352, p.goods[activeGoodId]));
+                remarks.push({ pid: cid, text: txt });
+              }
+            }
+            for (const rm of remarks) {
+              const box = document.createElement("div");
+              box.className = "uw2-fleet-quote-row";
+              const img = document.createElement("img");
+              img.className = "uw2-portrait-img uw2-fleet-quote-ava";
+              void getPersonPortraitSrc(art, personRawBytes(m.person(rm.pid))).then(src => { if (src) img.src = src; });
+              const txt = element("div", "uw2-fleet-quote-text", rm.text);
+              box.append(img, txt);
+              fleetCargoBox.append(box);
+            }
+            if (!remarks.length) {
+              fleetCargoBox.append(element("div", "uw2-slot-sub", "暂无会计技能成员，无法推算最高价卖出港口。"));
+            }
+          }
+        }
+        right.append(fleetCargoBox);
+
+        split.append(leftPane, right);
+        root.append(split);
       };
 
-      // ---- Tab 2: 人物（左侧带头像列表 + 右侧统一双栏人物卡与酬金设置） ----
+      // ---- Tab 1: 人物（左侧带头像列表 + 右侧统一双栏人物卡与酬金设置） ----
       const renderPersonTab = (root: HTMLElement) => {
         const n = b.captainPool();
         const pids: number[] = [];
@@ -683,101 +797,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
         root.appendChild(split);
       };
 
-      // ---- Tab 3: 积载一览 ----
-      const renderCargoSummaryTab = (root: HTMLElement) => {
-        const totals = new Map<number, number>();
-        const perShip = new Map<number, { shipName: string; amt: number }[]>();
-        for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
-          const slotView = heroOrDockSlot(m, i);
-          if ((slotView.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
-          const shipName = dec(m.ship(slotView.ship).nameBytes);
-          const cs = m.crewSlot(i);
-          for (let j = 0; j < GameConst.CARGO_SLOTS; j++) {
-            const g = cs.getCargoGoods(j);
-            if (g === GameConst.EMPTY_SLOT) continue;
-            const amt = cs.getCargoAmts(j);
-            totals.set(g, ((totals.get(g) ?? 0) + amt) & 0xffff);
-            const list = perShip.get(g) ?? [];
-            const prev = list.find(x => x.shipName === shipName);
-            if (prev) prev.amt = (prev.amt + amt) & 0xffff;
-            else list.push({ shipName, amt });
-            perShip.set(g, list);
-          }
-        }
-        const goodsList = Array.from(totals.entries());
-        if (selGoodIdx >= goodsList.length) selGoodIdx = Math.max(0, goodsList.length - 1);
-
-        const split = document.createElement("div");
-        split.className = "uw2-split narrow-left";
-        const left = document.createElement("div");
-        left.className = "uw2-list-col";
-        if (!goodsList.length) {
-          const empty = document.createElement("div");
-          empty.className = "uw2-slot-sub";
-          empty.style.padding = "12px";
-          empty.textContent = "—";
-          left.appendChild(empty);
-        }
-        goodsList.forEach(([g, amt], i) => {
-          const btn = document.createElement("button");
-          btn.className = `uw2-row-card ${i === selGoodIdx ? "selected" : ""}`;
-          btn.innerHTML = `<span style="font-weight:700;">${dec(p.goods[g])}</span><span style="font-weight:700;">×${amt}</span>`;
-          btn.addEventListener("click", () => { selGoodIdx = i; render(); });
-          left.appendChild(btn);
-        });
-
-        const right = document.createElement("div");
-        right.className = "uw2-pane";
-        if (goodsList.length) {
-          const [g] = goodsList[selGoodIdx];
-          const shipBreakdown = perShip.get(g) ?? [];
-          if (shipBreakdown.length) {
-            const distBox = element("div", "uw2-action-box");
-            distBox.append(element("div", "uw2-pane-title", `${dec(p.goods[g])} · 分船积载`));
-            const chips = element("div", "uw2-cargo-ship-chips");
-            for (const item of shipBreakdown) {
-              chips.append(element("span", "uw2-pill", `${item.shipName} ×${item.amt}`));
-            }
-            distBox.append(chips);
-            right.append(distBox);
-          }
-
-          const bestPortName = m.port(cmd.bestPort(g)).nameBytes;
-          const hero = m.heroPerson();
-          const remarks: { pid: number; text: string }[] = [];
-          if (hero.skills & SkillFlag.ACCOUNTING) {
-            remarks.push({ pid: m.globals.hero, text: cap(() => c.message(0x350, p.goods[g], bestPortName)) });
-          } else {
-            for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
-              const cid = m.partyCrew(i);
-              if (cid === GameConst.EMPTY_SLOT) continue;
-              const cp = m.person(cid);
-              if (cp.role !== 4) continue;
-              const txt = (cp.skills & SkillFlag.ACCOUNTING)
-                ? cap(() => c.message(0x351, p.goods[g], bestPortName))
-                : cap(() => c.message(0x352, p.goods[g]));
-              remarks.push({ pid: cid, text: txt });
-            }
-          }
-          for (const rm of remarks) {
-            const box = document.createElement("div");
-            box.className = "uw2-action-box";
-            box.style.cssText = "flex-direction:row;align-items:center;gap:14px;";
-            const img = document.createElement("img");
-            img.className = "uw2-portrait-img";
-            void getPersonPortraitSrc(art, personRawBytes(m.person(rm.pid))).then(src => { if (src) img.src = src; });
-            const txt = document.createElement("div");
-            txt.style.cssText = "flex:1;font-size:15px;line-height:1.6;color:var(--uw2-ink);";
-            txt.textContent = rm.text;
-            box.append(img, txt);
-            right.appendChild(box);
-          }
-        }
-        split.append(left, right);
-        root.appendChild(split);
-      };
-
-      // ---- Tab 4: 发现物 ----
+      // ---- Tab 2: 发现物 ----
       const renderDiscoveryTab = (root: HTMLElement) => {
         const n = cmd.discList(0);
         const ids: number[] = [];
@@ -841,7 +861,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
         root.appendChild(split);
       };
 
-      // ---- Tab 5: 航海日志 ----
+      // ---- Tab 3: 航海日志 ----
       const renderLogTab = (root: HTMLElement) => {
         const S = cmd.S;
         const entries: { date: string; text: string }[] = [];

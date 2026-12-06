@@ -51,7 +51,7 @@ const BLD_NAMES = [
   "银行", "道具店", "教会", "占卜师",
 ];
 
-// 底部常驻 3 枚主指令按钮：情报 / 经营 / 随身物（F1-F4 快捷键仍全数兼容）
+// 底部常驻 3 枚主指令按钮：情报 / 经营 / 随身物（已移除 F1-F4 快捷键）
 const CMD_DEFS: Array<{ label: string; action: any }> = [
   { label: "情报", action: "info" },
   { label: "经营", action: "manage" },
@@ -212,16 +212,13 @@ function ensureHudRoot(): HTMLElement | null {
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
       const atSea = hudRoot.classList.contains("at-sea");
-      const g = currentScene?.m?.globals;
+      const curModel = currentScene?.m ?? currentScene?.c?.state?.model;
+      const g = curModel?.globals;
       const landed = Boolean(g && (g.seaFlags2 & SeaFlag2.LANDED_MASK));
 
       let action: any = null;
-      if (e.key === "F1") action = 0;
-      else if (e.key === "F2") action = 1;
-      else if (e.key === "F3") action = 2;
-      else if (e.key === "F4") action = atSea ? 3 : "belongings";
-      else if (e.code === "KeyM") {
-        const canWorld = Boolean(currentScene && getWorkState(currentScene.m).exploreTotal);
+      if (e.code === "KeyM") {
+        const canWorld = Boolean(curModel && getWorkState(curModel).exploreTotal);
         if (canWorld) action = "map";
       } else if (e.code === "KeyB" || e.code === "KeyI") action = "belongings";
       else if (e.code === "KeyC") action = "lord";
@@ -1737,11 +1734,11 @@ export function runDomSettingsModal(opts: {
     }
 
     if (opts.ruleToggles?.length) {
-      renderToggleSection("复刻扩展选项（独立开关 · 默认关）", opts.ruleToggles, false);
+      renderToggleSection("复刻扩展选项（独立开关）", opts.ruleToggles, false);
     }
 
     if (opts.experimentalToggles?.length) {
-      renderToggleSection("实验性选项（默认关）", opts.experimentalToggles, false);
+      renderToggleSection("实验性选项", opts.experimentalToggles, false);
     }
 
     if (opts.assistToggles?.length) {

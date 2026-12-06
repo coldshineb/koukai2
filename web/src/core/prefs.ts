@@ -1,5 +1,5 @@
 // core/prefs.ts — 跨存档全局用户偏好与复刻扩展开关 (保存于原生配置目录 uw2_prefs_v1.json 与 localStorage "uw2.prefs.v1")
-// 所有「原版限制解除 / Bug 修复」开关默认全部关闭，以确保默认游玩及 tools/emu 差分测试与原版 100% 一致。
+// 规则扩展项多数默认关闭，以保持与原版 DOS 差分行为一致；海盗追踪与委任航线等体验修复默认开启，可随时在设置中关闭还原原版行为。
 import { GameConst } from "../model/flags.ts";
 import { readNativePrefsSync, writeNativePrefs } from "../save/storage_bridge.ts";
 
@@ -14,6 +14,8 @@ export interface UserPrefs {
   fixItemShopNight: boolean;
   fixPalaceHeroCaptain: boolean;
   fixScoutSpeedArgs: boolean;
+  fixPirateChase: boolean;
+  fixDelegateRoute: boolean;
   unlockTradeLogCap: boolean;
   smoothPortMove: boolean;
   smoothSeaMove: boolean;
@@ -35,6 +37,8 @@ export const DEFAULT_PREFS: Readonly<UserPrefs> = Object.freeze({
   fixItemShopNight: false,
   fixPalaceHeroCaptain: false,
   fixScoutSpeedArgs: false,
+  fixPirateChase: true,
+  fixDelegateRoute: true,
   unlockTradeLogCap: false,
   smoothPortMove: true,
   smoothSeaMove: false,
@@ -68,6 +72,8 @@ export function loadPrefs(): UserPrefs {
     out.fixItemShopNight = Boolean(parsed.fixItemShopNight);
     out.fixPalaceHeroCaptain = Boolean(parsed.fixPalaceHeroCaptain);
     out.fixScoutSpeedArgs = Boolean(parsed.fixScoutSpeedArgs);
+    if (parsed.fixPirateChase !== undefined) out.fixPirateChase = Boolean(parsed.fixPirateChase);
+    if (parsed.fixDelegateRoute !== undefined) out.fixDelegateRoute = Boolean(parsed.fixDelegateRoute);
     out.unlockTradeLogCap = Boolean(parsed.unlockTradeLogCap);
     if (parsed.smoothPortMove !== undefined) out.smoothPortMove = Boolean(parsed.smoothPortMove);
     if (parsed.smoothSeaMove !== undefined) out.smoothSeaMove = Boolean(parsed.smoothSeaMove);
@@ -138,6 +144,16 @@ export const RULE_TOGGLES: readonly RuleToggleMeta[] = [
     key: "fixScoutSpeedArgs",
     label: "修复侦察船速参数顺序",
     hint: "纠正侦察情报计算船速时风向/风力与海流方向/强度传反的原版缺陷",
+  },
+  {
+    key: "fixPirateChase",
+    label: "优化海盗追踪与脱战机制",
+    hint: "防止海盗在主角停港期间蹲守港外；撤离/休战/投降一次即解除追踪并获得脱战免疫缓冲，消除连脱数次与脱战秒重进（默认开启）",
+  },
+  {
+    key: "fixDelegateRoute",
+    label: "优化委任起航与靠港路线",
+    hint: "避免委任起航先朝反方向绕远，并在进入目的海域后就近择泊位直接靠港，消除走过头再折返（默认开启）",
   },
   {
     key: "unlockTradeLogCap",

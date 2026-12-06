@@ -569,7 +569,7 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
     "left:50%",
     "bottom:28px",
     "transform:translateX(-50%)",
-    "width:min(760px,92vw)",
+    "width:min(92vw,clamp(720px,50vw,1280px))",
     "z-index:30",
     "display:none",
   ].join(";");

@@ -97,7 +97,6 @@ export interface IGameUIStage {
   prepareBattleStage(): void;
   activateBattleStage(battleScene: any): void;
   deactivateBattleStage(): void;
-  hitCommandButton(vx: number, vy: number): number;
   releaseAllStageCaches(): void;
   hasActiveTitleScreen(): boolean;
   fadeOutTitleScreen(): Promise<void>;

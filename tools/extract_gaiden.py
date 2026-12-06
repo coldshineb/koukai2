@@ -1610,6 +1610,7 @@ def extract_gaiden_art(pe, kd_dir):
 
     manifest = {
         "format": "uw2-art-v1",
+        "itemIconOffset": 104,
         "portraits": {},
         "discoveries": {},
         "buildings": {},
@@ -1634,11 +1635,11 @@ def extract_gaiden_art(pe, kd_dir):
         manifest["portraits"][str(i)] = {"path": rel, "w": 64, "h": 80}
         n_por += 1
 
-    # Discovery / item icons: GD KAO #157..321 (165 icons: #0..164)
+    # Discovery / item icons: GD KAO #157..321 (165 icons: #0..103 discoveries, #104..164 items = icon + 0x68)
     n_disc = 0
     for i in range(len(gd_kao) - 157):
         gd_buf = gd_kao[157 + i]
-        if i < 128 and gd_buf == uw_kao[128 + i]:
+        if i < 85 and gd_buf == uw_kao[128 + i]:
             continue
         if len(gd_buf) < 864:
             continue

@@ -28,7 +28,7 @@ import {
 import { getBuildingLabel, resolvePersonSpeakerName } from "../speaker_names.ts";
 import { renderWideBuilding } from "../../renderer/building.ts";
 import { renderWideTitle } from "../../renderer/title.ts";
-import { hitWideCommandButton, releaseWorldRendererCaches, renderWidePort, renderWideSea } from "../../renderer/world.ts";
+import { releaseWorldRendererCaches, renderWidePort, renderWideSea } from "../../renderer/world.ts";
 import { getSharedHd2dRenderer } from "../../renderer/hd2d_gl.ts";
 import {
   fadeOutDomTitleScreen,
@@ -799,9 +799,6 @@ export class ModernGameUI implements IGameUI {
         if (this.c.sys) this.c.sys._battleViewport = null;
         hideDomBattleHud();
       },
-      hitCommandButton: (vx: number, vy: number) => {
-        return this.c.scr?.wideRenderer ? hitWideCommandButton(vx, vy, this.c.scr) : -1;
-      },
       releaseAllStageCaches: () => {
         getSharedHd2dRenderer()?.releaseAllTextures?.();
         releaseWorldRendererCaches();
@@ -1218,8 +1215,8 @@ export class ModernGameUI implements IGameUI {
       };
 
       const onKey = (e: KeyboardEvent) => {
-        if (e.key === "ArrowDown") { e.preventDefault(); setFocus(focusIdx + 1); }
-        else if (e.key === "ArrowUp") { e.preventDefault(); setFocus(focusIdx - 1); }
+        if (e.key === "ArrowDown" || e.code === "KeyS" || e.key === "s" || e.key === "S") { e.preventDefault(); setFocus(focusIdx + 1); }
+        else if (e.key === "ArrowUp" || e.code === "KeyW" || e.key === "w" || e.key === "W") { e.preventDefault(); setFocus(focusIdx - 1); }
         else if (e.key === "Enter") { e.preventDefault(); finish(focusIdx); }
         else if (e.key === "Escape" && cancelable) { e.preventDefault(); finish(0xff); }
       };

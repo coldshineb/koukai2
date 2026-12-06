@@ -101,7 +101,7 @@ export async function runDomBelongings(cmd: any): Promise<void> {
           right.className = "uw2-action-box";
           const it = itemIds[selIdx];
           const item = m.item(it);
-          const imgUrl = art?.discoveryUrl?.(item.icon + 0x55);
+          const imgUrl = art?.itemUrl?.(item.icon) ?? null;
           const itemType = item.kindFlags & ItemFlag.KIND_MASK;
           const itemVal = item.power;
           const isEquipped = !!(item.kindFlags & ItemFlag.EQUIPPED);
@@ -249,6 +249,31 @@ export function runDomFormation(cmd: any, title: string): Promise<void> {
   });
 }
 
+export interface SegBtnSpec {
+  label: string;
+  disabled?: boolean;
+  active?: boolean;
+  onClick: () => void;
+}
+
+/** 轻量连体分段控制条（避免过多独立白框按钮造成的视觉噪音，类名独立于设置页 .uw2-seg-btn） */
+export function createSegGroup(items: SegBtnSpec[], extraClass = ""): { root: HTMLElement; buttons: HTMLButtonElement[] } {
+  const root = document.createElement("div");
+  root.className = extraClass ? `uw2-stepper ${extraClass}` : "uw2-stepper";
+  const buttons: HTMLButtonElement[] = [];
+  for (const item of items) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = item.active ? "uw2-stepper-btn active" : "uw2-stepper-btn";
+    btn.textContent = item.label;
+    btn.disabled = Boolean(item.disabled);
+    btn.addEventListener("click", item.onClick);
+    root.appendChild(btn);
+    buttons.push(btn);
+  }
+  return { root, buttons };
+}
+
 export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElement, onFinish?: () => void): void {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, art = c.art;
   const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
@@ -256,12 +281,12 @@ export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElem
   let oldSlots = readSlots();
   let order = [...oldSlots];
   const roster = document.createElement("div");
-  roster.className = "uw2-list-col";
+  roster.className = "uw2-list-col uw2-fm-list";
   root.prepend(roster);
 
   if (oldSlots.length === 1) {
     const notice = document.createElement("div");
-    notice.className = "uw2-speech-box";
+    notice.className = "uw2-speech-box uw2-fm-single-notice";
     notice.textContent = cmd.cap(() => c.message(0xd9));
     root.prepend(notice);
   }
@@ -287,12 +312,14 @@ export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElem
 
   if (oldSlots.length > 1) {
     resetBtn = document.createElement("button");
-    resetBtn.className = "uw2-btn";
+    resetBtn.type = "button";
+    resetBtn.className = "uw2-btn uw2-btn-sm";
     resetBtn.textContent = onFinish ? "取消" : "重置";
     resetBtn.addEventListener("click", () => finish(false));
 
     okBtn = document.createElement("button");
-    okBtn.className = "uw2-btn uw2-btn-primary";
+    okBtn.type = "button";
+    okBtn.className = "uw2-btn uw2-btn-sm uw2-btn-primary";
     okBtn.textContent = "确定";
     okBtn.addEventListener("click", () => finish(true));
     actions.append(resetBtn, okBtn);
@@ -317,11 +344,10 @@ export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElem
         const crew = slotView.crew, spd = (b.shipSpeed(slot) + 1) >> 1;
 
         const card = document.createElement("div");
-        card.className = `uw2-slot-card${slot !== oldSlots[idx] ? " is-moved" : ""}`;
-        card.style.gap = "12px";
+        card.className = `uw2-slot-card uw2-fm-row${slot !== oldSlots[idx] ? " is-moved" : ""}`;
 
         const num = document.createElement("span");
-        num.style.cssText = "width:26px;font-size:16px;font-weight:700;color:#8a5d17;text-align:center;";
+        num.className = idx === 0 ? "uw2-fm-rank is-flag" : "uw2-fm-rank";
         num.textContent = String(idx + 1);
         card.appendChild(num);
 
@@ -329,49 +355,72 @@ export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElem
         if (shipUrl) {
           const img = document.createElement("img");
           img.src = shipUrl;
-          img.style.cssText = "width:64px;height:42px;object-fit:contain;border-radius:4px;background:#0e1b30;border:1px solid var(--uw2-gold);padding:2px;flex-shrink:0;";
+          img.className = "uw2-fm-ship-art";
           card.appendChild(img);
         }
 
         const info = document.createElement("div");
-        info.style.cssText = "flex:1;min-width:0;";
-        const name = document.createElement("div");
+        info.className = "uw2-fm-info";
+
+        const headLine = document.createElement("div");
+        headLine.className = "uw2-fm-head";
+        const name = document.createElement("span");
         name.className = "uw2-slot-title";
         name.textContent = dec(ship.nameBytes);
-        const stats = document.createElement("div");
-        stats.className = "uw2-slot-sub";
-        stats.textContent = `${capName} · 耐久 ${dur}/${maxDur} · 水手 ${crew} · ${spd}kt`;
-        info.append(name, stats);
+        headLine.appendChild(name);
+        if (idx === 0) {
+          const flag = document.createElement("span");
+          flag.className = "uw2-pill is-gold";
+          flag.textContent = "旗舰";
+          headLine.appendChild(flag);
+        }
+        const capSpan = document.createElement("span");
+        capSpan.className = "uw2-fm-cap";
+        capSpan.textContent = `· ${capName}`;
+        headLine.appendChild(capSpan);
+
+        const statsLine = document.createElement("div");
+        statsLine.className = "uw2-fm-stats";
+        for (const text of [`耐久 ${dur}/${maxDur}`, `水手 ${crew}`, `${spd} 节`]) {
+          const tok = document.createElement("span");
+          tok.className = "uw2-fm-stat";
+          tok.textContent = text;
+          statsLine.appendChild(tok);
+        }
+
+        info.append(headLine, statsLine);
         card.appendChild(info);
 
-        const ctrl = document.createElement("div");
-        ctrl.className = "uw2-step-row";
-
-        const mkBtn = (lb: string, dis: boolean, fn: () => void) => {
-          const btn = document.createElement("button");
-          btn.className = "uw2-step-btn";
-          btn.disabled = dis;
-          btn.textContent = lb;
-          btn.addEventListener("click", fn);
-          return btn;
-        };
-
-        ctrl.append(
-          mkBtn("置顶", idx === 0, () => {
-            const [x] = order.splice(idx, 1);
-            order.unshift(x);
-            render();
-          }),
-          mkBtn("↑", idx === 0, () => {
-            [order[idx - 1], order[idx]] = [order[idx], order[idx - 1]];
-            render();
-          }),
-          mkBtn("↓", idx === order.length - 1, () => {
-            [order[idx + 1], order[idx]] = [order[idx], order[idx + 1]];
-            render();
-          }),
-        );
-        if (order.length > 1) card.appendChild(ctrl);
+        if (order.length > 1) {
+          const { root: ctrl } = createSegGroup([
+            {
+              label: "置顶",
+              disabled: idx === 0,
+              onClick: () => {
+                const [x] = order.splice(idx, 1);
+                order.unshift(x);
+                render();
+              },
+            },
+            {
+              label: "↑",
+              disabled: idx === 0,
+              onClick: () => {
+                [order[idx - 1], order[idx]] = [order[idx], order[idx - 1]];
+                render();
+              },
+            },
+            {
+              label: "↓",
+              disabled: idx === order.length - 1,
+              onClick: () => {
+                [order[idx + 1], order[idx]] = [order[idx], order[idx + 1]];
+                render();
+              },
+            },
+          ], "uw2-fm-ctrl");
+          card.appendChild(ctrl);
+        }
         roster.appendChild(card);
       });
     });
