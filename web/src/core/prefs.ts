@@ -20,6 +20,7 @@ export interface UserPrefs {
   smoothCamera: boolean;
   expeditionConsole: boolean;
   autoCheckUpdate: boolean;
+  keepTabAlive: boolean;
   ignoredNightlySha: string;
 }
 
@@ -40,6 +41,7 @@ export const DEFAULT_PREFS: Readonly<UserPrefs> = Object.freeze({
   smoothCamera: false,
   expeditionConsole: false,
   autoCheckUpdate: true,
+  keepTabAlive: true,
   ignoredNightlySha: "",
 });
 
@@ -73,6 +75,7 @@ export function loadPrefs(): UserPrefs {
     out.smoothCamera = Boolean(parsed.smoothCamera);
     out.expeditionConsole = Boolean(parsed.expeditionConsole);
     if (parsed.autoCheckUpdate !== undefined) out.autoCheckUpdate = Boolean(parsed.autoCheckUpdate);
+    if (parsed.keepTabAlive !== undefined) out.keepTabAlive = Boolean(parsed.keepTabAlive);
     if (typeof parsed.ignoredNightlySha === "string") out.ignoredNightlySha = parsed.ignoredNightlySha;
     if (!nativeRaw && lsRaw) writeNativePrefs(JSON.stringify(out));
   } catch {
@@ -105,7 +108,7 @@ export function addCashClamped(curCash: number, delta: number, ctx: { prefs?: Pa
 }
 
 export interface RuleToggleMeta {
-  key: Exclude<keyof UserPrefs, "bgmPack" | "hdPortTextures" | "hdPortraits" | "expeditionConsole" | "autoCheckUpdate" | "ignoredNightlySha">;
+  key: Exclude<keyof UserPrefs, "bgmPack" | "hdPortTextures" | "hdPortraits" | "expeditionConsole" | "autoCheckUpdate" | "keepTabAlive" | "ignoredNightlySha">;
   label: string;
   hint: string;
 }

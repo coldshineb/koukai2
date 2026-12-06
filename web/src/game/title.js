@@ -24,14 +24,11 @@ export class Title {
     const { scr, palette, state } = this.c, g = state.model.globals;
     g.options = 0xff;                     // [0ca4] = FF: 环境设置全开
     scr.clear(0);                         // 07f7
-    if (this.ui.isModern && this.c.codec) {
-      palette.cur.set(palette.target);
-      palette.writeDAC();
-    } else {
+    await this.ui.stage.initTitlePalette(async () => {
       await palette.fadeToTarget();         // 98f8 属性寄存器恒等 + 99e8
       await palette.fadeBlack();            // 16063 之后 99f2
       await palette.fadeToTarget();         // 17546 开头
-    }
+    });
     // 1752c: 鼠标初始化 (4e47) + 4f44(0x27F, 0x18F): 把鼠标移到右下角 (驱动座标 y 再加 40 行)
     //   之后是/否框在鼠标位于 (27F,18F) 时改跟随文字光标 (0FEA:146d4), 所以这一步会影响确认框的位置
     this.c.sys.setMousePos(0x27f, 0x18f);
@@ -40,18 +37,11 @@ export class Title {
   }
   // 171a2(1); restart = 171a2(0) (1757d: 功能「结束游戏」后回到标题: 不做 1752c, 以 DATA1 #15 重新加载初始状态代替 162fd)
   async run(restart = false) {
-    const modernTitle = this.ui.isModern && !!this.c.codec;
     this.ui.stage.enterTitle();
-    if (modernTitle) this.c.scr.clear(0);
     this.c.scr.dirty = true;
     this.c.scr.setAtmosphere?.({ active: false });
     if (!restart) await this.init();
-    if (modernTitle) {
-      this.c.palette.cur.set(this.c.palette.target);
-      this.c.palette.writeDAC();
-    } else {
-      await this.c.palette.fadeToTarget();
-    }
+    await this.ui.stage.fadeTitleIn(() => this.c.palette.fadeToTarget());
     this.c.bgm.playSong(SONG_TITLE);
     if (restart) {
       if (this.c.campaign === "gaiden") await activateCampaign(this.c, "uw2");
@@ -61,18 +51,7 @@ export class Title {
     // 171f5: 期间 [03d8] = GRAPH2.DAT (是/否框也取自它; 与 GRAPH.DAT 第 0 张相同)
     this.c.graph.useFile("GRAPH2.DAT");
     this.c.saveFile ??= await SaveFile.open(this.c.ASSETS, this.c.initState, this.c.schema, this.c.codec);   // 170dc
-    if (this.ui.isModern && this.c.art) {
-      // 预加载主角头像与港海图集
-      for (let i = 0; i < 6; i++) {
-        const u = this.c.art.portraitUrl?.(i);
-        if (u) this.c.art.loadImage?.(u).catch(() => {});
-      }
-      if (!this.c.portAssets && !this.c.portAssetsPromise) {
-        this.c.portAssetsPromise = loadPortAssets(this.c)
-          .then(pa => (this.c.portAssets = pa))
-          .catch(() => null);
-      }
-    }
+    this.ui.stage.preloadTitleAssets(() => loadPortAssets(this.c));
     const r = await this.titleMenu();     // 1706a
     this.c.graph.useFile("GRAPH.DAT");    // 160bc
     return r;
@@ -82,12 +61,29 @@ export class Title {
     const { win, menu } = this.c, items = this.c.menuItems(MenuId.TITLE);
     const handlers = [() => this.cont(), () => this.newVoyage(), () => this.settings(), () => this.quit(items)];
     for (;;) {
+      if (this.c._pendingLoadSlot !== undefined) {
+        const pick = this.c._pendingLoadSlot;
+        this.c._pendingLoadSlot = undefined;
+        if (await this.loadSlot(pick)) {
+          this.ui.stage.enterClassicFramebuffer();
+          return 1;
+        }
+      }
       const sel = await this.ui.workbenches.runTitleMenu(items, async () => {
         await win.open(0x18, 0x30, 0x20, 0x90, 0);
         const picked = await menu.inlineMenu(0x18, 0x30, items.slice(0, 4), 0, 0x20);
         await win.close();
         return picked;
       });
+      if (this.c._pendingLoadSlot !== undefined) {
+        const pick = this.c._pendingLoadSlot;
+        this.c._pendingLoadSlot = undefined;
+        if (await this.loadSlot(pick)) {
+          this.ui.stage.enterClassicFramebuffer();
+          return 1;
+        }
+        continue;
+      }
       if (sel === 0xff) continue;
       const r = await handlers[sel]();
       if (r) {
@@ -112,23 +108,19 @@ export class Title {
   // 17004 结束游戏
   async quit(items) {
     const { win, con, menu, codec } = this.c;
-    if (this.ui.stage.isWideActive() && codec) {
-      const titleTxt = decodeCleanCstr(codec, items[3]);
-      const bodyTxt = captureConsoleText(this.c, () => this.c.message(0x3be));
-      this.ui.primitives.setDialog({ text: `${titleTxt}\n${bodyTxt}`, portraitId: null, waiting: false });
-      const yes = await menu.yesNo();
-      this.ui.primitives.setDialog(null);
-      if (!yes) return 0;
-      this.ui.stage.enterClassicFramebuffer();
-      await this.exitGame(0x80);
-      return 0x80;
-    }
-    await win.open(0x18, 0x30, 0x20, 0x50, 1);
-    con.setCursor(0x1f, 0x40); con.puts(items[3]);
-    con.setCursor(0x1a, 0x60); this.c.message(0x3be);
-    const yes = await menu.yesNo();
-    await win.close();
+    const yes = await this.ui.primitives.confirmDialog(
+      () => `${decodeCleanCstr(codec, items[3])}\n${captureConsoleText(this.c, () => this.c.message(0x3be))}`,
+      async () => {
+        await win.open(0x18, 0x30, 0x20, 0x50, 1);
+        con.setCursor(0x1f, 0x40); con.puts(items[3]);
+        con.setCursor(0x1a, 0x60); this.c.message(0x3be);
+        const r = await menu.yesNo();
+        await win.close();
+        return Boolean(r);
+      },
+    );
     if (!yes) return 0;
+    this.ui.stage.enterClassicFramebuffer();
     await this.exitGame(0x80);
     return 0x80;
   }
@@ -170,21 +162,25 @@ export class Title {
     for (let i = 0; i < SLOTS; i++) R[i] = { x0: 0xd0, x1: 0x1b0, y0: (i + 6) << 4, y1: ((i + 6) << 4) + 0x10 };
     R[SLOTS] = { x0: 0xd0, x1: 0x1b0, y0: 0x30, y1: 0x150 };
   }
+  async loadSlot(pick) {
+    const f = (this.c.saveFile ??= await SaveFile.open(this.c.ASSETS, this.c.initState, this.c.schema, this.c.codec));
+    const bytes = pick === "auto" ? f.store?.loadAutoBytes() : f.slot(pick);
+    if (!bytes) return false;
+    const targetCampaign = f.slotCampaign?.(pick) ?? "uw2";
+    if (this.c.campaign !== targetCampaign) {
+      await activateCampaign(this.c, targetCampaign, { skipStateReset: true });
+    }
+    this.applyLoad(bytes, f.slotExtraTradeLogs?.(pick), f.slotExtBytes?.(pick));
+    await this.afterLoad();
+    return true;
+  }
   // 16b3f: 读档 (阶段 5 优先使用现代存盘弹窗，支持自动存盘与实时导入 KOUKAI2.DAT)
   async loadMenu() {
     const { win, con, menu, sys } = this.c, f = this.c.saveFile;
     if (this.c.shell?.saveModal) {
       const pick = await this.c.shell.saveModal.open("load");
       if (pick === null) return 0;
-      const bytes = pick === "auto" ? f.store?.loadAutoBytes() : f.slot(pick);
-      if (!bytes) return 0;
-      const targetCampaign = f.slotCampaign?.(pick) ?? "uw2";
-      if (this.c.campaign !== targetCampaign) {
-        await activateCampaign(this.c, targetCampaign, { skipStateReset: true });
-      }
-      this.applyLoad(bytes, f.slotExtraTradeLogs?.(pick), f.slotExtBytes?.(pick));
-      await this.afterLoad();
-      return 1;
+      return (await this.loadSlot(pick)) ? 1 : 0;
     }
     const hdr = f.headers();
     await this.slotList(hdr, 0);

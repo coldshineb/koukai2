@@ -138,7 +138,6 @@ export function runDomDuelMove(round: number, isAttack: boolean, labels: string[
     labels.forEach((raw, i) => {
       const btn = document.createElement("button");
       btn.className = `uw2-battle-cmd-btn ${i === selected ? "selected" : ""}`;
-      btn.style.padding = "10px 26px";
       btn.textContent = toSimp(raw);
       btn.addEventListener("mouseenter", () => { selected = i; sync(); });
       btn.addEventListener("click", () => done(i));

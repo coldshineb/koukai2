@@ -31,38 +31,37 @@ export class Palace {
   // seg0:7e60 国王窗口
   king() {
     const { win, kao, scr, con, printf, codec } = this.c, K = this.kingRec;
-    if (this.ui.stage.isWideActive() && codec) {
-      const fid = K.portrait & 0xff;
-      this.ui.primitives.preloadPortrait(fid);
-      this._kingPrefix = decodeCleanCstr(codec, K.nameBytes);
-      this._kingPortrait = fid;
-      this.ui.primitives.setDialog({ text: "", portraitId: fid, speaker: this._kingPrefix || null, waiting: false });
-      return;
-    }
-    win.frame(0x0c, 0x120, 0x2f, 0x68, 0);
-    kao.drawNamed(scr, K.portrait, 0x0e, 0x12c);
-    con.right = 0x38; con.left = 0x17; con.setCursor(0x17, 0x128);
-    printf(this.F.kingName, K.nameBytes);
+    const fid = K.portrait & 0xff;
+    this._kingPrefix = codec ? decodeCleanCstr(codec, K.nameBytes) : "";
+    this._kingPortrait = fid;
+    this.ui.primitives.openSpeakerBanner(
+      { portraitId: fid, speaker: this._kingPrefix || null },
+      () => {
+        win.frame(0x0c, 0x120, 0x2f, 0x68, 0);
+        kao.drawNamed(scr, K.portrait, 0x0e, 0x12c);
+        con.right = 0x38; con.left = 0x17; con.setCursor(0x17, 0x128);
+        printf(this.F.kingName, K.nameBytes);
+      },
+    );
   }
   // seg0:7fa8 国王说话
   kingSay(n, ...a) {
-    const { sys, con, scr, message, codec } = this.c;
-    if (this.ui.stage.isWideActive() && codec) {
-      const body = captureConsoleText(this.c, () => message(n, ...a));
-      this.ui.primitives.setDialog({
-        text: body,
+    const { sys, con, scr, message } = this.c;
+    this.ui.primitives.saySpeakerBanner(
+      {
         portraitId: this._kingPortrait ?? null,
         speaker: this._kingPrefix || null,
-        waiting: false,
-      });
-      return;
-    }
-    sys.mouseHide();
-    con.right = 0x38; con.left = 0x17; con.setCursor(0x17, 0x140);
-    con.puts(this.F.kingTalk);
-    scr.fillCols(0x16, 0x140, 0x24, 0x40, 7);
-    message(n, ...a);
-    sys.mouseShow();
+        buildText: () => captureConsoleText(this.c, () => message(n, ...a)),
+      },
+      () => {
+        sys.mouseHide();
+        con.right = 0x38; con.left = 0x17; con.setCursor(0x17, 0x140);
+        con.puts(this.F.kingTalk);
+        scr.fillCols(0x16, 0x140, 0x24, 0x40, 7);
+        message(n, ...a);
+        sys.mouseShow();
+      },
+    );
   }
   async kingSayWait(n, ...a) { this.kingSay(n, ...a); await this.b.wait(); }
   async crewSays(n) { this.b.crewSpeaks([4, 3, 5, 2, 6]); this.c.message(n); await this.b.wait(); await this.b.closeTalk(); }   // seg0:9076

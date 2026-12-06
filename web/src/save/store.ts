@@ -313,6 +313,16 @@ export class SaveStore {
     this.persist();
   }
 
+  deleteAuto(): void {
+    this.bundle.autoSave = null;
+    this.persist();
+  }
+
+  restoreAuto(slot: SaveSlotV2): void {
+    this.bundle.autoSave = { ...slot, slotIndex: "auto" };
+    this.persist();
+  }
+
   saveAuto(
     stateBytes: Uint8Array,
     header15?: Uint8Array,
@@ -378,7 +388,7 @@ export class SaveStore {
   }
 
   /** 导出纯 JSON 字符串 (默认省略 _compat 以取得精简可读存盘) */
-  exportJson(opts: { pretty?: boolean; stripCompat?: boolean; slotIndex?: number } = {}): string {
+  exportJson(opts: { pretty?: boolean; stripCompat?: boolean; slotIndex?: number | "auto" } = {}): string {
     const stripCompat = opts.stripCompat ?? true;
     const strip = (slot: SaveSlotV2 | null): SaveSlotV2 | null => {
       if (!slot) return null;
@@ -386,6 +396,11 @@ export class SaveStore {
       const { _compat, ...cleanState } = slot.state;
       return { ...slot, state: cleanState };
     };
+    if (opts.slotIndex === "auto") {
+      const s = strip(this.bundle.autoSave ?? null);
+      if (!s) throw new Error("自动存档为空");
+      return JSON.stringify(s, null, opts.pretty ? 2 : 0);
+    }
     if (typeof opts.slotIndex === "number") {
       const s = strip(this.getSlot(opts.slotIndex));
       if (!s) throw new Error(`槽位 ${opts.slotIndex + 1} 为空`);

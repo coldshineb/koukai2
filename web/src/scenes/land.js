@@ -55,7 +55,6 @@ export class Land {
   // ================= 34d54 上陆 =================
   async run() {
     const m = this.m, g = m.globals, { menu, message, win, sys, palette } = this.c;
-    const wideDom = this.ui.stage.isWideActive();
     const has = () => g.discoveryId !== GameConst.EMPTY_SLOT && !(this.disc().flags & DiscoveryFlag.FOUND);
     const landed = g.seaFlags2 & SeaFlag2.LANDED_MASK;
     if (!landed) {
@@ -65,35 +64,28 @@ export class Land {
       const ok = await menu.yesNo();
       await win.close();
       if (!ok) { g.discoveryId = GameConst.EMPTY_SLOT; return; }
-    } else if (wideDom && this.sea.landFlag == null && landed !== SeaFlag2.LANDED_MASK) {
+    } else if (this.sea.landFlag == null && landed !== SeaFlag2.LANDED_MASK) {
       this.sea.landFlag = landed === 0x08 ? 1 : 0;
     }
     const r = sys.rng.random(100);                                      // 4dc4
     this.rt.b8e0 = ((m.heroPerson().getStats(7) * this.flag) & 0xffff) > r ? 1 : 0;
-    if (wideDom) {
-      const discovery = has();
-      if (discovery) this.initDiscovery();
-      else this.rt.bc18 = 0;
+    await this.ui.workbenches.runLandHub(this, has, async () => {
+      if (has()) { await this.discovery(); return; }                    // 34ccc
+      const items = this.c.menuItems(MenuId.LAND_ACT).slice(0, 4);      // 3383a: MENU #0x24
+      let si = 1;
       g.seaFlags2 &= ~SeaFlag2.LANDED_MASK;
-      await this.ui.workbenches.runLandHub(this, discovery);
-      if (!this.explorationInterrupted()) await palette.fadeToTarget();
-      return;
-    }
-    if (has()) { await this.discovery(); return; }                      // 34ccc
-    const items = this.c.menuItems(MenuId.LAND_ACT).slice(0, 4);        // 3383a: MENU #0x24
-    let si = 1;
-    g.seaFlags2 &= ~SeaFlag2.LANDED_MASK;
-    while (si) {
-      const sel = await menu.listMenu(0x40, 0x110, items, 0);           // 0fea:44c4 (不可取消)
-      if (sel === 0) si = await this.leave();                           // 340c0
-      else if (sel === 1) await this.repair();                          // 3453b
-      else if (sel === 2) await this.search();                          // 34734
-      else if (sel === 3) {                                             // [1004] |= [b8de] = 0 ? 0x3000 : 0x2800
-        this.stay(false);
-        si = 0;
+      while (si) {
+        const sel = await menu.listMenu(0x40, 0x110, items, 0);         // 0fea:44c4 (不可取消)
+        if (sel === 0) si = await this.leave();                         // 340c0
+        else if (sel === 1) await this.repair();                        // 3453b
+        else if (sel === 2) await this.search();                        // 34734
+        else if (sel === 3) {                                           // [1004] |= [b8de] = 0 ? 0x3000 : 0x2800
+          this.stay(false);
+          si = 0;
+        }
       }
-    }
-    await palette.fadeToTarget();                                       // 99e8
+      await palette.fadeToTarget();                                     // 99e8
+    });
   }
   // 340c0 离开: 0x1a1 是 → 0 (离开), 否 → 1
   async leave() { return (await this.ask(0x1a1)) ? 0 : 1; }
@@ -303,17 +295,15 @@ export class Land {
       const r = await this.b.listSel().select(0x8a, this.b.fleetShips());   // 340e5: 0fea:2dea + 清单 0x8a
       if (r < 0) break;
       const slot = this.c.persons[r] & 0xff, S = heroShipSlot(m, slot);
-      if (this.ui.stage.isWideActive()) {
-        await this.repairWide(slot, S);
-        continue;
-      }
-      if (!(await this.repairWin(S))) continue;                         // 340f5
-      for (;;) {
-        this.repairBars(S);                                             // 341cd
-        const sel = await menu.customMenu(3, 1, 1);                     // 0fea:4684 ([a158] = 3)
-        if (sel === 0xff) { await win.close(); break; }
-        await this.repairDo(slot, sel);                                 // 343a6
-      }
+      await this.ui.workbenches.runLandRepair(this, slot, S, async () => {
+        if (!(await this.repairWin(S))) return;                         // 340f5
+        for (;;) {
+          this.repairBars(S);                                           // 341cd
+          const sel = await menu.customMenu(3, 1, 1);                   // 0fea:4684 ([a158] = 3)
+          if (sel === 0xff) { await win.close(); break; }
+          await this.repairDo(slot, sel);                               // 343a6
+        }
+      });
     }
     sea.fleetDurability(sea.fleet);                                     // 0fea:83f9
   }
@@ -333,7 +323,7 @@ export class Land {
     });
   }
   // 340f5 现代羊皮纸上陆修理弹窗
-  async repairWide(slot, S) {
+  async repairWide(slot, S, pickRow) {
     const m = this.m;
     for (;;) {
       const rows = this.repairRows(S);
@@ -342,7 +332,7 @@ export class Land {
         return;
       }
       const shipName = toSimp(decodeCleanCstr(this.c.codec, m.ship(S.ship).nameBytes));
-      const sel = await this.ui.workbenches.runLandRepair(shipName, rows);
+      const sel = await pickRow(shipName, rows);
       if (sel == null || sel < 0) break;
       await this.repairDo(slot, sel);
     }
@@ -442,13 +432,10 @@ export class Land {
     if (!this.flag && !(await this.ask(0x1a8))) return;
     if (!this.rt.b8e0) return this.talk(0x1a9);
     if (this.workbench) { this.workbench.showWater(); return; }
-    if (this.ui.stage.isWideActive() && this.c.codec) {
-      const adds = await this.ui.workbenches.runLandWater(this.waterOptions());
-      if (adds) this.applyWater(adds);
-      return;
-    }
-    await this.talk(0x1aa);
-    await this.fillWater();                                             // 345b2
+    await this.ui.workbenches.runLandWater(this, async () => {
+      await this.talk(0x1aa);
+      await this.fillWater();                                           // 345b2
+    });
   }
   // 现代羊皮纸多船一体化上陆补水工作台（单窗批量调配各船水量、按粮补水/全补满）
   waterOptions() {

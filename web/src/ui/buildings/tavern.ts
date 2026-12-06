@@ -179,6 +179,7 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
 
           const slider = document.createElement("input");
           slider.type = "range";
+          slider.className = "uw2-slider";
           slider.min = "0";
           slider.max = String(rowMax);
           slider.value = String(draftMap.get(s.slot) || 0);

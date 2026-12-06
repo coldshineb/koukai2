@@ -7,11 +7,24 @@ import { closeExpeditionWindow } from "./expedition_window.ts";
 import { getNativePlatform } from "../save/storage_bridge.ts";
 import { initSafeAreaSync, isWorldInputLocked } from "./modals.ts";
 
+export interface HudNoticeOptions {
+  tone?: "info" | "warn" | "danger";
+  title?: string;
+  speaker?: string;
+  badge?: string;
+  message: string;
+  portraitUrl?: string | null;
+  portraitLoad?: () => Promise<string | null>;
+  durationMs?: number;
+}
+
 export interface ModernShellDeps {
   runtime: GameRuntime;
   saveBridge: Omit<SaveModalBridge, "onToast">;
   expeditionEnabled?: boolean;
   onToggleExpedition?: () => void;
+  onOpenSettings?: () => void | Promise<void>;
+  onReturnToTitle?: () => void;
 }
 
 export class ModernShell {
@@ -20,15 +33,23 @@ export class ModernShell {
   readonly overlay: HTMLElement;
   private pauseBadge: HTMLElement;
   private expeditionBtn: HTMLButtonElement | null = null;
+  private titleBtn: HTMLButtonElement | null = null;
   private expeditionEnabled = false;
+  private inGame = false;
+  private settingsBusy = false;
   private onToggleExpedition: (() => void) | null = null;
+  private onOpenSettings: (() => void | Promise<void>) | null = null;
+  private onReturnToTitle: (() => void) | null = null;
   private toastTimer: number | null = null;
   private toastEl: HTMLElement | null = null;
+  private noticeStackEl: HTMLElement | null = null;
 
   constructor(deps: ModernShellDeps) {
     this.runtime = deps.runtime;
     this.expeditionEnabled = Boolean(deps.expeditionEnabled);
     this.onToggleExpedition = deps.onToggleExpedition ?? null;
+    this.onOpenSettings = deps.onOpenSettings ?? null;
+    this.onReturnToTitle = deps.onReturnToTitle ?? null;
     this.overlay = document.getElementById("uw2-overlay") as HTMLElement;
     this.saveModal = new ModernSaveModal({
       ...deps.saveBridge,
@@ -121,6 +142,27 @@ export class ModernShell {
     saveBtn.textContent = "存档管理";
     saveBtn.addEventListener("click", () => this.saveModal.open());
 
+    const settingsBtn = document.createElement("button");
+    settingsBtn.className = "uw2-btn uw2-btn-icon";
+    settingsBtn.title = "环境设定";
+    settingsBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>设置</span>`;
+    settingsBtn.addEventListener("click", async () => {
+      if (this.settingsBusy || !this.onOpenSettings) return;
+      this.settingsBusy = true;
+      try {
+        await this.onOpenSettings();
+      } finally {
+        this.settingsBusy = false;
+      }
+    });
+
+    const titleBtn = document.createElement("button");
+    titleBtn.className = "uw2-btn";
+    titleBtn.textContent = "返回标题";
+    titleBtn.style.display = this.inGame ? "inline-flex" : "none";
+    titleBtn.addEventListener("click", () => this.onReturnToTitle?.());
+    this.titleBtn = titleBtn;
+
     const fsBtn = document.createElement("button");
     fsBtn.id = "uw2-fs-btn";
     fsBtn.className = "uw2-btn";
@@ -130,7 +172,7 @@ export class ModernShell {
       else document.exitFullscreen?.().catch(() => {});
     });
 
-    utilGroup.append(expBtn, tutBtn, saveBtn, fsBtn);
+    utilGroup.append(expBtn, tutBtn, saveBtn, settingsBtn, titleBtn, fsBtn);
     controls.append(speedGroup, bgmWrap, sfxWrap, utilGroup);
     bar.replaceChildren(brand, controls);
 
@@ -150,6 +192,19 @@ export class ModernShell {
       this.expeditionBtn.style.display = enabled ? "inline-flex" : "none";
     }
     if (!enabled) closeExpeditionWindow();
+  }
+
+  get isInGame(): boolean {
+    return this.inGame;
+  }
+
+  syncInGame(inGame: boolean): void {
+    if (this.inGame === inGame) return;
+    this.inGame = inGame;
+    if (!inGame) this.clearNotices();
+    if (this.titleBtn) {
+      this.titleBtn.style.display = inGame ? "inline-flex" : "none";
+    }
   }
 
   private mountTouchAssist(forceTouch: boolean): void {
@@ -274,5 +329,122 @@ export class ModernShell {
       this.toastEl = null;
       this.toastTimer = null;
     }, ms);
+  }
+
+  clearNotices(): void {
+    this.noticeStackEl?.replaceChildren?.();
+  }
+
+  showNotice(opts: HudNoticeOptions): () => void {
+    const tone = opts.tone ?? "info";
+    const dur = opts.durationMs ?? (tone === "danger" ? 6800 : tone === "warn" ? 5600 : 4800);
+    const parent = document.getElementById("uw2-stage") ?? document.body;
+    if (!this.noticeStackEl || this.noticeStackEl.parentNode !== parent) {
+      this.noticeStackEl?.remove?.();
+      const stack = document.createElement("div");
+      stack.className = "uw2-notice-stack";
+      stack.setAttribute("aria-live", "polite");
+      parent.appendChild(stack);
+      this.noticeStackEl = stack;
+    }
+
+    const card = document.createElement("div");
+    card.className = `uw2-notice-card${tone === "danger" ? " is-danger" : tone === "warn" ? " is-warn" : ""}`;
+    const stopEv = (e: Event) => e.stopPropagation();
+    card.addEventListener("pointerdown", stopEv);
+    card.addEventListener("mousedown", stopEv);
+    card.addEventListener("click", stopEv);
+
+    if (opts.portraitUrl || opts.portraitLoad) {
+      const avatar = document.createElement("img");
+      avatar.className = "uw2-notice-avatar";
+      avatar.alt = opts.speaker ?? opts.title ?? "";
+      if (opts.portraitUrl) {
+        avatar.src = opts.portraitUrl;
+      } else {
+        avatar.style.display = "none";
+        void opts.portraitLoad?.().then(src => {
+          if (src && card.isConnected !== false) {
+            avatar.src = src;
+            avatar.style.display = "";
+          }
+        }).catch(() => {});
+      }
+      card.appendChild(avatar);
+    }
+
+    const body = document.createElement("div");
+    body.className = "uw2-notice-body";
+
+    const head = document.createElement("div");
+    head.className = "uw2-notice-head";
+
+    const titleWrap = document.createElement("div");
+    titleWrap.className = "uw2-notice-title-wrap";
+    const headingParts = [opts.speaker, opts.title].filter(Boolean);
+    const titleEl = document.createElement("span");
+    titleEl.className = "uw2-notice-title";
+    titleEl.textContent = headingParts.join(" · ") || "航海通知";
+    titleWrap.appendChild(titleEl);
+
+    if (opts.badge) {
+      const badgeEl = document.createElement("span");
+      badgeEl.className = "uw2-notice-badge";
+      badgeEl.textContent = opts.badge;
+      titleWrap.appendChild(badgeEl);
+    }
+
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let dismissed = false;
+    const setTimerFn = typeof window?.setTimeout === "function" ? window.setTimeout.bind(window) : setTimeout;
+    const clearTimerFn = typeof window?.clearTimeout === "function" ? window.clearTimeout.bind(window) : clearTimeout;
+
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      if (timerId !== null) clearTimerFn(timerId);
+      timerId = null;
+      card.remove();
+    };
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "uw2-notice-close";
+    closeBtn.textContent = "×";
+    closeBtn.title = "关闭通知";
+    closeBtn.setAttribute("aria-label", "关闭通知");
+    closeBtn.addEventListener("pointerdown", stopEv);
+    closeBtn.addEventListener("mousedown", stopEv);
+    closeBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      dismiss();
+    });
+
+    head.append(titleWrap, closeBtn);
+
+    const msgEl = document.createElement("div");
+    msgEl.className = "uw2-notice-msg";
+    msgEl.textContent = opts.message;
+
+    body.append(head, msgEl);
+    card.appendChild(body);
+
+    const stack = this.noticeStackEl;
+    stack.appendChild(card);
+    while (stack.children.length > 4) {
+      stack.firstElementChild?.remove();
+    }
+
+    const scheduleDismiss = () => {
+      if (dur <= 0 || dismissed) return;
+      if (timerId !== null) clearTimerFn(timerId);
+      timerId = setTimerFn(dismiss, dur);
+    };
+    card.addEventListener("mouseenter", () => {
+      if (timerId !== null) { clearTimerFn(timerId); timerId = null; }
+    });
+    card.addEventListener("mouseleave", scheduleDismiss);
+    scheduleDismiss();
+    return dismiss;
   }
 }

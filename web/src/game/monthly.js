@@ -3,6 +3,7 @@
 import { faUmin, faUmax, faLdiv, faLmul } from "./fleetai.js";
 import { FleetFlag, GameConst, ShipSlotFlag, TreatyFlag } from "../model/flags.ts";
 import { getCashCap } from "../core/prefs.ts";
+import { getUI } from "../ui/dos/legacy_presenter.ts";
 import {
   fleetByAddr,
   fleetShipSlot,
@@ -13,6 +14,7 @@ import {
   setFleetOfficer,
   setHeroMoney,
   writePersonNamePart,
+  pickCrewSpeaker,
 } from "../model/world_helpers.ts";
 
 const moS16 = v => (v << 16) >> 16;
@@ -420,13 +422,23 @@ export class Monthly {
       pv.loyalty = faUmin(faUmax(0, v), 100);
     }
     if (!(m.globals.weather & 0x0f) && total !== 0 && m.globals.port === GameConst.EMPTY_SLOT) {
-      sys.mouseHide();
-      this.ai.sea.b.crewSpeaks([4, 3, 5, 2, 6]);                                // seg0:9076
-      message(msg, total);
-      await menu.waitPrompt();                                                   // 0fea:490b
-      await win.close();                                                         // 796d
-      con.right = 0x50;                                                          // [8a22]
-      sys.mouseShow();
+      const b = this.ai.sea.b;
+      const speakerIdx = pickCrewSpeaker(m, [4, 3, 5, 2, 6]);
+      await getUI(this.c).stage.notifySeaSalary({
+        speakerIdx,
+        paid: msg === 0x23e,
+        amount: total,
+        msgId: msg,
+        classicFallback: async () => {
+          sys.mouseHide();
+          b.crewSpeaks([4, 3, 5, 2, 6]);                                    // seg0:9076
+          message(msg, total);
+          await menu.waitPrompt();                                           // 0fea:490b
+          await win.close();                                                 // 796d
+          con.right = 0x50;                                                  // [8a22]
+          sys.mouseShow();
+        },
+      });
     }
   }
 }

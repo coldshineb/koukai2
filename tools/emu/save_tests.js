@@ -131,10 +131,12 @@
       U.decodeCleanCstr(codec, reloadedSt.model.ship(0).nameBytes) === shipUtf8 &&
       U.decodeCleanCstr(codec, reloadedSt.model.port(100).nameBytes) === portUtf8);
 
-    // Auto-save roundtrip
+    // Auto-save roundtrip + export/delete
     store2.saveAuto(newgame);
     const autoBytes = store2.loadAutoBytes();
     check("SaveStore autoSave roundtrip == newgame.bin", autoBytes !== null && eqBytes(autoBytes, newgame));
+    const autoJson = JSON.parse(store2.exportJson({ slotIndex: "auto" }));
+    check("SaveStore.exportJson(auto) returns single autoSave slot", autoJson.slotIndex === "auto");
 
     // SaveFile backed by SaveStore
     const sf = new U.SaveFile(new Uint8Array(U.FILE_SIZE || 328991), store2);
@@ -143,6 +145,12 @@
     sf.writeSlot(9, h15, newgame);
     check("SaveFile(store).slot(9) roundtrip == newgame.bin", eqBytes(sf.slot(9), newgame));
     check("SaveFile(store).header(9)[0] == '1'", sf.header(9)[0] === 0x31);
+    sf.writeSlot(8, undefined, newgame);
+    check("SaveFile(store).writeSlot without header15 roundtrips cleanly", eqBytes(sf.slot(8), newgame));
+    sf.deleteSlot("auto");
+    check("SaveFile(store).deleteSlot('auto') clears bundle.autoSave", store2.bundle.autoSave === null && store2.loadAutoBytes() === null);
+    sf.restoreAuto(autoJson);
+    check("SaveFile(store).restoreAuto recovers deleted autoSave roundtrip", eqBytes(store2.loadAutoBytes(), newgame));
   }
 
   // ---- 4. Gaiden KOUKAIGD.DAT read-only import (312,411 bytes = 0x97 + 10 × 0x79FA) ----

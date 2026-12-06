@@ -30,8 +30,7 @@ import {
   setWaterRationPct,
 } from "../model/world_helpers.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
-import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
-import { encodeTextLossy } from "../ui/t2s.ts";
+import { captureConsoleText, decodeCleanCstr, toSimp } from "../ui/text_util.ts";
 
 const cmHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
 const cmStrlen = s => { let n = 0; while (n < s.length && s[n]) n++; return n; };
@@ -78,17 +77,20 @@ export class Commands {
   //   动画效果开: TRANSIT.DAT 0x4b00 + 0x2d0n 的 0x2d0 bytes 以 seg0:055e (044d 模式 0: 每栏 3 bytes = 平面 0..2, 平面 3 不动) 粘贴
   //   关: seg0:063e 以 [0c86]+0 (全 FF) 模式 0x107 (XOR 色 7) 反白
   press(n) {
-    const { scr, gfx, art } = this.c, y = 0x48 + 0x50 * n;
-    if (this.ui.stage.isWideActive()) return;
-    this.pressSave = scr.saveRegion(0x4d * 8, y, 24, 0x50);
-    if (this.m.globals.options & OptionFlag.ANIMATION) {
-      art?.drawSheetTile(scr, "hud_buttons", n, 0x4d * 8, y);
-    } else scr.glyphMode(0x4d, y, 3, 0x50, gfx.subarray(0), 0x107);
+    this.ui.stage.runClassicOnly(() => {
+      const { scr, gfx, art } = this.c, y = 0x48 + 0x50 * n;
+      this.pressSave = scr.saveRegion(0x4d * 8, y, 24, 0x50);
+      if (this.m.globals.options & OptionFlag.ANIMATION) {
+        art?.drawSheetTile(scr, "hud_buttons", n, 0x4d * 8, y);
+      } else scr.glyphMode(0x4d, y, 3, 0x50, gfx.subarray(0), 0x107);
+    });
   }
   // seg0:937e 还原 (2997)
   release(n) {
-    if (this.ui.stage.isWideActive() || !this.pressSave) return;
-    this.c.scr.restoreRegion(this.pressSave, 0, 0x48 + 0x50 * n, 0x50);
+    this.ui.stage.runClassicOnly(() => {
+      if (!this.pressSave) return;
+      this.c.scr.restoreRegion(this.pressSave, 0, 0x48 + 0x50 * n, 0x50);
+    });
   }
   // 20b0c 右侧菜单 (y, 项目)
   async popMenu(y, items, title = "") {
@@ -132,35 +134,8 @@ export class Commands {
   cap(fn) {
     return captureConsoleText(this.c, fn);
   }
-  buildFleetRows({ skipScrapped = false } = {}) {
-    const m = this.m, b = this.b, n = b.fleetShips(), rows = [];
-    for (let i = 0; i < n; i++) {
-      const slot = this.c.persons[i], S = heroShipSlot(m, slot), M = m.crewSlot(slot);
-      const capId = M.captain;
-      const scrapped = !!(capId & 0x80);
-      if (skipScrapped && scrapped) continue;
-      const ship = m.ship(S.ship);
-      const crew = S.crew, maxCrew = ship.maxCrew;
-      const drv = Math.trunc(crew * M.lookRatio / 100);
-      const look = Math.trunc(crew * M.navRatio / 100);
-      const deck = Math.max(0, crew - drv - look);
-      const capLoad = ship.maxCargo || 1;
-      const loadPct = Math.trunc((b.cargoUsed(slot) * 100) / capLoad);
-      const spd = (b.shipSpeed(slot) + 1) >> 1;
-      rows.push({
-        slot,
-        name: this.dec(ship.nameBytes),
-        captain: scrapped ? "----" : this.dec(m.person(capId).givenNameBytes),
-        crewText: `${crew}/${maxCrew} (${drv}/${look}/${deck})`,
-        loadText: `${loadPct}%`,
-        speedText: `${spd}`,
-        disabled: scrapped,
-      });
-    }
-    return rows;
-  }
   // ================= 情报 1fd9:0e33 (20bc3) =================
-  async info() {
+  async info(initialTab = 0) {
     const m = this.m, g = m.globals, w = getWorkState(m), { menu, palette } = this.c, items = this.c.menuItems(0x1a).slice(0, 10), b = this.b, p = this.p;
     await this.ui.workbenches.runInfoHub(this, async () => {
       const cargo = this.anyCargo();
@@ -176,12 +151,12 @@ export class Commands {
           case 0: if (await this.fleetInfo()) await this.reenter(); break;
           case 1:
             await this.shipInfos();
-            if (!this.ui.stage.isWideActive()) {
+            await this.ui.stage.runClassicAsync(async () => {
               await palette.fadeBlack(); p.clearCache(); p.drawMap();
               palette.selectTimePalette(this.rt.time, g.port === GameConst.EMPTY_SLOT, g.weather); await palette.fadeToTarget();
-            }
+            });
             break;
-          case 2: await this.personInfos(); if (!this.ui.stage.isWideActive()) { p.clearCache(); p.drawMap(); } break;
+          case 2: await this.personInfos(); this.ui.stage.runClassicOnly(() => { p.clearCache(); p.drawMap(); }); break;
           case 3: await this.lordInfo(this.dec(items[3])); break;
           case 4: await this.cargoInfos(); break;
           case 5: await this.cargoList(); break;
@@ -194,8 +169,8 @@ export class Commands {
           default: di = 1;
         }
       } while (!di);
-      if (!this.ui.stage.isWideActive()) await this.redrawMap();
-    });
+      await this.ui.stage.runClassicAsync(() => this.redrawMap());
+    }, initialTab);
   }
   // 20b6a 舰队中有船且载有商品 (+16..+1a ≠ FF) 的船位
   anyCargo() {
@@ -340,13 +315,7 @@ export class Commands {
         const s = await this.pickShip();
         if (s === 0xff) break;
         const domData = this.shipInfo(s, 0x0f);
-        await this.ui.workbenches.runShipInfo(domData, async () => {
-          if (this.ui.stage.isWideActive()) {
-            await menu.waitRelease();
-            await menu.waitPress();
-            await menu.waitRelease();
-          }
-        });
+        await this.ui.workbenches.runShipInfo(domData, async () => {});
       }
     } finally {
       this.ui.stage.popStage(snap);
@@ -395,26 +364,47 @@ export class Commands {
     if (this.c.codec && this.c.art && scr.hdCtx) {
       const dec = bts => this.dec(bts);
       const capFn = fn => this.cap(fn);
+      const cannonIdx = S.flags & 7;
+      const gunWeight = cannonIdx ? s16(T.gunW[cannonIdx] * S.guns) : 0;
+      const deckCrew = (s0 - a - bb) & 0xffff;
+      const speedKt = (b.shipSpeed(slot) + 1) >> 1;
       const leftLines = [
         dec(tmpl.nameBytes),
         capFn(() => message(0x374, ship.nameBytes)),
         capFn(() => message(0x375, cap.givenNameBytes)),
-        capFn(() => message(0x377, T.cannons[S.flags & 7])),
+        capFn(() => message(0x377, T.cannons[cannonIdx])),
       ];
-      if (S.flags & 7) {
-        leftLines.push(capFn(() => message(0x378, S.guns, ship.maxGuns, s16(T.gunW[S.flags & 7] * S.guns))));
+      if (cannonIdx) {
+        leftLines.push(capFn(() => message(0x378, S.guns, ship.maxGuns, gunWeight)));
       }
       leftLines.push(
-        capFn(() => { message(0x379); message(0x37a, a, bb, (s0 - a - bb) & 0xffff); }),
+        capFn(() => { message(0x379); message(0x37a, a, bb, deckCrew); }),
         capFn(() => message(0x37b, TR.minCrew)),
         capFn(() => { message(0x37c); message(0x37d, pct); }),
-        capFn(() => message(0x37e, (b.shipSpeed(slot) + 1) >> 1)),
+        capFn(() => message(0x37e, speedKt)),
       );
       const data = {
         typeId: ship.type,
         figureheadId: fh,
         supplies: sup,
         leftLines: leftLines.filter(Boolean),
+        meta: {
+          shipTitle: capFn(() => message(0x374, ship.nameBytes)),
+          shipClass: dec(tmpl.nameBytes),
+          captainName: dec(cap.givenNameBytes),
+          cannonName: dec(T.cannons[cannonIdx]),
+          hasCannon: cannonIdx !== 0,
+          guns: S.guns,
+          maxGuns: ship.maxGuns,
+          gunWeight,
+          driveCrew: a,
+          watchCrew: bb,
+          deckCrew,
+          curCrew: s0,
+          minCrew: TR.minCrew,
+          loadPct: pct,
+          speedKt,
+        },
         bars: lab.slice(0, 7).map((l, i) => ({ label: dec(l), cur: cur[i], max: s16(max[i]) })),
       };
       void this.c.art.preloadUrls([this.c.art.shipUrl(data.typeId), fh ? this.c.art.figureheadUrl(fh) : null]);
@@ -431,13 +421,7 @@ export class Commands {
         const r = await this.b.listSel().select(0x86, n);
         if (r === -1) break;
         const domData = this.personInfo(this.c.persons[r], 0x0f, 1);
-        await this.ui.workbenches.runPersonInfo(domData, async () => {
-          if (this.ui.stage.isWideActive()) {
-            await menu.waitRelease();
-            await menu.waitPress();
-            await menu.waitRelease();
-          }
-        });
+        await this.ui.workbenches.runPersonInfo(domData, async () => {});
       }
     } finally {
       this.ui.stage.popStage(snap);
@@ -498,27 +482,45 @@ export class Commands {
     if (this.c.codec && this.c.art && scr.hdCtx) {
       const dec = bts => this.dec(bts);
       const cap = fn => this.cap(fn);
+      const fullName = cap(() => message(0x381, P.givenNameBytes, P.familyNameBytes));
       const headerLines = [
-        cap(() => message(0x381, P.givenNameBytes, P.familyNameBytes)),
+        fullName,
         cap(() => message(0x382, P.age)),
       ];
+      const shipLabel = mode && si7 !== 0xff ? cap(() => message(0x374, shipR.nameBytes)) : "";
+      const roleLabel = mode ? dec(b.T.crewRoles[P.role]) : "";
       if (mode) {
         const shipTxt = si7 !== 0xff ? cap(() => message(0x39d, shipR.nameBytes)) : "";
         const roleTxt = cap(() => message(0x380, b.T.crewRoles[P.role]));
         headerLines.push([shipTxt, roleTxt].filter(Boolean).join("  "));
       }
       const detailLines = [];
+      let titleLabel = "";
+      let titleValue = "";
+      let salary = null;
       if (mode) {
         if (isHero) {
           const ti = H.rank;
           if (m.isGaiden && g.hero === 1) {
             const prNames = ["见习海盗", "战士", "猛士", "英雄"];
-            detailLines.push(`海盗等级  ${prNames[Math.max(0, Math.min(3, ti))]}`);
+            titleLabel = "海盗等级";
+            titleValue = prNames[Math.max(0, Math.min(3, ti))];
+            detailLines.push(`${titleLabel}  ${titleValue}`);
           } else {
+            titleLabel = cap(() => message(0x383)).replace(/[:：\s]+$/g, "") || "爵位";
+            titleValue = ti
+              ? dec(g.hero === 5 ? b.T.ottomanTitles[ti] : b.T.titles[ti])
+              : (cap(() => message(0x384)).trim() || "无");
             detailLines.push(cap(() => { message(0x383); if (ti) printf(S0.piTitle, g.hero === 5 ? b.T.ottomanTitles[ti] : b.T.titles[ti]); else message(0x384); }));
           }
         } else {
-          for (let i = 0; i < GameConst.PARTY_SLOTS; i++) if (m.partyCrew(i) === n) detailLines.push(cap(() => message(0x385, 10 * getPartySalaryUnit(m, i))));
+          for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
+            if (m.partyCrew(i) === n) {
+              salary = 10 * getPartySalaryUnit(m, i);
+              detailLines.push(cap(() => message(0x385, salary)));
+              break;
+            }
+          }
         }
       }
       detailLines.push(
@@ -536,6 +538,24 @@ export class Commands {
         headerLines: headerLines.filter(Boolean),
         stats: b.T.stats.slice(0, 7).map((lb, i) => ({ label: dec(lb), val: P.getStats(i) })),
         detailLines: detailLines.filter(Boolean),
+        meta: {
+          isHero,
+          mode: Boolean(mode),
+          fullName,
+          age: P.age,
+          shipName: shipLabel,
+          roleLabel,
+          titleLabel,
+          titleValue,
+          salary,
+          loyalty: P.loyalty,
+          navLevel: P.navLevel,
+          navExp: P.navExp,
+          battleLevel: P.battleLevel,
+          battleExp: P.battleExp,
+          nation: dec(this.p.nations[P.face & 0x0f]),
+          skills: T.skills.map((sk, i) => ({ label: dec(sk), owned: Boolean(P.skills & (0x10 >> i)) })),
+        },
       };
       return data;
     }
@@ -547,27 +567,33 @@ export class Commands {
     const fames = [H.tradeFame, H.pirateFame, H.adventureFame];
     await this.ui.workbenches.runLordInfo(
       () => {
-        const faceId = m.heroPerson().portrait & 0xff;
+        const heroP = m.heroPerson();
+        const faceId = heroP.portrait & 0xff;
+        const bars = Math.trunc(money / 10000);
+        const gold = money % 10000;
         return {
           title,
           headerRaw: this.cap(() => message(0x38e)),
           portraitUrl: art?.portraitUrl?.(faceId) ?? null,
+          heroName: this.cap(() => message(0x381, heroP.givenNameBytes, heroP.familyNameBytes)),
+          bars,
+          gold,
           moneyLines: [
-            this.cap(() => message(0x38f, money % 10000)),
-            this.cap(() => message(0x390, Math.trunc(money / 10000))),
+            this.cap(() => message(0x38f, gold)),
+            this.cap(() => message(0x390, bars)),
           ],
           fameHeader: this.cap(() => message(0x391)),
           fameLines: [0, 1, 2].map(i => ({
-            label: this.cap(() => message(0x392, lab[i], fames[i])),
+            label: this.dec(lab[i]),
             value: fames[i],
           })),
           nations: [0, 1, 2, 3, 4, 5].map(i => {
             const v = H.getCountryStanding(i);
             const diff = v - 100;
             return {
-              label: this.cap(() => message(0x393, this.p.nations[i])),
+              label: this.dec(this.p.nations[i]),
               value: v,
-              rawText: diff < 0 ? `-${Math.abs(diff)}` : String(diff),
+              rawText: diff > 0 ? `+${diff}` : String(diff),
             };
           }),
         };
@@ -796,7 +822,7 @@ export class Commands {
     v(x0, y0, y1); h(y1, x0, x1); v(x1, y0, y1); h(y0, x0, x1);
   }
   // ================= 经营 1fd9:0fdc (20d6c) =================
-  async manage() {
+  async manage(initialTab = 0) {
     const { menu } = this.c, items = this.c.menuItems(0x1b).slice(0, 6), b = this.b;
     await this.ui.workbenches.runFleetHub(this, async () => {
       let si = 0;
@@ -806,75 +832,24 @@ export class Commands {
         const r = await this.popMenu(0x88, items);
         if (r !== 0xff) {
           const title = this.dec(items[r]);
-          if (!this.ui.stage.isWideActive()) b.fleetTable();
+          this.ui.stage.runClassicOnly(() => b.fleetTable());
           switch (r) {
             case 0: await this.captains(title); break;                           // 1ea39
             case 1: await this.personnel(title); break;                          // 1ed2d
             case 2: await this.sailors(title); break;                            // 1ef45
             case 3: await this.ratios(title); break;                             // 1f33d
-            case 4: await this.scrap(title); if (!this.ui.stage.isWideActive()) { this.p.clearCache(); this.p.drawMap(); b.fleetTable(); } break;
-            case 5:
-              if (this.ui.stage.isWideActive()) await this.wideDistribute(title);
-              else await b.distribute(new Array(9).fill(0xff), new Array(9).fill(0));
+            case 4:
+              await this.scrap(title);
+              this.ui.stage.runClassicOnly(() => { this.p.clearCache(); this.p.drawMap(); b.fleetTable(); });
               break;
+            case 5: await b.distribute(new Array(9).fill(0xff), new Array(9).fill(0)); break;
           }
         } else {
           si = 1;
         }
       } while (!si);
-      if (!this.ui.stage.isWideActive()) await this.redrawMap();
-    });
-  }
-  async wideDistribute(title) {
-    const m = this.m, b = this.b;
-    for (;;) {
-      const rows = this.buildFleetRows();
-      const srcIdx = await this.ui.primitives.selectFleetTable({ title, rows });
-      if (srcIdx == null || srcIdx < 0) return;
-      const srcSlot = rows[srcIdx].slot, srcM = m.crewSlot(srcSlot);
-      const entries = [];
-      const supNames = b.LO.supplies.map(x => this.dec(x));
-      const supVals = [
-        Math.trunc(srcM.water / 10),
-        Math.trunc(srcM.food / 10),
-        srcM.material,
-        srcM.ammo,
-      ];
-      for (let k = 0; k < 4; k++) if (supVals[k] > 0) entries.push({ kind: "sup", k, label: supNames[k], have: supVals[k] });
-      for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-        const g = srcM.getCargoGoods(k);
-        const amt = srcM.getCargoAmts(k);
-        if (g < 46 && amt > 0) entries.push({ kind: "good", k, g, label: this.dec(b.LO.goods[g]), have: amt });
-      }
-      if (!entries.length) continue;
-      const pickItem = await this.c.menu.listMenu(0x20, 0x60, entries.map(e => encodeTextLossy(this.c.font, `${e.label} ${e.have}{00}`)), 1);
-      if (pickItem === 0xff || !entries[pickItem]) continue;
-      const item = entries[pickItem];
-      const dstIdx = await this.ui.primitives.selectFleetTable({ title: `${title} → ${item.label}`, rows });
-      if (dstIdx == null || dstIdx < 0 || dstIdx === srcIdx) continue;
-      const dstSlot = rows[dstIdx].slot, dstM = m.crewSlot(dstSlot);
-      const dstCap = m.ship(heroShipSlot(m, dstSlot).ship).maxCargo;
-      const dstFree = Math.max(0, dstCap - b.cargoUsed(dstSlot));
-      const maxMove = Math.min(item.have, dstFree);
-      if (maxMove <= 0) continue;
-      const amt = await b.numpad.input(0, maxMove);
-      if (!amt) continue;
-      if (item.kind === "sup") {
-        const props = ["water", "food", "material", "ammo"], prop = props[item.k], mul = item.k < 2 ? 10 : 1;
-        srcM[prop] -= amt * mul;
-        dstM[prop] += amt * mul;
-      } else {
-        let dstK = -1;
-        for (let j = 0; j < GameConst.CARGO_SLOTS; j++) if (dstM.getCargoGoods(j) === item.g) { dstK = j; break; }
-        if (dstK < 0) for (let j = 0; j < GameConst.CARGO_SLOTS; j++) if (dstM.getCargoGoods(j) === GameConst.EMPTY_SLOT) { dstK = j; break; }
-        if (dstK >= 0) {
-          srcM.setCargoAmts(item.k, item.have - amt);
-          if (item.have - amt === 0) srcM.setCargoGoods(item.k, GameConst.EMPTY_SLOT);
-          dstM.setCargoGoods(dstK, item.g);
-          dstM.setCargoAmts(dstK, dstM.getCargoAmts(dstK) + amt);
-        }
-      }
-    }
+      await this.ui.stage.runClassicAsync(() => this.redrawMap());
+    }, initialTab);
   }
   // 1e8b5 舰队表各列的点击区 (x 0x88..0x1b8, 第 i 列 y = (i+3)×0x18) 与第 n 区 (整张表); [8a28] = 0x0f
   fleetRects() {
@@ -888,19 +863,8 @@ export class Commands {
   winE2() { this.c.win.shadowedSaved(0x10, 0xa0, 0x24, 0x48, 1); }       // 1e89e
   winBot() { this.c.win.shadowedSaved(0x1e, 0x120, 0x1c, 0x48, 1); }     // 1edb5
   // 1ea39 船长变更: 选船 → 清单 0x89 (主角 + 船员, 12d8c) → 1e921; Esc 时主角必须是某艘船的船长 (1e9d6), 否则 0xe2 并继续
-  async captains(title = "") {
+  async captains() {
     const { menu } = this.c, b = this.b;
-    if (this.ui.stage.isWideActive() && this.c.codec) {
-      for (;;) {
-        const rows = this.buildFleetRows();
-        const r = await this.ui.primitives.selectFleetTable({ title, rows });
-        if (r == null || r < 0) { if (await this.heroCaptain()) return; continue; }
-        const slot = rows[r].slot;
-        const s = await b.listSel().select(0x89, b.captainPool());
-        if (s === -1) continue;
-        this.setCaptain(slot, this.c.persons[s]);
-      }
-    }
     for (;;) {
       const n = this.fleetRects();
       const r = await menu.customMenu(n, 1, 1);
@@ -938,37 +902,12 @@ export class Commands {
     M.captain = p;
   }
   // 1ed2d 人事变更
-  async personnel(title = "") {
-    const m = this.m, { win, con, menu, message, art } = this.c, S = this.S;
+  async personnel() {
+    const m = this.m, { win, con, menu, message } = this.c, S = this.S;
     this.posts = [0xff, 0xff, 0xff];
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
       const n = m.partyCrew(i); if (n === GameConst.EMPTY_SLOT) continue;
       const r = m.person(n).role; if (r >= 3 && r <= 5) this.posts[r - 3] = n;
-    }
-    if (this.ui.stage.isWideActive() && this.c.codec) {
-      if (!this.b.crewCount()) {
-        await this.ui.primitives.notice(() => this.cap(() => message(0xe5)));
-        return;
-      }
-      const roleLabels = [this.dec(this.b.T.crewRoles[3]), this.dec(this.b.T.crewRoles[4]), this.dec(this.b.T.crewRoles[5])];
-      for (;;) {
-        const r = await this.ui.primitives.selectPersonnel(title, () =>
-          [0, 1, 2].map(k => {
-            const pid = this.posts[k];
-            if (pid === 0xff) return { roleLabel: roleLabels[k], personName: "", portraitUrl: null };
-            const P = m.person(pid);
-            const face = P.portrait & 0xff;
-            return {
-              roleLabel: roleLabels[k],
-              personName: this.dec(P.givenNameBytes),
-              portraitUrl: !(P.portrait & 0xc000) && face < 256 ? art?.portraitUrl?.(face) ?? null : null,
-            };
-          }),
-        );
-        if (r == null || r < 0) break;
-        await this.setPost(r);
-      }
-      return;
     }
     win.shadowedSaved(0x12, 0x60, 0x1c, 0x60, 1);
     con.puts(S.pAssist); con.setCursor(con.left, 0x88); con.puts(S.pAccount); con.setCursor(con.left, 0xa0); con.puts(S.pBosun);
@@ -1015,26 +954,9 @@ export class Commands {
     this.winE2(); message(0xe4, P.givenNameBytes, roles[P.role]); await this.waitClose();
   }
   // 1ef45 水手编组
-  async sailors(title = "") {
+  async sailors() {
     const { win, con, menu, message, printf } = this.c, S = this.S;
     this.pool = 0; this.poolMorale = 0;
-    if (this.ui.stage.isWideActive() && this.c.codec) {
-      const restLbl = this.dec(S.slRest);
-      for (;;) {
-        const rows = this.buildFleetRows();
-        const r = await this.ui.primitives.selectFleetTable({ title, badgeText: `${restLbl}: ${this.pool}`, rows });
-        if (r == null || r < 0) {
-          if (!this.pool) break;
-          this.ui.primitives.setDialog({ text: this.cap(() => message(0xe7)), portraitId: null, waiting: false });
-          const yes = await menu.yesNo();
-          this.ui.primitives.setDialog(null);
-          if (yes) break;
-          continue;
-        }
-        await this.assignSailors(rows[r].slot);
-      }
-      return;
-    }
     win.shadowedSaved(0x3c, 0x10, 0x0e, 0x48, 1);
     con.puts(S.slColor); con.puts(S.slRest);
     for (;;) {
@@ -1059,16 +981,17 @@ export class Commands {
     const M = m.crewSlot(slot), S = heroShipSlot(m, slot), ship = m.ship(S.ship);
     const di = S.crew, mor = M.morale, pool = this.pool, pm = this.poolMorale;
     const max = cmUmin(di + pool, ship.maxCrew);
-    let si;
-    if (this.ui.stage.isWideActive()) {
-      this.ui.primitives.setDialog({ text: this.cap(() => message(0xe6, ship.nameBytes, max)), portraitId: null, waiting: false });
-      si = (await b.numpad.input(0, max)) & 0xffff;
-      this.ui.primitives.setDialog(null);
-    } else {
-      this.winBot(); message(0xe6, ship.nameBytes, max);
-      si = (await b.numpad.input(0, max)) & 0xffff;
-      await win.close();
-    }
+    const si = (await this.ui.primitives.promptNumber(
+      () => this.cap(() => message(0xe6, ship.nameBytes, max)),
+      0,
+      max,
+      async () => {
+        this.winBot(); message(0xe6, ship.nameBytes, max);
+        const v = (await b.numpad.input(0, max)) & 0xffff;
+        await win.close();
+        return v;
+      },
+    )) & 0xffff;
     S.crew = si;
     this.pool = (pool - si + di) & 0xffff;
     M.morale = 0;
@@ -1077,16 +1000,8 @@ export class Commands {
     if (this.pool) this.poolMorale = (di < si ? pm : Math.trunc((pm * pool + (di - si) * mor) / this.pool)) & 0xff;
   }
   // 1f33d 水手比例: 选船 → 1f25a
-  async ratios(title = "") {
+  async ratios() {
     const { menu } = this.c;
-    if (this.ui.stage.isWideActive() && this.c.codec) {
-      for (;;) {
-        const rows = this.buildFleetRows();
-        const r = await this.ui.primitives.selectFleetTable({ title, rows });
-        if (r == null || r < 0) return;
-        await this.ratio(rows[r].slot, rows[r].name);
-      }
-    }
     for (;;) {
       const n = this.fleetRects();
       const r = await menu.customMenu(n, 1, 1);
@@ -1168,28 +1083,18 @@ export class Commands {
     con.setCursor(con.left + 6, 0x140); const v = 100 - v8 - v9; printf(S.rNum, s0 - c - a, v); this.bar(con.left + 7, 0x134, v);
   }
   // 1f4ae 舰船销毁
-  async scrap(title = "") {
+  async scrap() {
     const m = this.m, { menu, message } = this.c, b = this.b;
     if (b.fleetShips() === 1) {
       if (await this.ui.primitives.notice(() => this.cap(() => message(0xd9)))) return;
       this.c.win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 1); message(0xd9); await this.waitClose(); return;
     }
-    if (this.ui.stage.isWideActive() && this.c.codec) {
-      for (;;) {
-        const rows = this.buildFleetRows({ skipScrapped: true });
-        if (!rows.length) break;
-        const r = await this.ui.primitives.selectFleetTable({ title, rows });
-        if (r == null || r < 0) break;
-        await this.scrapShip(rows[r].slot);
-      }
-    } else {
-      for (;;) {
-        const n = this.scrapRects();
-        const r = await menu.customMenu(n, 1, 1);
-        if (r === 0xff) break;
-        await this.scrapShip(this.c.persons[r]);
-        b.fleetTable();
-      }
+    for (;;) {
+      const n = this.scrapRects();
+      const r = await menu.customMenu(n, 1, 1);
+      if (r === 0xff) break;
+      await this.scrapShip(this.c.persons[r]);
+      b.fleetTable();
     }
     for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
       const S = heroShipSlot(m, i);
@@ -1212,24 +1117,25 @@ export class Commands {
   // 1f43a 主角的船 → 0xe9; 否则 0xea (%s 船名) 是/否 → 1f41d: seg0:5deb 移除后 +8 = 0x10 (表上显示「销毁完毕」直到离开)
   async scrapShip(slot) {
     const m = this.m, { message, menu } = this.c, b = this.b, M = m.crewSlot(slot), S = heroShipSlot(m, slot), ship = m.ship(S.ship);
-    if (this.ui.stage.isWideActive()) {
-      if (M.captain === m.globals.hero) {
-        await this.ui.primitives.notice(() => this.cap(() => message(0xe9)));
-        return;
-      }
-      this.ui.primitives.setDialog({ text: this.cap(() => message(0xea, ship.nameBytes)), portraitId: null, waiting: false });
-      const yes = await menu.yesNo();
-      this.ui.primitives.setDialog(null);
-      if (yes) { b.removeShip(slot); S.flags = ShipSlotFlag.ACTIVE; }
+    if (M.captain === m.globals.hero) {
+      if (await this.ui.primitives.notice(() => this.cap(() => message(0xe9)))) return;
+      this.c.win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 1);
+      message(0xe9);
+      await menu.waitPrompt();
+      await this.c.win.close();
       return;
     }
-    this.c.win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 1);
-    if (M.captain === m.globals.hero) { message(0xe9); await menu.waitPrompt(); }
-    else {
-      message(0xea, ship.nameBytes);
-      if (await menu.yesNo()) { b.removeShip(slot); S.flags = ShipSlotFlag.ACTIVE; }
-    }
-    await this.c.win.close();
+    const yes = await this.ui.primitives.confirmDialog(
+      () => this.cap(() => message(0xea, ship.nameBytes)),
+      async () => {
+        this.c.win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 1);
+        message(0xea, ship.nameBytes);
+        const r = await menu.yesNo();
+        await this.c.win.close();
+        return Boolean(r);
+      },
+    );
+    if (yes) { b.removeShip(slot); S.flags = ShipSlotFlag.ACTIVE; }
   }
   // ================= 命令 1fd9:10a8 (20e38) =================
   // MENU #0x1c (侦察/交涉/战斗/队形变更/粮食分配/酬金设置) 于 y=0xe0; 在港 → 0..2 禁用; 没有船 → 3,4; 没有船员 → 5
@@ -1323,38 +1229,13 @@ export class Commands {
           default: si = 1;
         }
       } while (!si);
-      if (!this.ui.stage.isWideActive()) await this.redrawMap();
+      await this.ui.stage.runClassicAsync(() => this.redrawMap());
     });
   }
   // 20587 队形变更
   async formation(title = "") {
     await this.ui.workbenches.runFormation(this, title, async () => {
       const { win, con, message, menu } = this.c, b = this.b, P = this.c.persons;
-      if (this.ui.stage.isWideActive() && this.c.codec) {
-        for (;;) {
-          const n = b.fleetShips();
-          const nw = new Array(10).fill(0xff), old = new Array(10).fill(0xff);
-          for (let i = 0; i < n; i++) old[i] = P[i];
-          if (!n) return;
-          if (n === 1) { await this.ui.primitives.notice(() => this.cap(() => message(0xd9))); return; }
-          let si = n;
-          while (si > 0) {
-            this.ui.primitives.setDialog({ text: `${title} — ${this.cap(() => message(0xda, n - si + 1))}`, portraitId: null, waiting: false });
-            const r = await b.listSel().select(0x80, si);
-            if (r === -1) {
-              if (si >= n) break;
-              si++; nw[n - si] = 0xff;
-            } else { nw[n - si] = P[r]; si--; }
-            this.fmRemain(nw, old);
-          }
-          this.ui.primitives.setDialog({ text: this.cap(() => message(0xdb)), portraitId: null, waiting: false });
-          const yes = await menu.yesNo();
-          this.ui.primitives.setDialog(null);
-          if (!yes) continue;
-          if (nw[0] !== 0xff) this.fmApply(old, nw);
-          return;
-        }
-      }
       for (;;) {
         const n = b.fleetShips();
         const nw = new Array(10).fill(0xff), old = new Array(10).fill(0xff);
@@ -1574,8 +1455,7 @@ export class Commands {
   async nav() {
     const g = this.m.globals, { menu, palette } = this.c;
     const items = this.c.menuItems(g.seaFlags2 & SeaFlag2.STOPPED ? 0x2e : 0x1d).slice(0, 6);
-    const pm = !this.ui.isModern && PortMove.enabled(this.c);          // 现代 DOM 下已由右上港内直达面板承接，不再塞入航海术菜单
-    if (pm) items.push(PortMove.label(this.c));
+    const pm = this.ui.stage.appendClassicNavItems(items, () => (PortMove.enabled(this.c) ? PortMove.label(this.c) : null));
     let si = 0;
     while (!palette.ending) {                                          // 20fd9: [03ea] == 0
       if (si) break;
@@ -1595,7 +1475,7 @@ export class Commands {
         default: si = 1;
       }
     }
-    if (!this.ui.stage.isWideActive()) await this.redrawMap();
+    await this.ui.stage.runClassicAsync(() => this.redrawMap());
   }
   // 0fea:32a6 = 13146 随身物 (DS:2e57, 20 格, FF = 空) → [0538], 返回个数
   itemList() {
@@ -1629,6 +1509,116 @@ export class Commands {
       }
     });
   }
+  // 294d5 就地佩戴/卸下（供现代工作台即时切换，不弹阻塞窗）
+  toggleEquipDirect(it) {
+    const m = this.m, S = this.S, item = m.item(it), t = item.kindFlags & ItemFlag.KIND_MASK;
+    if (t >= 7) return { changed: false, text: this.dec(S.noEquip) };
+    if (item.kindFlags & ItemFlag.EQUIPPED) {
+      item.kindFlags &= ~ItemFlag.EQUIPPED;
+      return { changed: true, equipped: false, text: this.dec(S.unequip) };
+    }
+    const cat = k => (k <= 3 ? 0 : k <= 5 ? 1 : k === 6 ? 2 : -1), slot = [0xff, 0xff, 0xff];
+    for (let i = 0; i < GameConst.INV_SLOTS; i++) {
+      const x = m.inventory(i); if (x === GameConst.EMPTY_SLOT) continue;
+      const Q = m.item(x); if (!(Q.kindFlags & ItemFlag.EQUIPPED)) continue;
+      Q.kindFlags &= ~ItemFlag.EQUIPPED;
+      const k = cat(Q.kindFlags & ItemFlag.KIND_MASK); if (k >= 0) slot[k] = x;
+    }
+    { const k = cat(t); if (k >= 0) slot[k] = it; }
+    for (const x of slot) if (x !== 0xff) { m.item(x).kindFlags |= ItemFlag.EQUIPPED; }
+    return { changed: true, equipped: true, text: this.dec(S.equipped) };
+  }
+  findBestSurveyItem() {
+    const m = this.m;
+    let best = null;
+    for (let i = 0; i < GameConst.INV_SLOTS; i++) {
+      const id = m.inventory(i);
+      if (id === GameConst.EMPTY_SLOT) continue;
+      const item = m.item(id);
+      if ((item.kindFlags & ItemFlag.KIND_MASK) !== 7) continue;
+      if (!best || item.power < best.power) {
+        best = { itemId: id, power: item.power, name: toSimp(this.dec(item.nameBytes)) };
+      }
+    }
+    return best ? { itemId: best.itemId, name: best.name } : null;
+  }
+  activeSeaDisasters() {
+    const m = this.m, g = m.globals;
+    if (g.port !== GameConst.EMPTY_SLOT) return [];
+    const hasItem = id => {
+      for (let i = 0; i < GameConst.INV_SLOTS; i++) if (m.inventory(i) === id) return true;
+      return false;
+    };
+    const itemName = id => toSimp(this.dec(m.item(id).nameBytes));
+    const list = [];
+    if ((g.weather & 0x0f) === 1) list.push({ kind: "storm", label: "暴风雨", itemId: 0x2a, hasItem: hasItem(0x2a), itemName: itemName(0x2a) });
+    if (g.weather & 0x10) list.push({ kind: "rats", label: "鼠患", itemId: 0x29, hasItem: hasItem(0x29), itemName: itemName(0x29) });
+    if (g.weather & 0x20) list.push({ kind: "scurvy", label: "坏血病", itemId: 0x2b, hasItem: hasItem(0x2b), itemName: itemName(0x2b) });
+    return list;
+  }
+  async runModernAction(action) {
+    const m = this.m, g = m.globals;
+    const atSea = g.port === GameConst.EMPTY_SLOT;
+    const landed = Boolean(g.seaFlags2 & SeaFlag2.LANDED_MASK);
+    const kind = typeof action === "string" ? action : action?.type;
+    switch (kind) {
+      case "info": await this.info(); break;
+      case "manage": await this.manage(typeof action === "object" ? (action.tab ?? 0) : 0); break;
+      case "belongings": await this.belongings(); break;
+      case "lord": await this.ui.workbenches.runModernLordModal(this, () => this.lordInfo()); break;
+      case "map":
+        if (!getWorkState(m).exploreTotal) break;
+        await this.ui.workbenches.runMapModal(this, {
+          canDelegate: atSea && Boolean(this.p.canDelegate?.()),
+          onDelegatePort: pid => {
+            if (this.p.delegateToPort?.(pid)) {
+              this.p.seaPanel?.();
+              this.c.shell?.showToast?.(`已委任航行：${toSimp(this.dec(m.port(pid).nameBytes))}`);
+            }
+          },
+        });
+        break;
+      case "settings": await this.settings(); break;
+      case "quit": await this.quit(); break;
+      case "loadSlot": {
+        this.c._pendingLoadSlot = action.slotKey;
+        this.c.rt.time = this.c.rt.day = this.c.rt.month = 0xf0;
+        this.c.palette.ending = 0x89;
+        break;
+      }
+      case "survey": {
+        const best = atSea ? this.findBestSurveyItem() : null;
+        if (best) await this.useNavi(m.item(best.itemId));
+        break;
+      }
+      case "medicine": {
+        const id = typeof action === "object" ? action.itemId : 0;
+        let found = false;
+        for (let i = 0; i < GameConst.INV_SLOTS; i++) if (m.inventory(i) === id) { found = true; break; }
+        if (atSea && found) {
+          await this.useMedicine(id);
+          this.p.seaPanel?.();
+        }
+        break;
+      }
+      case "stopToggle": if (atSea && !landed) await this.p.stopToggle(); break;
+      case "cancelDelegate":
+        if (atSea && (g.seaFlags2 & 0x80)) {
+          this.p.cancelDelegate?.();
+          this.c.shell?.showToast?.("已取消委任");
+        }
+        break;
+      case "dock": if (atSea && !landed) await this.p.dock(); break;
+      case "land": if (atSea) await this.p.land(); break;
+      case "delegate": if (atSea && !landed) await this.p.delegate(); break;
+      case "scout": if (atSea) await this.p.scout(); break;
+      case "negotiate": if (atSea) await this.p.negotiate(); break;
+      case "battle": if (atSea) await this.p.battle(); break;
+      case "order": await this.order(); break;
+      case "nav": await this.nav(); break;
+    }
+  }
+
   // 294d5 佩戴: 种类 (+13 & 0f) ≥ 7 不能装备; 已装备 → 除去; 否则装上:
   //   先除去所有已装备的随身物, 依种类记住各类最后一件 (0..3 武器 / 4,5 甲 / 6 盾), 本件取代它那一类, 再把 3 类各自装回
   async equip(it) {
@@ -1951,17 +1941,16 @@ export class Commands {
   // 2157f 结束游戏
   async quit() {
     const { win, con, menu, palette } = this.c;
-    let yes;
-    if (this.ui.stage.isWideActive()) {
-      this.ui.primitives.setDialog({ text: this.dec(this.S.quitAsk), portraitId: null, waiting: false });
-      yes = await menu.yesNo();
-      this.ui.primitives.setDialog(null);
-    } else {
-      win.shadowedSaved(0x11, 0xa0, 0x20, 0x50, 1);
-      con.puts(this.S.quitAsk);
-      yes = await menu.yesNo();
-      await win.close();
-    }
+    const yes = await this.ui.primitives.confirmDialog(
+      () => this.dec(this.S.quitAsk),
+      async () => {
+        win.shadowedSaved(0x11, 0xa0, 0x20, 0x50, 1);
+        con.puts(this.S.quitAsk);
+        const r = await menu.yesNo();
+        await win.close();
+        return Boolean(r);
+      },
+    );
     if (!yes) return;
     await palette.fadeBlack();
     palette.ending = 0x88;

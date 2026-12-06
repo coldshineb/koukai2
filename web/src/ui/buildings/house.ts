@@ -189,7 +189,7 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
             if (!(noble.flags & NobleFlag.CONTRACTED)) {
               const btn = document.createElement("button");
               btn.className = "uw2-btn uw2-btn-primary";
-              btn.style.cssText = "padding:9px 22px;align-self:flex-start;";
+              btn.style.alignSelf = "flex-start";
               btn.textContent = tabLabels[0];
               btn.addEventListener("click", () => {
                 const maxNobles = m.isGaiden ? 22 : 20;
@@ -226,7 +226,7 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
 
               const btn = document.createElement("button");
               btn.className = "uw2-btn uw2-btn-primary";
-              btn.style.cssText = "padding:9px 22px;align-self:flex-start;";
+              btn.style.alignSelf = "flex-start";
               btn.textContent = `${tabLabels[1]}「${name}」（+${pay.toLocaleString()} 金币）`;
               btn.addEventListener("click", () => {
                 const nameBytes = ListSelect.colonyRec(c, n);
@@ -249,7 +249,7 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
             if (noble.flags & NobleFlag.CONTRACTED) {
               const btn = document.createElement("button");
               btn.className = "uw2-btn uw2-btn-primary";
-              btn.style.cssText = "padding:9px 22px;align-self:flex-start;";
+              btn.style.alignSelf = "flex-start";
               btn.textContent = tabLabels[2];
               btn.addEventListener("click", () => {
                 const dir = c.menuItems(0x30);
@@ -289,7 +289,7 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
             if (!(noble.flags & NobleFlag.CONTRACTED)) {
               const btn = document.createElement("button");
               btn.className = "uw2-btn uw2-btn-primary";
-              btn.style.cssText = "padding:9px 22px;align-self:flex-start;";
+              btn.style.alignSelf = "flex-start";
               btn.textContent = tabLabels[0];
               btn.addEventListener("click", () => {
                 if (!(hero.skills & SkillFlag.CARTOGRAPHY)) { speechText = capMsg(c, 0x1f0); notice = speechText; render(); return; }
@@ -325,7 +325,7 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
             if (!(hero.skills & SkillFlag.CARTOGRAPHY)) {
               const btn = document.createElement("button");
               btn.className = "uw2-btn uw2-btn-primary";
-              btn.style.cssText = "padding:9px 22px;align-self:flex-start;";
+              btn.style.alignSelf = "flex-start";
               btn.textContent = `${tabLabels[1]}（${fee.toLocaleString()} 金币）`;
               btn.addEventListener("click", () => {
                 for (let i = 0; i < 3; i++) {
@@ -356,7 +356,7 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
             if ((noble.flags & NobleFlag.CONTRACTED) && !reportedGeo && unrep > 0) {
               const btn = document.createElement("button");
               btn.className = "uw2-btn uw2-btn-primary";
-              btn.style.cssText = "padding:9px 22px;align-self:flex-start;";
+              btn.style.alignSelf = "flex-start";
               btn.textContent = `${tabLabels[2]}（+${pay.toLocaleString()} 金币）`;
               btn.addEventListener("click", () => {
                 reportedGeo = true;
@@ -390,7 +390,7 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
             if (hasMap) {
               const btn = document.createElement("button");
               btn.className = "uw2-btn uw2-btn-primary";
-              btn.style.cssText = "padding:9px 22px;align-self:flex-start;";
+              btn.style.alignSelf = "flex-start";
               btn.textContent = `${tabLabels[3]}（20,000 金币）`;
               btn.addEventListener("click", () => {
                 if (house.money <= 20000) { speechText = capMsg(c, 0xef); notice = speechText; render(); return; }
@@ -430,7 +430,7 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
           if (!learned) {
             const btn = document.createElement("button");
             btn.className = "uw2-btn uw2-btn-primary";
-            btn.style.cssText = "padding:9px 22px;align-self:flex-start;";
+            btn.style.alignSelf = "flex-start";
             btn.textContent = `${tabLabels[0]}（${fee.toLocaleString()} 金币）`;
             btn.addEventListener("click", () => {
               for (let i = 0; i < 3; i++) {
@@ -456,7 +456,7 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
           if (isGun && m.isGaiden && b.port === 35 && m.globals.hero === 1 && m.gaidenExt?.wolfGunpowderFlag) {
             const gBtn = document.createElement("button");
             gBtn.className = "uw2-btn uw2-btn-primary";
-            gBtn.style.cssText = "padding:9px 22px;align-self:flex-start;margin-top:8px;";
+            gBtn.style.cssText = "align-self:flex-start;margin-top:8px;";
             gBtn.textContent = "领取改良火药（补满舰队弹药）";
             gBtn.addEventListener("click", () => {
               for (let s = 0; s < GameConst.FLEET_SHIPS; s++) {
@@ -593,7 +593,7 @@ export async function runDomGaidenSpecialHouse(
         if (rank < 3) {
           const btn = document.createElement("button");
           btn.className = "uw2-btn uw2-btn-primary";
-          btn.style.cssText = "padding:9px 22px;align-self:flex-start;";
+          btn.style.alignSelf = "flex-start";
           btn.textContent = "主动上缴 10 金块（100,000 金币）";
           btn.disabled = house.money < 100000;
           btn.addEventListener("click", () => {

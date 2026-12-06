@@ -126,17 +126,31 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
 
           const row = document.createElement("button");
           row.className = `uw2-row-card ${idx === selIdx ? "selected" : ""}`;
-          row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;";
 
-          const leftTxt = document.createElement("span");
-          leftTxt.className = "uw2-item-name";
-          leftTxt.textContent = name + (equipped ? " [装备中]" : owned ? " [已持有]" : "");
+          const leftWrap = document.createElement("span");
+          leftWrap.className = "uw2-row-card-main";
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "uw2-item-name";
+          nameSpan.textContent = name;
+          leftWrap.appendChild(nameSpan);
+          if (equipped) {
+            const ep = document.createElement("span");
+            ep.className = "uw2-pill ok";
+            ep.textContent = "已装备";
+            leftWrap.appendChild(ep);
+          } else if (owned) {
+            const op = document.createElement("span");
+            op.className = "uw2-pill";
+            op.textContent = "已持有";
+            leftWrap.appendChild(op);
+          }
 
           const rightTxt = document.createElement("span");
-          rightTxt.className = "uw2-item-price";
-          rightTxt.textContent = tab === 1 && item.power === 0 ? "不可出售" : `${price.toLocaleString()} 金币`;
+          const unSellable = tab === 1 && item.power === 0;
+          rightTxt.className = unSellable ? "uw2-item-price err" : "uw2-item-price";
+          rightTxt.textContent = unSellable ? "不可出售" : `${price.toLocaleString()} 金币`;
 
-          row.append(leftTxt, rightTxt);
+          row.append(leftWrap, rightTxt);
           row.addEventListener("click", () => { selIdx = idx; haggleState = null; render(); });
           listWrap.appendChild(row);
         });
@@ -158,43 +172,111 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
         const item = m.item(it);
         const name = decodeCleanCstr(codec, item.nameBytes);
         const imgUrl = art?.discoveryUrl?.(item.icon + 0x55) ?? null;
-        const infoLines = typeof b.itemInfoLines === "function"
+        const itemType = item.kindFlags & ItemFlag.KIND_MASK;
+        const itemVal = item.power;
+        const equipped = !!(item.kindFlags & ItemFlag.EQUIPPED);
+        const owned = tab === 0 && isOwnedNonTool(it);
+        const typeName = b.BG?.itemTypes?.[itemType] ? decodeCleanCstr(codec, b.BG.itemTypes[itemType]) : "";
+        const lvItems = c.menuItems(0x22);
+        let powerBadge = "";
+        if (itemType <= 3) {
+          const gIdx = itemVal >= 0x23 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 5) / 6)));
+          powerBadge = `攻击力 · ${decodeCleanCstr(codec, lvItems[gIdx] ?? Uint8Array.of(0))}`;
+        } else if (itemType === 6) {
+          const gIdx = itemVal > 0x28 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 10) / 10)));
+          powerBadge = `防御力 · ${decodeCleanCstr(codec, lvItems[gIdx] ?? Uint8Array.of(0))}`;
+        }
+
+        const rawDesc = c.portAssets?.itemMes?.[it];
+        const fallbackInfoLines = typeof b.itemInfoLines === "function"
           ? b.itemInfoLines(it, 0)
           : captureConsoleText(c, () => b.itemInfo(it, 0)).split("\n").map(s => toSimp(s.trim())).filter(Boolean);
+        const descTxt = rawDesc ? toSimp(String(rawDesc).replace(/\s+/g, " ").trim()) : fallbackInfoLines.join("\n");
 
         const head = document.createElement("div");
-        head.style.cssText = "display:flex;align-items:center;gap:12px;";
+        head.style.cssText = "display:flex;align-items:flex-start;gap:14px;";
         if (imgUrl) {
           const img = document.createElement("img");
           img.src = imgUrl;
-          img.style.cssText = "width:64px;height:64px;object-fit:contain;border-radius:8px;border:1px solid rgba(154,119,56,0.4);background:#fffdf6;";
+          img.style.cssText = "width:80px;height:80px;object-fit:contain;border-radius:8px;border:1px solid var(--uw2-gold);background:#141c2b;image-rendering:pixelated;flex-shrink:0;";
           head.appendChild(img);
         }
         const titleBox = document.createElement("div");
-        titleBox.innerHTML = `<div class="uw2-detail-title">${name}</div>`;
+        titleBox.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;";
+        const titleEl = document.createElement("div");
+        titleEl.className = "uw2-detail-title";
+        titleEl.textContent = name;
+        const tags = document.createElement("div");
+        tags.className = "uw2-meta-tags";
+        if (typeName) {
+          const tp = document.createElement("span");
+          tp.className = "uw2-pill";
+          tp.textContent = typeName;
+          tags.appendChild(tp);
+        }
+        if (equipped) {
+          const ep = document.createElement("span");
+          ep.className = "uw2-pill ok";
+          ep.textContent = "已装备";
+          tags.appendChild(ep);
+        } else if (owned) {
+          const op = document.createElement("span");
+          op.className = "uw2-pill";
+          op.textContent = "已持有";
+          tags.appendChild(op);
+        }
+        if (powerBadge) {
+          const pp = document.createElement("span");
+          pp.className = "uw2-pill is-gold";
+          pp.textContent = powerBadge;
+          tags.appendChild(pp);
+        }
+        if (tab === 1 && item.power === 0) {
+          const np = document.createElement("span");
+          np.className = "uw2-pill err";
+          np.textContent = "不可出售";
+          tags.appendChild(np);
+        }
+        titleBox.append(titleEl, tags);
+        if (descTxt) {
+          const descEl = document.createElement("div");
+          descEl.style.cssText = "font-size:13.5px;line-height:1.65;color:var(--uw2-ink);white-space:pre-line;";
+          descEl.textContent = descTxt;
+          titleBox.appendChild(descEl);
+        }
         head.appendChild(titleBox);
         detail.appendChild(head);
 
-        if (infoLines.length) {
-          const infoBox = document.createElement("div");
-          infoBox.className = "uw2-speech-box";
-          infoBox.textContent = infoLines.join("\n");
-          detail.appendChild(infoBox);
-        }
+        const priceList = document.createElement("div");
+        priceList.className = "uw2-kv-list";
+        const addPriceRow = (lbl: string, val: string, valCls = "") => {
+          const row = document.createElement("div");
+          row.className = "uw2-kv-row";
+          const lEl = document.createElement("span");
+          lEl.className = "uw2-kv-label";
+          lEl.textContent = lbl;
+          const vEl = document.createElement("span");
+          vEl.className = valCls ? `uw2-kv-val ${valCls}` : "uw2-kv-val";
+          vEl.textContent = val;
+          row.append(lEl, vEl);
+          priceList.appendChild(row);
+        };
 
         if (tab === 0) {
           const price = calcItemBuyPrice(item.priceDiv100);
-          const owned = isOwnedNonTool(it);
           const full = shop.invList() >= GameConst.INV_SLOTS;
+          addPriceRow("买价", `${price.toLocaleString()} 金币`, "is-gold");
+          detail.appendChild(priceList);
+
           const ask = toSimp(captureConsoleText(c, () => { message(0xf0, item.nameBytes); printf(shop.F.ld, price); message(0xf1); }).trim());
           const pAsk = document.createElement("div");
-          pAsk.style.cssText = "font-size:14px;font-weight:600;color:var(--uw2-ink);";
+          pAsk.className = "uw2-speech-box";
           pAsk.textContent = ask;
           detail.appendChild(pAsk);
 
           const buyBtn = document.createElement("button");
           buyBtn.className = "uw2-btn uw2-btn-primary";
-          buyBtn.style.cssText = "padding:9px 22px;align-self:flex-start;";
+          buyBtn.style.alignSelf = "flex-start";
           buyBtn.textContent = `购买 (${price.toLocaleString()} 金币)`;
           buyBtn.addEventListener("click", () => {
             if (shop.money === 0) { notice = capMsg(c, 0xec); render(); return; }
@@ -211,15 +293,23 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
           });
           detail.appendChild(buyBtn);
         } else {
-          const equipped = !!(item.kindFlags & ItemFlag.EQUIPPED);
           const basePrice = calcItemSellBasePrice(item.priceDiv100);
           const activePrice = haggleState && haggleState.it === it ? haggleState.price : basePrice;
+          if (item.power === 0) {
+            addPriceRow("交易状态", "不可出售", "is-danger");
+          } else {
+            addPriceRow("基础卖价", `${basePrice.toLocaleString()} 金币`);
+            if (haggleState && haggleState.it === it) {
+              addPriceRow("议价后", `${activePrice.toLocaleString()} 金币`, "is-gold");
+            }
+          }
+          detail.appendChild(priceList);
 
           const ask = haggleState && haggleState.it === it
             ? toSimp(captureConsoleText(c, () => { message(0xf6); printf(shop.F.ld3, activePrice); message(0xf7); }).trim())
             : toSimp(captureConsoleText(c, () => { message(0xf5, item.nameBytes); printf(shop.F.ld2, activePrice); message(0xf7); }).trim());
           const pAsk = document.createElement("div");
-          pAsk.style.cssText = "font-size:14px;font-weight:600;color:var(--uw2-ink);";
+          pAsk.className = "uw2-speech-box";
           pAsk.textContent = ask;
           detail.appendChild(pAsk);
 
@@ -228,7 +318,6 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
 
           const sellBtn = document.createElement("button");
           sellBtn.className = "uw2-btn uw2-btn-primary";
-          sellBtn.style.padding = "9px 22px";
           sellBtn.textContent = `卖出 (${activePrice.toLocaleString()} 金币)`;
           sellBtn.addEventListener("click", () => {
             if (equipped) { notice = capMsg(c, 0x14d); render(); return; }
@@ -247,7 +336,6 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
           if (!equipped && item.power !== 0 && !(haggleState && haggleState.it === it)) {
             const hagBtn = document.createElement("button");
             hagBtn.className = "uw2-btn";
-            hagBtn.style.padding = "9px 16px";
             hagBtn.textContent = "议价";
             hagBtn.addEventListener("click", () => {
               const hero = m.heroPerson();

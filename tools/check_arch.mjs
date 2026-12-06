@@ -11,7 +11,7 @@ const SRC_ROOT = path.join(ROOT, "web", "src");
 
 const CORE_DIRS = ["scenes", "game", "ui/dos", "model", "domain"];
 
-const FORBIDDEN_SYMBOL_RE = /\b(hasDom|wideRenderer|_battleHudActive|_duelHudActive|wideOverlays|wideDialog)\b/;
+const FORBIDDEN_SYMBOL_RE = /\b(hasDom|wideRenderer|_battleHudActive|_duelHudActive|wideOverlays|wideDialog|isModern|isWideActive|isBattleHudActive|isDuelHudActive)\b/;
 
 const FORBIDDEN_IMPORT_PREFIXES = [
   "renderer/",

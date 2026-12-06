@@ -233,6 +233,70 @@
     check("bgm cd30 files all exist", cd30Unique.length === 12 && bgmJson.packs?.cd30?.["3"] === "cd30/cd30_02.mp3" && cd30Unique.every(f => fs.existsSync(path.join(bgmDir, f))));
   }
 
-  console.log(`[domain_tests] passed=${passed} failed=${failed}`);
-  if (failed > 0) process.exit(1);
+  // ---- 7. GameClock month/year rollover never exposes rt.day >= daysInMonth or rt.month >= 12 ----
+  (async () => {
+    const stClock = new U.GameState();
+    const g = stClock.model.globals;
+    g.year = 34; g.month = 9; g.day = 30; g.time = 0; // 10 月 31 日 (0-based 9, 30)
+    const snapshots = [];
+    const ctx = {
+      state: stClock,
+      rt: { year: 34, month: 9, day: 30, time: 0 },
+      palette: { ending: 0 },
+      portAssets: { data: { daysInMonth: [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] } },
+    };
+    const clk = new U.GameClock(ctx);
+    clk.portScene = {
+      seaYear() {},
+      seaMonth() {},
+      seaDay() { snapshots.push({ m: ctx.rt.month, d: ctx.rt.day, at: "seaDay" }); },
+    };
+    let steps = 0;
+    clk.day = async () => {
+      steps++;
+      snapshots.push({ m: ctx.rt.month, d: ctx.rt.day, at: "day" });
+      if (steps >= 4) ctx.palette.ending = 1; // 跑完 10/31 -> 11/01 后也测跨年边界
+    };
+    clk.mon = {
+      ai: undefined,
+      async monthEnd() {
+        await Promise.resolve(); // 模拟异步通知/发薪期间渲染采样
+        snapshots.push({ m: ctx.rt.month, d: ctx.rt.day, at: "monthEnd" });
+        g.day = 0;
+      },
+      yearEnd() {
+        snapshots.push({ m: ctx.rt.month, d: ctx.rt.day, at: "yearEnd" });
+        g.month = 0;
+        ctx.rt.year++;
+      },
+    };
+    await clk.mainLoop();
+    const octEnd = snapshots.find(s => s.at === "monthEnd");
+    check("during Oct monthEnd rt.day remains 30 (Oct 31), never 31 (Oct 32)", octEnd && octEnd.m === 9 && octEnd.d === 30, octEnd);
+    check("no snapshot ever has rt.day >= daysInMonth", snapshots.every(s => s.d >= 0 && s.d < ctx.portAssets.data.daysInMonth[s.m]), snapshots);
+    check("Nov starts cleanly on month=10 day=0 (11月1日)", snapshots.some(s => s.at === "day" && s.m === 10 && s.d === 0), snapshots);
+
+    // 跨年 12/31 -> 次年 1/1 验证 rt.month 永不越界为 12
+    const yrSnaps = [];
+    g.year = 34; g.month = 11; g.day = 30;
+    ctx.rt = { year: 34, month: 11, day: 30, time: 0 };
+    ctx.palette.ending = 0;
+    let yrSteps = 0;
+    clk.day = async () => {
+      yrSteps++;
+      yrSnaps.push({ y: ctx.rt.year, m: ctx.rt.month, d: ctx.rt.day, at: "day" });
+      if (yrSteps >= 2) ctx.palette.ending = 1;
+    };
+    clk.mon = {
+      ai: undefined,
+      async monthEnd() { yrSnaps.push({ y: ctx.rt.year, m: ctx.rt.month, d: ctx.rt.day, at: "monthEnd" }); g.day = 0; },
+      yearEnd() { yrSnaps.push({ y: ctx.rt.year, m: ctx.rt.month, d: ctx.rt.day, at: "yearEnd" }); g.month = 0; ctx.rt.year++; },
+    };
+    await clk.mainLoop();
+    check("Dec->Jan rollover never produces month >= 12", yrSnaps.every(s => s.m >= 0 && s.m < 12 && s.d >= 0 && s.d < 31), yrSnaps);
+    check("Jan 1 starts with incremented year=35 month=0 day=0", yrSnaps.some(s => s.at === "day" && s.y === 35 && s.m === 0 && s.d === 0), yrSnaps);
+
+    console.log(`[domain_tests] passed=${passed} failed=${failed}`);
+    if (failed > 0) process.exit(1);
+  })();
 })();

@@ -1,16 +1,21 @@
 // ui/save_modal.ts — 现代无限槽位存盘工作台（IndexedDB 本地保存 + 导出 JSON + 导入 JSON/原版 KOUKAI2.DAT 自由选槽）
 import type { SaveSlotV2 } from "../save/format.ts";
 import type { InspectedImport } from "../save/store.ts";
-import { createDomModal, createScrollMemory, syncTabButtons } from "./modals.ts";
+import { createDomModal, createScrollMemory, runDomYesNo, syncTabButtons } from "./modals.ts";
 
 export interface SaveModalBridge {
   getSlots: () => Promise<Array<SaveSlotV2 | null>>;
   getAutoSave: () => Promise<SaveSlotV2 | null>;
-  deleteSlot: (slotIndex: number) => Promise<void>;
-  exportJson: (slotIndex?: number, stripCompat?: boolean) => Promise<string>;
+  deleteSlot: (slotIndex: number | "auto") => Promise<void>;
+  restoreAutoSave?: (slot: SaveSlotV2) => Promise<void>;
+  exportJson: (slotIndex?: number | "auto", stripCompat?: boolean) => Promise<string>;
   inspectImportBuffer: (buf: ArrayBuffer) => Promise<InspectedImport>;
   importSlots: (items: Array<{ slot: SaveSlotV2; targetIndex: number }>, heroId?: number) => Promise<number>;
   importBuffer: (buf: ArrayBuffer, targetSlot?: number) => Promise<{ kind: string; importedSlots: number }>;
+  canSaveCurrent?: () => boolean;
+  saveCurrentToSlot?: (slotIndex: number) => Promise<void>;
+  canLoadCurrent?: () => boolean;
+  loadFromSlot?: (slotIndex: number | "auto") => Promise<boolean>;
   getSaveLocation?: () => Promise<string | null>;
   openSaveFolder?: () => Promise<boolean>;
   exportSaveFile?: (filename: string, text: string) => Promise<"saved" | "canceled" | "unsupported">;
@@ -74,6 +79,12 @@ export class ModernSaveModal {
       let pendingImport: PendingImportState | null = null;
       let cachedSlots: Array<SaveSlotV2 | null> = [];
       let cachedAuto: SaveSlotV2 | null = null;
+      let lastDeleted: { key: number | "auto"; slot: SaveSlotV2; label: string } | null = null;
+      let busy = false;
+
+      const canSaveInManage = () =>
+        mode === "manage" && Boolean(this.bridge.canSaveCurrent?.() && this.bridge.saveCurrentToSlot);
+      const canSave = () => mode === "save" || canSaveInManage();
 
       const finish = (result: number | "auto" | null) => {
         if (settled) return;
@@ -104,11 +115,18 @@ export class ModernSaveModal {
       const footer = document.createElement("div");
       footer.className = "uw2-modal-footer";
       footer.style.cssText = "justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;";
+      const footerLeft = document.createElement("div");
+      footerLeft.style.cssText = "display:flex;align-items:center;gap:10px;flex-wrap:wrap;";
       const toastEl = document.createElement("span");
       toastEl.style.cssText = "font-size:13px;font-weight:600;color:#247544;";
+      const undoBtn = document.createElement("button");
+      undoBtn.className = "uw2-btn uw2-btn-sm";
+      undoBtn.textContent = "撤回删除";
+      undoBtn.style.display = "none";
+      footerLeft.append(toastEl, undoBtn);
       const locEl = document.createElement("span");
       locEl.style.cssText = "font-size:12px;color:var(--uw2-text-muted,#5d4a36);word-break:break-all;";
-      footer.append(toastEl, locEl);
+      footer.append(footerLeft, locEl);
       h.modal.appendChild(footer);
       void this.bridge.getSaveLocation?.().then(dir => {
         if (!settled && dir) locEl.textContent = `存档位置：${dir}`;
@@ -120,6 +138,11 @@ export class ModernSaveModal {
           if (cachedSlots[i]) lastUsed = i;
         }
         return lastUsed + 1;
+      };
+
+      const nextEmptySlotIndex = () => {
+        const emptyIdx = cachedSlots.findIndex(s => !s);
+        return emptyIdx >= 0 ? emptyIdx : nextAppendIndex();
       };
 
       const pickImportFile = () => {
@@ -165,8 +188,9 @@ export class ModernSaveModal {
               const first = slots.findIndex(Boolean);
               selKey = first >= 0 ? first : 0;
             }
-          } else if (mode === "save") {
-            selKey = "new";
+          } else if (mode === "save" || canSaveInManage()) {
+            const freeIdx = nextEmptySlotIndex();
+            selKey = freeIdx < cachedSlots.length ? freeIdx : "new";
           } else {
             const first = slots.findIndex(Boolean);
             selKey = first >= 0 ? first : (auto ? "auto" : 0);
@@ -175,9 +199,71 @@ export class ModernSaveModal {
         render();
       };
 
+      undoBtn.addEventListener("click", async () => {
+        if (busy || !lastDeleted) return;
+        busy = true;
+        try {
+          const rec = lastDeleted;
+          if (rec.key === "auto") {
+            if (!this.bridge.restoreAutoSave) {
+              notice = "当前环境不支持撤回自动存档";
+              render();
+              return;
+            }
+            await this.bridge.restoreAutoSave(rec.slot);
+          } else {
+            await this.bridge.importSlots([{ slot: rec.slot, targetIndex: rec.key }]);
+          }
+          lastDeleted = null;
+          selKey = rec.key;
+          notice = `已撤回删除，恢复${rec.label}`;
+          this.bridge.onToast(notice);
+          await reloadData(false);
+        } catch (e: any) {
+          notice = "撤回失败：" + (e?.message ?? e);
+          render();
+        } finally {
+          busy = false;
+        }
+      });
+
+      const handleSaveToSlot = async (idx: number) => {
+        if (busy) return;
+        busy = true;
+        try {
+          const existing = cachedSlots[idx];
+          if (existing) {
+            const ok = await runDomYesNo(
+              `确定用当前进度覆盖「槽位 ${idx + 1} · ${existing.summary.heroName || "主角 #" + (existing.summary.heroId + 1)} (${existing.summary.dateStr})」吗？`,
+              "确认覆盖",
+              "取消",
+              undefined,
+              { title: "覆盖确认" },
+            );
+            if (!ok || settled) return;
+          }
+          if (mode === "save") {
+            finish(idx);
+            return;
+          }
+          if (!canSaveInManage()) return;
+          await this.bridge.saveCurrentToSlot!(idx);
+          if (lastDeleted && lastDeleted.key === idx) lastDeleted = null;
+          selKey = idx;
+          notice = `已保存到槽位 ${idx + 1}`;
+          this.bridge.onToast(notice);
+          await reloadData(false);
+        } catch (e: any) {
+          notice = "保存失败：" + (e?.message ?? e);
+          render();
+        } finally {
+          busy = false;
+        }
+      };
+
       const newSaveBtn = document.createElement("button");
       newSaveBtn.className = "uw2-btn uw2-btn-primary";
-      newSaveBtn.addEventListener("click", () => finish(nextAppendIndex()));
+      newSaveBtn.addEventListener("click", () => { void handleSaveToSlot(nextEmptySlotIndex()); });
 
       const importBtn = document.createElement("button");
       importBtn.className = "uw2-tab-btn";
@@ -244,10 +330,13 @@ export class ModernSaveModal {
         const usedCount = cachedSlots.filter(Boolean).length;
         countPill.textContent = `存档 ${usedCount}`;
         toastEl.textContent = notice;
+        const canUndo = Boolean(lastDeleted && (lastDeleted.key !== "auto" || this.bridge.restoreAutoSave));
+        undoBtn.style.display = canUndo && !pendingImport ? "inline-flex" : "none";
+        if (canUndo && lastDeleted) undoBtn.textContent = `撤回删除 (${lastDeleted.label})`;
 
-        const showNewSave = mode === "save" && !pendingImport;
+        const showNewSave = canSave() && !pendingImport;
         newSaveBtn.style.display = showNewSave ? "" : "none";
-        if (showNewSave) newSaveBtn.textContent = `+ 新建存档 (槽位 ${nextAppendIndex() + 1})`;
+        if (showNewSave) newSaveBtn.textContent = `+ 新建存档 (槽位 ${nextEmptySlotIndex() + 1})`;
         importBtn.classList.toggle("active", !!pendingImport);
         importBtn.setAttribute("aria-pressed", String(!!pendingImport));
         exportAllBtn.disabled = usedCount === 0 && !cachedAuto;
@@ -350,7 +439,6 @@ export class ModernSaveModal {
           actRow.style.cssText = "display:flex;gap:10px;align-items:center;";
           const okBtn = document.createElement("button");
           okBtn.className = "uw2-btn uw2-btn-primary";
-          okBtn.style.padding = "8px 22px";
           okBtn.disabled = chosenCount === 0;
           okBtn.textContent = `确认导入 (${chosenCount})`;
           okBtn.addEventListener("click", async () => {
@@ -363,6 +451,7 @@ export class ModernSaveModal {
             });
             try {
               const count = await this.bridge.importSlots(items, imp.inspected.heroId);
+              if (lastDeleted && items.some(it => it.targetIndex === lastDeleted?.key)) lastDeleted = null;
               pendingImport = null;
               selKey = startIdx;
               notice = `已导入 ${count} 份（槽位 ${startIdx + 1}${count > 1 ? `～${startIdx + count}` : ""}）`;
@@ -374,8 +463,7 @@ export class ModernSaveModal {
             }
           });
           const cancelImpBtn = document.createElement("button");
-          cancelImpBtn.className = "uw2-step-btn";
-          cancelImpBtn.style.padding = "8px 18px";
+          cancelImpBtn.className = "uw2-btn";
           cancelImpBtn.textContent = "取消";
           cancelImpBtn.addEventListener("click", () => {
             pendingImport = null;
@@ -441,7 +529,7 @@ export class ModernSaveModal {
           }
         }
 
-        if (mode === "save") {
+        if (canSave()) {
           addRow("new", `+ 槽位 ${nextAppendIndex() + 1}`, "新建", false);
         }
 
@@ -475,19 +563,19 @@ export class ModernSaveModal {
           box.innerHTML = `<div class="uw2-detail-title">槽位 ${idx + 1}</div>`;
           const btn = document.createElement("button");
           btn.className = "uw2-btn uw2-btn-primary";
-          btn.style.cssText = "padding:8px 24px;align-self:flex-start;";
+          btn.style.alignSelf = "flex-start";
           btn.textContent = "保存";
-          btn.addEventListener("click", () => finish(idx));
+          btn.addEventListener("click", () => { void handleSaveToSlot(idx); });
           box.appendChild(btn);
         } else if (!curSlot) {
           const idx = typeof selKey === "number" ? selKey : 0;
           box.innerHTML = `<div class="uw2-detail-title">槽位 ${idx + 1}</div><div class="uw2-detail-sub">空槽位</div>`;
-          if (mode === "save") {
+          if (canSave()) {
             const btn = document.createElement("button");
             btn.className = "uw2-btn uw2-btn-primary";
-            btn.style.cssText = "padding:8px 24px;align-self:flex-start;";
+            btn.style.alignSelf = "flex-start";
             btn.textContent = "保存";
-            btn.addEventListener("click", () => finish(idx));
+            btn.addEventListener("click", () => { void handleSaveToSlot(idx); });
             box.appendChild(btn);
           }
         } else {
@@ -509,29 +597,63 @@ export class ModernSaveModal {
           if (mode === "load") {
             const loadBtn = document.createElement("button");
             loadBtn.className = "uw2-btn uw2-btn-primary";
-            loadBtn.style.padding = "8px 24px";
             loadBtn.textContent = "读取";
             loadBtn.addEventListener("click", () => finish(selKey as number | "auto"));
             actRow.appendChild(loadBtn);
-          } else if (mode === "save" && typeof selKey === "number") {
+          } else if (mode === "manage" && this.bridge.loadFromSlot && (typeof selKey === "number" || selKey === "auto")) {
+            const key = selKey;
+            const itemLabel = key === "auto" ? "自动存档" : `槽位 ${key + 1}`;
+            const canLoad = !this.bridge.canLoadCurrent || this.bridge.canLoadCurrent();
+            const loadBtn = document.createElement("button");
+            loadBtn.className = "uw2-btn uw2-btn-primary";
+            loadBtn.textContent = "读取";
+            loadBtn.disabled = !canLoad;
+            if (!canLoad) loadBtn.title = "请先返回主界面或结束当前对话/战斗后再读档";
+            loadBtn.addEventListener("click", async () => {
+              if (busy || !this.bridge.loadFromSlot) return;
+              busy = true;
+              try {
+                if (canSave()) {
+                  const ok = await runDomYesNo(
+                    `确定读取「${itemLabel} · ${s.heroName || "主角 #" + (s.heroId + 1)} (${s.dateStr})」吗？当前未保存的进度将会丢失。`,
+                    "确认读取",
+                    "取消",
+                    undefined,
+                    { title: "读取确认" },
+                  );
+                  if (!ok || settled) return;
+                }
+                const ok = await this.bridge.loadFromSlot(key);
+                if (ok) finish(null);
+              } catch (e: any) {
+                notice = "读取失败：" + (e?.message ?? e);
+                render();
+              } finally {
+                busy = false;
+              }
+            });
+            actRow.appendChild(loadBtn);
+          }
+
+          if (canSave() && typeof selKey === "number") {
+            const idx = selKey;
             const saveBtn = document.createElement("button");
-            saveBtn.className = "uw2-btn uw2-btn-primary";
-            saveBtn.style.padding = "8px 24px";
+            saveBtn.className = mode === "save" ? "uw2-btn uw2-btn-primary" : "uw2-btn";
             saveBtn.textContent = "覆盖";
-            saveBtn.addEventListener("click", () => finish(selKey as number));
+            saveBtn.addEventListener("click", () => { void handleSaveToSlot(idx); });
             actRow.appendChild(saveBtn);
           }
 
-          if (typeof selKey === "number") {
-            const idx = selKey;
+          if (typeof selKey === "number" || selKey === "auto") {
+            const key = selKey;
+            const itemLabel = key === "auto" ? "自动存档" : `槽位 ${key + 1}`;
             const expBtn = document.createElement("button");
-            expBtn.className = "uw2-step-btn";
-            expBtn.style.padding = "8px 16px";
+            expBtn.className = "uw2-btn";
             expBtn.textContent = "导出 JSON";
             expBtn.addEventListener("click", async () => {
               try {
-                const text = await this.bridge.exportJson(idx, true);
-                const fileName = `uw2-slot-${idx + 1}.json`;
+                const text = await this.bridge.exportJson(key, true);
+                const fileName = key === "auto" ? "uw2-auto-save.json" : `uw2-slot-${key + 1}.json`;
                 const status = await exportText(this.bridge, fileName, text);
                 notice = status === "canceled" ? "已取消导出" : `已导出 ${fileName}`;
                 this.bridge.onToast(notice);
@@ -544,13 +666,32 @@ export class ModernSaveModal {
             actRow.appendChild(expBtn);
 
             const delBtn = document.createElement("button");
-            delBtn.className = "uw2-step-btn";
-            delBtn.style.cssText = "padding:8px 16px;color:#b83d3d;border-color:rgba(184,61,61,0.35);";
+            delBtn.className = "uw2-btn uw2-btn-danger";
             delBtn.textContent = "删除";
             delBtn.addEventListener("click", async () => {
-              await this.bridge.deleteSlot(idx);
-              notice = `已删除槽位 ${idx + 1}`;
-              await reloadData(true);
+              if (busy) return;
+              busy = true;
+              try {
+                const ok = await runDomYesNo(
+                  `确定删除「${itemLabel} · ${s.heroName || "主角 #" + (s.heroId + 1)} (${s.dateStr})」吗？`,
+                  "确认删除",
+                  "取消",
+                  undefined,
+                  { title: "删除确认", yesDanger: true },
+                );
+                if (!ok || settled) return;
+                const backup = JSON.parse(JSON.stringify(curSlot)) as SaveSlotV2;
+                await this.bridge.deleteSlot(key);
+                lastDeleted = { key, slot: backup, label: itemLabel };
+                notice = `已删除${itemLabel}`;
+                this.bridge.onToast(notice);
+                await reloadData(true);
+              } catch (e: any) {
+                notice = "删除失败：" + (e?.message ?? e);
+                render();
+              } finally {
+                busy = false;
+              }
             });
             actRow.appendChild(delBtn);
           }

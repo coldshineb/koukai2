@@ -159,7 +159,7 @@ export function runDomBankWorkbench(bank: any): Promise<void> {
 
         const okBtn = document.createElement("button");
         okBtn.className = "uw2-btn uw2-btn-primary";
-        okBtn.style.cssText = "padding:9px 24px;align-self:flex-start;";
+        okBtn.style.alignSelf = "flex-start";
         okBtn.textContent = `确认${tabLabels[tab]}`;
         okBtn.addEventListener("click", () => {
           if (amt <= 0) return;

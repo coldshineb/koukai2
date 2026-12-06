@@ -5,11 +5,129 @@ import { domS16 } from "../domain/economy.ts";
 import { decodeCleanCstr } from "./text_util.ts";
 import { createDomModal, createScrollMemory, getPersonPortraitSrc, runDomYesNo, syncTabButtons } from "./modals.ts";
 import { mountCargoShipEditor } from "./buildings/shipyard_parts.ts";
+import { mountDomFormation } from "./info_modals.ts";
+import {
+  renderPersonDetailsCard,
+  renderPersonHeader,
+  renderPersonIdentityHead,
+  renderPersonStatGrid,
+  renderShipDetailsCard,
+  type PersonInfoMeta,
+  type ShipInfoMeta,
+} from "./info_cards.ts";
 import { UI_STR } from "./strings.ts";
+
+function makeEl<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
+  const el = document.createElement(tag);
+  el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function makeBtn(text: string, click: () => void, className = "uw2-btn") {
+  const btn = makeEl("button", className, text);
+  btn.type = "button";
+  btn.addEventListener("click", click);
+  return btn;
+}
+
+/** 粮食与水配给编辑面板（内嵌于 F2「经营」） */
+export function mountDomRations(cmd: any, root: HTMLElement): () => void {
+  const summaryBox = makeEl("div", "uw2-action-box uw2-order-ration-summary");
+  const summaryText = makeEl("span", "");
+  const daysPill = makeEl("span", "uw2-pill");
+  summaryBox.append(summaryText, daysPill);
+
+  type SupplyKey = "water" | "food";
+  const specs: Array<{ key: SupplyKey; label: string; set: (v: number) => void }> = [
+    { key: "water", label: cmd.dec(cmd.S?.water) || "水", set: v => cmd.setWaterRation(v) },
+    { key: "food", label: cmd.dec(cmd.S?.food) || "粮食", set: v => cmd.setFoodRation(v) },
+  ];
+
+  const cardSyncs: Array<(s: ReturnType<typeof cmd.orderSummary>) => void> = [];
+  const cards = specs.map(spec => {
+    const card = makeEl("div", "uw2-action-box uw2-order-ration-card");
+    const head = makeEl("div", "uw2-order-ration-head");
+    const titleWrap = makeEl("div", "uw2-step-row");
+    const titleEl = makeEl("span", "uw2-pane-title", spec.label);
+    const subEl = makeEl("span", "uw2-slot-sub");
+    titleWrap.append(titleEl, subEl);
+    const pctEl = makeEl("span", "uw2-order-ration-pct");
+    head.append(titleWrap, pctEl);
+
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = "100";
+    slider.step = "1";
+    slider.className = "uw2-slider uw2-order-slider";
+    slider.setAttribute("aria-label", spec.label);
+
+    const ctrl = makeEl("div", "uw2-step-row uw2-order-ration-ctrl");
+    const stepDeltas = [-10, -5, -1, 1, 5, 10] as const;
+    const stepBtns = stepDeltas.map(d => {
+      const btn = makeBtn(d > 0 ? `+${d}` : String(d), () => {
+        const s = cmd.orderSummary();
+        const cur = spec.key === "water" ? s.waterPct : s.foodPct;
+        spec.set(cur + d);
+        syncAll();
+      }, "uw2-step-btn");
+      return { d, btn };
+    });
+
+    const presetWrap = makeEl("div", "uw2-step-row uw2-order-ration-presets");
+    const presets = [50, 80, 100] as const;
+    const presetBtns = presets.map(p => {
+      const btn = makeBtn(`${p}%`, () => {
+        spec.set(p);
+        syncAll();
+      }, "uw2-step-btn");
+      return { p, btn };
+    });
+    presetWrap.append(...presetBtns.map(x => x.btn));
+
+    ctrl.append(...stepBtns.map(x => x.btn), presetWrap);
+    slider.addEventListener("input", () => {
+      spec.set(Number(slider.value));
+      syncAll();
+    });
+
+    cardSyncs.push(s => {
+      const pct = spec.key === "water" ? s.waterPct : s.foodPct;
+      const days = spec.key === "water" ? s.waterDays : s.foodDays;
+      subEl.textContent = `约 ${days} 天`;
+      pctEl.textContent = `${pct}%`;
+      slider.value = String(pct);
+      for (const { d, btn } of stepBtns) {
+        btn.disabled = d < 0 ? pct <= 0 : pct >= 100;
+      }
+      for (const { p, btn } of presetBtns) {
+        btn.classList.toggle("active", pct === p);
+      }
+    });
+
+    card.append(head, slider, ctrl);
+    return card;
+  });
+
+  const syncAll = () => {
+    const s = cmd.orderSummary();
+    summaryText.textContent = `水 ${Math.trunc(s.waterRaw / 10)} 桶 · 粮食 ${Math.trunc(s.foodRaw / 10)} 桶 · 水手 ${s.totalCrew} 人`;
+    const minDays = Math.min(s.waterDays, s.foodDays);
+    daysPill.textContent = `约 ${minDays} 天`;
+    daysPill.className = `uw2-pill ${minDays >= 20 ? "ok" : minDays <= 5 ? "err" : ""}`;
+    for (const fn of cardSyncs) fn(s);
+  };
+
+  syncAll();
+  root.append(summaryBox, ...cards);
+  return syncAll;
+}
+
 // ============================================================================
-// 3. 舰队经营面板（船长与舰船 / 水手与比例 / 人事变更 / 积载）
+// 3. 舰队经营面板（船长变更 / 水手比例 / 队形变更 / 粮食分配 / 人事变更 / 积载分配）
 // ============================================================================
-export function runDomFleetHub(cmd: any): Promise<void> {
+export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, { codec, art } = c;
   const dec = (bts: Uint8Array) => decodeCleanCstr(codec, bts);
   const m1b = c.menuItems(0x1b).slice(0, 6).map(dec);
@@ -18,7 +136,11 @@ export function runDomFleetHub(cmd: any): Promise<void> {
   const roleLabels = [...UI_STR.crewPosts];
 
   return new Promise(resolve => {
-    let activeTab = 0;
+    const hasShips = () => b.fleetShips() > 0;
+    const isTabDisabled = (idx: number) => idx !== 4 && !hasShips();
+    let activeTab = typeof initialTab === "number" && initialTab >= 0 && initialTab < tabLabels.length
+      ? initialTab
+      : (hasShips() ? 0 : 4);
     let selShipIdx = 0;
     let pool = 0;
     let poolMorale = 0;
@@ -45,7 +167,7 @@ export function runDomFleetHub(cmd: any): Promise<void> {
           "返回分配",
         );
         closing = false;
-        if (!discard) { activeTab = 3; render(); return; }
+        if (!discard) { activeTab = 5; render(); return; }
         c.shell?.showToast?.("已放弃暂存区剩余物资");
       }
       h.close();
@@ -151,6 +273,7 @@ export function runDomFleetHub(cmd: any): Promise<void> {
     const scrollMem = createScrollMemory(h.body);
 
     const render = (keepScroll = true) => {
+      if (isTabDisabled(activeTab)) activeTab = 4;
       poolPill.style.display = pool > 0 ? "inline-flex" : "none";
       poolPill.textContent = `${dec(cmd.S.slRest)}: ${pool}`;
       toastEl.textContent = toastMsg;
@@ -161,6 +284,7 @@ export function runDomFleetHub(cmd: any): Promise<void> {
           key: i,
           label: lb,
           active: i === activeTab,
+          disabled: isTabDisabled(i),
           onClick: () => { activeTab = i; render(); },
         })),
       );
@@ -172,6 +296,20 @@ export function runDomFleetHub(cmd: any): Promise<void> {
       scrollMem.run(`tab:${activeTab}`, () => {
       h.body.innerHTML = "";
       if (activeTab === 2) {
+        const pane = makeEl("div", "uw2-pane");
+        const actions = makeEl("div", "uw2-dialog-actions");
+        pane.append(actions);
+        mountDomFormation(cmd, pane, actions);
+        h.body.appendChild(pane);
+        return;
+      }
+      if (activeTab === 3) {
+        const pane = makeEl("div", "uw2-pane");
+        mountDomRations(cmd, pane);
+        h.body.appendChild(pane);
+        return;
+      }
+      if (activeTab === 4) {
         const posts = scanPosts();
         const grid = document.createElement("div");
         grid.className = "uw2-pers-grid";
@@ -221,7 +359,7 @@ export function runDomFleetHub(cmd: any): Promise<void> {
         const metaRight = document.createElement("div");
         metaRight.style.textAlign = "right";
         const renderShipMeta = (used: number, maxCargo: number) => {
-          if (activeTab === 3) {
+          if (activeTab === 5) {
             const free = Math.max(0, maxCargo - used);
             metaRight.innerHTML = `<div style="font-weight:700;font-size:13px;">空余 ${free}</div><div class="uw2-slot-sub">${used}/${maxCargo}</div>`;
           } else {
@@ -266,7 +404,7 @@ export function runDomFleetHub(cmd: any): Promise<void> {
           if (s !== -1) { cmd.setCaptain(curShip.slot, c.persons[s]); render(); }
         });
         const scrapBtn = document.createElement("button");
-        scrapBtn.className = "uw2-step-btn";
+        scrapBtn.className = "uw2-btn uw2-btn-danger";
         scrapBtn.disabled = ships.length <= 1 || curShip.capId === m.globals.hero;
         scrapBtn.textContent = m1b[4];
         scrapBtn.addEventListener("click", async () => {
@@ -339,7 +477,7 @@ export function runDomFleetHub(cmd: any): Promise<void> {
           rBox.appendChild(card);
         }
         right.append(sBox, rBox);
-      } else if (activeTab === 3 && curShip) {
+      } else if (activeTab === 5 && curShip) {
         mountCargoShipEditor({
           b,
           lg: tempLg,
@@ -376,8 +514,16 @@ export function runDomFleetHub(cmd: any): Promise<void> {
 }
 
 // ============================================================================
-// 4. 人物情报弹窗（支持具名头像与拼合头像）
+// 4. 人物与舰船结构化情报卡（实现已抽离至 ui/info_cards.ts，此处保留转发导出）
 // ============================================================================
+export {
+  renderPersonDetailsCard,
+  renderPersonHeader,
+  renderShipDetailsCard,
+  type PersonInfoMeta,
+  type ShipInfoMeta,
+};
+
 export async function runDomPersonInfo(
   art: any,
   personBytes: Uint8Array,
@@ -385,80 +531,51 @@ export async function runDomPersonInfo(
   stats: { label: string; val: number }[],
   detailLines: string[],
   confirmLabels?: [string, string],
+  meta?: PersonInfoMeta,
 ): Promise<boolean> {
   const portraitSrc = await getPersonPortraitSrc(art, personBytes);
   return new Promise(resolve => {
     let settled = false;
     const finish = (v: boolean) => { if (settled) return; settled = true; h.close(); resolve(v); };
     const h = createDomModal({
-      title: headerLines[0] || "",
+      title: meta?.fullName || headerLines[0] || "",
       size: "wide",
       cancelable: true,
       closeLabel: confirmLabels ? undefined : "关闭",
       onCancel: () => finish(false),
     });
 
-    const top = document.createElement("div");
-    top.className = "uw2-action-box";
-    top.style.flexDirection = "row";
-    top.style.alignItems = "center";
-    if (portraitSrc) {
-      const img = document.createElement("img");
-      img.className = "uw2-portrait-img";
-      img.style.width = "88px";
-      img.style.height = "110px";
-      img.src = portraitSrc;
-      top.appendChild(img);
-    }
-    const hCol = document.createElement("div");
-    hCol.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;";
-    headerLines.forEach((l, i) => {
-      const d = document.createElement("div");
-      d.style.cssText = i === 0 ? "font-size:20px;font-weight:700;" : "font-size:14px;color:var(--uw2-ink-muted);";
-      d.textContent = l;
-      hCol.appendChild(d);
-    });
-    top.appendChild(hCol);
-
     const split = document.createElement("div");
-    split.className = "uw2-split";
+    split.className = "uw2-split uw2-talk-card";
 
-    const sBox = document.createElement("div");
-    sBox.className = "uw2-action-box";
-    for (const s of stats) {
-      const row = document.createElement("div");
-      row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:3px;"><span>${s.label}</span><span>${s.val}</span></div><div class="uw2-bar-track"><div class="uw2-bar-fill ${s.val >= 80 ? "" : "green"}" style="width:${Math.min(100, s.val)}%"></div></div>`;
-      sBox.appendChild(row);
-    }
-
-    const dBox = document.createElement("div");
-    dBox.className = "uw2-action-box";
-    for (const dl of detailLines) {
-      const d = document.createElement("div");
-      d.style.cssText = "font-size:14px;line-height:1.65;color:var(--uw2-ink);";
-      d.textContent = dl;
-      dBox.appendChild(d);
-    }
-
-    split.append(sBox, dBox);
-    h.body.append(top, split);
+    const leftCard = document.createElement("div");
+    leftCard.className = "uw2-action-box";
+    leftCard.style.gap = "12px";
+    leftCard.append(renderPersonIdentityHead(portraitSrc, meta, headerLines, 18));
     if (confirmLabels) {
       const act = document.createElement("div");
-      act.className = "uw2-dialog-actions";
+      act.className = "uw2-talk-actions";
       const noBtn = document.createElement("button");
-      noBtn.className = "uw2-step-btn";
-      noBtn.style.padding = "8px 22px";
+      noBtn.className = "uw2-btn";
       noBtn.textContent = confirmLabels[0];
       noBtn.addEventListener("click", () => finish(false));
       const yesBtn = document.createElement("button");
       yesBtn.className = "uw2-btn uw2-btn-primary";
-      yesBtn.style.padding = "8px 24px";
       yesBtn.textContent = confirmLabels[1];
       yesBtn.addEventListener("click", () => finish(true));
       act.append(noBtn, yesBtn);
-      h.body.appendChild(act);
+      leftCard.append(act);
       yesBtn.focus();
     }
+
+    const dBox = document.createElement("div");
+    dBox.className = "uw2-action-box";
+    dBox.style.gap = "10px";
+    dBox.append(renderPersonStatGrid(stats));
+    renderPersonDetailsCard(dBox, meta, detailLines);
+
+    split.append(leftCard, dBox);
+    h.body.append(split);
   });
 }
 
@@ -470,10 +587,11 @@ export function runDomShipInfo(
   typeId: number,
   leftLines: string[],
   bars: { label: string; cur: number; max: number }[],
+  meta?: ShipInfoMeta,
 ): Promise<void> {
   return new Promise(resolve => {
     const h = createDomModal({
-      title: leftLines[1] || leftLines[0] || "",
+      title: meta?.shipTitle || leftLines[1] || leftLines[0] || "",
       size: "wide",
       cancelable: true,
       closeLabel: "关闭",
@@ -491,12 +609,7 @@ export function runDomShipInfo(
       img.style.cssText = "width:100%;max-height:140px;object-fit:contain;border-radius:8px;background:#0e1b30;border:1px solid var(--uw2-gold);padding:8px;";
       left.appendChild(img);
     }
-    for (const l of leftLines) {
-      const d = document.createElement("div");
-      d.style.cssText = "font-size:14px;line-height:1.55;color:var(--uw2-ink);";
-      d.textContent = l;
-      left.appendChild(d);
-    }
+    renderShipDetailsCard(left, meta, leftLines);
 
     const right = document.createElement("div");
     right.className = "uw2-action-box";

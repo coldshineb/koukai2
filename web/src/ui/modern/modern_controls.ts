@@ -255,9 +255,8 @@ function createWidePromptBar(promptText: string, onCancel: () => void): HTMLDivE
   txt.textContent = promptText || "点选目标";
   const cancelBtn = document.createElement("button");
   cancelBtn.type = "button";
-  cancelBtn.className = "uw2-btn";
+  cancelBtn.className = "uw2-btn uw2-btn-sm";
   cancelBtn.textContent = "取消";
-  cancelBtn.style.cssText = "padding:3px 10px;font-size:12px;";
   const stop = (e: Event) => e.stopPropagation();
   bar.addEventListener("touchstart", stop, { passive: true });
   bar.addEventListener("pointerdown", stop);

@@ -1,5 +1,4 @@
-// ui/modern/world_overlays.ts — 海面登陆点选框与宽屏港图 Canvas 覆盖层
-import { UI_FONT } from "../text_util.ts";
+// ui/modern/world_overlays.ts — 海面登陆点选框覆盖层
 
 export async function runWideLandingRectPicker(ctx: any, seaScene: any, promptText: string): Promise<number> {
   const { sys, menu, scr } = ctx;
@@ -44,15 +43,20 @@ export async function runWideLandingRectPicker(ctx: any, seaScene: any, promptTe
     return { x0, y0, x1: x0 + (r.x1 - r.x0) * scale, y1: y0 + (r.y1 - r.y0) * scale };
   };
 
+  const valid: number[] = Array.isArray(seaScene?._validLandIndices) ? seaScene._validLandIndices : [];
+  const validSet = valid.length ? new Set(valid) : null;
+  if (validSet && !validSet.has(menu.cur)) menu.cur = valid[0];
+
   const drawFn = (c2d: CanvasRenderingContext2D) => {
     c2d.save();
     for (let i = 0; i < menu.count; i++) {
       if (i === menu.cur) continue;
       const { x0, y0, x1, y1 } = toBox(i);
-      c2d.fillStyle = "rgba(255, 224, 130, 0.10)";
+      const isValid = !validSet || validSet.has(i);
+      c2d.fillStyle = isValid ? "rgba(245, 200, 92, 0.14)" : "rgba(180, 195, 215, 0.04)";
       c2d.fillRect(x0, y0, x1 - x0, y1 - y0);
-      c2d.strokeStyle = "rgba(255, 224, 130, 0.55)";
-      c2d.lineWidth = 2;
+      c2d.strokeStyle = isValid ? "rgba(255, 224, 130, 0.82)" : "rgba(200, 210, 225, 0.24)";
+      c2d.lineWidth = isValid ? 2.2 : 1.2;
       c2d.setLineDash([6, 4]);
       c2d.strokeRect(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2);
       c2d.setLineDash([]);
@@ -151,138 +155,5 @@ export async function runWideLandingRectPicker(ctx: any, seaScene: any, promptTe
     if (sys.mouse) sys.mouse.lastClick = null;
     await menu.waitRelease();
     sys.mouseHide();
-  }
-}
-
-export async function runWidePortMapOverlay(cmd: any): Promise<void> {
-  const { scr, sys, menu, art } = cmd.c;
-  const p = cmd.p;
-  const sheetName = p.chipSetName || "portchip_0";
-  const meta = art?.sheet?.(sheetName);
-  const sheetImg = meta ? art.getImage(art.sheetUrl(sheetName)) : null;
-  const lab = cmd.c.menuItems(0x3a);
-
-  const X = p.hx + p.vx;
-  const Y = p.hy + p.vy;
-  let di = Math.trunc(X / 24);
-  let si = Math.trunc(Y / 24);
-  if (X % 24 < 12 ? di !== 0 : di === 3) di--;
-  if (Y % 24 < 12 ? si !== 0 : si === 3) si--;
-  const startCol = Math.max(0, Math.min(48, di * 24));
-  const startRow = Math.max(0, Math.min(48, si * 24));
-  const tilePx = 11;
-  const mapPx = 48 * tilePx;
-  const boxW = mapPx + 36;
-  const boxH = mapPx + 66;
-  const bx = Math.round((1280 - boxW) / 2);
-  const by = Math.round((720 - boxH) / 2);
-  const mx = bx + 18;
-  const my = by + 48;
-
-  const drawFn = (ctx: CanvasRenderingContext2D) => {
-    ctx.save();
-    ctx.fillStyle = "rgba(5, 11, 22, 0.58)";
-    ctx.fillRect(0, 0, 1280, 720);
-    ctx.fillStyle = "rgba(12, 26, 46, 0.96)";
-    ctx.strokeStyle = "rgba(214, 174, 96, 0.88)";
-    ctx.lineWidth = 2;
-    ctx.fillRect(bx, by, boxW, boxH);
-    ctx.strokeRect(bx, by, boxW, boxH);
-
-    ctx.font = `700 17px ${UI_FONT}`;
-    ctx.fillStyle = "#f2d89b";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    const portName = cmd.dec(cmd.st.model.port(p.port).nameBytes);
-    ctx.fillText(portName, bx + 18, by + 24);
-
-    if (meta && sheetImg) {
-      ctx.imageSmoothingEnabled = false;
-      const scaleX = (sheetImg.naturalWidth || meta.w) / meta.w;
-      const scaleY = (sheetImg.naturalHeight || meta.h) / meta.h;
-      const useHdLayout = Boolean(cmd.c?.prefs?.hdPortTextures !== false && p.hdBaseMap && p.hdLayout);
-      const M = useHdLayout ? p.hdBaseMap : p.map;
-      for (let r = 0; r < 48; r++) {
-        const mr = startRow + r;
-        for (let c = 0; c < 48; c++) {
-          const mc = startCol + c;
-          const t = M[mr * 96 + mc];
-          if (t < 0 || t >= meta.count) continue;
-          const sx = (t % meta.cols) * meta.tileW * scaleX;
-          const sy = Math.floor(t / meta.cols) * meta.tileH * scaleY;
-          ctx.drawImage(sheetImg, sx, sy, meta.tileW * scaleX, meta.tileH * scaleY, mx + c * tilePx, my + r * tilePx, tilePx, tilePx);
-        }
-      }
-      if (useHdLayout && Array.isArray(p.hdLayout?.buildings)) {
-        for (const b of p.hdLayout.buildings) {
-          const bbx = mx + (b.x - startCol) * tilePx;
-          const bby = my + (b.y - startRow) * tilePx;
-          const bw = b.w * tilePx;
-          const bh = b.h * tilePx;
-          if (bbx + bw <= mx || bbx >= mx + mapPx || bby + bh <= my || bby >= my + mapPx) continue;
-          ctx.fillStyle = "#b85a3a";
-          ctx.fillRect(
-            Math.max(mx, bbx + 1),
-            Math.max(my, bby + 1),
-            Math.max(2, Math.min(mx + mapPx, bbx + bw - 1) - Math.max(mx, bbx + 1)),
-            Math.max(2, Math.min(my + mapPx, bby + bh - 1) - Math.max(my, bby + 1)),
-          );
-          ctx.strokeStyle = "#3a1d12";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(bbx + 1.5, bby + 1.5, Math.max(1, bw - 3), Math.max(1, bh - 3));
-        }
-      }
-    }
-
-    const hx = mx + (X - startCol) * tilePx + tilePx / 2;
-    const hy = my + (Y - startRow) * tilePx + tilePx / 2;
-    ctx.fillStyle = "#ff4d4d";
-    ctx.beginPath();
-    ctx.arc(hx, hy, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.font = `700 12px ${UI_FONT}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    for (let k = 0; k < 12; k++) {
-      let text = "";
-      if (k === 7) {
-        if (!cmd.st.model.isGaiden || (p.port !== 4 && p.port !== 8)) continue;
-        text = p.port === 4 ? "海盗总部" : "贝尔蒂家";
-      } else {
-        text = cmd.dec(lab[k]);
-      }
-      const dx = p.door[k * 2];
-      const dy = p.door[k * 2 + 1];
-      if (dx < startCol || dx >= startCol + 48 || dy < startRow || dy >= startRow + 48) continue;
-      if (!text) continue;
-      const lx = mx + (dx - startCol) * tilePx + tilePx / 2;
-      const ly = Math.max(my + 12, my + (dy - startRow) * tilePx - 10);
-      const tw = ctx.measureText(text).width + 12;
-      ctx.fillStyle = "rgba(8, 18, 34, 0.88)";
-      ctx.fillRect(lx - tw / 2, ly - 9, tw, 18);
-      ctx.strokeStyle = "rgba(232, 194, 114, 0.9)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(lx - tw / 2, ly - 9, tw, 18);
-      ctx.fillStyle = "#fff4d6";
-      ctx.fillText(text, lx, ly + 1);
-    }
-    ctx.restore();
-  };
-
-  scr.wideOverlays.push(drawFn);
-  scr.dirty = true;
-  try {
-    sys.flush();
-    await menu.waitRelease();
-    await menu.waitPress();
-    await menu.waitRelease();
-  } finally {
-    const idx = scr.wideOverlays.indexOf(drawFn);
-    if (idx >= 0) scr.wideOverlays.splice(idx, 1);
-    scr.dirty = true;
   }
 }

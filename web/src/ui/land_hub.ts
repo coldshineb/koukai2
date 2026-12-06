@@ -278,7 +278,7 @@ export async function runDomLandHub(land: Land, discovery: boolean): Promise<voi
           const { head } = renderTalkCardHead(speaker.name, speaker.roleLabel, portraitSrc);
           const box = element("div", "uw2-speech-box", text);
           const row = element("div", "uw2-dialog-actions");
-          const noBtn = button("否", () => finish(false), "uw2-step-btn");
+          const noBtn = button("否", () => finish(false), "uw2-btn");
           const yesBtn = button("是", () => finish(true), "uw2-btn uw2-btn-primary");
           row.append(noBtn, yesBtn);
           dlg.body.append(head, box, row);
@@ -403,7 +403,7 @@ export async function runDomLandHub(land: Land, discovery: boolean): Promise<voi
             );
 
             const row = element("div", "uw2-dialog-actions");
-            const cancelBtn = button("取消", () => finish(null), "uw2-step-btn");
+            const cancelBtn = button("取消", () => finish(null), "uw2-btn");
             const submit = element("button", "uw2-btn uw2-btn-primary", "确定");
             submit.type = "submit";
             row.append(cancelBtn, submit);

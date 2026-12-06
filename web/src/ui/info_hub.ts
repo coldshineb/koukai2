@@ -1,12 +1,9 @@
-// ui/info_hub.ts — F1「情报中心」多标签页弹窗
-// 汇总各类船只、人物、主公、积载与地图标签视图。
-// （发现物插图、道具插图、高清船图、船首像、具名与 5 层拼合人物头像）。100% 原版游戏文本。
 import { DiscoveryFlag, GameConst, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
 import {
   WorldConst,
   collectTradeLogEntries,
   fleetShipSlot,
-  getWorkState,
+  getPartySalaryUnit,
   hasTradeLogEntries,
   heroFleet,
   heroOrDockSlot,
@@ -14,19 +11,304 @@ import {
 } from "../model/world_helpers.ts";
 import { ListSelect } from "./dos/listsel.js";
 import { captureConsoleText, decodeCleanCstr } from "./text_util.ts";
+import { renderTalkCardHead } from "./buildings/shared.ts";
 import { createDomModal, createScrollMemory, getPersonPortraitSrc, splitLordHeader, syncTabButtons } from "./modals.ts";
 import { UI_STR } from "./strings.ts";
 import { formatGaidenLogEntry, getGaidenActiveMissions, getGaidenContracts } from "../game/gaiden_info.ts";
-import { mountDomPortMap, mountDomWorldChart, runDomPortMapModal, runDomWorldChartModal } from "./info_maps.ts";
+import { mountDomWorldChart, runDomWorldChartModal } from "./info_maps.ts";
 import { runDomBelongings, runDomFormation } from "./info_modals.ts";
+import {
+  renderPersonDetailsCard,
+  renderPersonIdentityHead,
+  renderPersonListItem,
+  renderPersonStatGrid,
+  renderShipDetailsCard,
+} from "./info_cards.ts";
 
-export { mountDomPortMap, mountDomWorldChart, runDomPortMapModal, runDomWorldChartModal, runDomBelongings, runDomFormation, splitLordHeader };
+export { mountDomWorldChart, runDomWorldChartModal, runDomBelongings, runDomFormation, splitLordHeader };
 
 const s16 = (v: number) => (v << 16) >> 16;
 const umin = (a: number, b: number) => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);
 
-/** F1 情报中心多标签页弹窗 */
-export async function runDomInfoHub(cmd: any): Promise<void> {
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
+  const el = document.createElement(tag);
+  el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function button(text: string, click: () => void, className = "uw2-btn") {
+  const btn = element("button", className, text);
+  btn.type = "button";
+  btn.addEventListener("click", click);
+  return btn;
+}
+
+/** 独立「主公情报」弹窗（由左上角主角卡片 / 快捷键 C 打开） */
+export async function runDomLordModal(cmd: any): Promise<void> {
+  const c = cmd.c, m = cmd.st.model, p = cmd.p, art = c.art;
+  const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
+  const cap = (fn: () => void) => captureConsoleText(c, fn);
+  const lab = c.menuItems(0x2a), hd = m.heroInfo();
+  const money = m.globals.money;
+  const heroP = m.heroPerson();
+
+  return new Promise(resolve => {
+    const h = createDomModal({
+      title: "主公情报",
+      size: "md",
+      cancelable: true,
+      closeLabel: "关闭",
+      onCancel: () => resolve(),
+    });
+    h.modal.classList.add("uw2-lord-modal");
+
+    if (m.isGaiden) {
+      const { mainTask, guildTask } = getGaidenActiveMissions(c, m);
+      const contracts = getGaidenContracts(c, m);
+      const gdRow = element("div", "uw2-split");
+      gdRow.style.flex = "0 0 auto";
+      gdRow.style.marginBottom = "10px";
+
+      const workBox = element("div", "uw2-action-box");
+      workBox.append(element("div", "uw2-pane-title", "工作"));
+      if (!mainTask && !guildTask) {
+        const empty = element("div", "", "无");
+        empty.style.cssText = "font-size:14px;color:var(--uw2-ink-muted);";
+        workBox.append(empty);
+      } else {
+        if (mainTask) {
+          const mt = element("div", "", mainTask);
+          mt.style.cssText = "font-size:14px;font-weight:700;color:#7a4f12;line-height:1.6;";
+          workBox.append(mt);
+        }
+        if (guildTask) {
+          const gt = element("div", "", guildTask);
+          gt.style.cssText = "font-size:14px;color:var(--uw2-ink);line-height:1.6;";
+          workBox.append(gt);
+        }
+      }
+
+      const contractBox = element("div", "uw2-action-box");
+      contractBox.append(element("div", "uw2-pane-title", "合同"));
+      for (const [lbl, val] of [["学者", contracts.scholar], ["地图", contracts.mapmaker]] as const) {
+        const line = document.createElement("div");
+        line.style.cssText = "display:flex;justify-content:space-between;gap:8px;font-size:14px;line-height:1.6;";
+        line.innerHTML = `<span style="color:var(--uw2-ink-muted);font-weight:600;">${lbl}：</span><span style="color:var(--uw2-ink);font-weight:600;">${val}</span>`;
+        contractBox.append(line);
+      }
+      gdRow.append(workBox, contractBox);
+      h.body.append(gdRow);
+    }
+
+    const split = element("div", "uw2-split");
+    const left = element("div", "uw2-pane");
+    const topCard = element("div", "uw2-action-box");
+    topCard.style.cssText = "flex-direction:row;align-items:center;gap:14px;";
+    const img = document.createElement("img");
+    img.className = "uw2-portrait-img";
+    void getPersonPortraitSrc(art, personRawBytes(heroP)).then(src => { if (src) img.src = src; });
+    topCard.append(img);
+
+    const [moneyHdr, contribHdr] = splitLordHeader(cap(() => c.message(0x38e)));
+    const heroName = cap(() => c.message(0x381, heroP.givenNameBytes, heroP.familyNameBytes));
+    const bars = Math.trunc(money / 10000);
+    const gold = money % 10000;
+    const mCol = document.createElement("div");
+    mCol.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;";
+    mCol.append(element("div", "uw2-pane-title", heroName || moneyHdr));
+    const moneyKv = element("div", "uw2-kv-list");
+    for (const [lb, v] of [["金块", bars.toLocaleString()], ["金币", gold.toLocaleString()]] as const) {
+      const row = element("div", "uw2-kv-row");
+      row.append(element("span", "uw2-kv-label", lb), element("span", "uw2-kv-val is-gold", v));
+      moneyKv.append(row);
+    }
+    mCol.append(moneyKv);
+    topCard.append(mCol);
+
+    const fameBox = element("div", "uw2-action-box");
+    fameBox.append(element("div", "uw2-pane-title", cap(() => c.message(0x391))));
+    const fameVals = [hd.tradeFame, hd.pirateFame, hd.adventureFame];
+    for (let i = 0; i < 3; i++) {
+      const val = fameVals[i];
+      const row = document.createElement("div");
+      const hdr = document.createElement("div");
+      hdr.style.cssText = "display:flex;justify-content:space-between;align-items:baseline;font-size:13.5px;margin-bottom:4px;";
+      hdr.append(element("span", "uw2-kv-label", dec(lab[i])), element("span", "uw2-kv-val", val.toLocaleString()));
+      const track = document.createElement("div");
+      track.className = "uw2-bar-track";
+      const fill = document.createElement("div");
+      fill.className = "uw2-bar-fill";
+      fill.style.width = `${Math.min(100, (val / GameConst.MAX_FAME) * 100)}%`;
+      track.append(fill);
+      row.append(hdr, track);
+      fameBox.append(row);
+    }
+    left.append(topCard, fameBox);
+
+    const right = element("div", "uw2-action-box");
+    right.append(element("div", "uw2-pane-title", contribHdr));
+    for (let i = 0; i < WorldConst.TOTAL_COUNTRIES; i++) {
+      const v = hd.getCountryStanding(i), diff = v - 100;
+      const diffTxt = diff > 0 ? `+${diff}` : String(diff);
+      const row = document.createElement("div");
+      const hdr = document.createElement("div");
+      hdr.style.cssText = "display:flex;justify-content:space-between;align-items:baseline;font-size:13.5px;margin-bottom:4px;";
+      const nLbl = element("span", "uw2-kv-label", dec(p.nations[i]));
+      const vEl = element("span", "uw2-kv-val", diffTxt);
+      vEl.style.color = v >= 100 ? "#247544" : "#b83d3d";
+      hdr.append(nLbl, vEl);
+      const track = document.createElement("div");
+      track.className = "uw2-bar-track";
+      const fill = document.createElement("div");
+      fill.className = `uw2-bar-fill ${v >= 100 ? "green" : "red"}`;
+      fill.style.width = `${Math.min(100, (v / 200) * 100)}%`;
+      track.append(fill);
+      row.append(hdr, track);
+      right.append(row);
+    }
+    split.append(left, right);
+    h.body.append(split);
+  });
+}
+
+/** 单个船员酬金设定表单（内嵌于「人物」情报页） */
+export function mountMateWageForm(
+  cmd: any,
+  container: HTMLElement,
+  pid: number,
+  opts?: { onApplied?: (pid: number) => void; showHead?: boolean },
+): () => void {
+  const { c, m } = cmd;
+  const message = (id: number) => cmd.cap(() => c.message(id));
+  const name = () => cmd.dec(m.person(pid).givenNameBytes);
+
+  const renderForm = (notice = "", focusInput = false) => {
+    const terms = cmd.wageTerms(pid);
+    container.replaceChildren();
+    if (opts?.showHead !== false) {
+      const portraitSrc = c.art ? getPersonPortraitSrc(c.art, personRawBytes(m.person(pid))) : null;
+      const { head } = renderTalkCardHead(name(), cmd.crewRoleLabel(pid), portraitSrc);
+      container.append(head);
+    }
+
+    const loyaltyRow = element("div", "uw2-kv-row");
+    const loyaltyVal = element("span", "uw2-kv-val", String(terms.person.loyalty));
+    loyaltyRow.append(element("span", "uw2-kv-label", "忠诚"), loyaltyVal);
+
+    const wageRow = element("div", "uw2-kv-row");
+    wageRow.append(element("span", "uw2-kv-label", "当前酬金"), element("span", "uw2-kv-val", String(terms.current)));
+
+    const speech = element(
+      "div",
+      "uw2-speech-box",
+      terms.locked ? (notice || message(0xdc)) : (notice || cmd.wagePromptText(pid)),
+    );
+    speech.setAttribute("role", "status");
+
+    container.append(loyaltyRow, wageRow, speech);
+    if (terms.locked) return;
+
+    const form = element("form", "uw2-order-wage-form");
+    form.noValidate = true;
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.className = "uw2-slider uw2-order-slider";
+    slider.min = String(terms.current);
+    slider.max = String(terms.max);
+    slider.step = "10";
+    slider.value = String(Math.min(terms.current, terms.max));
+    slider.setAttribute("aria-label", name());
+
+    const ctrlRow = element("div", "uw2-step-row");
+    const input = element("input", "uw2-amount-input");
+    input.type = "number";
+    input.min = "0";
+    input.max = String(terms.max);
+    input.step = "10";
+    input.required = true;
+    input.value = String(Math.min(terms.current, terms.max));
+    input.setAttribute("aria-label", name());
+
+    const actions = element("div", "uw2-dialog-actions");
+    const resetBtn = button("重置", () => {
+      speech.textContent = notice || cmd.wagePromptText(pid);
+      syncDraft(terms.current);
+    });
+    const confirmBtn = element("button", "uw2-btn uw2-btn-primary", "确定");
+    confirmBtn.type = "submit";
+    actions.append(resetBtn, confirmBtn);
+
+    const syncPreview = (rawVal: number) => {
+      const val = Number.isFinite(rawVal) ? Math.trunc(rawVal) : terms.current;
+      if (val > terms.current) {
+        const clamped = Math.min(terms.max, val);
+        const nextLoy = Math.min(100, Math.trunc(((clamped - terms.current) & 0xffff) / 5) + terms.person.loyalty);
+        loyaltyVal.textContent = `${terms.person.loyalty} → ${nextLoy}`;
+      } else {
+        loyaltyVal.textContent = String(terms.person.loyalty);
+      }
+      resetBtn.disabled = val === terms.current;
+    };
+
+    const syncDraft = (desired: number) => {
+      const clamped = Math.max(terms.current, Math.min(terms.max, Math.trunc(desired) || 0));
+      slider.value = String(clamped);
+      input.value = String(clamped);
+      syncPreview(clamped);
+    };
+
+    const maxLoyWage = Math.min(
+      terms.max,
+      terms.current + Math.ceil((Math.max(0, 100 - terms.person.loyalty) * 5) / 10) * 10,
+    );
+    const quickBtns = [
+      button("+10", () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(Number(input.value || terms.current) + 10); }, "uw2-step-btn"),
+      button("+50", () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(Number(input.value || terms.current) + 50); }, "uw2-step-btn"),
+      button("+100", () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(Number(input.value || terms.current) + 100); }, "uw2-step-btn"),
+      button("满忠诚", () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(maxLoyWage); }, "uw2-step-btn"),
+    ];
+
+    ctrlRow.append(input, ...quickBtns);
+
+    slider.addEventListener("input", () => {
+      speech.textContent = notice || cmd.wagePromptText(pid);
+      syncDraft(Number(slider.value));
+    });
+    input.addEventListener("input", () => {
+      speech.textContent = notice || cmd.wagePromptText(pid);
+      const val = input.valueAsNumber;
+      if (Number.isFinite(val)) {
+        slider.value = String(Math.max(terms.current, Math.min(terms.max, Math.trunc(val))));
+      }
+      syncPreview(val);
+    });
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const val = input.valueAsNumber;
+      if (!Number.isFinite(val) || val < terms.current) {
+        speech.textContent = message(0xe0);
+        input.focus();
+        return;
+      }
+      const finalVal = Math.min(terms.max, Math.trunc(val));
+      cmd.applyWage(terms, finalVal);
+      renderForm(message(0xdf), true);
+      opts?.onApplied?.(pid);
+    });
+
+    form.append(slider, ctrlRow, actions);
+    container.append(form);
+    syncPreview(terms.current);
+    if (focusInput) input.focus();
+  };
+
+  renderForm();
+  return () => renderForm();
+}
+
+/** F1 情报中心多标签页弹窗（精简 6 标签：自舰队 / 舰船 / 人物 / 积载一览 / 发现物 / 航海日志） */
+export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, p = cmd.p, art = c.art;
   const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
   const cap = (fn: () => void) => captureConsoleText(c, fn);
@@ -35,23 +317,20 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
 
   const hasShips = () => b.fleetShips() > 0;
   const hasDisc = () => !!cmd.discList(1);
-  const hasWorld = () => !!getWorkState(m).exploreTotal;
   const hasLog = () => hasTradeLogEntries(m);
-  const inPort = () => m.globals.port !== GameConst.EMPTY_SLOT;
 
   const isDisabled = (idx: number): boolean => {
-    if (idx === 0 || idx === 1 || idx === 4 || idx === 5) return !hasShips();
-    if (idx === 6) return !hasDisc();
-    if (idx === 7) return !hasWorld();
-    if (idx === 8) return !hasLog();
-    if (idx === 9) return !inPort();
+    if (idx === 0 || idx === 1 || idx === 3) return !hasShips();
+    if (idx === 4) return !hasDisc();
+    if (idx === 5) return !hasLog();
     return false;
   };
 
-  let activeTab = hasShips() ? 0 : 3;
+  let activeTab = typeof initialTab === "number" && initialTab >= 0 && initialTab < tabLabels.length
+    ? initialTab
+    : (hasShips() ? 0 : 2);
   let selShipIdx = 0;
   let selPersonIdx = 0;
-  let selCargoShipIdx = 0;
   let selGoodIdx = 0;
   let selDiscIdx = 0;
 
@@ -71,7 +350,7 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
     const scrollMem = createScrollMemory(h.body);
 
     const render = (keepScroll = true) => {
-      if (isDisabled(activeTab)) activeTab = hasShips() ? 0 : 3;
+      if (isDisabled(activeTab)) activeTab = hasShips() ? 0 : 2;
 
       syncTabButtons(
         toolbar,
@@ -92,17 +371,13 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
         if (activeTab === 0) renderFleetTab(h.body);
         else if (activeTab === 1) renderShipTab(h.body);
         else if (activeTab === 2) renderPersonTab(h.body);
-        else if (activeTab === 3) renderLordTab(h.body);
-        else if (activeTab === 4) renderCargoShipTab(h.body);
-        else if (activeTab === 5) renderCargoSummaryTab(h.body);
-        else if (activeTab === 6) renderDiscoveryTab(h.body);
-        else if (activeTab === 7) mountDomWorldChart(h.body, c, p);
-        else if (activeTab === 8) renderLogTab(h.body);
-        else if (activeTab === 9) mountDomPortMap(h.body, c, p);
+        else if (activeTab === 3) renderCargoSummaryTab(h.body);
+        else if (activeTab === 4) renderDiscoveryTab(h.body);
+        else if (activeTab === 5) renderLogTab(h.body);
       }, { keep: keepScroll });
     };
 
-      // ---- Tab 0: 自舰队情报 ----
+      // ---- Tab 0: 自舰队 ----
       const renderFleetTab = (root: HTMLElement) => {
         const fl = heroFleet(m);
         const admiral = m.person(fl.admiral);
@@ -164,41 +439,42 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
           grid.appendChild(card);
         }
 
-        const summary = document.createElement("div");
-        summary.className = "uw2-action-box";
-        summary.style.cssText = "flex-direction:row;align-items:center;gap:16px;";
+        const summary = element("div", "uw2-action-box uw2-fleet-summary");
         const pImg = document.createElement("img");
         pImg.className = "uw2-portrait-img";
         void getPersonPortraitSrc(art, personRawBytes(admiral)).then(src => { if (src) pImg.src = src; });
-        summary.appendChild(pImg);
 
-        const col1 = document.createElement("div");
-        col1.style.cssText = "flex:1;display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600;";
-        for (const l of [
-          cap(() => c.message(0x397, admiral.givenNameBytes)),
-          cap(() => c.message(0x398, admiral.navLevel)),
-          cap(() => c.message(0x399, admiral.battleLevel)),
-        ]) {
-          const d = document.createElement("div");
-          d.textContent = l;
-          col1.appendChild(d);
+        const admBox = element("div", "uw2-fleet-admiral");
+        admBox.append(element("div", "uw2-fleet-admiral-name", dec(admiral.givenNameBytes)));
+        const admTags = element("div", "uw2-meta-tags");
+        admTags.append(
+          element("span", "uw2-pill", `航海 Lv.${admiral.navLevel}`),
+          element("span", "uw2-pill", `战斗 Lv.${admiral.battleLevel}`),
+        );
+        admBox.append(admTags);
+
+        const kpiGrid = element("div", "uw2-fleet-kpi-grid");
+        const kpis: Array<{ label: string; val: string; danger?: boolean }> = [
+          { label: "舰队转向", val: String(slow.turn) },
+          { label: "舰队推进", val: String(slow.propulsion) },
+          { label: "最低耐久", val: String(minDur), danger: minDur < 40 },
+          { label: "水手总数", val: `${sumSail} 名` },
+          { label: "总炮门数", val: `${sumGuns} 门` },
+          { label: "舰队战力", val: String(sumX) },
+        ];
+        for (const kpi of kpis) {
+          const cell = element("div", "uw2-fleet-kpi");
+          cell.append(
+            element("span", "uw2-fleet-kpi-label", kpi.label),
+            element("span", kpi.danger ? "uw2-fleet-kpi-val is-danger" : "uw2-fleet-kpi-val", kpi.val),
+          );
+          kpiGrid.append(cell);
         }
-        const col2 = document.createElement("div");
-        col2.style.cssText = "flex:1.4;display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600;";
-        for (const l of [
-          cap(() => c.message(0x39a, slow.turn, sumSail)),
-          cap(() => c.message(0x39b, slow.propulsion, sumGuns)),
-          cap(() => c.message(0x39c, minDur, sumX)),
-        ]) {
-          const d = document.createElement("div");
-          d.textContent = l;
-          col2.appendChild(d);
-        }
-        summary.append(col1, col2);
+        summary.append(pImg, admBox, kpiGrid);
         root.append(grid, summary);
       };
 
-      // ---- Tab 1: 舰船情报 ----
+      // ---- Tab 1: 舰船（含单船积载明细） ----
       const renderShipTab = (root: HTMLElement) => {
         const n = b.fleetShips();
         const slots: number[] = [];
@@ -259,12 +535,7 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
             bodySplit.className = "uw2-split";
             const infoBox = document.createElement("div");
             infoBox.className = "uw2-action-box";
-            for (const l of data.leftLines) {
-              const d = document.createElement("div");
-              d.style.cssText = "font-size:13px;line-height:1.5;color:var(--uw2-ink);";
-              d.textContent = l;
-              infoBox.appendChild(d);
-            }
+            renderShipDetailsCard(infoBox, data.meta, data.leftLines);
             const barBox = document.createElement("div");
             barBox.className = "uw2-action-box";
             for (const br of data.bars) {
@@ -274,14 +545,40 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
               barBox.appendChild(row);
             }
             bodySplit.append(infoBox, barBox);
-            right.append(topRow, bodySplit);
+
+            // 合并原「积载情报」到单船详情底部
+            const cargoBox = document.createElement("div");
+            cargoBox.className = "uw2-action-box";
+            const cs = m.crewSlot(slot);
+            cargoBox.append(element("div", "uw2-pane-title", "积载货物"));
+            const cargoGrid = document.createElement("div");
+            cargoGrid.className = "uw2-ship-cargo-grid";
+            let count = 0;
+            for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
+              const g = cs.getCargoGoods(k);
+              if (g === GameConst.EMPTY_SLOT) continue;
+              count++;
+              const card = element("div", "uw2-slot-card");
+              card.append(
+                element("span", "", dec(p.goods[g])),
+                element("strong", "uw2-kv-val", `×${cs.getCargoAmts(k)}`),
+              );
+              cargoGrid.append(card);
+            }
+            if (!count) {
+              cargoBox.append(element("div", "uw2-slot-sub", "—"));
+            } else {
+              cargoBox.append(cargoGrid);
+            }
+
+            right.append(topRow, bodySplit, cargoBox);
           }
         }
         split.append(left, right);
         root.appendChild(split);
       };
 
-      // ---- Tab 2: 人物情报 ----
+      // ---- Tab 2: 人物（左侧带头像列表 + 右侧统一双栏人物卡与酬金设置） ----
       const renderPersonTab = (root: HTMLElement) => {
         const n = b.captainPool();
         const pids: number[] = [];
@@ -289,246 +586,122 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
         if (selPersonIdx >= pids.length) selPersonIdx = Math.max(0, pids.length - 1);
 
         const split = document.createElement("div");
-        split.className = "uw2-split narrow-left";
+        split.className = "uw2-split narrow-left uw2-talk-split";
+        const leftPane = element("div", "uw2-pane");
+        leftPane.append(element("div", "uw2-pane-title", "舰队人物"));
         const left = document.createElement("div");
         left.className = "uw2-list-col";
+        const subByPid = new Map<number, HTMLElement>();
+        const fmtSub = (pid: number) => {
+          const pv = m.person(pid);
+          const roleTxt = dec(b.T.crewRoles[pv.role]);
+          return pid === m.globals.hero ? roleTxt : `${roleTxt} · 忠诚 ${pv.loyalty}`;
+        };
+
         pids.forEach((pid, i) => {
           const pv = m.person(pid);
-          const btn = document.createElement("button");
-          btn.className = `uw2-row-card ${i === selPersonIdx ? "selected" : ""}`;
-          btn.innerHTML = `<span style="font-weight:700;">${dec(pv.givenNameBytes)}</span><span class="uw2-slot-sub">${dec(b.T.crewRoles[pv.role])}</span>`;
-          btn.addEventListener("click", () => { selPersonIdx = i; render(); });
+          const fullName = `${dec(pv.givenNameBytes)} ${dec(pv.familyNameBytes)}`.trim();
+          const { btn, subEl } = renderPersonListItem({
+            name: fullName,
+            sub: fmtSub(pid),
+            portrait: getPersonPortraitSrc(art, personRawBytes(pv)),
+            selected: i === selPersonIdx,
+            onClick: () => { selPersonIdx = i; render(); },
+          });
+          subByPid.set(pid, subEl);
           left.appendChild(btn);
         });
+        leftPane.append(left);
 
         const right = document.createElement("div");
         right.className = "uw2-pane";
         if (pids.length) {
-          const data = cmd.personInfo(pids[selPersonIdx], 0x0f, 1);
+          const pid = pids[selPersonIdx];
+          const data = cmd.personInfo(pid, 0x0f, 1);
           if (data) {
-            const top = document.createElement("div");
-            top.className = "uw2-action-box";
-            top.style.cssText = "flex-direction:row;align-items:center;gap:14px;";
-            const img = document.createElement("img");
-            img.className = "uw2-portrait-img";
-            img.style.cssText = "width:80px;height:100px;flex-shrink:0;";
-            void getPersonPortraitSrc(art, data.personBytes).then(src => { if (src) img.src = src; });
-            top.appendChild(img);
-            const hCol = document.createElement("div");
-            hCol.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;";
-            data.headerLines.forEach((l: string, idx: number) => {
-              const d = document.createElement("div");
-              d.style.cssText = idx === 0 ? "font-size:18px;font-weight:700;" : "font-size:13px;color:var(--uw2-ink-muted);";
-              d.textContent = l;
-              hCol.appendChild(d);
-            });
-            top.appendChild(hCol);
-
-            const bodySplit = document.createElement("div");
-            bodySplit.className = "uw2-split";
-            const sBox = document.createElement("div");
-            sBox.className = "uw2-action-box";
-            for (const s of data.stats) {
-              const row = document.createElement("div");
-              row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:2px;"><span>${s.label}</span><span>${s.val}</span></div><div class="uw2-bar-track"><div class="uw2-bar-fill ${s.val >= 80 ? "" : "green"}" style="width:${Math.min(100, s.val)}%"></div></div>`;
-              sBox.appendChild(row);
-            }
-            const dBox = document.createElement("div");
-            dBox.className = "uw2-action-box";
-            for (const dl of data.detailLines) {
-              const d = document.createElement("div");
-              d.style.cssText = "font-size:13px;line-height:1.6;color:var(--uw2-ink);";
-              d.textContent = dl;
-              dBox.appendChild(d);
-            }
-            bodySplit.append(sBox, dBox);
-            right.append(top, bodySplit);
-          }
-        }
-        split.append(left, right);
-        root.appendChild(split);
-      };
-
-      // ---- Tab 3: 主公情报 ----
-      const renderLordTab = (root: HTMLElement) => {
-        const lab = c.menuItems(0x2a), hd = m.heroInfo();
-        const money = m.globals.money;
-        const heroP = m.heroPerson();
-
-        const split = document.createElement("div");
-        split.className = "uw2-split";
-
-        if (m.isGaiden) {
-          const { mainTask, guildTask } = getGaidenActiveMissions(c, m);
-          const contracts = getGaidenContracts(c, m);
-          const gdRow = document.createElement("div");
-          gdRow.className = "uw2-split";
-          gdRow.style.flex = "0 0 auto";
-          gdRow.style.marginBottom = "10px";
-
-          const workBox = document.createElement("div");
-          workBox.className = "uw2-action-box";
-          const wh = document.createElement("div");
-          wh.className = "uw2-pane-title";
-          wh.textContent = "工作";
-          workBox.appendChild(wh);
-          if (!mainTask && !guildTask) {
-            const empty = document.createElement("div");
-            empty.style.cssText = "font-size:14px;color:var(--uw2-ink-muted);";
-            empty.textContent = "无";
-            workBox.appendChild(empty);
-          } else {
-            if (mainTask) {
-              const mt = document.createElement("div");
-              mt.style.cssText = "font-size:14px;font-weight:700;color:#7a4f12;line-height:1.6;";
-              mt.textContent = mainTask;
-              workBox.appendChild(mt);
-            }
-            if (guildTask) {
-              const gt = document.createElement("div");
-              gt.style.cssText = "font-size:14px;color:var(--uw2-ink);line-height:1.6;";
-              gt.textContent = guildTask;
-              workBox.appendChild(gt);
-            }
-          }
-
-          const contractBox = document.createElement("div");
-          contractBox.className = "uw2-action-box";
-          const cth = document.createElement("div");
-          cth.className = "uw2-pane-title";
-          cth.textContent = "合同";
-          contractBox.appendChild(cth);
-          for (const [lbl, val] of [["学者", contracts.scholar], ["地图", contracts.mapmaker]] as const) {
-            const line = document.createElement("div");
-            line.style.cssText = "display:flex;justify-content:space-between;gap:8px;font-size:14px;line-height:1.6;";
-            line.innerHTML = `<span style="color:var(--uw2-ink-muted);font-weight:600;">${lbl}：</span><span style="color:var(--uw2-ink);font-weight:600;">${val}</span>`;
-            contractBox.appendChild(line);
-          }
-
-          gdRow.append(workBox, contractBox);
-          root.appendChild(gdRow);
-        }
-
-        const left = document.createElement("div");
-        left.className = "uw2-pane";
-        const topCard = document.createElement("div");
-        topCard.className = "uw2-action-box";
-        topCard.style.cssText = "flex-direction:row;align-items:center;gap:14px;";
-        const img = document.createElement("img");
-        img.className = "uw2-portrait-img";
-        void getPersonPortraitSrc(art, personRawBytes(heroP)).then(src => { if (src) img.src = src; });
-        topCard.appendChild(img);
-        const [moneyHdr, contribHdr] = splitLordHeader(cap(() => c.message(0x38e)));
-        const mCol = document.createElement("div");
-        mCol.style.cssText = "display:flex;flex-direction:column;gap:4px;font-size:15px;font-weight:600;";
-        const mh = document.createElement("div");
-        mh.className = "uw2-pane-title";
-        mh.textContent = moneyHdr;
-        mCol.appendChild(mh);
-        for (const ml of [
-          cap(() => c.message(0x38f, money % 10000)),
-          cap(() => c.message(0x390, Math.trunc(money / 10000))),
-        ]) {
-          const d = document.createElement("div");
-          d.textContent = ml;
-          mCol.appendChild(d);
-        }
-        topCard.appendChild(mCol);
-
-        const fameBox = document.createElement("div");
-        fameBox.className = "uw2-action-box";
-        const fh = document.createElement("div");
-        fh.className = "uw2-pane-title";
-        fh.textContent = cap(() => c.message(0x391));
-        fameBox.appendChild(fh);
-        const fameVals = [hd.tradeFame, hd.pirateFame, hd.adventureFame];
-        for (let i = 0; i < 3; i++) {
-          const val = fameVals[i];
-          const row = document.createElement("div");
-          row.innerHTML = `<div style="font-size:14px;font-weight:600;margin-bottom:4px;">${cap(() => c.message(0x392, lab[i], val))}</div><div class="uw2-bar-track"><div class="uw2-bar-fill" style="width:${Math.min(100, (val / GameConst.MAX_FAME) * 100)}%"></div></div>`;
-          fameBox.appendChild(row);
-        }
-        left.append(topCard, fameBox);
-
-        const right = document.createElement("div");
-        right.className = "uw2-action-box";
-        const ch = document.createElement("div");
-        ch.className = "uw2-pane-title";
-        ch.textContent = contribHdr;
-        right.appendChild(ch);
-        for (let i = 0; i < WorldConst.TOTAL_COUNTRIES; i++) {
-          const v = hd.getCountryStanding(i), diff = v - 100;
-          const row = document.createElement("div");
-          row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-bottom:4px;"><span>${cap(() => c.message(0x393, p.nations[i]))}</span><span style="color:${v >= 100 ? "#247544" : "#b83d3d"};">${diff < 0 ? `-${Math.abs(diff)}` : String(diff)}</span></div><div class="uw2-bar-track"><div class="uw2-bar-fill ${v >= 100 ? "green" : "red"}" style="width:${Math.min(100, (v / 200) * 100)}%"></div></div>`;
-          right.appendChild(row);
-        }
-        split.append(left, right);
-        root.appendChild(split);
-      };
-
-      // ---- Tab 4: 积载情报 ----
-      const renderCargoShipTab = (root: HTMLElement) => {
-        const n = b.fleetShips();
-        const slots: number[] = [];
-        for (let i = 0; i < n; i++) slots.push(c.persons[i] & 0xff);
-        if (selCargoShipIdx >= slots.length) selCargoShipIdx = Math.max(0, slots.length - 1);
-
-        const split = document.createElement("div");
-        split.className = "uw2-split narrow-left";
-        const left = document.createElement("div");
-        left.className = "uw2-list-col";
-        slots.forEach((slot, i) => {
-          const ship = m.ship(heroOrDockSlot(m, slot).ship);
-          const btn = document.createElement("button");
-          btn.className = `uw2-row-card ${i === selCargoShipIdx ? "selected" : ""}`;
-          btn.textContent = dec(ship.nameBytes);
-          btn.addEventListener("click", () => { selCargoShipIdx = i; render(); });
-          left.appendChild(btn);
-        });
-
-        const rightPane = document.createElement("div");
-        rightPane.className = "uw2-pane";
-        const right = document.createElement("div");
-        right.className = "uw2-action-box";
-        if (slots.length) {
-          const slot = slots[selCargoShipIdx], cs = m.crewSlot(slot);
-          const ship = m.ship(heroOrDockSlot(m, slot).ship);
-          const title = document.createElement("div");
-          title.className = "uw2-pane-title";
-          title.textContent = cap(() => c.message(0x374, ship.nameBytes));
-          right.appendChild(title);
-          let count = 0;
-          for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-            const g = cs.getCargoGoods(k);
-            if (g === GameConst.EMPTY_SLOT) continue;
-            count++;
             const card = document.createElement("div");
-            card.className = "uw2-slot-card";
-            card.textContent = cap(() => c.message(0x395, p.goods[g], cs.getCargoAmts(k)));
-            right.appendChild(card);
-          }
-          if (!count) {
-            const empty = document.createElement("div");
-            empty.className = "uw2-slot-sub";
-            empty.textContent = "—";
-            right.appendChild(empty);
+            card.className = "uw2-split uw2-talk-card";
+
+            const leftCard = document.createElement("div");
+            leftCard.className = "uw2-action-box";
+            leftCard.style.gap = "12px";
+            leftCard.append(renderPersonIdentityHead(getPersonPortraitSrc(art, data.personBytes), data.meta, data.headerLines, 17));
+
+            const rightCard = document.createElement("div");
+            rightCard.className = "uw2-action-box";
+            rightCard.style.gap = "10px";
+            rightCard.append(renderPersonStatGrid(data.stats));
+            const { salaryValEl } = renderPersonDetailsCard(rightCard, data.meta, data.detailLines);
+
+            if (pid !== m.globals.hero) {
+              const wageBox = element("div", "uw2-skill-section uw2-person-wage-box");
+              wageBox.append(element("div", "uw2-kv-label", "酬金设置"));
+              const wageBody = element("div", "uw2-person-wage-body");
+              wageBox.append(wageBody);
+              mountMateWageForm(cmd, wageBody, pid, {
+                showHead: false,
+                onApplied: updatedPid => {
+                  const sub = subByPid.get(updatedPid);
+                  if (sub) sub.textContent = fmtSub(updatedPid);
+                  if (salaryValEl) {
+                    for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
+                      if (m.partyCrew(i) === updatedPid) {
+                        const unit = 10 * getPartySalaryUnit(m, i);
+                        salaryValEl.textContent = data.meta
+                          ? `${unit} 金币`
+                          : cap(() => c.message(0x385, unit));
+                        break;
+                      }
+                    }
+                  }
+                },
+              });
+              leftCard.append(wageBox);
+            } else {
+              const H = m.heroInfo();
+              const fameWrap = element("div", "uw2-skill-section");
+              fameWrap.append(element("div", "uw2-kv-label", "声望"));
+              const fameList = element("div", "uw2-kv-list");
+              for (const [lbl, val] of [
+                ["贸易声望", H.tradeFame],
+                ["海盗声望", H.pirateFame],
+                ["冒险声望", H.adventureFame],
+              ] as const) {
+                const row = element("div", "uw2-kv-row");
+                row.append(element("span", "uw2-kv-label", lbl), element("span", "uw2-kv-val", String(val)));
+                fameList.append(row);
+              }
+              fameWrap.append(fameList);
+              leftCard.append(fameWrap);
+            }
+
+            card.append(leftCard, rightCard);
+            right.append(card);
           }
         }
-        rightPane.appendChild(right);
-        split.append(left, rightPane);
+        split.append(leftPane, right);
         root.appendChild(split);
       };
 
-      // ---- Tab 5: 积载一览表 ----
+      // ---- Tab 3: 积载一览 ----
       const renderCargoSummaryTab = (root: HTMLElement) => {
         const totals = new Map<number, number>();
+        const perShip = new Map<number, { shipName: string; amt: number }[]>();
         for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
-          if ((heroOrDockSlot(m, i).flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
+          const slotView = heroOrDockSlot(m, i);
+          if ((slotView.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
+          const shipName = dec(m.ship(slotView.ship).nameBytes);
           const cs = m.crewSlot(i);
           for (let j = 0; j < GameConst.CARGO_SLOTS; j++) {
             const g = cs.getCargoGoods(j);
             if (g === GameConst.EMPTY_SLOT) continue;
-            totals.set(g, ((totals.get(g) ?? 0) + cs.getCargoAmts(j)) & 0xffff);
+            const amt = cs.getCargoAmts(j);
+            totals.set(g, ((totals.get(g) ?? 0) + amt) & 0xffff);
+            const list = perShip.get(g) ?? [];
+            const prev = list.find(x => x.shipName === shipName);
+            if (prev) prev.amt = (prev.amt + amt) & 0xffff;
+            else list.push({ shipName, amt });
+            perShip.set(g, list);
           }
         }
         const goodsList = Array.from(totals.entries());
@@ -557,6 +730,18 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
         right.className = "uw2-pane";
         if (goodsList.length) {
           const [g] = goodsList[selGoodIdx];
+          const shipBreakdown = perShip.get(g) ?? [];
+          if (shipBreakdown.length) {
+            const distBox = element("div", "uw2-action-box");
+            distBox.append(element("div", "uw2-pane-title", `${dec(p.goods[g])} · 分船积载`));
+            const chips = element("div", "uw2-cargo-ship-chips");
+            for (const item of shipBreakdown) {
+              chips.append(element("span", "uw2-pill", `${item.shipName} ×${item.amt}`));
+            }
+            distBox.append(chips);
+            right.append(distBox);
+          }
+
           const bestPortName = m.port(cmd.bestPort(g)).nameBytes;
           const hero = m.heroPerson();
           const remarks: { pid: number; text: string }[] = [];
@@ -592,7 +777,7 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
         root.appendChild(split);
       };
 
-      // ---- Tab 6: 发现物情报 (附高清发现物插图) ----
+      // ---- Tab 4: 发现物 ----
       const renderDiscoveryTab = (root: HTMLElement) => {
         const n = cmd.discList(0);
         const ids: number[] = [];
@@ -633,17 +818,16 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
             head.appendChild(img);
           }
           const meta = document.createElement("div");
-          meta.style.cssText = "display:flex;flex-direction:column;gap:6px;";
+          meta.style.cssText = "display:flex;flex-direction:column;gap:8px;min-width:0;";
           const tEl = document.createElement("div");
           tEl.style.cssText = "font-size:20px;font-weight:700;color:var(--uw2-ink);";
           tEl.textContent = dec(rec);
-          const cEl = document.createElement("div");
-          cEl.style.cssText = "font-size:14px;color:#8a5d17;font-weight:600;";
-          cEl.textContent = cap(() => c.printf(B.cat, B.discCats[disc.flags & DiscoveryFlag.KIND_MASK]));
-          const iEl = document.createElement("div");
-          iEl.style.cssText = "font-size:14px;color:var(--uw2-ink-muted);";
-          iEl.textContent = cap(() => c.printf(B.imp, imp[Math.trunc(disc.importance / 25)] ?? Uint8Array.of(0)));
-          meta.append(tEl, cEl, iEl);
+          const tags = element("div", "uw2-meta-tags");
+          tags.append(
+            element("span", "uw2-pill is-gold", dec(B.discCats[disc.flags & DiscoveryFlag.KIND_MASK])),
+            element("span", "uw2-pill", `重要度 · ${dec(imp[Math.trunc(disc.importance / 25)] ?? Uint8Array.of(0))}`),
+          );
+          meta.append(tEl, tags);
           head.appendChild(meta);
 
           const descEl = document.createElement("div");
@@ -657,7 +841,7 @@ export async function runDomInfoHub(cmd: any): Promise<void> {
         root.appendChild(split);
       };
 
-      // ---- Tab 8: 航海日志 ----
+      // ---- Tab 5: 航海日志 ----
       const renderLogTab = (root: HTMLElement) => {
         const S = cmd.S;
         const entries: { date: string; text: string }[] = [];

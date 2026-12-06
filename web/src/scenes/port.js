@@ -615,33 +615,34 @@ export class PortScene {
   panels() { const s = this.c.sys; s.mouseHide(); this.panel(); this.panel(); s.mouseShow(); this.c.hud?.updatePort(this); }
   // 869f 日期 / 时刻 / 声望 / 现金 / 港口情报
   panel() {
-    if (this.ui.stage.isWideActive()) return;
-    const { con, printf, message } = this.c, m = this.m, g = m.globals, F = this.F, rt = this.c.rt, P = this.port;
-    con.puts(F.color);
-    con.setCursor(6, 0x10); printf(F.year, rt.year + 1);
-    con.setCursor(3, 0x28); printf(F.date, this.months[rt.month], rt.day + 1);
-    con.setCursor(1, 0x90);
-    const t = rt.time;
-    printf(F.clock, ((Math.floor(t / 3) + 11) % 12) + 1, (t % 3) * 20, t >= 0x24 ? 0x50 : 0x41);
-    con.left = 5; con.lineH = 0x28; con.right = 0x4f;
-    const hd = m.heroInfo();
-    let fame = hd.tradeFame; if (hd.pirateFame > fame) fame = hd.pirateFame; if (hd.adventureFame > fame) fame = hd.adventureFame;
-    con.setCursor(6, 0xf8); printf(F.fame, fame);
-    con.setCursor(5, 0x140);
-    const money = g.money;
-    printf(F.money, money % 10000, Math.trunc(money / 10000));       // 金币 = 余数, 金块 = 万位
-    con.lineH = 0x10; con.left = 0x3d; con.setCursor(0x3d, 8);
-    if (P < 100) { message(0x181 + m.portEconomy(P).priceRegion); con.puts(F.empty); } else con.puts(F.supply);
-    this.c.scr.fillCols(0x3d, 0x18, 0x12, 0x10, 7);
-    printf(F.portName, m.port(P).nameBytes);
-    if (P < 100) {
-      con.left = 0x46; con.lineH = 0x20;
-      const E = m.portEconomy(P);
-      con.setCursor(0x46, 0x60);
-      let sum = 0; for (let i = 0; i < 10; i++) sum += E.getPrices(i);
-      printf(F.economy, pS16(E.commerce), E.commerceInvest, pS16(E.industry), E.industryInvest, Math.trunc(sum / 10) + 50);
-    }
-    con.lineH = 0x18;
+    this.ui.stage.runClassicOnly(() => {
+      const { con, printf, message } = this.c, m = this.m, g = m.globals, F = this.F, rt = this.c.rt, P = this.port;
+      con.puts(F.color);
+      con.setCursor(6, 0x10); printf(F.year, rt.year + 1);
+      con.setCursor(3, 0x28); printf(F.date, this.months[rt.month], rt.day + 1);
+      con.setCursor(1, 0x90);
+      const t = rt.time;
+      printf(F.clock, ((Math.floor(t / 3) + 11) % 12) + 1, (t % 3) * 20, t >= 0x24 ? 0x50 : 0x41);
+      con.left = 5; con.lineH = 0x28; con.right = 0x4f;
+      const hd = m.heroInfo();
+      let fame = hd.tradeFame; if (hd.pirateFame > fame) fame = hd.pirateFame; if (hd.adventureFame > fame) fame = hd.adventureFame;
+      con.setCursor(6, 0xf8); printf(F.fame, fame);
+      con.setCursor(5, 0x140);
+      const money = g.money;
+      printf(F.money, money % 10000, Math.trunc(money / 10000));       // 金币 = 余数, 金块 = 万位
+      con.lineH = 0x10; con.left = 0x3d; con.setCursor(0x3d, 8);
+      if (P < 100) { message(0x181 + m.portEconomy(P).priceRegion); con.puts(F.empty); } else con.puts(F.supply);
+      this.c.scr.fillCols(0x3d, 0x18, 0x12, 0x10, 7);
+      printf(F.portName, m.port(P).nameBytes);
+      if (P < 100) {
+        con.left = 0x46; con.lineH = 0x20;
+        const E = m.portEconomy(P);
+        con.setCursor(0x46, 0x60);
+        let sum = 0; for (let i = 0; i < 10; i++) sum += E.getPrices(i);
+        printf(F.economy, pS16(E.commerce), E.commerceInvest, pS16(E.industry), E.industryInvest, Math.trunc(sum / 10) + 50);
+      }
+      con.lineH = 0x18;
+    });
   }
   // 8dfd 建筑内部底图 (地图窗口区以点阵填满)
   wallpaper(mode) {
@@ -652,18 +653,16 @@ export class PortScene {
       s.glyphMode(k * 16 + 20, r * 64 + 8, 8, 0x20, g.subarray(0x3da0), mode);
     }
   }
-  // 8ebc 进入建筑: 现代 DOM 模式下保持干净的 16:9 港口底图，不再在后方 Canvas 弹出老黑蓝建筑框
+  // 8ebc 进入建筑
   async interior(k) {
     if (this.port === GameConst.EMPTY_SLOT) return;
-    if (this.ui.isModern) {
-      this.ui.stage.enterPortInterior(this);
-      return;
-    }
-    const { art } = this.c;
-    const picId = k === 10 && this.colonyChurch() ? 0x14 : k + 6;
-    const entry = art?.graphEntry?.("GRAPH.DAT", picId);
-    if (entry) await art.loadImage(`${art.baseUrl}/${entry.path}`);
-    this.ui.stage.enterBuilding(this, k, picId);
+    await this.ui.stage.enterPortInterior(this, async () => {
+      const { art } = this.c;
+      const picId = k === 10 && this.colonyChurch() ? 0x14 : k + 6;
+      const entry = art?.graphEntry?.("GRAPH.DAT", picId);
+      if (entry) await art.loadImage(`${art.baseUrl}/${entry.path}`);
+      this.ui.stage.enterBuilding(this, k, picId);
+    });
   }
   // 1fd9:ce07 CHIP_NO.DAT[港] == 2
   colonyChurch() { return this.port < 100 && this.P.chipNo[this.port] === 2; }
@@ -768,23 +767,25 @@ export class PortScene {
           break; }
       }
     };
-    if (this.ui.stage.isWideActive() && codec) {
-      const npcSpeaker = code === 7 ? "卫兵" : code === 6 ? "市民" : "港内行人";
-      this.ui.primitives.setDialog({ text: captureConsoleText(this.c, emit), portraitId: null, speaker: npcSpeaker, waiting: false });
-      sys.flush();
-      await menu.waitPrompt();
-      this.ui.primitives.setDialog(null);
-      return;
-    }
-    sys.mouseHide();
-    win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 0);
-    emit();
-    sys.flush();
-    sys.mouseShow();
-    await menu.waitPrompt();
-    sys.mouseHide();
-    await win.close();
-    sys.mouseShow();
+    const npcSpeaker = code === 7 ? "卫兵" : code === 6 ? "市民" : "港内行人";
+    await this.ui.primitives.promptDialog(
+      {
+        buildText: () => captureConsoleText(this.c, emit),
+        speaker: npcSpeaker,
+        beforeWait: () => sys.flush(),
+      },
+      async () => {
+        sys.mouseHide();
+        win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 0);
+        emit();
+        sys.flush();
+        sys.mouseShow();
+        await menu.waitPrompt();
+        sys.mouseHide();
+        await win.close();
+        sys.mouseShow();
+      },
+    );
   }
   // 0fea:b578 = 1b418: 本港是否为某国首都
   isCapital() { for (let i = 0; i < 6; i++) if (this.m.country(i).capitalPort === this.port) return true; return false; }
@@ -964,28 +965,25 @@ export class PortScene {
   async building(k) { return (this.buildings ??= new Buildings(this)).enter(k); }
   // 1b58d 关门了
   async closed(buildingKind = -1) {
-    const { sys, win, menu, message, codec } = this.c;
-    if (this.ui.stage.isWideActive() && codec) {
-      const bldUrl = buildingKind >= 0 ? this.ui.primitives.getBuildingArtUrl(buildingKind, this) : null;
-      const bldLabel = buildingKind >= 0 ? getBuildingLabel(buildingKind, this) : null;
-      this.ui.primitives.setDialog({
-        text: captureConsoleText(this.c, () => message(0x2fd)),
-        portraitId: null,
+    const { sys, win, menu, message } = this.c;
+    const bldUrl = buildingKind >= 0 ? this.ui.primitives.getBuildingArtUrl(buildingKind, this) : null;
+    const bldLabel = buildingKind >= 0 ? getBuildingLabel(buildingKind, this) : null;
+    await this.ui.primitives.promptDialog(
+      {
+        buildText: () => captureConsoleText(this.c, () => message(0x2fd)),
         portraitUrl: bldUrl,
         portraitKind: bldUrl ? "building" : undefined,
         speaker: bldLabel,
-        waiting: false,
-      });
-      await menu.waitPrompt();
-      this.ui.primitives.setDialog(null);
-      return;
-    }
-    sys.mouseHide();
-    win.shadowedSaved(0x1c, 0x30, 0x14, 0x30, 0);
-    message(0x2fd);
-    await menu.waitPrompt();
-    await win.close();
-    sys.mouseShow();
+      },
+      async () => {
+        sys.mouseHide();
+        win.shadowedSaved(0x1c, 0x30, 0x14, 0x30, 0);
+        message(0x2fd);
+        await menu.waitPrompt();
+        await win.close();
+        sys.mouseShow();
+      },
+    );
   }
 
   // ================= 走路循环 1b966 =================
@@ -995,6 +993,7 @@ export class PortScene {
     if (src === 1) return sys.mouseEvent() === 0x81 ? 0xff : 0;
     if (src !== 2) return 0;
     const k = sys.getKey();
+    if (k === 0xff) return 0;
     switch (k) { case 0x2d: case 0x02: return 0x2b; case 0x14: return 0x2a; case 0x16: return 0x2f; case 0x19: case 0x2b: return 0x3d; }
     return k;
   }
@@ -1008,7 +1007,7 @@ export class PortScene {
         return 0xff;
       }
     }
-    const { x, y } = this.c.sys.mousePos(), B = this.P.data.buttons;
+    const B = this.P.data.buttons;
     // 先比对明确的 F1–F4 指令键，避免光标停留在旧版方向热区时吞掉快捷键
     if (key && key !== 0xff) {
       for (let i = 8; i < 12; i++) {
@@ -1018,44 +1017,31 @@ export class PortScene {
         }
       }
     }
-    // 现代 DOM 模式：港内仅允许方向键 / 小键盘 8624 / WASD 移动，禁止鼠标位置决定方向与任意键沿用方向
-    if (this.ui.isModern) {
-      if (!key || key === 0xff) return 0xff;
-      switch (key) {
-        case 0x1e: case 0x38: case 0x77: case 0x57: return 1;         // ↑ / 8 / W
-        case 0x1c: case 0x36: case 0x64: case 0x44: return 2;         // → / 6 / D
-        case 0x1f: case 0x32: case 0x73: case 0x53: return 3;         // ↓ / 2 / S
-        case 0x1d: case 0x34: case 0x61: case 0x41: return 4;         // ← / 4 / A
-        default: return 0xff;
-      }
-    }
-    for (let i = 0; i < 12; i++) {
-      const [x0, y0, x1, y1, k] = B[i];
-      if (k !== key && !(x >= x0 && x1 >= x && y0 <= y && y1 >= y)) continue;
-      if (key === 0) return 0;
-      if (i < 8) return i >= 4 ? i - 3 : i + 1;
-      await (this.commands ??= new Commands(this)).button(i - 8);    // DS:[a622 + i×4]: 情报/经营/命令/航海术
-      return 0xff;
-    }
-    return 0xff;
+    return this.ui.stage.resolvePortDirection({
+      key,
+      mousePos: () => this.c.sys.mousePos(),
+      buttons: B,
+      onClassicCommand: async idx => {
+        await (this.commands ??= new Commands(this)).button(idx);
+      },
+    });
   }
   async walk() {
     const { sys, palette } = this.c;
-    const modern = this.ui.isModern;
-    let face = 2, di = 0;                                           // 原版 di (方向) 跨循环保留；现代模式每次仅依明确方向键移动
+    let face = 2, di = 0;
     sys.mickeys();
     for (;;) {
       if (palette.ending) return 0;
       const key = this.readInput();
       const mk = sys.mickeys();
       sys.mousePos();
-      if (!modern && (Math.abs(mk.h) > 8 || Math.abs(mk.v) > 8)) {
-        if (Math.abs(mk.v) < Math.abs(mk.h)) di = mk.h >= 0 ? 2 : 4; else di = mk.v >= 0 ? 3 : 1;
-      }
       if (this.pendingCmd !== undefined) {
         const cmd = this.pendingCmd; this.pendingCmd = undefined;
-        await (this.commands ??= new Commands(this)).button(cmd);
+        const cmds = (this.commands ??= new Commands(this));
+        if (typeof cmd === "number") await cmds.button(cmd);
+        else await cmds.runModernAction(cmd);
         if (this.port === 0xff || this.timeAbort()) return 0;
+        if (this.pmTarget === undefined && !palette.ending) this.panels();
         continue;
       }
       if (this.pmTarget !== undefined) {                              // 扩充功能 (非原版): 港内移动 — 瞬移到门口后照原版进门 (RE_NOTES 33.5)
@@ -1065,16 +1051,18 @@ export class PortScene {
         if (r) return r;
         continue;
       }
-      const heldKey = modern ? (sys.heldDirKey?.() ?? 0) : 0;
-      const effKey = (key && key !== 0xff && ![0x1e, 0x38, 0x77, 0x57, 0x1c, 0x36, 0x64, 0x44, 0x1f, 0x32, 0x73, 0x53, 0x1d, 0x34, 0x61, 0x41].includes(key))
-        ? key
-        : (heldKey || key);
-      const b = await this.buttons(effKey);
-      if (modern) di = (b >= 1 && b <= 4) ? b : 0;
-      else if (b !== 0xff) di = b;
+      const step = await this.ui.stage.stepPortWalk({
+        key,
+        mk,
+        sys,
+        prevDi: di,
+        resolveButton: k => this.buttons(k),
+      });
+      const effKey = step.effKey;
+      di = step.di;
       if (this.port === 0xff) return 0;
       if (this.timeAbort()) return 0;                                 // 1b39a (读档后)
-      const shape = P_CURSORS[modern ? 0 : di];
+      const shape = P_CURSORS[step.cursorIdx];
       if (shape !== this.cursor) { this.cursor = shape; sys.setCursorShape(shape); }
       sys.timer.set(this.m.globals.options & 1 ? 8 : 4);
       if (effKey && di) {
@@ -1095,7 +1083,7 @@ export class PortScene {
       await sys.poll();
       while (sys.timer.get()) {
         if (this.pendingCmd !== undefined || this.pmTarget !== undefined || this.port === GameConst.EMPTY_SLOT) break;
-        if (!effKey && (this.c.menu.source() || (modern && sys.heldDirKey?.()))) break;
+        if (!effKey && (this.c.menu.source() || step.shouldWakeIdle())) break;
         await sys.poll();
       }
     }

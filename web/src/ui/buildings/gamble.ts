@@ -171,7 +171,6 @@ export async function runDomGamble(gamble: any): Promise<void> {
             const startBtn = document.createElement("button");
             startBtn.className = "uw2-btn uw2-btn-primary";
             startBtn.style.alignSelf = "flex-start";
-            startBtn.style.padding = "8px 28px";
             startBtn.textContent = "发牌";
             startBtn.addEventListener("click", () => {
               gamble.money -= bjBet;
@@ -215,7 +214,6 @@ export async function runDomGamble(gamble: any): Promise<void> {
           if (bjPhase === "play") {
             const hitBtn = document.createElement("button");
             hitBtn.className = "uw2-btn uw2-btn-primary";
-            hitBtn.style.padding = "8px 22px";
             hitBtn.textContent = "要牌";
             hitBtn.addEventListener("click", () => {
               const nextIdx = bjPlayer.length + bjDealer.length;
@@ -225,15 +223,13 @@ export async function runDomGamble(gamble: any): Promise<void> {
               else { bjMsg = `当前点数：${pt}`; render(); }
             });
             const standBtn = document.createElement("button");
-            standBtn.className = "uw2-step-btn";
-            standBtn.style.padding = "8px 22px";
+            standBtn.className = "uw2-btn";
             standBtn.textContent = "停牌";
             standBtn.addEventListener("click", () => finishBj());
             actions.append(standBtn, hitBtn);
           } else {
             const againBtn = document.createElement("button");
             againBtn.className = "uw2-btn uw2-btn-primary";
-            againBtn.style.padding = "8px 24px";
             againBtn.textContent = "再来一局";
             againBtn.addEventListener("click", () => { bjPhase = "bet"; bjMsg = "请下注后开始发牌。"; render(); });
             actions.appendChild(againBtn);
@@ -283,7 +279,6 @@ export async function runDomGamble(gamble: any): Promise<void> {
             const startBtn = document.createElement("button");
             startBtn.className = "uw2-btn uw2-btn-primary";
             startBtn.style.alignSelf = "flex-start";
-            startBtn.style.padding = "8px 28px";
             startBtn.textContent = "掷骰";
             startBtn.addEventListener("click", () => {
               gamble.money -= dcBet;
@@ -334,8 +329,7 @@ export async function runDomGamble(gamble: any): Promise<void> {
           actions.className = "uw2-dialog-actions";
           if (dcPhase === "roll") {
             const rerollBtn = document.createElement("button");
-            rerollBtn.className = "uw2-step-btn";
-            rerollBtn.style.padding = "8px 20px";
+            rerollBtn.className = "uw2-btn";
             rerollBtn.disabled = dcRerolls <= 0;
             rerollBtn.textContent = "重掷未保留";
             rerollBtn.addEventListener("click", () => {
@@ -347,14 +341,12 @@ export async function runDomGamble(gamble: any): Promise<void> {
             });
             const showBtn = document.createElement("button");
             showBtn.className = "uw2-btn uw2-btn-primary";
-            showBtn.style.padding = "8px 24px";
             showBtn.textContent = "开牌";
             showBtn.addEventListener("click", () => finishDice());
             actions.append(rerollBtn, showBtn);
           } else {
             const againBtn = document.createElement("button");
             againBtn.className = "uw2-btn uw2-btn-primary";
-            againBtn.style.padding = "8px 24px";
             againBtn.textContent = "再来一局";
             againBtn.addEventListener("click", () => { dcPhase = "bet"; dcMsg = "请下注后掷骰。"; render(); });
             actions.appendChild(againBtn);

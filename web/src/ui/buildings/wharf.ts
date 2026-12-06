@@ -193,12 +193,10 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
       rightFoot.style.cssText = "display:flex;align-items:center;gap:10px;";
       const confirmBtn = document.createElement("button");
       confirmBtn.className = "uw2-btn";
-      confirmBtn.style.padding = "8px 18px";
       confirmBtn.addEventListener("click", () => { if (commitDraft()) render(); });
 
       const departBtn = document.createElement("button");
       departBtn.className = "uw2-btn uw2-btn-primary";
-      departBtn.style.padding = "8px 24px";
       departBtn.textContent = wharfMenu[0] || "出航";
       rightFoot.append(confirmBtn, departBtn);
       footer.append(leftFoot, rightFoot);
@@ -304,7 +302,7 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
             const hdr = document.createElement("div");
             hdr.className = "uw2-wharf-row";
             hdr.style.cssText = "background:transparent;border:none;padding:2px 10px;font-size:12px;font-weight:700;color:var(--uw2-ink-muted);";
-            hdr.innerHTML = `<span>${wharfMenu[1] || "补给"}</span>` + [0, 1, 2, 3].map(k => {
+            hdr.innerHTML = `<span>舰船 / 载重</span>` + [0, 1, 2, 3].map(k => {
               const p = unitPrice(k);
               return `<span style="text-align:center;">${supNames[k] || ""}${p > 0 ? ` (${p})` : ""}</span>`;
             }).join("");
@@ -316,7 +314,11 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
               const row = document.createElement("div");
               row.className = "uw2-wharf-row";
               const info = document.createElement("div");
-              info.innerHTML = `<div class="uw2-slot-title">${s.name}</div><div class="uw2-slot-sub">操帆${s.drv} 瞭望${s.look} 甲板${s.deck} · 装载 ${s.used}/${s.max}</div>`;
+              info.className = "uw2-wharf-ship-info";
+              const loadCls = s.free === 0 ? " err" : s.used / (s.max || 1) >= 0.85 ? " is-gold" : "";
+              info.innerHTML =
+                `<div class="uw2-wharf-ship-head"><span class="uw2-slot-title">${s.name}</span><span class="uw2-pill${loadCls}">${s.used}/${s.max}</span></div>` +
+                `<div class="uw2-wharf-crew-line">驾驶 ${s.drv} · 瞭望 ${s.look} · 甲板 ${s.deck}</div>`;
               row.appendChild(info);
 
               for (let k = 0; k < 4; k++) {
@@ -340,7 +342,6 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
 
                 const maxBtn = document.createElement("button");
                 maxBtn.className = "uw2-step-btn";
-                maxBtn.style.padding = "4px 7px";
                 maxBtn.textContent = "满";
                 maxBtn.disabled = s.free <= 0;
                 maxBtn.addEventListener("click", () => {
@@ -472,9 +473,8 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
             dkCol.className = "uw2-list-col";
             if (!dockList.length) {
               const empty = document.createElement("div");
-              empty.className = "uw2-slot-sub";
-              empty.style.padding = "12px";
-              empty.textContent = "—";
+              empty.className = "uw2-empty";
+              empty.textContent = "船坞暂无保管船只";
               dkCol.appendChild(empty);
             }
             dockList.forEach((d, i) => {

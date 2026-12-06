@@ -9,23 +9,23 @@ import type {
   TalkPortraitSpec,
   WideDialogState,
 } from "../dos/protocol.ts";
-import { GameConst } from "../../model/flags.ts";
-import { createEscStripper, stripEscBytes, toSimp } from "../text_util.ts";
+import { GameConst, SeaFlag2 } from "../../model/flags.ts";
+import { personRawBytes, WorldConst } from "../../model/world_helpers.ts";
+import { captureConsoleText, createEscStripper, stripEscBytes, toSimp } from "../text_util.ts";
 import {
   getBuildingArtUrl,
+  getPersonPortraitSrc,
   hasDom,
   runDomControls,
-  runDomFleetTableSelect,
   runDomInfoLines,
   runDomLogBook,
   runDomLordInfo,
-  runDomPersonnelSelect,
   runDomStoryCard,
   showWideNotice,
   splitLordHeader,
   waitDomContinue,
 } from "../modals.ts";
-import { getBuildingLabel } from "../speaker_names.ts";
+import { getBuildingLabel, resolvePersonSpeakerName } from "../speaker_names.ts";
 import { renderWideBuilding } from "../../renderer/building.ts";
 import { renderWideTitle } from "../../renderer/title.ts";
 import { hitWideCommandButton, releaseWorldRendererCaches, renderWidePort, renderWideSea } from "../../renderer/world.ts";
@@ -58,15 +58,15 @@ import {
 import { runDomLandHub } from "../land_hub.ts";
 import { runDomLandRepairModal, runDomLandWaterModal, runDomTreasureChartModal } from "../sea_modals.ts";
 import { runDomFleetHub, runDomPersonInfo, runDomShipInfo } from "../fleet_panel.ts";
-import { runDomInfoHub } from "../info_hub.ts";
+import { runDomInfoHub, runDomLordModal } from "../info_hub.ts";
 import { runDomOrderHub } from "../order_hub.ts";
-import { runDomPortMapModal, runDomWorldChartModal } from "../info_maps.ts";
+import { runDomMapModal, runDomWorldChartModal } from "../info_maps.ts";
 import { runDomBelongings, runDomFormation } from "../info_modals.ts";
 import { openDomUpdateModal } from "../update_modal.ts";
 import { UI_STR } from "../strings.ts";
 import { playGaidenOpenVideo, runGaidenHeroIntro } from "./gaiden_intro_player.ts";
 import { runModernSettings } from "./settings_controller.ts";
-import { runWideLandingRectPicker, runWidePortMapOverlay } from "./world_overlays.ts";
+import { runWideLandingRectPicker } from "./world_overlays.ts";
 import { runDomBankWorkbench } from "../buildings/bank.ts";
 import { runDomOfficeWorkbench } from "../buildings/office.ts";
 import { runDomGamble } from "../buildings/gamble.ts";
@@ -139,9 +139,17 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
       await runDomTavernWorkbench(b, drink, runGamble);
     },
     runBarGirl: (_target, classicFallback) => classicFallback(),
-    runInfoHub: (cmd, classicFallback) =>
-      c().scr?.wideRenderer && hasDom() && c().codec ? runDomInfoHub(cmd) : classicFallback(),
-    runFleetHub: (cmd, classicFallback) => (c().scr?.wideRenderer && c().codec ? runDomFleetHub(cmd) : classicFallback()),
+    runInfoHub: (cmd, classicFallback, initialTab = 0) =>
+      c().scr?.wideRenderer && hasDom() && c().codec ? runDomInfoHub(cmd, initialTab) : classicFallback(),
+    runFleetHub: (cmd, classicFallback, initialTab = 0) =>
+      c().scr?.wideRenderer && c().codec ? runDomFleetHub(cmd, initialTab) : classicFallback(),
+    runModernLordModal: (cmd, classicFallback) =>
+      c().scr?.wideRenderer && hasDom() && c().codec ? runDomLordModal(cmd) : classicFallback(),
+    runMapModal: async (cmd, opts) => {
+      if (c().scr?.wideRenderer && hasDom() && c().codec) {
+        await runDomMapModal(cmd, opts);
+      }
+    },
     runOrderHub: async (cmd, items, classicFallback) => {
       if (!(c().scr?.wideRenderer && hasDom())) {
         await classicFallback();
@@ -160,17 +168,40 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
         if (action === null || !(await cmd.orderSeaAction(action))) return;
       }
     },
-    runLandHub: async (land, discovery) => {
-      if (c().scr?.wideRenderer && hasDom()) await runDomLandHub(land, discovery);
-    },
-    runLandRepair: async (shipName, rows) =>
-      c().scr?.wideRenderer && hasDom() ? await runDomLandRepairModal(shipName, rows) : null,
-    runLandWater: async options =>
-      c().scr?.wideRenderer && hasDom() && c().codec ? await runDomLandWaterModal(options) : null,
-    runBattleInfo: async (target, classicFallback) => {
-      if (c().scr?.wideRenderer && c().scr?._battleHudActive && hasDom() && target?.battle) {
-        await runDomBattleInfoModal(target.battle, target.tabSpec, target.data);
+    runLandHub: async (land, hasDiscovery, classicFallback) => {
+      if (!(c().scr?.wideRenderer && hasDom())) {
+        await classicFallback();
         return;
+      }
+      const discovery = Boolean(hasDiscovery());
+      if (discovery) land.initDiscovery();
+      else land.rt.bc18 = 0;
+      land.m.globals.seaFlags2 &= ~SeaFlag2.LANDED_MASK;
+      await runDomLandHub(land, discovery);
+      if (!land.explorationInterrupted()) await c().palette.fadeToTarget();
+    },
+    runLandRepair: async (land, slot, slotView, classicFallback) => {
+      if (!(c().scr?.wideRenderer && hasDom())) {
+        await classicFallback();
+        return;
+      }
+      await land.repairWide(slot, slotView, runDomLandRepairModal);
+    },
+    runLandWater: async (land, classicFallback) => {
+      if (!(c().scr?.wideRenderer && hasDom() && c().codec)) {
+        await classicFallback();
+        return;
+      }
+      const adds = await runDomLandWaterModal(land.waterOptions());
+      if (adds) land.applyWater(adds);
+    },
+    runBattleInfo: async (buildTarget, classicFallback) => {
+      if (c().scr?.wideRenderer && c().scr?._battleHudActive && hasDom()) {
+        const target = buildTarget();
+        if (target?.battle) {
+          await runDomBattleInfoModal(target.battle, target.tabSpec, target.data);
+          return;
+        }
       }
       await classicFallback();
     },
@@ -188,11 +219,15 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
       }
       await classicFallback();
     },
-    runBattleCaptureShip: async (battle, slotAddr, title, classicFallback) => {
-      if (c().scr?.wideRenderer && c().scr?._battleHudActive && hasDom()) {
-        return Boolean(await runDomBattleShipModal(battle, slotAddr, title, "capture"));
+    runBattleCaptureSelect: async (battle, opts, classicFallback) => {
+      if (!(c().scr?.wideRenderer && c().scr?._battleHudActive && hasDom())) {
+        return await classicFallback();
       }
-      return classicFallback();
+      for (;;) {
+        const sel = await battle.sea.b.listSel().select(0x0e, opts.count, opts.buildPrompt());
+        if (sel === -1) return -1;
+        if (await runDomBattleShipModal(battle, opts.slots[sel], "俘获舰船", "capture")) return sel;
+      }
     },
     runWorldChart: async ({ title, scene }, classicFallback) => {
       if (c().scr?.wideRenderer) {
@@ -201,15 +236,7 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
       }
       await classicFallback();
     },
-    runPortMap: async (cmd, buildTitle, classicFallback) => {
-      if (hasDom() && c().codec) {
-        await runDomPortMapModal(c(), cmd.p, buildTitle());
-        return;
-      }
-      if (c().scr?.wideRenderer) {
-        await runWidePortMapOverlay(cmd);
-        return;
-      }
+    runPortMap: async (_cmd, _buildTitle, classicFallback) => {
       await classicFallback();
     },
     runTreasureChart: async (buildSpec, classicFallback) => {
@@ -274,13 +301,26 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
           data.stats,
           data.detailLines,
           confirmLabels,
+          data.meta,
         );
+      }
+      if (!confirmLabels && c().scr?.wideRenderer && !hasDom()) {
+        await c().menu.waitRelease();
+        await c().menu.waitPress();
+        await c().menu.waitRelease();
+        return false as any;
       }
       return await classicFallback();
     },
     runShipInfo: async (data, classicFallback) => {
       if (hasDom() && data) {
-        await runDomShipInfo(c().art, data.typeId, data.leftLines, data.bars);
+        await runDomShipInfo(c().art, data.typeId, data.leftLines, data.bars, data.meta);
+        return;
+      }
+      if (c().scr?.wideRenderer && !hasDom()) {
+        await c().menu.waitRelease();
+        await c().menu.waitPress();
+        await c().menu.waitRelease();
         return;
       }
       await classicFallback();
@@ -342,11 +382,14 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
     },
     runGaidenOpenVideo: () => playGaidenOpenVideo(c()),
     runGaidenHeroIntro: (heroId: number) => runGaidenHeroIntro(c(), heroId),
+    runGaidenBadEnding: async (_badKey, _heroId, runEnding) => {
+      await runEnding();
+      return true;
+    },
   };
 }
 
 export class ModernGameUI implements IGameUI {
-  readonly isModern = true;
   readonly root: HTMLElement;
   readonly c: any;
   readonly stage: IGameUIStage;
@@ -360,11 +403,18 @@ export class ModernGameUI implements IGameUI {
   constructor(root: HTMLElement, ctx: any) {
     this.root = root;
     this.c = ctx;
+    const isWide = () => Boolean(this.c.scr?.wideRenderer);
 
     this.stage = {
-      isWideActive: () => Boolean(this.c.scr?.wideRenderer),
-      isBattleHudActive: () => Boolean(this.c.scr?._battleHudActive && hasDom()),
-      isDuelHudActive: () => Boolean(this.c.scr?._duelHudActive && hasDom()),
+      runClassicOnly: (fn: () => void) => {
+        if (!isWide()) fn();
+      },
+      runClassicAsync: async (fn: () => Promise<void>) => {
+        if (!isWide()) await fn();
+      },
+      syncBattleAfterSubscene: (redraw: () => void) => {
+        if (this.c.scr?._battleHudActive && hasDom()) redraw();
+      },
       enterClassicFramebuffer: () => {
         const scr = this.c.scr;
         if (!scr) return;
@@ -378,10 +428,12 @@ export class ModernGameUI implements IGameUI {
         scr.dirty = true;
       },
       enterTitle: () => {
+        this.c.shell?.syncInGame?.(false);
         const scr = this.c.scr;
         if (!scr) return;
         scr.wideRenderer = null;
         scr.wideDialog = null;
+        if (this.c.codec) scr.clear(0);
         scr.dirty = true;
       },
       enterPort: (portScene: any) => {
@@ -495,9 +547,12 @@ export class ModernGameUI implements IGameUI {
       hideDuelHud: () => {
         hideDomDuelHud();
       },
-      enterPortInterior: (portScene: any) => {
+      enterPortInterior: async (portScene: any, classicFallback?: () => Promise<void> | void) => {
         const scr = this.c.scr;
-        if (!scr || !hasDom()) return;
+        if (!scr || !hasDom()) {
+          await classicFallback?.();
+          return;
+        }
         scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: any) => renderWidePort(ctx2d, s, portScene);
         scr.dirty = true;
       },
@@ -510,6 +565,67 @@ export class ModernGameUI implements IGameUI {
         } else if (this.c.scr) {
           this.c.scr.wideRenderer = null;
           this.c.scr.dirty = true;
+        }
+      },
+      resolvePortDirection: async ({ key }) => {
+        if (!key || key === 0xff) return 0xff;
+        switch (key) {
+          case 0x1e: case 0x38: case 0x77: case 0x57: return 1;
+          case 0x1c: case 0x36: case 0x64: case 0x44: return 2;
+          case 0x1f: case 0x32: case 0x73: case 0x53: return 3;
+          case 0x1d: case 0x34: case 0x61: case 0x41: return 4;
+          default: return 0xff;
+        }
+      },
+      stepPortWalk: async ({ key, sys, resolveButton }) => {
+        const dirKeys = [0x1e, 0x38, 0x77, 0x57, 0x1c, 0x36, 0x64, 0x44, 0x1f, 0x32, 0x73, 0x53, 0x1d, 0x34, 0x61, 0x41];
+        const heldKey = sys.heldDirKey?.() ?? 0;
+        const effKey = (key && key !== 0xff && !dirKeys.includes(key)) ? key : (heldKey || key);
+        const b = await resolveButton(effKey);
+        return { effKey, di: b >= 1 && b <= 4 ? b : 0, cursorIdx: 0, shouldWakeIdle: () => Boolean(sys.heldDirKey?.()) };
+      },
+      translateSeaInput: ({ key, sys, steerFromViewPos, onClassicMapClick }) => {
+        if (isWide()) {
+          if (key === 0xff && sys.mouse?.vx !== undefined) {
+            sys.mouse.lastClick = null;
+            return steerFromViewPos(sys.mouse.vx, sys.mouse.vy);
+          }
+          if (!key && sys.mouse?.lastClick) {
+            const lc = sys.mouse.lastClick;
+            sys.mouse.lastClick = null;
+            if (performance.now() - lc.t < 600) return steerFromViewPos(lc.vx, lc.vy);
+          }
+          return key;
+        }
+        return key === 0xff && onClassicMapClick ? onClassicMapClick() : key;
+      },
+      appendClassicNavItems: () => false,
+      initTitlePalette: async classicFade => {
+        if (this.c.codec) {
+          this.c.palette.cur.set(this.c.palette.target);
+          this.c.palette.writeDAC();
+        } else {
+          await classicFade();
+        }
+      },
+      fadeTitleIn: async classicFade => {
+        if (this.c.codec) {
+          this.c.palette.cur.set(this.c.palette.target);
+          this.c.palette.writeDAC();
+        } else {
+          await classicFade();
+        }
+      },
+      preloadTitleAssets: loadPortAssets => {
+        if (!this.c.art) return;
+        for (let i = 0; i < 6; i++) {
+          const u = this.c.art.portraitUrl?.(i);
+          if (u) this.c.art.loadImage?.(u).catch(() => {});
+        }
+        if (!this.c.portAssets && !this.c.portAssetsPromise) {
+          this.c.portAssetsPromise = loadPortAssets()
+            .then(pa => (this.c.portAssets = pa))
+            .catch(() => null);
         }
       },
       preloadPortAssets: async (portScene: any, opts?: { background?: boolean }) => {
@@ -697,6 +813,49 @@ export class ModernGameUI implements IGameUI {
         this.c.scr?.present?.();
         await fadeOutDomTitleScreen();
       },
+      toggleSeaAnchor: async ({ stopped, stopText, moveText, apply, classicFallback }) => {
+        if (isWide() && hasDom()) {
+          apply();
+          this.c.shell?.showToast?.(stopped ? moveText : stopText);
+          return;
+        }
+        await classicFallback();
+      },
+      notifySeaSalary: async ({ speakerIdx, paid, amount, msgId, classicFallback }) => {
+        if (!(isWide() && hasDom() && this.c.shell?.showNotice && this.c.codec)) {
+          await classicFallback();
+          return;
+        }
+        const m = this.c.state.model;
+        const pid = speakerIdx >= 0 && speakerIdx < WorldConst.TOTAL_PERSONS ? speakerIdx : m.globals.hero;
+        const text = captureConsoleText(this.c, () => this.c.message(msgId, amount)).trim()
+          || (paid ? `船长，支付了${amount}枚金币作为大家的工资。` : "船长，支付不起大家的工资了。");
+        const speaker = resolvePersonSpeakerName(this.c, pid) ?? undefined;
+        let portraitUrl: string | null = null;
+        const p = m.person(pid);
+        if (p) {
+          const face = p.portrait & 0xffff;
+          if ((face & 0xc000) === 0 && face < 256) {
+            portraitUrl = this.c.art?.portraitUrl?.(face) ?? null;
+          }
+        }
+        this.c.shell.showNotice({
+          tone: paid ? "info" : "danger",
+          title: paid ? "月度发薪" : "军饷告急",
+          speaker,
+          badge: paid ? `-${amount.toLocaleString()} 金币` : "余额不足",
+          message: text,
+          portraitUrl,
+          portraitLoad: !portraitUrl && p && this.c.art
+            ? () => getPersonPortraitSrc(this.c.art, personRawBytes(p))
+            : undefined,
+          durationMs: paid ? 4600 : 6800,
+        });
+      },
+      autoPickSingleLanding: (validIndices: number[]) => {
+        if (isWide() && hasDom() && validIndices.length === 1) return validIndices[0];
+        return null;
+      },
     };
 
     this.primitives = {
@@ -781,6 +940,85 @@ export class ModernGameUI implements IGameUI {
           scr.dirty = true;
         }
       },
+      promptDialog: async (opts, classicFallback) => {
+        if (isWide() && this.c.codec) {
+          this.primitives.setDialog({
+            text: opts.buildText(),
+            portraitId: opts.portraitId ?? null,
+            portraitUrl: opts.portraitUrl ?? null,
+            portraitKind: opts.portraitKind,
+            speaker: opts.speaker ?? null,
+            waiting: false,
+          });
+          opts.beforeWait?.();
+          await this.c.menu.waitPrompt();
+          this.primitives.setDialog(null);
+          return;
+        }
+        await classicFallback();
+      },
+      confirmDialog: async (buildText, classicFallback) => {
+        if (isWide() && this.c.codec) {
+          this.primitives.setDialog({ text: buildText(), portraitId: null, waiting: false });
+          const yes = await this.c.menu.yesNo();
+          this.primitives.setDialog(null);
+          return Boolean(yes);
+        }
+        return Boolean(await classicFallback());
+      },
+      promptNumber: async (buildText, min, max, classicFallback) => {
+        if (isWide()) {
+          this.primitives.setDialog({ text: buildText(), portraitId: null, waiting: false });
+          const v = (await this.c.numpad.input(min, max)) & 0xffff;
+          this.primitives.setDialog(null);
+          return v;
+        }
+        return classicFallback();
+      },
+      openSpeakerBanner: (spec, classicFallback) => {
+        if (isWide() && this.c.codec) {
+          this.primitives.preloadPortrait(spec.portraitId);
+          this.primitives.setDialog({ text: "", portraitId: spec.portraitId, speaker: spec.speaker, waiting: false });
+          return true;
+        }
+        classicFallback();
+        return false;
+      },
+      saySpeakerBanner: (spec, classicFallback) => {
+        if (isWide() && this.c.codec) {
+          this.primitives.setDialog({ text: spec.buildText(), portraitId: spec.portraitId, speaker: spec.speaker, waiting: false });
+          return true;
+        }
+        classicFallback();
+        return false;
+      },
+      promptCellTarget: (promptText, classicDraw) => {
+        if (isWide()) this.primitives.setCellPrompt(promptText);
+        else classicDraw();
+      },
+      expandCellProbes: (c: number) => (isWide() ? [c, c - 1, c - 0x18, c - 0x19, c + 1, c + 0x18] : [c]),
+      closeTalkOrFallback: async classicClose => {
+        if (isWide()) this.primitives.endTalk();
+        else await classicClose();
+      },
+      suspendTalkDuring: async (fn, reopen) => {
+        if (!isWide()) return fn();
+        const keep = this.primitives.saveTalkRaw();
+        this.primitives.endTalk();
+        try {
+          return await fn();
+        } finally {
+          reopen();
+          this.primitives.restoreTalkRaw(keep);
+        }
+      },
+      reopenTalk: fn => {
+        if (isWide()) fn();
+      },
+      switchTalkSpeaker: (modernSwitch, classicClear) => {
+        if (isWide()) modernSwitch();
+        else classicClear();
+      },
       notice: async (textOrThunk: string | (() => string), opts?: TalkPortraitSpec) => {
         if (!(this.c.scr?.wideRenderer && hasDom())) return false;
         const text = typeof textOrThunk === "function" ? textOrThunk() : textOrThunk;
@@ -798,14 +1036,6 @@ export class ModernGameUI implements IGameUI {
       pickLandingRect: async (seaScene: any, promptText: string) => {
         if (!this.c.scr?.wideRenderer) return null;
         return await runWideLandingRectPicker(this.c, seaScene, promptText);
-      },
-      selectFleetTable: async (opts: { title: string; badgeText?: string; rows: any[] }) => {
-        if (!(this.c.scr?.wideRenderer && this.c.codec)) return null;
-        return await runDomFleetTableSelect(opts);
-      },
-      selectPersonnel: async (title: string, buildCards: () => any[]) => {
-        if (!(this.c.scr?.wideRenderer && this.c.codec)) return null;
-        return await runDomPersonnelSelect(title, buildCards());
       },
       showControls: async (title: string, buildControls: () => any[]) => {
         if (!(this.c.scr?.wideRenderer && this.c.codec)) return false;

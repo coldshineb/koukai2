@@ -132,6 +132,7 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
 
       const slider = document.createElement("input");
       slider.type = "range";
+      slider.className = "uw2-slider";
       slider.min = "0";
       slider.max = String(opts.maxQty);
       slider.value = String(cur);
@@ -140,7 +141,6 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
       const actionBtn = document.createElement("button");
       actionBtn.className = "uw2-btn uw2-btn-primary";
       actionBtn.style.marginLeft = "auto";
-      actionBtn.style.padding = "7px 22px";
       actionBtn.textContent = opts.actionLabel;
 
       const syncQty = (next: number) => {
@@ -215,8 +215,8 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
         const left = document.createElement("div");
         left.className = "uw2-pane";
         const lt = document.createElement("div");
-        lt.className = "uw2-pane-title";
-        lt.textContent = dec(market.T.buyHdr);
+        lt.className = "uw2-pane-title uw2-pane-title-split";
+        lt.innerHTML = "<span>商品名</span><span>价格 · 行情</span>";
         const glist = document.createElement("div");
         glist.className = "uw2-list-col";
         goods.forEach((g, i) => {
@@ -230,6 +230,9 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
 
         const right = document.createElement("div");
         right.className = "uw2-pane";
+        const rt = document.createElement("div");
+        rt.className = "uw2-pane-title";
+        rt.textContent = "装载舰船";
         const slist = document.createElement("div");
         slist.className = "uw2-list-col";
         ships.forEach((s, i) => {
@@ -249,7 +252,7 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
         if (qty > maxQty) qty = maxQty;
         if (qty === 0 && maxQty > 0) qty = Math.min(10, maxQty);
 
-        right.append(slist);
+        right.append(rt, slist);
         if (selGood && selGood.price > 1 && !agreedUnit) {
           const bonus = (((market.port.region & 7) ^ hero.face) & 0x0f) === 0 ? market.m.heroInfo().rank : 0;
           const { lo, mid } = calcHaggleBounds(selGood.price, bonus);
@@ -261,7 +264,7 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
             askTxt.style.cssText = "font-size:13px;font-weight:700;color:var(--uw2-ink);";
             askTxt.textContent = capMsg(0x96, market.goodsName(selGood.code), selGood.price);
             const hBtn = document.createElement("button");
-            hBtn.className = "uw2-step-btn";
+            hBtn.className = "uw2-btn uw2-btn-sm";
             hBtn.style.marginLeft = "auto";
             hBtn.textContent = "议价";
             hBtn.addEventListener("click", () => {
@@ -274,6 +277,7 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
             if (haggleOffer < 1 || haggleOffer >= selGood.price) haggleOffer = Math.max(1, lo);
             const hSl = document.createElement("input");
             hSl.type = "range";
+            hSl.className = "uw2-slider";
             hSl.min = "1";
             hSl.max = String(selGood.price - 1);
             hSl.value = String(haggleOffer);
@@ -283,7 +287,7 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
             hVal.textContent = String(haggleOffer);
             hSl.addEventListener("input", () => { haggleOffer = Number(hSl.value); hVal.textContent = String(haggleOffer); });
             const bidBtn = document.createElement("button");
-            bidBtn.className = "uw2-step-btn";
+            bidBtn.className = "uw2-btn uw2-btn-sm uw2-btn-primary";
             bidBtn.textContent = "出价";
             bidBtn.addEventListener("click", () => {
               if (haggleOffer >= mid) {
@@ -351,63 +355,83 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
         const split = document.createElement("div");
         split.className = "uw2-split narrow-left";
         const left = document.createElement("div");
-        left.className = "uw2-list-col";
+        left.className = "uw2-pane";
+        const lt = document.createElement("div");
+        lt.className = "uw2-pane-title";
+        lt.textContent = "选择舰船";
+        const shipList = document.createElement("div");
+        shipList.className = "uw2-list-col";
         ships.forEach((s, i) => {
           const row = document.createElement("button");
           row.className = `uw2-row-card ${i === selShipIdx ? "selected" : ""}`;
-          row.innerHTML = `<span style="font-weight:700;">${s.name}</span><span style="font-weight:700;">${s.cargoSlots.length}</span>`;
+          const badgeCls = s.cargoSlots.length ? "uw2-pill is-gold" : "uw2-slot-sub";
+          const badgeTxt = s.cargoSlots.length ? `${s.cargoSlots.length} 种` : "空舱";
+          row.innerHTML = `<span class="uw2-item-name">${s.name}</span><span class="${badgeCls}">${badgeTxt}</span>`;
           row.addEventListener("click", () => { selShipIdx = i; selCargoIdx = cargoSelByShip.get(i) ?? 0; qty = 0; render(); });
-          left.appendChild(row);
+          shipList.appendChild(row);
         });
+        left.append(lt, shipList);
 
         const right = document.createElement("div");
         right.className = "uw2-pane";
+        const rt = document.createElement("div");
+        rt.className = "uw2-pane-title";
+        rt.textContent = "船舱交易品";
+        right.appendChild(rt);
+
         const selShip = ships[selShipIdx];
         const cargos = selShip?.cargoSlots ?? [];
         if (selCargoIdx >= cargos.length) selCargoIdx = Math.max(0, cargos.length - 1);
 
-        const clist = document.createElement("div");
-        clist.className = "uw2-list-col";
-        cargos.forEach((cg, i) => {
-          const row = document.createElement("button");
-          row.className = `uw2-row-card ${i === selCargoIdx ? "selected" : ""}`;
-          row.innerHTML = `<span class="uw2-item-name">${cg.name} ×${cg.amt}</span><span class="uw2-item-price ok">${cg.sellPrice}</span>`;
-          row.addEventListener("click", () => { selCargoIdx = i; cargoSelByShip.set(selShipIdx, i); qty = cg.amt; render(); });
-          clist.appendChild(row);
-        });
+        if (!cargos.length) {
+          const emp = document.createElement("div");
+          emp.className = "uw2-empty";
+          emp.textContent = "该船货舱暂无可售交易品";
+          right.appendChild(emp);
+        } else {
+          const clist = document.createElement("div");
+          clist.className = "uw2-list-col";
+          cargos.forEach((cg, i) => {
+            const row = document.createElement("button");
+            row.className = `uw2-row-card ${i === selCargoIdx ? "selected" : ""}`;
+            row.innerHTML = `<span class="uw2-item-name">${cg.name} ×${cg.amt}</span><span class="uw2-item-price ok">${cg.sellPrice}</span>`;
+            row.addEventListener("click", () => { selCargoIdx = i; cargoSelByShip.set(selShipIdx, i); qty = cg.amt; render(); });
+            clist.appendChild(row);
+          });
 
-        const selCargo = cargos[selCargoIdx];
-        const maxSell = selCargo?.amt ?? 0;
-        if (qty > maxSell) qty = maxSell;
-        if (qty === 0 && maxSell > 0) qty = maxSell;
+          const selCargo = cargos[selCargoIdx];
+          const maxSell = selCargo?.amt ?? 0;
+          if (qty > maxSell) qty = maxSell;
+          if (qty === 0 && maxSell > 0) qty = maxSell;
 
-        right.append(clist);
-        mountMarketQtyDock({
-          parent: right,
-          label: selCargo ? selCargo.name : "",
-          maxQty: maxSell,
-          initialQty: qty,
-          actionLabel: tabLabels[1],
-          readoutColor: "#247544",
-          disabled: !selCargo || !selShip,
-          formatReadout: n => `${n} / ${maxSell} (+${selCargo ? n * selCargo.sellPrice : 0})`,
-          onCommit: committedQty => {
-            if (!selCargo || !selShip) return;
-            const E = market.eco, cs = market.m.crewSlot(selShip.slot);
-            market.money = market.money + committedQty * selCargo.sellPrice;
-            cs.setCargoAmts(selCargo.j, cs.getCargoAmts(selCargo.j) - committedQty);
-            const cat = market.cat(selCargo.g);
-            const { catDelta: d, allDelta: t } = calcSellPriceShift(committedQty * selCargo.sellPrice, E.commerce);
-            E.setPrices(cat, clampPriceIndexDown(E.getPrices(cat), d));
-            for (let i = 0; i < 10; i++) E.setPrices(i, clampPriceIndexDown(E.getPrices(i), t));
-            if (cs.getCargoAmts(selCargo.j) === 0) cs.setCargoGoods(selCargo.j, GameConst.EMPTY_SLOT);
-            b.loadTotal(selShip.slot);
-            b.p.panels();
-            toastMsg = `${selCargo.name} ×${committedQty}  +${committedQty * selCargo.sellPrice}`;
-            qty = 0;
-            render();
-          },
-        });
+          right.appendChild(clist);
+          mountMarketQtyDock({
+            parent: right,
+            label: selCargo ? selCargo.name : "",
+            maxQty: maxSell,
+            initialQty: qty,
+            actionLabel: tabLabels[1],
+            readoutColor: "#247544",
+            disabled: !selCargo || !selShip,
+            formatReadout: n => `${n} / ${maxSell} (+${selCargo ? n * selCargo.sellPrice : 0})`,
+            onCommit: committedQty => {
+              if (!selCargo || !selShip) return;
+              const E = market.eco, cs = market.m.crewSlot(selShip.slot);
+              market.money = market.money + committedQty * selCargo.sellPrice;
+              cs.setCargoAmts(selCargo.j, cs.getCargoAmts(selCargo.j) - committedQty);
+              const cat = market.cat(selCargo.g);
+              const { catDelta: d, allDelta: t } = calcSellPriceShift(committedQty * selCargo.sellPrice, E.commerce);
+              E.setPrices(cat, clampPriceIndexDown(E.getPrices(cat), d));
+              for (let i = 0; i < 10; i++) E.setPrices(i, clampPriceIndexDown(E.getPrices(i), t));
+              if (cs.getCargoAmts(selCargo.j) === 0) cs.setCargoGoods(selCargo.j, GameConst.EMPTY_SLOT);
+              b.loadTotal(selShip.slot);
+              b.p.panels();
+              toastMsg = `${selCargo.name} ×${committedQty}  +${committedQty * selCargo.sellPrice}`;
+              qty = 0;
+              render();
+            },
+          });
+        }
         split.append(left, right);
         h.body.appendChild(split);
       } else if (activeTab === 2) {
@@ -447,18 +471,30 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
         const E = market.eco, T = market.T;
         const split = document.createElement("div");
         split.className = "uw2-split narrow-left";
-        const left = document.createElement("div");
-        left.className = "uw2-list-col";
+        const leftPane = document.createElement("div");
+        leftPane.className = "uw2-pane";
+        const lTitle = document.createElement("div");
+        lTitle.className = "uw2-pane-title";
+        lTitle.textContent = "商品类别";
+        const leftList = document.createElement("div");
+        leftList.className = "uw2-list-col";
         for (let ci = 0; ci < 10; ci++) {
           const row = document.createElement("button");
           row.className = `uw2-row-card ${ci === selPriceCat ? "selected" : ""}`;
           row.innerHTML = `<span class="uw2-item-name">${dec(T.cats[ci])}</span><span class="uw2-item-price">${E.getPrices(ci) + 50}%</span>`;
           row.addEventListener("click", () => { selPriceCat = ci; render(); });
-          left.appendChild(row);
+          leftList.appendChild(row);
         }
-        const right = document.createElement("div");
-        right.className = "uw2-slot-list";
-        right.style.padding = "0";
+        leftPane.append(lTitle, leftList);
+
+        const rightPane = document.createElement("div");
+        rightPane.className = "uw2-pane";
+        const rTitle = document.createElement("div");
+        rTitle.className = "uw2-pane-title uw2-pane-title-split";
+        rTitle.innerHTML = "<span>商品</span><span>买价 / 卖价</span>";
+        const rightList = document.createElement("div");
+        rightList.className = "uw2-slot-list";
+        rightList.style.padding = "0";
         const di = selPriceCat ? T.catEnd[selPriceCat - 1] : 0;
         for (let si = 0; si < T.catEnd[selPriceCat] - di; si++) {
           const g = (di + si) & 0xff;
@@ -467,9 +503,10 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
           const card = document.createElement("div");
           card.className = "uw2-slot-card";
           card.innerHTML = `<span class="uw2-item-name">${dec(market.goodsName(g))}</span><span class="uw2-item-price">${buyStr} / ${market.sellPrice(g)}</span>`;
-          right.appendChild(card);
+          rightList.appendChild(card);
         }
-        split.append(left, right);
+        rightPane.append(rTitle, rightList);
+        split.append(leftPane, rightPane);
         h.body.appendChild(split);
       }
       }, { keep: keepScroll });

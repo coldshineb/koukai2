@@ -3,6 +3,12 @@ import { GameConst } from "../../model/flags.ts";
 import { personRawBytes } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { createDomModal, getPersonPortraitSrc, mountBuildingBanner } from "../modals.ts";
+import {
+  renderPersonDetailsCard,
+  renderPersonListItem,
+  renderPersonStatGrid,
+  type PersonInfoMeta,
+} from "../info_cards.ts";
 
 export const capMsg = (c: any, id: number, ...args: any[]) =>
   toSimp(captureConsoleText(c, () => c.message(id, ...args)).trim());
@@ -115,7 +121,7 @@ export function renderUnifiedInvestPane(opts: {
 
     const invBtn = document.createElement("button");
     invBtn.className = "uw2-btn uw2-btn-primary";
-    invBtn.style.cssText = "padding:8px 28px;align-self:flex-start;";
+    invBtn.style.alignSelf = "flex-start";
     invBtn.textContent = opts.confirmLabel;
 
     const sync = (v: number) => {
@@ -167,6 +173,7 @@ export interface TalkCardData {
   skills: string;
   portraitBytes: Uint8Array;
   sameFleet: boolean;
+  meta: PersonInfoMeta;
 }
 
 export interface TalkCardAction {
@@ -189,14 +196,17 @@ export function renderTalkCardHead(name: string, subtitle: string, portrait: str
     head.appendChild(img);
   }
   const ident = document.createElement("div");
-  ident.style.cssText = "display:flex;flex-direction:column;gap:4px;min-width:0;";
+  ident.style.cssText = "display:flex;flex-direction:column;gap:6px;min-width:0;";
   const nm = document.createElement("div");
   nm.className = "uw2-detail-title";
   nm.textContent = name;
-  const meta = document.createElement("div");
-  meta.className = "uw2-detail-sub";
-  meta.textContent = subtitle;
-  ident.append(nm, meta);
+  ident.appendChild(nm);
+  if (subtitle) {
+    const meta = document.createElement("div");
+    meta.className = "uw2-detail-sub";
+    meta.textContent = subtitle;
+    ident.appendChild(meta);
+  }
   head.appendChild(ident);
   return { head, ident };
 }
@@ -208,9 +218,15 @@ export function talkCardData(b: any, pid: number): TalkCardData {
     b.captureMessage(n, ...args).replace(/\s*\n\s*/g, " ").trim();
   const role = decodeCleanCstr(c.codec, b.T.crewRoles[P.role] ?? b.T.crewRoles[0]);
   const skillLabels = (b.p.commandsObj?.()?.T.skills ?? []) as Uint8Array[];
+  const fullName = cap(0x381, P.givenNameBytes, P.familyNameBytes);
+  const nation = decodeCleanCstr(c.codec, b.p.nations[P.face & 0x0f]).trim();
+  const skillItems = skillLabels.map((sk, i) => ({
+    label: decodeCleanCstr(c.codec, sk),
+    owned: Boolean(P.skills & (0x10 >> i)),
+  }));
   return {
     pid,
-    name: cap(0x381, P.givenNameBytes, P.familyNameBytes),
+    name: fullName,
     age: cap(0x382, P.age),
     role,
     stats: b.T.stats.slice(0, 7).map((lb: Uint8Array, i: number) => ({
@@ -224,10 +240,28 @@ export function talkCardData(b: any, pid: number): TalkCardData {
     ],
     skills: [
       cap(0x38b),
-      ...skillLabels.map((sk, i) => ((P.skills & (0x10 >> i)) ? "○ " : "· ") + decodeCleanCstr(c.codec, sk)),
+      ...skillItems.map(sk => (sk.owned ? "○ " : "· ") + sk.label),
     ].filter(Boolean).join(" "),
     portraitBytes: personRawBytes(P),
     sameFleet: m.heroPerson().fleet === P.fleet,
+    meta: {
+      isHero: false,
+      mode: false,
+      fullName,
+      age: P.age,
+      shipName: "",
+      roleLabel: role,
+      titleLabel: "",
+      titleValue: "",
+      salary: null,
+      loyalty: P.loyalty,
+      navLevel: P.navLevel,
+      navExp: P.navExp,
+      battleLevel: P.battleLevel,
+      battleExp: P.battleExp,
+      nation,
+      skills: skillItems,
+    },
   };
 }
 
@@ -244,9 +278,22 @@ export function renderTalkCard(
   left.className = "uw2-action-box";
   left.style.gap = "12px";
 
-  const { head } = renderTalkCardHead(
-    data.name, [data.age, data.role].filter(Boolean).join(" · "), getPersonPortraitSrc(b.c.art, data.portraitBytes),
+  const { head, ident } = renderTalkCardHead(
+    data.name, "", getPersonPortraitSrc(b.c.art, data.portraitBytes),
   );
+  const tags = document.createElement("div");
+  tags.className = "uw2-meta-tags";
+  const agePill = document.createElement("span");
+  agePill.className = "uw2-pill";
+  agePill.textContent = `${data.meta.age} 岁`;
+  tags.appendChild(agePill);
+  if (data.meta.roleLabel) {
+    const rolePill = document.createElement("span");
+    rolePill.className = "uw2-pill is-gold";
+    rolePill.textContent = data.meta.roleLabel;
+    tags.appendChild(rolePill);
+  }
+  ident.appendChild(tags);
   left.appendChild(head);
 
   if (greeting) {
@@ -264,7 +311,6 @@ export function renderTalkCard(
       const btn = document.createElement("button");
       btn.className = a.primary ? "uw2-btn uw2-btn-primary" : "uw2-btn";
       btn.disabled = !!a.disabled;
-      btn.style.cssText = "padding:8px 14px;min-width:112px;";
       btn.textContent = a.label;
       btn.addEventListener("click", a.onClick);
       row.appendChild(btn);
@@ -276,31 +322,9 @@ export function renderTalkCard(
   right.className = "uw2-action-box";
   right.style.gap = "10px";
 
-  const statGrid = document.createElement("div");
-  statGrid.className = "uw2-talk-stats";
-  for (const s of data.stats) {
-    const row = document.createElement("div");
-    row.innerHTML =
-      `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:3px;"><span>${s.label}</span><span>${s.val}</span></div>` +
-      `<div class="uw2-bar-track"><div class="uw2-bar-fill ${s.val >= 80 ? "" : "green"}" style="width:${Math.min(100, s.val)}%"></div></div>`;
-    statGrid.appendChild(row);
-  }
+  const statGrid = renderPersonStatGrid(data.stats);
   right.appendChild(statGrid);
-
-  const info = document.createElement("div");
-  info.style.cssText = "display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:1.65;color:var(--uw2-ink);";
-  for (const line of data.levels) {
-    const d = document.createElement("div");
-    d.textContent = line;
-    info.appendChild(d);
-  }
-  if (data.skills) {
-    const d = document.createElement("div");
-    d.style.marginTop = "4px";
-    d.textContent = data.skills;
-    info.appendChild(d);
-  }
-  right.appendChild(info);
+  renderPersonDetailsCard(right, data.meta, [...data.levels, data.skills].filter(Boolean));
 
   card.append(left, right);
   return card;
@@ -344,24 +368,13 @@ export function renderTalkSplit(
     const list = document.createElement("div");
     list.className = "uw2-list-col";
     for (const p of opts.people) {
-      const btn = document.createElement("button");
-      btn.className = `uw2-row-card ${p.pid === opts.selectedPid ? "selected" : ""}`;
-      btn.style.cssText = "display:flex;align-items:center;gap:10px;text-align:left;";
-      const img = document.createElement("img");
-      img.className = "uw2-portrait-img";
-      img.style.cssText = "width:38px;height:48px;flex-shrink:0;";
-      void getPersonPortraitSrc(art, p.portraitBytes).then(src => { if (src) img.src = src; });
-      const txt = document.createElement("div");
-      txt.style.cssText = "display:flex;flex-direction:column;gap:2px;min-width:0;";
-      const nm = document.createElement("span");
-      nm.style.cssText = "font-weight:700;";
-      nm.textContent = p.name;
-      const role = document.createElement("span");
-      role.style.cssText = "font-size:12px;color:var(--uw2-ink-muted);";
-      role.textContent = p.role;
-      txt.append(nm, role);
-      btn.append(img, txt);
-      btn.addEventListener("click", () => opts.onSelect(p.pid));
+      const { btn } = renderPersonListItem({
+        name: p.name,
+        sub: p.role,
+        portrait: getPersonPortraitSrc(art, p.portraitBytes),
+        selected: p.pid === opts.selectedPid,
+        onClick: () => opts.onSelect(p.pid),
+      });
       list.appendChild(btn);
     }
     left.appendChild(list);

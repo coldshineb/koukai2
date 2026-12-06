@@ -184,7 +184,7 @@ export async function runDomPalaceWorkbench(palace: any): Promise<void> {
 
           const btnAud = document.createElement("button");
           btnAud.className = "uw2-btn uw2-btn-primary";
-          btnAud.style.cssText = "padding:10px 20px;align-self:flex-start;";
+          btnAud.style.alignSelf = "flex-start";
           btnAud.textContent = UI_STR.palaceActions.audience;
           btnAud.addEventListener("click", () => {
             pendingAction = "royal_event";
@@ -193,7 +193,7 @@ export async function runDomPalaceWorkbench(palace: any): Promise<void> {
 
           const btnSit = document.createElement("button");
           btnSit.className = "uw2-btn";
-          btnSit.style.cssText = "padding:9px 18px;align-self:flex-start;";
+          btnSit.style.alignSelf = "flex-start";
           btnSit.textContent = UI_STR.palaceActions.situation;
           btnSit.addEventListener("click", () => { tab = 1; render(); });
 

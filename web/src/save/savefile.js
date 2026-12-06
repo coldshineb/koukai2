@@ -83,7 +83,10 @@ export class SaveFile {
   writeSlot(i, header15, state, extraTradeLogs = undefined, meta = undefined) {
     if (this.store) {
       this.store.saveSlot(i, state.subarray(0, SLOT_SIZE), header15, extraTradeLogs, meta);
-      if (i >= 0 && i < SLOTS) this.b.set(header15, HEADER_OFF + i * HEADER_SIZE);
+      if (i >= 0 && i < SLOTS) {
+        if (header15) this.b.set(header15, HEADER_OFF + i * HEADER_SIZE);
+        else this.b.set(this.store.buildLegacyHeaders(), HEADER_OFF);
+      }
       return;
     }
     this.b.set(header15, HEADER_OFF + i * HEADER_SIZE);
@@ -93,8 +96,17 @@ export class SaveFile {
 
   deleteSlot(i) {
     if (!this.store) return;
+    if (i === "auto") {
+      this.store.deleteAuto();
+      return;
+    }
     this.store.deleteSlot(i);
     this.b.set(this.store.buildLegacyHeaders(), HEADER_OFF);
+  }
+
+  restoreAuto(slot) {
+    if (!this.store) return;
+    this.store.restoreAuto(slot);
   }
 
   exportJson(opts) {

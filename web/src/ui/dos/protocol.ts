@@ -42,9 +42,9 @@ export interface WideDialogState {
 export type StageSnapshot = unknown;
 
 export interface IGameUIStage {
-  isWideActive(): boolean;
-  isBattleHudActive(): boolean;
-  isDuelHudActive(): boolean;
+  runClassicOnly(fn: () => void): void;
+  runClassicAsync(fn: () => Promise<void>): Promise<void>;
+  syncBattleAfterSubscene(redraw: () => void): void;
   enterClassicFramebuffer(): void;
   enterTitle(): void;
   enterPort(portScene: any): void;
@@ -65,8 +65,31 @@ export interface IGameUIStage {
   restoreClassicTimePalette(time: number, atSea: boolean, weather: number): Promise<void>;
   clearOverlays(): void;
   hideDuelHud(): void;
-  enterPortInterior(portScene: any): void;
+  enterPortInterior(portScene: any, classicFallback?: () => Promise<void> | void): Promise<void> | void;
   restoreOrEnterSea(prevStage: StageSnapshot, seaScene: any): void;
+  resolvePortDirection(opts: {
+    key: number;
+    mousePos: () => { x: number; y: number };
+    buttons: number[][];
+    onClassicCommand: (cmd: number) => Promise<void>;
+  }): Promise<number>;
+  stepPortWalk(opts: {
+    key: number;
+    mk: { h: number; v: number };
+    sys: any;
+    prevDi: number;
+    resolveButton: (effKey: number) => Promise<number>;
+  }): Promise<{ effKey: number; di: number; cursorIdx: number; shouldWakeIdle: () => boolean }>;
+  translateSeaInput(opts: {
+    key: number;
+    sys: any;
+    steerFromViewPos: (vx: number, vy: number) => number;
+    onClassicMapClick?: () => number;
+  }): number;
+  appendClassicNavItems(items: Uint8Array[], buildPortMoveLabel: () => Uint8Array | null): boolean;
+  initTitlePalette(classicFade: () => Promise<void>): Promise<void>;
+  fadeTitleIn(classicFade: () => Promise<void>): Promise<void>;
+  preloadTitleAssets(loadPortAssets: () => Promise<any>): void;
   preloadPortAssets(portScene: any, opts?: { background?: boolean }): Promise<void>;
   releasePortStageCaches(): void;
   preloadBattleAssets(battleScene: any): Promise<void>;
@@ -78,6 +101,21 @@ export interface IGameUIStage {
   releaseAllStageCaches(): void;
   hasActiveTitleScreen(): boolean;
   fadeOutTitleScreen(): Promise<void>;
+  toggleSeaAnchor(opts: {
+    stopped: boolean;
+    stopText: string;
+    moveText: string;
+    apply: () => void;
+    classicFallback: () => Promise<void>;
+  }): Promise<void>;
+  notifySeaSalary(opts: {
+    speakerIdx: number;
+    paid: boolean;
+    amount: number;
+    msgId: number;
+    classicFallback: () => Promise<void>;
+  }): Promise<void>;
+  autoPickSingleLanding(validIndices: number[]): number | null;
 }
 
 export interface IGameUIPrimitives {
@@ -91,6 +129,30 @@ export interface IGameUIPrimitives {
   setDialog(dialog: WideDialogState | null): void;
   getDialogText(): string;
   attachDialogEventArt(graphFile: string, picId: number): void;
+  promptDialog(
+    opts: {
+      buildText: () => string;
+      portraitId?: number | null;
+      portraitUrl?: string | null;
+      portraitKind?: string;
+      speaker?: string | null;
+      beforeWait?: () => void;
+    },
+    classicFallback: () => Promise<void>,
+  ): Promise<void>;
+  confirmDialog(buildText: () => string, classicFallback: () => Promise<boolean>): Promise<boolean>;
+  promptNumber(buildText: () => string, min: number, max: number, classicFallback: () => Promise<number>): Promise<number>;
+  openSpeakerBanner(spec: { portraitId: number; speaker: string | null }, classicFallback: () => void): boolean;
+  saySpeakerBanner(
+    spec: { portraitId: number | null; speaker: string | null; buildText: () => string },
+    classicFallback: () => void,
+  ): boolean;
+  promptCellTarget(promptText: string, classicDraw: () => void): void;
+  expandCellProbes(c: number): number[];
+  closeTalkOrFallback(classicClose: () => Promise<void>): Promise<void>;
+  suspendTalkDuring<T>(fn: () => Promise<T>, reopen: () => void): Promise<T>;
+  reopenTalk(fn: () => void): void;
+  switchTalkSpeaker(modernSwitch: () => void, classicClear: () => void): void;
   notice(textOrThunk: string | (() => string), opts?: TalkPortraitSpec): Promise<boolean>;
   selectSeaWorldTarget(
     initWX: number,
@@ -98,8 +160,6 @@ export interface IGameUIPrimitives {
     promptText?: string,
   ): Promise<{ handled: boolean; target: { wx: number; wy: number } | null }>;
   pickLandingRect(seaScene: any, promptText: string): Promise<number | null>;
-  selectFleetTable(opts: { title: string; badgeText?: string; rows: any[] }): Promise<number | null>;
-  selectPersonnel(title: string, buildCards: () => any[]): Promise<number | null>;
   showControls(title: string, buildControls: () => any[]): Promise<boolean>;
   setCellPrompt(promptText: string): void;
   createNameInput(data: any): any;
@@ -139,16 +199,28 @@ export interface IGameUIWorkbenches {
   runWharf: WorkbenchHandler<any>;
   runTavern: (target: any, drink: Uint8Array, girlA: number, runGamble: () => Promise<void>, classicFallback: () => Promise<void>) => Promise<void>;
   runBarGirl: WorkbenchHandler<void>;
-  runInfoHub: WorkbenchHandler<void>;
-  runFleetHub: WorkbenchHandler<void>;
+  runInfoHub: (cmd: any, classicFallback: () => Promise<void>, initialTab?: number) => Promise<void>;
+  runFleetHub: (cmd: any, classicFallback: () => Promise<void>, initialTab?: number) => Promise<void>;
+  runModernLordModal: (cmd: any, classicFallback: () => Promise<void>) => Promise<void>;
+  runMapModal: (
+    cmd: any,
+    opts?: {
+      canDelegate?: boolean;
+      onDelegatePort?: (portId: number) => void;
+    },
+  ) => Promise<void>;
   runOrderHub: (cmd: any, items: Uint8Array[], classicFallback: () => Promise<void>) => Promise<void>;
-  runLandHub: (land: any, discovery: boolean) => Promise<void>;
-  runLandRepair: (shipName: string, rows: any[]) => Promise<number | null>;
-  runLandWater: (options: any) => Promise<Map<number, number> | null>;
-  runBattleInfo: WorkbenchHandler<void>;
+  runLandHub: (land: any, hasDiscovery: () => boolean, classicFallback: () => Promise<void>) => Promise<void>;
+  runLandRepair: (land: any, slot: number, slotView: any, classicFallback: () => Promise<void>) => Promise<void>;
+  runLandWater: (land: any, classicFallback: () => Promise<void>) => Promise<void>;
+  runBattleInfo: (buildTarget: () => any, classicFallback: () => Promise<void>) => Promise<void>;
   runBattleSignal: (battle: any, cur: number, classicFallback: () => Promise<void>) => Promise<void>;
   runBattleShipOrders: (battle: any, shipIdx: number, classicFallback: () => Promise<void>) => Promise<void>;
-  runBattleCaptureShip: (battle: any, slotAddr: number, title: string, classicFallback: () => Promise<boolean>) => Promise<boolean>;
+  runBattleCaptureSelect: (
+    battle: any,
+    opts: { count: number; left: number; slots: number[]; buildPrompt: () => string },
+    classicFallback: () => Promise<number>,
+  ) => Promise<number>;
   runWorldChart: (opts: { title: string; scene: any }, classicFallback: () => Promise<void>) => Promise<void>;
   runPortMap: (cmd: any, buildTitle: () => string, classicFallback: () => Promise<void>) => Promise<void>;
   runTreasureChart: (
@@ -160,6 +232,9 @@ export interface IGameUIWorkbenches {
       title: string;
       headerRaw: string;
       portraitUrl: string | null;
+      heroName?: string;
+      bars?: number;
+      gold?: number;
       moneyLines: string[];
       fameHeader: string;
       fameLines: { label: string; value: number }[];
@@ -191,10 +266,10 @@ export interface IGameUIWorkbenches {
   ) => Promise<number>;
   runGaidenOpenVideo: () => Promise<void>;
   runGaidenHeroIntro: (heroId: number) => Promise<void>;
+  runGaidenBadEnding: (badKey: string, heroId: number, runEnding: () => Promise<void>) => Promise<boolean>;
 }
 
 export interface IGameUI {
-  readonly isModern: boolean;
   readonly stage: IGameUIStage;
   readonly primitives: IGameUIPrimitives;
   readonly workbenches: IGameUIWorkbenches;

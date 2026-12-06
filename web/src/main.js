@@ -32,6 +32,8 @@ import { runGaidenEnding } from "./game/gaiden_ending.ts";
 import { activateCampaign } from "./model/campaign.ts";
 import { GameRuntime } from "./core/runtime.ts";
 import { ModernShell } from "./ui/shell.ts";
+import { openDomSettings } from "./scenes/commands.js";
+import { hasActiveDomTitleScreen, requestLoadSlot, requestReturnToTitle, wakeDomTitleMenu } from "./ui/hud.ts";
 import { toggleExpeditionWindow } from "./ui/expedition_window.ts";
 import { ModernGameUI } from "./core/presenter.ts";
 import { ModernScenarioHost } from "./core/scenario_host.ts";
@@ -40,6 +42,8 @@ import { getSharedHd2dRenderer, recoverSharedHd2dOnForeground } from "./renderer
 import { releaseWorldRendererCaches } from "./renderer/world.ts";
 import { ensureCn2t } from "./ui/t2s.ts";
 import { maybeRunStartupUpdateCheck } from "./core/updater.ts";
+import { buildAutoSaveSnapshot, createTabKeepAlive, saveEmergencyAutoSnapshot } from "./core/keep_alive.ts";
+import { DS } from "./model/schema_views.ts";
 
 const ASSETS = "./assets";
 const canvas = document.getElementById("screen");
@@ -136,17 +140,36 @@ async function ensureSaveFile() {
 }
 
 const runtime = new GameRuntime({ sys, bgm: ctx.bgm, sfx: ctx.sfx });
-const shell = new ModernShell({
+let shell = null;
+const canSaveLiveGame = () => Boolean(
+  shell?.isInGame &&
+  document.body?.dataset.uw2TitleActive !== "1" &&
+  !ctx.halted &&
+  !ctx.palette?.ending &&
+  ctx.clock &&
+  ctx.rt &&
+  ctx.rt.month < 0xf0 &&
+  ctx.rt.day < 0xf0 &&
+  ctx.rt.time < 0xf0 &&
+  !ctx.scr?._battleHudActive &&
+  !ctx.scr?._duelHudActive &&
+  ctx.state
+);
+
+shell = new ModernShell({
   runtime,
   expeditionEnabled: Boolean(prefs.expeditionConsole),
   onToggleExpedition: () => toggleExpeditionWindow(ctx),
+  onOpenSettings: () => openDomSettings(ctx),
+  onReturnToTitle: () => requestReturnToTitle(),
   saveBridge: {
     getSlots: async () => (await ensureSaveFile()).store?.bundle.slots ?? [],
     getAutoSave: async () => (await ensureSaveFile()).store?.bundle.autoSave ?? null,
     deleteSlot: async (slotIndex) => (await ensureSaveFile()).deleteSlot(slotIndex),
+    restoreAutoSave: async (slot) => (await ensureSaveFile()).restoreAuto(slot),
     exportJson: async (slotIndex, stripCompat = true) => {
       const f = await ensureSaveFile();
-      return f.exportJson({ pretty: true, stripCompat, ...(typeof slotIndex === "number" ? { slotIndex } : {}) });
+      return f.exportJson({ pretty: true, stripCompat, ...(slotIndex !== undefined ? { slotIndex } : {}) });
     },
     inspectImportBuffer: async (buf) => {
       const f = await ensureSaveFile();
@@ -159,6 +182,51 @@ const shell = new ModernShell({
       if (isLegacyGaidenDat(buf)) await Promise.all([f.ensureGaidenImportContext(ctx.gaidenAssets), ensureCn2t()]);
       return f.importBuffer(buf, targetSlot);
     },
+    canSaveCurrent: () => canSaveLiveGame(),
+    saveCurrentToSlot: async (slotIndex) => {
+      if (!canSaveLiveGame()) throw new Error("当前界面暂不支持直接保存");
+      const f = await ensureSaveFile();
+      const snap = buildAutoSaveSnapshot(ctx.state.exportSaveBytes(), ctx.rt);
+      if (snap[DS.PORT - DS.STATE_BASE] !== 0xff && snap[DS.LAST_PORT - DS.STATE_BASE] !== 0xff) {
+        snap[DS.LAST_PORT - DS.STATE_BASE] = 0x82;
+      }
+      f.writeSlot(slotIndex, undefined, snap, ctx.state.extraTradeLogs, {
+        campaign: ctx.state.campaign,
+        extBytes: ctx.state.exportExtBytes?.(),
+      });
+    },
+    canLoadCurrent: () => {
+      if (ctx.halted || ctx.palette?.ending) return false;
+      if (document.body?.dataset.uw2TitleActive === "1") return hasActiveDomTitleScreen();
+      return canSaveLiveGame() && !ctx.scr?.wideDialog && document.querySelectorAll(".uw2-modal-backdrop").length <= 1;
+    },
+    loadFromSlot: async (slotIndex) => {
+      if (ctx.halted || ctx.palette?.ending) return false;
+      const f = await ensureSaveFile();
+      const hasSlot = slotIndex === "auto" ? Boolean(f.store?.bundle.autoSave) : Boolean(f.store?.bundle.slots[slotIndex]);
+      if (!hasSlot) {
+        shell?.showToast?.("存档槽位为空");
+        return false;
+      }
+      if (document.body?.dataset.uw2TitleActive === "1") {
+        ctx._pendingLoadSlot = slotIndex;
+        if (wakeDomTitleMenu()) return true;
+        delete ctx._pendingLoadSlot;
+        return false;
+      }
+      if (!canSaveLiveGame()) {
+        shell?.showToast?.("当前界面暂不支持直接读档");
+        return false;
+      }
+      if (ctx.scr?.wideDialog || document.querySelectorAll(".uw2-modal-backdrop").length > 1) {
+        shell?.showToast?.("请先关闭当前对话或建筑界面后再读档");
+        return false;
+      }
+      if (runtime.settings.speed === 0) runtime.togglePause();
+      const ok = requestLoadSlot(slotIndex);
+      if (!ok) shell?.showToast?.("当前界面暂不支持直接读档");
+      return ok;
+    },
     getSaveLocation: async () => {
       const nativeDir = await getNativeSaveDir();
       if (nativeDir) return nativeDir;
@@ -170,6 +238,20 @@ const shell = new ModernShell({
 });
 ctx.runtime = runtime;
 ctx.shell = shell;
+const lastAutoSnap = { bytes: null, extraLen: -1, extBytes: null, campaign: "" };
+ctx.keepAlive = createTabKeepAlive({
+  enabled: prefs.keepTabAlive !== false,
+  isInGame: () => Boolean(shell.isInGame) && document.body?.dataset.uw2TitleActive !== "1" && !ctx.halted && !ctx.palette?.ending,
+  canAutoSave: () => Boolean(canSaveLiveGame() && ctx.saveFile?.store),
+  performAutoSave: () => saveEmergencyAutoSnapshot(ctx, lastAutoSnap),
+});
+if (typeof document !== "undefined" && document.wasDiscarded) {
+  void ensureSaveFile()
+    .then(f => {
+      if (f.store?.bundle.autoSave) shell.showToast("检测到浏览器曾回收标签页，可在「继续航海进度 → 自动」恢复进度");
+    })
+    .catch(() => {});
+}
 const modernUI = new ModernGameUI(shell.overlay, ctx);
 modernUI.installControls();
 ctx.ui = modernUI;
@@ -184,11 +266,15 @@ globalThis.UW2Save = {
   async list() { const f = await ensureSaveFile(); return f.store?.bundle.slots.map(s => s?.summary ?? null) ?? []; },
   async exportJson(slotIndex, stripCompat = true) {
     const f = await ensureSaveFile();
-    return f.exportJson({ pretty: true, stripCompat, ...(typeof slotIndex === "number" ? { slotIndex } : {}) });
+    return f.exportJson({ pretty: true, stripCompat, ...(slotIndex !== undefined ? { slotIndex } : {}) });
   },
   async downloadJson(slotIndex, stripCompat = true) {
     const text = await this.exportJson(slotIndex, stripCompat);
-    const filename = typeof slotIndex === "number" ? `uw2-slot-${slotIndex + 1}.json` : "uw2-saves-v2.json";
+    const filename = slotIndex === "auto"
+      ? "uw2-auto-save.json"
+      : typeof slotIndex === "number"
+        ? `uw2-slot-${slotIndex + 1}.json`
+        : "uw2-saves-v2.json";
     const nativeRes = await exportViaNativeDialog(filename, text);
     if (nativeRes !== "unsupported") return;
     const blob = new Blob([text], { type: "application/json" });

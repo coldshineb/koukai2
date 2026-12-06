@@ -5,7 +5,7 @@ import { createDomModal, preserveScroll } from "./modals.ts";
 import { UI_STR } from "./strings.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 
-/** 随身物一体化工作台：左侧道具清单 + 右侧高清道具插图、属性、原版说明与佩戴/使用按钮 */
+/** 随身物一体化工作台：顶部已装备总览 + 左侧道具清单 + 右侧详情（装备/卸下就地生效，按类别智能显示按钮） */
 export async function runDomBelongings(cmd: any): Promise<void> {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, art = c.art;
   const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
@@ -13,17 +13,17 @@ export async function runDomBelongings(cmd: any): Promise<void> {
   const actLabels = [...UI_STR.belongingsActions];
 
   let selIdx = 0;
+  let statusNotice = "";
 
   for (;;) {
     const n = cmd.itemList();
-    if (!n) return;
     const itemIds: number[] = [];
     for (let i = 0; i < n; i++) itemIds.push(c.persons[i] & 0xff);
     if (selIdx >= itemIds.length) selIdx = Math.max(0, itemIds.length - 1);
 
-    const action = await new Promise<{ type: "close" | "equip" | "use"; it?: number }>(resolve => {
+    const action = await new Promise<{ type: "close" | "use"; it?: number }>(resolve => {
       let settled = false;
-      const done = (v: { type: "close" | "equip" | "use"; it?: number }) => {
+      const done = (v: { type: "close" | "use"; it?: number }) => {
         if (settled) return;
         settled = true;
         h.close();
@@ -41,6 +41,45 @@ export async function runDomBelongings(cmd: any): Promise<void> {
       const render = () => {
         preserveScroll(h.body, () => {
           h.body.innerHTML = "";
+
+          // 顶部当前已装备槽位总览（武器 / 盾牌 / 护甲）
+          const equippedSlots: Array<{ label: string; itemId: number | null }> = [
+            { label: "武器", itemId: null },
+            { label: "护具", itemId: null },
+            { label: "护甲", itemId: null },
+          ];
+          for (const it of itemIds) {
+            const iv = m.item(it);
+            if (!(iv.kindFlags & ItemFlag.EQUIPPED)) continue;
+            const k = iv.kindFlags & ItemFlag.KIND_MASK;
+            const slotIdx = k <= 3 ? 0 : k <= 5 ? 1 : k === 6 ? 2 : -1;
+            if (slotIdx >= 0) equippedSlots[slotIdx].itemId = it;
+          }
+          const equipStrip = document.createElement("div");
+          equipStrip.className = "uw2-belong-equip-strip";
+          for (const slot of equippedSlots) {
+            const box = document.createElement("div");
+            box.className = `uw2-belong-equip-slot${slot.itemId !== null ? " is-filled" : ""}`;
+            const lbl = document.createElement("span");
+            lbl.className = "uw2-slot-sub";
+            lbl.textContent = slot.label;
+            const val = document.createElement("span");
+            val.className = "uw2-belong-equip-name";
+            val.textContent = slot.itemId !== null ? dec(m.item(slot.itemId).nameBytes) : "—";
+            box.append(lbl, val);
+            equipStrip.appendChild(box);
+          }
+          h.body.appendChild(equipStrip);
+
+          if (!itemIds.length) {
+            const emptyBox = document.createElement("div");
+            emptyBox.className = "uw2-action-box";
+            emptyBox.style.cssText = "align-items:center;justify-content:center;min-height:160px;color:var(--uw2-ink-muted);";
+            emptyBox.textContent = "—";
+            h.body.appendChild(emptyBox);
+            return;
+          }
+
           const split = document.createElement("div");
           split.className = "uw2-split narrow-left";
 
@@ -52,7 +91,7 @@ export async function runDomBelongings(cmd: any): Promise<void> {
             const btn = document.createElement("button");
             btn.className = `uw2-row-card ${i === selIdx ? "selected" : ""}`;
             btn.innerHTML = `<span style="font-weight:700;">${dec(item.nameBytes)}</span><span style="color:#8a5d17;font-weight:700;">${eq ? "★" : ""}</span>`;
-            btn.addEventListener("click", () => { selIdx = i; render(); });
+            btn.addEventListener("click", () => { selIdx = i; statusNotice = ""; render(); });
             left.appendChild(btn);
           });
 
@@ -68,18 +107,16 @@ export async function runDomBelongings(cmd: any): Promise<void> {
           const isEquipped = !!(item.kindFlags & ItemFlag.EQUIPPED);
           const typeName = b.BG?.itemTypes?.[itemType] ? dec(b.BG.itemTypes[itemType]) : "";
           const lvItems = c.menuItems(0x22);
-          const lines: string[] = [
-            `${dec(item.nameBytes)}${typeName ? `（${typeName}）` : ""}${isEquipped ? "  [已装备]" : ""}`,
-          ];
+          let powerBadge = "";
           if (itemType <= 3) {
             const gIdx = itemVal >= 0x23 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 5) / 6)));
-            lines.push(`攻击力：${dec(lvItems[gIdx] ?? Uint8Array.of(0))}`);
+            powerBadge = `攻击力 · ${dec(lvItems[gIdx] ?? Uint8Array.of(0))}`;
           } else if (itemType === 6) {
             const gIdx = itemVal > 0x28 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 10) / 10)));
-            lines.push(`防御力：${dec(lvItems[gIdx] ?? Uint8Array.of(0))}`);
+            powerBadge = `防御力 · ${dec(lvItems[gIdx] ?? Uint8Array.of(0))}`;
           }
           const rawDesc = c.portAssets?.itemMes?.[it];
-          if (rawDesc) lines.push(toSimp(String(rawDesc).replace(/\s+/g, " ").trim()));
+          const descTxt = rawDesc ? toSimp(String(rawDesc).replace(/\s+/g, " ").trim()) : "";
 
           const head = document.createElement("div");
           head.style.cssText = "display:flex;gap:16px;align-items:flex-start;";
@@ -90,31 +127,90 @@ export async function runDomBelongings(cmd: any): Promise<void> {
             head.appendChild(img);
           }
           const col = document.createElement("div");
-          col.style.cssText = "flex:1;display:flex;flex-direction:column;gap:6px;";
-          lines.forEach((l, idx) => {
-            const d = document.createElement("div");
-            d.style.cssText = idx === 0 ? "font-size:18px;font-weight:700;color:var(--uw2-ink);" : "font-size:14px;line-height:1.65;color:var(--uw2-ink);";
-            d.textContent = l;
-            col.appendChild(d);
-          });
+          col.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;";
+          const titleEl = document.createElement("div");
+          titleEl.style.cssText = "font-size:18px;font-weight:700;color:var(--uw2-ink);";
+          titleEl.textContent = dec(item.nameBytes);
+          const tags = document.createElement("div");
+          tags.className = "uw2-meta-tags";
+          if (typeName) {
+            const tp = document.createElement("span");
+            tp.className = "uw2-pill";
+            tp.textContent = typeName;
+            tags.append(tp);
+          }
+          if (isEquipped) {
+            const ep = document.createElement("span");
+            ep.className = "uw2-pill ok";
+            ep.textContent = "已装备";
+            tags.append(ep);
+          }
+          if (powerBadge) {
+            const pp = document.createElement("span");
+            pp.className = "uw2-pill is-gold";
+            pp.textContent = powerBadge;
+            tags.append(pp);
+          }
+          col.append(titleEl, tags);
+          if (descTxt) {
+            const descEl = document.createElement("div");
+            descEl.style.cssText = "font-size:14px;line-height:1.65;color:var(--uw2-ink);";
+            descEl.textContent = descTxt;
+            col.append(descEl);
+          }
           head.appendChild(col);
+          right.appendChild(head);
 
-          const btnRow = document.createElement("div");
-          btnRow.className = "uw2-dialog-actions";
-          const eqBtn = document.createElement("button");
-          eqBtn.className = "uw2-btn uw2-btn-primary";
-          eqBtn.style.padding = "8px 22px";
-          eqBtn.textContent = actLabels[0];
-          eqBtn.addEventListener("click", () => done({ type: "equip", it }));
+          if (statusNotice) {
+            const speech = document.createElement("div");
+            speech.className = "uw2-speech-box";
+            speech.setAttribute("role", "status");
+            speech.textContent = statusNotice;
+            right.appendChild(speech);
+          }
 
-          const useBtn = document.createElement("button");
-          useBtn.className = "uw2-step-btn";
-          useBtn.style.padding = "8px 22px";
-          useBtn.textContent = actLabels[1];
-          useBtn.addEventListener("click", () => done({ type: "use", it }));
+          const isEquipable = itemType < 7;
+          const isUsable =
+            itemType === 7 ||
+            (itemType === 8 && it >= 0x17 && it <= 0x1c) ||
+            (itemType === 9 && (it === 0x29 || it === 0x2a || it === 0x2b)) ||
+            itemType === 0x0c;
+          const inPort = m.globals.port !== GameConst.EMPTY_SLOT;
+          const surveyInPort = itemType === 7 && inPort;
 
-          btnRow.append(eqBtn, useBtn);
-          right.append(head, btnRow);
+          if (surveyInPort) {
+            const warn = document.createElement("div");
+            warn.className = "uw2-slot-sub";
+            warn.textContent = cmd.cap(() => c.message(0x2f4));
+            right.appendChild(warn);
+          }
+
+          if (isEquipable || isUsable) {
+            const btnRow = document.createElement("div");
+            btnRow.className = "uw2-dialog-actions";
+            if (isEquipable) {
+              const eqBtn = document.createElement("button");
+              eqBtn.type = "button";
+              eqBtn.className = isEquipped ? "uw2-btn" : "uw2-btn uw2-btn-primary";
+              eqBtn.textContent = isEquipped ? "卸下" : actLabels[0];
+              eqBtn.addEventListener("click", () => {
+                const res = cmd.toggleEquipDirect(it);
+                statusNotice = res?.text || "";
+                render();
+              });
+              btnRow.appendChild(eqBtn);
+            }
+            if (isUsable) {
+              const useBtn = document.createElement("button");
+              useBtn.type = "button";
+              useBtn.className = "uw2-btn uw2-btn-primary";
+              useBtn.disabled = surveyInPort;
+              useBtn.textContent = actLabels[1];
+              useBtn.addEventListener("click", () => done({ type: "use", it }));
+              btnRow.appendChild(useBtn);
+            }
+            right.appendChild(btnRow);
+          }
 
           rightPane.appendChild(right);
           split.append(left, rightPane);
@@ -126,8 +222,11 @@ export async function runDomBelongings(cmd: any): Promise<void> {
     });
 
     if (action.type === "close") return;
-    if (action.type === "equip" && action.it !== undefined) await cmd.equip(action.it);
-    else if (action.type === "use" && action.it !== undefined) await cmd.use(action.it);
+    if (action.type === "use" && action.it !== undefined) {
+      statusNotice = "";
+      await cmd.use(action.it);
+      if (c.palette?.ending || cmd.abort?.()) return;
+    }
   }
 }
 

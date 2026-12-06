@@ -240,7 +240,7 @@ class TavernMixin {
     const f = M.fleet;
     if (f < 0x46 && f >= 0x3c) {
       message(0x35b + sys.rng.random(2));
-      if (!this.ui.isModern) await this.wait();
+      await this.ui.stage.runClassicAsync(() => this.wait());
       this.aef0 = 1;
       return 1;
     }
@@ -253,8 +253,7 @@ class TavernMixin {
       if (M.role === 1) message(0x89, nation, kind, M.givenNameBytes);
       else message(0x8a, nation, kind, this.T.crewRoles[M.role], M.givenNameBytes);
     }
-    // 现代 DOM 模式下菜单弹窗顶部会直接内嵌当前自我介绍，与旅馆一致，无需先停顿多点一次对话栏
-    if (!this.ui.isModern) await this.wait();
+    await this.ui.stage.runClassicAsync(() => this.wait());
     return 1;
   }
   // 26000 自我介绍文本 (不弹对话框, 供工作台人物卡显示); 同时设置 treat() 需要的 aef0
@@ -342,17 +341,15 @@ class TavernMixin {
   async mateStats() {
     const { win } = this.c, cm = this.p.commandsObj?.();
     if (!cm) return 1;
-    const wide = this.ui.stage.isWideActive();
-    const keep = this.ui.primitives.saveTalkRaw();
-    if (wide) this.endWideTalk();                                       // 避免 personInfo 的文字写进对话框
-    win.save(0x0f, 0x20, 0x28, 0x160);
-    const data = cm.personInfo(this.mateNo, 0x0f, 0);
-    await this.ui.workbenches.runPersonInfo(data, () => this.wait());
-    await win.close();
-    if (wide) {
-      this.talkPerson(this.mateNo);
-      this.ui.primitives.restoreTalkRaw(keep);
-    }
+    await this.ui.primitives.suspendTalkDuring(
+      async () => {
+        win.save(0x0f, 0x20, 0x28, 0x160);
+        const data = cm.personInfo(this.mateNo, 0x0f, 0);
+        await this.ui.workbenches.runPersonInfo(data, () => this.wait());
+        await win.close();
+      },
+      () => this.talkPerson(this.mateNo),
+    );
     return 1;
   }
   // 26708 雇用 (strict: 需要好感 > 30)
@@ -360,7 +357,7 @@ class TavernMixin {
     const m = this.m, { message, sys } = this.c, M = personByAddr(m, this.mate), H = m.heroPerson();
     const sc = await this.mateScenario(false); if (sc !== null) return sc;
     this.talkTop(m.globals.hero); message(0x30); await this.wait(); await this.closeTalk();
-    if (this.ui.stage.isWideActive()) this.talkPerson(this.mateNo);
+    this.ui.primitives.reopenTalk(() => this.talkPerson(this.mateNo));
     if (!(await this.mateHireCheck(strict))) return 1;
     let mx = 0, di = 0;
     for (let i = 0; i < 7; i++) if (M.getStats(i) > mx) { di = i; mx = M.getStats(i); }
@@ -415,20 +412,17 @@ class TavernMixin {
   // 26246 剧本: 交付后的报酬 (或被骗)
   async questReward() {
     const m = this.m, w = getWorkState(m), { message, sys } = this.c, M = personByAddr(m, this.mate), H = m.heroPerson();
-    const hero = m.globals.hero, wide = this.ui.stage.isWideActive();
+    const hero = m.globals.hero;
     this.talkTop(hero); message(0x260, M.givenNameBytes, M.familyNameBytes); await this.wait();
     const escaped = sys.rng.random(100) > H.getStats(7) && !sys.rng.random(3);
     const n = escaped ? 0 : domS16(w.rewardScale);
-    if (wide) this.talkPerson(this.mateNo);
-    else this.talkClear();
+    this.ui.primitives.switchTalkSpeaker(() => this.talkPerson(this.mateNo), () => this.talkClear());
     if (escaped) message(0x262);
     else message(0x261, domS16(5 * n));
     await this.wait();
-    if (wide) this.talkTop(hero);
-    else this.talkClearTop();
+    this.ui.primitives.switchTalkSpeaker(() => this.talkTop(hero), () => this.talkClearTop());
     message(escaped ? 0x265 : 0x266); await this.wait();
-    // 宽屏只有一层对话框，由外层入口统一关闭；DOS 此处先关闭上方窗口。
-    if (!wide) await this.closeTalk();
+    await this.ui.stage.runClassicAsync(() => this.closeTalk());
     if (escaped) {
       M.stayPort = M.stayPort >= 0x2a ? sys.rng.random(0x3a) + 0x2a : sys.rng.random(0x2a);
       return 0;
@@ -615,7 +609,7 @@ class TavernMixin {
     const mesWithZero = rawMes.endsWith("{00}") ? rawMes : `${rawMes}{00}`;
     const desc = encodeTextLossy(font, mesWithZero);
     con.setCursor(0x10, 0x90); printf(B.itemHdr, item.nameBytes, B.itemTypes[t]);
-    if (!this.ui.stage.isWideActive()) kao?.drawItem(scr, item.icon + 0x55, 0x10, 0xc0);
+    this.ui.stage.runClassicOnly(() => kao?.drawItem(scr, item.icon + 0x55, 0x10, 0xc0));
     if (flag && (item.kindFlags & ItemFlag.EQUIPPED)) con.puts(B.equip);
     const lv = this.c.menuItems(0x22);
     con.setCursor(0x10, 0xa8);

@@ -206,6 +206,34 @@ export class GameClock {
         await palette.fadeToTarget();
       }
       await this.mainLoop();
+      if (this.c._pendingLoadSlot !== undefined) {
+        const pick = this.c._pendingLoadSlot;
+        this.c._pendingLoadSlot = undefined;
+        sys.mouseHide();
+        palette.ending = 0;
+        palette.invert = 0;
+        palette.fadeState = 0;
+        await palette.fadeBlack();
+        this.c.events = null;
+        this.c.scenarioFallbackArtUrl = null;
+        this.c.scenarioFallbackSpeaker = null;
+        this.c.nodesRT = null;
+        this.c.battleDS = null;
+        this.c.duelDSInit = 0;
+        this.c.buf0c8e = null;
+        this.mon = null;
+        ui.primitives.setDialog(null);
+        this.c.shell?.clearNotices?.();
+        if (await new Title(this.c).loadSlot(pick)) {
+          this.portScene = new SeaScene(this.c, this.c.portAssets);
+          this.portScene.clock = this;
+          this.c.seaScene = this.portScene;
+          sys.mouse.visible = 0;
+          continue;
+        }
+        await palette.fadeToTarget();
+        continue;
+      }
       // 162c8: [03ea] ≠ 0 → 隐藏光标、淡出 (此时 99f2 因 [03ea] ≠ 0 不动作) → 1764f 结束处理 → 1757d 回到标题
       sys.mouseHide(); await palette.fadeBlack();
       if (!await this.ending(palette.ending)) return;
@@ -235,10 +263,15 @@ export class GameClock {
     ui.stage.hideAllHuds();
     scr.clear(0);
     con.setCursor(0, 0); con.puts(Uint8Array.of(0x1b, 0x43, 0x37, 0x1b, 0x42, 0x30, 0));   // DS:a3d0
-    if (hi === 0x10 && this.m.isGaiden && ui.isModern) {
+    const badKey = { 0: "journal", 8: "storm", 9: "noCrew", 0x0a: "defeat" }[code & 0x0f] ?? "defeat";
+    if (
+      hi === 0x10 &&
+      this.m.isGaiden &&
+      (await ui.workbenches.runGaidenBadEnding(badKey, this.m.globals.hero, () =>
+        runGaidenEnding(this.c, badKey, this.m.globals.hero),
+      ))
+    ) {
       palette.ending = 0;
-      const badKey = { 0: "journal", 8: "storm", 9: "noCrew", 0x0a: "defeat" }[code & 0x0f] ?? "defeat";
-      await runGaidenEnding(this.c, badKey, this.m.globals.hero);
       scr.clear(0);
       return true;
     }
@@ -282,12 +315,24 @@ export class GameClock {
       while (this.rt.month < 12 && !palette.ending) {
         const days = this.daysInMonth();
         this.portScene.seaMonth();                                                   // 71c6
+        this.rt.day = !this.abort() && g.day >= days ? Math.max(0, days - 1) : g.day;
+        while (!palette.ending && this.rt.day < days) {
+          this.portScene.seaDay();                                                   // 71f0
+          await this.day();
+          if (palette.ending || this.abort() || this.rt.day + 1 >= days) break;
+          this.rt.day++;
+        }
+        if (!palette.ending && !this.abort()) await this.monthly.monthEnd();         // 18ff5
+        if (palette.ending || this.abort()) break;
         this.rt.day = g.day;
-        while (!palette.ending && this.rt.day < days) { this.portScene.seaDay(); await this.day(); this.rt.day++; }   // 71f0
-        if (!palette.ending && !this.abort()) await this.monthly.monthEnd();                        // 18ff5
+        if (this.rt.month + 1 >= 12) break;
         this.rt.month++;
       }
-      if (!palette.ending && !this.abort()) this.monthly.yearEnd();                                  // 16126
+      if (!palette.ending && !this.abort()) {
+        this.monthly.yearEnd();                                                      // 16126
+        this.rt.month = g.month;
+        this.rt.day = g.day;
+      }
       if (palette.ending) break;
     }
   }

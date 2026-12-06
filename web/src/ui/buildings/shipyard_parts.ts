@@ -69,6 +69,7 @@ export function mountShipDesignControls(
     lb.textContent = label;
     const sl = document.createElement("input");
     sl.type = "range";
+    sl.className = "uw2-slider";
     sl.style.flex = "1";
     sl.min = String(min);
     const valEl = document.createElement("span");
@@ -233,6 +234,7 @@ export function mountNegotiateAndNameBox(opts: {
 
   const sl = document.createElement("input");
   sl.type = "range";
+  sl.className = "uw2-slider";
   sl.min = "0";
   sl.max = String(maxOffer);
   sl.value = String(state.offerPrice);
@@ -576,7 +578,8 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
     dec1.type = "button"; dec1.className = "uw2-step-btn"; dec1.textContent = "-1";
     const slider = document.createElement("input");
     slider.type = "range";
-    slider.style.cssText = "flex:1;min-width:90px;accent-color:#9e6f1e;";
+    slider.className = "uw2-slider";
+    slider.style.cssText = "flex:1;min-width:90px;";
     const inc1 = document.createElement("button");
     inc1.type = "button"; inc1.className = "uw2-step-btn"; inc1.textContent = "+1";
     const inc10 = document.createElement("button");

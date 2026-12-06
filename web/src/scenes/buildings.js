@@ -29,6 +29,7 @@ import {
   setHeroMoney,
   shipSlotByAddr,
   swapShipAndCrewSlots,
+  pickCrewSpeaker,
 } from "../model/world_helpers.ts";
 import { addCashClamped, getCashCap } from "../core/prefs.ts";
 import { domS16, domUmin16 } from "../domain/economy.ts";
@@ -166,16 +167,7 @@ export class Buildings {
   }
   // seg0:909b → 9010: 依职位优先序 [3,4,5,2,6] 找舰队中的船员发言
   crewSpeaks(order = [3, 4, 5, 2, 6]) {
-    const m = this.m; let who = GameConst.EMPTY_SLOT;
-    for (let k = 0; k < 5; k++) {
-      let found = false;
-      for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
-        const n = m.partyCrew(i); if (n === GameConst.EMPTY_SLOT) continue;
-        who = n;
-        if (m.person(n).role === order[k]) { found = true; break; }
-      }
-      if (found) break;
-    }
+    const who = pickCrewSpeaker(this.m, order);
     this.talkPerson(who);
     return who;
   }

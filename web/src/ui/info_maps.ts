@@ -1,10 +1,15 @@
-// ui/info_maps.ts — 世界航海图（支持局部海域缩放漫游）与海港全图（从 ui/info_hub.ts 拆分）
+// ui/info_maps.ts — 世界航海图（支持端口点选委任 + 局部海域缩放漫游）
 import { WorldConst, heroFleet, isWorldCellExplored } from "../model/world_helpers.ts";
 import { createDomModal } from "./modals.ts";
 import { decodeCleanCstr, UI_FONT } from "./text_util.ts";
 
-/** 将世界航海图内嵌绘制到任意 DOM 容器中（支持悬停港名 + 点击放大查看 72×72 局部真实海域地形图与漫游） */
-export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) {
+export interface WorldChartOpts {
+  canDelegate?: boolean;
+  onDelegatePort?: (portId: number) => void;
+}
+
+/** 将世界航海图内嵌绘制到任意 DOM 容器中（支持悬停港名 + 点击港口委任 + 点击放大查看 72×72 局部海域图） */
+export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, opts?: WorldChartOpts) {
   const st = c.state, art = c.art;
   const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
 
@@ -30,10 +35,14 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
   tip.style.cssText = "position:absolute;pointer-events:none;display:none;padding:4px 10px;border-radius:6px;background:rgba(12,24,42,0.94);color:#fff4d6;border:1px solid #d4af5a;font-size:13px;font-weight:700;white-space:nowrap;z-index:2;";
   stage.appendChild(tip);
 
+  const selBar = document.createElement("div");
+  selBar.className = "uw2-map-sel-bar";
+  selBar.style.display = "none";
+
   const legend = document.createElement("div");
   legend.style.cssText = "display:flex;gap:18px;font-size:13px;color:var(--uw2-ink-muted);align-items:center;flex-wrap:wrap;justify-content:center;";
 
-  wrap.append(topBar, stage, legend);
+  wrap.append(topBar, stage, selBar, legend);
   container.appendChild(wrap);
 
   const fl = heroFleet(st.model);
@@ -41,27 +50,81 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
   const toX = (wx: number) => (((wx / 24) + 30) % 90) * cw;
   const toY = (wy: number) => (wy / 24) * ch;
 
-  const ports: { wx: number; wy: number; x: number; y: number; name: string; supply: boolean }[] = [];
+  type PortPoint = { id: number; wx: number; wy: number; x: number; y: number; name: string; supply: boolean };
+  const ports: PortPoint[] = [];
   for (let p = 0; p < WorldConst.TOTAL_PORTS; p++) {
     const pv = st.model.port(p);
     if (!(pv.region & WorldConst.PORT_DISCOVERED_BIT)) continue;
     const wx = pv.x, wy = pv.y;
-    ports.push({ wx, wy, x: toX(wx), y: toY(wy), name: dec(pv.nameBytes), supply: p >= WorldConst.NORMAL_PORTS });
+    ports.push({ id: p, wx, wy, x: toX(wx), y: toY(wy), name: dec(pv.nameBytes), supply: p >= WorldConst.NORMAL_PORTS });
   }
 
   const mapEntry = art?.graphEntry?.("GRAPH.DAT", 0x19);
   const mapUrl = mapEntry ? `${art.baseUrl}/${mapEntry.path}` : null;
   const seaMeta = art?.sheet?.("seachip");
   const wm = scene?.wm ?? null;
-  const localBuf = new Uint8Array(0x2400);
 
   let mode: "world" | "local" = "world";
   let hoverCell: { wcol: number; row: number } | null = null;
-  // 局部放大模式：左上海域格 (0..89, 0..42)
+  let selectedPort: PortPoint | null = null;
+  let localPortBoxes: Array<{ pt: PortPoint; x0: number; y0: number; x1: number; y1: number }> = [];
   let zoomCol = 0;
   let zoomRow = 0;
 
   const isCellSeen = (wcol: number, row: number) => isWorldCellExplored(st.model, wcol, row);
+
+  const zoomToPort = (pt: PortPoint) => {
+    const wcol = Math.floor(pt.wx / 24);
+    const row = Math.floor(pt.wy / 24);
+    zoomCol = (wcol - 1 + 90) % 90;
+    zoomRow = Math.max(0, Math.min(42, row - 1));
+    mode = "local";
+    tip.style.display = "none";
+    renderAll();
+  };
+
+  const renderSelBar = () => {
+    selBar.innerHTML = "";
+    if (!selectedPort) {
+      selBar.style.display = "none";
+      return;
+    }
+    const pt = selectedPort;
+    selBar.style.display = "flex";
+    const title = document.createElement("span");
+    title.className = "uw2-pane-title";
+    title.textContent = pt.name + (pt.supply ? " · 补给港" : "");
+
+    const actions = document.createElement("div");
+    actions.className = "uw2-step-row";
+    if (opts?.canDelegate && opts.onDelegatePort) {
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "uw2-btn uw2-btn-primary";
+      delBtn.textContent = "委任航行";
+      delBtn.addEventListener("click", () => opts.onDelegatePort?.(pt.id));
+      actions.append(delBtn);
+    }
+    if (mode === "world" && wm) {
+      const zoomBtn = document.createElement("button");
+      zoomBtn.type = "button";
+      zoomBtn.className = "uw2-btn";
+      zoomBtn.textContent = "放大海域";
+      zoomBtn.addEventListener("click", () => zoomToPort(pt));
+      actions.append(zoomBtn);
+    }
+    const clrBtn = document.createElement("button");
+    clrBtn.type = "button";
+    clrBtn.className = "uw2-btn uw2-btn-icon-sq";
+    clrBtn.textContent = "×";
+    clrBtn.setAttribute("aria-label", "取消选中");
+    clrBtn.addEventListener("click", () => {
+      selectedPort = null;
+      renderAll();
+    });
+    actions.append(clrBtn);
+    selBar.append(title, actions);
+  };
 
   const renderTopAndLegend = () => {
     topBar.innerHTML = "";
@@ -71,8 +134,7 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
     } else {
       topBar.style.display = "flex";
       const backBtn = document.createElement("button");
-      backBtn.className = "uw2-btn uw2-btn-primary";
-      backBtn.style.padding = "5px 14px";
+      backBtn.className = "uw2-btn uw2-btn-primary uw2-btn-sm";
       backBtn.textContent = "← 返回";
       backBtn.addEventListener("click", () => { mode = "world"; tip.style.display = "none"; renderAll(); });
 
@@ -146,6 +208,13 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
     for (const pt of ports) {
       ctx.fillStyle = pt.supply ? "#80d4ff" : "#f2d89b";
       ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
+      if (selectedPort?.id === pt.id) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
 
     const hx = toX(fx), hy = toY(fy);
@@ -161,6 +230,7 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
   const drawLocal = () => {
     const ctx = cv.getContext("2d");
     if (!ctx || !wm) return;
+    localPortBoxes = [];
     const tilePx = 6; // 72×6 = 432×432 清晰真实海域图
     const sz = 72 * tilePx;
     cv.width = sz;
@@ -179,7 +249,6 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
     ctx.imageSmoothingEnabled = Boolean(hdImg);
     if (hdImg) ctx.imageSmoothingQuality = "high";
 
-    // 逐海域格 (3×3) 解码，支持跨大区 (item 0/1/2) 与全球环绕
     const decodedItems = new Map<string, Uint8Array>();
     for (let dr = 0; dr < 3; dr++) {
       const rCell = zoomRow + dr;
@@ -223,7 +292,6 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
       }
     }
 
-    // 标注区域内的已知港口与名称
     const baseWX = zoomCol * 24;
     const baseWY = zoomRow * 24;
     ctx.font = `700 12px ${UI_FONT}`;
@@ -244,16 +312,17 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
       const tw = ctx.measureText(pt.name).width + 10;
       const lx = Math.min(sz - tw / 2 - 4, Math.max(tw / 2 + 4, px));
       const ly = Math.max(12, py - 14);
-      ctx.fillStyle = "rgba(8, 18, 34, 0.88)";
+      const isSel = selectedPort?.id === pt.id;
+      ctx.fillStyle = isSel ? "rgba(64, 44, 14, 0.96)" : "rgba(8, 18, 34, 0.88)";
       ctx.fillRect(lx - tw / 2, ly - 9, tw, 18);
-      ctx.strokeStyle = "rgba(232, 194, 114, 0.9)";
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = isSel ? "#fff0b8" : "rgba(232, 194, 114, 0.9)";
+      ctx.lineWidth = isSel ? 2 : 1;
       ctx.strokeRect(lx - tw / 2, ly - 9, tw, 18);
       ctx.fillStyle = "#fff4d6";
       ctx.fillText(pt.name, lx, ly + 1);
+      localPortBoxes.push({ pt, x0: lx - tw / 2, y0: ly - 9, x1: lx + tw / 2, y1: ly + 9 });
     }
 
-    // 若主角舰队在区域内则绘制红点
     let hdx = fx - baseWX;
     if (hdx < -1080) hdx += 2160;
     else if (hdx > 1080) hdx -= 2160;
@@ -271,6 +340,7 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
 
   const renderAll = () => {
     renderTopAndLegend();
+    renderSelBar();
     if (mode === "world") drawWorld();
     else drawLocal();
   };
@@ -283,9 +353,32 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
     void art?.loadImage?.(art.sheetUrl("seachip")).then(() => { if (mode === "local") drawLocal(); }).catch(() => {});
   }
 
+  const findNearestWorldPort = (mx: number, my: number) => {
+    let best: PortPoint | null = null;
+    let bestD = 12;
+    for (const pt of ports) {
+      const d = Math.hypot(mx - pt.x, my - pt.y);
+      if (d < bestD) { bestD = d; best = pt; }
+    }
+    return best;
+  };
+
+  const findLocalPort = (mx: number, my: number) => {
+    for (let i = localPortBoxes.length - 1; i >= 0; i--) {
+      const b = localPortBoxes[i];
+      if (mx >= b.x0 && mx <= b.x1 && my >= b.y0 && my <= b.y1) return b.pt;
+    }
+    return null;
+  };
+
   cv.addEventListener("mousemove", e => {
-    if (mode !== "world") return;
     const r = cv.getBoundingClientRect();
+    if (mode === "local") {
+      const mx = ((e.clientX - r.left) / (r.width || 1)) * cv.width;
+      const my = ((e.clientY - r.top) / (r.height || 1)) * cv.height;
+      stage.style.cursor = findLocalPort(mx, my) ? "pointer" : "default";
+      return;
+    }
     const mx = ((e.clientX - r.left) / (r.width || 1)) * mapW;
     const my = ((e.clientY - r.top) / (r.height || 1)) * mapH;
     const col = Math.max(0, Math.min(89, Math.floor(mx / cw)));
@@ -294,12 +387,8 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
     hoverCell = { wcol, row };
     drawWorld();
 
-    let best: typeof ports[0] | null = null;
-    let bestD = 12;
-    for (const pt of ports) {
-      const d = Math.hypot(mx - pt.x, my - pt.y);
-      if (d < bestD) { bestD = d; best = pt; }
-    }
+    const best = findNearestWorldPort(mx, my);
+    stage.style.cursor = best ? "pointer" : "crosshair";
     if (best) {
       tip.textContent = best.name;
       tip.style.display = "block";
@@ -316,16 +405,33 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
     drawWorld();
   });
   cv.addEventListener("click", e => {
-    if (mode !== "world" || !wm) return;
     const r = cv.getBoundingClientRect();
+    if (mode === "local") {
+      const mx = ((e.clientX - r.left) / (r.width || 1)) * cv.width;
+      const my = ((e.clientY - r.top) / (r.height || 1)) * cv.height;
+      const hit = findLocalPort(mx, my);
+      if (hit) {
+        selectedPort = hit;
+        renderAll();
+      }
+      return;
+    }
     const mx = ((e.clientX - r.left) / (r.width || 1)) * mapW;
     const my = ((e.clientY - r.top) / (r.height || 1)) * mapH;
+    const best = findNearestWorldPort(mx, my);
+    if (best) {
+      selectedPort = best;
+      renderAll();
+      return;
+    }
+    if (!wm) return;
     const col = Math.max(0, Math.min(89, Math.floor(mx / cw)));
     const row = Math.max(0, Math.min(44, Math.floor(my / ch)));
     const wcol = (col - 30 + 90) % 90;
     let anySeen = false;
     for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if (isCellSeen(wcol + dc, row + dr)) anySeen = true;
     if (!anySeen) return;
+    selectedPort = null;
     zoomCol = (wcol - 1 + 90) % 90;
     zoomRow = Math.max(0, Math.min(42, row - 1));
     mode = "local";
@@ -344,121 +450,6 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any) 
     renderAll();
   };
   window.addEventListener("contextmenu", onLocalRightClick, true);
-  void localBuf;
-}
-
-/** 将完整海港地图 (全港 96×96 格) 内嵌绘制到任意 DOM 容器中（点击不会关闭） */
-export function mountDomPortMap(container: HTMLElement, c: any, p: any) {
-  const st = c.state, art = c.art;
-  const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
-  const sheetName = p.chipSetName || "portchip_0";
-  const meta = art?.sheet?.(sheetName);
-  const lab = c.menuItems(0x3a);
-
-  const X = p.hx + p.vx, Y = p.hy + p.vy;
-  const tilePx = 5;
-  const mapPx = 96 * tilePx; // 全港 96×96 格 = 480×480
-
-  const wrap = document.createElement("div");
-  wrap.className = "uw2-action-box";
-  wrap.style.cssText = "align-items:center;gap:10px;";
-
-  const header = document.createElement("div");
-  header.className = "uw2-pane-title";
-  header.textContent = dec(st.model.port(p.port).nameBytes);
-
-  const cv = document.createElement("canvas");
-  cv.width = mapPx;
-  cv.height = mapPx;
-  cv.style.cssText = `width:${mapPx}px;max-width:100%;height:auto;border-radius:8px;border:1px solid var(--uw2-gold);background:#0c1a2e;display:block;`;
-
-  wrap.append(header, cv);
-  container.appendChild(wrap);
-
-  const draw = () => {
-    const ctx = cv.getContext("2d");
-    if (!ctx) return;
-    ctx.fillStyle = "#0c1a2e";
-    ctx.fillRect(0, 0, mapPx, mapPx);
-    const useHd = Boolean(c.prefs?.hdPortTextures);
-    const hdUrl = useHd ? art?.hdSheetUrl?.(sheetName) : null;
-    const hdImg = hdUrl ? art.getImage(hdUrl) : null;
-    const drawMeta = hdImg ? (art?.baseSheet?.(sheetName) ?? meta) : meta;
-    const sheetImg = hdImg ?? (meta ? art.getImage(art.sheetUrl(sheetName)) : null);
-    if (drawMeta && sheetImg) {
-      ctx.imageSmoothingEnabled = Boolean(hdImg);
-      if (hdImg) ctx.imageSmoothingQuality = "high";
-      const scaleX = (sheetImg.naturalWidth || drawMeta.w) / drawMeta.w;
-      const scaleY = (sheetImg.naturalHeight || drawMeta.h) / drawMeta.h;
-      const useHdLayout = Boolean(useHd && p.hdBaseMap && p.hdLayout);
-      const M = useHdLayout ? p.hdBaseMap : p.map;
-      for (let r = 0; r < 96; r++) {
-        const rowOff = r * 96;
-        for (let col = 0; col < 96; col++) {
-          const t = M[rowOff + col];
-          if (t < 0 || t >= drawMeta.count) continue;
-          const sx = (t % drawMeta.cols) * drawMeta.tileW * scaleX;
-          const sy = Math.floor(t / drawMeta.cols) * drawMeta.tileH * scaleY;
-          ctx.drawImage(sheetImg, sx, sy, drawMeta.tileW * scaleX, drawMeta.tileH * scaleY, col * tilePx, r * tilePx, tilePx, tilePx);
-        }
-      }
-      if (useHdLayout && Array.isArray(p.hdLayout?.buildings)) {
-        for (const b of p.hdLayout.buildings) {
-          const bx = b.x * tilePx, by = b.y * tilePx, bw = b.w * tilePx, bh = b.h * tilePx;
-          ctx.fillStyle = "#b85a3a";
-          ctx.fillRect(bx + 1, by + 1, Math.max(2, bw - 2), Math.max(2, bh - 2));
-          ctx.strokeStyle = "#3a1d12";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(bx + 1.5, by + 1.5, Math.max(1, bw - 3), Math.max(1, bh - 3));
-        }
-      }
-    }
-
-    const hx = X * tilePx + tilePx;
-    const hy = Y * tilePx + tilePx;
-    ctx.fillStyle = "#ff4d4d";
-    ctx.beginPath();
-    ctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.font = `700 11px ${UI_FONT}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    for (let k = 0; k < 12; k++) {
-      let text = "";
-      if (k === 7) {
-        if (!st.model.isGaiden || (p.port !== 4 && p.port !== 8)) continue;
-        text = p.port === 4 ? "海盗总部" : "贝尔蒂家";
-      } else {
-        text = dec(lab[k]);
-      }
-      const dx = p.door[k * 2], dy = p.door[k * 2 + 1];
-      if ((!dx && !dy) || dx >= 96 || dy >= 96) continue;
-      if (!text) continue;
-      const tw = ctx.measureText(text).width + 10;
-      const lx = Math.min(mapPx - tw / 2 - 3, Math.max(tw / 2 + 3, dx * tilePx + tilePx / 2));
-      const ly = Math.max(11, dy * tilePx - 8);
-      ctx.fillStyle = "rgba(8, 18, 34, 0.88)";
-      ctx.fillRect(lx - tw / 2, ly - 8, tw, 16);
-      ctx.strokeStyle = "rgba(232, 194, 114, 0.9)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(lx - tw / 2, ly - 8, tw, 16);
-      ctx.fillStyle = "#fff4d6";
-      ctx.fillText(text, lx, ly + 1);
-    }
-  };
-
-  draw();
-  const initHdUrl = c.prefs?.hdPortTextures ? art?.hdSheetUrl?.(sheetName) : null;
-  if (initHdUrl && !art.getImage(initHdUrl)) {
-    void art.loadImage(initHdUrl).then(() => draw()).catch(() => {});
-  }
-  if (meta && !art.getImage(art.sheetUrl(sheetName))) {
-    void art.loadImage(art.sheetUrl(sheetName)).then(() => draw()).catch(() => {});
-  }
 }
 
 export function runDomWorldChartModal(c: any, title: string, scene?: any): Promise<void> {
@@ -468,9 +459,18 @@ export function runDomWorldChartModal(c: any, title: string, scene?: any): Promi
   });
 }
 
-export function runDomPortMapModal(c: any, p: any, title = "海港地图"): Promise<void> {
+/** 统一航海图工作台（海上支持点击港口委任航行） */
+export function runDomMapModal(cmd: any, opts?: WorldChartOpts): Promise<void> {
+  const c = cmd.c, p = cmd.p;
   return new Promise(resolve => {
-    const h = createDomModal({ title, size: "md", cancelable: true, closeLabel: "关闭", onCancel: () => resolve() });
-    mountDomPortMap(h.body, c, p);
+    const h = createDomModal({ title: "航海图", size: "wide", cancelable: true, closeLabel: "关闭", onCancel: () => resolve() });
+    mountDomWorldChart(h.body, c, p, {
+      canDelegate: opts?.canDelegate,
+      onDelegatePort: pid => {
+        h.close();
+        opts?.onDelegatePort?.(pid);
+        resolve();
+      },
+    });
   });
 }

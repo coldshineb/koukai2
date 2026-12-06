@@ -199,30 +199,31 @@ class ShipyardMixin {
   }
   // 1e628 舰队表 (不保存背景)
   fleetTable() {
-    if (this.ui.stage.isWideActive()) return;
-    const m = this.m, { win, con, printf } = this.c, F = this.LO.fmt;
-    let n = 0;
-    for (let i = 0; i < GameConst.FLEET_SHIPS; i++) if ((heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE) n++;
-    win.frame(0x0f, 0x20, 0x2b, ((n + 2) * 0x18) & 0xffff, 1);
-    con.setCursor(0x20, 0x30); printf(F.fleetHdr);
-    let row = 0;
-    for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
-      const S = heroShipSlot(m, i);
-      if ((S.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
-      const ship = m.ship(S.ship), M = m.crewSlot(i);
-      con.setCursor(0x11, (row + 3) * 0x18); con.puts(ship.nameBytes);
-      con.setCursor(0x20, -1);
-      if (M.captain & 0x80) con.puts(F.fleetGone);
-      else {
-        const T = m.shipType(ship.type), s0 = S.crew;
-        const a = Math.floor(((M.lookRatio * s0) & 0xffff) / 100), b = Math.floor(((M.navRatio * s0) & 0xffff) / 100);
-        const c = (s0 - b - a) & 0xffff;
-        const ld = domS16((this.cargoUsed(i) + S.guns + S.crew) & 0xffff);                          // seg0:5d8b
-        const d = Math.floor((Math.imul(ld, 100) >>> 0) / (domS16(T.capacity) >>> 0 || 1)) & 0xffff;   // seg0:38ba 无号长整数除法
-        printf(F.fleetRow, a, b, domS16(c), domS16(d), (this.shipSpeed(i) + 1) >> 1);
+    this.ui.stage.runClassicOnly(() => {
+      const m = this.m, { win, con, printf } = this.c, F = this.LO.fmt;
+      let n = 0;
+      for (let i = 0; i < GameConst.FLEET_SHIPS; i++) if ((heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE) n++;
+      win.frame(0x0f, 0x20, 0x2b, ((n + 2) * 0x18) & 0xffff, 1);
+      con.setCursor(0x20, 0x30); printf(F.fleetHdr);
+      let row = 0;
+      for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
+        const S = heroShipSlot(m, i);
+        if ((S.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
+        const ship = m.ship(S.ship), M = m.crewSlot(i);
+        con.setCursor(0x11, (row + 3) * 0x18); con.puts(ship.nameBytes);
+        con.setCursor(0x20, -1);
+        if (M.captain & 0x80) con.puts(F.fleetGone);
+        else {
+          const T = m.shipType(ship.type), s0 = S.crew;
+          const a = Math.floor(((M.lookRatio * s0) & 0xffff) / 100), b = Math.floor(((M.navRatio * s0) & 0xffff) / 100);
+          const c = (s0 - b - a) & 0xffff;
+          const ld = domS16((this.cargoUsed(i) + S.guns + S.crew) & 0xffff);                          // seg0:5d8b
+          const d = Math.floor((Math.imul(ld, 100) >>> 0) / (domS16(T.capacity) >>> 0 || 1)) & 0xffff;   // seg0:38ba 无号长整数除法
+          printf(F.fleetRow, a, b, domS16(c), domS16(d), (this.shipSpeed(i) + 1) >> 1);
+        }
+        row++;
       }
-      row++;
-    }
+    });
   }
   // 1f555 「未装载的货物」清单 (重新排紧)
   leftList(lg, la) {

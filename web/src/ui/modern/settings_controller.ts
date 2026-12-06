@@ -6,6 +6,7 @@ import { UI_STR } from "../strings.ts";
 import { runDomSettingsModal } from "../hud.ts";
 import { openDomUpdateModal } from "../update_modal.ts";
 import { clearComposedPortraitCache, syncDomDialog, syncPortraitRenderingClass } from "../modals.ts";
+import { getNativePlatform } from "../../save/storage_bridge.ts";
 
 export async function runModernSettings(ctx: any): Promise<void> {
   const g = ctx.state.model.globals;
@@ -99,6 +100,20 @@ export async function runModernSettings(ctx: any): Promise<void> {
           }
         },
       },
+      ...(getNativePlatform() === null
+        ? [{
+            label: "防标签页休眠保活",
+            onText: "开启",
+            offText: "关闭",
+            hint: "通过静音保活音轨、Web Lock 与屏幕防休眠阻止浏览器冻结/休眠标签页，切走标签页时自动保存安全进度并开启防误关提醒",
+            get: () => prefs.keepTabAlive !== false,
+            toggle: () => {
+              prefs.keepTabAlive = !(prefs.keepTabAlive !== false);
+              savePrefs(prefs);
+              ctx.keepAlive?.setEnabled?.(prefs.keepTabAlive);
+            },
+          }]
+        : []),
     ],
     sliders: [
       { label: SL[3], min: 0, max: 10, get: () => g.seaScroll, set: v => setSlider("seaScroll", 10, v) },

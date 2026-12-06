@@ -187,6 +187,7 @@ export function mountDomLandWater(
 
     const slider = document.createElement("input");
     slider.type = "range";
+    slider.className = "uw2-slider";
     slider.min = "0";
     slider.max = String(Math.max(0, s.free));
     slider.value = "0";

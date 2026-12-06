@@ -48,6 +48,8 @@ jobs:
           npm run test:gaiden
           npm run test:domain
           node tools/emu/platform_storage_tests.mjs
+          npm run test:ui
+          npm run test:keepalive
 
   build-windows:
     name: Build Windows

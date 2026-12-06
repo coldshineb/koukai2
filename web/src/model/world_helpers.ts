@@ -585,3 +585,17 @@ export function writeCstrAtAddr(m: WorldModel, addr: number, bytes: Uint8Array, 
   for (let i = 0; i < len; i++) m.st.set8(addr + i, bytes[i] ?? 0);
   m.st.set8(addr + len, 0);
 }
+
+/** 依职务优先序在随行同伴中择一发言者（未命中则保留最后一个有效同伴或返回 EMPTY_SLOT，对应 seg0:9076 / 909b） */
+export function pickCrewSpeaker(m: WorldModel, order: readonly number[] = [3, 4, 5, 2, 6]): number {
+  let who: number = GameConst.EMPTY_SLOT;
+  for (let k = 0; k < order.length; k++) {
+    for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
+      const n = m.partyCrew(i);
+      if (n === GameConst.EMPTY_SLOT) continue;
+      who = n;
+      if (m.person(n).role === order[k]) return who;
+    }
+  }
+  return who;
+}

@@ -1,8 +1,8 @@
 // ui/hud.ts — 港口/海面主 HUD、标题菜单、主人公选择与环境设定弹窗
-import { GameConst, ShipSlotFlag } from "../model/flags.ts";
-import { fleetByAddr, fleetShipSlot, getSeaEnv, personRawBytes, toS16, WorldConst } from "../model/world_helpers.ts";
+import { GameConst, SeaFlag2, ShipSlotFlag } from "../model/flags.ts";
+import { fleetByAddr, fleetShipSlot, getSeaEnv, getWorkState, personRawBytes, toS16, WorldConst } from "../model/world_helpers.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
-import { createDomModal, hasDom, getPersonPortraitSrc, isWidePromptInputLocked, isWorldInputLocked } from "./modals.ts";
+import { createDomModal, hasDom, getPersonPortraitSrc, isWorldInputLocked } from "./modals.ts";
 import { hideDomBattleHud } from "./battle_hud.ts";
 import { PortMove } from "../scenes/portmove.js";
 import { getBuildBadgeLabel, getBuildInfo } from "../core/build_info.ts";
@@ -15,20 +15,35 @@ import {
 } from "../core/updater.ts";
 
 let hudRoot: HTMLElement | null = null;
+let tlWrapEl: HTMLElement | null = null;
 let tlEl: HTMLElement | null = null;
+let statusStripEl: HTMLElement | null = null;
 let trWrapEl: HTMLElement | null = null;
 let trEl: HTMLElement | null = null;
 let pmEl: HTMLElement | null = null;
 let pmToggleEl: HTMLButtonElement | null = null;
 let seaStatsExpanded = false;
+let blWrapEl: HTMLElement | null = null;
 let blEl: HTMLElement | null = null;
+let blToolsEl: HTMLElement | null = null;
+let brWrapEl: HTMLElement | null = null;
+let seaCtxEl: HTMLElement | null = null;
+let seaBarEl: HTMLElement | null = null;
 let brEl: HTMLElement | null = null;
 let lastTlKey = "";
+let lastStatusKey = "";
 let lastTrKey = "";
 let lastPmKey = "";
 let lastBlKey = "";
+let lastBlToolsKey = "";
+let lastSeaCtxKey = "";
+let lastSeaBarKey = "";
 let currentSys: any = null;
 let currentScene: any = null;
+
+const SVG_LORD = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18h16l-1.5-9-4 3.5L12 6l-2.5 6.5-4-3.5L4 18z"/></svg>`;
+const SVG_MAP = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>`;
+const SVG_SURVEY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><circle cx="12" cy="12" r="2"/></svg>`;
 
 const BLD_NAMES = [
   "交易所", "酒馆", "造船厂", "码头",
@@ -36,15 +51,65 @@ const BLD_NAMES = [
   "银行", "道具店", "教会", "占卜师",
 ];
 
-// 4 枚主指令按钮对应的 PC BIOS F1-F4 扫描码 (keymap.js: 0x3b / 0x3c / 0x3d / 0x3e)
-const CMD_DEFS: [string, number][] = [
-  ["情报", 0x3b],
-  ["经营", 0x3c],
-  ["命令", 0x3d],
-  ["航海术", 0x3e],
+// 底部常驻 3 枚主指令按钮：情报 / 经营 / 随身物（F1-F4 快捷键仍全数兼容）
+const CMD_DEFS: Array<{ label: string; action: any }> = [
+  { label: "情报", action: "info" },
+  { label: "经营", action: "manage" },
+  { label: "随身物", action: "belongings" },
 ];
 
 const DIR_LABELS = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"];
+
+function dispatchHudAction(action: any): void {
+  if (!currentScene) return;
+  if (currentSys?.mouse) currentSys.mouse.lastClick = null;
+  currentScene.pendingCmd = action;
+}
+
+function isHudHotkeysBlocked(): boolean {
+  if (isWorldInputLocked()) return true;
+  if (currentScene?.c?.scr?.wideDialog) return true;
+  return false;
+}
+
+function bindHudInteractive(el: HTMLElement, getAction: () => any, isDisabled?: () => boolean): void {
+  let pressedDuringPrompt = false;
+  el.addEventListener("pointerdown", e => {
+    e.stopPropagation();
+    pressedDuringPrompt = isHudHotkeysBlocked();
+    if (pressedDuringPrompt) e.preventDefault();
+  });
+  el.addEventListener("mousedown", e => e.stopPropagation());
+  el.addEventListener("click", e => {
+    e.stopPropagation();
+    const startedDuringPrompt = e.detail !== 0 && pressedDuringPrompt;
+    pressedDuringPrompt = false;
+    if (startedDuringPrompt || isHudHotkeysBlocked() || isDisabled?.()) return;
+    const action = getAction();
+    if (action !== null && action !== undefined) dispatchHudAction(action);
+  });
+}
+
+/** 顶部栏「返回标题」按钮触发 */
+export function requestReturnToTitle(): void {
+  if (!currentScene || !hudRoot || hudRoot.style.display === "none" || isHudHotkeysBlocked()) {
+    currentScene?.c?.shell?.showToast?.("请先关闭当前界面后再返回标题");
+    return;
+  }
+  dispatchHudAction("quit");
+}
+
+/** 从顶部「存档管理」请求读取指定槽位（需避开浮动对话/叠加弹窗） */
+export function requestLoadSlot(slotKey: number | "auto"): boolean {
+  if (!currentScene || !hudRoot || hudRoot.style.display === "none" || currentScene.c?.scr?.wideDialog) {
+    return false;
+  }
+  if (typeof document !== "undefined" && document.querySelectorAll(".uw2-modal-backdrop").length > 1) {
+    return false;
+  }
+  dispatchHudAction({ type: "loadSlot", slotKey });
+  return true;
+}
 
 function ensureHudRoot(): HTMLElement | null {
   if (!hasDom()) return null;
@@ -55,8 +120,28 @@ function ensureHudRoot(): HTMLElement | null {
   hudRoot = document.createElement("div");
   hudRoot.className = "uw2-world-hud";
 
+  tlWrapEl = document.createElement("div");
+  tlWrapEl.className = "uw2-hud-tl-wrap";
+
   tlEl = document.createElement("div");
   tlEl.className = "uw2-card uw2-hud-card uw2-hud-tl";
+  tlEl.setAttribute("role", "button");
+  tlEl.tabIndex = 0;
+  tlEl.title = "主公情报 (C)";
+  bindHudInteractive(tlEl, () => "lord");
+  tlEl.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isHudHotkeysBlocked()) dispatchHudAction("lord");
+    }
+  });
+
+  statusStripEl = document.createElement("div");
+  statusStripEl.className = "uw2-hud-status-strip";
+  statusStripEl.style.display = "none";
+
+  tlWrapEl.append(tlEl, statusStripEl);
 
   trWrapEl = document.createElement("div");
   trWrapEl.className = "uw2-hud-tr-wrap";
@@ -69,6 +154,7 @@ function ensureHudRoot(): HTMLElement | null {
   pmToggleEl.className = "uw2-btn uw2-hud-pm-toggle";
   pmToggleEl.style.display = "none";
   pmToggleEl.addEventListener("pointerdown", e => e.stopPropagation());
+  pmToggleEl.addEventListener("mousedown", e => e.stopPropagation());
   pmToggleEl.addEventListener("click", e => {
     e.stopPropagation();
     seaStatsExpanded = !seaStatsExpanded;
@@ -81,46 +167,74 @@ function ensureHudRoot(): HTMLElement | null {
 
   trWrapEl.append(trEl, pmToggleEl, pmEl);
 
+  blWrapEl = document.createElement("div");
+  blWrapEl.className = "uw2-hud-bl-wrap";
+
   blEl = document.createElement("div");
   blEl.className = "uw2-card uw2-hud-compass";
 
+  blToolsEl = document.createElement("div");
+  blToolsEl.className = "uw2-hud-bl-tools";
+
+  blWrapEl.append(blEl, blToolsEl);
+
+  brWrapEl = document.createElement("div");
+  brWrapEl.className = "uw2-hud-br-wrap";
+
+  seaCtxEl = document.createElement("div");
+  seaCtxEl.className = "uw2-hud-seactx";
+  seaCtxEl.style.display = "none";
+
+  seaBarEl = document.createElement("div");
+  seaBarEl.className = "uw2-hud-seabar";
+  seaBarEl.style.display = "none";
+
   brEl = document.createElement("div");
   brEl.className = "uw2-hud-cmdbar";
-  CMD_DEFS.forEach(([label], idx) => {
+  CMD_DEFS.forEach(({ label, action }) => {
     const btn = document.createElement("button");
+    btn.type = "button";
     btn.className = "uw2-btn uw2-hud-cmdbtn";
     btn.textContent = label;
-    let pressedDuringPrompt = false;
-    btn.addEventListener("pointerdown", e => {
-      e.stopPropagation();
-      pressedDuringPrompt = isWidePromptInputLocked();
-      if (pressedDuringPrompt) e.preventDefault();
-    });
-    btn.addEventListener("click", e => {
-      e.stopPropagation();
-      const startedDuringPrompt = e.detail !== 0 && pressedDuringPrompt;
-      pressedDuringPrompt = false;
-      if (startedDuringPrompt) return;
-      if (isWorldInputLocked()) return;
-      if (currentScene) currentScene.pendingCmd = idx;
-    });
+    bindHudInteractive(btn, () => action);
     brEl!.appendChild(btn);
   });
+
+  brWrapEl.append(seaCtxEl, seaBarEl, brEl);
 
   if (!(window as any).__uw2CmdKeyHooked) {
     (window as any).__uw2CmdKeyHooked = true;
     window.addEventListener("keydown", e => {
-      if (isWorldInputLocked()) return;
+      if (isHudHotkeysBlocked()) return;
       if (!hudRoot || hudRoot.style.display === "none") return;
-      const idx = e.key === "F1" ? 0 : e.key === "F2" ? 1 : e.key === "F3" ? 2 : e.key === "F4" ? 3 : -1;
-      if (idx < 0) return;
+      if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      const atSea = hudRoot.classList.contains("at-sea");
+      const g = currentScene?.m?.globals;
+      const landed = Boolean(g && (g.seaFlags2 & SeaFlag2.LANDED_MASK));
+
+      let action: any = null;
+      if (e.key === "F1") action = 0;
+      else if (e.key === "F2") action = 1;
+      else if (e.key === "F3") action = 2;
+      else if (e.key === "F4") action = atSea ? 3 : "belongings";
+      else if (e.code === "KeyM") {
+        const canWorld = Boolean(currentScene && getWorkState(currentScene.m).exploreTotal);
+        if (canWorld) action = "map";
+      } else if (e.code === "KeyB" || e.code === "KeyI") action = "belongings";
+      else if (e.code === "KeyC") action = "lord";
+      else if (e.code === "Space" && atSea && !landed) action = "stopToggle";
+
+      if (action === null) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (currentScene) currentScene.pendingCmd = idx;
+      dispatchHudAction(action);
     }, true);
   }
 
-  hudRoot.append(tlEl, trWrapEl, blEl, brEl);
+  hudRoot.append(tlWrapEl, trWrapEl, blWrapEl, brWrapEl);
   host.appendChild(hudRoot);
   return hudRoot;
 }
@@ -133,6 +247,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
   hideDomBattleHud();
   const root = ensureHudRoot();
   if (!root || !tlEl || !trEl || !pmEl || !blEl) return;
+  scene?.c?.shell?.syncInGame?.(true);
   root.style.display = "block";
   root.classList.toggle("at-sea", atSea);
   root.classList.toggle("compact-sea", atSea && !seaStatsExpanded);
@@ -144,8 +259,9 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
   const c = scene.c, st = c.state, m = st.model, rt = c.rt, art = c.art, codec = c.codec;
   currentSys = c.sys;
   currentScene = scene;
+  const cm = scene.commandsObj?.() ?? scene.commands;
 
-  // 1. 左上：头像 + 日期时刻 + 声望/金块/金币
+  // 1. 左上：头像 + 日期时刻 + 声望/金块/金币 + 点击直达主公情报
   const heroId = m.globals.hero;
   const months = scene.months ?? [];
   const monthStr = months[rt.month] ? decodeCleanCstr(codec, months[rt.month]) : `${rt.month + 1}`;
@@ -196,9 +312,9 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
 
     const info = document.createElement("div");
     info.className = "uw2-hud-tl-info";
+    const headHtml = `<div class="uw2-hud-tl-head"><div class="uw2-hud-tl-date">${dateText}</div><span class="uw2-hud-lord-badge">${SVG_LORD}<span>主公</span></span></div>`;
     if (atSea && ss) {
-      info.innerHTML = `
-        <div class="uw2-hud-tl-date">${dateText}</div>
+      info.innerHTML = `${headHtml}
         <div class="uw2-hud-tl-grid">
           <span style="white-space:nowrap;">水 <b style="color:${seaWater <= 10 ? "#b83d3d" : "#2a6bb8"};">${seaWater}</b></span>
           <span style="white-space:nowrap;">粮食 <b style="color:${seaFood <= 10 ? "#b83d3d" : "#247544"};">${seaFood}</b></span>
@@ -207,8 +323,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
         </div>
       `;
     } else {
-      info.innerHTML = `
-        <div class="uw2-hud-tl-date">${dateText}</div>
+      info.innerHTML = `${headHtml}
         <div class="uw2-hud-tl-grid">
           <span style="white-space:nowrap;">声望 <b>${fame}</b></span>
           <span style="white-space:nowrap;">金块 <b style="color:#8a5d17;">${bars}</b></span>
@@ -217,6 +332,67 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
       `;
     }
     tlEl.append(img, info);
+  }
+
+  // 1b. 左上状态条（海上委任 / 停船 / 暴风雨・鼠患・坏血病道具一键使用）
+  if (statusStripEl) {
+    const g = m.globals;
+    const isLanded = Boolean(g.seaFlags2 & SeaFlag2.LANDED_MASK);
+    const isDelegated = Boolean(g.seaFlags2 & 0x80);
+    const isStopped = Boolean(g.seaFlags2 & 0x20) && !isLanded;
+    const delegatedName = atSea && isDelegated ? (scene.delegatedPortName?.() ?? "") : "";
+    const disasters: Array<{ kind: string; label: string; itemId: number; hasItem: boolean; itemName: string }> =
+      atSea && cm?.activeSeaDisasters ? cm.activeSeaDisasters() : [];
+    const statusKey = atSea
+      ? `${isDelegated ? 1 : 0}:${delegatedName}|${isStopped ? 1 : 0}|` +
+        disasters.map(d => `${d.kind}:${d.hasItem ? 1 : 0}`).join(",")
+      : "PORT";
+    if (statusKey !== lastStatusKey) {
+      lastStatusKey = statusKey;
+      statusStripEl.replaceChildren();
+      if (!atSea || (!isDelegated && !isStopped && !disasters.length)) {
+        statusStripEl.style.display = "none";
+      } else {
+        statusStripEl.style.display = "flex";
+        if (isDelegated) {
+          const pill = document.createElement("div");
+          pill.className = "uw2-hud-status-pill is-nav";
+          const txt = document.createElement("span");
+          txt.textContent = delegatedName ? `自动航行 · ${delegatedName}` : "自动航行";
+          const cancelBtn = document.createElement("button");
+          cancelBtn.type = "button";
+          cancelBtn.className = "uw2-hud-status-act";
+          cancelBtn.textContent = "取消";
+          bindHudInteractive(cancelBtn, () => "cancelDelegate");
+          pill.append(txt, cancelBtn);
+          statusStripEl.append(pill);
+        } else if (isStopped) {
+          const pill = document.createElement("button");
+          pill.type = "button";
+          pill.className = "uw2-hud-status-pill is-nav is-clickable";
+          pill.textContent = "已停船 · 起航";
+          pill.title = "点击起航 (Space)";
+          bindHudInteractive(pill, () => "stopToggle");
+          statusStripEl.append(pill);
+        }
+        for (const d of disasters) {
+          const pill = document.createElement("div");
+          pill.className = "uw2-hud-status-pill is-danger";
+          const lbl = document.createElement("span");
+          lbl.textContent = `⚠ ${d.label}`;
+          pill.append(lbl);
+          if (d.hasItem) {
+            const useBtn = document.createElement("button");
+            useBtn.type = "button";
+            useBtn.className = "uw2-hud-status-act";
+            useBtn.textContent = `使用${d.itemName}`;
+            bindHudInteractive(useBtn, () => ({ type: "medicine", itemId: d.itemId }));
+            pill.append(useBtn);
+          }
+          statusStripEl.append(pill);
+        }
+      }
+    }
   }
 
   // 2. 右上：港情（含商业/工业投资额）+ 港内置筑一键直达  或  海上气象
@@ -285,12 +461,12 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
               : BLD_NAMES[it.k] || "";
           btn.innerHTML = `<span class="uw2-pm-dot"></span><span>${bldLabel}</span>`;
           btn.addEventListener("pointerdown", e => e.stopPropagation());
+          btn.addEventListener("mousedown", e => e.stopPropagation());
           btn.addEventListener("click", e => {
             e.stopPropagation();
             if (isWorldInputLocked()) return;
             if (!currentScene || currentScene.c?.scr?.wideDialog) return;
             currentScene.pmTarget = it.k;
-            currentSys?.pushKey?.(0, 0);
           });
           pmEl.appendChild(btn);
         }
@@ -405,6 +581,133 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
       </svg>
     `;
   }
+
+  // 3b. 左下快捷工具（航海图 + 海上背包测位）
+  if (blToolsEl) {
+    const canWorldMap = Boolean(getWorkState(m).exploreTotal);
+    const surveyItem = atSea && cm?.findBestSurveyItem ? cm.findBestSurveyItem() : null;
+    const blToolsKey = `${atSea ? 1 : 0}|${canWorldMap ? 1 : 0}|${surveyItem ? `${surveyItem.itemId}:${surveyItem.name}` : ""}`;
+    if (blToolsKey !== lastBlToolsKey) {
+      lastBlToolsKey = blToolsKey;
+      blToolsEl.replaceChildren();
+      const mapBtn = document.createElement("button");
+      mapBtn.type = "button";
+      mapBtn.className = "uw2-btn uw2-hud-icon-btn";
+      mapBtn.disabled = !canWorldMap;
+      mapBtn.title = "航海图 (M)";
+      mapBtn.innerHTML = `${SVG_MAP}<span>航海图</span>`;
+      bindHudInteractive(mapBtn, () => "map", () => !canWorldMap);
+      blToolsEl.append(mapBtn);
+
+      if (surveyItem) {
+        const svBtn = document.createElement("button");
+        svBtn.type = "button";
+        svBtn.className = "uw2-btn uw2-hud-icon-btn";
+        svBtn.title = `测量坐标（${surveyItem.name}）`;
+        svBtn.innerHTML = `${SVG_SURVEY}<span>测位</span>`;
+        bindHudInteractive(svBtn, () => "survey");
+        blToolsEl.append(svBtn);
+      }
+    }
+  }
+
+  // 4. 右下海上专属快捷行动条（情境条上置 + 固定宽度核心条，避免航行中按钮横向跳动）
+  const mkSeaBtn = (
+    label: string,
+    action: any,
+    opts?: { cls?: string; disabled?: boolean; title?: string; badge?: string; badgeOk?: boolean },
+  ) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `uw2-btn uw2-hud-seabtn${opts?.cls ? ` ${opts.cls}` : ""}`;
+    btn.disabled = Boolean(opts?.disabled);
+    if (opts?.title) btn.title = opts.title;
+    const sp = document.createElement("span");
+    sp.className = "uw2-hud-sealabel";
+    sp.textContent = label;
+    btn.append(sp);
+    if (opts?.badge) {
+      const bg = document.createElement("span");
+      bg.className = `uw2-hud-badge${opts.badgeOk ? " ok" : ""}`;
+      bg.textContent = opts.badge;
+      btn.append(bg);
+    }
+    bindHudInteractive(btn, () => action, () => Boolean(opts?.disabled));
+    return btn;
+  };
+  if (seaCtxEl && seaBarEl) {
+    if (!atSea) {
+      if (lastSeaCtxKey !== "PORT") {
+        lastSeaCtxKey = "PORT";
+        seaCtxEl.style.display = "none";
+        seaCtxEl.replaceChildren();
+      }
+      if (lastSeaBarKey !== "PORT") {
+        lastSeaBarKey = "PORT";
+        seaBarEl.style.display = "none";
+        seaBarEl.replaceChildren();
+      }
+    } else {
+      const dockPid: number | null = scene.nearbyDockPort?.() ?? null;
+      const dockName = dockPid !== null ? toSimp(decodeCleanCstr(codec, m.port(dockPid).nameBytes)) : "";
+      const landInfo = scene.nearbyLandInfo?.() ?? { landed: false, count: 0, discoveryName: "" };
+      const isStopped = Boolean(m.globals.seaFlags2 & 0x20);
+      const canDel = Boolean(scene.canDelegate?.());
+      const ordSum = cm?.orderSummary ? cm.orderSummary() : { nearFleets: 0, isNight: false };
+
+      const seaCtxKey = `D${dockPid ?? -1}:${dockName}|L${landInfo.landed ? "E" : landInfo.count}:${landInfo.discoveryName}`;
+      if (seaCtxKey !== lastSeaCtxKey) {
+        lastSeaCtxKey = seaCtxKey;
+        seaCtxEl.replaceChildren();
+        const hasCtx = dockPid !== null || landInfo.landed || landInfo.count > 0;
+        seaCtxEl.style.display = hasCtx ? "flex" : "none";
+        if (dockPid !== null) {
+          seaCtxEl.append(mkSeaBtn(`靠港 · ${dockName}`, "dock", { cls: "is-context", title: `进入 ${dockName}` }));
+        }
+        if (landInfo.landed || landInfo.count > 0) {
+          const landLabel = landInfo.landed
+            ? "探索"
+            : landInfo.discoveryName
+              ? `登陆 · ${landInfo.discoveryName}`
+              : "登陆";
+          seaCtxEl.append(mkSeaBtn(landLabel, "land", { cls: "is-context" }));
+        }
+      }
+
+      const seaBarKey =
+        `S${isStopped ? 1 : 0}|L${landInfo.landed ? 1 : 0}|G${canDel ? 1 : 0}|N${ordSum.nearFleets}|T${ordSum.isNight ? 1 : 0}`;
+      if (seaBarKey !== lastSeaBarKey) {
+        lastSeaBarKey = seaBarKey;
+        seaBarEl.replaceChildren();
+        seaBarEl.style.display = "flex";
+        seaBarEl.append(
+          mkSeaBtn(isStopped ? "起航" : "停船", "stopToggle", {
+            cls: isStopped ? "is-active" : "",
+            disabled: landInfo.landed,
+            title: "停船 / 起航 (Space)",
+          }),
+          mkSeaBtn("委任", "delegate", { disabled: !canDel }),
+        );
+
+        const sep = document.createElement("span");
+        sep.className = "uw2-hud-seasep";
+        seaBarEl.append(
+          sep,
+          mkSeaBtn("侦察", "scout"),
+          mkSeaBtn("交涉", "negotiate", ordSum.nearFleets > 0 ? { badge: String(ordSum.nearFleets), badgeOk: true } : undefined),
+          mkSeaBtn(
+            "战斗",
+            "battle",
+            ordSum.nearFleets > 0
+              ? { badge: String(ordSum.nearFleets), badgeOk: true }
+              : ordSum.isNight
+                ? { badge: "夜" }
+                : undefined,
+          ),
+        );
+      }
+    }
+  }
 }
 
 const HERO_ORIGINS = [
@@ -482,7 +785,6 @@ export function runDomNewGameSelect(
     footer.style.justifyContent = "flex-end";
     const okBtn = document.createElement("button");
     okBtn.className = "uw2-btn uw2-btn-primary";
-    okBtn.style.padding = "9px 30px";
     okBtn.textContent = "开始航海";
     okBtn.addEventListener("click", () => {
       const nm = curNames()[selected];
@@ -519,8 +821,8 @@ export function runDomNewGameSelect(
       if (gaidenOpts.onPlayVideo) {
         videoBtn = document.createElement("button");
         videoBtn.type = "button";
-        videoBtn.className = "uw2-step-btn uw2-gaiden-video-btn";
-        videoBtn.style.cssText = "margin-left:auto;padding:6px 14px;font-size:13px;";
+        videoBtn.className = "uw2-btn uw2-btn-sm uw2-gaiden-video-btn";
+        videoBtn.style.marginLeft = "auto";
         videoBtn.textContent = "▶ 播放外传开场动画";
         videoBtn.addEventListener("click", async () => {
           await gaidenOpts.onPlayVideo?.();
@@ -712,11 +1014,19 @@ let activeTitleScreen: {
   backdrop: HTMLElement;
   stop: () => void;
   rearm: () => Promise<number>;
+  wake: () => void;
 } | null = null;
 
 /** 保持主标题底图覆盖在底层画布之上，待首帧港口/海面渲染就绪后平滑淡出 */
 export function hasActiveDomTitleScreen(): boolean {
   return !!(activeTitleScreen && activeTitleScreen.backdrop.isConnected);
+}
+
+/** 唤醒主标题等待循环（供顶部「存档管理」直接读档进入游戏） */
+export function wakeDomTitleMenu(): boolean {
+  if (!activeTitleScreen || !activeTitleScreen.backdrop.isConnected) return false;
+  activeTitleScreen.wake();
+  return true;
 }
 
 /** 立即销毁主标题画布层 */
@@ -901,6 +1211,7 @@ export function runDomTitleMenu(
     activeTitleScreen = {
       backdrop,
       stop: stopLoop,
+      wake: () => done(0xff),
       rearm: () => new Promise(res => {
         settled = false;
         resolveCurrent = res;
@@ -1473,7 +1784,6 @@ export function runDomSettingsModal(opts: {
     const okBtn = document.createElement("button");
     okBtn.type = "button";
     okBtn.className = "uw2-btn uw2-btn-primary";
-    okBtn.style.padding = "8px 28px";
     okBtn.textContent = "完成";
     okBtn.addEventListener("click", done);
     footer.appendChild(okBtn);

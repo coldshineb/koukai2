@@ -149,7 +149,7 @@ export function runDomBattleMenu(
     head.appendChild(tEl);
     if (cancelable) {
       const backBtn = document.createElement("button");
-      backBtn.className = "uw2-step-btn";
+      backBtn.className = "uw2-btn uw2-btn-sm";
       backBtn.textContent = "返回";
       backBtn.addEventListener("click", () => done(0xff));
       head.appendChild(backBtn);
@@ -240,14 +240,12 @@ export function runDomBattleYesNo(promptText: string, yesLabel = "是", noLabel 
     row.style.marginTop = "auto";
 
     const noBtn = document.createElement("button");
-    noBtn.className = "uw2-step-btn";
-    noBtn.style.padding = "7px 22px";
+    noBtn.className = "uw2-btn";
     noBtn.textContent = noLabel;
     noBtn.addEventListener("click", () => done(0));
 
     const yesBtn = document.createElement("button");
     yesBtn.className = "uw2-btn uw2-btn-primary";
-    yesBtn.style.padding = "7px 26px";
     yesBtn.textContent = yesLabel;
     yesBtn.addEventListener("click", () => done(1));
 
@@ -620,8 +618,7 @@ export function runDomBattleSignal(battle: any, cur: number): Promise<void> {
       head.className = "uw2-battle-action-head";
       head.innerHTML = `<span class="uw2-pane-title">全舰信号</span>`;
       const doneBtn = document.createElement("button");
-      doneBtn.className = "uw2-btn uw2-btn-primary";
-      doneBtn.style.padding = "4px 14px";
+      doneBtn.className = "uw2-btn uw2-btn-primary uw2-btn-sm";
       doneBtn.textContent = "确定";
       doneBtn.addEventListener("click", finish);
       head.appendChild(doneBtn);
@@ -690,8 +687,7 @@ export async function runDomBattleShipOrders(battle: any, B: number): Promise<vo
       head.className = "uw2-battle-action-head";
       head.innerHTML = `<span class="uw2-pane-title">作战 · ${shipLabel}</span>`;
       const doneBtn = document.createElement("button");
-      doneBtn.className = "uw2-btn uw2-btn-primary";
-      doneBtn.style.padding = "4px 14px";
+      doneBtn.className = "uw2-btn uw2-btn-primary uw2-btn-sm";
       doneBtn.textContent = "完成";
       doneBtn.addEventListener("click", () => done("done"));
       head.appendChild(doneBtn);

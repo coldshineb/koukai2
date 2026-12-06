@@ -223,6 +223,18 @@ function clearWorldHeldInputs(): void {
   }
 }
 
+export function syncHudInputLock(): void {
+  if (!hasDom()) return;
+  const { dataset } = document.body;
+  const locked =
+    dataset.uw2Modal === "open" ||
+    dataset.uw2DialogChoice === "open" ||
+    dataset.uw2WidePrompt === "open" ||
+    Boolean(dialogEl);
+  if (locked) dataset.uw2HudLocked = "1";
+  else delete dataset.uw2HudLocked;
+}
+
 export function isWorldInputLocked(): boolean {
   if (!hasDom()) return false;
   const { uw2Modal, uw2DialogChoice, uw2WidePrompt } = document.body.dataset;
@@ -237,19 +249,31 @@ export function lockWidePromptInput(): (() => void) | undefined {
   if (!hasDom()) return;
   const { dataset } = document.body;
   dataset.uw2WidePrompt = "open";
+  syncHudInputLock();
   clearWorldHeldInputs();
-  return () => { delete dataset.uw2WidePrompt; };
+  return () => {
+    delete dataset.uw2WidePrompt;
+    syncHudInputLock();
+  };
 }
 
 function pushModalLock() {
   modalDepth++;
   document.body.dataset.uw2Modal = "open";
+  syncHudInputLock();
   clearWorldHeldInputs();
 }
 
 function popModalLock() {
   modalDepth = Math.max(0, modalDepth - 1);
-  if (modalDepth === 0) delete document.body.dataset.uw2Modal;
+  if (modalDepth === 0) {
+    if (document.body.dataset.uw2TitleActive === "1" && !document.querySelector(".uw2-title-screen.dimmed")) {
+      document.body.dataset.uw2Modal = "open";
+    } else {
+      delete document.body.dataset.uw2Modal;
+    }
+  }
+  syncHudInputLock();
 }
 
 /** 统一等待玩家推进对话（舞台或对话卡内任意左/右键，或 Enter / Space / Esc；在点击完成时推进，避免尾随事件穿透到后续弹窗） */
@@ -512,7 +536,11 @@ export function createDomModal(opts: {
     const closeBtn = document.createElement("button");
     closeBtn.className = "uw2-btn";
     closeBtn.textContent = opts.closeLabel ?? "关闭";
-    closeBtn.addEventListener("click", () => { doClose(); opts.onCancel?.(); });
+    closeBtn.addEventListener("click", () => {
+      if (!opts.onCancel && opts.onBack?.()) return;
+      doClose();
+      opts.onCancel?.();
+    });
     headerRight.appendChild(closeBtn);
     backdrop.addEventListener("click", e => {
       if (e.target === backdrop && !opts.onBack?.()) { doClose(); opts.onCancel?.(); }
@@ -686,13 +714,19 @@ function appendModalPrompt(container: HTMLElement, promptText: string, portrait?
 }
 
 // ---------------- 2. 确认弹窗 ----------------
-export function runDomYesNo(promptText: string, yesLabel: string, noLabel: string, portrait?: DomDialogPortrait): Promise<number> {
+export function runDomYesNo(
+  promptText: string,
+  yesLabel: string,
+  noLabel: string,
+  portrait?: DomDialogPortrait,
+  opts?: { title?: string; yesDanger?: boolean },
+): Promise<number> {
   return new Promise(resolve => {
     let settled = false;
     const done = (v: number) => { if (settled) return; settled = true; h.close(); resolve(v); };
 
     const h = createDomModal({
-      title: `${yesLabel} / ${noLabel}`,
+      title: opts?.title ?? `${yesLabel} / ${noLabel}`,
       size: "sm",
       cancelable: true,
       onCancel: () => done(0),
@@ -703,20 +737,18 @@ export function runDomYesNo(promptText: string, yesLabel: string, noLabel: strin
     const row = document.createElement("div");
     row.className = "uw2-dialog-actions";
     const noBtn = document.createElement("button");
-    noBtn.className = "uw2-step-btn";
-    noBtn.style.padding = "8px 22px";
+    noBtn.className = "uw2-btn";
     noBtn.textContent = noLabel;
     noBtn.addEventListener("click", () => done(0));
 
     const yesBtn = document.createElement("button");
-    yesBtn.className = "uw2-btn uw2-btn-primary";
-    yesBtn.style.padding = "8px 24px";
+    yesBtn.className = opts?.yesDanger ? "uw2-btn uw2-btn-danger" : "uw2-btn uw2-btn-primary";
     yesBtn.textContent = yesLabel;
     yesBtn.addEventListener("click", () => done(1));
 
     row.append(noBtn, yesBtn);
     h.body.appendChild(row);
-    yesBtn.focus();
+    (opts?.yesDanger ? noBtn : yesBtn).focus();
   });
 }
 
@@ -816,7 +848,6 @@ export function runDomNumPad(min: number, max: number, promptText = "", portrait
     actions.className = "uw2-dialog-actions";
     const okBtn = document.createElement("button");
     okBtn.className = "uw2-btn uw2-btn-primary";
-    okBtn.style.padding = "8px 26px";
     okBtn.textContent = "确定";
     okBtn.addEventListener("click", () => done(value));
     actions.appendChild(okBtn);
@@ -878,7 +909,6 @@ export function runDomStoryCard(
     actions.className = "uw2-dialog-actions";
     const btn = document.createElement("button");
     btn.className = "uw2-btn uw2-btn-primary";
-    btn.style.padding = "8px 28px";
     btn.textContent = buttonLabel;
     btn.addEventListener("click", () => done());
     actions.appendChild(btn);
@@ -938,8 +968,7 @@ export function runDomInfoLines(
       row.className = "uw2-dialog-actions";
       actionLabels.forEach((lb, i) => {
         const btn = document.createElement("button");
-        btn.className = i === 0 ? "uw2-btn uw2-btn-primary" : "uw2-step-btn";
-        btn.style.padding = "8px 20px";
+        btn.className = i === 0 ? "uw2-btn uw2-btn-primary" : "uw2-btn";
         btn.textContent = lb;
         btn.addEventListener("click", () => done(i));
         row.appendChild(btn);
@@ -959,6 +988,9 @@ export function splitLordHeader(raw: string): [string, string] {
 export function runDomLordInfo(data: {
   title: string;
   portraitUrl: string | null;
+  heroName?: string;
+  bars?: number;
+  gold?: number;
   moneyHeader?: string;
   moneyLines: string[];
   fameHeader: string;
@@ -978,6 +1010,7 @@ export function runDomLordInfo(data: {
     topCard.className = "uw2-action-box";
     topCard.style.flexDirection = "row";
     topCard.style.alignItems = "center";
+    topCard.style.gap = "14px";
     if (data.portraitUrl) {
       const img = document.createElement("img");
       img.className = "uw2-portrait-img";
@@ -985,17 +1018,29 @@ export function runDomLordInfo(data: {
       topCard.appendChild(img);
     }
     const mCol = document.createElement("div");
-    mCol.style.cssText = "display:flex;flex-direction:column;gap:4px;font-size:15px;font-weight:600;";
-    if (data.moneyHeader) {
+    mCol.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;font-size:15px;font-weight:600;";
+    if (data.heroName || data.moneyHeader) {
       const mh = document.createElement("div");
       mh.className = "uw2-pane-title";
-      mh.textContent = data.moneyHeader;
+      mh.textContent = data.heroName || data.moneyHeader || "";
       mCol.appendChild(mh);
     }
-    for (const ml of data.moneyLines) {
-      const d = document.createElement("div");
-      d.textContent = ml;
-      mCol.appendChild(d);
+    if (typeof data.bars === "number" && typeof data.gold === "number") {
+      const kv = document.createElement("div");
+      kv.className = "uw2-kv-list";
+      for (const [lb, v] of [["金块", data.bars.toLocaleString()], ["金币", data.gold.toLocaleString()]] as const) {
+        const r = document.createElement("div");
+        r.className = "uw2-kv-row";
+        r.innerHTML = `<span class="uw2-kv-label">${lb}</span><span class="uw2-kv-val is-gold">${v}</span>`;
+        kv.appendChild(r);
+      }
+      mCol.appendChild(kv);
+    } else {
+      for (const ml of data.moneyLines) {
+        const d = document.createElement("div");
+        d.textContent = ml;
+        mCol.appendChild(d);
+      }
     }
     topCard.appendChild(mCol);
     left.appendChild(topCard);
@@ -1009,17 +1054,22 @@ export function runDomLordInfo(data: {
     for (const f of data.fameLines) {
       const row = document.createElement("div");
       row.style.cssText = "display:flex;flex-direction:column;gap:4px;";
-      const lb = document.createElement("div");
-      lb.style.fontSize = "14px";
-      lb.style.fontWeight = "600";
-      lb.textContent = f.label;
+      const hdr = document.createElement("div");
+      hdr.style.cssText = "display:flex;justify-content:space-between;align-items:baseline;font-size:13.5px;";
+      const lbl = document.createElement("span");
+      lbl.className = "uw2-kv-label";
+      lbl.textContent = f.label;
+      const val = document.createElement("span");
+      val.className = "uw2-kv-val";
+      val.textContent = f.value.toLocaleString();
+      hdr.append(lbl, val);
       const track = document.createElement("div");
       track.className = "uw2-bar-track";
       const fill = document.createElement("div");
       fill.className = "uw2-bar-fill";
       fill.style.width = `${Math.min(100, (f.value / 50000) * 100)}%`;
       track.appendChild(fill);
-      row.append(lb, track);
+      row.append(hdr, track);
       fameBox.appendChild(row);
     }
     left.appendChild(fameBox);
@@ -1178,13 +1228,17 @@ export function syncDomDialog(
   const purl = d?.portraitUrl ?? null;
   if (!d || (!d.text && !d.speaker && d.portraitId === null && !pc && !purl)) {
     if (dialogEl) { dialogEl.remove(); dialogEl = null; lastDialogKey = ""; }
+    syncHudInputLock();
     return;
   }
   const pcKey = pc ? `${pc.type}_${pc.parts}` : "";
   const hdPor = art?.hdPortraits ? 1 : 0;
   const fyn = floatingYesNo;
   const key = `${hdPor}|${d.portraitId ?? ""}|${pcKey}|${purl ?? ""}|${d.portraitKind ?? ""}|${d.speaker ?? ""}|${d.eventArtUrl ?? ""}|${d.waiting ? 1 : 0}|${fyn ? `${fyn.yesLabel}/${fyn.noLabel}` : ""}|${d.text}`;
-  if (key === lastDialogKey && dialogEl) return;
+  if (key === lastDialogKey && dialogEl) {
+    syncHudInputLock();
+    return;
+  }
   lastDialogKey = key;
 
   if (!dialogEl) {
@@ -1192,6 +1246,7 @@ export function syncDomDialog(
     dialogEl.className = "uw2-card uw2-dialog-floating";
     host.appendChild(dialogEl);
   }
+  syncHudInputLock();
   dialogEl.classList.toggle("has-actions", !!fyn);
   dialogEl.innerHTML = "";
   if (d.eventArtUrl) {
@@ -1250,15 +1305,13 @@ export function syncDomDialog(
     row.className = "uw2-dialog-actions";
     const noBtn = document.createElement("button");
     noBtn.type = "button";
-    noBtn.className = "uw2-step-btn";
-    noBtn.style.padding = "8px 20px";
+    noBtn.className = "uw2-btn";
     noBtn.textContent = fyn.noLabel;
     noBtn.addEventListener("click", e => { e.stopPropagation(); fyn.onPick(0); });
 
     const yesBtn = document.createElement("button");
     yesBtn.type = "button";
     yesBtn.className = "uw2-btn uw2-btn-primary";
-    yesBtn.style.padding = "8px 22px";
     yesBtn.textContent = fyn.yesLabel;
     yesBtn.addEventListener("click", e => { e.stopPropagation(); fyn.onPick(1); });
 
@@ -1280,6 +1333,7 @@ export function runDomFloatingYesNo(scr: any, yesLabel = "是", noLabel = "否")
     let settled = false;
     let sawChoiceDownInside = false;
     document.body.dataset.uw2DialogChoice = "open";
+    syncHudInputLock();
     clearWorldHeldInputs();
     const markChoiceDown = () => { sawChoiceDownInside = true; };
     const guardChoiceClick = (e: MouseEvent) => {
@@ -1299,6 +1353,7 @@ export function runDomFloatingYesNo(scr: any, yesLabel = "是", noLabel = "否")
     const cleanup = () => {
       floatingYesNo = null;
       delete document.body.dataset.uw2DialogChoice;
+      syncHudInputLock();
       dialogEl?.removeEventListener("pointerdown", markChoiceDown, true);
       dialogEl?.removeEventListener("mousedown", markChoiceDown, true);
       dialogEl?.removeEventListener("touchstart", markChoiceDown, true);
