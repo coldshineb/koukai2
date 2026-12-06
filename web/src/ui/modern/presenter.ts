@@ -229,7 +229,7 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
     runTreasureChart: async (buildSpec, classicFallback) => {
       if (c().art) {
         const s = buildSpec();
-        await runDomTreasureChartModal({ ...s, art: c().art });
+        await runDomTreasureChartModal({ ...s, art: c().art, c: c() });
         return;
       }
       await classicFallback();

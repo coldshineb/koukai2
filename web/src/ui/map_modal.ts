@@ -3,6 +3,172 @@ import { WorldConst, heroFleet, isWorldCellExplored } from "../model/world_helpe
 import { createDomModal } from "./modal_base.ts";
 import { decodeCleanCstr, UI_FONT } from "./text_util.ts";
 
+export interface ChartPortMarker {
+  id: number;
+  wx: number;
+  wy: number;
+  name: string;
+  supply: boolean;
+}
+
+export interface ChartPortLabelBox<T extends ChartPortMarker = ChartPortMarker> {
+  pt: T;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** 为局部海域格子图叠加高清海岸浅滩渐变、浪花纹理、陆地起伏与经纬网格 */
+export function paintHdSeaDetailOverlay(
+  ctx: CanvasRenderingContext2D,
+  tiles: Uint8Array,
+  cols: number,
+  rows: number,
+  tilePx: number,
+  baseWX: number,
+  baseWY: number,
+  gridStep = 24,
+): void {
+  const hash2d = (wx: number, wy: number): number => {
+    let h = Math.imul(wx + 374761393, 668265263) ^ Math.imul(wy + 1274126177, 2246822519);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) & 255;
+  };
+  const isLandTile = (gx: number, gy: number): boolean => {
+    if (gx < 0 || gx >= cols || gy < 0 || gy >= rows) return false;
+    const v = tiles[gy * cols + gx];
+    return v !== 0xff && v >= 0x34;
+  };
+  for (let gy = 0; gy < rows; gy++) {
+    const wy = baseWY + gy;
+    for (let gx = 0; gx < cols; gx++) {
+      const t = tiles[gy * cols + gx];
+      if (t === 0xff) continue;
+      const wx = ((baseWX + gx) % 2160 + 2160) % 2160;
+      const px = gx * tilePx;
+      const py = gy * tilePx;
+      const h = hash2d(wx, wy);
+      if (t < 0x34) {
+        const dist1 =
+          isLandTile(gx - 1, gy) ||
+          isLandTile(gx + 1, gy) ||
+          isLandTile(gx, gy - 1) ||
+          isLandTile(gx, gy + 1);
+        const dist2 =
+          !dist1 &&
+          (isLandTile(gx - 2, gy) ||
+            isLandTile(gx + 2, gy) ||
+            isLandTile(gx, gy - 2) ||
+            isLandTile(gx, gy + 2) ||
+            isLandTile(gx - 1, gy - 1) ||
+            isLandTile(gx + 1, gy - 1) ||
+            isLandTile(gx - 1, gy + 1) ||
+            isLandTile(gx + 1, gy + 1));
+        if (dist1) {
+          ctx.fillStyle = "rgba(98, 196, 238, 0.17)";
+          ctx.fillRect(px, py, tilePx, tilePx);
+        } else if (dist2) {
+          ctx.fillStyle = "rgba(68, 160, 218, 0.08)";
+          ctx.fillRect(px, py, tilePx, tilePx);
+        } else if (h < 96) {
+          ctx.fillStyle = "rgba(6, 22, 52, 0.09)";
+          ctx.fillRect(px, py, tilePx, tilePx);
+        } else if (h > 195) {
+          ctx.fillStyle = "rgba(110, 186, 240, 0.07)";
+          ctx.fillRect(px, py, tilePx, tilePx);
+        }
+        if (((wx + wy * 3) & 3) === 0 && h > 110) {
+          ctx.fillStyle = "rgba(182, 228, 255, 0.14)";
+          ctx.fillRect(px + 1, py + ((h & 3) + 1), Math.max(2, tilePx - 2), 1);
+        }
+      } else if (t < 0x74) {
+        if (h < 85) {
+          ctx.fillStyle = "rgba(14, 38, 20, 0.10)";
+          ctx.fillRect(px, py, tilePx, tilePx);
+        } else if (h > 175) {
+          ctx.fillStyle = "rgba(226, 240, 168, 0.09)";
+          ctx.fillRect(px, py, tilePx, tilePx);
+        }
+        if (
+          (h & 7) === 0 &&
+          isLandTile(gx - 1, gy) &&
+          isLandTile(gx + 1, gy) &&
+          isLandTile(gx, gy - 1) &&
+          isLandTile(gx, gy + 1)
+        ) {
+          ctx.fillStyle = "rgba(10, 32, 16, 0.10)";
+          ctx.fillRect(px + 1, py + 2, 3, 2);
+        }
+      }
+    }
+  }
+  if (gridStep > 0) {
+    ctx.strokeStyle = "rgba(244, 220, 160, 0.14)";
+    ctx.lineWidth = 1;
+    const wPx = cols * tilePx;
+    const hPx = rows * tilePx;
+    for (let g = gridStep; g < cols; g += gridStep) {
+      const pos = g * tilePx + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(pos, 0);
+      ctx.lineTo(pos, hPx);
+      ctx.stroke();
+    }
+    for (let g = gridStep; g < rows; g += gridStep) {
+      const pos = g * tilePx + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(0, pos);
+      ctx.lineTo(wPx, pos);
+      ctx.stroke();
+    }
+  }
+}
+
+/** 在局部海域格子图上绘制已发现港口点位及港名小牌 */
+export function drawChartPortLabels<T extends ChartPortMarker>(
+  ctx: CanvasRenderingContext2D,
+  ports: readonly T[],
+  cols: number,
+  rows: number,
+  tilePx: number,
+  baseWX: number,
+  baseWY: number,
+  selectedPortId = -1,
+): ChartPortLabelBox<T>[] {
+  const boxes: ChartPortLabelBox<T>[] = [];
+  const wPx = cols * tilePx;
+  ctx.font = `700 12px ${UI_FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const pt of ports) {
+    let dx = pt.wx - baseWX;
+    if (dx < -1080) dx += 2160;
+    else if (dx > 1080) dx -= 2160;
+    const dy = pt.wy - baseWY;
+    if (dx < 0 || dx >= cols || dy < 0 || dy >= rows) continue;
+    const px = dx * tilePx + tilePx / 2;
+    const py = dy * tilePx + tilePx / 2;
+    ctx.fillStyle = pt.supply ? "#80d4ff" : "#ffe082";
+    ctx.beginPath();
+    ctx.arc(px, py, 4, 0, Math.PI * 2);
+    ctx.fill();
+    const tw = ctx.measureText(pt.name).width + 10;
+    const lx = Math.min(wPx - tw / 2 - 4, Math.max(tw / 2 + 4, px));
+    const ly = Math.max(12, py - 14);
+    const isSel = selectedPortId === pt.id;
+    ctx.fillStyle = isSel ? "rgba(64, 44, 14, 0.96)" : "rgba(8, 18, 34, 0.88)";
+    ctx.fillRect(lx - tw / 2, ly - 9, tw, 18);
+    ctx.strokeStyle = isSel ? "#fff0b8" : "rgba(232, 194, 114, 0.9)";
+    ctx.lineWidth = isSel ? 2 : 1;
+    ctx.strokeRect(lx - tw / 2, ly - 9, tw, 18);
+    ctx.fillStyle = "#fff4d6";
+    ctx.fillText(pt.name, lx, ly + 1);
+    boxes.push({ pt, x0: lx - tw / 2, y0: ly - 9, x1: lx + tw / 2, y1: ly + 9 });
+  }
+  return boxes;
+}
+
 export interface WorldChartOpts {
   canDelegate?: boolean;
   onDelegatePort?: (portId: number) => void;
@@ -304,123 +470,12 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
     }
 
     if (hdImg) {
-      const hash2d = (wx: number, wy: number): number => {
-        let h = Math.imul(wx + 374761393, 668265263) ^ Math.imul(wy + 1274126177, 2246822519);
-        h = Math.imul(h ^ (h >>> 13), 1274126177);
-        return ((h ^ (h >>> 16)) >>> 0) & 255;
-      };
-      const isLandTile = (gx: number, gy: number): boolean => {
-        if (gx < 0 || gx >= 72 || gy < 0 || gy >= 72) return false;
-        const v = localTiles[gy * 72 + gx];
-        return v !== 0xff && v >= 0x34;
-      };
-      for (let gy = 0; gy < 72; gy++) {
-        const wy = zoomRow * 24 + gy;
-        for (let gx = 0; gx < 72; gx++) {
-          const t = localTiles[gy * 72 + gx];
-          if (t === 0xff) continue;
-          const wx = (zoomCol * 24 + gx) % 2160;
-          const px = gx * tilePx;
-          const py = gy * tilePx;
-          const h = hash2d(wx, wy);
-          if (t < 0x34) {
-            const dist1 =
-              isLandTile(gx - 1, gy) ||
-              isLandTile(gx + 1, gy) ||
-              isLandTile(gx, gy - 1) ||
-              isLandTile(gx, gy + 1);
-            const dist2 =
-              !dist1 &&
-              (isLandTile(gx - 2, gy) ||
-                isLandTile(gx + 2, gy) ||
-                isLandTile(gx, gy - 2) ||
-                isLandTile(gx, gy + 2) ||
-                isLandTile(gx - 1, gy - 1) ||
-                isLandTile(gx + 1, gy - 1) ||
-                isLandTile(gx - 1, gy + 1) ||
-                isLandTile(gx + 1, gy + 1));
-            if (dist1) {
-              ctx.fillStyle = "rgba(98, 196, 238, 0.17)";
-              ctx.fillRect(px, py, tilePx, tilePx);
-            } else if (dist2) {
-              ctx.fillStyle = "rgba(68, 160, 218, 0.08)";
-              ctx.fillRect(px, py, tilePx, tilePx);
-            } else if (h < 96) {
-              ctx.fillStyle = "rgba(6, 22, 52, 0.09)";
-              ctx.fillRect(px, py, tilePx, tilePx);
-            } else if (h > 195) {
-              ctx.fillStyle = "rgba(110, 186, 240, 0.07)";
-              ctx.fillRect(px, py, tilePx, tilePx);
-            }
-            if (((wx + wy * 3) & 3) === 0 && h > 110) {
-              ctx.fillStyle = "rgba(182, 228, 255, 0.14)";
-              ctx.fillRect(px + 1, py + ((h & 3) + 1), 4, 1);
-            }
-          } else if (t < 0x74) {
-            if (h < 85) {
-              ctx.fillStyle = "rgba(14, 38, 20, 0.10)";
-              ctx.fillRect(px, py, tilePx, tilePx);
-            } else if (h > 175) {
-              ctx.fillStyle = "rgba(226, 240, 168, 0.09)";
-              ctx.fillRect(px, py, tilePx, tilePx);
-            }
-            if (
-              (h & 7) === 0 &&
-              isLandTile(gx - 1, gy) &&
-              isLandTile(gx + 1, gy) &&
-              isLandTile(gx, gy - 1) &&
-              isLandTile(gx, gy + 1)
-            ) {
-              ctx.fillStyle = "rgba(10, 32, 16, 0.10)";
-              ctx.fillRect(px + 1, py + 2, 3, 2);
-            }
-          }
-        }
-      }
-      ctx.strokeStyle = "rgba(244, 220, 160, 0.14)";
-      ctx.lineWidth = 1;
-      for (const gLine of [24 * tilePx, 48 * tilePx]) {
-        ctx.beginPath();
-        ctx.moveTo(gLine + 0.5, 0);
-        ctx.lineTo(gLine + 0.5, sz);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(0, gLine + 0.5);
-        ctx.lineTo(sz, gLine + 0.5);
-        ctx.stroke();
-      }
+      paintHdSeaDetailOverlay(ctx, localTiles, 72, 72, tilePx, zoomCol * 24, zoomRow * 24, 24);
     }
 
     const baseWX = zoomCol * 24;
     const baseWY = zoomRow * 24;
-    ctx.font = `700 12px ${UI_FONT}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    for (const pt of ports) {
-      let dx = pt.wx - baseWX;
-      if (dx < -1080) dx += 2160;
-      else if (dx > 1080) dx -= 2160;
-      const dy = pt.wy - baseWY;
-      if (dx < 0 || dx >= 72 || dy < 0 || dy >= 72) continue;
-      const px = dx * tilePx + tilePx / 2;
-      const py = dy * tilePx + tilePx / 2;
-      ctx.fillStyle = pt.supply ? "#80d4ff" : "#ffe082";
-      ctx.beginPath();
-      ctx.arc(px, py, 4, 0, Math.PI * 2);
-      ctx.fill();
-      const tw = ctx.measureText(pt.name).width + 10;
-      const lx = Math.min(sz - tw / 2 - 4, Math.max(tw / 2 + 4, px));
-      const ly = Math.max(12, py - 14);
-      const isSel = selectedPort?.id === pt.id;
-      ctx.fillStyle = isSel ? "rgba(64, 44, 14, 0.96)" : "rgba(8, 18, 34, 0.88)";
-      ctx.fillRect(lx - tw / 2, ly - 9, tw, 18);
-      ctx.strokeStyle = isSel ? "#fff0b8" : "rgba(232, 194, 114, 0.9)";
-      ctx.lineWidth = isSel ? 2 : 1;
-      ctx.strokeRect(lx - tw / 2, ly - 9, tw, 18);
-      ctx.fillStyle = "#fff4d6";
-      ctx.fillText(pt.name, lx, ly + 1);
-      localPortBoxes.push({ pt, x0: lx - tw / 2, y0: ly - 9, x1: lx + tw / 2, y1: ly + 9 });
-    }
+    localPortBoxes = drawChartPortLabels(ctx, ports, 72, 72, tilePx, baseWX, baseWY, selectedPort?.id ?? -1);
 
     let hdx = fx - baseWX;
     if (hdx < -1080) hdx += 2160;

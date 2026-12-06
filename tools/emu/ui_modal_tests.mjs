@@ -17,6 +17,7 @@ export { ModernSaveModal } from "../../web/src/ui/save_modal.ts";
 export { renderPersonDetailsCard, renderPersonListItem, renderPersonStatGrid } from "../../web/src/ui/info_cards.ts";
 export { ModernShell } from "../../web/src/ui/shell.ts";
 export { mountDomWorldChart } from "../../web/src/ui/map_modal.ts";
+export { runDomTreasureChartModal } from "../../web/src/ui/sea_modal.ts";
 export { GameRuntime } from "../../web/src/core/runtime.ts";
 export { syncDomWorldHud } from "../../web/src/ui/world_hud.ts";
 export { bindInput } from "../../web/src/core/input.js";
@@ -1599,6 +1600,71 @@ await test("syncDomWorldHud shows port nation, build countdown, and gates suppor
     supBtn.dispatch("click", { stopPropagation() {} });
     const supGrid = findAll(overlay, el => el.className?.includes("uw2-hud-sup-grid"))[0];
     assert.ok(supGrid && supGrid.innerHTML.includes("88%"), "support percentage displayed after expanding drawer");
+  });
+});
+
+await test("runDomTreasureChartModal uses pure HD seachip without world minimap, sea group, retro toggle, or out-of-bounds spoilers", async () => {
+  await withFakeDom(async ({ fakeBody, findAll }) => {
+    const st = new M.GameState();
+    const m = st.model;
+    const enc = s => Buffer.from(s, "utf8");
+    const codec = { decode: b => Buffer.from(b).toString("utf8") };
+
+    // 远在万里之外的已发现港 + 图框内未发现港 + 千里之外的我方舰队：均不得泄露任何提示
+    M.writeCstrAtAddr(m, m.port(0).addr + 0x04, enc("里斯本"));
+    m.port(0).x = 120;
+    m.port(0).y = 120;
+    m.port(0).region = 0x10;
+    m.portEconomy(0).regionGroup = 0;
+
+    M.writeCstrAtAddr(m, m.port(1).addr + 0x04, enc("隐秘港"));
+    m.port(1).x = 602;
+    m.port(1).y = 258;
+    m.port(1).region = 0; // 未发现
+
+    const fl = M.heroFleet(m);
+    fl.x = 120;
+    fl.y = 120;
+
+    const loadedUrls = [];
+    const art = {
+      baseUrl: "/assets/art",
+      sheet: () => ({ cols: 16, w: 128, h: 128, tileW: 8, tileH: 8, count: 256 }),
+      sheetUrl: () => "/assets/art/sheets/seachip.png",
+      hdSheetUrl: () => "/assets/art/hd/sheets/seachip.png",
+      getImage: () => null,
+      loadImage: async url => {
+        loadedUrls.push(url);
+        return null;
+      },
+    };
+    const wm = { decodeChart: (_st, _idx, _cell, buf) => buf.fill(0x41) };
+
+    const closed = M.runDomTreasureChartModal({
+      title: "古代秘宝图",
+      x: 600,
+      y: 260,
+      art,
+      wm,
+      st: m.st,
+      c: { state: st, codec, messageText: () => "伊比利亚" },
+    });
+    await new Promise(r => setTimeout(r, 10));
+
+    assert.ok(loadedUrls.includes("/assets/art/hd/sheets/seachip.png"), "treasure chart loads HD seachip sheet");
+    assert.ok(!loadedUrls.some(u => u.includes("g1_25")), "no global minimap spoiler loaded");
+
+    const allText = findAll(fakeBody, el => Boolean(el.textContent)).map(el => el.textContent).join(" ");
+    assert.ok(!allText.includes("里斯本") && !allText.includes("隐秘港") && !allText.includes("伊比利亚"), "does not spoil region or distant/undiscovered ports");
+    assert.ok(!allText.includes("怀旧原版") && !allText.includes("高清海图"), "no retro/HD toggle bar rendered");
+    assert.ok(!allText.includes("图内已知港") && !allText.includes("我方舰队"), "omits legend when neither port nor fleet is inside the 48x48 box");
+
+    const canvases = findAll(fakeBody, el => el.tagName === "CANVAS");
+    assert.equal(canvases.length, 1, "renders pure single 48x48 HD treasure canvas");
+    assert.ok(canvases[0].classList?.contains("uw2-treasure-canvas"), "uses treasure canvas class");
+
+    findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
+    await closed;
   });
 });
 

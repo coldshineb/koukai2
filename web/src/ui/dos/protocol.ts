@@ -224,7 +224,7 @@ export interface IGameUIWorkbenches {
   runWorldChart: (opts: { title: string; scene: any }, classicFallback: () => Promise<void>) => Promise<void>;
   runPortMap: (cmd: any, buildTitle: () => string, classicFallback: () => Promise<void>) => Promise<void>;
   runTreasureChart: (
-    buildSpec: () => { title: string; x: number; y: number; wm: any; st: any },
+    buildSpec: () => { title: string; x: number; y: number; wm: any; st: any; c?: any },
     classicFallback: () => Promise<void>,
   ) => Promise<void>;
   runLordInfo: (

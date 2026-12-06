@@ -1,5 +1,8 @@
 // ui/sea_modal.ts — 海上与上陆探索专用 DOM 弹窗（从 scenes/land.js、scenes/sea.js 抽出）
 import { createDomModal } from "./modal_base.ts";
+import { WorldConst, heroFleet } from "../model/world_helpers.ts";
+import { decodeCleanCstr, toSimp } from "./text_util.ts";
+import { ChartPortMarker, drawChartPortLabels, paintHdSeaDetailOverlay } from "./map_modal.ts";
 
 export interface LandRepairRow {
   label: string;
@@ -329,90 +332,247 @@ export interface TreasureChartOptions {
   art: any;
   wm: any;
   st: any;
+  c?: any;
 }
 
-/** 宝藏图 / 发现物局部海域画布弹窗，绘制 48×48 海域格与红色 X 宝藏坐标标记 */
+const wrapWorldDeltaX = (dx: number): number => ((((dx % 2160) + 3240) % 2160) - 1080);
+
+function drawTreasureCrosshair(ctx: CanvasRenderingContext2D, px: number, py: number): void {
+  ctx.save();
+  ctx.fillStyle = "rgba(220, 38, 38, 0.22)";
+  ctx.beginPath();
+  ctx.arc(px, py, 14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 228, 148, 0.9)";
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.arc(px, py, 14, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = "#fff4d2";
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(px - 9, py - 9);
+  ctx.lineTo(px + 9, py + 9);
+  ctx.moveTo(px + 9, py - 9);
+  ctx.lineTo(px - 9, py + 9);
+  ctx.stroke();
+  ctx.strokeStyle = "#dc2626";
+  ctx.lineWidth = 2.8;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 宝藏图 / 发现物局部海域画布弹窗（高清局部海图渲染，不剧透图外位置与未发现港口） */
 export async function runDomTreasureChartModal(opts: TreasureChartOptions): Promise<void> {
-  const { title, x, y, art, wm, st } = opts;
-  let di = Math.trunc(x / 0x18);
-  let si = Math.trunc(y / 0x18);
-  if (x % 0x18 < 0x0c) di = (di + 0x59) % 0x5a;
-  if (y % 0x18 < 0x0c && si) si--;
+  const { title, x, y, art, wm, st, c } = opts;
+  const normX = ((Math.round(x) % 2160) + 2160) % 2160;
+  const normY = Math.round(y);
+  let di = Math.trunc(normX / 0x18);
+  let si = Math.trunc(normY / 0x18);
+  if (normX % 0x18 < 0x0c) di = (di + 0x59) % 0x5a;
+  if (normY % 0x18 < 0x0c && si) si--;
+
+  const baseWX = di * 24;
+  const baseWY = si * 24;
+
+  const m = c?.state?.model ?? null;
+  const codec = c?.codec;
+  const dec = (bts: Uint8Array) => (codec ? toSimp(decodeCleanCstr(codec, bts)) : "");
+  const discoveredInBox: ChartPortMarker[] = [];
+
+  if (m) {
+    for (let p = 0; p < WorldConst.TOTAL_PORTS; p++) {
+      const pv = m.port(p);
+      if (!(pv.region & WorldConst.PORT_DISCOVERED_BIT)) continue;
+      const px = (((pv.x << 16) >> 16) % 2160 + 2160) % 2160;
+      const py = (pv.y << 16) >> 16;
+      const dx = wrapWorldDeltaX(px - baseWX);
+      const dy = py - baseWY;
+      if (dx < 0 || dx >= 48 || dy < 0 || dy >= 48) continue;
+      discoveredInBox.push({
+        id: p,
+        wx: px,
+        wy: py,
+        name: dec(pv.nameBytes) || `港口 #${p}`,
+        supply: p >= WorldConst.NORMAL_PORTS,
+      });
+    }
+  }
+
+  let frx = -1;
+  let fry = -1;
+  if (m) {
+    const fl = heroFleet(m);
+    const fleetX = (((fl.x << 16) >> 16) % 2160 + 2160) % 2160;
+    const fleetY = (fl.y << 16) >> 16;
+    frx = wrapWorldDeltaX(fleetX - baseWX);
+    fry = fleetY - baseWY;
+  }
 
   const tileBuf = new Uint8Array(0x60 * 0x60);
-  const sheetMeta = art.sheet("seachip");
-  const sheetImg = sheetMeta
-    ? (art.getImage(art.sheetUrl("seachip")) || await art.loadImage(art.sheetUrl("seachip")).catch(() => null))
-    : null;
+  const tiles48 = new Uint8Array(48 * 48).fill(0xff);
+  if (wm && st) {
+    const loadQuad = (qx: number, qy: number, bc: number, br: number) => {
+      bc = ((bc % 0x5a) + 0x5a) % 0x5a;
+      if (br < 0 || br >= 0x2d) return;
+      const itIdx = (3 * Math.trunc(br / 0x2d) + Math.trunc(bc / 0x1e)) & 0xff;
+      let ox = 0x18;
+      let oy = 0x18;
+      let r = (br % 0x2d) - 1;
+      let cIdx = (bc % 0x1e) - 1;
+      if (cIdx < 0) { cIdx = 0; ox = 0; } else if (cIdx > 0x1b) { ox = 0x30; cIdx = 0x1b; }
+      if (r < 0) { r = 0; oy = 0; } else if (r > 0x2a) { oy = 0x30; r = 0x2a; }
+      wm.decodeChart(st, itIdx, 0x1e * r + cIdx, tileBuf);
+      for (let rr = 0; rr < 24; rr++) {
+        for (let cc = 0; cc < 24; cc++) {
+          tiles48[(qy + rr) * 48 + (qx + cc)] = tileBuf[0x60 * (oy + rr) + ox + cc];
+        }
+      }
+    };
+    loadQuad(0, 0, di, si);
+    loadQuad(24, 0, di + 1, si);
+    loadQuad(0, 24, di, si + 1);
+    loadQuad(24, 24, di + 1, si + 1);
+  }
+
+  const sheetMeta = art?.sheet?.("seachip") ?? null;
+  const stdUrl = sheetMeta ? art?.sheetUrl?.("seachip") ?? null : null;
+  const hdUrl = sheetMeta ? art?.hdSheetUrl?.("seachip") ?? null : null;
+
+  let stdImg: HTMLImageElement | null = stdUrl ? art?.getImage?.(stdUrl) ?? null : null;
+  let hdImg: HTMLImageElement | null = hdUrl ? art?.getImage?.(hdUrl) ?? null : null;
+
+  const rx = wrapWorldDeltaX(normX - baseWX);
+  const ry = normY - baseWY;
+  const targetInBox = rx >= 0 && rx < 48 && ry >= 0 && ry < 48;
+  const fleetInBox = frx >= 0 && frx < 48 && fry >= 0 && fry < 48;
 
   await new Promise<void>(resolve => {
+    let closed = false;
     const h = createDomModal({
       title,
       size: "md",
       cancelable: true,
       closeLabel: "关闭",
-      onCancel: () => resolve(),
+      onCancel: () => {
+        closed = true;
+        resolve();
+      },
     });
+    h.modal.classList.add("uw2-treasure-modal");
+
+    const stage = document.createElement("div");
+    stage.className = "uw2-treasure-stage";
+    const tilePx = 9;
     const cv = document.createElement("canvas");
-    cv.width = 48 * 8;
-    cv.height = 48 * 8;
-    cv.style.cssText =
-      "width:100%;max-width:420px;aspect-ratio:1/1;margin:0 auto;display:block;border-radius:8px;" +
-      "border:2px solid var(--uw2-gold);background:#0c2648;image-rendering:pixelated;";
-    const ctx = cv.getContext("2d");
-    if (ctx && sheetMeta && sheetImg) {
-      ctx.imageSmoothingEnabled = false;
-      const sxScale = (sheetImg.naturalWidth || sheetMeta.w) / sheetMeta.w;
-      const syScale = (sheetImg.naturalHeight || sheetMeta.h) / sheetMeta.h;
-      const drawQuad = (qx: number, qy: number, bc: number, br: number) => {
-        bc = ((bc % 0x5a) + 0x5a) % 0x5a;
-        if (br < 0 || br >= 0x2d) return;
-        const itIdx = (3 * Math.trunc(br / 0x2d) + Math.trunc(bc / 0x1e)) & 0xff;
-        let ox = 0x18, oy = 0x18, r = (br % 0x2d) - 1, c = (bc % 0x1e) - 1;
-        if (c < 0) { c = 0; ox = 0; } else if (c > 0x1b) { ox = 0x30; c = 0x1b; }
-        if (r < 0) { r = 0; oy = 0; } else if (r > 0x2a) { oy = 0x30; r = 0x2a; }
-        wm.decodeChart(st, itIdx, 0x1e * r + c, tileBuf);
-        for (let rr = 0; rr < 24; rr++) {
-          for (let cc = 0; cc < 24; cc++) {
-            const t = tileBuf[0x60 * (oy + rr) + ox + cc];
+    cv.className = "uw2-treasure-canvas";
+    cv.width = 48 * tilePx;
+    cv.height = 48 * tilePx;
+    stage.append(cv);
+    h.body.append(stage);
+
+    if (discoveredInBox.length || fleetInBox) {
+      const legend = document.createElement("div");
+      legend.className = "uw2-treasure-legend";
+      legend.innerHTML =
+        `<span><b class="is-x">✕</b> 藏宝标记</span>` +
+        (discoveredInBox.length ? `<span><b class="is-port">●</b> 图内已知港</span>` : "") +
+        (fleetInBox ? `<span><b class="is-fleet">●</b> 我方舰队</span>` : "");
+      h.body.append(legend);
+    }
+
+    const drawLocalChart = () => {
+      const ctx = cv.getContext?.("2d");
+      if (!ctx) return;
+      const sz = cv.width;
+      ctx.fillStyle = "#0a1f3d";
+      ctx.fillRect(0, 0, sz, sz);
+
+      const hdActive = Boolean(hdImg);
+      const sheet = hdImg ?? stdImg;
+      if (sheet && sheetMeta) {
+        ctx.imageSmoothingEnabled = hdActive;
+        if (hdActive) ctx.imageSmoothingQuality = "high";
+        const sxScale = (sheet.naturalWidth || sheetMeta.w) / sheetMeta.w;
+        const syScale = (sheet.naturalHeight || sheetMeta.h) / sheetMeta.h;
+        for (let rr = 0; rr < 48; rr++) {
+          for (let cc = 0; cc < 48; cc++) {
+            const t = tiles48[rr * 48 + cc];
+            if (t === 0xff || t >= sheetMeta.count) continue;
             const col = t % sheetMeta.cols;
             const row = Math.floor(t / sheetMeta.cols);
             ctx.drawImage(
-              sheetImg,
+              sheet,
               col * sheetMeta.tileW * sxScale,
               row * sheetMeta.tileH * syScale,
               sheetMeta.tileW * sxScale,
               sheetMeta.tileH * syScale,
-              (qx + cc) * 8,
-              (qy + rr) * 8,
-              8,
-              8,
+              cc * tilePx,
+              rr * tilePx,
+              tilePx,
+              tilePx,
             );
           }
         }
-      };
-      drawQuad(0, 0, di, si);
-      drawQuad(24, 0, di + 1, si);
-      drawQuad(0, 24, di, si + 1);
-      drawQuad(24, 24, di + 1, si + 1);
-      // 绘制红色 X 宝藏标记
-      let rx = x - di * 24;
-      if (rx < -1080) rx += 2160;
-      else if (rx > 1080) rx -= 2160;
-      const ry = y - si * 24;
-      if (rx >= 0 && rx < 48 && ry >= 0 && ry < 48) {
-        const px = rx * 8 + 4;
-        const py = ry * 8 + 4;
-        ctx.strokeStyle = "#dc2626";
-        ctx.lineWidth = 3;
+      }
+
+      paintHdSeaDetailOverlay(ctx, tiles48, 48, 48, tilePx, baseWX, baseWY, 24);
+      const vig = ctx.createRadialGradient(sz / 2, sz / 2, sz * 0.34, sz / 2, sz / 2, sz * 0.72);
+      vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+      vig.addColorStop(1, "rgba(38, 22, 6, 0.24)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, sz, sz);
+
+      if (discoveredInBox.length) {
+        drawChartPortLabels(ctx, discoveredInBox, 48, 48, tilePx, baseWX, baseWY);
+      }
+
+      if (fleetInBox) {
+        const fpx = frx * tilePx + tilePx / 2;
+        const fpy = fry * tilePx + tilePx / 2;
+        if (targetInBox) {
+          const tpx = rx * tilePx + tilePx / 2;
+          const tpy = ry * tilePx + tilePx / 2;
+          ctx.save();
+          ctx.strokeStyle = "rgba(255, 224, 130, 0.72)";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(fpx, fpy);
+          ctx.lineTo(tpx, tpy);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = "#ff4d4d";
         ctx.beginPath();
-        ctx.moveTo(px - 8, py - 8);
-        ctx.lineTo(px + 8, py + 8);
-        ctx.moveTo(px + 8, py - 8);
-        ctx.lineTo(px - 8, py + 8);
+        ctx.arc(fpx, fpy, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.8;
         ctx.stroke();
       }
+
+      if (targetInBox) {
+        drawTreasureCrosshair(ctx, rx * tilePx + tilePx / 2, ry * tilePx + tilePx / 2);
+      }
+    };
+
+    drawLocalChart();
+
+    if (stdUrl && !stdImg) {
+      void art?.loadImage?.(stdUrl).then((img: HTMLImageElement | null) => {
+        stdImg = img;
+        if (!closed && img && !hdImg) drawLocalChart();
+      }).catch(() => {});
     }
-    h.body.appendChild(cv);
+    if (hdUrl && !hdImg) {
+      void art?.loadImage?.(hdUrl).then((img: HTMLImageElement | null) => {
+        hdImg = img;
+        if (!closed && img) drawLocalChart();
+      }).catch(() => {});
+    }
   });
 }
