@@ -292,7 +292,7 @@ class PixelGlyphCache {
     const pxW = wCols * 8;
     g.clearRect(0, 0, 16, 16);
     g.fillStyle = "#ffffff";
-    g.font = '16px "SimSun", "NSimSun", "Songti SC", "PMingLiU", "Microsoft YaHei", monospace';
+    g.font = '16px "Noto Serif SC", monospace';
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText(ch, pxW * 0.5, 8.5, pxW);

@@ -1,11 +1,12 @@
 // ui/modern/settings_controller.ts — 现代 DOM 环境设置弹窗控制器
 import { OptionFlag } from "../../model/flags.ts";
 import { createDefaultPrefs, RULE_TOGGLES, savePrefs } from "../../core/prefs.ts";
+import type { UiScalePref } from "../../core/prefs.ts";
+import { applyUiScale, UI_SCALE_OPTIONS } from "../../core/ui_scale.ts";
 import { formatBuildTimestamp, getBuildBadgeLabel, getBuildInfo } from "../../core/build_info.ts";
 import { UI_STR } from "../strings.ts";
 import { runDomSettingsModal } from "../settings_modal.ts";
 import { openDomUpdateModal } from "../update_modal.ts";
-import { clearComposedPortraitCache, syncDomDialog, syncPortraitRenderingClass } from "../modal_base.ts";
 import { getNativePlatform } from "../../save/storage_bridge.ts";
 
 export async function runModernSettings(ctx: any): Promise<void> {
@@ -66,24 +67,6 @@ export async function runModernSettings(ctx: any): Promise<void> {
         get: () => prefs.bgmPack === "cd30",
         toggle: togglePack,
       },
-      {
-        label: "角色头像",
-        onText: "高清重绘",
-        offText: "原版像素",
-        hint: "切换全角色、外传人物及随机海盗/航海士拼合头像为复刻水彩重绘或原版像素",
-        get: () => prefs.hdPortraits !== false,
-        toggle: () => {
-          prefs.hdPortraits = !(prefs.hdPortraits !== false);
-          savePrefs(prefs);
-          ctx.art?.setHdPortraits?.(prefs.hdPortraits);
-          clearComposedPortraitCache();
-          syncPortraitRenderingClass(prefs.hdPortraits);
-          if (ctx.scr) {
-            ctx.scr.dirty = true;
-            if (ctx.scr.wideDialog) syncDomDialog(ctx.art, ctx.scr.wideDialog);
-          }
-        },
-      },
       ...(getNativePlatform() === null
         ? [{
             label: "防标签页休眠保活",
@@ -102,6 +85,19 @@ export async function runModernSettings(ctx: any): Promise<void> {
     sliders: [
       { label: SL[3], min: 0, max: 10, get: () => g.seaScroll, set: v => setSlider("seaScroll", 10, v) },
       { label: SL[4], min: 0, max: 10, get: () => g.seaSpeed, set: v => setSlider("seaSpeed", 10, v) },
+    ],
+    choices: [
+      {
+        label: "界面缩放",
+        hint: "自动根据 2K/4K 高分屏放大文字与面板，也可手动固定缩放比例",
+        options: UI_SCALE_OPTIONS,
+        get: () => prefs.uiScale ?? "auto",
+        set: (v: string) => {
+          prefs.uiScale = v as UiScalePref;
+          savePrefs(prefs);
+          applyUiScale(prefs);
+        },
+      },
     ],
     ruleToggles: mapPrefToggles(RULE_TOGGLES),
     assistToggles: [

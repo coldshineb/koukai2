@@ -3,7 +3,7 @@ import { GameConst } from "../../model/flags.ts";
 import { getCashCap } from "../../core/prefs.ts";
 import { domS16, calcDepositLimit, canTakeLoan, calcLoanLimit } from "../../domain/economy.ts";
 import { decodeCleanCstr } from "../text_util.ts";
-import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
+import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 // ============================================================================
@@ -121,10 +121,10 @@ export function runDomBankWorkbench(bank: any): Promise<void> {
 
         const numInp = document.createElement("input");
         numInp.type = "number";
+        numInp.className = "uw2-amount-input";
         numInp.min = "0";
         numInp.max = String(max);
         numInp.value = String(amt);
-        numInp.style.cssText = "width:100%;padding:8px 12px;font-size:18px;font-weight:700;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);";
 
         const slider = document.createElement("input");
         slider.type = "range";
@@ -134,13 +134,16 @@ export function runDomBankWorkbench(bank: any): Promise<void> {
         slider.max = String(max);
         slider.value = String(amt);
 
-        const syncVal = (v: number) => {
-          amt = Math.max(0, Math.min(max, Math.trunc(v || 0)));
-          numInp.value = String(amt);
-          slider.value = String(amt);
-        };
-        numInp.addEventListener("input", () => syncVal(Number(numInp.value)));
-        slider.addEventListener("input", () => syncVal(Number(slider.value)));
+        const syncVal = bindNumericDraftPair({
+          input: numInp,
+          slider,
+          min: 0,
+          max,
+          fallback: 0,
+          onChange: v => {
+            amt = v;
+          },
+        });
 
         const quickRow = document.createElement("div");
         quickRow.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";

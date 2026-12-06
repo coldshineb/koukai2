@@ -528,7 +528,7 @@ export function runDomPersonPicker(
     };
 
     onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (sortOpen && e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();

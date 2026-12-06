@@ -765,16 +765,6 @@
       "w": 480,
       "h": 176
     },
-    "hero_select_gaiden": {
-      "path": "backgrounds/hero_select_gaiden.png",
-      "w": 640,
-      "h": 400
-    },
-    "worldmap_gaiden": {
-      "path": "backgrounds/worldmap_gaiden.png",
-      "w": 640,
-      "h": 400
-    },
     "end_logo": {
       "path": "backgrounds/end_logo.png",
       "w": 640,

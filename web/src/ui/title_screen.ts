@@ -317,7 +317,7 @@ const SVG_QUIT = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" st
 const TITLE_MENU_META: Record<string, { ico: string; sub: string }> = {
   继续航海进度: { ico: SVG_ANCHOR, sub: "CONTINUE VOYAGE" },
   开始新航海: { ico: SVG_COMPASS, sub: "NEW EXPEDITION" },
-  环境设定: { ico: SVG_HELM, sub: "PREFERENCES" },
+  设置: { ico: SVG_HELM, sub: "PREFERENCES" },
   结束游戏: { ico: SVG_QUIT, sub: "QUIT TO PORT" },
 };
 

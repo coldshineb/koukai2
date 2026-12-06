@@ -44,8 +44,7 @@ function makeInlineSelect(
   lbl.style.cssText = "font-size:12.5px;font-weight:600;white-space:nowrap;";
   lbl.textContent = label;
   const sel = document.createElement("select");
-  sel.className = "uw2-input";
-  sel.style.cssText = "flex:0 1 168px;min-width:116px;margin-left:auto;";
+  sel.className = "uw2-input uw2-exp-sel-inline";
   let hasValue = false;
   for (const opt of options) {
     const o = document.createElement("option");

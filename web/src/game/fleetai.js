@@ -556,7 +556,14 @@ export class FleetAI {
       if (m.globals.port !== GameConst.EMPTY_SLOT || !this.sea.inRegion(fl.x, fl.y)) { fl.routeFlags = fl.routeFlags & 0x7fff; continue; }
       const t = this.contact(fl);
       if (t !== GameConst.EMPTY_SLOT) { await this.fight(t, fl); continue; }
-      if (this.sameDest(fl) && fl.mission !== 4) this.atDest(fl, false);
+      if (navFix && (fl.mission <= 2 || fl.mission === 9) && fl.target < WorldConst.TOTAL_PORTS) {
+        if (this.sameDest(fl) || sea.isAtTargetDockRing(fl, fl.target)) {
+          this.atDest(fl, false);
+          continue;
+        }
+      } else if (this.sameDest(fl) && fl.mission !== 4) {
+        this.atDest(fl, false);
+      }
       let d = sea.autoSteer(fl) & 0xff;                                       // 2e09:3321 = 313b1 (失败 = FF)
       if (d === 8) { fl.flags = fl.flags | FleetFlag.ARRIVED; continue; }
       if (navFix && d === 0xff) {
@@ -604,11 +611,12 @@ export class FleetAI {
     const track = (this._npcTrack ??= new Map());
     let rec = track.get(k);
     if (!rec) { rec = { x: ox, y: oy, n: 0 }; track.set(k, rec); }
-    if (Math.abs(this.sea.wrapDeltaX(rec.x, fl.x)) <= 1 && Math.abs(faS16(fl.y - rec.y)) <= 1) {
+    if (Math.abs(this.sea.wrapDeltaX(rec.x, fl.x)) <= 2 && Math.abs(faS16(fl.y - rec.y)) <= 2) {
       rec.n++;
       if (rec.n >= 20) {
         rec.n = 0;
         fl.routeFlags = (fl.routeFlags & 0x100) | 0x4000;
+        this.sea.route(fl.addr);
         this.recoverNpcStep(k, fl, fl.dir, v);
       }
     } else {

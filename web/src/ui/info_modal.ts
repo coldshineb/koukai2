@@ -13,7 +13,7 @@ import {
 import { ListSelect } from "./dos/listsel.js";
 import { captureConsoleText, decodeCleanCstr } from "./text_util.ts";
 import { renderTalkCardHead } from "./buildings/shared.ts";
-import { createDomModal, createScrollMemory, getPersonPortraitSrc, splitLordHeader, syncTabButtons } from "./modal_base.ts";
+import { createDomModal, createScrollMemory, createSegGroup, getPersonPortraitSrc, splitLordHeader, syncTabButtons } from "./modal_base.ts";
 import { UI_STR } from "./strings.ts";
 import { formatGaidenLogEntry, getGaidenActiveMissions, getGaidenContracts } from "../game/gaiden_info.ts";
 import {
@@ -259,14 +259,14 @@ function mountMateWageForm(
       terms.max,
       terms.current + Math.ceil((Math.max(0, 100 - terms.person.loyalty) * 5) / 10) * 10,
     );
-    const quickBtns = [
-      button("+10", () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(Number(input.value || terms.current) + 10); }, "uw2-step-btn"),
-      button("+50", () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(Number(input.value || terms.current) + 50); }, "uw2-step-btn"),
-      button("+100", () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(Number(input.value || terms.current) + 100); }, "uw2-step-btn"),
-      button("满忠诚", () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(maxLoyWage); }, "uw2-step-btn"),
-    ];
+    const quickSeg = createSegGroup([
+      { label: "+10", onClick: () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(Number(input.value || terms.current) + 10); } },
+      { label: "+50", onClick: () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(Number(input.value || terms.current) + 50); } },
+      { label: "+100", onClick: () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(Number(input.value || terms.current) + 100); } },
+      { label: "满忠诚", onClick: () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(maxLoyWage); } },
+    ]);
 
-    ctrlRow.append(input, ...quickBtns);
+    ctrlRow.append(input, quickSeg.root);
 
     slider.addEventListener("input", () => {
       speech.textContent = notice || cmd.wagePromptText(pid);

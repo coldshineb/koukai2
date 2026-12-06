@@ -456,9 +456,9 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
             const curName = decodeCleanCstr(codec, ship.nameBytes);
             const inp = document.createElement("input");
             inp.type = "text";
+            inp.className = "uw2-input uw2-input-block";
             inp.maxLength = 12;
             inp.value = curName;
-            inp.style.cssText = "width:100%;padding:8px 12px;font-size:16px;font-weight:700;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);";
             const btn = document.createElement("button");
             btn.className = "uw2-btn uw2-btn-primary";
             btn.style.alignSelf = "flex-start";

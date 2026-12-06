@@ -15,6 +15,7 @@ import { personRawBytes, WorldConst } from "../../model/world_helpers.ts";
 import { VIEW_H, VIEW_W } from "../../core/screen.js";
 import { captureConsoleText, createEscStripper, stripEscBytes, toSimp } from "../text_util.ts";
 import {
+  bindNumericDraftPair,
   getBuildingArtUrl,
   getPersonPortraitSrc,
   runDomControls,
@@ -716,9 +717,6 @@ export class ModernGameUI implements IGameUI {
         gl?.releaseSeaTextures?.();
         art.retainPortHdStyle?.(sn, typeof stIdx === "number" ? stIdx : null);
         const entries: Array<{ key: string; url: string | null | undefined }> = [
-          { key: "alb", url: art.hdSheetUrl?.(sn) },
-          { key: "nrm", url: art.hdSheetNormalUrl?.(sn) },
-          { key: "mat", url: art.hdSheetMatUrl?.(sn) },
           { key: "chAlb", url: art.hdSheetUrl?.("chars") },
           { key: "chNrm", url: art.hdSheetNormalUrl?.("chars") },
           { key: "ground_alb", url: art.hdGroundAtlasUrl?.() },
@@ -1245,16 +1243,11 @@ export class ModernGameUI implements IGameUI {
       );
     } else {
       const p = Math.max(0, portId);
-      const set = p < 100 ? (pa.chipNo?.[p] ?? 0) : 3;
-      const sn = `portchip_${set}`;
       const m = p < 100 ? p : 100;
       const hdRec = pa.hdPorts?.ports?.[m];
       const stIdx = hdRec && pa.hdPorts?.styles?.[hdRec.s] ? hdRec.s : undefined;
       const skipChars = campaign === "gaiden" && !art.hasOverlay;
       entries.push(
-        { key: "alb", url: art.hdSheetUrl?.(sn) },
-        { key: "nrm", url: art.hdSheetNormalUrl?.(sn) },
-        { key: "mat", url: art.hdSheetMatUrl?.(sn) },
         ...(!skipChars
           ? [
               { key: "chAlb", url: art.hdSheetUrl?.("chars") },
@@ -1535,13 +1528,14 @@ export class ModernGameUI implements IGameUI {
       range.className = "uw2-slider";
       range.style.width = "100%";
 
-      const sync = (v: number) => {
-        const clamped = Math.max(min, Math.min(max, Math.trunc(v) || 0));
-        num.value = String(clamped);
-        range.value = String(clamped);
-      };
-      num.addEventListener("input", () => sync(Number(num.value)));
-      range.addEventListener("input", () => sync(Number(range.value)));
+      const sync = bindNumericDraftPair({
+        input: num,
+        slider: range,
+        min,
+        max,
+        fallback: min,
+        onChange: () => {},
+      });
 
       const quick = document.createElement("div");
       quick.className = "uw2-group";
@@ -1601,16 +1595,10 @@ export class ModernGameUI implements IGameUI {
 
       const inp = document.createElement("input");
       inp.type = "text";
+      inp.className = "uw2-input uw2-input-block";
       inp.maxLength = 16;
       inp.value = opts.defaultValue ?? "";
       inp.placeholder = "支持直接输入简体/繁体中文或英文 (UTF-8)";
-      inp.style.width = "100%";
-      inp.style.padding = "8px 12px";
-      inp.style.fontSize = "16px";
-      inp.style.border = "1px solid var(--uw2-gold)";
-      inp.style.borderRadius = "6px";
-      inp.style.background = "#fffdf6";
-      inp.style.color = "var(--uw2-ink)";
 
       const statusEl = document.createElement("div");
       statusEl.style.fontSize = "12px";

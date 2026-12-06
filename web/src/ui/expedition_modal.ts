@@ -13,8 +13,9 @@ import {
 } from "../model/world_helpers.ts";
 import { calcCargoUsed, calcShipLoadTotal } from "../domain/fleet.ts";
 import { getCashCap } from "../core/prefs.ts";
+import { getWebUiScale } from "../core/ui_scale.ts";
 import { ListSelect } from "./dos/listsel.js";
-import { createScrollMemory, getPersonPortraitSrc, getSafeInsets, handleModalTabArrowKey, syncTabButtons } from "./modal_base.ts";
+import { createScrollMemory, createSegGroup, getPersonPortraitSrc, getSafeInsets, handleModalTabArrowKey, syncTabButtons } from "./modal_base.ts";
 import type { ScrollMemory } from "./modal_base.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
@@ -270,13 +271,20 @@ function openExpeditionWindow(ctx: any): void {
   });
 
   if (state.posX === null || state.posY === null) {
+    const s = getWebUiScale() || 1;
+    const vw = window.innerWidth / s;
+    const vh = window.innerHeight / s;
     const safe = getSafeInsets();
-    const minX = 12 + safe.left;
-    const minY = 46 + safe.top;
-    const w = Math.min(920, window.innerWidth - 24 - safe.left - safe.right);
-    const h = Math.min(640, window.innerHeight - minY - 12 - safe.bottom);
-    state.posX = Math.max(minX, Math.round(safe.left + (window.innerWidth - safe.left - safe.right - w) / 2));
-    state.posY = Math.max(minY, Math.round(minY + Math.max(0, (window.innerHeight - minY - safe.bottom - h) / 2)));
+    const sTop = safe.top / s;
+    const sRight = safe.right / s;
+    const sBottom = safe.bottom / s;
+    const sLeft = safe.left / s;
+    const minX = 12 / s + sLeft;
+    const minY = 46 + sTop;
+    const w = Math.min(920, vw - 24 / s - sLeft - sRight);
+    const h = Math.min(640, vh - minY - 12 / s - sBottom);
+    state.posX = Math.max(minX, Math.round(sLeft + (vw - sLeft - sRight - w) / 2));
+    state.posY = Math.max(minY, Math.round(minY + Math.max(0, (vh - minY - sBottom - h) / 2)));
   }
   win.style.left = `${state.posX}px`;
   win.style.top = `${state.posY}px`;
@@ -329,19 +337,23 @@ function attachDrag(head: HTMLElement, win: HTMLElement): void {
   head.addEventListener("pointerdown", e => {
     if ((e.target as HTMLElement)?.closest("button")) return;
     dragging = true;
+    const s = getWebUiScale() || 1;
     sx = e.clientX;
     sy = e.clientY;
     const rect = win.getBoundingClientRect();
-    ox = rect.left;
-    oy = rect.top;
+    ox = rect.left / s;
+    oy = rect.top / s;
     head.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
   head.addEventListener("pointermove", e => {
     if (!dragging) return;
+    const s = getWebUiScale() || 1;
+    const vw = window.innerWidth / s;
+    const vh = window.innerHeight / s;
     const safe = getSafeInsets();
-    const nx = Math.max(8 + safe.left, Math.min(window.innerWidth - 160 - safe.right, ox + (e.clientX - sx)));
-    const ny = Math.max(42 + safe.top, Math.min(window.innerHeight - 52 - safe.bottom, oy + (e.clientY - sy)));
+    const nx = Math.max(8 / s + safe.left / s, Math.min(vw - 160 - safe.right / s, ox + (e.clientX - sx) / s));
+    const ny = Math.max(42 + safe.top / s, Math.min(vh - 52 - safe.bottom / s, oy + (e.clientY - sy) / s));
     state.posX = nx;
     state.posY = ny;
     win.style.left = `${nx}px`;
@@ -459,7 +471,6 @@ function renderPortsTab(root: HTMLElement, ctx: any): void {
   search.dataset.uw2Field = "portSearch";
   search.placeholder = "搜索港名或编号（如 里斯本 / 0 / 长崎 / 100）";
   search.value = state.portSearch;
-  search.addEventListener("input", () => { state.portSearch = search.value; renderContents(); });
 
   const chips = makeChipRow<PortFilter>(
     [
@@ -474,76 +485,84 @@ function renderPortsTab(root: HTMLElement, ctx: any): void {
   );
   ctrl.append(search, chips);
 
-  const q = state.portSearch.trim().toLowerCase();
-  const rows: Array<{
-    id: number; name: string; supply: boolean; found: boolean; nation: number;
-    x: number; y: number; latlon: string;
-  }> = [];
-  for (let i = 0; i < WorldConst.TOTAL_PORTS; i++) {
-    const pv = m.port(i);
-    const name = decText(ctx, pv.nameBytes);
-    const supply = i >= WorldConst.NORMAL_PORTS;
-    const found = (pv.region & 0x30) !== 0;
-    const nation = pv.region & 7;
-    if (state.portFilter === "normal" && supply) continue;
-    if (state.portFilter === "supply" && !supply) continue;
-    if (state.portFilter === "found" && !found) continue;
-    if (state.portFilter === "unfound" && found) continue;
-    if (q && !name.toLowerCase().includes(q) && !String(i).includes(q)) continue;
-    const wx = toS16(pv.x), wy = toS16(pv.y);
-    rows.push({
-      id: i, name, supply, found, nation,
-      x: wx, y: wy, latlon: formatLatLon(wx, wy).full,
-    });
-  }
-
   const list = document.createElement("div");
   list.className = "uw2-list-col uw2-exp-list";
-  for (const r of rows) {
-    const card = document.createElement("div");
-    card.className = `uw2-exp-row ${g.port === r.id ? "current" : ""}`;
-    const info = document.createElement("div");
-    info.className = "uw2-exp-row-main";
-    const natLabel = r.supply ? "补给港" : (COUNTRY_NAMES[r.nation] ?? "无所属");
-    info.innerHTML = `<div class="uw2-exp-row-title">#${r.id} ${r.name} <span class="uw2-badge">${natLabel}</span> ${r.found ? '<span class="uw2-badge ok">已发现</span>' : '<span class="uw2-badge muted">未发现</span>'}</div>`
-      + `<div class="uw2-slot-sub">${r.latlon} · 座标 (${r.x}, ${r.y})</div>`;
+  const renderPortList = () => {
+    list.innerHTML = "";
+    const q = state.portSearch.trim().toLowerCase();
+    const rows: Array<{
+      id: number; name: string; supply: boolean; found: boolean; nation: number;
+      x: number; y: number; latlon: string;
+    }> = [];
+    for (let i = 0; i < WorldConst.TOTAL_PORTS; i++) {
+      const pv = m.port(i);
+      const name = decText(ctx, pv.nameBytes);
+      const supply = i >= WorldConst.NORMAL_PORTS;
+      const found = (pv.region & 0x30) !== 0;
+      const nation = pv.region & 7;
+      if (state.portFilter === "normal" && supply) continue;
+      if (state.portFilter === "supply" && !supply) continue;
+      if (state.portFilter === "found" && !found) continue;
+      if (state.portFilter === "unfound" && found) continue;
+      if (q && !name.toLowerCase().includes(q) && !String(i).includes(q)) continue;
+      const wx = toS16(pv.x), wy = toS16(pv.y);
+      rows.push({
+        id: i, name, supply, found, nation,
+        x: wx, y: wy, latlon: formatLatLon(wx, wy).full,
+      });
+    }
 
-    const acts = document.createElement("div");
-    acts.className = "uw2-group";
-    const btnIn = document.createElement("button");
-    btnIn.type = "button";
-    btnIn.className = "uw2-btn uw2-btn-primary";
-    btnIn.textContent = "传送进港";
-    btnIn.disabled = !scene;
-    btnIn.addEventListener("click", () => {
-      if (!scene) return;
-      scene.teleportToPort(r.id);
-      syncGameVisuals(ctx, `已传送进入 ${r.name}`);
-      renderContents();
-    });
+    for (const r of rows) {
+      const card = document.createElement("div");
+      card.className = `uw2-exp-row ${g.port === r.id ? "current" : ""}`;
+      const info = document.createElement("div");
+      info.className = "uw2-exp-row-main";
+      const natLabel = r.supply ? "补给港" : (COUNTRY_NAMES[r.nation] ?? "无所属");
+      info.innerHTML = `<div class="uw2-exp-row-title">#${r.id} ${r.name} <span class="uw2-badge">${natLabel}</span> ${r.found ? '<span class="uw2-badge ok">已发现</span>' : '<span class="uw2-badge muted">未发现</span>'}</div>`
+        + `<div class="uw2-slot-sub">${r.latlon} · 座标 (${r.x}, ${r.y})</div>`;
 
-    const btnSea = document.createElement("button");
-    btnSea.type = "button";
-    btnSea.className = "uw2-btn";
-    btnSea.textContent = "港外海域";
-    btnSea.disabled = !scene;
-    btnSea.addEventListener("click", () => {
-      if (!scene) return;
-      scene.teleportToSeaNear(r.x, r.y);
-      syncGameVisuals(ctx, `已传送至 ${r.name} 附近海域`);
-      renderContents();
-    });
+      const acts = document.createElement("div");
+      acts.className = "uw2-group";
+      const btnIn = document.createElement("button");
+      btnIn.type = "button";
+      btnIn.className = "uw2-btn uw2-btn-primary";
+      btnIn.textContent = "传送进港";
+      btnIn.disabled = !scene;
+      btnIn.addEventListener("click", () => {
+        if (!scene) return;
+        scene.teleportToPort(r.id);
+        syncGameVisuals(ctx, `已传送进入 ${r.name}`);
+        renderContents();
+      });
 
-    acts.append(btnIn, btnSea);
-    card.append(info, acts);
-    list.appendChild(card);
-  }
-  if (!rows.length) {
-    const empty = document.createElement("div");
-    empty.className = "uw2-tut-empty";
-    empty.textContent = "没有符合条件的港口";
-    list.appendChild(empty);
-  }
+      const btnSea = document.createElement("button");
+      btnSea.type = "button";
+      btnSea.className = "uw2-btn";
+      btnSea.textContent = "港外海域";
+      btnSea.disabled = !scene;
+      btnSea.addEventListener("click", () => {
+        if (!scene) return;
+        scene.teleportToSeaNear(r.x, r.y);
+        syncGameVisuals(ctx, `已传送至 ${r.name} 附近海域`);
+        renderContents();
+      });
+
+      acts.append(btnIn, btnSea);
+      card.append(info, acts);
+      list.appendChild(card);
+    }
+    if (!rows.length) {
+      const empty = document.createElement("div");
+      empty.className = "uw2-tut-empty";
+      empty.textContent = "没有符合条件的港口";
+      list.appendChild(empty);
+    }
+  };
+  let portIme = false;
+  search.addEventListener("compositionstart", () => { portIme = true; });
+  search.addEventListener("compositionend", () => { portIme = false; state.portSearch = search.value; renderPortList(); });
+  search.addEventListener("input", () => { state.portSearch = search.value; if (!portIme) renderPortList(); });
+  renderPortList();
 
   root.append(ctrl, list);
 }
@@ -648,7 +667,6 @@ function renderVillagesTab(root: HTMLElement, ctx: any): void {
   search.dataset.uw2Field = "villageSearch";
   search.placeholder = "搜索村落、发现物名称、坐标或编号";
   search.value = state.villageSearch;
-  search.addEventListener("input", () => { state.villageSearch = search.value; renderContents(); });
 
   const chips = makeChipRow<VillageFilter>(
     [
@@ -663,155 +681,164 @@ function renderVillagesTab(root: HTMLElement, ctx: any): void {
   );
   ctrl.append(search, chips);
 
-  const q = state.villageSearch.trim().toLowerCase();
-  const entries: Array<{
-    key: number; isSupply: boolean; id: number; name: string; cat: string;
-    imp: number; flags: number; x: number; y: number; latlon: string; dist: number; desc: string;
-    statusText: string; statusCls: string;
-  }> = [];
-
-  if (state.villageFilter === "supply_unfound") {
-    for (let i = WorldConst.NORMAL_PORTS; i < WorldConst.TOTAL_PORTS; i++) {
-      const pv = m.port(i);
-      if (pv.region & 0x30) continue;
-      const name = decText(ctx, pv.nameBytes);
-      if (q && !name.toLowerCase().includes(q) && !String(i).includes(q)) continue;
-      const wx = toS16(pv.x), wy = toS16(pv.y);
-      const dx = Math.min(Math.abs(wx - fx), 0x870 - Math.abs(wx - fx));
-      const dist = Math.round(Math.hypot(dx, wy - fy));
-      entries.push({
-        key: 1000 + i, isSupply: true, id: i, name, cat: "补给港/聚落", imp: 0, flags: pv.region,
-        x: wx, y: wy, latlon: formatLatLon(wx, wy).full, dist, desc: `未发现的补给港 #${i}`,
-        statusText: "未发现", statusCls: "muted",
-      });
-    }
-  } else {
-    for (let i = 0; i < WorldConst.TOTAL_DISCOVERIES; i++) {
-      const d = m.discovery(i);
-      const f = d.flags;
-      const isSeaFoundOnly = (f & 0x40) !== 0 && !(f & DiscoveryFlag.KNOWN) && !(f & DiscoveryFlag.FOUND);
-      const isKnownUnrep = (f & DiscoveryFlag.KNOWN) !== 0 && !(f & DiscoveryFlag.FOUND);
-      const isUnfoundActive = !(f & 0xc0);
-      if (state.villageFilter === "unfound_active" && !isUnfoundActive) continue;
-      if (state.villageFilter === "sea_found" && !isSeaFoundOnly) continue;
-      if (state.villageFilter === "known_unrep" && !isKnownUnrep) continue;
-
-      const { name, desc } = getColonyEntry(ctx, i);
-      if (q && !name.toLowerCase().includes(q) && !desc.toLowerCase().includes(q) && !String(i).includes(q)) continue;
-      const wx = toS16(d.x), wy = toS16(d.y);
-      const dx = Math.min(Math.abs(wx - fx), 0x870 - Math.abs(wx - fx));
-      const dist = Math.round(Math.hypot(dx, wy - fy));
-      let statusText = "未发现";
-      let statusCls = "muted";
-      if (f & DiscoveryFlag.FOUND) { statusText = "已结案/未启用"; statusCls = "dim"; }
-      else if (f & DiscoveryFlag.KNOWN) { statusText = "已调查"; statusCls = "ok"; }
-      else if (f & 0x40) { statusText = "已发现村落"; statusCls = "warn"; }
-
-      entries.push({
-        key: i, isSupply: false, id: i, name, cat: DISC_KIND_NAMES[f & DiscoveryFlag.KIND_MASK] ?? "未知",
-        imp: d.importance, flags: f, x: wx, y: wy, latlon: formatLatLon(wx, wy).full, dist, desc,
-        statusText, statusCls,
-      });
-    }
-  }
-  entries.sort((a, b) => a.dist - b.dist);
-
   const split = document.createElement("div");
   split.className = "uw2-split";
 
-  const left = document.createElement("div");
-  left.className = "uw2-list-col uw2-exp-list";
-  for (const e of entries) {
-    const card = document.createElement("div");
-    card.className = `uw2-exp-row ${state.selectedVillageIdx === e.key ? "current" : ""}`;
-    card.style.cursor = "pointer";
-    card.addEventListener("click", () => { state.selectedVillageIdx = e.key; renderContents(); });
-    const info = document.createElement("div");
-    info.className = "uw2-exp-row-main";
-    info.innerHTML = `<div class="uw2-exp-row-title">#${e.id} ${e.name} <span class="uw2-badge">${e.cat}</span> <span class="uw2-badge ${e.statusCls}">${e.statusText}</span></div>`
-      + `<div class="uw2-slot-sub">${e.latlon} · (${e.x}, ${e.y}) · 距当前 ${e.dist} 格</div>`;
+  const renderVillageSplit = () => {
+    split.innerHTML = "";
+    const q = state.villageSearch.trim().toLowerCase();
+    const entries: Array<{
+      key: number; isSupply: boolean; id: number; name: string; cat: string;
+      imp: number; flags: number; x: number; y: number; latlon: string; dist: number; desc: string;
+      statusText: string; statusCls: string;
+    }> = [];
 
-    const acts = document.createElement("div");
-    acts.className = "uw2-group";
-    const goBtn = document.createElement("button");
-    goBtn.type = "button";
-    goBtn.className = "uw2-btn uw2-btn-primary";
-    goBtn.textContent = "传至附近";
-    goBtn.disabled = !scene;
-    goBtn.addEventListener("click", ev => {
-      ev.stopPropagation();
-      if (!scene) return;
-      state.selectedVillageIdx = e.key;
-      scene.teleportToSeaNear(e.x, e.y);
-      syncGameVisuals(ctx, `已传送至 ${e.name} 附近海域 (${e.latlon})`);
-      renderContents();
-    });
-    const toggleBtn = document.createElement("button");
-    toggleBtn.type = "button";
-    toggleBtn.className = "uw2-btn";
-    if (e.isSupply) {
-      toggleBtn.textContent = "标记已发现";
-      toggleBtn.addEventListener("click", ev => {
-        ev.stopPropagation();
-        m.port(e.id).region |= 0x50;
-        syncGameVisuals(ctx, `已将补给港 ${e.name} 设为已发现`);
-        renderContents();
-      });
+    if (state.villageFilter === "supply_unfound") {
+      for (let i = WorldConst.NORMAL_PORTS; i < WorldConst.TOTAL_PORTS; i++) {
+        const pv = m.port(i);
+        if (pv.region & 0x30) continue;
+        const name = decText(ctx, pv.nameBytes);
+        if (q && !name.toLowerCase().includes(q) && !String(i).includes(q)) continue;
+        const wx = toS16(pv.x), wy = toS16(pv.y);
+        const dx = Math.min(Math.abs(wx - fx), 0x870 - Math.abs(wx - fx));
+        const dist = Math.round(Math.hypot(dx, wy - fy));
+        entries.push({
+          key: 1000 + i, isSupply: true, id: i, name, cat: "补给港/聚落", imp: 0, flags: pv.region,
+          x: wx, y: wy, latlon: formatLatLon(wx, wy).full, dist, desc: `未发现的补给港 #${i}`,
+          statusText: "未发现", statusCls: "muted",
+        });
+      }
     } else {
-      const isFound = (e.flags & 0xc0) !== 0;
-      toggleBtn.textContent = isFound ? "重置未发现" : "设为已发现";
-      toggleBtn.addEventListener("click", ev => {
+      for (let i = 0; i < WorldConst.TOTAL_DISCOVERIES; i++) {
+        const d = m.discovery(i);
+        const f = d.flags;
+        const isSeaFoundOnly = (f & 0x40) !== 0 && !(f & DiscoveryFlag.KNOWN) && !(f & DiscoveryFlag.FOUND);
+        const isKnownUnrep = (f & DiscoveryFlag.KNOWN) !== 0 && !(f & DiscoveryFlag.FOUND);
+        const isUnfoundActive = !(f & 0xc0);
+        if (state.villageFilter === "unfound_active" && !isUnfoundActive) continue;
+        if (state.villageFilter === "sea_found" && !isSeaFoundOnly) continue;
+        if (state.villageFilter === "known_unrep" && !isKnownUnrep) continue;
+
+        const { name, desc } = getColonyEntry(ctx, i);
+        if (q && !name.toLowerCase().includes(q) && !desc.toLowerCase().includes(q) && !String(i).includes(q)) continue;
+        const wx = toS16(d.x), wy = toS16(d.y);
+        const dx = Math.min(Math.abs(wx - fx), 0x870 - Math.abs(wx - fx));
+        const dist = Math.round(Math.hypot(dx, wy - fy));
+        let statusText = "未发现";
+        let statusCls = "muted";
+        if (f & DiscoveryFlag.FOUND) { statusText = "已结案/未启用"; statusCls = "dim"; }
+        else if (f & DiscoveryFlag.KNOWN) { statusText = "已调查"; statusCls = "ok"; }
+        else if (f & 0x40) { statusText = "已发现村落"; statusCls = "warn"; }
+
+        entries.push({
+          key: i, isSupply: false, id: i, name, cat: DISC_KIND_NAMES[f & DiscoveryFlag.KIND_MASK] ?? "未知",
+          imp: d.importance, flags: f, x: wx, y: wy, latlon: formatLatLon(wx, wy).full, dist, desc,
+          statusText, statusCls,
+        });
+      }
+    }
+    entries.sort((a, b) => a.dist - b.dist);
+
+    const left = document.createElement("div");
+    left.className = "uw2-list-col uw2-exp-list";
+    for (const e of entries) {
+      const card = document.createElement("div");
+      card.className = `uw2-exp-row ${state.selectedVillageIdx === e.key ? "current" : ""}`;
+      card.style.cursor = "pointer";
+      card.addEventListener("click", () => { state.selectedVillageIdx = e.key; renderVillageSplit(); });
+      const info = document.createElement("div");
+      info.className = "uw2-exp-row-main";
+      info.innerHTML = `<div class="uw2-exp-row-title">#${e.id} ${e.name} <span class="uw2-badge">${e.cat}</span> <span class="uw2-badge ${e.statusCls}">${e.statusText}</span></div>`
+        + `<div class="uw2-slot-sub">${e.latlon} · (${e.x}, ${e.y}) · 距当前 ${e.dist} 格</div>`;
+
+      const acts = document.createElement("div");
+      acts.className = "uw2-group";
+      const goBtn = document.createElement("button");
+      goBtn.type = "button";
+      goBtn.className = "uw2-btn uw2-btn-primary";
+      goBtn.textContent = "传至附近";
+      goBtn.disabled = !scene;
+      goBtn.addEventListener("click", ev => {
         ev.stopPropagation();
-        const dv = m.discovery(e.id);
-        if (isFound) dv.flags = dv.flags & 0x07;
-        else dv.flags |= 0x40 | DiscoveryFlag.KNOWN;
-        syncGameVisuals(ctx, `已更新 ${e.name} 状态`);
+        if (!scene) return;
+        state.selectedVillageIdx = e.key;
+        scene.teleportToSeaNear(e.x, e.y);
+        syncGameVisuals(ctx, `已传送至 ${e.name} 附近海域 (${e.latlon})`);
         renderContents();
       });
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "uw2-btn";
+      if (e.isSupply) {
+        toggleBtn.textContent = "标记已发现";
+        toggleBtn.addEventListener("click", ev => {
+          ev.stopPropagation();
+          m.port(e.id).region |= 0x50;
+          syncGameVisuals(ctx, `已将补给港 ${e.name} 设为已发现`);
+          renderContents();
+        });
+      } else {
+        const isFound = (e.flags & 0xc0) !== 0;
+        toggleBtn.textContent = isFound ? "重置未发现" : "设为已发现";
+        toggleBtn.addEventListener("click", ev => {
+          ev.stopPropagation();
+          const dv = m.discovery(e.id);
+          if (isFound) dv.flags = dv.flags & 0x07;
+          else dv.flags |= 0x40 | DiscoveryFlag.KNOWN;
+          syncGameVisuals(ctx, `已更新 ${e.name} 状态`);
+          renderContents();
+        });
+      }
+      acts.append(goBtn, toggleBtn);
+      card.append(info, acts);
+      left.appendChild(card);
     }
-    acts.append(goBtn, toggleBtn);
-    card.append(info, acts);
-    left.appendChild(card);
-  }
-  if (!entries.length) {
-    const empty = document.createElement("div");
-    empty.className = "uw2-tut-empty";
-    empty.textContent = "当前筛选下无未发现村落或地点";
-    left.appendChild(empty);
-  }
+    if (!entries.length) {
+      const empty = document.createElement("div");
+      empty.className = "uw2-tut-empty";
+      empty.textContent = "当前筛选下无未发现村落或地点";
+      left.appendChild(empty);
+    }
 
-  const right = document.createElement("div");
-  right.className = "uw2-pane";
-  const mapCard = document.createElement("div");
-  mapCard.className = "uw2-action-box";
-  const mapCanvas = document.createElement("canvas");
-  mapCanvas.width = 360;
-  mapCanvas.height = 180;
-  mapCanvas.style.cssText = "width:100%;height:auto;border-radius:6px;border:1px solid var(--uw2-gold);display:block;";
-  drawWorldPins(
-    mapCanvas,
-    ctx,
-    entries.map(e => ({ x: e.x, y: e.y, key: e.key, color: e.isSupply ? "#48c2ff" : "#ffd24d" })),
-    state.selectedVillageIdx,
-  );
-  const mapNote = document.createElement("div");
-  mapNote.className = "uw2-slot-sub";
-  mapNote.textContent = "红圈：当前舰队 · 金点：筛选村落/地点 · 白框：当前选中目标";
-  mapCard.append(mapCanvas, mapNote);
+    const right = document.createElement("div");
+    right.className = "uw2-pane";
+    const mapCard = document.createElement("div");
+    mapCard.className = "uw2-action-box";
+    const mapCanvas = document.createElement("canvas");
+    mapCanvas.width = 360;
+    mapCanvas.height = 180;
+    mapCanvas.style.cssText = "width:100%;height:auto;border-radius:6px;border:1px solid var(--uw2-gold);display:block;";
+    drawWorldPins(
+      mapCanvas,
+      ctx,
+      entries.map(e => ({ x: e.x, y: e.y, key: e.key, color: e.isSupply ? "#48c2ff" : "#ffd24d" })),
+      state.selectedVillageIdx,
+    );
+    const mapNote = document.createElement("div");
+    mapNote.className = "uw2-slot-sub";
+    mapNote.textContent = "红圈：当前舰队 · 金点：筛选村落/地点 · 白框：当前选中目标";
+    mapCard.append(mapCanvas, mapNote);
 
-  const detailCard = document.createElement("div");
-  detailCard.className = "uw2-action-box";
-  const sel = entries.find(e => e.key === state.selectedVillageIdx) ?? entries[0];
-  if (sel) {
-    detailCard.innerHTML = `<div class="uw2-pane-title">#${sel.id} ${sel.name}</div>`
-      + `<div class="uw2-slot-sub">类型：${sel.cat} · 重要度：${sel.imp} · ${sel.latlon} (${sel.x}, ${sel.y})</div>`
-      + `<div style="font-size:13px;line-height:1.6;color:var(--uw2-ink);margin-top:6px;">${sel.desc || "暂无描述说明"}</div>`;
-  } else {
-    detailCard.textContent = "点击左侧列表条目查看坐标详情";
-  }
+    const detailCard = document.createElement("div");
+    detailCard.className = "uw2-action-box";
+    const sel = entries.find(e => e.key === state.selectedVillageIdx) ?? entries[0];
+    if (sel) {
+      detailCard.innerHTML = `<div class="uw2-pane-title">#${sel.id} ${sel.name}</div>`
+        + `<div class="uw2-slot-sub">类型：${sel.cat} · 重要度：${sel.imp} · ${sel.latlon} (${sel.x}, ${sel.y})</div>`
+        + `<div style="font-size:13px;line-height:1.6;color:var(--uw2-ink);margin-top:6px;">${sel.desc || "暂无描述说明"}</div>`;
+    } else {
+      detailCard.textContent = "点击左侧列表条目查看坐标详情";
+    }
 
-  right.append(mapCard, detailCard);
-  split.append(left, right);
+    right.append(mapCard, detailCard);
+    split.append(left, right);
+  };
+  let villageIme = false;
+  search.addEventListener("compositionstart", () => { villageIme = true; });
+  search.addEventListener("compositionend", () => { villageIme = false; state.villageSearch = search.value; renderVillageSplit(); });
+  search.addEventListener("input", () => { state.villageSearch = search.value; if (!villageIme) renderVillageSplit(); });
+  renderVillageSplit();
+
   root.append(ctrl, split);
 }
 
@@ -880,19 +907,18 @@ function renderHeroTab(root: HTMLElement, ctx: any): void {
 
   const presets = document.createElement("div");
   presets.className = "uw2-chip-row";
-  for (const [lb, addVal] of [["+10万", 100_000], ["+100万", 1_000_000], ["+1000万", 10_000_000], ["设为上限", cap]] as const) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "uw2-btn";
-    b.textContent = lb;
-    b.addEventListener("click", () => {
-      const next = addVal === cap ? cap : Math.min(cap, g.money + addVal);
-      g.money = next | 0;
-      syncGameVisuals(ctx, `随身现金已更新为 ${next.toLocaleString()}`);
-      renderContents();
-    });
-    presets.appendChild(b);
-  }
+  const cashPresets = createSegGroup(
+    ([["+10万", 100_000], ["+100万", 1_000_000], ["+1000万", 10_000_000], ["设为上限", cap]] as const).map(([lb, addVal]) => ({
+      label: lb,
+      onClick: () => {
+        const next = addVal === cap ? cap : Math.min(cap, g.money + addVal);
+        g.money = next | 0;
+        syncGameVisuals(ctx, `随身现金已更新为 ${next.toLocaleString()}`);
+        renderContents();
+      },
+    })),
+  );
+  presets.appendChild(cashPresets.root);
 
   const bankRow = document.createElement("div");
   bankRow.className = "uw2-exp-inline";
@@ -1106,7 +1132,6 @@ function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
   search.dataset.uw2Field = "navSearch";
   search.placeholder = "搜索航海家姓名或编号 (0–119)";
   search.value = state.navSearch;
-  search.addEventListener("input", () => { state.navSearch = search.value; renderContents(); });
 
   const chips = makeChipRow<NavFilter>(
     [
@@ -1120,29 +1145,31 @@ function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
   );
   ctrl.append(search, chips);
 
-  const q = state.navSearch.trim().toLowerCase();
-  const listIds: number[] = [];
-  for (let pid = 0; pid < WorldConst.TOTAL_PERSONS; pid++) {
-    const pv = m.person(pid);
-    const inParty = partySet.has(pid);
-    const stay = pv.stayPort;
-    if (state.navFilter === "party" && !inParty) continue;
-    if (state.navFilter === "free" && (inParty || stay >= WorldConst.NORMAL_PORTS)) continue;
-    if (state.navFilter === "admirals" && !admiralSet.has(pid)) continue;
-    const gn = decText(ctx, pv.givenNameBytes);
-    const fn = decText(ctx, pv.familyNameBytes);
-    const full = fn ? `${gn}·${fn}` : gn;
-    if (q && !full.toLowerCase().includes(q) && !String(pid).includes(q)) continue;
-    listIds.push(pid);
-  }
-  if (!listIds.includes(state.selectedPersonId) && listIds.length) {
-    state.selectedPersonId = listIds[0];
-  }
-
   const split = document.createElement("div");
   split.className = "uw2-split narrow-left";
-  const left = document.createElement("div");
-  left.className = "uw2-list-col uw2-exp-list";
+  const renderNavSplit = () => {
+    split.innerHTML = "";
+    const q = state.navSearch.trim().toLowerCase();
+    const listIds: number[] = [];
+    for (let pid = 0; pid < WorldConst.TOTAL_PERSONS; pid++) {
+      const pv = m.person(pid);
+      const inParty = partySet.has(pid);
+      const stay = pv.stayPort;
+      if (state.navFilter === "party" && !inParty) continue;
+      if (state.navFilter === "free" && (inParty || stay >= WorldConst.NORMAL_PORTS)) continue;
+      if (state.navFilter === "admirals" && !admiralSet.has(pid)) continue;
+      const gn = decText(ctx, pv.givenNameBytes);
+      const fn = decText(ctx, pv.familyNameBytes);
+      const full = fn ? `${gn}·${fn}` : gn;
+      if (q && !full.toLowerCase().includes(q) && !String(pid).includes(q)) continue;
+      listIds.push(pid);
+    }
+    if (!listIds.includes(state.selectedPersonId) && listIds.length) {
+      state.selectedPersonId = listIds[0];
+    }
+
+    const left = document.createElement("div");
+    left.className = "uw2-list-col uw2-exp-list";
   for (const pid of listIds) {
     const pv = m.person(pid);
     const gn = decText(ctx, pv.givenNameBytes);
@@ -1307,6 +1334,12 @@ function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
   }
 
   split.append(left, right);
+  };
+  let navIme = false;
+  search.addEventListener("compositionstart", () => { navIme = true; });
+  search.addEventListener("compositionend", () => { navIme = false; state.navSearch = search.value; renderNavSplit(); });
+  search.addEventListener("input", () => { state.navSearch = search.value; if (!navIme) renderNavSplit(); });
+  renderNavSplit();
   root.append(ctrl, split);
 }
 
@@ -1596,10 +1629,9 @@ function renderShipsTab(root: HTMLElement, ctx: any): void {
     nameRow.className = "uw2-group";
     const nameInp = document.createElement("input");
     nameInp.type = "text";
-    nameInp.className = "uw2-input";
+    nameInp.className = "uw2-input uw2-exp-name-inp";
     nameInp.maxLength = 14;
     nameInp.value = curShipName;
-    nameInp.style.maxWidth = "180px";
     const renameBtn = document.createElement("button");
     renameBtn.type = "button";
     renameBtn.className = "uw2-btn";
@@ -1853,8 +1885,7 @@ function renderShipsTab(root: HTMLElement, ctx: any): void {
       amtInp.type = "number";
       amtInp.min = "0";
       amtInp.max = "9999";
-      amtInp.className = "uw2-input";
-      amtInp.style.maxWidth = "96px";
+      amtInp.className = "uw2-input uw2-num-inp";
       amtInp.value = String(cs.getCargoAmts(k));
 
       gSel.addEventListener("change", () => {

@@ -231,10 +231,6 @@ export function renderItemsTab(root: HTMLElement, ctx: any, refresh: () => void)
   searchInp.dataset.uw2Field = "itemSearch";
   searchInp.placeholder = "搜索道具名或编号 (0–99)";
   searchInp.value = search;
-  searchInp.addEventListener("input", () => {
-    search = searchInp.value;
-    refresh();
-  });
 
   const chips = makeChipRow<KindFilter>(
     [
@@ -256,79 +252,87 @@ export function renderItemsTab(root: HTMLElement, ctx: any, refresh: () => void)
   const catList = document.createElement("div");
   catList.className = "uw2-list-col uw2-exp-list";
 
-  const q = search.trim().toLowerCase();
-  let matchCount = 0;
-  for (let id = 0; id < 100; id++) {
-    const item = m.item(id);
-    const name = decText(ctx, item.nameBytes);
-    const idStr = String(id);
-    const idMatch = q !== "" && idStr.includes(q);
-    if (!name && !idMatch) continue;
+  const renderCatalogList = () => {
+    catList.innerHTML = "";
+    const q = search.trim().toLowerCase();
+    let matchCount = 0;
+    for (let id = 0; id < 100; id++) {
+      const item = m.item(id);
+      const name = decText(ctx, item.nameBytes);
+      const idStr = String(id);
+      const idMatch = q !== "" && idStr.includes(q);
+      if (!name && !idMatch) continue;
 
-    const kind = item.kindFlags & ItemFlag.KIND_MASK;
-    if (!matchesKindFilter(kind, kindFilter)) continue;
+      const kind = item.kindFlags & ItemFlag.KIND_MASK;
+      if (!matchesKindFilter(kind, kindFilter)) continue;
 
-    const displayName = name || `道具 #${id}`;
-    if (q !== "" && !displayName.toLowerCase().includes(q) && !idMatch) continue;
+      const displayName = name || `道具 #${id}`;
+      if (q !== "" && !displayName.toLowerCase().includes(q) && !idMatch) continue;
 
-    matchCount++;
-    const row = document.createElement("div");
-    row.className = "uw2-exp-row";
+      matchCount++;
+      const row = document.createElement("div");
+      row.className = "uw2-exp-row";
 
-    const info = document.createElement("div");
-    info.className = "uw2-exp-row-main";
-    const kindName = ITEM_KIND_NAMES[kind] ?? `类型${kind}`;
-    const price = item.priceDiv100 * 100;
-    info.innerHTML =
-      `<div class="uw2-exp-row-title">#${id} ${displayName} <span class="uw2-badge">${kindName}</span></div>` +
-      `<div class="uw2-slot-sub">${formatItemPowerDesc(kind, item.power)} · 参考价 ${price.toLocaleString()}</div>`;
+      const info = document.createElement("div");
+      info.className = "uw2-exp-row-main";
+      const kindName = ITEM_KIND_NAMES[kind] ?? `类型${kind}`;
+      const price = item.priceDiv100 * 100;
+      info.innerHTML =
+        `<div class="uw2-exp-row-title">#${id} ${displayName} <span class="uw2-badge">${kindName}</span></div>` +
+        `<div class="uw2-slot-sub">${formatItemPowerDesc(kind, item.power)} · 参考价 ${price.toLocaleString()}</div>`;
 
-    const acts = document.createElement("div");
-    acts.className = "uw2-group";
+      const acts = document.createElement("div");
+      acts.className = "uw2-group";
 
-    const putSelBtn = document.createElement("button");
-    putSelBtn.type = "button";
-    putSelBtn.className = "uw2-btn uw2-btn-primary";
-    putSelBtn.textContent = "放入选中槽";
-    putSelBtn.addEventListener("click", () => {
-      m.setInventory(selectedSlot, id);
-      syncGameVisuals(ctx, `已将 #${id} ${displayName} 放入槽位 ${selectedSlot + 1}`);
-      refresh();
-    });
+      const putSelBtn = document.createElement("button");
+      putSelBtn.type = "button";
+      putSelBtn.className = "uw2-btn uw2-btn-primary";
+      putSelBtn.textContent = "放入选中槽";
+      putSelBtn.addEventListener("click", () => {
+        m.setInventory(selectedSlot, id);
+        syncGameVisuals(ctx, `已将 #${id} ${displayName} 放入槽位 ${selectedSlot + 1}`);
+        refresh();
+      });
 
-    const putEmptyBtn = document.createElement("button");
-    putEmptyBtn.type = "button";
-    putEmptyBtn.className = "uw2-btn";
-    putEmptyBtn.textContent = "放入空位";
-    putEmptyBtn.addEventListener("click", () => {
-      let target = -1;
-      for (let i = 0; i < GameConst.INV_SLOTS; i++) {
-        if (m.inventory(i) === GameConst.EMPTY_SLOT) {
-          target = i;
-          break;
+      const putEmptyBtn = document.createElement("button");
+      putEmptyBtn.type = "button";
+      putEmptyBtn.className = "uw2-btn";
+      putEmptyBtn.textContent = "放入空位";
+      putEmptyBtn.addEventListener("click", () => {
+        let target = -1;
+        for (let i = 0; i < GameConst.INV_SLOTS; i++) {
+          if (m.inventory(i) === GameConst.EMPTY_SLOT) {
+            target = i;
+            break;
+          }
         }
-      }
-      if (target < 0) {
-        syncGameVisuals(ctx, "随身宝物栏已满（20/20）");
-        return;
-      }
-      m.setInventory(target, id);
-      selectedSlot = target;
-      syncGameVisuals(ctx, `已将 #${id} ${displayName} 放入槽位 ${target + 1}`);
-      refresh();
-    });
+        if (target < 0) {
+          syncGameVisuals(ctx, "随身宝物栏已满（20/20）");
+          return;
+        }
+        m.setInventory(target, id);
+        selectedSlot = target;
+        syncGameVisuals(ctx, `已将 #${id} ${displayName} 放入槽位 ${target + 1}`);
+        refresh();
+      });
 
-    acts.append(putSelBtn, putEmptyBtn);
-    row.append(info, acts);
-    catList.appendChild(row);
-  }
+      acts.append(putSelBtn, putEmptyBtn);
+      row.append(info, acts);
+      catList.appendChild(row);
+    }
 
-  if (matchCount === 0) {
-    const empty = document.createElement("div");
-    empty.className = "uw2-tut-empty";
-    empty.textContent = "没有匹配的道具";
-    catList.appendChild(empty);
-  }
+    if (matchCount === 0) {
+      const empty = document.createElement("div");
+      empty.className = "uw2-tut-empty";
+      empty.textContent = "没有匹配的道具";
+      catList.appendChild(empty);
+    }
+  };
+  let itemIme = false;
+  searchInp.addEventListener("compositionstart", () => { itemIme = true; });
+  searchInp.addEventListener("compositionend", () => { itemIme = false; search = searchInp.value; renderCatalogList(); });
+  searchInp.addEventListener("input", () => { search = searchInp.value; if (!itemIme) renderCatalogList(); });
+  renderCatalogList();
 
   catalogBox.append(catCtrl, catList);
   right.append(editorBox, catalogBox);

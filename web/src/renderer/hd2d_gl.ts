@@ -144,6 +144,15 @@ void sampleSeaCell(vec2 tc, vec2 ddx, vec2 ddy, out vec4 alb, out vec4 nrm, out 
   mat = textureGrad(uMatTex, aUV, ddx, ddy);
 }
 
+void evalProcHarborWater(vec2 tc, out vec4 alb, out vec4 nrm, out vec4 mat) {
+  float d1 = sin(tc.x * 1.15 + cos(tc.y * 0.95) * 1.3) * 0.5 + 0.5;
+  float d2 = cos(tc.x * 0.48 - tc.y * 0.62) * 0.5 + 0.5;
+  vec3 wCol = mix(vec3(0.042, 0.195, 0.455), vec3(0.072, 0.275, 0.565), d1 * 0.55 + d2 * 0.45);
+  alb = vec4(wCol, 1.0);
+  nrm = vec4(0.5, 0.5, 1.0, 0.06);
+  mat = vec4(1.0, 0.0, 0.08, 0.0);
+}
+
 void main() {
   // vUV.y = 0 在画面底部, 1 在画面顶部; 做柔和 2.5D 微距透视缩放，保持角色中心区域 1:1 比例
   float dyNorm = vUV.y - 0.5;
@@ -164,8 +173,6 @@ void main() {
     ivec2 gi0 = ivec2(floor(gp));
     vec2 gf = fract(gp);
     float wW = 0.0, wG = 0.0, wS = 0.0, wR = 0.0, wTot = 0.0;
-    ivec2 waterMc = ivec2(0);
-    float bestWaterD2 = 999.0;
     for (int dy = -1; dy <= 2; dy++) {
       for (int dx = -1; dx <= 2; dx++) {
         vec2 dv = vec2(float(dx), float(dy)) - gf;
@@ -173,11 +180,8 @@ void main() {
         ivec2 mc = clamp(gi0 + ivec2(dx, dy), ivec2(0), ivec2(uMapSize) - 1);
         uint g = texelFetch(uGroundMapTex, mc, 0).r;
         wTot += gw;
-        if (g == 0u) {
-          wW += gw;
-          float d2 = dot(dv, dv);
-          if (d2 < bestWaterD2) { bestWaterD2 = d2; waterMc = mc; }
-        } else if (g == 1u) wG += gw;
+        if (g == 0u) wW += gw;
+        else if (g == 1u) wG += gw;
         else if (g == 2u) wS += gw;
         else wR += gw;
       }
@@ -252,7 +256,7 @@ void main() {
       vec4 landMat = vec4(0.0, 0.04, 0.90, 0.0);
 
       if (wW > 0.008) {
-        sampleSeaCell(vec2(waterMc) + fract(tileCoord), dUVdx, dUVdy, alb, nrm, mat, tileId);
+        evalProcHarborWater(tileCoord, alb, nrm, mat);
         // 宽距柔和海岸过渡 + 浅海渐变浪边
         float coastNoise = sin(tileCoord.x * 3.1 + cos(tileCoord.y * 2.7)) * 0.08
                          + cos(tileCoord.x * 7.3 - tileCoord.y * 6.9) * 0.04;
@@ -271,6 +275,11 @@ void main() {
       }
       return;
     }
+    evalProcHarborWater(tileCoord, alb, nrm, mat);
+    outColor = vec4(alb.rgb, 1.0);
+    outNrmHeight = nrm;
+    outMat = mat;
+    return;
   }
 
   sampleSeaCell(tileCoord, dUVdx, dUVdy, alb, nrm, mat, tileId);
@@ -285,7 +294,7 @@ void main() {
       ? (sin(wTile.x * (6.28318530718 * 1478.0 / 2160.0) + wTile.y * 2.9) * 0.024
          + cos(wTile.x * (6.28318530718 * 722.0 / 2160.0) - wTile.y * 4.7) * 0.020)
       : (sin(tileCoord.x * 4.3 + tileCoord.y * 2.9) * 0.024 + cos(tileCoord.x * 2.1 - tileCoord.y * 4.7) * 0.020);
-    float r = (uIsSea > 0.5 ? 0.22 : 0.135) + wobble;
+    float r = (uIsSea > 0.5 ? 0.14 : 0.135) + wobble;
     float rd = r * 0.7071;
     vec2 offs[8];
     float ws[8];
@@ -340,11 +349,11 @@ void main() {
     if (wSum > 0.0) {
       float sw = wWater / wSum;
       if (watCnt > 0.001 && lndCnt > 0.001) {
-        float waterBlend = smoothstep(0.28, 0.72, sw);
+        float waterBlend = uIsSea > 0.5 ? smoothstep(0.22, 0.58, sw) : smoothstep(0.28, 0.72, sw);
         alb.rgb = mix(lndAlbAcc / lndCnt, watAlbAcc / watCnt, waterBlend);
         mat.b = mix(biomeAcc / lndCnt, 0.08, waterBlend);
         nrm.a = mix(elevAcc / lndCnt, 0.06, waterBlend);
-        mat.r = smoothstep(0.16, 0.84, sw);
+        mat.r = uIsSea > 0.5 ? smoothstep(0.18, 0.68, sw) : smoothstep(0.16, 0.84, sw);
       } else {
         if (mat.r < 0.35 && lndCnt > 0.0) {
           float nbBiome = biomeAcc / lndCnt;
@@ -1196,6 +1205,7 @@ export class Hd2dPortRenderer {
 
   private texMap!: WebGLTexture;
   private texGroundMap!: WebGLTexture;
+  private texDummy: WebGLTexture | null = null;
   private mapHash = 0;
   private groundHash = 0;
   private imgTexCache = new Map<string, TexEntry>();
@@ -1250,6 +1260,7 @@ export class Hd2dPortRenderer {
     this.texBloomA = null;
     this.fboBloomB = null;
     this.texBloomB = null;
+    this.texDummy = null;
     this.vw = 0;
     this.vh = 0;
     this.mapHash = 0;
@@ -1324,6 +1335,7 @@ export class Hd2dPortRenderer {
     this.texBloomA = null;
     this.fboBloomB = null;
     this.texBloomB = null;
+    this.texDummy = null;
     this.vw = 0;
     this.vh = 0;
     this.mapHash = 0;
@@ -1394,6 +1406,7 @@ export class Hd2dPortRenderer {
         if (this.fboBloomB) gl.deleteFramebuffer(this.fboBloomB);
         if (this.texMap) gl.deleteTexture(this.texMap);
         if (this.texGroundMap) gl.deleteTexture(this.texGroundMap);
+        if (this.texDummy) { gl.deleteTexture(this.texDummy); this.texDummy = null; }
         if (this.spriteVbo) gl.deleteBuffer(this.spriteVbo);
         if (this.vao) gl.deleteVertexArray(this.vao);
         if (this.spriteVao) gl.deleteVertexArray(this.spriteVao);
@@ -1520,6 +1533,21 @@ export class Hd2dPortRenderer {
     } catch {
       return false;
     }
+  }
+
+  private getDummyTex(): WebGLTexture {
+    if (this.texDummy) return this.texDummy;
+    const gl = this.gl;
+    const tex = gl.createTexture();
+    if (!tex) throw new Error("WebGL2 dummy texture allocation failed");
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 255, 255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.texDummy = tex;
+    return tex;
   }
 
   private getImageTex(key: string, img: Hd2dImageSource | null | undefined, linear: boolean, url?: string | null): WebGLTexture {
@@ -1866,9 +1894,6 @@ export class Hd2dPortRenderer {
     this.syncMapTexture(p.mapBytes, p.mapW, p.mapH);
 
     const urls = p.imgUrls;
-    const albTex = this.getImageTex(keyPfx + "alb", p.albSheet, true, urls?.alb);
-    const nrmTex = this.getImageTex(keyPfx + "nrm", p.nrmSheet, true, urls?.nrm);
-    const matTex = this.getImageTex(keyPfx + "mat", p.matSheet, true, urls?.mat);
     const chAlbTex = this.getImageTex(keyPfx + "chAlb", p.charsAlb, true, urls?.chAlb);
     const chNrmTex = this.getImageTex(keyPfx + "chNrm", p.charsNrm, true, urls?.chNrm);
 
@@ -1880,6 +1905,11 @@ export class Hd2dPortRenderer {
       (p.groundAtlas || this.hasImageTex("ground_alb", urls?.ground_alb)) &&
       (p.groundNrm || this.hasImageTex("ground_nrm", urls?.ground_nrm)),
     );
+    const needSheetTex = isSea || !useHdGround;
+    const fallbackTex = needSheetTex ? null : this.getDummyTex();
+    const albTex = needSheetTex ? this.getImageTex(keyPfx + "alb", p.albSheet, true, urls?.alb) : fallbackTex!;
+    const nrmTex = needSheetTex ? this.getImageTex(keyPfx + "nrm", p.nrmSheet, true, urls?.nrm) : fallbackTex!;
+    const matTex = needSheetTex ? this.getImageTex(keyPfx + "mat", p.matSheet, true, urls?.mat) : fallbackTex!;
     if (useHdGround && p.groundBytes) {
       this.syncGroundMapTexture(p.groundBytes, p.mapW, p.mapH);
     }

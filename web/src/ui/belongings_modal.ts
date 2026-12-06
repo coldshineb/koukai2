@@ -1,7 +1,9 @@
 // ui/belongings_modal.ts — 随身物一体化工作台与队形变更面板（从 ui/info_modal.ts 拆分）
 import { GameConst, ItemFlag } from "../model/flags.ts";
 import { heroOrDockSlot } from "../model/world_helpers.ts";
-import { createDomModal, preserveScroll } from "./modal_base.ts";
+import { createDomModal, createSegGroup, preserveScroll } from "./modal_base.ts";
+export { createSegGroup } from "./modal_base.ts";
+export type { SegBtnSpec } from "./modal_base.ts";
 import { UI_STR } from "./strings.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 
@@ -42,17 +44,16 @@ export async function runDomBelongings(cmd: any): Promise<void> {
         preserveScroll(h.body, () => {
           h.body.innerHTML = "";
 
-          // 顶部当前已装备槽位总览（武器 / 盾牌 / 护甲）
+          // 顶部当前已装备槽位总览（武器 / 护甲；全作无 kind=4/5 盾牌或防御武器实物）
           const equippedSlots: Array<{ label: string; itemId: number | null }> = [
             { label: "武器", itemId: null },
-            { label: "护具", itemId: null },
             { label: "护甲", itemId: null },
           ];
           for (const it of itemIds) {
             const iv = m.item(it);
             if (!(iv.kindFlags & ItemFlag.EQUIPPED)) continue;
             const k = iv.kindFlags & ItemFlag.KIND_MASK;
-            const slotIdx = k <= 3 ? 0 : k <= 5 ? 1 : k === 6 ? 2 : -1;
+            const slotIdx = k <= 3 ? 0 : k === 6 ? 1 : -1;
             if (slotIdx >= 0) equippedSlots[slotIdx].itemId = it;
           }
           const equipStrip = document.createElement("div");
@@ -247,31 +248,6 @@ export function runDomFormation(cmd: any, title: string): Promise<void> {
     h.modal.appendChild(footer);
     mountDomFormation(cmd, h.body, footer, () => { h.close(); resolve(); });
   });
-}
-
-export interface SegBtnSpec {
-  label: string;
-  disabled?: boolean;
-  active?: boolean;
-  onClick: () => void;
-}
-
-/** 轻量连体分段控制条（避免过多独立白框按钮造成的视觉噪音，类名独立于设置页 .uw2-seg-btn） */
-export function createSegGroup(items: SegBtnSpec[], extraClass = ""): { root: HTMLElement; buttons: HTMLButtonElement[] } {
-  const root = document.createElement("div");
-  root.className = extraClass ? `uw2-stepper ${extraClass}` : "uw2-stepper";
-  const buttons: HTMLButtonElement[] = [];
-  for (const item of items) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = item.active ? "uw2-stepper-btn active" : "uw2-stepper-btn";
-    btn.textContent = item.label;
-    btn.disabled = Boolean(item.disabled);
-    btn.addEventListener("click", item.onClick);
-    root.appendChild(btn);
-    buttons.push(btn);
-  }
-  return { root, buttons };
 }
 
 export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElement, onFinish?: () => void): void {

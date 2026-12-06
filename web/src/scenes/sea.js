@@ -327,10 +327,37 @@ export class SeaScene extends PortScene {
     this.invalidate(24 * dy + dx);                                     // 2119
   }
   _exactFleetCoord(fl) {
-    const subX = Math.max(-0.99, Math.min(0.99, seaS8(fl.subX) / 60));
-    const subY = Math.max(-0.99, Math.min(0.99, seaS8(fl.subY) / 60));
-    const wx = (((this.wx(fl.addr) + subX) % 0x870) + 0x870) % 0x870;
-    const wy = Math.max(0, Math.min(0x438 - 1, this.wy(fl.addr) + subY));
+    const rawSubX = Math.max(-0.99, Math.min(0.99, seaS8(fl.subX) / 60));
+    const rawSubY = Math.max(-0.99, Math.min(0.99, seaS8(fl.subY) / 60));
+    const bx = ((seaS16(this.wx(fl.addr)) % 0x870) + 0x870) % 0x870;
+    const by = Math.max(0, Math.min(0x438 - 1, seaS16(this.wy(fl.addr))));
+    let subX = rawSubX;
+    let subY = rawSubY;
+    const isLand = (gx, gy) => {
+      if (gy < 0 || gy >= 0x438) return true;
+      const wx = ((gx % 0x870) + 0x870) % 0x870;
+      const item = Math.trunc(wx / 0x2d0);
+      const lx = (wx % 0x2d0) - this.bda6;
+      const ly = gy - this.bdaa;
+      if (item === (this.item & 0xff) && lx >= 0 && lx < 0x60 && ly >= 0 && ly < 0x60) {
+        return (this.mapBuf[ly * 0x60 + lx] ?? 0) >= 0x34;
+      }
+      return this._worldCellTileLand(wx, gy) !== 0;
+    };
+    if (subX > 0 && (isLand(bx + 2, by) || isLand(bx + 2, by + 1))) subX = 0;
+    else if (subX < 0 && (isLand(bx - 1, by) || isLand(bx - 1, by + 1))) subX = 0;
+    if (subY > 0 && (isLand(bx, by + 2) || isLand(bx + 1, by + 2))) subY = 0;
+    else if (subY < 0 && (isLand(bx, by - 1) || isLand(bx + 1, by - 1))) subY = 0;
+    if (subX !== 0 && subY !== 0) {
+      const diagX = subX > 0 ? bx + 2 : bx - 1;
+      const diagY = subY > 0 ? by + 2 : by - 1;
+      if (isLand(diagX, diagY)) {
+        if (Math.abs(subX) >= Math.abs(subY)) subY = 0;
+        else subX = 0;
+      }
+    }
+    const wx = (((bx + subX) % 0x870) + 0x870) % 0x870;
+    const wy = Math.max(0, Math.min(0x438 - 1, by + subY));
     return [wx, wy];
   }
   _snapshotFleets(targetMap) {
@@ -1161,6 +1188,11 @@ export class SeaScene extends PortScene {
         F.routeFlags &= ~0xf0;
         if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= 0x82; return 1; }
       }
+      if (navFix && F.addr !== this.fleet && (exR.routeMode & 0x20)) {
+        exR.routeMode = (exR.routeMode & ~0xa8) | 0x40;
+        F.routeFlags &= ~0xf0;
+        if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= 0x82; return 1; }
+      }
       if (navFix) exR.routeMode &= ~0x80;
       return 0;
     }
@@ -1174,6 +1206,11 @@ export class SeaScene extends PortScene {
       exR.routeMode = (exR.routeMode & ~0xa8) | 0x40;
       F.routeFlags &= ~0xf0;
       if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= 0x82; return 1; }
+      if (navFix && F.addr !== this.fleet && (exR.routeMode & 0x20)) {
+        exR.routeMode = (exR.routeMode & ~0xa8) | 0x40;
+        F.routeFlags &= ~0xf0;
+        if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= 0x82; return 1; }
+      }
     }
     if (navFix) exR.routeMode &= ~0x80;
     return 0;
@@ -1244,7 +1281,8 @@ export class SeaScene extends PortScene {
   // 1fd9:4089 = 23e19: 目的地 (+4/+6) 周围 12 个位置 (23d7b 堆栈上的表) 中第一个 在区域内、不是陆地、且 23872 可到达 的 → W (都不行时 W = 最后一个)
   nearSea(f, W) {
     const F = this.asFleet(f), D = [0, -2, 0, 2, 2, 0, -2, 0, -1, -2, 1, -2, 2, -1, 2, 1, -1, 2, 1, 2, -2, -1, -2, 1];
-    if (!this.heroFixDelegate(F) || !this.inRegion(F.x, F.y)) {
+    const useSmart = this.navFixEnabled() && this.inRegion(F.x, F.y);
+    if (!useSmart) {
       for (let i = 0; i < 12; i++) {
         W.x = F.destX + D[2 * i]; W.y = F.destY + D[2 * i + 1];
         if (!this.inRegion(W.x, W.y) || this.landAt(W.x, W.y)) continue;
@@ -1263,6 +1301,22 @@ export class SeaScene extends PortScene {
       if (!best || pc < best.pc || (pc === best.pc && d2 < best.d2)) best = { x: wx, y: wy, pc, d2 };
     }
     if (best) { W.x = best.x; W.y = best.y; return 1; }
+    // 内陆港周边 r<=2 全被陆地占满时，扩大到 r<=6 搜索最近的 2x2 可达水面停靠点
+    for (let r = 3; r <= 6; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const wx = ((seaS16(F.destX) + dx) % 0x870 + 0x870) % 0x870;
+          const wy = seaS16(F.destY) + dy;
+          if (!this.inRegion(wx, wy) || this.landAt(wx, wy)) continue;
+          if (!this.pathField(F, { x: wx, y: wy })) continue;
+          const pc = this._lastPathCost ?? 0;
+          const d2 = this.wrapDist2(F.x, F.y, wx, wy);
+          if (!best || pc < best.pc || (pc === best.pc && d2 < best.d2)) best = { x: wx, y: wy, pc, d2 };
+        }
+      }
+      if (best) { W.x = best.x; W.y = best.y; return 1; }
+    }
     W.x = F.destX + D[22]; W.y = F.destY + D[23];
     return 0;
   }
@@ -1333,7 +1387,10 @@ export class SeaScene extends PortScene {
   routeSearch(F) {
     const N = this.nodes, AE = [0x80, 0x40, 0x20, 0x10], exR = getFleetRouteExtra(F);
     const fix = this.heroFixDelegate(F);
-    if (fix && !this._delegateDirectFallback && this.inRegion(F.x, F.y) && this.tryDirectInRegionDest(F)) return 1;
+    const navFix = this.navFixEnabled();
+    if ((fix && !this._delegateDirectFallback) || (!fix && navFix && F.addr !== this.fleet)) {
+      if (this.inRegion(F.x, F.y) && this.tryDirectInRegionDest(F)) return 1;
+    }
     const link = (n, k) => this.nodeW(n, 4 + 2 * k), cost = (n, k) => N?.[((n << 4) + 0x0c + k) & 0xffff] ?? 0;
     const s0 = this.nearestNode(F.x, F.y), start = s0 & 0x7fff;
     const goal = this.nearestNode(F.destX, F.destY) & 0x7fff;
@@ -1562,13 +1619,14 @@ export class SeaScene extends PortScene {
       return bestX >= 0 ? { x: bestX, y: bestY, score: bestScore } : null;
     };
     let best = null;
-    if (!this.inRegion(tx, ty)) {
+    const isBlockedInsideRegion = this.inRegion(tx, ty);
+    if (!isBlockedInsideRegion || this.navFixEnabled()) {
       const edges = res.q.filter(idx => {
         const px = idx % 72, py = Math.floor(idx / 72);
         return px === 0 || px >= 70 || py === 0 || py >= 70;
       });
       best = pickBest(edges);
-      if (!best) {
+      if (!best && !isBlockedInsideRegion) {
         res = runBfs(true);
         const edges1 = res.q.filter(idx => {
           const px = idx % 72, py = Math.floor(idx / 72);
@@ -1760,7 +1818,6 @@ export class SeaScene extends PortScene {
   pathField(f, T) {
     const F = this.asFleet(f);
     if (this._runPathFieldPass(F, T, false)) return 1;
-    if (this.navFixEnabled()) return this._runPathFieldPass(F, T, true);
     return 0;
   }
   lineClearInRegion(fx, fy, x0, y0) {

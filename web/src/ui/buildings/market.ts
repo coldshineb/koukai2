@@ -3,7 +3,7 @@ import { GameConst, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot } from "../../model/world_helpers.ts";
 import { domS16, domUmin16, domUmax16, calcHaggleBounds, calcBuyPriceShift, calcSellPriceShift, clampPriceIndexUp, clampPriceIndexDown } from "../../domain/economy.ts";
 import { decodeCleanCstr, toSimp } from "../text_util.ts";
-import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
+import { createDomModal, createScrollMemory, createSegGroup, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import { renderUnifiedInvestPane } from "./shared.ts";
 import { UI_STR } from "../strings.ts";
 // ============================================================================
@@ -151,26 +151,32 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
         actionBtn.disabled = cur <= 0 || !!opts.disabled;
       };
       syncQty(cur);
-      slider.addEventListener("input", () => syncQty(Number(slider.value)));
 
       const stepRow = document.createElement("div");
       stepRow.className = "uw2-step-row";
-      for (const [lb, fn] of [
-        ["-10", () => syncQty(cur - 10)],
-        ["-1", () => syncQty(cur - 1)],
-        ["+1", () => syncQty(cur + 1)],
-        ["+10", () => syncQty(cur + 10)],
-        ["MAX", () => syncQty(opts.maxQty)],
-      ] as const) {
-        const btn = document.createElement("button");
-        btn.className = "uw2-step-btn";
-        btn.disabled = opts.maxQty === 0;
-        btn.textContent = lb;
-        btn.addEventListener("click", fn);
-        stepRow.appendChild(btn);
+      const leftSeg = createSegGroup([
+        { label: "-10", onClick: () => syncAll(cur - 10) },
+        { label: "-1", onClick: () => syncAll(cur - 1) },
+      ]);
+      const rightSeg = createSegGroup([
+        { label: "+1", onClick: () => syncAll(cur + 1) },
+        { label: "+10", onClick: () => syncAll(cur + 10) },
+        { label: "MAX", onClick: () => syncAll(opts.maxQty) },
+      ]);
+      function syncAll(next: number) {
+        syncQty(next);
+        const empty = opts.maxQty <= 0;
+        leftSeg.buttons[0].disabled = empty || cur <= 0;
+        leftSeg.buttons[1].disabled = empty || cur <= 0;
+        rightSeg.buttons[0].disabled = empty || cur >= opts.maxQty;
+        rightSeg.buttons[1].disabled = empty || cur >= opts.maxQty;
+        rightSeg.buttons[2].disabled = empty || cur >= opts.maxQty;
       }
+      slider.addEventListener("input", () => syncAll(Number(slider.value)));
+      syncAll(cur);
+
       actionBtn.addEventListener("click", () => { if (cur > 0 && !opts.disabled) opts.onCommit(cur); });
-      stepRow.appendChild(actionBtn);
+      stepRow.append(leftSeg.root, rightSeg.root, actionBtn);
       dock.append(slider, stepRow);
       opts.parent.appendChild(dock);
     };

@@ -336,10 +336,10 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
 
                 const inp = document.createElement("input");
                 inp.type = "number";
+                inp.className = "uw2-input uw2-input-num-sm";
                 inp.min = "0";
                 inp.max = String(maxForThis);
                 inp.value = String(curVal);
-                inp.style.cssText = "width:64px;padding:4px 6px;font-size:14px;font-weight:700;text-align:center;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);font-variant-numeric:tabular-nums;";
                 inp.addEventListener("change", () => {
                   const v = Math.max(0, Math.min(maxForThis, Math.trunc(Number(inp.value) || 0)));
                   const d = getDraft(s.slot);
@@ -376,9 +376,9 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
             row.style.cssText = "display:flex;align-items:center;gap:10px;";
             const inp = document.createElement("input");
             inp.type = "text";
+            inp.className = "uw2-input uw2-input-grow";
             inp.maxLength = 8;
             inp.value = customPortName;
-            inp.style.cssText = "flex:1;padding:8px 12px;font-size:15px;font-weight:700;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);";
             inp.addEventListener("input", () => { customPortName = inp.value; });
 
             const saveBtn = document.createElement("button");

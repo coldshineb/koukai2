@@ -101,8 +101,7 @@ function makeSelectField(
   lbl.style.cssText = "font-size:12.5px;font-weight:600;white-space:nowrap;flex-shrink:0;";
   lbl.textContent = label;
   const sel = document.createElement("select");
-  sel.className = "uw2-input";
-  sel.style.cssText = "flex:0 1 168px;min-width:116px;margin-left:auto;";
+  sel.className = "uw2-input uw2-exp-sel-inline";
   let hasCurrent = false;
   for (const [val, text] of options) {
     const opt = document.createElement("option");
@@ -427,10 +426,6 @@ function renderBarmaidsSub(root: HTMLElement, ctx: any, m: any, refresh: () => v
   search.dataset.uw2Field = "barmaidSearch";
   search.placeholder = "搜索女郎姓名、港口或编号 (0..29)";
   search.value = tabState.barmaidSearch;
-  search.addEventListener("input", () => {
-    tabState.barmaidSearch = search.value;
-    refresh();
-  });
 
   const maxBtn = makeBtn("全部女郎好感 100", () => {
     for (let i = 0; i < 30; i++) m.barmaid(i).affection = 100;
@@ -441,93 +436,104 @@ function renderBarmaidsSub(root: HTMLElement, ctx: any, m: any, refresh: () => v
   ctrl.append(search, maxBtn);
   root.appendChild(ctrl);
 
-  const q = tabState.barmaidSearch.trim().toLowerCase();
   const list = document.createElement("div");
   list.className = "uw2-list-col";
+  const renderBarmaidList = () => {
+    list.innerHTML = "";
+    const q = tabState.barmaidSearch.trim().toLowerCase();
 
-  for (let i = 0; i < 30; i++) {
-    const bm = m.barmaid(i);
-    const name = decText(ctx, bm.nameBytes) || `女郎 #${i}`;
-    const portName = getPortName(ctx, m, bm.port);
-    if (q && !name.toLowerCase().includes(q) && !portName.toLowerCase().includes(q) && !String(i).includes(q)) {
-      continue;
+    for (let i = 0; i < 30; i++) {
+      const bm = m.barmaid(i);
+      const name = decText(ctx, bm.nameBytes) || `女郎 #${i}`;
+      const portName = getPortName(ctx, m, bm.port);
+      if (q && !name.toLowerCase().includes(q) && !portName.toLowerCase().includes(q) && !String(i).includes(q)) {
+        continue;
+      }
+
+      const row = document.createElement("div");
+      row.className = "uw2-action-box";
+
+      const head = document.createElement("div");
+      head.className = "uw2-info-head-row";
+      const title = document.createElement("div");
+      title.className = "uw2-row-card-main";
+      const nameEl = document.createElement("strong");
+      nameEl.textContent = `#${i} ${name}`;
+      const portBadge = makeBadge(`${portName} (${bm.port})`);
+      const questText =
+        bm.quest === 255
+          ? "无委托"
+          : `国家: ${COUNTRY_NAMES[bm.quest & 0x0f] ?? `势力#${bm.quest & 0x0f}`} · 类型: ${bm.quest >> 4} (剩${bm.questDays}天)`;
+      const questBadge = makeBadge(questText, bm.quest === 255 ? "muted" : "ok");
+      title.append(nameEl, portBadge, questBadge);
+      head.appendChild(title);
+
+      const questOpts: Array<[number, string]> = [
+        [255, "无委托 (255)"],
+        ...COUNTRY_NAMES.map((cn, idx) => [idx, `国家舰队调查: ${cn} (${idx})`] as [number, string]),
+      ];
+
+      const questRow = makeSelectField("委托编码 (255=无)", questOpts, bm.quest, v => {
+        bm.quest = v;
+        syncGameVisuals(ctx, `已更新 ${name} 委托`);
+        renderBarmaidList();
+      });
+
+      const fields = document.createElement("div");
+      fields.className = "uw2-exp-fields";
+      fields.style.width = "100%";
+      fields.append(
+        questRow,
+        makeNumEditor("芳龄", bm.age, 0, 99, v => {
+          bm.age = v;
+          syncGameVisuals(ctx, `已更新 ${name} 芳龄`);
+          renderBarmaidList();
+        }),
+        makeNumEditor("好感", bm.affection, 0, 100, v => {
+          bm.affection = v;
+          syncGameVisuals(ctx, `已更新 ${name} 好感度`);
+          renderBarmaidList();
+        }),
+        makeNumEditor("剩余天数", bm.questDays, 0, 255, v => {
+          bm.questDays = v;
+          syncGameVisuals(ctx, `已更新 ${name} 委托天数`);
+          renderBarmaidList();
+        }),
+      );
+
+      const checks = document.createElement("div");
+      checks.className = "uw2-chip-row";
+      checks.append(
+        makeCheckbox("当前在店 (flags bit3)", (bm.flags & 0x08) !== 0, on => {
+          bm.flags = on ? bm.flags | 0x08 : bm.flags & ~0x08;
+          syncGameVisuals(ctx, `已更新 ${name} 在店状态`);
+          renderBarmaidList();
+        }),
+        makeCheckbox("已登场激活 (flags bit6)", (bm.flags & 0x40) !== 0, on => {
+          bm.flags = on ? bm.flags | 0x40 : bm.flags & ~0x40;
+          syncGameVisuals(ctx, `已更新 ${name} 登场状态`);
+          renderBarmaidList();
+        }),
+        makeBtn("清除当前委托", () => {
+          bm.quest = 255;
+          bm.questDays = 255;
+          syncGameVisuals(ctx, `已清除 ${name} 当前委托`);
+          renderBarmaidList();
+        }),
+      );
+
+      row.append(head, checks, fields);
+      list.appendChild(row);
     }
-
-    const row = document.createElement("div");
-    row.className = "uw2-action-box";
-
-    const head = document.createElement("div");
-    head.className = "uw2-info-head-row";
-    const title = document.createElement("div");
-    title.className = "uw2-row-card-main";
-    const nameEl = document.createElement("strong");
-    nameEl.textContent = `#${i} ${name}`;
-    const portBadge = makeBadge(`${portName} (${bm.port})`);
-    const questText =
-      bm.quest === 255
-        ? "无委托"
-        : `国家: ${COUNTRY_NAMES[bm.quest & 0x0f] ?? `势力#${bm.quest & 0x0f}`} · 类型: ${bm.quest >> 4} (剩${bm.questDays}天)`;
-    const questBadge = makeBadge(questText, bm.quest === 255 ? "muted" : "ok");
-    title.append(nameEl, portBadge, questBadge);
-    head.appendChild(title);
-
-    const questOpts: Array<[number, string]> = [
-      [255, "无委托 (255)"],
-      ...COUNTRY_NAMES.map((cn, idx) => [idx, `国家舰队调查: ${cn} (${idx})`] as [number, string]),
-    ];
-
-    const questRow = makeSelectField("委托编码 (255=无)", questOpts, bm.quest, v => {
-      bm.quest = v;
-      syncGameVisuals(ctx, `已更新 ${name} 委托`);
-      refresh();
-    });
-
-    const fields = document.createElement("div");
-    fields.className = "uw2-exp-fields";
-    fields.style.width = "100%";
-    fields.append(
-      questRow,
-      makeNumEditor("芳龄", bm.age, 0, 99, v => {
-        bm.age = v;
-        syncGameVisuals(ctx, `已更新 ${name} 芳龄`);
-        refresh();
-      }),
-      makeNumEditor("好感", bm.affection, 0, 100, v => {
-        bm.affection = v;
-        syncGameVisuals(ctx, `已更新 ${name} 好感度`);
-        refresh();
-      }),
-      makeNumEditor("剩余天数", bm.questDays, 0, 255, v => {
-        bm.questDays = v;
-        syncGameVisuals(ctx, `已更新 ${name} 委托天数`);
-        refresh();
-      }),
-    );
-
-    const checks = document.createElement("div");
-    checks.className = "uw2-chip-row";
-    checks.append(
-      makeCheckbox("当前在店 (flags bit3)", (bm.flags & 0x08) !== 0, on => {
-        bm.flags = on ? bm.flags | 0x08 : bm.flags & ~0x08;
-        syncGameVisuals(ctx, `已更新 ${name} 在店状态`);
-        refresh();
-      }),
-      makeCheckbox("已登场激活 (flags bit6)", (bm.flags & 0x40) !== 0, on => {
-        bm.flags = on ? bm.flags | 0x40 : bm.flags & ~0x40;
-        syncGameVisuals(ctx, `已更新 ${name} 登场状态`);
-        refresh();
-      }),
-      makeBtn("清除当前委托", () => {
-        bm.quest = 255;
-        bm.questDays = 255;
-        syncGameVisuals(ctx, `已清除 ${name} 当前委托`);
-        refresh();
-      }),
-    );
-
-    row.append(head, checks, fields);
-    list.appendChild(row);
-  }
+  };
+  let barmaidIme = false;
+  search.addEventListener("compositionstart", () => { barmaidIme = true; });
+  search.addEventListener("compositionend", () => { barmaidIme = false; tabState.barmaidSearch = search.value; renderBarmaidList(); });
+  search.addEventListener("input", () => {
+    tabState.barmaidSearch = search.value;
+    if (!barmaidIme) renderBarmaidList();
+  });
+  renderBarmaidList();
   root.appendChild(list);
 }
 
@@ -1046,10 +1052,6 @@ function renderReadonlyDebugSub(root: HTMLElement, ctx: any, m: any, refresh: ()
   logSearch.dataset.uw2Field = "logSearch";
   logSearch.placeholder = "按关键字或类型编号过滤...";
   logSearch.value = tabState.logSearch;
-  logSearch.addEventListener("input", () => {
-    tabState.logSearch = logSearch.value;
-    refresh();
-  });
 
   const clearBtn = makeBtn("清空日志缓冲", () => {
     clearTradeLogsBuffer(m);
@@ -1061,35 +1063,46 @@ function renderReadonlyDebugSub(root: HTMLElement, ctx: any, m: any, refresh: ()
   logCtrl.append(logSearch, clearBtn);
 
   const entries = collectTradeLogEntries(m);
-  const q = tabState.logSearch.trim().toLowerCase();
   const logList = document.createElement("div");
   logList.className = "uw2-list-col";
   logList.style.maxHeight = "220px";
   logList.style.overflowY = "auto";
-
   const reversed = [...entries].reverse();
-  for (const e of reversed) {
-    const dateStr = formatTradeLogDate(e.dateWord);
-    const desc = describeTradeLog(ctx, m, e, goodsNames);
-    const lineText = `[${dateStr}] ${desc}`;
-    if (q && !lineText.toLowerCase().includes(q) && !String(e.type).includes(q)) continue;
-    const card = document.createElement("div");
-    card.className = "uw2-slot-card";
-    const d = document.createElement("span");
-    d.style.cssText = "font-weight:700;color:#8a5d17;white-space:nowrap;font-size:13px;";
-    d.textContent = dateStr;
-    const tx = document.createElement("span");
-    tx.style.cssText = "flex:1;font-size:14px;color:var(--uw2-ink);";
-    tx.textContent = desc;
-    card.append(d, tx);
-    logList.appendChild(card);
-  }
-  if (logList.childElementCount === 0) {
-    const empty = document.createElement("div");
-    empty.className = "uw2-empty";
-    empty.textContent = entries.length === 0 ? "暂无航海日志" : "无匹配日志";
-    logList.appendChild(empty);
-  }
+
+  const renderLogList = () => {
+    logList.innerHTML = "";
+    const q = tabState.logSearch.trim().toLowerCase();
+    for (const e of reversed) {
+      const dateStr = formatTradeLogDate(e.dateWord);
+      const desc = describeTradeLog(ctx, m, e, goodsNames);
+      const lineText = `[${dateStr}] ${desc}`;
+      if (q && !lineText.toLowerCase().includes(q) && !String(e.type).includes(q)) continue;
+      const card = document.createElement("div");
+      card.className = "uw2-slot-card";
+      const d = document.createElement("span");
+      d.style.cssText = "font-weight:700;color:#8a5d17;white-space:nowrap;font-size:13px;";
+      d.textContent = dateStr;
+      const tx = document.createElement("span");
+      tx.style.cssText = "flex:1;font-size:14px;color:var(--uw2-ink);";
+      tx.textContent = desc;
+      card.append(d, tx);
+      logList.appendChild(card);
+    }
+    if (logList.childElementCount === 0) {
+      const empty = document.createElement("div");
+      empty.className = "uw2-empty";
+      empty.textContent = entries.length === 0 ? "暂无航海日志" : "无匹配日志";
+      logList.appendChild(empty);
+    }
+  };
+  let logIme = false;
+  logSearch.addEventListener("compositionstart", () => { logIme = true; });
+  logSearch.addEventListener("compositionend", () => { logIme = false; tabState.logSearch = logSearch.value; renderLogList(); });
+  logSearch.addEventListener("input", () => {
+    tabState.logSearch = logSearch.value;
+    if (!logIme) renderLogList();
+  });
+  renderLogList();
   logBody.append(logCtrl, logList);
   root.appendChild(logCard);
 

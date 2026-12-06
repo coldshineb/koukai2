@@ -13,7 +13,12 @@ if (!fs.existsSync(wwwSrc)) {
 fs.rmSync(androidAssetsWww, { recursive: true, force: true });
 fs.mkdirSync(androidAssetsWww, { recursive: true });
 fs.cpSync(wwwSrc, androidAssetsWww, { recursive: true });
-fs.cpSync(path.join(root, "web", "assets"), path.join(androidAssetsWww, "assets"), { recursive: true });
+const assetsSrc = path.join(root, "web", "assets");
+const isDevOnlyAsset = src => /[\\/](?:gaiden[\\/])?scenario[\\/]snr\d+\.json$/i.test(src);
+fs.cpSync(assetsSrc, path.join(androidAssetsWww, "assets"), {
+  recursive: true,
+  filter: src => !isDevOnlyAsset(src),
+});
 fs.cpSync(path.join(root, "web", "bgm"), path.join(androidAssetsWww, "bgm"), { recursive: true });
 
 console.log(`Prepared full offline web bundle + assets + bgm in ${androidAssetsWww}`);

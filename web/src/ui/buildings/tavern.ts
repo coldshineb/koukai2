@@ -4,7 +4,7 @@ import { barmaidByAddr, heroOrDockSlot, personRawBytes } from "../../model/world
 import { domS16 } from "../../domain/economy.ts";
 import { ListSelect } from "../dos/listsel.js";
 import { captureConsoleText, decodeCleanCstr } from "../text_util.ts";
-import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
+import { createScrollMemory, createSegGroup, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import {
   capMsg, createTalkSplit, createWorkbenchShell, fmtMoneyPill, plUmin,
@@ -112,23 +112,18 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
         const btnBar = document.createElement("div");
         btnBar.style.cssText = "display:flex;align-items:center;gap:8px;margin-left:auto;";
 
-        const fillAllBtn = document.createElement("button");
-        if (isHire) {
-          fillAllBtn.className = "uw2-step-btn";
-          fillAllBtn.disabled = lim <= 0;
-          fillAllBtn.textContent = "最大";
-          btnBar.appendChild(fillAllBtn);
-        }
-
-        const clearBtn = document.createElement("button");
-        clearBtn.className = "uw2-step-btn";
-        clearBtn.textContent = "0";
+        const quickSeg = createSegGroup([
+          ...(isHire ? [{ label: "最大", disabled: lim <= 0, onClick: () => {} }] : []),
+          { label: "0", onClick: () => {} },
+        ]);
+        const fillAllBtn = isHire ? quickSeg.buttons[0] : document.createElement("button");
+        const clearBtn = isHire ? quickSeg.buttons[1] : quickSeg.buttons[0];
 
         const commitBtn = document.createElement("button");
         commitBtn.className = "uw2-btn uw2-btn-primary";
         commitBtn.textContent = tabLabels[isHire ? 0 : 1] || (isHire ? "水手雇用" : "水手解雇");
 
-        btnBar.append(clearBtn, commitBtn);
+        btnBar.append(quickSeg.root, commitBtn);
         summaryBar.append(totalBadge, btnBar);
         headBox.appendChild(summaryBar);
         wrap.appendChild(headBox);
@@ -201,18 +196,15 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
 
           slider.addEventListener("input", () => setSlotDelta(Number(slider.value)));
 
-          const stepBtns: HTMLButtonElement[] = [];
-          for (const [lb, delta] of [["-5", -5], ["-1", -1], ["+1", 1], ["+5", 5]] as const) {
-            const sb = document.createElement("button");
-            sb.className = "uw2-step-btn";
-            sb.textContent = lb;
-            sb.addEventListener("click", () => setSlotDelta((draftMap.get(s.slot) || 0) + delta));
-            stepBtns.push(sb);
-          }
-          const maxBtn = document.createElement("button");
-          maxBtn.className = "uw2-step-btn";
-          maxBtn.textContent = isHire ? "满" : "全";
-          maxBtn.addEventListener("click", () => setSlotDelta(rowMax));
+          const rowSeg = createSegGroup([
+            { label: "-5", onClick: () => setSlotDelta((draftMap.get(s.slot) || 0) - 5) },
+            { label: "-1", onClick: () => setSlotDelta((draftMap.get(s.slot) || 0) - 1) },
+            { label: "+1", onClick: () => setSlotDelta((draftMap.get(s.slot) || 0) + 1) },
+            { label: "+5", onClick: () => setSlotDelta((draftMap.get(s.slot) || 0) + 5) },
+            { label: isHire ? "满" : "全", onClick: () => setSlotDelta(rowMax) },
+          ]);
+          const stepBtns = rowSeg.buttons.slice(0, 4);
+          const maxBtn = rowSeg.buttons[4];
 
           rowSyncs.push(() => {
             const v = draftMap.get(s.slot) || 0;
@@ -234,7 +226,7 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
             maxBtn.disabled = avail <= 0 || v >= avail;
           });
 
-          ctrl.append(slider, ...stepBtns, maxBtn, deltaBadge);
+          ctrl.append(slider, rowSeg.root, deltaBadge);
           card.append(leftInfo, ctrl);
           list.appendChild(card);
         }

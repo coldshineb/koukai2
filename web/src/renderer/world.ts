@@ -670,15 +670,17 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
   if (useHd && glCandidate) {
     const sheetMeta = art.baseSheet?.(sheetName) ?? art.sheet?.(sheetName);
     const charsMeta = art.baseSheet?.("chars") ?? art.sheet?.("chars");
-    const albS = resolveGlTex(glLive, art, "alb", art.hdSheetUrl?.(sheetName));
-    const nrmS = resolveGlTex(glLive, art, "nrm", art.hdSheetNormalUrl?.(sheetName));
-    const matS = resolveGlTex(glLive, art, "mat", art.hdSheetMatUrl?.(sheetName));
-    const chAlbS = resolveGlTex(glLive, art, "chAlb", art.hdSheetUrl?.("chars"));
-    const chNrmS = resolveGlTex(glLive, art, "chNrm", art.hdSheetNormalUrl?.("chars"));
     const glBldReady = !hdLayout || hdLayout.buildings.length === 0 || (bldAlbS.ready && bldNrmS.ready && bldMatS.ready);
     const glGroundReady = !hdLayout || !portScene.hdGroundMap || (groundAlbS.ready && groundNrmS.ready);
     const glArrowReady = !hdLayout || visibleDoorArrows.length === 0 || (arrowAlbS.ready && arrowNrmS.ready);
     const useGlGround = Boolean(useHdBuildings && portScene.hdGroundMap && groundAlbS.ready && groundNrmS.ready);
+    const needSheetTex = !useGlGround;
+    const albS = needSheetTex ? resolveGlTex(glLive, art, "alb", art.hdSheetUrl?.(sheetName)) : null;
+    const nrmS = needSheetTex ? resolveGlTex(glLive, art, "nrm", art.hdSheetNormalUrl?.(sheetName)) : null;
+    const matS = needSheetTex ? resolveGlTex(glLive, art, "mat", art.hdSheetMatUrl?.(sheetName)) : null;
+    const sheetTexReady = !needSheetTex || Boolean(albS?.ready && nrmS?.ready && matS?.ready);
+    const chAlbS = resolveGlTex(glLive, art, "chAlb", art.hdSheetUrl?.("chars"));
+    const chNrmS = resolveGlTex(glLive, art, "chNrm", art.hdSheetNormalUrl?.("chars"));
     const useGlArrows = Boolean(useHdBuildings && visibleDoorArrows.length > 0 && arrowAlbS.ready && arrowNrmS.ready);
     const useGlPortShips = Boolean(useHdBuildings && visiblePortShips.length > 0 && portShipsAlbS.ready && portShipsNrmS.ready);
     const useGlPortProps = Boolean(
@@ -694,9 +696,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
       glBldReady &&
       glGroundReady &&
       glArrowReady &&
-      albS.ready &&
-      nrmS.ready &&
-      matS.ready &&
+      sheetTexReady &&
       chAlbS.ready &&
       chNrmS.ready
     ) {
@@ -716,9 +716,9 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
         fade,
         heroScreenX: hxPx + TILE,
         heroScreenY: hyPx + TILE * 1.4,
-        albSheet: albS.img,
-        nrmSheet: nrmS.img,
-        matSheet: matS.img,
+        albSheet: albS?.img ?? null,
+        nrmSheet: nrmS?.img ?? null,
+        matSheet: matS?.img ?? null,
         charsAlb: chAlbS.img,
         charsNrm: chNrmS.img,
         sheetCols: sheetMeta.cols,
@@ -744,9 +744,9 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
         groundAtlas: useGlGround ? groundAlbS.img : null,
         groundNrm: useGlGround ? groundNrmS.img : null,
         imgUrls: {
-          alb: albS.url,
-          nrm: nrmS.url,
-          mat: matS.url,
+          ...(albS ? { alb: albS.url } : {}),
+          ...(nrmS ? { nrm: nrmS.url } : {}),
+          ...(matS ? { mat: matS.url } : {}),
           chAlb: chAlbS.url,
           chNrm: chNrmS.url,
           bld_alb: useHdBuildings && glBldReady ? bldAlbS.url : null,
@@ -769,7 +769,10 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
         lastHdPortH = vh;
         hdPortWaitStartMs = 0;
         evictUploadedGlImages(art, [
-          albS, nrmS, matS, chAlbS, chNrmS, bldAlbS, bldNrmS, bldMatS, groundAlbS, groundNrmS, arrowAlbS, arrowNrmS,
+          ...(albS ? [albS] : []),
+          ...(nrmS ? [nrmS] : []),
+          ...(matS ? [matS] : []),
+          chAlbS, chNrmS, bldAlbS, bldNrmS, bldMatS, groundAlbS, groundNrmS, arrowAlbS, arrowNrmS,
           ...(useGlPortShips ? [portShipsAlbS, portShipsNrmS] : []),
           ...(useGlPortProps ? [propsAlbS, propsNrmS] : []),
         ]);
@@ -797,12 +800,11 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
   }
 
   const bldAlb = !bldAlbS.isBitmap && readyImg(bldAlbS.img as HTMLImageElement | null) ? (bldAlbS.img as HTMLImageElement) : null;
+  const groundAlb = !groundAlbS.isBitmap && readyImg(groundAlbS.img as HTMLImageElement | null) ? (groundAlbS.img as HTMLImageElement) : null;
   const arrowAlb = !arrowAlbS.isBitmap && readyImg(arrowAlbS.img as HTMLImageElement | null) ? (arrowAlbS.img as HTMLImageElement) : null;
   const propsAlb = !propsAlbS.isBitmap && readyImg(propsAlbS.img as HTMLImageElement | null) ? (propsAlbS.img as HTMLImageElement) : null;
   const portShipsAlb = !portShipsAlbS.isBitmap && readyImg(portShipsAlbS.img as HTMLImageElement | null) ? (portShipsAlbS.img as HTMLImageElement) : null;
-  const hdMeta2d = useHd ? (art.baseSheet?.(sheetName) ?? art.sheet?.(sheetName)) : null;
-  const hdSheetReady2d = Boolean(useHd && hdMeta2d && getExtrudedHdSheet(art, sheetName, hdMeta2d));
-  const useHdBuildings2d = Boolean(useHd && hdLayout && hdSheetReady2d && (hdLayout.buildings.length === 0 || bldAlb));
+  const useHdBuildings2d = Boolean(useHd && hdLayout && portScene.hdGroundMap && (hdLayout.buildings.length === 0 || bldAlb));
   const mapBytes2d: Uint8Array = useHdBuildings2d ? portScene.hdBaseMap : M;
 
   const wctx = getWideStageCtx(ctx, vw, vh);
@@ -812,13 +814,40 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
   if (useHd) wctx.imageSmoothingQuality = "high";
 
   let usedHdMap = false;
-  for (let my = startRow; my <= endRow; my++) {
-    const rowOff = my * P_MAP_W;
-    const dy = my * TILE - camPxY;
-    for (let mx = startCol; mx <= endCol; mx++) {
-      const t = mapBytes2d[rowOff + mx];
-      if (drawSheetTileDirect(wctx, art, sheetName, t, mx * TILE - camPxX, dy, TILE, TILE, scr, true, useHd)) {
-        usedHdMap = true;
+  if (useHdBuildings2d && portScene.hdGroundMap) {
+    const gMap: Uint8Array = portScene.hdGroundMap;
+    const gStyle = hdLayout?.style ?? 0;
+    const gw = groundAlb ? (groundAlb.naturalWidth || groundAlb.width) : 0;
+    const gh = groundAlb ? (groundAlb.naturalHeight || groundAlb.height) : 0;
+    for (let my = startRow; my <= endRow; my++) {
+      const rowOff = my * P_MAP_W;
+      const dy = my * TILE - camPxY;
+      for (let mx = startCol; mx <= endCol; mx++) {
+        const g = gMap[rowOff + mx];
+        const dx = mx * TILE - camPxX;
+        if (g === 0) {
+          wctx.fillStyle = "#104490";
+          wctx.fillRect(dx, dy, TILE, TILE);
+        } else if (groundAlb && gw > 0 && gh > 0) {
+          const qx = g === 3 ? 0 : g === 2 ? gw >> 1 : (gStyle < 2 ? 0 : gw >> 1);
+          const qy = g === 1 ? 0 : gh >> 1;
+          wctx.drawImage(groundAlb, qx, qy, gw >> 1, gh >> 1, dx, dy, TILE, TILE);
+        } else {
+          wctx.fillStyle = g === 3 ? "#8c8274" : g === 2 ? "#bea06e" : "#2f6b3a";
+          wctx.fillRect(dx, dy, TILE, TILE);
+        }
+      }
+    }
+    usedHdMap = true;
+  } else {
+    for (let my = startRow; my <= endRow; my++) {
+      const rowOff = my * P_MAP_W;
+      const dy = my * TILE - camPxY;
+      for (let mx = startCol; mx <= endCol; mx++) {
+        const t = mapBytes2d[rowOff + mx];
+        if (drawSheetTileDirect(wctx, art, sheetName, t, mx * TILE - camPxX, dy, TILE, TILE, scr, true, useHd)) {
+          usedHdMap = true;
+        }
       }
     }
   }
@@ -949,16 +978,61 @@ function getGlobalSeaTile(seaScene: any, wx: number, wy: number): number {
   return chunk[(wy % 24) * 24 + (gwx % 24)];
 }
 
+function isGlobalSeaTileLand(seaScene: any, wx: number, wy: number): boolean {
+  if (wy < 0 || wy >= SEA_WORLD_H) return true;
+  if (typeof seaScene?.wm?.decode === "function") {
+    return getGlobalSeaTile(seaScene, wx, wy) >= 0x34;
+  }
+  return false;
+}
+
+function clampVisualSeaFootprint(seaScene: any, wx: number, wy: number): [number, number] {
+  if (!seaScene?.wm?.decode) return [wrapMod(wx, SEA_WORLD_W), clamp(wy, 0, SEA_WORLD_H - 1)];
+  const nwx = wrapMod(wx, SEA_WORLD_W);
+  const nwy = clamp(wy, 0, SEA_WORLD_H - 1);
+  const bx = Math.floor(nwx);
+  const by = Math.floor(nwy);
+  let fx = nwx - bx;
+  let fy = nwy - by;
+  if (fx > 0 && (isGlobalSeaTileLand(seaScene, bx + 2, by) || isGlobalSeaTileLand(seaScene, bx + 2, by + 1))) {
+    fx = 0;
+  }
+  if (fy > 0 && (isGlobalSeaTileLand(seaScene, bx, by + 2) || isGlobalSeaTileLand(seaScene, bx + 1, by + 2))) {
+    fy = 0;
+  }
+  if (fx > 0 && fy > 0 && isGlobalSeaTileLand(seaScene, bx + 2, by + 2)) {
+    if (fx >= fy) fy = 0;
+    else fx = 0;
+  }
+  return [wrapMod(bx + fx, SEA_WORLD_W), clamp(by + fy, 0, SEA_WORLD_H - 1)];
+}
+
 function exactFleetPos(seaScene: any, fl: any): [number, number] {
   const s8 = (v: number) => (v << 24) >> 24;
   const subX = clamp(s8(fl.subX) / 60, -0.99, 0.99);
   const subY = clamp(s8(fl.subY) / 60, -0.99, 0.99);
-  const wx = wrapMod(seaScene.wx(fl.addr) + subX, SEA_WORLD_W);
-  const wy = clamp(seaScene.wy(fl.addr) + subY, 0, SEA_WORLD_H - 1);
-  return [wx, wy];
+  const bx = Math.trunc(seaScene.wx(fl.addr));
+  const by = Math.trunc(seaScene.wy(fl.addr));
+  let cx = subX;
+  let cy = subY;
+  if (cx > 0 && (isGlobalSeaTileLand(seaScene, bx + 2, by) || isGlobalSeaTileLand(seaScene, bx + 2, by + 1))) cx = 0;
+  else if (cx < 0 && (isGlobalSeaTileLand(seaScene, bx - 1, by) || isGlobalSeaTileLand(seaScene, bx - 1, by + 1))) cx = 0;
+  if (cy > 0 && (isGlobalSeaTileLand(seaScene, bx, by + 2) || isGlobalSeaTileLand(seaScene, bx + 1, by + 2))) cy = 0;
+  else if (cy < 0 && (isGlobalSeaTileLand(seaScene, bx, by - 1) || isGlobalSeaTileLand(seaScene, bx + 1, by - 1))) cy = 0;
+  if (cx !== 0 && cy !== 0) {
+    const diagX = cx > 0 ? bx + 2 : bx - 1;
+    const diagY = cy > 0 ? by + 2 : by - 1;
+    if (isGlobalSeaTileLand(seaScene, diagX, diagY)) {
+      if (Math.abs(cx) >= Math.abs(cy)) cy = 0;
+      else cx = 0;
+    }
+  }
+  const wx = wrapMod(bx + cx, SEA_WORLD_W);
+  const wy = clamp(by + cy, 0, SEA_WORLD_H - 1);
+  return clampVisualSeaFootprint(seaScene, wx, wy);
 }
 
-/** 依据固定步长逻辑前后快照 (prev -> curr) 做确定性线性插值，彻底消除速度估算抖动与靠岸回弹 */
+/** 依据固定步长逻辑前后快照 (prev -> curr) 做确定性线性插值，并裁除越入陆地的亚格视觉位移 */
 function evalSeaFleetInterp(
   seaScene: any,
   fl: any,
@@ -971,7 +1045,7 @@ function evalSeaFleetInterp(
     const dx = wrapSignedDelta(curr[0] - prev[0], SEA_WORLD_W);
     const dy = curr[1] - prev[1];
     if (Math.hypot(dx, dy) <= 2.5) {
-      return [wrapMod(prev[0] + dx * alpha, SEA_WORLD_W), clamp(prev[1] + dy * alpha, 0, SEA_WORLD_H - 1)];
+      return clampVisualSeaFootprint(seaScene, prev[0] + dx * alpha, prev[1] + dy * alpha);
     }
   }
   return exactFleetPos(seaScene, fl);
@@ -1082,11 +1156,10 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
       ? (si + (((d * 2 + animBit) << 9) & 0xffff)) & 0xffff
       : (si + ((d << 10) & 0xffff) + (animBit << 9)) & 0xffff;
     const idx = (si - 0x4000) >> 9;
-    const shipScale = useHd ? 1.28 : 1.0;
-    const sw = Math.round(TILE * 2 * shipScale);
-    const sh = Math.round(TILE * 2 * shipScale);
-    const dx = sx + TILE - sw * 0.5;
-    const dy = sy + TILE * 2 - sh * 0.96;
+    const sw = Math.round(TILE * 2);
+    const sh = Math.round(TILE * 2);
+    const dx = sx;
+    const dy = sy;
     visibleSprites.push({ spriteIdx: idx, xPx: dx, yPx: dy, w: sw, h: sh, sortY: sy + TILE * 2, isHero });
   };
 

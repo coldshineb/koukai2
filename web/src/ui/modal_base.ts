@@ -2,6 +2,7 @@
 // 统一管理弹窗栈、头像合成与确认/列表/数值输入窗口。
 // 严格遵守：100% 原版游戏文本、支持多层嵌套弹窗 (modalDepth)。
 import { extractLeadingSpeakerTag } from "./speaker_names.ts";
+import { findEditableTarget } from "./edit_context_menu.ts";
 
 let modalDepth = 0;
 const modalStack: HTMLElement[] = [];
@@ -312,6 +313,7 @@ export function waitDomContinue(opts?: { stage?: HTMLElement | null }): Promise<
         e.preventDefault();
         e.stopPropagation();
       } else if (e.button === 2) {
+        if (findEditableTarget(e.target)) return;
         rightDown = true;
         leftDown = false;
         e.preventDefault();
@@ -332,7 +334,7 @@ export function waitDomContinue(opts?: { stage?: HTMLElement | null }): Promise<
       finish();
     };
     const onContextMenu = (e: MouseEvent) => {
-      if (isBlocked()) return;
+      if (isBlocked() || findEditableTarget(e.target)) return;
       if (!rightDown && scope instanceof HTMLElement && e.target instanceof Node && !scope.contains(e.target)) return;
       rightDown = false;
       e.preventDefault();
@@ -478,10 +480,50 @@ function isDomEl(el: unknown): el is HTMLElement {
   return Boolean(el && typeof el === "object" && typeof (el as HTMLElement).tagName === "string");
 }
 
+export function isEditableControl(el: EventTarget | null): boolean {
+  if (!el || typeof el !== "object") return false;
+  const tag = (el as Partial<HTMLElement>).tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean((el as Partial<HTMLElement>).isContentEditable);
+}
+
+/** 绑定数字输入框与滑块的联动逻辑：输入过程中绝不覆写正在编辑的输入框，仅在失焦/提交/滑块与步进操作时夹紧回填 */
+export function bindNumericDraftPair(opts: {
+  input: HTMLInputElement;
+  slider: HTMLInputElement;
+  min: number;
+  max: number;
+  fallback?: number;
+  onChange: (clamped: number) => void;
+}): (next: number) => void {
+  const { input, slider, min, max, fallback = min, onChange } = opts;
+  const clampNum = (v: number) => Math.max(min, Math.min(max, Math.trunc(Number.isFinite(v) ? v : fallback)));
+  const applyExact = (next: number, writeInput: boolean) => {
+    const clamped = clampNum(next);
+    if (writeInput) input.value = String(clamped);
+    slider.value = String(clamped);
+    onChange(clamped);
+  };
+  input.addEventListener("input", () => {
+    const raw = input.value.trim();
+    if (!raw) return;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return;
+    applyExact(parsed, false);
+  });
+  const commitInput = () => {
+    const raw = input.value.trim();
+    const parsed = raw === "" ? fallback : Number(raw);
+    applyExact(Number.isFinite(parsed) ? parsed : fallback, true);
+  };
+  input.addEventListener("change", commitInput);
+  input.addEventListener("blur", commitInput);
+  slider.addEventListener("input", () => applyExact(Number(slider.value), true));
+  return (next: number) => applyExact(next, true);
+}
+
 function isListEditable(el: Element | null): boolean {
   if (!isDomEl(el)) return false;
-  const tag = el.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(el.isContentEditable);
+  return isEditableControl(el);
 }
 
 function getDomAttr(el: HTMLElement, name: string): string | null {
@@ -670,11 +712,7 @@ export function handleModalTabArrowKey(root: HTMLElement, e: KeyboardEvent): boo
     : 0;
   if (delta === 0) return false;
   if (root.dataset.noTabArrows === "1") return false;
-  const isEditable = (el: Element | null): boolean => {
-    if (!el || !(el instanceof HTMLElement)) return false;
-    const tag = el.tagName;
-    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
-  };
+  const isEditable = (el: Element | null): boolean => isListEditable(el);
   if (isEditable(e.target as Element | null) || isEditable(document.activeElement)) return false;
   const bar = root.querySelector<HTMLElement>(".uw2-bld-banner-tabs, .uw2-modal-toolbar, .uw2-tabs");
   if (!bar) return false;
@@ -786,9 +824,10 @@ export function createDomModal(opts: {
   const openedAt = performance.now();
   let sawRightDown = false;
   backdrop.addEventListener("mousedown", e => {
-    if (e.button === 2) sawRightDown = true;
+    if (e.button === 2 && !findEditableTarget(e.target)) sawRightDown = true;
   }, true);
   backdrop.addEventListener("contextmenu", e => {
+    if (findEditableTarget(e.target)) return;
     e.preventDefault();
     e.stopPropagation();
     // 忽略前序对话右键尾随过来的 contextmenu，避免刚打开的弹窗闪退
@@ -801,6 +840,7 @@ export function createDomModal(opts: {
   });
 
   const onKey = (e: KeyboardEvent) => {
+    if (e.isComposing) return;
     if (document.querySelector(".uw2-gaiden-video-overlay, .uw2-gaiden-intro-overlay, .uw2-gaiden-ending-overlay")) return;
     if (modalStack[modalStack.length - 1] !== backdrop) return;
     if (e.key === "Escape" && cancelable) {
@@ -1019,6 +1059,31 @@ export function runDomList(title: string, rows: string[], promptText = ""): Prom
 // ---------------- 4. 数字输入弹窗 ----------------
 type DomNumPadOptions = { cancelReturnsNull?: boolean };
 
+export interface SegBtnSpec {
+  label: string;
+  disabled?: boolean;
+  active?: boolean;
+  onClick: () => void;
+}
+
+/** 轻量连体胶囊分段控制条（避免过多独立白框按钮造成的视觉噪音，类名独立于设置页 .uw2-seg-btn） */
+export function createSegGroup(items: SegBtnSpec[], extraClass = ""): { root: HTMLElement; buttons: HTMLButtonElement[] } {
+  const root = document.createElement("div");
+  root.className = extraClass ? `uw2-stepper ${extraClass}` : "uw2-stepper";
+  const buttons: HTMLButtonElement[] = [];
+  for (const item of items) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = item.active ? "uw2-stepper-btn active" : "uw2-stepper-btn";
+    btn.textContent = item.label;
+    btn.disabled = Boolean(item.disabled);
+    btn.addEventListener("click", item.onClick);
+    root.appendChild(btn);
+    buttons.push(btn);
+  }
+  return { root, buttons };
+}
+
 export function runDomNumPad(min: number, max: number, promptText?: string, portrait?: DomDialogPortrait): Promise<number>;
 export function runDomNumPad(min: number, max: number, promptText?: string, portrait?: DomDialogPortrait, options?: DomNumPadOptions): Promise<number | null>;
 export function runDomNumPad(min: number, max: number, promptText = "", portrait?: DomDialogPortrait, { cancelReturnsNull = false }: DomNumPadOptions = {}): Promise<number | null> {
@@ -1039,10 +1104,10 @@ export function runDomNumPad(min: number, max: number, promptText = "", portrait
 
     const input = document.createElement("input");
     input.type = "number";
+    input.className = "uw2-amount-input";
     input.min = String(min);
     input.max = String(max);
     input.value = String(value);
-    input.style.cssText = "width:100%;padding:8px 12px;font-size:20px;font-weight:700;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);";
 
     const slider = document.createElement("input");
     slider.type = "range";
@@ -1052,13 +1117,16 @@ export function runDomNumPad(min: number, max: number, promptText = "", portrait
     slider.value = String(value);
     slider.style.width = "100%";
 
-    const sync = (v: number) => {
-      value = clamp(v);
-      input.value = String(value);
-      slider.value = String(value);
-    };
-    input.addEventListener("input", () => sync(Number(input.value)));
-    slider.addEventListener("input", () => sync(Number(slider.value)));
+    const sync = bindNumericDraftPair({
+      input,
+      slider,
+      min,
+      max,
+      fallback: min,
+      onChange: clamped => {
+        value = clamped;
+      },
+    });
 
     const span = max - min;
     const stepDefs: [string, () => void][] = [];
@@ -1072,14 +1140,8 @@ export function runDomNumPad(min: number, max: number, promptText = "", portrait
 
     const steps = document.createElement("div");
     steps.className = "uw2-step-row";
-    steps.style.flexWrap = "wrap";
-    for (const [lb, fn] of stepDefs) {
-      const b = document.createElement("button");
-      b.className = "uw2-step-btn";
-      b.textContent = lb;
-      b.addEventListener("click", fn);
-      steps.appendChild(b);
-    }
+    const { root: stepCapsule } = createSegGroup(stepDefs.map(([label, onClick]) => ({ label, onClick })));
+    steps.appendChild(stepCapsule);
 
     const actions = document.createElement("div");
     actions.className = "uw2-dialog-actions";
@@ -1604,6 +1666,7 @@ export function runDomFloatingYesNo(scr: any, yesLabel = "是", noLabel = "否")
       resolve(v);
     };
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || isEditableControl(e.target) || isEditableControl(document.activeElement)) return;
       if (e.key === "Escape" || e.key === "n" || e.key === "N") {
         e.preventDefault(); e.stopImmediatePropagation(); finish(0);
       } else if (e.key === "y" || e.key === "Y") {
@@ -1622,6 +1685,7 @@ export function runDomFloatingYesNo(scr: any, yesLabel = "是", noLabel = "否")
       }
     };
     const onContext = (e: MouseEvent) => {
+      if (findEditableTarget(e.target)) return;
       e.preventDefault(); e.stopImmediatePropagation();
       finish(0);
     };

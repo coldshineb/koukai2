@@ -700,7 +700,7 @@ export function runDomDelegatePortPicker(
     });
 
     onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
       const tgt = e.target as HTMLElement | null;
       const inTextInput = tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.tagName === "SELECT" || tgt.isContentEditable);
       const isUp = e.key === "ArrowUp" || (!inTextInput && (e.code === "KeyW" || e.key === "w" || e.key === "W"));

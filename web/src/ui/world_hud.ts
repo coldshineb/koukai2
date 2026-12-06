@@ -227,9 +227,11 @@ function ensureHudRoot(): HTMLElement | null {
     window.addEventListener("keydown", e => {
       if (isHudHotkeysBlocked()) return;
       if (!hudRoot || hudRoot.style.display === "none") return;
-      if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.isComposing || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+      const tgt = e.target as HTMLElement | null;
+      const tag = tgt?.tagName;
+      const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tgt?.isContentEditable || activeTag === "INPUT" || activeTag === "TEXTAREA") return;
 
       const atSea = hudRoot.classList.contains("at-sea");
       const curModel = currentScene?.m ?? currentScene?.c?.state?.model;

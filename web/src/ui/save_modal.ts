@@ -413,7 +413,7 @@ export class ModernSaveModal {
             lbl.className = "uw2-kv-label";
             lbl.textContent = chosenCount > 1 ? "起始槽位" : "目标槽位";
             const sel = document.createElement("select");
-            sel.style.cssText = "padding:6px 10px;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);font-size:13px;font-weight:700;";
+            sel.className = "uw2-input";
             const maxOpt = Math.max(cachedSlots.length + 5, 15, imp.targetStart + 2);
             for (let i = 0; i < maxOpt; i++) {
               const ex = cachedSlots[i];

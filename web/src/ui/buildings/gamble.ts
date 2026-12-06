@@ -1,5 +1,5 @@
 // ui/buildings/gamble.ts — 酒馆赌博面板（二十一点与扑克骰子）
-import { createDomModal, getComposedPortraitSrc, getGraphArtUrl, getPersonPortraitSrc, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
+import { createDomModal, createSegGroup, getComposedPortraitSrc, getGraphArtUrl, getPersonPortraitSrc, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import { personRawBytes } from "../../model/world_helpers.ts";
 
 const SUITS = ["♠", "♥", "♦", "♣"];
@@ -154,19 +154,24 @@ export async function runDomGamble(gamble: any): Promise<void> {
             slider.addEventListener("input", () => syncBet(Number(slider.value)));
             const stepRow = document.createElement("div");
             stepRow.className = "uw2-step-row";
-            for (const [lb, fn] of [
-              ["-100", () => syncBet(bjBet - 100)],
-              ["-10", () => syncBet(bjBet - 10)],
-              ["+10", () => syncBet(bjBet + 10)],
-              ["+100", () => syncBet(bjBet + 100)],
-              ["MAX", () => syncBet(maxBet)],
-            ] as const) {
-              const qb = document.createElement("button");
-              qb.className = "uw2-step-btn";
-              qb.textContent = lb;
-              qb.addEventListener("click", fn);
-              stepRow.appendChild(qb);
+            const betSeg = createSegGroup([
+              { label: "-100", onClick: () => syncAll(bjBet - 100) },
+              { label: "-10", onClick: () => syncAll(bjBet - 10) },
+              { label: "+10", onClick: () => syncAll(bjBet + 10) },
+              { label: "+100", onClick: () => syncAll(bjBet + 100) },
+              { label: "MAX", onClick: () => syncAll(maxBet) },
+            ]);
+            function syncAll(v: number) {
+              syncBet(v);
+              betSeg.buttons[0].disabled = bjBet <= 10;
+              betSeg.buttons[1].disabled = bjBet <= 10;
+              betSeg.buttons[2].disabled = bjBet >= maxBet;
+              betSeg.buttons[3].disabled = bjBet >= maxBet;
+              betSeg.buttons[4].disabled = bjBet >= maxBet;
             }
+            slider.addEventListener("input", () => syncAll(Number(slider.value)));
+            syncAll(bjBet);
+            stepRow.appendChild(betSeg.root);
             const startBtn = document.createElement("button");
             startBtn.className = "uw2-btn uw2-btn-primary";
             startBtn.style.alignSelf = "flex-start";
@@ -262,19 +267,24 @@ export async function runDomGamble(gamble: any): Promise<void> {
             slider.addEventListener("input", () => syncBet(Number(slider.value)));
             const stepRow = document.createElement("div");
             stepRow.className = "uw2-step-row";
-            for (const [lb, fn] of [
-              ["-100", () => syncBet(dcBet - 100)],
-              ["-10", () => syncBet(dcBet - 10)],
-              ["+10", () => syncBet(dcBet + 10)],
-              ["+100", () => syncBet(dcBet + 100)],
-              ["MAX", () => syncBet(maxBet)],
-            ] as const) {
-              const qb = document.createElement("button");
-              qb.className = "uw2-step-btn";
-              qb.textContent = lb;
-              qb.addEventListener("click", fn);
-              stepRow.appendChild(qb);
+            const betSeg = createSegGroup([
+              { label: "-100", onClick: () => syncAll(dcBet - 100) },
+              { label: "-10", onClick: () => syncAll(dcBet - 10) },
+              { label: "+10", onClick: () => syncAll(dcBet + 10) },
+              { label: "+100", onClick: () => syncAll(dcBet + 100) },
+              { label: "MAX", onClick: () => syncAll(maxBet) },
+            ]);
+            function syncAll(v: number) {
+              syncBet(v);
+              betSeg.buttons[0].disabled = dcBet <= 10;
+              betSeg.buttons[1].disabled = dcBet <= 10;
+              betSeg.buttons[2].disabled = dcBet >= maxBet;
+              betSeg.buttons[3].disabled = dcBet >= maxBet;
+              betSeg.buttons[4].disabled = dcBet >= maxBet;
             }
+            slider.addEventListener("input", () => syncAll(Number(slider.value)));
+            syncAll(dcBet);
+            stepRow.appendChild(betSeg.root);
             const startBtn = document.createElement("button");
             startBtn.className = "uw2-btn uw2-btn-primary";
             startBtn.style.alignSelf = "flex-start";

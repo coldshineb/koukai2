@@ -143,13 +143,13 @@ await test("loadPrefs & savePrefs read from and mirror to native disk storage", 
   assert.equal(p.bgmPack, "cd30");
   assert.equal(p.unlock1552, true);
   assert.equal(p.expeditionConsole, true);
-  assert.equal(p.hdPortraits, true);
+  assert.equal(p.uiScale, "auto");
 
-  M.savePrefs({ ...p, unlockCashCap: true, hdPortraits: false });
+  M.savePrefs({ ...p, unlockCashCap: true, uiScale: "1.5" });
   assert.equal(JSON.parse(diskPrefs).unlockCashCap, true);
-  assert.equal(JSON.parse(diskPrefs).hdPortraits, false);
+  assert.equal(JSON.parse(diskPrefs).uiScale, "1.5");
   assert.equal(JSON.parse(ls.getItem("uw2.prefs.v1")).unlockCashCap, true);
-  assert.equal(M.loadPrefs().hdPortraits, false);
+  assert.equal(M.loadPrefs().uiScale, "1.5");
 
   delete globalThis.uw2Storage;
   delete globalThis.localStorage;
@@ -356,15 +356,15 @@ await test("ArtRegistry.retainPortHdStyle evicts inactive styles and notifies El
 
   const art = new M.ArtRegistry("./assets");
   const keepUrls = [
-    "./assets/art/hd/sheets/portchip_2.png",
+    "./assets/art/sheets/portchip_2.png",
     "./assets/art/hd/buildings/bld_style_2.png",
     "./assets/art/hd/sheets/seachip.png",
     "./assets/art/hd/buildings/hd_ground_atlas.png",
   ];
   const dropPortUrls = [
-    "./assets/art/hd/sheets/portchip_0.png",
+    "./assets/art/hd/buildings/bld_style_0.png",
     "./assets/art/hd/buildings/bld_style_0_nrm.png",
-    "./assets/art/opening/op01_00.png",
+    "./assets/art/opening_hd/op01_00.png",
     "./assets/art/gaiden/duel/duel_bg.png",
   ];
   await art.preloadUrls([...keepUrls, ...dropPortUrls]);
@@ -375,7 +375,7 @@ await test("ArtRegistry.retainPortHdStyle evicts inactive styles and notifies El
   for (const u of dropPortUrls) assert.equal(art.images.has(u), false, `expected evicted: ${u}`);
 
   const evictedSea = art.retainPortHdStyle(null, null);
-  assert.equal(evictedSea, 3); // portchip_2, bld_style_2, hd_ground_atlas; seachip stays!
+  assert.equal(evictedSea, 3); // sheets/portchip_2, bld_style_2, hd_ground_atlas; seachip stays!
   assert.equal(trimCount, 2);
   assert.ok(art.images.has("./assets/art/hd/sheets/seachip.png"));
 

@@ -2,7 +2,7 @@
 import { WorldConst, personRawBytes } from "../../model/world_helpers.ts";
 import { getGaidenFortuneFameHint } from "../../game/gaiden_info.ts";
 import { decodeCleanCstr } from "../text_util.ts";
-import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
+import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, renderTalkCard, renderTalkSplit, talkCardData } from "./shared.ts";
 // ============================================================================
@@ -185,10 +185,10 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
 
             const numInp = document.createElement("input");
             numInp.type = "number";
+            numInp.className = "uw2-input uw2-input-num-md";
             numInp.min = "0";
             numInp.max = "23";
             numInp.value = String(customWakeHour);
-            numInp.style.cssText = "width:88px;padding:6px 10px;font-size:18px;font-weight:700;text-align:center;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);";
 
             const slider = document.createElement("input");
             slider.type = "range";
@@ -204,15 +204,18 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
             preview.style.cssText = "font-size:15px;font-weight:700;color:#7a4f12;min-width:100px;";
             preview.textContent = `${customWakeHour}∶00（${periodLabel(customWakeHour)}）`;
 
-            const syncHr = (v: number) => {
-              customWakeHour = Math.max(0, Math.min(23, Math.trunc(Number.isFinite(v) ? v : 8)));
-              numInp.value = String(customWakeHour);
-              slider.value = String(customWakeHour);
-              preview.textContent = `${customWakeHour}∶00（${periodLabel(customWakeHour)}）`;
-              btnConfirm.textContent = `${customWakeHour}∶00 出发`;
-            };
-            numInp.addEventListener("input", () => syncHr(Number(numInp.value)));
-            slider.addEventListener("input", () => syncHr(Number(slider.value)));
+            const syncHr = bindNumericDraftPair({
+              input: numInp,
+              slider,
+              min: 0,
+              max: 23,
+              fallback: 8,
+              onChange: hr => {
+                customWakeHour = hr;
+                preview.textContent = `${customWakeHour}∶00（${periodLabel(customWakeHour)}）`;
+                btnConfirm.textContent = `${customWakeHour}∶00 出发`;
+              },
+            });
 
             const presets = document.createElement("div");
             presets.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
@@ -345,10 +348,10 @@ export function runDomChurchWorkbench(b: any, base: number): Promise<void> {
 
         const numInp = document.createElement("input");
         numInp.type = "number";
+        numInp.className = "uw2-amount-input";
         numInp.min = "0";
         numInp.max = String(max);
         numInp.value = String(amt);
-        numInp.style.cssText = "width:100%;padding:8px 12px;font-size:18px;font-weight:700;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);";
 
         const slider = document.createElement("input");
         slider.type = "range";
@@ -358,13 +361,16 @@ export function runDomChurchWorkbench(b: any, base: number): Promise<void> {
         slider.max = String(max);
         slider.value = String(amt);
 
-        const sync = (v: number) => {
-          amt = Math.max(0, Math.min(max, Math.trunc(v || 0)));
-          numInp.value = String(amt);
-          slider.value = String(amt);
-        };
-        numInp.addEventListener("input", () => sync(Number(numInp.value)));
-        slider.addEventListener("input", () => sync(Number(slider.value)));
+        bindNumericDraftPair({
+          input: numInp,
+          slider,
+          min: 0,
+          max,
+          fallback: 0,
+          onChange: v => {
+            amt = v;
+          },
+        });
 
         const btn = document.createElement("button");
         btn.className = "uw2-btn uw2-btn-primary";

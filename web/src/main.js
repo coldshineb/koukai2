@@ -5,6 +5,7 @@ import { Sys } from "./core/sys.js";
 import { bindInput } from "./core/input.js";
 import { BGM } from "./core/audio.js";
 import { loadPrefs } from "./core/prefs.ts";
+import { initUiScaleSync } from "./core/ui_scale.ts";
 import { SfxPort } from "./core/sfx.js";
 import { loadJSON, loadBinary, evictAsset } from "./core/assets.js";
 import { Palette, paletteTables } from "./core/palette.js";
@@ -22,8 +23,8 @@ import {
 } from "./save/storage_bridge.ts";
 import { Title } from "./game/title.js";
 import { initSafeAreaSync, onSafeInsetsChange, syncPortraitRenderingClass } from "./ui/modal_base.ts";
+import { initEditContextMenu } from "./ui/edit_context_menu.ts";
 import { GameClock } from "./game/clock.js";
-import { Opening, loadOpeningData } from "./game/opening.js";
 import { playHdOpening } from "./ui/modern/hd_opening_player.ts";
 import { Ending, loadEndingData } from "./game/ending.js";
 import { MainExit, mainEnding } from "./game/endgame.js";
@@ -76,11 +77,19 @@ const state = new GameState(initState, schema);
 
 const prefs = loadPrefs();
 state._prefs = prefs;
+initUiScaleSync(() => state._prefs || prefs);
+initEditContextMenu();
+syncStageSize();
 
 const bgm = new BGM(ASSETS);
 const art = new ArtRegistry(ASSETS);
-art.setHdPortraits(prefs.hdPortraits !== false);
-syncPortraitRenderingClass(prefs.hdPortraits !== false);
+art.setHdPortraits(true);
+syncPortraitRenderingClass(true);
+// Preload embedded Noto Serif SC weights for opening captions & Canvas2D before first paint
+if (typeof document !== "undefined" && document.fonts?.load) {
+  void document.fonts.load('400 16px "Noto Serif SC"').catch(() => {});
+  void document.fonts.load('700 24px "Noto Serif SC"').catch(() => {});
+}
 const font = new Font();
 const [
   ,
@@ -345,22 +354,13 @@ function frame(ts) {
 (async () => {
   const openingParams = new URLSearchParams(location.search);
   const playOpening = !openingParams.has("noopening");
-  const dosOpening = openingParams.has("dosopening");
   if (playOpening) {
     if (ctx.codec) document.body.dataset.uw2FromOpening = "1";
     // 在开场动画启动的同时后台编译 HD-2D 着色器与预热默认管线，避免进入主界面后再卡顿等待
     ctx.ui?.stage?.preloadTitleAssets?.(() => loadPortAssets(ctx));
-    if (dosOpening) {
-      const opening = new Opening(ctx, await loadOpeningData(ASSETS, (u) => loadBinary(u, { cache: false }), (u) => loadJSON(u, { cache: false }), ctx.art));
-      ctx.scr.full = opening.full;
-      ctx.scr.setPaletteRaw(new Uint8Array(48));
-      requestAnimationFrame(frame);
-      await opening.run();
-      ctx.art?.evictPrefix?.("/opening/");
-    } else {
-      requestAnimationFrame(frame);
-      await playHdOpening(ctx);
-    }
+    requestAnimationFrame(frame);
+    await playHdOpening(ctx);
+    ctx.art?.evictPrefix?.("/opening_hd/");
     if (ctx.halted) return;
   } else {
     requestAnimationFrame(frame);
@@ -388,7 +388,7 @@ function frame(ts) {
       getSharedHd2dRenderer()?.releaseAllTextures?.();
       releaseWorldRendererCaches();
       ctx.art?.retainPortHdStyle?.(null, null);
-      evictAsset(`${ASSETS}/opening/`);
+      evictAsset(`${ASSETS}/opening_hd/`);
       evictAsset(`${ASSETS}/ending/`);
       ctx.bgm?.fadeOut?.();
       ctx.sfx?.off?.();

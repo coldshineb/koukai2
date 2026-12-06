@@ -62,7 +62,7 @@ export class ArtRegistry {
   manifest: ArtManifest | null = null;
   overlayManifest: ArtManifest | null = null;
   overlayBaseUrl = "";
-  hdPortraits = false;
+  hdPortraits = true;
   private images = new Map<string, HTMLImageElement>();
   private loading = new Map<string, Promise<HTMLImageElement | null>>();
   private bitmaps = new Map<string, ImageBitmap>();
@@ -72,12 +72,9 @@ export class ArtRegistry {
     this.baseUrl = assetsBase.replace(/\/+$/, "") + "/art";
   }
 
-  /** 切换角色头像画质模式（true = 复刻高清重绘头像，false = 原版 64×80 像素头像），并释放旧套缓存 */
-  setHdPortraits(enabled: boolean): void {
-    const next = Boolean(enabled);
-    if (this.hdPortraits === next) return;
-    this.hdPortraits = next;
-    this.evictPrefix("/portraits/");
+  /** 兼容保留接口（全量角色已统一采用复刻高清头像） */
+  setHdPortraits(_enabled: boolean): void {
+    this.hdPortraits = true;
   }
 
   /** 切换战役覆盖清单 (如外传 art/gaiden/manifest.json); 传 null 恢复纯本篇 */
@@ -254,11 +251,6 @@ export class ArtRegistry {
     const evictMatching = (keys: Iterable<string>, dropFn: (u: string) => boolean): boolean => {
       let did = false;
       for (const url of [...keys]) {
-        const mSheet = /\/hd\/sheets\/(portchip_\d+)(?:_nrm|_mat)?\.png$/.exec(url);
-        if (mSheet) {
-          if (mSheet[1] !== activeChipSet && dropFn(url)) did = true;
-          continue;
-        }
         const mBld = /\/hd\/buildings\/bld_style_(\d+)(?:_nrm|_mat)?\.png$/.exec(url);
         if (mBld) {
           if (Number(mBld[1]) !== activeStyle && dropFn(url)) did = true;
@@ -268,7 +260,7 @@ export class ArtRegistry {
           if (dropFn(url)) did = true;
           continue;
         }
-        if (/\/art\/(?:gaiden\/)?(?:opening|ending|events|duel)\//.test(url)) {
+        if (/\/art\/(?:gaiden\/)?(?:opening_hd|opening|ending|events|duel)\//.test(url)) {
           if (dropFn(url)) did = true;
           continue;
         }
@@ -276,7 +268,7 @@ export class ArtRegistry {
           if (dropFn(url)) did = true;
           continue;
         }
-        if (dropGround && /\/(?:hd\/)?sheets\/portchip_\d+\.png$/.test(url)) {
+        if (dropGround && /\/sheets\/portchip_\d+\.png$/.test(url)) {
           if (dropFn(url)) did = true;
         }
       }
@@ -373,17 +365,15 @@ export class ArtRegistry {
     return true;
   }
 
-  portraitEntry(faceId: number, allowHd = true): ArtEntry | null {
+  portraitEntry(faceId: number, _allowHd = true): ArtEntry | null {
     const k = String(faceId & 0xff);
-    const useHd = allowHd && this.hdPortraits;
     const ov = this.overlayManifest?.portraits?.[k];
     if (ov) {
-      const e = useHd ? { ...ov, path: `hd/${ov.path}` } : ov;
-      return this.markOverlay(e);
+      return this.markOverlay({ ...ov, path: `hd/${ov.path}` });
     }
     const base = this.manifest?.portraits[k] ?? null;
     if (!base) return null;
-    return useHd ? { ...base, path: `hd/${base.path}` } : base;
+    return { ...base, path: `hd/${base.path}` };
   }
 
   discoveryEntry(id: number): ArtEntry | null {
@@ -433,17 +423,17 @@ export class ArtRegistry {
   kaoPartSheet(name: string): ArtSheetEntry | null {
     const base = this.manifest?.kaoParts?.[name] ?? null;
     if (!base) return null;
-    return this.hdPortraits ? { ...base, path: `hd/${base.path}` } : base;
+    return { ...base, path: `hd/${base.path}` };
   }
 
   portraitUrl(faceId: number, allowHd = true): string | null {
     return this.resolveEntry(this.portraitEntry(faceId, allowHd) as any);
   }
 
-  /** 外传角色预览头像路径（新游戏角色选择卡片在激活外传 overlay 前调用，同样跟随 hdPortraits 开关） */
+  /** 外传角色预览头像路径（新游戏角色选择卡片在激活外传 overlay 前调用） */
   gaidenPortraitUrl(faceId: number): string {
     const idStr = String(faceId & 0xff).padStart(3, "0");
-    return `${this.baseUrl}/gaiden/${this.hdPortraits ? "hd/" : ""}portraits/portrait_${idStr}.png`;
+    return `${this.baseUrl}/gaiden/hd/portraits/portrait_${idStr}.png`;
   }
 
   discoveryUrl(id: number): string | null {
@@ -534,8 +524,7 @@ export class ArtRegistry {
       name === "battle_fx_lg" ||
       name === "battle_fx_sm" ||
       name === "battle_ball" ||
-      name === "board_fx" ||
-      /^portchip_[0-6]$/.test(name)
+      name === "board_fx"
     ) {
       return `${this.baseUrl}/hd/sheets/${name}.png`;
     }
@@ -547,7 +536,7 @@ export class ArtRegistry {
     if (name === "chars" && this.overlayManifest?.sheets?.chars && this.overlayBaseUrl) {
       return `${this.overlayBaseUrl}/hd/sheets/chars_nrm.png`;
     }
-    if (name === "chars" || name === "seachip" || name === "sea_ships" || /^portchip_[0-6]$/.test(name)) {
+    if (name === "chars" || name === "seachip" || name === "sea_ships") {
       return `${this.baseUrl}/hd/sheets/${name}_nrm.png`;
     }
     return null;
@@ -555,7 +544,7 @@ export class ArtRegistry {
 
   hdSheetMatUrl(name: string): string | null {
     if (!this.sheet(name)) return null;
-    if (name === "seachip" || /^portchip_[0-6]$/.test(name)) {
+    if (name === "seachip") {
       return `${this.baseUrl}/hd/sheets/${name}_mat.png`;
     }
     return null;

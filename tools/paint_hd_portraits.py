@@ -441,6 +441,46 @@ def _edge_mag(rgb: np.ndarray) -> np.ndarray:
     return gaussian_filter(np.hypot(sobel(g, axis=1), sobel(g, axis=0)), sigma=1.8)
 
 
+def _best_edge_shift(
+    ref_edge: np.ndarray,
+    src_edge: np.ndarray,
+    y0: int,
+    y1: int,
+    x0: int,
+    x1: int,
+    max_dy: int = 16,
+    max_dx: int = 16,
+    mask: np.ndarray | None = None,
+) -> tuple[int, int]:
+    """Find integer (dy, dx) maximizing normalized edge overlap between ref[y0:y1, x0:x1] and shifted src."""
+    ref_crop = ref_edge[y0:y1, x0:x1]
+    if mask is not None:
+        ref_crop = ref_crop * mask
+    h_s, w_s = src_edge.shape
+    pad = max(max_dy, max_dx) + 2
+    src_pad = np.pad(src_edge, ((pad, pad), (pad, pad)), mode="edge")
+    best_s, best_d = -1e18, (0, 0)
+    for dy in range(-max_dy, max_dy + 1):
+        for dx in range(-max_dx, max_dx + 1):
+            sy0, sx0 = pad + y0 + dy, pad + x0 + dx
+            cand = src_pad[sy0 : sy0 + (y1 - y0), sx0 : sx0 + (x1 - x0)]
+            if mask is not None:
+                cand = cand * mask
+            denom = float(np.linalg.norm(cand)) + 1e-6
+            # Penalize huge shifts slightly so tied regions stay anchored
+            sc = float(np.sum(ref_crop * cand)) / denom - 0.015 * (dy * dy + dx * dx)
+            if sc > best_s:
+                best_s, best_d = sc, (dy, dx)
+    return best_d
+
+
+def _shift_patch(arr: np.ndarray, dy: int, dx: int) -> np.ndarray:
+    h, w, c = arr.shape
+    pad = max(abs(dy), abs(dx), 1)
+    padded = np.pad(arr, ((pad, pad), (pad, pad), (0, 0)), mode="edge")
+    return padded[pad + dy : pad + dy + h, pad + dx : pad + dx + w]
+
+
 def build_hd_kao_parts() -> None:
     orig_parts = {k: np.array(Image.open(os.path.join(UW2_ORIG_PARTS, f"part_{k}.png")).convert("RGBA")) for k in "abcde"}
 
@@ -468,23 +508,18 @@ def build_hd_kao_parts() -> None:
             for f in orig_faces_1x
         ]
 
-        if os.path.exists(raw_plate):
+        is_painted = os.path.exists(raw_plate)
+        if is_painted:
             print(f"  [kaoParts row {r}] slicing hand-painted plate {os.path.basename(raw_plate)}")
             cells_pil = slice_grid_plate(raw_plate, 3, 3)
             cells = [np.array(im, dtype=np.float32) for im in cells_pil]
-            # Sub-pixel-accurate alignment shift against original facial structure
+            # Fit clean translation (-10..+10px) against original 4x facial edges (no scale cropping smear)
             aligned = []
             for i in range(9):
-                ref_e = _edge_mag(orig_faces_4x[i])[64:248, 56:200]
+                ref_e = _edge_mag(orig_faces_4x[i])
                 src_e = _edge_mag(cells[i])
-                best_s, best_d = -1e18, (0, 0)
-                for dy in range(-8, 9):
-                    for dx in range(-8, 9):
-                        sc = float(np.sum(ref_e * src_e[64 + dy : 248 + dy, 56 + dx : 200 + dx]))
-                        if sc > best_s:
-                            best_s, best_d = sc, (dy, dx)
-                pad_c = np.pad(cells[i], ((12, 12), (12, 12), (0, 0)), mode="edge")
-                aligned.append(pad_c[12 + best_d[0] : 12 + best_d[0] + 320, 12 + best_d[1] : 12 + best_d[1] + 256])
+                dy, dx = _best_edge_shift(ref_e, src_e, 56, 256, 48, 208, max_dy=10, max_dx=10)
+                aligned.append(_shift_patch(cells[i], dy, dx))
         else:
             # Determine shared row studio backdrop so all 8 tiles of row r have seamless y=132 bg!
             _, row_bg_rgb = _detect_background_1x(_rgb_to_idx(orig_faces_1x[0]))
@@ -516,7 +551,7 @@ def build_hd_kao_parts() -> None:
             m[:, 184:] = False
             if np.sum(m) >= 80:
                 cur_med = np.median(c[m], axis=0)
-                delta = np.clip(target_skin - cur_med, -20.0, 20.0)
+                delta = np.clip(target_skin - cur_med, -22.0, 22.0)
                 skin_prox = np.clip(1.0 - np.linalg.norm(c - cur_med[None, None, :], axis=2) / 85.0, 0.0, 1.0)
                 c = np.clip(c + delta[None, None, :] * skin_prox[:, :, None], 0.0, 255.0)
             # Harmonize exterior background band at y=132 so part_a + part_b meet invisibly
@@ -526,6 +561,37 @@ def build_hd_kao_parts() -> None:
             w_bg = bg_like * (0.35 + 0.65 * seam_y)
             c = c * (1.0 - w_bg[:, :, None]) + bg_avg * w_bg[:, :, None]
             norm.append(c)
+
+        # Harmonize skin tone across the y=132 seam between part_a and part_b across columns
+        seam_band = (np.abs(np.arange(320) - 131.5) <= 6.0)[:, None]
+        for k in range(8):
+            c = norm[k]
+            of = orig_faces_4x[k]
+            m_skin = seam_band & (of[:, :, 0] > 195) & (of[:, :, 2] < 155)
+            m_skin[:, :56] = False
+            m_skin[:, 200:] = False
+            if np.sum(m_skin) >= 40:
+                cur_s = np.median(c[m_skin], axis=0)
+                delta_s = np.clip(target_skin - cur_s, -18.0, 18.0)
+                w_seam = np.exp(-((np.arange(320)[:, None] - 131.5) / 5.0) ** 2) * (
+                    np.clip(1.0 - np.linalg.norm(c - cur_s[None, None, :], axis=2) / 70.0, 0.0, 1.0)
+                )
+                norm[k] = np.clip(c + delta_s[None, None, :] * w_seam[:, :, None], 0.0, 255.0)
+
+        # Helper to locally snap feature layer c/d/e onto exact DOS feature mask
+        def extract_snapped_part(src_idx: int, part_k: str, tile_k: int) -> np.ndarray:
+            hh, yoff, _ = PART_SPECS[part_k]
+            orig_tile = orig_parts[part_k][r * hh : (r + 1) * hh, tile_k * 64 : (tile_k + 1) * 64]
+            a4 = _make_part_alpha4x(orig_tile, part_k, 5.0)
+            src_rgb = norm[src_idx]
+            if is_painted:
+                ref_e = _edge_mag(orig_faces_4x[src_idx])
+                src_e = _edge_mag(src_rgb)
+                fmask = (a4 > 80.0).astype(np.float32)
+                max_s = 12 if part_k == "d" else 8
+                dy, dx = _best_edge_shift(ref_e, src_e, yoff * 4, (yoff + hh) * 4, 0, 256, max_dy=max_s, max_dx=max_s, mask=fmask)
+                src_rgb = _shift_patch(src_rgb, dy, dx)
+            return np.dstack([src_rgb[yoff * 4 : (yoff + hh) * 4], a4])
 
         # Extract socket-inpainted part_a & part_b for cols 0..7
         for k in range(8):
@@ -550,26 +616,20 @@ def build_hd_kao_parts() -> None:
             out_sheets["b"][r * hb * 4 : (r + 1) * hb * 4, k * 256 : (k + 1) * 256, :3] = np.clip(np.round(img[ha * 4 :]), 0, 255).astype(np.uint8)
             out_sheets["b"][r * hb * 4 : (r + 1) * hb * 4, k * 256 : (k + 1) * 256, 3] = 255
 
-        # Extract c (8), d (4), e (8) with filled-hole 5px feathered alpha masks
-        hc, yc, _ = PART_SPECS["c"]
+        # Extract c (8), d (4), e (8) with local landmark snapping & 5px feathered alpha masks
+        hc, _, _ = PART_SPECS["c"]
         for k in range(8):
-            a4 = _make_part_alpha4x(orig_parts["c"][r * hc : (r + 1) * hc, k * 64 : (k + 1) * 64], "c", 5.0)
-            tile_rgba = np.dstack([norm[k][yc * 4 : (yc + hc) * 4], a4])
-            out_sheets["c"][r * hc * 4 : (r + 1) * hc * 4, k * 256 : (k + 1) * 256] = np.clip(np.round(tile_rgba), 0, 255).astype(np.uint8)
+            out_sheets["c"][r * hc * 4 : (r + 1) * hc * 4, k * 256 : (k + 1) * 256] = np.clip(np.round(extract_snapped_part(k, "c", k)), 0, 255).astype(np.uint8)
 
-        hd_h, yd, _ = PART_SPECS["d"]
+        hd_h, _, _ = PART_SPECS["d"]
         for k in range(4):
-            a4 = _make_part_alpha4x(orig_parts["d"][r * hd_h : (r + 1) * hd_h, k * 64 : (k + 1) * 64], "d", 5.0)
-            tile_rgba = np.dstack([norm[k][yd * 4 : (yd + hd_h) * 4], a4])
-            out_sheets["d"][r * hd_h * 4 : (r + 1) * hd_h * 4, k * 256 : (k + 1) * 256] = np.clip(np.round(tile_rgba), 0, 255).astype(np.uint8)
+            out_sheets["d"][r * hd_h * 4 : (r + 1) * hd_h * 4, k * 256 : (k + 1) * 256] = np.clip(np.round(extract_snapped_part(k, "d", k)), 0, 255).astype(np.uint8)
 
-        he, ye, _ = PART_SPECS["e"]
+        he, _, _ = PART_SPECS["e"]
         # Use clean-shaven slot 8 for e[6] on rows where b[6] has a heavy beard (rows 0, 1, 3, 4)
         e_src = [0, 1, 2, 3, 4, 5, 8 if r in (0, 1, 3, 4) else 6, 7]
         for k in range(8):
-            a4 = _make_part_alpha4x(orig_parts["e"][r * he : (r + 1) * he, k * 64 : (k + 1) * 64], "e", 5.0)
-            tile_rgba = np.dstack([norm[e_src[k]][ye * 4 : (ye + he) * 4], a4])
-            out_sheets["e"][r * he * 4 : (r + 1) * he * 4, k * 256 : (k + 1) * 256] = np.clip(np.round(tile_rgba), 0, 255).astype(np.uint8)
+            out_sheets["e"][r * he * 4 : (r + 1) * he * 4, k * 256 : (k + 1) * 256] = np.clip(np.round(extract_snapped_part(e_src[k], "e", k)), 0, 255).astype(np.uint8)
 
     os.makedirs(UW2_HD_PARTS, exist_ok=True)
     for k, arr in out_sheets.items():

@@ -28,7 +28,7 @@ export const UI_STR = {
   belongingsActions: ["佩戴", "使用"] as const,
   formationTitle: "队形变更",
   newGameTitle: "开始新航海",
-  titleMenu: ["继续航海进度", "开始新航海", "环境设定"] as const,
+  titleMenu: ["继续航海进度", "开始新航海", "设置"] as const,
 
   palaceTabs: ["晋见国王", "势力状况", "许可与归化", "王室援助"] as const,
   palaceActions: {
@@ -49,7 +49,7 @@ export const UI_STR = {
   shipyardTabs: ["造新船", "买旧船", "修理", "卖船", "改造", "工业投资"] as const,
   remodelTabs: ["船首像", "武装", "积载比例变更", "船名变更"] as const,
   itemShopTabs: ["买进", "卖出"] as const,
-  settingsTitle: "环境设定",
+  settingsTitle: "设置",
   settingsLabels: ["动画效果", "背景音乐", "鼠标灵敏度", "海上移动值", "海上速度"] as const,
 
   listTitles: {

@@ -103,7 +103,7 @@ export class NewGame {
               intro,
               portraitUrl: art.gaidenPortraitUrl
                 ? art.gaidenPortraitUrl(portraitId)
-                : `${art.baseUrl}/gaiden/portraits/portrait_${portraitId}.png`,
+                : `${art.baseUrl}/gaiden/hd/portraits/portrait_${String(portraitId).padStart(3, "0")}.png`,
             };
           };
           const gaidenHeroes = [

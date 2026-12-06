@@ -4,10 +4,11 @@ import { GameConst } from "../model/flags.ts";
 import { readNativePrefsSync, writeNativePrefs } from "../save/storage_bridge.ts";
 
 export type BgmPackId = "ps1" | "cd30";
+export type UiScalePref = "auto" | "1" | "1.25" | "1.5" | "1.75" | "2";
 
 export interface UserPrefs {
   bgmPack: BgmPackId;
-  hdPortraits: boolean;
+  uiScale: UiScalePref;
   unlock1552: boolean;
   unlockCashCap: boolean;
   fixItemShopNight: boolean;
@@ -26,7 +27,7 @@ export const PREFS_STORAGE_KEY = "uw2.prefs.v1";
 
 export const DEFAULT_PREFS: Readonly<UserPrefs> = Object.freeze({
   bgmPack: "ps1",
-  hdPortraits: true,
+  uiScale: "auto",
   unlock1552: false,
   unlockCashCap: false,
   fixItemShopNight: false,
@@ -57,7 +58,16 @@ export function loadPrefs(): UserPrefs {
   try {
     const parsed = JSON.parse(raw) as Partial<UserPrefs>;
     if (parsed.bgmPack === "ps1" || parsed.bgmPack === "cd30") out.bgmPack = parsed.bgmPack;
-    if (parsed.hdPortraits !== undefined) out.hdPortraits = Boolean(parsed.hdPortraits);
+    if (
+      parsed.uiScale === "auto" ||
+      parsed.uiScale === "1" ||
+      parsed.uiScale === "1.25" ||
+      parsed.uiScale === "1.5" ||
+      parsed.uiScale === "1.75" ||
+      parsed.uiScale === "2"
+    ) {
+      out.uiScale = parsed.uiScale;
+    }
     out.unlock1552 = Boolean(parsed.unlock1552);
     out.unlockCashCap = Boolean(parsed.unlockCashCap);
     out.fixItemShopNight = Boolean(parsed.fixItemShopNight);
@@ -101,7 +111,7 @@ export function addCashClamped(curCash: number, delta: number, ctx: { prefs?: Pa
 }
 
 export interface RuleToggleMeta {
-  key: Exclude<keyof UserPrefs, "bgmPack" | "hdPortraits" | "expeditionConsole" | "autoCheckUpdate" | "keepTabAlive" | "ignoredNightlySha">;
+  key: Exclude<keyof UserPrefs, "bgmPack" | "uiScale" | "expeditionConsole" | "autoCheckUpdate" | "keepTabAlive" | "ignoredNightlySha">;
   label: string;
   hint: string;
 }

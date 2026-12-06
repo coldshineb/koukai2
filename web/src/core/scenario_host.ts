@@ -426,6 +426,9 @@ export class ModernScenarioHost implements IScenarioHost {
         btns[cursor]?.focus();
       };
       const onKey = (e: KeyboardEvent) => {
+        if (e.isComposing) return;
+        const tgt = e.target as HTMLElement | null;
+        if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.isContentEditable)) return;
         if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
           e.preventDefault(); e.stopImmediatePropagation(); focusAt(cursor - 1);
         } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
@@ -471,6 +474,9 @@ export class ModernScenarioHost implements IScenarioHost {
       yesBtn.addEventListener("click", e => { e.stopPropagation(); finish(true); });
 
       const onKey = (e: KeyboardEvent) => {
+        if (e.isComposing) return;
+        const tgt = e.target as HTMLElement | null;
+        if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.isContentEditable)) return;
         if (e.key === "Escape" || e.key === "n" || e.key === "N") {
           e.preventDefault(); e.stopImmediatePropagation(); finish(false);
         } else if (e.key === "y" || e.key === "Y") {

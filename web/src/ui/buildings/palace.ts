@@ -424,8 +424,7 @@ export async function runDomPalaceWorkbench(palace: any): Promise<void> {
 
             const inp = document.createElement("input");
             inp.type = "text";
-            inp.className = "uw2-amount-input";
-            inp.style.width = "100%";
+            inp.className = "uw2-input uw2-input-block";
             inp.maxLength = 14;
             inp.value = aidShipName;
             inp.addEventListener("input", () => { aidShipName = inp.value; });

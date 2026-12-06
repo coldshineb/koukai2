@@ -242,10 +242,11 @@ function createWidePromptBar(promptText: string, onCancel: () => void): HTMLDivE
   const bar = document.createElement("div");
   bar.className = "uw2-card uw2-cellpick-bar";
   bar.style.cssText =
-    "position:fixed;top:calc(var(--uw2-topbar-h, 40px) + var(--uw2-safe-top, 0px) + 6px);left:50%;transform:translateX(-50%);z-index:60;pointer-events:auto;" +
+    "position:fixed;top:calc(var(--uw2-topbar-offset, calc(var(--uw2-topbar-h, 40px) + var(--uw2-safe-top, 0px))) + 6px);left:50%;transform:translateX(-50%);z-index:60;pointer-events:auto;" +
+    "zoom:var(--uw2-web-ui-scale, 1);" +
     "display:flex;align-items:center;gap:10px;padding:6px 12px;border-radius:8px;font-size:14px;" +
     "font-weight:700;color:var(--uw2-ink);box-shadow:0 6px 20px rgba(0,0,0,0.35);white-space:nowrap;" +
-    "max-width:calc(100vw - 16px - var(--uw2-safe-left, 0px) - var(--uw2-safe-right, 0px));";
+    "max-width:calc((100vw - 16px - var(--uw2-safe-left, 0px) - var(--uw2-safe-right, 0px)) / var(--uw2-web-ui-scale, 1));";
   const txt = document.createElement("span");
   txt.textContent = promptText || "点选目标";
   const cancelBtn = document.createElement("button");

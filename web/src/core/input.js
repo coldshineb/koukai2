@@ -33,9 +33,11 @@ export function bindInput(canvas, sys, scr = null) {
     e.stopImmediatePropagation();
   }, true);
   addEventListener("keydown", e => {
+    if (e.isComposing) return;
     if (uiBusy()) { sys.clearHeldDirs?.(); return; }
-    const tag = e.target?.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    const tgt = e.target;
+    const tag = tgt?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tgt?.isContentEditable) return;
     if (browserReserved(e)) return;
     if (!e.ctrlKey && !e.altKey && !e.metaKey && /^F[1-4]$/.test(e.key)) return;
     const k = keyToBios(e); if (!k) return;

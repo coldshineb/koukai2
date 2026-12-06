@@ -182,7 +182,7 @@
     const path = require("path");
     const prefs = U.createDefaultPrefs();
     eq("default prefs bgmPack == ps1", prefs.bgmPack, "ps1");
-    eq("default prefs hdPortraits on", prefs.hdPortraits, true);
+    eq("default prefs uiScale == auto", prefs.uiScale, "auto");
     eq("default prefs classic rule toggles off",
       prefs.unlock1552 || prefs.unlockCashCap || prefs.fixItemShopNight || prefs.fixPalaceHeroCaptain || prefs.fixScoutSpeedArgs || prefs.unlockTradeLogCap,
       false);
@@ -756,6 +756,92 @@
             H.x = bx; H.y = by; H.dir = 0;
             seaNpc.blocked();
             check("Manual sailing blocked() does not bounce position or overwrite heading", H.x === bx && H.y === by && H.dir === 0, { bx, by, x: H.x, y: H.y, dir: H.dir });
+          }
+
+          // Case 10: _exactFleetCoord clamps visual subX/subY at coastline so ship sprite never overlaps adjacent land
+          {
+            let eastCoast = null;
+            let openSea = null;
+            for (let y = 2; y < 68; y++) {
+              for (let x = 2; x < 68; x++) {
+                const isWater2x2 =
+                  seaNpc.mapBuf[y * 0x60 + x] < 0x34 &&
+                  seaNpc.mapBuf[y * 0x60 + x + 1] < 0x34 &&
+                  seaNpc.mapBuf[(y + 1) * 0x60 + x] < 0x34 &&
+                  seaNpc.mapBuf[(y + 1) * 0x60 + x + 1] < 0x34;
+                if (!isWater2x2) continue;
+                const eastLand = seaNpc.mapBuf[y * 0x60 + x + 2] >= 0x34 || seaNpc.mapBuf[(y + 1) * 0x60 + x + 2] >= 0x34;
+                const southWater = seaNpc.mapBuf[(y + 2) * 0x60 + x] < 0x34 && seaNpc.mapBuf[(y + 2) * 0x60 + x + 1] < 0x34;
+                const eastWater = seaNpc.mapBuf[y * 0x60 + x + 2] < 0x34 && seaNpc.mapBuf[(y + 1) * 0x60 + x + 2] < 0x34;
+                const seWater = seaNpc.mapBuf[(y + 2) * 0x60 + x + 2] < 0x34;
+                if (!eastCoast && eastLand && southWater) eastCoast = { x, y };
+                if (!openSea && eastWater && southWater && seWater) openSea = { x, y };
+                if (eastCoast && openSea) break;
+              }
+              if (eastCoast && openSea) break;
+            }
+            if (eastCoast) {
+              const gx = (seaNpc.item * 0x2d0 + seaNpc.bda6 + eastCoast.x) % 0x870;
+              const gy = seaNpc.bdaa + eastCoast.y;
+              H.x = gx; H.y = gy; H.subX = 0x3b; H.subY = 0x1e;
+              const ec = seaNpc._exactFleetCoord(H);
+              check("_exactFleetCoord clamps visual subX at east coast land border while keeping logical subX", ec[0] === gx && ec[1] > gy && H.subX === 0x3b, { gx, gy, ec, subX: H.subX });
+            }
+            if (openSea) {
+              const gx = (seaNpc.item * 0x2d0 + seaNpc.bda6 + openSea.x) % 0x870;
+              const gy = seaNpc.bdaa + openSea.y;
+              H.x = gx; H.y = gy; H.subX = 0x3b; H.subY = 0x1e;
+              const ec = seaNpc._exactFleetCoord(H);
+              check("_exactFleetCoord preserves sub-tile interpolation in open water", Math.abs(ec[0] - (gx + 0x3b / 0x3c)) < 1e-6 && Math.abs(ec[1] - (gy + 0x1e / 0x3c)) < 1e-6, { gx, gy, ec });
+            }
+          }
+          // Case 11: NPC port entry docks cleanly around capes, narrow straits, and inland harbor icons
+          {
+            const dockCases = [
+              ["Seville strait -> port 1", 1, 134, 376],
+              ["Athens east isthmus -> port 16", 16, 331, 366],
+              ["Antwerp north cape -> port 35", 35, 239, 238],
+              ["Inland port 46", 46, 1822, 594],
+              ["Inland port 98", 98, 1004, 392],
+            ];
+            for (const [label, pid, sx, sy] of dockCases) {
+              const stDock = new U.GameState(newgameBin, schema);
+              stDock._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
+              const ctxDock = {
+                state: stDock,
+                prefs: stDock._prefs,
+                rt: { year: 34, month: 0, day: 9, time: 0 },
+                mapNodes: Uint8Array.from(rawMapNodes),
+                nodesRT: Uint8Array.from(rawMapNodes),
+                portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
+                sys: { rng: { random: () => 0 }, mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
+                scr: { wideRenderer: null }, menu: { disabled: 0 }, con: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
+                ui: { stage: { runClassicOnly() {} }, primitives: { notice() { return false; } } },
+              };
+              const seaDock = new U.SeaScene(ctxDock, ctxDock.portAssets);
+              const aiDock = new U.FleetAI(seaDock);
+              const mnDock = stDock.model;
+              mnDock.globals.port = 0xff;
+              mnDock.globals.portFlags = (2 << 3) | 4;
+              mnDock.globals.windCur = 0;
+              const HDock = U.heroFleet(mnDock);
+              HDock.x = sx; HDock.y = sy;
+              seaDock.item = Math.trunc(sx / 0x2d0);
+              seaDock.region = seaDock.regionOf();
+              seaDock.decodeRegion(seaDock.region);
+              const flDock = mnDock.fleet(5);
+              const ptDock = mnDock.port(pid);
+              flDock.flags = 1; flDock.mission = 0; flDock.homePort = pid; flDock.target = pid;
+              flDock.destX = ptDock.x; flDock.destY = ptDock.y;
+              flDock.x = sx; flDock.y = sy; flDock.subX = 0; flDock.subY = 0;
+              flDock.routeFlags = 0x4000;
+              let docked = false;
+              for (let t = 0; t < 240; t++) {
+                await aiDock.seaTick();
+                if (flDock.flags & U.FleetFlag.IN_PORT) { docked = true; break; }
+              }
+              check(`NPC docking (${label}) arrives cleanly without coastal stall`, docked, { pid, end: [flDock.x, flDock.y], rf: flDock.routeFlags.toString(16) });
+            }
           }
         }
       }

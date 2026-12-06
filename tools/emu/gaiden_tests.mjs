@@ -199,9 +199,9 @@ await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, dueli
   assert.equal(art.hdSheetUrl("chars"), "./assets/art/hd/sheets/chars.png");
   // Enable Gaiden overlay
   art.setCampaignOverlay(gdManifest, "gaiden");
-  assert.equal(art.portraitUrl(128), "./assets/art/gaiden/portraits/portrait_128.png");
-  assert.equal(art.portraitUrl(156), "./assets/art/gaiden/portraits/portrait_156.png");
-  assert.equal(art.portraitUrl(4), "./assets/art/portraits/named/portrait_004.png"); // fallback to UW2
+  assert.equal(art.portraitUrl(128), "./assets/art/gaiden/hd/portraits/portrait_128.png");
+  assert.equal(art.portraitUrl(156), "./assets/art/gaiden/hd/portraits/portrait_156.png");
+  assert.equal(art.portraitUrl(4), "./assets/art/hd/portraits/named/portrait_004.png"); // fallback to UW2 HD
   assert.equal(art.shipUrl(25), "./assets/art/gaiden/ships/ship_25.png");
   assert.equal(art.sheetUrl("chars"), "./assets/art/gaiden/sheets/chars.png");
   assert.equal(art.sheetUrl("battle_fortress"), "./assets/art/gaiden/sheets/battle_fortress.png");
@@ -245,12 +245,12 @@ await test("ArtRegistry hdPortraits toggles UW2 named, Gaiden overlay, and kaoPa
     const p = path.join(assets, `art/hd/portraits/parts/part_${k}.png`);
     assert.ok(fs.existsSync(p), `Missing HD kaoPart sheet: ${p}`);
   }
-  // Toggle back to classic pixel portraits
+  // Unified HD portraits keep HD paths even if legacy toggle is invoked
   art.setHdPortraits(false);
-  assert.equal(art.portraitUrl(130), "./assets/art/gaiden/portraits/portrait_130.png");
-  assert.equal(art.portraitUrl(0), "./assets/art/portraits/named/portrait_000.png");
-  assert.equal(art.kaoPartSheet("c")?.path, "portraits/parts/part_c.png");
-  assert.equal(art.gaidenPortraitUrl(131), "./assets/art/gaiden/portraits/portrait_131.png");
+  assert.equal(art.portraitUrl(130), "./assets/art/gaiden/hd/portraits/portrait_130.png");
+  assert.equal(art.portraitUrl(0), "./assets/art/hd/portraits/named/portrait_000.png");
+  assert.equal(art.kaoPartSheet("c")?.path, "hd/portraits/parts/part_c.png");
+  assert.equal(art.gaidenPortraitUrl(131), "./assets/art/gaiden/hd/portraits/portrait_131.png");
 });
 
 await test("Gaiden BGM overlay maps all 14 tracks & every referenced MP3 exists on disk", () => {
@@ -685,7 +685,7 @@ await test("Phase 6: Gaiden SFX 21/22 WAVs exist (not in BGM map), guild cancel 
     "uiTilesHex[0..31] must match DATA1[14] 0x20b0 hollow ▽ cursor",
   );
   assert.equal(ending.wallpaperHex.length, 1024, "wallpaperHex must be 512B (DATA1[14] 0x3ca0..0x3ea0)");
-  for (const rel of ["events/event_08.png", "events/event_09.png", "events/event_10.png", "events/event_11.png", "backgrounds/end_logo.png", "portraits/portrait_152.png"]) {
+  for (const rel of ["events/event_08.png", "events/event_09.png", "events/event_10.png", "events/event_11.png", "backgrounds/end_logo.png", "hd/portraits/portrait_152.png"]) {
     assert.ok(fs.existsSync(path.join(assets, "art/gaiden", rel)), `Missing ending art: ${rel}`);
   }
 
@@ -873,7 +873,7 @@ await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles
   assert.equal(reg.backgroundUrl("ending_cliff"), "assets/art/gaiden/backgrounds/ending_cliff.png");
   reg.hdPortraits = true;
   assert.equal(reg.portraitUrl(152), "assets/art/gaiden/hd/portraits/portrait_152.png");
-  assert.equal(reg.portraitUrl(152, false), "assets/art/gaiden/portraits/portrait_152.png");
+  assert.equal(reg.portraitUrl(152, false), "assets/art/gaiden/hd/portraits/portrait_152.png");
 
   const bM = M.encodeState(worldMiranda, schema, codec);
   const st = new M.GameState(bM, schema);
@@ -1154,6 +1154,11 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
   Object.defineProperty(globalThis, "document", { value: fakeDoc, configurable: true, writable: true });
   try {
     const pBelongings = M.runDomBelongings(fakeCmd);
+    // Verify top equipped slots only show 武器 & 护甲 (unused 护具 removed)
+    const slotLabels = findAll(fakeBody, el => el.classList?.contains("uw2-belong-equip-slot")).map(
+      slot => findAll(slot, c => c.classList?.contains("uw2-slot-sub"))[0]?.textContent,
+    );
+    assert.deepEqual(slotLabels, ["武器", "护甲"]);
     // Initial selection is index 0 -> 匕首 (icon=0 -> disc_104.png)
     let imgs = findAll(fakeBody, el => el.tagName === "IMG");
     assert.equal(imgs.length, 1);

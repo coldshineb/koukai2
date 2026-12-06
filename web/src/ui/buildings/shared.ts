@@ -2,7 +2,7 @@
 import { GameConst } from "../../model/flags.ts";
 import { personRawBytes } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
-import { createDomModal, getPersonPortraitSrc, mountBuildingBanner } from "../modal_base.ts";
+import { bindNumericDraftPair, createDomModal, createSegGroup, getPersonPortraitSrc, mountBuildingBanner } from "../modal_base.ts";
 import {
   renderPersonDetailsCard,
   renderPersonListItem,
@@ -124,32 +124,43 @@ export function renderUnifiedInvestPane(opts: {
     invBtn.style.alignSelf = "flex-start";
     invBtn.textContent = opts.confirmLabel;
 
-    const sync = (v: number) => {
-      cur = Math.max(0, Math.min(opts.maxInvest, Math.trunc(v || 0)));
-      numInp.value = String(cur);
-      sl.value = String(cur);
-      invBtn.disabled = cur <= 0 || opts.maxInvest <= 0;
-      opts.onAmountChange(cur);
-    };
-    numInp.addEventListener("input", () => sync(Number(numInp.value)));
-    sl.addEventListener("input", () => sync(Number(sl.value)));
-
     const stepRow = document.createElement("div");
     stepRow.className = "uw2-step-row";
-    for (const [lb, fn] of [
-      ["-5000", () => sync(cur - 5000)],
-      ["-1000", () => sync(cur - 1000)],
-      ["+1000", () => sync(cur + 1000)],
-      ["+5000", () => sync(cur + 5000)],
-      ["MAX", () => sync(opts.maxInvest)],
-    ] as const) {
-      const qb = document.createElement("button");
-      qb.className = "uw2-step-btn";
-      qb.disabled = opts.maxInvest <= 0;
-      qb.textContent = lb;
-      qb.addEventListener("click", fn);
-      stepRow.appendChild(qb);
-    }
+    let leftSeg: ReturnType<typeof createSegGroup>;
+    let rightSeg: ReturnType<typeof createSegGroup>;
+    const applyPair = bindNumericDraftPair({
+      input: numInp,
+      slider: sl,
+      min: 0,
+      max: opts.maxInvest,
+      fallback: 0,
+      onChange: v => {
+        cur = v;
+        invBtn.disabled = cur <= 0 || opts.maxInvest <= 0;
+        opts.onAmountChange(cur);
+        if (!leftSeg || !rightSeg) return;
+        const dis = opts.maxInvest <= 0;
+        leftSeg.buttons[0].disabled = dis || cur <= 0;
+        leftSeg.buttons[1].disabled = dis || cur <= 0;
+        rightSeg.buttons[0].disabled = dis || cur >= opts.maxInvest;
+        rightSeg.buttons[1].disabled = dis || cur >= opts.maxInvest;
+        rightSeg.buttons[2].disabled = dis || cur >= opts.maxInvest;
+      },
+    });
+    const syncAll = (v: number) => {
+      applyPair(v);
+    };
+    leftSeg = createSegGroup([
+      { label: "-5000", onClick: () => syncAll(cur - 5000) },
+      { label: "-1000", onClick: () => syncAll(cur - 1000) },
+    ]);
+    rightSeg = createSegGroup([
+      { label: "+1000", onClick: () => syncAll(cur + 1000) },
+      { label: "+5000", onClick: () => syncAll(cur + 5000) },
+      { label: "MAX", onClick: () => syncAll(opts.maxInvest) },
+    ]);
+    syncAll(cur);
+    stepRow.append(leftSeg.root, rightSeg.root);
 
     invBtn.disabled = cur <= 0 || opts.maxInvest <= 0;
     invBtn.addEventListener("click", () => opts.onConfirm(cur));

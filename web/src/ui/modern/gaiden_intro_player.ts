@@ -468,7 +468,6 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
   }
 
   if (ctx.art?.preloadUrls) {
-    const portChip = heroId === 1 ? "portchip_2" : "portchip_0";
     const styleIdx = heroId === 1 ? 2 : 0;
     const urls: (string | null | undefined)[] = [
       ctx.art.hdSheetUrl?.("seachip"),
@@ -478,9 +477,6 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
       ctx.art.hdSheetNormalUrl?.("sea_ships"),
       ctx.art.hdSheetUrl?.("chars"),
       ctx.art.hdSheetNormalUrl?.("chars"),
-      ctx.art.hdSheetUrl?.(portChip),
-      ctx.art.hdSheetNormalUrl?.(portChip),
-      ctx.art.hdSheetMatUrl?.(portChip),
       ctx.art.hdGroundAtlasUrl?.(),
       ctx.art.hdGroundNormalUrl?.(),
       ctx.art.hdDoorArrowsUrl?.(),

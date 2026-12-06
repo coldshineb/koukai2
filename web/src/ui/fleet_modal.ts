@@ -4,6 +4,7 @@ import { heroOrDockSlot, heroShipSlot, personRawBytes } from "../model/world_hel
 import { domS16 } from "../domain/economy.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { createDomModal, createScrollMemory, getPersonPortraitSrc, runDomYesNo, syncTabButtons } from "./modal_base.ts";
+import { findEditableTarget } from "./edit_context_menu.ts";
 import { createSegGroup, mountDomFormation } from "./belongings_modal.ts";
 import {
   renderPersonDetailsCard,
@@ -398,7 +399,7 @@ function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: HTMLEle
     const ctrl = makeEl("div", "uw2-fleet-cargo-ctrl");
     const numInp = document.createElement("input");
     numInp.type = "number";
-    numInp.className = "uw2-fleet-cargo-num";
+    numInp.className = "uw2-input uw2-fleet-cargo-num";
     numInp.setAttribute("aria-label", `${itemName(code)}数量`);
     const maxEl = makeEl("span", "uw2-fleet-cargo-max");
 
@@ -526,6 +527,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
     };
     window.addEventListener("keydown", onEsc);
     h.backdrop.addEventListener("contextmenu", e => {
+      if (findEditableTarget(e.target)) return;
       e.preventDefault();
       e.stopPropagation();
       tryClose();

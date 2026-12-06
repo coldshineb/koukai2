@@ -1,7 +1,7 @@
 // ui/buildings/shipyard_parts.ts — 造船厂工作台共用子组件与剩余货物分配弹窗（从 shipyard.ts 拆分）
 import { GameConst, ShipSlotFlag, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot, heroShipSlot } from "../../model/world_helpers.ts";
-import { createDomModal, preserveScroll, runDomYesNo } from "../modal_base.ts";
+import { createDomModal, createSegGroup, preserveScroll, runDomYesNo } from "../modal_base.ts";
 import { decodeCleanCstr, toSimp } from "../text_util.ts";
 import { capMsg } from "./shared.ts";
 
@@ -55,35 +55,31 @@ export function mountShipDesignControls(
   }
 
   const wrap = document.createElement("div");
-  wrap.style.cssText = "display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:8px;background:rgba(255,253,246,0.7);border:1px solid rgba(154,119,56,0.28);";
+  wrap.className = "uw2-design-grid";
 
   const capSummary = document.createElement("div");
-  capSummary.style.cssText = "font-size:13px;font-weight:700;color:var(--uw2-ink);";
+  capSummary.className = "uw2-design-summary";
   wrap.appendChild(capSummary);
 
   const makeRow = (label: string, min: number, getMax: () => number, getVal: () => number, setVal: (v: number) => void, stepBig = 10) => {
     const row = document.createElement("div");
-    row.className = "uw2-step-row";
+    row.className = "uw2-design-row";
     const lb = document.createElement("span");
-    lb.style.cssText = "min-width:68px;font-size:12px;font-weight:700;color:var(--uw2-ink-muted);";
+    lb.className = "uw2-design-label";
     lb.textContent = label;
     const sl = document.createElement("input");
     sl.type = "range";
     sl.className = "uw2-slider";
-    sl.style.flex = "1";
     sl.min = String(min);
     const valEl = document.createElement("span");
-    valEl.style.cssText = "min-width:44px;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;";
-    const btns: { el: HTMLButtonElement; d: number }[] = [];
-    for (const d of [-stepBig, -1, 1, stepBig]) {
-      const btn = document.createElement("button");
-      btn.className = "uw2-step-btn";
-      btn.textContent = d > 0 ? `+${d}` : String(d);
-      btn.addEventListener("click", () => { setVal(getVal() + d); syncDesign(); });
-      btns.push({ el: btn, d });
-    }
+    valEl.className = "uw2-design-val";
+    const deltas = [-stepBig, -1, 1, stepBig];
+    const seg = createSegGroup(deltas.map(d => ({
+      label: d > 0 ? `+${d}` : String(d),
+      onClick: () => { setVal(getVal() + d); syncDesign(); },
+    })), "is-uniform");
     sl.addEventListener("input", () => { setVal(Number(sl.value)); syncDesign(); });
-    row.append(lb, sl, ...btns.map(b0 => b0.el), valEl);
+    row.append(lb, sl, valEl, seg.root);
     wrap.appendChild(row);
     return () => {
       const mx = getMax();
@@ -92,7 +88,7 @@ export function mountShipDesignControls(
       sl.value = String(v);
       sl.disabled = mx <= min;
       valEl.textContent = String(v);
-      for (const b0 of btns) b0.el.disabled = b0.d < 0 ? v <= min : v >= mx;
+      deltas.forEach((d, idx) => { seg.buttons[idx].disabled = d < 0 ? v <= min : v >= mx; });
     };
   };
 
@@ -167,9 +163,9 @@ export function mountNegotiateAndNameBox(opts: {
   nLbl.textContent = "新船名";
   const nameInp = document.createElement("input");
   nameInp.type = "text";
+  nameInp.className = "uw2-input uw2-input-grow";
   nameInp.maxLength = 12;
   nameInp.value = state.customShipName;
-  nameInp.style.cssText = "flex:1;padding:6px 10px;font-size:14px;font-weight:700;border:1px solid var(--uw2-gold);border-radius:6px;background:#fffdf6;color:var(--uw2-ink);";
   nameInp.addEventListener("input", () => { state.customShipName = nameInp.value; });
   nameRow.append(nLbl, nameInp);
   opts.box.appendChild(nameRow);
@@ -204,7 +200,8 @@ export function mountNegotiateAndNameBox(opts: {
     const btnRow = document.createElement("div");
     btnRow.className = "uw2-step-row";
     const hagBtn = document.createElement("button");
-    hagBtn.className = "uw2-step-btn";
+    hagBtn.type = "button";
+    hagBtn.className = "uw2-btn";
     hagBtn.textContent = "议价";
     hagBtn.disabled = opts.listPrice <= 0;
     hagBtn.addEventListener("click", () => {
@@ -242,19 +239,16 @@ export function mountNegotiateAndNameBox(opts: {
 
   const btnRow = document.createElement("div");
   btnRow.className = "uw2-step-row";
-  const decBtn = document.createElement("button");
-  decBtn.className = "uw2-step-btn";
-  decBtn.textContent = "-5%";
   const hintOffer = accHint >= 0 ? Math.min(opts.listPrice, accHint) : -1;
-  const hintBtn = accHint >= 0 ? document.createElement("button") : null;
-  if (hintBtn) {
-    hintBtn.className = "uw2-step-btn";
-    hintBtn.textContent = "按提示价";
-    hintBtn.disabled = opts.listPrice <= 0 || avail < hintOffer;
-  }
-  const resetBtn = document.createElement("button");
-  resetBtn.className = "uw2-step-btn";
-  resetBtn.textContent = "原价";
+  const hagItems: Parameters<typeof createSegGroup>[0] = [
+    { label: "-5%", onClick: () => {} },
+    ...(accHint >= 0 ? [{ label: "按提示价", disabled: opts.listPrice <= 0 || avail < hintOffer, onClick: () => {} }] : []),
+    { label: "原价", onClick: () => {} },
+  ];
+  const hagCtrlSeg = createSegGroup(hagItems);
+  const decBtn = hagCtrlSeg.buttons[0];
+  const hintBtn = accHint >= 0 ? hagCtrlSeg.buttons[1] : null;
+  const resetBtn = hagCtrlSeg.buttons[hagCtrlSeg.buttons.length - 1];
   const goBtn = document.createElement("button");
   goBtn.className = "uw2-btn uw2-btn-primary";
   goBtn.style.marginLeft = "auto";
@@ -273,9 +267,7 @@ export function mountNegotiateAndNameBox(opts: {
   resetBtn.addEventListener("click", () => syncOffer(maxOffer));
   goBtn.addEventListener("click", () => tryCommit(state.offerPrice));
 
-  btnRow.append(decBtn);
-  if (hintBtn) btnRow.append(hintBtn);
-  btnRow.append(resetBtn, goBtn);
+  btnRow.append(hagCtrlSeg.root, goBtn);
   priceWrap.append(topLine, sl, btnRow);
   opts.box.appendChild(priceWrap);
 }
@@ -572,36 +564,32 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
     const ctrlRow = document.createElement("div");
     ctrlRow.className = "uw2-step-row";
 
-    const dec10 = document.createElement("button");
-    dec10.type = "button"; dec10.className = "uw2-step-btn"; dec10.textContent = "-10";
-    const dec1 = document.createElement("button");
-    dec1.type = "button"; dec1.className = "uw2-step-btn"; dec1.textContent = "-1";
     const slider = document.createElement("input");
     slider.type = "range";
     slider.className = "uw2-slider";
     slider.style.cssText = "flex:1;min-width:90px;";
-    const inc1 = document.createElement("button");
-    inc1.type = "button"; inc1.className = "uw2-step-btn"; inc1.textContent = "+1";
-    const inc10 = document.createElement("button");
-    inc10.type = "button"; inc10.className = "uw2-step-btn"; inc10.textContent = "+10";
     const numInp = document.createElement("input");
     numInp.type = "number";
-    numInp.style.cssText = "width:56px;padding:3px 6px;border-radius:6px;border:1px solid rgba(61,40,23,0.28);background:#fffdf6;font-size:13px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;";
-    const maxBtn = document.createElement("button");
-    maxBtn.type = "button"; maxBtn.className = "uw2-step-btn"; maxBtn.textContent = "MAX";
+    numInp.className = "uw2-input uw2-input-num-xs";
 
     const applyTarget = (v: number) => {
       if (setShipItemQty(shipSlot, code, v)) syncInPlace();
     };
-    dec10.addEventListener("click", () => applyTarget(getShipItemQty(shipSlot, code) - 10));
-    dec1.addEventListener("click", () => applyTarget(getShipItemQty(shipSlot, code) - 1));
-    inc1.addEventListener("click", () => applyTarget(getShipItemQty(shipSlot, code) + 1));
-    inc10.addEventListener("click", () => applyTarget(getShipItemQty(shipSlot, code) + 10));
-    maxBtn.addEventListener("click", () => applyTarget(Number(slider.max)));
+    const leftSeg = createSegGroup([
+      { label: "-10", onClick: () => applyTarget(getShipItemQty(shipSlot, code) - 10) },
+      { label: "-1", onClick: () => applyTarget(getShipItemQty(shipSlot, code) - 1) },
+    ]);
+    const rightSeg = createSegGroup([
+      { label: "+1", onClick: () => applyTarget(getShipItemQty(shipSlot, code) + 1) },
+      { label: "+10", onClick: () => applyTarget(getShipItemQty(shipSlot, code) + 10) },
+      { label: "MAX", onClick: () => applyTarget(Number(slider.max)) },
+    ]);
+    const [dec10, dec1] = leftSeg.buttons;
+    const [inc1, inc10, maxBtn] = rightSeg.buttons;
     slider.addEventListener("input", () => applyTarget(Number(slider.value)));
     numInp.addEventListener("change", () => applyTarget(Number(numInp.value)));
 
-    ctrlRow.append(dec10, dec1, slider, inc1, inc10, numInp, maxBtn);
+    ctrlRow.append(leftSeg.root, slider, numInp, rightSeg.root);
     box.append(head, ctrlRow);
     rList.appendChild(box);
     rowSyncs.push({ code, metaEl, poolTagEl, slider, numInp, valReadout, dec10, dec1, inc1, inc10, maxBtn });

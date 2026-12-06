@@ -1,6 +1,7 @@
 // ui/map_modal.ts — 世界航海图（支持端口点选委任 + 局部海域缩放漫游）
 import { WorldConst, heroFleet, isWorldCellExplored } from "../model/world_helpers.ts";
-import { createDomModal } from "./modal_base.ts";
+import { createDomModal, createSegGroup } from "./modal_base.ts";
+import { findEditableTarget } from "./edit_context_menu.ts";
 import { decodeCleanCstr, UI_FONT } from "./text_util.ts";
 
 export interface ChartPortMarker {
@@ -314,13 +315,13 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
         zoomRow = Math.max(0, Math.min(42, zoomRow + dr));
         renderAll();
       };
-      for (const [lb, dc, dr] of [["←", -1, 0], ["↑", 0, -1], ["↓", 0, 1], ["→", 1, 0]] as const) {
-        const b = document.createElement("button");
-        b.className = "uw2-step-btn";
-        b.textContent = lb;
-        b.addEventListener("click", () => pan(dc, dr));
-        nav.appendChild(b);
-      }
+      const panSeg = createSegGroup([
+        { label: "←", onClick: () => pan(-1, 0) },
+        { label: "↑", onClick: () => pan(0, -1) },
+        { label: "↓", onClick: () => pan(0, 1) },
+        { label: "→", onClick: () => pan(1, 0) },
+      ]);
+      nav.appendChild(panSeg.root);
       topBar.append(backBtn, nav);
       legend.innerHTML = "";
     }
@@ -604,7 +605,7 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
       window.removeEventListener("contextmenu", onLocalRightClick, true);
       return;
     }
-    if (mode !== "local") return;
+    if (mode !== "local" || findEditableTarget(e.target)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     mode = "world";

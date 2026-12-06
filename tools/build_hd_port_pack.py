@@ -149,12 +149,15 @@ def is_water_tile(set_idx: int, tid: int, hd_sheet_means: np.ndarray) -> bool:
 def compute_sheet_means() -> dict[int, np.ndarray]:
     means: dict[int, np.ndarray] = {}
     for s in range(7):
-        im = np.asarray(Image.open(ASSETS / f"art/hd/sheets/portchip_{s}.png").convert("RGB"), dtype=np.float32)
-        rows = im.shape[0] // 128
+        hd_p = ASSETS / f"art/hd/sheets/portchip_{s}.png"
+        src_p = hd_p if hd_p.exists() else (ASSETS / f"art/sheets/portchip_{s}.png")
+        im = np.asarray(Image.open(src_p).convert("RGB"), dtype=np.float32)
+        cell = 128 if hd_p.exists() else 16
+        rows = im.shape[0] // cell
         m = np.zeros((rows * 16, 3), dtype=np.float32)
         for tid in range(rows * 16):
             r, c = divmod(tid, 16)
-            m[tid] = im[r * 128:(r + 1) * 128, c * 128:(c + 1) * 128].mean(axis=(0, 1))
+            m[tid] = im[r * cell:(r + 1) * cell, c * cell:(c + 1) * cell].mean(axis=(0, 1))
         means[s] = m
     return means
 

@@ -12,7 +12,7 @@ fs.mkdirSync(path.dirname(ENTRY), { recursive: true });
 fs.writeFileSync(
   ENTRY,
   `
-export { createDomModal, lockWidePromptInput, runDomFloatingYesNo, runDomList, runDomMenu, syncDomDialog } from "../../web/src/ui/modal_base.ts";
+export { bindNumericDraftPair, createDomModal, lockWidePromptInput, runDomFloatingYesNo, runDomList, runDomMenu, runDomNumInput, syncDomDialog } from "../../web/src/ui/modal_base.ts";
 export { ModernSaveModal } from "../../web/src/ui/save_modal.ts";
 export { renderPersonDetailsCard, renderPersonListItem, renderPersonStatGrid } from "../../web/src/ui/info_cards.ts";
 export { ModernShell } from "../../web/src/ui/shell.ts";
@@ -38,6 +38,9 @@ export { INFO_HUB_TAB, runDomInfoHub } from "../../web/src/ui/info_modal.ts";
 export { FLEET_HUB_TAB, runDomFleetHub } from "../../web/src/ui/fleet_modal.ts";
 export { runDomOrderHub } from "../../web/src/ui/order_modal.ts";
 export { UI_STR } from "../../web/src/ui/strings.ts";
+export { computeAutoUiScale, resolveUiScaleFactor, applyUiScale, UI_SCALE_OPTIONS } from "../../web/src/core/ui_scale.ts";
+export { runDomSettingsModal } from "../../web/src/ui/settings_modal.ts";
+export { findEditableTarget, showEditContextMenu, closeEditContextMenu, initEditContextMenu } from "../../web/src/ui/edit_context_menu.ts";
 export { pickCrewSpeaker, setHeroMoney, setPartySalaryUnit, setPortBuildDays, writeCstrAtAddr, fleetShipSlot, heroFleet, heroOrDockSlot } from "../../web/src/model/world_helpers.ts";
 export { GameConst, ShipSlotFlag, SkillFlag, WorkDS } from "../../web/src/model/flags.ts";
 `,
@@ -1511,7 +1514,7 @@ await test("ModernShell settings button auto-pauses sys.timeScale and restores p
       saveBridge: { getSlots: async () => [], getAutoSave: async () => null },
     });
 
-    const settingsBtn = findAll(topbar, el => el.tagName === "BUTTON" && el.title === "环境设定")[0];
+    const settingsBtn = findAll(topbar, el => el.tagName === "BUTTON" && el.title === "设置")[0];
     assert.ok(settingsBtn, "topbar settings button mounted");
     settingsBtn.dispatch("click", {});
     await new Promise(r => setTimeout(r, 10));
@@ -1820,6 +1823,264 @@ await test("Wharf dock disables equip without role>2 mate and Shipyard delivery 
     findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
     await pSy;
   });
+});
+
+await test("4K UI scale calculation, Electron/Web applyUiScale, and settings choice row", async () => {
+  assert.equal(M.computeAutoUiScale(1920, 1080), 1, "1080p stays unscaled");
+  assert.equal(M.computeAutoUiScale(1360, 820), 1, "default window stays unscaled");
+  assert.equal(M.computeAutoUiScale(2560, 1440), 1.25, "1440p scales to 1.25x");
+  assert.equal(M.computeAutoUiScale(3840, 2160), 1.9, "4K scales cleanly around 1.9x");
+  assert.equal(M.resolveUiScaleFactor({ uiScale: "1.5" }, 1920, 1080), 1.5, "manual scale overrides auto");
+
+  await withFakeDom(async ({ fakeWin, fakeDoc, fakeBody, findAll }) => {
+    const props = new Map();
+    const classes = new Set();
+    fakeDoc.documentElement = {
+      style: {
+        setProperty: (k, v) => props.set(k, v),
+        removeProperty: k => props.delete(k),
+      },
+      classList: {
+        add: c => classes.add(c),
+        remove: c => classes.delete(c),
+        toggle: (c, f) => { if (f === undefined ? !classes.has(c) : f) classes.add(c); else classes.delete(c); },
+      },
+    };
+
+    // Web path at 4K
+    fakeWin.innerWidth = 3840;
+    fakeWin.innerHeight = 2160;
+    fakeWin.uw2App = undefined;
+    const webScale = M.applyUiScale({ uiScale: "auto" });
+    assert.equal(webScale, 1.9);
+    assert.equal(props.get("--uw2-web-ui-scale"), "1.9");
+    assert.equal(classes.has("uw2-web-scaled"), true);
+
+    // Electron path uses unzoomed dimensions (prevents resize feedback loop)
+    let curZoom = 1;
+    fakeWin.uw2App = {
+      getZoomFactor: () => curZoom,
+      setZoomFactor: f => { curZoom = f; return f; },
+    };
+    const e1 = M.applyUiScale({ uiScale: "auto" });
+    assert.equal(e1, 1.9);
+    assert.equal(classes.has("uw2-web-scaled"), false);
+    // Simulate Electron shrinking innerWidth/innerHeight by curZoom
+    fakeWin.innerWidth = 3840 / curZoom;
+    fakeWin.innerHeight = 2160 / curZoom;
+    const e2 = M.applyUiScale({ uiScale: "auto" });
+    assert.equal(e2, 1.9, "re-applying on zoomed resize preserves 1.9x without oscillation");
+    assert.equal(classes.has("uw2-topbar-tight"), false, "4K effective width stays spacious");
+
+    // Simulate 1360px window zoomed manually to 150% (effective width ~907px) -> activates tight topbar
+    curZoom = 1;
+    fakeWin.innerWidth = 1360;
+    fakeWin.innerHeight = 820;
+    const e150 = M.applyUiScale({ uiScale: "1.5" });
+    assert.equal(e150, 1.5);
+    assert.equal(classes.has("uw2-topbar-compact"), true, "1360px @ 150% activates compact topbar");
+    assert.equal(classes.has("uw2-topbar-tight"), true, "1360px @ 150% activates tight topbar");
+
+    // Settings choice row renders & updates
+    let curChoice = "auto";
+    const pSet = M.runDomSettingsModal({
+      title: "设置",
+      toggles: [{ label: "BGM", onText: "ON", offText: "OFF", get: () => true, toggle: () => {} }],
+      sliders: [],
+      choices: [{
+        label: "界面缩放",
+        options: M.UI_SCALE_OPTIONS,
+        get: () => curChoice,
+        set: v => { curChoice = v; },
+      }],
+    });
+    await new Promise(r => setTimeout(r, 10));
+    const btn150 = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "150%")[0];
+    assert.ok(btn150, "settings modal renders 150% scale button");
+    btn150.dispatch("click", {});
+    await new Promise(r => setTimeout(r, 5));
+    assert.equal(curChoice, "1.5");
+    assert.equal(btn150.classList.contains("active"), true);
+    findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "完成")[0].dispatch("click", {});
+    await pSet;
+  });
+});
+
+await test("editable input context menu offers 复制/粘贴/剪切/清空 and does not close modals", async () => {
+  await withFakeDom(async ({ fakeWin, fakeBody, fakeDoc, findAll }) => {
+    const dispatched = [];
+    let closedByBackdrop = false;
+    const h = M.createDomModal({
+      title: "编辑测试",
+      cancelable: true,
+      onCancel: () => { closedByBackdrop = true; },
+    });
+    const inp = fakeDoc.createElement("input");
+    inp.type = "text";
+    inp.value = "里斯本";
+    inp.selectionStart = 0;
+    inp.selectionEnd = 3;
+    inp.setSelectionRange = (s, e) => { inp.selectionStart = s; inp.selectionEnd = e; };
+    inp.dispatchEvent = ev => { dispatched.push(ev.type); inp.dispatch(ev.type, ev); return true; };
+
+    const range = fakeDoc.createElement("input");
+    range.type = "range";
+    range.value = "50";
+    h.body.append(inp, range);
+
+    assert.equal(M.findEditableTarget(inp), inp);
+    assert.equal(M.findEditableTarget(range), null, "range slider is not an editable text box");
+
+    // Backdrop right-click on input must NOT trigger modal close
+    h.backdrop.dispatch("mousedown", { button: 2, target: inp, preventDefault() {}, stopPropagation() {} });
+    h.backdrop.dispatch("contextmenu", { target: inp, preventDefault() {}, stopPropagation() {} });
+    assert.equal(closedByBackdrop, false, "right-clicking inside input must not close modal");
+
+    // Initialize global context menu and dispatch right-click on input
+    M.initEditContextMenu();
+    let prevented = false;
+    let stopped = false;
+    fakeWin.dispatch("contextmenu", {
+      target: inp,
+      clientX: 120,
+      clientY: 160,
+      preventDefault() { prevented = true; },
+      stopPropagation() {},
+      stopImmediatePropagation() { stopped = true; },
+    });
+    assert.equal(prevented, true);
+    assert.equal(stopped, true);
+
+    const items = findAll(fakeBody, el => el.classList?.contains("uw2-ctx-menu-item"));
+    assert.deepEqual(items.map(b => b.textContent), ["复制", "粘贴", "剪切", "清空"]);
+
+    // Click 复制 -> keeps value, populates clipboard
+    await items[0].dispatch("click", { preventDefault() {}, stopPropagation() {} });
+    assert.equal(inp.value, "里斯本");
+    assert.equal(findAll(fakeBody, el => el.classList?.contains("uw2-ctx-menu")).length, 0, "menu closes after action");
+
+    // Reopen and click 清空 -> clears value & emits input
+    M.showEditContextMenu(inp, 100, 100);
+    const itemsAfterCopy = findAll(fakeBody, el => el.classList?.contains("uw2-ctx-menu-item"));
+    await itemsAfterCopy[3].dispatch("click", { preventDefault() {}, stopPropagation() {} });
+    assert.equal(inp.value, "");
+    assert.equal(dispatched.includes("input"), true);
+
+    // Reopen and click 粘贴 -> restores copied text & emits input + change
+    inp.selectionStart = 0;
+    inp.selectionEnd = 0;
+    M.showEditContextMenu(inp, 100, 100);
+    const itemsBeforePaste = findAll(fakeBody, el => el.classList?.contains("uw2-ctx-menu-item"));
+    await itemsBeforePaste[1].dispatch("click", { preventDefault() {}, stopPropagation() {} });
+    assert.equal(inp.value, "里斯本");
+    assert.equal(dispatched.includes("change"), true);
+
+    // Reopen and click 剪切 -> clears selected value and preserves clipboard for subsequent paste
+    inp.selectionStart = 0;
+    inp.selectionEnd = 3;
+    M.showEditContextMenu(inp, 100, 100);
+    const itemsBeforeCut = findAll(fakeBody, el => el.classList?.contains("uw2-ctx-menu-item"));
+    await itemsBeforeCut[2].dispatch("click", { preventDefault() {}, stopPropagation() {} });
+    assert.equal(inp.value, "");
+
+    M.showEditContextMenu(inp, 100, 100);
+    await findAll(fakeBody, el => el.classList?.contains("uw2-ctx-menu-item"))[1].dispatch("click", { preventDefault() {}, stopPropagation() {} });
+    assert.equal(inp.value, "里斯本");
+
+    // Right-clicking non-editable body area still closes the modal
+    h.backdrop.dispatch("mousedown", { button: 2, target: h.body, preventDefault() {}, stopPropagation() {} });
+    h.backdrop.dispatch("contextmenu", { target: h.body, preventDefault() {}, stopPropagation() {} });
+    assert.equal(closedByBackdrop, true, "right-clicking outside inputs still closes modal");
+  });
+});
+
+await test("bindNumericDraftPair preserves empty/partial drafts on input and commits clamped value on blur/change", async () => {
+  await withFakeDom(({ fakeDoc }) => {
+    const numInput = fakeDoc.createElement("input");
+    const rangeInput = fakeDoc.createElement("input");
+    numInput.value = "50";
+    rangeInput.value = "50";
+    const changes = [];
+    const setValue = M.bindNumericDraftPair({
+      input: numInput,
+      slider: rangeInput,
+      min: 10,
+      max: 500,
+      fallback: 50,
+      onChange(v) { changes.push(v); },
+    });
+
+    // Clearing the input with Backspace must not snap back to fallback/min while typing
+    numInput.value = "";
+    numInput.dispatch("input", {});
+    assert.equal(numInput.value, "", "empty draft is preserved during input");
+    assert.equal(changes.length, 0, "empty draft does not trigger onChange while typing");
+
+    // Typing a partial below-min prefix like "1" (on the way to "120") must stay "1" in input
+    numInput.value = "1";
+    numInput.dispatch("input", {});
+    assert.equal(numInput.value, "1", "below-min partial prefix is preserved in input during typing");
+    assert.equal(rangeInput.value, "10", "slider tracks clamped value");
+
+    // Typing an in-range value "120" updates slider & callback without clobbering input text
+    numInput.value = "120";
+    numInput.dispatch("input", {});
+    assert.equal(numInput.value, "120");
+    assert.equal(rangeInput.value, "120");
+    assert.equal(changes[changes.length - 1], 120);
+
+    // Out-of-range draft is clamped and written back on blur
+    numInput.value = "5";
+    numInput.dispatch("input", {});
+    assert.equal(numInput.value, "5");
+    numInput.dispatch("blur", {});
+    assert.equal(numInput.value, "10", "blur commits clamped min back to input");
+    assert.equal(rangeInput.value, "10");
+
+    setValue(250);
+    assert.equal(numInput.value, "250");
+    assert.equal(rangeInput.value, "250");
+  });
+});
+
+await test("createDomModal ignores Escape while IME composition is active", async () => {
+  await withFakeDom(({ fakeWin, fakeDoc }) => {
+    let closes = 0;
+    const h = M.createDomModal({ title: "IME测试", cancelable: true, onCancel: () => { closes++; } });
+    fakeWin.dispatch("keydown", { key: "Escape", isComposing: true, target: fakeDoc.body, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
+    assert.equal(closes, 0, "Escape during IME composition must not close modal");
+    fakeWin.dispatch("keydown", { key: "Escape", isComposing: false, target: fakeDoc.body, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
+    assert.equal(closes, 1, "normal Escape closes modal");
+    h.close();
+  });
+});
+
+await test("All UI inputs & selects share unified .uw2-input stylesheet tokens without inline border/background hacks", () => {
+  const cssPath = path.resolve(ROOT, "web/src/ui/theme.css");
+  const css = fs.readFileSync(cssPath, "utf8");
+  assert.match(css, /\.uw2-amount-input,\s*\n\.uw2-input\s*\{/, "amount and standard inputs share base rule");
+  assert.match(css, /\.uw2-amount-input:focus,\s*\n\.uw2-input:focus\s*\{/, "amount and standard inputs share focus halo");
+  const uiDir = path.resolve(ROOT, "web/src/ui");
+  const walk = dir => {
+    const out = [];
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, ent.name);
+      if (ent.isDirectory()) out.push(...walk(p));
+      else if (ent.name.endsWith(".ts")) out.push(p);
+    }
+    return out;
+  };
+  const violations = [];
+  for (const file of walk(uiDir)) {
+    const src = fs.readFileSync(file, "utf8");
+    const lines = src.split(/\r?\n/);
+    lines.forEach((line, idx) => {
+      if (/(inp|Inp|sel|Sel|search|Search)\.style\.(cssText|border|background|padding)\s*=/.test(line)) {
+        violations.push(`${path.relative(ROOT, file)}:${idx + 1}: ${line.trim()}`);
+      }
+    });
+  }
+  assert.deepEqual(violations, [], "no inline border/background/padding hacks on UI inputs or selects");
 });
 
 console.log(`[ui_modal_tests] passed=${passed} failed=${failed}`);

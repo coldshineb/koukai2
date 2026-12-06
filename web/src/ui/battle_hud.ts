@@ -1,10 +1,24 @@
 // ui/battle_hud.ts — 海战 HUD、战场 Canvas 视图与信息弹窗
 // 左侧 (20, 10, 728×700) 渲染 1.75× 缩放六角格海战场，右侧显示旗舰状态、风向与战术小地图。
 import { createDomModal, getPersonPortraitSrc } from "./modal_base.ts";
+import {
+  renderPersonDetailsCard,
+  renderPersonIdentityHead,
+  renderPersonListItem,
+  renderPersonStatGrid,
+  type PersonInfoMeta,
+} from "./info_cards.ts";
 import { hideDomWorldHud } from "./world_hud.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
-import { fleetByAddr, fleetShipSlot, personByAddr, personRawBytes, shipSlotByAddr } from "../model/world_helpers.ts";
+import {
+  fleetByAddr,
+  fleetShipSlot,
+  getPartySalaryUnit,
+  personByAddr,
+  personRawBytes,
+  shipSlotByAddr,
+} from "../model/world_helpers.ts";
 import type { PersonView, ShipSlotView, WorldModel } from "../model/schema_views.ts";
 import { isFortressCoreProtected } from "../game/gaiden_fortress.ts";
 import { renderHdBattle, resetBattleSmoothState } from "../renderer/battle_hd.ts";
@@ -276,31 +290,67 @@ type BattleInfoData = {
   disabled: number;
 };
 
-type InfoStat = [string, string | number];
+type FactionFilter = "all" | "ally" | "enemy";
 
-function battleInfoStats(stats: InfoStat[]) {
-  const grid = document.createElement("div");
-  grid.className = "uw2-battle-info-stats";
-  for (const [label, value] of stats) {
-    const stat = document.createElement("div");
-    const valueEl = document.createElement("strong");
-    valueEl.textContent = String(value);
-    stat.append(`${label}：`, valueEl);
-    grid.appendChild(stat);
-  }
-  return grid;
+function infoEl<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = "",
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
 }
 
-function battleInfoRow(title: string, subtitle: string) {
-  const button = document.createElement("button");
-  button.className = "uw2-row-card";
-  const name = document.createElement("strong");
-  name.textContent = title;
-  const meta = document.createElement("span");
-  meta.className = "uw2-slot-sub";
-  meta.textContent = subtitle;
-  button.append(name, meta);
-  return button;
+function makePill(text: string, variant: "" | "ok" | "err" | "is-gold" = ""): HTMLSpanElement {
+  return infoEl("span", variant ? `uw2-pill ${variant}` : "uw2-pill", text);
+}
+
+function makeBadge(text: string, variant: "" | "ok" | "warn" | "muted" | "dim" = ""): HTMLSpanElement {
+  return infoEl("span", variant ? `uw2-badge ${variant}` : "uw2-badge", text);
+}
+
+function makeKvRow(label: string, value: string, danger = false): HTMLDivElement {
+  const row = infoEl("div", "uw2-kv-row");
+  row.append(
+    infoEl("span", "uw2-kv-label", label),
+    infoEl("span", danger ? "uw2-kv-val is-danger" : "uw2-kv-val", value),
+  );
+  return row;
+}
+
+function makeBarRow(
+  label: string,
+  cur: number,
+  max: number,
+  tone: "auto" | "green" | "red" | "gold" = "auto",
+  valueText?: string,
+): HTMLDivElement {
+  const pct = max > 0 ? Math.max(0, Math.min(100, Math.round((cur * 100) / max))) : 0;
+  let fillCls = "uw2-bar-fill";
+  if (tone === "red" || (tone === "auto" && pct < 35)) fillCls += " red";
+  else if (tone === "green" || (tone === "auto" && pct >= 35)) fillCls += " green";
+
+  const row = document.createElement("div");
+  const head = infoEl("div", "uw2-bar-head");
+  head.append(infoEl("span", "", label), infoEl("span", "", valueText ?? `${cur} / ${max}`));
+  const track = infoEl("div", "uw2-bar-track");
+  const fill = infoEl("div", fillCls);
+  fill.style.width = `${pct}%`;
+  track.appendChild(fill);
+  row.append(head, track);
+  return row;
+}
+
+function makeSectionHeader(
+  title: string,
+  count: number,
+  pillVariant: "" | "ok" | "err" = "",
+): HTMLDivElement {
+  const wrap = infoEl("div", "uw2-pane-title-split");
+  wrap.append(infoEl("span", "uw2-pane-title", title), makePill(`${count}`, pillVariant));
+  return wrap;
 }
 
 /** 宽屏海战情报。切换页签和条目时共用一个弹窗及输入锁。 */
@@ -311,114 +361,418 @@ export function runDomBattleInfoModal(
 ): Promise<void> {
   const m: WorldModel = battle.m;
   const { art, codec } = battle.c;
-  const { cannons, skills } = battle.sea.commandsObj().T as { cannons: Uint8Array[]; skills: Uint8Array[] };
+  const cmdObj = battle.sea?.commandsObj?.();
+  const bObj = battle.sea?.b;
+  const { cannons = [], skills = [], gunW = [] } = (cmdObj?.T ?? {}) as {
+    cannons?: Uint8Array[];
+    skills?: Uint8Array[];
+    gunW?: number[];
+  };
+  const statLabels = [0, 1, 2, 3, 4, 5, 6]
+    .map(i => (bObj?.T?.stats?.[i] ? toSimp(decodeCleanCstr(codec, bObj.T.stats[i])) : ["统率力", "航海术", "知识", "直觉", "勇气", "剑术", "魅力"][i]))
+    .concat("运气");
+  const crewRoles = (bObj?.T?.crewRoles ?? []) as Uint8Array[];
+  const nations = (bObj?.BG?.nations ?? []) as Uint8Array[];
   const dec = (bytes: Uint8Array) => toSimp(decodeCleanCstr(codec, bytes));
   const personName = (p: PersonView) => [dec(p.givenNameBytes), dec(p.familyNameBytes)].filter(Boolean).join("·");
   const shipSlot = (B: number) => shipSlotByAddr(m, battle.u16(B + 2));
   const shipName = (slot: ShipSlotView) => dec(m.ship(slot.ship).nameBytes);
-  const shipStatus = (slot: ShipSlotView, B?: number) => {
-    if (!slot.durability) return "已击沉";
-    if (B && (battle.u8(B + 0x0c) & 0x40)) return "已离场";
-    if (!slot.crew) return "无人船";
-    if (B && isFortressCoreProtected(battle, B)) return "炮台保护中";
-    return B ? "在战场" : "未参战";
-  };
 
-  const portrait = (p: PersonView) => {
-    const wrap = document.createElement("div");
-    wrap.className = "uw2-battle-info-portrait";
-    void getPersonPortraitSrc(art, personRawBytes(p)).then(src => {
-      if (!src || !wrap.isConnected) return;
-      const img = document.createElement("img");
-      img.className = "uw2-portrait-img";
-      img.alt = personName(p);
-      img.src = src;
-      wrap.appendChild(img);
-    });
-    return wrap;
-  };
+  const isFleetAlly = (fleet: BattleInfoFleet) => fleet.own || fleet.role === "盟友";
+  const fleetFactionShort = (fleet: BattleInfoFleet) =>
+    fleet.own ? "我方" : fleet.role === "盟友" ? "盟友" : fleet.role === "敌方援军" ? "敌援" : "敌方";
+  const fleetFactionFull = (fleet: BattleInfoFleet) =>
+    fleet.own ? "我方本队" : fleet.role === "盟友" ? "我方盟友" : fleet.role === "敌方援军" ? "敌方援军" : "敌方主力";
 
-  const personCard = (id: number, role: string) => {
-    const p = m.person(id);
-    const box = document.createElement("div");
-    box.className = "uw2-action-box uw2-battle-info-person";
-    const info = document.createElement("div");
-    const title = document.createElement("div");
-    title.className = "uw2-slot-title";
-    title.textContent = `${personName(p)} · ${role}`;
-    const stats: InfoStat[] = [
-      ["航海等级", p.navLevel], ["战斗等级", p.battleLevel],
-      ["航海经验", p.navExp], ["战斗经验", p.battleExp],
-    ];
-    const labels = ["统率力", "航海术", "知识", "直觉", "勇气", "剑术", "魅力", "运气"];
-    labels.forEach((label, i) => stats.push([label, p.getStats(i)]));
-    const learned = skills.filter((_, i) => p.skills & (0x10 >> i)).map(dec);
-    const skillText = document.createElement("div");
-    skillText.textContent = `技能：${learned.length ? learned.join("、") : "无"}`;
-    info.append(title, battleInfoStats(stats), skillText);
-    box.append(portrait(p), info);
-    return box;
-  };
-
-  const shipCard = (slot: ShipSlotView, B?: number) => {
-    const ship = m.ship(slot.ship), type = m.shipType(ship.type);
-    const typeName = dec(m.ship(ship.type + 0x28).nameBytes);
-    const box = document.createElement("div");
-    box.className = "uw2-action-box";
-    const heading = document.createElement("div");
-    heading.className = "uw2-slot-title";
-    heading.textContent = shipName(slot);
-    box.appendChild(heading);
-    const url = art?.shipUrl?.(ship.type);
-    if (url) {
-      const img = document.createElement("img");
-      img.src = url;
-      img.alt = typeName;
-      img.className = "uw2-battle-info-ship-image";
-      box.appendChild(img);
+  const fleetByShipPtr = new Map<number, BattleInfoFleet>();
+  for (const fleet of data.fleets) {
+    for (const ptr of fleet.ships) fleetByShipPtr.set(ptr, fleet);
+  }
+  const ownFleet = data.fleets.find(fleet => fleet.own);
+  const otherFleet = data.fleets.find(fleet => !fleet.own);
+  const heroSlotIndexByAddr = new Map<number, number>();
+  if (ownFleet) {
+    const hf = fleetByAddr(m, ownFleet.addr);
+    for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
+      const s = fleetShipSlot(hf, i);
+      if ((s.flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE) {
+        heroSlotIndexByAddr.set(s.addr, i);
+      }
     }
-    const cannon = cannons[slot.flags & ShipSlotFlag.CANNON_MASK];
-    const stats: InfoStat[] = [
-      ["船型", typeName], ["状态", shipStatus(slot, B)],
-      ["耐久", `${slot.durability} / ${slot.maxDurability}`], ["水手", `${slot.crew} / ${ship.maxCrew}`],
-      ["转向", `${slot.turn} / ${type.turn}`], ["推进", `${slot.propulsion} / ${type.propulsion}`],
-      ["火炮", `${cannon ? dec(cannon) : "无"}（${slot.guns} / ${ship.maxGuns} 门）`],
-    ];
+  }
+
+  const isShipAlly = (B?: number, fleet?: BattleInfoFleet) => {
+    if (fleet) return isFleetAlly(fleet);
+    if (!B) return false;
+    const owner = fleetByShipPtr.get(B);
+    if (owner) return isFleetAlly(owner);
+    return Boolean(battle.u8(B + 0x0d) & 0x80);
+  };
+  const isFlagshipPtr = (B?: number, fleet?: BattleInfoFleet) => {
+    if (!B) return false;
+    const owner = fleet ?? fleetByShipPtr.get(B);
+    return owner ? owner.ships[0] === B : Boolean(battle.u8(B + 0x0c) & 0x20);
+  };
+
+  const shipStatusMeta = (slot: ShipSlotView, B?: number): { text: string; badge: "ok" | "warn" | "muted" | "dim"; pill: "" | "ok" | "err" } => {
+    if (!slot.durability) return { text: "已击沉", badge: "dim", pill: "err" };
+    if (B && (battle.u8(B + 0x0c) & 0x40)) return { text: "已离场", badge: "muted", pill: "" };
+    if (!slot.crew) return { text: "无人船", badge: "warn", pill: "" };
+    if (B && isFortressCoreProtected(battle, B)) return { text: "炮台保护中", badge: "warn", pill: "" };
+    if (B) return { text: "在战场", badge: "ok", pill: "ok" };
+    return { text: "未参战", badge: "dim", pill: "" };
+  };
+
+  const portraitSrcFor = (p: PersonView, personId: number) =>
+    getPersonPortraitSrc(art, personRawBytes(p), { isGaiden: m.isGaiden, personId });
+
+  const renderShipCard = (slot: ShipSlotView, B?: number, fleetCtx?: BattleInfoFleet) => {
+    const ownerFleet = fleetCtx ?? (B ? fleetByShipPtr.get(B) : undefined);
+    const ally = isShipAlly(B, ownerFleet);
+    const flagship = isFlagshipPtr(B, ownerFleet);
+    const ship = m.ship(slot.ship);
+    const type = m.shipType(ship.type);
+    const typeName = dec(m.ship(ship.type + 0x28).nameBytes);
+    const st = shipStatusMeta(slot, B);
+    const heroSlotIdx = heroSlotIndexByAddr.get(slot.addr);
+    const isHeroShip = heroSlotIdx !== undefined;
+    const cannonIdx = slot.flags & ShipSlotFlag.CANNON_MASK;
+    const cannonBytes = cannons[cannonIdx];
+    const cannonName = cannonBytes ? dec(cannonBytes) : "无";
+    const gunWeight = cannonIdx && gunW[cannonIdx] !== undefined ? ((gunW[cannonIdx] * slot.guns) << 16) >> 16 : 0;
+
+    const fragment = document.createDocumentFragment();
+
+    // 顶部舰船主卡：船只立绘 + 敌我/旗舰/状态徽章 + 核心战况指标
+    const heroBox = infoEl("div", "uw2-action-box uw2-ship-hero-row");
+    const shipUrl = art?.shipUrl?.(ship.type);
+    if (shipUrl) {
+      const img = document.createElement("img");
+      img.src = shipUrl;
+      img.alt = typeName;
+      img.className = "uw2-ship-art-lg";
+      heroBox.appendChild(img);
+    }
+    if (isHeroShip) {
+      const fhId = m.crewSlot(heroSlotIdx).figurehead;
+      const fhUrl = fhId ? art?.figureheadUrl?.(fhId) : null;
+      if (fhUrl) {
+        const fImg = document.createElement("img");
+        fImg.src = fhUrl;
+        fImg.alt = "";
+        fImg.className = "uw2-figurehead-art";
+        heroBox.appendChild(fImg);
+      }
+    }
+
+    const headInfo = document.createElement("div");
+    headInfo.style.cssText = "flex:1;min-width:190px;display:flex;flex-direction:column;gap:8px;";
+    const headRow = infoEl("div", "uw2-info-head-row");
+    const nameEl = infoEl("div", "uw2-detail-title", shipName(slot));
+    const tags = infoEl("div", "uw2-meta-tags");
+    tags.appendChild(makePill(ownerFleet ? fleetFactionFull(ownerFleet) : ally ? "我方" : "敌方", ally ? "ok" : "err"));
+    if (flagship) tags.appendChild(makePill("旗舰", "is-gold"));
+    tags.appendChild(makePill(typeName));
+    tags.appendChild(makePill(st.text, st.pill));
+    headRow.append(nameEl, tags);
+    headInfo.appendChild(headRow);
+
+    if (B) {
+      const kpiStrip = infoEl("div", "uw2-ship-supply-grid");
+      const ammo = battle.u16(B + 0x0e);
+      const power = battle.u8(B + 0x16);
+      const morale = battle.u8(B + 0x17);
+      const range = battle.u8(B + 0x15);
+      const speedVal = isHeroShip && (battle.u8(B + 0x0d) & 0x80) && typeof bObj?.shipSpeed === "function"
+        ? `${(bObj.shipSpeed(heroSlotIdx) + 1) >> 1} 节`
+        : null;
+      const miniCells: Array<[string, string | number]> = [
+        ["剩余弹药", ammo],
+        ["当前战力", power],
+        ["当前士气", morale],
+        speedVal ? ["航速", speedVal] : ["火炮射程", range],
+      ];
+      for (const [lb, val] of miniCells) {
+        const cell = infoEl("div", "uw2-slot-card uw2-sup-mini-card");
+        cell.append(infoEl("span", "uw2-slot-sub", lb), infoEl("strong", "uw2-kv-val", String(val)));
+        kpiStrip.appendChild(cell);
+      }
+      headInfo.appendChild(kpiStrip);
+    }
+    heroBox.appendChild(headInfo);
+    fragment.appendChild(heroBox);
+
+    // 双栏详情：左栏编成武装 + 右栏耐久/水手/机动进度条
+    const bodySplit = infoEl("div", "uw2-split");
+    const leftBox = infoEl("div", "uw2-action-box");
+    leftBox.appendChild(infoEl("div", "uw2-pane-title", "舰船编成与武装"));
+    const kvList = infoEl("div", "uw2-kv-list");
+    if (ownerFleet) {
+      const adm = m.person(ownerFleet.admiral);
+      kvList.appendChild(makeKvRow("所属舰队", `${personName(adm)}（${ownerFleet.role}）`));
+    }
     if (B) {
       const captain = personByAddr(m, battle.u16(B));
-      stats.push(["船长", personName(captain)], ["剩余弹药", battle.u16(B + 0x0e)], ["战力", battle.u8(B + 0x16)]);
-      if (battle.u8(B + 0x0d) & 0x80) stats.push(["航速", (battle.sea.b.shipSpeed(battle.heroSlotIndex(B)) + 1) >> 1]);
+      kvList.appendChild(makeKvRow("船长", personName(captain) || "—"));
+    } else if (isHeroShip) {
+      const cap = m.person(m.crewSlot(heroSlotIdx).captain);
+      kvList.appendChild(makeKvRow("船长", personName(cap) || "—"));
     }
-    box.appendChild(battleInfoStats(stats));
-    return box;
+    kvList.appendChild(makeKvRow("船型", typeName));
+    kvList.appendChild(
+      makeKvRow(
+        "火炮",
+        cannonIdx ? `${cannonName} · ${slot.guns}/${ship.maxGuns} 门${gunWeight ? `（重 ${gunWeight}）` : ""}` : cannonName,
+      ),
+    );
+    if (B) {
+      kvList.appendChild(makeKvRow("射程", `${battle.u8(B + 0x15)}`));
+    }
+    kvList.appendChild(makeKvRow("必要水手", `${type.minCrew} 名`, slot.crew < type.minCrew));
+    if (isHeroShip) {
+      const cs = m.crewSlot(heroSlotIdx);
+      const total = slot.crew;
+      const watch = Math.trunc(((cs.lookRatio * total) >>> 0) / 100) & 0xffff;
+      const drive = Math.trunc(((cs.navRatio * total) >>> 0) / 100) & 0xffff;
+      const deck = Math.max(0, total - watch - drive);
+      kvList.appendChild(makeKvRow("水手分工", `驾驶 ${drive} · 瞭望 ${watch} · 甲板 ${deck}`));
+    }
+    leftBox.appendChild(kvList);
+
+    const rightBox = infoEl("div", "uw2-action-box");
+    rightBox.appendChild(infoEl("div", "uw2-pane-title", "船体与性能"));
+    rightBox.appendChild(makeBarRow("耐久", slot.durability, slot.maxDurability || 1, "auto", `${slot.durability} / ${slot.maxDurability}`));
+    rightBox.appendChild(
+      makeBarRow(
+        "水手",
+        slot.crew,
+        ship.maxCrew || 1,
+        slot.crew < type.minCrew || (ship.maxCrew > 0 && slot.crew * 100 < ship.maxCrew * 35) ? "red" : "green",
+        `${slot.crew} / ${ship.maxCrew}`,
+      ),
+    );
+    rightBox.appendChild(makeBarRow("转向", slot.turn, type.turn || 1, "gold", `${slot.turn} / ${type.turn}`));
+    rightBox.appendChild(makeBarRow("推进", slot.propulsion, type.propulsion || 1, "gold", `${slot.propulsion} / ${type.propulsion}`));
+    if (B) {
+      const morale = battle.u8(B + 0x17);
+      rightBox.appendChild(makeBarRow("士气", morale, 100, morale < 35 ? "red" : "green", `${morale} / 100`));
+    }
+
+    bodySplit.append(leftBox, rightBox);
+    fragment.appendChild(bodySplit);
+    return fragment;
+  };
+
+  const personIdByAddr = new Map<number, number>();
+  for (const id of data.crew) personIdByAddr.set(m.person(id).addr, id);
+  for (const fleet of data.fleets) personIdByAddr.set(m.person(fleet.admiral).addr, fleet.admiral);
+
+  const ownCommandShips = new Map<number, string[]>();
+  for (const B of data.ownShips) {
+    const capId = personIdByAddr.get(battle.u16(B));
+    if (capId === undefined) continue;
+    const list = ownCommandShips.get(capId) ?? [];
+    list.push(`${isFlagshipPtr(B, ownFleet) ? "旗舰·" : ""}${shipName(shipSlot(B))}`);
+    ownCommandShips.set(capId, list);
+  }
+
+  type BattlePersonEntry = {
+    id: number;
+    isAlly: boolean;
+    isOwnCrew: boolean;
+    isAdmiral: boolean;
+    factionShort: string;
+    factionFull: string;
+    roleLabel: string;
+    fleetLabel: string;
+    shipTitle: string;
+  };
+
+  const personMap = new Map<number, BattlePersonEntry>();
+  for (const id of data.crew) {
+    const p = m.person(id);
+    const isHero = id === m.globals.hero;
+    const baseRole = crewRoles[p.role] ? dec(crewRoles[p.role]) : "";
+    const cmdShips = ownCommandShips.get(id) ?? [];
+    const roleLabel = isHero ? "本方提督" : cmdShips.length ? (baseRole ? `${baseRole}·舰长` : "舰长") : (baseRole || "航海士");
+    personMap.set(id, {
+      id,
+      isAlly: true,
+      isOwnCrew: true,
+      isAdmiral: isHero,
+      factionShort: "我方",
+      factionFull: "我方本队",
+      roleLabel,
+      fleetLabel: ownFleet ? `${personName(m.person(ownFleet.admiral))} 舰队（本方）` : "我方本队",
+      shipTitle: cmdShips.join("、"),
+    });
+  }
+  for (const fleet of data.fleets) {
+    const ally = isFleetAlly(fleet);
+    const flagB = fleet.ships[0];
+    const flagTitle = flagB ? `旗舰·${shipName(shipSlot(flagB))}` : "";
+    const existing = personMap.get(fleet.admiral);
+    if (existing) {
+      existing.isAdmiral = true;
+      existing.roleLabel = `${fleet.role}提督`;
+      if (!existing.shipTitle && flagTitle) existing.shipTitle = flagTitle;
+      continue;
+    }
+    personMap.set(fleet.admiral, {
+      id: fleet.admiral,
+      isAlly: ally,
+      isOwnCrew: false,
+      isAdmiral: true,
+      factionShort: fleetFactionShort(fleet),
+      factionFull: fleetFactionFull(fleet),
+      roleLabel: `${fleet.role}提督`,
+      fleetLabel: `${personName(m.person(fleet.admiral))} 舰队（${fleet.role}）`,
+      shipTitle: flagTitle,
+    });
+  }
+  const peopleList = Array.from(personMap.values()).sort((a, b) => Number(b.isAlly) - Number(a.isAlly));
+
+  const renderBattlePersonCard = (entryInfo: BattlePersonEntry) => {
+    const id = entryInfo.id;
+    const p = m.person(id);
+    const isHero = id === m.globals.hero;
+
+    let titleLabel = "";
+    let titleValue = "";
+    let salary: number | null = null;
+    if (isHero) {
+      const H = m.heroInfo();
+      const ti = H.rank;
+      if (m.isGaiden && m.globals.hero === 1) {
+        const prNames = ["见习海盗", "战士", "猛士", "英雄"];
+        titleLabel = "海盗等级";
+        titleValue = prNames[Math.max(0, Math.min(3, ti))];
+      } else {
+        titleLabel = "爵位";
+        const titleTable = m.globals.hero === 5 ? bObj?.T?.ottomanTitles : bObj?.T?.titles;
+        titleValue = ti && titleTable?.[ti] ? dec(titleTable[ti]) : "无";
+      }
+    } else if (entryInfo.isOwnCrew) {
+      for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
+        if (m.partyCrew(i) === id) {
+          salary = 10 * getPartySalaryUnit(m, i);
+          break;
+        }
+      }
+    }
+
+    const meta: PersonInfoMeta = {
+      isHero,
+      mode: entryInfo.isOwnCrew,
+      fullName: personName(p),
+      age: p.age,
+      shipName: entryInfo.shipTitle,
+      roleLabel: entryInfo.roleLabel,
+      titleLabel,
+      titleValue,
+      salary,
+      loyalty: p.loyalty,
+      navLevel: p.navLevel,
+      navExp: p.navExp,
+      battleLevel: p.battleLevel,
+      battleExp: p.battleExp,
+      nation: nations[p.face & 0x0f] ? dec(nations[p.face & 0x0f]) : "—",
+      skills: skills.map((sk, i) => ({ label: dec(sk), owned: Boolean(p.skills & (0x10 >> i)) })),
+    };
+
+    const card = infoEl("div", "uw2-split uw2-talk-card");
+    const leftCard = infoEl("div", "uw2-action-box");
+    const factionHead = infoEl("div", "uw2-info-head-row");
+    factionHead.append(
+      makePill(entryInfo.factionFull, entryInfo.isAlly ? "ok" : "err"),
+      makePill(entryInfo.isAdmiral ? "舰队提督" : "随行军官", "is-gold"),
+    );
+    leftCard.appendChild(factionHead);
+    leftCard.appendChild(renderPersonIdentityHead(portraitSrcFor(p, id), meta, undefined, 17));
+
+    const ctxSec = infoEl("div", "uw2-skill-section");
+    ctxSec.appendChild(infoEl("div", "uw2-kv-label", "战场态势"));
+    const ctxKv = infoEl("div", "uw2-kv-list");
+    ctxKv.appendChild(makeKvRow("所属舰队", entryInfo.fleetLabel));
+    ctxKv.appendChild(makeKvRow("指挥船只", entryInfo.shipTitle || "无（随舰队行动）"));
+    ctxSec.appendChild(ctxKv);
+    if (entryInfo.isOwnCrew && !isHero) {
+      ctxSec.appendChild(makeBarRow("忠诚度", p.loyalty, 100, p.loyalty < 30 ? "red" : "green", `${p.loyalty}`));
+    }
+    leftCard.appendChild(ctxSec);
+
+    const rightCard = infoEl("div", "uw2-action-box");
+    const stats = statLabels.map((label, i) => ({ label, val: p.getStats(i) }));
+    rightCard.appendChild(renderPersonStatGrid(stats));
+    renderPersonDetailsCard(rightCard, meta);
+
+    card.append(leftCard, rightCard);
+    return card;
   };
 
   const fleetShipSelection = new Map<number, number>();
-  const fleetCard = ({ addr, admiral, ships: chain }: BattleInfoFleet) => {
-    const fleet = fleetByAddr(m, addr), p = m.person(admiral);
+  const renderBattleFleetCard = (fleetInfo: BattleInfoFleet) => {
+    const { addr, admiral, ships: chain } = fleetInfo;
+    const ally = isFleetAlly(fleetInfo);
+    const fleet = fleetByAddr(m, addr);
+    const p = m.person(admiral);
     const bySlot = new Map(chain.map(B => [shipSlot(B).addr, B]));
     const ships: ShipSlotView[] = [];
-    let totalCrew = 0, totalCannons = 0, minDur = 100, minTurn = 100, minProp = 100;
+    let aliveCount = 0, totalCrew = 0, totalCannons = 0, minDur = 100, minTurn = 100, minProp = 100;
     for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
       const slot = fleetShipSlot(fleet, i);
       if ((slot.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
       ships.push(slot);
+      const B = bySlot.get(slot.addr);
+      if (slot.durability > 0 && !(B && (battle.u8(B + 0x0c) & 0x40))) aliveCount++;
       totalCrew += slot.crew;
       totalCannons += slot.guns;
       minDur = Math.min(minDur, slot.durability);
       minTurn = Math.min(minTurn, slot.turn);
       minProp = Math.min(minProp, slot.propulsion);
     }
+
     const fragment = document.createDocumentFragment();
-    const header = document.createElement("div");
-    header.className = "uw2-action-box uw2-battle-info-person";
-    header.append(portrait(p), battleInfoStats([
-      ["提督", personName(p)], ["航海等级", p.navLevel], ["战斗等级", p.battleLevel],
-      ["舰船数量", `${ships.length} 艘`], ["水手总数", totalCrew], ["总炮门数", totalCannons],
-      ["舰队耐久", ships.length ? minDur : 0], ["舰队转向", ships.length ? minTurn : 0],
-      ["舰队推进", ships.length ? minProp : 0], ["战前战力", fleet.strength],
-    ]));
-    fragment.appendChild(header);
+    const summary = infoEl("div", "uw2-action-box uw2-fleet-summary");
+    const pImg = document.createElement("img");
+    pImg.className = "uw2-portrait-img";
+    pImg.alt = personName(p);
+    void portraitSrcFor(p, admiral).then(src => { if (src && pImg.isConnected) pImg.src = src; });
+
+    const admBox = infoEl("div", "uw2-fleet-admiral");
+    admBox.appendChild(infoEl("div", "uw2-fleet-admiral-name", `${personName(p)} 舰队`));
+    const admTags = infoEl("div", "uw2-meta-tags");
+    admTags.append(
+      makePill(fleetFactionFull(fleetInfo), ally ? "ok" : "err"),
+      makePill("提督", "is-gold"),
+      makePill(`航海 Lv.${p.navLevel}`),
+      makePill(`战斗 Lv.${p.battleLevel}`),
+    );
+    admBox.appendChild(admTags);
+
+    const kpiGrid = infoEl("div", "uw2-fleet-kpi-grid");
+    const kpis: Array<{ label: string; val: string; danger?: boolean }> = [
+      { label: "存活舰船", val: `${aliveCount}/${ships.length} 艘`, danger: aliveCount === 0 },
+      { label: "水手总数", val: `${totalCrew} 名` },
+      { label: "总炮门数", val: `${totalCannons} 门` },
+      { label: "最低耐久", val: String(ships.length ? minDur : 0), danger: ships.length > 0 && minDur < 40 },
+      { label: "机动(转/推)", val: `${ships.length ? minTurn : 0} / ${ships.length ? minProp : 0}` },
+      { label: "战前战力", val: String(fleet.strength) },
+    ];
+    for (const kpi of kpis) {
+      const cell = infoEl("div", "uw2-fleet-kpi");
+      cell.append(
+        infoEl("span", "uw2-fleet-kpi-label", kpi.label),
+        infoEl("span", kpi.danger ? "uw2-fleet-kpi-val is-danger" : "uw2-fleet-kpi-val", kpi.val),
+      );
+      kpiGrid.appendChild(cell);
+    }
+    summary.append(pImg, admBox, kpiGrid);
+    fragment.appendChild(summary);
+
+    fragment.appendChild(
+      makeSectionHeader(`舰队编制（点击船只展开详情）`, ships.length, ally ? "ok" : "err"),
+    );
 
     const expanded = document.createElement("div");
     const rows: HTMLButtonElement[] = [];
@@ -429,109 +783,379 @@ export function runDomBattleInfoModal(
         row.setAttribute("aria-expanded", String(i === index));
       });
       expanded.remove();
-      if (index < 0) return;
+      if (index < 0 || !ships[index]) return;
       const slot = ships[index];
-      expanded.replaceChildren(shipCard(slot, bySlot.get(slot.addr)));
+      expanded.replaceChildren(renderShipCard(slot, bySlot.get(slot.addr), fleetInfo));
       rows[index].after(expanded);
     };
+
     const flagship = chain[0];
     ships.forEach((slot, i) => {
       const B = bySlot.get(slot.addr);
-      const title = `${B && B === flagship ? "旗舰 · " : ""}${shipName(slot)}`;
       const ship = m.ship(slot.ship);
-      const row = battleInfoRow(title, [
-        shipStatus(slot, B), `耐久 ${slot.durability}/${slot.maxDurability}`, `水手 ${slot.crew}/${ship.maxCrew}`,
-        `转向 ${slot.turn}`, `推进 ${slot.propulsion}`, `炮门 ${slot.guns}`,
-      ].join(" · "));
+      const typeName = dec(m.ship(ship.type + 0x28).nameBytes);
+      const st = shipStatusMeta(slot, B);
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "uw2-row-card";
+
+      const textWrap = infoEl("div", "uw2-row-card-text");
+      const titleRow = infoEl("div", "uw2-row-card-main");
+      titleRow.appendChild(infoEl("span", "uw2-slot-title", shipName(slot)));
+      if (B && B === flagship) titleRow.appendChild(makePill("旗舰", "is-gold"));
+      titleRow.appendChild(makeBadge(fleetFactionShort(fleetInfo), ally ? "ok" : "warn"));
+      titleRow.appendChild(makeBadge(st.text, st.badge));
+      const subLine = infoEl(
+        "div",
+        "uw2-slot-sub",
+        `${typeName} · 耐久 ${slot.durability}/${slot.maxDurability} · 水手 ${slot.crew}/${ship.maxCrew} · 炮 ${slot.guns}`,
+      );
+      textWrap.append(titleRow, subLine);
+
+      const metaRight = infoEl("div", "uw2-row-card-meta");
+      metaRight.append(
+        infoEl("div", "uw2-fleet-row-cap", `转${slot.turn} · 推${slot.propulsion}`),
+        infoEl("div", "uw2-slot-sub", B ? `弹药 ${battle.u16(B + 0x0e)}` : "未出战"),
+      );
+      row.append(textWrap, metaRight);
       row.addEventListener("click", () => selectShip(fleetShipSelection.get(addr) === i ? -1 : i));
       rows.push(row);
       fragment.appendChild(row);
     });
-    selectShip(fleetShipSelection.get(addr) ?? -1);
+    selectShip(fleetShipSelection.get(addr) ?? (ships.length ? 0 : -1));
     return fragment;
   };
 
-  const orders = () => {
+  const renderOrdersPane = () => {
     const fragment = document.createDocumentFragment();
     const flag = battle.u16(battle.u16(0x9bc0));
+    const cards: HTMLElement[] = [];
     for (let B = flag; B; B = battle.u16(B + 8)) {
       if (!battle.alive(B)) continue;
+      const slot = shipSlot(B);
+      const ship = m.ship(slot.ship);
       const f = battle.u8(B + 0x0c);
       const num = (battle.u8(B + 0x0d) & 0x0f) + 1;
-      let desc = "旗舰";
-      if (B !== flag) {
+
+      const card = infoEl("div", "uw2-action-box");
+      const topRow = infoEl("div", "uw2-info-head-row");
+      const titleGrp = infoEl("div", "uw2-row-card-main");
+      titleGrp.appendChild(infoEl("span", "uw2-slot-title", `${num}号 ${shipName(slot)}`));
+      titleGrp.appendChild(makePill("我方", "ok"));
+      if (B === flag) titleGrp.appendChild(makePill("旗舰", "is-gold"));
+
+      const tags = infoEl("div", "uw2-meta-tags");
+      if (B === flag) {
+        tags.appendChild(makePill("提督直辖指挥", "is-gold"));
+      } else {
         const form = (f & 8) ? "撤离" : (f & 4) ? "集结" : "分散";
         const stance = (f & 1) ? "攻势" : "守势";
         const strat = (f & 2) ? "攻击" : "退避";
         const tactic = (f & 0x10) ? "炮击" : "肉搏";
-        let target = "委任";
+        tags.append(
+          makeBadge(form, (f & 8) ? "warn" : "muted"),
+          makePill(stance, (f & 1) ? "err" : "ok"),
+          makeBadge(strat, (f & 2) ? "ok" : "warn"),
+          makeBadge(tactic, "muted"),
+        );
         if (f & 0x80) {
           const T = battle.u16(B + 6);
           const sideTag = (battle.u8(T + 0x0d) & 0x20) ? "敌援" : "敌";
-          target = `${sideTag}${dec(battle.shipName(battle.u8(T + 0x0d) & 0x0f))}`;
+          const targetName = `${sideTag}·${dec(battle.shipName(battle.u8(T + 0x0d) & 0x0f))}`;
+          tags.appendChild(makePill(`目标：${targetName}`, "err"));
+        } else {
+          tags.appendChild(makeBadge("目标：委任", "dim"));
         }
-        desc = `${form} · ${stance} · ${strat} · ${tactic} · 目标：${target}`;
       }
-      const card = document.createElement("div");
-      card.className = "uw2-slot-card";
-      const title = document.createElement("span");
-      title.className = "uw2-slot-title";
-      title.textContent = `${num}号 ${shipName(shipSlot(B))}`;
-      const subtitle = document.createElement("span");
-      subtitle.className = "uw2-slot-sub";
-      subtitle.textContent = desc;
-      card.append(title, subtitle);
-      fragment.appendChild(card);
+      topRow.append(titleGrp, tags);
+      card.appendChild(topRow);
+      card.appendChild(
+        infoEl(
+          "div",
+          "uw2-slot-sub",
+          `耐久 ${slot.durability}/${slot.maxDurability} · 水手 ${slot.crew}/${ship.maxCrew} · 弹药 ${battle.u16(B + 0x0e)} · 战力 ${battle.u8(B + 0x16)}`,
+        ),
+      );
+      cards.push(card);
     }
+
+    const headerBox = infoEl("div", "uw2-action-box");
+    const hdr = infoEl("div", "uw2-info-head-row");
+    hdr.append(infoEl("div", "uw2-detail-title", "我方舰队作战指令一览"), makePill(`存活 ${cards.length} 艘`, "ok"));
+    headerBox.appendChild(hdr);
+    fragment.appendChild(headerBox);
+    if (cards.length) fragment.append(...cards);
+    else fragment.appendChild(infoEl("div", "uw2-empty", "当前暂无可查看指令的我方船只"));
     return fragment;
   };
 
-  const people = new Map(data.crew.map(id => [id, "航海士"]));
-  const ownFleet = data.fleets.find(fleet => fleet.own);
-  const otherFleet = data.fleets.find(fleet => !fleet.own);
-  data.fleets.forEach(fleet => people.set(fleet.admiral, `${fleet.role}提督`));
-  const fleets = data.fleets.slice().sort((a, b) => Number(b.own) - Number(a.own));
+  const fleets = data.fleets.slice().sort((a, b) => Number(isFleetAlly(b)) - Number(isFleetAlly(a)) || Number(b.own) - Number(a.own));
   const fleetStart = fleets.findIndex(fleet => fleet.addr === (entry.fleetAddr ?? (entry.other ? otherFleet : ownFleet)?.addr));
-  const crewStart = entry.other ? Array.from(people.keys()).indexOf(otherFleet?.admiral ?? -1) : 0;
-  const selected: Record<BattleInfoTab, number> = {
-    ships: 0, crew: Math.max(0, crewStart), fleets: Math.max(0, fleetStart), otherShips: 0, orders: 0,
+  const crewStart = entry.other ? peopleList.findIndex(p => p.id === otherFleet?.admiral) : 0;
+
+  const detail = infoEl("div", "uw2-battle-info-detail");
+
+  type ListEntry = {
+    isAlly: boolean;
+    makeRow: (selected: boolean, onClick: () => void) => HTMLButtonElement;
+    render: () => void;
   };
-  const detail = document.createElement("div");
-  detail.className = "uw2-battle-info-detail";
-  const shipRows = (ships: number[]) => ships.map(B => {
-    const slot = shipSlot(B);
-    return { title: shipName(slot), subtitle: shipStatus(slot, B), render: () => detail.replaceChildren(shipCard(slot, B)) };
-  });
-  const entries = {
-    ships: shipRows(data.ownShips),
-    crew: Array.from(people, ([id, role]) => ({
-      title: personName(m.person(id)), subtitle: role, render: () => detail.replaceChildren(personCard(id, role)),
-    })),
-    fleets: fleets.map(fleet => ({
-      title: personName(m.person(fleet.admiral)), subtitle: fleet.role,
-      render: () => detail.replaceChildren(fleetCard(fleet)),
-    })),
-    otherShips: shipRows(data.otherShips),
+
+  const makeShipEntries = (ships: number[]): ListEntry[] => {
+    const sorted = ships.slice().sort((a, b) => Number(isShipAlly(b)) - Number(isShipAlly(a)));
+    return sorted.map(B => {
+      const slot = shipSlot(B);
+      const ship = m.ship(slot.ship);
+      const typeName = dec(m.ship(ship.type + 0x28).nameBytes);
+      const ownerFleet = fleetByShipPtr.get(B);
+      const ally = isShipAlly(B, ownerFleet);
+      const flagship = isFlagshipPtr(B, ownerFleet);
+      const st = shipStatusMeta(slot, B);
+      const factionLabel = ownerFleet ? fleetFactionShort(ownerFleet) : ally ? "我方" : "敌方";
+
+      return {
+        isAlly: ally,
+        makeRow: (selected, onClick) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `uw2-row-card${selected ? " selected" : ""}`;
+          const textWrap = infoEl("div", "uw2-row-card-text");
+          const mainRow = infoEl("div", "uw2-row-card-main");
+          mainRow.appendChild(infoEl("span", "uw2-slot-title", shipName(slot)));
+          mainRow.appendChild(makePill(factionLabel, ally ? "ok" : "err"));
+          if (flagship) mainRow.appendChild(makePill("旗舰", "is-gold"));
+          mainRow.appendChild(makeBadge(st.text, st.badge));
+          const subLine = infoEl(
+            "div",
+            "uw2-slot-sub",
+            `${typeName} · 耐久 ${slot.durability}/${slot.maxDurability} · 水手 ${slot.crew}`,
+          );
+          textWrap.append(mainRow, subLine);
+          const metaRight = infoEl("div", "uw2-row-card-meta");
+          metaRight.append(
+            infoEl("div", "uw2-fleet-row-cap", `炮 ${slot.guns}`),
+            infoEl("div", "uw2-slot-sub", `战力 ${battle.u8(B + 0x16)}`),
+          );
+          btn.append(textWrap, metaRight);
+          btn.addEventListener("click", onClick);
+          return btn;
+        },
+        render: () => detail.replaceChildren(renderShipCard(slot, B, ownerFleet)),
+      };
+    });
+  };
+
+  const makeCrewEntries = (): ListEntry[] =>
+    peopleList.map(info => {
+      const p = m.person(info.id);
+      const subParts = [info.roleLabel, info.shipTitle || `航海Lv.${p.navLevel} · 战Lv.${p.battleLevel}`];
+      return {
+        isAlly: info.isAlly,
+        makeRow: (selected, onClick) => {
+          const { btn } = renderPersonListItem({
+            name: personName(p),
+            sub: subParts.join(" · "),
+            portrait: portraitSrcFor(p, info.id),
+            selected,
+            onClick,
+          });
+          btn.appendChild(makePill(info.factionShort, info.isAlly ? "ok" : "err"));
+          return btn;
+        },
+        render: () => detail.replaceChildren(renderBattlePersonCard(info)),
+      };
+    });
+
+  const makeFleetEntries = (): ListEntry[] =>
+    fleets.map(fleetInfo => {
+      const ally = isFleetAlly(fleetInfo);
+      const p = m.person(fleetInfo.admiral);
+      const fleet = fleetByAddr(m, fleetInfo.addr);
+      const bySlot = new Map(fleetInfo.ships.map(B => [shipSlot(B).addr, B]));
+      let totalShips = 0, aliveShips = 0, totalCrew = 0, totalGuns = 0;
+      for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
+        const s = fleetShipSlot(fleet, i);
+        if ((s.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
+        totalShips++;
+        const B = bySlot.get(s.addr);
+        if (s.durability > 0 && !(B && (battle.u8(B + 0x0c) & 0x40))) aliveShips++;
+        totalCrew += s.crew;
+        totalGuns += s.guns;
+      }
+      return {
+        isAlly: ally,
+        makeRow: (selected, onClick) => {
+          const { btn } = renderPersonListItem({
+            name: `${personName(p)} 舰队`,
+            sub: `${aliveShips}/${totalShips}艘存活 · 水手 ${totalCrew} · 炮 ${totalGuns}`,
+            portrait: portraitSrcFor(p, fleetInfo.admiral),
+            selected,
+            onClick,
+          });
+          btn.appendChild(makePill(fleetFactionShort(fleetInfo), ally ? "ok" : "err"));
+          return btn;
+        },
+        render: () => detail.replaceChildren(renderBattleFleetCard(fleetInfo)),
+      };
+    });
+
+  const entries: Record<BattleInfoTab, ListEntry[]> = {
+    ships: makeShipEntries(data.ownShips),
+    crew: makeCrewEntries(),
+    fleets: makeFleetEntries(),
+    otherShips: makeShipEntries(data.otherShips),
     orders: [],
   };
+
+  const selected: Record<BattleInfoTab, number> = {
+    ships: 0,
+    crew: Math.max(0, crewStart),
+    fleets: Math.max(0, fleetStart),
+    otherShips: 0,
+    orders: 0,
+  };
+  const filters: Record<BattleInfoTab, FactionFilter> = {
+    ships: "all",
+    crew: "all",
+    fleets: "all",
+    otherShips: "all",
+    orders: "all",
+  };
+
+  let allyAliveTotal = 0;
+  let enemyAliveTotal = 0;
+  for (const fleet of data.fleets) {
+    const ally = isFleetAlly(fleet);
+    for (const B of fleet.ships) {
+      const slot = shipSlot(B);
+      if (slot.durability > 0 && !(battle.u8(B + 0x0c) & 0x40)) {
+        if (ally) allyAliveTotal++;
+        else enemyAliveTotal++;
+      }
+    }
+  }
+
+  const otherHasAllies = entries.otherShips.some(e => e.isAlly);
   const tabs: [BattleInfoTab, string, number][] = [
-    ["ships", "本方船只", 0], ["crew", "航海士 / 提督", 0], ["fleets", "参战舰队", 0],
-    ["otherShips", "其他舰船", 0x20], ["orders", "作战一览", 0x40],
+    ["ships", `我方船只 (${entries.ships.length})`, 0],
+    ["crew", `将领 / 航海士 (${entries.crew.length})`, 0],
+    ["fleets", `参战舰队 (${entries.fleets.length})`, 0],
+    ["otherShips", `${otherHasAllies ? "他方舰船" : "敌方舰船"} (${entries.otherShips.length})`, 0x20],
+    ["orders", "作战一览", 0x40],
   ];
+
   return new Promise(resolve => {
     const h = createDomModal({ title: "海战情报", size: "wide", onCancel: () => resolve() });
     h.modal.classList.add("uw2-battle-info");
-    const tabBar = document.createElement("div");
-    tabBar.className = "uw2-tabs";
-    const split = document.createElement("div");
-    split.className = "uw2-split narrow-left";
-    const list = document.createElement("div");
-    list.className = "uw2-list-col";
-    split.append(list, detail);
+    h.headerRight.prepend(
+      makePill(`我方 ${allyAliveTotal} 艘`, "ok"),
+      makePill(`敌方 ${enemyAliveTotal} 艘`, "err"),
+    );
+
+    const tabBar = infoEl("div", "uw2-tabs");
+    const split = infoEl("div", "uw2-split narrow-left");
+    const leftPane = infoEl("div", "uw2-pane");
+    const leftTop = infoEl("div", "");
+    leftTop.style.cssText = "display:flex;flex-direction:column;gap:6px;";
+    const list = infoEl("div", "uw2-list-col");
+    leftPane.append(leftTop, list);
+    split.append(leftPane, detail);
     h.body.append(tabBar, split);
+
     const tabButtons = new Map<BattleInfoTab, HTMLButtonElement>();
     const scroll = new Map<BattleInfoTab, number>();
     let activeTab: BattleInfoTab | undefined;
+
+    const renderListForTab = (tab: BattleInfoTab, preserveScrollPos: boolean) => {
+      const allItems = entries[tab];
+      const allyCount = allItems.filter(it => it.isAlly).length;
+      const enemyCount = allItems.length - allyCount;
+      const hasBothSides = allyCount > 0 && enemyCount > 0;
+      if (!hasBothSides) filters[tab] = "all";
+      const curFilter = filters[tab];
+
+      leftTop.replaceChildren();
+      if (hasBothSides) {
+        const chipBar = infoEl("div", "uw2-cargo-chips-bar");
+        const filterSpecs: Array<[FactionFilter, string]> = [
+          ["all", `全部 ${allItems.length}`],
+          ["ally", `我方 ${allyCount}`],
+          ["enemy", `敌方 ${enemyCount}`],
+        ];
+        for (const [fKey, fLabel] of filterSpecs) {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = `uw2-cargo-chip${curFilter === fKey ? " selected" : ""}`;
+          chip.textContent = fLabel;
+          chip.addEventListener("click", () => {
+            if (filters[tab] === fKey) return;
+            filters[tab] = fKey;
+            renderListForTab(tab, false);
+          });
+          chipBar.appendChild(chip);
+        }
+        leftTop.appendChild(chipBar);
+      } else {
+        const titleTxt = tab === "ships"
+          ? "我方出战船只"
+          : enemyCount > 0 && allyCount === 0
+            ? "敌方清单"
+            : "我方清单";
+        leftTop.appendChild(makeSectionHeader(titleTxt, allItems.length, enemyCount > 0 && allyCount === 0 ? "err" : "ok"));
+      }
+
+      const indexed = allItems
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => curFilter === "all" || (curFilter === "ally" ? item.isAlly : !item.isAlly));
+
+      list.replaceChildren();
+      if (!indexed.length) {
+        detail.replaceChildren(infoEl("div", "uw2-empty", "暂无可查看的情报"));
+        return;
+      }
+
+      if (!indexed.some(it => it.index === selected[tab])) {
+        selected[tab] = indexed[0].index;
+      }
+
+      const rowByIndex = new Map<number, HTMLButtonElement>();
+      const select = (index: number) => {
+        selected[tab] = index;
+        rowByIndex.forEach((row, idx) => {
+          row.classList.toggle("selected", idx === index);
+          row.setAttribute("aria-pressed", String(idx === index));
+        });
+        allItems[index]?.render();
+        detail.scrollTop = 0;
+      };
+
+      const appendGroup = (headerTitle: string, groupItems: typeof indexed, pillVariant: "ok" | "err") => {
+        if (!groupItems.length) return;
+        if (hasBothSides && curFilter === "all") {
+          list.appendChild(makeSectionHeader(headerTitle, groupItems.length, pillVariant));
+        }
+        for (const { item, index } of groupItems) {
+          const row = item.makeRow(index === selected[tab], () => select(index));
+          row.setAttribute("aria-pressed", String(index === selected[tab]));
+          rowByIndex.set(index, row);
+          list.appendChild(row);
+        }
+      };
+
+      const allyGroup = indexed.filter(x => x.item.isAlly);
+      const enemyGroup = indexed.filter(x => !x.item.isAlly);
+      const allyGroupTitle = tab === "fleets" ? "我方舰队" : tab === "crew" ? "我方提督与航海士" : "我方盟友舰船";
+      const enemyGroupTitle = tab === "fleets" ? "敌方舰队" : tab === "crew" ? "敌方提督" : "敌方舰船";
+      appendGroup(allyGroupTitle, allyGroup, "ok");
+      appendGroup(enemyGroupTitle, enemyGroup, "err");
+
+      select(selected[tab]);
+      if (preserveScrollPos && scroll.has(tab)) {
+        list.scrollTop = scroll.get(tab)!;
+      } else {
+        rowByIndex.get(selected[tab])?.scrollIntoView({ block: "nearest" });
+      }
+    };
 
     const showTab = (tab: BattleInfoTab) => {
       if (tab === activeTab || tabButtons.get(tab)?.disabled) return;
@@ -541,35 +1165,21 @@ export function runDomBattleInfoModal(
         button.classList.toggle("active", tab === key);
         button.setAttribute("aria-pressed", String(tab === key));
       });
-      split.classList.toggle("uw2-battle-info-orders", tab === "orders");
+      const isOrders = tab === "orders";
+      split.classList.toggle("uw2-battle-info-orders", isOrders);
+      leftPane.style.display = isOrders ? "none" : "";
       list.replaceChildren();
       detail.scrollTop = 0;
-      if (tab === "orders") {
-        detail.replaceChildren(orders());
+      if (isOrders) {
+        detail.replaceChildren(renderOrdersPane());
         return;
       }
-      const rows = entries[tab].map(item => battleInfoRow(item.title, item.subtitle));
-      const select = (index: number) => {
-        selected[tab] = index;
-        rows.forEach((row, i) => {
-          row.classList.toggle("selected", i === index);
-          row.setAttribute("aria-pressed", String(i === index));
-        });
-        entries[tab][index].render();
-        detail.scrollTop = 0;
-      };
-      rows.forEach((row, i) => row.addEventListener("click", () => select(i)));
-      list.append(...rows);
-      if (rows.length) {
-        select(selected[tab]);
-        if (scroll.has(tab)) list.scrollTop = scroll.get(tab)!;
-        else rows[selected[tab]].scrollIntoView({ block: "nearest" });
-      } else {
-        detail.textContent = "暂无可查看的情报";
-      }
+      renderListForTab(tab, true);
     };
+
     tabs.forEach(([tab, label, mask]) => {
       const button = document.createElement("button");
+      button.type = "button";
       button.className = "uw2-tab-btn";
       button.textContent = label;
       button.disabled = !!(data.disabled & mask);

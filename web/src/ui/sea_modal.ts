@@ -1,5 +1,5 @@
 // ui/sea_modal.ts — 海上与上陆探索专用 DOM 弹窗（从 scenes/land.js、scenes/sea.js 抽出）
-import { createDomModal } from "./modal_base.ts";
+import { createDomModal, createSegGroup } from "./modal_base.ts";
 import { WorldConst, heroFleet } from "../model/world_helpers.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { ChartPortMarker, drawChartPortLabels, paintHdSeaDetailOverlay } from "./map_modal.ts";
@@ -109,24 +109,18 @@ export function mountDomLandWater(
   const btnBar = document.createElement("div");
   btnBar.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto;";
 
-  const matchFoodBtn = document.createElement("button");
-  matchFoodBtn.className = "uw2-step-btn";
-  matchFoodBtn.textContent = "按粮补水";
-
-  const fillAllBtn = document.createElement("button");
-  fillAllBtn.className = "uw2-step-btn";
-  fillAllBtn.textContent = "全补满";
-  fillAllBtn.disabled = totalFree <= 0;
-
-  const clearBtn = document.createElement("button");
-  clearBtn.className = "uw2-step-btn";
-  clearBtn.textContent = "0";
+  const quickSeg = createSegGroup([
+    { label: "按粮补水", onClick: () => {} },
+    { label: "全补满", disabled: totalFree <= 0, onClick: () => {} },
+    { label: "0", onClick: () => {} },
+  ]);
+  const [matchFoodBtn, fillAllBtn, clearBtn] = quickSeg.buttons;
 
   const commitBtn = document.createElement("button");
   commitBtn.className = "uw2-btn uw2-btn-primary";
   commitBtn.textContent = "确认补水";
 
-  btnBar.append(matchFoodBtn, fillAllBtn, clearBtn, commitBtn);
+  btnBar.append(quickSeg.root, commitBtn);
   summaryBar.append(totalBadge, btnBar);
   headBox.appendChild(summaryBar);
   wrap.appendChild(headBox);
@@ -209,18 +203,15 @@ export function mountDomLandWater(
 
     slider.addEventListener("input", () => setDelta(Number(slider.value)));
 
-    const stepBtns: HTMLButtonElement[] = [];
-    for (const [lb, delta] of [["-10", -10], ["-1", -1], ["+1", 1], ["+10", 10]] as const) {
-      const sb = document.createElement("button");
-      sb.className = "uw2-step-btn";
-      sb.textContent = lb;
-      sb.addEventListener("click", () => setDelta((draft.get(s.slot) || 0) + delta));
-      stepBtns.push(sb);
-    }
-    const maxBtn = document.createElement("button");
-    maxBtn.className = "uw2-step-btn";
-    maxBtn.textContent = "满";
-    maxBtn.addEventListener("click", () => setDelta(s.free));
+    const rowSeg = createSegGroup([
+      { label: "-10", onClick: () => setDelta((draft.get(s.slot) || 0) - 10) },
+      { label: "-1", onClick: () => setDelta((draft.get(s.slot) || 0) - 1) },
+      { label: "+1", onClick: () => setDelta((draft.get(s.slot) || 0) + 1) },
+      { label: "+10", onClick: () => setDelta((draft.get(s.slot) || 0) + 10) },
+      { label: "满", onClick: () => setDelta(s.free) },
+    ]);
+    const stepBtns = rowSeg.buttons.slice(0, 4);
+    const maxBtn = rowSeg.buttons[4];
 
     const curWater = Math.trunc(s.waterRaw / 10);
     const curFood = Math.trunc(s.foodRaw / 10);
@@ -240,7 +231,7 @@ export function mountDomLandWater(
       maxBtn.disabled = s.free <= 0 || v >= s.free;
     });
 
-    ctrl.append(slider, ...stepBtns, maxBtn, deltaBadge);
+    ctrl.append(slider, rowSeg.root, deltaBadge);
     card.append(leftInfo, ctrl);
     list.appendChild(card);
   }

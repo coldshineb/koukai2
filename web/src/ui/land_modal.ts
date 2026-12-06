@@ -1,7 +1,7 @@
 import type { Land } from "../scenes/land.js";
 import { personRawBytes } from "../model/world_helpers.ts";
 import { renderTalkCardHead } from "./buildings/shared.ts";
-import { createDomModal, getPersonPortraitSrc, syncTabButtons } from "./modal_base.ts";
+import { createDomModal, createSegGroup, getPersonPortraitSrc, syncTabButtons } from "./modal_base.ts";
 import { mountDomLandRepairRows, mountDomLandWater } from "./sea_modal.ts";
 
 export interface LandWorkbench {
@@ -397,10 +397,11 @@ export async function runDomLandHub(land: Land, discovery: boolean): Promise<voi
             numInput.addEventListener("input", () => syncVal(Number(numInput.value)));
 
             const quick = element("div", "uw2-step-row");
-            quick.append(
-              button("清空", () => syncVal(0)),
-              button("最大", () => syncVal(max)),
-            );
+            const quickSeg = createSegGroup([
+              { label: "清空", onClick: () => syncVal(0) },
+              { label: "最大", onClick: () => syncVal(max) },
+            ]);
+            quick.append(quickSeg.root);
 
             const row = element("div", "uw2-dialog-actions");
             const cancelBtn = button("取消", () => finish(null), "uw2-btn");

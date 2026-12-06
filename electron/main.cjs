@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, screen, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { pathToFileURL } = require("url");
@@ -201,9 +201,21 @@ function getWindowIcon() {
 
 function createWindow() {
   setupAppMenu();
+  let winWidth = 1360;
+  let winHeight = 820;
+  try {
+    const wa = screen.getPrimaryDisplay().workAreaSize;
+    if (wa && wa.width >= 2400 && wa.height >= 1350) {
+      const scale = Math.min(2, Math.max(1, Math.min(wa.width / 2048, wa.height / 1152)));
+      winWidth = Math.min(Math.round(wa.width * 0.92), Math.round(1360 * scale));
+      winHeight = Math.min(Math.round(wa.height * 0.92), Math.round(820 * scale));
+    }
+  } catch {
+    // 回退默认窗口尺寸
+  }
   const win = new BrowserWindow({
-    width: 1360,
-    height: 820,
+    width: winWidth,
+    height: winHeight,
     minWidth: 960,
     minHeight: 540,
     title: "大航海时代 II",

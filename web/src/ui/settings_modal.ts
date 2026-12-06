@@ -19,10 +19,24 @@ export interface DomSettingsSlider {
   set: (v: number) => void;
 }
 
+export interface DomSettingsChoiceOption {
+  value: string;
+  label: string;
+}
+
+export interface DomSettingsChoice {
+  label: string;
+  hint?: string;
+  options: readonly DomSettingsChoiceOption[];
+  get: () => string;
+  set: (v: string) => void | Promise<void>;
+}
+
 /** 独立现代环境设置界面（开关分段钮 + 可拖拽古铜金滑杆 + 复刻扩展开关，标题画面与游戏内共用） */
 export function runDomSettingsModal(opts: {
   title: string;
   toggles: DomSettingsToggle[];
+  choices?: DomSettingsChoice[];
   sliders: DomSettingsSlider[];
   ruleToggles?: DomSettingsToggle[];
   assistToggles?: DomSettingsToggle[];
@@ -116,6 +130,56 @@ export function runDomSettingsModal(opts: {
     };
 
     renderToggleSection("显示与音频", opts.toggles, true);
+
+    if (opts.choices?.length) {
+      const displaySec = wrap.firstElementChild;
+      if (displaySec) {
+        opts.choices.forEach(item => {
+          const row = document.createElement("div");
+          row.className = "uw2-settings-row";
+
+          const labelWrap = document.createElement("div");
+          labelWrap.style.cssText = "display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;";
+          const lbl = document.createElement("span");
+          lbl.className = "uw2-settings-label";
+          lbl.textContent = toSimp(item.label).replace(/\s+/g, "");
+          labelWrap.appendChild(lbl);
+          if (item.hint) {
+            const hintEl = document.createElement("span");
+            hintEl.className = "uw2-settings-hint";
+            hintEl.textContent = item.hint;
+            labelWrap.appendChild(hintEl);
+          }
+
+          const seg = document.createElement("div");
+          seg.className = "uw2-seg-group is-multi";
+          const btns: Array<{ value: string; btn: HTMLButtonElement }> = [];
+          const sync = () => {
+            const cur = item.get();
+            for (const entry of btns) entry.btn.classList.toggle("active", entry.value === cur);
+          };
+
+          let busy = false;
+          for (const opt of item.options) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "uw2-seg-btn";
+            b.textContent = opt.label;
+            b.addEventListener("click", async () => {
+              if (busy || item.get() === opt.value) return;
+              busy = true;
+              try { await item.set(opt.value); } finally { busy = false; sync(); }
+            });
+            btns.push({ value: opt.value, btn: b });
+            seg.appendChild(b);
+          }
+          sync();
+
+          row.append(labelWrap, seg);
+          displaySec.appendChild(row);
+        });
+      }
+    }
 
     if (opts.sliders.length) {
       const sec = document.createElement("div");

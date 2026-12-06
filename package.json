@@ -59,7 +59,12 @@
     "extraResources": [
       {
         "from": "web/assets",
-        "to": "game_data/assets"
+        "to": "game_data/assets",
+        "filter": [
+          "**/*",
+          "!scenario/snr*.json",
+          "!gaiden/scenario/snr*.json"
+        ]
       },
       {
         "from": "web/bgm",

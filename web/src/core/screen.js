@@ -189,8 +189,8 @@ export class Screen {
       const isWide = wCols >= 2;
       const fontSize = isWide ? Math.round(13.5 * HD_SCALE) : Math.round(13 * HD_SCALE);
       ctx.font = isWide
-        ? `600 ${fontSize}px "Noto Serif TC", "Songti SC", "PMingLiU", "Microsoft JhengHei", serif`
-        : `600 ${fontSize}px "Consolas", "Noto Serif TC", monospace`;
+        ? `600 ${fontSize}px "Noto Serif SC", serif`
+        : `600 ${fontSize}px "Consolas", "Noto Serif SC", monospace`;
       ctx.fillStyle = this.colorCss(fgIdx);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
