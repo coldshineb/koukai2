@@ -554,39 +554,74 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
               delBtn.style.alignSelf = "flex-start";
               delBtn.textContent = "领取新船";
               delBtn.addEventListener("click", () => {
-                let buildSlot = 0;
+                let buildSlot = -1;
                 for (let i = 0; i < 0x28; i++) {
                   if (m.crewSlot(i).captain === (b.port | 0x80) && b.slotState(i) === ShipSlotFlag.BUILDING) { buildSlot = i; break; }
                 }
+                if (buildSlot < 0) return;
                 let targetSlot = getFreeFleetSlot();
                 let tradeIn = -1;
-                let capId = b.findMate() ? b.b2f7 : m.globals.hero;
+                const freeMateId = b.findMate() ? (b.b2f7 & 0xff) : m.globals.hero;
+                let capId = freeMateId;
                 if (needPickReplace) {
                   if (replaceSlot < 0) return;
                   tradeIn = replaceSlot;
                   targetSlot = replaceSlot;
                   capId = m.crewSlot(replaceSlot).captain;
                 }
+                if (targetSlot < 0) return;
                 const S = heroOrDockSlot(m, buildSlot), M = m.crewSlot(buildSlot);
+                const newShipRec = m.ship(S.ship);
                 S.flags = (S.flags & 0xdf) | ShipSlotFlag.ACTIVE;
                 M.captain = capId;
                 if (capId !== m.globals.hero) m.person(capId).role = 2;
                 setPortBuildDays(eco, GameConst.EMPTY_SLOT);
-                if (targetSlot >= 0 && targetSlot !== buildSlot) b.swapSlots(buildSlot, targetSlot);
+
+                let hasLeftovers = false;
+                const leftData = { goods: new Array(9).fill(0xff), amt: new Array(9).fill(0) };
+                if (tradeIn >= 0) {
+                  // Swap 后 buildSlot 会变成被折抵旧船、targetSlot 为新船；先按原版 transfer(1) 把旧船砲/水手/物资转至新船
+                  const oldSlotView = heroOrDockSlot(m, tradeIn), oldCrewSlot = m.crewSlot(tradeIn);
+                  S.guns = plUmin(oldSlotView.guns, newShipRec.maxGuns);
+                  S.flags &= ~ShipSlotFlag.CANNON_MASK;
+                  if (S.guns) S.flags |= oldSlotView.flags & ShipSlotFlag.CANNON_MASK;
+                  S.crew = plUmin(oldSlotView.crew, newShipRec.maxCrew);
+                  if (domS16(b.cargoUsed(tradeIn)) <= domS16(newShipRec.maxCargo)) {
+                    M.water = oldCrewSlot.water;
+                    M.food = oldCrewSlot.food;
+                    M.material = oldCrewSlot.material;
+                    M.ammo = oldCrewSlot.ammo;
+                    for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
+                      M.setCargoGoods(k, oldCrewSlot.getCargoGoods(k));
+                      M.setCargoAmts(k, oldCrewSlot.getCargoAmts(k));
+                    }
+                    M.loadTotal = b.loadTotal(buildSlot);
+                  } else {
+                    let lc = 0;
+                    const pushLeft = (g: number, a: number) => { leftData.goods[lc] = g; leftData.amt[lc] = a & 0xffff; lc++; };
+                    const w = Math.trunc(domS16(oldCrewSlot.water) / 10); if (w) pushLeft(0x80, w);
+                    const f = Math.trunc(domS16(oldCrewSlot.food) / 10); if (f) pushLeft(0x81, f);
+                    if (oldCrewSlot.material) pushLeft(0x82, oldCrewSlot.material);
+                    if (oldCrewSlot.ammo) pushLeft(0x83, oldCrewSlot.ammo);
+                    for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
+                      const g = oldCrewSlot.getCargoGoods(k);
+                      if (g !== GameConst.EMPTY_SLOT) pushLeft(g, oldCrewSlot.getCargoAmts(k));
+                    }
+                    hasLeftovers = lc > 0;
+                  }
+                }
+
+                if (targetSlot !== buildSlot) b.swapSlots(buildSlot, targetSlot);
                 if (tradeIn >= 0) {
                   b.b2f4 = buildSlot;
                   b.b2f5 = GameConst.EMPTY_SLOT;
-                  const leftData = { goods: new Array(9).fill(0xff), amt: new Array(9).fill(0) };
-                  b.transfer(1, leftData);
                   b.sellDone();
-                  b.compactSlots();
-                  if (leftData.goods[0] !== 0xff) { pendingLeftovers = leftData; done(); return; }
-                } else {
-                  b.compactSlots();
                 }
+                b.compactSlots();
                 m.person(capId).role = capId !== m.globals.hero ? 2 : 1;
                 b.fleetRecalc();
                 b.p.panels();
+                if (hasLeftovers) { pendingLeftovers = leftData; done(); return; }
                 notice = capMsg(c, 0xfa);
                 replaceSlot = -1;
                 render();
@@ -718,7 +753,8 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
             desc.textContent = capMsg(c, b.BT.typeMsg[u.type]);
             box.appendChild(desc);
 
-            const hasMate = !!b.findMate();
+            const freeMateCap = b.findMate() ? (b.b2f7 & 0xff) : -1;
+            const hasMate = freeMateCap >= 0;
             const needReplace = !hasMate || fleetSlots.length >= 10;
             if (needReplace) {
               const warn = document.createElement("div");
@@ -757,7 +793,8 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
               onCommit: (offer, avail, nameTxt) => {
                 const targetSlot = needReplace ? replaceSlot : getFreeFleetSlot();
                 if (targetSlot < 0) return;
-                const capId = needReplace ? m.crewSlot(replaceSlot).captain : b.b2f7;
+                const capId = needReplace ? m.crewSlot(replaceSlot).captain : freeMateCap;
+                if (capId < 0) return;
                 b.money = (avail - offer) | 0;
                 b.b2f4 = needReplace ? replaceSlot : GameConst.EMPTY_SLOT;
                 b.b2f6 = targetSlot;
@@ -912,6 +949,8 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
               b.b2f4 = slot;
               b.b2f5 = isHeroShip ? replaceSlot : GameConst.EMPTY_SLOT;
               b.sellDone();
+              b.compactSlots();
+              b.fleetRecalc();
               selIdx = 0;
               replaceSlot = -1;
               render();

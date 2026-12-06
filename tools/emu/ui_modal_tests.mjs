@@ -22,6 +22,8 @@ export { GameRuntime } from "../../web/src/core/runtime.ts";
 export { syncDomWorldHud } from "../../web/src/ui/world_hud.ts";
 export { bindInput } from "../../web/src/core/input.js";
 export { runDomShipyardWorkbench } from "../../web/src/ui/buildings/shipyard.ts";
+export { runDomWharfWorkbench } from "../../web/src/ui/buildings/wharf.ts";
+export { Buildings } from "../../web/src/scenes/buildings.js";
 export { Monthly } from "../../web/src/game/monthly.js";
 export { GameState } from "../../web/src/game/state.js";
 export { GameClock } from "../../web/src/game/clock.js";
@@ -36,7 +38,7 @@ export { INFO_HUB_TAB, runDomInfoHub } from "../../web/src/ui/info_modal.ts";
 export { FLEET_HUB_TAB, runDomFleetHub } from "../../web/src/ui/fleet_modal.ts";
 export { runDomOrderHub } from "../../web/src/ui/order_modal.ts";
 export { UI_STR } from "../../web/src/ui/strings.ts";
-export { pickCrewSpeaker, setHeroMoney, setPartySalaryUnit, setPortBuildDays, writeCstrAtAddr, fleetShipSlot, heroFleet } from "../../web/src/model/world_helpers.ts";
+export { pickCrewSpeaker, setHeroMoney, setPartySalaryUnit, setPortBuildDays, writeCstrAtAddr, fleetShipSlot, heroFleet, heroOrDockSlot } from "../../web/src/model/world_helpers.ts";
 export { GameConst, ShipSlotFlag, SkillFlag, WorkDS } from "../../web/src/model/flags.ts";
 `,
   "utf8",
@@ -1725,6 +1727,98 @@ await test("Gaiden starvation bad ending (0x19 / noCrew) renders modern story ca
     const res = await endingDone;
     assert.equal(res, true);
     assert.equal(palette.ending, 0);
+  });
+});
+
+await test("Wharf dock disables equip without role>2 mate and Shipyard delivery preserves trade-in cargo/guns/crew", async () => {
+  await withFakeDom(async ({ fakeBody, findAll }) => {
+    const assets = path.join(ROOT, "web/assets");
+    const schema = JSON.parse(fs.readFileSync(path.join(assets, "data/schema.json"), "utf8"));
+    const charmap = JSON.parse(fs.readFileSync(path.join(assets, "font/charmap.json"), "utf8"));
+    const worldUw2 = JSON.parse(fs.readFileSync(path.join(assets, "data/world.json"), "utf8"));
+    const portData = JSON.parse(fs.readFileSync(path.join(assets, "data/port.json"), "utf8"));
+    const enc = s => new TextEncoder().encode(s);
+
+    const st = new M.GameState();
+    const m = st.model;
+    // Initialize hero (slot 0) + 1 companion (person 10 with role=2, NOT free as mate)
+    m.globals.hero = 0; m.globals.port = 0; m.globals.money = 100000;
+    m.country(0).capitalPort = 0;
+    m.person(0).role = 1; m.person(0).fleet = 0;
+    for (let k = 0; k < M.GameConst.PARTY_SLOTS; k++) m.setPartyCrew(k, 0xff);
+    m.setPartyCrew(0, 10); m.person(10).role = 2;
+
+    M.writeCstrAtAddr(m, m.port(0).addr + 0x04, enc("里斯本"));
+    M.writeCstrAtAddr(m, m.ship(0).addr, enc("旗舰"));
+    M.writeCstrAtAddr(m, m.ship(2).addr, enc("保管船"));
+    M.writeCstrAtAddr(m, m.ship(5).addr, enc("新造船"));
+
+    const s0 = M.heroOrDockSlot(m, 0);
+    s0.flags = M.ShipSlotFlag.ACTIVE; s0.ship = 0; s0.crew = 15; s0.guns = 5;
+    m.ship(0).type = 0; m.ship(0).maxCrew = 20; m.ship(0).maxGuns = 10; m.ship(0).maxCargo = 50;
+    m.crewSlot(0).captain = 0;
+    m.crewSlot(0).water = 50; m.crewSlot(0).food = 50;
+    m.crewSlot(0).setCargoGoods(0, 1); m.crewSlot(0).setCargoAmts(0, 10);
+
+    const ds10 = M.heroOrDockSlot(m, 10);
+    ds10.flags = M.ShipSlotFlag.ACTIVE; ds10.ship = 2; ds10.crew = 0;
+    m.ship(2).type = 1; m.ship(2).maxCrew = 50;
+    m.crewSlot(10).captain = 0 | 0x80;
+
+    const c = {
+      state: st,
+      codec: { decode: bytes => new TextDecoder().decode(Uint8Array.from(bytes)) },
+      art: null,
+      sys: { rng: { random: () => 0 } },
+      rt: { year: 1522, month: 5, day: 1, time: 20 },
+      scr: { fillCols() {}, wideRenderer() {}, viewW: 1280, viewH: 720 },
+      menu: { rects: Array.from({ length: 20 }, () => ({})) },
+      con: { left: 0, right: 80, setCursor() {}, puts() {}, putc() {} },
+      printf() {}, message() {},
+      menuItems: () => Array.from({ length: 10 }, () => enc("项")),
+      portAssets: { data: portData },
+      prefs: { fixPalaceHeroCaptain: true },
+    };
+    const b = new M.Buildings({ c, P: { data: portData }, panels() {}, seaPanel() {} });
+
+    // 1) Wharf dock: person 10 has role=2 so no free captain -> 配备 must be disabled (not assign dock slot 10!)
+    const pWharf = M.runDomWharfWorkbench(b);
+    await new Promise(r => setTimeout(r, 10));
+    findAll(fakeBody, el => el.classList?.contains("uw2-tab-btn"))[1].dispatch("click", {});
+    await new Promise(r => setTimeout(r, 5));
+    const takeBtn = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "配备")[0];
+    assert.equal(takeBtn.disabled, true, "配备 disabled when partyCrew lacks role>2 mate");
+    findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
+    await pWharf;
+
+    // 2) Shipyard 领取新船 with trade-in (remove mate -> needPickReplace=true, buildSlot 11 -> trade in slot 0)
+    m.setPartyCrew(0, 0xff);
+    ds10.flags = 0; ds10.ship = 0xff; m.crewSlot(10).captain = 0xff;
+    b.freeSlots();
+    const bs = c.persons[0];
+    const sb = M.heroOrDockSlot(m, bs);
+    sb.flags = M.ShipSlotFlag.BUILDING; sb.ship = 5; sb.maxDurability = 50; sb.durability = 50;
+    m.ship(5).type = 1; m.ship(5).maxCrew = 40; m.ship(5).maxGuns = 20; m.ship(5).maxCargo = 100;
+    m.shipType(0).price = 100; m.shipType(1).price = 200;
+    m.crewSlot(bs).captain = 0 | 0x80;
+    M.setPortBuildDays(m.portEconomy(0), 0);
+
+    const pSy = M.runDomShipyardWorkbench(b);
+    await new Promise(r => setTimeout(r, 10));
+    findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "领取新船")[0].dispatch("click", {});
+    await new Promise(r => setTimeout(r, 10));
+
+    assert.equal(m.person(0).role, 1, "hero keeps flagship role=1 after trade-in delivery");
+    assert.equal(M.heroOrDockSlot(m, 0).ship, 5, "new ship moved into slot 0");
+    assert.equal(M.heroOrDockSlot(m, 0).guns, 5, "traded-in guns preserved");
+    assert.equal(M.heroOrDockSlot(m, 0).crew, 15, "traded-in crew preserved");
+    assert.equal(m.crewSlot(0).water, 50, "traded-in water preserved");
+    assert.equal(m.crewSlot(0).food, 50, "traded-in food preserved");
+    assert.equal(m.crewSlot(0).getCargoGoods(0), 1, "traded-in cargo item preserved");
+    assert.equal(m.crewSlot(0).getCargoAmts(0), 10, "traded-in cargo qty preserved");
+
+    findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
+    await pSy;
   });
 });
 

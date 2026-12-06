@@ -1,6 +1,13 @@
 // ui/buildings/wharf.ts — 码头面板
 import { GameConst, SeaFlag2, ShipSlotFlag } from "../../model/flags.ts";
-import { WorldConst, fleetByAddr, heroOrDockSlot, setDaysAtSea, writePortName } from "../../model/world_helpers.ts";
+import {
+  WorldConst,
+  collectAvailableCaptains,
+  fleetByAddr,
+  heroOrDockSlot,
+  setDaysAtSea,
+  writePortName,
+} from "../../model/world_helpers.ts";
 import { calcWharfSupplyUnitPrice, domS16, domUmin16, getWharfSupplyPriceCategory } from "../../domain/economy.ts";
 import { marketTradeLog } from "../../scenes/market.js";
 import { decodeCleanCstr } from "../text_util.ts";
@@ -512,20 +519,29 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
             });
 
             // 配备 (船坞 → 舰队)
+            const availCaptains = collectAvailableCaptains(m, Boolean(c.prefs?.fixPalaceHeroCaptain));
+            const hasFreeFleetSlot = fleetList.length < GameConst.FLEET_SHIPS;
             const takeBtn = document.createElement("button");
             takeBtn.className = "uw2-btn";
             takeBtn.textContent = dockMenu[1] || "配备";
-            takeBtn.disabled = !selD || b.b064 <= b.b062;
+            takeBtn.disabled = !selD || !hasFreeFleetSlot || availCaptains.length === 0 || b.b064 <= b.b062;
             takeBtn.addEventListener("click", () => {
-              if (!selD || b.b064 <= b.b062) return;
-              let f = 0; for (let i = 0; i < GameConst.FLEET_SHIPS; i++) if (b.slotState(i) !== ShipSlotFlag.ACTIVE) { f = i; break; }
+              if (!selD || !hasFreeFleetSlot || b.b064 <= b.b062) return;
+              if (!b.crewList()) return;
+              const capId = c.persons[0] & 0xff;
+              if (capId >= WorldConst.TOTAL_PERSONS) return;
+              let f = -1;
+              for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
+                const stFlag = b.slotState(i);
+                if (stFlag !== ShipSlotFlag.ACTIVE && stFlag !== ShipSlotFlag.BUILDING) { f = i; break; }
+              }
+              if (f < 0) return;
               b.swapSlots(f, selD.slot);
               const mf = m.crewSlot(f), md = m.crewSlot(selD.slot);
               mf.morale = 0; md.morale = 0;
               heroOrDockSlot(m, f).crew = 0; heroOrDockSlot(m, selD.slot).crew = 0;
-              b.crewList();
-              mf.captain = c.persons[0];
-              m.person(c.persons[0]).role = 2;
+              mf.captain = capId;
+              m.person(capId).role = capId === m.globals.hero ? 1 : 2;
               md.captain = b.port | 0x80;
               b.compactSlots();
               resetDraft();
