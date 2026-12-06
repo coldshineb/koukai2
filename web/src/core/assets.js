@@ -43,19 +43,6 @@ async function loadImageData(url) {
   }
 }
 
-// 索引图: PNG 灰阶值 = 索引*17
-export async function loadIndexed(url, opts) {
-  const useCache = opts?.cache !== false;
-  if (useCache && cache.has(url)) return cache.get(url);
-  const p = loadImageData(url).then(id => {
-    const d = new Uint8Array(id.width * id.height);
-    for (let i = 0; i < d.length; i++) d[i] = Math.round(id.data[i * 4] / 17);
-    return { w: id.width, h: id.height, data: d };
-  });
-  if (useCache) cache.set(url, p);
-  return p;
-}
-
 // 1bit 位图 (字体): 白=1
 export async function loadBitmap(url, opts) {
   const useCache = opts?.cache !== false;
@@ -67,10 +54,4 @@ export async function loadBitmap(url, opts) {
   });
   if (useCache) cache.set(url, p);
   return p;
-}
-
-export function b64bytes(s) {
-  const bin = atob(s); const a = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
-  return a;
 }

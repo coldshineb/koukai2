@@ -5,7 +5,6 @@
 //   - 阶段 3–4 过渡期可选择携带 _compat 以达成与原版字节 100% 无损往返；
 //     纯语意 JSON (不含 _compat) 亦可直接套叠于新游戏初值 (baseState) 加载游玩。
 import { decodeState, encodeState } from "../game/data.js";
-import { DS } from "../model/schema_views.ts";
 import { GameConst } from "../model/flags.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import type { CampaignId } from "../model/campaign.ts";
@@ -369,8 +368,4 @@ export function parseSaveJsonV2(text: string): SaveBundleV2 | SaveSlotV2 {
     return parsed as SaveSlotV2;
   }
   throw new Error("不支持的 JSON 存盘格式 (预期 uw2-save-v2)");
-}
-
-export function getHeroFromStateBytes(stateBytes: Uint8Array): number {
-  return stateBytes[DS.HERO - DS.STATE_BASE] & 0xff;
 }

@@ -4,7 +4,7 @@ import { getPortEcoExtra, heroOrDockSlot, setPortBuildDays, writeShipName } from
 import { domS16 } from "../../domain/economy.ts";
 import { decodeCleanCstr } from "../text_util.ts";
 import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
-import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plUmin, renderUnifiedInvestPane } from "./shared.ts";
 import {

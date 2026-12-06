@@ -5,7 +5,7 @@ import { calcWharfSupplyUnitPrice, domS16, domUmin16, getWharfSupplyPriceCategor
 import { marketTradeLog } from "../../scenes/market.js";
 import { decodeCleanCstr } from "../text_util.ts";
 import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
-import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modals.ts";
+import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 // ============================================================================
 // 2. 码头面板（补给 / 船坞 / 出航）

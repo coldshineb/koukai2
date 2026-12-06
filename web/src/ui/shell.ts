@@ -3,9 +3,9 @@ import type { GameRuntime, GameSpeed } from "../core/runtime.ts";
 import { ModernSaveModal } from "./save_modal.ts";
 import type { SaveModalBridge } from "./save_modal.ts";
 import { openTutorialModal } from "./tutorial_modal.ts";
-import { closeExpeditionWindow } from "./expedition_window.ts";
+import { closeExpeditionWindow } from "./expedition_modal.ts";
 import { getNativePlatform } from "../save/storage_bridge.ts";
-import { initSafeAreaSync, isWorldInputLocked } from "./modals.ts";
+import { initSafeAreaSync, isWorldInputLocked } from "./modal_base.ts";
 
 export interface HudNoticeOptions {
   tone?: "info" | "warn" | "danger";

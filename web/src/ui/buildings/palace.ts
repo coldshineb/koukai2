@@ -5,7 +5,7 @@ import { getCountryExtra, getWorkState, writeShipName } from "../../model/world_
 import { mainEnding } from "../../game/endgame.js";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
-import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16, plUmax, plUmin } from "./shared.ts";
 // ============================================================================

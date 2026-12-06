@@ -182,7 +182,6 @@
     const path = require("path");
     const prefs = U.createDefaultPrefs();
     eq("default prefs bgmPack == ps1", prefs.bgmPack, "ps1");
-    eq("default prefs hdPortTextures on", prefs.hdPortTextures, true);
     eq("default prefs hdPortraits on", prefs.hdPortraits, true);
     eq("default prefs classic rule toggles off",
       prefs.unlock1552 || prefs.unlockCashCap || prefs.fixItemShopNight || prefs.fixPalaceHeroCaptain || prefs.fixScoutSpeedArgs || prefs.unlockTradeLogCap,
@@ -206,7 +205,6 @@
         globalThis.localStorage = origLS;
       }
     }
-    eq("default prefs smoothPortMove on, smoothSeaMove & smoothCamera off", prefs.smoothPortMove && !prefs.smoothSeaMove && !prefs.smoothCamera, true);
     eq("default prefs expeditionConsole off", prefs.expeditionConsole, false);
     {
       const [mHdr, cHdr] = U.splitLordHeader("所持金     贡献度");
@@ -638,6 +636,59 @@
         check("fixDelegateRoute=true Sakai->Lisbon crosses x=720 item boundary cleanly", sakaiLisbonRes.docked && sakaiLisbonRes.crosses >= 1, sakaiLisbonRes);
         const lisbonCaribRes = simFullSea(0, 42, 5, 6, 3, 2, 5000);
         check("fixDelegateRoute=true Lisbon->Port42 crosses x=0 world wrap cleanly", lisbonCaribRes.docked && lisbonCaribRes.crosses >= 1, lisbonCaribRes);
+
+        // Case 7b: Low-speed (<10kt) delegated sailing keeps per-cell heading stable and does not trigger false stuck recovery in open water
+        {
+          const stLow = new U.GameState(undefined, schema);
+          stLow._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
+          const mLow = stLow.model, gLow = mLow.globals;
+          gLow.port = 0xff;
+          gLow.hero = 0;
+          gLow.portFlags = 0;
+          gLow.windCur = 0;
+          const ctxLow = {
+            state: stLow,
+            prefs: stLow._prefs,
+            rt: { year: 22, month: 0, day: 0, time: 24 },
+            mapNodes: Uint8Array.from(rawMapNodes),
+            nodesRT: Uint8Array.from(rawMapNodes),
+            portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
+            sys: { rng: { random: () => 0 }, mouseHide() {}, mouseShow() {}, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
+            scr: { wideRenderer: null },
+            ui: { stage: { runClassicOnly() {}, primitives: {} } },
+          };
+          const ssLow = new U.SeaScene(ctxLow, ctxLow.portAssets);
+          const FLow = mLow.fleet(mLow.heroPerson().fleet);
+          FLow.x = 45; FLow.y = 360; FLow.subX = 0; FLow.subY = 0;
+          FLow.destX = 65; FLow.destY = 368; FLow.mission = 0; FLow.routeFlags = 0x6000;
+          gLow.seaFlags2 = (gLow.seaFlags2 & 0xdf) | 0x80;
+          ssLow.item = Math.trunc(FLow.x / 0x2d0) & 0xff;
+          ssLow.region = ssLow.regionOf(); ssLow.decodeRegion(ssLow.region);
+          ssLow.speed = 4; // 2kt
+          const dirsPerCell = new Map();
+          let maxStepSubDist = 0;
+          for (let t = 0; t < 32; t++) {
+            const d = ssLow.autoSteer(FLow);
+            const cell = `${FLow.x},${FLow.y}`;
+            if (!dirsPerCell.has(cell)) dirsPerCell.set(cell, new Set());
+            dirsPerCell.get(cell).add(d);
+            const px = FLow.x + FLow.subX / 60;
+            const py = FLow.y + FLow.subY / 60;
+            const out = {};
+            ssLow.stepFleet(d, out);
+            const exactKey = `${FLow.x},${FLow.y},${FLow.subX},${FLow.subY}`;
+            if (ssLow._heroLastKey === exactKey) ssLow._heroStuckTicks++;
+            else { ssLow._heroLastKey = exactKey; ssLow._heroStuckTicks = 0; }
+            check("low-speed open water never triggers false exact-subpos stuck", ssLow._heroStuckTicks < 8, ssLow._heroStuckTicks);
+            const nx = FLow.x + FLow.subX / 60;
+            const ny = FLow.y + FLow.subY / 60;
+            maxStepSubDist = Math.max(maxStepSubDist, Math.hypot(nx - px, ny - py));
+          }
+          let flippedSameCell = false;
+          for (const set of dirsPerCell.values()) if (set.size > 1) flippedSameCell = true;
+          check("low-speed autoSteer holds steady heading within each integer cell", !flippedSameCell, [...dirsPerCell.entries()].map(([k, v]) => [k, [...v]]));
+          check("low-speed step distance stays ~4/60*sqrt(2) without double-step surge", maxStepSubDist < 0.12, maxStepSubDist);
+        }
 
         // Case 8: Med NPC fleets under FleetAI.seaTick + daily never stack on concave pockets or region borders
         const newgameBin = fs.existsSync(path.resolve(__dirname, "../work/newgame.bin"))

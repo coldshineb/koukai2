@@ -52,7 +52,7 @@ export { ItemShop } from "../../web/src/scenes/itemshop.js";
 export { Duel } from "../../web/src/scenes/duel.js";
 export { cprintf } from "../../web/src/ui/dos/printf.js";
 export { Kao } from "../../web/src/decoders/kao.js";
-export { runDomBelongings } from "../../web/src/ui/info_modals.ts";
+export { runDomBelongings } from "../../web/src/ui/belongings_modal.ts";
 `,
   "utf8",
 );

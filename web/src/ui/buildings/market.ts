@@ -3,7 +3,7 @@ import { GameConst, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot } from "../../model/world_helpers.ts";
 import { domS16, domUmin16, domUmax16, calcHaggleBounds, calcBuyPriceShift, calcSellPriceShift, clampPriceIndexUp, clampPriceIndexDown } from "../../domain/economy.ts";
 import { decodeCleanCstr, toSimp } from "../text_util.ts";
-import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modals.ts";
+import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import { renderUnifiedInvestPane } from "./shared.ts";
 import { UI_STR } from "../strings.ts";
 // ============================================================================

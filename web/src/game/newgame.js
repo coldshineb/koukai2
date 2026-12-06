@@ -16,7 +16,7 @@ import {
 } from "../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
 import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
-import { activateCampaign, loadGaidenAssets } from "../model/campaign.ts";
+import { activateCampaign } from "../model/campaign.ts";
 
 const ngHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
 const ngDiv8 = v => (v < 0 ? -((-v) >> 3) : v >> 3);
@@ -88,51 +88,50 @@ export class NewGame {
           };
           const heroes = Array.from({ length: 6 }, (_, i) => buildHero(i));
 
-          // 预备外传双主角 (米兰达·贝尔蒂 & 萨尔瓦多·雷斯) 档案卡片
-          let gaidenHeroes;
-          try {
-            const gd = await loadGaidenAssets(this.c);
-            const mkGaidenHero = (id, worldJson, name, given, family, skill, intro, portraitId) => {
-              const p = worldJson?.tables?.persons?.[id];
-              return {
-                id,
-                name,
-                given,
-                family,
-                age: p?.age ?? (id === 0 ? 16 : 17),
-                stats: (p?.stats ?? [70, 70, 65, 75, 80, 65, 90]).slice(0, 7),
-                skill,
-                intro,
-                portraitUrl: art.gaidenPortraitUrl
-                  ? art.gaidenPortraitUrl(portraitId)
-                  : `${art.baseUrl}/gaiden/portraits/portrait_${portraitId}.png`,
-              };
+          // 预备外传双主角 (米兰达·贝尔蒂 & 萨尔瓦多·雷斯) 档案卡片（不阻塞加载整套外传资源，仅在确认选择外传主角时按需载入）
+          const gd = this.c.gaidenAssets;
+          const mkGaidenHero = (id, worldJson, fallbackAge, fallbackStats, name, given, family, skill, intro, portraitId) => {
+            const p = worldJson?.tables?.persons?.[id];
+            return {
+              id,
+              name,
+              given,
+              family,
+              age: p?.age ?? fallbackAge,
+              stats: (p?.stats ?? fallbackStats).slice(0, 7),
+              skill,
+              intro,
+              portraitUrl: art.gaidenPortraitUrl
+                ? art.gaidenPortraitUrl(portraitId)
+                : `${art.baseUrl}/gaiden/portraits/portrait_${portraitId}.png`,
             };
-            gaidenHeroes = [
-              mkGaidenHero(
-                0,
-                gd.worldMiranda,
-                "米兰达·贝尔蒂",
-                "米兰达",
-                "贝尔蒂",
-                "会计",
-                "热那亚的元气少女。因三年前的一场误会，深信著名冒险家皮耶德曾向自己求婚，遂带着青梅竹马托尼扬帆出海，踏上追寻皮耶德与世界奇观的冒险之旅。",
-                130,
-              ),
-              mkGaidenHero(
-                1,
-                gd.worldSalvador,
-                "萨尔瓦多·雷斯",
-                "萨尔瓦多",
-                "雷斯",
-                "炮术",
-                "阿尔及尔海盗首领希尔顿·雷斯的养子。年少气盛、骁勇善战，立志成为地中海最强海盗，却在征战与进贡的背后逐渐揭开自己身世与洋上要塞的惊天阴谋。",
-                131,
-              ),
-            ];
-          } catch (e) {
-            console.warn("外传主角档案加载失败，降级为纯本篇选角:", e);
-          }
+          };
+          const gaidenHeroes = [
+            mkGaidenHero(
+              0,
+              gd?.worldMiranda,
+              16,
+              [71, 70, 62, 88, 86, 61, 96],
+              "米兰达·贝尔蒂",
+              "米兰达",
+              "贝尔蒂",
+              "会计",
+              "热那亚的元气少女。因三年前的一场误会，深信著名冒险家皮耶德曾向自己求婚，遂带着青梅竹马托尼扬帆出海，踏上追寻皮耶德与世界奇观的冒险之旅。",
+              130,
+            ),
+            mkGaidenHero(
+              1,
+              gd?.worldSalvador,
+              17,
+              [86, 79, 67, 52, 88, 89, 92],
+              "萨尔瓦多·雷斯",
+              "萨尔瓦多",
+              "雷斯",
+              "炮术",
+              "阿尔及尔海盗首领希尔顿·雷斯的养子。年少气盛、骁勇善战，立志成为地中海最强海盗，却在征战与进贡的背后逐渐揭开自己身世与洋上要塞的惊天阴谋。",
+              131,
+            ),
+          ];
 
           cachedHeroes = heroes;
           cachedGaidenHeroes = gaidenHeroes;

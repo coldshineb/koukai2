@@ -1,11 +1,11 @@
 // ui/modern/settings_controller.ts — 现代 DOM 环境设置弹窗控制器
-import { GameConst, OptionFlag } from "../../model/flags.ts";
-import { createDefaultPrefs, EXPERIMENTAL_TOGGLES, RULE_TOGGLES, savePrefs } from "../../core/prefs.ts";
+import { OptionFlag } from "../../model/flags.ts";
+import { createDefaultPrefs, RULE_TOGGLES, savePrefs } from "../../core/prefs.ts";
 import { formatBuildTimestamp, getBuildBadgeLabel, getBuildInfo } from "../../core/build_info.ts";
 import { UI_STR } from "../strings.ts";
-import { runDomSettingsModal } from "../hud.ts";
+import { runDomSettingsModal } from "../settings_modal.ts";
 import { openDomUpdateModal } from "../update_modal.ts";
-import { clearComposedPortraitCache, syncDomDialog, syncPortraitRenderingClass } from "../modals.ts";
+import { clearComposedPortraitCache, syncDomDialog, syncPortraitRenderingClass } from "../modal_base.ts";
 import { getNativePlatform } from "../../save/storage_bridge.ts";
 
 export async function runModernSettings(ctx: any): Promise<void> {
@@ -67,22 +67,6 @@ export async function runModernSettings(ctx: any): Promise<void> {
         toggle: togglePack,
       },
       {
-        label: "港内画质",
-        onText: "HD-2D光影",
-        offText: "原版像素",
-        hint: "WebGL2 实时凹凸光影、水面倒影、太阳斜影、夜景灯火、HDR泛光与移轴景深",
-        get: () => Boolean(prefs.hdPortTextures),
-        toggle: () => {
-          prefs.hdPortTextures = !prefs.hdPortTextures;
-          savePrefs(prefs);
-          const gCur = ctx.state?.model?.globals;
-          const ps = ctx.clock?.portScene;
-          if (ps && gCur && gCur.port !== GameConst.EMPTY_SLOT) {
-            ps.syncPortTextureMode?.();
-          }
-        },
-      },
-      {
         label: "角色头像",
         onText: "高清重绘",
         offText: "原版像素",
@@ -120,7 +104,6 @@ export async function runModernSettings(ctx: any): Promise<void> {
       { label: SL[4], min: 0, max: 10, get: () => g.seaSpeed, set: v => setSlider("seaSpeed", 10, v) },
     ],
     ruleToggles: mapPrefToggles(RULE_TOGGLES),
-    experimentalToggles: mapPrefToggles(EXPERIMENTAL_TOGGLES),
     assistToggles: [
       {
         label: "航海统筹面板",

@@ -2,7 +2,7 @@
 import { GameConst } from "../model/flags.ts";
 import { domS16 } from "../domain/economy.ts";
 import { WorldConst, heroFleet, isWorldCellExplored } from "../model/world_helpers.ts";
-import { createDomModal, createScrollMemory } from "./modals.ts";
+import { createDomModal, createScrollMemory } from "./modal_base.ts";
 import { UI_STR } from "./strings.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 

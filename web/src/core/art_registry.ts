@@ -65,6 +65,8 @@ export class ArtRegistry {
   hdPortraits = false;
   private images = new Map<string, HTMLImageElement>();
   private loading = new Map<string, Promise<HTMLImageElement | null>>();
+  private bitmaps = new Map<string, ImageBitmap>();
+  private loadingBitmaps = new Map<string, Promise<ImageBitmap | null>>();
 
   constructor(assetsBase: string) {
     this.baseUrl = assetsBase.replace(/\/+$/, "") + "/art";
@@ -150,6 +152,74 @@ export class ArtRegistry {
     await Promise.all(urls.filter((u): u is string => !!u).map(u => this.loadImage(u)));
   }
 
+  /** 在后台线程通过 fetch + createImageBitmap 解码贴图，完全绕开 Blink MemoryCache 避免双份驻留 */
+  loadGlBitmap(url: string | null): Promise<ImageBitmap | null> {
+    if (!url || typeof fetch !== "function" || typeof createImageBitmap !== "function") {
+      return Promise.resolve(null);
+    }
+    const cached = this.bitmaps.get(url);
+    if (cached) {
+      if (cached.width > 0 && cached.height > 0) return Promise.resolve(cached);
+      this.bitmaps.delete(url);
+    }
+    let p = this.loadingBitmaps.get(url);
+    if (!p) {
+      p = (async () => {
+        try {
+          const res = await fetch(url, { cache: "no-store" });
+          if (!res.ok) return null;
+          const blob = await res.blob();
+          const bm = await createImageBitmap(blob, {
+            premultiplyAlpha: "none",
+            colorSpaceConversion: "none",
+          });
+          if (this.loadingBitmaps.get(url) !== p) {
+            try { bm.close(); } catch { /* ignore */ }
+            return null;
+          }
+          this.loadingBitmaps.delete(url);
+          this.bitmaps.set(url, bm);
+          return bm;
+        } catch {
+          if (this.loadingBitmaps.get(url) === p) this.loadingBitmaps.delete(url);
+          return null;
+        }
+      })();
+      this.loadingBitmaps.set(url, p);
+    }
+    return p;
+  }
+
+  getGlBitmap(url: string | null): ImageBitmap | null {
+    if (!url) return null;
+    const cached = this.bitmaps.get(url);
+    if (cached) {
+      if (cached.width > 0 && cached.height > 0) return cached;
+      this.bitmaps.delete(url);
+    }
+    void this.loadGlBitmap(url);
+    return null;
+  }
+
+  async preloadGlUrls(urls: (string | null | undefined)[]): Promise<void> {
+    if (typeof createImageBitmap !== "function" || typeof fetch !== "function") {
+      await this.preloadUrls(urls);
+      return;
+    }
+    await Promise.all(urls.filter((u): u is string => !!u).map(u => this.loadGlBitmap(u)));
+  }
+
+  evictGlBitmap(url: string | null | undefined, expectedBitmap?: ImageBitmap | null): boolean {
+    if (!url) return false;
+    const bm = this.bitmaps.get(url);
+    if (expectedBitmap && bm !== expectedBitmap) return false;
+    this.loadingBitmaps.delete(url);
+    if (!bm) return false;
+    this.bitmaps.delete(url);
+    try { bm.close(); } catch { /* ignore */ }
+    return true;
+  }
+
   /** 释放单张缓存位图及其底层解码内存（若仍在页面渲染需确保不再直接通过 getImage 读取） */
   evictUrl(url: string | null | undefined): boolean {
     if (!url) return false;
@@ -181,37 +251,41 @@ export class ArtRegistry {
   retainPortHdStyle(activeChipSet: string | null, activeStyle: number | null): number {
     let evicted = 0;
     const dropGround = activeChipSet === null && activeStyle === null;
+    const evictMatching = (keys: Iterable<string>, dropFn: (u: string) => boolean): boolean => {
+      let did = false;
+      for (const url of [...keys]) {
+        const mSheet = /\/hd\/sheets\/(portchip_\d+)(?:_nrm|_mat)?\.png$/.exec(url);
+        if (mSheet) {
+          if (mSheet[1] !== activeChipSet && dropFn(url)) did = true;
+          continue;
+        }
+        const mBld = /\/hd\/buildings\/bld_style_(\d+)(?:_nrm|_mat)?\.png$/.exec(url);
+        if (mBld) {
+          if (Number(mBld[1]) !== activeStyle && dropFn(url)) did = true;
+          continue;
+        }
+        if (dropGround && /\/hd\/buildings\/hd_(?:ground_atlas|door_arrows|port_props)(?:_nrm)?\.png$/.test(url)) {
+          if (dropFn(url)) did = true;
+          continue;
+        }
+        if (/\/art\/(?:gaiden\/)?(?:opening|ending|events|duel)\//.test(url)) {
+          if (dropFn(url)) did = true;
+          continue;
+        }
+        if (/\/(?:hd\/)?sheets\/(?:battle_|naval_battle|board_fx|gamble_)/.test(url)) {
+          if (dropFn(url)) did = true;
+          continue;
+        }
+        if (dropGround && /\/(?:hd\/)?sheets\/portchip_\d+\.png$/.test(url)) {
+          if (dropFn(url)) did = true;
+        }
+      }
+      return did;
+    };
     for (const url of [...this.images.keys()]) {
-      const mSheet = /\/hd\/sheets\/(portchip_\d+)(?:_nrm|_mat)?\.png$/.exec(url);
-      if (mSheet) {
-        if (mSheet[1] !== activeChipSet) {
-          if (this.evictUrl(url)) evicted++;
-        }
-        continue;
-      }
-      const mBld = /\/hd\/buildings\/bld_style_(\d+)(?:_nrm|_mat)?\.png$/.exec(url);
-      if (mBld) {
-        if (Number(mBld[1]) !== activeStyle) {
-          if (this.evictUrl(url)) evicted++;
-        }
-        continue;
-      }
-      if (dropGround && /\/hd\/buildings\/hd_(?:ground_atlas|door_arrows|port_props)(?:_nrm)?\.png$/.test(url)) {
-        if (this.evictUrl(url)) evicted++;
-        continue;
-      }
-      if (/\/art\/(?:gaiden\/)?(?:opening|ending|events|duel)\//.test(url)) {
-        if (this.evictUrl(url)) evicted++;
-        continue;
-      }
-      if (/\/(?:hd\/)?sheets\/(?:battle_|naval_battle|board_fx|gamble_)/.test(url)) {
-        if (this.evictUrl(url)) evicted++;
-        continue;
-      }
-      if (dropGround && /\/(?:hd\/)?sheets\/portchip_\d+\.png$/.test(url)) {
-        if (this.evictUrl(url)) evicted++;
-      }
+      if (evictMatching([url], u => this.evictUrl(u))) evicted++;
     }
+    evictMatching(this.bitmaps.keys(), u => this.evictGlBitmap(u));
     if (evicted > 0) this.trimNativeCache();
     return evicted;
   }
@@ -221,6 +295,9 @@ export class ArtRegistry {
     let evicted = 0;
     for (const url of [...this.images.keys()]) {
       if (url.includes(substr) && this.evictUrl(url)) evicted++;
+    }
+    for (const url of [...this.bitmaps.keys()]) {
+      if (url.includes(substr)) this.evictGlBitmap(url);
     }
     if (evicted > 0) this.trimNativeCache();
     return evicted;

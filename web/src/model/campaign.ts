@@ -214,14 +214,6 @@ export async function loadGaidenAssets(ctx: any): Promise<GaidenAssetBundle> {
   return bundle;
 }
 
-/** 获取指定战役当前有效的文本数据 (供 colony / itemMes / personNames / goodsNames 使用) */
-export function isGaidenCampaign(ctxOrState: any): boolean {
-  if (!ctxOrState) return false;
-  if (ctxOrState.campaign === "gaiden") return true;
-  if (ctxOrState.state?.campaign === "gaiden") return true;
-  return false;
-}
-
 /**
  * 热切换运行期战役 ("uw2" <-> "gaiden"):
  * - 更新 ctx.campaign & state.campaign

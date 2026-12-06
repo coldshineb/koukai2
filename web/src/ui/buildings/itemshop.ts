@@ -3,7 +3,7 @@ import { GameConst, ItemFlag } from "../../model/flags.ts";
 import { addCashClamped } from "../../core/prefs.ts";
 import { calcItemBuyPrice, calcItemHaggleSellPrice, calcItemSellBasePrice } from "../../domain/economy.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
-import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modals.ts";
+import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, fmtMoneyPill } from "./shared.ts";
 

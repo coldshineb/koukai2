@@ -2,7 +2,7 @@
 import { GameConst, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
 import { heroShipSlot, personRawBytes } from "../model/world_helpers.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
-import { createDomModal, createScrollMemory, getPersonPortraitSrc } from "./modals.ts";
+import { createDomModal, createScrollMemory, getPersonPortraitSrc } from "./modal_base.ts";
 import { renderPersonStatGrid } from "./info_cards.ts";
 import { UI_STR } from "./strings.ts";
 

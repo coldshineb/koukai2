@@ -2,8 +2,8 @@
 import { FleetFlag, GameConst, ItemFlag } from "../model/flags.ts";
 import { WorldConst, fleetByAddr, fleetShipSlot } from "../model/world_helpers.ts";
 import { VIEW_W, VIEW_H } from "../core/screen.js";
-import { syncDomWorldHud } from "../ui/hud.ts";
-import { getSharedHd2dRenderer, type Hd2dBuilding, type Hd2dSprite } from "./hd2d_gl.ts";
+import { syncDomWorldHud } from "../ui/world_hud.ts";
+import { getSharedHd2dRenderer, type Hd2dBuilding, type Hd2dImageSource, type Hd2dSprite } from "./hd2d_gl.ts";
 
 const TILE = 32; // 40×22.5 格 = 1280×720，无黑边铺满整个 16:9 画面
 const P_MAP_W = 0x60;
@@ -304,11 +304,17 @@ function drawSheetTileDirect(
 }
 
 const readyImg = (im: HTMLImageElement | null | undefined) => Boolean(im && im.complete && (im.naturalWidth || im.width) > 0);
+const readyGlSource = (src: Hd2dImageSource | null | undefined): src is Hd2dImageSource => {
+  if (!src) return false;
+  if ("naturalWidth" in src) return readyImg(src);
+  return src.width > 0 && src.height > 0;
+};
 
 interface ResolvedGlTex {
   ready: boolean;
-  img: HTMLImageElement | null;
+  img: Hd2dImageSource | null;
   url: string | null;
+  isBitmap?: boolean;
 }
 
 function resolveGlTex(
@@ -319,17 +325,25 @@ function resolveGlTex(
 ): ResolvedGlTex {
   if (!url) return { ready: false, img: null, url: null };
   if (gl?.hasImageTex(key, url)) return { ready: true, img: null, url };
+  if (gl && typeof createImageBitmap === "function" && typeof art?.getGlBitmap === "function") {
+    const bm = art.getGlBitmap(url) as ImageBitmap | null;
+    return readyGlSource(bm) ? { ready: true, img: bm, url, isBitmap: true } : { ready: false, img: null, url };
+  }
   const img = art?.getImage?.(url) ?? null;
-  return readyImg(img) ? { ready: true, img, url } : { ready: false, img: null, url };
+  return readyImg(img) ? { ready: true, img, url, isBitmap: false } : { ready: false, img: null, url };
 }
 
 function evictUploadedGlImages(art: any, items: (ResolvedGlTex | null | undefined)[]) {
-  if (!art?.evictUrl) return;
-  let dropped = false;
+  let droppedImg = false;
   for (const it of items) {
-    if (it?.img && it.url && art.evictUrl(it.url)) dropped = true;
+    if (!it?.img || !it.url) continue;
+    if (it.isBitmap) {
+      art?.evictGlBitmap?.(it.url);
+    } else if (art?.evictUrl?.(it.url)) {
+      droppedImg = true;
+    }
   }
-  if (dropped) art.trimNativeCache?.();
+  if (droppedImg) art?.trimNativeCache?.();
 }
 
 function drawFloatingHud(scene: any, atSea: boolean) {
@@ -352,6 +366,9 @@ export function releaseWorldRendererCaches() {
   seaChunkCache.clear();
   seaChunkTmp = null;
   seaChunkWmRef = null;
+  seaChunkDiscSig = -1;
+  seaBufCache = null;
+  seaBufKey = "";
   lastHdPortId = -1;
   lastHdPortW = 0;
   lastHdPortH = 0;
@@ -435,22 +452,16 @@ interface PortSmoothState {
   lastMs: number;
   hero?: GridTween;
   npcs: (GridTween | undefined)[];
-  camX: number;
-  camY: number;
 }
 
 let portSmooth: PortSmoothState | null = null;
 
-/** 16:9 全屏港口渲染器（60fps 平滑角色/NPC 移动与平滑相机跟随） */
+/** 16:9 全屏港口渲染器（60fps 平滑角色/NPC 移动与锁定居中镜头） */
 export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScene: any) {
   const art = portScene.c.art;
   const M = portScene.map;
   if (!M || !art) return;
   const sheetName = portScene.chipSetName || "portchip_0";
-
-  const prefs = portScene.c?.prefs;
-  const useSmoothMove = Boolean(prefs?.smoothPortMove ?? true);
-  const useSmoothCam = Boolean(prefs?.smoothCamera);
 
   const vw = scr?.viewW || VIEW_W;
   const vh = scr?.viewH || VIEW_H;
@@ -461,28 +472,22 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
   const maxCamX = Math.max(0, P_MAP_W - viewCols);
   const maxCamY = Math.max(0, P_MAP_W - viewRows);
 
-  const tNow = nowMs();
+  const sys = portScene.c?.sys;
+  const tNow = sys?._frameDriverActive && typeof sys.lastFrameMs === "number" ? sys.lastFrameMs : nowMs();
   const portId = portScene.port ?? -1;
   const gapReset = !portSmooth || portSmooth.scene !== portScene || portSmooth.portId !== portId || tNow - portSmooth.lastMs > 220;
   const dt = gapReset ? 16 : Math.min(50, Math.max(0, tNow - portSmooth!.lastMs));
 
   const baseTicks = (portScene.m?.globals?.options & 1) ? 8 : 4;
   const speedScale = Math.max(0.25, portScene.c?.sys?.timeScale || 1);
-  const stepDur = Math.max(24, (baseTicks * 16.75) / speedScale);
+  const portWalkTicks = portScene.c?.sys?.timer?.virtual ? baseTicks : Math.max(1, Math.round(baseTicks / 1.5));
+  const stepDur = Math.max(18, (portWalkTicks * 16.75) / speedScale);
 
   const rawCam = Boolean(portScene._rawCutsceneCamera);
-  const heroTw = stepGridTween(portSmooth?.hero, heroWX, heroWY, dt, stepDur, gapReset || !useSmoothMove || rawCam);
-  const [visHeroX, visHeroY] = useSmoothMove && !rawCam ? evalGridTween(heroTw) : [heroWX, heroWY];
-  const targetCamX = clamp(visHeroX - (viewCols / 2 - 1), 0, maxCamX);
-  const targetCamY = clamp(visHeroY - (viewRows / 2 - 1), 0, maxCamY);
-
-  let camX = targetCamX;
-  let camY = targetCamY;
-  if (useSmoothCam && !rawCam && !gapReset && portSmooth && Math.hypot(targetCamX - portSmooth.camX, targetCamY - portSmooth.camY) < 4) {
-    const camAlpha = 1 - Math.exp((-12 * Math.max(1, speedScale) * dt) / 1000);
-    camX = clamp(portSmooth.camX + (targetCamX - portSmooth.camX) * camAlpha, 0, maxCamX);
-    camY = clamp(portSmooth.camY + (targetCamY - portSmooth.camY) * camAlpha, 0, maxCamY);
-  }
+  const heroTw = stepGridTween(portSmooth?.hero, heroWX, heroWY, dt, stepDur, gapReset || rawCam);
+  const [visHeroX, visHeroY] = !rawCam ? evalGridTween(heroTw) : [heroWX, heroWY];
+  const camX = clamp(visHeroX - (viewCols / 2 - 1), 0, maxCamX);
+  const camY = clamp(visHeroY - (viewRows / 2 - 1), 0, maxCamY);
 
   portSmooth = {
     scene: portScene,
@@ -490,8 +495,6 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
     lastMs: tNow,
     hero: heroTw,
     npcs: gapReset ? Array(8).fill(undefined) : portSmooth!.npcs,
-    camX,
-    camY,
   };
 
   // 以整像素对齐相机，消除平滑卷动时的图块 1px 接缝
@@ -502,7 +505,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
   const startRow = Math.max(0, Math.floor(camPxY / TILE));
   const endRow = Math.min(P_MAP_W - 1, Math.floor((camPxY + vh - 1) / TILE));
 
-  const useHd = prefs?.hdPortTextures !== false;
+  const useHd = true;
 
   // 收集角色清单 (先计算平滑位置以便 HD-2D WebGL2 与 2D 两条路径复用)
   const visibleSprites: Hd2dSprite[] = [];
@@ -513,9 +516,9 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
         portSmooth.npcs[i] = undefined;
         continue;
       }
-      const nTw = stepGridTween(portSmooth.npcs[i], n.x, n.y, dt, stepDur * 1.15, gapReset || !useSmoothMove);
+      const nTw = stepGridTween(portSmooth.npcs[i], n.x, n.y, dt, stepDur * 1.15, gapReset);
       portSmooth.npcs[i] = nTw;
-      const [nx, ny] = useSmoothMove ? evalGridTween(nTw) : [n.x, n.y];
+      const [nx, ny] = evalGridTween(nTw);
       const sx = Math.round(nx * TILE) - camPxX;
       const sy = Math.round(ny * TILE) - camPxY;
       if (sx < -64 || sx > vw || sy < -64 || sy > vh) continue;
@@ -793,10 +796,10 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
     hdPortWaitStartMs = 0;
   }
 
-  const bldAlb = readyImg(bldAlbS.img) ? bldAlbS.img : null;
-  const arrowAlb = readyImg(arrowAlbS.img) ? arrowAlbS.img : null;
-  const propsAlb = readyImg(propsAlbS.img) ? propsAlbS.img : null;
-  const portShipsAlb = readyImg(portShipsAlbS.img) ? portShipsAlbS.img : null;
+  const bldAlb = !bldAlbS.isBitmap && readyImg(bldAlbS.img as HTMLImageElement | null) ? (bldAlbS.img as HTMLImageElement) : null;
+  const arrowAlb = !arrowAlbS.isBitmap && readyImg(arrowAlbS.img as HTMLImageElement | null) ? (arrowAlbS.img as HTMLImageElement) : null;
+  const propsAlb = !propsAlbS.isBitmap && readyImg(propsAlbS.img as HTMLImageElement | null) ? (propsAlbS.img as HTMLImageElement) : null;
+  const portShipsAlb = !portShipsAlbS.isBitmap && readyImg(portShipsAlbS.img as HTMLImageElement | null) ? (portShipsAlbS.img as HTMLImageElement) : null;
   const hdMeta2d = useHd ? (art.baseSheet?.(sheetName) ?? art.sheet?.(sheetName)) : null;
   const hdSheetReady2d = Boolean(useHd && hdMeta2d && getExtrudedHdSheet(art, sheetName, hdMeta2d));
   const useHdBuildings2d = Boolean(useHd && hdLayout && hdSheetReady2d && (hdLayout.buildings.length === 0 || bldAlb));
@@ -896,6 +899,8 @@ const seaChunkCache = new Map<number, Uint8Array>();
 let seaChunkTmp: Uint8Array | null = null;
 let seaChunkWmRef: any = null;
 let seaChunkDiscSig = -1;
+let seaBufCache: Uint8Array | null = null;
+let seaBufKey = "";
 
 function calcSeaDiscoverySig(m: any): number {
   let sig = 0;
@@ -944,27 +949,6 @@ function getGlobalSeaTile(seaScene: any, wx: number, wy: number): number {
   return chunk[(wy % 24) * 24 + (gwx % 24)];
 }
 
-interface SeaSmoothTrack {
-  visX: number;
-  visY: number;
-  velX: number;
-  velY: number;
-  rawX: number;
-  rawY: number;
-  avgStepMs: number;
-  sinceStepMs: number;
-}
-
-interface SeaSmoothState {
-  scene: any;
-  lastMs: number;
-  camWX: number;
-  camWY: number;
-  fleets: Map<number, SeaSmoothTrack>;
-}
-
-let seaSmooth: SeaSmoothState | null = null;
-
 function exactFleetPos(seaScene: any, fl: any): [number, number] {
   const s8 = (v: number) => (v << 24) >> 24;
   const subX = clamp(s8(fl.subX) / 60, -0.99, 0.99);
@@ -974,84 +958,26 @@ function exactFleetPos(seaScene: any, fl: any): [number, number] {
   return [wx, wy];
 }
 
-/**
- * 海上航行 60fps 恒速前馈 + 半步平滑跟随：
- * 先依据实测逻辑步长估算平滑航速 vel，在相邻逻辑步之间持续匀速推进 vis，
- * 使画面彻底免疫单帧 vsync / seaTick 节拍抖动带来的「一快一慢」现象；停船或阻塞时自动平滑归位。
- */
-function stepSeaSmooth(
-  tr: SeaSmoothTrack | undefined,
-  rawWX: number,
-  rawWY: number,
-  dt: number,
-  fallbackStepMs: number,
-  forceStop: boolean,
-  reset: boolean,
-): SeaSmoothTrack {
-  if (!tr || reset) {
-    return {
-      visX: rawWX,
-      visY: rawWY,
-      velX: 0,
-      velY: 0,
-      rawX: rawWX,
-      rawY: rawWY,
-      avgStepMs: fallbackStepMs,
-      sinceStepMs: fallbackStepMs,
-    };
-  }
-  const jumpX = wrapSignedDelta(rawWX - tr.rawX, SEA_WORLD_W);
-  const jumpY = rawWY - tr.rawY;
-  if (Math.hypot(jumpX, jumpY) > 2.5) {
-    return {
-      visX: rawWX,
-      visY: rawWY,
-      velX: 0,
-      velY: 0,
-      rawX: rawWX,
-      rawY: rawWY,
-      avgStepMs: tr.avgStepMs,
-      sinceStepMs: tr.avgStepMs,
-    };
-  }
-
-  tr.sinceStepMs += dt;
-  if (Math.abs(jumpX) > 1e-4 || Math.abs(jumpY) > 1e-4) {
-    if (tr.sinceStepMs >= 12 && tr.sinceStepMs <= 300) {
-      tr.avgStepMs = tr.avgStepMs * 0.75 + tr.sinceStepMs * 0.25;
-      const stepVx = jumpX / tr.sinceStepMs;
-      const stepVy = jumpY / tr.sinceStepMs;
-      const blend = Math.hypot(tr.velX, tr.velY) < 1e-7 ? 1 : 0.32;
-      tr.velX = tr.velX * (1 - blend) + stepVx * blend;
-      tr.velY = tr.velY * (1 - blend) + stepVy * blend;
+/** 依据固定步长逻辑前后快照 (prev -> curr) 做确定性线性插值，彻底消除速度估算抖动与靠岸回弹 */
+function evalSeaFleetInterp(
+  seaScene: any,
+  fl: any,
+  alpha: number,
+): [number, number] {
+  const interp = seaScene._seaInterp;
+  const prev = interp?.prev?.get(fl.addr) as [number, number] | undefined;
+  const curr = interp?.curr?.get(fl.addr) as [number, number] | undefined;
+  if (prev && curr) {
+    const dx = wrapSignedDelta(curr[0] - prev[0], SEA_WORLD_W);
+    const dy = curr[1] - prev[1];
+    if (Math.hypot(dx, dy) <= 2.5) {
+      return [wrapMod(prev[0] + dx * alpha, SEA_WORLD_W), clamp(prev[1] + dy * alpha, 0, SEA_WORLD_H - 1)];
     }
-    tr.rawX = rawWX;
-    tr.rawY = rawWY;
-    tr.sinceStepMs = 0;
   }
-
-  const stopThreshold = Math.max(tr.avgStepMs * 1.75, 170);
-  if (forceStop || tr.sinceStepMs > stopThreshold) {
-    tr.velX = 0;
-    tr.velY = 0;
-    const settleAlpha = 1 - Math.exp((-22 * dt) / 1000);
-    tr.visX = wrapMod(tr.visX + wrapSignedDelta(tr.rawX - tr.visX, SEA_WORLD_W) * settleAlpha, SEA_WORLD_W);
-    tr.visY = clamp(tr.visY + (tr.rawY - tr.visY) * settleAlpha, 0, SEA_WORLD_H - 1);
-    return tr;
-  }
-
-  const lagMs = Math.min(tr.avgStepMs * 0.5, 70);
-  const aimX = wrapMod(tr.rawX - tr.velX * lagMs, SEA_WORLD_W);
-  const aimY = clamp(tr.rawY - tr.velY * lagMs, 0, SEA_WORLD_H - 1);
-  const corr = Math.min(1, (8 * dt) / 1000);
-  const errX = wrapSignedDelta(aimX - tr.visX, SEA_WORLD_W);
-  const errY = aimY - tr.visY;
-  tr.visX = wrapMod(tr.visX + tr.velX * dt + errX * corr, SEA_WORLD_W);
-  tr.visY = clamp(tr.visY + tr.velY * dt + errY * corr, 0, SEA_WORLD_H - 1);
-  return tr;
+  return exactFleetPos(seaScene, fl);
 }
 
-/** 16:9 全球无缝海面渲染器（结合 subX/subY 与 60fps 恒速船只追踪及平滑相机） */
+/** 16:9 全球无缝海面渲染器（结合固定步长前后快照插值与 WebGL2 亚像素浮点镜头） */
 export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene: any) {
   const art = seaScene.c.art;
   if (!art || !seaScene.wm) return;
@@ -1062,67 +988,43 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
   if (discSig !== seaChunkDiscSig) {
     seaChunkCache.clear();
     seaChunkDiscSig = discSig;
+    seaBufKey = "";
   }
 
-  const prefs = seaScene.c?.prefs;
-  const useSmoothMove = Boolean(prefs?.smoothSeaMove);
-  const useSmoothCam = Boolean(prefs?.smoothCamera);
   const WORLD_W = SEA_WORLD_W;
   const F = seaScene.fleet;
   const heroFl = fleetByAddr(m, F);
-  const fleetRawPos = (fl: any): [number, number] =>
-    useSmoothMove
-      ? exactFleetPos(seaScene, fl)
-      : [wrapMod(seaScene.wx(fl.addr), WORLD_W), clamp(seaScene.wy(fl.addr), 0, SEA_WORLD_H - 1)];
-  const [heroRawWX, heroRawWY] = fleetRawPos(heroFl);
 
-  const tNow = nowMs();
-  const gapReset = !seaSmooth || seaSmooth.scene !== seaScene || tNow - seaSmooth.lastMs > 220;
-  const dt = gapReset ? 16 : Math.min(50, Math.max(0, tNow - seaSmooth!.lastMs));
-  const speedScale = Math.max(0.25, seaScene.c?.sys?.timeScale || 1);
-  const defaultSeaStepMs = clamp(((1 + (m.globals.seaSpeed || 0)) * 16.581) / speedScale, 24, 220);
-  const camAlpha = 1 - Math.exp((-12 * Math.max(1, speedScale) * dt) / 1000);
+  const sys = seaScene.c?.sys;
+  const tNow = sys?._frameDriverActive && typeof sys.lastFrameMs === "number" ? sys.lastFrameMs : nowMs();
   const paused = (seaScene.c?.sys?.timeScale ?? 1) === 0;
   const heroStopped = paused || !!(m.globals.seaFlags2 & 0x20) || (heroFl.dir & 0xff) === 8;
+  const stepAlpha = typeof seaScene.getSeaInterpAlpha === "function" ? seaScene.getSeaInterpAlpha(tNow) : 1;
 
-  const fleetsMap = gapReset ? new Map<number, SeaSmoothTrack>() : seaSmooth!.fleets;
-  const heroTr = stepSeaSmooth(fleetsMap.get(F), heroRawWX, heroRawWY, dt, defaultSeaStepMs, heroStopped, gapReset || !useSmoothMove);
-  fleetsMap.set(F, heroTr);
-  const heroSmooth = { wx: heroTr.visX, wy: heroTr.visY };
+  const [heroVisWX, heroVisWY] = evalSeaFleetInterp(seaScene, heroFl, stepAlpha);
+  const heroSmooth = { wx: heroVisWX, wy: heroVisWY };
 
   const vw = scr?.viewW || VIEW_W;
   const vh = scr?.viewH || VIEW_H;
   const viewColsF = vw / TILE;
   const viewRowsF = vh / TILE;
   const maxCamWY = Math.max(0, SEA_WORLD_H - viewRowsF);
-  const targetCamWX = wrapMod(heroSmooth.wx - (viewColsF / 2 - 1), WORLD_W);
-  const targetCamWY = clamp(heroSmooth.wy - (viewRowsF / 2 - 1), 0, maxCamWY);
+  const camWX = wrapMod(heroSmooth.wx - (viewColsF / 2 - 1), WORLD_W);
+  const camWY = clamp(heroSmooth.wy - (viewRowsF / 2 - 1), 0, maxCamWY);
 
-  let camWX = targetCamWX;
-  let camWY = targetCamWY;
-  if (useSmoothCam && !gapReset && seaSmooth) {
-    const cdx = wrapSignedDelta(targetCamWX - seaSmooth.camWX, WORLD_W);
-    const cdy = targetCamWY - seaSmooth.camWY;
-    if (Math.hypot(cdx, cdy) < 5) {
-      camWX = wrapMod(seaSmooth.camWX + cdx * camAlpha, WORLD_W);
-      camWY = clamp(seaSmooth.camWY + cdy * camAlpha, 0, maxCamWY);
-    }
-  }
-  seaSmooth = { scene: seaScene, lastMs: tNow, camWX, camWY, fleets: fleetsMap };
-
-  // 整像素对齐相机，消除平滑海面卷动接缝
-  const camPxX = wrapMod(Math.round(camWX * TILE), WORLD_W * TILE);
-  const camPxY = clamp(Math.round(camWY * TILE), 0, Math.round(maxCamWY * TILE));
-  const baseWX = Math.floor(camPxX / TILE);
-  const baseWY = Math.floor(camPxY / TILE);
-  const offPxX = camPxX - baseWX * TILE;
-  const offPxY = camPxY - baseWY * TILE;
-  const viewCols = Math.ceil((vw + offPxX) / TILE);
-  const viewRows = Math.ceil((vh + offPxY) / TILE);
+  // WebGL2 路径采用亚像素浮点镜头彻底消除 1px 阶梯抖动；2D Canvas 降级路径保留整像素对齐
+  const baseWX = wrapMod(Math.floor(camWX), WORLD_W);
+  const baseWY = clamp(Math.floor(camWY), 0, Math.max(0, SEA_WORLD_H - 1));
+  const offPxXF = wrapMod(camWX - baseWX, WORLD_W) * TILE;
+  const offPxYF = (camWY - baseWY) * TILE;
+  const offPxXInt = Math.round(offPxXF);
+  const offPxYInt = Math.round(offPxYF);
+  const viewCols = Math.ceil((vw + offPxXF) / TILE) + 1;
+  const viewRows = Math.ceil((vh + offPxYF) / TILE) + 1;
 
   scr._wideSeaCam = {
-    camX: offPxX / TILE,
-    camY: offPxY / TILE,
+    camX: offPxXF / TILE,
+    camY: offPxYF / TILE,
     baseWX,
     baseWY,
     tile: TILE,
@@ -1136,7 +1038,7 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
     viewRows,
   };
 
-  const useHd = prefs?.hdPortTextures !== false;
+  const useHd = true;
   const w = m.globals.weather & 15;
   const Tdir = seaScene.SJ.tab.shipDir;
   const heroId = m.globals.hero;
@@ -1150,16 +1052,14 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
     if (isHero) {
       pos = heroSmooth;
     } else {
-      const [rwx, rwy] = fleetRawPos(fl);
-      const tr = stepSeaSmooth(fleetsMap.get(fl.addr), rwx, rwy, dt, defaultSeaStepMs, paused, gapReset || !useSmoothMove);
-      fleetsMap.set(fl.addr, tr);
-      pos = { wx: tr.visX, wy: tr.visY };
+      const [wx, wy] = evalSeaFleetInterp(seaScene, fl, stepAlpha);
+      pos = { wx, wy };
     }
     const fx = wrapSignedDelta(pos.wx - baseWX, WORLD_W);
     const fy = pos.wy - baseWY;
     if (fx < -2 || fx > viewCols + 1 || fy < -2 || fy > viewRows + 1) return;
-    const sx = Math.round(fx * TILE) - offPxX;
-    const sy = Math.round(fy * TILE) - offPxY;
+    const sx = fx * TILE - offPxXF;
+    const sy = fy * TILE - offPxYF;
     if (sx < -64 || sx > vw || sy < -64 || sy > vh) return;
     let si: number;
     if (isHero) {
@@ -1174,15 +1074,19 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
       si = (((m.ship(shipId).flags & WorldConst.SHIP_LARGE_BIT) << 8) + 0x2000) & 0xffff;
     }
     const d = Tdir[fl.dir & 7] + 16;
+    const sailPhase = Math.floor(tNow / 240);
+    const animBit = isHero
+      ? (heroStopped ? 0 : (sailPhase & 1))
+      : (paused ? 0 : ((sailPhase + k) & 1));
     si = isHero
-      ? (si + (((d * 2 + (seaScene.time & 1)) << 9) & 0xffff)) & 0xffff
-      : (si + ((d << 10) & 0xffff) + (((k + seaScene.time) & 1) << 9)) & 0xffff;
+      ? (si + (((d * 2 + animBit) << 9) & 0xffff)) & 0xffff
+      : (si + ((d << 10) & 0xffff) + (animBit << 9)) & 0xffff;
     const idx = (si - 0x4000) >> 9;
     const shipScale = useHd ? 1.28 : 1.0;
     const sw = Math.round(TILE * 2 * shipScale);
     const sh = Math.round(TILE * 2 * shipScale);
-    const dx = Math.round(sx + TILE - sw * 0.5);
-    const dy = Math.round(sy + TILE * 2 - sh * 0.96);
+    const dx = sx + TILE - sw * 0.5;
+    const dy = sy + TILE * 2 - sh * 0.96;
     visibleSprites.push({ spriteIdx: idx, xPx: dx, yPx: dy, w: sw, h: sh, sortY: sy + TILE * 2, isHero });
   };
 
@@ -1211,23 +1115,36 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
     if (glLive && seaMeta && shipsMeta && albS.ready && nrmS.ready && matS.ready && shipsAlbS.ready && shipsNrmS.ready) {
       const padW = viewCols + 4;
       const padH = viewRows + 4;
-      const seaBuf = new Uint8Array(padW * padH);
-      for (let r = 0; r < padH; r++) {
-        const wy = baseWY - 2 + r;
-        if (wy < 0 || wy >= SEA_WORLD_H) continue;
-        const rowOff = r * padW;
-        for (let c = 0; c < padW; c++) {
-          seaBuf[rowOff + c] = getGlobalSeaTile(seaScene, baseWX - 2 + c, wy);
+      const nextSeaBufKey = `${baseWX},${baseWY},${padW},${padH},${discSig}`;
+      if (!seaBufCache || seaBufCache.length !== padW * padH) {
+        seaBufCache = new Uint8Array(padW * padH);
+        seaBufKey = "";
+      }
+      const seaBuf = seaBufCache;
+      if (seaBufKey !== nextSeaBufKey) {
+        seaBuf.fill(0);
+        for (let r = 0; r < padH; r++) {
+          const wy = baseWY - 2 + r;
+          if (wy < 0 || wy >= SEA_WORLD_H) continue;
+          const rowOff = r * padW;
+          for (let c = 0; c < padW; c++) {
+            seaBuf[rowOff + c] = getGlobalSeaTile(seaScene, baseWX - 2 + c, wy);
+          }
         }
+        seaBufKey = nextSeaBufKey;
       }
       const seaTime = typeof seaScene.time === "number" ? seaScene.time : (m.globals.time ?? 30);
       const weatherMode = scr?.atmosphere?.mode || (w === 1 ? "night" : w === 3 ? "overcast" : portModeFromTime(seaTime));
       const { mode, fade } = calcHdFadeFactor(scr, weatherMode);
       let heroMoveDir: [number, number] = [0, 0];
       if (!heroStopped) {
-        const mv = Math.hypot(heroTr.velX, heroTr.velY);
+        const hp = seaScene._seaInterp?.prev?.get(F) as [number, number] | undefined;
+        const hc = seaScene._seaInterp?.curr?.get(F) as [number, number] | undefined;
+        const stepDx = hp && hc ? wrapSignedDelta(hc[0] - hp[0], WORLD_W) : 0;
+        const stepDy = hp && hc ? hc[1] - hp[1] : 0;
+        const mv = Math.hypot(stepDx, stepDy);
         if (mv > 1e-6) {
-          heroMoveDir = [heroTr.velX / mv, heroTr.velY / mv];
+          heroMoveDir = [stepDx / mv, stepDy / mv];
         } else {
           // 原版 dir (0=北,1=东北,2=东,3=东南,4=南,5=西南,6=西,7=西北)
           const ang = ((heroFl.dir & 7) * Math.PI) / 4;
@@ -1240,8 +1157,8 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
         mapBytes: seaBuf,
         mapW: padW,
         mapH: padH,
-        camPxX: offPxX + 2 * TILE,
-        camPxY: offPxY + 2 * TILE,
+        camPxX: offPxXF + 2 * TILE,
+        camPxY: offPxYF + 2 * TILE,
         tilePx: TILE,
         timeSec: tNow * 0.001,
         gameTime: seaTime,
@@ -1305,15 +1222,15 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
   for (let r = 0; r < viewRows; r++) {
     const wy = baseWY + r;
     if (wy < 0 || wy >= SEA_WORLD_H) continue;
-    const dy = r * TILE - offPxY;
+    const dy = r * TILE - offPxYInt;
     for (let c = 0; c < viewCols; c++) {
       const t = getGlobalSeaTile(seaScene, baseWX + c, wy);
-      drawSheetTileDirect(wctx, art, "seachip", t, c * TILE - offPxX, dy, TILE, TILE, scr, true, useHd);
+      drawSheetTileDirect(wctx, art, "seachip", t, c * TILE - offPxXInt, dy, TILE, TILE, scr, true, useHd);
     }
   }
 
   for (const sp of visibleSprites) {
-    drawSheetTileDirect(wctx, art, "sea_ships", sp.spriteIdx, sp.xPx, sp.yPx, sp.w, sp.h, scr, false, useHd);
+    drawSheetTileDirect(wctx, art, "sea_ships", sp.spriteIdx, Math.round(sp.xPx), Math.round(sp.yPx), sp.w, sp.h, scr, false, useHd);
   }
   if (useHd) applyHdAtmosphereTint(wctx, scr, vw, vh);
 

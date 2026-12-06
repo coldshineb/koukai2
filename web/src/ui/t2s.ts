@@ -24,10 +24,6 @@ export async function ensureCn2t(): Promise<void> {
   await cn2tPromise;
 }
 
-export function hasCn2tLoaded(): boolean {
-  return toTradConverter !== null;
-}
-
 export { encodeUtf8FieldBytes };
 const cache = new Map<string, string>();
 const MAX_CACHE = 4096;

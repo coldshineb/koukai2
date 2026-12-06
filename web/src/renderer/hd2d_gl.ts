@@ -4,6 +4,8 @@
 //   Pass 2 (PBR 光照与水面): 切线空间凹凸法线、屏幕空间太阳方向投影、Contact AO、动态波纹/平面水面倒影/高光闪烁、黄昏/夜窗暖灯火溢光、体积光柱与飘浮微尘粒子
 //   Pass 3 & 4 (Bloom + Tilt-Shift): 1/4 分辨率 HDR 泛光提取与双向高斯模糊 + 上下移轴景深微距虚化 + ACES 电影级色调映射
 
+export type Hd2dImageSource = HTMLImageElement | ImageBitmap;
+
 export interface Hd2dSprite {
   spriteIdx: number;
   xPx: number;
@@ -38,33 +40,33 @@ export interface Hd2dRenderParams {
   fade: number;
   heroScreenX: number;
   heroScreenY: number;
-  albSheet?: HTMLImageElement | null;
-  nrmSheet?: HTMLImageElement | null;
-  matSheet?: HTMLImageElement | null;
-  charsAlb?: HTMLImageElement | null;
-  charsNrm?: HTMLImageElement | null;
+  albSheet?: Hd2dImageSource | null;
+  nrmSheet?: Hd2dImageSource | null;
+  matSheet?: Hd2dImageSource | null;
+  charsAlb?: Hd2dImageSource | null;
+  charsNrm?: Hd2dImageSource | null;
   sheetCols: number;
   sheetRows: number;
   charsCols: number;
   charsRows: number;
   sprites: Hd2dSprite[];
-  bldAlb?: HTMLImageElement | null;
-  bldNrm?: HTMLImageElement | null;
-  bldMat?: HTMLImageElement | null;
+  bldAlb?: Hd2dImageSource | null;
+  bldNrm?: Hd2dImageSource | null;
+  bldMat?: Hd2dImageSource | null;
   buildings?: Hd2dBuilding[];
   doorArrows?: Hd2dBuilding[];
-  doorArrowAlb?: HTMLImageElement | null;
-  doorArrowNrm?: HTMLImageElement | null;
+  doorArrowAlb?: Hd2dImageSource | null;
+  doorArrowNrm?: Hd2dImageSource | null;
   portShips?: Hd2dBuilding[];
-  portShipsAlb?: HTMLImageElement | null;
-  portShipsNrm?: HTMLImageElement | null;
+  portShipsAlb?: Hd2dImageSource | null;
+  portShipsNrm?: Hd2dImageSource | null;
   groundProps?: Hd2dBuilding[];
   uprightProps?: Hd2dBuilding[];
-  portPropsAlb?: HTMLImageElement | null;
-  portPropsNrm?: HTMLImageElement | null;
+  portPropsAlb?: Hd2dImageSource | null;
+  portPropsNrm?: Hd2dImageSource | null;
   groundBytes?: Uint8Array | null;
-  groundAtlas?: HTMLImageElement | null;
-  groundNrm?: HTMLImageElement | null;
+  groundAtlas?: Hd2dImageSource | null;
+  groundNrm?: Hd2dImageSource | null;
   imgUrls?: Partial<Record<string, string | null>>;
   portStyle?: number;
   sceneKind?: "port" | "sea";
@@ -75,7 +77,7 @@ export interface Hd2dRenderParams {
 
 interface TexEntry {
   tex: WebGLTexture;
-  imgRef: HTMLImageElement | Uint8Array | null;
+  imgRef: Hd2dImageSource | Uint8Array | null;
   url?: string;
   w?: number;
   h?: number;
@@ -107,6 +109,7 @@ uniform sampler2D uGroundAtlas;
 uniform sampler2D uGroundNrmTex;
 uniform vec2 uViewSize;
 uniform vec2 uCamPx;
+uniform vec2 uWorldOriginPx;
 uniform vec2 uMapSize;
 uniform vec2 uAtlasGrid;
 uniform float uTilePx;
@@ -276,7 +279,12 @@ void main() {
   bool selfProtected = isHazardTile(tileId) || (isSeaArchTile(tileId) && mat.b > 0.85);
   bool allowPortGround = (uIsSea < 0.5) && (nrm.a < 0.12) && ((mat.b < 0.26) || (mat.r > 0.5));
   if ((uIsSea > 0.5 && !selfProtected) || allowPortGround) {
-    float wobble = sin(tileCoord.x * 4.3 + tileCoord.y * 2.9) * 0.024 + cos(tileCoord.x * 2.1 - tileCoord.y * 4.7) * 0.020;
+    vec2 wTile = (uIsSea > 0.5) ? (warpedPx + uWorldOriginPx) / uTilePx : tileCoord;
+    // 海上使用世界连续格坐标与 2160 格全球周长整数周期频率，消除跨整格/跨零经度线时的海岸线边缘微跳
+    float wobble = (uIsSea > 0.5)
+      ? (sin(wTile.x * (6.28318530718 * 1478.0 / 2160.0) + wTile.y * 2.9) * 0.024
+         + cos(wTile.x * (6.28318530718 * 722.0 / 2160.0) - wTile.y * 4.7) * 0.020)
+      : (sin(tileCoord.x * 4.3 + tileCoord.y * 2.9) * 0.024 + cos(tileCoord.x * 2.1 - tileCoord.y * 4.7) * 0.020);
     float r = (uIsSea > 0.5 ? 0.22 : 0.135) + wobble;
     float rd = r * 0.7071;
     vec2 offs[8];
@@ -1069,33 +1077,46 @@ void main() {
   fragColor = vec4(mapped, 1.0);
 }`;
 
-function compileShader(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
-  const s = gl.createShader(type)!;
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(s);
-    gl.deleteShader(s);
-    throw new Error(`HD2D Shader compile error: ${log}`);
-  }
-  return s;
+interface PendingProgram {
+  prog: WebGLProgram;
+  vs: WebGLShader;
+  fs: WebGLShader;
 }
 
-function linkProgram(gl: WebGL2RenderingContext, vsSrc: string, fsSrc: string): WebGLProgram {
-  const p = gl.createProgram()!;
-  const vs = compileShader(gl, gl.VERTEX_SHADER, vsSrc);
-  const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSrc);
-  gl.attachShader(p, vs);
-  gl.attachShader(p, fs);
-  gl.linkProgram(p);
+function startProgram(gl: WebGL2RenderingContext, vsSrc: string, fsSrc: string): PendingProgram {
+  const vs = gl.createShader(gl.VERTEX_SHADER)!;
+  gl.shaderSource(vs, vsSrc);
+  gl.compileShader(vs);
+
+  const fs = gl.createShader(gl.FRAGMENT_SHADER)!;
+  gl.shaderSource(fs, fsSrc);
+  gl.compileShader(fs);
+
+  const prog = gl.createProgram()!;
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  return { prog, vs, fs };
+}
+
+function finalizeProgram(gl: WebGL2RenderingContext, item: PendingProgram): void {
+  const { prog, vs, fs } = item;
+  const linked = gl.getProgramParameter(prog, gl.LINK_STATUS);
+  if (!linked) {
+    const vsOk = gl.getShaderParameter(vs, gl.COMPILE_STATUS);
+    const fsOk = gl.getShaderParameter(fs, gl.COMPILE_STATUS);
+    const errMsg = !vsOk
+      ? `HD2D VS compile error: ${gl.getShaderInfoLog(vs)}`
+      : !fsOk
+        ? `HD2D FS compile error: ${gl.getShaderInfoLog(fs)}`
+        : `HD2D Program link error: ${gl.getProgramInfoLog(prog)}`;
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    gl.deleteProgram(prog);
+    throw new Error(errMsg);
+  }
   gl.deleteShader(vs);
   gl.deleteShader(fs);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-    const log = gl.getProgramInfoLog(p);
-    gl.deleteProgram(p);
-    throw new Error(`HD2D Program link error: ${log}`);
-  }
-  return p;
 }
 
 function createRgbaTex(gl: WebGL2RenderingContext, w: number, h: number, linear: boolean): WebGLTexture {
@@ -1179,17 +1200,28 @@ export class Hd2dPortRenderer {
   private groundHash = 0;
   private imgTexCache = new Map<string, TexEntry>();
   private uCache = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+  private pendingPrograms: PendingProgram[] = [];
+  private totalPrograms = 0;
+  private parallelCompileExt: { COMPLETION_STATUS_KHR: number } | null = null;
   private contextLost = false;
   private permanentlyBroken = false;
   private lostSinceForegroundMs = 0;
+  private pipelineWarmed = false;
   private readonly onContextLostBound: (e: Event) => void;
   private readonly onContextRestoredBound: () => void;
 
   constructor() {
     this.canvas = document.createElement("canvas");
-    const gl = this.canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false });
+    const gl = this.canvas.getContext("webgl2", {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: "high-performance",
+    });
     if (!gl) throw new Error("WebGL2 unavailable");
     this.gl = gl;
+    this.parallelCompileExt = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
 
     this.onContextLostBound = (e: Event) => {
       e.preventDefault();
@@ -1222,6 +1254,7 @@ export class Hd2dPortRenderer {
     this.vh = 0;
     this.mapHash = 0;
     this.groundHash = 0;
+    this.pipelineWarmed = false;
 
     const vao = gl.createVertexArray();
     const spriteVao = gl.createVertexArray();
@@ -1237,13 +1270,23 @@ export class Hd2dPortRenderer {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
 
-    this.progTerrain = linkProgram(gl, VS_QUAD, FS_TERRAIN_GBUF);
-    this.progSprite = linkProgram(gl, VS_SPRITE, FS_SPRITE);
-    this.progBld = linkProgram(gl, VS_BLD, FS_BLD);
-    this.progLight = linkProgram(gl, VS_QUAD, FS_HD2D_LIGHT);
-    this.progBloomExt = linkProgram(gl, VS_QUAD, FS_BLOOM_EXTRACT);
-    this.progBloomBlur = linkProgram(gl, VS_QUAD, FS_BLOOM_BLUR);
-    this.progFinal = linkProgram(gl, VS_QUAD, FS_FINAL);
+    this.pendingPrograms = [
+      startProgram(gl, VS_QUAD, FS_TERRAIN_GBUF),
+      startProgram(gl, VS_SPRITE, FS_SPRITE),
+      startProgram(gl, VS_BLD, FS_BLD),
+      startProgram(gl, VS_QUAD, FS_HD2D_LIGHT),
+      startProgram(gl, VS_QUAD, FS_BLOOM_EXTRACT),
+      startProgram(gl, VS_QUAD, FS_BLOOM_BLUR),
+      startProgram(gl, VS_QUAD, FS_FINAL),
+    ];
+    this.totalPrograms = this.pendingPrograms.length;
+    this.progTerrain = this.pendingPrograms[0].prog;
+    this.progSprite = this.pendingPrograms[1].prog;
+    this.progBld = this.pendingPrograms[2].prog;
+    this.progLight = this.pendingPrograms[3].prog;
+    this.progBloomExt = this.pendingPrograms[4].prog;
+    this.progBloomBlur = this.pendingPrograms[5].prog;
+    this.progFinal = this.pendingPrograms[6].prog;
 
     const texMap = gl.createTexture();
     const texGroundMap = gl.createTexture();
@@ -1261,11 +1304,14 @@ export class Hd2dPortRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    // 立即派发着色器编译命令到 GPU 进程，真正触发 KHR_parallel_shader_compile 后台并行编译
+    gl.flush();
   }
 
   private handleContextLost(): void {
     this.contextLost = true;
     this.lostSinceForegroundMs = (typeof document === "undefined" || !document.hidden) ? performance.now() : 0;
+    this.pendingPrograms = [];
     this.imgTexCache.clear();
     this.uCache.clear();
     this.fboGbuf = null;
@@ -1282,6 +1328,7 @@ export class Hd2dPortRenderer {
     this.vh = 0;
     this.mapHash = 0;
     this.groundHash = 0;
+    this.pipelineWarmed = false;
   }
 
   private handleContextRestored(): void {
@@ -1461,7 +1508,21 @@ export class Hd2dPortRenderer {
     this.groundHash = 0;
   }
 
-  private getImageTex(key: string, img: HTMLImageElement | null | undefined, linear: boolean, url?: string | null): WebGLTexture {
+  warmUpImageTex(key: string, src: Hd2dImageSource | null | undefined, linear: boolean, url?: string | null): boolean {
+    if (!this.isReady() || !src) return false;
+    const sw = "naturalWidth" in src ? (src.naturalWidth || src.width) : src.width;
+    const sh = "naturalHeight" in src ? (src.naturalHeight || src.height) : src.height;
+    if (sw <= 0 || sh <= 0) return false;
+    if (url && this.hasImageTex(key, url)) return true;
+    try {
+      this.getImageTex(key, src, linear, url);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private getImageTex(key: string, img: Hd2dImageSource | null | undefined, linear: boolean, url?: string | null): WebGLTexture {
     if (!this.isReady()) throw new Error(`HD2D context lost while binding ${key}`);
     const gl = this.gl;
     let ent = this.imgTexCache.get(key);
@@ -1469,16 +1530,21 @@ export class Hd2dPortRenderer {
       return ent.tex;
     }
     if (!img) throw new Error(`HD2D missing texture image for ${key}`);
+    const iw = "naturalWidth" in img ? (img.naturalWidth || img.width) : img.width;
+    const ih = "naturalHeight" in img ? (img.naturalHeight || img.height) : img.height;
+    if (iw <= 0 || ih <= 0) {
+      throw new Error(`HD2D detached/empty image for ${key}`);
+    }
     if (!ent || !ent.tex || ent.imgRef !== img || (url && ent.url !== url)) {
       const tex = ent?.tex ?? gl.createTexture();
       if (!tex) {
         this.handleContextLost();
         throw new Error(`HD2D createTexture failed for ${key}`);
       }
-      const iw = img.naturalWidth || img.width;
-      const ih = img.naturalHeight || img.height;
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, linear ? gl.LINEAR : gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, linear ? gl.LINEAR : gl.NEAREST);
@@ -1526,9 +1592,262 @@ export class Hd2dPortRenderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, w, hMap, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, bytes);
   }
 
+  private finalizePendingPrograms(): void {
+    if (this.pendingPrograms.length === 0) return;
+    for (const item of this.pendingPrograms) {
+      finalizeProgram(this.gl, item);
+    }
+    this.pendingPrograms = [];
+  }
+
+  areProgramsCompiled(): boolean {
+    if (this.pendingPrograms.length === 0) return true;
+    if (this.parallelCompileExt) {
+      for (const item of this.pendingPrograms) {
+        if (!this.gl.getProgramParameter(item.prog, this.parallelCompileExt.COMPLETION_STATUS_KHR)) {
+          return false;
+        }
+      }
+    }
+    this.finalizePendingPrograms();
+    return true;
+  }
+
+  /** 非阻塞读取当前 7 套着色器的并行编译完成进度 */
+  getCompileProgress(): { done: number; total: number } {
+    const total = this.totalPrograms || 7;
+    if (this.pendingPrograms.length === 0) return { done: total, total };
+    if (this.parallelCompileExt) {
+      let done = 0;
+      for (const item of this.pendingPrograms) {
+        if (this.gl.getProgramParameter(item.prog, this.parallelCompileExt.COMPLETION_STATUS_KHR)) {
+          done++;
+        }
+      }
+      return { done, total };
+    }
+    return { done: 0, total };
+  }
+
+  /** 在主标题空闲期分步完成着色器链接与渲染目标 FBO 预分配，避免首次进港时卡顿 */
+  pollWarmup(vw = 1280, vh = 720): boolean {
+    if (!this.isReady()) return true;
+    if (!this.areProgramsCompiled()) return false;
+    this.ensureTargets(vw, vh);
+    this.gl.flush();
+    return true;
+  }
+
+  flush(): void {
+    if (this.isReady()) this.gl.flush();
+  }
+
+  isPipelineWarmed(): boolean {
+    return this.pipelineWarmed;
+  }
+
+  /**
+   * 离屏 16×16 像素最小化预热全部 7 套着色器与 FBO/MRT/Blend 管线状态（PSO），
+   * 避免首次进港 drawArrays 时被显卡驱动同步编译硬件管线拖慢主线程。
+   */
+  warmUpPipeline(vw = 1280, vh = 720): boolean {
+    if (!this.isReady()) return false;
+    if (this.pipelineWarmed) return true;
+    const gl = this.gl;
+    let dummyTex: WebGLTexture | null = null;
+    try {
+      this.finalizePendingPrograms();
+      this.ensureTargets(vw, vh);
+
+      dummyTex = gl.createTexture();
+      if (!dummyTex) return false;
+      gl.bindTexture(gl.TEXTURE_2D, dummyTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 255, 255]));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+      const oneByte = new Uint8Array([0]);
+      gl.bindTexture(gl.TEXTURE_2D, this.texMap);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, 1, 1, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, oneByte);
+      gl.bindTexture(gl.TEXTURE_2D, this.texGroundMap);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, 1, 1, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, oneByte);
+      this.mapHash = 0;
+      this.groundHash = 0;
+
+      const pickTex = (key: string) => this.imgTexCache.get(key)?.tex ?? dummyTex!;
+
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, 0, 16, 16);
+
+      // 1. Pass 1 Terrain G-Buffer (3 MRT, BLEND 关闭)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboGbuf);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
+      gl.viewport(0, 0, vw, vh);
+      gl.disable(gl.BLEND);
+      gl.useProgram(this.progTerrain);
+      gl.bindVertexArray(this.vao);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texMap);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pickTex("alb"));
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, pickTex("nrm"));
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, pickTex("mat"));
+      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.texGroundMap);
+      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, pickTex("ground_alb"));
+      gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, pickTex("ground_nrm"));
+      gl.uniform1i(this.uLoc(this.progTerrain, "uMapTex"), 0);
+      gl.uniform1i(this.uLoc(this.progTerrain, "uAlbTex"), 1);
+      gl.uniform1i(this.uLoc(this.progTerrain, "uNrmTex"), 2);
+      gl.uniform1i(this.uLoc(this.progTerrain, "uMatTex"), 3);
+      gl.uniform1i(this.uLoc(this.progTerrain, "uGroundMapTex"), 4);
+      gl.uniform1i(this.uLoc(this.progTerrain, "uGroundAtlas"), 5);
+      gl.uniform1i(this.uLoc(this.progTerrain, "uGroundNrmTex"), 6);
+      gl.uniform2f(this.uLoc(this.progTerrain, "uViewSize"), vw, vh);
+      gl.uniform2f(this.uLoc(this.progTerrain, "uCamPx"), 0, 0);
+      gl.uniform2f(this.uLoc(this.progTerrain, "uWorldOriginPx"), 0, 0);
+      gl.uniform2f(this.uLoc(this.progTerrain, "uMapSize"), 1, 1);
+      gl.uniform2f(this.uLoc(this.progTerrain, "uAtlasGrid"), 16, 15);
+      gl.uniform1f(this.uLoc(this.progTerrain, "uTilePx"), 32);
+      gl.uniform1f(this.uLoc(this.progTerrain, "uTiltStrength"), 0);
+      gl.uniform1f(this.uLoc(this.progTerrain, "uIsSea"), 0);
+      gl.uniform1f(this.uLoc(this.progTerrain, "uUseHdGround"), 0);
+      gl.uniform1f(this.uLoc(this.progTerrain, "uPortStyle"), 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      // 2. Pass 1B Building + Sprite (透明通道与法线通道两种状态组合)
+      gl.bindVertexArray(this.spriteVao);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      for (const passIdx of [0, 1]) {
+        if (passIdx === 0) {
+          gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+          gl.enable(gl.BLEND);
+        } else {
+          gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
+          gl.disable(gl.BLEND);
+        }
+        gl.useProgram(this.progBld);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pickTex("bld_alb"));
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pickTex("bld_nrm"));
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, pickTex("bld_mat"));
+        gl.uniform1i(this.uLoc(this.progBld, "uBldAlb"), 0);
+        gl.uniform1i(this.uLoc(this.progBld, "uBldNrm"), 1);
+        gl.uniform1i(this.uLoc(this.progBld, "uBldMat"), 2);
+        gl.uniform2f(this.uLoc(this.progBld, "uViewSize"), vw, vh);
+        gl.uniform1f(this.uLoc(this.progBld, "uEntityMode"), 0.0);
+        gl.uniform1f(this.uLoc(this.progBld, "uAlphaCut"), passIdx === 0 ? 0.04 : 0.45);
+        gl.uniform4f(this.uLoc(this.progBld, "uRect"), 0, 0, 16, 16);
+        gl.uniform4f(this.uLoc(this.progBld, "uUvRect"), 0, 0, 1, 1);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+        gl.useProgram(this.progSprite);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pickTex("chAlb"));
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pickTex("chNrm"));
+        gl.uniform1i(this.uLoc(this.progSprite, "uCharsAlb"), 0);
+        gl.uniform1i(this.uLoc(this.progSprite, "uCharsNrm"), 1);
+        gl.uniform2f(this.uLoc(this.progSprite, "uViewSize"), vw, vh);
+        gl.uniform1f(this.uLoc(this.progSprite, "uTiltStrength"), 0);
+        gl.uniform1f(this.uLoc(this.progSprite, "uIsSea"), 0);
+        gl.uniform1f(this.uLoc(this.progSprite, "uIsShadow"), 0);
+        gl.uniform1f(this.uLoc(this.progSprite, "uAlphaCut"), passIdx === 0 ? 0.04 : 0.45);
+        gl.uniform4f(this.uLoc(this.progSprite, "uRect"), 0, 0, 16, 16);
+        gl.uniform4f(this.uLoc(this.progSprite, "uUvRect"), 0, 0, 1, 1);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+
+      // 3. Pass 2 Lighting
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboLit);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      gl.viewport(0, 0, vw, vh);
+      gl.disable(gl.BLEND);
+      gl.useProgram(this.progLight);
+      gl.bindVertexArray(this.vao);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texGCol);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.texGNrm);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.texGMat);
+      gl.uniform1i(this.uLoc(this.progLight, "uColorTex"), 0);
+      gl.uniform1i(this.uLoc(this.progLight, "uNrmTex"), 1);
+      gl.uniform1i(this.uLoc(this.progLight, "uMatTex"), 2);
+      gl.uniform2f(this.uLoc(this.progLight, "uViewSize"), vw, vh);
+      gl.uniform2f(this.uLoc(this.progLight, "uCamPx"), 0, 0);
+      gl.uniform2f(this.uLoc(this.progLight, "uWorldOriginPx"), 0, 0);
+      gl.uniform1f(this.uLoc(this.progLight, "uTimeSec"), 0);
+      gl.uniform1f(this.uLoc(this.progLight, "uGameTime"), 30);
+      gl.uniform1f(this.uLoc(this.progLight, "uNightMix"), 0);
+      gl.uniform1f(this.uLoc(this.progLight, "uDawnMix"), 0);
+      gl.uniform1f(this.uLoc(this.progLight, "uDuskMix"), 0);
+      gl.uniform1f(this.uLoc(this.progLight, "uOvercastMix"), 0);
+      gl.uniform1f(this.uLoc(this.progLight, "uIsSea"), 0);
+      gl.uniform1f(this.uLoc(this.progLight, "uStormMix"), 0);
+      gl.uniform2f(this.uLoc(this.progLight, "uHeroUv"), 0.5, 0.5);
+      gl.uniform2f(this.uLoc(this.progLight, "uHeroMoveDir"), 0, 0);
+      gl.uniform1f(this.uLoc(this.progLight, "uLitDither"), this.litIsFloat ? 0.0 : 1.0 / 255.0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      // 4. Pass 3 Bloom Extract + Blur
+      const bw = Math.max(64, Math.floor(vw / 4));
+      const bh = Math.max(64, Math.floor(vh / 4));
+      gl.viewport(0, 0, bw, bh);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboBloomA);
+      gl.useProgram(this.progBloomExt);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texLit);
+      gl.uniform1i(this.uLoc(this.progBloomExt, "uLitTex"), 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      gl.useProgram(this.progBloomBlur);
+      const uTexLoc = this.uLoc(this.progBloomBlur, "uTex");
+      const uDirLoc = this.uLoc(this.progBloomBlur, "uDir");
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboBloomB);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texBloomA);
+      gl.uniform1i(uTexLoc, 0);
+      gl.uniform2f(uDirLoc, 1.4 / bw, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboBloomA);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texBloomB);
+      gl.uniform1i(uTexLoc, 0);
+      gl.uniform2f(uDirLoc, 0, 1.4 / bh);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      // 5. Pass 4 Final Composite
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, vw, vh);
+      gl.useProgram(this.progFinal);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texLit);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.texBloomA);
+      gl.uniform1i(this.uLoc(this.progFinal, "uLitTex"), 0);
+      gl.uniform1i(this.uLoc(this.progFinal, "uBloomTex"), 1);
+      gl.uniform2f(this.uLoc(this.progFinal, "uViewSize"), vw, vh);
+      gl.uniform1f(this.uLoc(this.progFinal, "uFade"), 1.0);
+      gl.uniform1f(this.uLoc(this.progFinal, "uDofStrength"), 0.45);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      gl.flush();
+      if (gl.isContextLost()) {
+        this.handleContextLost();
+        return false;
+      }
+      this.pipelineWarmed = true;
+      return true;
+    } catch {
+      if (gl.isContextLost() || this.contextLost) this.handleContextLost();
+      return false;
+    } finally {
+      try {
+        if (!gl.isContextLost()) {
+          gl.disable(gl.SCISSOR_TEST);
+          gl.disable(gl.BLEND);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          if (dummyTex) gl.deleteTexture(dummyTex);
+        }
+      } catch { /* ignore */ }
+    }
+  }
+
   render(p: Hd2dRenderParams): HTMLCanvasElement | null {
     if (!this.isReady()) return null;
     try {
+      this.finalizePendingPrograms();
       return this.renderInternal(p);
     } catch (e) {
       if (this.gl.isContextLost() || this.contextLost) {
@@ -1587,8 +1906,10 @@ export class Hd2dPortRenderer {
     gl.uniform1i(this.uLoc(this.progTerrain, "uGroundMapTex"), 4);
     gl.uniform1i(this.uLoc(this.progTerrain, "uGroundAtlas"), 5);
     gl.uniform1i(this.uLoc(this.progTerrain, "uGroundNrmTex"), 6);
+    const wo = p.worldOriginPx ?? [p.camPxX, p.camPxY];
     gl.uniform2f(this.uLoc(this.progTerrain, "uViewSize"), p.vw, p.vh);
     gl.uniform2f(this.uLoc(this.progTerrain, "uCamPx"), p.camPxX, p.camPxY);
+    gl.uniform2f(this.uLoc(this.progTerrain, "uWorldOriginPx"), wo[0], wo[1]);
     gl.uniform2f(this.uLoc(this.progTerrain, "uMapSize"), p.mapW, p.mapH);
     gl.uniform2f(this.uLoc(this.progTerrain, "uAtlasGrid"), p.sheetCols, p.sheetRows);
     gl.uniform1f(this.uLoc(this.progTerrain, "uTilePx"), p.tilePx);
@@ -1680,8 +2001,10 @@ export class Hd2dPortRenderer {
 
       const shadowShiftX = p.mode === "dusk" ? 0.42 : p.mode === "dawn" ? -0.34 : -0.18;
       const chAlbEnt = this.imgTexCache.get(keyPfx + "chAlb");
-      const padU = 0.5 / Math.max(1, p.charsAlb?.naturalWidth || p.charsAlb?.width || chAlbEnt?.w || p.charsCols * 128);
-      const padV = 0.5 / Math.max(1, p.charsAlb?.naturalHeight || p.charsAlb?.height || chAlbEnt?.h || p.charsRows * 128);
+      const chW = p.charsAlb ? ("naturalWidth" in p.charsAlb ? p.charsAlb.naturalWidth || p.charsAlb.width : p.charsAlb.width) : 0;
+      const chH = p.charsAlb ? ("naturalHeight" in p.charsAlb ? p.charsAlb.naturalHeight || p.charsAlb.height : p.charsAlb.height) : 0;
+      const padU = 0.5 / Math.max(1, chW || chAlbEnt?.w || p.charsCols * 128);
+      const padV = 0.5 / Math.max(1, chH || chAlbEnt?.h || p.charsRows * 128);
 
       // 1) 先把全部角色脚底软阴影贴于地面 (不写高程/法线)
       if (sortedSpr.length > 0) {
@@ -1877,7 +2200,6 @@ export class Hd2dPortRenderer {
     gl.uniform1i(this.uLoc(this.progLight, "uMatTex"), 2);
     gl.uniform2f(this.uLoc(this.progLight, "uViewSize"), p.vw, p.vh);
     gl.uniform2f(this.uLoc(this.progLight, "uCamPx"), p.camPxX, p.camPxY);
-    const wo = p.worldOriginPx ?? [p.camPxX, p.camPxY];
     gl.uniform2f(this.uLoc(this.progLight, "uWorldOriginPx"), wo[0], wo[1]);
     gl.uniform1f(this.uLoc(this.progLight, "uTimeSec"), p.timeSec);
     gl.uniform1f(this.uLoc(this.progLight, "uGameTime"), p.gameTime);

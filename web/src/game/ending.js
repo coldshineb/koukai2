@@ -21,8 +21,6 @@ const edS16 = v => (v << 16) >> 16;
 const edRor16 = (v, n) => { n &= 15; return ((v >>> n) | (v << (16 - n))) & 0xffff; };
 
 
-export class EndingExit extends Error { constructor(code) { super("ending exit"); this.code = code; } }
-
 export class Ending {
   // ctx: { scr, sys, bgm, font }  data: { json (ending.json), endgrp, endput, events[7] }
   constructor(ctx, data) {

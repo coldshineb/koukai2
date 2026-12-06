@@ -17,18 +17,13 @@ const FORBIDDEN_IMPORT_PREFIXES = [
   "renderer/",
   "ui/modern/",
   "ui/buildings/",
-  "ui/modals",
-  "ui/hud",
+  "ui/modal_base",
+  "ui/world_hud",
+  "ui/title_screen",
   "ui/battle_hud",
   "ui/duel_hud",
-  "ui/land_hub",
-  "ui/sea_modals",
-  "ui/fleet_panel",
-  "ui/info_hub",
-  "ui/order_hub",
-  "ui/info_maps",
-  "ui/info_modals",
-  "ui/update_modal",
+  "ui/shell",
+  "ui/info_cards",
   "ui/strings",
 ];
 
@@ -57,6 +52,7 @@ function isForbiddenImportTarget(fileDir, spec) {
       return resolved;
     }
   }
+  if (resolved.startsWith("ui/") && /_modal(?:\.ts)?$/.test(resolved)) return resolved;
   return null;
 }
 
@@ -104,4 +100,18 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log(`[check_arch] OK (${files.length} core files checked: 0 DOM/renderer symbols, 0 forbidden imports)`);
+const allSrcFiles = walk(SRC_ROOT);
+const hasDomHits = [];
+for (const fullPath of allSrcFiles) {
+  const rel = path.relative(SRC_ROOT, fullPath).replace(/\\/g, "/");
+  const lines = fs.readFileSync(fullPath, "utf8").split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    if (/\bhasDom\b/.test(lines[i])) hasDomHits.push(`${rel}:${i + 1}`);
+  }
+}
+if (hasDomHits.length > 0) {
+  console.error(`[check_arch] FAILED (forbidden 'hasDom' found in web/src): ${hasDomHits.join(", ")}`);
+  process.exit(1);
+}
+
+console.log(`[check_arch] OK (${files.length} core files checked, ${allSrcFiles.length} total files free of hasDom)`);

@@ -4,7 +4,7 @@ import { barmaidByAddr, heroOrDockSlot, personRawBytes } from "../../model/world
 import { domS16 } from "../../domain/economy.ts";
 import { ListSelect } from "../dos/listsel.js";
 import { captureConsoleText, decodeCleanCstr } from "../text_util.ts";
-import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import {
   capMsg, createTalkSplit, createWorkbenchShell, fmtMoneyPill, plUmin,

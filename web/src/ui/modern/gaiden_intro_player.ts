@@ -1,7 +1,6 @@
 // ui/modern/gaiden_intro_player.ts — 外传独立开场视频 (open.webm) 与米兰达/萨尔瓦多全屏实机 HD-2D 序章演出
 import type { IntroDialogLine } from "../../game/gaiden_intro.ts";
-import { hasDom } from "../modals.ts";
-import { hideDomWorldHud } from "../hud.ts";
+import { hideDomWorldHud } from "../world_hud.ts";
 import { loadPortAssets, PortScene } from "../../scenes/port.js";
 import { WorldMap } from "../../decoders/worldmap.js";
 import { renderWidePort } from "../../renderer/world.ts";
@@ -14,7 +13,6 @@ const SEA_WORLD_H = 0x438; // 1080
 const SEA_TILE_PX = 32;    // 40×22.5 格 = 1280×720 全屏铺满
 
 export async function playGaidenOpenVideo(ctx: any): Promise<void> {
-  if (!hasDom()) return;
   const host = document.body;
   const src = `${ctx.ASSETS.replace(/\/+$/, "")}/gaiden/video/open.webm`;
 
@@ -275,7 +273,7 @@ class LiveSeaCutsceneStage {
     const vh = this.canvas.height;
     const T = SEA_TILE_PX;
     const art = this.ctx.art;
-    const useHd = this.ctx?.prefs?.hdPortTextures !== false;
+    const useHd = true;
 
     const viewColsF = vw / T;
     const viewRowsF = vh / T;
@@ -459,7 +457,6 @@ class LiveSeaCutsceneStage {
 }
 
 export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void> {
-  if (!hasDom()) return;
   const introData = ctx.gaidenAssets?.introData;
   if (!introData) return;
 
@@ -917,7 +914,7 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
   };
 
   try {
-    const isHdPort = ctx?.prefs?.hdPortTextures !== false;
+    const isHdPort = true;
     if (heroId === 0 && introData.miranda) {
       const md = introData.miranda;
       const act1Lines: IntroDialogLine[] = md.act1Dialog ?? [];

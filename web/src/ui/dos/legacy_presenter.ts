@@ -145,6 +145,7 @@ export class LegacyGameUI implements IGameUI {
       },
       preloadTitleAssets: () => {},
       preloadPortAssets: async () => {},
+      warmupPortByTarget: () => {},
       releasePortStageCaches: () => {},
       preloadBattleAssets: async () => {},
       preloadDuelAssets: async () => {},

@@ -21,7 +21,7 @@ import {
   exportViaNativeDialog,
 } from "./save/storage_bridge.ts";
 import { Title } from "./game/title.js";
-import { hasDom, initSafeAreaSync, onSafeInsetsChange, syncPortraitRenderingClass } from "./ui/modals.ts";
+import { initSafeAreaSync, onSafeInsetsChange, syncPortraitRenderingClass } from "./ui/modal_base.ts";
 import { GameClock } from "./game/clock.js";
 import { Opening, loadOpeningData } from "./game/opening.js";
 import { Ending, loadEndingData } from "./game/ending.js";
@@ -33,8 +33,9 @@ import { activateCampaign } from "./model/campaign.ts";
 import { GameRuntime } from "./core/runtime.ts";
 import { ModernShell } from "./ui/shell.ts";
 import { openDomSettings } from "./scenes/commands.js";
-import { hasActiveDomTitleScreen, requestLoadSlot, requestReturnToTitle, wakeDomTitleMenu } from "./ui/hud.ts";
-import { toggleExpeditionWindow } from "./ui/expedition_window.ts";
+import { requestLoadSlot, requestReturnToTitle } from "./ui/world_hud.ts";
+import { hasActiveDomTitleScreen, isDomTitleEntryLocked, wakeDomTitleMenu } from "./ui/title_screen.ts";
+import { toggleExpeditionWindow } from "./ui/expedition_modal.ts";
 import { ModernGameUI } from "./core/presenter.ts";
 import { ModernScenarioHost } from "./core/scenario_host.ts";
 import { ArtRegistry } from "./core/art_registry.ts";
@@ -197,7 +198,7 @@ shell = new ModernShell({
     },
     canLoadCurrent: () => {
       if (ctx.halted || ctx.palette?.ending) return false;
-      if (document.body?.dataset.uw2TitleActive === "1") return hasActiveDomTitleScreen();
+      if (document.body?.dataset.uw2TitleActive === "1") return hasActiveDomTitleScreen() && !isDomTitleEntryLocked();
       return canSaveLiveGame() && !ctx.scr?.wideDialog && document.querySelectorAll(".uw2-modal-backdrop").length <= 1;
     },
     loadFromSlot: async (slotIndex) => {
@@ -209,6 +210,10 @@ shell = new ModernShell({
         return false;
       }
       if (document.body?.dataset.uw2TitleActive === "1") {
+        if (isDomTitleEntryLocked()) {
+          shell?.showToast?.("正在编译着色器与初始化资源，请稍候…");
+          return false;
+        }
         ctx._pendingLoadSlot = slotIndex;
         if (wakeDomTitleMenu()) return true;
         delete ctx._pendingLoadSlot;
@@ -234,6 +239,13 @@ shell = new ModernShell({
     },
     ...(getNativePlatform() === "electron" ? { openSaveFolder: () => openNativeSaveDir() } : {}),
     exportSaveFile: (filename, text) => exportViaNativeDialog(filename, text),
+    onPreviewSlot: (slot) => {
+      if (!slot || document.body?.dataset.uw2TitleActive !== "1") return;
+      const portId = slot.summary?.portId;
+      if (typeof portId !== "number") return;
+      const campaign = slot.summary?.campaign ?? slot.state?.campaign ?? "uw2";
+      ctx.ui?.stage?.warmupPortByTarget?.({ portId, campaign });
+    },
   },
 });
 ctx.runtime = runtime;
@@ -303,17 +315,35 @@ globalThis.UW2Save = {
   },
 };
 
-// 原生 60fps 呈现循环 (无 DOS 虚拟时钟节流与软件光标；主标题全屏 DOM 覆盖期间暂停底层像素重绘以节省 GPU/CPU)
+// 原生 60fps 呈现循环 (同帧先唤醒逻辑步进再呈现画面，消除插值锯齿；主标题全屏 DOM 覆盖期间暂停底层像素重绘以节省 GPU/CPU)
 scr.cursor = null;
-function frame() {
+sys._frameDriverActive = true;
+function presentFrame() {
   if (document.body.dataset.uw2TitleActive !== "1") scr.present();
   if (!ctx.halted) requestAnimationFrame(frame);
+}
+function frame(ts) {
+  const now = typeof ts === "number" && Number.isFinite(ts) ? ts : performance.now();
+  const woke = sys.flushFrameWaiters(now);
+  if (!woke) {
+    presentFrame();
+    return;
+  }
+  let hops = 0;
+  const settleThenPresent = () => {
+    if (sys._frameWaiters.length > 0 || ++hops >= 256) {
+      presentFrame();
+    } else {
+      Promise.resolve().then(settleThenPresent);
+    }
+  };
+  Promise.resolve().then(settleThenPresent);
 }
 
 (async () => {
   const playOpening = !new URLSearchParams(location.search).has("noopening");
   if (playOpening) {
-    if (hasDom() && ctx.codec) document.body.dataset.uw2FromOpening = "1";
+    if (ctx.codec) document.body.dataset.uw2FromOpening = "1";
     const opening = new Opening(ctx, await loadOpeningData(ASSETS, (u) => loadBinary(u, { cache: false }), (u) => loadJSON(u, { cache: false }), ctx.art));
     ctx.scr.full = opening.full;
     ctx.scr.setPaletteRaw(new Uint8Array(48));
@@ -324,8 +354,8 @@ function frame() {
   } else {
     requestAnimationFrame(frame);
   }
-  if (!(hasDom() && ctx.codec)) await ctx.bgm.stopped();
-  if (hasDom()) void maybeRunStartupUpdateCheck(ctx.prefs);
+  if (!ctx.codec) await ctx.bgm.stopped();
+  void maybeRunStartupUpdateCheck(ctx.prefs);
   while (!ctx.halted) {
     const r = await new Title(ctx).run();
     if (ctx.halted || r !== 1) break;
@@ -365,7 +395,7 @@ function frame() {
       ctx.duelDSInit = 0;
       ctx.buf0c8e = null;
       ctx.sys.mouse.visible = 0;
-      ctx.sys.timeScale = 1;
+      runtime.setSpeed(1);
     }
   }
 })();

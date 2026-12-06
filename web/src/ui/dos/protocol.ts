@@ -91,6 +91,7 @@ export interface IGameUIStage {
   fadeTitleIn(classicFade: () => Promise<void>): Promise<void>;
   preloadTitleAssets(loadPortAssets: () => Promise<any>): void;
   preloadPortAssets(portScene: any, opts?: { background?: boolean }): Promise<void>;
+  warmupPortByTarget?(target: { portId: number; campaign?: "uw2" | "gaiden" }): void;
   releasePortStageCaches(): void;
   preloadBattleAssets(battleScene: any): Promise<void>;
   preloadDuelAssets(opts: { bgMode: string; hero: number; oppPortrait: number; isGaiden: boolean }): Promise<void>;

@@ -82,7 +82,11 @@ export class GameClock {
     const { palette } = this.c, g = this.m.globals;
     switch (palette.fadeState) {                                                     // [a4aa]
       case 0: if (!(g.weather & 15)) palette.fadeState = palette.timeTransition(this.rt.time); break;
-      case 1: palette.fadeState = await palette.fadeStepTarget(); break;
+      case 1:
+        palette.fadeState = (g.port === GameConst.EMPTY_SLOT && !this.c.sys.timer.virtual)
+          ? palette.fadeStepSync(palette.target)
+          : await palette.fadeStepTarget();
+        break;
       case 2: palette.fadeState = 0; await palette.fadeToTarget(); break;
     }
     if (g.port === GameConst.EMPTY_SLOT) {                                           // 1b284 海上
@@ -97,12 +101,21 @@ export class GameClock {
         await sea.enter();
         return;
       }
-      sys.timer.set(1);                                                              // 16a8(1)
+      if (sys.timer.virtual) {
+        sys.timer.set(1);                                                            // 16a8(1)
+        await sea.fleetsMove();                                                      // 1afe8
+        if (palette.ending) return;
+        await sea.heroMove();                                                        // 2e09:38ec = 3197c
+        this.rt.time = (this.rt.time + 1) & 0xff;
+        while (sys.timer.get()) await sys.poll();                                    // 16b5
+        return;
+      }
+      sea.beginSeaStepSnapshot?.();
       await sea.fleetsMove();                                                        // 1afe8
       if (palette.ending) return;
       await sea.heroMove();                                                          // 2e09:38ec = 3197c
+      sea.commitSeaStepSnapshot?.();
       this.rt.time = (this.rt.time + 1) & 0xff;
-      while (sys.timer.get()) await sys.poll();                                      // 16b5
       return;
     }
     palette.selectTimePalette(this.rt.time, false, g.weather);

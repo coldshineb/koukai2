@@ -16,8 +16,8 @@ export { SaveStore } from "../../web/src/save/store.ts";
 export { createEmptyBundleV2, createSaveSlotV2 } from "../../web/src/save/format.ts";
 export { loadPrefs, savePrefs } from "../../web/src/core/prefs.ts";
 export { getNativePlatform, exportViaNativeDialog } from "../../web/src/save/storage_bridge.ts";
-export { createScrollMemory, syncAndroidSafeInsets, initSafeAreaSync, getSafeInsets } from "../../web/src/ui/modals.ts";
-export { calcLandWaterMatchFood } from "../../web/src/ui/sea_modals.ts";
+export { createScrollMemory, syncAndroidSafeInsets, initSafeAreaSync, getSafeInsets } from "../../web/src/ui/modal_base.ts";
+export { calcLandWaterMatchFood } from "../../web/src/ui/sea_modal.ts";
 export { ArtRegistry } from "../../web/src/core/art_registry.ts";
 export { TextCodec, encodeState } from "../../web/src/game/data.js";
 `,

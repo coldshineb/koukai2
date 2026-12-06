@@ -1,15 +1,11 @@
-// ui/modals.ts — 通用弹窗与基础交互组件库
+// ui/modal_base.ts — 通用弹窗与基础交互组件库
 // 统一管理弹窗栈、头像合成与确认/列表/数值输入窗口。
-// 严格遵守：100% 原版游戏文本、支持多层嵌套弹窗 (modalDepth)、Node 测试环境自动回退无副作用。
+// 严格遵守：100% 原版游戏文本、支持多层嵌套弹窗 (modalDepth)。
 import { extractLeadingSpeakerTag } from "./speaker_names.ts";
 
 let modalDepth = 0;
 const modalStack: HTMLElement[] = [];
 const composedCache = new Map<string, string>();
-
-export function hasDom(): boolean {
-  return typeof document !== "undefined" && !!document.body;
-}
 
 const SCROLL_SELECTORS = [
   ".uw2-list-col",
@@ -131,7 +127,6 @@ export function clearComposedPortraitCache(): void {
 
 /** 同步 body 像素头像渲染类名：高清重绘走平滑缩放，原版像素保持 crisp pixelated */
 export function syncPortraitRenderingClass(hd: boolean): void {
-  if (!hasDom()) return;
   document.body.classList.toggle("uw2-pixel-portraits", !hd);
 }
 
@@ -142,7 +137,7 @@ export function getComposedPortraitCached(type: number, parts: number, hd = true
 }
 
 export async function getComposedPortraitSrc(art: any, type: number, parts: number): Promise<string | null> {
-  if (!art || !hasDom()) return null;
+  if (!art) return null;
   const s = Math.max(0, Math.min(6, type & 0xffff));
   const p = parts & 0xffff;
   const hd = Boolean(art.hdPortraits);
@@ -223,8 +218,7 @@ function clearWorldHeldInputs(): void {
   }
 }
 
-export function syncHudInputLock(): void {
-  if (!hasDom()) return;
+function syncHudInputLock(): void {
   const { dataset } = document.body;
   const locked =
     dataset.uw2Modal === "open" ||
@@ -236,17 +230,15 @@ export function syncHudInputLock(): void {
 }
 
 export function isWorldInputLocked(): boolean {
-  if (!hasDom()) return false;
   const { uw2Modal, uw2DialogChoice, uw2WidePrompt } = document.body.dataset;
   return uw2Modal === "open" || uw2DialogChoice === "open" || uw2WidePrompt === "open";
 }
 
 export function isWidePromptInputLocked(): boolean {
-  return hasDom() && document.body.dataset.uw2WidePrompt === "open";
+  return document.body.dataset.uw2WidePrompt === "open";
 }
 
 export function lockWidePromptInput(): (() => void) | undefined {
-  if (!hasDom()) return;
   const { dataset } = document.body;
   dataset.uw2WidePrompt = "open";
   syncHudInputLock();
@@ -278,7 +270,6 @@ function popModalLock() {
 
 /** 统一等待玩家推进对话（舞台或对话卡内任意左/右键，或 Enter / Space / Esc；在点击完成时推进，避免尾随事件穿透到后续弹窗） */
 export function waitDomContinue(opts?: { stage?: HTMLElement | null }): Promise<void> {
-  if (!hasDom()) return Promise.resolve();
   return new Promise(resolve => {
     pushModalLock();
     const scope: HTMLElement | Window = opts?.stage ?? document.getElementById("uw2-stage") ?? window;
@@ -577,7 +568,7 @@ function syncLiveListAfterStep(
 }
 
 /** 使用上下方向键或 W/S 在当前弹窗的活跃列表间上下选中、维持焦点并确保选中项始终滚入可视区域 */
-export function handleModalListVerticalKey(root: HTMLElement, e: KeyboardEvent): boolean {
+function handleModalListVerticalKey(root: HTMLElement, e: KeyboardEvent): boolean {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
   if (root.dataset?.noListNav === "1") return false;
   if (isListEditable(e.target as Element | null) || isListEditable(document.activeElement)) return false;
@@ -1095,7 +1086,6 @@ export function runDomStoryCard(
   title = "",
   buttonLabel = "继续",
 ): Promise<void> {
-  if (!hasDom()) return Promise.resolve();
   return new Promise(resolve => {
     let settled = false;
     const onKey = (e: KeyboardEvent) => {
@@ -1380,7 +1370,7 @@ export function runDomControls(title: string, rows: DomControlRow[]): Promise<vo
   });
 }
 
-export function mountDomControls(root: HTMLElement, rows: DomControlRow[]): void {
+function mountDomControls(root: HTMLElement, rows: DomControlRow[]): void {
   const list = document.createElement("div");
   list.className = "uw2-list-col";
 
@@ -1451,7 +1441,6 @@ export function syncDomDialog(
   art: any,
   d: WideDialogState | null,
 ) {
-  if (!hasDom()) return;
   const host = document.getElementById("uw2-overlay");
   if (!host) return;
   const pc = d?.portraitComposed ?? null;
@@ -1558,7 +1547,6 @@ export function syncDomDialog(
 
 /** 直接在底部浮动对话栏内挂载统一「是 / 否」按钮（避免对话与屏中弹窗来回跳变） */
 export function runDomFloatingYesNo(scr: any, yesLabel = "是", noLabel = "否"): Promise<number> {
-  if (!hasDom()) return Promise.resolve(0);
   return new Promise(resolve => {
     let settled = false;
     let sawChoiceDownInside = false;
@@ -1639,7 +1627,7 @@ export async function showWideNotice(
   const portraitUrl = portrait && typeof portrait === "object" ? (portrait.portraitUrl ?? null) : null;
   const portraitKind = portrait && typeof portrait === "object" ? portrait.portraitKind : undefined;
   const speaker = portrait && typeof portrait === "object" ? (portrait.speaker ?? null) : null;
-  if (hasDom() && document.body?.dataset.uw2Modal === "open") {
+  if (document.body?.dataset.uw2Modal === "open") {
     const imgUrl =
       (portraitId !== null && portraitId >= 0 && portraitId < 256 ? (ctx.scr?.wideArt?.portraitUrl?.(portraitId) ?? null) : null) ??
       portraitUrl;
@@ -1658,44 +1646,6 @@ export async function showWideNotice(
   }
 }
 
-/** 舰队经营清单选择 */
-export async function runDomFleetTableSelect(opts: {
-  title: string;
-  badgeText?: string;
-  rows: { name: string; captain: string; crewText: string; loadText: string; speedText: string }[];
-}): Promise<number> {
-  const title = opts.badgeText ? `${opts.title} · ${opts.badgeText}` : opts.title;
-  const rows = opts.rows.map(r => `${r.name}  (${r.captain})  水手 ${r.crewText}  装载 ${r.loadText}  速度 ${r.speedText}kt`);
-  return runDomList(title, rows);
-}
-
-/** 人事变更职位选择 */
-export async function runDomPersonnelSelect(
-  title: string,
-  cards: { roleLabel: string; personName: string }[],
-): Promise<number> {
-  return runDomList(title, cards.map(c => `${c.roleLabel}：${c.personName || "----"}`));
-}
-
-/** 通用表格选择/展示（供补给港补给表及交易所回退路径使用） */
-export async function runDomTableSelect(
-  opts: { title?: string; items: { label: string; rightText?: string }[]; toggleLabel?: string },
-  { interactive = true } = {},
-): Promise<number> {
-  const title = opts.title || "";
-  const lines = opts.items.map(it => (it.rightText ? `${it.label}   ${it.rightText}` : it.label));
-  if (!interactive) {
-    await runDomInfoLines(title, lines);
-    return 0xff;
-  }
-  const hasToggle = !!opts.toggleLabel;
-  const rows = hasToggle ? [`⇄ ${opts.toggleLabel}`, ...lines] : lines;
-  const sel = await runDomList(title, rows);
-  if (sel < 0) return 0xff;
-  if (hasToggle) return sel === 0 ? -2 : sel - 1;
-  return sel;
-}
-
 export interface SafeInsets {
   top: number;
   right: number;
@@ -1709,7 +1659,7 @@ let safeSyncInitialized = false;
 const safeInsetListeners = new Set<(insets: SafeInsets) => void>();
 
 function readResolvedCssSafeInsets(): SafeInsets {
-  if (!hasDom() || typeof getComputedStyle !== "function") {
+  if (typeof getComputedStyle !== "function") {
     return { top: 0, right: 0, bottom: 0, left: 0 };
   }
   const cs = getComputedStyle(document.documentElement);
@@ -1726,7 +1676,6 @@ function readResolvedCssSafeInsets(): SafeInsets {
 }
 
 function recomputeAndEmitSafeInsets(): SafeInsets {
-  if (!hasDom()) return cachedSafeInsets;
   const rootStyle = document.documentElement.style;
   let aTop = 0, aRight = 0, aBottom = 0, aLeft = 0;
   if (rawAndroidSafe) {
@@ -1781,7 +1730,6 @@ export function onSafeInsetsChange(cb: (insets: SafeInsets) => void): () => void
 }
 
 export function initSafeAreaSync(): SafeInsets {
-  if (!hasDom()) return cachedSafeInsets;
   if (!safeSyncInitialized) {
     safeSyncInitialized = true;
     const g = window as unknown as Record<string, any>;

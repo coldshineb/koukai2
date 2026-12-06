@@ -49,7 +49,7 @@ export class Palette {
     const inv = this.cur.map(v => 15 - v); this.scr.setPaletteRaw(inv);
   }
   // 9918 一步; 返回是否有变化
-  async fadeStep(raw) {
+  fadeStepSync(raw) {
     let changed = 0;
     for (let i = 0; i < 48; i++) {
       const t = raw[i];
@@ -58,6 +58,11 @@ export class Palette {
     if (!changed) return 0;
     this.writeDAC();
     this.onStep?.(this.cur);
+    return 1;
+  }
+  async fadeStep(raw) {
+    const changed = this.fadeStepSync(raw);
+    if (!changed) return 0;
     await this.sys.waitTicks(1);
     return 1;
   }

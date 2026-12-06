@@ -3,7 +3,7 @@ import { DiscoveryFlag, GameConst, NobleFlag, SkillFlag } from "../../model/flag
 import { addCashClamped, getCashCap } from "../../core/prefs.ts";
 import { getWorkState, revealEntireWorldMap, setExploreUnrep } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
-import { createScrollMemory, getBuildingArtUrl, preserveScroll, runDomStoryCard, syncTabButtons } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, preserveScroll, runDomStoryCard, syncTabButtons } from "../modal_base.ts";
 import { ListSelect } from "../dos/listsel.js";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 // =========================================================================

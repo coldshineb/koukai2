@@ -7,10 +7,9 @@ import {
   getBuildingArtUrl,
   getComposedPortraitCached,
   getComposedPortraitSrc,
-  hasDom,
   waitDomContinue,
-} from "../ui/modals.ts";
-import { hideDomWorldHud } from "../ui/hud.ts";
+} from "../ui/modal_base.ts";
+import { hideDomWorldHud } from "../ui/world_hud.ts";
 import {
   extractLeadingSpeakerTag,
   getBuildingLabel,
@@ -141,7 +140,6 @@ export class ModernScenarioHost implements IScenarioHost {
   }
 
   private ensureFade(): void {
-    if (!hasDom()) return;
     hideDomWorldHud();
     if (!this.fadeEl) {
       const el = document.createElement("div");
@@ -152,7 +150,7 @@ export class ModernScenarioHost implements IScenarioHost {
   }
 
   private waitTheaterPause(ms: number): Promise<void> {
-    if (!hasDom() || ms <= 0) return Promise.resolve();
+    if (ms <= 0) return Promise.resolve();
     return new Promise<void>(resolve => {
       let settled = false;
       const scope: HTMLElement | Window = document.getElementById("uw2-stage") ?? window;
@@ -525,7 +523,7 @@ export class ModernScenarioHost implements IScenarioHost {
   async showPicture(x: number, y: number, pic: number): Promise<void> {
     if (this.c.state?.campaign === "gaiden") {
       const url = this.c.art?.eventUrl?.(0, pic);
-      if (url && hasDom()) {
+      if (url) {
         this.showCg(url);
         await this.waitTheaterPause(2000);
       }
@@ -533,7 +531,7 @@ export class ModernScenarioHost implements IScenarioHost {
     }
     const { graph, state } = this.c;
     const name = this.c.eventFile ?? `EVENT${state.model.globals.hero + 1}.DAT`;
-    if (this.pictureDialog && this.c.scr?.wideRenderer && this.root && hasDom()) {
+    if (this.pictureDialog && this.root) {
       const url = this.c.art?.graphUrl(name, pic);
       if (url) this.showCg(url);
       return;
@@ -545,7 +543,7 @@ export class ModernScenarioHost implements IScenarioHost {
 
   async showBlackoutText(text: string): Promise<void> {
     const clean = (text ?? "").trim();
-    if (!clean || !hasDom()) return;
+    if (!clean) return;
     this.ensureFade();
     this.destroyCaption();
     const el = document.createElement("div");
@@ -571,7 +569,6 @@ export class ModernScenarioHost implements IScenarioHost {
     this.destroyCg();
     this.destroyCaption();
     this.destroyStageBg();
-    if (!hasDom()) return;
     if (mode === 0) {
       this.ensureFade();
     } else {
@@ -628,22 +625,20 @@ export class ModernScenarioHost implements IScenarioHost {
     this.c.scenarioFallbackArtUrl = url;
     this.c.scenarioFallbackSpeaker = getBuildingLabel(bld, this.getScene());
     if (url) {
-      if (hasDom()) {
-        hideDomWorldHud();
-        this.destroyStageBg();
-        const bg = document.createElement("div");
-        bg.className = "uw2-theater-bg";
-        const frame = document.createElement("div");
-        frame.className = "uw2-theater-bg-frame";
-        const img = document.createElement("img");
-        img.className = "uw2-theater-bg-img";
-        img.src = url;
-        img.alt = "";
-        frame.appendChild(img);
-        bg.appendChild(frame);
-        this.root.appendChild(bg);
-        this.stageBgEl = bg;
-      }
+      hideDomWorldHud();
+      this.destroyStageBg();
+      const bg = document.createElement("div");
+      bg.className = "uw2-theater-bg";
+      const frame = document.createElement("div");
+      frame.className = "uw2-theater-bg-frame";
+      const img = document.createElement("img");
+      img.className = "uw2-theater-bg-img";
+      img.src = url;
+      img.alt = "";
+      frame.appendChild(img);
+      bg.appendChild(frame);
+      this.root.appendChild(bg);
+      this.stageBgEl = bg;
     }
     this.refreshPanels();
   }

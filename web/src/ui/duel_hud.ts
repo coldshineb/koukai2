@@ -1,6 +1,6 @@
 // ui/duel_hud.ts — 16:9 现代羊皮纸单挑 (一骑打) HUD + 缩放动画舞台 + 底部招式栏
-import { hasDom, getPersonPortraitSrc } from "./modals.ts";
-import { hideDomWorldHud } from "./hud.ts";
+import { getPersonPortraitSrc } from "./modal_base.ts";
+import { hideDomWorldHud } from "./world_hud.ts";
 import { hideDomBattleHud } from "./battle_hud.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { GameConst } from "../model/flags.ts";
@@ -12,7 +12,6 @@ let botBar: HTMLElement | null = null;
 let lastTopKey = "";
 
 function ensureDuelRoot(): HTMLElement | null {
-  if (!hasDom()) return null;
   const host = document.getElementById("uw2-overlay");
   if (!host) return null;
   if (duelRoot && duelRoot.parentElement === host) return duelRoot;
@@ -311,5 +310,5 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: any, duel: an
   ctx.strokeRect(dx - 2, dy - 2, dw + 4, dh + 4);
   ctx.restore();
 
-  if (hasDom() && duel.active !== false) syncDomDuelHud(duel);
+  if (duel.active !== false) syncDomDuelHud(duel);
 }

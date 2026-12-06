@@ -2,7 +2,7 @@
 import { GameConst, TreatyFlag } from "../../model/flags.ts";
 import { getCountryExtra, getWorkState, setWorkCurParam } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
-import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modals.ts";
+import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16 } from "./shared.ts";
 

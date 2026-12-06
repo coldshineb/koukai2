@@ -194,7 +194,13 @@ export class PortScene {
     if (!this.c.noEvents) {
       const sc = (this.c.events ??= new Scenario(this.c));
       sc.scene = this;
-      void sc.preload();
+      if (immediate) {
+        setTimeout(() => {
+          if (this.c.events === sc && !this.c.halted) void sc.preload();
+        }, 180);
+      } else {
+        void sc.preload();
+      }
     }
     this.needle = 0xff;
     this.portBgm();                                                   // 0fea:b516 = 1b3b6
@@ -204,7 +210,7 @@ export class PortScene {
   // 88a7: ZA_DAT.DAT 第 min(港,100) 笔 24 bytes → DS:0904 (启用高清港口布局时优先加载重构后入口)
   loadZa() {
     const m = Math.min(this.port, 100);
-    const hdDoors = this.c?.prefs?.hdPortTextures !== false ? this.P.hdPorts?.ports?.[m]?.doors : null;
+    const hdDoors = this.P.hdPorts?.ports?.[m]?.doors;
     if (hdDoors && hdDoors.length >= 24) {
       for (let i = 0; i < 24; i++) this.door[i] = hdDoors[i];
       const extra = this.m.isGaiden ? GAIDEN_HD_EXTRA_HOUSES[m] : null;
@@ -312,34 +318,6 @@ export class PortScene {
       this.hdLayout = null;
     }
   }
-  syncPortTextureMode() {
-    if (this.port === GameConst.EMPTY_SLOT) return;
-    const curX = this.vx + this.hx, curY = this.vy + this.hy;
-    let nearK = this.doorAt();
-    if (nearK < 0) {
-      let bestD = 7;
-      for (let k = 0; k < 12; k++) {
-        const dx = this.door[k * 2], dy = this.door[k * 2 + 1];
-        if ((!dx && !dy) || dx >= 0x5f || dy >= 0x5f) continue;
-        const d = Math.abs(dx - curX) + Math.abs(dy - curY);
-        if (d < bestD) { bestD = d; nearK = k; }
-      }
-    }
-    this.loadZa();
-    const validDoor = k => k >= 0 && this.door[k * 2] < 0x5f && this.door[k * 2 + 1] < 0x5f && (this.door[k * 2] || this.door[k * 2 + 1]);
-    const targetK = validDoor(nearK) ? nearK : (validDoor(3) ? 3 : -1);
-    if (targetK >= 0) {
-      const ex = this.door[targetK * 2], ey = this.doorEntryY(this.door[targetK * 2 + 1]);
-      this.vx = Math.max(0, Math.min(0x47, ex - 12));
-      this.vy = Math.max(0, Math.min(0x47, ey - 13));
-      this.hx = Math.max(0, Math.min(23, ex - this.vx));
-      this.hy = Math.max(0, Math.min(23, ey - this.vy + 1));
-      this.bdba = this.vy * P_MAP_W + this.vx;
-    }
-    this.initNpcs();
-    if (!this.night()) this.placeHdNpcsCleanly();
-    this.redraw();
-  }
   // 8b3b: 行人初始位置 (各入口旁); 白天且港口所属国对主角国籍有标志 0x10 且主角站在码头入口下方时, 码头两侧加 3 名卫兵
   initNpcs() {
     const D = this.door;
@@ -371,7 +349,7 @@ export class PortScene {
   }
   /** HD 模式下判定 (x,y) 对 NPC 是否安全（不占门前、留出绕行通道且不进入野外） */
   hdNpcSafeSpot(x, y, allowWallSide = false) {
-    if (!this.hdGroundMap || !this.hdSolid || this.c?.prefs?.hdPortTextures === false) return true;
+    if (!this.hdGroundMap || !this.hdSolid) return true;
     const isRoadTile = (px, py) => {
       if (px < 2 || py < 2 || px > 0x5c || py > 0x5c) return false;
       if (this.blockedAt((py + 1) * P_MAP_W + px)) return false;
@@ -402,7 +380,7 @@ export class PortScene {
   }
   /** HD 模式下依原版 initNpcs() 对应关系重整 NPC（集市青年紧邻集市门口、老头紧邻旅馆门口靠墙站立），并经全局 BFS 校验绝不堵死通路 */
   placeHdNpcsCleanly() {
-    if (!this.hdGroundMap || !this.hdSolid || this.c?.prefs?.hdPortTextures === false) return;
+    if (!this.hdGroundMap || !this.hdSolid) return;
     if (this.port >= 100) {
       for (let idx = 0; idx < 8; idx++) {
         this.setNpc(idx, 0, 0xff);
@@ -556,27 +534,31 @@ export class PortScene {
   clearCache() { this.cache.fill(-1); }
   // 1fac 画地图窗口 (只重画缓存中编号不同的格)
   drawMap() {
-    const M = this.map;
-    for (let r = 0; r < P_VIEW; r++) for (let c = 0; c < P_VIEW; c++) {
-      const t = M[(this.bdba + r * P_MAP_W + c) & 0xffff], k = r * P_VIEW + c;
-      if (this.cache[k] === t) continue;
-      this.cache[k] = t;
-      this.drawTileAt(t, P_VIEW_X + c * 16, P_VIEW_Y + r * 16);
-    }
+    this.ui.stage.runClassicOnly(() => {
+      const M = this.map;
+      for (let r = 0; r < P_VIEW; r++) for (let c = 0; c < P_VIEW; c++) {
+        const t = M[(this.bdba + r * P_MAP_W + c) & 0xffff], k = r * P_VIEW + c;
+        if (this.cache[k] === t) continue;
+        this.cache[k] = t;
+        this.drawTileAt(t, P_VIEW_X + c * 16, P_VIEW_Y + r * 16);
+      }
+    });
   }
   // 2119 使 2×2 格的缓存失效
   invalidate(k) { for (const d of [0, 1, P_VIEW, P_VIEW + 1]) if (k + d < this.cache.length) this.cache[k + d] = -1; }
   // 5f6a 在窗口座标 (x,y) 画 2×2 格透明精灵 (chars.png: 主角 0..47, 行人 48..71)
   drawFigure(x, y, off) {
-    const M = this.map, i = (y + this.vy) * P_MAP_W + x + this.vx;
-    const dx = (x + 6) * 16, dy = y * 16 + 8;
-    this.drawTileAt(M[i], dx, dy);
-    this.drawTileAt(M[i + 1], dx + 16, dy);
-    this.drawTileAt(M[i + 0x60], dx, dy + 16);
-    this.drawTileAt(M[i + 0x61], dx + 16, dy + 16);
-    const localIdx = Math.floor(off / 0x280);
-    const globalIdx = localIdx < 8 ? this.m.globals.hero * 8 + localIdx : 48 + (localIdx - 8);
-    this.c.art?.drawSheetTile(this.c.scr, "chars", globalIdx, dx, dy, { transparent: true });
+    this.ui.stage.runClassicOnly(() => {
+      const M = this.map, i = (y + this.vy) * P_MAP_W + x + this.vx;
+      const dx = (x + 6) * 16, dy = y * 16 + 8;
+      this.drawTileAt(M[i], dx, dy);
+      this.drawTileAt(M[i + 1], dx + 16, dy);
+      this.drawTileAt(M[i + 0x60], dx, dy + 16);
+      this.drawTileAt(M[i + 0x61], dx + 16, dy + 16);
+      const localIdx = Math.floor(off / 0x280);
+      const globalIdx = localIdx < 8 ? this.m.globals.hero * 8 + localIdx : 48 + (localIdx - 8);
+      this.c.art?.drawSheetTile(this.c.scr, "chars", globalIdx, dx, dy, { transparent: true });
+    });
     this.invalidate(y * P_VIEW + x);
   }
   // 60e0 主角 (每次调用切换走路相位)
@@ -672,7 +654,7 @@ export class PortScene {
   outOfView(x, y) { return !(this.vx <= x && this.vx + 0x17 > x && this.vy <= y && this.vy + 0x17 > y); }
   // 6116 / 6076 可否通行: 0 = 可以
   blockedAt(i) {
-    if (this.hdSolid && this.c?.prefs?.hdPortTextures !== false) {
+    if (this.hdSolid) {
       return (this.hdSolid[i] | this.hdSolid[i + 1]) ? 1 : 0;
     }
     const M = this.map, [, P1, P2, P3] = this.bd78, m0 = M[i], m1 = M[i + 1];
@@ -722,8 +704,7 @@ export class PortScene {
       }
       const set = (di & 1) * 4 + dir + 4;
       let nd;
-      const hdStayOnRoad = !this.hdGroundMap || this.c?.prefs?.hdPortTextures === false
-        || this.hdNpcSafeSpot(x, y);
+      const hdStayOnRoad = !this.hdGroundMap || this.hdNpcSafeSpot(x, y);
       if (!this.collide(di, x, y) && (x & 0xffff) < 0x5e && (y & 0xffff) < 0x5e && !this.blockedAt((y + 1) * P_MAP_W + x) && hdStayOnRoad) {   // 63c1 / 63c7: word 无号比较 (x 或 y 从 0 减 1 = FFFF 时不能走)
         if (!this.outOfView(x, y)) this.drawFigure(x - this.vx, y - this.vy, set * 0x500 + (((x + y) & 1) === 0 ? 0x280 : 0));
         this.setNpc(di, 0, x); this.setNpc(di, 1, y);
@@ -854,7 +835,7 @@ export class PortScene {
     return 1;
   }
   doorEntryY(ey) {
-    if (this.c?.prefs?.hdPortTextures === false || ey <= 0 || ey >= 0xfe) return ey;
+    if (ey <= 0 || ey >= 0xfe) return ey;
     const m = Math.min(this.port, 100);
     const hasHd = Boolean(this.hdSolid || (this.P.hdPorts?.ports?.[m] && this.P.hdPorts?.styles?.[this.P.hdPorts.ports[m].s]));
     return hasHd ? ey - 1 : ey;
@@ -1056,7 +1037,8 @@ export class PortScene {
       if (this.timeAbort()) return 0;                                 // 1b39a (读档后)
       const shape = P_CURSORS[step.cursorIdx];
       if (shape !== this.cursor) { this.cursor = shape; sys.setCursorShape(shape); }
-      sys.timer.set(this.m.globals.options & 1 ? 8 : 4);
+      const portBaseTicks = this.m.globals.options & 1 ? 8 : 4;
+      sys.timer.set(sys.timer.virtual ? portBaseTicks : Math.max(1, Math.round(portBaseTicks / 1.5)));
       if (effKey && di) {
         face = di - 1;
         await this.move(di - 1);

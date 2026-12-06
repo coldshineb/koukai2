@@ -7,7 +7,6 @@ export type BgmPackId = "ps1" | "cd30";
 
 export interface UserPrefs {
   bgmPack: BgmPackId;
-  hdPortTextures: boolean;
   hdPortraits: boolean;
   unlock1552: boolean;
   unlockCashCap: boolean;
@@ -17,9 +16,6 @@ export interface UserPrefs {
   fixPirateChase: boolean;
   fixDelegateRoute: boolean;
   unlockTradeLogCap: boolean;
-  smoothPortMove: boolean;
-  smoothSeaMove: boolean;
-  smoothCamera: boolean;
   expeditionConsole: boolean;
   autoCheckUpdate: boolean;
   keepTabAlive: boolean;
@@ -30,7 +26,6 @@ export const PREFS_STORAGE_KEY = "uw2.prefs.v1";
 
 export const DEFAULT_PREFS: Readonly<UserPrefs> = Object.freeze({
   bgmPack: "ps1",
-  hdPortTextures: true,
   hdPortraits: true,
   unlock1552: false,
   unlockCashCap: false,
@@ -40,9 +35,6 @@ export const DEFAULT_PREFS: Readonly<UserPrefs> = Object.freeze({
   fixPirateChase: true,
   fixDelegateRoute: true,
   unlockTradeLogCap: false,
-  smoothPortMove: true,
-  smoothSeaMove: false,
-  smoothCamera: false,
   expeditionConsole: false,
   autoCheckUpdate: true,
   keepTabAlive: true,
@@ -63,9 +55,8 @@ export function loadPrefs(): UserPrefs {
   const raw = nativeRaw ?? lsRaw;
   if (!raw) return out;
   try {
-    const parsed = JSON.parse(raw) as Partial<UserPrefs> & { smoothMove?: boolean };
+    const parsed = JSON.parse(raw) as Partial<UserPrefs>;
     if (parsed.bgmPack === "ps1" || parsed.bgmPack === "cd30") out.bgmPack = parsed.bgmPack;
-    if (parsed.hdPortTextures !== undefined) out.hdPortTextures = Boolean(parsed.hdPortTextures);
     if (parsed.hdPortraits !== undefined) out.hdPortraits = Boolean(parsed.hdPortraits);
     out.unlock1552 = Boolean(parsed.unlock1552);
     out.unlockCashCap = Boolean(parsed.unlockCashCap);
@@ -75,10 +66,6 @@ export function loadPrefs(): UserPrefs {
     if (parsed.fixPirateChase !== undefined) out.fixPirateChase = Boolean(parsed.fixPirateChase);
     if (parsed.fixDelegateRoute !== undefined) out.fixDelegateRoute = Boolean(parsed.fixDelegateRoute);
     out.unlockTradeLogCap = Boolean(parsed.unlockTradeLogCap);
-    if (parsed.smoothPortMove !== undefined) out.smoothPortMove = Boolean(parsed.smoothPortMove);
-    if (parsed.smoothSeaMove !== undefined) out.smoothSeaMove = Boolean(parsed.smoothSeaMove);
-    else if (parsed.smoothMove !== undefined) out.smoothSeaMove = Boolean(parsed.smoothMove);
-    out.smoothCamera = Boolean(parsed.smoothCamera);
     out.expeditionConsole = Boolean(parsed.expeditionConsole);
     if (parsed.autoCheckUpdate !== undefined) out.autoCheckUpdate = Boolean(parsed.autoCheckUpdate);
     if (parsed.keepTabAlive !== undefined) out.keepTabAlive = Boolean(parsed.keepTabAlive);
@@ -114,7 +101,7 @@ export function addCashClamped(curCash: number, delta: number, ctx: { prefs?: Pa
 }
 
 export interface RuleToggleMeta {
-  key: Exclude<keyof UserPrefs, "bgmPack" | "hdPortTextures" | "hdPortraits" | "expeditionConsole" | "autoCheckUpdate" | "keepTabAlive" | "ignoredNightlySha">;
+  key: Exclude<keyof UserPrefs, "bgmPack" | "hdPortraits" | "expeditionConsole" | "autoCheckUpdate" | "keepTabAlive" | "ignoredNightlySha">;
   label: string;
   hint: string;
 }
@@ -159,23 +146,5 @@ export const RULE_TOGGLES: readonly RuleToggleMeta[] = [
     key: "unlockTradeLogCap",
     label: "解锁航海日志上限",
     hint: "取消原版 48 笔环形覆盖限制，保留全部历史航海日志并随现代存档保存",
-  },
-];
-
-export const EXPERIMENTAL_TOGGLES: readonly RuleToggleMeta[] = [
-  {
-    key: "smoothPortMove",
-    label: "港内角色平滑移动",
-    hint: "港口内主角与 NPC 步行采用 60fps 连续插值移动（默认开启）",
-  },
-  {
-    key: "smoothSeaMove",
-    label: "海上船只平滑航行",
-    hint: "海上舰队航行改为 60fps 连续插值移动（默认关闭，使用原版逐格移动）",
-  },
-  {
-    key: "smoothCamera",
-    label: "摄像机平滑跟随",
-    hint: "港口与海面镜头移动加入缓动跟随（默认使用原版即时居中）",
   },
 ];

@@ -1,7 +1,7 @@
 // ui/battle_hud.ts — 海战 HUD、战场 Canvas 视图与信息弹窗
 // 左侧 (20, 10, 728×700) 渲染 1.75× 缩放六角格海战场，右侧显示旗舰状态、风向与战术小地图。
-import { createDomModal, hasDom, getPersonPortraitSrc } from "./modals.ts";
-import { hideDomWorldHud } from "./hud.ts";
+import { createDomModal, getPersonPortraitSrc } from "./modal_base.ts";
+import { hideDomWorldHud } from "./world_hud.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { fleetByAddr, fleetShipSlot, personByAddr, personRawBytes, shipSlotByAddr } from "../model/world_helpers.ts";
@@ -33,7 +33,6 @@ function arrowSvg(deg: number): string {
 }
 
 function ensureBattleRoot(): HTMLElement | null {
-  if (!hasDom()) return null;
   const host = document.getElementById("uw2-overlay");
   if (!host) return null;
   if (battleRoot && battleRoot.parentElement === host) return battleRoot;
@@ -78,7 +77,7 @@ export function hideDomBattleHud() {
   if (battleRoot) battleRoot.style.display = "none";
   if (actionCard) { actionCard.style.display = "none"; actionCard.innerHTML = ""; }
   if (msgCard) msgCard.style.display = "flex";
-  if (hasDom()) delete document.body.dataset.uw2Battle;
+  delete document.body.dataset.uw2Battle;
   lastStatusKey = "";
   resetBattleSmoothState();
 }
@@ -310,7 +309,6 @@ export function runDomBattleInfoModal(
   entry: { tab: BattleInfoTab; fleetAddr?: number; other?: boolean },
   data: BattleInfoData,
 ): Promise<void> {
-  if (!hasDom()) return Promise.resolve();
   const m: WorldModel = battle.m;
   const { art, codec } = battle.c;
   const { cannons, skills } = battle.sea.commandsObj().T as { cannons: Uint8Array[]; skills: Uint8Array[] };
@@ -743,8 +741,6 @@ export function runDomBattleShipModal(battle: any, slotAddr: number, titleOverri
 export function runDomBattleShipModal(battle: any, slotAddr: number, titleOverride: string, mode: "capture"): Promise<boolean>;
 export async function runDomBattleShipModal(battle: any, slotAddr: number, titleOverride = "", mode?: "capture"): Promise<boolean | void> {
   const capture = mode === "capture";
-  const cancelResult = capture ? false : undefined;
-  if (!hasDom()) return cancelResult;
   const m = battle.m, art = battle.c.art, codec = battle.c.codec;
   const dec = (bts: Uint8Array) => toSimp(decodeCleanCstr(codec, bts));
   const slot = shipSlotByAddr(m, slotAddr);
@@ -767,7 +763,7 @@ export async function runDomBattleShipModal(battle: any, slotAddr: number, title
       size: "md",
       cancelable: true,
       closeLabel: capture ? "返回清单" : "关闭",
-      onCancel: () => resolve(cancelResult),
+      onCancel: () => resolve(capture ? false : undefined),
     });
     if (capture) {
       const recruit = document.createElement("button");
@@ -927,8 +923,7 @@ export function renderWideBattle(ctx: CanvasRenderingContext2D, scr: any, battle
   ctx.fillStyle = "#081222";
   ctx.fillRect(0, 0, vw, vh);
 
-  const useHd = battle?.c?.prefs?.hdPortTextures !== false;
-  const drewHd = useHd && renderHdBattle(ctx, scr, battle, vp);
+  const drewHd = renderHdBattle(ctx, scr, battle, vp);
   if (!drewHd) {
     if (scr.hdCanvas) {
       ctx.imageSmoothingEnabled = false;
@@ -946,5 +941,5 @@ export function renderWideBattle(ctx: CanvasRenderingContext2D, scr: any, battle
   ctx.strokeRect(x - 1, y - 1, w + 2, h + 2);
   ctx.restore();
 
-  if (hasDom() && scr._battleHudActive) syncDomBattleHud(battle);
+  if (scr._battleHudActive) syncDomBattleHud(battle);
 }

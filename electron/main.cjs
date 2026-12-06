@@ -223,12 +223,40 @@ function createWindow() {
   win.loadURL("uw2://app/index.html");
 }
 
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".woff2": "font/woff2",
+  ".bin": "application/octet-stream",
+  ".dat": "application/octet-stream",
+};
+
 app.whenReady().then(() => {
   registerStorageIpc();
-  protocol.handle("uw2", (request) => {
+  protocol.handle("uw2", async (request) => {
     const filePath = resolveStaticPath(request.url);
     if (!filePath) return new Response("Not Found", { status: 404 });
-    return net.fetch(pathToFileURL(filePath).toString(), { headers: request.headers });
+    if (request.headers.has("range")) {
+      return net.fetch(pathToFileURL(filePath).toString(), { headers: request.headers });
+    }
+    const buf = await fs.promises.readFile(filePath);
+    const ext = path.extname(filePath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || "application/octet-stream";
+    return new Response(buf, { status: 200, headers: { "Content-Type": contentType } });
   });
 
   createWindow();

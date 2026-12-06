@@ -1,7 +1,8 @@
 // ui/save_modal.ts — 现代无限槽位存盘工作台（IndexedDB 本地保存 + 导出 JSON + 导入 JSON/原版 KOUKAI2.DAT 自由选槽）
 import type { SaveSlotV2 } from "../save/format.ts";
 import type { InspectedImport } from "../save/store.ts";
-import { createDomModal, createScrollMemory, runDomYesNo, syncTabButtons } from "./modals.ts";
+import { createDomModal, createScrollMemory, runDomYesNo, syncTabButtons } from "./modal_base.ts";
+import { isDomTitleEntryLocked, subscribeTitleEntryLock } from "./title_screen.ts";
 
 export interface SaveModalBridge {
   getSlots: () => Promise<Array<SaveSlotV2 | null>>;
@@ -19,6 +20,7 @@ export interface SaveModalBridge {
   getSaveLocation?: () => Promise<string | null>;
   openSaveFolder?: () => Promise<boolean>;
   exportSaveFile?: (filename: string, text: string) => Promise<"saved" | "canceled" | "unsupported">;
+  onPreviewSlot?: (slot: SaveSlotV2 | null) => void;
   onToast: (msg: string) => void;
 }
 
@@ -81,6 +83,8 @@ export class ModernSaveModal {
       let cachedAuto: SaveSlotV2 | null = null;
       let lastDeleted: { key: number | "auto"; slot: SaveSlotV2; label: string } | null = null;
       let busy = false;
+      let lastPreviewKey = "";
+      let unsubEntryLock: (() => void) | null = null;
 
       const canSaveInManage = () =>
         mode === "manage" && Boolean(this.bridge.canSaveCurrent?.() && this.bridge.saveCurrentToSlot);
@@ -89,6 +93,8 @@ export class ModernSaveModal {
       const finish = (result: number | "auto" | null) => {
         if (settled) return;
         settled = true;
+        unsubEntryLock?.();
+        unsubEntryLock = null;
         this.active = false;
         h.close();
         resolve(result);
@@ -558,6 +564,16 @@ export class ModernSaveModal {
             ? null
             : (cachedSlots[selKey] ?? null);
 
+        if (mode !== "save" && this.bridge.onPreviewSlot) {
+          const previewKey = curSlot
+            ? `${curSlot.summary.campaign ?? curSlot.state?.campaign ?? "uw2"}:${curSlot.summary.portId}`
+            : "";
+          if (previewKey !== lastPreviewKey) {
+            lastPreviewKey = previewKey;
+            this.bridge.onPreviewSlot(curSlot);
+          }
+        }
+
         if (selKey === "new") {
           const idx = nextAppendIndex();
           box.innerHTML = `<div class="uw2-detail-title">槽位 ${idx + 1}</div>`;
@@ -595,20 +611,30 @@ export class ModernSaveModal {
           actRow.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;";
 
           if (mode === "load") {
+            const warmupLocked = isDomTitleEntryLocked();
             const loadBtn = document.createElement("button");
             loadBtn.className = "uw2-btn uw2-btn-primary";
-            loadBtn.textContent = "读取";
-            loadBtn.addEventListener("click", () => finish(selKey as number | "auto"));
+            loadBtn.textContent = warmupLocked ? "等待着色器预热…" : "读取";
+            loadBtn.disabled = warmupLocked;
+            if (warmupLocked) loadBtn.title = "正在编译着色器与初始化资源，就绪后即可读取";
+            loadBtn.addEventListener("click", () => {
+              if (!isDomTitleEntryLocked()) finish(selKey as number | "auto");
+            });
             actRow.appendChild(loadBtn);
           } else if (mode === "manage" && this.bridge.loadFromSlot && (typeof selKey === "number" || selKey === "auto")) {
             const key = selKey;
             const itemLabel = key === "auto" ? "自动存档" : `槽位 ${key + 1}`;
+            const warmupLocked = isDomTitleEntryLocked();
             const canLoad = !this.bridge.canLoadCurrent || this.bridge.canLoadCurrent();
             const loadBtn = document.createElement("button");
             loadBtn.className = "uw2-btn uw2-btn-primary";
-            loadBtn.textContent = "读取";
+            loadBtn.textContent = !canLoad && warmupLocked ? "等待着色器预热…" : "读取";
             loadBtn.disabled = !canLoad;
-            if (!canLoad) loadBtn.title = "请先返回主界面或结束当前对话/战斗后再读档";
+            if (!canLoad) {
+              loadBtn.title = warmupLocked
+                ? "正在编译着色器与初始化资源，就绪后即可读取"
+                : "请先返回主界面或结束当前对话/战斗后再读档";
+            }
             loadBtn.addEventListener("click", async () => {
               if (busy || !this.bridge.loadFromSlot) return;
               busy = true;
@@ -704,6 +730,9 @@ export class ModernSaveModal {
         h.body.appendChild(split);
       });
 
+      unsubEntryLock = subscribeTitleEntryLock(() => {
+        if (!settled) render();
+      });
       void reloadData(true);
     });
   }

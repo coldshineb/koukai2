@@ -1,7 +1,7 @@
 // ui/buildings/shipyard_parts.ts — 造船厂工作台共用子组件与剩余货物分配弹窗（从 shipyard.ts 拆分）
 import { GameConst, ShipSlotFlag, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot, heroShipSlot } from "../../model/world_helpers.ts";
-import { createDomModal, preserveScroll, runDomYesNo } from "../modals.ts";
+import { createDomModal, preserveScroll, runDomYesNo } from "../modal_base.ts";
 import { decodeCleanCstr, toSimp } from "../text_util.ts";
 import { capMsg } from "./shared.ts";
 

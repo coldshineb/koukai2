@@ -1,5 +1,5 @@
 // ui/buildings/gamble.ts — 酒馆赌博面板（二十一点与扑克骰子）
-import { createDomModal, getComposedPortraitSrc, getGraphArtUrl, getPersonPortraitSrc, hasDom, mountBuildingBanner, syncTabButtons } from "../modals.ts";
+import { createDomModal, getComposedPortraitSrc, getGraphArtUrl, getPersonPortraitSrc, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import { personRawBytes } from "../../model/world_helpers.ts";
 
 const SUITS = ["♠", "♥", "♦", "♣"];
@@ -16,7 +16,6 @@ function cardHtml(c: number, hidden = false): string {
 }
 
 export async function runDomGamble(gamble: any): Promise<void> {
-  if (!hasDom()) return;
   let activeTab = 0; // 0 = 二十一点, 1 = 扑克骰子
 
   // 二十一点状态

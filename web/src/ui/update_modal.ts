@@ -8,7 +8,7 @@ import {
   openExternalUrl,
   type UpdateCheckResult,
 } from "../core/updater.ts";
-import { createDomModal, hasDom } from "./modals.ts";
+import { createDomModal } from "./modal_base.ts";
 
 function statusMeta(res: UpdateCheckResult | null, loading: boolean): { badge: string; cls: string; title: string } {
   if (loading) {
@@ -44,8 +44,6 @@ function statusMeta(res: UpdateCheckResult | null, loading: boolean): { badge: s
 }
 
 export function openDomUpdateModal(ctx?: { prefs?: UserPrefs } | null): Promise<void> {
-  if (!hasDom()) return Promise.resolve();
-
   return new Promise(resolve => {
     let settled = false;
     let loading = true;

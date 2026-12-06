@@ -1,8 +1,8 @@
 // screen.js — 现代 HD 2D Canvas 混合显示模型 (兼容原版 640x400 逻辑座标 + 2x HD RGBA PNG 图层)
 // 逻辑分辨率: 640x400 (置于 640x480 画面第 40 行起)，内部以 HD_SCALE=2 (1280x960) 输出，
 // 让任何高清重绘 PNG 皆可直接以原生真彩与高分辨率绘制于 hdCanvas，并与原版文字/窗口图层无缝合成。
-import { hasDom, syncDomDialog } from "../ui/modals.ts";
-import { hideDomWorldHud } from "../ui/hud.ts";
+import { syncDomDialog } from "../ui/modal_base.ts";
+import { hideDomWorldHud } from "../ui/world_hud.ts";
 import { hideDomBattleHud } from "../ui/battle_hud.ts";
 import { hideDomDuelHud } from "../ui/duel_hud.ts";
 import { toSimp } from "../ui/t2s.ts";
@@ -592,7 +592,7 @@ export class Screen {
       // 模式 A: 自适应全屏现代游戏布局
       this.wideRenderer(this.ctx, this);
       // 现代底部对话栏（浏览器使用与读取进度同款的羊皮纸 DOM 对话卡）
-      if (hasDom()) syncDomDialog(this.wideArt, this.wideDialog);
+      syncDomDialog(this.wideArt, this.wideDialog);
       // 原生现代 Canvas 浮层 (小地图 / 世界航海图等)
       for (const fn of this.wideOverlays) fn(this.ctx, this);
       if (maxPal < 15) {
@@ -602,7 +602,7 @@ export class Screen {
       this.dirty = false;
       return;
     }
-    if (hasDom()) { syncDomDialog(null, null); hideDomWorldHud(); hideDomBattleHud(); hideDomDuelHud(); }
+    syncDomDialog(null, null); hideDomWorldHud(); hideDomBattleHud(); hideDomDuelHud();
     if (this.canvas?.style) this.canvas.style.imageRendering = "";
 
     if (typeof document !== "undefined" && document.body?.dataset?.uw2FromOpening === "1") {

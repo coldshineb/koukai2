@@ -1,7 +1,7 @@
 // input.js — 把浏览器键盘/鼠标事件送进原版输入模型 (core/sys.js)
 import { keyToBios } from "./keymap.js";
 import { SCREEN_W, CANVAS_H, Y_OFFSET, VIEW_W, VIEW_H, LEGACY_SCALE, LEGACY_OFF_X } from "./screen.js";
-import { isWidePromptInputLocked, isWorldInputLocked } from "../ui/modals.ts";
+import { isWidePromptInputLocked, isWorldInputLocked } from "../ui/modal_base.ts";
 
 // 浏览器保留键 (刷新 / 强制刷新 / 开发者工具): 不送进游戏、不 preventDefault。
 // 原版只看单独的 F5 (numpad.js 0x3f = 填入最大值) 等; DOS 下 Ctrl+F5 是另一个扫描码 (0x62), 原版本来就不当作 F5, 所以放行不影响原版操作。
@@ -37,7 +37,7 @@ export function bindInput(canvas, sys, scr = null) {
     const tag = e.target?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if (browserReserved(e)) return;
-    if (scr?.wideRenderer && !e.ctrlKey && !e.altKey && !e.metaKey && /^F[1-4]$/.test(e.key)) return;
+    if (!e.ctrlKey && !e.altKey && !e.metaKey && /^F[1-4]$/.test(e.key)) return;
     const k = keyToBios(e); if (!k) return;
     const dirKey = !e.ctrlKey && !e.altKey && !e.metaKey ? MOVE_CODE_TO_KEY[e.code] : 0;
     if (dirKey && !e.repeat && !isWorldInputLocked()) sys.setDirHeld?.(e.code, dirKey, true);

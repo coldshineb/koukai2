@@ -18,7 +18,8 @@ import { CellSelect } from "../ui/dos/cellsel.js";
 import { FleetAI } from "../game/fleetai.js";
 import { MainExit } from "../game/endgame.js";
 import { Land } from "./land.js";
-import { DiscoveryFlag, GameConst, SeaFlag2, SkillFlag } from "../model/flags.ts";
+import { DiscoveryFlag, FleetFlag, GameConst, SeaFlag2, SkillFlag } from "../model/flags.ts";
+import { TICK_MS } from "../core/sys.js";
 import { ListSelect } from "../ui/dos/listsel.js";
 import {
   WorldConst,
@@ -55,6 +56,7 @@ const seaUmax = (a, b) => ((a & 0xffff) < (b & 0xffff) ? b & 0xffff : a & 0xffff
 const seaSgn = v => (v < 0 ? -1 : v > 0 ? 1 : 0);                                    // seg0:4dde
 const seaWarned = new Set();
 const seaTodo = n => { if (!seaWarned.has(n)) { seaWarned.add(n); console.warn("尚未移植: " + n); } };
+const seaNowMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 export class SeaScene extends PortScene {
   constructor(ctx, P) {
@@ -71,6 +73,12 @@ export class SeaScene extends PortScene {
     this._lastDirectCheckKey = null;
     this._lastPathCost = 0;
     this._lastPathEntryCell = 0;
+    this._heroAutoCellKey = null;
+    this._heroAutoDir = -1;
+    this._heroStuckTicks = 0;
+    this._heroTileTicks = 0;
+    this._heroLastKey = null;
+    this._heroLastTileKey = null;
   }
   heroFixDelegate(f) {
     const F = this.asFleet(f);
@@ -93,6 +101,12 @@ export class SeaScene extends PortScene {
     this._delegatedPortId = portId;
     this._delegateDirectFallback = false;
     this._lastDirectCheckKey = null;
+    this._heroAutoCellKey = null;
+    this._heroAutoDir = -1;
+    this._heroStuckTicks = 0;
+    this._heroTileTicks = 0;
+    this._heroLastKey = null;
+    this._heroLastTileKey = null;
   }
   resolveDelegatedPortId(F) {
     const m = this.m, g = m.globals;
@@ -223,6 +237,7 @@ export class SeaScene extends PortScene {
     this.a9c8 = 0;
     this.seaPanel();                                                   // 8067
     this.needle = 0xff;
+    this.resetSeaInterp();
     if ((g.weather & 15) === 1) this.stormSound();                     // 9768(DS:0c5a) + 9804(0x30)
     sys.mouseShow();
     if (!immediate) await palette.fadeToTarget();
@@ -311,6 +326,153 @@ export class SeaScene extends PortScene {
     this.sprite((dx + 6) * 2, dy * 16 + 8, si);
     this.invalidate(24 * dy + dx);                                     // 2119
   }
+  _exactFleetCoord(fl) {
+    const subX = Math.max(-0.99, Math.min(0.99, seaS8(fl.subX) / 60));
+    const subY = Math.max(-0.99, Math.min(0.99, seaS8(fl.subY) / 60));
+    const wx = (((this.wx(fl.addr) + subX) % 0x870) + 0x870) % 0x870;
+    const wy = Math.max(0, Math.min(0x438 - 1, this.wy(fl.addr) + subY));
+    return [wx, wy];
+  }
+  _snapshotFleets(targetMap) {
+    targetMap.clear();
+    const m = this.m;
+    const heroFl = fleetByAddr(m, this.fleet);
+    targetMap.set(this.fleet, this._exactFleetCoord(heroFl));
+    for (let k = 0; k < WorldConst.TOTAL_FLEETS; k++) {
+      const fl = m.fleet(k);
+      if (fl.addr === this.fleet) continue;
+      if ((fl.flags & FleetFlag.IN_PORT) || !(fl.flags & FleetFlag.AT_SEA)) continue;
+      targetMap.set(fl.addr, this._exactFleetCoord(fl));
+    }
+  }
+  _seaClockNow() {
+    const sys = this.c?.sys;
+    return sys?._frameDriverActive && typeof sys.lastFrameMs === "number" ? sys.lastFrameMs : seaNowMs();
+  }
+  _ensureSeaInterp() {
+    if (!this._seaInterp) this.resetSeaInterp();
+    return this._seaInterp;
+  }
+  resetSeaInterp() {
+    const now = this._seaClockNow();
+    const stepMs = Math.max(TICK_MS, (1 + (this.m.globals.seaSpeed || 0)) * TICK_MS);
+    const prev = new Map();
+    const curr = new Map();
+    const pendingPrev = new Map();
+    this._snapshotFleets(prev);
+    for (const [addr, pos] of prev) curr.set(addr, [pos[0], pos[1]]);
+    this._seaInterp = { accumMs: 0, lastWallMs: now, stepMs, prev, curr, pendingPrev, seq: 0, stepStartMs: now, steerSnapHero: null };
+    this._seaSubStepsThisFrame = 0;
+  }
+  beginSeaStepSnapshot() {
+    const st = this._ensureSeaInterp();
+    st.stepStartMs = seaNowMs();
+    st.pendingPrev ??= new Map();
+    this._snapshotFleets(st.pendingPrev);
+    if (st.steerSnapHero) {
+      st.pendingPrev.set(this.fleet, st.steerSnapHero);
+      st.steerSnapHero = null;
+    }
+  }
+  commitSeaStepSnapshot() {
+    const st = this._ensureSeaInterp();
+    const wallNow = seaNowMs();
+    const bigPause = wallNow - st.stepStartMs > 160;
+    this._snapshotFleets(st.curr);
+    const nextPrev = st.pendingPrev ?? st.prev;
+    for (const [addr, curPos] of st.curr) {
+      const prevPos = nextPrev.get(addr);
+      if (bigPause || !prevPos) {
+        nextPrev.set(addr, [curPos[0], curPos[1]]);
+        continue;
+      }
+      const dx = this.wrapDeltaX(prevPos[0], curPos[0]);
+      const dy = curPos[1] - prevPos[1];
+      if (Math.hypot(dx, dy) > 2.5) nextPrev.set(addr, [curPos[0], curPos[1]]);
+    }
+    if (st.pendingPrev) {
+      st.pendingPrev = st.prev;
+      st.prev = nextPrev;
+    }
+    if (bigPause) {
+      st.accumMs = 0;
+      st.lastWallMs = this._seaClockNow();
+    }
+    st.stepMs = Math.max(TICK_MS, (1 + (this.m.globals.seaSpeed || 0)) * TICK_MS);
+    st.seq++;
+  }
+  getSeaInterpAlpha(tNow = seaNowMs()) {
+    const st = this._seaInterp;
+    if (!st) return 1;
+    if (this.c?.sys?._frameDriverActive) {
+      return Math.max(0, Math.min(1, st.stepMs > 0 ? st.accumMs / st.stepMs : 1));
+    }
+    const scale = Math.max(0, this.c?.sys?.timeScale ?? 1);
+    const dt = Math.max(0, Math.min(50, tNow - st.lastWallMs));
+    const liveAccum = st.accumMs + dt * scale;
+    return Math.max(0, Math.min(1, st.stepMs > 0 ? liveAccum / st.stepMs : 1));
+  }
+  async waitSeaStepPace() {
+    const { sys, menu } = this.c, g = this.m.globals;
+    const st = this._ensureSeaInterp();
+    const calcStepMs = () => Math.max(TICK_MS, (1 + (g.seaSpeed || 0)) * TICK_MS);
+    const readNow = () => this._seaClockNow();
+    st.stepMs = calcStepMs();
+    let now = readNow();
+    let dt = Math.max(0, Math.min(80, now - st.lastWallMs));
+    st.lastWallMs = now;
+    const scale0 = Math.max(0, sys.timeScale ?? 1);
+    if (scale0 > 0) st.accumMs += dt * scale0;
+
+    while (st.accumMs < st.stepMs || (this._seaSubStepsThisFrame || 0) >= 6) {
+      if (this.timeAbort() || g.port !== GameConst.EMPTY_SLOT || this._pendingTeleportPort !== undefined) return;
+      const hasInput = this.pendingCmd !== undefined
+        || (sys.timeScale !== 0 && (menu.source() || sys.mouse?.lastClick || sys.heldDirKey?.()));
+      if (hasInput) {
+        const F = heroFleet(this.m);
+        const prevDir = F.dir;
+        const prevStopped = Boolean(g.seaFlags2 & 0x20);
+        const tBefore = seaNowMs();
+        await this.seaInput();
+        const modalDelay = seaNowMs() - tBefore > 60;
+        st.stepMs = calcStepMs();
+        if (this.timeAbort() || g.port !== GameConst.EMPTY_SLOT || this._pendingTeleportPort !== undefined) return;
+        const nowStopped = Boolean(g.seaFlags2 & 0x20);
+        if (!nowStopped && (prevStopped || F.dir !== prevDir)) {
+          const prevPos = st.prev.get(this.fleet);
+          const currPos = st.curr.get(this.fleet);
+          if (prevPos && currPos) {
+            const alpha = Math.max(0, Math.min(1, st.stepMs > 0 ? st.accumMs / st.stepMs : 1));
+            const dx = this.wrapDeltaX(prevPos[0], currPos[0]);
+            const dy = currPos[1] - prevPos[1];
+            if (Math.hypot(dx, dy) <= 2.5) {
+              const wx = (((prevPos[0] + dx * alpha) % 0x870) + 0x870) % 0x870;
+              const wy = Math.max(0, Math.min(0x438 - 1, prevPos[1] + dy * alpha));
+              st.steerSnapHero = [wx, wy];
+            }
+          }
+          st.accumMs = 0;
+          st.lastWallMs = readNow();
+          return;
+        }
+        if (modalDelay) st.lastWallMs = readNow();
+      }
+      if ((this._seaSubStepsThisFrame || 0) >= 6 && st.accumMs >= st.stepMs) {
+        st.accumMs = Math.min(st.accumMs, st.stepMs * 0.99);
+      }
+      await sys.poll();
+      this._seaSubStepsThisFrame = 0;
+      now = readNow();
+      dt = Math.max(0, Math.min(80, now - st.lastWallMs));
+      st.lastWallMs = now;
+      st.stepMs = calcStepMs();
+      const scale = Math.max(0, sys.timeScale ?? 1);
+      if (scale > 0) st.accumMs += dt * scale;
+    }
+    st.accumMs -= st.stepMs;
+    if (st.accumMs > st.stepMs * 2) st.accumMs = st.stepMs * 0.99;
+    this._seaSubStepsThisFrame = (this._seaSubStepsThisFrame || 0) + 1;
+  }
   // 6cfc 每个时刻的海上画面: 区域、探索、延迟 ([0ca6] 海上速度)、地图、舰队、日期、风向/海流/航向、船速、光标
   async seaTick() {
     const { sys, menu, con, printf } = this.c, m = this.m, g = m.globals;
@@ -319,29 +481,31 @@ export class SeaScene extends PortScene {
     // 507c: 空函数
     this.toggle ^= 1;
     this.viewOffset();
-    if (g.seaSpeed) {
-      sys.timer.set(g.seaSpeed);
-      while (sys.timer.get()) {
-        if ((menu.source() && sys.timeScale !== 0) || this.pendingCmd !== undefined || this.timeAbort()) break;
-        await sys.poll();
+    if (sys.timer.virtual) {
+      if (g.seaSpeed) {
+        sys.timer.set(g.seaSpeed);
+        while (sys.timer.get()) {
+          if ((menu.source() && sys.timeScale !== 0) || this.pendingCmd !== undefined || this.timeAbort()) break;
+          await sys.poll();
+        }
       }
     } else {
-      while (sys.timeScale === 0 && !sys.timer.virtual && this.pendingCmd === undefined && !this.timeAbort()) {
-        await sys.poll();
-      }
+      await this.waitSeaStepPace();
     }
     sys.mouseHide();
     this.drawMap();
-    const w = g.weather & 15;
-    if (w === 0 || w === 2) {
-      for (let row = 0; row < 0x17; row++) for (let k = 0; k < 0x46; k++) {
-        const F = m.fleet(k), dx = seaS16(F.x) - this.vx1006, dy = seaS16(F.y) - this.vy1008;
-        if (dx < 0 || dx >= 0x17 || row !== dy) continue;
-        if (F.flags & 0x10 || !(F.flags & 1)) continue;
-        if (this.landAt(seaS16(F.x), seaS16(F.y))) continue;
-        this.drawFleet(F, k, false);
-      }
-    } else this.drawFleet(heroFleet(m), 0, true);
+    this.ui.stage.runClassicOnly(() => {
+      const w = g.weather & 15;
+      if (w === 0 || w === 2) {
+        for (let row = 0; row < 0x17; row++) for (let k = 0; k < 0x46; k++) {
+          const F = m.fleet(k), dx = seaS16(F.x) - this.vx1006, dy = seaS16(F.y) - this.vy1008;
+          if (dx < 0 || dx >= 0x17 || row !== dy) continue;
+          if (F.flags & 0x10 || !(F.flags & 1)) continue;
+          if (this.landAt(seaS16(F.x), seaS16(F.y))) continue;
+          this.drawFleet(F, k, false);
+        }
+      } else this.drawFleet(heroFleet(m), 0, true);
+    });
     this.seaDate();
     this.dials();                                                      // 8fbf
     this.ui.stage.runClassicOnly(() => { con.setCursor(0x45, 0xd0); printf(this.SS.speed, (this.speed + 1) >> 1); });
@@ -684,26 +848,33 @@ export class SeaScene extends PortScene {
       return [0x38, 0x39, 0x36, 0x33, 0x32, 0x31, 0x34, 0x37][oct];
     };
     const translateSeaKey = k => {
-      if (k === 0x1e) return 0x38;      // ↑ -> 北 (8)
-      if (k === 0x1f) return 0x32;      // ↓ -> 南 (2)
-      if (k === 0x1d) return 0x34;      // ← -> 西 (4)
-      if (k === 0x1c) return 0x36;      // → -> 东 (6)
+      if (k === 0x1e || k === 0x77 || k === 0x57) return 0x38;      // ↑ / W -> 北 (8)
+      if (k === 0x1f || k === 0x73 || k === 0x53) return 0x32;      // ↓ / S -> 南 (2)
+      if (k === 0x1d || k === 0x61 || k === 0x41) return 0x34;      // ← / A -> 西 (4)
+      if (k === 0x1c || k === 0x64 || k === 0x44) return 0x36;      // → / D -> 东 (6)
       return k;
     };
-    const readSeaKey = allowClassicMapClick => this.ui.stage.translateSeaInput({
-      key: translateSeaKey(this.readInput()),
-      sys,
-      steerFromViewPos,
-      onClassicMapClick: allowClassicMapClick ? () => {
-        this.a9c8 |= 2;
-        const p = sys.mousePos(), x = p.x - 0x60, y = p.y - 8;
-        if (x >= 0 && x < 0x180 && y >= 0 && y < 0x180) {
-          this.a9c8 &= 0xfd;
-          return ((x >> 7) + 3 * ((0x180 - y) >> 7) + 0x31) & 0xff;
-        }
-        return 0xff;
-      } : undefined,
-    });
+    const readSeaKey = allowClassicMapClick => {
+      let rawKey = this.readInput();
+      if (!rawKey && !sys.timer.virtual && !(this.a9c8 & 1) && !sys.mouse?.lastClick) {
+        const held = sys.heldDirKey?.() ?? 0;
+        if (held) rawKey = held;
+      }
+      return this.ui.stage.translateSeaInput({
+        key: translateSeaKey(rawKey),
+        sys,
+        steerFromViewPos,
+        onClassicMapClick: allowClassicMapClick ? () => {
+          this.a9c8 |= 2;
+          const p = sys.mousePos(), x = p.x - 0x60, y = p.y - 8;
+          if (x >= 0 && x < 0x180 && y >= 0 && y < 0x180) {
+            this.a9c8 &= 0xfd;
+            return ((x >> 7) + 3 * ((0x180 - y) >> 7) + 0x31) & 0xff;
+          }
+          return 0xff;
+        } : undefined,
+      });
+    };
     let key = readSeaKey(true);                                        // 210f1
     if (key === 0x30 || key === 0x1b) this.a9c8 |= 1;
     if (this.a9c8 & 1) { key = 0; this.cursor = 0x2570; sys.setCursorShape(0x2570); await menu.waitRelease(); }
@@ -743,8 +914,12 @@ export class SeaScene extends PortScene {
       });
     }
     if (di < 13 && !((g.seaFlags2 & 0x18) && di < 9)) {
-      if (di < 8) this.steer(di);                                       // 20fec
-      else if (di === 8) await this.chooseDest();                        // 2e09:310b
+      let needPanel = di >= 8;
+      if (di < 8) {
+        const F = heroFleet(this.m);
+        needPanel = F.dir !== di || Boolean(g.seaFlags2 & 0xa0);
+        this.steer(di);                                                 // 20fec
+      } else if (di === 8) await this.chooseDest();                      // 2e09:310b
       else {
         sys.mouseHide();
         const cm = this.commandsObj();
@@ -755,7 +930,7 @@ export class SeaScene extends PortScene {
         if (this.timeAbort()) return;
         con.left = 0; con.right = 0x50;                                 // [8a20] = 0, [8a22] = 0x50
       }
-      if (!this.c.palette.ending) this.seaPanel();                      // 8067
+      if (needPanel && !this.c.palette.ending) this.seaPanel();        // 8067
     }
     if (this.a9c8 & 1) await this.c.menu.waitRelease();
     this.a9c8 &= 0xfc;
@@ -773,9 +948,11 @@ export class SeaScene extends PortScene {
   }
   // 9537(base): seacompass.png 第 (指针 + base) 张
   helmDraw(base) {
-    const n = this.needle; if (n === 0xff) return;
-    const col = n > 4 ? 0x3e : n === 0 || n === 4 ? 0x43 : 0x48, y = n < 2 || n === 7 ? 0x110 : n === 2 || n === 6 ? 0x138 : 0x160;
-    this.c.art?.drawSheetTile(this.c.scr, "seacompass", n + base, col * 8, y);
+    this.ui.stage.runClassicOnly(() => {
+      const n = this.needle; if (n === 0xff) return;
+      const col = n > 4 ? 0x3e : n === 0 || n === 4 ? 0x43 : 0x48, y = n < 2 || n === 7 ? 0x110 : n === 2 || n === 6 ? 0x138 : 0x160;
+      this.c.art?.drawSheetTile(this.c.scr, "seacompass", n + base, col * 8, y);
+    });
   }
   cellSel() { return (this.c.cellSel ??= new CellSelect(this.c)); }
   // 2e09:310b = 3119b 指定目的地 (舵轮中央 '5' / 委任到达后未进港): [1005] |= 20 (停船), 光标 = 十字 0x2840 ([06d6]);
@@ -874,10 +1051,15 @@ export class SeaScene extends PortScene {
     else { const n = F.getRoutePts(F.routeFlags & 7); tx = this.nodeW(n, 0) & 0x7fff; ty = this.nodeW(n, 2); }
     const fx = F.x, fy = F.y;
     if (this.heroFixDelegate(F)) tx = this.wrapX(fx, tx);
+    const fixHero = this.heroFixDelegate(F);
+    const cellKey = fixHero ? `${fx},${fy},${tx},${ty},${exR.routeMode & 0xa0}` : null;
+    if (fixHero && !(exR.routeMode & 2) && this._heroAutoCellKey === cellKey && this._heroAutoDir >= 0 && this._heroAutoDir <= 7) {
+      return this._heroAutoDir;
+    }
     const di = Math.abs(seaS16(fx - tx)) & 0xffff, dy = Math.abs(seaS16(fy - ty)) & 0xffff;   // seg0:4d76
     let ex, ey;
     if (exR.routeMode & 2) {
-      const span = this.heroFixDelegate(F) && seaS16(dy) >= seaS16(di) ? seaS16(dy) : seaS16(di);
+      const span = fixHero && seaS16(dy) >= seaS16(di) ? seaS16(dy) : seaS16(di);
       exR.routeErr = -Math.trunc(span / 2);
       exR.routeMode &= 0xfd;
     }
@@ -890,7 +1072,12 @@ export class SeaScene extends PortScene {
       const e = seaS16(exR.routeErr + di); exR.routeErr = e;
       if (e < 0) ex = 0; else { exR.routeErr = e - dy; ex = seaSgn(seaS16(tx - fx)); }
     }
-    return this.SJ.tab.dir3[3 * ey + ex + 4];
+    const dir = this.SJ.tab.dir3[3 * ey + ex + 4];
+    if (fixHero) {
+      this._heroAutoCellKey = cellKey;
+      this._heroAutoDir = dir;
+    }
+    return dir;
   }
   // 1fd9:4432 = 241c2: 已到达目前路线格的地点 → 下一格 (24206); 舰队在区域内 → 240a7; 否则 (只有舰队 AI 会走到) 清中途点, 需搜索时 232a6
   route(f) {
@@ -1396,12 +1583,16 @@ export class SeaScene extends PortScene {
     return 1;
   }
   recoverDelegateRoute(F) {
+    this._heroAutoCellKey = null;
+    this._heroAutoDir = -1;
     const exR = getFleetRouteExtra(F);
     exR.routeMode = (exR.routeMode & ~0xa8) | 0x42;
     F.routeFlags &= ~0xf0;
     this.routeSearch(F);
   }
   recoverBlockedStep(F, prefDir, out) {
+    this._heroAutoCellKey = null;
+    this._heroAutoDir = -1;
     const exR = getFleetRouteExtra(F), W = this.midPt(F);
     exR.routeMode = (exR.routeMode & ~0x80) | 2;
     if (!this.regionRoute(F)) this.recoverDelegateRoute(F);
@@ -1451,8 +1642,10 @@ export class SeaScene extends PortScene {
     if (si !== 8) {
       const a = m.globals.portFlags;
       this.speed = this.shipSpeedAt(si, a & 7, (a & 0x38) >> 3) & 0xff;   // [bdac] (海流方向/强度是传入的参数, 但 314eb 没有用到)
-      const ox = F.x, oy = F.y, out = {};
+      const ox = F.x, oy = F.y, oSubX = F.subX, oSubY = F.subY, out = {};
       if (this.stepFleet(si, out)) {
+        this._heroAutoCellKey = null;
+        this._heroAutoDir = -1;
         si = (si + 1) & 7;
         if (this.stepFleet(si, out)) {
           si = (si - 2) & 7;
@@ -1463,19 +1656,32 @@ export class SeaScene extends PortScene {
         }
       }
       if (this.navFixEnabled() && (m.globals.seaFlags2 & 0x80)) {
-        const posKey = `${F.x},${F.y}`;
-        if (this._heroLastKey === posKey) {
+        const exactKey = `${F.x},${F.y},${F.subX},${F.subY}`;
+        if (this._heroLastKey === exactKey) {
           this._heroStuckTicks = (this._heroStuckTicks || 0) + 1;
-          if (this._heroStuckTicks >= 8 && (this.speed > 0 || (m.globals.windCur & 7) > 0)) {
-            this.recoverBlockedStep(F, si, out);
-            if (F.x !== ox || F.y !== oy) this._heroStuckTicks = 0;
-          }
         } else {
-          this._heroLastKey = posKey;
+          this._heroLastKey = exactKey;
           this._heroStuckTicks = 0;
+        }
+        const tileKey = `${F.x},${F.y}`;
+        if (this._heroLastTileKey === tileKey) {
+          this._heroTileTicks = (this._heroTileTicks || 0) + 1;
+        } else {
+          this._heroLastTileKey = tileKey;
+          this._heroTileTicks = 0;
+        }
+        if ((this._heroStuckTicks >= 8 || this._heroTileTicks >= 64) && (this.speed > 0 || (m.globals.windCur & 7) > 0)) {
+          this.recoverBlockedStep(F, si, out);
+          if (F.x !== ox || F.y !== oy || F.subX !== oSubX || F.subY !== oSubY) {
+            this._heroStuckTicks = 0;
+            this._heroTileTicks = 0;
+          }
         }
       } else {
         this._heroStuckTicks = 0;
+        this._heroTileTicks = 0;
+        this._heroLastKey = null;
+        this._heroLastTileKey = null;
       }
       if (out.crossed) {
         this.item = Math.trunc(seaS16(F.x) / 0x2d0) & 0xff;             // 849a 换 WORLDMAP 项

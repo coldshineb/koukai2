@@ -2,7 +2,7 @@
 import { GameConst } from "../../model/flags.ts";
 import { personRawBytes } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
-import { createDomModal, getPersonPortraitSrc, mountBuildingBanner } from "../modals.ts";
+import { createDomModal, getPersonPortraitSrc, mountBuildingBanner } from "../modal_base.ts";
 import {
   renderPersonDetailsCard,
   renderPersonListItem,

@@ -12,27 +12,27 @@ fs.mkdirSync(path.dirname(ENTRY), { recursive: true });
 fs.writeFileSync(
   ENTRY,
   `
-export { createDomModal, lockWidePromptInput, runDomFloatingYesNo, runDomList, runDomMenu, syncDomDialog } from "../../web/src/ui/modals.ts";
+export { createDomModal, lockWidePromptInput, runDomFloatingYesNo, runDomList, runDomMenu, syncDomDialog } from "../../web/src/ui/modal_base.ts";
 export { ModernSaveModal } from "../../web/src/ui/save_modal.ts";
 export { renderPersonDetailsCard, renderPersonListItem, renderPersonStatGrid } from "../../web/src/ui/info_cards.ts";
 export { ModernShell } from "../../web/src/ui/shell.ts";
-export { mountDomWorldChart } from "../../web/src/ui/info_maps.ts";
+export { mountDomWorldChart } from "../../web/src/ui/map_modal.ts";
 export { GameRuntime } from "../../web/src/core/runtime.ts";
-export { syncDomWorldHud } from "../../web/src/ui/hud.ts";
+export { syncDomWorldHud } from "../../web/src/ui/world_hud.ts";
 export { bindInput } from "../../web/src/core/input.js";
 export { runDomShipyardWorkbench } from "../../web/src/ui/buildings/shipyard.ts";
 export { Monthly } from "../../web/src/game/monthly.js";
 export { GameState } from "../../web/src/game/state.js";
 export { LegacyGameUI } from "../../web/src/ui/dos/legacy_presenter.ts";
-export { ModernGameUI } from "../../web/src/ui/modern/modern_ui.ts";
+export { ModernGameUI } from "../../web/src/ui/modern/presenter.ts";
 export { PortScene } from "../../web/src/scenes/port.js";
 export { SeaScene } from "../../web/src/scenes/sea.js";
-export { ModernListSelect } from "../../web/src/ui/modern/modern_controls.ts";
+export { ModernListSelect } from "../../web/src/ui/modern/controls.ts";
 export { runDomDelegatePortPicker } from "../../web/src/ui/delegate_port_modal.ts";
 export { runDomPersonPicker } from "../../web/src/ui/person_picker_modal.ts";
-export { INFO_HUB_TAB, runDomInfoHub } from "../../web/src/ui/info_hub.ts";
-export { FLEET_HUB_TAB, runDomFleetHub } from "../../web/src/ui/fleet_panel.ts";
-export { runDomOrderHub } from "../../web/src/ui/order_hub.ts";
+export { INFO_HUB_TAB, runDomInfoHub } from "../../web/src/ui/info_modal.ts";
+export { FLEET_HUB_TAB, runDomFleetHub } from "../../web/src/ui/fleet_modal.ts";
+export { runDomOrderHub } from "../../web/src/ui/order_modal.ts";
 export { UI_STR } from "../../web/src/ui/strings.ts";
 export { pickCrewSpeaker, setHeroMoney, setPartySalaryUnit, writeCstrAtAddr, fleetShipSlot, heroFleet } from "../../web/src/model/world_helpers.ts";
 export { GameConst, ShipSlotFlag, SkillFlag, WorkDS } from "../../web/src/model/flags.ts";
@@ -1491,6 +1491,12 @@ await test("ModernShell settings button auto-pauses sys.timeScale and restores p
     let clearedDirs = 0;
     const sys = { timeScale: 1, clearHeldDirs: () => { clearedDirs++; } };
     const rt = new M.GameRuntime({ sys, bgm: null, sfx: null });
+    assert.equal(rt.settings.speed, 1, "default UI speed tier stays 1");
+    assert.equal(sys.timeScale, 1, "global 1x speed tier stays 1x");
+    rt.setSpeed(4);
+    assert.equal(sys.timeScale, 4);
+    rt.setSpeed(1);
+    assert.equal(sys.timeScale, 1);
     rt.setSpeed(2);
     assert.equal(sys.timeScale, 2);
 
@@ -1525,7 +1531,7 @@ await test("ModernShell settings button auto-pauses sys.timeScale and restores p
   });
 });
 
-await test("mountDomWorldChart preloads hd seachip sheet when hdPortTextures is enabled", async () => {
+await test("mountDomWorldChart preloads hd seachip sheet", async () => {
   await withFakeDom(async ({ fakeBody, fakeDoc }) => {
     const st = new M.GameState();
     const codec = { decode: bytes => new TextDecoder().decode(Uint8Array.from(bytes)) };
@@ -1535,7 +1541,7 @@ await test("mountDomWorldChart preloads hd seachip sheet when hdPortTextures is 
     M.mountDomWorldChart(container, {
       state: st,
       codec,
-      prefs: { hdPortTextures: true },
+      prefs: {},
       art: {
         baseUrl: "/assets/art",
         graphEntry: () => null,

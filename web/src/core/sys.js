@@ -2,7 +2,6 @@
 export const PIT_HZ = 1193181.67;
 export const TICK_HZ = PIT_HZ / 4096 * 0x35 / 256;   // 60.309 Hz
 export const TICK_MS = 1000 / TICK_HZ;                 // 16.581 ms
-export const PIT_MS = 4096 / PIT_HZ * 1000;            // 3.433 ms
 
 // seg0:4d92 rand(): 32 比特 LCG, state = state*0x41C64E6D + 0x3039, 返回 (state>>16)&0x7fff
 export class Rng {
@@ -57,8 +56,22 @@ export class Sys {
     this.heldDirs = [];
     this.mouse = { x: 320, y: 240, buttons: 0, present: true, hotspot: 0, visible: 0, shape: 0x2570 };
     this.speed = 2;                      // 环境设置「显示速度」
-    this.poll = poll || yieldFrame;
+    this._frameWaiters = [];
+    this._frameDriverActive = false;
+    this.lastFrameMs = nowMs();
+    this.poll = poll || (() => (
+      this._frameDriverActive
+        ? new Promise(r => this._frameWaiters.push(r))
+        : yieldFrame()
+    ));
     this.onIO = null;
+  }
+  flushFrameWaiters(ts = nowMs()) {
+    this.lastFrameMs = ts;
+    if (this._frameWaiters.length === 0) return false;
+    const waiters = this._frameWaiters.splice(0);
+    for (let i = 0; i < waiters.length; i++) waiters[i]();
+    return true;
   }
   // ---- 浏览器事件输入 ----
   pushKey(scan, ascii) { if (this.keybuf.length < 15) this.keybuf.push((scan << 8) | ascii); }
