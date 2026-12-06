@@ -24,6 +24,7 @@ export { bindInput } from "../../web/src/core/input.js";
 export { runDomShipyardWorkbench } from "../../web/src/ui/buildings/shipyard.ts";
 export { Monthly } from "../../web/src/game/monthly.js";
 export { GameState } from "../../web/src/game/state.js";
+export { GameClock } from "../../web/src/game/clock.js";
 export { LegacyGameUI } from "../../web/src/ui/dos/legacy_presenter.ts";
 export { ModernGameUI } from "../../web/src/ui/modern/presenter.ts";
 export { PortScene } from "../../web/src/scenes/port.js";
@@ -1665,6 +1666,65 @@ await test("runDomTreasureChartModal uses pure HD seachip without world minimap,
 
     findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
     await closed;
+  });
+});
+
+await test("Gaiden starvation bad ending (0x19 / noCrew) renders modern story card with GRAPH.DAT #0x3d like main campaign", async () => {
+  await withFakeDom(async ({ fakeBody, findAll }) => {
+    const endingData = JSON.parse(fs.readFileSync(path.join(ROOT, "web/assets/gaiden/data/ending_data.json"), "utf8"));
+    const st = new M.GameState();
+    st.setCampaign("gaiden");
+    st.model.globals.hero = 0;
+
+    const scr = {
+      dirty: false,
+      wideRenderer: null,
+      wideDialog: null,
+      wideOverlays: [],
+      clear() {},
+    };
+    const palette = { ending: 0x19, async fadeBlack() {} };
+    const playedGaidenSongs = [];
+    const ctx = {
+      state: st,
+      codec: { decode: () => "" },
+      rt: { year: 24, month: 3, day: 7 },
+      gaidenAssets: { endingData },
+      scr,
+      sys: { _battleViewport: null },
+      sfx: { off() {} },
+      con: { setCursor() {}, puts() {} },
+      palette,
+      bgm: {
+        playGaidenSong: s => playedGaidenSongs.push(s),
+        fadeOut() {},
+      },
+      art: {
+        baseUrl: "/assets/art",
+        graphEntry: (f, idx) => (f === "GRAPH.DAT" && idx === 0x3d ? { path: "graph/g1_61.png" } : null),
+      },
+    };
+    const ui = new M.ModernGameUI(fakeBody, ctx);
+    ctx.ui = ui;
+
+    const clock = new M.GameClock(ctx);
+    const endingDone = clock.ending(0x19);
+    await new Promise(r => setTimeout(r, 10));
+
+    assert.equal(playedGaidenSongs[0], 12, "plays Gaiden track 12");
+    const imgs = findAll(fakeBody, el => el.tagName === "IMG");
+    assert.ok(imgs.some(img => img.src?.includes("graph/g1_61.png")), "renders GRAPH.DAT #0x3d shipwreck art");
+    const modalText = findAll(fakeBody, el => Boolean(el.textContent)).map(el => el.textContent).join(" ");
+    assert.ok(modalText.includes("航海终结"), "shows 航海终结 title");
+    assert.ok(modalText.includes("1525年4月8日") && modalText.includes("米兰达·贝尔蒂") && modalText.includes("丧失了所有水手"), "shows Gaiden noCrew Simplified Chinese text");
+
+    const backBtn = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "返回标题")[0];
+    assert.ok(backBtn, "shows 返回标题 button");
+    backBtn.dispatch("click", {});
+
+    const res = await endingDone;
+    assert.equal(res, true);
+    assert.equal(palette.ending, 0);
   });
 });
 

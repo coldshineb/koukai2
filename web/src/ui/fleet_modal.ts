@@ -676,7 +676,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
             if (pid !== GameConst.EMPTY_SLOT) {
               const p = m.person(pid);
               nameEl.textContent = dec(p.givenNameBytes);
-              void getPersonPortraitSrc(art, personRawBytes(p)).then(src => { if (src) img.src = src; });
+              void getPersonPortraitSrc(art, personRawBytes(p), { isGaiden: m.isGaiden, personId: pid }).then(src => { if (src) img.src = src; });
             } else {
               nameEl.textContent = "----";
             }

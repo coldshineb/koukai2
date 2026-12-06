@@ -24,7 +24,9 @@ export { BGM } from "../../web/src/core/audio.js";
 export { StoryRunner } from "../../web/src/game/story_runner.ts";
 export { ScenarioMemoryAdapter, ENV_COMMON, ENV_HERO } from "../../web/src/game/scenario_adapter.ts";
 export { settleGaidenPirateTribute } from "../../web/src/game/gaiden_callbacks.ts";
-export { collectTradeLogEntries, appendTradeLog, clearTradeLogsBuffer, collectAvailableCaptains, getWorkState, setWorkCurParam } from "../../web/src/model/world_helpers.ts";
+export { collectTradeLogEntries, appendTradeLog, clearTradeLogsBuffer, collectAvailableCaptains, getWorkState, setWorkCurParam, personRawBytes } from "../../web/src/model/world_helpers.ts";
+export { getPersonPortraitSrc } from "../../web/src/ui/modal_base.ts";
+export { convertGaidenSlotBytes, GAIDEN_LEGACY_SLOT_SIZE } from "../../web/src/save/legacy_import.ts";
 export {
   isSeaFortressType,
   isSeaFortressCore,
@@ -35,7 +37,7 @@ export {
 } from "../../web/src/game/gaiden_fortress.ts";
 export { selectGaidenDuelFighter } from "../../web/src/ui/duel_hud.ts";
 export { simulateWaypointLeg } from "../../web/src/game/gaiden_intro.ts";
-export { formatGaidenEndingText, GaidenEnding } from "../../web/src/game/gaiden_ending.ts";
+export { buildGaidenBadEndingCardSpec, formatGaidenEndingText, GaidenEnding, runGaidenEnding } from "../../web/src/game/gaiden_ending.ts";
 export { Screen } from "../../web/src/core/screen.js";
 export { Sys } from "../../web/src/core/sys.js";
 export { addCashClamped, getCashCap } from "../../web/src/core/prefs.ts";
@@ -104,9 +106,11 @@ await test("Miranda & Salvador worlds encode to exact 0x8074 bytes (1525-04-08) 
   assert.equal(stM.model.globals.hero, 0);
   assert.equal(stM.model.globals.port, 8); // Genoa
   assert.equal(stM.model.person(0).portrait, 130);
+  assert.equal(stM.model.person(1).portrait, 131);
   assert.equal(stM.model.crewSlot(0).captain, 0);
   assert.equal(stS.model.globals.hero, 1);
   assert.equal(stS.model.globals.port, 4); // Algiers
+  assert.equal(stS.model.person(0).portrait, 130);
   assert.equal(stS.model.person(1).portrait, 131);
   assert.equal(stS.model.crewSlot(0).captain, 1);
   // 校验 barmaids[30..33] 承载的 DS:PARTY_CREW (0..29) 与 DS:INVENTORY (0..19) 全为空槽 0xFF
@@ -719,6 +723,86 @@ await test("Phase 6: Gaiden SFX 21/22 WAVs exist (not in BGM map), guild cancel 
   sys.onIO = null;
   assert.equal(emu.bgStack.length, 0);
   assert.ok(playedSongs.includes(12), "Bad ending must play Gaiden track 12");
+
+  // 5. Gaiden bad ending modern story-card parity & legacy DOS fallback
+  const bSpec = M.encodeState(worldMiranda, schema, codec);
+  const stSpec = new M.GameState(bSpec, schema);
+  stSpec.setCampaign("gaiden");
+  const cardCtx = {
+    state: stSpec,
+    codec,
+    rt: { year: 24, month: 3, day: 7 },
+    gaidenAssets: { endingData: ending },
+  };
+  const noCrewSpec = M.buildGaidenBadEndingCardSpec(cardCtx, "noCrew", 0);
+  assert.equal(noCrewSpec.picId, 0x3d, "Starvation/noCrew bad ending uses GRAPH.DAT #0x3d like main campaign");
+  assert.equal(noCrewSpec.title, "航海终结");
+  assert.equal(noCrewSpec.buttonLabel, "返回标题");
+  assert.ok(noCrewSpec.text.includes("1525年4月8日") && noCrewSpec.text.includes("丧失了所有水手"));
+
+  const duelDefeatSpec = M.buildGaidenBadEndingCardSpec(cardCtx, "duelDefeat", 0);
+  assert.equal(duelDefeatSpec.picId, null, "duelDefeat omits shipwreck art");
+  assert.ok(duelDefeatSpec.text.includes("战败了"));
+
+  const journalSpec = M.buildGaidenBadEndingCardSpec(cardCtx, "journal", 0);
+  assert.equal(journalSpec.picId, null, "journal omits shipwreck art like main campaign");
+
+  // Modern UI intercepts bad ending via showStoryCard without touching GaidenEnding framebuffer
+  const shownCards = [];
+  const modernSongs = [];
+  let fadedOut = 0;
+  const modernCtx = {
+    scr,
+    sys,
+    codec,
+    state: stSpec,
+    rt: { year: 24, month: 3, day: 7 },
+    gaidenAssets: { endingData: ending },
+    bgm: {
+      playGaidenSong: s => modernSongs.push(s),
+      fadeOut: () => { fadedOut++; },
+    },
+    ui: {
+      stage: { enterClassicFramebuffer() {}, hideAllHuds() {} },
+      primitives: {
+        showStoryCard: async (buildSpec, opts) => {
+          shownCards.push({ spec: buildSpec(), opts });
+          return true;
+        },
+      },
+    },
+  };
+  await M.runGaidenEnding(modernCtx, "noCrew", 0);
+  assert.equal(shownCards.length, 1);
+  assert.equal(shownCards[0].opts?.forceWhenDom, true);
+  assert.equal(shownCards[0].spec.picId, 0x3d);
+  assert.equal(modernSongs[0], 12);
+  assert.equal(fadedOut, 1);
+
+  await M.runGaidenEnding(modernCtx, "duelDefeat", 0);
+  assert.equal(shownCards.length, 2);
+  assert.equal(shownCards[1].spec.picId, null);
+
+  // Legacy UI fallback (showStoryCard -> false) runs 1:1 GaidenEnding framebuffer
+  const legacySongs = [];
+  let legacyIo = 0;
+  const legacySys = new M.Sys({ virtual: true, poll: async () => {} });
+  legacySys.onIO = s => { if (++legacyIo === 5) s.pushKey(0x1c, 0x0d); };
+  const legacyCtx = {
+    scr,
+    sys: legacySys,
+    codec,
+    state: stSpec,
+    rt: { year: 24, month: 3, day: 7 },
+    gaidenAssets: { endingData: ending },
+    bgm: { playGaidenSong: s => legacySongs.push(s), fadeOut: () => {} },
+    ui: {
+      stage: { enterClassicFramebuffer() {}, hideAllHuds() {} },
+      primitives: { showStoryCard: async () => false },
+    },
+  };
+  await M.runGaidenEnding(legacyCtx, "noCrew", 0);
+  assert.ok(legacySongs.includes(12), "Legacy fallback must run GaidenEnding framebuffer with track 12");
 });
 
 await test("Phase 7: Gaiden ItemShop (Genoa [9,21,58]), encodeTextLossy & itemInfo/itemInfoLines for all 100 items", () => {
@@ -1090,6 +1174,43 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
     if (origWinDesc) Object.defineProperty(globalThis, "window", origWinDesc); else delete globalThis.window;
     if (origDocDesc) Object.defineProperty(globalThis, "document", origDocDesc); else delete globalThis.document;
   }
+});
+
+await test("Gaiden portrait fallback resolves Miranda/Salvador saves cleanly and hides empty event slots", async () => {
+  const uwManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/manifest.json"), "utf8"));
+  const gdManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/gaiden/manifest.json"), "utf8"));
+  const art = new M.ArtRegistry("./assets");
+  art.manifest = uwManifest;
+  art.setHdPortraits(true);
+  art.setCampaignOverlay(gdManifest, "gaiden");
+
+  // Simulate an older Gaiden save where unselected hero (#0 or #1) and unnamed event slots (#2..#4) still have portrait=0
+  const st = new M.GameState(M.encodeState(worldMiranda, schema, codec), schema);
+  st.setCampaign("gaiden");
+  st.model.person(0).portrait = 0;
+  st.model.person(1).portrait = 0;
+  assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(st.model.person(0)), { isGaiden: true, personId: 0 }), "./assets/art/gaiden/hd/portraits/portrait_130.png");
+  assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(st.model.person(1)), { isGaiden: true, personId: 1 }), "./assets/art/gaiden/hd/portraits/portrait_131.png");
+  assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(st.model.person(2)), { isGaiden: true, personId: 2 }), null);
+  assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(st.model.person(5)), { isGaiden: true, personId: 5 }), "./assets/art/hd/portraits/named/portrait_058.png");
+
+  // Legacy KOUKAIGD.DAT import also upgrades zeroed protagonist portraits 0/1 -> 130/131
+  const rawSlot = new Uint8Array(M.GAIDEN_LEGACY_SLOT_SIZE);
+  const { stateBytes } = M.convertGaidenSlotBytes(rawSlot, codec, {
+    personNames,
+    worldMiranda,
+    worldSalvador,
+    baseStateMiranda: M.encodeState(worldMiranda, schema, codec),
+    baseStateSalvador: M.encodeState(worldSalvador, schema, codec),
+  });
+  const imp = new M.GameState(stateBytes, schema);
+  assert.equal(imp.model.person(0).portrait, 130);
+  assert.equal(imp.model.person(1).portrait, 131);
+
+  // Base UW2 keeps person(0) portrait=0 -> João Ferrero
+  art.setCampaignOverlay(null);
+  const stUw2 = new M.GameState(uw2Init, schema);
+  assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(stUw2.model.person(0)), { isGaiden: false, personId: 0 }), "./assets/art/hd/portraits/named/portrait_000.png");
 });
 
 console.log(`[gaiden_tests] passed=${passed} failed=${failed}`);

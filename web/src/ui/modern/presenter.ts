@@ -65,6 +65,7 @@ import { runDomMapModal, runDomWorldChartModal } from "../map_modal.ts";
 import { runDomBelongings, runDomFormation } from "../belongings_modal.ts";
 import { openDomUpdateModal } from "../update_modal.ts";
 import { UI_STR } from "../strings.ts";
+import { showGaidenBadEndingCard } from "../../game/gaiden_ending.ts";
 import { playGaidenOpenVideo, runGaidenHeroIntro } from "./gaiden_intro_player.ts";
 import { runModernSettings } from "./settings_controller.ts";
 import { runWideLandingRectPicker } from "./world_overlays.ts";
@@ -351,7 +352,8 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
     },
     runGaidenOpenVideo: () => playGaidenOpenVideo(c()),
     runGaidenHeroIntro: (heroId: number) => runGaidenHeroIntro(c(), heroId),
-    runGaidenBadEnding: async (_badKey, _heroId, runEnding) => {
+    runGaidenBadEnding: async (badKey, heroId, runEnding) => {
+      if (await showGaidenBadEndingCard(c(), badKey, heroId)) return true;
       await runEnding();
       return true;
     },
@@ -369,6 +371,7 @@ export class ModernGameUI implements IGameUI {
   private _wideTalk: ActiveWideTalk | null = null;
   private _buildingCtx: BuildingTalkContext = { kind: -1, name: "", artUrl: null };
   private _titleWarmupScheduled = false;
+  private _titleWarmupActive = false;
   private _initialWarmupDone = false;
   private _warmupGen = 0;
 
@@ -400,7 +403,7 @@ export class ModernGameUI implements IGameUI {
         scr.dirty = true;
       },
       enterTitle: () => {
-        this._titleWarmupScheduled = false;
+        if (!this._titleWarmupActive) this._titleWarmupScheduled = false;
         this.c.shell?.syncInGame?.(false);
         const scr = this.c.scr;
         if (!scr) return;
@@ -576,6 +579,14 @@ export class ModernGameUI implements IGameUI {
           this.unlockTitleEntry();
           return;
         }
+        if (this._titleWarmupActive) {
+          if (!this._initialWarmupDone) setDomTitleEntryLocked(true);
+          return;
+        }
+        if (this._titleWarmupScheduled && this._initialWarmupDone && getSharedHd2dRenderer()?.isPipelineWarmed?.()) {
+          this.unlockTitleEntry();
+          return;
+        }
         if (!this._initialWarmupDone) {
           setDomTitleEntryLocked(true);
           setTimeout(() => {
@@ -596,6 +607,7 @@ export class ModernGameUI implements IGameUI {
           if (defaultWarmupStarted || !glWarmupDone || !portAssetsReady) return;
           defaultWarmupStarted = true;
           if (!canReportTitle()) {
+            this._titleWarmupActive = false;
             this.unlockTitleEntry();
             return;
           }
@@ -605,6 +617,7 @@ export class ModernGameUI implements IGameUI {
             finalizePipeline: true,
             silentIfReady: true,
           }).finally(() => {
+            this._titleWarmupActive = false;
             this.unlockTitleEntry();
           });
         };
@@ -631,12 +644,14 @@ export class ModernGameUI implements IGameUI {
 
         if (this._titleWarmupScheduled) return;
         this._titleWarmupScheduled = true;
+        this._titleWarmupActive = true;
         if (!portAssetsReady && canReportTitle()) {
           setDomTitleWarmupStatus({ active: true, progress: 0.06, label: "正在准备航海基础数据..." });
         }
 
         setTimeout(() => {
           if (this.c.halted || this.c.scr?.wideRenderer) {
+            this._titleWarmupActive = false;
             this.unlockTitleEntry();
             return;
           }
@@ -657,6 +672,7 @@ export class ModernGameUI implements IGameUI {
           let tries = 0;
           const stepWarmup = () => {
             if (this.c.halted || this.c.scr?.wideRenderer || !gl.isReady()) {
+              this._titleWarmupActive = false;
               this.unlockTitleEntry();
               return;
             }
@@ -913,6 +929,8 @@ export class ModernGameUI implements IGameUI {
         hideDomBattleHud();
       },
       releaseAllStageCaches: () => {
+        this._titleWarmupScheduled = false;
+        this._titleWarmupActive = false;
         getSharedHd2dRenderer()?.releaseAllTextures?.();
         releaseWorldRendererCaches();
         this.c.art?.retainPortHdStyle?.(null, null);

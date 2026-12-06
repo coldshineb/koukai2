@@ -54,7 +54,10 @@ function createLegacyWorkbenches(): IGameUIWorkbenches {
     runNewGame: (_opts, classicFallback) => classicFallback(),
     runGaidenOpenVideo: async () => {},
     runGaidenHeroIntro: async () => {},
-    runGaidenBadEnding: async () => false,
+    runGaidenBadEnding: async (_badKey, _heroId, runEnding) => {
+      await runEnding();
+      return true;
+    },
   };
 }
 

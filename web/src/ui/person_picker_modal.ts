@@ -380,7 +380,7 @@ export function runDomPersonPicker(
 
       const card = makeEl("div", "uw2-action-box uw2-pers-preview-card");
       const head = makeEl("div", "uw2-pers-pick-head");
-      const portraitSrc = art ? getPersonPortraitSrc(art, active.personBytes) : null;
+      const portraitSrc = art ? getPersonPortraitSrc(art, active.personBytes, { personId: active.pid }) : null;
       if (portraitSrc) {
         const img = makeEl("img", "uw2-portrait-img uw2-pers-pick-preview-ava");
         img.alt = active.fullName;
@@ -480,7 +480,7 @@ export function runDomPersonPicker(
           img.className = "uw2-portrait-img uw2-pers-pick-ava";
           img.alt = "";
           if (art) {
-            const srcP = getPersonPortraitSrc(art, e.personBytes);
+            const srcP = getPersonPortraitSrc(art, e.personBytes, { personId: e.pid });
             if (srcP) void srcP.then(src => { if (src) img.src = src; });
           }
 

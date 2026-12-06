@@ -87,6 +87,49 @@ export function formatGaidenEndingText(
     .replace(/%s/g, () => (si++ % 2 === 0 ? given : family));
 }
 
+const DEFAULT_BAD_ENDINGS: Readonly<Record<string, string>> = {
+  defeat: "%w年%w月%w日，\n%s·%s战败。旗舰的碎片四处漂流。此后，谁也没再见到过%s·%s。",
+  storm: "%w年%w月%w日，\n%s·%s的船遭遇猛烈的暴风雨，船体严重受损，不久即沉没。从此，再也没有人见到过%s·%s。",
+  noCrew: "%w年%w月%w日，\n%s·%s的船勉强航行，丧失了所有水手，不能航行了。此后，再也没有人见到过%s·%s和他的船。",
+  retire: "%w年%w月%w日，\n%s·%s结束了海上的生活。长期的航海，在他的脸上刻下了深深的皱纹。以后，他平静地度过了余生。",
+  journal: "%w年%w月%w日，\n%s·%s的航海日记写完了最后一页。%s·%s奔波传奇的生涯就此结束。",
+  duelDefeat: "%w年%w月%w日，\n%s·%s战败了。\n此后，没人知道%s·%s\n和他的伙伴们的去向。",
+};
+
+function getGaidenEndingDate(ctx: any): { year: number; month: number; day: number } {
+  const rt = ctx?.rt ?? { year: 24, month: 3, day: 7 };
+  return {
+    year: 1501 + (rt.year & 0xff),
+    month: (rt.month & 0xff) + 1,
+    day: (rt.day & 0xff) + 1,
+  };
+}
+
+function resolveGaidenBadEndingKey(code: string, badMap: Record<string, string>): string {
+  return badMap[code] || DEFAULT_BAD_ENDINGS[code] ? code : "defeat";
+}
+
+function isGaidenBadEndingNoPic(badKey: string): boolean {
+  return badKey === "journal" || badKey === "duelDefeat" || badKey === "retire";
+}
+
+function formatResolvedGaidenBadEnding(
+  code: string,
+  badMap: Record<string, string>,
+  year: number,
+  month: number,
+  day: number,
+  given: string,
+  family: string,
+): { isNoPic: boolean; text: string } {
+  const badKey = resolveGaidenBadEndingKey(code, badMap);
+  const raw = badMap[badKey] ?? DEFAULT_BAD_ENDINGS[badKey] ?? "%w年%w月%w日，\n%s·%s的航程就此画上了句号。";
+  return {
+    isNoPic: isGaidenBadEndingNoPic(badKey),
+    text: formatGaidenEndingText(raw, year, month, day, given, family),
+  };
+}
+
 function getHeroNamePair(ctx: any, heroId: number): { given: string; family: string } {
   const m = ctx.state?.model;
   if (m && ctx.codec) {
@@ -96,6 +139,46 @@ function getHeroNamePair(ctx: any, heroId: number): { given: string; family: str
     return { given, family };
   }
   return heroId === 0 ? { given: "米兰达", family: "贝尔蒂" } : { given: "萨尔瓦多", family: "雷斯" };
+}
+
+/** 构建外传坏结局现代故事卡规格（与本篇航海终结卡片统一：无重绘时展示 GRAPH.DAT #0x3d 原图） */
+export function buildGaidenBadEndingCardSpec(
+  ctx: any,
+  code: string,
+  heroId = ctx?.state?.model?.globals?.hero ?? 0,
+): { picId: number | null; text: string; title: string; buttonLabel: string } {
+  const badMap = ctx?.gaidenAssets?.endingData?.badEndings ?? {};
+  const { given, family } = getHeroNamePair(ctx, heroId);
+  const { year, month, day } = getGaidenEndingDate(ctx);
+  const { isNoPic, text } = formatResolvedGaidenBadEnding(code, badMap, year, month, day, given, family);
+  return {
+    picId: isNoPic ? null : 0x3d,
+    text,
+    title: "航海终结",
+    buttonLabel: "返回标题",
+  };
+}
+
+/** 在现代 UI 下以与本篇一致的 showStoryCard 展示外传坏结局；怀旧模式则返回 false */
+export async function showGaidenBadEndingCard(
+  ctx: any,
+  code: string,
+  heroId = ctx?.state?.model?.globals?.hero ?? 0,
+): Promise<boolean> {
+  if (!ctx?.scr || !ctx?.sys) return false;
+  const ui = getUI(ctx);
+  ui.stage.enterClassicFramebuffer();
+  ui.stage.hideAllHuds();
+  ctx.scr.clear?.(0);
+  ctx.bgm?.playGaidenSong?.(12);
+  const shown = await ui.primitives.showStoryCard(
+    () => buildGaidenBadEndingCardSpec(ctx, code, heroId),
+    { forceWhenDom: true },
+  );
+  if (!shown) return false;
+  ctx.bgm?.fadeOut?.();
+  ctx.scr.clear?.(0);
+  return true;
 }
 
 function nearestVgaIndex(r: number, g: number, b: number): number {
@@ -703,10 +786,15 @@ export class GaidenEnding {
   // ---- 场景 1: Bad Ending (0x404362..0x4044c4) ----
   async playBadEnding(code: string, year: number, month: number, day: number, given: string, family: string): Promise<void> {
     const badMap = this.data.badEndings ?? {};
-    const badKey = badMap[code] ? code : "defeat";
-    const raw = badMap[badKey] ?? "%w年%w月%w日，\n%s·%s的航程就此画上了句号。";
-    const formatted = formatGaidenEndingText(raw, year, month, day, given, family);
-    const isNoPic = badKey === "journal" || badKey === "duelDefeat"; // 0x40439b: bit15
+    const { isNoPic, text: formatted } = formatResolvedGaidenBadEnding(
+      code,
+      badMap,
+      year,
+      month,
+      day,
+      given,
+      family,
+    );
 
     this.bgm?.playGaidenSong?.(12);
     this.setBlackNow();
@@ -969,10 +1057,7 @@ export class GaidenEnding {
     }
 
     const { given, family } = getHeroNamePair(this.ctx, heroId);
-    const rt = this.ctx.rt ?? { year: 24, month: 3, day: 7 };
-    const year = 1501 + (rt.year & 0xff);
-    const month = (rt.month & 0xff) + 1;
-    const day = (rt.day & 0xff) + 1;
+    const { year, month, day } = getGaidenEndingDate(this.ctx);
     const isVictory = code === 1 || code === 2;
 
     try {
@@ -1002,13 +1087,17 @@ export class GaidenEnding {
   }
 }
 
-/** 播放外传结局 (1:1 帧缓冲模拟器入口) */
+/** 播放外传结局 (坏结局在现代模式下与本篇统一弹故事卡，怀旧模式及通关结局走 1:1 帧缓冲模拟器) */
 export async function runGaidenEnding(
   ctx: any,
   code: number | string,
   heroId = ctx.state?.model?.globals?.hero ?? 0,
 ): Promise<void> {
   if (!ctx?.scr || !ctx?.sys) return;
+  const isVictory = code === 1 || code === 2;
+  if (!isVictory && (await showGaidenBadEndingCard(ctx, String(code), heroId))) {
+    return;
+  }
   const ed = ctx.gaidenAssets?.endingData ?? {};
   const emu = new GaidenEnding(ctx, ed);
   await emu.run(code, heroId);

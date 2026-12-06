@@ -1147,6 +1147,8 @@ function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
     const pv = m.person(pid);
     const gn = decText(ctx, pv.givenNameBytes);
     const fn = decText(ctx, pv.familyNameBytes);
+    const rawName = fn ? `${gn}·${fn}` : gn;
+    const emptyLabel = rawName ? "" : m.isGaiden ? (pv.portrait === 0 ? "未启用事件槽" : "未命名事件槽") : "未命名";
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `uw2-row-card ${pid === state.selectedPersonId ? "selected" : ""}`;
@@ -1155,7 +1157,7 @@ function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
       : pv.stayPort < WorldConst.NORMAL_PORTS
         ? decText(ctx, m.port(pv.stayPort).nameBytes)
         : `舰队#${pv.fleet}`;
-    btn.innerHTML = `<span style="font-weight:700;">#${pid} ${fn ? `${gn}·${fn}` : gn}</span>`
+    btn.innerHTML = `<span style="font-weight:700;">#${pid} ${rawName || `(${emptyLabel})`}</span>`
       + `<span class="uw2-slot-sub">${ROLE_NAMES[pv.role] ?? "人物"} · ${stayStr} · 航${pv.navLevel}/战${pv.battleLevel}</span>`;
     btn.addEventListener("click", () => { state.selectedPersonId = pid; renderContents(); });
     left.appendChild(btn);
@@ -1168,20 +1170,32 @@ function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
     const pv = m.person(pid);
     const gn = decText(ctx, pv.givenNameBytes);
     const fn = decText(ctx, pv.familyNameBytes);
+    const rawName = fn ? `${gn}·${fn}` : gn;
+    const emptyLabel = rawName ? "" : m.isGaiden ? (pv.portrait === 0 ? "未启用事件槽" : "未命名事件槽") : "未命名";
     const inParty = partySet.has(pid);
 
     const headBox = document.createElement("div");
     headBox.className = "uw2-action-box";
     headBox.style.cssText = "flex-direction:row;align-items:center;gap:12px;";
+    const emptyBox = document.createElement("div");
+    emptyBox.className = "uw2-portrait-img";
+    emptyBox.style.cssText = "width:64px;height:80px;display:flex;align-items:center;justify-content:center;padding:4px;font-size:11px;line-height:1.25;text-align:center;color:var(--uw2-muted,#8da2bd);box-sizing:border-box;";
+    emptyBox.textContent = emptyLabel || "暂无头像";
     const img = document.createElement("img");
     img.className = "uw2-portrait-img";
-    img.style.cssText = "width:64px;height:80px;";
-    void getPersonPortraitSrc(ctx.art, personRawBytes(pv)).then(src => { if (src) img.src = src; });
+    img.alt = "";
+    img.style.cssText = "width:64px;height:80px;display:none;";
+    void getPersonPortraitSrc(ctx.art, personRawBytes(pv), { isGaiden: m.isGaiden, personId: pid }).then(src => {
+      if (!src) return;
+      img.src = src;
+      img.style.display = "";
+      emptyBox.style.display = "none";
+    });
     const hInfo = document.createElement("div");
     hInfo.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;";
     const title = document.createElement("div");
     title.className = "uw2-pane-title";
-    title.textContent = `#${pid} ${fn ? `${gn}·${fn}` : gn}`;
+    title.textContent = rawName ? `#${pid} ${rawName}` : `#${pid} (${emptyLabel})`;
     const btnRow = document.createElement("div");
     btnRow.className = "uw2-group";
     if (pid !== g.hero) {
@@ -1191,7 +1205,7 @@ function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
       partyBtn.textContent = inParty ? "移出我方队伍" : "召入我方队伍";
       partyBtn.addEventListener("click", () => {
         const ok = setPersonInParty(m, pid, !inParty);
-        syncGameVisuals(ctx, ok ? `已将 ${gn} ${inParty ? "移出" : "召入"}我方队伍` : "队伍人数已满");
+        syncGameVisuals(ctx, ok ? `已将 ${gn || `#${pid}`} ${inParty ? "移出" : "召入"}我方队伍` : "队伍人数已满");
         renderContents();
       });
       btnRow.appendChild(partyBtn);
@@ -1204,12 +1218,12 @@ function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
       for (let i = 0; i < 8; i++) pv.setStats(i, 100);
       pv.skills |= 0x1f;
       pv.loyalty = 100;
-      syncGameVisuals(ctx, `已强化航海家 ${gn}`);
+      syncGameVisuals(ctx, `已强化航海家 ${gn || `#${pid}`}`);
       renderContents();
     });
     btnRow.appendChild(maxBtn);
     hInfo.append(title, btnRow);
-    headBox.append(img, hInfo);
+    headBox.append(emptyBox, img, hInfo);
 
     const metaBox = document.createElement("div");
     metaBox.className = "uw2-action-box";

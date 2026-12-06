@@ -104,7 +104,7 @@ export async function runDomLordModal(cmd: any): Promise<void> {
     topCard.style.cssText = "flex-direction:row;align-items:center;gap:14px;";
     const img = document.createElement("img");
     img.className = "uw2-portrait-img";
-    void getPersonPortraitSrc(art, personRawBytes(heroP)).then(src => { if (src) img.src = src; });
+    void getPersonPortraitSrc(art, personRawBytes(heroP), { isGaiden: m.isGaiden, personId: m.globals.hero }).then(src => { if (src) img.src = src; });
     topCard.append(img);
 
     const [moneyHdr, contribHdr] = splitLordHeader(cap(() => c.message(0x38e)));
@@ -184,7 +184,7 @@ function mountMateWageForm(
     const terms = cmd.wageTerms(pid);
     container.replaceChildren();
     if (opts?.showHead !== false) {
-      const portraitSrc = c.art ? getPersonPortraitSrc(c.art, personRawBytes(m.person(pid))) : null;
+      const portraitSrc = c.art ? getPersonPortraitSrc(c.art, personRawBytes(m.person(pid)), { isGaiden: m.isGaiden, personId: pid }) : null;
       const { head } = renderTalkCardHead(name(), cmd.crewRoleLabel(pid), portraitSrc);
       container.append(head);
     }
@@ -421,7 +421,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
         const summary = element("div", "uw2-action-box uw2-fleet-summary");
         const pImg = document.createElement("img");
         pImg.className = "uw2-portrait-img";
-        void getPersonPortraitSrc(art, personRawBytes(admiral)).then(src => { if (src) pImg.src = src; });
+        void getPersonPortraitSrc(art, personRawBytes(admiral), { isGaiden: m.isGaiden, personId: m.globals.hero }).then(src => { if (src) pImg.src = src; });
 
         const admBox = element("div", "uw2-fleet-admiral");
         admBox.append(element("div", "uw2-fleet-admiral-name", dec(admiral.givenNameBytes)));
@@ -673,7 +673,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
               box.className = "uw2-fleet-quote-row";
               const img = document.createElement("img");
               img.className = "uw2-portrait-img uw2-fleet-quote-ava";
-              void getPersonPortraitSrc(art, personRawBytes(m.person(rm.pid))).then(src => { if (src) img.src = src; });
+              void getPersonPortraitSrc(art, personRawBytes(m.person(rm.pid)), { isGaiden: m.isGaiden, personId: rm.pid }).then(src => { if (src) img.src = src; });
               const txt = element("div", "uw2-fleet-quote-text", rm.text);
               box.append(img, txt);
               fleetCargoBox.append(box);
@@ -715,7 +715,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
           const { btn, subEl } = renderPersonListItem({
             name: fullName,
             sub: fmtSub(pid),
-            portrait: getPersonPortraitSrc(art, personRawBytes(pv)),
+            portrait: getPersonPortraitSrc(art, personRawBytes(pv), { isGaiden: m.isGaiden, personId: pid }),
             selected: i === selPersonIdx,
             onClick: () => { selPersonIdx = i; render(); },
           });
@@ -735,7 +735,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
 
             const leftCard = document.createElement("div");
             leftCard.className = "uw2-action-box";
-            leftCard.append(renderPersonIdentityHead(getPersonPortraitSrc(art, data.personBytes), data.meta, data.headerLines, 17));
+            leftCard.append(renderPersonIdentityHead(getPersonPortraitSrc(art, data.personBytes, { isGaiden: m.isGaiden, personId: pid }), data.meta, data.headerLines, 17));
 
             const rightCard = document.createElement("div");
             rightCard.className = "uw2-action-box";

@@ -1045,10 +1045,13 @@ process.stdin.on('end', () => {
             g_str = cn2t[given_raw[gi]] if gi < len(given_raw) else ""
             f_str = cn2t[family_raw[fi]] if fi < len(family_raw) else ""
             person_name_indices.append([gi, fi])
+            portrait = struct.unpack("<H", rec[2:4])[0]
+            if i in (0, 1) and portrait == 0:
+                portrait = 130 + i
             persons.append({
                 "givenName": g_str,
                 "familyName": f_str,
-                "portrait": struct.unpack("<H", rec[2:4])[0],
+                "portrait": portrait,
                 "stats": list(rec[4:12]),
                 "navLevel": rec[12],
                 "battleLevel": rec[13],

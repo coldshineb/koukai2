@@ -200,12 +200,28 @@ export async function getComposedPortraitSrc(art: any, type: number, parts: numb
   return dataUrl;
 }
 
+export interface PersonPortraitOptions {
+  isGaiden?: boolean;
+  personId?: number;
+}
+
 /** 渲染任意人物头像（同时支持具名头像 kao_NNN.png 与 5 层拼合随机头像 kao_parts_a..e.png） */
-export async function getPersonPortraitSrc(art: any, rec: Uint8Array): Promise<string | null> {
+export async function getPersonPortraitSrc(
+  art: any,
+  rec: Uint8Array,
+  opts?: PersonPortraitOptions,
+): Promise<string | null> {
   if (!art || !rec || rec.length < 0x32) return null;
   const parts = rec[0x1a] | (rec[0x1b] << 8);
   if (!(rec[0x1b] & 0xc0)) {
-    return art.portraitUrl?.(parts & 0xff) ?? null;
+    const isGaiden = opts?.isGaiden ?? Boolean(art.hasOverlay);
+    let faceId = parts & 0xff;
+    if (isGaiden && faceId === 0) {
+      if (opts?.personId === 0) faceId = 130;
+      else if (opts?.personId === 1) faceId = 131;
+      else if (rec[0] === 0 && rec[0x0d] === 0) return null;
+    }
+    return art.portraitUrl?.(faceId) ?? null;
   }
   return getComposedPortraitSrc(art, rec[0x31] & 15, parts);
 }

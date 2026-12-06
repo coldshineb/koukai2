@@ -50,22 +50,22 @@ const BLD_ICONS = [
   `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M3 14l2-7 2 7a2 2 0 0 1-4 0z"/><path d="M17 14l2-7 2 7a2 2 0 0 1-4 0z"/><path d="M8 21h8"/></svg>`,
   // 1 酒馆：酒杯
   `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h10v9a5 5 0 0 1-10 0V4z"/><path d="M16 7h2a2 2 0 0 1 0 4h-2"/><path d="M5 20h12"/></svg>`,
-  // 2 造船厂：船锚
-  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21"/><path d="M5 13a7 7 0 0 0 14 0"/><path d="M8 10h8"/></svg>`,
-  // 3 码头：舵轮
+  // 2 造船厂：舵轮
   `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M19.1 4.9l-2.8 2.8M7.7 16.3l-2.8 2.8"/></svg>`,
+  // 3 码头：船锚
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21"/><path d="M5 13a7 7 0 0 0 14 0"/><path d="M8 10h8"/></svg>`,
   // 4 旅馆：床铺
   `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8"/><path d="M3 14h18"/><path d="M7 10v4"/></svg>`,
   // 5 王宫：皇冠
   `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h18l-1.5-9-4.5 4L12 5l-3 8-4.5-4L3 18z"/></svg>`,
   // 6 事务所：公文卷轴
   `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 9h7M8 13h7M8 17h4"/></svg>`,
-  // 7 住宅：宅邸
-  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg>`,
+  // 7 住宅：钥匙
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="12" r="3.5"/><path d="M11 12h9"/><path d="M16 12v3.5"/><path d="M19 12v2.5"/></svg>`,
   // 8 银行：钱袋/金库
   `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="10" width="18" height="10" rx="2"/><path d="M3 10l9-6 9 6"/><path d="M8 14v3M12 14v3M16 14v3"/></svg>`,
-  // 9 道具店：剑盾/百宝箱
-  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>`,
+  // 9 道具店：药水瓶
+  `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3h5"/><path d="M10.5 3v4.5l-.3 2.3a5.5 5.5 0 1 0 3.6 0l-.3-2.3V3"/><path d="M7.2 14.5h9.6"/></svg>`,
   // 10 教会：十字教堂
   `<svg class="uw2-pm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v7"/><path d="M9 6h6"/><path d="M6 21V11l6-3 6 3v10"/><path d="M10 21v-4h4v4"/></svg>`,
   // 11 占卜师：水晶球
@@ -325,7 +325,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
     tlEl.innerHTML = "";
     const img = document.createElement("img");
     img.className = "uw2-portrait-img uw2-hud-portrait";
-    void getPersonPortraitSrc(art, personRawBytes(m.person(heroId))).then(src => { if (src) img.src = src; });
+    void getPersonPortraitSrc(art, personRawBytes(m.person(heroId)), { isGaiden: m.isGaiden, personId: heroId }).then(src => { if (src) img.src = src; });
 
     const info = document.createElement("div");
     info.className = "uw2-hud-tl-info";

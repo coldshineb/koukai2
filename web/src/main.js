@@ -24,9 +24,11 @@ import { Title } from "./game/title.js";
 import { initSafeAreaSync, onSafeInsetsChange, syncPortraitRenderingClass } from "./ui/modal_base.ts";
 import { GameClock } from "./game/clock.js";
 import { Opening, loadOpeningData } from "./game/opening.js";
+import { playHdOpening } from "./ui/modern/hd_opening_player.ts";
 import { Ending, loadEndingData } from "./game/ending.js";
 import { MainExit, mainEnding } from "./game/endgame.js";
 import { duelFromScenario } from "./scenes/duel.js";
+import { loadPortAssets } from "./scenes/port.js";
 import { launchSeaFortressBattle } from "./scenes/battle.js";
 import { runGaidenEnding } from "./game/gaiden_ending.ts";
 import { activateCampaign } from "./model/campaign.ts";
@@ -341,15 +343,24 @@ function frame(ts) {
 }
 
 (async () => {
-  const playOpening = !new URLSearchParams(location.search).has("noopening");
+  const openingParams = new URLSearchParams(location.search);
+  const playOpening = !openingParams.has("noopening");
+  const dosOpening = openingParams.has("dosopening");
   if (playOpening) {
     if (ctx.codec) document.body.dataset.uw2FromOpening = "1";
-    const opening = new Opening(ctx, await loadOpeningData(ASSETS, (u) => loadBinary(u, { cache: false }), (u) => loadJSON(u, { cache: false }), ctx.art));
-    ctx.scr.full = opening.full;
-    ctx.scr.setPaletteRaw(new Uint8Array(48));
-    requestAnimationFrame(frame);
-    await opening.run();
-    ctx.art?.evictPrefix?.("/opening/");
+    // 在开场动画启动的同时后台编译 HD-2D 着色器与预热默认管线，避免进入主界面后再卡顿等待
+    ctx.ui?.stage?.preloadTitleAssets?.(() => loadPortAssets(ctx));
+    if (dosOpening) {
+      const opening = new Opening(ctx, await loadOpeningData(ASSETS, (u) => loadBinary(u, { cache: false }), (u) => loadJSON(u, { cache: false }), ctx.art));
+      ctx.scr.full = opening.full;
+      ctx.scr.setPaletteRaw(new Uint8Array(48));
+      requestAnimationFrame(frame);
+      await opening.run();
+      ctx.art?.evictPrefix?.("/opening/");
+    } else {
+      requestAnimationFrame(frame);
+      await playHdOpening(ctx);
+    }
     if (ctx.halted) return;
   } else {
     requestAnimationFrame(frame);

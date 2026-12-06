@@ -470,6 +470,9 @@ export function convertGaidenSlotBytes(
     }
     // portrait(2) + stats(8) + navLv(1) + batLv(1) + navExp(2) + batExp(2) + age..face(8) = 24B
     copyTo(dst + OFF.PERSON.PORTRAIT, slot.subarray(src + 2, src + 26));
+    if ((i === 0 || i === 1) && u16LE(state, dst + OFF.PERSON.PORTRAIT - B) === 0) {
+      set16(dst + OFF.PERSON.PORTRAIT, 130 + i);
+    }
   }
 
   // 9. 主角声望/贡献/爵位表 (2 × 14B @ 0x18B0 → DS.TBL_HERO_DATA[0..1])
