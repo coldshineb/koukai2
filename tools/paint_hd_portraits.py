@@ -419,7 +419,7 @@ def _solid_part_mask1x(orig_tile: np.ndarray, part_k: str) -> np.ndarray:
     for y in range(hh):
         xs_y = np.where(filled[y])[0]
         if len(xs_y) >= 2:
-            if part_k == "c" and y >= hh - 6:
+            if (part_k == "c" and y >= hh - 6) or (part_k == "e" and y >= hh - 5):
                 continue
             filled[y, xs_y[0] : xs_y[-1] + 1] = True
     return filled
