@@ -96,6 +96,7 @@ export async function runModernSettings(ctx: any): Promise<void> {
           prefs.uiScale = v as UiScalePref;
           savePrefs(prefs);
           applyUiScale(prefs);
+          if (ctx?.scr) ctx.scr.dirty = true;
         },
       },
     ],

@@ -36,7 +36,6 @@ import {
   personByAddr,
   personRawBytes,
   shipSlotByAddr,
-  toggleSpritePhase,
   writeShipName,
 } from "../model/world_helpers.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
@@ -422,6 +421,7 @@ export class NavalBattle {
   }
   // f7e3 以船 B 为准的窗口左上: 栏 − 6 (0..0x27)、列 − 6 (0..0x24)
   viewFor(B) {
+    this._hdCamOverride = null;
     const [x, y] = this.pos(B);
     this.set8(0x9bf0, 0); this.set8(0x9bef, 0);
     if (x > 6) { this.set8(0x9bef, x - 6); if (this.u8(0x9bef) > 0x27) this.set8(0x9bef, 0x27); }
@@ -1009,10 +1009,31 @@ export class NavalBattle {
       this.set16(0x9bd0, this.u16(B + 4)); this.set8(0x9be4, this.u8(B + 0x0a));
       const items = this.c.menuItems(0x32);
       this.enable();                                                    // b751
-      menu.wideMenuTitle = "战斗指令";
-      const r = await menu.popupMenu(items, 0);                         // 0fea:46ec (8 项, 不可取消)
-      menu.wideMenuTitle = "";
-      const ax = await this.command(r);                                 // DS:8df4 远程函数表
+      const res = await this.ui.workbenches.runBattleTurnMenu(
+        this,
+        items,
+        menu.disabled,
+        async () => {
+          menu.wideMenuTitle = "战斗指令";
+          const picked = await menu.popupMenu(items, 0);               // 0fea:46ec (8 项, 不可取消)
+          menu.wideMenuTitle = "";
+          return picked;
+        },
+      );
+      if (res?.shipPtr) {
+        await this.shipOrders(res.shipPtr);
+        continue;
+      }
+      if (res?.inspectShipPtr) {
+        const tab = this.isOwnBattleShip(res.inspectShipPtr) ? "ships" : "otherShips";
+        await this.openBattleInfo(tab, { shipPtr: res.inspectShipPtr });
+        continue;
+      }
+      if (res.cmd !== 2 && res.cmd !== 6 && this._hdCamOverride) {
+        this._hdCamOverride = null;
+        this.c.scr.dirty = true;
+      }
+      const ax = await this.command(res.cmd);                           // DS:8df4 远程函数表
       if (ax) break;
     }
     return this.endCheck();                                             // a35e
@@ -1032,25 +1053,8 @@ export class NavalBattle {
   }
   // ================= b258 情报 / b30f 信号 / b6db 作战 (RE_NOTES 30.15) =================
   shipName(k) { const v = btHex(this.J.shipNames[k & 0x0f] ?? ""), o = new Uint8Array(v.length + 1); o.set(v); return o; }   // DS:091c 船链名
-  dstr(k) { const v = btHex(this.J.str[k]), o = new Uint8Array(v.length + 1); o.set(v); return o; }
-  cursorCell(B) { const [x, y] = this.pos(B); return ((x - this.u8(0x9bef)) + (y - this.u8(0x9bf0)) * 0x0d) & 0xffff; }   // [a160] (customMenu 标志 1 时没有作用)
-  // b258: MENU #0x33 → b19c → 0fea:46ec(7, 可取消) → DS:8d36 → c608 / bcfa; 取消 → 0
   async cmdInfo() {
-    await this.openBattleInfo("fleets", {}, async () => {
-      const { menu } = this.c;
-      for (;;) {
-        const allItems = this.c.menuItems(0x33);
-        this.infoEnable();                                                // b19c
-        menu.wideMenuTitle = "情报";
-        const r = await menu.popupMenu(allItems, 1);
-        menu.wideMenuTitle = "";
-        if (r === 0xff) return;
-        await [() => this.fleetLook(this.m.globals.hero), () => this.infoCrew(), () => this.infoShips(), () => this.infoEnemyFleet(),
-          () => this.infoEnemyPerson(), () => this.infoEnemyShip(), () => this.infoOrders()][r]();   // ad9f / ada7 / addc / ae57 / aebc / af32 / b0bc
-        this.redraw();                                                    // c608
-        await this.fadeIn();                                              // bcfa
-      }
-    });
+    await this.openBattleInfo("fleets", {});
     return 0;
   }
 
@@ -1073,18 +1077,28 @@ export class NavalBattle {
     const currentSide = this.u16(0x9bc0);
     const ownShips = [];
     for (let B = this.u16(currentSide); B; B = this.u16(B + 8)) {
-      if (!(this.u8(B + 0x0c) & 0x40)) ownShips.push(B);
+      if (!(this.u8(B + 0x0c) & 0x40) && shipSlotByAddr(m, this.u16(B + 2)).durability > 0) ownShips.push(B);
     }
-    const others = Array.from(this.infoOtherShips());
-    const cells = new Set(others.filter(B => this.infoShipMarked(B)).map(B => this.s16(B + 4)));
-    // markOthers 标记格子，pickOther 按船链顺序取该格第一艘耐久非零的船。
-    const otherShips = others.filter(B => shipSlotByAddr(m, this.u16(B + 2)).durability && cells.delete(this.s16(B + 4)));
+    const otherShips = Array.from(this.infoOtherShips()).filter(
+      B => !(this.u8(B + 0x0c) & 0x40) && shipSlotByAddr(m, this.u16(B + 2)).durability > 0,
+    );
 
-    const disabled = this.infoDisabledMask();
+    let subCount = 0;
+    for (let B = this.u16(this.u16(0x9bc2) + 8); B; B = this.u16(B + 8)) if (this.alive(B)) subCount++;
+    const disabled = (otherShips.length ? 0 : 0x20) | (subCount ? 0 : 0x40);
     return { battle: this, tabSpec: { tab, ...entry }, data: { crew, fleets, ownShips, otherShips, disabled } };
   }
 
-  async openBattleInfo(tab, entry = {}, classicFallback = async () => {}) {
+  isOwnBattleShip(ptr) {
+    if (!ptr) return false;
+    const currentSide = this.u16(0x9bc0);
+    for (let B = this.u16(currentSide); B; B = this.u16(B + 8)) {
+      if (B === ptr) return true;
+    }
+    return false;
+  }
+
+  async openBattleInfo(tab, entry = {}) {
     const { menu } = this.c;
     let builtWide = false;
     await menu.waitRelease();
@@ -1093,121 +1107,11 @@ export class NavalBattle {
         builtWide = true;
         return this.buildBattleInfoTarget(tab, entry);
       },
-      classicFallback,
+      async () => {},
     );
     if (builtWide) await menu.waitRelease();
   }
 
-  // b19c [a14c]: bit5 主角舰队以外没有窗口内的活船, bit6 目前这艘之后本方没有活船
-  infoEnable() { this.c.menu.disabled = this.infoDisabledMask(); }
-  infoDisabledMask() {
-    let dis = 0, vis = 0, n = 0;
-    for (const B of this.infoOtherShips()) if (this.alive(B) && this.infoShipMarked(B)) vis++;
-    if (!(vis & 0xff)) dis |= 0x20;
-    for (let B = this.u16(this.u16(0x9bc2) + 8); B; B = this.u16(B + 8)) if (this.alive(B)) n++;
-    if (!(n & 0xff)) dis |= 0x40;
-    return dis;
-  }
-  // ad3d 指挥者 p 的舰队一览 (0fea:d248 = 1d0e8)
-  async fleetLook(p) {
-    return this.openBattleInfo("fleets", { fleetAddr: this.m.fleet(this.m.person(p).fleet).addr }, async () => {
-      const { con, palette } = this.c, m = this.m;
-      const l = con.left, r = con.right;
-      con.left = 0; con.right = 0x4f;
-      await this.fadeOutField();                                        // bd26
-      toggleSpritePhase(m);
-      await this.sea.commandsObj().fleetView(m.person(p).fleet);
-      await palette.fadeBlack();                                        // 99f2
-      toggleSpritePhase(m);
-      this.drawPanel(); this.drawField(); this.drawShips();             // c581 / c5ff / c0ad
-      con.left = l; con.right = r;
-      await this.fadeIn();                                              // bcfa
-    });
-  }
-  // ada7 人物 (主角 + 船员, 12d8c): 清单种类 6 → 1c839(人物, 6, 1)
-  async infoCrew() {
-    return this.openBattleInfo("crew", {}, async () => {
-      const b = this.sea.b, cm = this.sea.commandsObj(), n = b.captainPool();
-      for (;;) {
-        const r = await b.listSel().select(6, n);
-        await b.closeTalk();                                            // 796d
-        if (r === -1) return;
-        cm.personInfo(this.c.persons[r] & 0xff, 6, 1);                  // 0fea:c999
-      }
-    });
-  }
-  // addc 本方的船: 清单种类 0 → 舰船调色盘 → 1c1a3(船位, 6) → 490b → c2ee / c608 / bcfa
-  async infoShips() {
-    return this.openBattleInfo("ships", {}, async () => {
-      const { palette, menu } = this.c, b = this.sea.b, cm = this.sea.commandsObj(), P = this.c.persons;
-      let n = 0;
-      for (let B = this.u16(this.u16(0x9bc0)); B; B = this.u16(B + 8)) if (!(this.u8(B + 0x0c) & 0x40)) P[n++] = this.heroSlotIndex(B);   // eb9e
-      for (;;) {
-        const r = await b.listSel().select(0, n);
-        await b.closeTalk();
-        if (r === -1) return;
-        if (!palette.invert) palette.stopCycle();                       // 1743
-        palette.setTarget(palette.table("ships")); await palette.fadeToTarget();   // 98fe(a730), 99e8
-        cm.shipInfo(P[r] & 0xff, 6);                                    // 0fea:c303
-        await menu.waitPrompt();                                        // 490b
-        this.msgArea(); this.redraw(); await this.fadeIn();
-      }
-    });
-  }
-  // ae57 / aebc 共用: 主角舰队以外、舰队 ≠ 0 的各方的提督 → [0538]
-  enemyCommanders() {
-    const P = this.c.persons; let n = 0;
-    for (let k = 0; k < 4; k++) { const F = this.u16(0x97e0 + 8 * k + 4); if (F === this.heroFleet || !F) continue; P[n++] = fleetByAddr(this.m, F).admiral; }
-    return n;
-  }
-  // ae57 对方的舰队一览
-  async infoEnemyFleet() {
-    return this.openBattleInfo("fleets", { other: true }, async () => {
-      const b = this.sea.b, P = this.c.persons, n = this.enemyCommanders();
-      if (n === 1) return this.fleetLook(P[0] & 0xff);
-      for (;;) {
-        const r = await b.listSel().select(6, n);
-        await b.closeTalk();
-        if (r === -1) return;
-        await this.fleetLook(P[r] & 0xff);
-      }
-    });
-  }
-  // aebc 对方的提督数据 1c839(人物, 6, 0)
-  async infoEnemyPerson() {
-    return this.openBattleInfo("crew", { other: true }, async () => {
-      const b = this.sea.b, cm = this.sea.commandsObj(), P = this.c.persons, n = this.enemyCommanders();
-      if (n === 1) {
-        cm.personInfo(P[0] & 0xff, 6, 0); await this.c.menu.waitPrompt();
-        return;
-      }
-      for (;;) {
-        const r = await b.listSel().select(6, n);
-        await b.closeTalk();
-        if (r === -1) return;
-        cm.personInfo(P[r] & 0xff, 6, 0);
-      }
-    });
-  }
-  // af32 对方的船: a65e 标记 → bc37 选格 → 1c652
-  async infoEnemyShip() {
-    return this.openBattleInfo("otherShips", {}, async () => {
-      const { palette, menu } = this.c;
-      this.mvFill(0);                                                   // d3f7(0x9c0, 0, [97d4])
-      for (;;) {
-        if (!this.markOthers()) return;                                 // a65e
-        const B = await this.pickOther();                               // bc37
-        this.msgArea();
-        if (!B) return;
-        const E = 0x97e0 + ((this.u8(B + 0x0d) & 0x30) >> 1), F = fleetByAddr(this.m, this.u16(E + 4)), idx = this.u8(B + 0x0d) & 0x0f;
-        if (!palette.invert) palette.stopCycle();
-        palette.setTarget(palette.table("ships")); await palette.fadeToTarget();
-        for (let i = 0; i < 10; i++) if (this.u16(B + 2) === fleetShipSlot(F, i).addr) this.enemyShipInfo(i, idx, F.admiral);   // 0fea:c7b2
-        await menu.waitPrompt();                                        // 490b
-        this.msgArea(); this.redraw(); await this.fadeIn();
-      }
-    });
-  }
   *infoOtherShips() {
     for (let k = 0; k < 4; k++) {
       const E = 0x97e0 + 8 * k;
@@ -1215,115 +1119,16 @@ export class NavalBattle {
       for (let B = this.u16(E); B; B = this.u16(B + 8)) yield B;
     }
   }
-  infoShipMarked(B) { return !(this.u8(B + 0x0c) & 0x40) && this.inView(...this.pos(B)); }
-
-  // a65e 主角舰队以外各方、窗口内的船 (只看 +0c bit6, 不看死活) → bd3f 2、缓冲 |= 0x80
-  markOthers() {
-    let any = 0;
-    for (const B of this.infoOtherShips()) {
-      if (!this.infoShipMarked(B)) continue;
-      this.mark(...this.pos(B), 2); this.mv[this.mvAt(this.s16(B + 4))] |= 0x80; any = 1;
-    }
-    return any;
-  }
-  // bc37 标记的格上、耐久 ≠ 0 的 (主角舰队以外的) 船; 取消 → 0
-  async pickOther() {
-    this.cellRects();                                                   // b916
-    for (;;) {
-      const c = await this.pickCell();                                  // b99c
-      if (c === -1) return 0;
-      if (!(this.mv[this.mvAt(c)] & 0x80)) continue;
-      for (const B of this.infoOtherShips()) if (this.s16(B + 4) === c && shipSlotByAddr(this.m, this.u16(B + 2)).durability) return B;
-    }
-  }
-  // 1c652 对方船只数据 (提督 cmdr 的舰队第 i 船位, 船链序号 idx)
-  enemyShipInfo(i, idx, cmdr) {
-    const m = this.m, { win, graph, con, message, printf, scr } = this.c, cm = this.sea.commandsObj(), T0 = cm.T;
-    const lab = this.c.menuItems(0x29);                                 // 2e09:57aa(0x29)
-    const P = m.person(cmdr), F = m.fleet(P.fleet), S = fleetShipSlot(F, i);
-    const R = m.ship(S.ship), T = m.shipType(R.type);
-    const cur = [S.durability, S.turn, S.propulsion, S.crew], max = [S.maxDurability, T.turn, T.propulsion, R.maxCrew];
-    win.frame(6, 0x20, 0x29, 0x150, 0);                                 // 7358
-    graph.draw(R.type + 0x1c, 8 << 3, 0x30);                            // 8050
-    con.puts(this.dstr("a779"));
-    scr.fillCols(0x1a, 0x80, 1, 0xe0, 2);                               // 0906
-    con.left = 8; con.setCursor(8, 0x98);
-    message(0x376, P.givenNameBytes);
-    printf(this.dstr("a780"), this.shipName(idx));
-    const k = S.flags & 7;
-    message(0x377, T0.cannons[k]);
-    con.left++; con.setCursor(con.left, -1);                            // 442c
-    if (k) message(0x378, S.guns, R.maxGuns, btS16(T0.gunW[k] * S.guns));
-    this.c.barColors = [2, 1];                                          // 9376(2, 1)
-    for (let j = 0; j < 4; j++) {
-      con.setCursor(0x1c, (j + 4) << 5); message(0x37f, lab[j], cur[j], max[j]);
-      cm.barFrame(0x1e, (j << 5) + 0x94, 1);                            // 90c0
-      cm.bar(0x1e, (j << 5) + 0x94, btSdiv32((100 * cur[j]) >>> 0, max[j] || 1), 1);   // 3722 / 91a1
-    }
-  }
-  // b0bc 本方各船的命令一览 (窗口不保存背景)
-  async infoOrders() {
-    return this.openBattleInfo("orders", {}, async () => {
-      const { win, con, printf, menu } = this.c, m = this.m, flag = this.u16(this.u16(0x9bc0));
-      let n = 0; for (let B = flag; B; B = this.u16(B + 8)) if (this.alive(B)) n++;
-      win.frame(0, 0x20, 0x34, (n * 0x18 + 0x20) & 0xffff, 0);         // 7358
-      printf(this.ds(0x8d22));
-      let di = 0;
-      for (let B = flag; B; B = this.u16(B + 8)) {
-        if (!this.alive(B)) continue;
-        const R = m.ship(shipSlotByAddr(m, this.u16(B + 2)).ship);
-        con.setCursor(2, ((di + 2) * 0x18) & 0xffff);
-        printf(this.ds(0x8d29), (this.u8(B + 0x0d) & 0x0f) + 1, R.nameBytes);
-        con.setCursor(0x14, -1);                                        // 442c
-        if (B === flag) printf(this.ds(0x8d31));
-        else { this.orderA(B); this.orderB(B); }                        // affe / b03e
-        di++;
-      }
-      await menu.waitPrompt();                                          // 490b
-      this.msgArea();                                                   // c2ee
-    });
-  }
-  orderA(B) {                                                           // affe: 撤离 / 集结 / 分敢、攻势 / 守势
-    const f = this.u8(B + 0x0c), pf = a => this.c.printf(this.ds(a));
-    pf(f & 8 ? 0x8cd6 : f & 4 ? 0x8cdc : 0x8ce2); pf(f & 1 ? 0x8ce8 : 0x8cee);
-  }
-  orderB(B) {                                                           // b03e: 攻击 / 退避、砲击 / 肉搏、对象
-    const f = this.u8(B + 0x0c), pf = (a, ...x) => this.c.printf(this.ds(a), ...x);
-    pf(f & 2 ? 0x8cf4 : 0x8cfa); pf(f & 0x10 ? 0x8d00 : 0x8d08);
-    if (f & 0x80) { const T = this.u16(B + 6); pf(this.u8(T + 0x0d) & 0x20 ? 0x8d10 : 0x8d13); pf(0x8d16, this.shipName(this.u8(T + 0x0d) & 0x0f)); }
-    else pf(0x8d19);
-  }
   // b30f 信号: 目前这艘 (旗舰) +0c bit3 / bit2 / bit0 切换 → 结束时抄给本方之后的每艘
   async cmdSignal() {
-    const { con, menu, printf } = this.c, cur = this.u16(0x9bc2), R = menu.rects;
-    await this.ui.workbenches.runBattleSignal(this, cur, async () => {
-      this.msgArea();                                                     // c2ee
-      this.signalText(cur);                                               // b2b5
-      for (let i = 0; i < 3; i++) R[i] = { x0: 0x1b8 + 0x30 * i, x1: 0x1d8 + 0x30 * i, y0: 0x170, y1: 0x180 };
-      R[3] = { x0: 0x1a8, x1: 0x268, y0: 0x148, y1: 0x1e0 };
-      for (;;) {
-        con.bg = 0;                                                       // [8a28]
-        con.setCursor(0x3e, 0x160); printf(this.ds(0x8d83));
-        con.setCursor(0x36, 0x170); this.signalText(cur);
-        menu.cur = this.cursorCell(cur);                                  // [a160]
-        const r = (await menu.customMenu(3, 3, 1)) & 0xff;                // 0fea:4684
-        if (r === 0xff) break;
-        if (r < 3) this.set8(cur + 0x0c, this.u8(cur + 0x0c) ^ [8, 4, 1][r]);
-      }
-    });
+    const cur = this.u16(0x9bc2);
+    await this.ui.workbenches.runBattleSignal(this, cur, async () => {});
     for (let B = this.u16(cur + 8); B; B = this.u16(B + 8)) {
       const f = this.u8(cur + 0x0c);
       this.set8(B + 0x0c, (this.u8(B + 0x0c) & 0xf0) | (f & 0x0d) | ((f & 1) << 1));
     }
     this.msgArea();
     return 0;
-  }
-  // b2b5 信号的现况
-  signalText(B) {
-    const { con, printf } = this.c, f = this.u8(B + 0x0c);
-    con.puts(this.ds(0x8d52));
-    printf(this.ds(f & 8 ? 0x8d59 : 0x8d60)); printf(this.ds(f & 4 ? 0x8d67 : 0x8d6e)); printf(this.ds(f & 1 ? 0x8d75 : 0x8d7c));
-    con.bg = 7;
   }
   // b6db 作战: b44a 选本方的船 → b61f, 直到取消
   async cmdOrders() {
@@ -1361,37 +1166,8 @@ export class NavalBattle {
   }
   // b61f 一艘船的命令: 0 策略 (bit1, bit0 = bit1)、1 战术 (bit4)、2 对象 (bit7 + +6)
   async shipOrders(B) {
-    await this.ui.workbenches.runBattleShipOrders(this, B, async () => {
-      const { menu } = this.c;
-      this.msgArea();
-      for (;;) {
-        this.ordersText(B);                                               // b4a5
-        menu.cur = this.cursorCell(this.u16(0x9bc2));
-        const r = (await menu.customMenu(3, 1, 1)) & 0xff;                // 0fea:4684
-        if (r === 0xff) break;
-        if (r === 0) { this.set8(B + 0x0c, this.u8(B + 0x0c) ^ 2); this.and8(B + 0x0c, 0xfe); this.or8(B + 0x0c, (this.u8(B + 0x0c) & 2) >> 1); }
-        else if (r === 1) this.set8(B + 0x0c, this.u8(B + 0x0c) ^ 0x10);
-        else if (r === 2) {
-          if (!(this.u8(B + 0x0c) & 0x80)) { this.or8(B + 0x0c, 0x80); this.set16(B + 6, await this.pickTargetFor()); }
-          else { this.and8(B + 0x0c, 0x7f); this.set16(B + 6, 0); }
-          if (!this.u16(B + 6)) this.and8(B + 0x0c, 0x7f);
-        }
-      }
-    });
+    await this.ui.workbenches.runBattleShipOrders(this, B, async () => {});
     this.msgArea();
-  }
-  // b4a5 一艘船的命令现况与点击区
-  ordersText(B) {
-    const { con, printf, menu } = this.c, f = this.u8(B + 0x0c), R = menu.rects, pf = (a, ...x) => printf(this.ds(a), ...x);
-    con.puts(this.ds(0x8d86));
-    con.setCursor(0x36, 0x150); pf(0x8d8d); pf(f & 2 ? 0x8d94 : 0x8da1);
-    con.setCursor(0x36, 0x160); pf(0x8dae); pf(f & 0x10 ? 0x8db5 : 0x8dc2);
-    con.setCursor(0x36, 0x170); pf(0x8dcf);
-    if (f & 0x80) { const T = this.u16(B + 6); pf(this.u8(T + 0x0d) & 0x20 ? 0x8dd6 : 0x8ddd); pf(0x8de4, this.shipName(this.u8(T + 0x0d) & 0x0f)); }
-    else pf(0x8de7);
-    for (let i = 0; i < 3; i++) R[i] = { x0: 0x1e0, x1: 0x240, y0: (i + 0x15) << 4, y1: ((i + 0x15) << 4) + 0x10 };
-    R[3] = { x0: 0x1a8, x1: 0x268, y0: 0x148, y1: 0x1e0 };
-    con.bg = 7;
   }
   // b5c4 指定对象: 缓冲 0 → a5c2 → 0x306 → bbcd → c2ee / c608
   async pickTargetFor() {
@@ -1480,22 +1256,9 @@ export class NavalBattle {
       this.reachRec(B, q, nd, (pts - cost) & 0xff, d === 6 ? m : 0);
     }
   }
-  // bd3f 标记图 (HD Canvas 六角框 / 方向标记，取代原版点阵)
+  // bd3f 标记图 (HD 战场战术六角框 / 方向标记)
   mark(x, y, t) {
     this._hdMarks?.set(`${x},${y}`, t);
-    const { scr } = this.c;
-    const dx = (x - this.u8(0x9bef)) * 32, dy = (y - this.u8(0x9bf0)) * 32 + (btImod(x, 2) === 0 ? 0 : 16);
-    const di = t === 1 ? 2 : t === 3 ? 6 : t === 4 ? 3 : 4;
-    if (scr.hdCtx) {
-      const S = 2, ctx = scr.hdCtx;
-      scr.bakeFbToHd(dx, dy, 32, 32);
-      ctx.save();
-      ctx.strokeStyle = scr.colorCss(di);
-      ctx.lineWidth = 2 * S;
-      ctx.strokeRect((dx + 3) * S, (dy + 3) * S, 26 * S, 26 * S);
-      ctx.restore();
-      scr.dirty = true;
-    }
   }
   // a6f2 标出可到达的格、已走的路径、可攻击的船; 返回有没有第一步可到达 (bit7) 的格
   showReach() {
@@ -1537,6 +1300,10 @@ export class NavalBattle {
   }
   // b99c 选一格: [a160] = 目前位置 → 0fea:4684 (156 项、13 栏、可取消且保留光标); 返回位置, 取消 → −1
   async pickCell() {
+    if (this._hdCamOverride) {
+      this._hdCamOverride = null;
+      this.c.scr.dirty = true;
+    }
     const menu = this.c.menu, p = this.s16(0x9bd0 + 2 * this.u8(0x9bee));
     menu.cur = (btImod(p, 0x34) + (btIdiv(p, 0x34) - this.u8(0x9bf0)) * 0x0d - this.u8(0x9bef)) & 0xffff;
     menu.hexX = this.u8(0x9bef);                                       // 13e0e 的斜向键读 DS:9bef
@@ -1649,6 +1416,7 @@ export class NavalBattle {
   }
   // a80a 窗口每次各轴移 1 格卷到以目前的船为准的位置
   async scrollTo() {
+    this._hdCamOverride = null;
     const ox = this.u8(0x9bef), oy = this.u8(0x9bf0);
     this.viewFor(this.u16(0x9bc2));                                     // f7e3
     const tx = this.u8(0x9bef), ty = this.u8(0x9bf0);
@@ -2372,25 +2140,7 @@ export class NavalBattle {
       const sel = await this.ui.workbenches.runBattleCaptureSelect(
         this,
         { count: j, left, slots, buildPrompt: () => b.captureMessage(0x22e, j, left) },
-        async () => {
-          if (!b.beginWideTalk(null)) await this.scWin(0);
-          message(0x22e, n, left);
-          for (;;) {
-            const picked = await b.listSel().select(0x0e, j);           // 15a70 清单种类 0x0e (船记录名)
-            await b.closeTalk();                                        // 796d
-            if (picked === -1) return -1;
-            const ship = P[picked] & 0xff;
-            if (!palette.invert) palette.stopCycle();                   // 1743
-            palette.setTarget(palette.table("ships")); await palette.fadeToTarget();   // 98fe(a730), 99e8
-            win.save(0x0c, 0x80, 0x30, 0xb0);                           // 50c4
-            scr.fillCols(0x0c, 0x80, 0x30, 0xb0, 8); scr.fillCols(0x0d, 0x88, 0x2e, 0xa0, 0x0f);   // 0906
-            b.shipData(ship, 3, slots[picked]);                         // 1fd9:b1a0 = 2af30 (模式 3, 船位地址)
-            const yes = await menu.yesNo();                             // 1469c
-            await b.closeTalk();                                        // 796d
-            await this.fadeIn();                                        // bcfa
-            if (yes) return picked;
-          }
-        },
+        async () => -1,
       );
       if (sel !== -1) { await this.captureShip(slots[sel], capt); list[sel] = 0; left = (left - 1) & 0xff; continue; }   // ffc1
       if (!b.beginWideTalk(null)) await this.scWin(0);

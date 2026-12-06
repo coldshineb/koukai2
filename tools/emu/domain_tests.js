@@ -843,6 +843,70 @@
               check(`NPC docking (${label}) arrives cleanly without coastal stall`, docked, { pid, end: [flDock.x, flDock.y], rf: flDock.routeFlags.toString(16) });
             }
           }
+
+          // Case 12: Headwind NPC fleets across key regions never oscillate between <=5 cells
+          {
+            const oscRegions = [
+              ["Canary/WAfrica", 100, 440],
+              ["Med-East", 340, 375],
+              ["NorthSea", 230, 240],
+              ["Caribbean", 1830, 520],
+              ["WestAfrica-Cape", 250, 720],
+            ];
+            for (const [label, hx, hy] of oscRegions) {
+              const stOsc = new U.GameState(newgameBin, schema);
+              stOsc._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true, fixPirateChase: true };
+              let oscRng = 12345;
+              const ctxOsc = {
+                state: stOsc,
+                prefs: stOsc._prefs,
+                rt: { year: 35, month: 3, day: 20, time: 0 },
+                mapNodes: Uint8Array.from(rawMapNodes),
+                nodesRT: Uint8Array.from(rawMapNodes),
+                portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
+                sys: { rng: { random: n => (n ? ((Math.imul(1103515245, ++oscRng) >>> 16) % n) : 0) }, mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
+                scr: { wideRenderer: null }, menu: { disabled: 0 }, con: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
+                ui: { stage: { runClassicOnly() {} }, primitives: { notice() { return false; } } },
+              };
+              const seaOsc = new U.SeaScene(ctxOsc, ctxOsc.portAssets);
+              const aiOsc = new U.FleetAI(seaOsc);
+              const mnOsc = stOsc.model;
+              mnOsc.globals.port = 0xff;
+              mnOsc.globals.portFlags = (4 << 3) | 4;
+              mnOsc.globals.windCur = (4 << 3) | 2;
+              const HOsc = U.heroFleet(mnOsc);
+              HOsc.x = hx; HOsc.y = hy;
+              seaOsc.item = Math.trunc(hx / 0x2d0);
+              seaOsc.region = seaOsc.regionOf();
+              seaOsc.decodeRegion(seaOsc.region);
+
+              const winHist = new Map();
+              const oscillated = [];
+              for (let tick = 0; tick < 900; tick++) {
+                ctxOsc.rt.time = tick % 72;
+                if (tick % 72 === 0) {
+                  for (let k = 0; k < 70; k++) { const fl = mnOsc.fleet(k); if (fl.addr !== HOsc.addr) await aiOsc.daily(fl); }
+                }
+                await aiOsc.seaTick();
+                for (let k = 0; k < 70; k++) {
+                  const fl = mnOsc.fleet(k);
+                  if (fl.addr === HOsc.addr || !(fl.flags & 1) || (fl.flags & 0x20) || !seaOsc.inRegion(fl.x, fl.y)) { winHist.delete(k); continue; }
+                  const arr = winHist.get(k) || [];
+                  arr.push(`${fl.x},${fl.y}`);
+                  if (arr.length > 60) arr.shift();
+                  winHist.set(k, arr);
+                  if (arr.length === 60) {
+                    const seq = [arr[0]];
+                    for (let i = 1; i < arr.length; i++) if (arr[i] !== arr[i - 1]) seq.push(arr[i]);
+                    const uniq = new Set(seq);
+                    const revisits = seq.length - uniq.size;
+                    if (uniq.size <= 5 && revisits >= 2 && !oscillated.includes(k)) oscillated.push(k);
+                  }
+                }
+              }
+              check(`NPC headwind navigation (${label}) has 0 oscillating fleets over 900 ticks`, oscillated.length === 0, oscillated);
+            }
+          }
         }
       }
     }

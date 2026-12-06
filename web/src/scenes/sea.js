@@ -1077,7 +1077,7 @@ export class SeaScene extends PortScene {
     else if (exR.routeMode & 0x20) { tx = F.destX; ty = F.destY; }
     else { const n = F.getRoutePts(F.routeFlags & 7); tx = this.nodeW(n, 0) & 0x7fff; ty = this.nodeW(n, 2); }
     const fx = F.x, fy = F.y;
-    if (this.heroFixDelegate(F)) tx = this.wrapX(fx, tx);
+    if (this.navFixEnabled()) tx = this.wrapX(fx, tx);
     const fixHero = this.heroFixDelegate(F);
     const cellKey = fixHero ? `${fx},${fy},${tx},${ty},${exR.routeMode & 0xa0}` : null;
     if (fixHero && !(exR.routeMode & 2) && this._heroAutoCellKey === cellKey && this._heroAutoDir >= 0 && this._heroAutoDir <= 7) {
@@ -1112,7 +1112,7 @@ export class SeaScene extends PortScene {
     const di = F.routeFlags & 7, n = F.getRoutePts(di);
     const nx = this.nodeW(n, 0) & 0x7fff, ny = this.nodeW(n, 2);
     if (nx === F.x && ny === F.y) this.nextNode(F, di);
-    else if (this.heroFixDelegate(F) && !(exR.routeMode & 0x20) && (F.routeFlags & 0xf0)) {
+    else if (this.navFixEnabled() && !(exR.routeMode & 0x20) && (F.routeFlags & 0xf0)) {
       const multiLeft = ((F.routeFlags & 0xf0) & ((F.routeFlags & 0xf0) - 0x10)) !== 0;
       if ((multiLeft || !(exR.routeMode & 8)) && Math.abs(this.wrapDeltaX(F.x, nx)) <= 2 && Math.abs(seaS16(ny - F.y)) <= 2) {
         if (!this.inRegion(nx, ny) || this.pathField(F, { x: nx, y: ny })) {
@@ -1206,11 +1206,11 @@ export class SeaScene extends PortScene {
       exR.routeMode = (exR.routeMode & ~0xa8) | 0x40;
       F.routeFlags &= ~0xf0;
       if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= 0x82; return 1; }
-      if (navFix && F.addr !== this.fleet && (exR.routeMode & 0x20)) {
-        exR.routeMode = (exR.routeMode & ~0xa8) | 0x40;
-        F.routeFlags &= ~0xf0;
-        if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= 0x82; return 1; }
-      }
+    }
+    if (navFix && F.addr !== this.fleet && (exR.routeMode & 0x20)) {
+      exR.routeMode = (exR.routeMode & ~0xa8) | 0x40;
+      F.routeFlags &= ~0xf0;
+      if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= 0x82; return 1; }
     }
     if (navFix) exR.routeMode &= ~0x80;
     return 0;
@@ -1395,7 +1395,8 @@ export class SeaScene extends PortScene {
     const s0 = this.nearestNode(F.x, F.y), start = s0 & 0x7fff;
     const goal = this.nearestNode(F.destX, F.destY) & 0x7fff;
     if ((s0 & 0x8000) && start === goal) { exR.routeMode |= 0x28; return 1; }
-    if (fix) {
+    if (fix || navFix) {
+      const heroOnly = F.addr === this.fleet;
       const count = this.SJ.nodeCount;
       const bestCost = new Float64Array(count).fill(Infinity), nextHop = new Int32Array(count).fill(-1);
       bestCost[goal] = 0;
@@ -1406,7 +1407,7 @@ export class SeaScene extends PortScene {
         for (let k = 0; k < 4; k++) {
           const nb = link(u, k);
           if (nb === 0xffff || nb >= count) continue;
-          if (nb !== start && !((N?.[((nb << 4) + 1) & 0xffff] ?? 0) & 0x80)) continue;
+          if (heroOnly && nb !== start && !((N?.[((nb << 4) + 1) & 0xffff] ?? 0) & 0x80)) continue;
           let w = cost(u, k);
           for (let j = 0; j < 4; j++) if (link(nb, j) === u) { w = cost(nb, j); break; }
           const nc = cu + w;

@@ -551,31 +551,32 @@ export class FleetAI {
       const fl = m.fleet(k);
       if (fl.addr === this.heroFleet || !(fl.flags & FleetFlag.AT_SEA)) continue;
       if (this.c.noFleets) continue;                                          // 测试: 原版 1b048 改成不处理
-      if (fl.flags & FleetFlag.IN_PORT) { if (this.c.rt.time === 0) this.mission(fl); if (fl.flags & FleetFlag.IN_PORT) continue; }
-      if (this.land(fl.x, fl.y)) continue;
-      if (m.globals.port !== GameConst.EMPTY_SLOT || !this.sea.inRegion(fl.x, fl.y)) { fl.routeFlags = fl.routeFlags & 0x7fff; continue; }
+      if (fl.flags & FleetFlag.IN_PORT) { if (this.c.rt.time === 0) this.mission(fl); if (fl.flags & FleetFlag.IN_PORT) { this._npcTrack?.delete(k); continue; } }
+      if (this.land(fl.x, fl.y)) { this._npcTrack?.delete(k); continue; }
+      if (m.globals.port !== GameConst.EMPTY_SLOT || !this.sea.inRegion(fl.x, fl.y)) { fl.routeFlags = fl.routeFlags & 0x7fff; this._npcTrack?.delete(k); continue; }
       const t = this.contact(fl);
       if (t !== GameConst.EMPTY_SLOT) { await this.fight(t, fl); continue; }
       if (navFix && (fl.mission <= 2 || fl.mission === 9) && fl.target < WorldConst.TOTAL_PORTS) {
         if (this.sameDest(fl) || sea.isAtTargetDockRing(fl, fl.target)) {
           this.atDest(fl, false);
+          this._npcTrack?.delete(k);
           continue;
         }
       } else if (this.sameDest(fl) && fl.mission !== 4) {
         this.atDest(fl, false);
       }
       let d = sea.autoSteer(fl) & 0xff;                                       // 2e09:3321 = 313b1 (失败 = FF)
-      if (d === 8) { fl.flags = fl.flags | FleetFlag.ARRIVED; continue; }
+      if (d === 8) { fl.flags = fl.flags | FleetFlag.ARRIVED; this._npcTrack?.delete(k); continue; }
       if (navFix && d === 0xff) {
         fl.routeFlags = (fl.routeFlags & 0x100) | 0x4000;
         sea.route(fl.addr);
         d = sea.autoSteer(fl) & 0xff;
-        if (d === 8) { fl.flags = fl.flags | FleetFlag.ARRIVED; continue; }
+        if (d === 8) { fl.flags = fl.flags | FleetFlag.ARRIVED; this._npcTrack?.delete(k); continue; }
         if (d === 0xff) d = Math.max(0, sea.bfsNextStepDir(fl));
       }
       fl.dir = d;
       const v = sea.fleetSpeed(fl, wDir, wStr, cStr, cDir) & 0xff;          // 1acbf
-      const ox = fl.x, oy = fl.y;
+      const ox = fl.x, oy = fl.y, oSubX = fl.subX, oSubY = fl.subY;
       if (this.step(fl, d, v)) {
         if (!navFix) {
           d = (d + 1) & 7;
@@ -584,7 +585,7 @@ export class FleetAI {
           this.recoverNpcStep(k, fl, d, v);
         }
       } else if (navFix && v > 0) {
-        this.trackNpcStall(k, fl, ox, oy, v);
+        this.trackNpcStall(k, fl, ox, oy, oSubX, oSubY, v);
       }
     }
   }
@@ -599,28 +600,43 @@ export class FleetAI {
     for (const cd of cands) {
       if (cd < 0 || cd > 7 || seen.has(cd)) continue;
       seen.add(cd);
-      const px = fl.x, py = fl.y;
-      if (!this.step(fl, cd, effV)) {
+      const px = fl.x, py = fl.y, pSubX = fl.subX, pSubY = fl.subY;
+      if (!this.step(fl, cd, effV) && (fl.x !== px || fl.y !== py || fl.subX !== pSubX || fl.subY !== pSubY)) {
         fl.dir = cd;
-        if (fl.x !== px || fl.y !== py) return;
+        return;
       }
     }
     fl.routeFlags = (fl.routeFlags & 0x100) | 0x4000;
   }
-  trackNpcStall(k, fl, ox, oy, v) {
+  trackNpcStall(k, fl, ox, oy, oSubX, oSubY, v) {
     const track = (this._npcTrack ??= new Map());
     let rec = track.get(k);
-    if (!rec) { rec = { x: ox, y: oy, n: 0 }; track.set(k, rec); }
-    if (Math.abs(this.sea.wrapDeltaX(rec.x, fl.x)) <= 2 && Math.abs(faS16(fl.y - rec.y)) <= 2) {
-      rec.n++;
-      if (rec.n >= 20) {
-        rec.n = 0;
-        fl.routeFlags = (fl.routeFlags & 0x100) | 0x4000;
-        this.sea.route(fl.addr);
-        this.recoverNpcStep(k, fl, fl.dir, v);
-      }
-    } else {
-      rec.x = fl.x; rec.y = fl.y; rec.n = 0;
+    if (!rec) {
+      rec = { ax: ox, ay: oy, aSubX: oSubX, aSubY: oSubY, cumSub: 0, noMoveTicks: 0 };
+      track.set(k, rec);
+    }
+    const stepSubX = this.sea.wrapDeltaX(ox, fl.x) * 60 + (fl.subX - oSubX);
+    const stepSubY = faS16(fl.y - oy) * 60 + (fl.subY - oSubY);
+    const stepDist = Math.hypot(stepSubX, stepSubY);
+    const netSubX = this.sea.wrapDeltaX(rec.ax, fl.x) * 60 + (fl.subX - rec.aSubX);
+    const netSubY = faS16(fl.y - rec.ay) * 60 + (fl.subY - rec.aSubY);
+    const netDist = Math.hypot(netSubX, netSubY);
+    if (netDist >= 180) {
+      rec.ax = fl.x; rec.ay = fl.y; rec.aSubX = fl.subX; rec.aSubY = fl.subY;
+      rec.cumSub = 0;
+      rec.noMoveTicks = 0;
+      return;
+    }
+    rec.cumSub += stepDist;
+    if (stepDist < 1) rec.noMoveTicks++;
+    else rec.noMoveTicks = 0;
+    if (rec.noMoveTicks >= 16 || rec.cumSub >= 360) {
+      rec.ax = fl.x; rec.ay = fl.y; rec.aSubX = fl.subX; rec.aSubY = fl.subY;
+      rec.cumSub = 0;
+      rec.noMoveTicks = 0;
+      fl.routeFlags = (fl.routeFlags & 0x100) | 0x4000;
+      this.sea.route(fl.addr);
+      this.recoverNpcStep(k, fl, fl.dir, v);
     }
   }
   // 6aae 区域改变时: 区域内、出航中、非 bit5 的他舰队 — 在陆地上 → 1a0ca (结果不用); 中途点在区域内且是陆地 → 重新搜索路线

@@ -64,8 +64,17 @@ export function bindInput(canvas, sys, scr = null) {
     sys.mouse.vy = vy;
     const bv = sys._battleViewport;
     if (bv) {
-      sys.mouse.x = Math.max(0, Math.min(SCREEN_W - 1, Math.floor(((vx - bv.x) * bv.srcW) / bv.w)));
-      sys.mouse.y = Math.max(0, Math.min(CANVAS_H - 1, Math.floor(((vy - bv.y) * bv.srcH) / bv.h) + Y_OFFSET));
+      const bx = bv.coreX ?? bv.x;
+      const by = bv.coreY ?? bv.y;
+      const bw = bv.coreW ?? bv.w;
+      const bh = bv.coreH ?? bv.h;
+      if (vx < bv.x || vx >= bv.x + bv.w || vy < bv.y || vy >= bv.y + bv.h || vx < bx || vx >= bx + bw || vy < by || vy >= by + bh) {
+        sys.mouse.x = SCREEN_W - 1;
+        sys.mouse.y = CANVAS_H - 1;
+      } else {
+        sys.mouse.x = Math.max(0, Math.min(SCREEN_W - 1, Math.floor(((vx - bx) * bv.srcW) / bw)));
+        sys.mouse.y = Math.max(0, Math.min(CANVAS_H - 1, Math.floor(((vy - by) * bv.srcH) / bh) + Y_OFFSET));
+      }
     } else {
       const lr = scr?.legacyRect;
       const lx = lr ? lr.x : LEGACY_OFF_X, ly = lr ? lr.y : 0, ls = lr ? lr.scale : LEGACY_SCALE;

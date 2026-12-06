@@ -1,7 +1,6 @@
 // renderer/battle_hd.ts — 海战原生高清 HD-2D 实时海面/岛屿/战船/炮火渲染器
 // 直接读取 NavalBattle 状态 (battle.W 六角格地图、舰船链表、风向风力、时段、战术标记与炮击/接舷动画)，
-// 在开启「HD 材质」时以原生宽屏高分辨率绘制动态海浪、手绘礁石岛屿、6 方向高清战舰与实时光影特效；
-// 关闭「HD 材质」时交回 battle_hud.ts 走原版像素 hdCanvas + fbCanvas 管线，支持设置中无缝实时切换。
+// 以原生宽屏高分辨率绘制动态海浪、手绘礁石岛屿、6 方向高清战舰与实时光影特效。
 
 import { fortressSpriteIndex, isSeaFortressType } from "../game/gaiden_fortress.ts";
 import { shipSlotByAddr } from "../model/world_helpers.ts";
@@ -13,6 +12,15 @@ export interface BattleViewport {
   h: number;
   srcW: number;
   srcH: number;
+  coreX?: number;
+  coreY?: number;
+  coreW?: number;
+  coreH?: number;
+  scale?: number;
+  camX?: number;
+  camY?: number;
+  visCols?: number;
+  visRows?: number;
 }
 
 interface ShipSmooth {
@@ -80,10 +88,36 @@ function traceHex(ctx: CanvasRenderingContext2D, cx: number, cy: number, scale: 
   ctx.closePath();
 }
 
-function hexCenter(gx: number, gy: number, ox: number, oy: number, vp: BattleViewport, scale: number): [number, number] {
+export function battleHexCenter(
+  gx: number,
+  gy: number,
+  ox: number,
+  oy: number,
+  vp: BattleViewport,
+  scale: number,
+): [number, number] {
+  const cx0 = vp.coreX ?? vp.x;
+  const cy0 = vp.coreY ?? vp.y;
   const vx = (gx - ox) * 32 + 16;
   const vy = (gy - oy) * 32 + ((gx & 1) ? 16 : 0) + 16;
-  return [vp.x + vx * scale, vp.y + vy * scale];
+  return [cx0 + vx * scale, cy0 + vy * scale];
+}
+
+function hexCenter(gx: number, gy: number, ox: number, oy: number, vp: BattleViewport, scale: number): [number, number] {
+  return battleHexCenter(gx, gy, ox, oy, vp, scale);
+}
+
+function visibleGridBounds(ox: number, oy: number, vp: BattleViewport) {
+  const camX = vp.camX ?? ox;
+  const camY = vp.camY ?? oy;
+  const visCols = vp.visCols ?? 13;
+  const visRows = vp.visRows ?? 12.5;
+  return {
+    minGx: Math.max(0, Math.floor(camX) - 1),
+    maxGx: Math.min(0x33, Math.ceil(camX + visCols) + 1),
+    minGy: Math.max(0, Math.floor(camY) - 1),
+    maxGy: Math.min(0x2f, Math.ceil(camY + visRows) + 1),
+  };
 }
 
 function hash2(x: number, y: number): number {
@@ -169,8 +203,10 @@ function drawAnimatedOcean(
   const speed = 11 + windStr * 3.8;
   const wx = Math.cos(wAng);
   const wy = Math.sin(wAng);
-  const worldDriftX = tSec * speed * wx - ox * 32 * scale;
-  const worldDriftY = tSec * speed * wy - oy * 32 * scale;
+  const camX = vp.camX ?? ox;
+  const camY = vp.camY ?? oy;
+  const worldDriftX = tSec * speed * wx - camX * 32 * scale;
+  const worldDriftY = tSec * speed * wy - camY * 32 * scale;
 
   ctx.save();
   const bandGap = 62 * scale * 0.72;
@@ -274,16 +310,13 @@ function drawTerrainAndHexGrid(
   mode: ReturnType<typeof battleModeFromTime>,
   propsImg: HTMLImageElement | null,
 ) {
+  const { minGx, maxGx, minGy, maxGy } = visibleGridBounds(ox, oy, vp);
   // 1) 柔和六角战术底格（仅水格绘制，帮助玩家直观判读走位与炮击射程）
   ctx.save();
   ctx.strokeStyle = mode === "night" ? "rgba(170, 212, 255, 0.095)" : "rgba(255, 255, 255, 0.085)";
   ctx.lineWidth = 1;
-  for (let cy = 0; cy < 13; cy++) {
-    const gy = oy + cy;
-    if (gy < 0 || gy >= 0x30) continue;
-    for (let cx = 0; cx < 13; cx++) {
-      const gx = ox + cx;
-      if (gx < 0 || gx >= 0x34) continue;
+  for (let gy = minGy; gy <= maxGy; gy++) {
+    for (let gx = minGx; gx <= maxGx; gx++) {
       const cell = battle.u8(battle.mapAt(gx, gy));
       if (cell & 0x80) continue;
       const [sx, sy] = hexCenter(gx, gy, ox, oy, vp, scale);
@@ -295,12 +328,8 @@ function drawTerrainAndHexGrid(
 
   // 2) 浅海翡翠晕染、动态岸浪与浅滩白沫
   const landQueue: { gx: number; gy: number; t: number; sx: number; sy: number }[] = [];
-  for (let cy = -1; cy <= 13; cy++) {
-    const gy = oy + cy;
-    if (gy < 0 || gy >= 0x30) continue;
-    for (let cx = -1; cx <= 13; cx++) {
-      const gx = ox + cx;
-      if (gx < 0 || gx >= 0x34) continue;
+  for (let gy = minGy; gy <= maxGy; gy++) {
+    for (let gx = minGx; gx <= maxGx; gx++) {
       const cell = battle.u8(battle.mapAt(gx, gy));
       const t = cell & 0x1f;
       const isLand = Boolean(cell & 0x80) || t >= 2;
@@ -382,13 +411,14 @@ function drawTacticalMarks(
   const marks: Map<string, number> | undefined = battle._hdMarks;
   const pulse = 0.5 + 0.5 * Math.sin(tSec * 5.2);
 
+  const { minGx, maxGx, minGy, maxGy } = visibleGridBounds(ox, oy, vp);
   if (marks && marks.size > 0) {
     for (const [key, t] of marks.entries()) {
       const comma = key.indexOf(",");
       if (comma < 0) continue;
       const gx = Number(key.slice(0, comma));
       const gy = Number(key.slice(comma + 1));
-      if (gx < ox || gx >= ox + 13 || gy < oy || gy >= oy + 12) continue;
+      if (gx < minGx || gx > maxGx || gy < minGy || gy > maxGy) continue;
       const [sx, sy] = hexCenter(gx, gy, ox, oy, vp, scale);
 
       ctx.save();
@@ -491,6 +521,11 @@ function drawHdShips(
 ) {
   const m = battle.m;
   const activeShipAddr = battle.u16(0x9bc2);
+  const hoverShipAddr = battle._hdHoverShip || 0;
+  const selectedShipAddr = battle._hdSelectedShip || 0;
+  const { minGx, maxGx, minGy, maxGy } = visibleGridBounds(ox, oy, vp);
+  const cx0 = vp.coreX ?? vp.x;
+  const cy0 = vp.coreY ?? vp.y;
 
   if (!smoothState || smoothState.battle !== battle || dt > 250) {
     smoothState = { battle, lastMs: performance.now(), ships: new Map() };
@@ -537,7 +572,7 @@ function drawHdShips(
       const [gx, gy] = battle.pos(B);
       const [targetX, targetY] = hexCenter(gx, gy, ox, oy, vp, scale);
       // 跳过视口外超过 2 格的船
-      if (gx < ox - 1 || gx > ox + 13 || gy < oy - 1 || gy > oy + 12) {
+      if (gx < minGx - 1 || gx > maxGx + 1 || gy < minGy - 1 || gy > maxGy + 1) {
         smoothMap.delete(B);
         continue;
       }
@@ -572,8 +607,8 @@ function drawHdShips(
       const par1 = ((Math.floor(sm.visX) + 1) & 1) ? 16 : 0;
       const staggerY = par0 + (par1 - par0) * fracX;
       const vy = (sm.visY - oy) * 32 + staggerY + 16;
-      const sx = vp.x + vx * scale;
-      const sy = vp.y + vy * scale;
+      const sx = cx0 + vx * scale;
+      const sy = cy0 + vy * scale;
 
       const fl = battle.u8(B + 0x0d);
       const isPlayerSide = Boolean(fl & 0x80);
@@ -618,8 +653,27 @@ function drawHdShips(
     const drawY = sh.sy + bob;
     const isActing = sh.B === activeShipAddr && !sh.destroyed;
 
-    // 1) 当前行动舰船脚下柔光指示环
-    if (isActing) {
+    // 1) 当前行动 / 选中设置 / 鼠标悬停舰船光环
+    if (sh.B === selectedShipAddr && !sh.destroyed) {
+      const p = 0.5 + 0.5 * Math.sin(tSec * 5.2);
+      ctx.save();
+      traceHex(ctx, sh.sx, sh.sy, scale, 0.92);
+      ctx.fillStyle = `rgba(255, 224, 102, ${(0.16 + 0.08 * p).toFixed(2)})`;
+      ctx.fill();
+      ctx.strokeStyle = "#ffe066";
+      ctx.lineWidth = Math.max(2.0, 2.5 * scale * 0.65);
+      ctx.stroke();
+      ctx.restore();
+    } else if (sh.B === hoverShipAddr && !sh.destroyed) {
+      ctx.save();
+      traceHex(ctx, sh.sx, sh.sy, scale, 0.90);
+      ctx.fillStyle = "rgba(125, 224, 255, 0.14)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(148, 232, 255, 0.88)";
+      ctx.lineWidth = Math.max(1.6, 2.0 * scale * 0.62);
+      ctx.stroke();
+      ctx.restore();
+    } else if (isActing) {
       const p = 0.5 + 0.5 * Math.sin(tSec * 4.5);
       ctx.save();
       ctx.strokeStyle = sh.isPlayerSide ? `rgba(255, 232, 118, ${(0.55 + 0.35 * p).toFixed(2)})` : `rgba(255, 110, 110, ${(0.55 + 0.35 * p).toFixed(2)})`;
@@ -753,6 +807,8 @@ function drawHdCombatFx(
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
+  const cx0 = vp.coreX ?? vp.x;
+  const cy0 = vp.coreY ?? vp.y;
 
   // 1) 炮弹飞行轨迹 + 硝烟尾迹 + 海面投影
   if (fx.ball) {
@@ -761,22 +817,22 @@ function drawHdCombatFx(
     for (let i = 0; i < trail.length; i++) {
       const [tvx, tvy] = trail[i];
       const frac = (i + 1) / Math.max(1, trail.length);
-      const px = vp.x + tvx * scale;
-      const py = vp.y + tvy * scale;
+      const px = cx0 + tvx * scale;
+      const py = cy0 + tvy * scale;
       ctx.fillStyle = `rgba(232, 236, 244, ${(frac * 0.42).toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(px, py, (2.2 + (1 - frac) * 3.8) * scale * 0.65, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    const bx = vp.x + b.vx * scale;
-    const by = vp.y + b.vy * scale;
+    const bx = cx0 + b.vx * scale;
+    const by = cy0 + b.vy * scale;
     // 炮弹贴海投影
     const totalD = Math.max(1, Math.hypot(b.x1 - b.x0, b.y1 - b.y0));
     const curD = Math.hypot(b.vx - b.x0, b.vy - b.y0);
     const tLin = Math.max(0, Math.min(1, curD / totalD));
-    const seaX = vp.x + (b.x0 + (b.x1 - b.x0) * tLin) * scale;
-    const seaY = vp.y + (b.y0 + (b.y1 - b.y0) * tLin) * scale + 6 * scale;
+    const seaX = cx0 + (b.x0 + (b.x1 - b.x0) * tLin) * scale;
+    const seaY = cy0 + (b.y0 + (b.y1 - b.y0) * tLin) * scale + 6 * scale;
     ctx.fillStyle = "rgba(4, 12, 28, 0.38)";
     ctx.beginPath();
     ctx.ellipse(seaX, seaY, 4.5 * scale * 0.65, 2.5 * scale * 0.65, 0, 0, Math.PI * 2);
@@ -894,7 +950,7 @@ function drawAtmosphereFinish(
   ctx.restore();
 }
 
-/** 渲染 HD-2D 海战主视口；若高清战船图集尚未就绪则返回 false，由调用方平滑回退像素层 */
+/** 渲染 HD-2D 海战主视口 */
 export function renderHdBattle(
   ctx: CanvasRenderingContext2D,
   _scr: any,
@@ -927,7 +983,7 @@ export function renderHdBattle(
   const windDir = battle.u8(0x9bf8) % 6;
   const windStr = battle.u8(0x9bf9);
   const mode = battleModeFromTime(battle.c.rt?.time ?? 30, battle.m?.globals?.weather ?? 0);
-  const scale = vp.w / vp.srcW;
+  const scale = vp.scale ?? (vp.w / vp.srcW);
 
   ctx.save();
   ctx.beginPath();

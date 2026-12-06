@@ -13,7 +13,7 @@ import { GameConst, SeaFlag2 } from "../../model/flags.ts";
 import { loadGaidenAssets } from "../../model/campaign.ts";
 import { personRawBytes, WorldConst } from "../../model/world_helpers.ts";
 import { VIEW_H, VIEW_W } from "../../core/screen.js";
-import { captureConsoleText, createEscStripper, stripEscBytes, toSimp } from "../text_util.ts";
+import { captureConsoleText, createEscStripper, decodeCleanCstr, stripEscBytes, toSimp } from "../text_util.ts";
 import {
   bindNumericDraftPair,
   getBuildingArtUrl,
@@ -48,6 +48,7 @@ import {
   runDomBattleShipModal,
   runDomBattleShipOrders,
   runDomBattleSignal,
+  runDomBattleTurnPanel,
   syncDomBattleHud,
 } from "../battle_hud.ts";
 import {
@@ -188,34 +189,30 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
       const adds = await runDomLandWaterModal(land.waterOptions());
       if (adds) land.applyWater(adds);
     },
-    runBattleInfo: async (buildTarget, classicFallback) => {
-      if (c().scr?._battleHudActive) {
-        const target = buildTarget();
-        if (target?.battle) {
-          await runDomBattleInfoModal(target.battle, target.tabSpec, target.data);
-          return;
-        }
+    runBattleInfo: async (buildTarget, _classicFallback) => {
+      const target = buildTarget();
+      if (target?.battle) {
+        await runDomBattleInfoModal(target.battle, target.tabSpec, target.data);
       }
-      await classicFallback();
     },
-    runBattleSignal: async (battle, cur, classicFallback) => {
-      if (c().scr?._battleHudActive) {
-        await runDomBattleSignal(battle, cur);
-        return;
-      }
-      await classicFallback();
+    runBattleTurnMenu: async (battle, items, disabledMask, _classicFallback) => {
+      const menu = c().menu;
+      await menu.waitRelease();
+      const labels = items.map((bytes: Uint8Array) => decodeCleanCstr(c().codec, bytes));
+      const res = await runDomBattleTurnPanel(battle, labels, disabledMask);
+      menu.disabled = 0;
+      menu.lineH = 0x10;
+      c().con.bg = 0x0f;
+      await menu.waitRelease();
+      return res;
     },
-    runBattleShipOrders: async (battle, shipIdx, classicFallback) => {
-      if (c().scr?._battleHudActive) {
-        await runDomBattleShipOrders(battle, shipIdx);
-        return;
-      }
-      await classicFallback();
+    runBattleSignal: async (battle, cur, _classicFallback) => {
+      await runDomBattleSignal(battle, cur);
     },
-    runBattleCaptureSelect: async (battle, opts, classicFallback) => {
-      if (!c().scr?._battleHudActive) {
-        return await classicFallback();
-      }
+    runBattleShipOrders: async (battle, shipIdx, _classicFallback) => {
+      await runDomBattleShipOrders(battle, shipIdx);
+    },
+    runBattleCaptureSelect: async (battle, opts, _classicFallback) => {
       for (;;) {
         const sel = await battle.sea.b.listSel().select(0x0e, opts.count, opts.buildPrompt());
         if (sel === -1) return -1;
@@ -839,15 +836,13 @@ export class ModernGameUI implements IGameUI {
       preloadBattleAssets: async () => {
         if (!this.c.art) return;
         const art = this.c.art;
-        const baseUrls = ["naval_battle", "battle_ships", "battle_fx_lg", "battle_fx_sm", "battle_ball", "board_fx", "dials"]
-          .map(s => art.sheetUrl?.(s));
         const hdUrls = [
           ...["battle_ships", "naval_battle", "battle_fx_lg", "battle_fx_sm", "battle_ball", "board_fx"].map(s =>
             art.hdSheetUrl?.(s),
           ),
           art.hdBattleTerrainPropsUrl?.(),
         ];
-        const urls = [...baseUrls, ...hdUrls].filter(Boolean) as string[];
+        const urls = hdUrls.filter(Boolean) as string[];
         await Promise.race([
           art.preloadUrls(urls).catch(() => {}),
           new Promise<void>(r => setTimeout(r, 2000)),

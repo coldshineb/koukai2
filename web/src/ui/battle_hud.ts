@@ -1,6 +1,7 @@
 // ui/battle_hud.ts — 海战 HUD、战场 Canvas 视图与信息弹窗
 // 左侧 (20, 10, 728×700) 渲染 1.75× 缩放六角格海战场，右侧显示旗舰状态、风向与战术小地图。
-import { createDomModal, getPersonPortraitSrc } from "./modal_base.ts";
+import { createDomModal, createScrollMemory, getPersonPortraitSrc } from "./modal_base.ts";
+import { getWebUiScale } from "../core/ui_scale.ts";
 import {
   renderPersonDetailsCard,
   renderPersonIdentityHead,
@@ -21,7 +22,12 @@ import {
 } from "../model/world_helpers.ts";
 import type { PersonView, ShipSlotView, WorldModel } from "../model/schema_views.ts";
 import { isFortressCoreProtected } from "../game/gaiden_fortress.ts";
-import { renderHdBattle, resetBattleSmoothState } from "../renderer/battle_hd.ts";
+import {
+  battleHexCenter,
+  type BattleViewport,
+  renderHdBattle,
+  resetBattleSmoothState,
+} from "../renderer/battle_hd.ts";
 
 export const BATTLE_VIEWPORT = { x: 20, y: 10, w: 728, h: 700, srcW: 416, srcH: 400 };
 
@@ -35,6 +41,9 @@ let miniCtx: CanvasRenderingContext2D | null = null;
 let msgCard: HTMLElement | null = null;
 let msgText: HTMLElement | null = null;
 let actionCard: HTMLElement | null = null;
+let hoverCard: HTMLElement | null = null;
+let miniResetBtn: HTMLButtonElement | null = null;
+let activeBattle: any = null;
 let lastStatusKey = "";
 
 function arrowSvg(deg: number): string {
@@ -46,9 +55,40 @@ function arrowSvg(deg: number): string {
     + `</g></svg>`;
 }
 
+export function computeBattleMinimapCenter(relX: number, relY: number): { cx: number; cy: number } {
+  const nx = Math.max(0, Math.min(1, relX));
+  const ny = Math.max(0, Math.min(1, relY));
+  return { cx: nx * 0x34, cy: ny * 0x30 };
+}
+
+function resetBattleCamOverride(battle: any) {
+  if (!battle || !battle._hdCamOverride) return;
+  battle._hdCamOverride = null;
+  if (battle.c?.scr) battle.c.scr.dirty = true;
+  if (miniResetBtn) miniResetBtn.style.display = "none";
+  statusCard?.classList.remove("is-panned");
+}
+
+function panBattleFromMinimap(battle: any, clientX: number, clientY: number) {
+  if (!battle || !miniCanvas || battle._hdPickActive || document.body?.dataset.uw2Modal === "open") return;
+  const rect = miniCanvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  battle._hdCamOverride = computeBattleMinimapCenter((clientX - rect.left) / rect.width, (clientY - rect.top) / rect.height);
+  if (battle.c?.scr) battle.c.scr.dirty = true;
+  if (miniResetBtn) miniResetBtn.style.display = "";
+  statusCard?.classList.add("is-panned");
+  hideBattleHoverCard();
+}
+
 function ensureBattleRoot(): HTMLElement | null {
   const host = document.getElementById("uw2-overlay");
   if (!host) return null;
+  if (!hoverCard || hoverCard.parentElement !== host) {
+    hoverCard = document.createElement("div");
+    hoverCard.className = "uw2-card uw2-battle-hover-card";
+    hoverCard.style.display = "none";
+    host.appendChild(hoverCard);
+  }
   if (battleRoot && battleRoot.parentElement === host) return battleRoot;
 
   battleRoot = document.createElement("div");
@@ -56,18 +96,59 @@ function ensureBattleRoot(): HTMLElement | null {
 
   statusCard = document.createElement("div");
   statusCard.className = "uw2-card uw2-battle-card uw2-battle-status-card";
+  statusCard.addEventListener("click", () => {
+    if (activeBattle?._hdCamOverride) resetBattleCamOverride(activeBattle);
+  });
 
   const miniCard = document.createElement("div");
   miniCard.className = "uw2-card uw2-battle-card uw2-battle-mini-card";
-  const miniTitle = document.createElement("div");
+  const miniHead = document.createElement("div");
+  miniHead.className = "uw2-battle-mini-head";
+  const miniTitle = document.createElement("span");
   miniTitle.className = "uw2-pane-title";
   miniTitle.textContent = "战场态势";
+  miniResetBtn = document.createElement("button");
+  miniResetBtn.type = "button";
+  miniResetBtn.className = "uw2-btn uw2-btn-sm uw2-battle-mini-reset";
+  miniResetBtn.textContent = "回旗舰";
+  miniResetBtn.style.display = "none";
+  miniResetBtn.addEventListener("click", () => resetBattleCamOverride(activeBattle));
+  miniHead.append(miniTitle, miniResetBtn);
+
   miniCanvas = document.createElement("canvas");
   miniCanvas.width = 208;
   miniCanvas.height = 192;
   miniCanvas.className = "uw2-battle-mini-canvas";
   miniCtx = miniCanvas.getContext("2d");
-  miniCard.append(miniTitle, miniCanvas);
+  let dragging = false;
+  miniCanvas.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (!activeBattle || activeBattle._hdPickActive || document.body?.dataset.uw2Modal === "open") return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragging = true;
+    miniCanvas?.setPointerCapture?.(e.pointerId);
+    panBattleFromMinimap(activeBattle, e.clientX, e.clientY);
+  });
+  miniCanvas.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    e.preventDefault();
+    panBattleFromMinimap(activeBattle, e.clientX, e.clientY);
+  });
+  const endDrag = (e: PointerEvent) => {
+    if (!dragging) return;
+    dragging = false;
+    miniCanvas?.releasePointerCapture?.(e.pointerId);
+  };
+  miniCanvas.addEventListener("pointerup", endDrag);
+  miniCanvas.addEventListener("pointercancel", endDrag);
+  miniCanvas.addEventListener("contextmenu", e => {
+    if (!activeBattle?._hdCamOverride) return;
+    e.preventDefault();
+    e.stopPropagation();
+    resetBattleCamOverride(activeBattle);
+  });
+  miniCard.append(miniHead, miniCanvas);
 
   msgCard = document.createElement("div");
   msgCard.className = "uw2-card uw2-battle-card uw2-battle-msg-card";
@@ -87,10 +168,21 @@ function ensureBattleRoot(): HTMLElement | null {
   return battleRoot;
 }
 
+function hideBattleHoverCard() {
+  if (!hoverCard) return;
+  hoverCard.style.display = "none";
+  hoverCard.innerHTML = "";
+}
+
 export function hideDomBattleHud() {
   if (battleRoot) battleRoot.style.display = "none";
   if (actionCard) { actionCard.style.display = "none"; actionCard.innerHTML = ""; }
   if (msgCard) msgCard.style.display = "flex";
+  if (miniResetBtn) miniResetBtn.style.display = "none";
+  statusCard?.classList.remove("is-panned");
+  if (activeBattle) activeBattle._hdCamOverride = null;
+  activeBattle = null;
+  hideBattleHoverCard();
   delete document.body.dataset.uw2Battle;
   lastStatusKey = "";
   resetBattleSmoothState();
@@ -121,6 +213,316 @@ export function showDomBattleContinue(message: string, onContinue: () => void): 
     button.onclick = null;
     row.remove();
   };
+}
+
+export type BattleShipHit = {
+  ptr: number;
+  kind: "flagship" | "subordinate" | "other";
+  isAlly: boolean;
+  sideIdx: number;
+};
+
+export function hitTestBattleShip(battle: any, clientX: number, clientY: number): BattleShipHit | null {
+  const scr = battle?.c?.scr;
+  const canvas = scr?.canvas as HTMLCanvasElement | undefined;
+  const vp = battle?.c?.sys?._battleViewport as BattleViewport | undefined;
+  if (!canvas || !vp) return null;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const vw = scr.viewW || 1280;
+  const vh = scr.viewH || 720;
+  const vx = ((clientX - rect.left) * vw) / rect.width;
+  const vy = ((clientY - rect.top) * vh) / rect.height;
+  if (vx < vp.x || vx > vp.x + vp.w || vy < vp.y || vy > vp.y + vp.h) return null;
+
+  const ox = battle.u8(0x9bef);
+  const oy = battle.u8(0x9bf0);
+  const scale = vp.scale ?? (vp.w / vp.srcW);
+  const hitR = 22 * scale;
+  const curFlagship = battle.u16(0x9bc2);
+  const currentSide = battle.u16(0x9bc0);
+  const heroSideParity = battle.u16(0x9d3e) ? 0 : 1;
+  let best: BattleShipHit | null = null;
+  let bestD = Infinity;
+
+  for (let k = 0; k < 4; k++) {
+    const E = 0x97e0 + 8 * k;
+    for (let B = battle.u16(E); B; B = battle.u16(B + 8)) {
+      const slotAddr = battle.u16(B + 2);
+      if (!slotAddr) continue;
+      if (!shipSlotByAddr(battle.m, slotAddr).durability || (battle.u8(B + 0x0c) & 0x40)) continue;
+      const [gx, gy] = battle.pos(B);
+      const [sx, sy] = battleHexCenter(gx, gy, ox, oy, vp, scale);
+      const d = Math.hypot(vx - sx, vy - sy);
+      if (d <= hitR && d < bestD) {
+        bestD = d;
+        const kind: BattleShipHit["kind"] =
+          B === curFlagship
+            ? "flagship"
+            : E === currentSide && battle.alive(B)
+              ? "subordinate"
+              : "other";
+        best = { ptr: B, kind, isAlly: (k & 1) === heroSideParity, sideIdx: k };
+      }
+    }
+  }
+  return best;
+}
+
+function appendHoverStat(wrap: HTMLElement, label: string, value: string, danger = false) {
+  const item = infoEl("span", danger ? "uw2-battle-stat-item is-danger" : "uw2-battle-stat-item");
+  item.append(infoEl("span", "", `${label} `), infoEl("strong", "", value));
+  wrap.appendChild(item);
+}
+
+function showBattleHoverCard(battle: any, hit: BattleShipHit) {
+  if (typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches) {
+    hideBattleHoverCard();
+    return;
+  }
+  ensureBattleRoot();
+  if (!hoverCard) return;
+
+  const m: WorldModel = battle.m;
+  const codec = battle.c.codec;
+  const dec = (bts: Uint8Array) => toSimp(decodeCleanCstr(codec, bts));
+  const B = hit.ptr;
+  const slot = shipSlotByAddr(m, battle.u16(B + 2));
+  const ship = m.ship(slot.ship);
+  const type = m.shipType(ship.type);
+  const typeName = dec(m.ship(ship.type + 0x28).nameBytes);
+  const sName = dec(ship.nameBytes);
+  const fl = battle.u8(B + 0x0d);
+  const E = 0x97e0 + 8 * hit.sideIdx;
+  const currentSide = battle.u16(0x9bc0);
+  const isOwn = E === currentSide;
+  const isFlag = battle.u16(E) === B;
+  const factionLabel = isOwn ? "我方" : hit.isAlly ? "盟友" : hit.sideIdx >= 2 ? "敌援" : "敌方";
+  const titleText = isOwn ? `${(fl & 0x0f) + 1}号 ${sName}` : sName;
+
+  const scr = battle?.c?.scr;
+  const canvas = scr?.canvas as HTMLCanvasElement | undefined;
+  const vp = battle?.c?.sys?._battleViewport as BattleViewport | undefined;
+  if (canvas?.getBoundingClientRect && vp) {
+    const rect = canvas.getBoundingClientRect();
+    const vw = scr.viewW || 1280;
+    const vh = scr.viewH || 720;
+    if (rect.width > 0 && rect.height > 0) {
+      const s = getWebUiScale() || 1;
+      const leftPx = Math.round((rect.left + (vp.x / vw) * rect.width + 12) / s);
+      const bottomPx = Math.round((window.innerHeight - (rect.top + ((vp.y + vp.h) / vh) * rect.height) + 12) / s);
+      hoverCard.style.left = `${Math.max(8, leftPx)}px`;
+      hoverCard.style.bottom = `${Math.max(8, bottomPx)}px`;
+    }
+  }
+
+  hoverCard.replaceChildren();
+  const head = infoEl("div", "uw2-battle-hover-head");
+  head.append(makePill(factionLabel, hit.isAlly ? "ok" : "err"));
+  if (isFlag) head.appendChild(makePill("旗舰", "is-gold"));
+  head.append(infoEl("strong", "uw2-battle-hover-name", titleText), makePill(typeName));
+  hoverCard.appendChild(head);
+
+  const stats = infoEl("div", "uw2-battle-hover-stats");
+  const durPct = slot.maxDurability > 0 ? (slot.durability * 100) / slot.maxDurability : 0;
+  const crewDanger = slot.crew < type.minCrew || (ship.maxCrew > 0 && slot.crew * 100 < ship.maxCrew * 35);
+  const ammo = battle.u16(B + 0x0e);
+  const morale = battle.u8(B + 0x17);
+  const range = battle.u8(B + 0x15);
+  appendHoverStat(stats, "耐久", `${slot.durability}/${slot.maxDurability}`, durPct < 35);
+  appendHoverStat(stats, "水手", `${slot.crew}/${ship.maxCrew}`, crewDanger);
+  appendHoverStat(stats, "火炮", slot.guns ? `${slot.guns}门(射${range})` : "无");
+  appendHoverStat(stats, "弹药", `${ammo}`);
+  appendHoverStat(stats, "士气", `${morale}`, morale < 35);
+  hoverCard.appendChild(stats);
+
+  if (hit.kind === "subordinate") {
+    const f = battle.u8(B + 0x0c);
+    const orders = infoEl("div", "uw2-battle-hover-orders");
+    orders.append(
+      makePill((f & 2) ? "攻击" : "退避", (f & 2) ? "ok" : ""),
+      makePill((f & 0x10) ? "炮击" : "肉搏"),
+    );
+    if (f & 0x80) {
+      const T = battle.u16(B + 6);
+      const sideTag = (battle.u8(T + 0x0d) & 0x20) ? "敌援" : "敌";
+      orders.appendChild(makePill(`目标 ${sideTag}·${dec(battle.shipName(battle.u8(T + 0x0d) & 0x0f))}`, "err"));
+    } else {
+      orders.appendChild(makePill("目标 委任"));
+    }
+    hoverCard.appendChild(orders);
+  }
+
+  hoverCard.style.display = "flex";
+}
+
+/** 右侧海战 HUD 主回合指令面板：内联「全舰信号」切换 + 6 项主指令 + 战场直点友船/情报 */
+export function runDomBattleTurnPanel(
+  battle: any,
+  labels: string[],
+  disabledMask: number,
+): Promise<{ cmd: number; shipPtr?: number; inspectShipPtr?: number }> {
+  const root = ensureBattleRoot();
+  if (!root || !actionCard || !msgCard) return Promise.resolve({ cmd: 0 });
+  const scr = battle?.c?.scr;
+  const canvas = scr?.canvas as HTMLCanvasElement | undefined;
+  const cur = battle.u16(0x9bc2);
+  const canSignal = labels.length >= 8 && !(disabledMask & (1 << 3));
+
+  return new Promise(resolve => {
+    let settled = false;
+    const cmdIndices = labels.length >= 8 ? [0, 1, 2, 5, 6, 7] : labels.map((_, i) => i);
+    const enabledIndices = cmdIndices.filter(i => !(disabledMask & (1 << i)));
+    let selPos = 0;
+
+    const clearHover = () => {
+      if (battle._hdHoverShip) {
+        battle._hdHoverShip = 0;
+        if (scr) scr.dirty = true;
+      }
+      if (canvas) canvas.style.cursor = "";
+      hideBattleHoverCard();
+    };
+
+    const done = (res: { cmd: number; shipPtr?: number; inspectShipPtr?: number }) => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener("keydown", onKey, true);
+      canvas?.removeEventListener("mousemove", onCanvasMove);
+      canvas?.removeEventListener("mouseleave", clearHover);
+      canvas?.removeEventListener("click", onCanvasClick, true);
+      clearHover();
+      if (actionCard) { actionCard.style.display = "none"; actionCard.innerHTML = ""; }
+      if (msgCard) msgCard.style.display = "flex";
+      resolve(res);
+    };
+
+    msgCard!.style.display = "none";
+    actionCard!.style.display = "flex";
+    actionCard!.innerHTML = "";
+
+    if (canSignal) {
+      const sigBar = document.createElement("div");
+      sigBar.className = "uw2-battle-signal-bar";
+      const sigTitle = document.createElement("span");
+      sigTitle.className = "uw2-pane-title";
+      sigTitle.textContent = "全舰信号";
+      const sigPills = document.createElement("div");
+      sigPills.className = "uw2-battle-signal-pills";
+
+      const sigDefs: { bit: number; onText: string; offText: string; onTone: "is-danger" | "is-on" }[] = [
+        { bit: 8, onText: "撤离", offText: "作战", onTone: "is-danger" },
+        { bit: 4, onText: "集结", offText: "分散", onTone: "is-on" },
+        { bit: 1, onText: "攻势", offText: "守势", onTone: "is-danger" },
+      ];
+      const syncSignalBtns = () => {
+        const f = battle.u8(cur + 0x0c);
+        sigPills.innerHTML = "";
+        for (const def of sigDefs) {
+          const isOn = Boolean(f & def.bit);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `uw2-battle-sig-btn${isOn ? ` ${def.onTone}` : " is-ok"}`;
+          btn.textContent = isOn ? def.onText : def.offText;
+          btn.addEventListener("click", () => {
+            const nf = battle.u8(cur + 0x0c) ^ def.bit;
+            battle.set8(cur + 0x0c, nf);
+            for (let B = battle.u16(cur + 8); B; B = battle.u16(B + 8)) {
+              battle.set8(B + 0x0c, (battle.u8(B + 0x0c) & 0xf0) | (nf & 0x0d) | ((nf & 1) << 1));
+            }
+            if (scr) scr.dirty = true;
+            syncSignalBtns();
+          });
+          sigPills.appendChild(btn);
+        }
+      };
+      syncSignalBtns();
+      sigBar.append(sigTitle, sigPills);
+      actionCard!.appendChild(sigBar);
+    }
+
+    const head = document.createElement("div");
+    head.className = "uw2-battle-action-head";
+    const tEl = document.createElement("span");
+    tEl.className = "uw2-pane-title";
+    tEl.textContent = "战斗指令";
+    head.appendChild(tEl);
+
+    const grid = document.createElement("div");
+    grid.className = cmdIndices.length <= 3 ? "uw2-battle-cmd-row" : "uw2-battle-cmd-grid";
+    const btns = new Map<number, HTMLButtonElement>();
+
+    cmdIndices.forEach(idx => {
+      const dis = !!(disabledMask & (1 << idx));
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "uw2-battle-cmd-btn";
+      btn.disabled = dis;
+      btn.textContent = toSimp(labels[idx] || "");
+      btn.addEventListener("mouseenter", () => {
+        if (!dis) {
+          const p = enabledIndices.indexOf(idx);
+          if (p >= 0) { selPos = p; syncSel(); }
+        }
+      });
+      btn.addEventListener("click", () => { if (!dis) done({ cmd: idx }); });
+      btns.set(idx, btn);
+      grid.appendChild(btn);
+    });
+
+    const syncSel = () => {
+      const activeIdx = enabledIndices[selPos];
+      btns.forEach((b, idx) => b.classList.toggle("selected", idx === activeIdx));
+    };
+    syncSel();
+
+    const move = (step: number) => {
+      if (!enabledIndices.length) return;
+      selPos = (selPos + step + enabledIndices.length) % enabledIndices.length;
+      syncSel();
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (document.body?.dataset.uw2Modal === "open") return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === "ArrowUp" || e.key === "ArrowLeft" || e.code === "KeyW" || e.code === "KeyA") { e.preventDefault(); e.stopPropagation(); move(-1); }
+      else if (e.key === "ArrowDown" || e.key === "ArrowRight" || e.code === "KeyS" || e.code === "KeyD") { e.preventDefault(); e.stopPropagation(); move(1); }
+      else if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault(); e.stopPropagation();
+        const activeIdx = enabledIndices[selPos];
+        if (activeIdx !== undefined) done({ cmd: activeIdx });
+      }
+    };
+
+    const onCanvasMove = (e: MouseEvent) => {
+      if (document.body?.dataset.uw2Modal === "open") { clearHover(); return; }
+      const hit = hitTestBattleShip(battle, e.clientX, e.clientY);
+      const hoverPtr = hit ? hit.ptr : 0;
+      if (battle._hdHoverShip !== hoverPtr) {
+        battle._hdHoverShip = hoverPtr;
+        if (scr) scr.dirty = true;
+      }
+      if (canvas) canvas.style.cursor = hit ? "pointer" : "";
+      if (hit) showBattleHoverCard(battle, hit);
+      else hideBattleHoverCard();
+    };
+    const onCanvasClick = (e: MouseEvent) => {
+      if (e.button !== 0 || document.body?.dataset.uw2Modal === "open") return;
+      const hit = hitTestBattleShip(battle, e.clientX, e.clientY);
+      if (!hit) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (hit.kind === "subordinate") done({ cmd: -1, shipPtr: hit.ptr });
+      else done({ cmd: -1, inspectShipPtr: hit.ptr });
+    };
+
+    window.addEventListener("keydown", onKey, true);
+    canvas?.addEventListener("mousemove", onCanvasMove);
+    canvas?.addEventListener("mouseleave", clearHover);
+    canvas?.addEventListener("click", onCanvasClick, true);
+
+    actionCard!.append(head, grid);
+  });
 }
 
 /** 在右侧海战 HUD 底部无遮挡呈现战斗指令菜单（绝不模糊或盖住左侧战场） */
@@ -356,9 +758,10 @@ function makeSectionHeader(
 /** 宽屏海战情报。切换页签和条目时共用一个弹窗及输入锁。 */
 export function runDomBattleInfoModal(
   battle: any,
-  entry: { tab: BattleInfoTab; fleetAddr?: number; other?: boolean },
+  entry: { tab: BattleInfoTab; fleetAddr?: number; other?: boolean; shipPtr?: number },
   data: BattleInfoData,
 ): Promise<void> {
+  hideBattleHoverCard();
   const m: WorldModel = battle.m;
   const { art, codec } = battle.c;
   const cmdObj = battle.sea?.commandsObj?.();
@@ -381,8 +784,6 @@ export function runDomBattleInfoModal(
   const isFleetAlly = (fleet: BattleInfoFleet) => fleet.own || fleet.role === "盟友";
   const fleetFactionShort = (fleet: BattleInfoFleet) =>
     fleet.own ? "我方" : fleet.role === "盟友" ? "盟友" : fleet.role === "敌方援军" ? "敌援" : "敌方";
-  const fleetFactionFull = (fleet: BattleInfoFleet) =>
-    fleet.own ? "我方本队" : fleet.role === "盟友" ? "我方盟友" : fleet.role === "敌方援军" ? "敌方援军" : "敌方主力";
 
   const fleetByShipPtr = new Map<number, BattleInfoFleet>();
   for (const fleet of data.fleets) {
@@ -443,7 +844,7 @@ export function runDomBattleInfoModal(
 
     const fragment = document.createDocumentFragment();
 
-    // 顶部舰船主卡：船只立绘 + 敌我/旗舰/状态徽章 + 核心战况指标
+    // 顶部舰船图 + 4 格核心战况指标（与情报中心舰船页保持同等紧凑比例）
     const heroBox = infoEl("div", "uw2-action-box uw2-ship-hero-row");
     const shipUrl = art?.shipUrl?.(ship.type);
     if (shipUrl) {
@@ -465,18 +866,6 @@ export function runDomBattleInfoModal(
       }
     }
 
-    const headInfo = document.createElement("div");
-    headInfo.style.cssText = "flex:1;min-width:190px;display:flex;flex-direction:column;gap:8px;";
-    const headRow = infoEl("div", "uw2-info-head-row");
-    const nameEl = infoEl("div", "uw2-detail-title", shipName(slot));
-    const tags = infoEl("div", "uw2-meta-tags");
-    tags.appendChild(makePill(ownerFleet ? fleetFactionFull(ownerFleet) : ally ? "我方" : "敌方", ally ? "ok" : "err"));
-    if (flagship) tags.appendChild(makePill("旗舰", "is-gold"));
-    tags.appendChild(makePill(typeName));
-    tags.appendChild(makePill(st.text, st.pill));
-    headRow.append(nameEl, tags);
-    headInfo.appendChild(headRow);
-
     if (B) {
       const kpiStrip = infoEl("div", "uw2-ship-supply-grid");
       const ammo = battle.u16(B + 0x0e);
@@ -487,29 +876,37 @@ export function runDomBattleInfoModal(
         ? `${(bObj.shipSpeed(heroSlotIdx) + 1) >> 1} 节`
         : null;
       const miniCells: Array<[string, string | number]> = [
-        ["剩余弹药", ammo],
-        ["当前战力", power],
-        ["当前士气", morale],
-        speedVal ? ["航速", speedVal] : ["火炮射程", range],
+        ["弹药", ammo],
+        ["战力", power],
+        ["士气", morale],
+        speedVal ? ["航速", speedVal] : ["射程", range],
       ];
       for (const [lb, val] of miniCells) {
         const cell = infoEl("div", "uw2-slot-card uw2-sup-mini-card");
         cell.append(infoEl("span", "uw2-slot-sub", lb), infoEl("strong", "uw2-kv-val", String(val)));
         kpiStrip.appendChild(cell);
       }
-      headInfo.appendChild(kpiStrip);
+      heroBox.appendChild(kpiStrip);
     }
-    heroBox.appendChild(headInfo);
     fragment.appendChild(heroBox);
 
     // 双栏详情：左栏编成武装 + 右栏耐久/水手/机动进度条
     const bodySplit = infoEl("div", "uw2-split");
     const leftBox = infoEl("div", "uw2-action-box");
-    leftBox.appendChild(infoEl("div", "uw2-pane-title", "舰船编成与武装"));
+    const leftHead = infoEl("div", "uw2-info-head-row");
+    const titleEl = infoEl("div", "uw2-detail-title", shipName(slot));
+    const tags = infoEl("div", "uw2-meta-tags");
+    tags.appendChild(makePill(ownerFleet ? fleetFactionShort(ownerFleet) : ally ? "我方" : "敌方", ally ? "ok" : "err"));
+    if (flagship) tags.appendChild(makePill("旗舰", "is-gold"));
+    tags.appendChild(makePill(typeName));
+    if (st.text !== "在战场") tags.appendChild(makeBadge(st.text, st.badge));
+    leftHead.append(titleEl, tags);
+    leftBox.appendChild(leftHead);
+
     const kvList = infoEl("div", "uw2-kv-list");
     if (ownerFleet) {
       const adm = m.person(ownerFleet.admiral);
-      kvList.appendChild(makeKvRow("所属舰队", `${personName(adm)}（${ownerFleet.role}）`));
+      kvList.appendChild(makeKvRow("所属舰队", `${personName(adm)}`));
     }
     if (B) {
       const captain = personByAddr(m, battle.u16(B));
@@ -518,7 +915,6 @@ export function runDomBattleInfoModal(
       const cap = m.person(m.crewSlot(heroSlotIdx).captain);
       kvList.appendChild(makeKvRow("船长", personName(cap) || "—"));
     }
-    kvList.appendChild(makeKvRow("船型", typeName));
     kvList.appendChild(
       makeKvRow(
         "火炮",
@@ -540,7 +936,7 @@ export function runDomBattleInfoModal(
     leftBox.appendChild(kvList);
 
     const rightBox = infoEl("div", "uw2-action-box");
-    rightBox.appendChild(infoEl("div", "uw2-pane-title", "船体与性能"));
+    rightBox.appendChild(infoEl("div", "uw2-pane-title", "船体性能"));
     rightBox.appendChild(makeBarRow("耐久", slot.durability, slot.maxDurability || 1, "auto", `${slot.durability} / ${slot.maxDurability}`));
     rightBox.appendChild(
       makeBarRow(
@@ -582,7 +978,6 @@ export function runDomBattleInfoModal(
     isOwnCrew: boolean;
     isAdmiral: boolean;
     factionShort: string;
-    factionFull: string;
     roleLabel: string;
     fleetLabel: string;
     shipTitle: string;
@@ -594,16 +989,15 @@ export function runDomBattleInfoModal(
     const isHero = id === m.globals.hero;
     const baseRole = crewRoles[p.role] ? dec(crewRoles[p.role]) : "";
     const cmdShips = ownCommandShips.get(id) ?? [];
-    const roleLabel = isHero ? "本方提督" : cmdShips.length ? (baseRole ? `${baseRole}·舰长` : "舰长") : (baseRole || "航海士");
+    const roleLabel = isHero ? "提督" : cmdShips.length ? (baseRole ? `${baseRole}·舰长` : "舰长") : (baseRole || "航海士");
     personMap.set(id, {
       id,
       isAlly: true,
       isOwnCrew: true,
       isAdmiral: isHero,
       factionShort: "我方",
-      factionFull: "我方本队",
       roleLabel,
-      fleetLabel: ownFleet ? `${personName(m.person(ownFleet.admiral))} 舰队（本方）` : "我方本队",
+      fleetLabel: ownFleet ? `${personName(m.person(ownFleet.admiral))} 舰队` : "我方舰队",
       shipTitle: cmdShips.join("、"),
     });
   }
@@ -614,7 +1008,7 @@ export function runDomBattleInfoModal(
     const existing = personMap.get(fleet.admiral);
     if (existing) {
       existing.isAdmiral = true;
-      existing.roleLabel = `${fleet.role}提督`;
+      existing.roleLabel = "提督";
       if (!existing.shipTitle && flagTitle) existing.shipTitle = flagTitle;
       continue;
     }
@@ -624,9 +1018,8 @@ export function runDomBattleInfoModal(
       isOwnCrew: false,
       isAdmiral: true,
       factionShort: fleetFactionShort(fleet),
-      factionFull: fleetFactionFull(fleet),
-      roleLabel: `${fleet.role}提督`,
-      fleetLabel: `${personName(m.person(fleet.admiral))} 舰队（${fleet.role}）`,
+      roleLabel: "提督",
+      fleetLabel: `${personName(m.person(fleet.admiral))} 舰队`,
       shipTitle: flagTitle,
     });
   }
@@ -682,35 +1075,35 @@ export function runDomBattleInfoModal(
 
     const card = infoEl("div", "uw2-split uw2-talk-card");
     const leftCard = infoEl("div", "uw2-action-box");
-    const factionHead = infoEl("div", "uw2-info-head-row");
-    factionHead.append(
-      makePill(entryInfo.factionFull, entryInfo.isAlly ? "ok" : "err"),
-      makePill(entryInfo.isAdmiral ? "舰队提督" : "随行军官", "is-gold"),
-    );
-    leftCard.appendChild(factionHead);
-    leftCard.appendChild(renderPersonIdentityHead(portraitSrcFor(p, id), meta, undefined, 17));
-
-    const ctxSec = infoEl("div", "uw2-skill-section");
-    ctxSec.appendChild(infoEl("div", "uw2-kv-label", "战场态势"));
-    const ctxKv = infoEl("div", "uw2-kv-list");
-    ctxKv.appendChild(makeKvRow("所属舰队", entryInfo.fleetLabel));
-    ctxKv.appendChild(makeKvRow("指挥船只", entryInfo.shipTitle || "无（随舰队行动）"));
-    ctxSec.appendChild(ctxKv);
-    if (entryInfo.isOwnCrew && !isHero) {
-      ctxSec.appendChild(makeBarRow("忠诚度", p.loyalty, 100, p.loyalty < 30 ? "red" : "green", `${p.loyalty}`));
+    const head = renderPersonIdentityHead(portraitSrcFor(p, id), meta, undefined, 17);
+    const tagsEl = head.querySelector(".uw2-meta-tags");
+    if (tagsEl) {
+      tagsEl.prepend(makePill(entryInfo.factionShort, entryInfo.isAlly ? "ok" : "err"));
     }
-    leftCard.appendChild(ctxSec);
+    leftCard.appendChild(head);
+
+    const extraKv = infoEl("div", "uw2-kv-list");
+    extraKv.appendChild(makeKvRow("所属舰队", entryInfo.fleetLabel));
+    if (entryInfo.isOwnCrew && !isHero) {
+      extraKv.appendChild(makeKvRow("忠诚", `${p.loyalty}`, p.loyalty < 30));
+    }
+    leftCard.appendChild(extraKv);
+    renderPersonDetailsCard(leftCard, meta);
 
     const rightCard = infoEl("div", "uw2-action-box");
     const stats = statLabels.map((label, i) => ({ label, val: p.getStats(i) }));
     rightCard.appendChild(renderPersonStatGrid(stats));
-    renderPersonDetailsCard(rightCard, meta);
 
     card.append(leftCard, rightCard);
     return card;
   };
 
-  const fleetShipSelection = new Map<number, number>();
+  let jumpToShip: ((ptr: number, ally: boolean) => void) | null = null;
+  const jumpableShipPtrs = new Set<number>([
+    ...data.ownShips,
+    ...((data.disabled & 0x20) ? [] : data.otherShips),
+  ]);
+
   const renderBattleFleetCard = (fleetInfo: BattleInfoFleet) => {
     const { addr, admiral, ships: chain } = fleetInfo;
     const ally = isFleetAlly(fleetInfo);
@@ -743,8 +1136,7 @@ export function runDomBattleInfoModal(
     admBox.appendChild(infoEl("div", "uw2-fleet-admiral-name", `${personName(p)} 舰队`));
     const admTags = infoEl("div", "uw2-meta-tags");
     admTags.append(
-      makePill(fleetFactionFull(fleetInfo), ally ? "ok" : "err"),
-      makePill("提督", "is-gold"),
+      makePill(fleetFactionShort(fleetInfo), ally ? "ok" : "err"),
       makePill(`航海 Lv.${p.navLevel}`),
       makePill(`战斗 Lv.${p.battleLevel}`),
     );
@@ -752,12 +1144,12 @@ export function runDomBattleInfoModal(
 
     const kpiGrid = infoEl("div", "uw2-fleet-kpi-grid");
     const kpis: Array<{ label: string; val: string; danger?: boolean }> = [
-      { label: "存活舰船", val: `${aliveCount}/${ships.length} 艘`, danger: aliveCount === 0 },
-      { label: "水手总数", val: `${totalCrew} 名` },
-      { label: "总炮门数", val: `${totalCannons} 门` },
+      { label: "存活", val: `${aliveCount}/${ships.length} 艘`, danger: aliveCount === 0 },
+      { label: "水手", val: `${totalCrew} 名` },
+      { label: "火炮", val: `${totalCannons} 门` },
       { label: "最低耐久", val: String(ships.length ? minDur : 0), danger: ships.length > 0 && minDur < 40 },
-      { label: "机动(转/推)", val: `${ships.length ? minTurn : 0} / ${ships.length ? minProp : 0}` },
-      { label: "战前战力", val: String(fleet.strength) },
+      { label: "转向/推进", val: `${ships.length ? minTurn : 0} / ${ships.length ? minProp : 0}` },
+      { label: "战力", val: String(fleet.strength) },
     ];
     for (const kpi of kpis) {
       const cell = infoEl("div", "uw2-fleet-kpi");
@@ -770,27 +1162,10 @@ export function runDomBattleInfoModal(
     summary.append(pImg, admBox, kpiGrid);
     fragment.appendChild(summary);
 
-    fragment.appendChild(
-      makeSectionHeader(`舰队编制（点击船只展开详情）`, ships.length, ally ? "ok" : "err"),
-    );
-
-    const expanded = document.createElement("div");
-    const rows: HTMLButtonElement[] = [];
-    const selectShip = (index: number) => {
-      fleetShipSelection.set(addr, index);
-      rows.forEach((row, i) => {
-        row.classList.toggle("selected", i === index);
-        row.setAttribute("aria-expanded", String(i === index));
-      });
-      expanded.remove();
-      if (index < 0 || !ships[index]) return;
-      const slot = ships[index];
-      expanded.replaceChildren(renderShipCard(slot, bySlot.get(slot.addr), fleetInfo));
-      rows[index].after(expanded);
-    };
+    fragment.appendChild(makeSectionHeader("舰队舰船", ships.length, ally ? "ok" : "err"));
 
     const flagship = chain[0];
-    ships.forEach((slot, i) => {
+    ships.forEach(slot => {
       const B = bySlot.get(slot.addr);
       const ship = m.ship(slot.ship);
       const typeName = dec(m.ship(ship.type + 0x28).nameBytes);
@@ -803,8 +1178,7 @@ export function runDomBattleInfoModal(
       const titleRow = infoEl("div", "uw2-row-card-main");
       titleRow.appendChild(infoEl("span", "uw2-slot-title", shipName(slot)));
       if (B && B === flagship) titleRow.appendChild(makePill("旗舰", "is-gold"));
-      titleRow.appendChild(makeBadge(fleetFactionShort(fleetInfo), ally ? "ok" : "warn"));
-      titleRow.appendChild(makeBadge(st.text, st.badge));
+      if (st.text !== "在战场") titleRow.appendChild(makeBadge(st.text, st.badge));
       const subLine = infoEl(
         "div",
         "uw2-slot-sub",
@@ -818,11 +1192,13 @@ export function runDomBattleInfoModal(
         infoEl("div", "uw2-slot-sub", B ? `弹药 ${battle.u16(B + 0x0e)}` : "未出战"),
       );
       row.append(textWrap, metaRight);
-      row.addEventListener("click", () => selectShip(fleetShipSelection.get(addr) === i ? -1 : i));
-      rows.push(row);
+      if (B && jumpToShip && jumpableShipPtrs.has(B)) {
+        row.addEventListener("click", () => jumpToShip?.(B, ally));
+      } else {
+        row.disabled = true;
+      }
       fragment.appendChild(row);
     });
-    selectShip(fleetShipSelection.get(addr) ?? (ships.length ? 0 : -1));
     return fragment;
   };
 
@@ -841,12 +1217,11 @@ export function runDomBattleInfoModal(
       const topRow = infoEl("div", "uw2-info-head-row");
       const titleGrp = infoEl("div", "uw2-row-card-main");
       titleGrp.appendChild(infoEl("span", "uw2-slot-title", `${num}号 ${shipName(slot)}`));
-      titleGrp.appendChild(makePill("我方", "ok"));
       if (B === flag) titleGrp.appendChild(makePill("旗舰", "is-gold"));
 
       const tags = infoEl("div", "uw2-meta-tags");
       if (B === flag) {
-        tags.appendChild(makePill("提督直辖指挥", "is-gold"));
+        tags.appendChild(makePill("提督指挥", "is-gold"));
       } else {
         const form = (f & 8) ? "撤离" : (f & 4) ? "集结" : "分散";
         const stance = (f & 1) ? "攻势" : "守势";
@@ -864,7 +1239,7 @@ export function runDomBattleInfoModal(
           const targetName = `${sideTag}·${dec(battle.shipName(battle.u8(T + 0x0d) & 0x0f))}`;
           tags.appendChild(makePill(`目标：${targetName}`, "err"));
         } else {
-          tags.appendChild(makeBadge("目标：委任", "dim"));
+          tags.appendChild(makeBadge("委任", "dim"));
         }
       }
       topRow.append(titleGrp, tags);
@@ -879,13 +1254,8 @@ export function runDomBattleInfoModal(
       cards.push(card);
     }
 
-    const headerBox = infoEl("div", "uw2-action-box");
-    const hdr = infoEl("div", "uw2-info-head-row");
-    hdr.append(infoEl("div", "uw2-detail-title", "我方舰队作战指令一览"), makePill(`存活 ${cards.length} 艘`, "ok"));
-    headerBox.appendChild(hdr);
-    fragment.appendChild(headerBox);
     if (cards.length) fragment.append(...cards);
-    else fragment.appendChild(infoEl("div", "uw2-empty", "当前暂无可查看指令的我方船只"));
+    else fragment.appendChild(infoEl("div", "uw2-empty", "当前无存活船只"));
     return fragment;
   };
 
@@ -893,9 +1263,11 @@ export function runDomBattleInfoModal(
   const fleetStart = fleets.findIndex(fleet => fleet.addr === (entry.fleetAddr ?? (entry.other ? otherFleet : ownFleet)?.addr));
   const crewStart = entry.other ? peopleList.findIndex(p => p.id === otherFleet?.admiral) : 0;
 
-  const detail = infoEl("div", "uw2-battle-info-detail");
+  const detail = infoEl("div", "uw2-pane uw2-battle-info-detail");
+  detail.dataset.uw2Scroll = "1";
 
   type ListEntry = {
+    ptr?: number;
     isAlly: boolean;
     makeRow: (selected: boolean, onClick: () => void) => HTMLButtonElement;
     render: () => void;
@@ -912,8 +1284,10 @@ export function runDomBattleInfoModal(
       const flagship = isFlagshipPtr(B, ownerFleet);
       const st = shipStatusMeta(slot, B);
       const factionLabel = ownerFleet ? fleetFactionShort(ownerFleet) : ally ? "我方" : "敌方";
+      const showFactionBadge = ships === data.otherShips && sorted.some(ptr => isShipAlly(ptr));
 
       return {
+        ptr: B,
         isAlly: ally,
         makeRow: (selected, onClick) => {
           const btn = document.createElement("button");
@@ -922,9 +1296,9 @@ export function runDomBattleInfoModal(
           const textWrap = infoEl("div", "uw2-row-card-text");
           const mainRow = infoEl("div", "uw2-row-card-main");
           mainRow.appendChild(infoEl("span", "uw2-slot-title", shipName(slot)));
-          mainRow.appendChild(makePill(factionLabel, ally ? "ok" : "err"));
+          if (showFactionBadge) mainRow.appendChild(makePill(factionLabel, ally ? "ok" : "err"));
           if (flagship) mainRow.appendChild(makePill("旗舰", "is-gold"));
-          mainRow.appendChild(makeBadge(st.text, st.badge));
+          if (st.text !== "在战场") mainRow.appendChild(makeBadge(st.text, st.badge));
           const subLine = infoEl(
             "div",
             "uw2-slot-sub",
@@ -959,7 +1333,13 @@ export function runDomBattleInfoModal(
             selected,
             onClick,
           });
-          btn.appendChild(makePill(info.factionShort, info.isAlly ? "ok" : "err"));
+          const textCol = btn.querySelector(".uw2-row-card-text");
+          const nameEl = textCol?.querySelector(".uw2-item-name");
+          if (textCol && nameEl) {
+            const headRow = infoEl("div", "uw2-person-row-head");
+            nameEl.replaceWith(headRow);
+            headRow.append(nameEl, makePill(info.factionShort, info.isAlly ? "ok" : "err"));
+          }
           return btn;
         },
         render: () => detail.replaceChildren(renderBattlePersonCard(info)),
@@ -987,12 +1367,18 @@ export function runDomBattleInfoModal(
         makeRow: (selected, onClick) => {
           const { btn } = renderPersonListItem({
             name: `${personName(p)} 舰队`,
-            sub: `${aliveShips}/${totalShips}艘存活 · 水手 ${totalCrew} · 炮 ${totalGuns}`,
+            sub: `${aliveShips}/${totalShips}艘 · 水手 ${totalCrew} · 炮 ${totalGuns}`,
             portrait: portraitSrcFor(p, fleetInfo.admiral),
             selected,
             onClick,
           });
-          btn.appendChild(makePill(fleetFactionShort(fleetInfo), ally ? "ok" : "err"));
+          const textCol = btn.querySelector(".uw2-row-card-text");
+          const nameEl = textCol?.querySelector(".uw2-item-name");
+          if (textCol && nameEl) {
+            const headRow = infoEl("div", "uw2-person-row-head");
+            nameEl.replaceWith(headRow);
+            headRow.append(nameEl, makePill(fleetFactionShort(fleetInfo), ally ? "ok" : "err"));
+          }
           return btn;
         },
         render: () => detail.replaceChildren(renderBattleFleetCard(fleetInfo)),
@@ -1037,36 +1423,38 @@ export function runDomBattleInfoModal(
 
   const otherHasAllies = entries.otherShips.some(e => e.isAlly);
   const tabs: [BattleInfoTab, string, number][] = [
-    ["ships", `我方船只 (${entries.ships.length})`, 0],
-    ["crew", `将领 / 航海士 (${entries.crew.length})`, 0],
     ["fleets", `参战舰队 (${entries.fleets.length})`, 0],
+    ["ships", `我方舰船 (${entries.ships.length})`, 0],
     ["otherShips", `${otherHasAllies ? "他方舰船" : "敌方舰船"} (${entries.otherShips.length})`, 0x20],
+    ["crew", `航海士 / 提督 (${entries.crew.length})`, 0],
     ["orders", "作战一览", 0x40],
   ];
 
   return new Promise(resolve => {
     const h = createDomModal({ title: "海战情报", size: "wide", onCancel: () => resolve() });
-    h.modal.classList.add("uw2-battle-info");
+    h.modal.classList.add("uw2-info-hub", "uw2-battle-info");
     h.headerRight.prepend(
       makePill(`我方 ${allyAliveTotal} 艘`, "ok"),
       makePill(`敌方 ${enemyAliveTotal} 艘`, "err"),
     );
 
-    const tabBar = infoEl("div", "uw2-tabs");
-    const split = infoEl("div", "uw2-split narrow-left");
+    const tabBar = infoEl("div", "uw2-modal-toolbar");
+    h.modal.insertBefore(tabBar, h.body);
+    const split = infoEl("div", "uw2-split narrow-left uw2-battle-info-split");
     const leftPane = infoEl("div", "uw2-pane");
     const leftTop = infoEl("div", "");
     leftTop.style.cssText = "display:flex;flex-direction:column;gap:6px;";
     const list = infoEl("div", "uw2-list-col");
     leftPane.append(leftTop, list);
     split.append(leftPane, detail);
-    h.body.append(tabBar, split);
+    h.body.append(split);
 
     const tabButtons = new Map<BattleInfoTab, HTMLButtonElement>();
-    const scroll = new Map<BattleInfoTab, number>();
+    const scrollMem = createScrollMemory(h.body);
+    const visitedTabs = new Set<BattleInfoTab>();
     let activeTab: BattleInfoTab | undefined;
 
-    const renderListForTab = (tab: BattleInfoTab, preserveScrollPos: boolean) => {
+    const renderListForTab = (tab: BattleInfoTab, scrollSelectedIntoView: boolean) => {
       const allItems = entries[tab];
       const allyCount = allItems.filter(it => it.isAlly).length;
       const enemyCount = allItems.length - allyCount;
@@ -1090,18 +1478,11 @@ export function runDomBattleInfoModal(
           chip.addEventListener("click", () => {
             if (filters[tab] === fKey) return;
             filters[tab] = fKey;
-            renderListForTab(tab, false);
+            renderListForTab(tab, true);
           });
           chipBar.appendChild(chip);
         }
         leftTop.appendChild(chipBar);
-      } else {
-        const titleTxt = tab === "ships"
-          ? "我方出战船只"
-          : enemyCount > 0 && allyCount === 0
-            ? "敌方清单"
-            : "我方清单";
-        leftTop.appendChild(makeSectionHeader(titleTxt, allItems.length, enemyCount > 0 && allyCount === 0 ? "err" : "ok"));
       }
 
       const indexed = allItems
@@ -1110,7 +1491,7 @@ export function runDomBattleInfoModal(
 
       list.replaceChildren();
       if (!indexed.length) {
-        detail.replaceChildren(infoEl("div", "uw2-empty", "暂无可查看的情报"));
+        detail.replaceChildren(infoEl("div", "uw2-empty", "无对应条目"));
         return;
       }
 
@@ -1119,14 +1500,14 @@ export function runDomBattleInfoModal(
       }
 
       const rowByIndex = new Map<number, HTMLButtonElement>();
-      const select = (index: number) => {
+      const select = (index: number, resetDetailScroll = false) => {
         selected[tab] = index;
         rowByIndex.forEach((row, idx) => {
           row.classList.toggle("selected", idx === index);
           row.setAttribute("aria-pressed", String(idx === index));
         });
         allItems[index]?.render();
-        detail.scrollTop = 0;
+        if (resetDetailScroll) detail.scrollTop = 0;
       };
 
       const appendGroup = (headerTitle: string, groupItems: typeof indexed, pillVariant: "ok" | "err") => {
@@ -1135,7 +1516,7 @@ export function runDomBattleInfoModal(
           list.appendChild(makeSectionHeader(headerTitle, groupItems.length, pillVariant));
         }
         for (const { item, index } of groupItems) {
-          const row = item.makeRow(index === selected[tab], () => select(index));
+          const row = item.makeRow(index === selected[tab], () => select(index, true));
           row.setAttribute("aria-pressed", String(index === selected[tab]));
           rowByIndex.set(index, row);
           list.appendChild(row);
@@ -1144,22 +1525,21 @@ export function runDomBattleInfoModal(
 
       const allyGroup = indexed.filter(x => x.item.isAlly);
       const enemyGroup = indexed.filter(x => !x.item.isAlly);
-      const allyGroupTitle = tab === "fleets" ? "我方舰队" : tab === "crew" ? "我方提督与航海士" : "我方盟友舰船";
-      const enemyGroupTitle = tab === "fleets" ? "敌方舰队" : tab === "crew" ? "敌方提督" : "敌方舰船";
+      const allyGroupTitle = tab === "fleets" ? "我方舰队" : tab === "crew" ? "我方" : "我方盟友舰船";
+      const enemyGroupTitle = tab === "fleets" ? "敌方舰队" : tab === "crew" ? "敌方" : "敌方舰船";
       appendGroup(allyGroupTitle, allyGroup, "ok");
       appendGroup(enemyGroupTitle, enemyGroup, "err");
 
-      select(selected[tab]);
-      if (preserveScrollPos && scroll.has(tab)) {
-        list.scrollTop = scroll.get(tab)!;
-      } else {
+      select(selected[tab], false);
+      if (scrollSelectedIntoView) {
         rowByIndex.get(selected[tab])?.scrollIntoView({ block: "nearest" });
       }
     };
 
     const showTab = (tab: BattleInfoTab) => {
       if (tab === activeTab || tabButtons.get(tab)?.disabled) return;
-      if (activeTab) scroll.set(activeTab, list.scrollTop);
+      const isFirstVisit = !visitedTabs.has(tab);
+      visitedTabs.add(tab);
       activeTab = tab;
       tabButtons.forEach((button, key) => {
         button.classList.toggle("active", tab === key);
@@ -1168,13 +1548,29 @@ export function runDomBattleInfoModal(
       const isOrders = tab === "orders";
       split.classList.toggle("uw2-battle-info-orders", isOrders);
       leftPane.style.display = isOrders ? "none" : "";
-      list.replaceChildren();
-      detail.scrollTop = 0;
-      if (isOrders) {
-        detail.replaceChildren(renderOrdersPane());
+      scrollMem.run(`tab:${tab}`, () => {
+        list.replaceChildren();
+        if (isOrders) {
+          detail.replaceChildren(renderOrdersPane());
+          return;
+        }
+        renderListForTab(tab, isFirstVisit);
+      });
+    };
+
+    jumpToShip = (ptr: number, ally: boolean) => {
+      const ownIdx = entries.ships.findIndex(e => e.ptr === ptr);
+      if (ownIdx >= 0) {
+        selected.ships = ownIdx;
+        showTab("ships");
         return;
       }
-      renderListForTab(tab, true);
+      const otherIdx = entries.otherShips.findIndex(e => e.ptr === ptr);
+      if (otherIdx >= 0 && !tabButtons.get("otherShips")?.disabled) {
+        filters.otherShips = ally ? "ally" : "enemy";
+        selected.otherShips = otherIdx;
+        showTab("otherShips");
+      }
     };
 
     tabs.forEach(([tab, label, mask]) => {
@@ -1187,7 +1583,24 @@ export function runDomBattleInfoModal(
       tabButtons.set(tab, button);
       tabBar.appendChild(button);
     });
-    showTab(tabButtons.get(entry.tab)?.disabled ? "fleets" : entry.tab);
+    if (entry.shipPtr) {
+      const ownIdx = entries.ships.findIndex(e => e.ptr === entry.shipPtr);
+      if (ownIdx >= 0) {
+        selected.ships = ownIdx;
+        showTab("ships");
+      } else {
+        const otherIdx = entries.otherShips.findIndex(e => e.ptr === entry.shipPtr);
+        if (otherIdx >= 0 && !tabButtons.get("otherShips")?.disabled) {
+          filters.otherShips = "all";
+          selected.otherShips = otherIdx;
+          showTab("otherShips");
+        } else {
+          showTab(tabButtons.get(entry.tab)?.disabled ? "fleets" : entry.tab);
+        }
+      }
+    } else {
+      showTab(tabButtons.get(entry.tab)?.disabled ? "fleets" : entry.tab);
+    }
   });
 }
 
@@ -1256,93 +1669,265 @@ export function runDomBattleSignal(battle: any, cur: number): Promise<void> {
   });
 }
 
-/** 右侧海战 HUD 无遮挡「作战」单船指令面板（策略 / 战术 / 目标均可直接点击） */
+/** 右侧海战 HUD 无遮挡「作战」单船指令面板（策略 / 战术分段直点，支持直接点选或切船） */
 export async function runDomBattleShipOrders(battle: any, B: number): Promise<void> {
   const root = ensureBattleRoot();
   if (!root || !actionCard || !msgCard) return;
-  const m = battle.m, codec = battle.c.codec;
+  const m = battle.m, codec = battle.c.codec, scr = battle.c?.scr;
+  const canvas = scr?.canvas as HTMLCanvasElement | undefined;
   const dec = (bts: Uint8Array) => toSimp(decodeCleanCstr(codec, bts));
-  const ship = m.ship(shipSlotByAddr(m, battle.u16(B + 2)).ship);
-  const shipLabel = `${(battle.u8(B + 0x0d) & 0x0f) + 1}号 ${dec(ship.nameBytes)}`;
+  let curB = B;
 
-  for (;;) {
-    const action = await new Promise<"strat" | "tactic" | "target" | "done">(resolve => {
-      let settled = false;
-      const done = (v: "strat" | "tactic" | "target" | "done") => {
-        if (settled) return;
-        settled = true;
-        window.removeEventListener("keydown", onKey, true);
-        window.removeEventListener("contextmenu", onCtx, true);
-        if (actionCard) { actionCard.style.display = "none"; actionCard.innerHTML = ""; }
-        if (msgCard) msgCard.style.display = "flex";
-        resolve(v);
-      };
-      const onKey = (e: KeyboardEvent) => {
-        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done("done"); }
-      };
-      const onCtx = (e: MouseEvent) => {
-        if (document.body?.dataset.uw2Modal === "open") return;
-        e.preventDefault(); e.stopPropagation(); done("done");
-      };
-      window.addEventListener("keydown", onKey, true);
-      window.addEventListener("contextmenu", onCtx, true);
-
-      msgCard!.style.display = "none";
-      actionCard!.style.display = "flex";
-      actionCard!.innerHTML = "";
-
-      const f = battle.u8(B + 0x0c);
-      const head = document.createElement("div");
-      head.className = "uw2-battle-action-head";
-      head.innerHTML = `<span class="uw2-pane-title">作战 · ${shipLabel}</span>`;
-      const doneBtn = document.createElement("button");
-      doneBtn.className = "uw2-btn uw2-btn-primary uw2-btn-sm";
-      doneBtn.textContent = "完成";
-      doneBtn.addEventListener("click", () => done("done"));
-      head.appendChild(doneBtn);
-
-      let targetText = "委任";
-      if (f & 0x80) {
-        const T = battle.u16(B + 6);
-        const sideTag = (battle.u8(T + 0x0d) & 0x20) ? "敌援" : "敌";
-        targetText = `${sideTag}${dec(battle.shipName(battle.u8(T + 0x0d) & 0x0f))}`;
-      }
-
-      const grid = document.createElement("div");
-      grid.className = "uw2-battle-cmd-row";
-      const rows: [string, string, "strat" | "tactic" | "target"][] = [
-        ["策略", (f & 2) ? "攻击" : "退避", "strat"],
-        ["战术", (f & 0x10) ? "炮击为主" : "肉搏为主", "tactic"],
-        ["目标", targetText, "target"],
-      ];
-      for (const [label, val, act] of rows) {
-        const btn = document.createElement("button");
-        btn.className = "uw2-battle-cmd-btn";
-        btn.style.cssText = "display:flex;justify-content:space-between;align-items:center;";
-        btn.innerHTML = `<span style="color:var(--uw2-ink-muted);font-weight:600;">${label}</span><strong>${val}</strong>`;
-        btn.addEventListener("click", () => done(act));
-        grid.appendChild(btn);
-      }
-      actionCard!.append(head, grid);
-    });
-
-    if (action === "done") break;
-    if (action === "strat") {
-      battle.set8(B + 0x0c, battle.u8(B + 0x0c) ^ 2);
-      battle.and8(B + 0x0c, 0xfe);
-      battle.or8(B + 0x0c, (battle.u8(B + 0x0c) & 2) >> 1);
-    } else if (action === "tactic") {
-      battle.set8(B + 0x0c, battle.u8(B + 0x0c) ^ 0x10);
-    } else if (action === "target") {
-      if (!(battle.u8(B + 0x0c) & 0x80)) {
-        battle.or8(B + 0x0c, 0x80);
-        battle.set16(B + 6, await battle.pickTargetFor());
-      } else {
-        battle.and8(B + 0x0c, 0x7f);
-        battle.set16(B + 6, 0);
-      }
-      if (!battle.u16(B + 6)) battle.and8(B + 0x0c, 0x7f);
+  const getAliveSubordinates = (): number[] => {
+    const flag = battle.u16(battle.u16(0x9bc0));
+    const list: number[] = [];
+    for (let s = battle.u16(flag + 8); s; s = battle.u16(s + 8)) {
+      if (battle.alive(s)) list.push(s);
     }
+    return list;
+  };
+
+  try {
+    for (;;) {
+      battle._hdSelectedShip = curB;
+      if (scr) scr.dirty = true;
+
+      const shipSlot = shipSlotByAddr(m, battle.u16(curB + 2));
+      const ship = m.ship(shipSlot.ship);
+      const shipType = m.shipType(ship.type);
+      const shipLabel = `${(battle.u8(curB + 0x0d) & 0x0f) + 1}号 ${dec(ship.nameBytes)}`;
+      const subs = getAliveSubordinates();
+
+      const action = await new Promise<{ type: "pickTarget" | "done" | "switchShip" | "inspect"; shipPtr?: number }>(resolve => {
+        let settled = false;
+        const clearHover = () => {
+          if (battle._hdHoverShip) {
+            battle._hdHoverShip = 0;
+            if (scr) scr.dirty = true;
+          }
+          if (canvas) canvas.style.cursor = "";
+          hideBattleHoverCard();
+        };
+        const done = (v: { type: "pickTarget" | "done" | "switchShip" | "inspect"; shipPtr?: number }) => {
+          if (settled) return;
+          settled = true;
+          window.removeEventListener("keydown", onKey, true);
+          window.removeEventListener("contextmenu", onCtx, true);
+          canvas?.removeEventListener("mousemove", onCanvasMove);
+          canvas?.removeEventListener("mouseleave", clearHover);
+          canvas?.removeEventListener("click", onCanvasClick, true);
+          clearHover();
+          if (actionCard) { actionCard.style.display = "none"; actionCard.innerHTML = ""; }
+          if (msgCard) msgCard.style.display = "flex";
+          resolve(v);
+        };
+        const onKey = (e: KeyboardEvent) => {
+          if (document.body?.dataset.uw2Modal === "open") return;
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done({ type: "done" }); }
+        };
+        const onCtx = (e: MouseEvent) => {
+          if (document.body?.dataset.uw2Modal === "open") return;
+          e.preventDefault(); e.stopPropagation(); done({ type: "done" });
+        };
+        const onCanvasMove = (e: MouseEvent) => {
+          if (document.body?.dataset.uw2Modal === "open") { clearHover(); return; }
+          const hit = hitTestBattleShip(battle, e.clientX, e.clientY);
+          const hover = hit && hit.ptr !== curB ? hit.ptr : 0;
+          if (battle._hdHoverShip !== hover) {
+            battle._hdHoverShip = hover;
+            if (scr) scr.dirty = true;
+          }
+          if (canvas) canvas.style.cursor = hit ? "pointer" : "";
+          if (hit) showBattleHoverCard(battle, hit);
+          else hideBattleHoverCard();
+        };
+        const onCanvasClick = (e: MouseEvent) => {
+          if (e.button !== 0 || document.body?.dataset.uw2Modal === "open") return;
+          const hit = hitTestBattleShip(battle, e.clientX, e.clientY);
+          if (!hit) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (hit.kind === "subordinate" && hit.ptr !== curB) {
+            done({ type: "switchShip", shipPtr: hit.ptr });
+          } else if (hit.kind !== "subordinate") {
+            done({ type: "inspect", shipPtr: hit.ptr });
+          }
+        };
+
+        window.addEventListener("keydown", onKey, true);
+        window.addEventListener("contextmenu", onCtx, true);
+        canvas?.addEventListener("mousemove", onCanvasMove);
+        canvas?.addEventListener("mouseleave", clearHover);
+        canvas?.addEventListener("click", onCanvasClick, true);
+
+        const renderCard = () => {
+          msgCard!.style.display = "none";
+          actionCard!.style.display = "flex";
+          actionCard!.innerHTML = "";
+
+          const f = battle.u8(curB + 0x0c);
+          const head = document.createElement("div");
+          head.className = "uw2-battle-action-head";
+          const titleEl = document.createElement("span");
+          titleEl.className = "uw2-pane-title";
+          titleEl.textContent = `作战 · ${shipLabel}`;
+          head.appendChild(titleEl);
+
+          const navBtns = document.createElement("div");
+          navBtns.className = "uw2-battle-nav-btns";
+          if (subs.length > 1) {
+            const idx = subs.indexOf(curB);
+            const prevBtn = document.createElement("button");
+            prevBtn.type = "button";
+            prevBtn.className = "uw2-btn uw2-btn-sm";
+            prevBtn.textContent = "◀";
+            prevBtn.title = "上一艘友船";
+            prevBtn.addEventListener("click", () => done({ type: "switchShip", shipPtr: subs[(idx - 1 + subs.length) % subs.length] }));
+
+            const nextBtn = document.createElement("button");
+            nextBtn.type = "button";
+            nextBtn.className = "uw2-btn uw2-btn-sm";
+            nextBtn.textContent = "▶";
+            nextBtn.title = "下一艘友船";
+            nextBtn.addEventListener("click", () => done({ type: "switchShip", shipPtr: subs[(idx + 1) % subs.length] }));
+            navBtns.append(prevBtn, nextBtn);
+          }
+          const detailBtn = document.createElement("button");
+          detailBtn.type = "button";
+          detailBtn.className = "uw2-btn uw2-btn-sm";
+          detailBtn.textContent = "详情";
+          detailBtn.addEventListener("click", () => done({ type: "inspect", shipPtr: curB }));
+          const doneBtn = document.createElement("button");
+          doneBtn.type = "button";
+          doneBtn.className = "uw2-btn uw2-btn-primary uw2-btn-sm";
+          doneBtn.textContent = "完成";
+          doneBtn.addEventListener("click", () => done({ type: "done" }));
+          navBtns.append(detailBtn, doneBtn);
+          head.appendChild(navBtns);
+
+          const statusStrip = infoEl("div", "uw2-battle-order-stats");
+          const durPct = shipSlot.maxDurability > 0 ? (shipSlot.durability * 100) / shipSlot.maxDurability : 0;
+          const crewDanger = shipSlot.crew < shipType.minCrew || (ship.maxCrew > 0 && shipSlot.crew * 100 < ship.maxCrew * 35);
+          const ammo = battle.u16(curB + 0x0e);
+          const morale = battle.u8(curB + 0x17);
+          appendHoverStat(statusStrip, "耐久", `${shipSlot.durability}/${shipSlot.maxDurability}`, durPct < 35);
+          appendHoverStat(statusStrip, "水手", `${shipSlot.crew}/${ship.maxCrew}`, crewDanger);
+          appendHoverStat(statusStrip, "火炮", `${shipSlot.guns}门`);
+          appendHoverStat(statusStrip, "弹药", `${ammo}`);
+          appendHoverStat(statusStrip, "士气", `${morale}`, morale < 35);
+
+          const rowsWrap = document.createElement("div");
+          rowsWrap.className = "uw2-battle-order-rows";
+
+          const makeSegRow = (label: string, leftLabel: string, rightLabel: string, leftActive: boolean, onPick: (isLeft: boolean) => void) => {
+            const row = document.createElement("div");
+            row.className = "uw2-battle-order-row";
+            const lb = document.createElement("span");
+            lb.className = "uw2-battle-order-label";
+            lb.textContent = label;
+            const grp = document.createElement("div");
+            grp.className = "uw2-battle-seg-group";
+            const b1 = document.createElement("button");
+            b1.type = "button";
+            b1.className = `uw2-battle-seg-btn${leftActive ? " active" : ""}`;
+            b1.textContent = leftLabel;
+            b1.addEventListener("click", () => onPick(true));
+            const b2 = document.createElement("button");
+            b2.type = "button";
+            b2.className = `uw2-battle-seg-btn${!leftActive ? " active" : ""}`;
+            b2.textContent = rightLabel;
+            b2.addEventListener("click", () => onPick(false));
+            grp.append(b1, b2);
+            row.append(lb, grp);
+            return row;
+          };
+
+          rowsWrap.appendChild(
+            makeSegRow("策略", "攻击", "退避", Boolean(f & 2), isAttack => {
+              const curF = battle.u8(curB + 0x0c);
+              battle.set8(curB + 0x0c, isAttack ? (curF | 3) : (curF & ~3));
+              if (scr) scr.dirty = true;
+              renderCard();
+            }),
+          );
+          rowsWrap.appendChild(
+            makeSegRow("战术", "炮击", "肉搏", Boolean(f & 0x10), isGun => {
+              const curF = battle.u8(curB + 0x0c);
+              battle.set8(curB + 0x0c, isGun ? (curF | 0x10) : (curF & ~0x10));
+              if (scr) scr.dirty = true;
+              renderCard();
+            }),
+          );
+
+          const tgtRow = document.createElement("div");
+          tgtRow.className = "uw2-battle-order-row";
+          const tgtLb = document.createElement("span");
+          tgtLb.className = "uw2-battle-order-label";
+          tgtLb.textContent = "目标";
+          const tgtCtrls = document.createElement("div");
+          tgtCtrls.className = "uw2-battle-seg-group";
+          let targetText = "委任";
+          const hasTarget = Boolean(f & 0x80);
+          if (hasTarget) {
+            const T = battle.u16(curB + 6);
+            const sideTag = (battle.u8(T + 0x0d) & 0x20) ? "敌援" : "敌";
+            targetText = `${sideTag}·${dec(battle.shipName(battle.u8(T + 0x0d) & 0x0f))}`;
+          }
+          const tgtPill = document.createElement("span");
+          tgtPill.className = `uw2-pill${hasTarget ? " err" : ""}`;
+          tgtPill.textContent = targetText;
+          const pickBtn = document.createElement("button");
+          pickBtn.type = "button";
+          pickBtn.className = "uw2-battle-seg-btn";
+          pickBtn.textContent = hasTarget ? "更换" : "指定";
+          pickBtn.addEventListener("click", () => done({ type: "pickTarget" }));
+          tgtCtrls.append(tgtPill, pickBtn);
+          if (hasTarget) {
+            const clearBtn = document.createElement("button");
+            clearBtn.type = "button";
+            clearBtn.className = "uw2-battle-seg-btn";
+            clearBtn.textContent = "清除";
+            clearBtn.addEventListener("click", () => {
+              battle.and8(curB + 0x0c, 0x7f);
+              battle.set16(curB + 6, 0);
+              if (scr) scr.dirty = true;
+              renderCard();
+            });
+            tgtCtrls.appendChild(clearBtn);
+          }
+          tgtRow.append(tgtLb, tgtCtrls);
+          rowsWrap.appendChild(tgtRow);
+
+          actionCard!.append(head, statusStrip, rowsWrap);
+        };
+        renderCard();
+      });
+
+      if (action.type === "done") break;
+      if (action.type === "switchShip" && action.shipPtr) {
+        curB = action.shipPtr;
+        continue;
+      }
+      if (action.type === "inspect") {
+        const inspectPtr = action.shipPtr || curB;
+        const tab: BattleInfoTab = battle.isOwnBattleShip?.(inspectPtr) ? "ships" : "otherShips";
+        const target = battle.buildBattleInfoTarget(tab, { shipPtr: inspectPtr });
+        if (target?.battle) {
+          await runDomBattleInfoModal(target.battle, target.tabSpec, target.data);
+        }
+        continue;
+      }
+      if (action.type === "pickTarget") {
+        battle.or8(curB + 0x0c, 0x80);
+        battle.set16(curB + 6, await battle.pickTargetFor());
+        if (!battle.u16(curB + 6)) battle.and8(curB + 0x0c, 0x7f);
+      }
+    }
+  } finally {
+    battle._hdSelectedShip = 0;
+    battle._hdHoverShip = 0;
+    if (canvas) canvas.style.cursor = "";
+    if (scr) scr.dirty = true;
   }
 }
 
@@ -1408,7 +1993,10 @@ export function syncDomBattleHud(battle: any) {
   hideDomWorldHud();
   const root = ensureBattleRoot();
   if (!root || !statusCard || !msgCard) return;
-  root.style.display = "flex";
+  activeBattle = battle;
+  if (miniResetBtn) miniResetBtn.style.display = battle?._hdCamOverride ? "" : "none";
+  statusCard.classList.toggle("is-panned", Boolean(battle?._hdCamOverride));
+  root.style.display = "";
   document.body.dataset.uw2Battle = "1";
 
   const m = battle.m;
@@ -1492,9 +2080,14 @@ export function syncDomBattleHud(battle: any) {
       }
     }
     const ox = battle.u8(0x9bef), oy = battle.u8(0x9bf0);
+    const vp = battle?.c?.sys?._battleViewport as BattleViewport | undefined;
+    const rx = Math.max(0.75, (vp?.camX ?? ox) * 4 + 0.75);
+    const ry = Math.max(0.75, (vp?.camY ?? oy) * 4 + 0.75);
+    const rw = Math.max(8, Math.min(207.25 - rx, (vp?.visCols ?? 13) * 4 - 1.5));
+    const rh = Math.max(8, Math.min(191.25 - ry, (vp?.visRows ?? 12) * 4 - 1.5));
     miniCtx.strokeStyle = "rgba(255, 244, 204, 0.85)";
     miniCtx.lineWidth = 1.5;
-    miniCtx.strokeRect(ox * 4 + 0.75, oy * 4 + 0.75, 13 * 4 - 1.5, 12 * 4 - 1.5);
+    miniCtx.strokeRect(rx, ry, rw, rh);
     for (let k = 0; k < 4; k++) {
       for (let s = battle.u16(0x97e0 + 8 * k); s; s = battle.u16(s + 8)) {
         const slot = battle.u16(s + 2);
@@ -1511,44 +2104,132 @@ export function syncDomBattleHud(battle: any) {
   syncBattleMessage(battle._wideMsg || "");
 }
 
-/** 自适应现代海战场渲染器：左侧等比渲染六角格战场，右侧交由羊皮纸 DOM HUD */
+/** 计算铺满左侧可用区域的自适应海战视口（保持六角格等比不拉伸，并在设置界面缩放或矮屏/移动端下同步放大） */
+export function computeBattleViewport(
+  vw: number,
+  vh: number,
+  safe: { top?: number; right?: number; bottom?: number; left?: number },
+  hudLeftInView: number | null,
+  ox: number,
+  oy: number,
+  camCenter?: { cx: number; cy: number } | null,
+  opts?: {
+    cssH?: number | null;
+    isCoarse?: boolean;
+    focusPos?: [number, number] | null;
+    uiScale?: number;
+  },
+): BattleViewport {
+  const leftPad = Math.max(12, 8 + (safe.left || 0));
+  const topPad = Math.max(10, 10 + (safe.top || 0));
+  const bottomPad = Math.max(10, 10 + (safe.bottom || 0));
+  const fallbackHudLeft = vw - (Math.min(vw * 0.41, 512) + (safe.right || 0));
+  const rightEdge = hudLeftInView !== null ? hudLeftInView - 12 : fallbackHudLeft - 8;
+  const w = Math.max(240, Math.round(rightEdge - leftPad));
+  const h = Math.max(240, Math.round(vh - topPad - bottomPad));
+  const baseScale = Math.min(w / BATTLE_VIEWPORT.srcW, h / BATTLE_VIEWPORT.srcH);
+  let scale = baseScale;
+  const uiScale = Math.max(1, opts?.uiScale || 1);
+  if (uiScale > 1.01) {
+    const maxScaleByUi = Math.min(h / (32 * 6.0), w / (32 * 6.5));
+    scale = Math.max(scale, Math.min(baseScale * uiScale, Math.max(baseScale, maxScaleByUi)));
+  }
+  const cssH = opts?.cssH;
+  if (cssH && cssH > 0) {
+    const cssPerView = cssH / vh;
+    const curHexCss = 32 * scale * cssPerView;
+    const targetHexCss = opts?.isCoarse ? 48 : 46;
+    if (curHexCss > 0 && curHexCss < targetHexCss) {
+      const maxScaleByMinRows = h / (32 * 8.2);
+      const maxScaleByMinCols = w / (32 * 8.5);
+      const maxScale = Math.max(scale, Math.min(baseScale * 1.5, maxScaleByMinRows, maxScaleByMinCols));
+      scale = Math.min(maxScale, scale * (targetHexCss / curHexCss));
+    }
+  }
+  const coreW = BATTLE_VIEWPORT.srcW * scale;
+  const coreH = BATTLE_VIEWPORT.srcH * scale;
+  const visCols = w / (32 * scale);
+  const visRows = h / (32 * scale);
+  const targetCx = camCenter
+    ? camCenter.cx
+    : scale > baseScale * 1.01 && opts?.focusPos
+      ? opts.focusPos[0] + 0.5
+      : ox + 6.5;
+  const targetCy = camCenter
+    ? camCenter.cy
+    : scale > baseScale * 1.01 && opts?.focusPos
+      ? opts.focusPos[1] + 0.5
+      : oy + 6.25;
+  const camX = Math.max(0, Math.min(Math.max(0, 0x34 - visCols), targetCx - visCols / 2));
+  const camY = Math.max(0, Math.min(Math.max(0, 0x30 - visRows), targetCy - visRows / 2));
+  const coreX = leftPad + (ox - camX) * 32 * scale;
+  const coreY = topPad + (oy - camY) * 32 * scale;
+  return {
+    x: leftPad,
+    y: topPad,
+    w,
+    h,
+    srcW: BATTLE_VIEWPORT.srcW,
+    srcH: BATTLE_VIEWPORT.srcH,
+    coreX,
+    coreY,
+    coreW,
+    coreH,
+    scale,
+    camX,
+    camY,
+    visCols,
+    visRows,
+  };
+}
+
+/** 自适应现代海战场渲染器：铺满左侧全部可用区域渲染六角格战场，右侧交由羊皮纸 DOM HUD */
 export function renderWideBattle(ctx: CanvasRenderingContext2D, scr: any, battle: any) {
   const vw = scr?.viewW || 1280;
   const vh = scr?.viewH || 720;
   const safe = typeof scr?.getSafeViewInsets === "function"
     ? scr.getSafeViewInsets()
     : { top: 0, right: 0, bottom: 0, left: 0 };
-  const leftPad = Math.max(20, 12 + (safe.left || 0));
-  const hudReserve = Math.min(vw * 0.41, 512) + (safe.right || 0);
-  const availW = Math.max(240, vw - hudReserve - leftPad - 8);
-  const availH = Math.max(240, vh - 20 - (safe.top || 0) - (safe.bottom || 0));
-  const scale = Math.min(availW / BATTLE_VIEWPORT.srcW, availH / BATTLE_VIEWPORT.srcH);
-  const w = Math.round(BATTLE_VIEWPORT.srcW * scale);
-  const h = Math.round(BATTLE_VIEWPORT.srcH * scale);
-  const x = leftPad;
-  const y = (safe.top || 0) + Math.round((vh - (safe.top || 0) - (safe.bottom || 0) - h) / 2);
-  const vp = { x, y, w, h, srcW: BATTLE_VIEWPORT.srcW, srcH: BATTLE_VIEWPORT.srcH };
+
+  let hudLeftInView: number | null = null;
+  let cssH: number | null = null;
+  if (scr?.canvas?.getBoundingClientRect) {
+    const cr = scr.canvas.getBoundingClientRect();
+    if (cr.height > 0) cssH = cr.height;
+    if (battleRoot && battleRoot.style.display !== "none") {
+      const hr = battleRoot.getBoundingClientRect();
+      if (cr.width > 0 && hr.width > 0) {
+        hudLeftInView = ((hr.left - cr.left) * vw) / cr.width;
+      }
+    }
+  }
+  const isCoarse = typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
+  const activeShip = battle.u16(0x9bc2);
+  const focusPos = activeShip && battle.u16(activeShip + 2)
+    ? (battle.pos(activeShip) as [number, number])
+    : null;
+
+  const vp = computeBattleViewport(
+    vw,
+    vh,
+    safe,
+    hudLeftInView,
+    battle.u8(0x9bef),
+    battle.u8(0x9bf0),
+    battle?._hdCamOverride ?? null,
+    { cssH, isCoarse, focusPos, uiScale: getWebUiScale() },
+  );
   if (battle?.c?.sys) battle.c.sys._battleViewport = vp;
 
   ctx.fillStyle = "#081222";
   ctx.fillRect(0, 0, vw, vh);
 
-  const drewHd = renderHdBattle(ctx, scr, battle, vp);
-  if (!drewHd) {
-    if (scr.hdCanvas) {
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(scr.hdCanvas, 0, 0, vp.srcW * 2, vp.srcH * 2, x, y, w, h);
-    }
-    if (scr.fbCanvas) {
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(scr.fbCanvas, 0, 40, vp.srcW, vp.srcH, x, y, w, h);
-    }
-  }
+  renderHdBattle(ctx, scr, battle, vp);
 
   ctx.save();
   ctx.strokeStyle = "#b8904a";
   ctx.lineWidth = 2;
-  ctx.strokeRect(x - 1, y - 1, w + 2, h + 2);
+  ctx.strokeRect(vp.x - 1, vp.y - 1, vp.w + 2, vp.h + 2);
   ctx.restore();
 
   if (scr._battleHudActive) syncDomBattleHud(battle);

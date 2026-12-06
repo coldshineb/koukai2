@@ -37,6 +37,7 @@ export { runDomPersonPicker } from "../../web/src/ui/person_picker_modal.ts";
 export { INFO_HUB_TAB, runDomInfoHub } from "../../web/src/ui/info_modal.ts";
 export { FLEET_HUB_TAB, runDomFleetHub } from "../../web/src/ui/fleet_modal.ts";
 export { runDomOrderHub } from "../../web/src/ui/order_modal.ts";
+export { computeBattleMinimapCenter, computeBattleViewport, hitTestBattleShip } from "../../web/src/ui/battle_hud.ts";
 export { UI_STR } from "../../web/src/ui/strings.ts";
 export { computeAutoUiScale, resolveUiScaleFactor, applyUiScale, UI_SCALE_OPTIONS } from "../../web/src/core/ui_scale.ts";
 export { runDomSettingsModal } from "../../web/src/ui/settings_modal.ts";
@@ -2081,6 +2082,100 @@ await test("All UI inputs & selects share unified .uw2-input stylesheet tokens w
     });
   }
   assert.deepEqual(violations, [], "no inline border/background/padding hacks on UI inputs or selects");
+});
+
+await test("Battle info modal shares uw2-info-hub styling, clean tab order, consistent naming, and zero filler prose", () => {
+  const src = fs.readFileSync(path.resolve(ROOT, "web/src/ui/battle_hud.ts"), "utf8");
+  assert.match(src, /classList\.add\("uw2-info-hub",\s*"uw2-battle-info"\)/, "reuses uw2-info-hub compact layout tokens");
+  assert.match(src, /createScrollMemory\(h\.body\)/, "uses createScrollMemory for per-tab left & right pane scroll preservation");
+  assert.match(src, /detail\.dataset\.uw2Scroll\s*=\s*"1"/, "marks battle info right detail pane for scroll memory capture");
+  assert.doesNotMatch(src, /随行军官|点击船只展开详情|随舰队行动|我方船只/, "no non-UW2 officer titles, bloated help text, or inconsistent ship naming");
+  const idxFleets = src.indexOf('["fleets", `参战舰队');
+  const idxOwn = src.indexOf('["ships", `我方舰船');
+  const idxEnemy = src.indexOf('["otherShips",');
+  const idxCrew = src.indexOf('["crew", `航海士 / 提督');
+  const idxOrders = src.indexOf('["orders", "作战一览"');
+  assert.ok(
+    idxFleets > 0 && idxFleets < idxOwn && idxOwn < idxEnemy && idxEnemy < idxCrew && idxCrew < idxOrders,
+    "battle info tab order follows 参战舰队 -> 我方舰船 -> 敌方舰船 -> 航海士 / 提督 -> 作战一览",
+  );
+  const css = fs.readFileSync(path.resolve(ROOT, "web/src/ui/theme.css"), "utf8");
+  assert.match(css, /\.uw2-info-hub\.uw2-battle-info\s+\.uw2-fleet-kpi-grid\s*\{[^}]*repeat\(3,\s*minmax\(0,\s*1fr\)\)/, "battle info fleet KPI uses 3x2 grid to avoid cell wrapping");
+  assert.match(src, /const tabBar = infoEl\("div",\s*"uw2-modal-toolbar"\);\s*\n\s*h\.modal\.insertBefore\(tabBar,\s*h\.body\);/, "pins battle info tab bar in modal toolbar outside scrollable body");
+  assert.match(src, /infoEl\("div",\s*"uw2-pane uw2-battle-info-detail"\)/, "gives battle info detail pane .uw2-pane for mobile sticky layout parity");
+  assert.doesNotMatch(src, /scr\.hdCanvas|scr\.fbCanvas/, "removes DOS pixel canvas fallback from renderWideBattle");
+  assert.match(css, /\.uw2-info-hub\.uw2-battle-info\s*>\s*\.uw2-modal-body\s*>\s*\.uw2-battle-info-split\.uw2-battle-info-orders\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);/, "keeps 作战一览 single full-width column on mobile");
+  assert.match(css, /\.uw2-battle-info\s+\.uw2-kv-label\s*\{[^}]*white-space:\s*nowrap;/, "prevents battle info KV labels from wrapping onto two lines");
+
+  const battleSrc = fs.readFileSync(path.resolve(ROOT, "web/src/scenes/battle.js"), "utf8");
+  assert.match(battleSrc, /this\._hdCamOverride\s*=\s*null/, "auto-resets panned camera when battle actions or pickCell run");
+  assert.doesNotMatch(battleSrc, /infoShipMarked|markOthers|pickOther|enemyShipInfo|infoEnemyShip/, "removes legacy DOS viewport ship filter and battle info fallbacks");
+  assert.match(battleSrc, /const otherShips = Array\.from\(this\.infoOtherShips\(\)\)\.filter\(/, "includes all alive non-hero ships regardless of viewport");
+});
+
+await test("Battle viewport fills left area uniformly, clamps map edges, and wires direct wingman orders & inline signal bar", () => {
+  const vpWide = M.computeBattleViewport(1280, 720, { top: 0, right: 0, bottom: 0, left: 0 }, 772, 10, 10);
+  assert.ok(vpWide.w > vpWide.coreW, "expands battlefield width beyond 416x400 core to fill left area");
+  assert.equal(vpWide.x + vpWide.w, 760, "extends cleanly to 12px before HUD left edge");
+  assert.ok(vpWide.camX >= 0 && vpWide.camX <= 0x34 - vpWide.visCols + 1e-6, "clamps camX inside 52-col map");
+  assert.ok(vpWide.camY >= 0 && vpWide.camY <= 0x30 - vpWide.visRows + 1e-6, "clamps camY inside 48-row map");
+  assert.ok(vpWide.coreX >= vpWide.x && vpWide.coreX + vpWide.coreW <= vpWide.x + vpWide.w + 1e-6, "keeps 13x12 core inside expanded viewport");
+
+  const vpEdge = M.computeBattleViewport(1280, 720, { top: 0, right: 0, bottom: 0, left: 0 }, 772, 0, 0);
+  assert.equal(vpEdge.camX, 0, "clamps camX cleanly at west map border");
+  assert.equal(vpEdge.camY, 0, "clamps camY cleanly at north map border");
+
+  assert.deepEqual(M.computeBattleMinimapCenter(0.5, 0.5), { cx: 26, cy: 24 }, "maps minimap center to 52x48 battle grid");
+  assert.deepEqual(M.computeBattleMinimapCenter(-0.2, 1.5), { cx: 0, cy: 48 }, "clamps minimap coordinates to [0..52, 0..48]");
+  const vpPan = M.computeBattleViewport(1280, 720, { top: 0, right: 0, bottom: 0, left: 0 }, 772, 0, 0, { cx: 48, cy: 44 });
+  assert.ok(Math.abs(vpPan.camX - (0x34 - vpPan.visCols)) < 1e-6, "pans camera to southeast corner when minimap clicked");
+  assert.ok(Math.abs(vpPan.camY - (0x30 - vpPan.visRows)) < 1e-6, "clamps panned camY at south map border");
+
+  const vpUiScaled = M.computeBattleViewport(1280, 720, { top: 0, right: 0, bottom: 0, left: 0 }, 772, 10, 10, null, {
+    cssH: 720,
+    isCoarse: false,
+    focusPos: [16, 16],
+    uiScale: 1.5,
+  });
+  assert.ok(vpUiScaled.scale > vpWide.scale * 1.45, "scales left battlefield viewport with Settings UI scale");
+  assert.ok(vpUiScaled.visRows < 9.0, "zoomed viewport shows fewer rows when UI scale > 1");
+
+  const vpMobileBase = M.computeBattleViewport(960, 540, { top: 0, right: 0, bottom: 0, left: 0 }, 560, 10, 10);
+  const vpMobileZoom = M.computeBattleViewport(960, 540, { top: 0, right: 0, bottom: 0, left: 0 }, 560, 10, 10, null, {
+    cssH: 380,
+    isCoarse: true,
+    focusPos: [16, 16],
+    uiScale: 1,
+  });
+  assert.ok(vpMobileZoom.scale > vpMobileBase.scale * 1.35, "boosts battlefield zoom on compact/mobile viewports");
+  const mobileHexCss = 32 * vpMobileZoom.scale * (380 / 540);
+  assert.ok(mobileHexCss >= 42, "keeps mobile hex tiles at least 42 CSS px for touch clarity");
+
+  const hudSrc = fs.readFileSync(path.resolve(ROOT, "web/src/ui/battle_hud.ts"), "utf8");
+  assert.match(hudSrc, /panBattleFromMinimap/, "supports clicking and dragging minimap to pan battlefield camera");
+  assert.match(hudSrc, /resetBattleCamOverride/, "supports snapping camera back to active flagship");
+  assert.match(hudSrc, /runDomBattleTurnPanel/, "exports inline turn panel with signal toggles & direct canvas click");
+  assert.match(hudSrc, /\[0,\s*1,\s*2,\s*5,\s*6,\s*7\]/, "omits redundant 信号 and 作战 buttons from 2x3 turn command grid");
+  assert.match(hudSrc, /全舰信号/, "renders inline fleet signal toggles on main turn card");
+  assert.match(hudSrc, /hitTestBattleShip/, "supports universal canvas hit-testing across flagship, wingmen, and enemy/ally ships");
+  assert.match(hudSrc, /uw2-battle-hover-card/, "mounts floating bottom-left hover quick-inspect card");
+  assert.match(hudSrc, /uw2-battle-order-stats/, "embeds compact ship status summary inside wingman orders card");
+  assert.match(hudSrc, /detailBtn\.textContent\s*=\s*"详情"/, "provides 详情 button in wingman orders card to jump to battle info");
+  assert.match(hudSrc, /entry\.shipPtr/, "supports deep-linking runDomBattleInfoModal directly to clicked shipPtr");
+  assert.match(hudSrc, /root\.style\.display\s*=\s*""/, "clears inline display on battle HUD root so mobile CSS grid takes effect");
+  assert.match(hudSrc, /uw2-battle-seg-group/, "renders segmented strategy & tactic controls in ship orders panel");
+
+  const cssSrc = fs.readFileSync(path.resolve(ROOT, "web/src/ui/theme.css"), "utf8");
+  assert.match(cssSrc, /\.uw2-battle-mini-card\s*\{[^}]*grid-column:\s*2;\s*grid-row:\s*1;/, "places mobile battle minimap in top-right grid cell beside flagship status");
+  assert.match(cssSrc, /html\.uw2-web-scaled\s+\.uw2-battle-hover-card\s*\{\s*zoom:\s*var\(--uw2-web-ui-scale\)/, "scales bottom-left hover card with Settings UI scale");
+
+  const inputSrc = fs.readFileSync(path.resolve(ROOT, "web/src/core/input.js"), "utf8");
+  assert.match(inputSrc, /bv\.coreX\s*\?\?\s*bv\.x/, "maps mouse coordinates relative to coreX/coreY inside expanded battle viewport");
+
+  const battleSrc = fs.readFileSync(path.resolve(ROOT, "web/src/scenes/battle.js"), "utf8");
+  assert.match(battleSrc, /this\._hdCamOverride\s*=\s*null/, "auto-resets panned camera when battle actions or pickCell run");
+  assert.match(battleSrc, /runBattleTurnMenu/, "routes playerTurn through IGameUI.workbenches.runBattleTurnMenu");
+  assert.match(battleSrc, /res\?\.inspectShipPtr/, "handles canvas click ship inspection directly in Battle.playerTurn");
 });
 
 console.log(`[ui_modal_tests] passed=${passed} failed=${failed}`);

@@ -1518,10 +1518,50 @@ input[type="range"]:disabled {
 }
 .uw2-battle-info .uw2-slot-title,
 .uw2-battle-info .uw2-row-card-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.uw2-battle-info .uw2-row-card-meta {
+  flex-shrink: 0;
+  white-space: nowrap;
+  text-align: right;
+}
+.uw2-battle-info .uw2-person-row-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
-  flex-wrap: wrap;
+  min-width: 0;
+}
+.uw2-battle-info .uw2-person-row-head .uw2-item-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uw2-info-hub.uw2-battle-info .uw2-fleet-kpi-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.uw2-battle-info .uw2-fleet-kpi-label,
+.uw2-battle-info .uw2-fleet-kpi-val,
+.uw2-battle-info .uw2-sup-mini-card > span,
+.uw2-battle-info .uw2-sup-mini-card > strong {
+  white-space: nowrap;
+}
+.uw2-battle-info .uw2-kv-label {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.uw2-battle-info .uw2-kv-val {
+  min-width: 0;
+  text-align: right;
+}
+.uw2-info-hub.uw2-battle-info .uw2-ship-art-lg {
+  width: 120px;
+  height: 76px;
 }
 .uw2-battle-info .uw2-battle-info-orders {
   grid-template-columns: minmax(0, 1fr);
@@ -2987,6 +3027,21 @@ body[data-uw2-hud-locked="1"] .uw2-world-hud .uw2-hud-status-act:hover {
   max-height: 344px;
   overflow: hidden;
 }
+.uw2-battle-mini-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.uw2-battle-mini-reset {
+  padding: 1px 7px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.uw2-battle-status-card.is-panned {
+  cursor: pointer;
+}
 .uw2-battle-mini-canvas {
   flex: 1 1 auto;
   min-height: 0;
@@ -3001,6 +3056,8 @@ body[data-uw2-hud-locked="1"] .uw2-world-hud .uw2-hud-status-act:hover {
   border-radius: 6px;
   border: 1px solid var(--uw2-gold);
   background: #163b64;
+  cursor: pointer;
+  touch-action: none;
 }
 .uw2-battle-msg-card {
   flex: 1 0 auto;
@@ -3066,6 +3123,154 @@ body[data-uw2-battle="1"] .uw2-dialog-floating {
 .uw2-battle-cmd-btn:disabled {
   opacity: 0.36;
   cursor: not-allowed;
+}
+.uw2-battle-signal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(154, 119, 56, 0.32);
+  background: rgba(255, 253, 246, 0.72);
+}
+.uw2-battle-signal-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.uw2-battle-sig-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(61, 40, 23, 0.25);
+  background: #fffdf6;
+  color: var(--uw2-ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.uw2-battle-sig-btn.is-ok {
+  border-color: rgba(34, 118, 72, 0.42);
+  background: rgba(232, 247, 238, 0.92);
+  color: #185c37;
+}
+.uw2-battle-sig-btn.is-on {
+  border-color: rgba(158, 111, 30, 0.6);
+  background: rgba(247, 232, 194, 0.96);
+  color: #6b4308;
+}
+.uw2-battle-sig-btn.is-danger {
+  border-color: rgba(168, 46, 46, 0.5);
+  background: rgba(253, 234, 234, 0.95);
+  color: #8b1e24;
+}
+.uw2-battle-nav-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.uw2-battle-order-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.uw2-battle-order-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(61, 40, 23, 0.16);
+  background: rgba(255, 253, 246, 0.72);
+}
+.uw2-battle-order-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--uw2-ink-muted);
+  white-space: nowrap;
+}
+.uw2-battle-seg-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.uw2-battle-seg-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(61, 40, 23, 0.24);
+  background: #fffdf6;
+  color: var(--uw2-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+.uw2-battle-seg-btn.active {
+  border-color: #9e6f1e;
+  background: linear-gradient(180deg, #e7c986, #cca252);
+  color: #241608;
+}
+.uw2-battle-seg-btn:hover:not(.active) {
+  background: rgba(200, 162, 88, 0.24);
+}
+.uw2-battle-hover-card {
+  position: fixed;
+  z-index: 25;
+  left: 20px;
+  bottom: 20px;
+  min-width: 220px;
+  max-width: 310px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
+  box-shadow: 0 8px 22px rgba(8, 18, 34, 0.45);
+}
+.uw2-battle-hover-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.uw2-battle-hover-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--uw2-ink);
+}
+.uw2-battle-hover-stats,
+.uw2-battle-order-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  font-size: 11.5px;
+  color: var(--uw2-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.uw2-battle-order-stats {
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(138, 93, 23, 0.24);
+  background: rgba(255, 253, 246, 0.72);
+}
+.uw2-battle-stat-item strong {
+  color: var(--uw2-ink);
+}
+.uw2-battle-stat-item.is-danger strong {
+  color: var(--uw2-danger, #9e2a2b);
+}
+.uw2-battle-hover-orders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(138, 93, 23, 0.2);
 }
 @media (max-height: 760px) {
   .uw2-battle-hud {
@@ -4875,39 +5080,63 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
     max-width: calc(100vw - 16px - var(--uw2-safe-left) - var(--uw2-safe-right)) !important;
   }
 
-  /* 海战移动端适配：紧凑战况 + 操作面板优先置中显示，绝不掉出屏幕 */
+  /* 海战移动端适配：旗舰状态与态势小地图并排置于右上角，下方全宽留给战况与指令 */
+  .uw2-battle-hover-card {
+    display: none !important;
+  }
   .uw2-battle-hud {
     top: calc(4px + var(--uw2-safe-top));
     right: calc(6px + var(--uw2-safe-right));
     bottom: calc(4px + var(--uw2-safe-bottom));
     width: min(calc((100vw - var(--uw2-safe-left) - var(--uw2-safe-right)) * 0.42), 380px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
     gap: 5px;
     overflow-y: auto;
     padding-bottom: 2px;
   }
-  .uw2-battle-status-card { order: 1; }
-  .uw2-battle-action-card {
-    order: 2;
-    flex: 0 0 auto;
+  .uw2-battle-status-card {
+    order: unset;
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    align-self: stretch;
+    justify-content: center;
+  }
+  .uw2-battle-action-card,
+  .uw2-battle-msg-card {
+    order: unset;
+    grid-column: 1 / -1;
+    grid-row: 2;
     min-height: 0;
+    align-self: stretch;
   }
   .uw2-battle-mini-card {
-    order: 3;
-    flex: 0 0 auto;
+    order: unset;
+    grid-column: 2;
+    grid-row: 1;
+    flex: none;
     max-height: none;
-    flex-direction: row;
+    padding: 4px;
+    gap: 0;
+    align-self: stretch;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    justify-content: center;
   }
-  .uw2-battle-msg-card {
-    order: 4;
-    flex: 1 0 auto;
-    min-height: 44px;
+  .uw2-battle-mini-card .uw2-battle-mini-head {
+    display: none;
   }
   .uw2-battle-card {
     padding: 5px 8px;
     gap: 4px;
+  }
+  .uw2-battle-head {
+    gap: 4px;
+  }
+  .uw2-battle-meta {
+    gap: 6px;
   }
   .uw2-battle-ship {
     font-size: 12.5px;
@@ -4936,10 +5165,10 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
   }
   .uw2-battle-mini-canvas {
     flex: 0 0 auto;
-    width: auto;
-    height: auto;
-    max-width: 96px;
-    max-height: 82px;
+    width: 78px;
+    height: 72px;
+    max-width: 78px;
+    max-height: 72px;
   }
   .uw2-battle-msg-text {
     font-size: 11.5px;
@@ -6361,9 +6590,16 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
     grid-template-rows: auto;
     grid-template-columns: clamp(160px, 27vw, 218px) minmax(0, 1fr);
   }
+  .uw2-info-hub.uw2-battle-info > .uw2-modal-body > .uw2-battle-info-split.uw2-battle-info-orders {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .uw2-info-hub .uw2-split > .uw2-pane {
     flex: 0 0 auto;
     overflow: visible;
+  }
+  .uw2-info-hub .uw2-battle-info-detail {
+    overflow: visible;
+    flex: 0 0 auto;
   }
   .uw2-info-hub > .uw2-modal-body > .uw2-split > .uw2-pane {
     align-self: start;
@@ -7578,6 +7814,9 @@ html.uw2-web-scaled .uw2-float-win {
 html.uw2-web-scaled .uw2-battle-hud {
   zoom: var(--uw2-web-ui-scale);
   width: min(calc(39% / var(--uw2-web-ui-scale)), 496px);
+}
+html.uw2-web-scaled .uw2-battle-hover-card {
+  zoom: var(--uw2-web-ui-scale);
 }
 @media (min-width: 981px) and (pointer: fine) and (min-height: 541px) and (max-height: 1080px) {
   html.uw2-web-scaled .uw2-battle-hud {

@@ -37,6 +37,7 @@ function createLegacyWorkbenches(): IGameUIWorkbenches {
     runLandRepair: (_land, _slot, _slotView, classicFallback) => classicFallback(),
     runLandWater: (_land, classicFallback) => classicFallback(),
     runBattleInfo: (_buildTarget, classicFallback) => classicFallback(),
+    runBattleTurnMenu: async (_battle, _items, _disabledMask, classicFallback) => ({ cmd: await classicFallback() }),
     runBattleSignal: (_battle, _cur, classicFallback) => classicFallback(),
     runBattleShipOrders: (_battle, _shipIdx, classicFallback) => classicFallback(),
     runBattleCaptureSelect: (_battle, _opts, classicFallback) => classicFallback(),

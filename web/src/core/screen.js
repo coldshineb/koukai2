@@ -587,7 +587,7 @@ export class Screen {
     for (let i = 0; i < 48; i++) if (this.raw[i] > maxPal) maxPal = this.raw[i];
 
     if (this.wideRenderer) {
-      if (this._hdCanvas && !this._battleHudActive) this.releaseHdCanvas();
+      if (this._hdCanvas) this.releaseHdCanvas();
       if (this.canvas?.style) this.canvas.style.imageRendering = "auto";
       // 模式 A: 自适应全屏现代游戏布局
       this.wideRenderer(this.ctx, this);

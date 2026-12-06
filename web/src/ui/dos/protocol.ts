@@ -214,6 +214,12 @@ export interface IGameUIWorkbenches {
   runLandRepair: (land: any, slot: number, slotView: any, classicFallback: () => Promise<void>) => Promise<void>;
   runLandWater: (land: any, classicFallback: () => Promise<void>) => Promise<void>;
   runBattleInfo: (buildTarget: () => any, classicFallback: () => Promise<void>) => Promise<void>;
+  runBattleTurnMenu: (
+    battle: any,
+    items: Uint8Array[],
+    disabledMask: number,
+    classicFallback: () => Promise<number>,
+  ) => Promise<{ cmd: number; shipPtr?: number; inspectShipPtr?: number }>;
   runBattleSignal: (battle: any, cur: number, classicFallback: () => Promise<void>) => Promise<void>;
   runBattleShipOrders: (battle: any, shipIdx: number, classicFallback: () => Promise<void>) => Promise<void>;
   runBattleCaptureSelect: (
