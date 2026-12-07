@@ -1,22 +1,46 @@
-// audio.js — BGM (支持 PS1 重制版 mp3 与 30 周年纪念 CD 重编版热切换)
-// 原版: 0:9670(曲目) 以 DS:8c20 表把游戏内曲目编号 (0..0x17) 转成 FMDRV 的乐曲编号再播放 (同曲播放中则不重播, 否则先淡出); 0:9712(0x14) 淡出停止。
-// 游戏内曲目编号 -> 音档 的对应在 assets/data/bgm.json ("songs" 为 PS 版全曲兜底，"packs.cd30" 为 30 周年 CD 音轨映射)。
-//   值为 null = 原版送 FMDRV 乐曲 0 (停止); "once" 列出的曲目原版播放后以 96eb(0) 关闭重播, 只播一次 (海战胜利短曲 0x15)。
+// audio.ts — BGM (支持 PS1 重制版 mp3 与 30 周年纪念 CD 重编版热切换)
 import { loadJSON } from "./assets.ts";
+import type { SfxPort } from "./sfx.ts";
 
-export const SONG_TO_DRIVER = [21, 19, 22, 18, 2, 3, 4, 7, 6, 5, 11, 9, 8, 10, 1, 13, 14, 15, 16, 20, 17, 12, 0, 0];  // DS:8c20
+export const SONG_TO_DRIVER = [21, 19, 22, 18, 2, 3, 4, 7, 6, 5, 11, 9, 8, 10, 1, 13, 14, 15, 16, 20, 17, 12, 0, 0] as const;
 
-// 本篇场景曲目号 (0..23) -> 外传 CD 曲目号 (0..13) 映射
-const UW2_TO_GAIDEN_SONG = {
+const UW2_TO_GAIDEN_SONG: Record<number, number> = {
   1: 11, 2: 11, 3: 0,
   4: 1, 5: 2, 6: 1, 7: 2, 8: 1, 9: 2,
   10: 5, 11: 3, 12: 4, 13: 3, 14: 6, 15: 7,
   16: 8, 17: 8, 18: 9, 19: 10, 20: 8, 21: 12,
 };
 
-const _nativeEndedListeners = new Map();
+export interface NativeBgmBridge {
+  play(rel: string, loop: boolean, vol: number): number;
+  setLoop?(gen: number, loop: boolean): void;
+  setVolume(gen: number, vol: number): void;
+  stop(gen: number): void;
+  resume?(gen: number): void;
+}
+
+export interface BgmMapData {
+  songs?: Record<string, string | null>;
+  tracks?: Record<string, string>;
+  packs?: Record<string, Record<string, string | null>>;
+  once?: number[];
+}
+
+export interface BgmGaidenOverlay {
+  songs?: Record<string, string | null>;
+  once?: number[];
+}
+
+declare global {
+  interface Window {
+    uw2Bgm?: NativeBgmBridge;
+    __uw2NativeBgmEnded?: (gen: number) => void;
+  }
+}
+
+const _nativeEndedListeners = new Map<number, () => void>();
 if (typeof window !== "undefined") {
-  window.__uw2NativeBgmEnded = gen => {
+  window.__uw2NativeBgmEnded = (gen: number) => {
     const cb = _nativeEndedListeners.get(gen);
     if (cb) {
       _nativeEndedListeners.delete(gen);
@@ -26,35 +50,48 @@ if (typeof window !== "undefined") {
 }
 
 export class BGM {
-  constructor(base) {
+  base: string;
+  native: NativeBgmBridge | null;
+  el: HTMLAudioElement | null;
+  cur: string | null = null;
+  enabled = true;
+  volume = 0.8;
+  muted = false;
+  _outVol = 0.8;
+  pack: "ps1" | "cd30" = "ps1";
+  campaignMap: BgmGaidenOverlay | null = null;
+  song = 0xff;
+  optionOff: (() => boolean) | null = null;
+  looping = false;
+  _nativeGen = 0;
+  _nativePlaying = false;
+  _retryCount = 0;
+  _retryTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  _pendingMetaCb: (() => void) | null = null;
+  _sfxCache: Map<string, Promise<AudioBuffer | null>> | null = null;
+  map: BgmMapData = {};
+  next: { f: string; loop: boolean } | null = null;
+  fading = false;
+  pending = false;
+  waiters?: Array<() => void>;
+  token = 0;
+
+  constructor(base: string) {
     this.base = base;
     this.native = (typeof window !== "undefined" && window.uw2Bgm && typeof window.uw2Bgm.play === "function")
       ? window.uw2Bgm
       : null;
     this.el = (!this.native && typeof Audio !== "undefined") ? new Audio() : null;
     if (this.el) this.el.loop = true;
-    this.cur = null; this.enabled = true;
-    this.volume = 0.8; this.muted = false;
-    this._outVol = 0.8;
-    this.pack = "ps1";                   // 当前音源包: "ps1" | "cd30"
-    this.campaignMap = null;             // 外传覆盖映射 (bgm_gaiden.json), null = 本篇
-    this.song = 0xff;                    // [8c1e] 目前曲目 (游戏内编号; 9670 写入, 环境设置打开 BGM 时重播它)
-    this.optionOff = null;               // () => 环境设置「BGM」关闭 ([0ca4] bit2 = 0); title.js init 设置
-    this.looping = false;
-    this._nativeGen = 0;
-    this._nativePlaying = false;
-    this._retryCount = 0;
-    this._retryTimer = 0;
-    this._pendingMetaCb = null;
-    this._sfxCache = null;
     if (this.el) {
-      this.el.addEventListener?.("playing", () => {
+      const el = this.el;
+      el.addEventListener?.("playing", () => {
         this._retryCount = 0;
       });
-      this.el.addEventListener?.("ended", () => {
+      el.addEventListener?.("ended", () => {
         if (this.looping && this.cur && !this.fading && !this.next && !this.optionOff?.()) {
-          this.el.currentTime = 0;
-          this.el.play().catch(() => { this.pending = true; });
+          el.currentTime = 0;
+          el.play().catch(() => { this.pending = true; });
           return;
         }
         this.cur = null;
@@ -66,53 +103,57 @@ export class BGM {
         if (this._retryCount >= 3 || this._retryTimer) return;
         this._retryCount++;
         const expectFile = this.cur;
-        const pos = Number.isFinite(this.el.currentTime) ? this.el.currentTime : 0;
+        const pos = Number.isFinite(el.currentTime) ? el.currentTime : 0;
         this._retryTimer = setTimeout(() => {
           this._retryTimer = 0;
           if (!this.looping || this.cur !== expectFile || this.fading || this.next || this.optionOff?.()) return;
           this._clearMetaListener();
-          this.el.src = this.base + "/../bgm/" + this.cur;
+          el.src = this.base + "/../bgm/" + this.cur;
           const finishRetry = () => {
             this._pendingMetaCb = null;
-            if (!this.looping || this.cur !== expectFile || this.fading || this.optionOff?.()) return;
+            if (!this.looping || this.cur !== expectFile || this.fading || this.next || this.optionOff?.()) return;
             try {
-              if (pos > 0 && Number.isFinite(this.el.duration) && pos < this.el.duration - 0.5) {
-                this.el.currentTime = pos;
+              if (pos > 0 && Number.isFinite(el.duration) && pos < el.duration - 0.5) {
+                el.currentTime = pos;
               }
             } catch {}
-            this.el.volume = this.effectiveVolume;
-            this.el.play().catch(() => { this.pending = true; });
+            el.volume = this.effectiveVolume;
+            el.play().catch(() => { this.pending = true; });
           };
           if (pos > 0) {
             this._pendingMetaCb = finishRetry;
-            this.el.addEventListener?.("loadedmetadata", finishRetry, { once: true });
-            this.el.load?.();
+            el.addEventListener?.("loadedmetadata", finishRetry, { once: true });
+            el.load?.();
           } else {
             finishRetry();
           }
         }, 350);
       };
-      this.el.addEventListener?.("error", scheduleRetry);
-      this.el.addEventListener?.("stalled", () => {
-        if (this.el.paused && this.looping && this.cur && !this.fading) scheduleRetry();
+      el.addEventListener?.("error", scheduleRetry);
+      el.addEventListener?.("stalled", () => {
+        if (el.paused && this.looping && this.cur && !this.fading) scheduleRetry();
       });
     }
   }
-  _clearMetaListener() {
+
+  _clearMetaListener(): void {
     if (this._pendingMetaCb && this.el) {
       this.el.removeEventListener?.("loadedmetadata", this._pendingMetaCb);
     }
     this._pendingMetaCb = null;
   }
-  _clearRetry() {
+
+  _clearRetry(): void {
     if (this._retryTimer) { clearTimeout(this._retryTimer); this._retryTimer = 0; }
     this._retryCount = 0;
     this._clearMetaListener();
   }
-  _isPaused() {
+
+  _isPaused(): boolean {
     return this.native ? !this._nativePlaying : !this.el || this.el.paused;
   }
-  _applyOutputVolume(v) {
+
+  _applyOutputVolume(v: number): void {
     this._outVol = Math.max(0, Math.min(1, v));
     if (this.native) {
       if (this._nativeGen > 0) this.native.setVolume(this._nativeGen, this._outVol);
@@ -120,7 +161,8 @@ export class BGM {
       this.el.volume = this._outVol;
     }
   }
-  setLoop(v) {
+
+  setLoop(v: boolean): void {
     this.looping = !!v;
     if (this.native) {
       if (this._nativeGen > 0) this.native.setLoop?.(this._nativeGen, this.looping);
@@ -128,11 +170,12 @@ export class BGM {
       this.el.loop = this.looping;
     }
   }
-  setCampaignOverlay(map) {
+
+  setCampaignOverlay(map: BgmGaidenOverlay | null): void {
     this.campaignMap = map || null;
   }
-  /** 直接播放外传原生 CD 曲目编号 (0..13), 45/46 为淡出停止 */
-  playGaidenSong(gdId) {
+
+  playGaidenSong(gdId: number): Promise<void> {
     if (!this.campaignMap?.songs) return this.playSong(gdId);
     if (gdId === 45 || gdId === 46) { this.fadeOut(); return Promise.resolve(); }
     const k = String(gdId);
@@ -145,8 +188,8 @@ export class BGM {
     }
     return Promise.resolve();
   }
-  /** 叠加播放外传原生 WAVES.K2 音效 (song 14..44)，不打断或替换当前 BGM */
-  playGaidenSfx(songId, sfxPort) {
+
+  playGaidenSfx(songId: number, sfxPort?: SfxPort | null): void {
     if (sfxPort?.muted || sfxPort?.volume === 0) return;
     if (sfxPort?.state && !(sfxPort.state.model.globals.options & 8)) return;
     const rel = songId === 27 ? "gaiden/gd_inn_sleep.wav" : `gaiden/sfx/gd_sfx_${songId}.wav`;
@@ -182,21 +225,22 @@ export class BGM {
     el.volume = vol;
     el.play().catch(() => {});
   }
-  async setPack(pack) {
-    const nextPack = pack === "cd30" ? "cd30" : "ps1";
+
+  async setPack(pack: string): Promise<void> {
+    const nextPack: "ps1" | "cd30" = pack === "cd30" ? "cd30" : "ps1";
     if (this.pack === nextPack) return;
     this.pack = nextPack;
     if (this.song <= 0x17 && !this.optionOff?.()) {
       await this.playSong(this.song);
     }
   }
-  get effectiveVolume() { return this.muted ? 0 : Math.max(0, Math.min(1, this.volume)); }
-  setVolume(v) { this.volume = Math.max(0, Math.min(1, +v || 0)); if (!this.fading) this._applyOutputVolume(this.effectiveVolume); }
-  setMuted(m) { this.muted = !!m; if (!this.fading) this._applyOutputVolume(this.effectiveVolume); }
-  async init() { this.map = await loadJSON(this.base + "/data/bgm.json"); return this; }
-  // 原版 0:9670: 同一首播放中不重播; 不同的曲子播放中 → 先淡出, 等驱动回报停止 (AH=03) 后才播放新曲。
-  //   返回的 Promise 在新曲开始播放时完成 (调用端要像原版一样等待时 await 它)
-  playFile(f, loop = true) {
+
+  get effectiveVolume(): number { return this.muted ? 0 : Math.max(0, Math.min(1, this.volume)); }
+  setVolume(v: number): void { this.volume = Math.max(0, Math.min(1, +v || 0)); if (!this.fading) this._applyOutputVolume(this.effectiveVolume); }
+  setMuted(m: boolean): void { this.muted = !!m; if (!this.fading) this._applyOutputVolume(this.effectiveVolume); }
+  async init(): Promise<this> { this.map = await loadJSON<BgmMapData>(this.base + "/data/bgm.json"); return this; }
+
+  playFile(f: string | null | undefined, loop = true): Promise<void> {
     if ((!this.native && !this.el) || !this.enabled || !f) return Promise.resolve();
     if (f === this.cur && !this.fading) return Promise.resolve();
     this.next = { f, loop };
@@ -204,9 +248,13 @@ export class BGM {
     this.start();
     return Promise.resolve();
   }
-  start() {
+
+  start(): void {
     this._clearRetry();
-    const { f, loop } = this.next; this.next = null;
+    const nxt = this.next;
+    if (!nxt) return;
+    const { f, loop } = nxt;
+    this.next = null;
     this.cur = f; this.looping = !!loop;
     const vol = this.effectiveVolume;
     this._outVol = vol;
@@ -226,20 +274,26 @@ export class BGM {
       });
       return;
     }
+    if (!this.el) return;
     this.el.loop = this.looping;
     this.el.src = this.base + "/../bgm/" + f;
     this.el.currentTime = 0;
     this.el.volume = vol;
     this.el.play().catch(() => { this.pending = true; });
   }
-  // 目前的曲子停止 (含淡出完成) 时完成
-  stopped() {
+
+  stopped(): Promise<void> {
     if (!this.cur || this._isPaused()) return Promise.resolve();
-    return new Promise(r => (this.waiters ??= []).push(r));
+    return new Promise<void>(r => (this.waiters ??= []).push(r));
   }
-  done() { const w = this.waiters || []; this.waiters = []; for (const r of w) r(); }
-  // 0:9670: 编号 ≤ 0x17 时 [8c1e] = 编号; BGM 关闭时只记下编号、不播放 ([8c1f] = FF; 之后打开 BGM 由环境设置 213c5 重播)
-  playSong(id) {
+
+  done(): void {
+    const w = this.waiters || [];
+    this.waiters = [];
+    for (const r of w) r();
+  }
+
+  playSong(id: number): Promise<void> {
     if (this.campaignMap?.songs) {
       const mapped = UW2_TO_GAIDEN_SONG[id];
       if (mapped !== undefined) return this.playGaidenSong(mapped);
@@ -253,13 +307,15 @@ export class BGM {
     }
     const songs = this.map.songs;
     if (songs && k in songs) {
-      if (!songs[k]) { this.stop(); return Promise.resolve(); }                              // FMDRV 乐曲 0: 停止
+      if (!songs[k]) { this.stop(); return Promise.resolve(); }
       return this.playFile(songs[k], !(this.map.once || []).includes(id));
     }
     return this.playFile(this.map.tracks?.[String(SONG_TO_DRIVER[id])]);
   }
-  play(id) { return this.playSong(id); }
-  resume() {
+
+  play(id: number): Promise<void> { return this.playSong(id); }
+
+  resume(): void {
     if (this.native) {
       if (this.cur && this._nativePlaying && this._nativeGen > 0 && !this.fading && !this.optionOff?.()) {
         this.native.resume?.(this._nativeGen);
@@ -276,9 +332,10 @@ export class BGM {
       this.el.play().catch(() => {});
     }
   }
-  // 0:9712 淡出停止 (外部调用时取消等待中的下一首)
-  fadeOut() { this.next = null; this.fade(true); }
-  fade(cancelNext) {
+
+  fadeOut(): void { this.next = null; this.fade(true); }
+
+  fade(cancelNext: boolean): void {
     if ((!this.native && !this.el) || !this.cur) { if (!cancelNext && this.next) this.start(); return; }
     const token = this.token = (this.token || 0) + 1;
     const targetGen = this._nativeGen;
@@ -310,7 +367,8 @@ export class BGM {
     };
     step();
   }
-  stop() {
+
+  stop(): void {
     this._clearRetry();
     this.token = (this.token || 0) + 1; this.next = null; this.fading = false; this.looping = false;
     if (this.native) {
@@ -325,18 +383,19 @@ export class BGM {
     }
     this.cur = null; this.done();
   }
-  /** 播放一次性短曲（如旅馆就寝曲）并等待播完或玩家按键/点击跳过，结束后自动恢复原 BGM */
-  async playJingleAndWait(f, maxMs = 7500) {
+
+  async playJingleAndWait(f: string, maxMs = 7500): Promise<void> {
     if ((!this.native && !this.el) || !this.enabled || !f || this.optionOff?.()) return;
     const prevFile = this.cur;
     const prevLoop = this.looping;
     const prevPaused = this._isPaused();
     this.stop();
     if (this.native) {
-      const jingleGen = this.native.play(f, false, this.effectiveVolume);
+      const nat = this.native;
+      const jingleGen = nat.play(f, false, this.effectiveVolume);
       this._nativeGen = jingleGen;
       this._nativePlaying = true;
-      await new Promise(resolve => {
+      await new Promise<void>(resolve => {
         let settled = false;
         const finish = () => {
           if (settled) return;
@@ -347,7 +406,7 @@ export class BGM {
             window.removeEventListener("keydown", onSkip, true);
             window.removeEventListener("pointerdown", onSkip, true);
           }
-          this.native.stop(jingleGen);
+          nat.stop(jingleGen);
           if (this._nativeGen === jingleGen) {
             this._nativeGen = 0;
             this._nativePlaying = false;
@@ -366,13 +425,13 @@ export class BGM {
           window.addEventListener("pointerdown", onSkip, true);
         }
       });
-    } else {
+    } else if (this.el) {
       const el = this.el;
       el.loop = false;
       el.src = this.base + "/../bgm/" + f;
       el.currentTime = 0;
       el.volume = this.effectiveVolume;
-      await new Promise(resolve => {
+      await new Promise<void>(resolve => {
         let settled = false;
         const finish = () => {
           if (settled) return;

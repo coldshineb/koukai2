@@ -20,7 +20,7 @@ export { encodeGaidenExtBuffer, CAMPAIGN_PROFILES } from "../../web/src/model/ca
 export { SaveStore } from "../../web/src/save/store.ts";
 export { createEmptyBundleV2, createSaveSlotV2, decodeGaidenExtHex } from "../../web/src/save/format.ts";
 export { ArtRegistry } from "../../web/src/core/art_registry.ts";
-export { BGM } from "../../web/src/core/audio.js";
+export { BGM } from "../../web/src/core/audio.ts";
 export { StoryRunner } from "../../web/src/game/story_runner.ts";
 export { ScenarioMemoryAdapter, ENV_COMMON, ENV_HERO } from "../../web/src/game/scenario_adapter.ts";
 export { settleGaidenPirateTribute } from "../../web/src/game/gaiden_callbacks.ts";

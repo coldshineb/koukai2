@@ -34,7 +34,7 @@ buildSync({
 });
 
 buildSync({
-  entryPoints: [path.join(ROOT, "web/src/core/audio.js")],
+  entryPoints: [path.join(ROOT, "web/src/core/audio.ts")],
   bundle: true,
   format: "esm",
   platform: "node",

@@ -1,9 +1,11 @@
 // core/context.ts — 游戏全局上下文与港口资产共享类型契约
 import type { ArtRegistry } from "./art_registry.ts";
+import type { BGM } from "./audio.ts";
 import type { Font } from "./font.ts";
 import type { Palette } from "./palette.ts";
 import type { UserPrefs } from "./prefs.ts";
 import type { Screen } from "./screen.ts";
+import type { SfxPort } from "./sfx.ts";
 import type { Sys } from "./sys.ts";
 import type { Kao } from "../decoders/kao.ts";
 import type { SaveFile } from "../save/savefile.ts";
@@ -71,8 +73,8 @@ export interface GameContext {
   art: ArtRegistry;
   names: unknown;
   font: Font;
-  bgm: unknown;
-  sfx: unknown;
+  bgm: BGM;
+  sfx: SfxPort;
   options: GameOptionsView;
   portMove: boolean;
   palettes?: unknown;

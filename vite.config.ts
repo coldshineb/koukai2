@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+import { buildSync as esbuildSync } from "esbuild";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -32,7 +33,37 @@ function resolveBuildInfo() {
   };
 }
 
+function uw2SfxWorkletPlugin(): Plugin {
+  const entry = path.join(ROOT, "web/src/core/sfx_worklet.ts");
+  return {
+    name: "uw2-sfx-worklet",
+    configureServer(server) {
+      server.middlewares.use("/src/core/sfx_worklet.js", (_req, res) => {
+        const out = esbuildSync({
+          entryPoints: [entry],
+          bundle: true,
+          format: "esm",
+          write: false,
+        });
+        res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+        res.end(out.outputFiles[0].text);
+      });
+    },
+    closeBundle() {
+      const outFile = path.join(ROOT, "dist/src/core/sfx_worklet.js");
+      fs.mkdirSync(path.dirname(outFile), { recursive: true });
+      esbuildSync({
+        entryPoints: [entry],
+        bundle: true,
+        format: "esm",
+        outfile: outFile,
+      });
+    },
+  };
+}
+
 export default defineConfig({
+  plugins: [uw2SfxWorkletPlugin()],
   root: "web",
   publicDir: false,
   define: {
