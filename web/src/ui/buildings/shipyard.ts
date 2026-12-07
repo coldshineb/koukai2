@@ -6,6 +6,8 @@ import { decodeCleanCstr } from "../text_util.ts";
 import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
+import type { Buildings } from "../../scenes/buildings.ts";
+import type { ShipTypeView, ShipView } from "../../model/schema_views.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plUmin, renderUnifiedInvestPane } from "./shared.ts";
 import {
   mountNegotiateAndNameBox,
@@ -20,7 +22,7 @@ export { runDomLeftoversModal };
 // ============================================================================
 // 8. 造船厂面板 (Shipyard)
 // ============================================================================
-export async function runDomShipyardWorkbench(b: any): Promise<void> {
+export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
   const c = b.c, m = b.st.model, codec = c.codec, art = c.art;
   const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
   const tabLabels = [...UI_STR.shipyardTabs];
@@ -148,7 +150,7 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
 
       const getFleetSlots = () => {
         const n = b.fleetShips();
-        return Array.from({ length: n }, (_, i) => c.persons[i] & 0xff);
+        return Array.from({ length: n }, (_, i) => c.persons![i] & 0xff);
       };
 
       const getBuildableTypes = () => {
@@ -181,7 +183,7 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
         return -1;
       };
 
-      const allocShipRecord = (slotIdx: number, typeId: number, tmpl: any, stype: any, isTrade: boolean, captainId: number, nameBytes: Uint8Array) => {
+      const allocShipRecord = (slotIdx: number, typeId: number, tmpl: ShipView, stype: ShipTypeView, isTrade: boolean, captainId: number, nameBytes: Uint8Array) => {
         const S = heroOrDockSlot(m, slotIdx), M = m.crewSlot(slotIdx);
         let n = 0;
         for (let i = 0; i < 0x28; i++) if (m.ship(i).type === GameConst.EMPTY_SLOT) { n = i; break; }
@@ -647,14 +649,14 @@ export async function runDomShipyardWorkbench(b: any): Promise<void> {
             box.appendChild(desc);
 
             b.freeSlots();
-            const hasDockSlot = domS16(c.persons[0]) >= 10;
+            const hasDockSlot = domS16(c.persons![0]) >= 10;
             if (!hasDockSlot) {
               const full = document.createElement("div");
               full.style.cssText = "font-size:13px;font-weight:700;color:#a13626;";
               full.textContent = decodeCleanCstr(codec, b.BT.fmt.dockFull);
               box.appendChild(full);
             } else {
-              const buildSlot = c.persons[0];
+              const buildSlot = c.persons![0];
               const matRow = document.createElement("div");
               matRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center;";
               const mLbl = document.createElement("span");

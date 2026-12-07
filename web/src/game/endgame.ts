@@ -1,7 +1,7 @@
 // endgame.ts — MAIN.EXE 1764f (0fea:77af) 的结局分支: code 0..5 = 剧本结局 (剧本命令 F4), 0x0f = 爵位 9 (王宫 2ac50) (RE_NOTES 34.1 / 34.8)
 // 原版: 对话窗口 0x2ea → 保存进度 (16ee2 → 16cf0) → 淡黑 → 175ca 收尾 → INT 65h 把 主角名字符串、国籍 ×2、核对值 交给 KOUKAI2.COM → 结束码 1
 //   → KOUKAI2.COM 运行 END.EXE (game/ending.ts)。网页版以 MainExit 例外带着同样的参数离开游戏循环, 由 main.ts 接着运行结局。
-import { Commands } from "../scenes/commands.js";
+import { Commands, type CommandsSceneHost } from "../scenes/commands.ts";
 import type { GameContext } from "../core/context.ts";
 import { GameConst, OptionFlag } from "../model/flags.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
@@ -25,10 +25,7 @@ export class MainExit extends Error {
   }
 }
 
-export interface EndgameSceneHost {
-  c: GameContext;
-  commands?: Commands;
-}
+export type EndgameSceneHost = CommandsSceneHost;
 
 // scene: 目前的 PortScene / SeaScene (存盘画面用它的 Commands)
 export async function mainEnding(scene: EndgameSceneHost, code: number): Promise<never> {

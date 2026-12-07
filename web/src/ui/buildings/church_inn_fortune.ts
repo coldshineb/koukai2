@@ -3,12 +3,13 @@ import { WorldConst, personRawBytes } from "../../model/world_helpers.ts";
 import { getGaidenFortuneFameHint } from "../../game/gaiden_info.ts";
 import { decodeCleanCstr } from "../text_util.ts";
 import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
+import type { Buildings } from "../../scenes/buildings.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, renderTalkCard, renderTalkSplit, talkCardData } from "./shared.ts";
 // ============================================================================
 // 4. 旅馆面板 (Inn)
 // ============================================================================
-export async function runDomInnWorkbench(b: any): Promise<void> {
+export async function runDomInnWorkbench(b: Buildings): Promise<void> {
   const c = b.c, m = b.st.model, codec = c.codec, art = c.art;
   const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
   const tabLabels = [...UI_STR.innTabs];
@@ -71,11 +72,11 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
 
         if (tab === 0) {
           const n = b.portPersons();
-          const hasPeople = n > 0 && c.persons[0] !== 0xff;
-          const pids = hasPeople ? Array.from({ length: n }, (_, i) => c.persons[i] & 0xff) : [];
+          const hasPeople = n > 0 && c.persons![0] !== 0xff;
+          const pids = hasPeople ? Array.from({ length: n }, (_, i) => c.persons![i] & 0xff) : [];
           if (!pids.includes(chatPid)) chatPid = pids[0] ?? -1;
           const emptyText = n === 0 ? capMsg(c, 0x43) : capMsg(c, 0x44);
-          const chatLabels = c.menuItems(3).slice(0, 2).map((it: Uint8Array) => decodeCleanCstr(codec, it));
+          const chatLabels = c.menuItems!(3).slice(0, 2).map((it: Uint8Array) => decodeCleanCstr(codec, it));
 
           const people = pids.map(pid => {
             const pv = m.person(pid);
@@ -278,7 +279,7 @@ export async function runDomInnWorkbench(b: any): Promise<void> {
 // ============================================================================
 // 5. 教会 / 清真寺一体化工作台 (Church)
 // ============================================================================
-export function runDomChurchWorkbench(b: any, base: number): Promise<void> {
+export function runDomChurchWorkbench(b: Buildings, base: number): Promise<void> {
   const c = b.c, m = b.st.model, codec = c.codec;
   const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
   const tabLabels = [...UI_STR.churchTabs];
@@ -407,7 +408,7 @@ export function runDomChurchWorkbench(b: any, base: number): Promise<void> {
 // ============================================================================
 // 6. 占卜师一体化工作台 (Fortune)
 // ============================================================================
-export function runDomFortuneWorkbench(b: any): Promise<void> {
+export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
   const c = b.c, m = b.st.model, codec = c.codec;
   const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
   const tabLabels = [...UI_STR.fortuneTabs];
@@ -439,7 +440,7 @@ export function runDomFortuneWorkbench(b: any): Promise<void> {
       shell.toastEl.textContent = notice;
 
       const crewN = b.crewCount();
-      const crewIds = Array.from({ length: crewN }, (_, i) => c.persons[i] & 0xff);
+      const crewIds = Array.from({ length: crewN }, (_, i) => c.persons![i] & 0xff);
       if (selCrew >= crewIds.length) selCrew = 0;
 
       syncTabButtons(
@@ -498,7 +499,7 @@ export function runDomFortuneWorkbench(b: any): Promise<void> {
           ];
           if ((hero.face & 15) !== 6) {
             const fame = Math.max(hd.tradeFame, hd.pirateFame, hd.adventureFame);
-            const need = b.p.P.data.titleFame[hd.rank];
+            const need = b.p.P.data.titleFame![hd.rank];
             lines.push(need > fame ? capMsg(c, 0x223, (need - fame) & 0xffff) : capMsg(c, 0x2f2));
           }
           reading = lines.join("\n");

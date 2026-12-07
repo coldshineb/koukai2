@@ -5,11 +5,13 @@ import { domS16, domUmin16, domUmax16, calcHaggleBounds, calcBuyPriceShift, calc
 import { decodeCleanCstr, toSimp } from "../text_util.ts";
 import { createDomModal, createScrollMemory, createSegGroup, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import { renderUnifiedInvestPane } from "./shared.ts";
+import type { Market } from "../../scenes/market.ts";
+import type { PrintfArg } from "../dos/printf.ts";
 import { UI_STR } from "../strings.ts";
 // ============================================================================
 // 1. 交易所一体化工作台（买进 / 卖出 / 投资 / 物价）
 // ============================================================================
-export function runDomMarketWorkbench(market: any): Promise<void> {
+export function runDomMarketWorkbench(market: Market): Promise<void> {
   const c = market.c, b = market.b, codec = c.codec;
   const dec = (bts: Uint8Array) => decodeCleanCstr(codec, bts);
   const tabLabels = [...UI_STR.marketTabs];
@@ -30,7 +32,7 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
     let haggleOffer = 0;
     let agreedUnit: { code: number; price: number } | null = null;
     const hero = market.m.heroPerson();
-    const capMsg = (id: number, ...args: any[]) => toSimp(b.captureMessage(id, ...args).trim());
+    const capMsg = (id: number, ...args: PrintfArg[]) => toSimp(b.captureMessage(id, ...args).trim());
     let toastMsg = capMsg(market.m.heroInfo().tradeFame >= 1000 ? 1 : 0, hero.givenNameBytes, hero.familyNameBytes);
 
     const h = createDomModal({
@@ -76,7 +78,7 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
       const n = b.fleetShips();
       const out: { slot: number; name: string; used: number; max: number; free: number; cargoSlots: { j: number; g: number; name: string; amt: number; sellPrice: number }[] }[] = [];
       for (let i = 0; i < n; i++) {
-        const slot = c.persons[i] & 0xff;
+        const slot = c.persons![i] & 0xff;
         const shipId = heroOrDockSlot(market.m, slot).ship;
         const ship = market.m.ship(shipId);
         const max = domS16(ship.maxCargo);
@@ -93,8 +95,8 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
       return out;
     };
 
-    const computeBuyMax = (good: any, ship: any, unitPrice = good?.price ?? 0) => {
-      if (!good || !ship || unitPrice <= 0) return 0;
+    const computeBuyMax = (good: { price?: number; code?: number } | null | undefined, ship: { free?: number; slot?: number } | null | undefined, unitPrice = good?.price ?? 0) => {
+      if (!good || !ship || ship.slot === undefined || good.code === undefined || unitPrice <= 0) return 0;
       const cs = market.m.crewSlot(ship.slot);
       let hasSlot = false;
       for (let j = 0; j < GameConst.CARGO_SLOTS; j++) {
@@ -102,7 +104,7 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
         if (cg === GameConst.EMPTY_SLOT || cg === good.code) { hasSlot = true; break; }
       }
       if (!hasSlot) return 0;
-      return Math.max(0, Math.min(ship.free, Math.floor((market.money >>> 0) / unitPrice)));
+      return Math.max(0, Math.min(ship.free ?? 0, Math.floor((market.money >>> 0) / unitPrice)));
     };
 
     const mountMarketQtyDock = (opts: {
@@ -505,7 +507,7 @@ export function runDomMarketWorkbench(market: any): Promise<void> {
         for (let si = 0; si < T.catEnd[selPriceCat] - di; si++) {
           const g = (di + si) & 0xff;
           const rb = market.regionBuy(g);
-          const buyStr = rb ? String(rb) : g === E.specialtyGood ? String(market.price(g)) : dec(T.none);
+          const buyStr = rb ? String(rb) : g === E.specialtyGood ? String(market.price(g)) : dec(T.none as Uint8Array);
           const card = document.createElement("div");
           card.className = "uw2-slot-card";
           card.innerHTML = `<span class="uw2-item-name">${dec(market.goodsName(g))}</span><span class="uw2-item-price">${buyStr} / ${market.sellPrice(g)}</span>`;

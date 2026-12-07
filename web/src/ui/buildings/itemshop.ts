@@ -5,12 +5,13 @@ import { calcItemBuyPrice, calcItemHaggleSellPrice, calcItemSellBasePrice } from
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
+import type { ItemShop } from "../../scenes/itemshop.ts";
 import { capMsg, fmtMoneyPill } from "./shared.ts";
 
-export async function runDomItemShopWorkbench(shop: any): Promise<void> {
+export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
   const b = shop.b, m = shop.m, c = shop.c;
   const { codec, art, sys, message, printf } = c;
-  const t = c.rt.time;
+  const t = c.rt!.time;
   const isNightGreet = c.prefs?.fixItemShopNight ? (t >= 6 && t < 9) : (t >= 12 && t < 18);
   const initGreet = capMsg(c, isNightGreet ? 0x2fc : 0xeb);
   const tabLabels = [...UI_STR.itemShopTabs];
@@ -55,10 +56,10 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
     const getList = () => {
       if (tab === 0) {
         const n = shop.shopList();
-        return Array.from({ length: n }, (_, i) => c.persons[i] & 0xff);
+        return Array.from({ length: n }, (_, i) => c.persons![i] & 0xff);
       }
       const n = shop.invList();
-      return Array.from({ length: n }, (_, i) => c.persons[i] & 0xff);
+      return Array.from({ length: n }, (_, i) => c.persons![i] & 0xff);
     };
 
     const isOwnedNonTool = (it: number) => {
@@ -177,7 +178,7 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
         const equipped = !!(item.kindFlags & ItemFlag.EQUIPPED);
         const owned = tab === 0 && isOwnedNonTool(it);
         const typeName = b.BG?.itemTypes?.[itemType] ? decodeCleanCstr(codec, b.BG.itemTypes[itemType]) : "";
-        const lvItems = c.menuItems(0x22);
+        const lvItems = c.menuItems!(0x22);
         let powerBadge = "";
         if (itemType <= 3) {
           const gIdx = itemVal >= 0x23 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 5) / 6)));
@@ -268,7 +269,7 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
           addPriceRow("买价", `${price.toLocaleString()} 金币`, "is-gold");
           detail.appendChild(priceList);
 
-          const ask = toSimp(captureConsoleText(c, () => { message(0xf0, item.nameBytes); printf(shop.F.ld, price); message(0xf1); }).trim());
+          const ask = toSimp(captureConsoleText(c, () => { message!(0xf0, item.nameBytes); printf!(shop.F.ld, price); message!(0xf1); }).trim());
           const pAsk = document.createElement("div");
           pAsk.className = "uw2-speech-box";
           pAsk.textContent = ask;
@@ -306,8 +307,8 @@ export async function runDomItemShopWorkbench(shop: any): Promise<void> {
           detail.appendChild(priceList);
 
           const ask = haggleState && haggleState.it === it
-            ? toSimp(captureConsoleText(c, () => { message(0xf6); printf(shop.F.ld3, activePrice); message(0xf7); }).trim())
-            : toSimp(captureConsoleText(c, () => { message(0xf5, item.nameBytes); printf(shop.F.ld2, activePrice); message(0xf7); }).trim());
+            ? toSimp(captureConsoleText(c, () => { message!(0xf6); printf!(shop.F.ld3, activePrice); message!(0xf7); }).trim())
+            : toSimp(captureConsoleText(c, () => { message!(0xf5, item.nameBytes); printf!(shop.F.ld2, activePrice); message!(0xf7); }).trim());
           const pAsk = document.createElement("div");
           pAsk.className = "uw2-speech-box";
           pAsk.textContent = ask;

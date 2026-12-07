@@ -2,6 +2,7 @@
 // 原版把所有可存盘的游戏状态放在 DS:0CA4 起的连续区域, 存盘就是把这块原样写进 KOUKAI2.DAT。
 // 这里以「原版 DS 地址」访问, 方便与逆向笔记逐一对照; 之后会逐步加上具名访问器 (港口/人物/船只...)。
 import { WorldModel, DS } from "../model/schema_views.ts";
+import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import type { SchemaJson, SchemaTable } from "./data.ts";
 
 export const STATE_BASE = DS.STATE_BASE;
@@ -18,7 +19,7 @@ export class GameState {
   schema: SchemaJson | null;
   T: Record<string, SchemaTable>;
   _model: WorldModel | null;
-  extraTradeLogs: unknown[];
+  extraTradeLogs: ExtraTradeLogRecord[];
 
   // schema: assets/data/schema.json (可省略; 提供时可用表名/字段名访问)
   constructor(bytes?: Uint8Array | null, schema: SchemaJson | null = null) {

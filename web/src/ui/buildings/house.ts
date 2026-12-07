@@ -5,12 +5,14 @@ import { getWorkState, revealEntireWorldMap, setExploreUnrep } from "../../model
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, preserveScroll, runDomStoryCard, syncTabButtons } from "../modal_base.ts";
 import { ListSelect } from "../dos/listsel.ts";
+import type { House } from "../../scenes/house.ts";
+import type { DiscoveryView } from "../../model/schema_views.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 // =========================================================================
 // 9. 住宅一体化工作台 (House — 发现物收购 / 地图制作 / 测量技术 / 砲术)
 // =========================================================================
-export async function runDomHouseWorkbench(house: any): Promise<void> {
-  const b = house.b, c = house.c, m = house.m, noble = house.noble;
+export async function runDomHouseWorkbench(house: House): Promise<void> {
+  const b = house.b, c = house.c, m = house.m, noble = house.noble!;
   const { codec, art, sys } = c;
   const kind = noble.kind;
   const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
@@ -21,9 +23,9 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
   const hsUmin = (a: number, bv: number) => ((a & 0xffff) > (bv & 0xffff) ? bv & 0xffff : a & 0xffff);
 
   const tabLabels = kind === 0
-    ? c.menuItems(0x18).slice(0, 3).map((x: Uint8Array) => decodeCleanCstr(codec, x))
+    ? c.menuItems!(0x18).slice(0, 3).map((x: Uint8Array) => decodeCleanCstr(codec, x))
     : kind === 1
-      ? c.menuItems(0x19).slice(0, 4).map((x: Uint8Array) => decodeCleanCstr(codec, x))
+      ? c.menuItems!(0x19).slice(0, 4).map((x: Uint8Array) => decodeCleanCstr(codec, x))
       : [kind === 3 ? "炮术" : "测量技术"];
 
   const initGreet = (() => {
@@ -252,8 +254,8 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
               btn.style.alignSelf = "flex-start";
               btn.textContent = tabLabels[2];
               btn.addEventListener("click", () => {
-                const dir = c.menuItems(0x30);
-                let d: any = null;
+                const dir = c.menuItems!(0x30);
+                let d: DiscoveryView | null = null;
                 for (let i = 0; i < 50; i++) { const dc = m.discovery(i); if (!(dc.flags & DiscoveryFlag.FOUND) && !(dc.flags & 0x40)) { d = dc; break; } }
                 if (!d) { speechText = capMsg(c, 0x1eb); notice = speechText; render(); return; }
                 let ew, lon, ns, lat;
@@ -304,7 +306,7 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
               right.appendChild(btn);
             }
           } else if (activeTab === 1) {
-            const names = c.menuItems(0x2b);
+            const names = c.menuItems!(0x2b);
             const fee = house.fee();
             const kv = document.createElement("div");
             kv.style.cssText = "display:flex;flex-direction:column;gap:6px;";
@@ -405,7 +407,7 @@ export async function runDomHouseWorkbench(house: any): Promise<void> {
                 di = hsS16(Math.imul(Math.trunc(di / 5) + sys.rng.random(2), 5));
                 house.money = (house.money - 20000) | 0;
                 speechText = toSimp(captureConsoleText(c, () => {
-                  c.message(0x30f); c.message(ns, di); c.message(ew, si); c.message(0x310);
+                  c.message!(0x30f); c.message!(ns, di); c.message!(ew, si); c.message!(0x310);
                 }).trim());
                 notice = speechText;
                 render();
@@ -495,7 +497,7 @@ const PIRATE_RANK_THRESHOLDS = [30, 80, 200, 200] as const;
 
 /** 外传特殊住宅工作台: 阿尔及尔海盗总部 (port=4) / 热那亚贝尔蒂家 (port=8) / 沃尔夫实验室 */
 export async function runDomGaidenSpecialHouse(
-  house: any,
+  house: House,
   mode: "pirate_hq" | "miranda_home" | "wolf_lab" | "generic",
 ): Promise<void> {
   const b = house.b, c = house.c, m = house.m, noble = house.noble;

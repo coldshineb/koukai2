@@ -3,8 +3,9 @@
 import type { GameContext } from "../core/context.ts";
 import { SaveFile } from "../save/savefile.ts";
 import { NewGame, type NewGameData } from "./newgame.ts";
-import { loadPortAssets } from "../scenes/port.js";
+import { loadPortAssets } from "../scenes/port.ts";
 import { GameConst, MenuId, OptionFlag } from "../model/flags.ts";
+import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import { activateCampaign } from "../model/campaign.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
 import type { IGameUI } from "../ui/dos/protocol.ts";
@@ -178,7 +179,7 @@ export class Title {
   }
 
   // 16c02..16c96
-  applyLoad(slot: Uint8Array, extraTradeLogs: unknown[] | undefined = undefined, extBytes: Uint8Array | undefined = undefined): void {
+  applyLoad(slot: Uint8Array, extraTradeLogs: ExtraTradeLogRecord[] | undefined = undefined, extBytes: Uint8Array | undefined = undefined): void {
     const st = this.c.state!;
     const g = st.model.globals;
     this.c.buf0c8e = st.loadSaveBytes(slot);                      // 读入缓冲 [0c8e] 的 0x300 bytes

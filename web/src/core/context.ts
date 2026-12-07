@@ -9,7 +9,9 @@ import type { SfxPort } from "./sfx.ts";
 import type { Sys } from "./sys.ts";
 import type { Kao } from "../decoders/kao.ts";
 import type { SaveFile } from "../save/savefile.ts";
+import type { NameInput } from "../ui/dos/nameinput.ts";
 import type { IGameUI } from "../ui/dos/protocol.ts";
+import type { PortScene } from "../scenes/port.ts";
 import type { GameClock } from "../game/clock.ts";
 import type { SchemaJson, TextCodec } from "../game/data.ts";
 import type { AiVars, FleetAITable } from "../game/fleetai.ts";
@@ -21,6 +23,7 @@ import type { MenuSystem } from "../ui/dos/menu.ts";
 import type { NumPad } from "../ui/dos/numpad.ts";
 import type { ListSelect } from "../ui/dos/listsel.ts";
 import type { CellSelect } from "../ui/dos/cellsel.ts";
+import type { ColonyObjectEntry } from "../ui/dos/listsel.ts";
 import type { Graph } from "../ui/dos/graph.ts";
 import type { PrintfArg } from "../ui/dos/printf.ts";
 
@@ -37,10 +40,22 @@ export interface GameOptionsView {
   readonly animate: boolean;
 }
 
+export interface PortAssetsBuildData {
+  levels: number[][];
+  typeMsg: number[];
+  cannonPrice: number[];
+  cannons: string[];
+  materials: string[];
+  figureheads: string[];
+  fmt: Record<string, string>;
+  [key: string]: unknown;
+}
+
 export interface PortAssetsData {
   bld2?: Record<string, unknown>;
-  tavern?: Record<string, unknown>;
-  market?: Record<string, unknown>;
+  build?: PortAssetsBuildData;
+  tavern?: { crewRoles: string[]; [key: string]: unknown };
+  market?: { cats: string[]; catEnd: number[]; fmt: { listCap: string; [key: string]: string }; [key: string]: unknown };
   wharf?: Record<string, unknown>;
   shipyard?: Record<string, unknown>;
   bargirl?: Record<string, unknown>;
@@ -48,6 +63,7 @@ export interface PortAssetsData {
   months?: string[];
   nations?: string[];
   goods?: string[];
+  mapSkills?: string[];
   titleFame?: number[];
   buttons?: number[][];
   daysInMonth: number[];
@@ -61,12 +77,12 @@ export interface PortAssets {
   wind: Uint8Array;
   chipNo: number[];
   tilesets: number[][];
-  colony: unknown;
+  colony: Array<string | ColonyObjectEntry>;
   itemMes: Record<number, string> | string[];
   commands: unknown;
   worldmap: unknown;
-  sea: unknown;
-  battle: unknown;
+  sea: { str: Record<string, string>; [key: string]: unknown };
+  battle: { ds?: Record<string, string>; [key: string]: unknown };
   fleet: { tab: FleetAITable; names: string; [key: string]: unknown };
   duel: unknown;
   monster: unknown;
@@ -108,7 +124,11 @@ export interface GameContext {
   graph?: Graph;
   kao?: Kao;
   ui?: IGameUI;
-  hud?: unknown;
+  hud?: { updatePort(p: PortScene): void; [key: string]: unknown };
+  gfx?: Uint8Array;
+  cargoUsed?: (slot: number) => number;
+  nameInput?: NameInput;
+  landRT?: { b8e0: number; bc18: number };
   rt?: GameClockRuntime;
   clock?: GameClock;
   events?: Scenario | null;
@@ -153,6 +173,7 @@ export interface GameContext {
   shell?: {
     saveModal?: { open(mode: "load" | "save"): Promise<number | "auto" | null> };
     clearNotices?: () => void;
+    showToast?: (msg: string) => void;
     [key: string]: unknown;
   };
 }

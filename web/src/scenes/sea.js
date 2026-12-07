@@ -8,16 +8,16 @@
 // 阶段 5 后半 (docs/RE_NOTES.md 第 28 节): 委任 / 指定目的地 / 自动航行 (1fd9 段的地点路线, 舰队 AI 共用)、侦察、航海图、随身物 地图
 // 他舰队 (6aae / 1afe8 = 舰队 AI) → game/fleetai.js (第 29 节)
 // 上陆探索 (34d54 / 34ccc) → scenes/land.js、海上特殊地点 (30e9f / 31047) → 本档 seaEvent / monsterRead (第 36 节)
-import { PortScene } from "./port.js";
-import { Buildings } from "./buildings.js";
-import { Commands } from "./commands.js";
-import { seaNegotiate } from "./negotiate.js";
+import { PortScene } from "./port.ts";
+import { Buildings } from "./buildings.ts";
+import { Commands } from "./commands.ts";
+import { seaNegotiate } from "./negotiate.ts";
 import { NavalBattle } from "./battle.js";
 import { WorldMap } from "../decoders/worldmap.ts";
 import { CellSelect } from "../ui/dos/cellsel.ts";
 import { FleetAI } from "../game/fleetai.ts";
 import { MainExit } from "../game/endgame.ts";
-import { Land } from "./land.js";
+import { Land } from "./land.ts";
 import { DiscoveryFlag, FleetFlag, GameConst, SeaFlag2, SkillFlag } from "../model/flags.ts";
 import { TICK_MS } from "../core/sys.ts";
 import { ListSelect } from "../ui/dos/listsel.ts";

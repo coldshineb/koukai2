@@ -1,5 +1,6 @@
 // ui/buildings/gamble.ts — 酒馆赌博面板（二十一点与扑克骰子）
 import { createDomModal, createSegGroup, getComposedPortraitSrc, getGraphArtUrl, getPersonPortraitSrc, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
+import type { Gamble } from "../../scenes/gamble.ts";
 import { personRawBytes } from "../../model/world_helpers.ts";
 
 const SUITS = ["♠", "♥", "♦", "♣"];
@@ -15,7 +16,7 @@ function cardHtml(c: number, hidden = false): string {
   return `<div class="uw2-card-tile ${red ? "red" : ""}"><span>${SUITS[suit]}</span><strong>${RANKS[rank]}</strong></div>`;
 }
 
-export async function runDomGamble(gamble: any): Promise<void> {
+export async function runDomGamble(gamble: Gamble): Promise<void> {
   let activeTab = 0; // 0 = 二十一点, 1 = 扑克骰子
 
   // 二十一点状态

@@ -4,7 +4,7 @@ import { fleetByAddr, fleetShipSlot, getPortEcoExtra, getSeaEnv, getWorkState, p
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { getPersonPortraitSrc, isWorldInputLocked } from "./modal_base.ts";
 import { hideDomBattleHud } from "./battle_hud.ts";
-import { PortMove } from "../scenes/portmove.js";
+import { PortMove } from "../scenes/portmove.ts";
 
 let hudRoot: HTMLElement | null = null;
 let tlWrapEl: HTMLElement | null = null;

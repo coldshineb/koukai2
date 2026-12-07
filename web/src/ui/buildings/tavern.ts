@@ -5,6 +5,8 @@ import { domS16 } from "../../domain/economy.ts";
 import { ListSelect } from "../dos/listsel.ts";
 import { captureConsoleText, decodeCleanCstr } from "../text_util.ts";
 import { createScrollMemory, createSegGroup, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
+import type { Buildings } from "../../scenes/buildings.ts";
+import type { PrintfArg } from "../dos/printf.ts";
 import { UI_STR } from "../strings.ts";
 import {
   capMsg, createTalkSplit, createWorkbenchShell, fmtMoneyPill, plUmin,
@@ -13,7 +15,7 @@ import {
 // ============================================================================
 // 7. 酒馆面板 (Tavern)
 // ============================================================================
-export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, onGamble: () => Promise<void>): Promise<void> {
+export async function runDomTavernWorkbench(b: Buildings, drinkNameBytes: Uint8Array, onGamble: () => Promise<unknown>): Promise<void> {
   const c = b.c, m = b.st.model, codec = c.codec, art = c.art;
   const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
   const tabLabels = [...UI_STR.tavernTabs];
@@ -57,7 +59,7 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
       const renderCrewAllocator = (isHire: boolean, hiredToday: boolean) => {
         const nShips = b.fleetShips();
         const ships = Array.from({ length: nShips }, (_, i) => {
-          const slot = c.persons[i] & 0xff;
+          const slot = c.persons![i] & 0xff;
           const slotView = heroOrDockSlot(m, slot);
           const cs = m.crewSlot(slot);
           const ship = m.ship(slotView.ship);
@@ -369,11 +371,11 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
           shell.h.body.appendChild(box);
         } else if (tab === 3) {
           const n = b.tavernPersons();
-          const hasPeople = n > 0 && c.persons[0] !== 0xff;
-          const pids = hasPeople ? Array.from({ length: n }, (_, i) => c.persons[i] & 0xff) : [];
+          const hasPeople = n > 0 && c.persons![0] !== 0xff;
+          const pids = hasPeople ? Array.from({ length: n }, (_, i) => c.persons![i] & 0xff) : [];
           if (!pids.includes(chatPid)) chatPid = pids[0] ?? -1;
           const emptyText = b.tvA >= 0x32 ? capMsg(c, 0x26) : capMsg(c, 0x27);
-          const chatLabels = c.menuItems(12).slice(0, 3).map((it: Uint8Array) => decodeCleanCstr(codec, it));
+          const chatLabels = c.menuItems!(12).slice(0, 3).map((it: Uint8Array) => decodeCleanCstr(codec, it));
 
           const people = pids.map(pid => {
             const pv = m.person(pid);
@@ -448,13 +450,13 @@ export async function runDomTavernWorkbench(b: any, drinkNameBytes: Uint8Array, 
 }
 
 interface BarmaidDialogue {
-  say: (id: number, ...args: any[]) => void;
-  append: (id: number, ...args: any[]) => void;
+  say: (id: number, ...args: PrintfArg[]) => void;
+  append: (id: number, ...args: PrintfArg[]) => void;
   position: (x: number, y: number) => void;
   wait: () => void;
 }
 
-function createBarmaidWorkbench(b: any) {
+function createBarmaidWorkbench(b: Buildings) {
   const c = b.c, m = b.m;
   const decode = (bytes: Uint8Array) => decodeCleanCstr(c.codec, bytes);
   const shared = new Set<number>();
@@ -494,7 +496,7 @@ function createBarmaidWorkbench(b: any) {
 
   const mount = (body: HTMLElement, refresh: () => void) => {
     const girl = barmaidByAddr(m, b.girl);
-    const labels: string[] = c.menuItems(14).map(decode);
+    const labels: string[] = c.menuItems!(14).map(decode);
     if (body.firstElementChild !== wrap) body.replaceChildren(wrap);
     const country = girl.quest & 0x0f;
     const kind = girl.quest >> 4;
@@ -580,10 +582,10 @@ function createBarmaidWorkbench(b: any) {
         detail.appendChild(line);
       }
     };
-    const run = async (action: (dialogue: BarmaidDialogue) => Promise<void>) => {
+    const run = async (action: (dialogue: BarmaidDialogue) => Promise<unknown>) => {
       const actionView = view;
       const lines: string[] = [];
-      const say = (id: number, ...args: any[]) => { lines.push(capMsg(c, id, ...args)); };
+      const say = (id: number, ...args: PrintfArg[]) => { lines.push(capMsg(c, id, ...args)); };
       await action({
         say, append: say,
         position: (x, y) => { lines.push(captureConsoleText(c, () => b.latLong(x, y))); },
@@ -675,8 +677,8 @@ function createBarmaidWorkbench(b: any) {
         list.appendChild(select("委托调查", () => { beginSurvey(); refresh(); }));
       }
     } else {
-      const items: Uint8Array[] = c.menuItems(0x0d);
-      const work = select(decode(items[0]), () => run(dialogue => b.girlWork(dialogue, beginSurvey)));
+      const items: Uint8Array[] = c.menuItems!(0x0d);
+      const work = select(decode(items[0]), () => run(dialogue => b.girlWork(dialogue, () => { beginSurvey(); })));
       work.disabled = !b.girlWorkAvailable();
       list.append(
         work,

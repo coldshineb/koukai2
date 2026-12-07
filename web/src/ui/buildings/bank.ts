@@ -4,12 +4,13 @@ import { getCashCap } from "../../core/prefs.ts";
 import { domS16, calcDepositLimit, canTakeLoan, calcLoanLimit } from "../../domain/economy.ts";
 import { decodeCleanCstr } from "../text_util.ts";
 import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
+import type { Bank } from "../../scenes/bank.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 // ============================================================================
 // 2. 银行一体化工作台 (Bank)
 // ============================================================================
-export function runDomBankWorkbench(bank: any): Promise<void> {
+export function runDomBankWorkbench(bank: Bank): Promise<void> {
   const b = bank.b, c = bank.c, m = bank.m, g = m.globals, codec = c.codec;
   const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
   const tabLabels = [...UI_STR.bankTabs];

@@ -1,7 +1,7 @@
 // ui/modern/gaiden_intro_player.ts — 外传独立开场视频 (open.webm) 与米兰达/萨尔瓦多全屏实机 HD-2D 序章演出
 import type { IntroDialogLine } from "../../game/gaiden_intro.ts";
 import { hideDomWorldHud } from "../world_hud.ts";
-import { loadPortAssets, PortScene } from "../../scenes/port.js";
+import { loadPortAssets, PortScene } from "../../scenes/port.ts";
 import { WorldMap } from "../../decoders/worldmap.ts";
 import { renderWidePort } from "../../renderer/world.ts";
 import { getSharedHd2dRenderer, type Hd2dSprite } from "../../renderer/hd2d_gl.ts";

@@ -5,7 +5,7 @@
 // 海上部分 (出海 851f、海上时刻 1fd9:13c1 / 1afe8 / 2e09:38ec、海上移动 6cfc / 2e09:2f3d、每日 195b6、天候 19a99 / 19f48、剧本 2e09:55c2) → scenes/sea.js
 import type { GameClockRuntime, GameContext } from "../core/context.ts";
 import { Palette } from "../core/palette.ts";
-import { loadPortAssets } from "../scenes/port.js";
+import { loadPortAssets } from "../scenes/port.ts";
 import { SeaScene } from "../scenes/sea.js";
 import { Scenario, ENV_HERO } from "./scenario.ts";
 import { Title } from "./title.ts";

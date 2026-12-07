@@ -3,6 +3,9 @@ import { GameConst, ShipSlotFlag, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot, heroShipSlot } from "../../model/world_helpers.ts";
 import { createDomModal, createSegGroup, preserveScroll, runDomYesNo } from "../modal_base.ts";
 import { decodeCleanCstr, toSimp } from "../text_util.ts";
+import type { ArtRegistry } from "../../core/art_registry.ts";
+import type { ShipTypeView } from "../../model/schema_views.ts";
+import type { Buildings } from "../../scenes/buildings.ts";
 import { capMsg } from "./shared.ts";
 
 export interface ShipyardDesignState {
@@ -19,7 +22,7 @@ export interface ShipyardHaggleState {
   haggleAccRand: number;
 }
 
-export function renderShipHeader(art: any, box: HTMLElement, shipType: number, titleText: string, subText: string): void {
+export function renderShipHeader(art: ArtRegistry | null | undefined, box: HTMLElement, shipType: number, titleText: string, subText: string): void {
   const head = document.createElement("div");
   head.style.cssText = "display:flex;align-items:center;gap:14px;";
   const url = art?.shipUrl?.(shipType);
@@ -40,7 +43,7 @@ export function renderShipHeader(art: any, box: HTMLElement, shipType: number, t
 
 export function mountShipDesignControls(
   box: HTMLElement,
-  stype: any,
+  stype: ShipTypeView,
   state: ShipyardDesignState,
   initCrew?: number,
   initGuns?: number,
@@ -124,7 +127,7 @@ export function mountShipDesignControls(
 }
 
 export function mountNegotiateAndNameBox(opts: {
-  b: any;
+  b: Buildings;
   state: ShipyardHaggleState;
   box: HTMLElement;
   priceKey: string;
@@ -273,9 +276,9 @@ export function mountNegotiateAndNameBox(opts: {
 }
 
 export interface CargoEditorOptions {
-  b: any;
-  lg: number[];
-  la: number[];
+  b: Buildings;
+  lg: Uint8Array | number[];
+  la: Uint16Array | number[];
   shipSlot: number;
   shipName: string;
   container: HTMLElement;
@@ -609,7 +612,11 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
 }
 
 /** 将待分配的补给或货物按原版双向调配规则装入舰队各船只（供粮食掠夺、战利品分配及折抵余货共用） */
-export async function runDomLeftoversModal(b: any, lg: number[], la: number[]): Promise<void> {
+export async function runDomLeftoversModal(
+  b: Buildings,
+  lg: Uint8Array | number[],
+  la: Uint16Array | number[],
+): Promise<void> {
   const m = b.m, codec = b.c.codec;
   const dec = (bts: Uint8Array) => toSimp(decodeCleanCstr(codec, bts));
   let selShipIdx = 0;

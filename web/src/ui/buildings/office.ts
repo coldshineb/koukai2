@@ -4,10 +4,11 @@ import { getCountryExtra, getWorkState, setWorkCurParam } from "../../model/worl
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
+import type { Office } from "../../scenes/office.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16 } from "./shared.ts";
 
 /** 解析当前正在执行的国王委托提示（对应 office.js jobHint 原文，仅输出原版台词）。 */
-function resolveJobHintText(office: any): string {
+function resolveJobHintText(office: Office): string {
   const b = office.b, c = office.c, m = office.m, sys = c.sys;
   const wk = getWorkState(m);
   let dx = 1;
@@ -36,9 +37,9 @@ function resolveJobHintText(office: any): string {
   }
   const q = wk.targetPort & 0xff, port = m.port(q);
   const posMsg = toSimp(captureConsoleText(c, () => {
-    c.message(0x258, port.nameBytes);
+    c.message!(0x258, port.nameBytes);
     b.latLong(port.x, port.y);
-    c.message(0x259);
+    c.message!(0x259);
   }).trim());
   return `${capMsg(c, 0x256, item, port.nameBytes)}\n${posMsg}`;
 }
@@ -46,7 +47,7 @@ function resolveJobHintText(office: any): string {
 // ============================================================================
 // 3. 事务所面板 (Office)
 // ============================================================================
-export async function runDomOfficeWorkbench(office: any): Promise<void> {
+export async function runDomOfficeWorkbench(office: Office): Promise<void> {
   const b = office.b, c = office.c, m = office.m, g = m.globals, codec = c.codec;
   const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
   const tabLabels = [...UI_STR.officeTabs];
@@ -166,8 +167,8 @@ export async function runDomOfficeWorkbench(office: any): Promise<void> {
             }
           } else if ((wk.flags & 3) === 3) {
             p.textContent = toSimp(captureConsoleText(c, () => {
-              c.message(0x19a + (m.heroPerson().face & 0x0f));
-              c.message(0x3a4);
+              c.message!(0x19a + (m.heroPerson().face & 0x0f));
+              c.message!(0x3a4);
             }).trim());
           } else {
             p.style.color = "var(--uw2-ink-muted)";

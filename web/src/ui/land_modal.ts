@@ -1,4 +1,4 @@
-import type { Land } from "../scenes/land.js";
+import type { Land } from "../scenes/land.ts";
 import { personRawBytes } from "../model/world_helpers.ts";
 import { renderTalkCardHead } from "./buildings/shared.ts";
 import { createDomModal, createSegGroup, getPersonPortraitSrc, syncTabButtons } from "./modal_base.ts";

@@ -1,5 +1,6 @@
 // savefile.ts — 存盘界面 (阶段 3: 浏览器端改以现代 uw2-save-v2 JSON 保存，只读导入原版 KOUKAI2.DAT)
 import { STATE_SIZE } from "../game/state.ts";
+import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import { SaveStore } from "./store.ts";
 
 export const HEADER_OFF = 1, HEADER_SIZE = 15, SLOTS = 10, SLOT_OFF = 0x97, SLOT_SIZE = STATE_SIZE;
@@ -80,7 +81,7 @@ export class SaveFile {
     return this.b.subarray(SLOT_OFF + i * SLOT_SIZE, SLOT_OFF + (i + 1) * SLOT_SIZE);
   }
 
-  slotExtraTradeLogs(i: number | "auto"): unknown[] {
+  slotExtraTradeLogs(i: number | "auto"): ExtraTradeLogRecord[] {
     if (this.store) return i === "auto" ? this.store.loadAutoExtraTradeLogs() : this.store.loadSlotExtraTradeLogs(i);
     return [];
   }

@@ -9,15 +9,16 @@ import {
   writePortName,
 } from "../../model/world_helpers.ts";
 import { calcWharfSupplyUnitPrice, domS16, domUmin16, getWharfSupplyPriceCategory } from "../../domain/economy.ts";
-import { marketTradeLog } from "../../scenes/market.js";
+import { marketTradeLog } from "../../scenes/market.ts";
 import { decodeCleanCstr } from "../text_util.ts";
 import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
 import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
+import type { Buildings } from "../../scenes/buildings.ts";
 import { UI_STR } from "../strings.ts";
 // ============================================================================
 // 2. 码头面板（补给 / 船坞 / 出航）
 // ============================================================================
-export async function runDomWharfWorkbench(b: any): Promise<number> {
+export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
   const c = b.c, st = b.st, m = st.model, codec = c.codec;
   const dec = (bts: Uint8Array) => decodeCleanCstr(codec, bts);
   const wharfTitle = UI_STR.wharfTitle;
@@ -26,7 +27,7 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
   const wharfMenu = [UI_STR.wharfDepart, ...UI_STR.wharfTabs];
   const dockMenu = [...UI_STR.dockActions];
   const supNames = [...UI_STR.supplies];
-  const renameTabLabel = isSupplyPort ? dec(c.menuItems(57)?.[2] ?? new Uint8Array()).replace(/\s+/g, "") || "命名" : "";
+  const renameTabLabel = isSupplyPort ? dec(c.menuItems!(57)?.[2] ?? new Uint8Array()).replace(/\s+/g, "") || "命名" : "";
 
   const unitPrice = (item: number) => {
     const priceIdx = getWharfSupplyPriceCategory(item);
@@ -71,7 +72,7 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
         draft.clear();
         const n = b.fleetShips();
         for (let i = 0; i < n; i++) {
-          const slot = c.persons[i] & 0xff;
+          const slot = c.persons![i] & 0xff;
           draft.set(slot, readShipVals(slot));
         }
       };
@@ -87,7 +88,7 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
         const n = b.fleetShips();
         let cost = 0, dirty = false;
         for (let i = 0; i < n; i++) {
-          const slot = c.persons[i] & 0xff;
+          const slot = c.persons![i] & 0xff;
           const orig = readShipVals(slot);
           const cur = getDraft(slot);
           for (let k = 0; k < 4; k++) {
@@ -109,7 +110,7 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
         }
         const n = b.fleetShips();
         for (let i = 0; i < n; i++) {
-          const slot = c.persons[i] & 0xff;
+          const slot = c.persons![i] & 0xff;
           const cs = m.crewSlot(slot);
           const cur = getDraft(slot);
           cs.water = cur[0] * 10;
@@ -135,7 +136,7 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
         const pFood = unitPrice(1);
 
         for (let i = 0; i < n; i++) {
-          const slot = c.persons[i] & 0xff;
+          const slot = c.persons![i] & 0xff;
           const ship = m.ship(heroOrDockSlot(m, slot).ship);
           const maxCargo = domS16(ship.maxCargo);
           const orig = readShipVals(slot);
@@ -245,7 +246,7 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
         let noDriver = false, crewT = 0, waterT = 0, foodT = 0;
         const ships: any[] = [];
         for (let i = 0; i < n; i++) {
-          const slot = c.persons[i] & 0xff;
+          const slot = c.persons![i] & 0xff;
           const cs = m.crewSlot(slot), slotView = heroOrDockSlot(m, slot), ship = m.ship(slotView.ship);
           const crew = domS16(slotView.crew);
           const drv = Math.trunc(crew * cs.lookRatio / 100), look = Math.trunc(crew * cs.navRatio / 100);
@@ -425,7 +426,7 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
             // ---- 船坞标签页（保管 / 配备 / 交换） ----
             // 先保存舰队槽位再呼 dockScan()（因 dockScan() 内部的 dockList() 会覆写 c.persons）
             const fleetSlots: number[] = [];
-            for (let i = 0; i < n; i++) fleetSlots.push(c.persons[i] & 0xff);
+            for (let i = 0; i < n; i++) fleetSlots.push(c.persons![i] & 0xff);
             b.dockScan();
             const fleetList: { slot: number; name: string; capName: string; crew: number; isHero: boolean }[] = [];
             for (const slot of fleetSlots) {
@@ -528,7 +529,7 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
             takeBtn.addEventListener("click", () => {
               if (!selD || !hasFreeFleetSlot || b.b064 <= b.b062) return;
               if (!b.crewList()) return;
-              const capId = c.persons[0] & 0xff;
+              const capId = c.persons![0] & 0xff;
               if (capId >= WorldConst.TOTAL_PERSONS) return;
               let f = -1;
               for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
@@ -583,10 +584,10 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
     });
 
     if (action.type === "depart" && action.days) {
-      marketTradeLog(st, c.rt, 1, action.days, 0, 0, b.port);
+      marketTradeLog(st, c.rt!, 1, action.days, 0, 0, b.port);
       setDaysAtSea(m, 0);
       const sea = b.p;
-      const heroFl = fleetByAddr(m, sea.fleet);
+      const heroFl = fleetByAddr(m, sea.fleet!);
       const pv = m.port(b.port);
       if (heroFl.x === pv.x && heroFl.y === pv.y && typeof sea.findPortSeaCoord === "function") {
         const [sx, sy] = sea.findPortSeaCoord(pv.x, pv.y);
@@ -599,9 +600,9 @@ export async function runDomWharfWorkbench(b: any): Promise<number> {
       heroFl.flags = (heroFl.flags & ~0x10) | 1;
       c.sys.mickeys();
       m.globals.seaFlags2 &= ~SeaFlag2.STOPPED;
-      sea.foodDaily();
-      sea.waterDaily();
-      await sea.enterSea();
+      sea.foodDaily!();
+      sea.waterDaily!();
+      await sea.enterSea!();
       m.globals.lastPort = GameConst.EMPTY_SLOT;
       return 1;
     }

@@ -1,5 +1,21 @@
 // ui/dos/protocol.ts — 语意化 UI 与剧本宿主交互界面 (解耦业务逻辑与 640×400 / 现代高清渲染)
 
+import type { GameContext } from "../../core/context.ts";
+import type { Sys } from "../../core/sys.ts";
+import type { Bank } from "../../scenes/bank.ts";
+import type { Buildings } from "../../scenes/buildings.ts";
+import type { Commands } from "../../scenes/commands.ts";
+import type { Gamble } from "../../scenes/gamble.ts";
+import type { House } from "../../scenes/house.ts";
+import type { ItemShop } from "../../scenes/itemshop.ts";
+import type { Land } from "../../scenes/land.ts";
+import type { Market } from "../../scenes/market.ts";
+import type { Office } from "../../scenes/office.ts";
+import type { Palace } from "../../scenes/palace.ts";
+import type { PortScene } from "../../scenes/port.ts";
+import type { ShipSlotView } from "../../model/schema_views.ts";
+import type { PrintfArg } from "./printf.ts";
+
 export interface ScenarioWindowDef {
   readonly x: number;
   readonly y: number;
@@ -47,8 +63,8 @@ export interface IGameUIStage {
   syncBattleAfterSubscene(redraw: () => void): void;
   enterClassicFramebuffer(): void;
   enterTitle(): void;
-  enterPort(portScene: any): void;
-  enterBuilding(portScene: any, kind: number, picId: number): void;
+  enterPort(portScene: PortScene): void;
+  enterBuilding(portScene: PortScene, kind: number, picId: number): void;
   enterSea(seaScene: any): void;
   enterBattle(battleScene: any): void;
   leaveBattle(): void;
@@ -56,7 +72,7 @@ export interface IGameUIStage {
   leaveDuel(fallbackScene?: any): void;
   pushStage(): StageSnapshot;
   popStage(snap: StageSnapshot): void;
-  syncWorldHud(scene: any): void;
+  syncWorldHud(scene: PortScene): void;
   syncBattleHud(battleScene: any): void;
   syncDuelHud(duelScene: any): void;
   hideAllHuds(): void;
@@ -65,7 +81,7 @@ export interface IGameUIStage {
   restoreClassicTimePalette(time: number, atSea: boolean, weather: number): Promise<void>;
   clearOverlays(): void;
   hideDuelHud(): void;
-  enterPortInterior(portScene: any, classicFallback?: () => Promise<void> | void): Promise<void> | void;
+  enterPortInterior(portScene: PortScene, classicFallback?: () => Promise<void> | void): Promise<void> | void;
   restoreOrEnterSea(prevStage: StageSnapshot, seaScene: any): void;
   resolvePortDirection(opts: {
     key: number;
@@ -76,13 +92,13 @@ export interface IGameUIStage {
   stepPortWalk(opts: {
     key: number;
     mk: { h: number; v: number };
-    sys: any;
+    sys: Sys;
     prevDi: number;
     resolveButton: (effKey: number) => Promise<number>;
   }): Promise<{ effKey: number; di: number; cursorIdx: number; shouldWakeIdle: () => boolean }>;
   translateSeaInput(opts: {
     key: number;
-    sys: any;
+    sys: Sys;
     steerFromViewPos: (vx: number, vy: number) => number;
     onClassicMapClick?: () => number;
   }): number;
@@ -90,7 +106,7 @@ export interface IGameUIStage {
   initTitlePalette(classicFade: () => Promise<void>): Promise<void>;
   fadeTitleIn(classicFade: () => Promise<void>): Promise<void>;
   preloadTitleAssets(loadPortAssets: () => Promise<any>): void;
-  preloadPortAssets(portScene: any, opts?: { background?: boolean }): Promise<void>;
+  preloadPortAssets(portScene: PortScene, opts?: { background?: boolean }): Promise<void>;
   warmupPortByTarget?(target: { portId: number; campaign?: "uw2" | "gaiden" }): void;
   releasePortStageCaches(): void;
   preloadBattleAssets(battleScene: any): Promise<void>;
@@ -119,8 +135,8 @@ export interface IGameUIStage {
 }
 
 export interface IGameUIPrimitives {
-  pushBuildingContext(kind: number, scene: any, name: string): () => void;
-  getBuildingArtUrl(kind: number, scene: any): string | null;
+  pushBuildingContext(kind: number, scene: PortScene, name: string): () => void;
+  getBuildingArtUrl(kind: number, scene: PortScene): string | null;
   beginTalk(portrait?: TalkPortraitInput, prefix?: string): boolean;
   endTalk(): boolean;
   clearTalk(): boolean;
@@ -176,7 +192,7 @@ export interface IGameUIPrimitives {
   pickDuelMove(round: number, isAttack: boolean, buildLabels: () => string[]): Promise<number | null>;
 }
 
-export type WorkbenchHandler<T = any> = (target: any, classicFallback: () => Promise<T>) => Promise<T>;
+export type WorkbenchHandler<Target = unknown, T = unknown> = (target: Target, classicFallback: () => Promise<T>) => Promise<T>;
 
 export interface BattleCapturePick {
   index: number;
@@ -184,40 +200,51 @@ export interface BattleCapturePick {
 }
 
 export interface IGameUIWorkbenches {
-  runBank: WorkbenchHandler<void>;
-  runOffice: WorkbenchHandler<void>;
-  runGamble: WorkbenchHandler<void>;
-  runInn: WorkbenchHandler<void>;
-  runChurch: (target: any, base: number, classicFallback: () => Promise<void>) => Promise<void>;
-  runFortune: WorkbenchHandler<void>;
-  runItemShop: WorkbenchHandler<void>;
-  runHouse: WorkbenchHandler<void>;
+  runBank: WorkbenchHandler<Bank, void>;
+  runOffice: WorkbenchHandler<Office, void>;
+  runGamble: WorkbenchHandler<Gamble, void>;
+  runInn: WorkbenchHandler<Buildings, void>;
+  runChurch: (target: Buildings, base: number, classicFallback: () => Promise<void>) => Promise<void>;
+  runFortune: WorkbenchHandler<Buildings, void>;
+  runItemShop: WorkbenchHandler<ItemShop, void>;
+  runHouse: WorkbenchHandler<House, void>;
   runGaidenSpecialHouse: (
-    target: any,
+    target: House,
     kind: "pirate_hq" | "miranda_home" | "wolf_lab" | "generic",
     classicFallback: () => Promise<void>,
   ) => Promise<void>;
-  runMarket: WorkbenchHandler<void>;
-  runPalace: WorkbenchHandler<void>;
-  runShipyard: WorkbenchHandler<void>;
-  runLeftovers: (target: any, goods: number[], amt: number[], classicFallback: () => Promise<void>) => Promise<void>;
-  runWharf: WorkbenchHandler<any>;
-  runTavern: (target: any, drink: Uint8Array, girlA: number, runGamble: () => Promise<void>, classicFallback: () => Promise<void>) => Promise<void>;
-  runBarGirl: WorkbenchHandler<void>;
-  runInfoHub: (cmd: any, classicFallback: () => Promise<void>, initialTab?: number) => Promise<void>;
-  runFleetHub: (cmd: any, classicFallback: () => Promise<void>, initialTab?: number) => Promise<void>;
-  runModernLordModal: (cmd: any, classicFallback: () => Promise<void>) => Promise<void>;
+  runMarket: WorkbenchHandler<Market, void>;
+  runPalace: WorkbenchHandler<Palace, void>;
+  runShipyard: WorkbenchHandler<Buildings, void>;
+  runLeftovers: (
+    target: Buildings,
+    goods: Uint8Array | number[],
+    amt: Uint16Array | number[],
+    classicFallback: () => Promise<void>,
+  ) => Promise<void>;
+  runWharf: WorkbenchHandler<Buildings, unknown>;
+  runTavern: (
+    target: Buildings,
+    drink: Uint8Array,
+    girlA: number,
+    runGamble: () => Promise<unknown>,
+    classicFallback: () => Promise<void>,
+  ) => Promise<void>;
+  runBarGirl: WorkbenchHandler<Buildings, void>;
+  runInfoHub: (cmd: Commands, classicFallback: () => Promise<void>, initialTab?: number) => Promise<void>;
+  runFleetHub: (cmd: Commands, classicFallback: () => Promise<void>, initialTab?: number) => Promise<void>;
+  runModernLordModal: (cmd: Commands, classicFallback: () => Promise<void>) => Promise<void>;
   runMapModal: (
-    cmd: any,
+    cmd: Commands,
     opts?: {
       canDelegate?: boolean;
       onDelegatePort?: (portId: number) => void;
     },
   ) => Promise<void>;
-  runOrderHub: (cmd: any, items: Uint8Array[], classicFallback: () => Promise<void>) => Promise<void>;
-  runLandHub: (land: any, hasDiscovery: () => boolean, classicFallback: () => Promise<void>) => Promise<void>;
-  runLandRepair: (land: any, slot: number, slotView: any, classicFallback: () => Promise<void>) => Promise<void>;
-  runLandWater: (land: any, classicFallback: () => Promise<void>) => Promise<void>;
+  runOrderHub: (cmd: Commands, items: Uint8Array[], classicFallback: () => Promise<void>) => Promise<void>;
+  runLandHub: (land: Land, hasDiscovery: () => boolean, classicFallback: () => Promise<void>) => Promise<void>;
+  runLandRepair: (land: Land, slot: number, slotView: ShipSlotView, classicFallback: () => Promise<void>) => Promise<void>;
+  runLandWater: (land: Land, classicFallback: () => Promise<void>) => Promise<void>;
   runBattleInfo: (buildTarget: () => any, classicFallback: () => Promise<void>) => Promise<void>;
   runBattleTurnMenu: (
     battle: any,
@@ -233,7 +260,7 @@ export interface IGameUIWorkbenches {
     classicFallback: () => Promise<number>,
   ) => Promise<BattleCapturePick[]>;
   runWorldChart: (opts: { title: string; scene: any }, classicFallback: () => Promise<void>) => Promise<void>;
-  runPortMap: (cmd: any, buildTitle: () => string, classicFallback: () => Promise<void>) => Promise<void>;
+  runPortMap: (cmd: Commands, buildTitle: () => string, classicFallback: () => Promise<void>) => Promise<void>;
   runTreasureChart: (
     buildSpec: () => { title: string; x: number; y: number; wm: any; st: any; c?: any },
     classicFallback: () => Promise<void>,
@@ -257,15 +284,15 @@ export interface IGameUIWorkbenches {
     buildSpec: () => { title: string; entries: { date: string; text: string }[] },
     classicFallback: () => Promise<void>,
   ) => Promise<void>;
-  runBelongings: WorkbenchHandler<void>;
-  runFormation: (cmd: any, title: string, classicFallback: () => Promise<void>) => Promise<void>;
+  runBelongings: WorkbenchHandler<Commands, void>;
+  runFormation: (cmd: Commands, title: string, classicFallback: () => Promise<void>) => Promise<void>;
   runPersonInfo: <T = void>(
     data: any,
     classicFallback: () => Promise<T>,
     confirmLabels?: [string, string],
   ) => Promise<T | boolean>;
   runShipInfo: (data: any, classicFallback: () => Promise<void>) => Promise<void>;
-  runSettings: (ctx: any, classicFallback: () => Promise<void>) => Promise<void>;
+  runSettings: (ctx: GameContext, classicFallback: () => Promise<void>) => Promise<void>;
   runTitleMenu: (items: Uint8Array[], classicFallback: () => Promise<number>) => Promise<number>;
   runNewGame: (
     opts: {
@@ -285,7 +312,7 @@ export interface IGameUI {
   readonly primitives: IGameUIPrimitives;
   readonly workbenches: IGameUIWorkbenches;
 
-  showMessage(msgId: number, ...args: unknown[]): void;
+  showMessage(msgId: number, ...args: PrintfArg[]): void;
   waitPrompt(): Promise<void>;
   confirmYesNo(): Promise<boolean>;
   selectMenu(x: number, y: number, items: Uint8Array[], cancelable: number): Promise<number>;

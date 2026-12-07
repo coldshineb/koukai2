@@ -49,8 +49,8 @@ export {
 } from "../../web/src/game/gaiden_info.ts";
 export { toSimp, encodeTextLossy, encodeTextForFont } from "../../web/src/ui/t2s.ts";
 export { GameClock } from "../../web/src/game/clock.ts";
-export { Buildings } from "../../web/src/scenes/buildings.js";
-export { ItemShop } from "../../web/src/scenes/itemshop.js";
+export { Buildings } from "../../web/src/scenes/buildings.ts";
+export { ItemShop } from "../../web/src/scenes/itemshop.ts";
 export { Duel } from "../../web/src/scenes/duel.js";
 export { cprintf } from "../../web/src/ui/dos/printf.ts";
 export { Kao } from "../../web/src/decoders/kao.ts";

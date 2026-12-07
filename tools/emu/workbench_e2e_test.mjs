@@ -18,9 +18,9 @@ buildSync({
   stdin: {
     contents: `
       export { GameState } from "./web/src/game/state.ts";
-      export { Market } from "./web/src/scenes/market.js";
-      export { Buildings } from "./web/src/scenes/buildings.js";
-      export { Commands } from "./web/src/scenes/commands.js";
+      export { Market } from "./web/src/scenes/market.ts";
+      export { Buildings } from "./web/src/scenes/buildings.ts";
+      export { Commands } from "./web/src/scenes/commands.ts";
       export { runWideMarketWorkbench } from "./web/src/canvas_ui/wide_market.ts";
       export { runWideWharfWorkbench } from "./web/src/canvas_ui/wide_wharf.ts";
       export { runWideFleetHub } from "./web/src/canvas_ui/wide_fleet_hub.ts";

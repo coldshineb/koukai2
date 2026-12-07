@@ -1,4 +1,8 @@
 // ui/buildings/shared.ts — 12 建筑一体化工作台共用壳体、数字/消息工具与统一双栏投资面板
+import type { ArtRegistry } from "../../core/art_registry.ts";
+import type { GameContext } from "../../core/context.ts";
+import type { Buildings } from "../../scenes/buildings.ts";
+import type { PrintfArg } from "../dos/printf.ts";
 import { GameConst } from "../../model/flags.ts";
 import { personRawBytes } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
@@ -10,8 +14,8 @@ import {
   type PersonInfoMeta,
 } from "../info_cards.ts";
 
-export const capMsg = (c: any, id: number, ...args: any[]) =>
-  toSimp(captureConsoleText(c, () => c.message(id, ...args)).trim());
+export const capMsg = (c: GameContext, id: number, ...args: PrintfArg[]) =>
+  toSimp(captureConsoleText(c, () => c.message!(id, ...args)).trim());
 
 export const fmtMoneyPill = (money: number) => `金块 ${Math.trunc(money / 10000)}  ·  金币 ${money % 10000}`;
 
@@ -223,9 +227,9 @@ export function renderTalkCardHead(name: string, subtitle: string, portrait: str
 }
 
 /** 直接从人物记录读取人物情报所需字段，避免工作台内再走一次 DOS 人物情报窗口 */
-export function talkCardData(b: any, pid: number): TalkCardData {
+export function talkCardData(b: Buildings, pid: number): TalkCardData {
   const m = b.m, c = b.c, P = m.person(pid);
-  const cap = (n: number, ...args: any[]) =>
+  const cap = (n: number, ...args: PrintfArg[]) =>
     b.captureMessage(n, ...args).replace(/\s*\n\s*/g, " ").trim();
   const role = decodeCleanCstr(c.codec, b.T.crewRoles[P.role] ?? b.T.crewRoles[0]);
   const skillLabels = (b.p.commandsObj?.()?.T.skills ?? []) as Uint8Array[];
@@ -277,7 +281,7 @@ export function talkCardData(b: any, pid: number): TalkCardData {
 }
 
 export function renderTalkCard(
-  b: any,
+  b: Buildings,
   data: TalkCardData,
   greeting: string,
   actions: TalkCardAction[],
@@ -358,7 +362,7 @@ export function createTalkSplit(title: string) {
 
 /** 左侧人物列表 + 右侧人物卡的双栏闲聊界面 */
 export function renderTalkSplit(
-  art: any,
+  art: ArtRegistry | null | undefined,
   opts: {
     title: string;
     emptyText: string;

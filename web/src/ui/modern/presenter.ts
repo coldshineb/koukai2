@@ -501,7 +501,7 @@ export class ModernGameUI implements IGameUI {
         return { effKey, di: b >= 1 && b <= 4 ? b : 0, cursorIdx: 0, shouldWakeIdle: () => Boolean(sys.heldDirKey?.()) };
       },
       translateSeaInput: ({ key, sys, steerFromViewPos }) => {
-        if (key === 0xff && sys.mouse?.vx !== undefined) {
+        if (key === 0xff && sys.mouse?.vx !== undefined && sys.mouse?.vy !== undefined) {
           sys.mouse.lastClick = null;
           return steerFromViewPos(sys.mouse.vx, sys.mouse.vy);
         }

@@ -7,11 +7,12 @@ import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
+import type { Palace } from "../../scenes/palace.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16, plUmax, plUmin } from "./shared.ts";
 // ============================================================================
 // 1. 王宫一体化工作台 (Palace)
 // ============================================================================
-export async function runDomPalaceWorkbench(palace: any): Promise<void> {
+export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
   const b = palace.b, c = palace.c, m = palace.m;
   const g = m.globals, hd = m.heroInfo(), codec = c.codec, art = c.art;
   const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
@@ -51,11 +52,11 @@ export async function runDomPalaceWorkbench(palace: any): Promise<void> {
     else if (sel === 3) ok = (a(2) || a(4)) && a(3);
     else if (sel <= 7) { ok = true; for (let i = 4; i <= sel; i++) if (!a(i)) ok = false; }
     const summary = ports.length === 0
-      ? toSimp(captureConsoleText(c, () => { c.message(0x1d1 + sel); c.message(0x1c7); }).trim())
+      ? toSimp(captureConsoleText(c, () => { c.message!(0x1d1 + sel); c.message!(0x1c7); }).trim())
       : toSimp(captureConsoleText(c, () => {
-          c.message(0x1d1 + sel);
-          if (ok) c.message(0x1c9, Math.trunc(B[n * 8 + sel] / palace.div[sel]));
-          else c.message(0x1c8);
+          c.message!(0x1d1 + sel);
+          if (ok) c.message!(0x1c9, Math.trunc(B[n * 8 + sel] / palace.div[sel]));
+          else c.message!(0x1c8);
         }).trim());
     return { ports, summary };
   };
@@ -272,7 +273,7 @@ export async function runDomPalaceWorkbench(palace: any): Promise<void> {
             if (slot === -2) { notice = capMsg(c, 0x361); render(); return; }
             permConfirm = "taxFree";
             const parts = [capMsg(c, 0x369)];
-            if (c.rt.month % 6 < 3) parts.push(capMsg(c, 0x36a));
+            if (c.rt!.month % 6 < 3) parts.push(capMsg(c, 0x36a));
             parts.push(tfCostW > 0 ? capMsg(c, 0x36d, tfCostW) : capMsg(c, 0x36b));
             notice = parts.join("\n");
             render();
@@ -383,7 +384,7 @@ export async function runDomPalaceWorkbench(palace: any): Promise<void> {
           shipBtn.addEventListener("click", () => {
             if (!country.aidShipCount) { notice = capMsg(c, 0x1cd); render(); return; }
             b.freeSlots();
-            if (plS16(c.persons[0]) < 10 || b.fleetShips() >= GameConst.FLEET_SHIPS) {
+            if (plS16(c.persons![0]) < 10 || b.fleetShips() >= GameConst.FLEET_SHIPS) {
               notice = capMsg(c, 0x213);
               render();
               return;

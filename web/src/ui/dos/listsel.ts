@@ -97,7 +97,7 @@ export class ListSelect {
   get start(): number { return getListParam(this.model, this.k, 4); }
   set start(v: number) { setListParam(this.model, this.k, 4, v); }
 
-  async select(al: number, count: number): Promise<number> {
+  async select(al: number, count: number, _promptText?: string): Promise<number> {
     const { sys, win } = this.c, m = this.m;
     this.total = count; m.cur = 0;
     this.k = al & 0x3f;
@@ -263,7 +263,7 @@ export class ListSelect {
     return lsStrlen(r);
   }
 
-  static colonyRec(c: Pick<ListSelectContext, "_colony" | "portAssets" | "font">, n: number): Uint8Array {
+  static colonyRec(c: { font: Font; _colony?: Uint8Array[]; portAssets?: { colony?: Array<string | ColonyObjectEntry> } }, n: number): Uint8Array {
     const cache = (c._colony ??= []);
     if (cache[n]) return cache[n];
     const entry = c.portAssets?.colony?.[n];
