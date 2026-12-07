@@ -605,88 +605,7 @@
       "h": 48
     }
   },
-  "buildings": {
-    "0": {
-      "path": "buildings/building_00.png",
-      "w": 136,
-      "h": 112
-    },
-    "1": {
-      "path": "buildings/building_01.png",
-      "w": 136,
-      "h": 112
-    },
-    "2": {
-      "path": "buildings/building_02.png",
-      "w": 136,
-      "h": 112
-    },
-    "3": {
-      "path": "buildings/building_03.png",
-      "w": 136,
-      "h": 112
-    },
-    "4": {
-      "path": "buildings/building_04.png",
-      "w": 136,
-      "h": 112
-    },
-    "5": {
-      "path": "buildings/building_05.png",
-      "w": 136,
-      "h": 112
-    },
-    "6": {
-      "path": "buildings/building_06.png",
-      "w": 136,
-      "h": 112
-    },
-    "7": {
-      "path": "buildings/building_07.png",
-      "w": 136,
-      "h": 112
-    },
-    "8": {
-      "path": "buildings/building_08.png",
-      "w": 136,
-      "h": 112
-    },
-    "9": {
-      "path": "buildings/building_09.png",
-      "w": 136,
-      "h": 112
-    },
-    "10": {
-      "path": "buildings/building_10.png",
-      "w": 136,
-      "h": 112
-    },
-    "11": {
-      "path": "buildings/building_11.png",
-      "w": 136,
-      "h": 112
-    },
-    "12": {
-      "path": "buildings/building_12.png",
-      "w": 136,
-      "h": 112
-    },
-    "13": {
-      "path": "buildings/building_13.png",
-      "w": 136,
-      "h": 112
-    },
-    "14": {
-      "path": "buildings/building_14.png",
-      "w": 136,
-      "h": 112
-    },
-    "15": {
-      "path": "buildings/building_15.png",
-      "w": 136,
-      "h": 112
-    }
-  },
+  "buildings": {},
   "ships": {
     "25": {
       "path": "ships/ship_25.png",
@@ -765,10 +684,15 @@
       "w": 480,
       "h": 176
     },
-    "end_logo": {
-      "path": "backgrounds/end_logo.png",
-      "w": 640,
-      "h": 400
+    "ending_genoa_home": {
+      "path": "backgrounds/ending_genoa_home.png",
+      "w": 1280,
+      "h": 720
+    },
+    "ending_ceuta_tavern": {
+      "path": "backgrounds/ending_ceuta_tavern.png",
+      "w": 1280,
+      "h": 720
     }
   },
   "sheets": {

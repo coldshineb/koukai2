@@ -328,12 +328,16 @@ export class SeaScene extends PortScene {
 
   // 19056 / 19109
   consume(found: number, i: number, isFood: boolean): void {
-    const m = this.m, M = m.crewSlot(found), P = m.person(M.captain);
+    const m = this.m;
+    const fix = Boolean(this.c.prefs?.fixSupplyMorale);
+    const sup = m.crewSlot(found);
+    const M = fix ? m.crewSlot(i) : sup;
+    const P = m.person(M.captain);
     const rate = isFood ? getFoodRationPct(m) : getWaterRationPct(m);
-    const curAmt = isFood ? M.food : M.water;
+    const curAmt = isFood ? sup.food : sup.water;
     const div = (m.globals.seaFlags2 & 0x18) ? 200 : 100;
     const amt = seaUmin(Math.floor(((rate * heroShipSlot(m, i).crew) & 0xffff) / div) + 1, curAmt);
-    if (isFood) M.food = curAmt - amt; else M.water = curAmt - amt;
+    if (isFood) sup.food = curAmt - amt; else sup.water = curAmt - amt;
     const v = seaS16(100 - Math.floor(P.getStats(0) / 5) - rate);
     const d = Math.trunc(v / (v > 0 ? 5 : 10));
     let mo = M.morale - d;
@@ -352,6 +356,7 @@ export class SeaScene extends PortScene {
   // 19016
   desert(i: number): void {
     const m = this.m, M = m.crewSlot(i), S = heroShipSlot(m, i), n = seaS16(S.crew);
+    if (this.c.prefs?.fixSupplyMorale && M.morale >= 0x14) return;
     const loss = (Math.trunc(Math.imul(20 - M.morale, n) / 100) + 1) & 0xffff;
     S.crew = S.crew - seaUmin(loss, S.crew);
   }

@@ -16,6 +16,7 @@ export interface UserPrefs {
   fixScoutSpeedArgs: boolean;
   fixPirateChase: boolean;
   fixDelegateRoute: boolean;
+  fixSupplyMorale: boolean;
   unlockTradeLogCap: boolean;
   expeditionConsole: boolean;
   autoCheckUpdate: boolean;
@@ -35,6 +36,7 @@ export const DEFAULT_PREFS: Readonly<UserPrefs> = Object.freeze({
   fixScoutSpeedArgs: false,
   fixPirateChase: true,
   fixDelegateRoute: true,
+  fixSupplyMorale: true,
   unlockTradeLogCap: false,
   expeditionConsole: false,
   autoCheckUpdate: true,
@@ -75,6 +77,7 @@ export function loadPrefs(): UserPrefs {
     out.fixScoutSpeedArgs = Boolean(parsed.fixScoutSpeedArgs);
     if (parsed.fixPirateChase !== undefined) out.fixPirateChase = Boolean(parsed.fixPirateChase);
     if (parsed.fixDelegateRoute !== undefined) out.fixDelegateRoute = Boolean(parsed.fixDelegateRoute);
+    if (parsed.fixSupplyMorale !== undefined) out.fixSupplyMorale = Boolean(parsed.fixSupplyMorale);
     out.unlockTradeLogCap = Boolean(parsed.unlockTradeLogCap);
     out.expeditionConsole = Boolean(parsed.expeditionConsole);
     if (parsed.autoCheckUpdate !== undefined) out.autoCheckUpdate = Boolean(parsed.autoCheckUpdate);
@@ -151,6 +154,11 @@ export const RULE_TOGGLES: readonly RuleToggleMeta[] = [
     key: "fixDelegateRoute",
     label: "优化委任起航与靠港路线",
     hint: "避免委任起航先朝反方向绕远，并在进入目的海域后就近择泊位直接靠港，消除走过头再折返（默认开启）",
+  },
+  {
+    key: "fixSupplyMorale",
+    label: "修复借补给士气错算与水手清零",
+    hint: "跨船借用水粮时按本船士气与船长统率结算，并阻止士气 ≥ 20 时逃亡公式无符号下溢导致整船水手瞬间清零（默认开启）",
   },
   {
     key: "unlockTradeLogCap",

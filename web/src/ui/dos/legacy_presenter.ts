@@ -62,6 +62,7 @@ function createLegacyWorkbenches(): IGameUIWorkbenches {
       await runEnding();
       return true;
     },
+    runGaidenVictoryEnding: async () => {},
   };
 }
 

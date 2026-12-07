@@ -310,6 +310,7 @@ export interface IGameUIWorkbenches {
   runGaidenOpenVideo: () => Promise<void>;
   runGaidenHeroIntro: (heroId: number) => Promise<void>;
   runGaidenBadEnding: (badKey: string, heroId: number, runEnding: () => Promise<void>) => Promise<boolean>;
+  runGaidenVictoryEnding?: (code: number, heroId: number) => Promise<void>;
 }
 
 export interface IGameUI {

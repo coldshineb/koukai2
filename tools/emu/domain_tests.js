@@ -1187,6 +1187,66 @@
                 { endPos, fx: HC.x, fy: HC.y },
               );
             }
+
+            // 12j: fixSupplyMorale toggle prevents cross-ship supply morale over-penalty and unsigned desert() crew wipeout
+            {
+              check("DEFAULT_PREFS enables fixSupplyMorale by default", U.DEFAULT_PREFS.fixSupplyMorale === true && U.RULE_TOGGLES.some(t => t.key === "fixSupplyMorale"));
+              const runSupplyCase = (fixOn) => {
+                const stS = new U.GameState(newgameBin, schema);
+                const mS = stS.model;
+                const prefs = { ...U.createDefaultPrefs(), fixSupplyMorale: fixOn };
+                const ctxS = {
+                  state: stS,
+                  prefs,
+                  rt: { year: 35, month: 3, day: 20, time: 0 },
+                  portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
+                  sys: { timer: { virtual: true }, rng: { random: () => 0 } },
+                  scr: { wideRenderer: null },
+                };
+                const seaS = new U.SeaScene(ctxS, ctxS.portAssets);
+                mS.globals.port = 0xff;
+                U.setFoodRationPct(mS, 50);
+                U.setWaterRationPct(mS, 50);
+                for (let i = 0; i < 4; i++) {
+                  const sv = U.heroShipSlot(mS, i);
+                  const cs = mS.crewSlot(i);
+                  sv.flags = 0x10;
+                  sv.crew = 50;
+                  cs.captain = i;
+                  mS.person(i).setStats(0, 50); // leadership=50 -> v = 100 - 10 - 50 = 40 -> d = 8
+                  cs.food = i === 0 ? 500 : 0;
+                  cs.water = i === 0 ? 500 : 0;
+                  cs.morale = i === 0 ? 22 : 80;
+                }
+                seaS.foodDaily();
+                return {
+                  crews: [0, 1, 2, 3].map(i => U.heroShipSlot(mS, i).crew),
+                  morales: [0, 1, 2, 3].map(i => mS.crewSlot(i).morale),
+                  food0: mS.crewSlot(0).food,
+                  directDesertOnHighMorale: (() => {
+                    const before = U.heroShipSlot(mS, 1).crew;
+                    seaS.desert(1);
+                    return { before, after: U.heroShipSlot(mS, 1).crew };
+                  })(),
+                };
+              };
+              const offRes = runSupplyCase(false);
+              const onRes = runSupplyCase(true);
+              check(
+                "fixSupplyMorale=false reproduces classic DOS underflow crew wipe on borrowing ships",
+                offRes.crews[1] === 0 && offRes.crews[2] === 0 && offRes.crews[3] === 0 && offRes.morales[0] === 0,
+                offRes,
+              );
+              check(
+                "fixSupplyMorale=true deducts food from supplier, applies morale per ship, and prevents crew wipeout",
+                onRes.crews[1] === 50 && onRes.crews[2] === 50 && onRes.crews[3] === 50
+                  && onRes.crews[0] === 46
+                  && onRes.morales[0] === 14 && onRes.morales[1] === 72 && onRes.morales[2] === 72 && onRes.morales[3] === 72
+                  && onRes.food0 === 396
+                  && onRes.directDesertOnHighMorale.after === 50,
+                onRes,
+              );
+            }
           }
         }
       }

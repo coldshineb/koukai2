@@ -52,8 +52,6 @@ export * from "./web/src/game/fleetai.ts";
 export * from "./web/src/game/monthly.ts";
 export * from "./web/src/game/clock.ts";
 export * from "./web/src/game/title.ts";
-export * from "./web/src/game/ending_pro.ts";
-export * from "./web/src/game/ending.ts";
 export * from "./web/src/game/endgame.ts";
 export * from "./web/src/scenes/duel.ts";
 export * from "./web/src/scenes/gamble.ts";

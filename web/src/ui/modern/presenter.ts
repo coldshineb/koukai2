@@ -80,6 +80,7 @@ import { openDomUpdateModal } from "../update_modal.ts";
 import { UI_STR } from "../strings.ts";
 import { showGaidenBadEndingCard } from "../../game/gaiden_ending.ts";
 import { playGaidenOpenVideo, runGaidenHeroIntro } from "./gaiden_intro_player.ts";
+import { playHdGaidenEnding } from "./hd_ending_player.ts";
 import { runModernSettings } from "./settings_controller.ts";
 import { runWideLandingRectPicker } from "./world_overlays.ts";
 import { runDomBankWorkbench } from "../buildings/bank.ts";
@@ -338,6 +339,7 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
       await runEnding();
       return true;
     },
+    runGaidenVictoryEnding: (code: number, heroId: number) => playHdGaidenEnding(c(), code, heroId),
   };
 }
 

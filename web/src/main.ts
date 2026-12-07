@@ -7,7 +7,7 @@ import { BGM } from "./core/audio.ts";
 import { loadPrefs } from "./core/prefs.ts";
 import { initUiScaleSync } from "./core/ui_scale.ts";
 import { SfxPort } from "./core/sfx.ts";
-import { loadJSON, loadBinary, evictAsset } from "./core/assets.ts";
+import { loadJSON } from "./core/assets.ts";
 import { Palette, paletteTables } from "./core/palette.ts";
 import type { GameContext } from "./core/context.ts";
 import { decodeMapNodesJson, type MapNodesJson } from "./decoders/bin_json.ts";
@@ -28,12 +28,11 @@ import { initSafeAreaSync, onSafeInsetsChange, syncPortraitRenderingClass } from
 import { initEditContextMenu } from "./ui/edit_context_menu.ts";
 import { GameClock } from "./game/clock.ts";
 import { playHdOpening } from "./ui/modern/hd_opening_player.ts";
-import { Ending, loadEndingData } from "./game/ending.ts";
+import { playHdGaidenEnding, playHdUw2Ending, type Uw2EndingInputParams } from "./ui/modern/hd_ending_player.ts";
 import { MainExit, mainEnding } from "./game/endgame.ts";
 import { duelFromScenario } from "./scenes/duel.ts";
 import { loadPortAssets } from "./scenes/port.ts";
 import { launchSeaFortressBattle } from "./scenes/battle.ts";
-import { runGaidenEnding } from "./game/gaiden_ending.ts";
 import { activateCampaign } from "./model/campaign.ts";
 import { GameRuntime } from "./core/runtime.ts";
 import { ModernShell } from "./ui/shell.ts";
@@ -365,7 +364,7 @@ function frame(ts: number): void {
     ctx.ui?.stage?.preloadTitleAssets?.(() => loadPortAssets(ctx));
     requestAnimationFrame(frame);
     await playHdOpening(ctx);
-    ctx.art?.evictPrefix?.("/opening_hd/");
+    ctx.art?.evictPrefix?.("/opening/");
     if (ctx.halted) return;
   } else {
     requestAnimationFrame(frame);
@@ -383,11 +382,9 @@ function frame(ts: number): void {
       ctx.bgm.optionOff = null;
       if ("campaign" in e.params && e.params.campaign === "gaiden" || ctx.state.campaign === "gaiden") {
         const gp = "campaign" in e.params && e.params.campaign === "gaiden" ? e.params : null;
-        await runGaidenEnding(ctx, gp?.code ?? e.code, gp?.hero ?? ctx.state.model.globals.hero);
+        await playHdGaidenEnding(ctx, gp?.code ?? e.code, gp?.hero ?? ctx.state.model.globals.hero);
       } else {
-        await ctx.font.ensureBitmaps(ASSETS);
-        const end = await loadEndingData(ASSETS, (u: string) => loadBinary(u, { cache: false }), (u: string) => loadJSON(u, { cache: false }), ctx.art);
-        await new Ending({ scr, sys, bgm: ctx.bgm, font: ctx.font }, end).run(e.params as { v3: number; v4: number; v5: number; name: Uint8Array });
+        await playHdUw2Ending(ctx, e.params as Uw2EndingInputParams);
       }
       // 结局播完后回到主菜单：重置状态、调色盘、时钟倍速与 GPU/图集缓存，避免内存驻留与黑屏
       ctx.scenarioFallbackArtUrl = null;
@@ -395,8 +392,8 @@ function frame(ts: number): void {
       getSharedHd2dRenderer()?.releaseAllTextures?.();
       releaseWorldRendererCaches();
       ctx.art?.retainPortHdStyle?.(null, null);
-      evictAsset(`${ASSETS}/opening_hd/`);
-      evictAsset(`${ASSETS}/ending/`);
+      ctx.art?.evictPrefix?.("/opening/");
+      ctx.art?.evictPrefix?.("/ending/");
       ctx.bgm?.fadeOut?.();
       ctx.sfx?.off?.();
       ctx.palette!.setTarget(ctx.palette!.table("default"));

@@ -29,7 +29,7 @@ const FORBIDDEN_IMPORT_PREFIXES = [
 
 const IMPORT_SPEC_RE = /^\s*(?:import|export)\b[^"']*?\bfrom\s+["']([^"']+)["']|^\s*import\s+["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
 const RAW_DOM_RE = /(?<![./\w])(?:document|window)\s*\.(?!js\b)/;
-const RAW_DOM_EXEMPT = new Set(["game/gaiden_ending.ts"]);
+const RAW_DOM_EXEMPT = new Set();
 
 function walk(dir) {
   const out = [];

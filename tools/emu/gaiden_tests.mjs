@@ -37,7 +37,8 @@ export {
 } from "../../web/src/game/gaiden_fortress.ts";
 export { selectGaidenDuelFighter } from "../../web/src/ui/duel_hud.ts";
 export { simulateWaypointLeg } from "../../web/src/game/gaiden_intro.ts";
-export { buildGaidenBadEndingCardSpec, formatGaidenEndingText, GaidenEnding, runGaidenEnding } from "../../web/src/game/gaiden_ending.ts";
+export { buildGaidenBadEndingCardSpec, formatGaidenEndingText, runGaidenEnding } from "../../web/src/game/gaiden_ending.ts";
+export { decodeUw2EndingParams } from "../../web/src/ui/modern/hd_ending_player.ts";
 export { Screen } from "../../web/src/core/screen.ts";
 export { Sys } from "../../web/src/core/sys.ts";
 export { addCashClamped, getCashCap } from "../../web/src/core/prefs.ts";
@@ -208,28 +209,28 @@ await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, dueli
   // Base UW2 mode
   assert.equal(art.portraitUrl(128), null);
   assert.equal(art.shipUrl(25), null);
-  assert.equal(art.hdSheetUrl("chars"), "./assets/art/hd/sheets/chars.png");
+  assert.equal(art.hdSheetUrl("chars"), "./assets/art/sheets/hd/chars.png");
   // Enable Gaiden overlay
   art.setCampaignOverlay(gdManifest, "gaiden");
-  assert.equal(art.portraitUrl(128), "./assets/art/gaiden/hd/portraits/portrait_128.png");
-  assert.equal(art.portraitUrl(156), "./assets/art/gaiden/hd/portraits/portrait_156.png");
-  assert.equal(art.portraitUrl(4), "./assets/art/hd/portraits/named/portrait_004.png"); // fallback to UW2 HD
+  assert.equal(art.portraitUrl(128), "./assets/art/gaiden/portraits/portrait_128.png");
+  assert.equal(art.portraitUrl(156), "./assets/art/gaiden/portraits/portrait_156.png");
+  assert.equal(art.portraitUrl(4), "./assets/art/portraits/named/portrait_004.png"); // fallback to UW2 HD
   assert.equal(art.shipUrl(25), "./assets/art/gaiden/ships/ship_25.png");
   assert.equal(art.sheetUrl("chars"), "./assets/art/gaiden/sheets/chars.png");
   assert.equal(art.sheetUrl("battle_fortress"), "./assets/art/gaiden/sheets/battle_fortress.png");
   assert.equal(art.sheetUrl("portchip_0"), "./assets/art/gaiden/sheets/portchip_0.png");
   assert.equal(art.sheet("portchip_2")?.count, 256);
   assert.equal(art.baseSheet("portchip_2")?.count, 240); // HD sheet metadata stays 16x15
-  assert.equal(art.hdSheetUrl("chars"), "./assets/art/gaiden/hd/sheets/chars.png");
-  assert.equal(art.hdSheetNormalUrl("chars"), "./assets/art/gaiden/hd/sheets/chars_nrm.png");
-  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/hd/sheets/chars.png")), "Missing gaiden HD chars.png");
-  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/hd/sheets/chars_nrm.png")), "Missing gaiden HD chars_nrm.png");
+  assert.equal(art.hdSheetUrl("chars"), "./assets/art/gaiden/sheets/hd/chars.png");
+  assert.equal(art.hdSheetNormalUrl("chars"), "./assets/art/gaiden/sheets/hd/chars_nrm.png");
+  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/sheets/hd/chars.png")), "Missing gaiden HD chars.png");
+  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/sheets/hd/chars_nrm.png")), "Missing gaiden HD chars_nrm.png");
   assert.equal(art.duelFighter("iae4")?.url, "./assets/art/gaiden/duel/iae4.png");
   assert.equal(art.duelFighter("iae1")?.url, "./assets/art/duel/iae1.png"); // fallback to UW2 IAE1
   // Clear overlay restores pure UW2
   art.setCampaignOverlay(null);
   assert.equal(art.portraitUrl(128), null);
-  assert.equal(art.hdSheetUrl("chars"), "./assets/art/hd/sheets/chars.png");
+  assert.equal(art.hdSheetUrl("chars"), "./assets/art/sheets/hd/chars.png");
 });
 
 await test("ArtRegistry hdPortraits toggles UW2 named, Gaiden overlay, and kaoParts HD assets & all files exist", () => {
@@ -238,33 +239,33 @@ await test("ArtRegistry hdPortraits toggles UW2 named, Gaiden overlay, and kaoPa
   const art = new M.ArtRegistry("./assets");
   art.manifest = uwManifest;
   art.setHdPortraits(true);
-  assert.equal(art.portraitUrl(0), "./assets/art/hd/portraits/named/portrait_000.png");
-  assert.equal(art.kaoPartSheet("a")?.path, "hd/portraits/parts/part_a.png");
-  assert.equal(art.gaidenPortraitUrl(130), "./assets/art/gaiden/hd/portraits/portrait_130.png");
+  assert.equal(art.portraitUrl(0), "./assets/art/portraits/named/portrait_000.png");
+  assert.equal(art.kaoPartSheet("a")?.path, "portraits/parts/part_a.png");
+  assert.equal(art.gaidenPortraitUrl(130), "./assets/art/gaiden/portraits/portrait_130.png");
   art.setCampaignOverlay(gdManifest, "gaiden");
-  assert.equal(art.portraitUrl(130), "./assets/art/gaiden/hd/portraits/portrait_130.png");
-  assert.equal(art.portraitUrl(4), "./assets/art/hd/portraits/named/portrait_004.png");
+  assert.equal(art.portraitUrl(130), "./assets/art/gaiden/portraits/portrait_130.png");
+  assert.equal(art.portraitUrl(4), "./assets/art/portraits/named/portrait_004.png");
   // Verify all 128 UW2 HD portraits, 30 Gaiden HD portraits, and 5 HD kaoPart sheets exist on disk
   for (let i = 0; i < 128; i++) {
-    const p = path.join(assets, `art/hd/portraits/named/portrait_${String(i).padStart(3, "0")}.png`);
+    const p = path.join(assets, `art/portraits/named/portrait_${String(i).padStart(3, "0")}.png`);
     assert.ok(fs.existsSync(p), `Missing UW2 HD portrait: ${p}`);
   }
   for (const k of Object.keys(gdManifest.portraits)) {
-    const p = path.join(assets, "art/gaiden/hd", gdManifest.portraits[k].path);
+    const p = path.join(assets, "art/gaiden", gdManifest.portraits[k].path);
     assert.ok(fs.existsSync(p), `Missing Gaiden HD portrait: ${p}`);
   }
   for (const k of ["a", "b", "c", "d", "e"]) {
-    const p = path.join(assets, `art/hd/portraits/parts/part_${k}.png`);
+    const p = path.join(assets, `art/portraits/parts/part_${k}.png`);
     assert.ok(fs.existsSync(p), `Missing HD kaoPart sheet: ${p}`);
   }
   // Unified HD portraits keep HD paths even if legacy toggle is invoked
   art.setHdPortraits(false);
-  assert.equal(art.portraitUrl(130), "./assets/art/gaiden/hd/portraits/portrait_130.png");
-  assert.equal(art.portraitUrl(0), "./assets/art/hd/portraits/named/portrait_000.png");
-  assert.equal(art.kaoPartSheet("c")?.path, "hd/portraits/parts/part_c.png");
-  assert.equal(art.gaidenPortraitUrl(131), "./assets/art/gaiden/hd/portraits/portrait_131.png");
+  assert.equal(art.portraitUrl(130), "./assets/art/gaiden/portraits/portrait_130.png");
+  assert.equal(art.portraitUrl(0), "./assets/art/portraits/named/portrait_000.png");
+  assert.equal(art.kaoPartSheet("c")?.path, "portraits/parts/part_c.png");
+  assert.equal(art.gaidenPortraitUrl(131), "./assets/art/gaiden/portraits/portrait_131.png");
 
-  // Verify all 87 new HD illustration PNGs (interiors, graph events, UW2/Gaiden events, endings, cliff backdrop) resolve and exist on disk
+  // Verify all HD illustration PNGs (interiors, graph events, UW2/Gaiden events, endings, backgrounds) resolve and exist on disk
   const assetDiskPath = (url) => path.join(assets, String(url || "").replace(/^\.\/assets\//, ""));
   art.setCampaignOverlay(null);
   for (let i = 0; i < 16; i++) {
@@ -274,26 +275,28 @@ await test("ArtRegistry hdPortraits toggles UW2 named, Gaiden overlay, and kaoPa
   }
   for (const idx of [24, 53, 54, 55, 56, 57, 58, 59, 61, 63, 64]) {
     const url = art.graphUrl("GRAPH.DAT", idx);
-    assert.ok(url && url.includes("/hd/graph/") && fs.existsSync(assetDiskPath(url)), `Missing HD graph #${idx}: ${url}`);
+    assert.ok(url && url.includes("/graph/") && fs.existsSync(assetDiskPath(url)), `Missing HD graph #${idx}: ${url}`);
   }
   for (let h = 0; h <= 6; h++) {
     const arr = uwManifest.events[`event${h}`] ?? [];
     for (let i = 0; i < arr.length; i++) {
       const url = art.eventUrl(h, i);
-      assert.ok(url && url.includes("/hd/events/") && fs.existsSync(assetDiskPath(url)), `Missing HD UW2 event ${h}:${i}: ${url}`);
+      assert.ok(url && url.includes("/events/") && fs.existsSync(assetDiskPath(url)), `Missing HD UW2 event ${h}:${i}: ${url}`);
     }
   }
-  for (const idx of [0, 1, 2, 3, 4, 5, 6, 7, 10, 15, 23, 30, 37, 45, 56]) {
+  for (const idx of [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 15, 16, 23, 30, 37, 38, 45, 46, 56]) {
     const url = art.endingUrl(idx);
-    assert.ok(url && url.includes("/hd/ending/") && fs.existsSync(assetDiskPath(url)), `Missing HD ending #${idx}: ${url}`);
+    assert.ok(url && url.includes("/ending/") && fs.existsSync(assetDiskPath(url)), `Missing HD ending #${idx}: ${url}`);
   }
   art.setCampaignOverlay(gdManifest, "gaiden");
   for (let i = 0; i < 12; i++) {
     const url = art.eventUrl(0, i);
-    assert.ok(url && url.includes("/gaiden/hd/events/") && fs.existsSync(assetDiskPath(url)), `Missing HD Gaiden event #${i}: ${url}`);
+    assert.ok(url && url.includes("/gaiden/events/") && fs.existsSync(assetDiskPath(url)), `Missing HD Gaiden event #${i}: ${url}`);
   }
-  const cliffUrl = art.backgroundUrl("ending_cliff");
-  assert.ok(cliffUrl && cliffUrl.includes("/gaiden/hd/backgrounds/") && fs.existsSync(assetDiskPath(cliffUrl)), `Missing HD cliff bg: ${cliffUrl}`);
+  for (const bgKey of ["ending_cliff", "ending_genoa_home", "ending_ceuta_tavern"]) {
+    const bgUrl = art.backgroundUrl(bgKey);
+    assert.ok(bgUrl && bgUrl.includes("/gaiden/backgrounds/") && fs.existsSync(assetDiskPath(bgUrl)), `Missing HD Gaiden bg ${bgKey}: ${bgUrl}`);
+  }
 });
 
 await test("Gaiden BGM overlay maps all 14 tracks & every referenced MP3 exists on disk", () => {
@@ -715,59 +718,42 @@ await test("Phase 6: Gaiden SFX 21/22 WAVs exist (not in BGM map), guild cancel 
   mem.clearEvent(M.ENV_COMMON);
   assert.equal(M.getWorkState(m).commonEvent, 0);
 
-  // 3. Gaiden 1:1 ending assets & data integrity
+  // 3. HD ending scripts & Gaiden ending assets integrity (zero DOS framebuffer)
+  const uwScriptsRaw = fs.readFileSync(path.join(assets, "data/ending_scripts.json"), "utf8");
+  assert.ok(!/[\uE000-\uF8FF]/.test(uwScriptsRaw), "ending_scripts.json must have zero PUA characters");
+  const uwScripts = JSON.parse(uwScriptsRaw);
+  assert.equal(uwScripts.heroes.length, 6, "ending_scripts.json must contain all 6 heroes");
+  assert.equal(uwScripts.epilogueLines.length, 17, "ending_scripts.json must contain 17 epilogue lines");
+  assert.equal(uwScripts.faceToPortrait.length, 21, "faceToPortrait must map all 21 ending faces");
+  assert.equal(uwScripts.rank9.lines.length, 4, "rank9 must have 4 prologue dialogue lines");
+
   const ending = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/ending_data.json"), "utf8"));
   assert.equal(ending.miranda.introDialog[1].portrait, 152, "Furio portrait must be 152 (0x98)");
   assert.equal(ending.miranda.letterLines.length, 47, "Miranda letter must have exact 47 (0x2f) lines");
   assert.equal(ending.miranda.letterLines[26], "", "Line 26 (0x1a) is exact event_09 swap break");
   assert.equal(ending.salvador.dialog.length, 21, "Salvador ending dialog must have all 21 lines");
-  assert.equal(ending.uiTilesHex.length, 1088, "uiTilesHex must be 544B (cursor 0x20b0 + corners + 3 styles)");
-  assert.equal(
-    ending.uiTilesHex.slice(0, 64),
-    "ffffffff60066006300c300c181818180c300c300660066003c003c001800180",
-    "uiTilesHex[0..31] must match DATA1[14] 0x20b0 hollow ▽ cursor",
-  );
-  assert.equal(ending.wallpaperHex.length, 1024, "wallpaperHex must be 512B (DATA1[14] 0x3ca0..0x3ea0)");
-  for (const rel of ["hd/events/event_08.png", "hd/events/event_09.png", "hd/events/event_10.png", "hd/events/event_11.png", "backgrounds/end_logo.png", "hd/portraits/portrait_152.png"]) {
+  assert.equal(ending.uiTilesHex, undefined, "DOS uiTilesHex must be removed");
+  assert.equal(ending.wallpaperHex, undefined, "DOS wallpaperHex must be removed");
+  for (const rel of ["events/event_08.png", "events/event_09.png", "events/event_10.png", "events/event_11.png", "backgrounds/ending_genoa_home.png", "backgrounds/ending_ceuta_tavern.png", "backgrounds/end_logo.svg", "portraits/portrait_152.png"]) {
     assert.ok(fs.existsSync(path.join(assets, "art/gaiden", rel)), `Missing ending art: ${rel}`);
   }
 
-  // 4. Execute real 1:1 Screen.fb VGA framebuffer emulator (wallpaper, DATA1[14] borders, saveBg/restoreBg, Miranda/Salvador/Bad flows)
+  // Verify MainExit checksum decoder for scenario & rank-9 endings
+  const nameBytes = Uint8Array.from([0x4a, 0x6f, 0x61, 0x6f, 0x20, 0x46, 0x65, 0x72, 0x72, 0x65, 0x72, 0]);
+  const dScen = M.decodeUw2EndingParams({ v3: 0, v4: 0, v5: 0x1565, name: nameBytes });
+  assert.equal(dScen.valid, true);
+  assert.equal(dScen.hero, 0);
+  assert.equal(dScen.isRank9, false);
+  const dRank9 = M.decodeUw2EndingParams({ v3: 0x102, v4: 3, v5: (((0x102 << 7) | 3) ^ 0x1565) & 0xffff, name: nameBytes });
+  assert.equal(dRank9.valid, true);
+  assert.equal(dRank9.hero, 2);
+  assert.equal(dRank9.isRank9, true);
+  assert.equal(dRank9.nation, 3);
+
   const scr = new M.Screen(null);
   const sys = new M.Sys({ virtual: true, poll: async () => {} });
-  const playedSongs = [];
-  const emu = new M.GaidenEnding(
-    { scr, sys, bgm: { playGaidenSong: s => playedSongs.push(s), fadeOut: () => {} }, font: null, art: null },
-    ending,
-  );
-  emu.drawWallpaper(1);
-  // Full 640x400 wallpaper (left col 1, center col 40, right col 78 all have sailing-ship halftone pixels — zero sidebars)
-  assert.ok(scr.fb.subarray(16 * 640, 16 * 640 + 64).some(v => v === 1), "Left edge must be wallpaper, not sidebar");
-  assert.ok(scr.fb.subarray(16 * 640 + 576, 16 * 640 + 640).some(v => v === 1), "Right edge must be wallpaper, not sidebar");
-  const snapBefore = new Uint8Array(scr.fb);
-  await emu.openWinAnim(18, 216, 44, 168, 1);
-  assert.equal(emu.bgStack.length, 1);
-  assert.equal(scr.fb[240 * 640 + 200], 7, "Window interior must be VGA color index 7");
-  await emu.restoreBg();
-  assert.equal(emu.bgStack.length, 0);
-  assert.deepEqual(scr.fb, snapBefore, "restoreBg must losslessly restore scr.fb pixels");
 
-  // Full Miranda & Salvador victory runs on virtual timer
-  await emu.run(1, 0);
-  assert.equal(scr.wideRenderer, null);
-  assert.equal(emu.bgStack.length, 0);
-  assert.ok(playedSongs.includes(11), "Miranda victory ending must play Gaiden track 11");
-  await emu.run(2, 1);
-  assert.equal(emu.bgStack.length, 0);
-  // Bad ending with simulated key press to exit infinite promptWait
-  let ioCalls = 0;
-  sys.onIO = s => { if (++ioCalls === 5) s.pushKey(0x1c, 0x0d); };
-  await emu.run("storm", 0);
-  sys.onIO = null;
-  assert.equal(emu.bgStack.length, 0);
-  assert.ok(playedSongs.includes(12), "Bad ending must play Gaiden track 12");
-
-  // 5. Gaiden bad ending modern story-card parity & legacy DOS fallback
+  // 4. Gaiden bad ending modern story-card parity & victory HD dispatch
   const bSpec = M.encodeState(worldMiranda, schema, codec);
   const stSpec = new M.GameState(bSpec, schema);
   stSpec.setCampaign("gaiden");
@@ -790,8 +776,9 @@ await test("Phase 6: Gaiden SFX 21/22 WAVs exist (not in BGM map), guild cancel 
   const journalSpec = M.buildGaidenBadEndingCardSpec(cardCtx, "journal", 0);
   assert.equal(journalSpec.picId, null, "journal omits shipwreck art like main campaign");
 
-  // Modern UI intercepts bad ending via showStoryCard without touching GaidenEnding framebuffer
+  // Modern UI intercepts bad ending via showStoryCard and victory via runGaidenVictoryEnding
   const shownCards = [];
+  const victoryCalls = [];
   const modernSongs = [];
   let fadedOut = 0;
   const modernCtx = {
@@ -813,6 +800,11 @@ await test("Phase 6: Gaiden SFX 21/22 WAVs exist (not in BGM map), guild cancel 
           return true;
         },
       },
+      workbenches: {
+        runGaidenVictoryEnding: async (code, heroId) => {
+          victoryCalls.push({ code, heroId });
+        },
+      },
     },
   };
   await M.runGaidenEnding(modernCtx, "noCrew", 0);
@@ -826,26 +818,8 @@ await test("Phase 6: Gaiden SFX 21/22 WAVs exist (not in BGM map), guild cancel 
   assert.equal(shownCards.length, 2);
   assert.equal(shownCards[1].spec.picId, null);
 
-  // Legacy UI fallback (showStoryCard -> false) runs 1:1 GaidenEnding framebuffer
-  const legacySongs = [];
-  let legacyIo = 0;
-  const legacySys = new M.Sys({ virtual: true, poll: async () => {} });
-  legacySys.onIO = s => { if (++legacyIo === 5) s.pushKey(0x1c, 0x0d); };
-  const legacyCtx = {
-    scr,
-    sys: legacySys,
-    codec,
-    state: stSpec,
-    rt: { year: 24, month: 3, day: 7 },
-    gaidenAssets: { endingData: ending },
-    bgm: { playGaidenSong: s => legacySongs.push(s), fadeOut: () => {} },
-    ui: {
-      stage: { enterClassicFramebuffer() {}, hideAllHuds() {} },
-      primitives: { showStoryCard: async () => false },
-    },
-  };
-  await M.runGaidenEnding(legacyCtx, "noCrew", 0);
-  assert.ok(legacySongs.includes(12), "Legacy fallback must run GaidenEnding framebuffer with track 12");
+  await M.runGaidenEnding(modernCtx, 2, 1);
+  assert.deepEqual(victoryCalls, [{ code: 2, heroId: 1 }]);
 });
 
 await test("Phase 7: Gaiden ItemShop (Genoa [9,21,58]), encodeTextLossy & itemInfo/itemInfoLines for all 100 items", () => {
@@ -913,10 +887,10 @@ await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles
   assert.equal(reg.duelDeckUrl("sea"), "assets/art/duel/deck_sea.png");
   assert.equal(reg.duelDeckUrl("port"), "assets/art/duel/deck_port.png");
   assert.equal(reg.duelDeckUrl("cliff"), "assets/art/gaiden/duel/deck_cliff.png");
-  assert.equal(reg.backgroundUrl("ending_cliff"), "assets/art/gaiden/hd/backgrounds/ending_cliff.png");
+  assert.equal(reg.backgroundUrl("ending_cliff"), "assets/art/gaiden/backgrounds/ending_cliff.png");
   reg.hdPortraits = true;
-  assert.equal(reg.portraitUrl(152), "assets/art/gaiden/hd/portraits/portrait_152.png");
-  assert.equal(reg.portraitUrl(152, false), "assets/art/gaiden/hd/portraits/portrait_152.png");
+  assert.equal(reg.portraitUrl(152), "assets/art/gaiden/portraits/portrait_152.png");
+  assert.equal(reg.portraitUrl(152, false), "assets/art/gaiden/portraits/portrait_152.png");
 
   const bM = M.encodeState(worldMiranda, schema, codec);
   const st = new M.GameState(bM, schema);
@@ -1058,10 +1032,10 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
 
   // 1) UW2 base mode uses +0x55 (85) -> HD discoveries pool
   assert.equal(art.itemIconOffset(), 0x55);
-  assert.equal(art.itemUrl(0), "./assets/art/hd/discoveries/disc_085.png");
+  assert.equal(art.itemUrl(0), "./assets/art/discoveries/disc_085.png");
   for (let i = 0; i < 128; i++) {
     const fn = `disc_${String(i).padStart(3, "0")}.png`;
-    const diskPath = path.join(assets, `art/hd/discoveries/${fn}`);
+    const diskPath = path.join(assets, `art/discoveries/${fn}`);
     assert.ok(fs.existsSync(diskPath), `Missing UW2 HD discovery PNG ${fn}`);
     assert.ok(fs.statSync(diskPath).size > 1024, `UW2 HD PNG ${fn} unexpectedly small`);
   }
@@ -1069,18 +1043,18 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
     const it = worldUw2.tables.items[i];
     const url = art.itemUrl(it.icon);
     const expectedIdx = String(it.icon + 0x55).padStart(3, "0");
-    assert.equal(url, `./assets/art/hd/discoveries/disc_${expectedIdx}.png`, `UW2 item[${i}] (${it.name}) mismatch`);
-    assert.ok(fs.existsSync(path.join(assets, `art/hd/discoveries/disc_${expectedIdx}.png`)), `Missing UW2 HD item PNG disc_${expectedIdx}.png`);
+    assert.equal(url, `./assets/art/discoveries/disc_${expectedIdx}.png`, `UW2 item[${i}] (${it.name}) mismatch`);
+    assert.ok(fs.existsSync(path.join(assets, `art/discoveries/disc_${expectedIdx}.png`)), `Missing UW2 HD item PNG disc_${expectedIdx}.png`);
   }
 
   // 2) Gaiden overlay uses +0x68 (104), fixing 匕首=disc_104 instead of disc_085 (penguin)
   art.setCampaignOverlay(gdManifest, "gaiden");
   assert.equal(art.itemIconOffset(), 0x68);
-  assert.equal(art.itemUrl(0), "./assets/art/gaiden/hd/discoveries/disc_104.png");
-  assert.notEqual(art.itemUrl(0), "./assets/art/gaiden/hd/discoveries/disc_085.png");
+  assert.equal(art.itemUrl(0), "./assets/art/gaiden/discoveries/disc_104.png");
+  assert.notEqual(art.itemUrl(0), "./assets/art/discoveries/disc_085.png");
   for (const k of Object.keys(gdManifest.discoveries)) {
     const fn = `disc_${String(Number(k)).padStart(3, "0")}.png`;
-    const diskPath = path.join(assets, `art/gaiden/hd/discoveries/${fn}`);
+    const diskPath = path.join(assets, `art/gaiden/discoveries/${fn}`);
     assert.ok(fs.existsSync(diskPath), `Missing Gaiden HD discovery PNG ${fn}`);
     assert.ok(fs.statSync(diskPath).size > 1024, `Gaiden HD PNG ${fn} unexpectedly small`);
   }
@@ -1090,8 +1064,8 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
       const it = wDoc.tables.items[i];
       const url = art.itemUrl(it.icon);
       const expectedIdx = String(it.icon + 0x68).padStart(3, "0");
-      assert.equal(url, `./assets/art/gaiden/hd/discoveries/disc_${expectedIdx}.png`, `${tag} item[${i}] (${it.name}) icon=${it.icon} mismatch`);
-      assert.ok(fs.existsSync(path.join(assets, `art/gaiden/hd/discoveries/disc_${expectedIdx}.png`)), `Missing Gaiden HD item PNG disc_${expectedIdx}.png`);
+      assert.equal(url, `./assets/art/gaiden/discoveries/disc_${expectedIdx}.png`, `${tag} item[${i}] (${it.name}) icon=${it.icon} mismatch`);
+      assert.ok(fs.existsSync(path.join(assets, `art/gaiden/discoveries/disc_${expectedIdx}.png`)), `Missing Gaiden HD item PNG disc_${expectedIdx}.png`);
     }
   }
 
@@ -1103,17 +1077,17 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
     const diskRel = url.replace("./assets/", "");
     assert.ok(fs.existsSync(path.join(assets, diskRel)), `Missing discovery file on disk: ${diskRel}`);
   }
-  assert.equal(art.discoveryUrl(98), "./assets/art/gaiden/hd/discoveries/disc_098.png"); // 狮身人面像
-  assert.equal(art.discoveryUrl(9), "./assets/art/hd/discoveries/disc_009.png"); // 莱昂企鹅
+  assert.equal(art.discoveryUrl(98), "./assets/art/gaiden/discoveries/disc_098.png"); // 狮身人面像
+  assert.equal(art.discoveryUrl(9), "./assets/art/discoveries/disc_009.png"); // 莱昂企鹅
 
   // 3) Kao.drawItemIcon draws Gaiden itemEntry (+0x68) and reverts cleanly when overlay is cleared
   const drawnPaths = [];
   const mockScr = { drawImage(img) { drawnPaths.push(img?.src ?? img); } };
   const kao = new M.Kao(art);
   art.loadImage = async () => null; // prevent async image load in Node
-  art.images.set("./assets/art/gaiden/hd/discoveries/disc_104.png", { src: "disc_104", naturalWidth: 256, naturalHeight: 256 });
-  art.images.set("./assets/art/gaiden/hd/discoveries/disc_164.png", { src: "disc_164", naturalWidth: 256, naturalHeight: 256 });
-  art.images.set("./assets/art/hd/discoveries/disc_085.png", { src: "uw2_disc_085", naturalWidth: 256, naturalHeight: 256 });
+  art.images.set("./assets/art/gaiden/discoveries/disc_104.png", { src: "disc_104", naturalWidth: 256, naturalHeight: 256 });
+  art.images.set("./assets/art/gaiden/discoveries/disc_164.png", { src: "disc_164", naturalWidth: 256, naturalHeight: 256 });
+  art.images.set("./assets/art/discoveries/disc_085.png", { src: "uw2_disc_085", naturalWidth: 256, naturalHeight: 256 });
   assert.equal(kao.drawItemIcon(mockScr, 0, 0x10, 0xc0, true), 0);
   assert.equal(kao.drawItemIcon(mockScr, 60, 0x10, 0xc0, true), 0);
   art.setCampaignOverlay(null);
@@ -1217,14 +1191,14 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
     // Initial selection is index 0 -> 匕首 (icon=0 -> disc_104.png)
     let imgs = findAll(fakeBody, el => el.tagName === "IMG");
     assert.equal(imgs.length, 1);
-    assert.equal(imgs[0].src, "./assets/art/gaiden/hd/discoveries/disc_104.png");
+    assert.equal(imgs[0].src, "./assets/art/gaiden/discoveries/disc_104.png");
     // Click each item row and confirm its illustration matches disc_(104 + item.icon).png
     for (let idx = 0; idx < testIds.length; idx++) {
       const rows = findAll(fakeBody, el => el.tagName === "BUTTON" && el.classList.contains("uw2-row-card"));
       rows[idx].dispatch("click", {});
       imgs = findAll(fakeBody, el => el.tagName === "IMG");
       const it = st.model.item(testIds[idx]);
-      const expected = `./assets/art/gaiden/hd/discoveries/disc_${String(it.icon + 0x68).padStart(3, "0")}.png`;
+      const expected = `./assets/art/gaiden/discoveries/disc_${String(it.icon + 0x68).padStart(3, "0")}.png`;
       assert.equal(imgs[0]?.src, expected, `runDomBelongings row ${idx} (item ${testIds[idx]}) expected ${expected}`);
     }
     const closeBtn = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0];
@@ -1249,10 +1223,10 @@ await test("Gaiden portrait fallback resolves Miranda/Salvador saves cleanly and
   st.setCampaign("gaiden");
   st.model.person(0).portrait = 0;
   st.model.person(1).portrait = 0;
-  assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(st.model.person(0)), { isGaiden: true, personId: 0 }), "./assets/art/gaiden/hd/portraits/portrait_130.png");
-  assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(st.model.person(1)), { isGaiden: true, personId: 1 }), "./assets/art/gaiden/hd/portraits/portrait_131.png");
+  assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(st.model.person(0)), { isGaiden: true, personId: 0 }), "./assets/art/gaiden/portraits/portrait_130.png");
+  assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(st.model.person(1)), { isGaiden: true, personId: 1 }), "./assets/art/gaiden/portraits/portrait_131.png");
   assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(st.model.person(2)), { isGaiden: true, personId: 2 }), null);
-  assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(st.model.person(5)), { isGaiden: true, personId: 5 }), "./assets/art/hd/portraits/named/portrait_058.png");
+  assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(st.model.person(5)), { isGaiden: true, personId: 5 }), "./assets/art/portraits/named/portrait_058.png");
 
   // Legacy KOUKAIGD.DAT import also upgrades zeroed protagonist portraits 0/1 -> 130/131
   const rawSlot = new Uint8Array(M.GAIDEN_LEGACY_SLOT_SIZE);
@@ -1270,7 +1244,7 @@ await test("Gaiden portrait fallback resolves Miranda/Salvador saves cleanly and
   // Base UW2 keeps person(0) portrait=0 -> João Ferrero
   art.setCampaignOverlay(null);
   const stUw2 = new M.GameState(uw2Init, schema);
-  assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(stUw2.model.person(0)), { isGaiden: false, personId: 0 }), "./assets/art/hd/portraits/named/portrait_000.png");
+  assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(stUw2.model.person(0)), { isGaiden: false, personId: 0 }), "./assets/art/portraits/named/portrait_000.png");
 });
 
 await test("NavalBattle.desert advances linked list past loyal captains and removes disloyal ones without hanging", async () => {

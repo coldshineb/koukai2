@@ -51,6 +51,7 @@ export { runDomSettingsModal } from "../../web/src/ui/settings_modal.ts";
 export { findEditableTarget, showEditContextMenu, closeEditContextMenu, initEditContextMenu } from "../../web/src/ui/edit_context_menu.ts";
 export { pickCrewSpeaker, setHeroMoney, setPartySalaryUnit, setPortBuildDays, writeCstrAtAddr, fleetShipSlot, heroFleet, heroOrDockSlot } from "../../web/src/model/world_helpers.ts";
 export { GameConst, ShipSlotFlag, SkillFlag, WorkDS } from "../../web/src/model/flags.ts";
+export { playHdUw2Ending, playHdGaidenEnding } from "../../web/src/ui/modern/hd_ending_player.ts";
 `,
   "utf8",
 );
@@ -1570,12 +1571,12 @@ await test("mountDomWorldChart preloads hd seachip sheet", async () => {
         graphEntry: () => null,
         sheet: name => (name === "seachip" ? { cols: 16, tileW: 16, tileH: 16, w: 256, h: 128, count: 128 } : null),
         sheetUrl: name => `/assets/art/sheets/${name}.png`,
-        hdSheetUrl: name => `/assets/art/hd/sheets/${name}.png`,
+        hdSheetUrl: name => `/assets/art/sheets/hd/${name}.png`,
         getImage: () => null,
         loadImage: async url => { loadedUrls.push(url); return {}; },
       },
     });
-    assert.ok(loadedUrls.includes("/assets/art/hd/sheets/seachip.png"), `expected HD seachip preload, got: ${loadedUrls.join(",")}`);
+    assert.ok(loadedUrls.includes("/assets/art/sheets/hd/seachip.png"), `expected HD seachip preload, got: ${loadedUrls.join(",")}`);
   });
 });
 
@@ -1653,7 +1654,7 @@ await test("runDomTreasureChartModal uses pure HD seachip without world minimap,
       baseUrl: "/assets/art",
       sheet: () => ({ cols: 16, w: 128, h: 128, tileW: 8, tileH: 8, count: 256 }),
       sheetUrl: () => "/assets/art/sheets/seachip.png",
-      hdSheetUrl: () => "/assets/art/hd/sheets/seachip.png",
+      hdSheetUrl: () => "/assets/art/sheets/hd/seachip.png",
       getImage: () => null,
       loadImage: async url => {
         loadedUrls.push(url);
@@ -1673,7 +1674,7 @@ await test("runDomTreasureChartModal uses pure HD seachip without world minimap,
     });
     await new Promise(r => setTimeout(r, 10));
 
-    assert.ok(loadedUrls.includes("/assets/art/hd/sheets/seachip.png"), "treasure chart loads HD seachip sheet");
+    assert.ok(loadedUrls.includes("/assets/art/sheets/hd/seachip.png"), "treasure chart loads HD seachip sheet");
     assert.ok(!loadedUrls.some(u => u.includes("g1_25")), "no global minimap spoiler loaded");
 
     const allText = findAll(fakeBody, el => Boolean(el.textContent)).map(el => el.textContent).join(" ");
@@ -2621,7 +2622,7 @@ await test("Duel HUD renders plaques/tug-of-war/ticker, cleans move cards with w
     const art = {
       baseUrl: "./assets/art",
       manifest: { duel: {} },
-      backgroundUrl: name => (name === "duel_bg" ? "./assets/art/hd/backgrounds/duel_sea.png" : null),
+      backgroundUrl: name => (name === "duel_bg" ? "./assets/art/backgrounds/duel_sea.png" : null),
       duelDeckUrl: () => "./assets/art/duel/deck_sea.png",
       getImage: url => (url.includes("duel_sea.png") ? hdBgImg : url.includes("deck_sea.png") ? legacyDeckImg : null),
       portraitUrl: () => null,
@@ -2701,6 +2702,58 @@ await test("Duel HUD renders plaques/tug-of-war/ticker, cleans move cards with w
     assert.equal(await movePromise2, 1, "ArrowRight + Enter confirms move index 1");
 
     M.hideDomDuelHud();
+  });
+});
+
+await test("playHdUw2Ending & playHdGaidenEnding mount HD cinema overlay, switch BGM, and clean up on Esc skip", async () => {
+  await withFakeDom(async ({ fakeWin, fakeBody, findAll }) => {
+    const scriptsJson = JSON.parse(fs.readFileSync(path.join(ROOT, "web/assets/data/ending_scripts.json"), "utf8"));
+    const gaidenEndingJson = JSON.parse(fs.readFileSync(path.join(ROOT, "web/assets/gaiden/data/ending_data.json"), "utf8"));
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async url => {
+      const s = String(url);
+      if (s.includes("ending_scripts.json")) return { ok: true, json: async () => scriptsJson };
+      if (s.includes("ending_data.json")) return { ok: true, json: async () => gaidenEndingJson };
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+    try {
+      const songs = [];
+      const ctx = {
+        ASSETS: "./assets",
+        art: {
+          portraitUrl: id => `assets/art/portraits/named/portrait_${String(id).padStart(3, "0")}.png`,
+          endingUrl: id => `assets/art/ending/end_${String(id).padStart(2, "0")}.png`,
+          eventUrl: (p, i) => `assets/art/events/event${p}_${String(i).padStart(2, "0")}.png`,
+          backgroundUrl: k => `assets/art/gaiden/backgrounds/${k}.png`,
+        },
+        bgm: {
+          playSong: s => songs.push(["uw2", s]),
+          playGaidenSong: s => songs.push(["gaiden", s]),
+          setLoop() {},
+          fadeOut() {},
+        },
+        sys: { flush() {} },
+        ui: { stage: { hideAllHuds() {} } },
+      };
+
+      const pUw2 = M.playHdUw2Ending(ctx, { hero: 0, isRank9: false, givenName: "约翰", familyName: "法雷尔" });
+      await new Promise(r => setTimeout(r, 30));
+      assert.equal(findAll(fakeBody, el => el.className === "uw2-hd-ending").length, 1, "mounts UW2 HD ending overlay");
+      assert.ok(songs.some(x => x[0] === "uw2" && x[1] === 1), "plays UW2 ending BGM 1");
+      fakeWin.dispatch("keydown", { key: "Escape", preventDefault() {}, stopImmediatePropagation() {} });
+      const resUw2 = await pUw2;
+      assert.equal(resUw2.exit, "end");
+      assert.equal(findAll(fakeBody, el => el.className === "uw2-hd-ending").length, 0, "removes overlay on Esc skip");
+
+      const pGd = M.playHdGaidenEnding(ctx, 1, 0);
+      await new Promise(r => setTimeout(r, 30));
+      assert.equal(findAll(fakeBody, el => el.className === "uw2-hd-ending").length, 1, "mounts Gaiden HD ending overlay");
+      fakeWin.dispatch("keydown", { key: "Escape", preventDefault() {}, stopImmediatePropagation() {} });
+      await pGd;
+      assert.equal(findAll(fakeBody, el => el.className === "uw2-hd-ending").length, 0, "removes Gaiden overlay on Esc skip");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });
 

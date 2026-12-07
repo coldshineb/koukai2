@@ -49,16 +49,11 @@ export interface ArtManifest {
   events: Record<string, ArtEntry[]>;
   backgrounds: Record<string, ArtEntry>;
   sheets?: Record<string, ArtSheetEntry>;
-  ending?: ArtEntry[];
-  endingFaces?: ArtEntry[];
-  opening?: Record<string, ArtEntry[]>;
+  ending?: Array<ArtEntry | null>;
   duel?: DuelManifest;
   graph?: Record<string, ArtEntry[]>;
   kaoParts?: Record<string, ArtSheetEntry>;
 }
-
-const HD_GRAPH_IDS = new Set([24, 53, 54, 55, 56, 57, 58, 59, 61, 63, 64]);
-const HD_ENDING_IDS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 10, 15, 23, 30, 37, 45, 56]);
 
 export class ArtRegistry {
   readonly baseUrl: string;
@@ -254,24 +249,24 @@ export class ArtRegistry {
     const evictMatching = (keys: Iterable<string>, dropFn: (u: string) => boolean): boolean => {
       let did = false;
       for (const url of [...keys]) {
-        const mBld = /\/hd\/buildings\/bld_style_(\d+)(?:_nrm|_mat)?\.png$/.exec(url);
+        const mBld = /\/buildings\/bld_style_(\d+)(?:_nrm|_mat)?\.png$/.exec(url);
         if (mBld) {
           if (Number(mBld[1]) !== activeStyle && dropFn(url)) did = true;
           continue;
         }
-        if (dropGround && /\/hd\/buildings\/hd_(?:ground_atlas|door_arrows|port_props)(?:_nrm)?\.png$/.test(url)) {
+        if (dropGround && /\/buildings\/hd_(?:ground_atlas|door_arrows|port_props)(?:_nrm)?\.png$/.test(url)) {
           if (dropFn(url)) did = true;
           continue;
         }
-        if (/\/art\/(?:gaiden\/)?(?:hd\/)?(?:opening_hd|opening|ending|events|duel)\//.test(url)) {
+        if (/\/art\/(?:gaiden\/)?(?:opening|ending|events|duel)\//.test(url)) {
           if (dropFn(url)) did = true;
           continue;
         }
-        if (/\/art\/hd\/graph\//.test(url) || (dropGround && /\/art\/hd\/interiors\//.test(url))) {
+        if (/\/art\/graph\//.test(url) || (dropGround && /\/art\/interiors\//.test(url))) {
           if (dropFn(url)) did = true;
           continue;
         }
-        if (/\/(?:hd\/)?sheets\/(?:battle_|naval_battle|board_fx|gamble_)/.test(url)) {
+        if (/\/sheets\/(?:hd\/)?(?:battle_|naval_battle|board_fx|gamble_)/.test(url)) {
           if (dropFn(url)) did = true;
           continue;
         }
@@ -375,20 +370,15 @@ export class ArtRegistry {
   portraitEntry(faceId: number, _allowHd = true): ArtEntry | null {
     const k = String(faceId & 0xff);
     const ov = this.overlayManifest?.portraits?.[k];
-    if (ov) {
-      return this.markOverlay({ ...ov, path: `hd/${ov.path}` });
-    }
-    const base = this.manifest?.portraits[k] ?? null;
-    if (!base) return null;
-    return { ...base, path: `hd/${base.path}` };
+    if (ov) return this.markOverlay(ov);
+    return this.manifest?.portraits[k] ?? null;
   }
 
   discoveryEntry(id: number): ArtEntry | null {
     const k = String(id & 0xff);
     const ov = this.overlayManifest?.discoveries?.[k];
-    if (ov) return this.markOverlay({ ...ov, path: `hd/${ov.path}` });
-    const base = this.manifest?.discoveries[k] ?? null;
-    return base ? { ...base, path: `hd/${base.path}` } : null;
+    if (ov) return this.markOverlay(ov);
+    return this.manifest?.discoveries[k] ?? null;
   }
 
   /** 道具小图在 discoveries 图集池中的起始索引偏移（本篇 0x55 = 85；外传新增 19 格发现物后移至 0x68 = 104） */
@@ -416,34 +406,22 @@ export class ArtRegistry {
   graphEntry(fileName: string, index: number): ArtEntry | null {
     const key = fileName.toUpperCase();
     const list = this.manifest?.graph?.[key];
-    if (key === "GRAPH.DAT" && list?.[index]) {
-      if (index >= 6 && index <= 21) {
-        return { ...list[index], path: `hd/interiors/building_${String(index - 6).padStart(2, "0")}.png` };
-      }
-      if (HD_GRAPH_IDS.has(index)) {
-        return { ...list[index], path: `hd/graph/g1_${String(index).padStart(2, "0")}.png` };
-      }
-      return list[index];
-    }
     if (list?.[index]) return list[index];
     // 外传 EVENT.DAT (或 EVENT1..2.DAT 映射至 overlayManifest.events.gaiden)
     if (this.overlayManifest?.events?.gaiden && /^EVENT\d*\.DAT$/i.test(fileName)) {
       const ov = this.overlayManifest.events.gaiden[index];
-      if (ov) return this.markOverlay({ ...ov, path: `hd/${ov.path}` });
+      if (ov) return this.markOverlay(ov);
     }
     // 兼容 EVENT0.DAT..EVENT6.DAT
     const m = /^EVENT(\d)\.DAT$/i.exec(fileName);
     if (m) {
-      const entry = this.manifest?.events[`event${m[1]}`]?.[index];
-      return entry ? { ...entry, path: `hd/${entry.path}` } : null;
+      return this.manifest?.events[`event${m[1]}`]?.[index] ?? null;
     }
     return null;
   }
 
   kaoPartSheet(name: string): ArtSheetEntry | null {
-    const base = this.manifest?.kaoParts?.[name] ?? null;
-    if (!base) return null;
-    return { ...base, path: `hd/${base.path}` };
+    return this.manifest?.kaoParts?.[name] ?? null;
   }
 
   portraitUrl(faceId: number, allowHd = true): string | null {
@@ -453,7 +431,7 @@ export class ArtRegistry {
   /** 外传角色预览头像路径（新游戏角色选择卡片在激活外传 overlay 前调用） */
   gaidenPortraitUrl(faceId: number): string {
     const idStr = String(faceId & 0xff).padStart(3, "0");
-    return `${this.baseUrl}/gaiden/hd/portraits/portrait_${idStr}.png`;
+    return `${this.baseUrl}/gaiden/portraits/portrait_${idStr}.png`;
   }
 
   discoveryUrl(id: number): string | null {
@@ -470,7 +448,7 @@ export class ArtRegistry {
     const hasEntry = Boolean(this.overlayManifest?.buildings?.[k] || this.manifest?.buildings[k]);
     if (!hasEntry) return null;
     return idx >= 0 && idx <= 15
-      ? `${this.baseUrl}/hd/interiors/building_${String(idx).padStart(2, "0")}.png`
+      ? `${this.baseUrl}/interiors/building_${String(idx).padStart(2, "0")}.png`
       : this.resolve(this.overlayManifest?.buildings?.[k], true) ?? this.resolve(this.manifest?.buildings[k]);
   }
 
@@ -491,25 +469,16 @@ export class ArtRegistry {
 
   eventUrl(heroNo: number, picId: number): string | null {
     const ov = this.overlayManifest?.events?.gaiden?.[picId];
-    if (ov) {
-      return this.resolve({ ...ov, path: `hd/${ov.path}` }, true);
-    }
+    if (ov) return this.resolve(ov, true);
     const key = `event${heroNo}`;
-    const entry = this.manifest?.events[key]?.[picId];
-    return entry ? this.resolve({ ...entry, path: `hd/${entry.path}` }) : null;
+    return this.resolve(this.manifest?.events[key]?.[picId]);
   }
 
   backgroundUrl(name: string): string | null {
     const ov = this.overlayManifest?.backgrounds?.[name];
-    if (ov) {
-      return name === "ending_cliff"
-        ? this.resolve({ ...ov, path: `hd/${ov.path}` }, true)
-        : this.resolve(ov, true);
-    }
-    if (name === "duel_bg") {
-      return `${this.baseUrl}/hd/backgrounds/duel_sea.png`;
-    }
-    return this.resolve(this.manifest?.backgrounds[name]);
+    if (ov) return this.resolve(ov, true);
+    const key = name === "duel_bg" ? "duel_sea" : name;
+    return this.resolve(this.manifest?.backgrounds[key]);
   }
 
   duelDeckUrl(mode: "sea" | "port" | "cliff"): string | null {
@@ -545,7 +514,7 @@ export class ArtRegistry {
   hdSheetUrl(name: string): string | null {
     if (!this.sheet(name)) return null;
     if (name === "chars" && this.overlayManifest?.sheets?.chars && this.overlayBaseUrl) {
-      return `${this.overlayBaseUrl}/hd/sheets/chars.png`;
+      return `${this.overlayBaseUrl}/sheets/hd/chars.png`;
     }
     if (
       name === "chars" ||
@@ -558,7 +527,7 @@ export class ArtRegistry {
       name === "battle_ball" ||
       name === "board_fx"
     ) {
-      return `${this.baseUrl}/hd/sheets/${name}.png`;
+      return `${this.baseUrl}/sheets/hd/${name}.png`;
     }
     return null;
   }
@@ -566,10 +535,10 @@ export class ArtRegistry {
   hdSheetNormalUrl(name: string): string | null {
     if (!this.sheet(name)) return null;
     if (name === "chars" && this.overlayManifest?.sheets?.chars && this.overlayBaseUrl) {
-      return `${this.overlayBaseUrl}/hd/sheets/chars_nrm.png`;
+      return `${this.overlayBaseUrl}/sheets/hd/chars_nrm.png`;
     }
     if (name === "chars" || name === "seachip" || name === "sea_ships") {
-      return `${this.baseUrl}/hd/sheets/${name}_nrm.png`;
+      return `${this.baseUrl}/sheets/hd/${name}_nrm.png`;
     }
     return null;
   }
@@ -577,59 +546,52 @@ export class ArtRegistry {
   hdSheetMatUrl(name: string): string | null {
     if (!this.sheet(name)) return null;
     if (name === "seachip") {
-      return `${this.baseUrl}/hd/sheets/${name}_mat.png`;
+      return `${this.baseUrl}/sheets/hd/${name}_mat.png`;
     }
     return null;
   }
 
   hdBuildingUrl(style: number): string {
-    return `${this.baseUrl}/hd/buildings/bld_style_${style}.png`;
+    return `${this.baseUrl}/buildings/bld_style_${style}.png`;
   }
 
   hdBuildingNormalUrl(style: number): string {
-    return `${this.baseUrl}/hd/buildings/bld_style_${style}_nrm.png`;
+    return `${this.baseUrl}/buildings/bld_style_${style}_nrm.png`;
   }
 
   hdBuildingMatUrl(style: number): string {
-    return `${this.baseUrl}/hd/buildings/bld_style_${style}_mat.png`;
+    return `${this.baseUrl}/buildings/bld_style_${style}_mat.png`;
   }
 
   hdGroundAtlasUrl(): string {
-    return `${this.baseUrl}/hd/buildings/hd_ground_atlas.png`;
+    return `${this.baseUrl}/buildings/hd_ground_atlas.png`;
   }
 
   hdGroundNormalUrl(): string {
-    return `${this.baseUrl}/hd/buildings/hd_ground_atlas_nrm.png`;
+    return `${this.baseUrl}/buildings/hd_ground_atlas_nrm.png`;
   }
 
   hdDoorArrowsUrl(): string {
-    return `${this.baseUrl}/hd/buildings/hd_door_arrows.png`;
+    return `${this.baseUrl}/buildings/hd_door_arrows.png`;
   }
 
   hdDoorArrowsNormalUrl(): string {
-    return `${this.baseUrl}/hd/buildings/hd_door_arrows_nrm.png`;
+    return `${this.baseUrl}/buildings/hd_door_arrows_nrm.png`;
   }
 
   hdPortPropsUrl(): string {
-    return `${this.baseUrl}/hd/buildings/hd_port_props.png`;
+    return `${this.baseUrl}/buildings/hd_port_props.png`;
   }
 
   hdPortPropsNormalUrl(): string {
-    return `${this.baseUrl}/hd/buildings/hd_port_props_nrm.png`;
+    return `${this.baseUrl}/buildings/hd_port_props_nrm.png`;
   }
 
   hdBattleTerrainPropsUrl(): string {
-    return `${this.baseUrl}/hd/sheets/battle_terrain_props.png`;
+    return `${this.baseUrl}/sheets/hd/battle_terrain_props.png`;
   }
 
   endingUrl(index: number): string | null {
-    const entry = this.manifest?.ending?.[index];
-    if (!entry) return null;
-    return HD_ENDING_IDS.has(index) ? this.resolve({ ...entry, path: `hd/${entry.path}` }) : this.resolve(entry);
-  }
-
-  openingUrl(pack: number, index: number): string | null {
-    const key = `op${String(pack).padStart(2, "0")}`;
-    return this.resolve(this.manifest?.opening?.[key]?.[index]);
+    return this.resolve(this.manifest?.ending?.[index]);
   }
 }

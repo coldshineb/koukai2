@@ -168,7 +168,7 @@ function buildScenes(): OpeningSceneSpec[] {
 }
 
 export async function playHdOpening(ctx: any): Promise<void> {
-  const baseUrl = `${String(ctx.ASSETS || "./assets").replace(/\/+$/, "")}/art/opening_hd/`;
+  const baseUrl = `${String(ctx.ASSETS || "./assets").replace(/\/+$/, "")}/art/opening/`;
   const scenes = buildScenes();
 
   const imgKeys = new Set<string>([
