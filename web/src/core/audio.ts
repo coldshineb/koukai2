@@ -1,6 +1,5 @@
 // audio.ts — BGM (支持 PS1 重制版 mp3 与 30 周年纪念 CD 重编版热切换)
 import { loadJSON } from "./assets.ts";
-import type { SfxPort } from "./sfx.ts";
 
 export const SONG_TO_DRIVER = [21, 19, 22, 18, 2, 3, 4, 7, 6, 5, 11, 9, 8, 10, 1, 13, 14, 15, 16, 20, 17, 12, 0, 0] as const;
 
@@ -68,7 +67,6 @@ export class BGM {
   _retryCount = 0;
   _retryTimer: ReturnType<typeof setTimeout> | 0 = 0;
   _pendingMetaCb: (() => void) | null = null;
-  _sfxCache: Map<string, Promise<AudioBuffer | null>> | null = null;
   map: BgmMapData = {};
   next: { f: string; loop: boolean } | null = null;
   fading = false;
@@ -187,43 +185,6 @@ export class BGM {
       return this.playFile(f, !(this.campaignMap.once || []).includes(gdId));
     }
     return Promise.resolve();
-  }
-
-  playGaidenSfx(songId: number, sfxPort?: SfxPort | null): void {
-    if (sfxPort?.muted || sfxPort?.volume === 0) return;
-    if (sfxPort?.state && !(sfxPort.state.model.globals.options & 8)) return;
-    const rel = songId === 27 ? "gaiden/gd_inn_sleep.wav" : `gaiden/sfx/gd_sfx_${songId}.wav`;
-    const url = this.base + "/../bgm/" + rel;
-    const vol = sfxPort ? Math.max(0, Math.min(1, sfxPort.volume ?? 0.8)) : this.effectiveVolume;
-    const ac = sfxPort?.ac;
-    if (ac && typeof fetch === "function") {
-      if (ac.state === "suspended") ac.resume().catch(() => {});
-      this._sfxCache ??= new Map();
-      let bufPromise = this._sfxCache.get(url);
-      if (!bufPromise) {
-        bufPromise = fetch(url)
-          .then(r => (r.ok ? r.arrayBuffer() : null))
-          .then(ab => (ab ? ac.decodeAudioData(ab) : null))
-          .catch(() => null);
-        this._sfxCache.set(url, bufPromise);
-      }
-      bufPromise.then(buf => {
-        if (!buf) return;
-        const src = ac.createBufferSource();
-        src.buffer = buf;
-        const g = ac.createGain();
-        g.gain.value = vol;
-        src.connect(g);
-        g.connect(ac.destination);
-        src.start();
-      }).catch(() => {});
-      return;
-    }
-    if (typeof Audio === "undefined") return;
-    const el = new Audio(url);
-    el.loop = false;
-    el.volume = vol;
-    el.play().catch(() => {});
   }
 
   async setPack(pack: string): Promise<void> {

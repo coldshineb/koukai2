@@ -21,6 +21,7 @@ export { createScrollMemory, syncAndroidSafeInsets, initSafeAreaSync, getSafeIns
 export { calcLandWaterMatchFood } from "../../web/src/ui/sea_modal.ts";
 export { ArtRegistry } from "../../web/src/core/art_registry.ts";
 export { TextCodec, encodeState } from "../../web/src/game/data.ts";
+export { SfxPort, UW2_SFX_TABLE, GAIDEN_WAV_SFX_IDS } from "../../web/src/core/sfx.ts";
 `,
   "utf8",
 );
@@ -407,6 +408,211 @@ await test("calcLandWaterMatchFood fills ship deficits first then fleet water sh
     { slot: 0, name: "A", captain: "C1", crew: 30, waterRaw: 250, foodRaw: 200, usedCargo: 45, maxCargo: 50, free: 5 },
   ]);
   assert.equal(alreadyFull.size, 0, "returns empty map when water already >= food");
+});
+
+await test("Unified SfxPort plays normalized UW2 + Gaiden WAVs via shared gainNode and supports off()/guards/HTML fallback", async () => {
+  const origAudioCtx = globalThis.AudioContext;
+  const origFetch = globalThis.fetch;
+  const origAudio = globalThis.Audio;
+
+  // 1. Verify all 9 UW2 & 14 Gaiden WAV files exist, are 16-bit PCM RIFF/WAVE, non-empty, and normalized <= 0.56 peak
+  const uw2Files = Object.values(M.UW2_SFX_TABLE).map(e => e.file);
+  const gaidenFiles = [...M.GAIDEN_WAV_SFX_IDS]
+    .filter(id => id !== 27)
+    .map(id => `gaiden/sfx/gd_sfx_${id}.wav`);
+  for (const rel of [...uw2Files, ...gaidenFiles]) {
+    const full = path.join(ROOT, "web/bgm", rel);
+    assert.ok(fs.existsSync(full), `Missing SFX WAV: ${full}`);
+    const buf = fs.readFileSync(full);
+    assert.equal(buf.toString("ascii", 0, 4), "RIFF", `${rel} must be RIFF`);
+    assert.equal(buf.toString("ascii", 8, 12), "WAVE", `${rel} must be WAVE`);
+    assert.equal(buf.readUInt16LE(34), 16, `${rel} must be normalized 16-bit PCM`);
+    const dataSz = buf.readUInt32LE(40);
+    assert.ok(dataSz > 2000, `${rel} must have non-trivial audio payload`);
+    let maxAbs = 0;
+    for (let off = 44; off + 2 <= buf.length; off += 2) {
+      const s = Math.abs(buf.readInt16LE(off)) / 32768;
+      if (s > maxAbs) maxAbs = s;
+    }
+    assert.ok(maxAbs > 0.05 && maxAbs <= 0.56, `${rel} peak=${maxAbs.toFixed(3)} out of normalized bounds`);
+  }
+
+  class MockGainNode {
+    constructor() {
+      this.gain = { value: 1 };
+      this.connectedTo = [];
+    }
+    connect(dst) { this.connectedTo.push(dst); }
+  }
+  class MockBufferSource {
+    constructor() {
+      this.buffer = null;
+      this.loop = false;
+      this.connectedTo = [];
+      this.started = false;
+      this.stopped = false;
+      this.onended = null;
+    }
+    connect(dst) { this.connectedTo.push(dst); }
+    start() { this.started = true; }
+    stop() { this.stopped = true; }
+  }
+
+  const createdSources = [];
+  const fetchedUrls = [];
+  const fakeDestination = { kind: "destination" };
+
+  globalThis.AudioContext = class MockAudioContext {
+    constructor() {
+      this.state = "running";
+      this.currentTime = 0;
+      this.destination = fakeDestination;
+    }
+    resume() { return Promise.resolve(); }
+    createGain() { return new MockGainNode(); }
+    createBufferSource() {
+      const s = new MockBufferSource();
+      createdSources.push(s);
+      return s;
+    }
+    decodeAudioData() { return Promise.resolve({ duration: 1.2 }); }
+  };
+  globalThis.fetch = url => {
+    fetchedUrls.push(url);
+    return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) });
+  };
+
+  // 2. Headless log-only SfxPort logs commands without fetching
+  const logged = [];
+  const headless = new M.SfxPort(null, { log: m => logged.push(m) });
+  headless.state = { model: { globals: { options: 8 } } };
+  headless.voice(0x0bec);
+  headless.note(0x24);
+  headless.off();
+  assert.equal(logged.length, 5);
+  assert.equal(fetchedUrls.length, 0);
+
+  // 3. Unified Web Audio SfxPort
+  const sfx = new M.SfxPort("./assets/../bgm", { gain: 1 });
+  sfx.state = { model: { globals: { options: 8 } } };
+  sfx.setVolume(0.8);
+
+  // Guard checks
+  sfx.setMuted(true);
+  sfx.playGaidenSfx(21);
+  sfx.voice(0x0bec);
+  sfx.note(0x24);
+  assert.equal(fetchedUrls.length, 0, "muted sfxPort must not fetch/play");
+  sfx.setMuted(false);
+
+  sfx.setVolume(0);
+  sfx.playGaidenSfx(21);
+  assert.equal(fetchedUrls.length, 0, "zero-volume sfxPort must not fetch/play");
+  sfx.setVolume(0.8);
+
+  sfx.state.model.globals.options = 0;
+  sfx.playGaidenSfx(21);
+  sfx.note(0x24);
+  assert.equal(fetchedUrls.length, 0, "options & 8 === 0 must not fetch/play");
+  sfx.state.model.globals.options = 8;
+
+  // Looping UW2 FM voice (0x0c5a storm)
+  sfx.voice(0x0c5a);
+  sfx.note(0x30);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(fetchedUrls[0], "./assets/../bgm/sfx/uw2_0c5a.wav");
+  assert.equal(createdSources.length, 1);
+  assert.equal(createdSources[0].started, true);
+  assert.equal(createdSources[0].loop, true);
+  assert.equal(sfx.gainNode.connectedTo[0], fakeDestination);
+  assert.equal(createdSources[0].connectedTo[0].connectedTo[0], sfx.gainNode);
+
+  // off() stops active looping source
+  sfx.off();
+  assert.equal(createdSources[0].stopped, true);
+
+  // Stale in-flight fetch cancellation when off() occurs before decode finishes
+  sfx.voice(0x0bec);
+  sfx.note(0x24);
+  sfx.off();
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(createdSources.length, 1, "stale in-flight UW2 fetch cancelled by off()");
+
+  // One-shot UW2 FM voice (0x0bec cannon)
+  sfx.voice(0x0bec);
+  sfx.note(0x24);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(createdSources.length, 2);
+  assert.equal(createdSources[1].loop, false);
+  assert.equal(fetchedUrls[fetchedUrls.length - 1], "./assets/../bgm/sfx/uw2_0bec.wav");
+
+  // Gaiden WAV SFX uses the exact same SfxPort bus & live volume/mute
+  sfx.playGaidenSfx(21);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(fetchedUrls[fetchedUrls.length - 1], "./assets/../bgm/gaiden/sfx/gd_sfx_21.wav");
+  assert.equal(createdSources.length, 3);
+  assert.ok(Math.abs(sfx.gainNode.gain.value - 0.8) < 1e-9);
+
+  sfx.setVolume(0.25);
+  assert.ok(Math.abs(sfx.gainNode.gain.value - 0.25) < 1e-9);
+  sfx.setMuted(true);
+  assert.equal(sfx.gainNode.gain.value, 0);
+  sfx.setMuted(false);
+  assert.ok(Math.abs(sfx.gainNode.gain.value - 0.25) < 1e-9);
+
+  // 4. HTMLAudioElement fallback path (no AudioContext)
+  delete globalThis.AudioContext;
+  const htmlInstances = [];
+  globalThis.Audio = class MockHtmlAudio {
+    constructor(src) {
+      this.src = src;
+      this.loop = false;
+      this.volume = 1;
+      this.paused = false;
+      this._listeners = new Map();
+      htmlInstances.push(this);
+    }
+    addEventListener(ev, fn) { this._listeners.set(ev, fn); }
+    play() { return Promise.resolve(); }
+    pause() { this.paused = true; }
+    emit(ev) {
+      const fn = this._listeners.get(ev);
+      if (fn) { this._listeners.delete(ev); fn(); }
+    }
+  };
+
+  const sfxHtml = new M.SfxPort("./assets/../bgm");
+  sfxHtml.state = { model: { globals: { options: 8 } } };
+  sfxHtml.setVolume(0.8);
+
+  sfxHtml.voice(0x0c5a);
+  sfxHtml.note(0x30);
+  assert.equal(htmlInstances.length, 1);
+  const elFm = htmlInstances[0];
+  assert.equal(elFm.loop, true);
+  assert.ok(Math.abs(elFm.volume - 0.8) < 1e-9);
+  sfxHtml.off();
+  assert.equal(elFm.paused, true);
+
+  sfxHtml.playGaidenSfx(26);
+  assert.equal(htmlInstances.length, 2);
+  const elGd = htmlInstances[1];
+  assert.ok(Math.abs(elGd.volume - 0.8) < 1e-9);
+
+  sfxHtml.setVolume(0.2);
+  assert.ok(Math.abs(elGd.volume - 0.2) < 1e-9);
+  sfxHtml.setMuted(true);
+  assert.equal(elGd.volume, 0);
+  sfxHtml.setMuted(false);
+  assert.ok(Math.abs(elGd.volume - 0.2) < 1e-9);
+
+  elGd.emit("ended");
+  sfxHtml.setVolume(0.9);
+  assert.ok(Math.abs(elGd.volume - 0.2) < 1e-9);
+
+  if (origAudioCtx === undefined) delete globalThis.AudioContext; else globalThis.AudioContext = origAudioCtx;
+  if (origFetch === undefined) delete globalThis.fetch; else globalThis.fetch = origFetch;
+  if (origAudio === undefined) delete globalThis.Audio; else globalThis.Audio = origAudio;
 });
 
 console.log(`[platform_storage_tests] passed=${passed} failed=${failed}`);

@@ -10,6 +10,7 @@ import {
   waitDomContinue,
 } from "../ui/modal_base.ts";
 import { hideDomWorldHud } from "../ui/world_hud.ts";
+import { GAIDEN_WAV_SFX_IDS } from "./sfx.ts";
 import {
   extractLeadingSpeakerTag,
   getBuildingLabel,
@@ -515,14 +516,8 @@ export class ModernScenarioHost implements IScenarioHost {
       else this.c.bgm?.playSong?.(song);
       return;
     }
-    const GAIDEN_WAV_SFX = new Set([15, 16, 20, 21, 22, 23, 25, 26, 27, 35, 36, 37, 40, 41, 42]);
-    if (GAIDEN_WAV_SFX.has(song) && this.c.bgm?.playGaidenSfx) {
-      this.c.bgm.playGaidenSfx(song, this.c.sfx);
-      return;
-    }
-    if (this.c.sfx?.play) {
-      const sfxId = song === 35 || song === 36 ? 0x05 : song === 40 || song === 41 ? 0x09 : 0x01;
-      this.c.sfx.play(sfxId);
+    if (GAIDEN_WAV_SFX_IDS.has(song)) {
+      this.c.sfx?.playGaidenSfx?.(song);
     }
   }
 

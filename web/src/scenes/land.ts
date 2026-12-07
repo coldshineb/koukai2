@@ -157,14 +157,11 @@ export class Land {
     const d = id === GameConst.EMPTY_SLOT ? null : this.disc();
     const discovered = !!(d && (d.flags & (DiscoveryFlag.KNOWN | DiscoveryFlag.FOUND)));
     const name = discovered && this.c.codec ? decodeCleanCstr(this.c.codec, ListSelect.colonyRec(this.c as never, id)) : "";
-    const site = this.sea.landSite ?? d ?? { x: this.sea.wx(this.sea.fleet), y: this.sea.wy(this.sea.fleet) };
     const terrain = (d && !(d.flags & DiscoveryFlag.FOUND)) ? "村落" : this.flag ? "海岸" : "沙漠岸边";
     const displayName = name || terrain;
-    const coords = `${site.x}, ${site.y}`;
     const state = {
       name: displayName,
-      coords,
-      location: `${displayName}（海图 ${coords}）`,
+      location: displayName,
       discovered,
       discovery: d ? (discovered ? "已发现" : "尚未发现") : "",
       discoveryDetails: discovered && id !== GameConst.EMPTY_SLOT && this.b?.discoveryDetails ? this.b.discoveryDetails(id) : null,

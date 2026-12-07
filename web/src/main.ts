@@ -120,7 +120,7 @@ const ctx: GameContext = {
   names,
   font,
   bgm,
-  sfx: new SfxPort("./src/core/sfx_worklet.js", { gain: +(new URLSearchParams(location.search).get("sfxvol") ?? 2) }),
+  sfx: new SfxPort(ASSETS + "/../bgm", { gain: +(new URLSearchParams(location.search).get("sfxvol") ?? 1) }),
   options: { get animate() { return !!(state.model.globals.options & 1); } },
   portMove: new URLSearchParams(location.search).get("portmove") !== "0",
 };

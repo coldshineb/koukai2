@@ -87,7 +87,7 @@ export async function runDomLandHub(land: Land, discovery: boolean): Promise<voi
       };
 
       const syncHeaderPills = (s: ReturnType<Land["overview"]>) => {
-        locPill.textContent = `${s.name} · ${s.coords}`;
+        locPill.textContent = s.name;
         if (discovery) {
           statusPill.textContent = s.discovery;
           statusPill.className = `uw2-pill ${s.discovered ? "ok" : ""}`;

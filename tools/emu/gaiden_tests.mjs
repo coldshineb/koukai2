@@ -717,7 +717,7 @@ await test("Phase 6: Gaiden SFX 21/22 WAVs exist (not in BGM map), guild cancel 
     "uiTilesHex[0..31] must match DATA1[14] 0x20b0 hollow ▽ cursor",
   );
   assert.equal(ending.wallpaperHex.length, 1024, "wallpaperHex must be 512B (DATA1[14] 0x3ca0..0x3ea0)");
-  for (const rel of ["events/event_08.png", "events/event_09.png", "events/event_10.png", "events/event_11.png", "backgrounds/end_logo.png", "hd/portraits/portrait_152.png"]) {
+  for (const rel of ["hd/events/event_08.png", "hd/events/event_09.png", "hd/events/event_10.png", "hd/events/event_11.png", "backgrounds/end_logo.png", "hd/portraits/portrait_152.png"]) {
     assert.ok(fs.existsSync(path.join(assets, "art/gaiden", rel)), `Missing ending art: ${rel}`);
   }
 

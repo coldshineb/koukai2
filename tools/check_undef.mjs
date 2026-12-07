@@ -33,25 +33,10 @@ const JS_ENFORCED_CODES = new Set([
   18004, // No value exists in scope for the shorthand property '...'
 ]);
 
-// AudioWorklet runtime globals (only valid inside the AudioWorklet processor file).
-const ALLOWED_WORKLET_GLOBALS = new Map([
-  [
-    "web/src/core/sfx_worklet.js",
-    new Set(["AudioWorkletProcessor", "sampleRate", "registerProcessor"]),
-  ],
-]);
+// Keep JS_ENFORCED_CODES focused on undefined/import diagnostics.
 
 function relPath(fileName) {
   return path.relative(ROOT, fileName).replace(/\\/g, "/");
-}
-
-function isAllowedWorkletGlobal(diag) {
-  if (diag.code !== 2304 || !diag.file) return false;
-  const allowed = ALLOWED_WORKLET_GLOBALS.get(relPath(diag.file.fileName));
-  if (!allowed) return false;
-  const msg = ts.flattenDiagnosticMessageText(diag.messageText, "\n");
-  const m = msg.match(/^Cannot find name '([^']+)'\.$/);
-  return !!(m && allowed.has(m[1]));
 }
 
 function formatDiagnostic(diag) {
@@ -114,7 +99,7 @@ for (const sf of program.getSourceFiles()) {
   for (const d of program.getSemanticDiagnostics(sf)) {
     if (!isJs) {
       diagnostics.push(d);
-    } else if (JS_ENFORCED_CODES.has(d.code) && !isAllowedWorkletGlobal(d)) {
+    } else if (JS_ENFORCED_CODES.has(d.code)) {
       diagnostics.push(d);
     }
   }
