@@ -109,7 +109,6 @@ export function runDomNewGameSelect(
     if (gaidenOpts?.heroes?.length) {
       const tabBar = document.createElement("div");
       tabBar.className = "uw2-campaign-tabs";
-      tabBar.style.cssText = "display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;";
 
       tabUw2Btn = document.createElement("button");
       tabUw2Btn.type = "button";
@@ -131,7 +130,6 @@ export function runDomNewGameSelect(
         videoBtn = document.createElement("button");
         videoBtn.type = "button";
         videoBtn.className = "uw2-btn uw2-btn-sm uw2-gaiden-video-btn";
-        videoBtn.style.marginLeft = "auto";
         videoBtn.textContent = "▶ 播放外传开场动画";
         videoBtn.addEventListener("click", async () => {
           await gaidenOpts.onPlayVideo?.();
@@ -250,7 +248,13 @@ export function runDomNewGameSelect(
     const syncHero = () => {
       tabUw2Btn?.classList.toggle("active", activeCampaign === "uw2");
       tabGdBtn?.classList.toggle("active", activeCampaign === "gaiden");
-      if (videoBtn) videoBtn.style.display = activeCampaign === "gaiden" ? "" : "none";
+      if (videoBtn) {
+        const showVideo = activeCampaign === "gaiden";
+        videoBtn.style.visibility = showVideo ? "visible" : "hidden";
+        videoBtn.style.pointerEvents = showVideo ? "" : "none";
+        videoBtn.tabIndex = showVideo ? 0 : -1;
+        videoBtn.setAttribute("aria-hidden", showVideo ? "false" : "true");
+      }
       cards.forEach((c, i) => c.classList.toggle("selected", i === selected));
       const list = curHeroes();
       const cur = list[selected] ?? list[0];

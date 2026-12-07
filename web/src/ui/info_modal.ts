@@ -711,7 +711,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
 
         pids.forEach((pid, i) => {
           const pv = m.person(pid);
-          const fullName = `${dec(pv.givenNameBytes)} ${dec(pv.familyNameBytes)}`.trim();
+          const fullName = [dec(pv.givenNameBytes), dec(pv.familyNameBytes)].filter(Boolean).join("·");
           const { btn, subEl } = renderPersonListItem({
             name: fullName,
             sub: fmtSub(pid),

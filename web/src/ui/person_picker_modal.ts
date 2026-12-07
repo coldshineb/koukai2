@@ -107,7 +107,7 @@ function buildPersonEntries(c: any, count: number): PersonEntry[] {
     const isHero = pid === heroId;
     const given = codec ? toSimp(decodeCleanCstr(codec, pv.givenNameBytes)) : String(pid);
     const family = codec ? toSimp(decodeCleanCstr(codec, pv.familyNameBytes)) : "";
-    const fullName = family ? `${given} ${family}`.trim() : given;
+    const fullName = family ? `${given}·${family}` : given;
 
     let shipName = "";
     for (let s = 0; s < GameConst.FLEET_SHIPS; s++) {

@@ -35,12 +35,18 @@ const UNMAPPED_GLYPHS: Record<string, string> = {
 const UNMAPPED_RE = /\{#[0-9A-Fa-f]{4}\}/g;
 const CTRL_BRACE_RE = /\{[0-9A-Fa-f]{2,4}\}/g;
 
+export const MIDDLE_DOT_RE = /[•・‧∙]/g;
+
 /** 将任意繁体中文文字补齐未映射字形并清除残留 {XX} 控制码后转为标准简体中文（自动缓存） */
 export function toSimp(text: string): string {
   if (!text) return text;
-  const cleaned = text.includes("{")
+  let cleaned = text.includes("{")
     ? text.replace(UNMAPPED_RE, m => UNMAPPED_GLYPHS[m.toUpperCase()] ?? "").replace(CTRL_BRACE_RE, "")
     : text;
+  if (MIDDLE_DOT_RE.test(cleaned)) {
+    MIDDLE_DOT_RE.lastIndex = 0;
+    cleaned = cleaned.replace(MIDDLE_DOT_RE, "·");
+  }
   let hasNonAscii = false;
   for (let i = 0; i < cleaned.length; i++) {
     if (cleaned.charCodeAt(i) > 0x7f) { hasNonAscii = true; break; }

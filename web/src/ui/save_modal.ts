@@ -2,7 +2,16 @@
 import type { SaveSlotV2 } from "../save/format.ts";
 import type { InspectedImport } from "../save/store.ts";
 import { createDomModal, createScrollMemory, runDomYesNo, syncTabButtons } from "./modal_base.ts";
+import { toSimp } from "./text_util.ts";
 import { isDomTitleEntryLocked, subscribeTitleEntryLock } from "./title_screen.ts";
+
+function fmtSaveHeroName(s: SaveSlotV2["summary"]): string {
+  return s.heroName ? toSimp(s.heroName).trim().replace(/\s+/g, "·") : `主角 #${s.heroId + 1}`;
+}
+
+function fmtSavePortName(s: SaveSlotV2["summary"]): string {
+  return toSimp(s.portName || "海上");
+}
 
 export interface SaveModalBridge {
   getSlots: () => Promise<Array<SaveSlotV2 | null>>;
@@ -370,8 +379,8 @@ export class ModernSaveModal {
             const row = document.createElement("button");
             row.className = `uw2-row-card ${imp.selected[idx] ? "selected" : ""}`;
             row.innerHTML =
-              `<span class="uw2-item-name">${imp.selected[idx] ? "☑" : "☐"}${badge}槽位 ${entry.sourceIndex + 1} · ${s.heroName || "主角 #" + (s.heroId + 1)}</span>` +
-              `<span class="uw2-item-meta">${s.dateStr} · ${s.portName}</span>`;
+              `<span class="uw2-item-name">${imp.selected[idx] ? "☑" : "☐"}${badge}槽位 ${entry.sourceIndex + 1} · ${fmtSaveHeroName(s)}</span>` +
+              `<span class="uw2-item-meta">${s.dateStr} · ${fmtSavePortName(s)}</span>`;
             row.addEventListener("click", () => {
               imp.selected[idx] = !imp.selected[idx];
               render();
@@ -519,7 +528,7 @@ export class ModernSaveModal {
 
         if (cachedAuto && mode !== "save") {
           const s = cachedAuto.summary;
-          addRow("auto", `${badgeOf(cachedAuto)}自动 · ${s.heroName || "主角 #" + (s.heroId + 1)}`, `${s.dateStr} · ${s.portName}`);
+          addRow("auto", `${badgeOf(cachedAuto)}自动 · ${fmtSaveHeroName(s)}`, `${s.dateStr} · ${fmtSavePortName(s)}`);
         }
 
         const displayCount = Math.max(cachedSlots.length, mode === "save" ? 1 : 0);
@@ -531,7 +540,7 @@ export class ModernSaveModal {
             addRow(i, `槽位 ${i + 1}`, "空", true);
           } else {
             const s = slot.summary;
-            addRow(i, `${badgeOf(slot)}槽位 ${i + 1} · ${s.heroName || "主角 #" + (s.heroId + 1)}`, `${s.dateStr} · ${s.portName}`);
+            addRow(i, `${badgeOf(slot)}槽位 ${i + 1} · ${fmtSaveHeroName(s)}`, `${s.dateStr} · ${fmtSavePortName(s)}`);
           }
         }
 
@@ -600,10 +609,10 @@ export class ModernSaveModal {
           const savedTime = formatSavedAt(s.savedAt);
           const campLabel = (s.campaign ?? curSlot.state.campaign) === "gaiden" ? "外传 · 1525" : "本篇 · 1521";
           box.innerHTML =
-            `<div class="uw2-detail-title">${label} · ${s.heroName || "主角 #" + (s.heroId + 1)}</div>` +
+            `<div class="uw2-detail-title">${label} · ${fmtSaveHeroName(s)}</div>` +
             `<div class="uw2-kv-row"><span class="uw2-kv-label">篇章</span><span class="uw2-kv-val">${campLabel}</span></div>` +
             `<div class="uw2-kv-row"><span class="uw2-kv-label">日期</span><span class="uw2-kv-val">${s.dateStr}</span></div>` +
-            `<div class="uw2-kv-row"><span class="uw2-kv-label">港口</span><span class="uw2-kv-val">${s.portName}</span></div>` +
+            `<div class="uw2-kv-row"><span class="uw2-kv-label">港口</span><span class="uw2-kv-val">${fmtSavePortName(s)}</span></div>` +
             `<div class="uw2-kv-row"><span class="uw2-kv-label">资金</span><span class="uw2-item-price">金块 ${Math.trunc(s.money / 10000)} · 金币 ${(s.money % 10000).toLocaleString("zh-CN")}</span></div>` +
             (savedTime ? `<div class="uw2-kv-row"><span class="uw2-kv-label">保存</span><span class="uw2-kv-val">${savedTime}</span></div>` : "");
 

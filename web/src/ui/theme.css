@@ -764,9 +764,9 @@ input[type="range"]:disabled {
   font-size: 13px;
   font-weight: 700;
 }
-.uw2-modal-body .uw2-btn:not(.uw2-btn-step):not(.uw2-tab-btn),
-.uw2-modal-footer .uw2-btn:not(.uw2-btn-step):not(.uw2-tab-btn),
-.uw2-dialog-actions .uw2-btn:not(.uw2-btn-step):not(.uw2-tab-btn) {
+.uw2-modal-body .uw2-btn:not(.uw2-btn-step):not(.uw2-tab-btn):not(.uw2-btn-sm),
+.uw2-modal-footer .uw2-btn:not(.uw2-btn-step):not(.uw2-tab-btn):not(.uw2-btn-sm),
+.uw2-dialog-actions .uw2-btn:not(.uw2-btn-step):not(.uw2-tab-btn):not(.uw2-btn-sm) {
   height: 36px;
   box-sizing: border-box;
   padding: 0 18px !important;
@@ -1990,6 +1990,27 @@ input[type="range"]:disabled {
 }
 .uw2-hero-modal {
   width: min(95vw, calc(100vw - 24px - var(--uw2-safe-left) - var(--uw2-safe-right)), 990px);
+}
+.uw2-campaign-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: nowrap;
+  min-height: 32px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.uw2-campaign-tabs::-webkit-scrollbar {
+  display: none;
+}
+.uw2-campaign-tabs .uw2-gaiden-video-btn {
+  margin-left: auto;
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 12px !important;
+  font-size: 12.5px;
+  line-height: 1;
 }
 .uw2-hero-modal .uw2-modal-footer {
   display: flex;
@@ -5226,8 +5247,15 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
     width: calc(100vw - 14px - var(--uw2-safe-left) - var(--uw2-safe-right));
   }
   .uw2-campaign-tabs {
-    margin-bottom: 6px !important;
-    gap: 6px !important;
+    margin-bottom: 6px;
+    gap: 6px;
+    min-height: 28px;
+  }
+  .uw2-campaign-tabs .uw2-tab-btn,
+  .uw2-campaign-tabs .uw2-gaiden-video-btn {
+    height: 28px;
+    padding: 0 9px !important;
+    font-size: 11.5px;
   }
   .uw2-hero-split {
     grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
@@ -7734,6 +7762,7 @@ html.uw2-topbar-compact #uw2-topbar .uw2-btn {
 }
 
 html.uw2-topbar-tight #uw2-topbar {
+  justify-content: flex-start;
   gap: 6px;
   padding: var(--uw2-safe-top) max(8px, var(--uw2-safe-right)) 0 max(8px, var(--uw2-safe-left));
 }
@@ -7743,17 +7772,30 @@ html.uw2-topbar-tight .uw2-brand {
 }
 
 html.uw2-topbar-tight .uw2-controls {
-  flex: 1 1 auto;
-  justify-content: space-between;
-  gap: 6px;
+  flex: 1 0 auto;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+html.uw2-topbar-tight .uw2-controls > .uw2-group,
+html.uw2-topbar-tight .uw2-controls > .uw2-slider-wrap {
+  flex: 0 0 auto;
+}
+
+html.uw2-topbar-tight .uw2-controls > .uw2-group:last-child {
+  margin-left: auto;
+}
+
+html.uw2-topbar-tight .uw2-slider-wrap {
+  gap: 4px;
 }
 
 html.uw2-topbar-tight .uw2-slider-wrap .uw2-slider {
-  width: 40px;
+  width: 44px;
 }
 
 html.uw2-topbar-tight #uw2-topbar .uw2-btn {
-  padding: 0 6px;
+  padding: 0 7px;
   font-size: 11.5px;
   height: 26px;
 }
@@ -7770,9 +7812,14 @@ html.uw2-topbar-wrap #uw2-topbar {
 }
 
 html.uw2-topbar-wrap .uw2-controls {
+  flex: 1 1 auto;
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px 8px;
+}
+
+html.uw2-topbar-wrap .uw2-controls > .uw2-group:last-child {
+  margin-left: 0;
 }
 
 /* ==================== Web 端 2K/4K 高分屏 UI 缩放（保持画布原生像素与物理清晰度） ==================== */

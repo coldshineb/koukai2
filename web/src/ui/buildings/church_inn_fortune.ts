@@ -80,7 +80,7 @@ export async function runDomInnWorkbench(b: Buildings): Promise<void> {
 
           const people = pids.map(pid => {
             const pv = m.person(pid);
-            const nm = `${decodeCleanCstr(codec, pv.givenNameBytes)} ${decodeCleanCstr(codec, pv.familyNameBytes)}`.trim();
+            const nm = [decodeCleanCstr(codec, pv.givenNameBytes), decodeCleanCstr(codec, pv.familyNameBytes)].filter(Boolean).join("·");
             const role = decodeCleanCstr(codec, b.T.crewRoles[pv.role] ?? b.T.crewRoles[0]);
             return { pid, name: nm, role, portraitBytes: personRawBytes(pv) };
           });
@@ -463,7 +463,7 @@ export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
         list.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
         crewIds.forEach((pid, idx) => {
           const pv = m.person(pid);
-          const nm = `${decodeCleanCstr(codec, pv.givenNameBytes)} ${decodeCleanCstr(codec, pv.familyNameBytes)}`.trim();
+          const nm = [decodeCleanCstr(codec, pv.givenNameBytes), decodeCleanCstr(codec, pv.familyNameBytes)].filter(Boolean).join("·");
           const cb = document.createElement("button");
           cb.className = `uw2-btn ${idx === selCrew ? "active" : ""}`;
           cb.textContent = nm;

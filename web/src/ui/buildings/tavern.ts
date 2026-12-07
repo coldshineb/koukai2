@@ -379,7 +379,7 @@ export async function runDomTavernWorkbench(b: Buildings, drinkNameBytes: Uint8A
 
           const people = pids.map(pid => {
             const pv = m.person(pid);
-            const nm = `${decodeCleanCstr(codec, pv.givenNameBytes)} ${decodeCleanCstr(codec, pv.familyNameBytes)}`.trim();
+            const nm = [decodeCleanCstr(codec, pv.givenNameBytes), decodeCleanCstr(codec, pv.familyNameBytes)].filter(Boolean).join("·");
             const role = decodeCleanCstr(codec, b.T.crewRoles[pv.role] ?? b.T.crewRoles[0]);
             return { pid, name: nm, role, portraitBytes: personRawBytes(pv) };
           });

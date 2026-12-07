@@ -44,6 +44,7 @@ export { runDomOrderHub } from "../../web/src/ui/order_modal.ts";
 export { battleHexCenter } from "../../web/src/renderer/battle_hd.ts";
 export { computeBattleMinimapCenter, computeBattleViewport, hitTestBattleShip, resolveBattleFocusPos, runDomBattleCaptureModal, runDomBattleTurnPanel } from "../../web/src/ui/battle_hud.ts";
 export { UI_STR } from "../../web/src/ui/strings.ts";
+export { toSimp } from "../../web/src/ui/text_util.ts";
 export { computeAutoUiScale, resolveUiScaleFactor, applyUiScale, UI_SCALE_OPTIONS } from "../../web/src/core/ui_scale.ts";
 export { runDomSettingsModal } from "../../web/src/ui/settings_modal.ts";
 export { findEditableTarget, showEditContextMenu, closeEditContextMenu, initEditContextMenu } from "../../web/src/ui/edit_context_menu.ts";
@@ -441,11 +442,19 @@ await test("ModernSaveModal deletes/exports autoSave in manage mode and saves in
     // Manage mode when canLoadCurrent() is false keeps Load button visibly disabled
     canSave = false;
     canLoad = false;
+    slots[1] = {
+      ...mkSlot(1, "約翰•法雷爾"),
+      summary: { ...mkSlot(1, "約翰•法雷爾").summary, portName: "熱那亞" },
+    };
     const p3 = modal.open("manage");
     await new Promise(r => setTimeout(r, 10));
     const disLoad = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "读取");
     assert.equal(disLoad.length, 1);
     assert.equal(disLoad[0].disabled, true);
+    const slot2Row = findAll(fakeBody, el => el.tagName === "BUTTON" && el._innerHTML.includes("槽位 2 ·"))[0];
+    assert.ok(slot2Row._innerHTML.includes("约翰·法雷尔"), "converts Traditional heroName & middle dot to Simplified");
+    assert.ok(slot2Row._innerHTML.includes("热那亚"), "converts Traditional portName to Simplified");
+    assert.equal(M.toSimp("米蘭達・貝爾蒂"), "米兰达·贝尔蒂");
     findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
     await p3;
   });
