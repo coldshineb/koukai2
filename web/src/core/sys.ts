@@ -28,6 +28,7 @@ export interface SysMouseState {
   vy?: number;
   mdx?: number;
   mdy?: number;
+  dragActive?: boolean;
   lastClick?: { vx: number; vy: number; t: number } | null;
 }
 
@@ -138,6 +139,24 @@ export class Sys {
   }
   clearHeldDirs(): void { this.heldDirs.length = 0; }
   heldDirKey(): number { return this.heldDirs.length ? this.heldDirs[this.heldDirs.length - 1].key : 0; }
+  heldDirVector(): { dx: number; dy: number } | null {
+    if (!this.heldDirs.length) return null;
+    let dx = 0;
+    let dy = 0;
+    for (const entry of this.heldDirs) {
+      switch (entry.key) {
+        case 0x1e: case 0x38: case 0x77: case 0x57: dy -= 1; break;
+        case 0x1f: case 0x32: case 0x73: case 0x53: dy += 1; break;
+        case 0x1d: case 0x34: case 0x61: case 0x41: dx -= 1; break;
+        case 0x1c: case 0x36: case 0x64: case 0x44: dx += 1; break;
+        case 0x37: dx -= 1; dy -= 1; break;
+        case 0x39: dx += 1; dy -= 1; break;
+        case 0x31: dx -= 1; dy += 1; break;
+        case 0x33: dx += 1; dy += 1; break;
+      }
+    }
+    return dx === 0 && dy === 0 ? null : { dx, dy };
+  }
   // ---- 键盘 ----
   kbhit(): boolean { this.onIO?.(this); return this.keybuf.length > 0; }
   readRaw(): number { const w = this.keybuf.shift() ?? 0; const al = w & 0xff; return al ? al : 0x100 | (w >> 8); }

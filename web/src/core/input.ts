@@ -106,16 +106,22 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
     m.mdx = ((m.mdx ?? 0) | 0) + Math.round(e.movementX * k * (sys.mickeyRatio?.[0] ?? 8) / 8);
     m.mdy = ((m.mdy ?? 0) | 0) + Math.round(e.movementY * k * (sys.mickeyRatio?.[1] ?? 16) / 8);
     pos(e);
+    if (isWorldInputLocked()) m.dragActive = false;
   });
   canvas.addEventListener("mousedown", (e: MouseEvent) => {
     pos(e);
     sys.mouse.buttons |= e.button === 2 ? 2 : e.button === 0 ? 1 : 0;
     if (e.button === 0 && !isWorldInputLocked()) {
+      sys.mouse.dragActive = true;
       sys.mouse.lastClick = { vx: sys.mouse.vx ?? 0, vy: sys.mouse.vy ?? 0, t: performance.now() };
     }
     e.preventDefault();
   });
-  addEventListener("mouseup", (e: MouseEvent) => { sys.mouse.buttons &= ~(e.button === 2 ? 2 : e.button === 0 ? 1 : 0); });
+  addEventListener("mouseup", (e: MouseEvent) => {
+    sys.mouse.buttons &= ~(e.button === 2 ? 2 : e.button === 0 ? 1 : 0);
+    if (e.button === 0) sys.mouse.dragActive = false;
+  });
+  addEventListener("blur", () => { sys.mouse.dragActive = false; });
 
   // 触屏适配：单指点击/拖动等价左键与航行拖拽；长按 (460ms) 或双指轻触触发右键返回
   let activeTouchId: number | null = null;
@@ -132,6 +138,7 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
   const endActiveTouch = (shouldRecordClick: boolean) => {
     cancelLongPress();
     sys.mouse.buttons &= ~1;
+    sys.mouse.dragActive = false;
     if (shouldRecordClick && !longPressTriggered && !touchMoved && !isWorldInputLocked()) {
       sys.mouse.lastClick = { vx: sys.mouse.vx ?? 0, vy: sys.mouse.vy ?? 0, t: performance.now() };
     }
@@ -148,6 +155,7 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
       cancelLongPress();
       longPressTriggered = true;
       sys.mouse.buttons &= ~1;
+      sys.mouse.dragActive = false;
       triggerRightClick();
       e.preventDefault();
       return;
@@ -160,7 +168,10 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
     touchMoved = false;
     longPressTriggered = false;
     updatePosFromClient(t.clientX, t.clientY);
-    if (!uiBusy()) sys.mouse.buttons |= 1;
+    if (!uiBusy()) {
+      sys.mouse.buttons |= 1;
+      if (!isWorldInputLocked()) sys.mouse.dragActive = true;
+    }
     cancelLongPress();
     longPressTimer = setTimeout(() => {
       longPressTimer = 0;
@@ -193,6 +204,7 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
       cancelLongPress();
     }
     updatePosFromClient(t.clientX, t.clientY);
+    if (isWorldInputLocked()) m.dragActive = false;
     e.preventDefault();
   }, { passive: false });
   canvas.addEventListener("touchend", (e: TouchEvent) => {

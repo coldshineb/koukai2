@@ -1189,7 +1189,7 @@ export function runDomStoryCard(
       if (entry) {
         const img = document.createElement("img");
         img.src = `${art.baseUrl}/${entry.path}`;
-        img.style.cssText = "width:100%;max-height:240px;object-fit:contain;border-radius:8px;border:1px solid var(--uw2-gold);background:#0c1728;image-rendering:pixelated;";
+        img.style.cssText = "display:block;width:auto;max-width:100%;height:auto;max-height:min(340px,48vh);margin:0 auto;border-radius:8px;border:1px solid var(--uw2-gold);box-shadow:0 4px 16px rgba(10,18,32,0.22);";
         h.body.appendChild(img);
       }
     }

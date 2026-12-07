@@ -946,6 +946,248 @@
               check(`NPC headwind navigation (${label}) has 0 oscillating fleets over 900 ticks`, oscillated.length === 0, oscillated);
             }
           }
+
+          // Case 12: Continuous stepless physics engine on real terrain (SW Iberia staircase, Gibraltar strait, 360° heading, 1-tile gap rejection, delegated + NPC)
+          {
+            const mkContSea = (hx, hy, curCode) => {
+              const stC = new U.GameState(newgameBin, schema);
+              stC._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
+              let cRng = 777;
+              const ctxC = {
+                state: stC,
+                prefs: stC._prefs,
+                rt: { year: 35, month: 3, day: 20, time: 0 },
+                mapNodes: Uint8Array.from(rawMapNodes),
+                nodesRT: Uint8Array.from(rawMapNodes),
+                portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
+                sys: {
+                  timer: { virtual: false },
+                  rng: { random: n => (n ? ((Math.imul(1103515245, ++cRng) >>> 16) % n) : 0) },
+                  mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {},
+                },
+                scr: { wideRenderer: null }, menu: { disabled: 0 }, con: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
+                ui: { stage: { runClassicOnly() {}, translateSeaInput: ({ key }) => key }, primitives: { notice() { return false; } } },
+              };
+              const seaC = new U.SeaScene(ctxC, ctxC.portAssets);
+              const aiC = new U.FleetAI(seaC);
+              const mnC = stC.model;
+              mnC.globals.port = 0xff;
+              mnC.globals.seaSpeed = 2;
+              mnC.globals.portFlags = (2 << 3) | 5;
+              mnC.globals.windCur = curCode;
+              const HC = U.heroFleet(mnC);
+              HC.x = hx; HC.y = hy; HC.subX = 0; HC.subY = 0; HC.dir = 2;
+              U.heroShipSlot(mnC, 0).flags = 0x10;
+              seaC.item = Math.trunc(hx / 0x2d0);
+              seaC.region = seaC.regionOf();
+              seaC.decodeRegion(seaC.region);
+              seaC.resetSeaInterp();
+              return { seaC, aiC, mnC, HC };
+            };
+
+            // 12a: SW Iberia staircase coast (136, 379) eastbound with North2 and South2 currents
+            for (const [label, curCode] of [["North2", (0 << 3) | 2], ["South2", (4 << 3) | 2]]) {
+              const { seaC, HC } = mkContSea(136, 379, curCode);
+              const isLand = (tx, ty) => seaC.isSeaTileLand(tx, ty);
+              seaC.steerAngle(Math.PI / 2); // due East
+              let prevPos = seaC.getContinuousFleetPos(HC);
+              let maxFrameDist = 0;
+              let anyOverlap = false;
+              let anyLandAnchor = false;
+              for (let f = 0; f < 600; f++) {
+                seaC.stepContinuousFrame(1 / 60);
+                const pos = seaC.getContinuousFleetPos(HC);
+                if (!pos || !U.isCircleWaterClear(pos[0] + 1.0, pos[1] + 1.0, U.SHIP_COLLISION_RADIUS - 2e-3, isLand)) {
+                  anyOverlap = true;
+                }
+                if (seaC.landAt(HC.x, HC.y)) anyLandAnchor = true;
+                const d = Math.hypot(U.wrapDeltaX(prevPos[0], pos[0]), pos[1] - prevPos[1]);
+                if (d > maxFrameDist) maxFrameDist = d;
+                prevPos = pos;
+              }
+              const endPos = seaC.getContinuousFleetPos(HC);
+              check(
+                `Continuous SW Iberia staircase (${label}): 0 overlap, 0 land anchor, smooth maxFrameDist=${maxFrameDist.toFixed(4)}, enters strait wx=${endPos[0].toFixed(2)}`,
+                !anyOverlap && !anyLandAnchor && maxFrameDist < 0.12 && endPos[0] > 142,
+                { anyOverlap, anyLandAnchor, maxFrameDist, endPos },
+              );
+            }
+
+            // 12b: Gibraltar 2-tile strait passage (136, 381) eastbound
+            {
+              const { seaC, HC } = mkContSea(136, 381, 0);
+              const isLand = (tx, ty) => seaC.isSeaTileLand(tx, ty);
+              seaC.steerAngle(Math.PI / 2);
+              let anyOverlap = false;
+              for (let f = 0; f < 600; f++) {
+                seaC.stepContinuousFrame(1 / 60);
+                const pos = seaC.getContinuousFleetPos(HC);
+                if (!U.isCircleWaterClear(pos[0] + 1.0, pos[1] + 1.0, U.SHIP_COLLISION_RADIUS - 2e-3, isLand)) anyOverlap = true;
+              }
+              const endPos = seaC.getContinuousFleetPos(HC);
+              check("Continuous Gibraltar 2-tile strait sails smoothly through to wx > 146 with 0 overlap", !anyOverlap && endPos[0] > 146, { anyOverlap, endPos });
+            }
+
+            // 12c: Synthetic 1-tile gap rejects circle hull R=0.96
+            {
+              const canalLand = (tx, ty) => ty < 10 || ty >= 11; // 1-tile tall gap at y=10
+              const clear = U.isCircleWaterClear(10.5, 10.5, U.SHIP_COLLISION_RADIUS, canalLand);
+              check("Continuous hull R=0.96 rejects 1-tile gap", clear === false, { clear });
+            }
+
+            // 12d: 360° arbitrary angle (33° NE) moves along true bearing in open Atlantic
+            {
+              const { seaC, HC } = mkContSea(100, 400, 0);
+              const rad = (33 * Math.PI) / 180;
+              seaC.steerAngle(rad);
+              const start = seaC.getContinuousFleetPos(HC);
+              for (let f = 0; f < 60; f++) seaC.stepContinuousFrame(1 / 60);
+              const end = seaC.getContinuousFleetPos(HC);
+              const dx = U.wrapDeltaX(start[0], end[0]);
+              const dy = end[1] - start[1];
+              const actualAng = U.normalizeAngle(Math.atan2(dx, -dy));
+              check("Continuous 360° arbitrary heading (33°) sails along exact bearing", Math.abs(U.shortestAngleDelta(rad, actualAng)) < 0.08 && Math.hypot(dx, dy) > 0.2, { rad, actualAng, dx, dy });
+            }
+
+            // 12e: External teleport/load resyncs SeaPhysicsWorld immediately
+            {
+              const { seaC, HC } = mkContSea(100, 400, 0);
+              HC.x = 112; HC.y = 408; HC.subX = 0; HC.subY = 0;
+              const synced = seaC.getContinuousFleetPos(HC);
+              check("Continuous physics resyncs immediately when fleet coords are externally modified", Boolean(synced && Math.abs(synced[0] - 112) < 1e-3 && Math.abs(synced[1] - 408) < 1e-3), synced);
+            }
+
+            // 12f: Continuous NPC fleet stepping keeps 0 overlap and valid landAt=0 anchors
+            {
+              const { seaC, aiC, mnC, HC } = mkContSea(136, 381, 0);
+              const isLand = (tx, ty) => seaC.isSeaTileLand(tx, ty);
+              let npcMoved = 0;
+              let npcBad = 0;
+              for (let tick = 0; tick < 30; tick++) {
+                await aiC.seaTick();
+                for (let f = 0; f < 10; f++) seaC.stepContinuousFrame(1 / 60);
+              }
+              for (let k = 0; k < 70; k++) {
+                const fl = mnC.fleet(k);
+                if (fl.addr === HC.addr || !(fl.flags & 1) || (fl.flags & 0x20)) continue;
+                const pos = seaC.physics.bodies.get(fl.addr);
+                if (pos && pos.npcActive) {
+                  npcMoved++;
+                  if (seaC.landAt(fl.x, fl.y) || !U.isCircleWaterClear(pos.wx + 1.0, pos.wy + 1.0, U.SHIP_COLLISION_RADIUS - 2e-3, isLand)) npcBad++;
+                }
+              }
+              check(`Continuous NPC fleets move smoothly in-region with 0 overlap (active=${npcMoved})`, npcBad === 0, { npcMoved, npcBad });
+            }
+
+            // 12g: Right-click pause toggles off cleanly on second right-click or left-click 360° steer
+            {
+              let mEvent = 0x82;
+              let polls = 0;
+              const stR = new U.GameState(newgameBin, schema);
+              stR._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
+              const ctxR = {
+                state: stR,
+                prefs: stR._prefs,
+                rt: { year: 35, month: 3, day: 20, time: 0 },
+                mapNodes: Uint8Array.from(rawMapNodes),
+                nodesRT: Uint8Array.from(rawMapNodes),
+                portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
+                sys: {
+                  timer: { virtual: false },
+                  rng: { random: () => 0 },
+                  kbhit: () => false,
+                  mouseAny: () => (mEvent === 0x80 ? 0 : 1),
+                  mouseEvent: () => mEvent,
+                  mousePos: () => ({ x: 0, y: 0 }),
+                  mouse: { vx: 900, vy: 360, lastClick: null },
+                  flush() {},
+                  async poll() {
+                    polls++;
+                    if (polls === 1) mEvent = 0x80;       // release first right-click -> stays paused
+                    else if (polls === 3) mEvent = 0x82;  // second right-click -> resumes
+                    else if (polls === 4) mEvent = 0x80;  // release second right-click
+                    else if (polls > 20) throw new Error("seaInput right-click resume hung");
+                  },
+                  mouseHide() {}, mouseShow() {}, setCursorShape() {},
+                },
+                scr: { viewW: 1280, viewH: 720, wideRenderer: null },
+                menu: {
+                  source: () => (mEvent === 0x80 ? 0 : 1),
+                  async waitRelease() { while (mEvent !== 0x80) await ctxR.sys.poll(); },
+                },
+                con: { left: 0, right: 80, puts() {} },
+                win: {},
+                palette: { ending: 0 },
+                noFleets: 0,
+                persons: new Array(256).fill(0),
+                ui: {
+                  stage: {
+                    runClassicOnly() {},
+                    translateSeaInput: ({ key, sys, steerFromViewPos }) => {
+                      if (key === 0xff && sys.mouse?.vx !== undefined && sys.mouse?.vy !== undefined) {
+                        return steerFromViewPos(sys.mouse.vx, sys.mouse.vy);
+                      }
+                      return key;
+                    },
+                  },
+                  primitives: { notice() { return false; } },
+                },
+              };
+              const seaR = new U.SeaScene(ctxR, ctxR.portAssets);
+              stR.model.globals.port = 0xff;
+              U.heroFleet(stR.model).x = 100;
+              U.heroFleet(stR.model).y = 400;
+              U.heroShipSlot(stR.model, 0).flags = 0x10;
+              seaR.item = 0;
+              seaR.region = seaR.regionOf();
+              seaR.decodeRegion(seaR.region);
+              seaR.resetSeaInterp();
+
+              await seaR.seaInput();
+              check("Right-click pause resumes cleanly on second right-click", (seaR.a9c8 & 1) === 0 && polls >= 4, { a9c8: seaR.a9c8, polls });
+
+              // Pause again with right-click, then resume by left-clicking open sea (360° steer)
+              mEvent = 0x82;
+              polls = 0;
+              ctxR.sys.poll = async () => {
+                polls++;
+                if (polls === 1) mEvent = 0x80;
+                else if (polls === 3) mEvent = 0x81; // left-click steer
+                else if (polls === 4) mEvent = 0x80;
+                else if (polls > 20) throw new Error("seaInput left-click steer resume hung");
+              };
+              await seaR.seaInput();
+              check("Right-click pause resumes cleanly on left-click 360° steer", (seaR.a9c8 & 1) === 0 && polls >= 3, { a9c8: seaR.a9c8, polls });
+            }
+
+            // 12h: Crossing item 0 -> 1 (Lisbon -> Wellington) syncs item, _decodedItem, vx1006 and blocks NE Wellington peninsula land
+            {
+              const { seaC, HC } = mkContSea(112, 379, 0);
+              seaC.vx1006 = 100;
+              seaC.vy1008 = 368;
+              HC.x = 1210; HC.y = 900; HC.subX = 0; HC.subY = 0;
+              seaC.syncRegionAfterContinuousMove();
+              check(
+                "Crossing item 0->1 resets region, decodes item 1, and recenters vx1006 into item 1",
+                seaC.item === 1 && seaC._decodedItem === 1 && Math.trunc(seaC.vx1006 / 720) === 1 && seaC.isSeaTileLand(1215, 905) === true,
+                { item: seaC.item, decodedItem: seaC._decodedItem, vx1006: seaC.vx1006, land1215: seaC.isSeaTileLand(1215, 905) },
+              );
+            }
+
+            // 12i: Wellington South Island diagonal cove (1200, 910) escapes cleanly NE into open water
+            {
+              const { seaC, HC } = mkContSea(1200, 910, 0);
+              const isLand = (tx, ty) => seaC.isSeaTileLand(tx, ty);
+              seaC.steerAngle(Math.PI / 4); // NE
+              for (let f = 0; f < 180; f++) seaC.stepContinuousFrame(1 / 60);
+              const endPos = seaC.getContinuousFleetPos(HC);
+              check(
+                "Wellington diagonal cove (1200, 910) escapes cleanly NE without trapping",
+                Boolean(endPos && endPos[0] >= 1202 && endPos[1] <= 908 && !seaC.landAt(HC.x, HC.y) && U.isCircleWaterClear(endPos[0] + 1.0, endPos[1] + 1.0, 0.65, isLand)),
+                { endPos, fx: HC.x, fy: HC.y },
+              );
+            }
+          }
         }
       }
     }

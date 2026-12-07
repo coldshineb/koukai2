@@ -1146,6 +1146,10 @@ export function evalSmoothSeaFleetPos(
   tNow: number,
   speedScale = 1,
 ): [number, number] {
+  const contPos = typeof seaScene.getContinuousFleetPos === "function"
+    ? seaScene.getContinuousFleetPos(fl)
+    : null;
+  if (contPos) return contPos;
   if (seaVisBiasScene !== seaScene) {
     seaVisClampBias.clear();
     seaVisBiasScene = seaScene;

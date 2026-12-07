@@ -47,6 +47,7 @@ export * from "./web/src/game/state.ts";
 export * from "./web/src/game/scenario_adapter.ts";
 export * from "./web/src/game/scenario.ts";
 export * from "./web/src/game/newgame.ts";
+export * from "./web/src/game/sea_physics.ts";
 export * from "./web/src/game/fleetai.ts";
 export * from "./web/src/game/monthly.ts";
 export * from "./web/src/game/clock.ts";

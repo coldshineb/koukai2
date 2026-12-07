@@ -20,6 +20,7 @@ import {
 } from "../model/world_helpers.ts";
 import type { SeaScene } from "../scenes/sea.ts";
 import type { GameState } from "./state.ts";
+import { DIR8_ANGLES, wrapDeltaX } from "./sea_physics.ts";
 
 const faS16 = (v: number): number => (v << 16) >> 16;
 const faS8 = (v: number): number => (v << 24) >> 24;
@@ -883,16 +884,19 @@ export class FleetAI {
       if (fl.flags & FleetFlag.IN_PORT) {
         if (this.c.rt!.time === 0) this.mission(fl);
         if (fl.flags & FleetFlag.IN_PORT) {
+          sea.physics?.clearNpc?.(fl.addr);
           this._npcTrack?.delete(k);
           continue;
         }
       }
       if (this.land(fl.x, fl.y)) {
+        sea.physics?.clearNpc?.(fl.addr);
         this._npcTrack?.delete(k);
         continue;
       }
       if (m.globals.port !== GameConst.EMPTY_SLOT || !this.sea.inRegion(fl.x, fl.y)) {
         fl.routeFlags = fl.routeFlags & 0x7fff;
+        sea.physics?.clearNpc?.(fl.addr);
         this._npcTrack?.delete(k);
         continue;
       }
@@ -904,6 +908,7 @@ export class FleetAI {
       if (navFix && (fl.mission <= 2 || fl.mission === 9) && fl.target < WorldConst.TOTAL_PORTS) {
         if (this.sameDest(fl) || sea.isAtTargetDockRing(fl, fl.target)) {
           this.atDest(fl, false);
+          sea.physics?.clearNpc?.(fl.addr);
           this._npcTrack?.delete(k);
           continue;
         }
@@ -913,6 +918,7 @@ export class FleetAI {
       let d = sea.autoSteer(fl) & 0xff;                                       // 2e09:3321 = 313b1 (失败 = FF)
       if (d === 8) {
         fl.flags = fl.flags | FleetFlag.ARRIVED;
+        sea.physics?.clearNpc?.(fl.addr);
         this._npcTrack?.delete(k);
         continue;
       }
@@ -922,6 +928,7 @@ export class FleetAI {
         d = sea.autoSteer(fl) & 0xff;
         if (d === 8) {
           fl.flags = fl.flags | FleetFlag.ARRIVED;
+          sea.physics?.clearNpc?.(fl.addr);
           this._npcTrack?.delete(k);
           continue;
         }
@@ -929,6 +936,30 @@ export class FleetAI {
       }
       fl.dir = d;
       const v = sea.fleetSpeed(fl, wDir, wStr, cStr, cDir) & 0xff;          // 1acbf
+      if (sea.useContinuousPhysics?.()) {
+        const isLand = (tx: number, ty: number): boolean => sea.isSeaTileLand(tx, ty);
+        const body = sea.physics.ensureBody(fl, isLand);
+        const targetRad = sea.computeContinuousRouteHeading(fl, body.wx, body.wy) ?? DIR8_ANGLES[d & 7];
+        sea.physics.setNpcDrive(fl, targetRad, v, isLand);
+        if (navFix && v > 0) {
+          const moved = Math.hypot(wrapDeltaX(body.stallAnchorX, body.wx), body.wy - body.stallAnchorY);
+          if (moved >= 0.3) {
+            body.stallAnchorX = body.wx;
+            body.stallAnchorY = body.wy;
+            body.stallTicks = 0;
+          } else {
+            body.stallTicks++;
+            if (body.stallTicks >= 10) {
+              fl.routeFlags = (fl.routeFlags & 0x100) | 0x4000;
+              sea.route(fl.addr);
+              body.stallAnchorX = body.wx;
+              body.stallAnchorY = body.wy;
+              body.stallTicks = 0;
+            }
+          }
+        }
+        continue;
+      }
       const ox = fl.x;
       const oy = fl.y;
       const oSubX = fl.subX;

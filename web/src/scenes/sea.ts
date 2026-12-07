@@ -16,6 +16,16 @@ import { Land } from "./land.ts";
 import { DiscoveryFlag, FleetFlag, GameConst, SeaFlag2, SkillFlag } from "../model/flags.ts";
 import type { CrewSlotView, FleetView, PersonView } from "../model/schema_views.ts";
 import { TICK_MS } from "../core/sys.ts";
+import {
+  DIR8_ANGLES,
+  HERO_TURN_RATE_RAD,
+  NPC_TURN_RATE_RAD,
+  SeaPhysicsWorld,
+  angleToDir8,
+  interpSpeedForAngle,
+  normalizeAngle,
+  wrapDeltaX,
+} from "../game/sea_physics.ts";
 import { ListSelect } from "../ui/dos/listsel.ts";
 import {
   WorldConst,
@@ -41,7 +51,7 @@ import {
   setSeaEncounterIndex,
   shiftUsedShipCache,
 } from "../model/world_helpers.ts";
-import { captureConsoleText, decodeCleanCstr, toSimp } from "../ui/text_util.ts";
+import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
 
 const seaHex = (s: string): Uint8Array => {
   const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
@@ -166,6 +176,9 @@ export class SeaScene extends PortScene {
   _heroLastTileKey: string | null;
   _seaInterp?: SeaInterpState;
   _seaSubStepsThisFrame = 0;
+  physics: SeaPhysicsWorld = new SeaPhysicsWorld();
+  _continuousOverride?: boolean;
+  _decodedItem = -1;
   _seaStats?: SeaStatsSummary;
   _pendingTeleportPort?: number;
   _validLandIndices: number[] | null = null;
@@ -353,7 +366,17 @@ export class SeaScene extends PortScene {
     this.bda8 = 0;
     for (let i = 0; i < 0x14; i++) { const v = m.inventory(i); if (v === 0x18) this.bda8 |= 0x80; else if (v === 0x19) this.bda8 |= 0x40; }
     g.port = 0xff;
-    this.item = Math.trunc(this.vx1006 / 0x2d0) & 0xff;
+    const heroFl = heroFleet(m);
+    const heroX = seaS16(heroFl.x);
+    const heroY = seaS16(heroFl.y);
+    const heroItem = Math.trunc(heroX / 0x2d0) & 0xff;
+    if (Math.trunc(this.vx1006 / 0x2d0) !== heroItem || Math.abs(heroX - this.vx1006) > 24) {
+      this.vx1006 = Math.max(heroItem * 0x2d0, Math.min(heroItem * 0x2d0 + 0x2b8, heroX - 11));
+    }
+    if (Math.abs(heroY - this.vy1008) > 24) {
+      this.vy1008 = Math.max(0, Math.min(0x420, heroY - 11));
+    }
+    this.item = heroItem;
     const immediate = !!opts.immediate;
     if (!immediate) await palette.fadeBlack();
     this.ui.stage.releasePortStageCaches();
@@ -425,7 +448,10 @@ export class SeaScene extends PortScene {
     return 30 * cy + cx;
   }
 
-  decodeRegion(si: number): void { this.wm.decode(this.m.st, this.item, si & 0xffff, this.seaBuf); }
+  decodeRegion(si: number): void {
+    this._decodedItem = this.item & 0xff;
+    this.wm.decode(this.m.st, this.item, si & 0xffff, this.seaBuf);
+  }
 
   explore(): void {
     const m = this.m, F = this.fleet;
@@ -551,6 +577,10 @@ export class SeaScene extends PortScene {
   }
 
   resetSeaInterp(): void {
+    this.physics.clear();
+    if (this.useContinuousPhysics() && this.port === 0xff) {
+      this.physics.ensureBody(heroFleet(this.m), (tx, ty) => this.isSeaTileLand(tx, ty));
+    }
     const now = this._seaClockNow();
     const stepMs = this.calcSeaStepMs();
     const prev = new Map<number, [number, number]>();
@@ -648,6 +678,168 @@ export class SeaScene extends PortScene {
     return Math.max(0, Math.min(1, st.stepMs > 0 ? liveAccum / st.stepMs : 1));
   }
 
+  useContinuousPhysics(): boolean {
+    if (this._continuousOverride !== undefined) return this._continuousOverride;
+    return Boolean(this.c?.sys?.timer && !this.c.sys.timer.virtual);
+  }
+
+  isSeaTileLand(tx: number, ty: number): boolean {
+    if (ty < 0 || ty >= 0x438) return true;
+    const wx = ((tx % 0x870) + 0x870) % 0x870;
+    const item = Math.trunc(wx / 0x2d0);
+    const lx = (wx % 0x2d0) - this.bda6;
+    const ly = ty - this.bdaa;
+    if (
+      this.region !== 0xffff
+      && this.map === this.seaBuf
+      && this._decodedItem === item
+      && item === (this.item & 0xff)
+      && lx >= 0 && lx < 0x48 && ly >= 0 && ly < 0x48
+    ) {
+      return (this.mapBuf[ly * 0x60 + lx] ?? 0) >= 0x34;
+    }
+    return this._worldCellTileLand(wx, ty) !== 0;
+  }
+
+  getContinuousFleetPos(fl: FleetView): [number, number] | null {
+    if (!this.useContinuousPhysics()) return null;
+    return this.physics.getPos(fl, (tx, ty) => this.isSeaTileLand(tx, ty));
+  }
+
+  continuousHeroSpeed(headingRad: number): number {
+    const a = this.m.globals.portFlags;
+    const wStr = a & 7;
+    const wDir = (a & 0x38) >> 3;
+    return interpSpeedForAngle(headingRad, d => this.shipSpeedAt(d, wStr, wDir));
+  }
+
+  computeContinuousRouteHeading(F: FleetView, wx: number, wy: number): number | null {
+    if (!this.route(F)) return null;
+    const exR = getFleetRouteExtra(F);
+    let tx: number;
+    let ty: number;
+    if (exR.routeMode & 0x80) {
+      tx = F.midX;
+      ty = F.midY;
+    } else if (exR.routeMode & 0x20) {
+      tx = F.destX;
+      ty = F.destY;
+    } else {
+      const n = F.getRoutePts(F.routeFlags & 7);
+      tx = this.nodeW(n, 0) & 0x7fff;
+      ty = this.nodeW(n, 2);
+    }
+    const dx = wrapDeltaX(wx, tx);
+    const dy = ty - wy;
+    if (Math.hypot(dx, dy) < 0.05) return null;
+    return normalizeAngle(Math.atan2(dx, -dy));
+  }
+
+  steerAngle(rad: number): void {
+    const m = this.m;
+    m.globals.seaFlags2 &= 0x5f;
+    this.resetDelegateRouteState(null);
+    const F = heroFleet(m);
+    this.physics.setHeroTargetHeading(F, rad, (tx, ty) => this.isSeaTileLand(tx, ty));
+    const qDir = angleToDir8(rad, F.dir);
+    F.dir = qDir;
+    this.helm(qDir);
+  }
+
+  steerFromScreenPos(vx: number, vy: number): "stop" | number {
+    const scr = this.c.scr;
+    let cx = (scr.viewW || 1280) / 2;
+    let cy = (scr.viewH || 720) / 2;
+    const cam = scr._wideSeaCam;
+    if (cam) {
+      const heroFl = heroFleet(this.m);
+      const cont = this.getContinuousFleetPos(heroFl);
+      const hwx = cont ? cont[0] : this.wx(this.fleet);
+      const hwy = cont ? cont[1] : this.wy(this.fleet);
+      let dxw = hwx - cam.baseWX;
+      if (dxw < -cam.worldW / 2) dxw += cam.worldW;
+      else if (dxw > cam.worldW / 2) dxw -= cam.worldW;
+      const dyw = hwy - cam.baseWY;
+      cx = (dxw - cam.camX) * cam.tile + cam.tile;
+      cy = (dyw - cam.camY) * cam.tile + cam.tile;
+    }
+    const dx = vx - cx;
+    const dy = vy - cy;
+    if (Math.hypot(dx, dy) < 32) return "stop";
+    return normalizeAngle(Math.atan2(dx, -dy));
+  }
+
+  syncRegionAfterContinuousMove(): void {
+    const F = heroFleet(this.m);
+    const fx = seaS16(F.x);
+    const fy = seaS16(F.y);
+    const nextItem = Math.trunc(fx / 0x2d0) & 0xff;
+    if (nextItem !== (this.item & 0xff)) {
+      this.item = nextItem;
+      this.region = 0xffff;
+      this.vx1006 = Math.max(nextItem * 0x2d0, Math.min(nextItem * 0x2d0 + 0x2b8, fx - 11));
+      if (Math.abs(fy - this.vy1008) > 20) {
+        this.vy1008 = Math.max(0, Math.min(0x420, fy - 11));
+      }
+    }
+    const nextRegion = this.regionOf();
+    if (nextRegion !== this.region) {
+      this.region = nextRegion;
+      this.decodeRegion(nextRegion);
+      this.fleetsRegion();
+      this.explore();
+    }
+    this.viewOffset();
+    this.scroll();
+  }
+
+  stepContinuousFrame(dtSec: number): void {
+    const dt = Math.max(0, Math.min(0.05, dtSec));
+    if (dt <= 0 || this.port !== 0xff) return;
+    const m = this.m;
+    const g = m.globals;
+    const stepMs = this.calcSeaStepMs();
+    const b = g.windCur;
+    const curDir = (b & 0x38) >> 3;
+    const curStr = b & 7;
+    const dirX = this.SJ.tab.dirX;
+    const dirY = this.SJ.tab.dirY;
+    const isLand = (tx: number, ty: number): boolean => this.isSeaTileLand(tx, ty);
+
+    const F = heroFleet(m);
+    const heroBody = this.physics.ensureBody(F, isLand);
+    if (!(g.seaFlags2 & 0x20) && (F.dir & 0xff) !== 8) {
+      if (g.seaFlags2 & 0x80) {
+        const routeAng = this.computeContinuousRouteHeading(F, heroBody.wx, heroBody.wy);
+        if (routeAng !== null) heroBody.targetHeadingRad = routeAng;
+      }
+      const sp = this.continuousHeroSpeed(heroBody.headingRad);
+      this.speed = Math.round(sp) & 0xff;
+      this.physics.stepBody(F, dt, sp, curDir, curStr, stepMs, dirX, dirY, isLand, HERO_TURN_RATE_RAD);
+      this.syncRegionAfterContinuousMove();
+      if (g.seaFlags2 & 0x80) {
+        const targetPid = this.heroFixDelegate(F) ? this.resolveDelegatedPortId(F) : null;
+        if (
+          (targetPid !== null && this.isAtTargetDockRing(F, targetPid))
+          || Math.hypot(wrapDeltaX(heroBody.wx, F.destX), heroBody.wy - F.destY) < 0.85
+        ) {
+          if (this._seaInterp) this._seaInterp.accumMs = Math.max(this._seaInterp.accumMs, this._seaInterp.stepMs);
+        }
+      }
+    }
+
+    for (const [addr, body] of this.physics.bodies) {
+      if (addr === this.fleet || !body.npcActive || body.npcSpeed <= 0) continue;
+      const fl = fleetByAddr(m, addr);
+      if ((fl.flags & FleetFlag.IN_PORT) || !(fl.flags & FleetFlag.AT_SEA) || !this.inRegion(fl.x, fl.y)) {
+        continue;
+      }
+      const routeAng = this.computeContinuousRouteHeading(fl, body.wx, body.wy);
+      if (routeAng !== null) body.targetHeadingRad = routeAng;
+      this.physics.stepBody(fl, dt, body.npcSpeed, curDir, curStr, stepMs, dirX, dirY, isLand, NPC_TURN_RATE_RAD);
+    }
+  }
+
   async waitSeaStepPace(): Promise<void> {
     const sys = this.c.sys, menu = this.c.menu!, g = this.m.globals;
     const st = this._ensureSeaInterp();
@@ -658,11 +850,29 @@ export class SeaScene extends PortScene {
     st.lastWallMs = now;
     const scale0 = Math.max(0, sys.timeScale ?? 1);
     if (scale0 > 0) st.accumMs += dt * scale0;
+    const applyContinuousFrame = (frameDtMs: number): void => {
+      if (frameDtMs <= 0 || scale0 <= 0 || !this.useContinuousPhysics() || (this.a9c8 & 1)) return;
+      if (sys.mouse?.dragActive && sys.mouse.vx !== undefined && sys.mouse.vy !== undefined) {
+        const steerRes = this.steerFromScreenPos(sys.mouse.vx, sys.mouse.vy);
+        if (typeof steerRes === "number") {
+          this.steerAngle(steerRes);
+          sys.mouse.lastClick = null;
+        }
+      }
+      const kv = sys.heldDirVector?.();
+      if (kv) {
+        this.steerAngle(normalizeAngle(Math.atan2(kv.dx, -kv.dy)));
+      }
+      this.stepContinuousFrame((frameDtMs * scale0) / 1000);
+    };
+    applyContinuousFrame(dt);
 
     while (st.accumMs < st.stepMs || (this._seaSubStepsThisFrame || 0) >= 6) {
       if (this.timeAbort() || g.port !== GameConst.EMPTY_SLOT || this._pendingTeleportPort !== undefined) return;
+      const dragOnly = this.useContinuousPhysics() && Boolean(sys.mouse?.dragActive) && !(this.a9c8 & 1)
+        && !sys.kbhit?.() && !sys.mouseRight?.() && !sys.mouse?.lastClick;
       const hasInput = this.pendingCmd !== undefined
-        || (sys.timeScale !== 0 && (menu.source() || sys.mouse?.lastClick || sys.heldDirKey?.()));
+        || (sys.timeScale !== 0 && ((!dragOnly && menu.source()) || sys.mouse?.lastClick || (!this.useContinuousPhysics() && sys.heldDirKey?.())));
       if (hasInput) {
         const F = heroFleet(this.m);
         const prevDir = F.dir;
@@ -709,7 +919,23 @@ export class SeaScene extends PortScene {
       st.lastWallMs = now;
       st.stepMs = this.calcSeaStepMs();
       const scale = Math.max(0, sys.timeScale ?? 1);
-      if (scale > 0) st.accumMs += dt * scale;
+      if (scale > 0) {
+        st.accumMs += dt * scale;
+        if (this.useContinuousPhysics() && !(this.a9c8 & 1)) {
+          if (sys.mouse?.dragActive && sys.mouse.vx !== undefined && sys.mouse.vy !== undefined) {
+            const steerRes = this.steerFromScreenPos(sys.mouse.vx, sys.mouse.vy);
+            if (typeof steerRes === "number") {
+              this.steerAngle(steerRes);
+              sys.mouse.lastClick = null;
+            }
+          }
+          const kv = sys.heldDirVector?.();
+          if (kv) {
+            this.steerAngle(normalizeAngle(Math.atan2(kv.dx, -kv.dy)));
+          }
+          this.stepContinuousFrame((dt * scale) / 1000);
+        }
+      }
     }
     st.accumMs -= st.stepMs;
     if (st.accumMs > st.stepMs * 2) st.accumMs = st.stepMs * 0.99;
@@ -1067,6 +1293,14 @@ export class SeaScene extends PortScene {
       return;
     }
     const steerFromViewPos = (vx: number, vy: number): number => {
+      if (this.useContinuousPhysics()) {
+        const res = this.steerFromScreenPos(vx, vy);
+        this.a9c8 &= 0xfd;
+        if (res === "stop") return 0x35;
+        this.steerAngle(res);
+        this.a9c8 &= 0xfc;
+        return 0;
+      }
       let cx = (scr.viewW || 1280) / 2, cy = (scr.viewH || 720) / 2;
       const cam = scr._wideSeaCam;
       if (cam) {
@@ -1095,6 +1329,7 @@ export class SeaScene extends PortScene {
       return k;
     };
     const readSeaKey = (allowClassicMapClick: boolean): number => {
+      if (sys.mouseEvent() === 0x82) return 0x1b;
       let rawKey = this.readInput();
       if (!rawKey && !sys.timer.virtual && !(this.a9c8 & 1) && !sys.mouse?.lastClick) {
         const held = sys.heldDirKey?.() ?? 0;
@@ -1181,7 +1416,11 @@ export class SeaScene extends PortScene {
     const m = this.m;
     m.globals.seaFlags2 &= 0x5f;
     this.resetDelegateRouteState(null);
-    heroFleet(m).dir = d;
+    const F = heroFleet(m);
+    F.dir = d;
+    if (this.useContinuousPhysics() && d >= 0 && d < 8) {
+      this.physics.setHeroTargetHeading(F, DIR8_ANGLES[d], (tx, ty) => this.isSeaTileLand(tx, ty));
+    }
     this.helm(d);
   }
 
@@ -1923,6 +2162,37 @@ export class SeaScene extends PortScene {
     const m = this.m, F = heroFleet(m);
     let si = await this.heading();
     if (this.port !== 0xff) return;
+    if (this.useContinuousPhysics()) {
+      const isLand = (tx: number, ty: number): boolean => this.isSeaTileLand(tx, ty);
+      const body = this.physics.ensureBody(F, isLand);
+      if (si !== 8) {
+        const routeAng = (m.globals.seaFlags2 & 0x80)
+          ? this.computeContinuousRouteHeading(F, body.wx, body.wy)
+          : null;
+        if (routeAng !== null) body.targetHeadingRad = routeAng;
+        this.speed = Math.round(this.continuousHeroSpeed(body.headingRad)) & 0xff;
+        if (this.navFixEnabled() && (m.globals.seaFlags2 & 0x80)) {
+          const moved = Math.hypot(wrapDeltaX(body.stallAnchorX, body.wx), body.wy - body.stallAnchorY);
+          if (moved >= 0.25) {
+            body.stallAnchorX = body.wx;
+            body.stallAnchorY = body.wy;
+            body.stallTicks = 0;
+          } else if (this.speed > 0 || (m.globals.windCur & 7) > 0) {
+            body.stallTicks++;
+            if (body.stallTicks >= 8) {
+              this.recoverDelegateRoute(F);
+              body.stallAnchorX = body.wx;
+              body.stallAnchorY = body.wy;
+              body.stallTicks = 0;
+            }
+          }
+        } else {
+          body.stallTicks = 0;
+        }
+      }
+      this.scroll();
+      return;
+    }
     if (si !== 8) {
       const a = m.globals.portFlags;
       this.speed = this.shipSpeedAt(si, a & 7, (a & 0x38) >> 3) & 0xff;
@@ -2315,13 +2585,16 @@ export class SeaScene extends PortScene {
 
   async seaNotice(pic: number, msg: number): Promise<void> {
     const sys = this.c.sys, graph = this.c.graph!, message = this.c.message!, menu = this.c.menu!, win = this.c.win!;
-    if (await this.ui.primitives.showStoryCard(() => ({
-      picId: pic,
-      text: toSimp(captureConsoleText(this.c, () => message(msg))),
-      title: "海上事件",
-    }))) return;
-    sys.mouseHide(); this.clearCache(); graph.draw(pic, 0xa0, 0x10);
-    this.b.crewSpeaks(); message(msg); await menu.waitPrompt(); await win.close(); sys.mouseShow();
+    const eventArtUrl = this.ui.primitives.resolveEventArtUrl("GRAPH.DAT", pic);
+    sys.mouseHide();
+    this.clearCache();
+    if (!eventArtUrl) graph.draw(pic, 0xa0, 0x10);
+    this.b.crewSpeaks();
+    message(msg);
+    if (eventArtUrl) this.ui.primitives.setDialogEventArtUrl(eventArtUrl);
+    await menu.waitPrompt();
+    await win.close();
+    sys.mouseShow();
   }
 
   async scurvy(): Promise<void> {

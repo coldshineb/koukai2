@@ -573,8 +573,6 @@ input[type="range"]:disabled {
   max-height: min(360px, 50vh);
   width: auto;
   height: auto;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
   border-radius: 4px;
 }
 
@@ -1855,14 +1853,14 @@ input[type="range"]:disabled {
   bottom: calc(100% + 12px);
   left: 50%;
   transform: translateX(-50%);
-  width: clamp(240px, 18vw, 340px);
-  max-width: 100%;
-  max-height: 35vh;
-  object-fit: contain;
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(420px, 90%);
+  max-height: min(300px, 38vh);
   border: 1px solid var(--uw2-gold);
   border-radius: 8px;
-  background: #0c1728;
-  image-rendering: pixelated;
+  box-shadow: 0 8px 24px rgba(10, 18, 32, 0.45);
 }
 .uw2-dialog-floating-body {
   flex: 1 1 auto;
