@@ -3,7 +3,7 @@ import { createEmptyBundleV2, createSaveSlotV2, decodeGaidenExtHex, isSaveBundle
 import type { SaveBundleV2, SaveSlotV2 } from "./format.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import type { CampaignId } from "../model/campaign.ts";
-import { encodeState } from "../game/data.js";
+import { encodeState } from "../game/data.ts";
 import { importLegacyGaidenSave, importLegacySave, isLegacyGaidenDat, isLegacyKoukaiDat } from "./legacy_import.ts";
 import type { GaidenImportContext } from "./legacy_import.ts";
 import { readNativeSavesJson, writeNativeSavesJson } from "./storage_bridge.ts";

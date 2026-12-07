@@ -4,7 +4,7 @@
 //   - 支持完整存盘摘要 (主角、日期、港口、资金、现实保存时间) 与自动存盘槽
 //   - 阶段 3–4 过渡期可选择携带 _compat 以达成与原版字节 100% 无损往返；
 //     纯语意 JSON (不含 _compat) 亦可直接套叠于新游戏初值 (baseState) 加载游玩。
-import { decodeState, encodeState } from "../game/data.js";
+import { decodeState, encodeState } from "../game/data.ts";
 import { GameConst } from "../model/flags.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import type { CampaignId } from "../model/campaign.ts";

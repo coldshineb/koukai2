@@ -17,7 +17,7 @@ const TMP = path.join(ROOT, "tools/work/workbench_test_bundle.mjs");
 buildSync({
   stdin: {
     contents: `
-      export { GameState } from "./web/src/game/state.js";
+      export { GameState } from "./web/src/game/state.ts";
       export { Market } from "./web/src/scenes/market.js";
       export { Buildings } from "./web/src/scenes/buildings.js";
       export { Commands } from "./web/src/scenes/commands.js";

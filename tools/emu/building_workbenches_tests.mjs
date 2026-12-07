@@ -13,8 +13,8 @@ fs.mkdirSync(path.dirname(ENTRY), { recursive: true });
 fs.writeFileSync(
   ENTRY,
   `
-export { GameState } from "../../web/src/game/state.js";
-export { TextCodec, encodeState } from "../../web/src/game/data.js";
+export { GameState } from "../../web/src/game/state.ts";
+export { TextCodec, encodeState } from "../../web/src/game/data.ts";
 export { Font } from "../../web/src/core/font.ts";
 export { TextConsole } from "../../web/src/ui/dos/console.ts";
 export { cprintf } from "../../web/src/ui/dos/printf.ts";

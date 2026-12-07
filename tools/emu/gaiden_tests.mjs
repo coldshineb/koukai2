@@ -13,8 +13,8 @@ fs.mkdirSync(path.dirname(ENTRY), { recursive: true });
 fs.writeFileSync(
   ENTRY,
   `
-export { GameState, STATE_SIZE, EXT_TAIL_SIZE } from "../../web/src/game/state.js";
-export { TextCodec, encodeState, decodeState } from "../../web/src/game/data.js";
+export { GameState, STATE_SIZE, EXT_TAIL_SIZE } from "../../web/src/game/state.ts";
+export { TextCodec, encodeState, decodeState } from "../../web/src/game/data.ts";
 export { DS } from "../../web/src/model/schema_views.ts";
 export { encodeGaidenExtBuffer, CAMPAIGN_PROFILES } from "../../web/src/model/campaign.ts";
 export { SaveStore } from "../../web/src/save/store.ts";
@@ -48,7 +48,7 @@ export {
   formatGaidenLogEntry,
 } from "../../web/src/game/gaiden_info.ts";
 export { toSimp, encodeTextLossy, encodeTextForFont } from "../../web/src/ui/t2s.ts";
-export { GameClock } from "../../web/src/game/clock.js";
+export { GameClock } from "../../web/src/game/clock.ts";
 export { Buildings } from "../../web/src/scenes/buildings.js";
 export { ItemShop } from "../../web/src/scenes/itemshop.js";
 export { Duel } from "../../web/src/scenes/duel.js";

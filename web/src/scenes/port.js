@@ -19,7 +19,7 @@ import {
 } from "../decoders/bin_json.ts";
 import { Buildings } from "./buildings.js";
 import { Commands } from "./commands.js";
-import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.js";
+import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.ts";
 import { loadDuelAssets } from "./duel.js";
 import { PortMove } from "./portmove.js";
 import { GameConst, ItemFlag, OptionFlag, TreatyFlag } from "../model/flags.ts";

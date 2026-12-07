@@ -2,7 +2,7 @@
 import { GameConst, OptionFlag, ShipSlotFlag } from "../../model/flags.ts";
 import { getCashCap } from "../../core/prefs.ts";
 import { getCountryExtra, getWorkState, writeShipName } from "../../model/world_helpers.ts";
-import { mainEnding } from "../../game/endgame.js";
+import { mainEnding } from "../../game/endgame.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";

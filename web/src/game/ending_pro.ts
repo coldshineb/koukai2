@@ -1,7 +1,27 @@
-// ending_pro.js — 结局序幕: 各主角剧本结局的对话 (END.EXE DS:0e00 far 函数表 01008 / 0113e / 01192 / 01415 / 012c7 / 01509)
+// ending_pro.ts — 结局序幕: 各主角剧本结局的对话 (END.EXE DS:0e00 far 函数表 01008 / 0113e / 01192 / 01415 / 012c7 / 01509)
 //   由 tools/re/ending_pro.py 自反汇编逐句产生 (函数本身只有 push / mov / call, 没有分支); 文字在 ending.json 的 DS。
 //   e = Ending 实例: talkTop = 3c01 (上方窗口, 头像, printf), talkBottom = 3c7f (下方窗口), closeAll = 3cfd, put = 3fd6, setCursor = 1b09, printf = 215b, prompt = 0f34。
-export const PROLOGUES = [
+
+export interface EndingPrologueHost {
+  file: unknown;
+  data: { endgrp: unknown };
+  talkTop(face: number, addr: number, ...args: Uint8Array[]): Promise<void>;
+  talkBottom(face: number, addr: number, ...args: Uint8Array[]): Promise<void>;
+  closeAll(): Promise<void>;
+  put(col: number, y: number, w: number, h: number, mode: number, buf: Uint8Array, off: number): void;
+  sw(addr: number, val: number): void;
+  w(addr: number): number;
+  b(addr: number): number;
+  ptr(val: number): Uint8Array;
+  str(addr: number): Uint8Array;
+  setCursor(x: number, y: number): void;
+  printf(addr: number, ...args: Uint8Array[]): Promise<void>;
+  prompt(): Promise<void>;
+  openEvent(n: number): void;
+  drawGraph(idx: number, x: number, y: number): void;
+}
+
+export const PROLOGUES: ReadonlyArray<(e: EndingPrologueHost) => Promise<void>> = [
   async e => {                                                    // 0: 01008
     await e.talkBottom(0x0, 0x52c);
     await e.talkTop(0xc, 0x541);

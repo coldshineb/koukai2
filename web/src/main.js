@@ -11,8 +11,8 @@ import { loadJSON, loadBinary, evictAsset } from "./core/assets.ts";
 import { Palette, paletteTables } from "./core/palette.ts";
 import { decodeMapNodesJson } from "./decoders/bin_json.ts";
 import { createUI } from "./ui/dos/index.ts";
-import { GameState } from "./game/state.js";
-import { TextCodec, encodeState } from "./game/data.js";
+import { GameState } from "./game/state.ts";
+import { TextCodec, encodeState } from "./game/data.ts";
 import { SaveFile } from "./save/savefile.ts";
 import { isLegacyGaidenDat } from "./save/legacy_import.ts";
 import {
@@ -21,13 +21,13 @@ import {
   openNativeSaveDir,
   exportViaNativeDialog,
 } from "./save/storage_bridge.ts";
-import { Title } from "./game/title.js";
+import { Title } from "./game/title.ts";
 import { initSafeAreaSync, onSafeInsetsChange, syncPortraitRenderingClass } from "./ui/modal_base.ts";
 import { initEditContextMenu } from "./ui/edit_context_menu.ts";
-import { GameClock } from "./game/clock.js";
+import { GameClock } from "./game/clock.ts";
 import { playHdOpening } from "./ui/modern/hd_opening_player.ts";
-import { Ending, loadEndingData } from "./game/ending.js";
-import { MainExit, mainEnding } from "./game/endgame.js";
+import { Ending, loadEndingData } from "./game/ending.ts";
+import { MainExit, mainEnding } from "./game/endgame.ts";
 import { duelFromScenario } from "./scenes/duel.js";
 import { loadPortAssets } from "./scenes/port.js";
 import { launchSeaFortressBattle } from "./scenes/battle.js";

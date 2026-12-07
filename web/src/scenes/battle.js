@@ -13,7 +13,7 @@
 //   9bc0 目前这一方 (97e0 + 8k)  9bc2 目前的船  9bef/9bf0 窗口左上 (栏 / 列)  9bf2..9bf7 风力表  9bf8 风向  9bf9 风力
 //   9bfb 结束原因 (0 = 继续; 1 日落, 2/3/9 对话后不打, 4/5 一方全灭, 8 剧本)  9c2a/9c2c  9d3e 主角在攻方  9d40/9d42 双方战力
 // 一骑打 12998 以下: scenes/duel.js (RE_NOTES 30.16..30.18)
-import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.js";
+import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.ts";
 import { FleetFlag } from "../model/flags.ts";
 import { duelInBattle } from "./duel.js";
 import {

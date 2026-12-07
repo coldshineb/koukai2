@@ -20,7 +20,7 @@ export { getNativePlatform, exportViaNativeDialog } from "../../web/src/save/sto
 export { createScrollMemory, syncAndroidSafeInsets, initSafeAreaSync, getSafeInsets } from "../../web/src/ui/modal_base.ts";
 export { calcLandWaterMatchFood } from "../../web/src/ui/sea_modal.ts";
 export { ArtRegistry } from "../../web/src/core/art_registry.ts";
-export { TextCodec, encodeState } from "../../web/src/game/data.js";
+export { TextCodec, encodeState } from "../../web/src/game/data.ts";
 `,
   "utf8",
 );

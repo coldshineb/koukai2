@@ -1,5 +1,5 @@
 // palace.js — 王宫状态与事件/造船桥接 (现代工作台逻辑见 ui/buildings/palace.ts)
-import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.js";
+import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.ts";
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { collectAvailableCaptains, getWorkState, heroShipSlot, setPortBuildDays, writeShipName } from "../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";

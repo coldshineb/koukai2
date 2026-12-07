@@ -10,8 +10,8 @@ const TMP = path.join(ROOT, "tools/work/story_test_bundle.mjs");
 buildSync({
   stdin: {
     contents: `
-      export { GameState } from "./web/src/game/state.js";
-      export { Scenario, ENV_COMMON, ENV_HERO } from "./web/src/game/scenario.js";
+      export { GameState } from "./web/src/game/state.ts";
+      export { Scenario, ENV_COMMON, ENV_HERO } from "./web/src/game/scenario.ts";
       export { ScenarioMemoryAdapter, SC_STRLEN } from "./web/src/game/scenario_adapter.ts";
       export { liftScenarioToStory } from "./web/src/game/story_lifter.ts";
       export { GameConst, OptionFlag, ShipSlotFlag } from "./web/src/model/flags.ts";

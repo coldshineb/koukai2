@@ -8,7 +8,7 @@
 //   20b0c   右侧菜单: 0fea:44c4 = 14364 带阴影直式菜单, x = 0x4a − 最长项目字数, 可取消; [a158] = 项目数
 //   20b40   结束时重画地图窗口 (2103 + 1fac, 主角不重画) → 99e8 淡入 → 清键盘缓冲
 import { Buildings } from "./buildings.js";
-import { Title } from "../game/title.js";
+import { Title } from "../game/title.ts";
 import { PortMove } from "./portmove.js";
 import { GameConst, ItemFlag, OptionFlag, SeaFlag2, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
 import {

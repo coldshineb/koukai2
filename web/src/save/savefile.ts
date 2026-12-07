@@ -1,5 +1,5 @@
 // savefile.ts — 存盘界面 (阶段 3: 浏览器端改以现代 uw2-save-v2 JSON 保存，只读导入原版 KOUKAI2.DAT)
-import { STATE_SIZE } from "../game/state.js";
+import { STATE_SIZE } from "../game/state.ts";
 import { SaveStore } from "./store.ts";
 
 export const HEADER_OFF = 1, HEADER_SIZE = 15, SLOTS = 10, SLOT_OFF = 0x97, SLOT_SIZE = STATE_SIZE;

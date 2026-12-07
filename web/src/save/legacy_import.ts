@@ -7,7 +7,7 @@ import { createEmptyBundleV2, createSaveSlotV2, SAVE_SLOTS_COUNT } from "./forma
 import type { SaveBundleV2 } from "./format.ts";
 import { DS, OFF } from "../model/schema_views.ts";
 import { WorkDS } from "../model/flags.ts";
-import { EXT_TAIL_SIZE } from "../game/state.js";
+import { EXT_TAIL_SIZE } from "../game/state.ts";
 import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
 import { toCharmapTrad } from "../ui/t2s.ts";
 

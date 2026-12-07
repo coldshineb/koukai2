@@ -1,5 +1,5 @@
 // office.js — 事务所状态与事件桥接 (现代工作台逻辑见 ui/buildings/office.ts)
-import { Scenario, ENV_COMMON } from "../game/scenario.js";
+import { Scenario, ENV_COMMON } from "../game/scenario.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
 
 const ofHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
