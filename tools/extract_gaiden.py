@@ -868,7 +868,7 @@ process.stdin.on('end', () => {
             # 槽位 30..33 承载 DS:2e18..2e63 (DAYS_AT_SEA / PARTY_CREW 0xFF / MATE_PAY / INVENTORY 0xFF)
             barmaids.append(copy.deepcopy(uw2_world["tables"]["barmaids"][i]))
 
-    # 5) fleets (70 x 133B — exact same layout as UW2!)
+    # 5) fleets (70 x 133B — 注意 +0x22..+0x26 为 [homePort(u8), cargoAmt(u16), funds(u16)]，与本篇顺序不同)
     fleets = []
     for i in range(70):
         rec = pe.read(0x47B8A8 + i * 133, 133)
@@ -902,9 +902,9 @@ process.stdin.on('end', () => {
             "target": rec[28],
             "u_1d": rec[29:33].hex(),
             "cargoGood": rec[33],
-            "cargoAmt": struct.unpack("<H", rec[34:36])[0],
-            "funds": struct.unpack("<H", rec[36:38])[0],
-            "homePort": rec[38],
+            "cargoAmt": struct.unpack("<H", rec[35:37])[0],
+            "funds": struct.unpack("<H", rec[37:39])[0],
+            "homePort": rec[34],
             "stayDays": rec[39],
             "strength": rec[40],
             "flags": rec[41],

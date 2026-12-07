@@ -479,8 +479,20 @@ export function convertGaidenSlotBytes(
   copyTo(DS.TBL_HERO_DATA, slot.subarray(0x18b0, 0x18cc));
   state.fill(0, DS.TBL_HERO_DATA - B + 28, DS.TBL_HERO_DATA - B + 6 * 14);
 
-  // 10. 舰队表 (70 × 133B @ 0x18CC → DS.TBL_FLEET, 逐字节一致)
+  // 10. 舰队表 (70 × 133B @ 0x18CC → DS.TBL_FLEET)
+  // KOUKAIGD.DAT 舰队记录 +0x22..+0x26 为 [homePort(u8), cargoAmt(u16), funds(u16)]，
+  // 而本篇引擎 DS.TBL_FLEET 为 [cargoAmt(u16), funds(u16), homePort(u8)]，需重排这 5 字节。
   copyTo(DS.TBL_FLEET, slot.subarray(0x18cc, 0x3d2a));
+  for (let i = 0; i < 70; i++) {
+    const src = 0x18cc + i * 133;
+    const dst = DS.TBL_FLEET + i * 133;
+    const homePort = slot[src + 0x22];
+    const cargoAmt = u16LE(slot, src + 0x23);
+    const funds = u16LE(slot, src + 0x25);
+    set16(dst + 0x22, cargoAmt);
+    set16(dst + 0x24, funds);
+    set8(dst + 0x26, homePort);
+  }
 
   // 11. 出航天数 / 配给 / 同伴 30 格 / 薪水 30×u16 / 随身物 20 格 (113B @ 0x3D2A)
   set8(DS.DAYS_AT_SEA, slot[0x3d2a + 0]);

@@ -93,6 +93,10 @@ export class Duel {
   viewState: DuelViewState | null;
   active = false;
   scene?: DuelSceneHost | null;
+  roundNum = 1;
+  phase: "enter" | "attack" | "defend" | "clash" | "result" = "enter";
+  lastEvent: { seq: number; kind: "hit" | "block" | "ko" | "draw"; targetSide: 0 | 1; dmg: number; at: number } | null = null;
+  private _evSeq = 0;
 
   get ui(): IGameUI { return getUI(this.c); }
 
@@ -160,6 +164,9 @@ export class Duel {
     const con = this.c.con!;
     const sys = this.c.sys;
     this.active = true;
+    this.roundNum = 1;
+    this.phase = "enter";
+    this.lastEvent = null;
     this.ui.primitives.setDialog(null);
     this.ui.stage.clearOverlays();
     this.ui.stage.enterDuel(this);
@@ -174,14 +181,28 @@ export class Duel {
     let si = 0;
     for (; si < 0x14; si++) {
       this.set16(0x9d4e, si % 2);
+      this.roundNum = Math.trunc(si / 2) + 1;
+      this.phase = this.side === 0 ? "attack" : "defend";
+      this.ui.stage.syncDuelHud(this);
       this.cpuMove();                                                   // 112b2
       await this.playerMove(si);                                        // 11424
+      this.phase = "clash";
+      this.ui.stage.syncDuelHud(this);
       const d = this.damage();                                          // 1231f
       await this.anim(d);                                               // 12176
       if (await this.result(d)) break;                                  // 12149
       this.hp();                                                        // 1148a
     }
     if (si === 0x14) {
+      this.phase = "result";
+      this.lastEvent = {
+        seq: ++this._evSeq,
+        kind: "draw",
+        targetSide: 1,
+        dmg: 0,
+        at: typeof performance !== "undefined" ? performance.now() : Date.now(),
+      };
+      this.ui.stage.syncDuelHud(this);
       this.set16(0x9d50, 0xffff); this.set16(0x9d54, 1); this.set16(0x9d56, 0); this.set16(0x9d52, 0);
       await this.frame(0, 0); await this.wait(4);
       await this.frame(1, 1); await this.wait(4);
@@ -450,7 +471,19 @@ export class Duel {
       let fa = a & 0x0f, fb = b & 0x0f;
       if (dmg && si >= 3) { if (hd) { fa = 2; this.set16(0x9d52, 0xfff8); } else { fb = 2; this.set16(0x9d56, 0xfff8); } }
       await this.frame(fa, fb);
-      if (si === 3) { this.c.sfx?.voice(dmg ? 0x0bd6 : 0x0bc0); this.c.sfx?.note(0x30); }   // 122dc: 效果音 9768(DS:0bd6 打中 / 0bc0) + 9804(0x30), 不放键
+      if (si === 3) {
+        this.c.sfx?.voice(dmg ? 0x0bd6 : 0x0bc0); this.c.sfx?.note(0x30);   // 122dc: 效果音 9768(DS:0bd6 打中 / 0bc0) + 9804(0x30), 不放键
+        const targetSide: 0 | 1 = this.side === 0 ? 0 : 1;
+        this.lastEvent = {
+          seq: ++this._evSeq,
+          kind: dmg > 0 ? "hit" : "block",
+          targetSide,
+          dmg,
+          at: typeof performance !== "undefined" ? performance.now() : Date.now(),
+        };
+        this.ui.stage.syncDuelHud(this);
+        if (this.c.scr) this.c.scr.dirty = true;
+      }
       await this.wait(2);
     }
   }
@@ -505,6 +538,15 @@ export class Duel {
 
   // 11e6b 倒下
   async knock(dmg: number): Promise<void> {
+    this.phase = "result";
+    this.lastEvent = {
+      seq: ++this._evSeq,
+      kind: "ko",
+      targetSide: this.side === 0 ? 0 : 1,
+      dmg,
+      at: typeof performance !== "undefined" ? performance.now() : Date.now(),
+    };
+    this.ui.stage.syncDuelHud(this);
     const di = this.side, step = di < 1 ? -1 : 1;
     let b8 = 0, ba = 0;
     for (let si = 0; si < 7; si++) {

@@ -506,6 +506,9 @@ export class ArtRegistry {
         ? this.resolve({ ...ov, path: `hd/${ov.path}` }, true)
         : this.resolve(ov, true);
     }
+    if (name === "duel_bg") {
+      return `${this.baseUrl}/hd/backgrounds/duel_sea.png`;
+    }
     return this.resolve(this.manifest?.backgrounds[name]);
   }
 

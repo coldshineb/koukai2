@@ -118,6 +118,17 @@ await test("Miranda & Salvador worlds encode to exact 0x8074 bytes (1525-04-08) 
   for (const st of [stM, stS]) {
     for (let i = 0; i < 30; i++) assert.equal(st.model.partyCrew(i), 0xff, `partyCrew[${i}] must be 0xff`);
     for (let i = 0; i < 20; i++) assert.equal(st.model.inventory(i), 0xff, `inventory[${i}] must be 0xff`);
+    // 校验 7 国舰队母港与资金未因 KOUKAIGD +0x22..+0x26 5 字节顺序差异错位
+    assert.equal(st.model.fleet(0).homePort, 8);   // 米兰达: 热那亚
+    assert.equal(st.model.fleet(10).homePort, 4);  // 萨尔瓦多: 阿尔及尔
+    assert.equal(st.model.fleet(11).homePort, 1);  // 西班牙: 塞维利亚
+    assert.equal(st.model.fleet(21).homePort, 2);  // 奥斯曼: 伊斯坦布尔
+    assert.equal(st.model.fleet(31).homePort, 29); // 英格兰: 伦敦
+    assert.equal(st.model.fleet(41).homePort, 8);  // 意大利: 热那亚
+    assert.equal(st.model.fleet(51).homePort, 33); // 荷兰: 阿姆斯特丹
+    assert.equal(st.model.fleet(61).homePort, 42); // 海盗据点
+    assert.equal(st.model.fleet(31).cargoAmt, 0);
+    assert.equal(st.model.fleet(31).funds, 55);
   }
 });
 

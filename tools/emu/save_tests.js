@@ -193,6 +193,11 @@
     // partyCrew[0] = 69 (Tony), pay = 20 gold -> 2 units
     gdDat[s0 + 0x3d2a + 3] = 69;
     gdDat[s0 + 0x3d2a + 33] = 20;
+    // fleet[31] (England): KOUKAIGD layout +0x22=homePort(29), +0x23..24=cargoAmt(120), +0x25..26=funds(55)
+    const fl31Off = s0 + 0x18cc + 31 * 133;
+    gdDat[fl31Off + 0x22] = 29;
+    gdDat[fl31Off + 0x23] = 120; gdDat[fl31Off + 0x24] = 0;
+    gdDat[fl31Off + 0x25] = 55;  gdDat[fl31Off + 0x26] = 0;
 
     const gdStore = new U.SaveStore(U.createEmptyBundleV2(0), schema, codec, baseStateMiranda);
     gdStore.setGaidenImportContext({ personNames, worldMiranda, worldSalvador, baseStateMiranda, baseStateSalvador });
@@ -218,7 +223,10 @@
       gdSt.model.globals.heroSec === 6 &&
       gdSt.model.globals.money === 1725239 &&
       gdSt.model.heroInfo().rank === 8 &&
-      gdSt.model.partyCrew(0) === 69);
+      gdSt.model.partyCrew(0) === 69 &&
+      gdSt.model.fleet(31).homePort === 29 &&
+      gdSt.model.fleet(31).cargoAmt === 120 &&
+      gdSt.model.fleet(31).funds === 55);
   }
 
   console.log(`[save_tests] passed=${passed} failed=${failed}`);

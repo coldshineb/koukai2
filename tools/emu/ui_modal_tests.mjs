@@ -44,6 +44,7 @@ export { runDomOrderHub } from "../../web/src/ui/order_modal.ts";
 export { battleHexCenter } from "../../web/src/renderer/battle_hd.ts";
 export { computeBattleMinimapCenter, computeBattleViewport, hitTestBattleShip, resolveBattleFocusPos, runDomBattleCaptureModal, runDomBattleTurnPanel } from "../../web/src/ui/battle_hud.ts";
 export { UI_STR } from "../../web/src/ui/strings.ts";
+export { syncDomDuelHud, runDomDuelMove, hideDomDuelHud, renderWideDuel } from "../../web/src/ui/duel_hud.ts";
 export { toSimp } from "../../web/src/ui/text_util.ts";
 export { computeAutoUiScale, resolveUiScaleFactor, applyUiScale, UI_SCALE_OPTIONS } from "../../web/src/core/ui_scale.ts";
 export { runDomSettingsModal } from "../../web/src/ui/settings_modal.ts";
@@ -2584,6 +2585,123 @@ await test("PortScene.tryEnter steps hero out of closed doorway in HD ports whil
   const rCl = await cl.scene.tryEnter();
   assert.equal(rCl, 0);
   assert.equal(cl.scene.vy + cl.scene.hy, 52, "classic mode preserves original coordinates");
+});
+
+await test("Duel HUD renders plaques/tug-of-war/ticker, cleans move cards with weapon affinity, and draws HD background without legacy deck slab", async () => {
+  await withFakeDom(async ({ fakeDoc, fakeWin, fakeBody, findAll }) => {
+    const overlay = fakeDoc.createElement("div");
+    overlay.id = "uw2-overlay";
+    fakeBody.appendChild(overlay);
+    const origGetEl = fakeDoc.getElementById;
+    fakeDoc.getElementById = id => (id === "uw2-overlay" ? overlay : origGetEl.call(fakeDoc, id));
+
+    const st = new M.GameState();
+    const m = st.model;
+    const enc = s => new TextEncoder().encode(s);
+    const codec = { decode: b => Buffer.from(b).toString("utf8").replace(/\0.*$/, "") };
+    M.writeCstrAtAddr(m, m.person(0).addr + 0x05, enc("约翰"));
+    M.writeCstrAtAddr(m, m.person(32).addr + 0x05, enc("丹尼尔"));
+    const itemNames = new Map([[11, enc("弯刀")], [15, enc("佩剑")], [17, enc("皮甲")], [18, enc("短甲")], [19, enc("锁子甲")]]);
+    const W = new Uint8Array(0x10000);
+    const set8 = (a, v) => { W[a & 0xffff] = v & 0xff; };
+    const set16 = (a, v) => { set8(a, v & 0xff); set8(a + 1, (v >> 8) & 0xff); };
+    set16(0x9d44, m.person(0).addr);
+    set16(0x9d46, m.person(32).addr);
+    set16(0x9d48, 0);
+    set8(0x9c2a, 120);
+    set8(0xa01e, 15);
+    set8(0xa01f, 18);
+    set8(0xa020, 1); // weaponKind = 1 -> matches move 0
+    set8(0xa025, 11);
+    set8(0xa026, 17);
+
+    const drawCalls = [];
+    const hdBgImg = { naturalWidth: 1440, naturalHeight: 528 };
+    const legacyDeckImg = { naturalWidth: 384, naturalHeight: 120 };
+    const art = {
+      baseUrl: "./assets/art",
+      manifest: { duel: {} },
+      backgroundUrl: name => (name === "duel_bg" ? "./assets/art/hd/backgrounds/duel_sea.png" : null),
+      duelDeckUrl: () => "./assets/art/duel/deck_sea.png",
+      getImage: url => (url.includes("duel_sea.png") ? hdBgImg : url.includes("deck_sea.png") ? legacyDeckImg : null),
+      portraitUrl: () => null,
+    };
+
+    const duel = {
+      c: { art, codec, state: st },
+      st,
+      m,
+      h: 0,
+      active: true,
+      roundNum: 3,
+      phase: "attack",
+      lastEvent: { seq: 1, kind: "hit", targetSide: 0, dmg: 28, text: "一击命中！造成 28 点伤害", at: 1e15 },
+      curAction: [0, 0],
+      viewState: { mode: "frame", L: 5, a: 0, b: 0, dxA: -1, dyA: 0, dxB: 1, dyB: 0 },
+      u8: a => W[a & 0xffff],
+      u16: a => W[a & 0xffff] | (W[(a + 1) & 0xffff] << 8),
+      itemName: n => itemNames.get(n) ?? enc("无"),
+      duelBgMode: () => "sea",
+      isAtSea: () => true,
+      weaponKind: () => W[0xa020],
+    };
+
+    const ctx2d = {
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      font: "",
+      textAlign: "",
+      textBaseline: "",
+      globalAlpha: 1,
+      imageSmoothingEnabled: false,
+      save() {},
+      restore() {},
+      beginPath() {},
+      ellipse() {},
+      arc() {},
+      fill() {},
+      fillRect() {},
+      strokeText() {},
+      fillText() {},
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      drawImage(img) { drawCalls.push(img); },
+    };
+
+    M.renderWideDuel(ctx2d, { viewW: 1280, viewH: 720 }, duel);
+    assert.ok(drawCalls.includes(hdBgImg), "draws HD duel_sea background");
+    assert.equal(drawCalls.includes(legacyDeckImg), false, "does not stamp legacy 16-color deck slab over HD background");
+
+    const topEl = findAll(overlay, el => el.className === "uw2-duel-top")[0];
+    assert.ok(topEl._innerHTML.includes("第 3 回合"), "renders compact round crest");
+    assert.ok(topEl._innerHTML.includes("uw2-duel-tug-enemy") && topEl._innerHTML.includes("uw2-duel-tug-hero"), "renders tug-of-war bar");
+    const botEl = findAll(overlay, el => el.className.includes("uw2-duel-bot"))[0];
+    assert.equal(botEl.style.display, "none", "hides bottom bar when not picking");
+
+    // Armor change triggers top bar re-render
+    set8(0xa01f, 19);
+    M.syncDomDuelHud(duel);
+    assert.ok(topEl._innerHTML.includes("锁子甲"), "refreshes armor label");
+
+    // Move picker strips double spaces, has zero filler prose, highlights weapon affinity, and resolves on keyboard
+    const movePromise = M.runDomDuelMove(3, true, ["劈  刺", "橫  斬", "力  劈"]);
+    assert.equal(botEl.style.display, "flex");
+    assert.ok(!botEl._innerHTML.includes("选招") && !botEl._innerHTML.includes("低耗势"), "zero filler prose");
+    const moveBtns = findAll(overlay, el => el.className.includes("uw2-duel-move-card"));
+    assert.equal(moveBtns.length, 3);
+    assert.ok(moveBtns[0]._innerHTML.includes("劈刺") && !moveBtns[0]._innerHTML.includes("劈  刺"), "normalizes move label");
+    assert.ok(moveBtns[0]._innerHTML.includes("★"), "highlights move matching hero weaponKind");
+    fakeWin.dispatch("keydown", { key: "2", preventDefault() {} });
+    assert.equal(await movePromise, 1, "key '2' selects move index 1");
+
+    const movePromise2 = M.runDomDuelMove(4, false, ["化  解", "力  敵", "閃  躲"]);
+    fakeWin.dispatch("keydown", { key: "ArrowRight", preventDefault() {} });
+    fakeWin.dispatch("keydown", { key: "Enter", preventDefault() {} });
+    assert.equal(await movePromise2, 1, "ArrowRight + Enter confirms move index 1");
+
+    M.hideDomDuelHud();
+  });
 });
 
 console.log(`[ui_modal_tests] passed=${passed} failed=${failed}`);
