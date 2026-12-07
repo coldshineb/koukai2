@@ -7,7 +7,7 @@
 // - 文字以 1bpp 16×16 点阵直接写入 scr.fb (ASCII 用原版 8×8 ROM 纵向加倍，汉字以 16×16 1-bit 宋体点阵光栅化)
 // - 调色盘淡入/淡黑 (0x4045d0 / 0x404600) 逐拍步进 4-bit (B,R,G) VGA DAC；米兰达书信逐像素操作 scr.fb.copyWithin 向上滚屏
 // - 窗口保存/还原堆栈 (0x42e670 / 0x433d60) 按原版从上下两端每拍 8 行向中间收合；Bad Ending 窗按原版 0x433840 中轴向左右展开
-import { SCREEN_H, SCREEN_W, dac8 } from "../core/screen.js";
+import { SCREEN_H, SCREEN_W, dac8 } from "../core/screen.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
 

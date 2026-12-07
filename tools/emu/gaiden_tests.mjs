@@ -38,8 +38,8 @@ export {
 export { selectGaidenDuelFighter } from "../../web/src/ui/duel_hud.ts";
 export { simulateWaypointLeg } from "../../web/src/game/gaiden_intro.ts";
 export { buildGaidenBadEndingCardSpec, formatGaidenEndingText, GaidenEnding, runGaidenEnding } from "../../web/src/game/gaiden_ending.ts";
-export { Screen } from "../../web/src/core/screen.js";
-export { Sys } from "../../web/src/core/sys.js";
+export { Screen } from "../../web/src/core/screen.ts";
+export { Sys } from "../../web/src/core/sys.ts";
 export { addCashClamped, getCashCap } from "../../web/src/core/prefs.ts";
 export {
   getGaidenActiveMissions,
@@ -53,7 +53,7 @@ export { Buildings } from "../../web/src/scenes/buildings.js";
 export { ItemShop } from "../../web/src/scenes/itemshop.js";
 export { Duel } from "../../web/src/scenes/duel.js";
 export { cprintf } from "../../web/src/ui/dos/printf.js";
-export { Kao } from "../../web/src/decoders/kao.js";
+export { Kao } from "../../web/src/decoders/kao.ts";
 export { runDomBelongings } from "../../web/src/ui/belongings_modal.ts";
 `,
   "utf8",

@@ -1,5 +1,5 @@
 // scenario.js — 剧情触发与执行引擎 (基于语义化 story0..6.json + StoryRunner；支持由原版 VM 指令集无损提升)
-import { loadJSON } from "../core/assets.js";
+import { loadJSON } from "../core/assets.ts";
 import { duelFromScenario } from "../scenes/duel.js";
 import { mainEnding } from "./endgame.js";
 import { GameConst, OptionFlag } from "../model/flags.ts";

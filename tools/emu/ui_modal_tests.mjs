@@ -20,7 +20,7 @@ export { mountDomWorldChart } from "../../web/src/ui/map_modal.ts";
 export { runDomTreasureChartModal } from "../../web/src/ui/sea_modal.ts";
 export { GameRuntime } from "../../web/src/core/runtime.ts";
 export { syncDomWorldHud } from "../../web/src/ui/world_hud.ts";
-export { bindInput } from "../../web/src/core/input.js";
+export { bindInput } from "../../web/src/core/input.ts";
 export { runDomShipyardWorkbench } from "../../web/src/ui/buildings/shipyard.ts";
 export { runDomWharfWorkbench } from "../../web/src/ui/buildings/wharf.ts";
 export { runDomItemShopWorkbench } from "../../web/src/ui/buildings/itemshop.ts";
@@ -2174,7 +2174,7 @@ await test("Battle viewport fills left area uniformly, clamps map edges, and wir
   assert.match(cssSrc, /\.uw2-battle-mini-card\s*\{[^}]*grid-column:\s*2;\s*grid-row:\s*1;/, "places mobile battle minimap in top-right grid cell beside flagship status");
   assert.match(cssSrc, /html\.uw2-web-scaled\s+\.uw2-battle-hover-card\s*\{\s*zoom:\s*var\(--uw2-web-ui-scale\)/, "scales bottom-left hover card with Settings UI scale");
 
-  const inputSrc = fs.readFileSync(path.resolve(ROOT, "web/src/core/input.js"), "utf8");
+  const inputSrc = fs.readFileSync(path.resolve(ROOT, "web/src/core/input.ts"), "utf8");
   assert.match(inputSrc, /bv\.coreX\s*\?\?\s*bv\.x/, "maps mouse coordinates relative to coreX/coreY inside expanded battle viewport");
 
   const battleSrc = fs.readFileSync(path.resolve(ROOT, "web/src/scenes/battle.js"), "utf8");

@@ -12,7 +12,7 @@ import type {
 import { GameConst, SeaFlag2 } from "../../model/flags.ts";
 import { loadGaidenAssets } from "../../model/campaign.ts";
 import { personRawBytes, WorldConst } from "../../model/world_helpers.ts";
-import { VIEW_H, VIEW_W } from "../../core/screen.js";
+import { VIEW_H, VIEW_W } from "../../core/screen.ts";
 import { captureConsoleText, createEscStripper, decodeCleanCstr, stripEscBytes, toSimp } from "../text_util.ts";
 import {
   bindNumericDraftPair,

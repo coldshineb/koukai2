@@ -1,5 +1,5 @@
 // decoders/png_index.ts — 从标准 Indexed PNG (colorType=3, bitDepth 1/2/4/8) 无损提取 0..15 像素索引，并按原版片头/结局所需的平面排布写入缓冲
-import { loadBinary } from "../core/assets.js";
+import { loadBinary } from "../core/assets.ts";
 
 export interface IndexedPng {
   w: number;

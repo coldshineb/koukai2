@@ -1,6 +1,6 @@
 // title.js — 开机流程与标题菜单 (MAIN.EXE main 0FEA:6304, 160f1, 17546, 171a2, 170dc, 1706a, 16f68, 16b3f, 16a03, 17004, 175ca)
 // 与原版的差异: 依需求移除说明书密码确认 (main 中的 2e09:7cec)。
-import { SaveFile } from "../save/savefile.js";
+import { SaveFile } from "../save/savefile.ts";
 import { NewGame } from "./newgame.js";
 import { loadPortAssets } from "../scenes/port.js";
 import { GameConst, MenuId, OptionFlag } from "../model/flags.ts";

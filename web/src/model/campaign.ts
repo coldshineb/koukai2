@@ -1,5 +1,5 @@
 // model/campaign.ts — 双战役隔离配置与热切换 (UW2 本篇 1521 vs 外传 Gaiden 1524)
-import { loadJSON } from "../core/assets.js";
+import { loadJSON } from "../core/assets.ts";
 import { encodeState } from "../game/data.js";
 import { decodePortMapJson, decodeZaDatJson } from "../decoders/bin_json.ts";
 import { DS } from "./schema_views.ts";

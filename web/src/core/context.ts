@@ -1,6 +1,12 @@
 // core/context.ts — 游戏全局上下文与港口资产共享类型契约
 import type { ArtRegistry } from "./art_registry.ts";
+import type { Font } from "./font.ts";
+import type { Palette } from "./palette.ts";
 import type { UserPrefs } from "./prefs.ts";
+import type { Screen } from "./screen.ts";
+import type { Sys } from "./sys.ts";
+import type { Kao } from "../decoders/kao.ts";
+import type { SaveFile } from "../save/savefile.ts";
 import type { IGameUI } from "../ui/dos/protocol.ts";
 
 export type CampaignId = "uw2" | "gaiden";
@@ -52,8 +58,8 @@ export interface PortAssets {
 }
 
 export interface GameContext {
-  scr: unknown;
-  sys: unknown;
+  scr: Screen;
+  sys: Sys;
   ASSETS: string;
   state: unknown;
   initState: Uint8Array;
@@ -64,7 +70,7 @@ export interface GameContext {
   prefs: UserPrefs;
   art: ArtRegistry;
   names: unknown;
-  font: unknown;
+  font: Font;
   bgm: unknown;
   sfx: unknown;
   options: GameOptionsView;
@@ -72,7 +78,7 @@ export interface GameContext {
   palettes?: unknown;
   newgameData?: unknown;
   mapNodes?: unknown;
-  palette?: unknown;
+  palette?: Palette;
   con?: unknown;
   win?: unknown;
   printf?: (...args: unknown[]) => void;
@@ -84,7 +90,7 @@ export interface GameContext {
   listSel?: unknown;
   cellSel?: unknown;
   graph?: unknown;
-  kao?: unknown;
+  kao?: Kao;
   ui?: IGameUI;
   hud?: unknown;
   rt?: GameClockRuntime;
@@ -94,7 +100,7 @@ export interface GameContext {
   halted?: boolean;
   noEvents?: boolean;
   portAssets?: PortAssets;
-  saveFile?: unknown;
+  saveFile?: SaveFile;
   randomParts?: number;
   innWakeSlot?: number;
   gaidenAssets?: unknown;

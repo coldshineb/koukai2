@@ -1,6 +1,6 @@
-// keymap.js — 浏览器 KeyboardEvent.code -> PC BIOS (扫描码, ASCII)
+// keymap.ts — 浏览器 KeyboardEvent.code -> PC BIOS (扫描码, ASCII)
 // 原版每次检查键盘时把 NumLock 强制打开 (seg0:2aaf: BDA[17h] |= 20h), 所以数字键盘一律送出数字字符。
-const T = {
+const T: Record<string, readonly [number, number]> = {
   Escape: [0x01, 0x1b], Digit1: [0x02, 0x31], Digit2: [0x03, 0x32], Digit3: [0x04, 0x33], Digit4: [0x05, 0x34],
   Digit5: [0x06, 0x35], Digit6: [0x07, 0x36], Digit7: [0x08, 0x37], Digit8: [0x09, 0x38], Digit9: [0x0a, 0x39], Digit0: [0x0b, 0x30],
   Minus: [0x0c, 0x2d], Equal: [0x0d, 0x3d], Backspace: [0x0e, 0x08], Tab: [0x0f, 0x09],
@@ -19,8 +19,10 @@ const T = {
   ArrowUp: [0x48, 0], ArrowLeft: [0x4b, 0], ArrowRight: [0x4d, 0], ArrowDown: [0x50, 0],
   Home: [0x47, 0], End: [0x4f, 0], PageUp: [0x49, 0], PageDown: [0x51, 0], Insert: [0x52, 0], Delete: [0x53, 0],
 };
-export function keyToBios(e) {
-  const k = T[e.code]; if (!k) return null;
+
+export function keyToBios(e: KeyboardEvent): [number, number] | null {
+  const k = T[e.code];
+  if (!k) return null;
   let [scan, ascii] = k;
   if (e.shiftKey && ascii >= 0x61 && ascii <= 0x7a) ascii -= 0x20;
   if (e.ctrlKey && ascii >= 0x61 && ascii <= 0x7a) ascii -= 0x60;

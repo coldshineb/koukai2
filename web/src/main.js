@@ -1,19 +1,19 @@
 // main.js — 游戏主入口：初始化核心模块、现代 HUD 与场景调度循环
-import { Screen } from "./core/screen.js";
-import { Font } from "./core/font.js";
-import { Sys } from "./core/sys.js";
-import { bindInput } from "./core/input.js";
+import { Screen } from "./core/screen.ts";
+import { Font } from "./core/font.ts";
+import { Sys } from "./core/sys.ts";
+import { bindInput } from "./core/input.ts";
 import { BGM } from "./core/audio.js";
 import { loadPrefs } from "./core/prefs.ts";
 import { initUiScaleSync } from "./core/ui_scale.ts";
 import { SfxPort } from "./core/sfx.js";
-import { loadJSON, loadBinary, evictAsset } from "./core/assets.js";
-import { Palette, paletteTables } from "./core/palette.js";
+import { loadJSON, loadBinary, evictAsset } from "./core/assets.ts";
+import { Palette, paletteTables } from "./core/palette.ts";
 import { decodeMapNodesJson } from "./decoders/bin_json.ts";
 import { createUI } from "./ui/dos/index.js";
 import { GameState } from "./game/state.js";
 import { TextCodec, encodeState } from "./game/data.js";
-import { SaveFile } from "./save/savefile.js";
+import { SaveFile } from "./save/savefile.ts";
 import { isLegacyGaidenDat } from "./save/legacy_import.ts";
 import {
   getNativePlatform,

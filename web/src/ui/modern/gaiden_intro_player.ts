@@ -2,7 +2,7 @@
 import type { IntroDialogLine } from "../../game/gaiden_intro.ts";
 import { hideDomWorldHud } from "../world_hud.ts";
 import { loadPortAssets, PortScene } from "../../scenes/port.js";
-import { WorldMap } from "../../decoders/worldmap.js";
+import { WorldMap } from "../../decoders/worldmap.ts";
 import { renderWidePort } from "../../renderer/world.ts";
 import { getSharedHd2dRenderer, type Hd2dSprite } from "../../renderer/hd2d_gl.ts";
 

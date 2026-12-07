@@ -1,7 +1,7 @@
 // renderer/world.ts — 16:9 (1280×720) 全屏 Canvas 2D 港口/海面视口渲染器
 import { FleetFlag, GameConst, ItemFlag } from "../model/flags.ts";
 import { WorldConst, fleetByAddr, fleetShipSlot } from "../model/world_helpers.ts";
-import { VIEW_W, VIEW_H } from "../core/screen.js";
+import { VIEW_W, VIEW_H } from "../core/screen.ts";
 import { syncDomWorldHud } from "../ui/world_hud.ts";
 import { getSharedHd2dRenderer, type Hd2dBuilding, type Hd2dImageSource, type Hd2dSprite } from "./hd2d_gl.ts";
 

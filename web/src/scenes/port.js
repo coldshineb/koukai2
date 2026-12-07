@@ -9,7 +9,7 @@
 // 与原版的差异 (尚未移植, 见 docs/RE_NOTES.md 第 15 节):
 //   - 建筑内部: 见 scenes/buildings.js (部分移植); 4 个指令按钮见 scenes/commands.js
 //   - 剧本事件 (2e09:5481/53f0/55c2/5546): 目前视为「没有事件」
-import { loadBinary, loadJSON, evictAsset } from "../core/assets.js";
+import { loadBinary, loadJSON, evictAsset } from "../core/assets.ts";
 import {
   decodeMonsterJson,
   decodePortMapJson,

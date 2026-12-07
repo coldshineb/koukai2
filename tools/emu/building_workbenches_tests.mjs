@@ -15,7 +15,7 @@ fs.writeFileSync(
   `
 export { GameState } from "../../web/src/game/state.js";
 export { TextCodec, encodeState } from "../../web/src/game/data.js";
-export { Font } from "../../web/src/core/font.js";
+export { Font } from "../../web/src/core/font.ts";
 export { TextConsole } from "../../web/src/ui/dos/console.js";
 export { cprintf } from "../../web/src/ui/dos/printf.js";
 export { Buildings } from "../../web/src/scenes/buildings.js";

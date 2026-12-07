@@ -2,7 +2,7 @@
 // 原版: 0:9670(曲目) 以 DS:8c20 表把游戏内曲目编号 (0..0x17) 转成 FMDRV 的乐曲编号再播放 (同曲播放中则不重播, 否则先淡出); 0:9712(0x14) 淡出停止。
 // 游戏内曲目编号 -> 音档 的对应在 assets/data/bgm.json ("songs" 为 PS 版全曲兜底，"packs.cd30" 为 30 周年 CD 音轨映射)。
 //   值为 null = 原版送 FMDRV 乐曲 0 (停止); "once" 列出的曲目原版播放后以 96eb(0) 关闭重播, 只播一次 (海战胜利短曲 0x15)。
-import { loadJSON } from "./assets.js";
+import { loadJSON } from "./assets.ts";
 
 export const SONG_TO_DRIVER = [21, 19, 22, 18, 2, 3, 4, 7, 6, 5, 11, 9, 8, 10, 1, 13, 14, 15, 16, 20, 17, 12, 0, 0];  // DS:8c20
 
