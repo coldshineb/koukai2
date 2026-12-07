@@ -2139,7 +2139,7 @@ export function runDomBattleCaptureModal(
         const picked = order >= 0;
         const card = infoEl(
           "div",
-          `uw2-row-card${ent.origIdx === focusedOrigIdx ? " active" : ""}`,
+          `uw2-row-card${picked ? " selected" : ""}${ent.origIdx === focusedOrigIdx ? " focused" : ""}`,
         );
         card.tabIndex = 0;
         card.addEventListener("click", () => {
@@ -2148,30 +2148,33 @@ export function runDomBattleCaptureModal(
           renderAll();
         });
 
-        const top = infoEl("div", "uw2-person-row-head");
+        const textWrap = infoEl("div", "uw2-row-card-text");
         const main = infoEl("div", "uw2-row-card-main");
         const titleEl = infoEl("span", "uw2-slot-title", displayShipName(ent.origIdx, ent.defaultName));
         rowTitleEls.set(ent.origIdx, titleEl);
         main.appendChild(titleEl);
         if (picked) main.appendChild(makePill(`#${order + 1}`, "is-gold"));
 
+        const sub = infoEl(
+          "div",
+          "uw2-slot-sub",
+          `耐久 ${ent.slot.durability}/${ent.slot.maxDurability} · 炮 ${ent.slot.guns} · 水手 ${ent.capturedCrew}`,
+        );
+        textWrap.append(main, sub);
+
+        const metaRight = infoEl("div", "uw2-row-card-meta");
         const pickBtn = document.createElement("button");
         pickBtn.type = "button";
         pickBtn.className = `uw2-battle-sig-btn${picked ? " is-on" : " is-ok"}`;
-        pickBtn.textContent = picked ? "✓ 已选" : "＋ 收编";
+        pickBtn.textContent = picked ? "已选" : "收编";
         pickBtn.disabled = !picked && full;
         pickBtn.addEventListener("click", e => {
           e.stopPropagation();
           togglePick(ent.origIdx);
         });
-        top.append(main, pickBtn);
+        metaRight.appendChild(pickBtn);
 
-        const sub = infoEl(
-          "div",
-          "uw2-row-sub",
-          `耐久 ${ent.slot.durability}/${ent.slot.maxDurability} · ${ent.cannonName} ${ent.slot.guns}门 · 船员 ${ent.capturedCrew}`,
-        );
-        card.append(top, sub);
+        card.append(textWrap, metaRight);
         listCol.appendChild(card);
       }
     };
@@ -2199,18 +2202,17 @@ export function runDomBattleCaptureModal(
       const titleRow = infoEl("div", "uw2-row-card-main");
       titleRow.append(
         infoEl("div", "uw2-detail-title", ent.typeName),
-        makeBadge(ent.durPct >= 85 ? "船况完好" : ent.durPct >= 45 ? "轻度受损" : "严重受损", ent.durPct >= 85 ? "ok" : ent.durPct >= 45 ? "warn" : "dim"),
+        makeBadge(ent.durPct >= 85 ? "完好" : ent.durPct >= 45 ? "轻伤" : "重伤", ent.durPct >= 85 ? "ok" : ent.durPct >= 45 ? "warn" : "dim"),
       );
-      if (picked) titleRow.appendChild(makePill(`第 ${order + 1} 顺位编入`, "is-gold"));
       const capSub = infoEl(
         "div",
         "uw2-muted",
-        picked ? `编入船长：${captainLabel}` : full ? `已达本次收编上限 (${maxPick} 艘)` : `若加入将任船长：${captainLabel}`,
+        picked ? `船长：${captainLabel}` : full ? `名额已满 (${maxPick})` : `备选船长：${captainLabel}`,
       );
       const toggleBtn = document.createElement("button");
       toggleBtn.type = "button";
       toggleBtn.className = picked ? "uw2-btn" : "uw2-btn uw2-btn-primary";
-      toggleBtn.textContent = picked ? "移出收编清单" : full ? `名额已满 (${maxPick})` : "加入收编清单";
+      toggleBtn.textContent = picked ? "取消收编" : full ? "名额已满" : "收编此船";
       toggleBtn.disabled = !picked && full;
       toggleBtn.addEventListener("click", () => togglePick(ent.origIdx));
       headInfo.append(titleRow, capSub, toggleBtn);
@@ -2251,18 +2253,18 @@ export function runDomBattleCaptureModal(
         nameInput.value = ent.defaultName;
         syncRowTitle(ent.defaultName);
       });
-      nameBox.append(nameHead, nameInput, infoEl("div", "uw2-muted", "默认沿用原船名（最多 14 字节 UTF-8），确认收编时一并写入"));
+      nameBox.append(nameHead, nameInput);
       detailPane.appendChild(nameBox);
 
       const barBox = infoEl("div", "uw2-action-box");
       barBox.append(
         makeBarRow("耐久度", ent.slot.durability, ent.slot.maxDurability, "auto"),
         makeBarRow(
-          "编入后水手",
+          "编入水手",
           ent.capturedCrew,
           ent.ship.maxCrew || 1,
           ent.capturedCrew < ent.shipType.minCrew ? "red" : "green",
-          `${ent.capturedCrew} / ${ent.ship.maxCrew}（敌残存 ${ent.slot.crew} · 必要 ${ent.shipType.minCrew}）`,
+          `${ent.capturedCrew} / ${ent.ship.maxCrew}（必要 ${ent.shipType.minCrew}）`,
         ),
       );
       detailPane.appendChild(barBox);
@@ -2280,7 +2282,7 @@ export function runDomBattleCaptureModal(
     };
 
     const renderAll = () => {
-      summaryText.textContent = `缴获敌船 ${entries.length} 艘 · 可编入 ${maxPick} 艘 · 已选 ${pickedOrder.length}/${maxPick}`;
+      summaryText.textContent = `缴获 ${entries.length} · 已选 ${pickedOrder.length}/${maxPick}`;
       confirmBtn.textContent = `确认收编 (${pickedOrder.length})`;
       confirmBtn.disabled = pickedOrder.length === 0;
       autoPickBtn.disabled = pickedOrder.length >= maxPick;
