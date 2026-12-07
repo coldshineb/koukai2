@@ -57,6 +57,9 @@ export interface ArtManifest {
   kaoParts?: Record<string, ArtSheetEntry>;
 }
 
+const HD_GRAPH_IDS = new Set([24, 53, 54, 55, 56, 57, 58, 59, 61, 63, 64]);
+const HD_ENDING_IDS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 10, 15, 23, 30, 37, 45, 56]);
+
 export class ArtRegistry {
   readonly baseUrl: string;
   manifest: ArtManifest | null = null;
@@ -260,7 +263,11 @@ export class ArtRegistry {
           if (dropFn(url)) did = true;
           continue;
         }
-        if (/\/art\/(?:gaiden\/)?(?:opening_hd|opening|ending|events|duel)\//.test(url)) {
+        if (/\/art\/(?:gaiden\/)?(?:hd\/)?(?:opening_hd|opening|ending|events|duel)\//.test(url)) {
+          if (dropFn(url)) did = true;
+          continue;
+        }
+        if (/\/art\/hd\/graph\//.test(url) || (dropGround && /\/art\/hd\/interiors\//.test(url))) {
           if (dropFn(url)) did = true;
           continue;
         }
@@ -408,15 +415,27 @@ export class ArtRegistry {
   graphEntry(fileName: string, index: number): ArtEntry | null {
     const key = fileName.toUpperCase();
     const list = this.manifest?.graph?.[key];
+    if (key === "GRAPH.DAT" && list?.[index]) {
+      if (index >= 6 && index <= 21) {
+        return { ...list[index], path: `hd/interiors/building_${String(index - 6).padStart(2, "0")}.png` };
+      }
+      if (HD_GRAPH_IDS.has(index)) {
+        return { ...list[index], path: `hd/graph/g1_${String(index).padStart(2, "0")}.png` };
+      }
+      return list[index];
+    }
     if (list?.[index]) return list[index];
     // 外传 EVENT.DAT (或 EVENT1..2.DAT 映射至 overlayManifest.events.gaiden)
     if (this.overlayManifest?.events?.gaiden && /^EVENT\d*\.DAT$/i.test(fileName)) {
       const ov = this.overlayManifest.events.gaiden[index];
-      if (ov) return this.markOverlay(ov);
+      if (ov) return this.markOverlay({ ...ov, path: `hd/${ov.path}` });
     }
     // 兼容 EVENT0.DAT..EVENT6.DAT
     const m = /^EVENT(\d)\.DAT$/i.exec(fileName);
-    if (m) return this.manifest?.events[`event${m[1]}`]?.[index] ?? null;
+    if (m) {
+      const entry = this.manifest?.events[`event${m[1]}`]?.[index];
+      return entry ? { ...entry, path: `hd/${entry.path}` } : null;
+    }
     return null;
   }
 
@@ -445,10 +464,13 @@ export class ArtRegistry {
   }
 
   buildingUrl(id: number): string | null {
-    const k = String(id & 0xff);
-    const ov = this.overlayManifest?.buildings?.[k];
-    if (ov) return this.resolve(ov, true);
-    return this.resolve(this.manifest?.buildings[k]);
+    const idx = id & 0xff;
+    const k = String(idx);
+    const hasEntry = Boolean(this.overlayManifest?.buildings?.[k] || this.manifest?.buildings[k]);
+    if (!hasEntry) return null;
+    return idx >= 0 && idx <= 15
+      ? `${this.baseUrl}/hd/interiors/building_${String(idx).padStart(2, "0")}.png`
+      : this.resolve(this.overlayManifest?.buildings?.[k], true) ?? this.resolve(this.manifest?.buildings[k]);
   }
 
   shipUrl(typeId: number): string | null {
@@ -467,16 +489,22 @@ export class ArtRegistry {
   }
 
   eventUrl(heroNo: number, picId: number): string | null {
-    if (this.overlayManifest?.events?.gaiden?.[picId]) {
-      return this.resolve(this.overlayManifest.events.gaiden[picId], true);
+    const ov = this.overlayManifest?.events?.gaiden?.[picId];
+    if (ov) {
+      return this.resolve({ ...ov, path: `hd/${ov.path}` }, true);
     }
     const key = `event${heroNo}`;
-    return this.resolve(this.manifest?.events[key]?.[picId]);
+    const entry = this.manifest?.events[key]?.[picId];
+    return entry ? this.resolve({ ...entry, path: `hd/${entry.path}` }) : null;
   }
 
   backgroundUrl(name: string): string | null {
     const ov = this.overlayManifest?.backgrounds?.[name];
-    if (ov) return this.resolve(ov, true);
+    if (ov) {
+      return name === "ending_cliff"
+        ? this.resolve({ ...ov, path: `hd/${ov.path}` }, true)
+        : this.resolve(ov, true);
+    }
     return this.resolve(this.manifest?.backgrounds[name]);
   }
 
@@ -591,7 +619,9 @@ export class ArtRegistry {
   }
 
   endingUrl(index: number): string | null {
-    return this.resolve(this.manifest?.ending?.[index]);
+    const entry = this.manifest?.ending?.[index];
+    if (!entry) return null;
+    return HD_ENDING_IDS.has(index) ? this.resolve({ ...entry, path: `hd/${entry.path}` }) : this.resolve(entry);
   }
 
   openingUrl(pack: number, index: number): string | null {

@@ -251,6 +251,37 @@ await test("ArtRegistry hdPortraits toggles UW2 named, Gaiden overlay, and kaoPa
   assert.equal(art.portraitUrl(0), "./assets/art/hd/portraits/named/portrait_000.png");
   assert.equal(art.kaoPartSheet("c")?.path, "hd/portraits/parts/part_c.png");
   assert.equal(art.gaidenPortraitUrl(131), "./assets/art/gaiden/hd/portraits/portrait_131.png");
+
+  // Verify all 87 new HD illustration PNGs (interiors, graph events, UW2/Gaiden events, endings, cliff backdrop) resolve and exist on disk
+  const assetDiskPath = (url) => path.join(assets, String(url || "").replace(/^\.\/assets\//, ""));
+  art.setCampaignOverlay(null);
+  for (let i = 0; i < 16; i++) {
+    const url = art.buildingUrl(i);
+    assert.ok(url && url.endsWith(".png") && fs.existsSync(assetDiskPath(url)), `Missing HD building: ${url}`);
+    assert.equal(art.graphUrl("GRAPH.DAT", 6 + i), url);
+  }
+  for (const idx of [24, 53, 54, 55, 56, 57, 58, 59, 61, 63, 64]) {
+    const url = art.graphUrl("GRAPH.DAT", idx);
+    assert.ok(url && url.includes("/hd/graph/") && fs.existsSync(assetDiskPath(url)), `Missing HD graph #${idx}: ${url}`);
+  }
+  for (let h = 0; h <= 6; h++) {
+    const arr = uwManifest.events[`event${h}`] ?? [];
+    for (let i = 0; i < arr.length; i++) {
+      const url = art.eventUrl(h, i);
+      assert.ok(url && url.includes("/hd/events/") && fs.existsSync(assetDiskPath(url)), `Missing HD UW2 event ${h}:${i}: ${url}`);
+    }
+  }
+  for (const idx of [0, 1, 2, 3, 4, 5, 6, 7, 10, 15, 23, 30, 37, 45, 56]) {
+    const url = art.endingUrl(idx);
+    assert.ok(url && url.includes("/hd/ending/") && fs.existsSync(assetDiskPath(url)), `Missing HD ending #${idx}: ${url}`);
+  }
+  art.setCampaignOverlay(gdManifest, "gaiden");
+  for (let i = 0; i < 12; i++) {
+    const url = art.eventUrl(0, i);
+    assert.ok(url && url.includes("/gaiden/hd/events/") && fs.existsSync(assetDiskPath(url)), `Missing HD Gaiden event #${i}: ${url}`);
+  }
+  const cliffUrl = art.backgroundUrl("ending_cliff");
+  assert.ok(cliffUrl && cliffUrl.includes("/gaiden/hd/backgrounds/") && fs.existsSync(assetDiskPath(cliffUrl)), `Missing HD cliff bg: ${cliffUrl}`);
 });
 
 await test("Gaiden BGM overlay maps all 14 tracks & every referenced MP3 exists on disk", () => {
@@ -870,7 +901,7 @@ await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles
   assert.equal(reg.duelDeckUrl("sea"), "assets/art/duel/deck_sea.png");
   assert.equal(reg.duelDeckUrl("port"), "assets/art/duel/deck_port.png");
   assert.equal(reg.duelDeckUrl("cliff"), "assets/art/gaiden/duel/deck_cliff.png");
-  assert.equal(reg.backgroundUrl("ending_cliff"), "assets/art/gaiden/backgrounds/ending_cliff.png");
+  assert.equal(reg.backgroundUrl("ending_cliff"), "assets/art/gaiden/hd/backgrounds/ending_cliff.png");
   reg.hdPortraits = true;
   assert.equal(reg.portraitUrl(152), "assets/art/gaiden/hd/portraits/portrait_152.png");
   assert.equal(reg.portraitUrl(152, false), "assets/art/gaiden/hd/portraits/portrait_152.png");
