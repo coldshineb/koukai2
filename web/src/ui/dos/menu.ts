@@ -66,6 +66,8 @@ export class MenuSystem {
   lineH = 0;
   cur = 0;
   bracket = 0;
+  wideMenuTitle = "";
+  wideAnchorCmd = -1;
   table: Uint8Array[] = [];
   levels: [null, MenuLevelPos, MenuLevelPos] = [
     null,

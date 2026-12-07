@@ -51,7 +51,7 @@ export { toSimp, encodeTextLossy, encodeTextForFont } from "../../web/src/ui/t2s
 export { GameClock } from "../../web/src/game/clock.ts";
 export { Buildings } from "../../web/src/scenes/buildings.ts";
 export { ItemShop } from "../../web/src/scenes/itemshop.ts";
-export { Duel } from "../../web/src/scenes/duel.js";
+export { Duel } from "../../web/src/scenes/duel.ts";
 export { cprintf } from "../../web/src/ui/dos/printf.ts";
 export { Kao } from "../../web/src/decoders/kao.ts";
 export { runDomBelongings } from "../../web/src/ui/belongings_modal.ts";

@@ -18,7 +18,7 @@ import {
   setFleetOfficer,
   shipSlotByAddr,
 } from "../model/world_helpers.ts";
-import type { SeaScene } from "../scenes/sea.js";
+import type { SeaScene } from "../scenes/sea.ts";
 import type { GameState } from "./state.ts";
 
 const faS16 = (v: number): number => (v << 16) >> 16;

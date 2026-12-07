@@ -27,7 +27,7 @@ import { captureConsoleText, decodeCleanCstr, toSimp } from "../ui/text_util.ts"
 import { Buildings } from "./buildings.ts";
 import type { PortScene } from "./port.ts";
 import { PortMove } from "./portmove.ts";
-import type { SeaScene } from "./sea.js";
+import type { SeaScene } from "./sea.ts";
 
 const cmHex = (s: string): Uint8Array => {
   const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));

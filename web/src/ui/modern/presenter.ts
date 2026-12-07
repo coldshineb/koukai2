@@ -12,9 +12,19 @@ import type {
 import { GameConst, SeaFlag2 } from "../../model/flags.ts";
 import { loadGaidenAssets } from "../../model/campaign.ts";
 import { personRawBytes, WorldConst } from "../../model/world_helpers.ts";
-import { VIEW_H, VIEW_W } from "../../core/screen.ts";
+import type { NameInputData } from "../dos/nameinput.ts";
+import type { NumPadContext } from "../dos/numpad.ts";
+import type { CellSelectContext } from "../dos/cellsel.ts";
+import type { GameContext } from "../../core/context.ts";
+import type { BattleViewportRect } from "../../core/sys.ts";
+import type { PortScene } from "../../scenes/port.ts";
+import type { SeaScene } from "../../scenes/sea.ts";
+import type { NavalBattle } from "../../scenes/battle.ts";
+import type { Duel } from "../../scenes/duel.ts";
+import { Screen, VIEW_H, VIEW_W, type WideRenderFn } from "../../core/screen.ts";
 import { captureConsoleText, createEscStripper, decodeCleanCstr, stripEscBytes, toSimp } from "../text_util.ts";
 import {
+  type DomControlRow,
   bindNumericDraftPair,
   getBuildingArtUrl,
   getPersonPortraitSrc,
@@ -33,6 +43,7 @@ import { releaseWorldRendererCaches, renderWidePort, renderWideSea } from "../..
 import { getSharedHd2dRenderer } from "../../renderer/hd2d_gl.ts";
 import { hideDomWorldHud, syncDomWorldHud } from "../world_hud.ts";
 import {
+  type NewGameHeroOption,
   fadeOutDomTitleScreen,
   hasActiveDomTitleScreen,
   runDomNewGameSelect,
@@ -83,6 +94,8 @@ import { runDomLeftoversModal, runDomShipyardWorkbench } from "../buildings/ship
 import { runDomWharfWorkbench } from "../buildings/wharf.ts";
 import { runDomTavernWorkbench } from "../buildings/tavern.ts";
 import {
+  type ModernListSelectContext,
+  type ModernNameInputContext,
   ModernCellSelect,
   ModernListSelect,
   ModernMenuSystem,
@@ -151,7 +164,7 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
       }
     },
     runOrderHub: async (cmd, items, _classicFallback) => {
-      const menu = c().menu;
+      const menu = c().menu!;
       for (;;) {
         menu.disabled |= cmd.orderDisabledMask();
         menu.count = items.length;
@@ -159,7 +172,7 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
         const action = await runDomOrderHub(cmd, items, menu.disabled);
         menu.disabled = 0;
         menu.lineH = 0x10;
-        c().con.bg = 0x0f;
+        c().con!.bg = 0x0f;
         await menu.waitRelease();
         if (action === null || !(await cmd.orderSeaAction(action))) return;
       }
@@ -170,7 +183,7 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
       else land.rt.bc18 = 0;
       land.m.globals.seaFlags2 &= ~SeaFlag2.LANDED_MASK;
       await runDomLandHub(land, discovery);
-      if (!land.explorationInterrupted()) await c().palette.fadeToTarget();
+      if (!land.explorationInterrupted()) await c().palette!.fadeToTarget();
     },
     runLandRepair: async (land, slot, slotView, _classicFallback) => {
       await land.repairWide(slot, slotView, runDomLandRepairModal);
@@ -186,13 +199,13 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
       }
     },
     runBattleTurnMenu: async (battle, items, disabledMask, _classicFallback) => {
-      const menu = c().menu;
+      const menu = c().menu!;
       await menu.waitRelease();
       const labels = items.map((bytes: Uint8Array) => decodeCleanCstr(c().codec, bytes));
       const res = await runDomBattleTurnPanel(battle, labels, disabledMask);
       menu.disabled = 0;
       menu.lineH = 0x10;
-      c().con.bg = 0x0f;
+      c().con!.bg = 0x0f;
       await menu.waitRelease();
       return res;
     },
@@ -234,7 +247,7 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
       const n = cmd.b.fleetShips();
       if (!n) return;
       if (n === 1) {
-        await showWideNotice(c(), cmd.cap(() => c().message(0xd9)));
+        await showWideNotice(c(), cmd.cap(() => c().message!(0xd9)));
         return;
       }
       await runDomFormation(cmd, title);
@@ -242,21 +255,34 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
     runPersonInfo: async (data, classicFallback, confirmLabels) => {
       const ok = confirmLabels ? Boolean(c().codec && data) : Boolean(data);
       if (ok) {
+        const d = data as {
+          personBytes: Uint8Array;
+          headerLines: string[];
+          stats: { label: string; val: number }[];
+          detailLines: string[];
+          meta?: Parameters<typeof runDomPersonInfo>[6];
+        };
         return await runDomPersonInfo(
           c().art,
-          data.personBytes,
-          data.headerLines,
-          data.stats,
-          data.detailLines,
+          d.personBytes,
+          d.headerLines,
+          d.stats,
+          d.detailLines,
           confirmLabels,
-          data.meta,
+          d.meta,
         );
       }
       return await classicFallback();
     },
     runShipInfo: async (data, classicFallback) => {
       if (data) {
-        await runDomShipInfo(c().art, data.typeId, data.leftLines, data.bars, data.meta);
+        const d = data as {
+          typeId: number;
+          leftLines: string[];
+          bars: { label: string; cur: number; max: number }[];
+          meta?: Parameters<typeof runDomShipInfo>[4];
+        };
+        await runDomShipInfo(c().art, d.typeId, d.leftLines, d.bars, d.meta);
         return;
       }
       await classicFallback();
@@ -281,7 +307,7 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
       const { gaidenHeroes, heroes } = await opts.prepareData();
       const gaidenOpts = gaidenHeroes
         ? {
-            heroes: gaidenHeroes,
+            heroes: gaidenHeroes as NewGameHeroOption[],
             onPlayVideo: () => playGaidenOpenVideo(c()),
           }
         : undefined;
@@ -291,7 +317,7 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
         c().scr.dirty = true;
       }
       const res = await runDomNewGameSelect(
-        heroes,
+        heroes as NewGameHeroOption[],
         [...UI_STR.heroStats],
         opts.di < 1,
         gaidenOpts,
@@ -315,9 +341,16 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
   };
 }
 
+type ModernStageSnapshot = {
+  wideRenderer?: WideRenderFn | null;
+  battleHudActive?: boolean;
+  duelHudActive?: boolean;
+  battleViewport?: BattleViewportRect | null;
+};
+
 export class ModernGameUI implements IGameUI {
   readonly root: HTMLElement;
-  readonly c: any;
+  readonly c: GameContext;
   readonly stage: IGameUIStage;
   readonly primitives: IGameUIPrimitives;
   readonly workbenches: IGameUIWorkbenches;
@@ -335,7 +368,7 @@ export class ModernGameUI implements IGameUI {
     setDomTitleEntryLocked(false);
   }
 
-  constructor(root: HTMLElement, ctx: any) {
+  constructor(root: HTMLElement, ctx: GameContext) {
     this.root = root;
     this.c = ctx;
 
@@ -367,50 +400,52 @@ export class ModernGameUI implements IGameUI {
         if (this.c.codec) scr.clear(0);
         scr.dirty = true;
       },
-      enterPort: (portScene: any) => {
+      enterPort: (portScene: PortScene) => {
         const scr = this.c.scr;
         if (!scr) return;
-        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: any) => renderWidePort(ctx2d, s, portScene);
+        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: Screen) => renderWidePort(ctx2d, s, portScene);
         scr.dirty = true;
       },
-      enterBuilding: (portScene: any, kind: number, picId: number) => {
+      enterBuilding: (portScene: PortScene, kind: number, picId: number) => {
         const scr = this.c.scr;
         if (!scr) return;
-        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: any) =>
+        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: Screen) =>
           renderWideBuilding(ctx2d, s, portScene, kind, picId);
         scr.dirty = true;
       },
-      enterSea: (seaScene: any) => {
+      enterSea: (seaScene: SeaScene) => {
         this._warmupGen++;
         const scr = this.c.scr;
         if (!scr) return;
-        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: any) => renderWideSea(ctx2d, s, seaScene);
+        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: Screen) => renderWideSea(ctx2d, s, seaScene);
         scr.dirty = true;
       },
-      enterBattle: (battleScene: any) => {
+      enterBattle: (battleScene: NavalBattle) => {
         const scr = this.c.scr;
         if (!scr) return;
         scr._battleHudActive = true;
-        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: any) => renderWideBattle(ctx2d, s, battleScene);
+        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: Screen) => renderWideBattle(ctx2d, s, battleScene);
         scr.dirty = true;
       },
       leaveBattle: () => {
         if (this.c.scr) this.c.scr._battleHudActive = false;
         hideDomBattleHud();
       },
-      enterDuel: (duelScene: any) => {
+      enterDuel: (duelScene: Duel) => {
         const scr = this.c.scr;
         if (!scr) return;
         scr._duelHudActive = true;
-        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: any) => renderWideDuel(ctx2d, s, duelScene);
+        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: Screen) => renderWideDuel(ctx2d, s, duelScene);
         scr.dirty = true;
       },
-      leaveDuel: (fallbackScene?: any) => {
+      leaveDuel: (fallbackScene?: PortScene | SeaScene) => {
         if (this.c.scr) this.c.scr._duelHudActive = false;
         hideDomDuelHud();
         if (this.c.scr) {
           this.c.scr.wideRenderer = fallbackScene
-            ? (ctx2d: CanvasRenderingContext2D, s: any) => renderWideSea(ctx2d, s, fallbackScene)
+            ? "SJ" in fallbackScene
+              ? (ctx2d: CanvasRenderingContext2D, s: Screen) => renderWideSea(ctx2d, s, fallbackScene)
+              : (ctx2d: CanvasRenderingContext2D, s: Screen) => renderWidePort(ctx2d, s, fallbackScene)
             : null;
           this.c.scr.dirty = true;
         }
@@ -426,12 +461,7 @@ export class ModernGameUI implements IGameUI {
       },
       popStage: (snap: StageSnapshot) => {
         const scr = this.c.scr;
-        const s = snap as {
-          wideRenderer?: any;
-          battleHudActive?: boolean;
-          duelHudActive?: boolean;
-          battleViewport?: any;
-        } | null;
+        const s = snap as ModernStageSnapshot | null;
         if (!scr || !s) return;
         scr.wideRenderer = s.wideRenderer ?? null;
         scr._battleHudActive = Boolean(s.battleHudActive);
@@ -439,14 +469,14 @@ export class ModernGameUI implements IGameUI {
         if (this.c.sys) this.c.sys._battleViewport = s.battleViewport ?? null;
         scr.dirty = true;
       },
-      syncWorldHud: (scene: any) => {
+      syncWorldHud: (scene: PortScene) => {
         const portVal = scene?.m?.globals?.port ?? this.c?.state?.model?.globals?.port;
         syncDomWorldHud(scene, portVal === GameConst.EMPTY_SLOT);
       },
-      syncBattleHud: (battleScene: any) => {
+      syncBattleHud: (battleScene: NavalBattle) => {
         syncDomBattleHud(battleScene);
       },
-      syncDuelHud: (duelScene: any) => {
+      syncDuelHud: (duelScene: Duel) => {
         syncDomDuelHud(duelScene);
       },
       hideAllHuds: () => {
@@ -463,21 +493,22 @@ export class ModernGameUI implements IGameUI {
       hideDuelHud: () => {
         hideDomDuelHud();
       },
-      enterPortInterior: async (portScene: any, classicFallback?: () => Promise<void> | void) => {
+      enterPortInterior: async (portScene: PortScene, classicFallback?: () => Promise<void> | void) => {
         const scr = this.c.scr;
         if (!scr) {
           await classicFallback?.();
           return;
         }
-        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: any) => renderWidePort(ctx2d, s, portScene);
+        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: Screen) => renderWidePort(ctx2d, s, portScene);
         scr.dirty = true;
       },
-      restoreOrEnterSea: (prevStage: StageSnapshot, seaScene: any) => {
-        const prev = prevStage as { wideRenderer?: any } | null;
+      restoreOrEnterSea: (prevStage: StageSnapshot, seaScene: PortScene | SeaScene | null | undefined) => {
+        const prev = prevStage as ModernStageSnapshot | null;
         if (prev?.wideRenderer) {
           this.stage.popStage(prevStage);
         } else if (seaScene) {
-          this.stage.enterSea(seaScene);
+          if ("SJ" in seaScene) this.stage.enterSea(seaScene);
+          else this.stage.enterPort(seaScene);
         } else if (this.c.scr) {
           this.c.scr.wideRenderer = null;
           this.c.scr.dirty = true;
@@ -514,7 +545,7 @@ export class ModernGameUI implements IGameUI {
       },
       appendClassicNavItems: () => false,
       initTitlePalette: async classicFade => {
-        if (this.c.codec) {
+        if (this.c.codec && this.c.palette) {
           this.c.palette.cur.set(this.c.palette.target);
           this.c.palette.writeDAC();
         } else {
@@ -522,7 +553,7 @@ export class ModernGameUI implements IGameUI {
         }
       },
       fadeTitleIn: async classicFade => {
-        if (this.c.codec) {
+        if (this.c.codec && this.c.palette) {
           this.c.palette.cur.set(this.c.palette.target);
           this.c.palette.writeDAC();
         } else {
@@ -660,7 +691,7 @@ export class ModernGameUI implements IGameUI {
           silentIfReady: true,
         });
       },
-      preloadPortAssets: async (portScene: any, opts?: { background?: boolean }) => {
+      preloadPortAssets: async (portScene: PortScene, opts?: { background?: boolean }) => {
         this._warmupGen++;
         const background = Boolean(opts?.background);
         if (!this.c.art) return;
@@ -818,8 +849,9 @@ export class ModernGameUI implements IGameUI {
                 ? `${art.baseUrl}/${bgEntry.path}`
                 : null
               : art.backgroundUrl?.("duel_bg");
+        const deckMode: "sea" | "port" | "cliff" = bgMode === "port" || bgMode === "cliff" ? bgMode : "sea";
         const deckUrl =
-          art.duelDeckUrl?.(bgMode) ?? (dm?.decks?.[bgMode] ? `${art.baseUrl}/${dm.decks[bgMode].path}` : null);
+          art.duelDeckUrl?.(deckMode) ?? (dm?.decks?.[deckMode] ? `${art.baseUrl}/${dm.decks[deckMode].path}` : null);
         const fHero = selectGaidenDuelFighter(0, hero, 0, isGaiden);
         const fOpp = selectGaidenDuelFighter(1, hero, oppPortrait, isGaiden);
         const fighterUrl = (key: string) =>
@@ -839,15 +871,15 @@ export class ModernGameUI implements IGameUI {
           this.c.scr._battleHudActive = true;
         }
       },
-      activateBattleStage: (battleScene: any) => {
+      activateBattleStage: (battleScene: NavalBattle) => {
         const { scr, sys, con, codec } = this.c;
         if (!scr) return;
-        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: any) => renderWideBattle(ctx2d, s, battleScene);
+        scr.wideRenderer = (ctx2d: CanvasRenderingContext2D, s: Screen) => renderWideBattle(ctx2d, s, battleScene);
         scr._battleMsg = () => battleScene._wideMsg || "";
         if (sys) sys._battleViewport = BATTLE_VIEWPORT;
         battleScene._msgRaw = [];
         battleScene._wideMsg = "";
-        if (!battleScene._origBattlePutc && codec) {
+        if (!battleScene._origBattlePutc && codec && con) {
           const orig = con.putc.bind(con);
           const strip = createEscStripper((b: number) => {
             battleScene._msgRaw.push(b);
@@ -902,7 +934,7 @@ export class ModernGameUI implements IGameUI {
         }
         const m = this.c.state.model;
         const pid = speakerIdx >= 0 && speakerIdx < WorldConst.TOTAL_PERSONS ? speakerIdx : m.globals.hero;
-        const text = captureConsoleText(this.c, () => this.c.message(msgId, amount)).trim()
+        const text = captureConsoleText(this.c, () => this.c.message!(msgId, amount)).trim()
           || (paid ? `船长，支付了${amount}枚金币作为大家的工资。` : "船长，支付不起大家的工资了。");
         const speaker = resolvePersonSpeakerName(this.c, pid) ?? undefined;
         let portraitUrl: string | null = null;
@@ -932,7 +964,7 @@ export class ModernGameUI implements IGameUI {
     };
 
     this.primitives = {
-      pushBuildingContext: (kind: number, scene: any, name: string) => {
+      pushBuildingContext: (kind: number, scene: PortScene, name: string) => {
         const prev = this._buildingCtx;
         const label = name || getBuildingLabel(kind, scene) || "";
         const artUrl = getBuildingArtUrl(this.c, kind, scene);
@@ -941,7 +973,7 @@ export class ModernGameUI implements IGameUI {
           this._buildingCtx = prev;
         };
       },
-      getBuildingArtUrl: (kind: number, scene: any) => {
+      getBuildingArtUrl: (kind: number, scene: PortScene) => {
         return getBuildingArtUrl(this.c, kind, scene);
       },
       beginTalk: (portraitOrThunk: TalkPortraitInput = null, prefix = "") => {
@@ -961,7 +993,7 @@ export class ModernGameUI implements IGameUI {
           if (portraitUrl) portraitKind = "building";
           if (!speaker && this._buildingCtx.name) speaker = this._buildingCtx.name;
         }
-        const origPutc = con.putc;
+        const origPutc = con!.putc;
         const raw: number[] = [];
         const sync = () => {
           const body = toSimp(codec.decode(Uint8Array.from(raw)).replace(/\{[0-9A-F]{2}\}/g, "").trim());
@@ -971,7 +1003,7 @@ export class ModernGameUI implements IGameUI {
         };
         const marker = { wideTalk: true as const, onClose: () => { this.primitives.endTalk(); } };
         win?.stack?.push(marker);
-        con.putc = createEscStripper(b => { raw.push(b); sync(); });
+        con!.putc = createEscStripper(b => { raw.push(b); sync(); });
         this._wideTalk = { origPutc, raw, portraitId, portraitComposed, portraitUrl, portraitKind, speaker, prefix, sync, marker };
         sync();
         return true;
@@ -980,7 +1012,7 @@ export class ModernGameUI implements IGameUI {
         if (!this._wideTalk) return false;
         const wt = this._wideTalk;
         this._wideTalk = null;
-        this.c.con.putc = wt.origPutc;
+        this.c.con!.putc = wt.origPutc;
         const stack = this.c.win?.stack;
         if (stack && wt.marker) {
           const idx = stack.lastIndexOf(wt.marker);
@@ -1024,7 +1056,7 @@ export class ModernGameUI implements IGameUI {
             waiting: false,
           });
           opts.beforeWait?.();
-          await this.c.menu.waitPrompt();
+          await this.c.menu!.waitPrompt();
           this.primitives.setDialog(null);
           return;
         }
@@ -1033,7 +1065,7 @@ export class ModernGameUI implements IGameUI {
       confirmDialog: async (buildText, classicFallback) => {
         if (this.c.codec) {
           this.primitives.setDialog({ text: buildText(), portraitId: null, waiting: false });
-          const yes = await this.c.menu.yesNo();
+          const yes = await this.c.menu!.yesNo();
           this.primitives.setDialog(null);
           return Boolean(yes);
         }
@@ -1041,7 +1073,7 @@ export class ModernGameUI implements IGameUI {
       },
       promptNumber: async (buildText, min, max) => {
         this.primitives.setDialog({ text: buildText(), portraitId: null, waiting: false });
-        const v = (await this.c.numpad.input(min, max)) & 0xffff;
+        const v = ((await this.c.numpad!.input(min, max)) ?? 0) & 0xffff;
         this.primitives.setDialog(null);
         return v;
       },
@@ -1087,7 +1119,16 @@ export class ModernGameUI implements IGameUI {
       },
       notice: async (textOrThunk: string | (() => string), opts?: TalkPortraitSpec) => {
         const text = typeof textOrThunk === "function" ? textOrThunk() : textOrThunk;
-        await showWideNotice(this.c, text, opts as any);
+        const noticeOpts = opts
+          ? {
+              portraitId: opts.portraitId,
+              portraitUrl: opts.portraitUrl,
+              portraitKind:
+                opts.portraitKind === "person" || opts.portraitKind === "building" ? opts.portraitKind : undefined,
+              speaker: opts.speaker,
+            }
+          : null;
+        await showWideNotice(this.c, text, noticeOpts);
         return true;
       },
       selectSeaWorldTarget: async (initWX: number, initWY: number, promptText = "") => {
@@ -1098,12 +1139,12 @@ export class ModernGameUI implements IGameUI {
         if (promptText) this.c.cellSel.widePrompt = promptText;
         return { handled: true, target: await this.c.cellSel.selectWideSeaWorld(initWX, initWY) };
       },
-      pickLandingRect: async (seaScene: any, promptText: string) => {
+      pickLandingRect: async (seaScene: SeaScene, promptText: string) => {
         return await runWideLandingRectPicker(this.c, seaScene, promptText);
       },
-      showControls: async (title: string, buildControls: () => any[]) => {
+      showControls: async (title: string, buildControls: () => unknown[]) => {
         if (!this.c.codec) return false;
-        await runDomControls(title, buildControls());
+        await runDomControls(title, buildControls() as DomControlRow[]);
         return true;
       },
       setCellPrompt: (promptText: string) => {
@@ -1111,7 +1152,7 @@ export class ModernGameUI implements IGameUI {
           this.c.cellSel.widePrompt = promptText;
         }
       },
-      createNameInput: (data: any) => new ModernNameInput(this.c, data),
+      createNameInput: (data: unknown) => new ModernNameInput(this.c as ModernNameInputContext, data as NameInputData),
       preloadPortrait: (faceId: number) => {
         if (this.c.art?.portraitUrl) {
           void this.c.art.loadImage(this.c.art.portraitUrl(faceId)).catch(() => {});
@@ -1323,15 +1364,15 @@ export class ModernGameUI implements IGameUI {
     this.c.menu = new ModernMenuSystem({
       sys: this.c.sys,
       scr: this.c.scr,
-      con: this.c.con,
-      win: this.c.win,
-      gfx: this.c.gfx,
-      graph: this.c.graph,
+      con: this.c.con!,
+      win: this.c.win!,
+      gfx: this.c.gfx!,
+      graph: this.c.graph!,
       codec: this.c.codec,
     });
-    this.c.numpad = new ModernNumPad(this.c);
-    this.c.listSel = new ModernListSelect(this.c);
-    this.c.cellSel = new ModernCellSelect(this.c);
+    this.c.numpad = new ModernNumPad(this.c as NumPadContext);
+    this.c.listSel = new ModernListSelect(this.c as ModernListSelectContext);
+    this.c.cellSel = new ModernCellSelect(this.c as CellSelectContext);
   }
 
   private decodeBytes(bytes: Uint8Array): string {
@@ -1563,8 +1604,8 @@ export class ModernGameUI implements IGameUI {
           const b = opts.encode(trimmed);
           if (b.length > opts.maxBytes) return { ok: false, err: `超过长度上限 (${b.length}/${opts.maxBytes} 字节)` };
           return { ok: true, bytes: b };
-        } catch (e: any) {
-          return { ok: false, err: e?.message || "输入格式无效" };
+        } catch (e: unknown) {
+          return { ok: false, err: e instanceof Error ? e.message : "输入格式无效" };
         }
       };
 

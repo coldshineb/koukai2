@@ -6,7 +6,7 @@
 import type { GameClockRuntime, GameContext } from "../core/context.ts";
 import { Palette } from "../core/palette.ts";
 import { loadPortAssets } from "../scenes/port.ts";
-import { SeaScene } from "../scenes/sea.js";
+import { SeaScene } from "../scenes/sea.ts";
 import { Scenario, ENV_HERO } from "./scenario.ts";
 import { Title } from "./title.ts";
 import { Monthly } from "./monthly.ts";
@@ -285,7 +285,7 @@ export class GameClock {
     const palette = this.c.palette!;
     const bgm = this.c.bgm!;
     const g = this.m.globals;
-    this.c.portAssets ??= await (this.c.portAssetsPromise ?? loadPortAssets(this.c));
+    this.c.portAssets ??= (await (this.c.portAssetsPromise ?? loadPortAssets(this.c))) ?? (await loadPortAssets(this.c));
     this.portScene = new SeaScene(this.c, this.c.portAssets);
     (this.portScene as SeaScene & { clock?: GameClock }).clock = this;
     this.c.seaScene = this.portScene;

@@ -175,7 +175,8 @@ export class NewGame {
           cachedGaidenHeroes = gaidenHeroes;
           return { heroes, gaidenHeroes };
         },
-        applySelection: async (res: { campaign?: string; id: number; given?: string; family?: string }) => {
+        applySelection: async (rawRes: unknown) => {
+          const res = rawRes as { campaign?: string; id: number; given?: string; family?: string };
           const writeIfChanged = (isFamily: boolean, origStr: string, newStr: string | undefined): void => {
             const trimmed = String(newStr ?? "").trim();
             if (!trimmed || trimmed === origStr) return;

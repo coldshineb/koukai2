@@ -1,6 +1,7 @@
 // state.ts — 游戏状态 (原版 DGROUP 0x0CA4..0x8D18 的镜像, 0x8074 bytes)
 // 原版把所有可存盘的游戏状态放在 DS:0CA4 起的连续区域, 存盘就是把这块原样写进 KOUKAI2.DAT。
 // 这里以「原版 DS 地址」访问, 方便与逆向笔记逐一对照; 之后会逐步加上具名访问器 (港口/人物/船只...)。
+import type { UserPrefs } from "../core/prefs.ts";
 import { WorldModel, DS } from "../model/schema_views.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import type { SchemaJson, SchemaTable } from "./data.ts";
@@ -19,6 +20,7 @@ export class GameState {
   schema: SchemaJson | null;
   T: Record<string, SchemaTable>;
   _model: WorldModel | null;
+  _prefs?: UserPrefs;
   extraTradeLogs: ExtraTradeLogRecord[];
 
   // schema: assets/data/schema.json (可省略; 提供时可用表名/字段名访问)

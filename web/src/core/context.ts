@@ -11,7 +11,12 @@ import type { Kao } from "../decoders/kao.ts";
 import type { SaveFile } from "../save/savefile.ts";
 import type { NameInput } from "../ui/dos/nameinput.ts";
 import type { IGameUI } from "../ui/dos/protocol.ts";
-import type { PortScene } from "../scenes/port.ts";
+import type { HdPortsJson, PortScene } from "../scenes/port.ts";
+import type { SeaScene } from "../scenes/sea.ts";
+import type { DuelAssets } from "../scenes/duel.ts";
+import type { GameRuntime } from "./runtime.ts";
+import type { TabKeepAlive } from "./keep_alive.ts";
+import type { ModernShell } from "../ui/shell.ts";
 import type { GameClock } from "../game/clock.ts";
 import type { SchemaJson, TextCodec } from "../game/data.ts";
 import type { AiVars, FleetAITable } from "../game/fleetai.ts";
@@ -83,10 +88,10 @@ export interface PortAssets {
   worldmap: unknown;
   sea: { str: Record<string, string>; [key: string]: unknown };
   battle: { ds?: Record<string, string>; [key: string]: unknown };
-  fleet: { tab: FleetAITable; names: string; [key: string]: unknown };
-  duel: unknown;
+  fleet: { tab: FleetAITable; names: string; dsLow?: string; [key: string]: unknown };
+  duel: DuelAssets;
   monster: unknown;
-  hdPorts: unknown;
+  hdPorts: HdPortsJson | null | undefined;
 }
 
 export interface GameContext {
@@ -124,7 +129,7 @@ export interface GameContext {
   graph?: Graph;
   kao?: Kao;
   ui?: IGameUI;
-  hud?: { updatePort(p: PortScene): void; [key: string]: unknown };
+  hud?: { updatePort(p: PortScene): void; updateSea?(stats: unknown): void; [key: string]: unknown };
   gfx?: Uint8Array;
   cargoUsed?: (slot: number) => number;
   nameInput?: NameInput;
@@ -138,19 +143,28 @@ export interface GameContext {
   noFleetAI?: boolean;
   noFleets?: boolean;
   portAssets?: PortAssets;
-  portAssetsPromise?: Promise<PortAssets>;
+  portAssetsPromise?: Promise<PortAssets | null>;
   saveFile?: SaveFile;
   randomParts?: number;
   innWakeSlot?: number;
   gaidenAssets?: { worldMiranda?: unknown; worldSalvador?: unknown; [key: string]: unknown };
   gaidenForceHarborCheck?: boolean;
-  seaScene?: unknown;
+  seaScene?: SeaScene;
   scenarioFallbackArtUrl?: string | null;
   scenarioFallbackSpeaker?: string | null;
-  nodesRT?: unknown;
+  nodesRT?: Uint8Array | null;
   battleDS?: Uint8Array | Record<number, number> | null;
+  battleMv?: Uint8Array;
+  battleMv2?: Uint8Array;
+  battleMv3?: Uint8Array;
   duelDSInit?: number;
   buf0c8e?: Uint8Array | null;
+  clip?: [number, number, number, number];
+  runtime?: GameRuntime;
+  modernUI?: IGameUI;
+  keepAlive?: TabKeepAlive;
+  launchSeaFortressBattle?: (runner: { c: GameContext }) => Promise<number>;
+  probe?: (tag: string) => void;
   _uw2PortOverrides?: unknown;
   _pendingLoadSlot?: number | "auto";
   _pendingGaidenIntro?: number | null;
@@ -170,10 +184,5 @@ export interface GameContext {
     snr?: Record<number, unknown>;
     mes?: Record<number, unknown>;
   };
-  shell?: {
-    saveModal?: { open(mode: "load" | "save"): Promise<number | "auto" | null> };
-    clearNotices?: () => void;
-    showToast?: (msg: string) => void;
-    [key: string]: unknown;
-  };
+  shell?: Partial<ModernShell>;
 }

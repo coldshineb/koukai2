@@ -132,7 +132,7 @@ export class SaveFile {
     this.store.restoreAuto(slot);
   }
 
-  exportJson(opts?: { stripCompat?: boolean; slot?: number | "auto" }): string {
+  exportJson(opts?: Parameters<SaveStore["exportJson"]>[0]): string {
     if (!this.store) throw new Error("SaveFile 尚未連接 JSON SaveStore");
     return this.store.exportJson(opts);
   }

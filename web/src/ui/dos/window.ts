@@ -11,11 +11,11 @@ const SHADOW_B = Uint8Array.of(0xaa, 0xaa, 0xaa, 0xaa, 0x55, 0x55, 0x55, 0x55);
 const SHADOW_C = Uint8Array.of(0xaf, 0xaf, 0xaf, 0xaf, 0x5f, 0x5f, 0x5f, 0x5f);
 
 export interface SavedWindowEntry {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  snap: ScreenSnapshot;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  snap?: ScreenSnapshot;
   frameW?: number;
   frameH?: number;
   hasShadow?: boolean;
@@ -61,7 +61,7 @@ export class WindowSystem {
   }
 
   restoreRows(win: SavedWindowEntry, fromRow: number, toY: number, rows: number): void {
-    this.scr.restoreRegion(win.snap, fromRow, toY, rows);
+    this.scr.restoreRegion(win.snap!, fromRow, toY, rows);
   }
 
   async close(): Promise<void> {
@@ -69,14 +69,16 @@ export class WindowSystem {
     const win = this.stack.pop();
     if (!win) { this.sys?.mouseShow(); return; }
     if (win.wideTalk) { win.onClose?.(); this.sys?.mouseShow(); return; }
-    if (win.h > 16 && this.options.animate) {
-      const n = (Math.abs(win.h) >> 4) + 1;
+    const h = win.h!;
+    const y = win.y!;
+    if (h > 16 && this.options.animate) {
+      const n = (Math.abs(h) >> 4) + 1;
       for (let i = 0; i < n; i++) {
-        this.restoreRows(win, i * 8, win.y + i * 8, 8);
-        this.restoreRows(win, win.h - 8 - i * 8, win.y + win.h - 8 * (i + 1), 8);
+        this.restoreRows(win, i * 8, y + i * 8, 8);
+        this.restoreRows(win, h - 8 - i * 8, y + h - 8 * (i + 1), 8);
         await this.wait(1);
       }
-    } else this.restoreRows(win, 0, win.y, win.h);
+    } else this.restoreRows(win, 0, y, h);
     this.sys?.mouseShow();
   }
 
@@ -85,7 +87,7 @@ export class WindowSystem {
     const win = this.stack.pop();
     if (win) {
       if (win.wideTalk) win.onClose?.();
-      else this.restoreRows(win, 0, win.y, win.h);
+      else this.restoreRows(win, 0, win.y!, win.h!);
     }
     this.sys?.mouseShow();
   }
@@ -95,7 +97,7 @@ export class WindowSystem {
     return this.stack.pop()!;
   }
 
-  putBack(win: SavedWindowEntry): void { this.restoreRows(win, 0, win.y, win.h); }
+  putBack(win: SavedWindowEntry): void { this.restoreRows(win, 0, win.y!, win.h!); }
 
   shadowedSaved(x: number, y: number, w: number, h: number, style = 0): void {
     this.save(x, y, w + 1, h + 4);

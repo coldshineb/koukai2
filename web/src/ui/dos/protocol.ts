@@ -1,10 +1,13 @@
 // ui/dos/protocol.ts — 语意化 UI 与剧本宿主交互界面 (解耦业务逻辑与 640×400 / 现代高清渲染)
 
-import type { GameContext } from "../../core/context.ts";
+import type { GameContext, PortAssets } from "../../core/context.ts";
 import type { Sys } from "../../core/sys.ts";
+import type { WorldMap } from "../../decoders/worldmap.ts";
 import type { Bank } from "../../scenes/bank.ts";
+import type { BattleInfoTarget, NavalBattle } from "../../scenes/battle.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import type { Commands } from "../../scenes/commands.ts";
+import type { Duel } from "../../scenes/duel.ts";
 import type { Gamble } from "../../scenes/gamble.ts";
 import type { House } from "../../scenes/house.ts";
 import type { ItemShop } from "../../scenes/itemshop.ts";
@@ -13,7 +16,9 @@ import type { Market } from "../../scenes/market.ts";
 import type { Office } from "../../scenes/office.ts";
 import type { Palace } from "../../scenes/palace.ts";
 import type { PortScene } from "../../scenes/port.ts";
-import type { ShipSlotView } from "../../model/schema_views.ts";
+import type { SeaScene } from "../../scenes/sea.ts";
+import type { ShipSlotView, StateBuffer } from "../../model/schema_views.ts";
+import type { NameInput } from "./nameinput.ts";
 import type { PrintfArg } from "./printf.ts";
 
 export interface ScenarioWindowDef {
@@ -33,7 +38,7 @@ export interface TalkPortraitSpec {
   portraitId?: number | null;
   portraitComposed?: { type: number; parts: number } | null;
   portraitUrl?: string | null;
-  portraitKind?: string;
+  portraitKind?: "person" | "building";
   speaker?: string | null;
   eventArtUrl?: string | null;
 }
@@ -49,7 +54,7 @@ export interface WideDialogState {
   portraitId?: number | null;
   portraitComposed?: { type: number; parts: number } | null;
   portraitUrl?: string | null;
-  portraitKind?: string;
+  portraitKind?: "person" | "building";
   speaker?: string | null;
   waiting?: boolean;
   eventArtUrl?: string | null;
@@ -65,16 +70,16 @@ export interface IGameUIStage {
   enterTitle(): void;
   enterPort(portScene: PortScene): void;
   enterBuilding(portScene: PortScene, kind: number, picId: number): void;
-  enterSea(seaScene: any): void;
-  enterBattle(battleScene: any): void;
+  enterSea(seaScene: SeaScene): void;
+  enterBattle(battleScene: NavalBattle): void;
   leaveBattle(): void;
-  enterDuel(duelScene: any): void;
-  leaveDuel(fallbackScene?: any): void;
+  enterDuel(duelScene: Duel): void;
+  leaveDuel(fallbackScene?: PortScene | SeaScene): void;
   pushStage(): StageSnapshot;
   popStage(snap: StageSnapshot): void;
   syncWorldHud(scene: PortScene): void;
-  syncBattleHud(battleScene: any): void;
-  syncDuelHud(duelScene: any): void;
+  syncBattleHud(battleScene: NavalBattle): void;
+  syncDuelHud(duelScene: Duel): void;
   hideAllHuds(): void;
   drawBuildingAfter(classicDraw: () => void): void;
   applyClassicPalette(tableName: string): Promise<void>;
@@ -82,7 +87,7 @@ export interface IGameUIStage {
   clearOverlays(): void;
   hideDuelHud(): void;
   enterPortInterior(portScene: PortScene, classicFallback?: () => Promise<void> | void): Promise<void> | void;
-  restoreOrEnterSea(prevStage: StageSnapshot, seaScene: any): void;
+  restoreOrEnterSea(prevStage: StageSnapshot, seaScene: PortScene | SeaScene | null | undefined): void;
   resolvePortDirection(opts: {
     key: number;
     mousePos: () => { x: number; y: number };
@@ -105,14 +110,14 @@ export interface IGameUIStage {
   appendClassicNavItems(items: Uint8Array[], buildPortMoveLabel: () => Uint8Array | null): boolean;
   initTitlePalette(classicFade: () => Promise<void>): Promise<void>;
   fadeTitleIn(classicFade: () => Promise<void>): Promise<void>;
-  preloadTitleAssets(loadPortAssets: () => Promise<any>): void;
+  preloadTitleAssets(loadPortAssets: () => Promise<PortAssets>): void;
   preloadPortAssets(portScene: PortScene, opts?: { background?: boolean }): Promise<void>;
   warmupPortByTarget?(target: { portId: number; campaign?: "uw2" | "gaiden" }): void;
   releasePortStageCaches(): void;
-  preloadBattleAssets(battleScene: any): Promise<void>;
+  preloadBattleAssets(battleScene: NavalBattle): Promise<void>;
   preloadDuelAssets(opts: { bgMode: string; hero: number; oppPortrait: number; isGaiden: boolean }): Promise<void>;
   prepareBattleStage(): void;
-  activateBattleStage(battleScene: any): void;
+  activateBattleStage(battleScene: NavalBattle): void;
   deactivateBattleStage(): void;
   releaseAllStageCaches(): void;
   hasActiveTitleScreen(): boolean;
@@ -141,7 +146,7 @@ export interface IGameUIPrimitives {
   endTalk(): boolean;
   clearTalk(): boolean;
   hasActiveTalk(): boolean;
-  getActiveTalkState(): any;
+  getActiveTalkState(): unknown;
   setDialog(dialog: WideDialogState | null): void;
   getDialogText(): string;
   attachDialogEventArt(graphFile: string, picId: number): void;
@@ -150,7 +155,7 @@ export interface IGameUIPrimitives {
       buildText: () => string;
       portraitId?: number | null;
       portraitUrl?: string | null;
-      portraitKind?: string;
+      portraitKind?: "person" | "building";
       speaker?: string | null;
       beforeWait?: () => void;
     },
@@ -175,10 +180,10 @@ export interface IGameUIPrimitives {
     initWY: number,
     promptText?: string,
   ): Promise<{ handled: boolean; target: { wx: number; wy: number } | null }>;
-  pickLandingRect(seaScene: any, promptText: string): Promise<number | null>;
-  showControls(title: string, buildControls: () => any[]): Promise<boolean>;
+  pickLandingRect(seaScene: SeaScene, promptText: string): Promise<number | null>;
+  showControls(title: string, buildControls: () => unknown[]): Promise<boolean>;
   setCellPrompt(promptText: string): void;
-  createNameInput(data: any): any;
+  createNameInput(data: unknown): NameInput;
   preloadPortrait(faceId: number): void;
   saveTalkRaw(): number[] | null;
   restoreTalkRaw(raw: number[] | null): void;
@@ -245,24 +250,24 @@ export interface IGameUIWorkbenches {
   runLandHub: (land: Land, hasDiscovery: () => boolean, classicFallback: () => Promise<void>) => Promise<void>;
   runLandRepair: (land: Land, slot: number, slotView: ShipSlotView, classicFallback: () => Promise<void>) => Promise<void>;
   runLandWater: (land: Land, classicFallback: () => Promise<void>) => Promise<void>;
-  runBattleInfo: (buildTarget: () => any, classicFallback: () => Promise<void>) => Promise<void>;
+  runBattleInfo: (buildTarget: () => BattleInfoTarget, classicFallback: () => Promise<void>) => Promise<void>;
   runBattleTurnMenu: (
-    battle: any,
+    battle: NavalBattle,
     items: Uint8Array[],
     disabledMask: number,
     classicFallback: () => Promise<number>,
   ) => Promise<{ cmd: number; shipPtr?: number; inspectShipPtr?: number }>;
-  runBattleSignal: (battle: any, cur: number, classicFallback: () => Promise<void>) => Promise<void>;
-  runBattleShipOrders: (battle: any, shipIdx: number, classicFallback: () => Promise<void>) => Promise<void>;
+  runBattleSignal: (battle: NavalBattle, cur: number, classicFallback: () => Promise<void>) => Promise<void>;
+  runBattleShipOrders: (battle: NavalBattle, shipIdx: number, classicFallback: () => Promise<void>) => Promise<void>;
   runBattleCaptureSelect: (
-    battle: any,
+    battle: NavalBattle,
     opts: { count: number; left: number; slots: number[]; captains?: number[]; buildPrompt: () => string },
     classicFallback: () => Promise<number>,
   ) => Promise<BattleCapturePick[]>;
-  runWorldChart: (opts: { title: string; scene: any }, classicFallback: () => Promise<void>) => Promise<void>;
+  runWorldChart: (opts: { title: string; scene: PortScene | SeaScene }, classicFallback: () => Promise<void>) => Promise<void>;
   runPortMap: (cmd: Commands, buildTitle: () => string, classicFallback: () => Promise<void>) => Promise<void>;
   runTreasureChart: (
-    buildSpec: () => { title: string; x: number; y: number; wm: any; st: any; c?: any },
+    buildSpec: () => { title: string; x: number; y: number; wm: WorldMap; st: StateBuffer; c?: GameContext },
     classicFallback: () => Promise<void>,
   ) => Promise<void>;
   runLordInfo: (
@@ -287,18 +292,18 @@ export interface IGameUIWorkbenches {
   runBelongings: WorkbenchHandler<Commands, void>;
   runFormation: (cmd: Commands, title: string, classicFallback: () => Promise<void>) => Promise<void>;
   runPersonInfo: <T = void>(
-    data: any,
+    data: unknown,
     classicFallback: () => Promise<T>,
     confirmLabels?: [string, string],
   ) => Promise<T | boolean>;
-  runShipInfo: (data: any, classicFallback: () => Promise<void>) => Promise<void>;
+  runShipInfo: (data: unknown, classicFallback: () => Promise<void>) => Promise<void>;
   runSettings: (ctx: GameContext, classicFallback: () => Promise<void>) => Promise<void>;
   runTitleMenu: (items: Uint8Array[], classicFallback: () => Promise<number>) => Promise<number>;
   runNewGame: (
     opts: {
       di: number;
-      prepareData: () => Promise<{ heroes: any[]; gaidenHeroes?: any[] }>;
-      applySelection: (res: any) => Promise<number>;
+      prepareData: () => Promise<{ heroes: unknown[]; gaidenHeroes?: unknown[] }>;
+      applySelection: (res: unknown) => Promise<number>;
     },
     classicFallback: () => Promise<number>,
   ) => Promise<number>;

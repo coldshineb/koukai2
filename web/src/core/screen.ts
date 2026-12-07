@@ -113,6 +113,8 @@ export class Screen {
   wideArt: ArtRegistry | null = null;
   wideOverlays: WideRenderFn[] = [];
   winStackRef: unknown[] | null = null;
+  _skipHud?: boolean;
+  _battleMsg?: (() => string) | null;
   viewW = VIEW_W;
   viewH = VIEW_H;
   safeInsets: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };

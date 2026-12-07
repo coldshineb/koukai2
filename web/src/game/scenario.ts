@@ -1,7 +1,7 @@
 // scenario.ts — 剧情触发与执行引擎 (基于语义化 story0..6.json + StoryRunner；支持由原版 VM 指令集无损提升)
 import { loadJSON } from "../core/assets.ts";
 import type { GameContext } from "../core/context.ts";
-import { duelFromScenario } from "../scenes/duel.js";
+import { duelFromScenario } from "../scenes/duel.ts";
 import { mainEnding } from "./endgame.ts";
 import { GameConst, OptionFlag } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";

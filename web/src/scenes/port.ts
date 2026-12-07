@@ -19,7 +19,7 @@ import { getBuildingLabel } from "../ui/speaker_names.ts";
 import { captureConsoleText } from "../ui/text_util.ts";
 import { Buildings } from "./buildings.ts";
 import { Commands } from "./commands.ts";
-import { loadDuelAssets } from "./duel.js";
+import { loadDuelAssets } from "./duel.ts";
 import { PortMove } from "./portmove.ts";
 
 const pHex = (s: string): Uint8Array => {
@@ -96,7 +96,7 @@ export interface HdPropPlacement {
 }
 
 export interface HdPortLayout {
-  style: string;
+  style: number;
   tilePx: number;
   buildings: HdBuildingRect[];
   ships: HdShipPlacement[];
@@ -104,7 +104,7 @@ export interface HdPortLayout {
 }
 
 interface HdPortRecord {
-  s: string;
+  s: number;
   doors?: number[];
   base?: string;
   solid?: string;
@@ -120,10 +120,10 @@ interface HdPortRecord {
   _props?: HdPropPlacement[];
 }
 
-interface HdPortsJson {
+export interface HdPortsJson {
   tilePx?: number;
   ports?: HdPortRecord[];
-  styles?: Record<string, { sprites?: Record<string, [number, number, number, number]> }>;
+  styles?: Record<number, { sprites?: Record<string, [number, number, number, number]> }>;
   propDefs?: Array<{ col: number; row: number; size?: number; ground?: boolean }>;
   propAtlas?: { cols?: number; rows?: number; cellPx?: number };
 }
@@ -236,10 +236,14 @@ export class PortScene {
   commands?: Commands;
   pmTarget?: number;
   pendingCmd?: number | string | { type: string; tab?: number; slotKey?: number | "auto"; itemId?: number };
-  _pendingTeleportSea?: boolean;
+  _pendingTeleportSea?: boolean | { x: number; y: number };
   _hdNeedNpcClean?: boolean;
   _npcFrames?: number[];
   _lastDir?: number;
+  _rawCutsceneCamera?: boolean;
+  _overrideHeroSpriteRow?: number | null;
+  _hideHeroSprite?: boolean;
+  _extraCutsceneSprites?: Array<{ wx: number; wy: number; spriteIdx: number }> | null;
   oldVx = 0;
   oldVy = 0;
   lastTalkCode = 0;

@@ -12,7 +12,7 @@ import type { PrintfArg } from "../ui/dos/printf.ts";
 import type { IGameUI } from "../ui/dos/protocol.ts";
 import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
 import type { Buildings } from "./buildings.ts";
-import type { SeaScene } from "./sea.js";
+import type { SeaScene } from "./sea.ts";
 
 const ldS16 = (v: number): number => (v << 16) >> 16;
 const ldUmin = (a: number, b: number): number => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);   // seg0:4d7c (无号)

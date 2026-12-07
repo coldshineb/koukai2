@@ -27,6 +27,8 @@ export class CellSelect {
   rows = 0;
   w = 0;
   h = 0;
+  widePrompt?: string;
+  selectWideSeaWorld?(initWX: number, initWY: number): Promise<{ wx: number; wy: number } | null>;
 
   constructor(ctx: CellSelectContext) { this.c = ctx; }
   get m(): MenuSystem { return this.c.menu; }

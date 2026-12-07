@@ -3,6 +3,8 @@
 import { createDomModal, createScrollMemory, getPersonPortraitSrc } from "./modal_base.ts";
 import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
 import { getWebUiScale } from "../core/ui_scale.ts";
+import type { Screen } from "../core/screen.ts";
+import type { NavalBattle } from "../scenes/battle.ts";
 import type { BattleCapturePick } from "./dos/protocol.ts";
 import {
   renderPersonDetailsCard,
@@ -45,7 +47,7 @@ let msgText: HTMLElement | null = null;
 let actionCard: HTMLElement | null = null;
 let hoverCard: HTMLElement | null = null;
 let miniResetBtn: HTMLButtonElement | null = null;
-let activeBattle: any = null;
+let activeBattle: NavalBattle | null = null;
 let lastStatusKey = "";
 
 function arrowSvg(deg: number): string {
@@ -63,7 +65,7 @@ export function computeBattleMinimapCenter(relX: number, relY: number): { cx: nu
   return { cx: nx * 0x34, cy: ny * 0x30 };
 }
 
-function resetBattleCamOverride(battle: any) {
+function resetBattleCamOverride(battle: NavalBattle) {
   if (!battle || !battle._hdCamOverride) return;
   battle._hdCamOverride = null;
   if (battle.c?.scr) battle.c.scr.dirty = true;
@@ -71,7 +73,7 @@ function resetBattleCamOverride(battle: any) {
   statusCard?.classList.remove("is-panned");
 }
 
-function panBattleFromMinimap(battle: any, clientX: number, clientY: number) {
+function panBattleFromMinimap(battle: NavalBattle, clientX: number, clientY: number) {
   if (!battle || !miniCanvas || battle._hdPickActive || document.body?.dataset.uw2Modal === "open") return;
   const rect = miniCanvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
@@ -114,7 +116,7 @@ function ensureBattleRoot(): HTMLElement | null {
   miniResetBtn.className = "uw2-btn uw2-btn-sm uw2-battle-mini-reset";
   miniResetBtn.textContent = "回旗舰";
   miniResetBtn.style.display = "none";
-  miniResetBtn.addEventListener("click", () => resetBattleCamOverride(activeBattle));
+  miniResetBtn.addEventListener("click", () => { if (activeBattle) resetBattleCamOverride(activeBattle); });
   miniHead.append(miniTitle, miniResetBtn);
 
   miniCanvas = document.createElement("canvas");
@@ -133,7 +135,7 @@ function ensureBattleRoot(): HTMLElement | null {
     panBattleFromMinimap(activeBattle, e.clientX, e.clientY);
   });
   miniCanvas.addEventListener("pointermove", e => {
-    if (!dragging) return;
+    if (!dragging || !activeBattle) return;
     e.preventDefault();
     panBattleFromMinimap(activeBattle, e.clientX, e.clientY);
   });
@@ -224,7 +226,7 @@ export type BattleShipHit = {
   sideIdx: number;
 };
 
-export function hitTestBattleShip(battle: any, clientX: number, clientY: number, coarse = false): BattleShipHit | null {
+export function hitTestBattleShip(battle: NavalBattle, clientX: number, clientY: number, coarse = false): BattleShipHit | null {
   const scr = battle?.c?.scr;
   const canvas = scr?.canvas as HTMLCanvasElement | undefined;
   const vp = battle?.c?.sys?._battleViewport as BattleViewport | undefined;
@@ -277,7 +279,7 @@ function appendHoverStat(wrap: HTMLElement, label: string, value: string, danger
   wrap.appendChild(item);
 }
 
-function showBattleHoverCard(battle: any, hit: BattleShipHit) {
+function showBattleHoverCard(battle: NavalBattle, hit: BattleShipHit) {
   if (typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches) {
     hideBattleHoverCard();
     return;
@@ -359,7 +361,7 @@ function showBattleHoverCard(battle: any, hit: BattleShipHit) {
 }
 
 function bindBattleCanvasPick(
-  battle: any,
+  battle: NavalBattle,
   canvas: HTMLCanvasElement | undefined,
   opts: {
     getHoverPtr: (hit: BattleShipHit | null) => number;
@@ -478,7 +480,7 @@ function bindBattleCanvasPick(
 
 /** 右侧海战 HUD 主回合指令面板：内联「全舰信号」切换 + 6 项主指令 + 战场直点友船/情报 */
 export function runDomBattleTurnPanel(
-  battle: any,
+  battle: NavalBattle,
   labels: string[],
   disabledMask: number,
 ): Promise<{ cmd: number; shipPtr?: number; inspectShipPtr?: number }> {
@@ -848,7 +850,7 @@ function makeSectionHeader(
 
 /** 宽屏海战情报。切换页签和条目时共用一个弹窗及输入锁。 */
 export function runDomBattleInfoModal(
-  battle: any,
+  battle: NavalBattle,
   entry: { tab: BattleInfoTab; fleetAddr?: number; other?: boolean; shipPtr?: number },
   data: BattleInfoData,
 ): Promise<void> {
@@ -1696,7 +1698,7 @@ export function runDomBattleInfoModal(
 }
 
 /** 右侧海战 HUD 无遮挡「信号」面板（3 个可点击开关 + 确定） */
-export function runDomBattleSignal(battle: any, cur: number): Promise<void> {
+export function runDomBattleSignal(battle: NavalBattle, cur: number): Promise<void> {
   const root = ensureBattleRoot();
   if (!root || !actionCard || !msgCard) return Promise.resolve();
 
@@ -1761,7 +1763,7 @@ export function runDomBattleSignal(battle: any, cur: number): Promise<void> {
 }
 
 /** 右侧海战 HUD 无遮挡「作战」单船指令面板（策略 / 战术分段直点，支持直接点选或切船） */
-export async function runDomBattleShipOrders(battle: any, B: number): Promise<void> {
+export async function runDomBattleShipOrders(battle: NavalBattle, B: number): Promise<void> {
   const root = ensureBattleRoot();
   if (!root || !actionCard || !msgCard) return;
   const m = battle.m, codec = battle.c.codec, scr = battle.c?.scr;
@@ -1997,7 +1999,7 @@ export async function runDomBattleShipOrders(battle: any, B: number): Promise<vo
 
 /** 战后缴获舰船统一收编工作台：分栏预览参数、改名并勾选批量收编。 */
 export function runDomBattleCaptureModal(
-  battle: any,
+  battle: NavalBattle,
   opts: { count: number; left: number; slots: number[]; captains?: number[] },
 ): Promise<BattleCapturePick[]> {
   hideBattleHoverCard();
@@ -2297,7 +2299,7 @@ export function runDomBattleCaptureModal(
   });
 }
 
-export function syncDomBattleHud(battle: any) {
+export function syncDomBattleHud(battle: NavalBattle) {
   hideDomWorldHud();
   const root = ensureBattleRoot();
   if (!root || !statusCard || !msgCard) return;
@@ -2337,7 +2339,7 @@ export function syncDomBattleHud(battle: any) {
   }
 
   const shipName = flagShip ? dec(flagShip.nameBytes) : "旗舰";
-  const t = battle.c.rt.time & 0xff;
+  const t = (battle.c.rt?.time ?? 0) & 0xff;
   const hh = String(Math.floor(t / 3)).padStart(2, "0");
   const mm = String((t % 3) * 20).padStart(2, "0");
   const windDir = battle.u8(0x9bf8) % 6;
@@ -2492,7 +2494,7 @@ export function computeBattleViewport(
 }
 
 /** 解析手机/缩放视口的镜头锚点：仅锚定玩家选定船或玩家旗舰，AI 回合切换 0x9bc2 时保持静止不跳闪。 */
-export function resolveBattleFocusPos(battle: any): [number, number] | null {
+export function resolveBattleFocusPos(battle: NavalBattle): [number, number] | null {
   if (!battle) return null;
   const selShip = battle._hdSelectedShip;
   if (selShip && battle.u16?.(selShip + 2)) {
@@ -2512,7 +2514,7 @@ export function resolveBattleFocusPos(battle: any): [number, number] | null {
 }
 
 /** 自适应现代海战场渲染器：铺满左侧全部可用区域渲染六角格战场，右侧交由羊皮纸 DOM HUD */
-export function renderWideBattle(ctx: CanvasRenderingContext2D, scr: any, battle: any) {
+export function renderWideBattle(ctx: CanvasRenderingContext2D, scr: Screen, battle: NavalBattle) {
   const vw = scr?.viewW || 1280;
   const vh = scr?.viewH || 720;
   const safe = typeof scr?.getSafeViewInsets === "function"

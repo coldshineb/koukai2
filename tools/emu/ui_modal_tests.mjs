@@ -34,7 +34,7 @@ export { GameClock } from "../../web/src/game/clock.ts";
 export { LegacyGameUI } from "../../web/src/ui/dos/legacy_presenter.ts";
 export { ModernGameUI } from "../../web/src/ui/modern/presenter.ts";
 export { PortScene } from "../../web/src/scenes/port.ts";
-export { SeaScene } from "../../web/src/scenes/sea.js";
+export { SeaScene } from "../../web/src/scenes/sea.ts";
 export { ModernListSelect } from "../../web/src/ui/modern/controls.ts";
 export { runDomDelegatePortPicker } from "../../web/src/ui/delegate_port_modal.ts";
 export { runDomPersonPicker } from "../../web/src/ui/person_picker_modal.ts";
@@ -2112,7 +2112,7 @@ await test("Battle info modal shares uw2-info-hub styling, clean tab order, cons
   assert.match(css, /\.uw2-info-hub\.uw2-battle-info\s*>\s*\.uw2-modal-body\s*>\s*\.uw2-battle-info-split\.uw2-battle-info-orders\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);/, "keeps 作战一览 single full-width column on mobile");
   assert.match(css, /\.uw2-battle-info\s+\.uw2-kv-label\s*\{[^}]*white-space:\s*nowrap;/, "prevents battle info KV labels from wrapping onto two lines");
 
-  const battleSrc = fs.readFileSync(path.resolve(ROOT, "web/src/scenes/battle.js"), "utf8");
+  const battleSrc = fs.readFileSync(path.resolve(ROOT, "web/src/scenes/battle.ts"), "utf8");
   assert.match(battleSrc, /this\._hdCamOverride\s*=\s*null/, "auto-resets panned camera when battle actions or pickCell run");
   assert.doesNotMatch(battleSrc, /infoShipMarked|markOthers|pickOther|enemyShipInfo|infoEnemyShip/, "removes legacy DOS viewport ship filter and battle info fallbacks");
   assert.match(battleSrc, /const otherShips = Array\.from\(this\.infoOtherShips\(\)\)\.filter\(/, "includes all alive non-hero ships regardless of viewport");
@@ -2177,7 +2177,7 @@ await test("Battle viewport fills left area uniformly, clamps map edges, and wir
   const inputSrc = fs.readFileSync(path.resolve(ROOT, "web/src/core/input.ts"), "utf8");
   assert.match(inputSrc, /bv\.coreX\s*\?\?\s*bv\.x/, "maps mouse coordinates relative to coreX/coreY inside expanded battle viewport");
 
-  const battleSrc = fs.readFileSync(path.resolve(ROOT, "web/src/scenes/battle.js"), "utf8");
+  const battleSrc = fs.readFileSync(path.resolve(ROOT, "web/src/scenes/battle.ts"), "utf8");
   assert.match(battleSrc, /this\._hdCamOverride\s*=\s*null/, "auto-resets panned camera when battle actions or pickCell run");
   assert.match(battleSrc, /runBattleTurnMenu/, "routes playerTurn through IGameUI.workbenches.runBattleTurnMenu");
   assert.match(battleSrc, /res\?\.inspectShipPtr/, "handles canvas click ship inspection directly in Battle.playerTurn");

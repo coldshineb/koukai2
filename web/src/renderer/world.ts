@@ -1,7 +1,12 @@
 // renderer/world.ts — 16:9 (1280×720) 全屏 Canvas 2D 港口/海面视口渲染器
 import { FleetFlag, GameConst, ItemFlag } from "../model/flags.ts";
 import { WorldConst, fleetByAddr, fleetShipSlot } from "../model/world_helpers.ts";
-import { VIEW_W, VIEW_H } from "../core/screen.ts";
+import { VIEW_W, VIEW_H, type Screen } from "../core/screen.ts";
+import type { ArtRegistry, ArtSheetEntry } from "../core/art_registry.ts";
+import type { WorldMap } from "../decoders/worldmap.ts";
+import type { FleetView, WorldModel } from "../model/schema_views.ts";
+import type { PortScene } from "../scenes/port.ts";
+import type { SeaScene } from "../scenes/sea.ts";
 import { syncDomWorldHud } from "../ui/world_hud.ts";
 import { getSharedHd2dRenderer, type Hd2dBuilding, type Hd2dImageSource, type Hd2dSprite } from "./hd2d_gl.ts";
 
@@ -41,7 +46,7 @@ interface PalSheetCache {
 
 const palSheetCache = new Map<string, PalSheetCache>();
 
-function getPaletteKey(scr: any): string {
+function getPaletteKey(scr: Screen): string {
   const raw: Uint8Array | undefined = scr?.raw;
   if (!raw || raw.length < 48) return "";
   let k = "";
@@ -50,8 +55,8 @@ function getPaletteKey(scr: any): string {
 }
 
 function getPaletteRemappedSheet(
-  art: any,
-  scr: any,
+  art: ArtRegistry,
+  scr: Screen,
   sheetName: string,
   preferMapSlots: boolean,
 ): HTMLCanvasElement | HTMLImageElement | null {
@@ -143,7 +148,7 @@ interface ExtrudedHdCache {
 const extrudedHdCache = new Map<string, ExtrudedHdCache>();
 const DAY_REF_SUM = DAY_PAL_RGB.slice(8).reduce((acc, [r, g, b]) => acc + r + g + b, 0);
 
-function getExtrudedHdSheet(art: any, sheetName: string, meta: any): ExtrudedHdCache | null {
+function getExtrudedHdSheet(art: ArtRegistry, sheetName: string, meta: ArtSheetEntry): ExtrudedHdCache | null {
   const url = art?.hdSheetUrl?.(sheetName);
   const img = url ? art.getImage(url) : null;
   if (!img || !img.complete) return null;
@@ -209,7 +214,7 @@ function portModeFromTime(time: number): string {
   return "night";
 }
 
-function calcHdFadeFactor(scr: any, overrideMode?: string): { mode: string; fade: number } {
+function calcHdFadeFactor(scr: Screen, overrideMode?: string): { mode: string; fade: number } {
   const mode: string = overrideMode || scr?.atmosphere?.mode || "day";
   const raw: Uint8Array | undefined = scr?.raw;
   let fade = 1;
@@ -224,7 +229,7 @@ function calcHdFadeFactor(scr: any, overrideMode?: string): { mode: string; fade
   return { mode, fade };
 }
 
-function applyHdAtmosphereTint(ctx: CanvasRenderingContext2D, scr: any, vw: number, vh: number, overrideMode?: string) {
+function applyHdAtmosphereTint(ctx: CanvasRenderingContext2D, scr: Screen, vw: number, vh: number, overrideMode?: string) {
   const { mode, fade } = calcHdFadeFactor(scr, overrideMode);
   const baseTint = HD_MODE_TINTS[mode] || HD_MODE_TINTS.day;
   const r = Math.round(baseTint[0] * fade);
@@ -240,14 +245,14 @@ function applyHdAtmosphereTint(ctx: CanvasRenderingContext2D, scr: any, vw: numb
 
 function drawSheetTileDirect(
   ctx: CanvasRenderingContext2D,
-  art: any,
+  art: ArtRegistry,
   sheetName: string,
   tileIdx: number,
   dx: number,
   dy: number,
   dw: number,
   dh: number,
-  scr?: any,
+  scr?: Screen,
   preferMapSlots = true,
   useHd = false,
 ): boolean {
@@ -319,7 +324,7 @@ interface ResolvedGlTex {
 
 function resolveGlTex(
   gl: ReturnType<typeof getSharedHd2dRenderer>,
-  art: any,
+  art: ArtRegistry,
   key: string,
   url: string | null | undefined,
 ): ResolvedGlTex {
@@ -333,7 +338,7 @@ function resolveGlTex(
   return readyImg(img) ? { ready: true, img, url, isBitmap: false } : { ready: false, img: null, url };
 }
 
-function evictUploadedGlImages(art: any, items: (ResolvedGlTex | null | undefined)[]) {
+function evictUploadedGlImages(art: ArtRegistry, items: (ResolvedGlTex | null | undefined)[]) {
   let droppedImg = false;
   for (const it of items) {
     if (!it?.img || !it.url) continue;
@@ -346,7 +351,7 @@ function evictUploadedGlImages(art: any, items: (ResolvedGlTex | null | undefine
   if (droppedImg) art?.trimNativeCache?.();
 }
 
-function drawFloatingHud(scene: any, atSea: boolean) {
+function drawFloatingHud(scene: PortScene, atSea: boolean) {
   syncDomWorldHud(scene, atSea);
 }
 
@@ -447,7 +452,7 @@ function evalGridTween(tw: GridTween): [number, number] {
 }
 
 interface PortSmoothState {
-  scene: any;
+  scene: PortScene;
   portId: number;
   lastMs: number;
   hero?: GridTween;
@@ -457,7 +462,7 @@ interface PortSmoothState {
 let portSmooth: PortSmoothState | null = null;
 
 /** 16:9 全屏港口渲染器（60fps 平滑角色/NPC 移动与锁定居中镜头） */
-export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScene: any) {
+export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portScene: PortScene) {
   const art = portScene.c.art;
   const M = portScene.map;
   if (!M || !art) return;
@@ -576,10 +581,11 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
   const portShipsAlbS = resolveGlTex(glLive, art, "port_ships_alb", hdLayout ? art.hdSheetUrl?.("sea_ships") : null);
   const portShipsNrmS = resolveGlTex(glLive, art, "port_ships_nrm", hdLayout ? art.hdSheetNormalUrl?.("sea_ships") : null);
   const useHdBuildings = Boolean(hdLayout && (hdLayout.buildings.length === 0 || bldAlbS.ready));
-  const mapBytes: Uint8Array = useHdBuildings ? portScene.hdBaseMap : M;
+  const mapBytes: Uint8Array = useHdBuildings && portScene.hdBaseMap ? portScene.hdBaseMap : M;
   const visibleBuildings: Hd2dBuilding[] = [];
   if (useHdBuildings && hdLayout) {
     for (const b of hdLayout.buildings) {
+      if (!b.uvRect) continue;
       const bx = b.x * TILE - camPxX;
       const by = b.y * TILE - camPxY;
       const bw = b.w * TILE;
@@ -805,7 +811,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: any, portScen
   const propsAlb = !propsAlbS.isBitmap && readyImg(propsAlbS.img as HTMLImageElement | null) ? (propsAlbS.img as HTMLImageElement) : null;
   const portShipsAlb = !portShipsAlbS.isBitmap && readyImg(portShipsAlbS.img as HTMLImageElement | null) ? (portShipsAlbS.img as HTMLImageElement) : null;
   const useHdBuildings2d = Boolean(useHd && hdLayout && portScene.hdGroundMap && (hdLayout.buildings.length === 0 || bldAlb));
-  const mapBytes2d: Uint8Array = useHdBuildings2d ? portScene.hdBaseMap : M;
+  const mapBytes2d: Uint8Array = useHdBuildings2d && portScene.hdBaseMap ? portScene.hdBaseMap : M;
 
   const wctx = getWideStageCtx(ctx, vw, vh);
   wctx.fillStyle = "#081424";
@@ -926,12 +932,12 @@ const SEA_WORLD_W = 0x870; // 2160
 const SEA_WORLD_H = 0x438; // 1080
 const seaChunkCache = new Map<number, Uint8Array>();
 let seaChunkTmp: Uint8Array | null = null;
-let seaChunkWmRef: any = null;
+let seaChunkWmRef: WorldMap | null = null;
 let seaChunkDiscSig = -1;
 let seaBufCache: Uint8Array | null = null;
 let seaBufKey = "";
 
-function calcSeaDiscoverySig(m: any): number {
+function calcSeaDiscoverySig(m: WorldModel): number {
   let sig = 0;
   for (let p = 0; p < WorldConst.TOTAL_PORTS; p++) {
     if (m.port(p).region & WorldConst.PORT_DISCOVERED_BIT) sig++;
@@ -942,7 +948,7 @@ function calcSeaDiscoverySig(m: any): number {
   return sig;
 }
 
-function getGlobalSeaTile(seaScene: any, wx: number, wy: number): number {
+function getGlobalSeaTile(seaScene: SeaScene, wx: number, wy: number): number {
   if (wy < 0 || wy >= SEA_WORLD_H) return 0;
   const gwx = ((wx % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
   const wcol = Math.floor(gwx / 24);
@@ -978,7 +984,7 @@ function getGlobalSeaTile(seaScene: any, wx: number, wy: number): number {
   return chunk[(wy % 24) * 24 + (gwx % 24)];
 }
 
-function isGlobalSeaTileLand(seaScene: any, wx: number, wy: number): boolean {
+function isGlobalSeaTileLand(seaScene: SeaScene, wx: number, wy: number): boolean {
   if (wy < 0 || wy >= SEA_WORLD_H) return true;
   if (typeof seaScene?.wm?.decode === "function") {
     return getGlobalSeaTile(seaScene, wx, wy) >= 0x34;
@@ -986,7 +992,7 @@ function isGlobalSeaTileLand(seaScene: any, wx: number, wy: number): boolean {
   return false;
 }
 
-function clampVisualSeaFootprint(seaScene: any, wx: number, wy: number): [number, number] {
+function clampVisualSeaFootprint(seaScene: SeaScene, wx: number, wy: number): [number, number] {
   if (!seaScene?.wm?.decode) return [wrapMod(wx, SEA_WORLD_W), clamp(wy, 0, SEA_WORLD_H - 1)];
   const nwx = wrapMod(wx, SEA_WORLD_W);
   const nwy = clamp(wy, 0, SEA_WORLD_H - 1);
@@ -1007,7 +1013,7 @@ function clampVisualSeaFootprint(seaScene: any, wx: number, wy: number): [number
   return [wrapMod(bx + fx, SEA_WORLD_W), clamp(by + fy, 0, SEA_WORLD_H - 1)];
 }
 
-function exactFleetPos(seaScene: any, fl: any): [number, number] {
+function exactFleetPos(seaScene: SeaScene, fl: FleetView): [number, number] {
   const s8 = (v: number) => (v << 24) >> 24;
   const subX = clamp(s8(fl.subX) / 60, -0.99, 0.99);
   const subY = clamp(s8(fl.subY) / 60, -0.99, 0.99);
@@ -1034,8 +1040,8 @@ function exactFleetPos(seaScene: any, fl: any): [number, number] {
 
 /** 依据固定步长逻辑前后快照 (prev -> curr) 做确定性线性插值，并裁除越入陆地的亚格视觉位移 */
 function evalSeaFleetInterp(
-  seaScene: any,
-  fl: any,
+  seaScene: SeaScene,
+  fl: FleetView,
   alpha: number,
 ): [number, number] {
   const interp = seaScene._seaInterp;
@@ -1052,7 +1058,7 @@ function evalSeaFleetInterp(
 }
 
 /** 16:9 全球无缝海面渲染器（结合固定步长前后快照插值与 WebGL2 亚像素浮点镜头） */
-export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene: any) {
+export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaScene: SeaScene) {
   const art = seaScene.c.art;
   if (!art || !seaScene.wm) return;
 
@@ -1121,7 +1127,7 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: any, seaScene:
   let heroScreenX = vw * 0.5;
   let heroScreenY = vh * 0.5;
 
-  const pushFleetSprite = (fl: any, k: number, isHero: boolean) => {
+  const pushFleetSprite = (fl: FleetView, k: number, isHero: boolean) => {
     let pos: { wx: number; wy: number };
     if (isHero) {
       pos = heroSmooth;

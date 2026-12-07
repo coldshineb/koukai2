@@ -103,6 +103,7 @@ export class WorldMap {
 
   // 1fd9:3187 = 22f17 随身物 地图 (1d710 模式 1) 用的解码
   decodeChart(item: number, idx: number, buf: Uint8Array): void;
+  decodeChart(st: WorldMapStateReader, item: number, idx: number, buf: Uint8Array): void;
   decodeChart(st: WorldMapStateReader | number, item: number, idx: number | Uint8Array, buf?: Uint8Array): void {
     // Support both (st, item, idx, buf) and legacy call signatures safely
     const realItem = typeof st === "number" ? st : item;

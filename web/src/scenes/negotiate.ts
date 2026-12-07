@@ -2,7 +2,7 @@
 // 依 docs/RE_NOTES.md 第 30.1 节。交涉没有能力 / 好感判定, 结果完全由对方舰队的任务 (fleet.mission) 决定; 任务 3 / 4 / 11 谈完直接开战 (10f7e)。
 import { DiscoveryFlag, GameConst } from "../model/flags.ts";
 import { getWorkState } from "../model/world_helpers.ts";
-import type { SeaScene } from "./sea.js";
+import type { SeaScene } from "./sea.ts";
 
 const negHex = (s: string): Uint8Array => {
   const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));

@@ -1427,7 +1427,7 @@ export function runDomLogBook(title: string, entries: { date: string; text: stri
 }
 
 // ---------------- 8. 现代滑条/开关控制弹窗 (环境设置 / 粮食分配 / 水手比例) ----------------
-interface DomControlRow {
+export interface DomControlRow {
   label: string;
   kind: "toggle" | "slider";
   getValueText: () => string;
@@ -1501,13 +1501,13 @@ let floatingYesNo: { yesLabel: string; noLabel: string; onPick: (v: number) => v
 
 export interface WideDialogState {
   text: string;
-  portraitId: number | null;
+  portraitId?: number | null;
   portraitComposed?: { type: number; parts: number } | null;
   portraitUrl?: string | null;
   eventArtUrl?: string | null;
   portraitKind?: "person" | "building";
   speaker?: string | null;
-  waiting: boolean;
+  waiting?: boolean;
 }
 
 export function syncDomDialog(
@@ -1561,7 +1561,7 @@ export function syncDomDialog(
       });
     }
     dialogEl.appendChild(img);
-  } else if (d.portraitId !== null && d.portraitId >= 0 && d.portraitId < 256) {
+  } else if (d.portraitId != null && d.portraitId >= 0 && d.portraitId < 256) {
     const url = art?.portraitUrl?.(d.portraitId);
     if (url) {
       const img = document.createElement("img");

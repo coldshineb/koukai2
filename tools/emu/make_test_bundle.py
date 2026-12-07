@@ -54,7 +54,7 @@ export * from "./web/src/game/title.ts";
 export * from "./web/src/game/ending_pro.ts";
 export * from "./web/src/game/ending.ts";
 export * from "./web/src/game/endgame.ts";
-export * from "./web/src/scenes/duel.js";
+export * from "./web/src/scenes/duel.ts";
 export * from "./web/src/scenes/gamble.ts";
 export * from "./web/src/scenes/market.ts";
 export * from "./web/src/scenes/palace.ts";
@@ -71,9 +71,9 @@ export * from "./web/src/scenes/portmove.ts";
 export * from "./web/src/scenes/commands.ts";
 export * from "./web/src/scenes/port.ts";
 export * from "./web/src/scenes/negotiate.ts";
-export * from "./web/src/scenes/battle.js";
+export * from "./web/src/scenes/battle.ts";
 export * from "./web/src/scenes/land.ts";
-export * from "./web/src/scenes/sea.js";
+export * from "./web/src/scenes/sea.ts";
 """
 
 

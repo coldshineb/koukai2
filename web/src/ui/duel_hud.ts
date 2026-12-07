@@ -5,6 +5,9 @@ import { hideDomBattleHud } from "./battle_hud.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { GameConst } from "../model/flags.ts";
 import { personByAddr, personRawBytes } from "../model/world_helpers.ts";
+import type { ArtEntry } from "../core/art_registry.ts";
+import type { Screen } from "../core/screen.ts";
+import type { Duel } from "../scenes/duel.ts";
 
 let duelRoot: HTMLElement | null = null;
 let topBar: HTMLElement | null = null;
@@ -37,7 +40,7 @@ export function hideDomDuelHud() {
   lastTopKey = "";
 }
 
-export function syncDomDuelHud(duel: any) {
+export function syncDomDuelHud(duel: Duel) {
   hideDomWorldHud();
   hideDomBattleHud();
   const root = ensureDuelRoot();
@@ -182,7 +185,7 @@ export function selectGaidenDuelFighter(
   }
 }
 
-export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: any, duel: any) {
+export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: Screen, duel: Duel) {
   const vw = scr?.viewW || 1280;
   const vh = scr?.viewH || 720;
   ctx.fillStyle = "#081222";
@@ -198,7 +201,7 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: any, duel: an
   const dy = Math.round((vh - dh) * 0.46);
   const art = duel.c?.art;
   const dm = art?.manifest?.duel;
-  const getImg = (entry: any) => (entry ? art.getImage(`${art.baseUrl}/${entry.path}`) : null);
+  const getImg = (entry: ArtEntry | null | undefined) => (entry ? art?.getImage(`${art.baseUrl}/${entry.path}`) : null);
 
   const bgMode: "sea" | "port" | "cliff" = duel.duelBgMode?.() ?? (duel.isAtSea?.() ? "sea" : "port");
   const deckUrl = art?.duelDeckUrl?.(bgMode)

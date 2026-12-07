@@ -26,6 +26,7 @@ import {
 } from "../model/world_helpers.ts";
 import { ListSelect } from "../ui/dos/listsel.ts";
 import { NumPad, type NumPadContext } from "../ui/dos/numpad.ts";
+import type { NameInput } from "../ui/dos/nameinput.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
 import type { IGameUI, TalkPortraitInput } from "../ui/dos/protocol.ts";
 import type { PrintfArg } from "../ui/dos/printf.ts";
@@ -40,7 +41,7 @@ import { Market } from "./market.ts";
 import { Office } from "./office.ts";
 import { Palace } from "./palace.ts";
 import type { PortScene } from "./port.ts";
-import type { SeaScene } from "./sea.js";
+import type { SeaScene } from "./sea.ts";
 import { installShipyard, type ShipyardLeftovers } from "./shipyard.ts";
 import { installTavern, type GirlDialogue } from "./tavern.ts";
 import { installWharf } from "./wharf.ts";
@@ -844,7 +845,7 @@ export class Buildings {
     return this._bt;
   }
 
-  nameInput(): unknown { return (this.c.nameInput ??= this.ui.primitives.createNameInput(this.c.newgameData)); }
+  nameInput(): NameInput { return (this.c.nameInput ??= this.ui.primitives.createNameInput(this.c.newgameData) as NameInput); }
 
   // seg0:5cee 担任职务 role 的船员 (船员栏 DS:2e1b), 没有 = FF
   roleMember(role: number): number {
