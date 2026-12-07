@@ -7,6 +7,7 @@ import { buildSync } from "esbuild";
 const ROOT = process.cwd();
 const ENTRY = path.join(ROOT, "tools/work/platform_storage_test_entry.ts");
 const TMP = path.join(ROOT, "tools/work/platform_storage_test_bundle.mjs");
+const AUDIO_TMP = path.join(ROOT, "tools/work/platform_audio_bundle.mjs");
 
 fs.mkdirSync(path.dirname(ENTRY), { recursive: true });
 fs.writeFileSync(
@@ -30,6 +31,14 @@ buildSync({
   format: "esm",
   platform: "node",
   outfile: TMP,
+});
+
+buildSync({
+  entryPoints: [path.join(ROOT, "web/src/core/audio.js")],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outfile: AUDIO_TMP,
 });
 
 const M = await import("file://" + TMP.replace(/\\/g, "/"));
@@ -263,7 +272,7 @@ await test("BGM uses Android native uw2Bgm bridge when present (loop, jingle, fa
   globalThis.window.__uw2NativeBgmEnded = undefined;
 
   // Dynamic import after window stub ensures module top-level hooks register on our stub
-  const audioMod = await import(`file://${ROOT.replace(/\\/g, "/")}/web/src/core/audio.js?t=${Date.now()}`);
+  const audioMod = await import(`file://${AUDIO_TMP.replace(/\\/g, "/")}?t=${Date.now()}`);
   endedCb = globalThis.window.__uw2NativeBgmEnded;
   assert.equal(typeof endedCb, "function");
 

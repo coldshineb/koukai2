@@ -23,7 +23,7 @@
     "test:data": "node tools/emu/run_local.js data_tests.js",
     "test:domain": "node tools/emu/domain_tests.js",
     "test:save": "node tools/emu/save_tests.js && node tools/emu/platform_storage_tests.mjs",
-    "test:ui": "node tools/emu/ui_modal_tests.mjs",
+    "test:ui": "node tools/emu/ui_modal_tests.mjs && node tools/emu/building_workbenches_tests.mjs",
     "test:keepalive": "node tools/emu/keep_alive_tests.mjs",
     "test:story": "node tools/emu/story_tests.mjs",
     "test:gaiden": "node tools/emu/gaiden_tests.mjs",

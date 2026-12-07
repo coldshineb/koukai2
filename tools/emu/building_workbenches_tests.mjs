@@ -1,0 +1,420 @@
+// tools/emu/building_workbenches_tests.mjs — 全 12 类港口建筑 + 赌博工作台端到端冒烟回归测试
+// 每次迁移或修改 ui/buildings/* 与 scenes/* 时，验证全部工作台都能正常打开、切换所有页签、不抛异常且可干净关闭
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { buildSync } from "esbuild";
+
+const ROOT = process.cwd();
+const ENTRY = path.join(ROOT, "tools/work/building_workbenches_test_entry.ts");
+const TMP = path.join(ROOT, "tools/work/building_workbenches_test_bundle.mjs");
+
+fs.mkdirSync(path.dirname(ENTRY), { recursive: true });
+fs.writeFileSync(
+  ENTRY,
+  `
+export { GameState } from "../../web/src/game/state.js";
+export { TextCodec, encodeState } from "../../web/src/game/data.js";
+export { Font } from "../../web/src/core/font.js";
+export { TextConsole } from "../../web/src/ui/dos/console.js";
+export { cprintf } from "../../web/src/ui/dos/printf.js";
+export { Buildings } from "../../web/src/scenes/buildings.js";
+export { Market } from "../../web/src/scenes/market.js";
+export { Palace } from "../../web/src/scenes/palace.js";
+export { Office } from "../../web/src/scenes/office.js";
+export { House } from "../../web/src/scenes/house.js";
+export { Bank } from "../../web/src/scenes/bank.js";
+export { ItemShop } from "../../web/src/scenes/itemshop.js";
+export { Gamble } from "../../web/src/scenes/gamble.js";
+export { ModernGameUI } from "../../web/src/ui/modern/presenter.ts";
+export { toSimp } from "../../web/src/ui/t2s.ts";
+export { GameConst, ShipSlotFlag, SkillFlag, NobleFlag, ItemFlag } from "../../web/src/model/flags.ts";
+export { writeCstrAtAddr, heroFleet, fleetShipSlot } from "../../web/src/model/world_helpers.ts";
+`,
+  "utf8",
+);
+
+buildSync({
+  entryPoints: [ENTRY],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outfile: TMP,
+});
+
+const M = await import("file://" + TMP.replace(/\\/g, "/"));
+
+const ASSETS = path.join(ROOT, "web/assets");
+const schema = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/schema.json"), "utf8"));
+const charmap = JSON.parse(fs.readFileSync(path.join(ASSETS, "font/charmap.json"), "utf8"));
+const world = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/world.json"), "utf8"));
+const portData = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/port.json"), "utf8"));
+portData.bld2 = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/buildings2.json"), "utf8"));
+const commandsData = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/commands.json"), "utf8"));
+const msgText = JSON.parse(fs.readFileSync(path.join(ASSETS, "text/message.json"), "utf8"));
+const menuText = JSON.parse(fs.readFileSync(path.join(ASSETS, "text/menu.json"), "utf8"));
+const itemMes = JSON.parse(fs.readFileSync(path.join(ASSETS, "text/item_mes.json"), "utf8"));
+
+const codec = new M.TextCodec(charmap);
+const font = new M.Font().loadCharmap(charmap);
+const baseInitBuf = M.encodeState(world, schema, codec);
+
+function withFakeDom(fn) {
+  const origWinDesc = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const origDocDesc = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const origAddELDesc = Object.getOwnPropertyDescriptor(globalThis, "addEventListener");
+  const origRaf = globalThis.requestAnimationFrame;
+
+  function matchesSel(node, sel) {
+    if (!node || !node.tagName) return false;
+    if (sel.startsWith(".")) return Boolean(node.classList?.contains(sel.slice(1)));
+    if (sel.startsWith("#")) return node.id === sel.slice(1);
+    return node.tagName.toLowerCase() === sel.toLowerCase();
+  }
+
+  function makeEl(tag) {
+    const children = [];
+    const listeners = new Map();
+    const classes = new Set();
+    let clsStr = "";
+    const el = {
+      tagName: tag.toUpperCase(),
+      id: "",
+      type: "",
+      value: "",
+      disabled: false,
+      style: { cssText: "", setProperty() {} },
+      dataset: {},
+      attributes: {},
+      children,
+      parentNode: null,
+      textContent: "",
+      _innerHTML: "",
+      scrollTop: 0,
+      scrollLeft: 0,
+      get isConnected() {
+        let cur = el;
+        while (cur) {
+          if (cur === fakeBody) return true;
+          cur = cur.parentNode;
+        }
+        return false;
+      },
+      get className() { return clsStr; },
+      set className(v) {
+        clsStr = String(v || "");
+        classes.clear();
+        for (const t of clsStr.split(/\s+/).filter(Boolean)) classes.add(t);
+      },
+      classList: {
+        toggle(c, force) {
+          const on = force === undefined ? !classes.has(c) : Boolean(force);
+          if (on) classes.add(c); else classes.delete(c);
+          clsStr = [...classes].join(" ");
+          return on;
+        },
+        contains: c => classes.has(c),
+        add: (...cs) => { for (const c of cs) classes.add(c); clsStr = [...classes].join(" "); },
+        remove: (...cs) => { for (const c of cs) classes.delete(c); clsStr = [...classes].join(" "); },
+      },
+      get innerHTML() { return el._innerHTML; },
+      set innerHTML(v) {
+        el._innerHTML = String(v || "");
+        if (!el._innerHTML) children.splice(0, children.length);
+      },
+      get firstElementChild() { return children[0] ?? null; },
+      get childElementCount() { return children.length; },
+      setAttribute(k, v) { el.attributes[k] = String(v); },
+      getAttribute(k) { return el.attributes[k] ?? null; },
+      hasAttribute(k) { return k in el.attributes; },
+      contains(other) {
+        let cur = other;
+        while (cur) {
+          if (cur === el) return true;
+          cur = cur.parentNode;
+        }
+        return false;
+      },
+      closest(sel) {
+        let cur = el;
+        while (cur && cur.tagName) {
+          if (matchesSel(cur, sel)) return cur;
+          cur = cur.parentNode;
+        }
+        return null;
+      },
+      append(...nodes) {
+        for (const n of nodes) {
+          const node = typeof n === "string" ? { tagName: "#TEXT", textContent: n, children: [], parentNode: el } : n;
+          children.push(node);
+          node.parentNode = el;
+        }
+      },
+      appendChild(n) { children.push(n); n.parentNode = el; return n; },
+      prepend(...nodes) {
+        for (const n of [...nodes].reverse()) {
+          const node = typeof n === "string" ? { tagName: "#TEXT", textContent: n, children: [], parentNode: el } : n;
+          children.unshift(node);
+          node.parentNode = el;
+        }
+      },
+      insertBefore(n, ref) {
+        const idx = ref ? children.indexOf(ref) : -1;
+        if (idx >= 0) children.splice(idx, 0, n); else children.push(n);
+        n.parentNode = el;
+        return n;
+      },
+      replaceChildren(...nodes) {
+        children.splice(0, children.length);
+        for (const n of nodes) {
+          const node = typeof n === "string" ? { tagName: "#TEXT", textContent: n, children: [], parentNode: el } : n;
+          children.push(node);
+          node.parentNode = el;
+        }
+      },
+      querySelectorAll(sel) { return findAll(el, node => node !== el && matchesSel(node, sel)); },
+      querySelector(sel) { return el.querySelectorAll(sel)[0] ?? null; },
+      focus() { fakeDoc.activeElement = el; },
+      scrollIntoView() {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 30, right: 100, bottom: 30 }),
+      click() { el.dispatch("click", { target: el }); },
+      remove() {
+        if (!el.parentNode) return;
+        const idx = el.parentNode.children.indexOf(el);
+        if (idx >= 0) el.parentNode.children.splice(idx, 1);
+        el.parentNode = null;
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+      dispatch(type, evt = {}) {
+        for (const fn of [...(listeners.get(type) ?? [])]) fn(evt);
+      },
+    };
+    return el;
+  }
+
+  function findAll(root, pred, out = []) {
+    if (!root) return out;
+    if (pred(root)) out.push(root);
+    for (const c of root.children ?? []) findAll(c, pred, out);
+    return out;
+  }
+
+  const fakeWin = makeEl("window");
+  fakeWin.dispatchEvent = () => true;
+  fakeWin.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  fakeWin.getComputedStyle = () => ({ getPropertyValue: () => "0" });
+  fakeWin.setTimeout = (fn, ms) => setTimeout(fn, ms);
+  fakeWin.clearTimeout = id => clearTimeout(id);
+  const fakeHtml = makeEl("html");
+  fakeHtml.style.setProperty = () => {};
+  const fakeBody = makeEl("body");
+  const fakeDoc = {
+    documentElement: fakeHtml,
+    body: fakeBody,
+    activeElement: fakeBody,
+    createElement: tag => makeEl(tag),
+    querySelector: sel => findAll(fakeBody, node => matchesSel(node, sel))[0] ?? null,
+    getElementById: id => findAll(fakeBody, node => node.id === id)[0] ?? null,
+    addEventListener: () => {},
+  };
+
+  Object.defineProperty(globalThis, "window", { value: fakeWin, configurable: true, writable: true });
+  Object.defineProperty(globalThis, "document", { value: fakeDoc, configurable: true, writable: true });
+  Object.defineProperty(globalThis, "addEventListener", { value: fakeWin.addEventListener, configurable: true, writable: true });
+  globalThis.requestAnimationFrame = cb => { queueMicrotask(() => cb(0)); return 1; };
+
+  return Promise.resolve()
+    .then(() => fn({ fakeWin, fakeBody, fakeDoc, findAll }))
+    .finally(() => {
+      if (origWinDesc) Object.defineProperty(globalThis, "window", origWinDesc); else delete globalThis.window;
+      if (origDocDesc) Object.defineProperty(globalThis, "document", origDocDesc); else delete globalThis.document;
+      if (origAddELDesc) Object.defineProperty(globalThis, "addEventListener", origAddELDesc); else delete globalThis.addEventListener;
+      if (origRaf) globalThis.requestAnimationFrame = origRaf; else delete globalThis.requestAnimationFrame;
+    });
+}
+
+function createBuildingHarness(fakeBody) {
+  const st = new M.GameState(baseInitBuf.slice(), schema);
+  const m = st.model;
+  m.globals.hero = 0;
+  m.globals.port = 0;
+  m.globals.money = 50000;
+  m.heroInfo().setCountryStanding(0, 95);
+  m.setInventory(0, 1);
+
+  const fl = M.heroFleet(m);
+  const s0 = M.fleetShipSlot(fl, 0);
+  s0.flags = M.ShipSlotFlag.ACTIVE;
+  s0.durability = 80;
+  s0.maxDurability = 100;
+  s0.crew = 30;
+  s0.guns = 10;
+
+  const scr = {
+    wideRenderer: () => {},
+    wideOverlays: [],
+    wideDialog: null,
+    dirty: true,
+    fillCols() {},
+    clear() {},
+    glyphMode() {},
+  };
+  const con = new M.TextConsole(scr, font, { beep: () => {}, wait: async () => {} });
+  const msgCache = new Map();
+  const encodeMessage = n => {
+    let buf = msgCache.get(n);
+    if (!buf) {
+      const raw = msgText[n] ?? "";
+      buf = font.encode(raw.endsWith("{00}") ? raw : raw + "{00}");
+      msgCache.set(n, buf);
+    }
+    return buf;
+  };
+  const message = (n, ...args) => M.cprintf(encodeMessage(n), args, ch => con.putc(ch));
+  const messageText = n => M.toSimp((msgText[n] ?? "").replace(/\{[0-9A-F]{2}\}/g, "").replace(/\uE2BE/g, "十"));
+  const printf = (fmt, ...args) => M.cprintf(typeof fmt === "string" ? font.encode(fmt + "\0") : fmt, args, ch => con.putc(ch));
+  const menuItems = n => menuText[n].replace(/^(?:\{[0-9A-F]{2}\}|[^{]){2}/, "").split("{00}").slice(0, -1).map(s => font.encode(s + "{00}"));
+
+  const c = {
+    state: st,
+    scr,
+    sys: {
+      rng: { random: n => (n > 0 ? 0 : 0) },
+      mouseHide() {},
+      mouseShow() {},
+      flush() {},
+    },
+    gfx: new Uint8Array(0x4000),
+    codec,
+    font,
+    con,
+    win: { frame() {}, save() {}, close: async () => {}, shadowedSaved() {} },
+    menu: { wideAnchorCmd: 0, wideMenuTitle: "", waitPrompt: async () => {}, listMenu: async () => 0xff },
+    numpad: null,
+    listSel: null,
+    cellSel: null,
+    art: null,
+    rt: { year: 22, month: 4, day: 10, time: 0x20 },
+    persons: new Array(0x50).fill(0),
+    noEvents: true,
+    portAssets: { itemMes },
+    message,
+    messageText,
+    printf,
+    menuItems,
+  };
+  c.ui = new M.ModernGameUI(fakeBody, c);
+
+  const scene = {
+    c,
+    P: { data: portData, commands: commandsData },
+    port: 0,
+    nations: portData.nations.map(s => Uint8Array.from([...(s.match(/../g) || []).map(h => parseInt(h, 16)), 0])),
+    colonyChurch: () => false,
+    panels() {},
+    clearCache() {},
+    drawMap() {},
+    foodDaily() { return 5; },
+    waterDaily() { return 5; },
+    commandsObj() { return { T: { skills: menuItems(0x28) } }; },
+    async enterSea() { m.globals.port = M.GameConst.EMPTY_SLOT; },
+  };
+  const b = new M.Buildings(scene);
+  return { c, st, m, scene, b };
+}
+
+function assertModalPopulated(modal, label) {
+  assert.ok(modal, `${label}: modal exists`);
+  const body = modal.querySelector(".uw2-modal-body");
+  assert.ok(body, `${label}: .uw2-modal-body exists`);
+  assert.ok(body.children.length > 0 || body._innerHTML.length > 0 || body.textContent.length > 0, `${label}: body is not empty`);
+}
+
+async function smokeBuilding({ enterFn, label, fakeBody, findAll, skipTabs = [] }) {
+  const p = enterFn();
+  await new Promise(r => setTimeout(r, 5));
+
+  const modal = findAll(fakeBody, el => el.classList?.contains("uw2-modal"))[0];
+  assertModalPopulated(modal, label);
+
+  // Switch through top toolbar tabs (if present) and verify body stays non-empty
+  const tabBar = modal.querySelector(".uw2-building-tabs");
+  if (tabBar) {
+    const tabBtns = findAll(tabBar, el => el.tagName === "BUTTON");
+    for (const btn of tabBtns) {
+      if (skipTabs.includes(btn.textContent)) continue;
+      btn.dispatch("click", {});
+      assertModalPopulated(modal, `${label} tab[${btn.textContent}]`);
+    }
+  }
+
+  // Close modal via header close button & verify Promise resolves cleanly
+  const closeBtn = findAll(modal, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0];
+  assert.ok(closeBtn, `${label}: close button exists`);
+  closeBtn.dispatch("click", {});
+  await p;
+}
+
+let passed = 0;
+let failed = 0;
+async function test(name, fn) {
+  try {
+    await fn();
+    console.log("OK  ", name);
+    passed++;
+  } catch (e) {
+    console.error("FAIL", name, "->", e?.stack || e);
+    failed++;
+  }
+}
+
+const CASES = [
+  { k: 0, name: "交易所 (Market)" },
+  { k: 1, name: "酒馆 (Tavern)", skipTabs: ["赌博"] },
+  { k: 2, name: "造船厂 (Shipyard)" },
+  { k: 3, name: "码头 (Wharf)" },
+  { k: 4, name: "旅馆 (Inn)" },
+  { k: 5, name: "王宫 (Palace)", setup: ({ m }) => { m.heroInfo().rank = 1; } },
+  { k: 6, name: "事务所 (Office)" },
+  { k: 7, name: "住宅 (House)", setup: ({ m }) => { m.noble(0).port = 0; m.noble(0).kind = 0; } },
+  { k: 8, name: "银行 (Bank)" },
+  { k: 9, name: "道具店 (ItemShop)" },
+  { k: 10, name: "教会 (Church)" },
+  { k: 11, name: "占卜师 (Fortune)" },
+];
+
+for (const tc of CASES) {
+  await test(`Building k=${tc.k} ${tc.name} opens, switches tabs, and closes cleanly`, async () => {
+    await withFakeDom(async ({ fakeBody, findAll }) => {
+      const h = createBuildingHarness(fakeBody);
+      tc.setup?.(h);
+      await smokeBuilding({
+        enterFn: () => h.b.enter(tc.k),
+        label: tc.name,
+        fakeBody,
+        findAll,
+        skipTabs: tc.skipTabs ?? [],
+      });
+    });
+  });
+}
+
+await test("Gamble workbench opens, switches 二十一点 / 扑克骰子 tabs, and closes cleanly", async () => {
+  await withFakeDom(async ({ fakeBody, findAll }) => {
+    const h = createBuildingHarness();
+    const gamble = new M.Gamble(h.b);
+    await smokeBuilding({
+      enterFn: () => gamble.run(),
+      label: "赌博 (Gamble)",
+      fakeBody,
+      findAll,
+    });
+  });
+});
+
+console.log(`[building_workbenches_tests] passed=${passed} failed=${failed}`);
+if (failed > 0) process.exit(1);

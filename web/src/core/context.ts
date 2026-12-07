@@ -1,0 +1,110 @@
+// core/context.ts — 游戏全局上下文与港口资产共享类型契约
+import type { ArtRegistry } from "./art_registry.ts";
+import type { UserPrefs } from "./prefs.ts";
+import type { IGameUI } from "../ui/dos/protocol.ts";
+
+export type CampaignId = "uw2" | "gaiden";
+
+export interface GameClockRuntime {
+  year: number;
+  month: number;
+  day: number;
+  time: number;
+}
+
+export interface GameOptionsView {
+  readonly animate: boolean;
+}
+
+export interface PortAssetsData {
+  bld2?: Record<string, unknown>;
+  tavern?: Record<string, unknown>;
+  market?: Record<string, unknown>;
+  wharf?: Record<string, unknown>;
+  shipyard?: Record<string, unknown>;
+  bargirl?: Record<string, unknown>;
+  fmt?: Record<string, string>;
+  months?: string[];
+  nations?: string[];
+  goods?: string[];
+  titleFame?: number[];
+  buttons?: number[][];
+  [key: string]: unknown;
+}
+
+export interface PortAssets {
+  za: Uint8Array;
+  map: Uint8Array;
+  data: PortAssetsData;
+  wind: Uint8Array;
+  chipNo: number[];
+  tilesets: number[][];
+  colony: unknown;
+  itemMes: Record<number, string> | string[];
+  commands: unknown;
+  worldmap: unknown;
+  sea: unknown;
+  battle: unknown;
+  fleet: unknown;
+  duel: unknown;
+  monster: unknown;
+  hdPorts: unknown;
+}
+
+export interface GameContext {
+  scr: unknown;
+  sys: unknown;
+  ASSETS: string;
+  state: unknown;
+  initState: Uint8Array;
+  _uw2InitState?: Uint8Array;
+  campaign: CampaignId;
+  schema: Record<string, unknown>;
+  codec: unknown;
+  prefs: UserPrefs;
+  art: ArtRegistry;
+  names: unknown;
+  font: unknown;
+  bgm: unknown;
+  sfx: unknown;
+  options: GameOptionsView;
+  portMove: boolean;
+  palettes?: unknown;
+  newgameData?: unknown;
+  mapNodes?: unknown;
+  palette?: unknown;
+  con?: unknown;
+  win?: unknown;
+  printf?: (...args: unknown[]) => void;
+  message?: (id: number, ...args: unknown[]) => void;
+  messageText?: (id: number, ...args: unknown[]) => string;
+  menuItems?: (id: number) => Uint8Array[];
+  menu?: unknown;
+  numpad?: unknown;
+  listSel?: unknown;
+  cellSel?: unknown;
+  graph?: unknown;
+  kao?: unknown;
+  ui?: IGameUI;
+  hud?: unknown;
+  rt?: GameClockRuntime;
+  clock?: unknown;
+  events?: unknown;
+  persons?: number[];
+  halted?: boolean;
+  noEvents?: boolean;
+  portAssets?: PortAssets;
+  saveFile?: unknown;
+  randomParts?: number;
+  innWakeSlot?: number;
+  gaidenAssets?: unknown;
+  gaidenForceHarborCheck?: boolean;
+  seaScene?: unknown;
+  scenarioFallbackArtUrl?: string | null;
+  scenarioFallbackSpeaker?: string | null;
+  nodesRT?: unknown;
+  battleDS?: unknown;
+  duelDSInit?: number;
+  buf0c8e?: unknown;
+  _uw2PortOverrides?: unknown;
+}
