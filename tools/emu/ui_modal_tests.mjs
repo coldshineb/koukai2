@@ -24,6 +24,7 @@ export { bindInput } from "../../web/src/core/input.js";
 export { runDomShipyardWorkbench } from "../../web/src/ui/buildings/shipyard.ts";
 export { runDomWharfWorkbench } from "../../web/src/ui/buildings/wharf.ts";
 export { Buildings } from "../../web/src/scenes/buildings.js";
+export { Commands } from "../../web/src/scenes/commands.js";
 export { Monthly } from "../../web/src/game/monthly.js";
 export { GameState } from "../../web/src/game/state.js";
 export { GameClock } from "../../web/src/game/clock.js";
@@ -37,7 +38,8 @@ export { runDomPersonPicker } from "../../web/src/ui/person_picker_modal.ts";
 export { INFO_HUB_TAB, runDomInfoHub } from "../../web/src/ui/info_modal.ts";
 export { FLEET_HUB_TAB, runDomFleetHub } from "../../web/src/ui/fleet_modal.ts";
 export { runDomOrderHub } from "../../web/src/ui/order_modal.ts";
-export { computeBattleMinimapCenter, computeBattleViewport, hitTestBattleShip } from "../../web/src/ui/battle_hud.ts";
+export { battleHexCenter } from "../../web/src/renderer/battle_hd.ts";
+export { computeBattleMinimapCenter, computeBattleViewport, hitTestBattleShip, resolveBattleFocusPos, runDomBattleCaptureModal, runDomBattleTurnPanel } from "../../web/src/ui/battle_hud.ts";
 export { UI_STR } from "../../web/src/ui/strings.ts";
 export { computeAutoUiScale, resolveUiScaleFactor, applyUiScale, UI_SCALE_OPTIONS } from "../../web/src/core/ui_scale.ts";
 export { runDomSettingsModal } from "../../web/src/ui/settings_modal.ts";
@@ -2176,6 +2178,192 @@ await test("Battle viewport fills left area uniformly, clamps map edges, and wir
   assert.match(battleSrc, /this\._hdCamOverride\s*=\s*null/, "auto-resets panned camera when battle actions or pickCell run");
   assert.match(battleSrc, /runBattleTurnMenu/, "routes playerTurn through IGameUI.workbenches.runBattleTurnMenu");
   assert.match(battleSrc, /res\?\.inspectShipPtr/, "handles canvas click ship inspection directly in Battle.playerTurn");
+});
+
+await test("runDomBattleTurnPanel handles touch pointer taps on canvas ships without synthesized click", async () => {
+  await withFakeDom(async ({ fakeDoc, fakeBody }) => {
+    const origCreate = fakeDoc.createElement.bind(fakeDoc);
+    fakeDoc.createElement = tag => {
+      const el = origCreate(tag);
+      if (String(tag).toLowerCase() === "canvas") el.getContext = () => null;
+      return el;
+    };
+    const overlay = fakeDoc.createElement("div");
+    overlay.id = "uw2-overlay";
+    fakeBody.appendChild(overlay);
+
+    const canvas = fakeDoc.createElement("canvas");
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1280, height: 720, right: 1280, bottom: 720 });
+    const vp = { x: 20, y: 10, w: 728, h: 700, srcW: 416, srcH: 400, coreX: 20, coreY: 10, coreW: 728, coreH: 700, scale: 1.75 };
+
+    const st = new M.GameState();
+    const m = st.model;
+    const s0 = M.heroOrDockSlot(m, 0);
+    s0.durability = 50;
+    const s1 = M.heroOrDockSlot(m, 1);
+    s1.durability = 50;
+    const se = M.fleetShipSlot(m.fleet(1), 0);
+    se.durability = 40;
+    const slot0Addr = s0.addr;
+    const slot1Addr = s1.addr;
+    const enemySlotAddr = se.addr;
+
+    // Ships memory layout: 0x97e0 own list (flagship 0x9100 -> wingman 0x9120), 0x97e8 enemy list (0x9200)
+    const u8 = new Map([[0x9bef, 0], [0x9bf0, 0]]);
+    const u16 = new Map([
+      [0x9bc0, 0x97e0],
+      [0x9bc2, 0x9100],
+      [0x9d3e, 1],
+      [0x97e0, 0x9100],
+      [0x97e8, 0x9200],
+      [0x9100 + 2, slot0Addr], [0x9100 + 8, 0x9120],
+      [0x9120 + 2, slot1Addr], [0x9120 + 8, 0],
+      [0x9200 + 2, enemySlotAddr], [0x9200 + 8, 0],
+    ]);
+    const positions = new Map([[0x9100, [5, 5]], [0x9120, [7, 5]], [0x9200, [9, 6]]]);
+    const battle = {
+      m,
+      u8: addr => u8.get(addr) ?? 0,
+      u16: addr => u16.get(addr) ?? 0,
+      set8: (addr, v) => u8.set(addr, v),
+      pos: ptr => positions.get(ptr) ?? [0, 0],
+      alive: () => true,
+      c: { scr: { canvas, viewW: 1280, viewH: 720, dirty: false }, sys: { _battleViewport: vp } },
+    };
+
+    const [wingX, wingY] = M.battleHexCenter(7, 5, 0, 0, vp, vp.scale);
+    const [enemyX, enemyY] = M.battleHexCenter(9, 6, 0, 0, vp, vp.scale);
+
+    // 1. Drag > 14px should NOT pick wingman
+    const p1 = M.runDomBattleTurnPanel(battle, ["移动", "攻击", "情报", "信号", "作战", "停船", "随身物", "撤离"], 0);
+    canvas.dispatch("pointerdown", { pointerType: "touch", pointerId: 1, clientX: wingX, clientY: wingY, preventDefault() {}, stopPropagation() {} });
+    canvas.dispatch("pointermove", { pointerType: "touch", pointerId: 1, clientX: wingX + 20, clientY: wingY, preventDefault() {}, stopPropagation() {} });
+    canvas.dispatch("pointerup", { pointerType: "touch", pointerId: 1, clientX: wingX + 20, clientY: wingY, preventDefault() {}, stopPropagation() {} });
+
+    // 2. Clean tap on wingman (pointerup without click event) picks subordinate shipPtr
+    canvas.dispatch("pointerdown", { pointerType: "touch", pointerId: 2, clientX: wingX + 2, clientY: wingY + 2, preventDefault() {}, stopPropagation() {} });
+    canvas.dispatch("pointerup", { pointerType: "touch", pointerId: 2, clientX: wingX + 2, clientY: wingY + 2, preventDefault() {}, stopPropagation() {} });
+    const resWing = await p1;
+    assert.deepEqual(resWing, { cmd: -1, shipPtr: 0x9120 }, "touch tap on wingman opens subordinate orders without click");
+
+    // 3. Clean tap on enemy ship picks inspectShipPtr
+    const p2 = M.runDomBattleTurnPanel(battle, ["移动", "攻击", "情报", "信号", "作战", "停船", "随身物", "撤离"], 0);
+    canvas.dispatch("pointerdown", { pointerType: "touch", pointerId: 3, clientX: enemyX, clientY: enemyY, preventDefault() {}, stopPropagation() {} });
+    canvas.dispatch("pointerup", { pointerType: "touch", pointerId: 3, clientX: enemyX, clientY: enemyY, preventDefault() {}, stopPropagation() {} });
+    const resEnemy = await p2;
+    assert.deepEqual(resEnemy, { cmd: -1, inspectShipPtr: 0x9200 }, "touch tap on enemy ship opens inspect modal without click");
+
+    // 4. Camera focus stays anchored on player flagship even while AI turn steps 0x9bc2 onto enemy/wingman ships
+    u16.set(0x97e0 + 4, 0x1000);
+    u16.set(0x97e8 + 4, 0x2000);
+    battle.heroFleet = 0x1000;
+    u16.set(0x9bc2, 0x9200);
+    assert.deepEqual(M.resolveBattleFocusPos(battle), [5, 5], "AI enemy turn must not snap mobile camera onto enemy ship");
+    u16.set(0x9bc2, 0x9120);
+    assert.deepEqual(M.resolveBattleFocusPos(battle), [5, 5], "AI wingman turn keeps mobile camera anchored on player flagship");
+    battle._hdSelectedShip = 0x9120;
+    assert.deepEqual(M.resolveBattleFocusPos(battle), [7, 5], "explicitly selected wingman orders focuses that wingman");
+  });
+});
+
+await test("runDomBattleCaptureModal unifies preview, custom ship naming, and batch pick within uw2-info-hub layout", async () => {
+  await withFakeDom(async ({ fakeDoc, fakeBody, findAll }) => {
+    const enc = s => new TextEncoder().encode(s);
+    const codec = { decode: b => new TextDecoder().decode(b) };
+    const st = new M.GameState();
+    const m = st.model;
+
+    // Prepare captain person 10 & 11
+    M.writeCstrAtAddr(m, m.person(10).addr + 0x06, enc("亚历山大"));
+    M.writeCstrAtAddr(m, m.person(11).addr + 0x06, enc("奥托"));
+
+    // Setup 3 captured ship slots on enemy fleet (fleet 1 slots 0,1,2)
+    const cannons = [enc("无"), enc("加农炮")];
+    const sA = M.fleetShipSlot(m.fleet(1), 0); // Damaged
+    sA.ship = 20; sA.durability = 30; sA.maxDurability = 90; sA.crew = 100; sA.guns = 20; sA.turn = 60; sA.propulsion = 60; sA.flags = 0x11;
+    const sB = M.fleetShipSlot(m.fleet(1), 1); // Best (full HP + 50 guns)
+    sB.ship = 21; sB.durability = 90; sB.maxDurability = 90; sB.crew = 320; sB.guns = 50; sB.turn = 70; sB.propulsion = 70; sB.flags = 0x11;
+    const sC = M.fleetShipSlot(m.fleet(1), 2); // Medium
+    sC.ship = 22; sC.durability = 75; sC.maxDurability = 90; sC.crew = 200; sC.guns = 30; sC.turn = 65; sC.propulsion = 65; sC.flags = 0x11;
+
+    M.writeCstrAtAddr(m, m.ship(20).addr, enc("劣损炮舰")); m.ship(20).type = 5; m.ship(20).maxCrew = 320; m.ship(20).maxGuns = 50; m.ship(20).maxCargo = 400;
+    M.writeCstrAtAddr(m, m.ship(21).addr, enc("完好炮舰")); m.ship(21).type = 5; m.ship(21).maxCrew = 320; m.ship(21).maxGuns = 50; m.ship(21).maxCargo = 400;
+    M.writeCstrAtAddr(m, m.ship(22).addr, enc("中等炮舰")); m.ship(22).type = 5; m.ship(22).maxCrew = 320; m.ship(22).maxGuns = 50; m.ship(22).maxCargo = 400;
+    M.writeCstrAtAddr(m, m.ship(5 + 0x28).addr, enc("威尼斯炮舰"));
+    m.shipType(5).minCrew = 15; m.shipType(5).turn = 70; m.shipType(5).propulsion = 70;
+
+    const battle = {
+      m,
+      c: { codec, art: { shipUrl: () => "/assets/art/ships/ship_05.png" } },
+      sea: { commandsObj: () => ({ T: { cannons } }) },
+    };
+
+    const pDone = M.runDomBattleCaptureModal(battle, {
+      count: 3,
+      left: 2,
+      slots: [sA.addr, sB.addr, sC.addr],
+      captains: [10, 11],
+    });
+    await new Promise(r => setTimeout(r, 10));
+
+    const modal = findAll(fakeBody, el => el.classList?.contains("uw2-modal"))[0];
+    assert.ok(modal.classList.contains("uw2-info-hub") && modal.classList.contains("uw2-battle-info"), "reuses uw2-info-hub uw2-battle-info layout classes");
+
+    // Sorted best-first: 完好炮舰 (origIdx 1) should be first & focused
+    const rows = findAll(modal, el => el.classList?.contains("uw2-row-card"));
+    assert.equal(rows.length, 3);
+    assert.ok(rows[0].children[0].children[0].children[0].textContent.includes("完好炮舰"), "sorts highest-condition ship first");
+
+    // Rename focused ship inline & verify title updates in place without rebuilding detail
+    const nameInp = findAll(modal, el => el.tagName === "INPUT")[0];
+    nameInp.value = "旗舰一号";
+    nameInp.dispatch("input", {});
+    assert.equal(rows[0].children[0].children[0].children[0].textContent, "旗舰一号", "updates list card title in place on input");
+    assert.equal(findAll(modal, el => el.tagName === "INPUT")[0], nameInp, "preserves input element instance for IME safety");
+
+    // Auto-pick best 2 (maxPick=2 -> origIdx 1 and 2)
+    const autoBtn = findAll(modal, el => el.tagName === "BUTTON" && el.textContent === "择优全选")[0];
+    autoBtn.dispatch("click", {});
+
+    const confirmBtn = findAll(modal, el => el.tagName === "BUTTON" && el.textContent.startsWith("确认收编"))[0];
+    assert.equal(confirmBtn.textContent, "确认收编 (2)");
+    assert.equal(confirmBtn.disabled, false);
+    confirmBtn.dispatch("click", {});
+
+    const picks = await pDone;
+    assert.equal(picks.length, 2, "returns 2 batch picks");
+    assert.equal(picks[0].index, 1, "maps sorted selection back to original slot index 1");
+    assert.equal(picks[1].index, 2, "second pick maps to original slot index 2");
+    assert.equal(new TextDecoder().decode(picks[0].nameBytes), "\x7F旗舰一号\x7F", "includes framed custom UTF-8 ship name bytes");
+    assert.equal(picks[1].nameBytes, undefined, "keeps default name undefined when unedited");
+  });
+});
+
+await test("Buildings: fleetTable & distribute and Commands.winE2 exist", async () => {
+  assert.equal(typeof M.Buildings.prototype.fleetTable, "function", "fleetTable is installed on Buildings.prototype");
+  assert.equal(typeof M.Buildings.prototype.distribute, "function", "distribute is installed on Buildings.prototype");
+  assert.equal(typeof M.Commands.prototype.winE2, "function", "winE2 exists on Commands.prototype");
+  let winArgs = null;
+  M.Commands.prototype.winE2.call({ c: { win: { shadowedSaved: (...a) => { winArgs = a; } } } });
+  assert.deepEqual(winArgs, [0x10, 0xa0, 0x24, 0x48, 1]);
+  let captured = null;
+  const fakeB = {
+    ui: {
+      workbenches: {
+        runLeftovers: async (self, lg, la, cb) => {
+          captured = { self, lg, la, cbType: typeof cb };
+          await cb();
+          return "ok";
+        },
+      },
+    },
+  };
+  M.Buildings.prototype.fleetTable.call(fakeB);
+  const res = await M.Buildings.prototype.distribute.call(fakeB, [0x80, 0x81], [12, 8]);
+  assert.equal(res, "ok");
+  assert.deepEqual(captured.lg, [0x80, 0x81]);
+  assert.deepEqual(captured.la, [12, 8]);
+  assert.equal(captured.cbType, "function");
 });
 
 console.log(`[ui_modal_tests] passed=${passed} failed=${failed}`);

@@ -1,7 +1,9 @@
 // ui/battle_hud.ts — 海战 HUD、战场 Canvas 视图与信息弹窗
 // 左侧 (20, 10, 728×700) 渲染 1.75× 缩放六角格海战场，右侧显示旗舰状态、风向与战术小地图。
 import { createDomModal, createScrollMemory, getPersonPortraitSrc } from "./modal_base.ts";
+import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
 import { getWebUiScale } from "../core/ui_scale.ts";
+import type { BattleCapturePick } from "./dos/protocol.ts";
 import {
   renderPersonDetailsCard,
   renderPersonIdentityHead,
@@ -222,7 +224,7 @@ export type BattleShipHit = {
   sideIdx: number;
 };
 
-export function hitTestBattleShip(battle: any, clientX: number, clientY: number): BattleShipHit | null {
+export function hitTestBattleShip(battle: any, clientX: number, clientY: number, coarse = false): BattleShipHit | null {
   const scr = battle?.c?.scr;
   const canvas = scr?.canvas as HTMLCanvasElement | undefined;
   const vp = battle?.c?.sys?._battleViewport as BattleViewport | undefined;
@@ -238,7 +240,7 @@ export function hitTestBattleShip(battle: any, clientX: number, clientY: number)
   const ox = battle.u8(0x9bef);
   const oy = battle.u8(0x9bf0);
   const scale = vp.scale ?? (vp.w / vp.srcW);
-  const hitR = 22 * scale;
+  const hitR = (coarse ? 28 : 22) * scale;
   const curFlagship = battle.u16(0x9bc2);
   const currentSide = battle.u16(0x9bc0);
   const heroSideParity = battle.u16(0x9d3e) ? 0 : 1;
@@ -356,6 +358,124 @@ function showBattleHoverCard(battle: any, hit: BattleShipHit) {
   hoverCard.style.display = "flex";
 }
 
+function bindBattleCanvasPick(
+  battle: any,
+  canvas: HTMLCanvasElement | undefined,
+  opts: {
+    getHoverPtr: (hit: BattleShipHit | null) => number;
+    onPick: (hit: BattleShipHit) => void;
+  },
+): () => void {
+  const scr = battle?.c?.scr;
+  const clearHover = () => {
+    if (battle._hdHoverShip) {
+      battle._hdHoverShip = 0;
+      if (scr) scr.dirty = true;
+    }
+    if (canvas) canvas.style.cursor = "";
+    hideBattleHoverCard();
+  };
+  if (!canvas) return clearHover;
+
+  let touchTrack: { id: number; startX: number; startY: number; downAt: number; moved: boolean } | null = null;
+  let multiTouchBlocked = false;
+  let lastTouchTapAt = 0;
+
+  const onMouseMove = (e: MouseEvent) => {
+    if (document.body?.dataset.uw2Modal === "open") { clearHover(); return; }
+    const hit = hitTestBattleShip(battle, e.clientX, e.clientY);
+    const hoverPtr = opts.getHoverPtr(hit);
+    if (battle._hdHoverShip !== hoverPtr) {
+      battle._hdHoverShip = hoverPtr;
+      if (scr) scr.dirty = true;
+    }
+    canvas.style.cursor = hit ? "pointer" : "";
+    if (hit) showBattleHoverCard(battle, hit);
+    else hideBattleHoverCard();
+  };
+
+  const dispatchPick = (clientX: number, clientY: number, coarse: boolean, e: Event) => {
+    if (document.body?.dataset.uw2Modal === "open") return;
+    const hit = hitTestBattleShip(battle, clientX, clientY, coarse);
+    if (!hit) return;
+    e.preventDefault?.();
+    e.stopPropagation?.();
+    opts.onPick(hit);
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (e.pointerType === "mouse" || document.body?.dataset.uw2Modal === "open") return;
+    const pid = e.pointerId ?? 0;
+    if (touchTrack && touchTrack.id !== pid) {
+      multiTouchBlocked = true;
+      touchTrack = null;
+      return;
+    }
+    multiTouchBlocked = false;
+    touchTrack = {
+      id: pid,
+      startX: e.clientX,
+      startY: e.clientY,
+      downAt: performance.now(),
+      moved: false,
+    };
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    const pid = e.pointerId ?? 0;
+    if (!touchTrack || pid !== touchTrack.id || touchTrack.moved) return;
+    if (Math.hypot(e.clientX - touchTrack.startX, e.clientY - touchTrack.startY) > 14) {
+      touchTrack.moved = true;
+    }
+  };
+
+  const onPointerUp = (e: PointerEvent) => {
+    if (e.pointerType === "mouse") return;
+    const pid = e.pointerId ?? 0;
+    if (!touchTrack || pid !== touchTrack.id) {
+      multiTouchBlocked = false;
+      return;
+    }
+    const track = touchTrack;
+    touchTrack = null;
+    const blocked = multiTouchBlocked;
+    multiTouchBlocked = false;
+    if (blocked || track.moved || performance.now() - track.downAt >= 450) return;
+    lastTouchTapAt = performance.now();
+    dispatchPick(e.clientX, e.clientY, true, e);
+  };
+
+  const onPointerCancel = (e: PointerEvent) => {
+    const pid = e.pointerId ?? 0;
+    if (touchTrack?.id === pid) touchTrack = null;
+    multiTouchBlocked = false;
+  };
+
+  const onClick = (e: MouseEvent) => {
+    if (e.button !== 0 || performance.now() - lastTouchTapAt < 400) return;
+    dispatchPick(e.clientX, e.clientY, false, e);
+  };
+
+  canvas.addEventListener("mousemove", onMouseMove);
+  canvas.addEventListener("mouseleave", clearHover);
+  canvas.addEventListener("pointerdown", onPointerDown, true);
+  canvas.addEventListener("pointermove", onPointerMove, true);
+  canvas.addEventListener("pointerup", onPointerUp, true);
+  canvas.addEventListener("pointercancel", onPointerCancel, true);
+  canvas.addEventListener("click", onClick, true);
+
+  return () => {
+    canvas.removeEventListener("mousemove", onMouseMove);
+    canvas.removeEventListener("mouseleave", clearHover);
+    canvas.removeEventListener("pointerdown", onPointerDown, true);
+    canvas.removeEventListener("pointermove", onPointerMove, true);
+    canvas.removeEventListener("pointerup", onPointerUp, true);
+    canvas.removeEventListener("pointercancel", onPointerCancel, true);
+    canvas.removeEventListener("click", onClick, true);
+    clearHover();
+  };
+}
+
 /** 右侧海战 HUD 主回合指令面板：内联「全舰信号」切换 + 6 项主指令 + 战场直点友船/情报 */
 export function runDomBattleTurnPanel(
   battle: any,
@@ -375,23 +495,12 @@ export function runDomBattleTurnPanel(
     const enabledIndices = cmdIndices.filter(i => !(disabledMask & (1 << i)));
     let selPos = 0;
 
-    const clearHover = () => {
-      if (battle._hdHoverShip) {
-        battle._hdHoverShip = 0;
-        if (scr) scr.dirty = true;
-      }
-      if (canvas) canvas.style.cursor = "";
-      hideBattleHoverCard();
-    };
-
+    let unbindCanvasPick = () => {};
     const done = (res: { cmd: number; shipPtr?: number; inspectShipPtr?: number }) => {
       if (settled) return;
       settled = true;
       window.removeEventListener("keydown", onKey, true);
-      canvas?.removeEventListener("mousemove", onCanvasMove);
-      canvas?.removeEventListener("mouseleave", clearHover);
-      canvas?.removeEventListener("click", onCanvasClick, true);
-      clearHover();
+      unbindCanvasPick();
       if (actionCard) { actionCard.style.display = "none"; actionCard.innerHTML = ""; }
       if (msgCard) msgCard.style.display = "flex";
       resolve(res);
@@ -494,32 +603,14 @@ export function runDomBattleTurnPanel(
       }
     };
 
-    const onCanvasMove = (e: MouseEvent) => {
-      if (document.body?.dataset.uw2Modal === "open") { clearHover(); return; }
-      const hit = hitTestBattleShip(battle, e.clientX, e.clientY);
-      const hoverPtr = hit ? hit.ptr : 0;
-      if (battle._hdHoverShip !== hoverPtr) {
-        battle._hdHoverShip = hoverPtr;
-        if (scr) scr.dirty = true;
-      }
-      if (canvas) canvas.style.cursor = hit ? "pointer" : "";
-      if (hit) showBattleHoverCard(battle, hit);
-      else hideBattleHoverCard();
-    };
-    const onCanvasClick = (e: MouseEvent) => {
-      if (e.button !== 0 || document.body?.dataset.uw2Modal === "open") return;
-      const hit = hitTestBattleShip(battle, e.clientX, e.clientY);
-      if (!hit) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (hit.kind === "subordinate") done({ cmd: -1, shipPtr: hit.ptr });
-      else done({ cmd: -1, inspectShipPtr: hit.ptr });
-    };
-
     window.addEventListener("keydown", onKey, true);
-    canvas?.addEventListener("mousemove", onCanvasMove);
-    canvas?.addEventListener("mouseleave", clearHover);
-    canvas?.addEventListener("click", onCanvasClick, true);
+    unbindCanvasPick = bindBattleCanvasPick(battle, canvas, {
+      getHoverPtr: hit => (hit ? hit.ptr : 0),
+      onPick: hit => {
+        if (hit.kind === "subordinate") done({ cmd: -1, shipPtr: hit.ptr });
+        else done({ cmd: -1, inspectShipPtr: hit.ptr });
+      },
+    });
 
     actionCard!.append(head, grid);
   });
@@ -1700,23 +1791,13 @@ export async function runDomBattleShipOrders(battle: any, B: number): Promise<vo
 
       const action = await new Promise<{ type: "pickTarget" | "done" | "switchShip" | "inspect"; shipPtr?: number }>(resolve => {
         let settled = false;
-        const clearHover = () => {
-          if (battle._hdHoverShip) {
-            battle._hdHoverShip = 0;
-            if (scr) scr.dirty = true;
-          }
-          if (canvas) canvas.style.cursor = "";
-          hideBattleHoverCard();
-        };
+        let unbindCanvasPick = () => {};
         const done = (v: { type: "pickTarget" | "done" | "switchShip" | "inspect"; shipPtr?: number }) => {
           if (settled) return;
           settled = true;
           window.removeEventListener("keydown", onKey, true);
           window.removeEventListener("contextmenu", onCtx, true);
-          canvas?.removeEventListener("mousemove", onCanvasMove);
-          canvas?.removeEventListener("mouseleave", clearHover);
-          canvas?.removeEventListener("click", onCanvasClick, true);
-          clearHover();
+          unbindCanvasPick();
           if (actionCard) { actionCard.style.display = "none"; actionCard.innerHTML = ""; }
           if (msgCard) msgCard.style.display = "flex";
           resolve(v);
@@ -1729,36 +1810,19 @@ export async function runDomBattleShipOrders(battle: any, B: number): Promise<vo
           if (document.body?.dataset.uw2Modal === "open") return;
           e.preventDefault(); e.stopPropagation(); done({ type: "done" });
         };
-        const onCanvasMove = (e: MouseEvent) => {
-          if (document.body?.dataset.uw2Modal === "open") { clearHover(); return; }
-          const hit = hitTestBattleShip(battle, e.clientX, e.clientY);
-          const hover = hit && hit.ptr !== curB ? hit.ptr : 0;
-          if (battle._hdHoverShip !== hover) {
-            battle._hdHoverShip = hover;
-            if (scr) scr.dirty = true;
-          }
-          if (canvas) canvas.style.cursor = hit ? "pointer" : "";
-          if (hit) showBattleHoverCard(battle, hit);
-          else hideBattleHoverCard();
-        };
-        const onCanvasClick = (e: MouseEvent) => {
-          if (e.button !== 0 || document.body?.dataset.uw2Modal === "open") return;
-          const hit = hitTestBattleShip(battle, e.clientX, e.clientY);
-          if (!hit) return;
-          e.preventDefault();
-          e.stopPropagation();
-          if (hit.kind === "subordinate" && hit.ptr !== curB) {
-            done({ type: "switchShip", shipPtr: hit.ptr });
-          } else if (hit.kind !== "subordinate") {
-            done({ type: "inspect", shipPtr: hit.ptr });
-          }
-        };
 
         window.addEventListener("keydown", onKey, true);
         window.addEventListener("contextmenu", onCtx, true);
-        canvas?.addEventListener("mousemove", onCanvasMove);
-        canvas?.addEventListener("mouseleave", clearHover);
-        canvas?.addEventListener("click", onCanvasClick, true);
+        unbindCanvasPick = bindBattleCanvasPick(battle, canvas, {
+          getHoverPtr: hit => (hit && hit.ptr !== curB ? hit.ptr : 0),
+          onPick: hit => {
+            if (hit.kind === "subordinate" && hit.ptr !== curB) {
+              done({ type: "switchShip", shipPtr: hit.ptr });
+            } else if (hit.kind !== "subordinate") {
+              done({ type: "inspect", shipPtr: hit.ptr });
+            }
+          },
+        });
 
         const renderCard = () => {
           msgCard!.style.display = "none";
@@ -1931,61 +1995,303 @@ export async function runDomBattleShipOrders(battle: any, B: number): Promise<vo
   }
 }
 
-/** 海战单船情报弹窗，俘获时返回是否收编此船。 */
-export function runDomBattleShipModal(battle: any, slotAddr: number, titleOverride?: string): Promise<void>;
-export function runDomBattleShipModal(battle: any, slotAddr: number, titleOverride: string, mode: "capture"): Promise<boolean>;
-export async function runDomBattleShipModal(battle: any, slotAddr: number, titleOverride = "", mode?: "capture"): Promise<boolean | void> {
-  const capture = mode === "capture";
-  const m = battle.m, art = battle.c.art, codec = battle.c.codec;
+/** 战后缴获舰船统一收编工作台：分栏预览参数、改名并勾选批量收编。 */
+export function runDomBattleCaptureModal(
+  battle: any,
+  opts: { count: number; left: number; slots: number[]; captains?: number[] },
+): Promise<BattleCapturePick[]> {
+  hideBattleHoverCard();
+  const m: WorldModel = battle.m;
+  const { art, codec } = battle.c;
+  const cannons = (battle.sea?.commandsObj?.()?.T?.cannons ?? []) as Uint8Array[];
   const dec = (bts: Uint8Array) => toSimp(decodeCleanCstr(codec, bts));
-  const slot = shipSlotByAddr(m, slotAddr);
-  const ship = m.ship(slot.ship);
-  const shipType = m.shipType(ship.type);
-  const shipName = dec(ship.nameBytes);
-  const shipUrl = art?.shipUrl?.(ship.type);
-  const cannons = battle.sea.commandsObj().T.cannons;
-  const cannonName = dec(cannons[slot.flags & ShipSlotFlag.CANNON_MASK] ?? Uint8Array.of(0));
+  const personName = (id: number) => {
+    const p = m.person(id);
+    return [dec(p.givenNameBytes), dec(p.familyNameBytes)].filter(Boolean).join("·") || `#${id}`;
+  };
 
-  const dur = slot.durability, maxDur = slot.maxDurability;
-  const crew = slot.crew, maxCrew = ship.maxCrew;
-  const turn = slot.turn, maxTurn = shipType.turn;
-  const prop = slot.propulsion, maxProp = shipType.propulsion;
-  const guns = slot.guns;
+  const count = Math.min(opts.count, opts.slots.length);
+  const maxPick = Math.max(0, Math.min(opts.left, count));
+  const entries = Array.from({ length: count }, (_, origIdx) => {
+    const slotAddr = opts.slots[origIdx];
+    const slot = shipSlotByAddr(m, slotAddr);
+    const ship = m.ship(slot.ship);
+    const shipType = m.shipType(ship.type);
+    const defaultName = dec(ship.nameBytes);
+    const typeName = dec(m.ship(ship.type + 0x28).nameBytes);
+    const cannonIdx = slot.flags & ShipSlotFlag.CANNON_MASK;
+    const cannonName = cannons[cannonIdx] ? dec(cannons[cannonIdx]) : "无";
+    const durRatio = slot.maxDurability > 0 ? slot.durability / slot.maxDurability : 0;
+    const score = durRatio * 200 + slot.durability * 2 + slot.guns * 3 + slot.propulsion + slot.turn;
+    const capturedCrew = Math.min(Math.trunc(slot.crew / 10), ship.maxCrew);
+    return {
+      origIdx,
+      slotAddr,
+      slot,
+      ship,
+      shipType,
+      defaultName,
+      typeName,
+      cannonIdx,
+      cannonName,
+      capturedCrew,
+      durPct: Math.round(durRatio * 100),
+      score,
+    };
+  }).sort((a, b) => b.score - a.score || a.origIdx - b.origIdx);
+
+  if (!entries.length || maxPick <= 0) return Promise.resolve([]);
+
+  const customNames = new Map<number, string>();
+  const pickedOrder: number[] = [];
+  let focusedOrigIdx = entries[0].origIdx;
 
   return new Promise(resolve => {
+    let settled = false;
+    const finish = (res: BattleCapturePick[]) => {
+      if (settled) return;
+      settled = true;
+      h.close();
+      resolve(res);
+    };
+
     const h = createDomModal({
-      title: titleOverride || shipName,
-      size: "md",
+      title: "缴获舰船收编",
+      size: "wide",
       cancelable: true,
-      closeLabel: capture ? "返回清单" : "关闭",
-      onCancel: () => resolve(capture ? false : undefined),
+      closeLabel: "放弃收编",
+      onCancel: () => finish([]),
     });
-    if (capture) {
-      const recruit = document.createElement("button");
-      recruit.className = "uw2-btn uw2-btn-primary";
-      recruit.textContent = "收编此船";
-      recruit.addEventListener("click", () => { h.close(); resolve(true); });
-      h.headerRight.appendChild(recruit);
-    }
-    const box = document.createElement("div");
-    box.className = "uw2-action-box";
-    if (shipUrl) {
-      const img = document.createElement("img");
-      img.src = shipUrl;
-      img.style.cssText = "width:100%;max-height:140px;object-fit:contain;border-radius:8px;background:#0e1b30;border:1px solid var(--uw2-gold);padding:8px;image-rendering:pixelated;";
-      box.appendChild(img);
-    }
-    const grid = document.createElement("div");
-    grid.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:8px 16px;font-size:14px;color:var(--uw2-ink);";
-    grid.innerHTML =
-      `<div>船名：<strong>${shipName}</strong></div>` +
-      `<div>火炮：<strong>${cannonName} (${guns}门)</strong></div>` +
-      `<div>耐久：<strong>${dur} / ${maxDur}</strong></div>` +
-      `<div>水手：<strong>${crew} / ${maxCrew}</strong></div>` +
-      `<div>转向：<strong>${turn} / ${maxTurn}</strong></div>` +
-      `<div>推进：<strong>${prop} / ${maxProp}</strong></div>`;
-    box.appendChild(grid);
-    h.body.appendChild(box);
+    h.modal.classList.add("uw2-info-hub", "uw2-battle-info");
+    const scrollMem = createScrollMemory(h.body);
+
+    const confirmBtn = document.createElement("button");
+    confirmBtn.type = "button";
+    confirmBtn.className = "uw2-btn uw2-btn-primary";
+    confirmBtn.addEventListener("click", () => {
+      const picks: BattleCapturePick[] = pickedOrder.map(origIdx => {
+        const ent = entries.find(e => e.origIdx === origIdx)!;
+        const custom = (customNames.get(origIdx) ?? "").trim();
+        const encoded = custom && custom !== ent.defaultName ? encodeUtf8FieldBytes(custom, 14) : undefined;
+        return { index: origIdx, nameBytes: encoded?.length ? encoded : undefined };
+      });
+      finish(picks);
+    });
+    h.headerRight.appendChild(confirmBtn);
+
+    const toolbar = infoEl("div", "uw2-modal-toolbar uw2-battle-info-toolbar");
+    const summaryText = infoEl("span", "uw2-muted");
+    const quickBtns = infoEl("div", "uw2-battle-nav-btns");
+    const autoPickBtn = document.createElement("button");
+    autoPickBtn.type = "button";
+    autoPickBtn.className = "uw2-btn uw2-btn-sm";
+    autoPickBtn.textContent = "择优全选";
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "uw2-btn uw2-btn-sm";
+    clearBtn.textContent = "清空";
+    quickBtns.append(autoPickBtn, clearBtn);
+    toolbar.append(summaryText, quickBtns);
+    h.modal.insertBefore(toolbar, h.body);
+
+    const split = infoEl("div", "uw2-split narrow-left uw2-battle-info-split");
+    const leftPane = infoEl("div", "uw2-pane");
+    const listCol = infoEl("div", "uw2-list-col");
+    leftPane.append(makeSectionHeader("缴获战舰", entries.length), listCol);
+
+    const detailPane = infoEl("div", "uw2-pane uw2-battle-info-detail");
+    detailPane.dataset.uw2Scroll = "1";
+    split.append(leftPane, detailPane);
+    h.body.appendChild(split);
+
+    const captainNames = (opts.captains ?? []).map(personName);
+    const rowTitleEls = new Map<number, HTMLElement>();
+
+    const displayShipName = (origIdx: number, fallback: string) => {
+      const custom = (customNames.get(origIdx) ?? "").trim();
+      return custom || fallback;
+    };
+
+    const togglePick = (origIdx: number) => {
+      const pos = pickedOrder.indexOf(origIdx);
+      if (pos >= 0) pickedOrder.splice(pos, 1);
+      else if (pickedOrder.length < maxPick) pickedOrder.push(origIdx);
+      focusedOrigIdx = origIdx;
+      renderAll();
+    };
+
+    autoPickBtn.addEventListener("click", () => {
+      pickedOrder.length = 0;
+      for (const ent of entries.slice(0, maxPick)) pickedOrder.push(ent.origIdx);
+      renderAll();
+    });
+    clearBtn.addEventListener("click", () => {
+      pickedOrder.length = 0;
+      renderAll();
+    });
+
+    const renderList = () => {
+      listCol.replaceChildren();
+      rowTitleEls.clear();
+      const full = pickedOrder.length >= maxPick;
+      for (const ent of entries) {
+        const order = pickedOrder.indexOf(ent.origIdx);
+        const picked = order >= 0;
+        const card = infoEl(
+          "div",
+          `uw2-row-card${ent.origIdx === focusedOrigIdx ? " active" : ""}`,
+        );
+        card.tabIndex = 0;
+        card.addEventListener("click", () => {
+          if (focusedOrigIdx === ent.origIdx) return;
+          focusedOrigIdx = ent.origIdx;
+          renderAll();
+        });
+
+        const top = infoEl("div", "uw2-person-row-head");
+        const main = infoEl("div", "uw2-row-card-main");
+        const titleEl = infoEl("span", "uw2-slot-title", displayShipName(ent.origIdx, ent.defaultName));
+        rowTitleEls.set(ent.origIdx, titleEl);
+        main.appendChild(titleEl);
+        if (picked) main.appendChild(makePill(`#${order + 1}`, "is-gold"));
+
+        const pickBtn = document.createElement("button");
+        pickBtn.type = "button";
+        pickBtn.className = `uw2-battle-sig-btn${picked ? " is-on" : " is-ok"}`;
+        pickBtn.textContent = picked ? "✓ 已选" : "＋ 收编";
+        pickBtn.disabled = !picked && full;
+        pickBtn.addEventListener("click", e => {
+          e.stopPropagation();
+          togglePick(ent.origIdx);
+        });
+        top.append(main, pickBtn);
+
+        const sub = infoEl(
+          "div",
+          "uw2-row-sub",
+          `耐久 ${ent.slot.durability}/${ent.slot.maxDurability} · ${ent.cannonName} ${ent.slot.guns}门 · 船员 ${ent.capturedCrew}`,
+        );
+        card.append(top, sub);
+        listCol.appendChild(card);
+      }
+    };
+
+    const renderDetail = () => {
+      const ent = entries.find(e => e.origIdx === focusedOrigIdx) ?? entries[0];
+      const order = pickedOrder.indexOf(ent.origIdx);
+      const picked = order >= 0;
+      const full = pickedOrder.length >= maxPick;
+      const captainIdx = picked ? order : Math.min(pickedOrder.length, Math.max(0, maxPick - 1));
+      const captainLabel = captainNames[captainIdx] ?? "待分派航海士";
+
+      detailPane.replaceChildren();
+
+      const heroBox = infoEl("div", "uw2-action-box uw2-ship-hero-row");
+      const shipUrl = art?.shipUrl?.(ent.ship.type);
+      if (shipUrl) {
+        const img = document.createElement("img");
+        img.src = shipUrl;
+        img.alt = ent.typeName;
+        img.className = "uw2-ship-art-lg";
+        heroBox.appendChild(img);
+      }
+      const headInfo = infoEl("div", "uw2-detail-head");
+      const titleRow = infoEl("div", "uw2-row-card-main");
+      titleRow.append(
+        infoEl("div", "uw2-detail-title", ent.typeName),
+        makeBadge(ent.durPct >= 85 ? "船况完好" : ent.durPct >= 45 ? "轻度受损" : "严重受损", ent.durPct >= 85 ? "ok" : ent.durPct >= 45 ? "warn" : "dim"),
+      );
+      if (picked) titleRow.appendChild(makePill(`第 ${order + 1} 顺位编入`, "is-gold"));
+      const capSub = infoEl(
+        "div",
+        "uw2-muted",
+        picked ? `编入船长：${captainLabel}` : full ? `已达本次收编上限 (${maxPick} 艘)` : `若加入将任船长：${captainLabel}`,
+      );
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = picked ? "uw2-btn" : "uw2-btn uw2-btn-primary";
+      toggleBtn.textContent = picked ? "移出收编清单" : full ? `名额已满 (${maxPick})` : "加入收编清单";
+      toggleBtn.disabled = !picked && full;
+      toggleBtn.addEventListener("click", () => togglePick(ent.origIdx));
+      headInfo.append(titleRow, capSub, toggleBtn);
+      heroBox.appendChild(headInfo);
+      detailPane.appendChild(heroBox);
+
+      const nameBox = infoEl("div", "uw2-action-box");
+      const nameHead = infoEl("div", "uw2-battle-action-head");
+      nameHead.appendChild(infoEl("span", "uw2-pane-title", "舰船命名"));
+      const resetNameBtn = document.createElement("button");
+      resetNameBtn.type = "button";
+      resetNameBtn.className = "uw2-btn uw2-btn-sm";
+      resetNameBtn.textContent = "恢复原名";
+      nameHead.appendChild(resetNameBtn);
+
+      const nameInput = document.createElement("input");
+      nameInput.type = "text";
+      nameInput.className = "uw2-input uw2-input-block";
+      nameInput.maxLength = 12;
+      nameInput.placeholder = ent.defaultName;
+      nameInput.value = customNames.get(ent.origIdx) ?? ent.defaultName;
+
+      const syncRowTitle = (raw: string) => {
+        const trimmed = raw.trim();
+        if (!trimmed || trimmed === ent.defaultName) customNames.delete(ent.origIdx);
+        else customNames.set(ent.origIdx, trimmed);
+        const titleNode = rowTitleEls.get(ent.origIdx);
+        if (titleNode) titleNode.textContent = trimmed || ent.defaultName;
+      };
+      nameInput.addEventListener("input", () => syncRowTitle(nameInput.value));
+      nameInput.addEventListener("blur", () => {
+        if (!nameInput.value.trim()) {
+          nameInput.value = ent.defaultName;
+          syncRowTitle(ent.defaultName);
+        }
+      });
+      resetNameBtn.addEventListener("click", () => {
+        nameInput.value = ent.defaultName;
+        syncRowTitle(ent.defaultName);
+      });
+      nameBox.append(nameHead, nameInput, infoEl("div", "uw2-muted", "默认沿用原船名（最多 14 字节 UTF-8），确认收编时一并写入"));
+      detailPane.appendChild(nameBox);
+
+      const barBox = infoEl("div", "uw2-action-box");
+      barBox.append(
+        makeBarRow("耐久度", ent.slot.durability, ent.slot.maxDurability, "auto"),
+        makeBarRow(
+          "编入后水手",
+          ent.capturedCrew,
+          ent.ship.maxCrew || 1,
+          ent.capturedCrew < ent.shipType.minCrew ? "red" : "green",
+          `${ent.capturedCrew} / ${ent.ship.maxCrew}（敌残存 ${ent.slot.crew} · 必要 ${ent.shipType.minCrew}）`,
+        ),
+      );
+      detailPane.appendChild(barBox);
+
+      const statsBox = infoEl("div", "uw2-action-box");
+      const statsGrid = infoEl("div", "uw2-battle-info-stats");
+      statsGrid.append(
+        makeKvRow("配备火炮", ent.cannonIdx ? `${ent.cannonName} · ${ent.slot.guns}/${ent.ship.maxGuns} 门` : "无火炮"),
+        makeKvRow("最大载货", `${ent.ship.maxCargo}`),
+        makeKvRow("转向", `${ent.slot.turn} / ${ent.shipType.turn}`),
+        makeKvRow("推进", `${ent.slot.propulsion} / ${ent.shipType.propulsion}`),
+      );
+      statsBox.appendChild(statsGrid);
+      detailPane.appendChild(statsBox);
+    };
+
+    const renderAll = () => {
+      summaryText.textContent = `缴获敌船 ${entries.length} 艘 · 可编入 ${maxPick} 艘 · 已选 ${pickedOrder.length}/${maxPick}`;
+      confirmBtn.textContent = `确认收编 (${pickedOrder.length})`;
+      confirmBtn.disabled = pickedOrder.length === 0;
+      autoPickBtn.disabled = pickedOrder.length >= maxPick;
+      clearBtn.disabled = pickedOrder.length === 0;
+      scrollMem.run("capture", () => {
+        renderList();
+        renderDetail();
+      });
+    };
+
+    renderAll();
   });
 }
 
@@ -2183,6 +2489,26 @@ export function computeBattleViewport(
   };
 }
 
+/** 解析手机/缩放视口的镜头锚点：仅锚定玩家选定船或玩家旗舰，AI 回合切换 0x9bc2 时保持静止不跳闪。 */
+export function resolveBattleFocusPos(battle: any): [number, number] | null {
+  if (!battle) return null;
+  const selShip = battle._hdSelectedShip;
+  if (selShip && battle.u16?.(selShip + 2)) {
+    return (battle.pos?.(selShip) as [number, number]) ?? null;
+  }
+  for (let k = 0; k < 4; k++) {
+    const E = 0x97e0 + 8 * k;
+    if (battle.u16?.(E + 4) === battle.heroFleet) {
+      const flag = battle.u16(E);
+      if (flag && battle.u16(flag + 2)) {
+        return (battle.pos?.(flag) as [number, number]) ?? null;
+      }
+      break;
+    }
+  }
+  return null;
+}
+
 /** 自适应现代海战场渲染器：铺满左侧全部可用区域渲染六角格战场，右侧交由羊皮纸 DOM HUD */
 export function renderWideBattle(ctx: CanvasRenderingContext2D, scr: any, battle: any) {
   const vw = scr?.viewW || 1280;
@@ -2204,10 +2530,7 @@ export function renderWideBattle(ctx: CanvasRenderingContext2D, scr: any, battle
     }
   }
   const isCoarse = typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
-  const activeShip = battle.u16(0x9bc2);
-  const focusPos = activeShip && battle.u16(activeShip + 2)
-    ? (battle.pos(activeShip) as [number, number])
-    : null;
+  const focusPos = resolveBattleFocusPos(battle);
 
   const vp = computeBattleViewport(
     vw,

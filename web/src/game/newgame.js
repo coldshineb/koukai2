@@ -11,7 +11,6 @@ import {
   isWorldCellExplored,
   markExploreLocationNode,
   markWorldCellExplored,
-  personRawBytes,
   writePersonNamePart,
 } from "../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
@@ -19,23 +18,16 @@ import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
 import { activateCampaign } from "../model/campaign.ts";
 
 const ngHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
-const ngDiv8 = v => (v < 0 ? -((-v) >> 3) : v >> 3);
-const ngDiv2 = v => (v < 0 ? -((-v) >> 1) : v >> 1);
 
 export class NewGame {
   // data: assets/data/newgame.json; nodes: assets/data/mapnodes.json 解码后的节点字节表 (每笔 16 bytes)
   constructor(ctx, data, nodes) {
     this.c = ctx; this.d = data; this.nodes = nodes;
-    this.S = { all: ngHex(data.strings.all), d3: ngHex(data.strings.d3) };
     this.skillNames = data.skillNames.map(ngHex);
-    this.kb = getUI(ctx).primitives.createNameInput(data);
   }
   get ui() { return getUI(this.c); }
   get st() { return this.c.state; }
   get m() { return this.c.state.model; }
-  // 162e4: [c2ce] = 主角人物记录, [c2d4] = 主角舰队记录 (人物 +2c = 舰队编号)
-  get personDS() { return this.m.heroPerson().addr; }
-  get fleetDS() { return this.m.fleet(this.m.heroPerson().fleet).addr; }
 
   // 16f96: [03d5] ≠ 0 时先选主角 (本版本恒为 1); 取消返回 0
   async run() {
@@ -50,16 +42,12 @@ export class NewGame {
     // [03d5] = 0 时会把姓名写进 USERNAME.DAT (本版本不会发生)
     return 1;
   }
-  // 16532 画 6 位主角头像 (KAO #0..5)
-  drawPortraits() {
-    for (let i = 5; i >= 0; i--) { const [x, y] = this.d.portraits[i]; this.c.kao.drawNamed(this.c.scr, i, ngDiv8(x), y); }
-  }
   captureMessage(n, ...args) {
     return captureConsoleText(this.c, () => this.c.message(n, ...args));
   }
   // 16564 主角选择; 返回主角编号, 取消返回 -1
   async select(di) {
-    const { palette, graph, menu, win, scr, art, codec } = this.c;
+    const { art, codec } = this.c;
     let cachedHeroes = [];
     let cachedGaidenHeroes;
     return await this.ui.workbenches.runNewGame(
@@ -163,81 +151,8 @@ export class NewGame {
           return res.id;
         },
       },
-      async () => {
-        await palette.fadeBlack();                                           // 99f2
-        graph.draw(1, 0, 0);                                                 // 5b5d: GRAPH.DAT #1
-        this.drawPortraits();
-        await palette.fadeTo(palette.table("heroSelect"));                   // 99ce(a2ac)
-        if (!palette.invert) palette.startCycle(this.d.cycle.frames, this.d.cycle.speed);   // 16ee(a32c, 8, 8)
-        for (;;) {
-          for (let i = 5; i >= 0; i--) {
-            const [x, y] = this.d.portraits[i];
-            menu.rects[i] = { x0: x, x1: x + 0x40, y0: y, y1: y + 0x50 };
-          }
-          const sel = await menu.customMenu(6, 6, di < 1 ? 0x81 : 0x80);  // 14524
-          if (sel === 0xff) {                                                // 1663f
-            if (!palette.invert) palette.stopCycle();
-            await palette.fadeBlack(); scr.clear(0); await palette.fadeToTarget();
-            return -1;
-          }
-          this.m.globals.hero = sel;
-          await this.info();
-          let ok = await this.confirm(0);
-          if (ok) {
-            await win.close();
-            const raw = personRawBytes(this.m.heroPerson()), saved = raw.subarray(0, 26).slice(); // 164e0
-            await this.rename();                                             // 164b7
-            await this.info();
-            ok = await this.confirm(1);
-            if (!ok) raw.set(saved);                                         // 16506
-          }
-          await win.close();
-          if (ok) {
-            if (!palette.invert && di === 0) palette.stopCycle();
-            return sel;
-          }
-        }
-      },
+      async () => -1,
     );
-  }
-  // 1637a 主角数据窗口
-  async info() {
-    const { win, con, kao, scr, message, printf } = this.c, m = this.m, heroId = m.globals.hero, p = m.heroPerson();
-    await win.open(0x1e, 0x20, 0x2e, 0xf0, 1);                          // 74f7
-    con.lineH = 0x10;                                                    // [8a1e]
-    kao.drawNamed(scr, heroId, 0x20, 0x30);                              // 7cdd
-    con.setCursor(0x29, 0x30); message(0x3a6, p.givenNameBytes, p.familyNameBytes);   // 姓名
-    con.setCursor(0x2a, 0x50); message(0x3a7);
-    con.setCursor(0x36, -1); message(0x3a8);                              // 442c: 只设栏
-    con.setCursor(0x2a, -1); message(0x3a9);
-    con.setCursor(0x36, -1); message(0x3aa);
-    con.setCursor(0x2f, 0x50); message(0x3ab, p.age);                    // 年龄
-    for (let i = 0; i < 7; i++) {
-      con.setCursor((i & 1) * 11 + 0x3c, (ngDiv2(i) + 5) << 4);
-      printf(this.S.d3, p.getStats(i));                                  // 能力值 %3d
-    }
-    con.setCursor(0x2c, 0x80); con.puts(this.skillNames[this.d.heroSkill[heroId]]);  // 技能
-    con.setCursor(0x22, 0xa0); message(this.d.heroMessage[heroId]);      // 介绍
-    con.lineH = 0x18;
-  }
-  // 1630f 确认框 (flag=1 时前置「全部」); 返回 1 = 是
-  async confirm(flag) {
-    const { win, con, menu, message } = this.c;
-    const y = con.left === con.x ? con.y : con.y + 0x18;
-    await win.open(ngDiv2(con.right - con.left) + con.left - 12, y, 0x18, 0x30, 1);
-    if (flag) con.puts(this.S.all);
-    message(0x3b3);
-    const r = await menu.yesNo();                                        // 1469c
-    await win.close();
-    return r;
-  }
-  // 164b7 改名
-  async rename() {
-    const { win, message } = this.c;
-    await win.open(0x28, 0x30, 0x28, 0x60, 1);
-    message(0x3ac);
-    await this.kb.renameHero(this.personDS, 6);                          // 2e09:2a38
-    await win.close();
   }
   // ---------------- 16949 新游戏初始化 ----------------
   init() {

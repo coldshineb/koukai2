@@ -40,7 +40,10 @@ function createLegacyWorkbenches(): IGameUIWorkbenches {
     runBattleTurnMenu: async (_battle, _items, _disabledMask, classicFallback) => ({ cmd: await classicFallback() }),
     runBattleSignal: (_battle, _cur, classicFallback) => classicFallback(),
     runBattleShipOrders: (_battle, _shipIdx, classicFallback) => classicFallback(),
-    runBattleCaptureSelect: (_battle, _opts, classicFallback) => classicFallback(),
+    runBattleCaptureSelect: async (_battle, _opts, classicFallback) => {
+      const sel = await classicFallback();
+      return sel >= 0 ? [{ index: sel }] : [];
+    },
     runWorldChart: (_opts, classicFallback) => classicFallback(),
     runPortMap: (_cmd, _buildTitle, classicFallback) => classicFallback(),
     runTreasureChart: (_buildSpec, classicFallback) => classicFallback(),

@@ -1,17 +1,13 @@
 // title.js — 开机流程与标题菜单 (MAIN.EXE main 0FEA:6304, 160f1, 17546, 171a2, 170dc, 1706a, 16f68, 16b3f, 16a03, 17004, 175ca)
 // 与原版的差异: 依需求移除说明书密码确认 (main 中的 2e09:7cec)。
-import { GameState } from "./state.js";
-import { SaveFile, SLOTS, HEADER_SIZE } from "../save/savefile.js";
+import { SaveFile } from "../save/savefile.js";
 import { NewGame } from "./newgame.js";
-import { Commands } from "../scenes/commands.js";
 import { loadPortAssets } from "../scenes/port.js";
 import { GameConst, MenuId, OptionFlag } from "../model/flags.ts";
 import { activateCampaign } from "../model/campaign.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
 
-const ESC = 0x1b;
-const STR_STAR = Uint8Array.of(ESC, 0x43, 0x32, 0x2a, ESC, 0x43, 0x30, 0);   // DS:a37a  ESC C2 * ESC C0
 export const SONG_TITLE = 3;                                                  // 171a2: 9670(3)
 
 export class Title {
@@ -58,7 +54,7 @@ export class Title {
   }
   // 1706a: 标题菜单循环, 处理函数表 DS:a3a2
   async titleMenu() {
-    const { win, menu } = this.c, items = this.c.menuItems(MenuId.TITLE);
+    const items = this.c.menuItems(MenuId.TITLE);
     const handlers = [() => this.cont(), () => this.newVoyage(), () => this.settings(), () => this.quit(items)];
     for (;;) {
       if (this.c._pendingLoadSlot !== undefined) {
@@ -69,12 +65,7 @@ export class Title {
           return 1;
         }
       }
-      const sel = await this.ui.workbenches.runTitleMenu(items, async () => {
-        await win.open(0x18, 0x30, 0x20, 0x90, 0);
-        const picked = await menu.inlineMenu(0x18, 0x30, items.slice(0, 4), 0, 0x20);
-        await win.close();
-        return picked;
-      });
+      const sel = await this.ui.workbenches.runTitleMenu(items, async () => 0xff);
       if (this.c._pendingLoadSlot !== undefined) {
         const pick = this.c._pendingLoadSlot;
         this.c._pendingLoadSlot = undefined;
@@ -92,17 +83,10 @@ export class Title {
       }
     }
   }
-  // 16f68 继续航海进度
   async cont() { return this.loadMenu(); }
-  // 16f96 开始新航海: 主角选择 (16564, 期间 [03d8] 仍是 GRAPH2.DAT) → 新游戏初始化 (16949)
   async newVoyage() { return new NewGame(this.c, this.c.newgameData, this.c.mapNodes).run(); }
-  // 16ff2 环境设置: [8b1e] = 1 → 1fd9:173f (= 214cf, 与港口 / 海上同一个环境设置窗口, scenes/commands.js settings) → [8b1e] = 0, 返回 0 (回到标题菜单)
-  //   [8b1e] (地图精灵的动画相位) 在 214cf 以下都没有被读, 之后进港 / 出海各场景另行初始化, 移植版不另外保存
   async settings() {
-    await this.ui.workbenches.runSettings(this.c, async () => {
-      this.c.portAssets ??= await loadPortAssets(this.c);
-      await new Commands({ c: this.c, P: this.c.portAssets }).settings();
-    });
+    await this.ui.workbenches.runSettings(this.c, async () => {});
     return 0;
   }
   // 17004 结束游戏
@@ -140,28 +124,6 @@ export class Title {
     sys.mouseHide();
     this.c.halted = true;                                      // 原版此时回到 DOS
   }
-  // 16a03: 存盘一览 (titleIndex: 0=继续航海进度, 4=保存进度)
-  async slotList(hdr, titleIndex) {
-    const { win, con, state } = this.c, items = this.c.menuItems(56);
-    await win.open(0x19, 0x30, 0x1e, 0x120, 1);
-    con.setCursor(0x1f, 0x40); con.puts(items[titleIndex]);
-    for (let i = 0; i < SLOTS; i++) {
-      con.setCursor(0x1a, (i + 6) << 4);
-      const h = hdr.subarray(i * HEADER_SIZE, (i + 1) * HEADER_SIZE);
-      if (h[0]) {
-        con.puts(h);
-        if (h[13] === 2 || h[13] === 3) con.puts(STR_STAR); else con.putc(0x20);
-        if (h[12] === 0xff) con.print("海上"); else con.puts(state.model.port(h[12]).nameBytes);      // DS:a382 / 港名
-      } else this.c.printf("        KOEI Game %02d", i + 1);                           // DS:a387
-    }
-    con.setCursor(0x1c, 0x110); this.c.message(0x3b7);
-  }
-  // 169b8: 10 格的点击范围 + 窗口范围
-  slotRects() {
-    const R = this.c.menu.rects;
-    for (let i = 0; i < SLOTS; i++) R[i] = { x0: 0xd0, x1: 0x1b0, y0: (i + 6) << 4, y1: ((i + 6) << 4) + 0x10 };
-    R[SLOTS] = { x0: 0xd0, x1: 0x1b0, y0: 0x30, y1: 0x150 };
-  }
   async loadSlot(pick) {
     const f = (this.c.saveFile ??= await SaveFile.open(this.c.ASSETS, this.c.initState, this.c.schema, this.c.codec));
     const bytes = pick === "auto" ? f.store?.loadAutoBytes() : f.slot(pick);
@@ -174,32 +136,13 @@ export class Title {
     await this.afterLoad();
     return true;
   }
-  // 16b3f: 读档 (阶段 5 优先使用现代存盘弹窗，支持自动存盘与实时导入 KOUKAI2.DAT)
   async loadMenu() {
-    const { win, con, menu, sys } = this.c, f = this.c.saveFile;
     if (this.c.shell?.saveModal) {
       const pick = await this.c.shell.saveModal.open("load");
       if (pick === null) return 0;
       return (await this.loadSlot(pick)) ? 1 : 0;
     }
-    const hdr = f.headers();
-    await this.slotList(hdr, 0);
-    for (;;) {
-      this.slotRects();
-      const sel = await menu.customMenu(10, 1, 1);
-      if (sel === 0xff) { await win.close(); return 0; }
-      if (hdr[sel * HEADER_SIZE]) {
-        await win.open(0x18, 0x100, 0x20, 0x30, 1);
-        con.setCursor(0x1a, 0x110); this.c.message(0x3b8);
-        if (await menu.yesNo()) { this.applyLoad(f.slot(sel), f.slotExtraTradeLogs?.(sel)); await win.close(); await this.afterLoad(); await win.close(); return 1; }
-        await win.close();
-      } else {
-        await win.open(0x19, 0x100, 0x1e, 0x30, 1);
-        con.setCursor(0x1b, 0x110); this.c.message(0x3b9);
-        await sys.waitTenths(10);
-        await win.close();
-      }
-    }
+    return 0;
   }
   // 16c02..16c96
   applyLoad(slot, extraTradeLogs = undefined, extBytes = undefined) {

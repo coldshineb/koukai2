@@ -1,13 +1,12 @@
 // tavern.js — 酒馆 (饮酒叙话 / 航海者闲聊 / 酒吧女郎 / 雇用水手 / 解雇水手 / 赌博分派)
 import { ListSelect } from "../ui/dos/listsel.js";
 import { Gamble } from "./gamble.js";
-import { DiscoveryFlag, FleetFlag, GameConst, ItemFlag, ShipSlotFlag } from "../model/flags.ts";
+import { DiscoveryFlag, FleetFlag, GameConst, ItemFlag } from "../model/flags.ts";
 import {
   WorldConst,
   barmaidByAddr,
   getCountryMonthlyExtra,
   getWorkState,
-  heroShipSlot,
   personByAddr,
   setPartySalaryUnit,
 } from "../model/world_helpers.ts";
@@ -38,54 +37,18 @@ class TavernMixin {
     return 0;
   }
   async tavern() {
-    const { menu, palette } = this.c, m = this.m, g = m.globals, hero = m.heroPerson();
-    this.tvA = Math.trunc(hero.getStats(6) / 3) & 0xff;                     // [aee8]
-    const girlA = this.tavernGirlA();                                        // [aeec]
-    this.girl = this.tavernGirl();                                           // [aeee]
+    const m = this.m, hero = m.heroPerson();
+    this.tvA = Math.trunc(hero.getStats(6) / 3) & 0xff;
+    const girlA = this.tavernGirlA();
+    this.girl = this.tavernGirl();
     const drink = this.T.liquors[m.portEconomy(this.port).liquor];
     return this.ui.workbenches.runTavern(
       this,
       drink,
       girlA,
       () => (this.gambleG ??= new Gamble(this)).run(),
-      async () => {
-        if (this.noEvent()) {
-          if (girlA) {
-            this.talkGirl(0x61, m.barmaid(0).addr);
-            this.talkMessage2(0x11, hero.givenNameBytes, drink);
-            await this.wait(); await this.closeTalk();
-          } else this.greet(0x12, drink);
-          if (this.girl) await this.girlHello();
-        }
-        const items = this.c.menuItems(15);
-        let sel;
-        do {
-          if (g.dailyFlags & 1) menu.disabled |= 1;
-          if (!this.girl) menu.disabled |= 0x10;
-          if (!this.fleetShips()) menu.disabled |= 3;
-          sel = await this.menu(items);
-          if (sel !== 0xff) await [() => this.hire(), () => this.dismiss(), () => this.drink(),
-            () => this.chat(), () => this.barGirl(), () => (this.gambleG ??= new Gamble(this)).run()][sel]();
-          this.after();
-        } while (sel !== 0xff);
-        palette.selectTimePalette(g.time, false, g.weather);                     // 0fea:98ce
-      },
+      async () => {},
     );
-  }
-  tvTodo(n) { this.todo(n); }
-  // ================= 酒馆: 饮酒叙话 1fd9:5f16 =================
-  async drink() {
-    const m = this.m, eco = m.portEconomy(this.port), k = eco.liquor, price = this.T.liquorPrice[k];
-    this.greet(0x13, this.T.liquors[k], price);
-    let si = (this.money % 10000) & 0xffff;                                // _lmod
-    if (this.money >= 10000) si = (si + 10000) & 0xffff;
-    const v = await this.numpad.input(0, domUmin16(50, Math.trunc(domS16(si) / price)));
-    if (!v) return;
-    const heat = Math.trunc(((v * 200) & 0xffff) / eco.commerce);            // div word [商业价值]
-    const d = Math.trunc(domS16(heat * m.heroPerson().getStats(6)) / 10) + this.tvA;
-    this.tvA = domUmin16(100, d);
-    this.payMoney(domS16(price * v));
-    await this.rumor(heat);
   }
   // 25d99 传闻 (heat = 饮酒量换算)
   async rumor(heat) {
@@ -191,70 +154,11 @@ class TavernMixin {
     await this.wait();
     return true;
   }
-  // ================= 酒馆: 与航海者闲聊 1fd9:68ff =================
-  async chat() {
-    const list = (this.c.listSel ??= new ListSelect(this.c));
-    for (;;) {
-      const n = await this.chatList();
-      if (!n) return;
-      this.after();                                                        // 268d4
-      const r = await list.select(0x86, n);
-      const who = r === -1 ? 0xff : this.c.persons[r] & 0xff;
-      if (who === 0xff) return;
-      this.mate = this.m.person(who).addr;                                 // [aeea]
-      this.talkPerson(who);
-      this.mateNo = who;                                                   // [bb38]
-      await this.chatMenu();
-      await this.closeTalk();
-    }
-  }
   // 0fea:3048 = 12ee8: 本港人物中 +2f bit4 的 (酒馆里的航海者); 都没有时 [0538] = FF 并返回原数量
   tavernPersons() {
     const m = this.m, L = this.portPersonsAll(), keep = L.filter(n => m.person(n).flags & 0x10);
     if (!keep.length) { this.setPersons(L); this.c.persons[0] = 0xff; return L.length; }
     this.setPersons(keep); return keep.length;
-  }
-  // 26890
-  async chatList() {
-    const { message } = this.c, n = this.tavernPersons();
-    if (n && this.c.persons[0] !== 0xff) return n;
-    if (this.tvA >= 0x32) { this.randomTalk(); message(0x26); } else { this.crewSpeaks(); message(0x27); }
-    await this.wait(); await this.closeTalk();
-    return 0;
-  }
-  // 2682c
-  async chatMenu() {
-    if (!(await this.chatIntro())) return;
-    const items = [...this.c.menuItems(12).slice(0, 3), this.mateStatsLabel()]; // 「决斗」不在酒馆 (bl = 3); 末项为新增「查看能力」
-    let sel;
-    do {
-      sel = await this.menu(items);
-      if (sel !== 0xff && !(await [() => this.treat(), () => this.mateInfo(), () => this.mateHire(1), () => this.mateStats()][sel]())) sel = 0xff;
-    } while (sel !== 0xff);
-  }
-  // 26000 对象的自我介绍; 返回 0 = 已是自己的船员
-  async chatIntro() {
-    const m = this.m, { message, sys } = this.c, M = personByAddr(m, this.mate);
-    this.aef0 = 0;
-    if (m.heroPerson().fleet === M.fleet) { const r = sys.rng.random(3); message(r === 0 ? 0x86 : r === 1 ? 0x87 : 0x88); await this.wait(); return 0; }
-    const f = M.fleet;
-    if (f < 0x46 && f >= 0x3c) {
-      message(0x35b + sys.rng.random(2));
-      await this.ui.stage.runClassicAsync(() => this.wait());
-      this.aef0 = 1;
-      return 1;
-    }
-    message(0x29); await this.wait();
-    this.talkClear();
-    if (f === GameConst.EMPTY_SLOT) message(0x2b);
-    else {
-      const kinds = this.c.menuItems(11), r = f % 10, kind = kinds[r ? Math.trunc(r / 5) + 1 : 0], nation = this.p.nations[Math.trunc(f / 10)];
-      message(0x2a);
-      if (M.role === 1) message(0x89, nation, kind, M.givenNameBytes);
-      else message(0x8a, nation, kind, this.T.crewRoles[M.role], M.givenNameBytes);
-    }
-    await this.ui.stage.runClassicAsync(() => this.wait());
-    return 1;
   }
   // 26000 自我介绍文本 (不弹对话框, 供工作台人物卡显示); 同时设置 treat() 需要的 aef0
   chatIntroText(who) {
@@ -761,114 +665,6 @@ class TavernMixin {
     }
     await wait();
   }
-  // 1fd9:591f 水手雇用
-  async hire() {
-    const m = this.m, free = new Array(10).fill(0);
-    if (!(await this.hireCheck(free))) return;
-    const n = await this.hireNegotiate(free);
-    if (!n) return;
-    await this.assignCrew(n);
-    for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
-      const S = heroShipSlot(m, i), M = m.crewSlot(i);
-      if ((S.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
-      const ship = m.ship(S.ship), old = ((ship.maxCrew - free[i]) << 16) >> 16, now = (S.crew << 16) >> 16;
-      if (old >= now) continue;
-      M.morale = Math.trunc(((now - old) * 0x3c + M.morale * old) / now);
-    }
-    m.globals.dailyFlags |= 1;
-  }
-  // 1fd9:59ce 水手解雇: 257d6(0), 之后水手数为 0 的船士气归 0
-  async dismiss() {
-    const m = this.m;
-    await this.assignCrew(0);
-    for (let i = 0; i < GameConst.FLEET_SHIPS; i++) { const S = heroShipSlot(m, i); if ((S.flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE && !S.crew) m.crewSlot(i).morale = 0; }
-  }
-  // 25425 各船尚可补充的水手数
-  roomCheck(free) {
-    const m = this.m; let r = 0;
-    for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
-      free[i] = 0;
-      const S = heroShipSlot(m, i);
-      if ((S.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
-      free[i] = (m.ship(S.ship).maxCrew - S.crew) & 0xffff;
-      if (free[i]) r = 1;
-    }
-    return r;
-  }
-  // 25485
-  async hireCheck(free) {
-    const { menu } = this.c;
-    if (!this.fleetShips()) return 0;
-    const fail = async n => { this.crewSpeaks(); this.c.message(n); await this.wait(); await this.closeTalk(); return 0; };
-    if (!this.roomCheck(free)) return fail(0x1d);
-    if (this.money < 10) return fail(0x1e);
-    if (this.tvA < 0x1e) {
-      this.crewSpeaks(); this.c.message(0x1f); await this.wait();
-      this.talkClear(); this.c.message(0x20);
-      const ok = await menu.yesNo();
-      await this.closeTalk();
-      if (!ok) return 0;
-    }
-    return 1;
-  }
-  // 25568 交涉: 应募人数、工资、雇用数
-  async hireNegotiate(free) {
-    const m = this.m, g = m.globals, { message } = this.c, eco0 = m.portEconomy(this.port).commerce, A = this.tvA;
-    const apps = Math.trunc(((A * eco0) >>> 0) / 500) & 0xffff;
-    const rank = m.heroInfo().rank;
-    let si = domUmin16(((rank + 1) * A) & 0xffff, apps);
-    this.talkPerson(g.hero);
-    message(0x21, m.heroPerson().givenNameBytes, (g.hero === 5 ? this.T.ottomanTitles : this.T.titles)[rank]);
-    await this.wait(); await this.closeTalk();
-    this.crewSpeaks();
-    if (si >= 0x14) message(0x79, si);
-    else if (si === 0) { message(0x7b); await this.wait(); await this.closeTalk(); return 0; }
-    else message(0x7a, si);
-    await this.wait();
-    this.talkClear();
-    const wage = Math.trunc(eco0 / 20) + 5;
-    const byMoney = Math.trunc(this.money / wage) & 0xffff;
-    const mx = domUmin16(byMoney, si);
-    let sum = 0; for (let i = 0; i < 10; i++) sum = (sum + free[i]) & 0xffff;
-    const lim = domUmin16(mx, sum);
-    message(0x22); message(0x7c, wage); message(0x7d, lim);
-    const v = await this.numpad.input(0, lim);
-    await this.closeTalk();
-    this.payMoney(((wage * v) << 16) >> 16);
-    return v;
-  }
-  // 257d6 把水手分配到各船 (n = 新雇用人数; 0 = 水手解雇)
-  async assignCrew(n) {
-    const m = this.m, { menu, message } = this.c, list = (this.c.listSel ??= new ListSelect(this.c));
-    const wage = Math.trunc(m.portEconomy(this.port).commerce / 20) + 5;
-    let pool = n;
-    const cnt = this.fleetShips();
-    for (;;) {
-      const r = await list.select(0x87, cnt);
-      if (r === -1) {
-        if (n === 0 || pool === 0) return;
-        this.crewSpeaks(); message(0x23);
-        if (await menu.yesNo()) { await this.closeTalk(); this.addMoney(((domUmin16(n, pool) * wage) << 16) >> 16); return; }
-        await this.closeTalk();
-        continue;
-      }
-      const slot = this.c.persons[r], S = heroShipSlot(m, slot), ship = m.ship(S.ship);
-      if (n) { await this.shipInfo(slot); pool = (pool + S.crew) & 0xffff; }
-      else { this.crewSpeaks(); message(0x359, ship.nameBytes, S.crew); pool = S.crew; }
-      const v = await this.numpad.input(0, domUmin16(pool, ship.maxCrew));
-      if (!n) {
-        if (v === S.crew) { await this.closeTalk(); continue; }
-        this.talkClear(); message(0x35a, (S.crew - v) & 0xffff);
-        if (!(await menu.yesNo())) { await this.closeTalk(); continue; }
-        await this.closeTalk();
-      }
-      S.crew = v; pool = (pool - v) & 0xffff;
-      if (!n) continue;
-      await this.shipInfo(slot);
-      await this.wait();
-    }
-  }
-  // 256eb 船只数据 (舰船调色盘)
 }
 
 export function installTavern(proto) {

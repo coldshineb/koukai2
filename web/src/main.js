@@ -90,12 +90,11 @@ if (typeof document !== "undefined" && document.fonts?.load) {
   void document.fonts.load('400 16px "Noto Serif SC"').catch(() => {});
   void document.fonts.load('700 24px "Noto Serif SC"').catch(() => {});
 }
-const font = new Font();
+const font = new Font().loadCharmap(charmap);
 const [
   ,
   ,
   names,
-  ,
   palettesJson,
   newgameData,
   mapNodesJson,
@@ -103,7 +102,6 @@ const [
   bgm.init(),
   art.load(),
   loadJSON(ASSETS + "/data/names.json"),
-  font.load(ASSETS),
   loadJSON(ASSETS + "/data/palettes.json"),
   loadJSON(ASSETS + "/data/newgame.json"),
   loadJSON(ASSETS + "/data/mapnodes.json"),
@@ -379,6 +377,7 @@ function frame(ts) {
       if (e.params?.campaign === "gaiden" || ctx.state.campaign === "gaiden") {
         await runGaidenEnding(ctx, e.params?.code ?? e.code, e.params?.hero ?? ctx.state.model.globals.hero);
       } else {
+        await ctx.font.ensureBitmaps(ASSETS);
         const end = await loadEndingData(ASSETS, (u) => loadBinary(u, { cache: false }), (u) => loadJSON(u, { cache: false }), ctx.art);
         await new Ending({ scr, sys, bgm: ctx.bgm, font: ctx.font }, end).run(e.params);
       }

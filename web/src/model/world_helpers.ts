@@ -496,11 +496,6 @@ export function swapShipAndCrewSlots(m: WorldModel, a: number, b: number): void 
   }
 }
 
-/** 反转精灵动画相位标志 (DS:0x8b1e) */
-export function toggleSpritePhase(m: WorldModel): void {
-  m.st.set8(0x8b1e, m.st.u8(0x8b1e) ^ 1);
-}
-
 /** 舰队自动航行路线模式与 Bresenham 误差寄存器 (+0x0d/+0x0e) */
 export function getFleetRouteExtra(fleet: FleetView) {
   return {

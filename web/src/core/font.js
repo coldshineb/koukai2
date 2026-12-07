@@ -41,13 +41,22 @@ export class Font {
     f.g1 = unpack(pat1); f.g2 = unpack(pat2); f.rom = rom8x8.slice(0, 1024);
     return f;
   }
-  // 浏览器: 从提取后的 PNG 图集还原
-  async load(base) {
-    const [a1, a2, r, cm] = await Promise.all([
+  loadCharmap(cm) {
+    this.cm = null;
+    this.u2c = new Map();
+    this.c2u = new Map();
+    for (const [code, , , u] of cm.table) {
+      this.u2c.set(u, code);
+      this.c2u.set(code, u);
+    }
+    return this;
+  }
+  async ensureBitmaps(base) {
+    if (this.g1 && this.g2 && this.rom) return this;
+    const [a1, a2, r] = await Promise.all([
       loadBitmap(base + "/font/font1.png", { cache: false }),
       loadBitmap(base + "/font/font2.png", { cache: false }),
       loadBitmap(base + "/font/rom8x8.png", { cache: false }),
-      loadJSON(base + "/font/charmap.json", { cache: false }),
     ]);
     const fromAtlas = (a, n) => {
       const out = new Uint8Array(n * 28);
@@ -60,15 +69,22 @@ export class Font {
       }
       return out;
     };
-    this.g1 = fromAtlas(a1, 6086); this.g2 = fromAtlas(a2, 7650);
+    this.g1 = fromAtlas(a1, 6086);
+    this.g2 = fromAtlas(a2, 7650);
     this.rom = new Uint8Array(1024);
     for (let ch = 0; ch < 128; ch++) for (let y = 0; y < 8; y++) {
       let v = 0; for (let x = 0; x < 8; x++) v = (v << 1) | r.data[y * r.w + ch * 8 + x];
       this.rom[ch * 8 + y] = v;
     }
-    this.cm = null; this.u2c = new Map(); this.c2u = new Map();
-    for (const [code, , , u] of cm.table) { this.u2c.set(u, code); this.c2u.set(code, u); }
     return this;
+  }
+  // 浏览器: 从提取后的 PNG 图集还原
+  async load(base) {
+    const [, cm] = await Promise.all([
+      this.ensureBitmaps(base),
+      loadJSON(base + "/font/charmap.json", { cache: false }),
+    ]);
+    return this.loadCharmap(cm);
   }
   // 原版字码 -> UTF-8 字符 (供 HD Canvas 矢量文字渲染使用，100% 原版文本)
   decodeCode(code) {
@@ -77,6 +93,7 @@ export class Font {
   }
   // 全角字点阵 (14 行 x 2 bytes)
   kanjiRows(code) {
+    if (!this.g1 || !this.g2) return EMPTY28;
     const g = codeToGlyph(code); if (!g) return EMPTY28;
     const src = g[0] === 1 ? this.g1 : this.g2, o = (g[1] - 1) * 28;
     return o + 28 <= src.length ? src.subarray(o, o + 28) : EMPTY28;
@@ -84,7 +101,7 @@ export class Font {
   // 半角字点阵 (16 行 x 1 byte); ROM 只有 0..127, 128..255 取自 INT 1Fh 表 (游戏未设置, 为 0)
   asciiRows(ch) {
     const out = new Uint8Array(16);
-    if (ch < 128) for (let i = 0; i < 8; i++) out[i * 2] = out[i * 2 + 1] = this.rom[ch * 8 + i];
+    if (this.rom && ch < 128) for (let i = 0; i < 8; i++) out[i * 2] = out[i * 2 + 1] = this.rom[ch * 8 + i];
     return out;
   }
   // JSON 字符串 -> 原版字节 (与 tools/extract.py TextCodec.encode 相同规则)

@@ -178,6 +178,11 @@ export interface IGameUIPrimitives {
 
 export type WorkbenchHandler<T = any> = (target: any, classicFallback: () => Promise<T>) => Promise<T>;
 
+export interface BattleCapturePick {
+  index: number;
+  nameBytes?: Uint8Array;
+}
+
 export interface IGameUIWorkbenches {
   runBank: WorkbenchHandler<void>;
   runOffice: WorkbenchHandler<void>;
@@ -224,9 +229,9 @@ export interface IGameUIWorkbenches {
   runBattleShipOrders: (battle: any, shipIdx: number, classicFallback: () => Promise<void>) => Promise<void>;
   runBattleCaptureSelect: (
     battle: any,
-    opts: { count: number; left: number; slots: number[]; buildPrompt: () => string },
+    opts: { count: number; left: number; slots: number[]; captains?: number[]; buildPrompt: () => string },
     classicFallback: () => Promise<number>,
-  ) => Promise<number>;
+  ) => Promise<BattleCapturePick[]>;
   runWorldChart: (opts: { title: string; scene: any }, classicFallback: () => Promise<void>) => Promise<void>;
   runPortMap: (cmd: any, buildTitle: () => string, classicFallback: () => Promise<void>) => Promise<void>;
   runTreasureChart: (

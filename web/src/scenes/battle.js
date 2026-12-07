@@ -2130,30 +2130,33 @@ export class NavalBattle {
     const fs = b.fleetShips();                                          // 12c8a
     let left = btUmin(0x0a - fs, btUmin(b.crewList(), n)) & 0xff;      // 12de3
     const slots = new Array(10).fill(0), P = this.c.persons;
-    while (left) {
-      b.crewList(); const capt = P[0] & 0xff;                           // 12de3: 第一位人选
+    if (left) {
+      const capCount = b.crewList();
+      const captains = Array.from({ length: capCount }, (_, k) => P[k] & 0xff);
       let j = 0;
       for (let i = 0; i < n; i++) {
         if (!list[i]) continue;
         const B = list[i]; list[i] = 0; list[j] = B; slots[j] = this.u16(B + 2); P[j] = shipSlotByAddr(m, slots[j]).ship; j++;
       }
-      const sel = await this.ui.workbenches.runBattleCaptureSelect(
+      const picks = await this.ui.workbenches.runBattleCaptureSelect(
         this,
-        { count: j, left, slots, buildPrompt: () => b.captureMessage(0x22e, j, left) },
-        async () => -1,
+        { count: j, left, slots: slots.slice(0, j), captains, buildPrompt: () => b.captureMessage(0x22e, j, left) },
+        async () => {
+          const sel = await b.listSel().select(0x0e, j, b.captureMessage(0x22e, j, left));
+          return sel;
+        },
       );
-      if (sel !== -1) { await this.captureShip(slots[sel], capt); list[sel] = 0; left = (left - 1) & 0xff; continue; }   // ffc1
-      if (!b.beginWideTalk(null)) await this.scWin(0);
-      message(0x22f);
-      const stopCap = await menu.yesNo(this.ui.primitives.getDialogText() || undefined);
-      if (this.ui.primitives.hasActiveTalk()) await b.closeTalk();
-      if (stopCap) break;
+      for (const pick of picks ?? []) {
+        b.crewList();
+        const capt = P[0] & 0xff;
+        await this.captureShip(slots[pick.index], capt, { skipPrompt: true, customNameBytes: pick.nameBytes });   // ffc1
+      }
     }
     await this.closeAllWin();                                           // 2e09:3d2b
     if (has) { b.fleetTable(); await b.distribute(types, amt); }        // 1e628 / 1fcf7
   }
   // ffc1 掳获 S (对方船位) → 主角舰队第一个空船位 / 第一个空船记录; 新船长 capt
-  async captureShip(sAddr, capt) {
+  async captureShip(sAddr, capt, opts = {}) {
     const m = this.m, b = this.sea.b, S = shipSlotByAddr(m, sAddr), R = m.ship(S.ship);
     let i = 0; for (; i < 10; i++) { const v = heroShipSlot(m, i).flags & 0x30; if (v !== 0x10 && v !== 0x20) break; }
     const D = i < 10 ? heroShipSlot(m, i) : m.dockSlot(i - 10), M = i < 10 ? m.crewSlot(i) : null;
@@ -2165,7 +2168,7 @@ export class NavalBattle {
     D.ship = n; D.flags = S.flags;
     N.maxGuns = R.maxGuns; N.type = R.type; N.flags = R.flags;
     N.maxCrew = R.maxCrew; N.maxCargo = R.maxCargo;
-    writeShipName(N, R.nameBytes);
+    writeShipName(N, opts?.customNameBytes?.length ? opts.customNameBytes : R.nameBytes);
     if (M) {
       M.water = 0; M.food = 0; M.material = 0; M.ammo = 0;
       M.navRatio = 0x19; M.lookRatio = 0x32; M.captain = capt; M.morale = 0x3c;
@@ -2173,6 +2176,7 @@ export class NavalBattle {
       for (let k = 0; k < 5; k++) { M.setCargoGoods(k, 0xff); M.setCargoAmts(k, 0); }
     }
     m.person(capt).role = 2;
+    if (opts?.skipPrompt) return;
     if (!b.beginWideTalk(null)) await this.scWin(0);
     this.c.message(0x22d);
     const oldName = N.nameBytes.slice();

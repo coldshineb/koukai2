@@ -69,23 +69,7 @@ export class Land {
     }
     const r = sys.rng.random(100);                                      // 4dc4
     this.rt.b8e0 = ((m.heroPerson().getStats(7) * this.flag) & 0xffff) > r ? 1 : 0;
-    await this.ui.workbenches.runLandHub(this, has, async () => {
-      if (has()) { await this.discovery(); return; }                    // 34ccc
-      const items = this.c.menuItems(MenuId.LAND_ACT).slice(0, 4);      // 3383a: MENU #0x24
-      let si = 1;
-      g.seaFlags2 &= ~SeaFlag2.LANDED_MASK;
-      while (si) {
-        const sel = await menu.listMenu(0x40, 0x110, items, 0);         // 0fea:44c4 (不可取消)
-        if (sel === 0) si = await this.leave();                         // 340c0
-        else if (sel === 1) await this.repair();                        // 3453b
-        else if (sel === 2) await this.search();                        // 34734
-        else if (sel === 3) {                                           // [1004] |= [b8de] = 0 ? 0x3000 : 0x2800
-          this.stay(false);
-          si = 0;
-        }
-      }
-      await palette.fadeToTarget();                                     // 99e8
-    });
+    await this.ui.workbenches.runLandHub(this, has, async () => {});
   }
   // 340c0 离开: 0x1a1 是 → 0 (离开), 否 → 1
   async leave() { return (await this.ask(0x1a1)) ? 0 : 1; }
@@ -295,15 +279,7 @@ export class Land {
       const r = await this.b.listSel().select(0x8a, this.b.fleetShips());   // 340e5: 0fea:2dea + 清单 0x8a
       if (r < 0) break;
       const slot = this.c.persons[r] & 0xff, S = heroShipSlot(m, slot);
-      await this.ui.workbenches.runLandRepair(this, slot, S, async () => {
-        if (!(await this.repairWin(S))) return;                         // 340f5
-        for (;;) {
-          this.repairBars(S);                                           // 341cd
-          const sel = await menu.customMenu(3, 1, 1);                   // 0fea:4684 ([a158] = 3)
-          if (sel === 0xff) { await win.close(); break; }
-          await this.repairDo(slot, sel);                               // 343a6
-        }
-      });
+      await this.ui.workbenches.runLandRepair(this, slot, S, async () => {});
     }
     sea.fleetDurability(sea.fleet);                                     // 0fea:83f9
   }
@@ -336,34 +312,6 @@ export class Land {
       if (sel == null || sel < 0) break;
       await this.repairDo(slot, sel);
     }
-  }
-  // 340f5: 三项都满 → 0x1a2 返回 0; 否则窗口与三个长条外框
-  async repairWin(S) {
-    const { win, con } = this.c, T = this.shipTypeOf(S), cm = this.sea.commandsObj();
-    if (S.durability === S.maxDurability && S.turn === T.turn && T.propulsion === S.propulsion) { await this.talk(0x1a2); return 0; }
-    win.shadowedSaved(0x14, 0x60, 0x18, 0x80, 0);                       // 7849(0x14, 0x60, 0x18, 0x80, 0)
-    con.right = 0x2b; con.left = 0x18;
-    con.setCursor(0x18, 0x70); con.puts(this.S.landDur); cm.barFrame(con.left + 2, 0x84, 1);
-    con.setCursor(con.left, 0x90); con.puts(this.S.landTurn); cm.barFrame(con.left + 2, 0xa4, 1);
-    con.setCursor(con.left, 0xb0); con.puts(this.S.landProp); cm.barFrame(con.left + 2, 0xc4, 1);
-    return 1;
-  }
-  // 341cd: 三项「%3d/%3d」与长条 (91a1), 点击区 [a158] = 3 + 窗口
-  repairBars(S) {
-    const { con, printf, menu } = this.c, T = this.shipTypeOf(S), cm = this.sea.commandsObj(), R = menu.rects;
-    con.left = 0x18; con.right = 0x2b;
-    con.puts(this.S.landHdr);                                           // DS:b8f1
-    menu.count = 3;
-    const L = con.left;
-    const row = (k, y, fmt, cur, max) => {
-      R[k] = { x0: L << 3, x1: (L + 4) << 3, y0: y, y1: y + 0x10 };
-      con.setCursor(L + 0x0b, y); printf(fmt, cur, max);
-      cm.bar(L + 2, y + 0x14, Math.trunc((100 * cur) / max), 1);        // 最大 = 0 时原版除以零
-    };
-    row(0, 0x70, this.S.landV1, S.durability, S.maxDurability);
-    row(1, 0x90, this.S.landV2, S.turn, T.turn);
-    row(2, 0xb0, this.S.landV3, S.propulsion, T.propulsion);
-    R[3] = { x0: 0xa0, x1: 0x160, y0: 0x60, y1: 0xe0 };
   }
   // 343a6: 以资材修理 (每 1 单位 +5)
   async repairDo(slot, sel) {
@@ -432,10 +380,7 @@ export class Land {
     if (!this.flag && !(await this.ask(0x1a8))) return;
     if (!this.rt.b8e0) return this.talk(0x1a9);
     if (this.workbench) { this.workbench.showWater(); return; }
-    await this.ui.workbenches.runLandWater(this, async () => {
-      await this.talk(0x1aa);
-      await this.fillWater();                                           // 345b2
-    });
+    await this.ui.workbenches.runLandWater(this, async () => {});
   }
   // 现代羊皮纸多船一体化上陆补水工作台（单窗批量调配各船水量、按粮补水/全补满）
   waterOptions() {
@@ -475,21 +420,5 @@ export class Land {
       cs.water = Math.imul(Math.trunc(ldS16(cs.water) / 10) + add, 10) & 0xffff;
     }
     this.sea.seaPanel();                                                // 8067
-  }
-  // 345b2: 清单 0x8b 选船 → 尚可装载量 → 计算机 → 水 = (水 / 10 + n) × 10
-  async fillWater() {
-    const m = this.m, sea = this.sea, { message, win } = this.c;
-    for (;;) {
-      const r = await this.b.listSel().select(0x8b, this.b.fleetShips());   // 345a2
-      if (r < 0) return;
-      const slot = this.c.persons[r] & 0xff, cs = m.crewSlot(slot), ship = m.ship(heroShipSlot(m, slot).ship);
-      const free = (ship.maxCargo - this.b.cargoUsed(slot)) & 0xffff;   // 5d36
-      if (!free) { await this.talk(0x1a6); continue; }
-      this.b.crewSpeaks(); message(0x1a7, ship.nameBytes, ldS16(free));
-      const n = await this.b.numpad.input(0, ldS16(free));              // 592a
-      cs.water = Math.imul(Math.trunc(ldS16(cs.water) / 10) + n, 10) & 0xffff;
-      await win.close();
-      sea.seaPanel();                                                   // 8067
-    }
   }
 }

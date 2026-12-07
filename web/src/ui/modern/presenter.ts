@@ -44,8 +44,8 @@ import {
   BATTLE_VIEWPORT,
   hideDomBattleHud,
   renderWideBattle,
+  runDomBattleCaptureModal,
   runDomBattleInfoModal,
-  runDomBattleShipModal,
   runDomBattleShipOrders,
   runDomBattleSignal,
   runDomBattleTurnPanel,
@@ -115,24 +115,21 @@ interface ActiveWideTalk {
 function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
   const c = () => ui.c;
   return {
-    runBank: (bank, classicFallback) => (c().codec ? runDomBankWorkbench(bank) : classicFallback()),
-    runOffice: (office, classicFallback) => (c().codec ? runDomOfficeWorkbench(office) : classicFallback()),
+    runBank: (bank, _classicFallback) => runDomBankWorkbench(bank),
+    runOffice: (office, _classicFallback) => runDomOfficeWorkbench(office),
     runGamble: (gamble, _classicFallback) => runDomGamble(gamble),
-    runInn: (b, classicFallback) => (c().codec ? runDomInnWorkbench(b) : classicFallback()),
-    runChurch: (b, base, classicFallback) => (c().codec ? runDomChurchWorkbench(b, base) : classicFallback()),
-    runFortune: (b, classicFallback) => (c().codec ? runDomFortuneWorkbench(b) : classicFallback()),
-    runItemShop: (shop, classicFallback) => (c().codec ? runDomItemShopWorkbench(shop) : classicFallback()),
-    runHouse: (house, classicFallback) => (c().codec ? runDomHouseWorkbench(house) : classicFallback()),
-    runGaidenSpecialHouse: (house, kind, classicFallback) =>
-      c().codec ? runDomGaidenSpecialHouse(house, kind) : classicFallback(),
-    runMarket: (market, classicFallback) => (c().codec ? runDomMarketWorkbench(market) : classicFallback()),
-    runPalace: (palace, classicFallback) => (c().codec ? runDomPalaceWorkbench(palace) : classicFallback()),
-    runShipyard: (b, classicFallback) => (c().codec ? runDomShipyardWorkbench(b) : classicFallback()),
-    runLeftovers: (b, goods, amt, classicFallback) =>
-      c().codec ? runDomLeftoversModal(b, goods, amt) : classicFallback(),
-    runWharf: (b, classicFallback) => (c().codec ? runDomWharfWorkbench(b) : classicFallback()),
-    runTavern: async (b, drink, girlA, runGamble, classicFallback) => {
-      if (!c().codec) return classicFallback();
+    runInn: (b, _classicFallback) => runDomInnWorkbench(b),
+    runChurch: (b, base, _classicFallback) => runDomChurchWorkbench(b, base),
+    runFortune: (b, _classicFallback) => runDomFortuneWorkbench(b),
+    runItemShop: (shop, _classicFallback) => runDomItemShopWorkbench(shop),
+    runHouse: (house, _classicFallback) => runDomHouseWorkbench(house),
+    runGaidenSpecialHouse: (house, kind, _classicFallback) => runDomGaidenSpecialHouse(house, kind),
+    runMarket: (market, _classicFallback) => runDomMarketWorkbench(market),
+    runPalace: (palace, _classicFallback) => runDomPalaceWorkbench(palace),
+    runShipyard: (b, _classicFallback) => runDomShipyardWorkbench(b),
+    runLeftovers: (b, goods, amt, _classicFallback) => runDomLeftoversModal(b, goods, amt),
+    runWharf: (b, _classicFallback) => runDomWharfWorkbench(b),
+    runTavern: async (b, drink, girlA, runGamble, _classicFallback) => {
       if (b.noEvent()) {
         if (girlA) {
           b.talkGirl(0x61, b.m.barmaid(0).addr);
@@ -145,12 +142,9 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
       await runDomTavernWorkbench(b, drink, runGamble);
     },
     runBarGirl: (_target, classicFallback) => classicFallback(),
-    runInfoHub: (cmd, classicFallback, initialTab = 0) =>
-      c().codec ? runDomInfoHub(cmd, initialTab) : classicFallback(),
-    runFleetHub: (cmd, classicFallback, initialTab = 0) =>
-      c().codec ? runDomFleetHub(cmd, initialTab) : classicFallback(),
-    runModernLordModal: (cmd, classicFallback) =>
-      c().codec ? runDomLordModal(cmd) : classicFallback(),
+    runInfoHub: (cmd, _classicFallback, initialTab = 0) => runDomInfoHub(cmd, initialTab),
+    runFleetHub: (cmd, _classicFallback, initialTab = 0) => runDomFleetHub(cmd, initialTab),
+    runModernLordModal: (cmd, _classicFallback) => runDomLordModal(cmd),
     runMapModal: async (cmd, opts) => {
       if (c().codec) {
         await runDomMapModal(cmd, opts);
@@ -181,11 +175,7 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
     runLandRepair: async (land, slot, slotView, _classicFallback) => {
       await land.repairWide(slot, slotView, runDomLandRepairModal);
     },
-    runLandWater: async (land, classicFallback) => {
-      if (!c().codec) {
-        await classicFallback();
-        return;
-      }
+    runLandWater: async (land, _classicFallback) => {
       const adds = await runDomLandWaterModal(land.waterOptions());
       if (adds) land.applyWater(adds);
     },
@@ -212,68 +202,42 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
     runBattleShipOrders: async (battle, shipIdx, _classicFallback) => {
       await runDomBattleShipOrders(battle, shipIdx);
     },
-    runBattleCaptureSelect: async (battle, opts, _classicFallback) => {
-      for (;;) {
-        const sel = await battle.sea.b.listSel().select(0x0e, opts.count, opts.buildPrompt());
-        if (sel === -1) return -1;
-        if (await runDomBattleShipModal(battle, opts.slots[sel], "俘获舰船", "capture")) return sel;
-      }
-    },
+    runBattleCaptureSelect: (battle, opts, _classicFallback) => runDomBattleCaptureModal(battle, opts),
     runWorldChart: async ({ title, scene }, _classicFallback) => {
       await runDomWorldChartModal(c(), title, scene);
     },
     runPortMap: async (_cmd, _buildTitle, classicFallback) => {
       await classicFallback();
     },
-    runTreasureChart: async (buildSpec, classicFallback) => {
-      if (c().art) {
-        const s = buildSpec();
-        await runDomTreasureChartModal({ ...s, art: c().art, c: c() });
-        return;
-      }
-      await classicFallback();
+    runTreasureChart: async (buildSpec, _classicFallback) => {
+      const s = buildSpec();
+      await runDomTreasureChartModal({ ...s, art: c().art, c: c() });
     },
-    runLordInfo: async (buildSpec, classicFallback) => {
-      if (c().codec) {
-        const spec = buildSpec();
-        const [moneyHeader, contribHeader] = splitLordHeader(spec.headerRaw);
-        await runDomLordInfo({
-          ...spec,
-          title: spec.title || moneyHeader,
-          moneyHeader,
-          contribHeader,
-        });
-        return;
-      }
-      await classicFallback();
+    runLordInfo: async (buildSpec, _classicFallback) => {
+      const spec = buildSpec();
+      const [moneyHeader, contribHeader] = splitLordHeader(spec.headerRaw);
+      await runDomLordInfo({
+        ...spec,
+        title: spec.title || moneyHeader,
+        moneyHeader,
+        contribHeader,
+      });
     },
-    runLogBook: async (buildSpec, classicFallback) => {
-      if (c().codec) {
-        const spec = buildSpec();
-        await runDomLogBook(spec.title, spec.entries);
-        return;
-      }
-      await classicFallback();
+    runLogBook: async (buildSpec, _classicFallback) => {
+      const spec = buildSpec();
+      await runDomLogBook(spec.title, spec.entries);
     },
-    runBelongings: async (cmd, classicFallback) => {
-      if (c().codec) {
-        await runDomBelongings(cmd);
-        return;
-      }
-      await classicFallback();
+    runBelongings: async (cmd, _classicFallback) => {
+      await runDomBelongings(cmd);
     },
-    runFormation: async (cmd, title, classicFallback) => {
-      if (c().codec) {
-        const n = cmd.b.fleetShips();
-        if (!n) return;
-        if (n === 1) {
-          await showWideNotice(c(), cmd.cap(() => c().message(0xd9)));
-          return;
-        }
-        await runDomFormation(cmd, title);
+    runFormation: async (cmd, title, _classicFallback) => {
+      const n = cmd.b.fleetShips();
+      if (!n) return;
+      if (n === 1) {
+        await showWideNotice(c(), cmd.cap(() => c().message(0xd9)));
         return;
       }
-      await classicFallback();
+      await runDomFormation(cmd, title);
     },
     runPersonInfo: async (data, classicFallback, confirmLabels) => {
       const ok = confirmLabels ? Boolean(c().codec && data) : Boolean(data);
@@ -297,25 +261,18 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
       }
       await classicFallback();
     },
-    runSettings: async (ctx, classicFallback) => {
-      if (ctx?.codec) {
-        await runModernSettings(ctx);
-        return;
-      }
-      await classicFallback();
+    runSettings: async (ctx, _classicFallback) => {
+      await runModernSettings(ctx);
     },
-    runTitleMenu: async (_items, classicFallback) => {
-      if (c().codec) {
-        if (c().scr) {
-          c().scr.wideRenderer = null;
-          c().scr.dirty = true;
-        }
-        return await runDomTitleMenu([...UI_STR.titleMenu], true, {
-          prefs: c().prefs,
-          onOpenUpdate: () => openDomUpdateModal(c()),
-        });
+    runTitleMenu: async (_items, _classicFallback) => {
+      if (c().scr) {
+        c().scr.wideRenderer = null;
+        c().scr.dirty = true;
       }
-      return await classicFallback();
+      return await runDomTitleMenu([...UI_STR.titleMenu], true, {
+        prefs: c().prefs,
+        onOpenUpdate: () => openDomUpdateModal(c()),
+      });
     },
     runNewGame: async (opts, classicFallback) => {
       if (!(c().scr?.hdCtx && c().art && c().codec)) {

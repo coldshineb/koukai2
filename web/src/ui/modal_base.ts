@@ -121,11 +121,6 @@ export function createScrollMemory(initialRoot: HTMLElement | null = null): Scro
 
 const COMPOSED_CACHE_MAX = 64;
 
-/** 清理拼合头像 dataURL 缓存（如切换高清重绘 / 原版像素头像模式时） */
-export function clearComposedPortraitCache(): void {
-  composedCache.clear();
-}
-
 /** 同步 body 像素头像渲染类名：高清重绘走平滑缩放，原版像素保持 crisp pixelated */
 export function syncPortraitRenderingClass(hd: boolean): void {
   document.body.classList.toggle("uw2-pixel-portraits", !hd);

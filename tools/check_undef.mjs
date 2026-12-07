@@ -110,6 +110,213 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
+// Verify JS class `this.<method>()` calls and Buildings/Commands cross-file dynamic calls
+// so dead-code cleanups cannot delete methods still called elsewhere.
+const BLD_MIXIN_CLASSES = new Set([
+  "Buildings",
+  "TavernMixin",
+  "WharfMixin",
+  "ShipyardMixin",
+  "ChurchInnFortuneMixin",
+]);
+
+function checkJsClassAndMixinCalls(prog) {
+  const classRecords = [];
+  const membersByClass = new Map();
+  const addMember = (cname, name) => {
+    let set = membersByClass.get(cname);
+    if (!set) { set = new Set(); membersByClass.set(cname, set); }
+    set.add(name);
+  };
+
+  for (const sf of prog.getSourceFiles()) {
+    if (sf.isDeclarationFile || /[\\/]node_modules[\\/]/.test(sf.fileName)) continue;
+    const rel = relPath(sf.fileName);
+    if (!rel.startsWith("web/src/")) continue;
+
+    function collectClasses(node) {
+      if (ts.isClassDeclaration(node) && node.name) {
+        const cname = node.name.text;
+        let superName = null;
+        if (node.heritageClauses) {
+          for (const hc of node.heritageClauses) {
+            if (hc.token === ts.SyntaxKind.ExtendsKeyword && hc.types.length === 1) {
+              superName = hc.types[0].expression.getText(sf);
+            }
+          }
+        }
+        classRecords.push({ sf, rel, node, cname, superName });
+        for (const m of node.members) {
+          if (
+            (ts.isMethodDeclaration(m) || ts.isGetAccessor(m) || ts.isSetAccessor(m) || ts.isPropertyDeclaration(m)) &&
+            m.name &&
+            (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name))
+          ) {
+            addMember(cname, m.name.text);
+          }
+        }
+        // Also collect `this.foo = ...` assignments within class methods/constructor
+        function collectThisAssign(n) {
+          if (n !== node && (ts.isClassDeclaration(n) || ts.isClassExpression(n) || ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n))) return;
+          if (
+            ts.isBinaryExpression(n) &&
+            n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+            ts.isPropertyAccessExpression(n.left) &&
+            n.left.expression.kind === ts.SyntaxKind.ThisKeyword
+          ) {
+            addMember(cname, n.left.name.text);
+          }
+          ts.forEachChild(n, collectThisAssign);
+        }
+        ts.forEachChild(node, collectThisAssign);
+      }
+      ts.forEachChild(node, collectClasses);
+    }
+    collectClasses(sf);
+  }
+
+  // Merge Buildings + all Buildings mixins into one shared capability set
+  const buildingsMembers = new Set();
+  for (const mc of BLD_MIXIN_CLASSES) {
+    for (const k of membersByClass.get(mc) ?? []) buildingsMembers.add(k);
+  }
+
+  const resolveClassMembers = (cname, seen = new Set()) => {
+    if (seen.has(cname)) return new Set();
+    seen.add(cname);
+    if (BLD_MIXIN_CLASSES.has(cname)) return buildingsMembers;
+    const out = new Set(membersByClass.get(cname) ?? []);
+    const rec = classRecords.find(r => r.cname === cname);
+    if (rec?.superName && membersByClass.has(rec.superName)) {
+      for (const k of resolveClassMembers(rec.superName, seen)) out.add(k);
+    }
+    return out;
+  };
+
+  const callErrors = [];
+  const report = (sf, pos, msg) => {
+    const { line, character } = sf.getLineAndCharacterOfPosition(pos);
+    callErrors.push(`${relPath(sf.fileName)}(${line + 1},${character + 1}): error JSMIXIN: ${msg}`);
+  };
+
+  // 1. Verify `this.<method>()` inside all JS classes under web/src/
+  for (const rec of classRecords) {
+    if (!/\.[cm]?js$/i.test(rec.rel)) continue;
+    if (rec.superName && !membersByClass.has(rec.superName)) continue; // external superclass (Error / AudioWorkletProcessor)
+    const avail = resolveClassMembers(rec.cname);
+
+    function checkThisCalls(n) {
+      if (n !== rec.node && (ts.isClassDeclaration(n) || ts.isClassExpression(n) || ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n))) {
+        return;
+      }
+      if (
+        ts.isCallExpression(n) &&
+        !n.questionDotToken &&
+        ts.isPropertyAccessExpression(n.expression) &&
+        !n.expression.questionDotToken &&
+        n.expression.expression.kind === ts.SyntaxKind.ThisKeyword
+      ) {
+        const mname = n.expression.name.text;
+        if (!avail.has(mname)) {
+          report(rec.sf, n.expression.name.getStart(rec.sf), `Method 'this.${mname}()' does not exist on JS class '${rec.cname}'.`);
+        }
+      }
+      ts.forEachChild(n, checkThisCalls);
+    }
+    ts.forEachChild(rec.node, checkThisCalls);
+  }
+
+  // 2. Verify cross-file `Buildings` (`b`) and `Commands` (`cm`/`cmd`) calls
+  // Only inspect scene/UI contexts where `this.b` / `sea.b` / `b` refers to `Buildings`,
+  // avoiding false positives on `GameState.b` / `SaveFile.b` (`Uint8Array` buffers).
+  const SCENES_WITH_BUILDINGS = new Set([
+    "SeaScene", "PortScene", "Commands", "Land", "NavalBattle", "Duel",
+    ...BLD_MIXIN_CLASSES,
+  ]);
+  const commandsMembers = resolveClassMembers("Commands");
+
+  const isBuildingsAliasDecl = (init) => {
+    if (!init || !ts.isPropertyAccessExpression(init) || init.questionDotToken || init.name.text !== "b") return false;
+    const base = init.expression;
+    if (base.kind === ts.SyntaxKind.ThisKeyword) return true;
+    if (ts.isIdentifier(base) && (base.text === "sea" || base.text === "scene")) return true;
+    if (ts.isPropertyAccessExpression(base) && base.expression.kind === ts.SyntaxKind.ThisKeyword && (base.name.text === "sea" || base.name.text === "scene" || base.name.text === "p")) return true;
+    return false;
+  };
+
+  for (const sf of prog.getSourceFiles()) {
+    if (sf.isDeclarationFile || /[\\/]node_modules[\\/]/.test(sf.fileName)) continue;
+    const rel = relPath(sf.fileName);
+    if (!rel.startsWith("web/src/")) continue;
+
+    function scanCrossCalls(n, curClass, bAliases) {
+      let nextClass = curClass;
+      if (ts.isClassDeclaration(n) && n.name) nextClass = n.name.text;
+
+      // Track block/function aliases like `const b = this.sea.b` or UI workbench param `b` in ui/buildings/*.ts
+      let nextAliases = bAliases;
+      if (ts.isBlock(n) || ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n)) {
+        const added = new Set(bAliases);
+        if (
+          rel.startsWith("web/src/ui/buildings/") &&
+          !ts.isBlock(n) &&
+          n.parameters.some(p => ts.isIdentifier(p.name) && p.name.text === "b")
+        ) {
+          added.add("b");
+        }
+        const stmts = ts.isBlock(n) ? n.statements : [];
+        for (const st of stmts) {
+          if (!ts.isVariableStatement(st)) continue;
+          for (const d of st.declarationList.declarations) {
+            if (ts.isIdentifier(d.name) && isBuildingsAliasDecl(d.initializer) && (!nextClass || SCENES_WITH_BUILDINGS.has(nextClass))) {
+              added.add(d.name.text);
+            }
+          }
+        }
+        nextAliases = added;
+      }
+
+      if (ts.isCallExpression(n) && !n.questionDotToken && ts.isPropertyAccessExpression(n.expression) && !n.expression.questionDotToken) {
+        const target = n.expression.expression;
+        const mname = n.expression.name.text;
+        if (ts.isIdentifier(target) && nextAliases.has(target.text) && !buildingsMembers.has(mname)) {
+          report(sf, n.expression.name.getStart(sf), `Method '${target.text}.${mname}()' does not exist on Buildings or its mixins.`);
+        } else if (ts.isPropertyAccessExpression(target) && !target.questionDotToken) {
+          const prop = target.name.text;
+          const isExplicitSeaB =
+            (ts.isIdentifier(target.expression) && (target.expression.text === "sea" || target.expression.text === "scene")) ||
+            (ts.isPropertyAccessExpression(target.expression) && target.expression.expression.kind === ts.SyntaxKind.ThisKeyword && (target.expression.name.text === "sea" || target.expression.name.text === "scene"));
+          const isSceneThisB =
+            target.expression.kind === ts.SyntaxKind.ThisKeyword &&
+            nextClass &&
+            SCENES_WITH_BUILDINGS.has(nextClass);
+          if (prop === "b" && (isExplicitSeaB || isSceneThisB) && !buildingsMembers.has(mname)) {
+            report(sf, n.expression.name.getStart(sf), `Method 'b.${mname}()' does not exist on Buildings or its mixins.`);
+          }
+          if (
+            target.expression.kind === ts.SyntaxKind.ThisKeyword &&
+            (prop === "cm" || prop === "cmd") &&
+            commandsMembers.size > 0 &&
+            !commandsMembers.has(mname)
+          ) {
+            report(sf, n.expression.name.getStart(sf), `Method '${prop}.${mname}()' does not exist on Commands.`);
+          }
+        }
+      }
+      ts.forEachChild(n, child => scanCrossCalls(child, nextClass, nextAliases));
+    }
+    scanCrossCalls(sf, null, new Set());
+  }
+
+  if (callErrors.length > 0) {
+    for (const e of callErrors) console.error(e);
+    console.error(`\n[check_undef] Found ${callErrors.length} missing JS class/mixin method error(s).`);
+    process.exit(1);
+  }
+}
+
+checkJsClassAndMixinCalls(program);
+
 const jsCount = parsed.fileNames.filter(f => /\.[cm]?js$/i.test(f)).length;
 const tsCount = parsed.fileNames.length - jsCount;
 console.log(`[check_undef] OK (${tsCount} .ts + ${jsCount} .js checked, 0 errors)`);
