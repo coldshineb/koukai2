@@ -23,6 +23,9 @@ export { syncDomWorldHud } from "../../web/src/ui/world_hud.ts";
 export { bindInput } from "../../web/src/core/input.js";
 export { runDomShipyardWorkbench } from "../../web/src/ui/buildings/shipyard.ts";
 export { runDomWharfWorkbench } from "../../web/src/ui/buildings/wharf.ts";
+export { runDomItemShopWorkbench } from "../../web/src/ui/buildings/itemshop.ts";
+export { ItemShop } from "../../web/src/scenes/itemshop.js";
+export { setDomTitleWarmupStatus, runDomTitleMenu, fadeOutDomTitleScreen } from "../../web/src/ui/title_screen.ts";
 export { Buildings } from "../../web/src/scenes/buildings.js";
 export { Commands } from "../../web/src/scenes/commands.js";
 export { Monthly } from "../../web/src/game/monthly.js";
@@ -2364,6 +2367,214 @@ await test("Buildings: fleetTable & distribute and Commands.winE2 exist", async 
   assert.deepEqual(captured.lg, [0x80, 0x81]);
   assert.deepEqual(captured.la, [12, 8]);
   assert.equal(captured.cbType, "function");
+});
+
+await test("ItemShop initializes format table F and renders Buy/Sell workbench without throwing or freezing", async () => {
+  await withFakeDom(async ({ fakeBody, findAll }) => {
+    const bld2 = JSON.parse(fs.readFileSync(path.join(ROOT, "web/assets/data/buildings2.json"), "utf8"));
+    const st = new M.GameState();
+    const m = st.model;
+    m.globals.port = 0;
+    m.globals.money = 5000;
+    const enc = s => new TextEncoder().encode(s);
+    M.writeCstrAtAddr(m, m.port(0).nameAddr ?? (m.port(0).addr + 0x04), enc("里斯本"));
+
+    const itShop = m.item(1);
+    M.writeCstrAtAddr(m, itShop.nameAddr ?? itShop.addr, enc("西洋剑"));
+    itShop.priceDiv100 = 10;
+    itShop.power = 15;
+    itShop.kindFlags = 1;
+    m.portEconomy(0).setShopItems(0, 1);
+
+    const itInv = m.item(2);
+    M.writeCstrAtAddr(m, itInv.nameAddr ?? itInv.addr, enc("短剑"));
+    itInv.priceDiv100 = 6;
+    itInv.power = 8;
+    itInv.kindFlags = 1;
+    m.setInventory(0, 2);
+
+    let afterCalls = 0;
+    const c = {
+      state: st,
+      rt: { time: 10 },
+      codec: { decode: bytes => new TextDecoder().decode(Uint8Array.from(bytes)) },
+      art: null,
+      sys: { rng: { random: () => 0 } },
+      persons: new Array(0x50).fill(0),
+      menuItems: () => [enc("D"), enc("C"), enc("B"), enc("A"), enc("S")],
+      message: (id) => { c.con.puts(`msg:${id}`); },
+      printf: (_fmt, val) => { c.con.puts(` ${val}`); },
+      con: { putc() {}, puts() {} },
+    };
+    const b = {
+      c,
+      st,
+      m,
+      port: 0,
+      get money() { return m.globals.money; },
+      set money(v) { m.globals.money = v; },
+      p: { P: { data: { bld2 } }, panels() {} },
+      BG: { itemTypes: [enc("武器"), enc("武器")] },
+      itemInfoLines: () => ["西洋剑"],
+      setPersons: (L) => { for (let i = 0; i < L.length; i++) c.persons[i] = L[i]; },
+      after: () => { afterCalls++; },
+    };
+
+    const shop = new M.ItemShop(b);
+    assert.ok(shop.F?.ld instanceof Uint8Array, "ItemShop.F.ld exists as Uint8Array");
+    assert.ok(shop.F?.ld2 instanceof Uint8Array, "ItemShop.F.ld2 exists as Uint8Array");
+    assert.ok(shop.F?.ld3 instanceof Uint8Array, "ItemShop.F.ld3 exists as Uint8Array");
+
+    const p = M.runDomItemShopWorkbench(shop);
+    const modal = findAll(fakeBody, el => el.classList?.contains("uw2-modal"))[0];
+    assert.ok(modal, "itemshop modal mounted");
+
+    const splitBuy = findAll(modal, el => el.classList?.contains("uw2-split"));
+    assert.equal(splitBuy.length, 1, "itemshop body is populated with .uw2-split (not empty)");
+    assert.ok(findAll(modal, el => el.classList?.contains("uw2-row-card")).length >= 1, "buy tab lists shop items");
+    assert.ok(findAll(modal, el => el.classList?.contains("uw2-speech-box")).length === 1, "buy tab renders speech box");
+
+    // Switch to Sell tab
+    const sellTab = findAll(modal, el => el.tagName === "BUTTON" && el.textContent === "卖出")[0];
+    assert.ok(sellTab, "sell tab button exists");
+    sellTab.dispatch("click", {});
+    assert.ok(findAll(modal, el => el.classList?.contains("uw2-row-card")).length >= 1, "sell tab lists inventory items");
+    assert.ok(findAll(modal, el => el.classList?.contains("uw2-speech-box")).length === 1, "sell tab renders speech box");
+
+    // Close modal & ensure Promise resolves cleanly and calls b.after()
+    const closeBtn = findAll(modal, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0];
+    assert.ok(closeBtn, "close button exists");
+    closeBtn.dispatch("click", {});
+    await p;
+    assert.equal(afterCalls, 1, "b.after() called once on close");
+  });
+});
+
+await test("Title warmup 100% status auto-hides even when warmup finishes before runDomTitleMenu mounts", async () => {
+  await withFakeDom(async ({ fakeWin, fakeBody, fakeDoc, findAll }) => {
+    const origSetTimeout = fakeWin.setTimeout;
+    const origClearTimeout = fakeWin.clearTimeout;
+    const origImage = globalThis.Image;
+    const origRaf = globalThis.requestAnimationFrame;
+    const origCancelRaf = globalThis.cancelAnimationFrame;
+    const origCreateElement = fakeDoc.createElement.bind(fakeDoc);
+
+    let nextTimerId = 1;
+    const timers = new Map();
+    const rafQueue = [];
+    fakeWin.setTimeout = (fn, ms) => {
+      const id = nextTimerId++;
+      timers.set(id, { fn, ms });
+      return id;
+    };
+    fakeWin.clearTimeout = (id) => {
+      timers.delete(id);
+    };
+    globalThis.Image = class { constructor() { this.src = ""; } };
+    globalThis.requestAnimationFrame = (cb) => { rafQueue.push(cb); return rafQueue.length; };
+    globalThis.cancelAnimationFrame = () => {};
+    fakeDoc.createElement = (tag) => {
+      const el = origCreateElement(tag);
+      if (tag === "canvas") {
+        el.getContext = () => null;
+      } else if (tag === "div") {
+        const labelEl = origCreateElement("span");
+        const pctEl = origCreateElement("span");
+        const barEl = origCreateElement("div");
+        const origQs = el.querySelector.bind(el);
+        el.querySelector = (sel) => {
+          if (sel === ".uw2-title-warmup-label") return labelEl;
+          if (sel === ".uw2-title-warmup-pct") return pctEl;
+          if (sel === ".uw2-title-warmup-bar") return barEl;
+          return origQs(sel);
+        };
+      }
+      return el;
+    };
+
+    try {
+      // Simulate warmup completing BEFORE runDomTitleMenu() mounts
+      M.setDomTitleWarmupStatus({
+        active: true,
+        done: true,
+        progress: 1,
+        label: "着色器与材质已就绪",
+      });
+      assert.equal(timers.size, 1, "1400ms hide timer scheduled before title mount");
+
+      const menuPromise = M.runDomTitleMenu(["新游戏"]);
+      const warmupEl = findAll(fakeBody, el => el.classList?.contains("uw2-title-warmup"))[0];
+      assert.ok(warmupEl, "warmup pill mounted");
+      assert.ok(warmupEl.classList.contains("visible"), "warmup pill initially visible");
+      assert.ok(warmupEl.classList.contains("done"), "warmup pill initially marked done");
+      assert.equal(timers.size, 1, "1400ms hide timer NOT dropped during initial title mount");
+
+      // Fire the scheduled 1400ms timer callback
+      const [{ fn }] = [...timers.values()];
+      timers.clear();
+      fn();
+      assert.equal(warmupEl.classList.contains("visible"), false, "warmup pill hides after 1400ms timer fires");
+      assert.equal(warmupEl.classList.contains("done"), false, "warmup pill clears done state");
+
+      const pFade = M.fadeOutDomTitleScreen();
+      while (rafQueue.length) rafQueue.shift()(0);
+      await pFade;
+      void menuPromise;
+    } finally {
+      M.setDomTitleWarmupStatus(null);
+      fakeWin.setTimeout = origSetTimeout;
+      fakeWin.clearTimeout = origClearTimeout;
+      if (origImage) globalThis.Image = origImage; else delete globalThis.Image;
+      if (origRaf) globalThis.requestAnimationFrame = origRaf; else delete globalThis.requestAnimationFrame;
+      if (origCancelRaf) globalThis.cancelAnimationFrame = origCancelRaf; else delete globalThis.cancelAnimationFrame;
+    }
+  });
+});
+
+await test("PortScene.tryEnter steps hero out of closed doorway in HD ports while preserving classic behavior", async () => {
+  const makePortScene = (hdSolid) => {
+    const st = new M.GameState();
+    st.model.globals.port = 1;
+    const closedCalls = [];
+    const scene = Object.create(M.PortScene.prototype);
+    scene.c = {
+      state: st,
+      rt: { time: 0x20 },
+      sys: { setCursorShape() {} },
+      scr: { dirty: false },
+    };
+    scene.P = {};
+    scene.door = new Uint8Array(24);
+    scene.door[11 * 2] = 58;
+    scene.door[11 * 2 + 1] = 52;
+    scene.hdSolid = hdSolid;
+    scene.vx = 46;
+    scene.vy = 39;
+    scene.hx = 58 - 46;
+    scene.hy = (hdSolid ? 51 : 52) - 39;
+    scene.cursor = 0;
+    scene.bdba = 0;
+    scene.drawMap = () => {};
+    scene.drawHero = (_hx, _hy, dir) => { scene._lastDir = dir; };
+    scene.closed = async (k) => {
+      closedCalls.push({ k, wy: scene.vy + scene.hy, dir: scene._lastDir });
+    };
+    return { scene, closedCalls };
+  };
+
+  const hdSolid = new Uint8Array(96 * 96);
+  const hd = makePortScene(hdSolid);
+  const rHd = await hd.scene.tryEnter();
+  assert.equal(rHd, 0);
+  assert.equal(hd.scene.vx + hd.scene.hx, 58);
+  assert.equal(hd.scene.vy + hd.scene.hy, 52, "hero steps back outside doorway onto y=52");
+  assert.equal(hd.closedCalls[0].wy, 52, "stepped out before closed dialog");
+  assert.equal(hd.closedCalls[0].dir, 0, "hero faces up toward closed door");
+
+  const cl = makePortScene(null);
+  const rCl = await cl.scene.tryEnter();
+  assert.equal(rCl, 0);
+  assert.equal(cl.scene.vy + cl.scene.hy, 52, "classic mode preserves original coordinates");
 });
 
 console.log(`[ui_modal_tests] passed=${passed} failed=${failed}`);

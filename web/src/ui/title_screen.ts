@@ -361,6 +361,21 @@ export function setDomTitleEntryLocked(locked: boolean): void {
   }
 }
 
+function scheduleWarmupHide(): void {
+  if (warmupHideTimer !== null) {
+    window.clearTimeout(warmupHideTimer);
+    warmupHideTimer = null;
+  }
+  if (!lastWarmupStatus?.done) return;
+  warmupHideTimer = window.setTimeout(() => {
+    warmupHideTimer = null;
+    if (lastWarmupStatus?.done) {
+      lastWarmupStatus = null;
+      activeTitleScreen?.syncWarmup(null);
+    }
+  }, 1400);
+}
+
 /** 更新主标题右下角的后台着色器/贴图预热进度条 */
 export function setDomTitleWarmupStatus(status: TitleWarmupStatus | null): void {
   if (warmupHideTimer !== null) {
@@ -372,13 +387,7 @@ export function setDomTitleWarmupStatus(status: TitleWarmupStatus | null): void 
     : null;
   activeTitleScreen?.syncWarmup(lastWarmupStatus);
   if (lastWarmupStatus?.done) {
-    warmupHideTimer = window.setTimeout(() => {
-      warmupHideTimer = null;
-      if (lastWarmupStatus?.done) {
-        lastWarmupStatus = null;
-        activeTitleScreen?.syncWarmup(null);
-      }
-    }, 1400);
+    scheduleWarmupHide();
   }
 }
 
@@ -397,11 +406,14 @@ export function wakeDomTitleMenu(): boolean {
 
 /** 立即销毁主标题画布层 */
 function disposeDomTitleScreen(): void {
+  if (!activeTitleScreen) return;
   if (warmupHideTimer !== null) {
     window.clearTimeout(warmupHideTimer);
     warmupHideTimer = null;
   }
-  if (!activeTitleScreen) return;
+  if (lastWarmupStatus?.done) {
+    lastWarmupStatus = null;
+  }
   activeTitleScreen.stop();
   activeTitleScreen.backdrop.remove();
   activeTitleScreen = null;
@@ -410,6 +422,13 @@ function disposeDomTitleScreen(): void {
 
 /** 在首帧港口/海域就绪后，将保留的主标题画面平滑交叉淡出（无黑屏闪烁，不阻塞进港交互） */
 export async function fadeOutDomTitleScreen(): Promise<void> {
+  if (warmupHideTimer !== null) {
+    window.clearTimeout(warmupHideTimer);
+    warmupHideTimer = null;
+  }
+  if (lastWarmupStatus?.done) {
+    lastWarmupStatus = null;
+  }
   if (!activeTitleScreen || !activeTitleScreen.backdrop.isConnected) {
     disposeDomTitleScreen();
     return;
@@ -610,6 +629,9 @@ export function runDomTitleMenu(
   };
   backdrop.appendChild(warmupEl);
   syncWarmup(lastWarmupStatus);
+  if (lastWarmupStatus?.done && warmupHideTimer === null) {
+    scheduleWarmupHide();
+  }
 
   if (document.body.dataset.uw2FromOpening === "1") {
     delete document.body.dataset.uw2FromOpening;

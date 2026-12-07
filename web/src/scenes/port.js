@@ -858,13 +858,35 @@ export class PortScene {
       default: return true;
     }
   }
+  // 高清港口模式下撞上关门建筑时退回门外一格，避免角色停在门洞凹槽内
+  stepOutOfClosedDoor() {
+    const wx = this.vx + this.hx;
+    const wy = this.vy + this.hy;
+    if (wy + 1 >= 0x5f || this.blockedAt((wy + 2) * P_MAP_W + wx)) return;
+    this.hy++;
+    if (this.hy > 0x12 && this.vy < 0x48) {
+      this.hy--;
+      this.vy++;
+    } else if (this.hy >= 0x17) {
+      this.hy = 0x16;
+      if (this.vy < 0x48) this.vy++;
+    }
+    this.bdba = this.vy * P_MAP_W + this.vx;
+    this.drawMap();
+    this.drawHero(this.hx, this.hy, 0);
+    this.c.scr.dirty = true;
+  }
   // 1b6ba: 返回消耗的时间 (0 = 没有进入)
   async tryEnter() {
     const { sys, bgm } = this.c;
     const k = this.doorAt();
     if (k < 0) return 0;
     this.cursor = 0x2570; sys.setCursorShape(0x2570);
-    if (!this.isOpen(k)) { await this.closed(k); return 0; }
+    if (!this.isOpen(k)) {
+      if (this.hdSolid) this.stepOutOfClosedDoor();
+      await this.closed(k);
+      return 0;
+    }
     const cost = sys.rng.random(3) + 2;
     await this.interior(k);
     if (k === 1) bgm.playSong(0x13);

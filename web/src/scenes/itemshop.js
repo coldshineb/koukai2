@@ -2,8 +2,10 @@
 import { GameConst } from "../model/flags.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
 
+const isHex = s => { const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16))), o = new Uint8Array(b.length + 1); o.set(b); return o; };
+
 export class ItemShop {
-  constructor(b) { this.b = b; }
+  constructor(b) { this.b = b; this.F = Object.fromEntries(Object.entries(b.p.P.data.bld2.fmt).map(([k, v]) => [k, isHex(v)])); }
   get c() { return this.b.c; }
   get ui() { return getUI(this.c); }
   get st() { return this.b.st; }

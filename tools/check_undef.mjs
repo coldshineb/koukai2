@@ -308,6 +308,95 @@ function checkJsClassAndMixinCalls(prog) {
     scanCrossCalls(sf, null, new Set());
   }
 
+  // 3. Verify modern UI workbench bridge property accesses (`shop.F`, `b.setPersons`, etc.)
+  const WORKBENCH_BRIDGES = new Map([
+    ["web/src/ui/buildings/itemshop.ts", { shop: "ItemShop", b: "Buildings" }],
+    ["web/src/ui/buildings/bank.ts", { bank: "Bank", b: "Buildings" }],
+    ["web/src/ui/buildings/house.ts", { house: "House", b: "Buildings" }],
+    ["web/src/ui/buildings/market.ts", { market: "Market", b: "Buildings" }],
+    ["web/src/ui/buildings/office.ts", { office: "Office", b: "Buildings" }],
+    ["web/src/ui/buildings/palace.ts", { palace: "Palace", b: "Buildings" }],
+    ["web/src/ui/buildings/gamble.ts", { gamble: "Gamble", b: "Buildings" }],
+    ["web/src/ui/buildings/tavern.ts", { b: "Buildings" }],
+    ["web/src/ui/buildings/wharf.ts", { b: "Buildings" }],
+    ["web/src/ui/buildings/shipyard.ts", { b: "Buildings" }],
+    ["web/src/ui/buildings/church_inn_fortune.ts", { b: "Buildings" }],
+    ["web/src/ui/buildings/shared.ts", { b: "Buildings" }],
+    ["web/src/ui/buildings/shipyard_parts.ts", { b: "Buildings" }],
+  ]);
+
+  for (const sf of prog.getSourceFiles()) {
+    if (sf.isDeclarationFile || /[\\/]node_modules[\\/]/.test(sf.fileName)) continue;
+    const rel = relPath(sf.fileName);
+    const bridgeMap = WORKBENCH_BRIDGES.get(rel);
+    if (!bridgeMap) continue;
+
+    // Collect scratch properties explicitly assigned to bridge params in this file (e.g. `b.b2f4 = ...`).
+    const assignedOnParam = new Map();
+    for (const k of Object.keys(bridgeMap)) assignedOnParam.set(k, new Set());
+    function collectAssigned(n) {
+      if (
+        ts.isBinaryExpression(n) &&
+        n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isPropertyAccessExpression(n.left) &&
+        ts.isIdentifier(n.left.expression) &&
+        bridgeMap[n.left.expression.text]
+      ) {
+        assignedOnParam.get(n.left.expression.text).add(n.left.name.text);
+      }
+      ts.forEachChild(n, collectAssigned);
+    }
+    collectAssigned(sf);
+
+    function scanBridgeProps(n, shadowed) {
+      let nextShadowed = shadowed;
+      const isFn = ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n);
+      if (isFn || ts.isBlock(n)) {
+        const added = new Set(shadowed);
+        if (isFn) {
+          const isExportedTopFn = ts.isFunctionDeclaration(n) && n.parent === sf;
+          for (const p of n.parameters) {
+            if (ts.isIdentifier(p.name) && bridgeMap[p.name.text]) {
+              if (isExportedTopFn) added.delete(p.name.text);
+              else added.add(p.name.text);
+            }
+          }
+        }
+        if (ts.isBlock(n)) {
+          for (const st of n.statements) {
+            if (!ts.isVariableStatement(st)) continue;
+            for (const d of st.declarationList.declarations) {
+              if (ts.isIdentifier(d.name) && bridgeMap[d.name.text]) {
+                // `const b = shop.b;` is still a Buildings bridge alias, not shadowing.
+                if (d.name.text === "b" && isBuildingsAliasDecl(d.initializer)) added.delete("b");
+                else added.add(d.name.text);
+              }
+            }
+          }
+        }
+        nextShadowed = added;
+      }
+
+      if (
+        ts.isPropertyAccessExpression(n) &&
+        !n.questionDotToken &&
+        ts.isIdentifier(n.expression) &&
+        bridgeMap[n.expression.text] &&
+        !nextShadowed.has(n.expression.text)
+      ) {
+        const targetName = n.expression.text;
+        const clsName = bridgeMap[targetName];
+        const propName = n.name.text;
+        const allowed = resolveClassMembers(clsName);
+        if (!allowed.has(propName) && !assignedOnParam.get(targetName).has(propName)) {
+          report(sf, n.name.getStart(sf), `Property '${targetName}.${propName}' does not exist on JS class '${clsName}'.`);
+        }
+      }
+      ts.forEachChild(n, child => scanBridgeProps(child, nextShadowed));
+    }
+    scanBridgeProps(sf, new Set());
+  }
+
   if (callErrors.length > 0) {
     for (const e of callErrors) console.error(e);
     console.error(`\n[check_undef] Found ${callErrors.length} missing JS class/mixin method error(s).`);
