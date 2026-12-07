@@ -24,7 +24,7 @@ import {
 } from "./save/storage_bridge.ts";
 import { Title } from "./game/title.ts";
 import type { NewGameData } from "./game/newgame.ts";
-import { initSafeAreaSync, onSafeInsetsChange, syncPortraitRenderingClass } from "./ui/modal_base.ts";
+import { initSafeAreaSync, onSafeInsetsChange } from "./ui/modal_base.ts";
 import { initEditContextMenu } from "./ui/edit_context_menu.ts";
 import { GameClock } from "./game/clock.ts";
 import { playHdOpening } from "./ui/modern/hd_opening_player.ts";
@@ -88,8 +88,6 @@ syncStageSize();
 
 const bgm = new BGM(ASSETS);
 const art = new ArtRegistry(ASSETS);
-art.setHdPortraits(true);
-syncPortraitRenderingClass(true);
 // Preload embedded Noto Serif SC weights for opening captions & Canvas2D before first paint
 if (typeof document !== "undefined" && document.fonts?.load) {
   void document.fonts.load('400 16px "Noto Serif SC"').catch(() => {});
@@ -120,7 +118,7 @@ const ctx: GameContext = {
   font,
   bgm,
   sfx: new SfxPort(ASSETS + "/../bgm", { gain: +(new URLSearchParams(location.search).get("sfxvol") ?? 1) }),
-  options: { get animate() { return !!(state.model.globals.options & 1); } },
+  options: { get animate() { return true; } },
   portMove: new URLSearchParams(location.search).get("portmove") !== "0",
 };
 ctx.palettes = palettesJson.palettes;
@@ -129,7 +127,7 @@ ctx.mapNodes = decodeMapNodesJson(mapNodesJson);
 ctx.palette = new Palette(scr, sys, paletteTables({ palettes: palettesJson.palettes }));
 ctx.palette.writeDAC();
 Object.assign(ctx, await createUI(ctx));
-ctx.sfx.state = state;
+// 现代模式 SFX 仅受顶部 GameRuntime 静音与音量控制，忽略存档内 globals.options & 8
 
 addEventListener("pointerdown", () => { ctx.bgm.resume(); ctx.sfx.resume(); });
 addEventListener("touchstart", () => { ctx.bgm.resume(); ctx.sfx.resume(); }, { passive: true });

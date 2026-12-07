@@ -38,7 +38,7 @@ export class Title {
     //   之后是/否框在鼠标位于 (27F,18F) 时改跟随文字光标 (0FEA:146d4), 所以这一步会影响确认框的位置
     this.c.sys!.setMousePos(0x27f, 0x18f);
     this.c.con!.f29 = 1;                  // [8a29] = 1
-    this.c.bgm!.optionOff = () => !(this.c.state!.model.globals.options & OptionFlag.BGM);   // 9670 依 [0ca4] bit2 决定播不播 (core/audio.ts)
+    this.c.bgm!.optionOff = this.c.sys?.timer?.virtual ? () => !(this.c.state!.model.globals.options & OptionFlag.BGM) : null;   // 9670 仅传统虚拟计时器模式依 [0ca4] bit2 决定播不播
   }
 
   // 171a2(1); restart = 171a2(0) (1757d: 功能「结束游戏」后回到标题: 不做 1752c, 以 DATA1 #15 重新加载初始状态代替 162fd)
@@ -217,6 +217,6 @@ export class Title {
       sfx?.voice(0x0c5a);
       sfx?.note(0x30);
     }
-    if (!(g.options & OptionFlag.BGM)) this.c.bgm!.fadeOut();      // 背景音乐关闭时停止
+    if (this.c.sys?.timer?.virtual && !(g.options & OptionFlag.BGM)) this.c.bgm!.fadeOut();      // 仅传统虚拟计时器模式按存档开关停止
   }
 }

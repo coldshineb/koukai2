@@ -560,6 +560,13 @@ await test("Unified SfxPort plays normalized UW2 + Gaiden WAVs via shared gainNo
   sfx.setMuted(false);
   assert.ok(Math.abs(sfx.gainNode.gain.value - 0.25) < 1e-9);
 
+  // Unattached SfxPort (sfx.state = null, matching modern main.ts) ignores save options & plays when unmuted
+  sfx.state = null;
+  const beforeUnattached = createdSources.length;
+  sfx.playGaidenSfx(21);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(createdSources.length, beforeUnattached + 1, "unattached SfxPort plays WAV freely without save state");
+
   // 4. HTMLAudioElement fallback path (no AudioContext)
   delete globalThis.AudioContext;
   const htmlInstances = [];

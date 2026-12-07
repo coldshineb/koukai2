@@ -972,7 +972,6 @@
               const aiC = new U.FleetAI(seaC);
               const mnC = stC.model;
               mnC.globals.port = 0xff;
-              mnC.globals.seaSpeed = 2;
               mnC.globals.portFlags = (2 << 3) | 5;
               mnC.globals.windCur = curCode;
               const HC = U.heroFleet(mnC);
@@ -1008,7 +1007,7 @@
               const endPos = seaC.getContinuousFleetPos(HC);
               check(
                 `Continuous SW Iberia staircase (${label}): 0 overlap, 0 land anchor, smooth maxFrameDist=${maxFrameDist.toFixed(4)}, enters strait wx=${endPos[0].toFixed(2)}`,
-                !anyOverlap && !anyLandAnchor && maxFrameDist < 0.12 && endPos[0] > 142,
+                !anyOverlap && !anyLandAnchor && maxFrameDist < 0.28 && endPos[0] > 142,
                 { anyOverlap, anyLandAnchor, maxFrameDist, endPos },
               );
             }
@@ -1158,6 +1157,56 @@
               };
               await seaR.seaInput();
               check("Right-click pause resumes cleanly on left-click 360° steer", (seaR.a9c8 & 1) === 0 && polls >= 3, { a9c8: seaR.a9c8, polls });
+            }
+
+            // 12j: Modern sea pacing & scroll ignore legacy save fields seaSpeed and seaScroll
+            {
+              const { seaC, mnC, HC } = mkContSea(120, 400, 0);
+              mnC.globals.seaSpeed = 0; const s0 = seaC.calcSeaStepMs();
+              mnC.globals.seaSpeed = 5; const s5 = seaC.calcSeaStepMs();
+              mnC.globals.seaSpeed = 10; const s10 = seaC.calcSeaStepMs();
+              check(
+                "Modern calcSeaStepMs locks to fixed 0 baseline regardless of globals.seaSpeed",
+                s0 === s5 && s5 === s10 && s5 > 32 && s5 < 35,
+                { s0, s5, s10 },
+              );
+
+              const runScrollAt = (scrollVal) => {
+                mnC.globals.seaScroll = scrollVal;
+                HC.x = 120; HC.y = 400;
+                seaC.vx1006 = 100; seaC.vy1008 = 390;
+                seaC.scroll();
+                return [seaC.vx1006, seaC.vy1008];
+              };
+              const sc0 = runScrollAt(0);
+              const sc10 = runScrollAt(10);
+              check(
+                "Modern scroll() ignores globals.seaScroll and locks to 0 (0 vs 10 identical in non-virtual mode)",
+                sc0[0] === 101 && sc0[1] === 389 && sc10[0] === 101 && sc10[1] === 389,
+                { sc0, sc10 },
+              );
+
+              // Non-virtual Title ignores globals.options & OptionFlag.BGM
+              let fadeOuts = 0;
+              const titleMockCtx = {
+                scr: { clear() {} },
+                palette: { fadeToTarget: async () => {}, fadeBlack: async () => {} },
+                state: { model: { globals: { options: 0, weather: 0, mouseSens: 3 } } },
+                sys: { timer: { virtual: false }, setMousePos() {}, mickeyRatio: [10, 10] },
+                con: { f29: 0 },
+                bgm: { optionOff: () => true, fadeOut() { fadeOuts++; } },
+                sfx: { off() {}, voice() {}, note() {} },
+                ui: { stage: { initTitlePalette: async fn => { await fn(); } } },
+              };
+              const titleObj = new U.Title(titleMockCtx);
+              await titleObj.init();
+              titleMockCtx.state.model.globals.options = 0;
+              await titleObj.afterLoad();
+              check(
+                "Modern non-virtual Title clears bgm.optionOff and ignores options.BGM=0 on afterLoad",
+                titleMockCtx.bgm.optionOff === null && fadeOuts === 0,
+                { optionOff: titleMockCtx.bgm.optionOff, fadeOuts },
+              );
             }
 
             // 12h: Crossing item 0 -> 1 (Lisbon -> Wellington) syncs item, _decodedItem, vx1006 and blocks NE Wellington peninsula land

@@ -254,35 +254,32 @@ function drawSheetTileDirect(
   dh: number,
   scr?: Screen,
   preferMapSlots = true,
-  useHd = false,
 ): boolean {
   const meta = art?.sheet?.(sheetName);
   if (!meta || tileIdx < 0 || tileIdx >= meta.count) return false;
   const col = tileIdx % meta.cols;
   const row = Math.floor(tileIdx / meta.cols);
 
-  if (useHd) {
-    const hdMeta = art?.baseSheet?.(sheetName) ?? meta;
-    if (hdMeta && tileIdx < hdMeta.count) {
-      const hd = getExtrudedHdSheet(art, sheetName, hdMeta);
-      if (hd) {
-        const hCol = tileIdx % hdMeta.cols;
-        const hRow = Math.floor(tileIdx / hdMeta.cols);
-        const cellW = hd.tileW + hd.pad * 2;
-        const cellH = hd.tileH + hd.pad * 2;
-        ctx.drawImage(
-          hd.canvas,
-          hCol * cellW + hd.pad,
-          hRow * cellH + hd.pad,
-          hd.tileW,
-          hd.tileH,
-          dx,
-          dy,
-          dw,
-          dh,
-        );
-        return true;
-      }
+  const hdMeta = art?.baseSheet?.(sheetName) ?? meta;
+  if (hdMeta && tileIdx < hdMeta.count) {
+    const hd = getExtrudedHdSheet(art, sheetName, hdMeta);
+    if (hd) {
+      const hCol = tileIdx % hdMeta.cols;
+      const hRow = Math.floor(tileIdx / hdMeta.cols);
+      const cellW = hd.tileW + hd.pad * 2;
+      const cellH = hd.tileH + hd.pad * 2;
+      ctx.drawImage(
+        hd.canvas,
+        hCol * cellW + hd.pad,
+        hRow * cellH + hd.pad,
+        hd.tileW,
+        hd.tileH,
+        dx,
+        dy,
+        dw,
+        dh,
+      );
+      return true;
     }
   }
 
@@ -497,7 +494,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
   const gapReset = !portSmooth || portSmooth.scene !== portScene || portSmooth.portId !== portId || tNow - portSmooth.lastMs > 220;
   const dt = gapReset ? 16 : Math.min(50, Math.max(0, tNow - portSmooth!.lastMs));
 
-  const baseTicks = (portScene.m?.globals?.options & 1) ? 8 : 4;
+  const baseTicks = (!portScene.c?.sys?.timer?.virtual || (portScene.m?.globals?.options & 1)) ? 8 : 4;
   const speedScale = Math.max(0.25, portScene.c?.sys?.timeScale || 1);
   const portWalkTicks = portScene.c?.sys?.timer?.virtual ? baseTicks : Math.max(1, Math.round(baseTicks / 1.5));
   const stepDur = Math.max(18, (portWalkTicks * 16.75) / speedScale);
@@ -523,8 +520,6 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
   const endCol = Math.min(P_MAP_W - 1, Math.floor((camPxX + vw - 1) / TILE));
   const startRow = Math.max(0, Math.floor(camPxY / TILE));
   const endRow = Math.min(P_MAP_W - 1, Math.floor((camPxY + vh - 1) / TILE));
-
-  const useHd = true;
 
   // 收集角色清单 (先计算平滑位置以便 HD-2D WebGL2 与 2D 两条路径复用)
   const visibleSprites: Hd2dSprite[] = [];
@@ -580,9 +575,9 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
 
   const portMode = typeof portScene.time === "number" ? portModeFromTime(portScene.time) : undefined;
 
-  const glCandidate = useHd ? getSharedHd2dRenderer() : null;
+  const glCandidate = getSharedHd2dRenderer();
   const glLive = glCandidate && glCandidate.isReady() ? glCandidate : null;
-  const hdLayout = useHd && portScene.hdBaseMap && portScene.hdLayout ? portScene.hdLayout : null;
+  const hdLayout = portScene.hdBaseMap && portScene.hdLayout ? portScene.hdLayout : null;
   const bldAlbS = resolveGlTex(glLive, art, "bld_alb", hdLayout ? art.hdBuildingUrl?.(hdLayout.style) : null);
   const bldNrmS = resolveGlTex(glLive, art, "bld_nrm", hdLayout ? art.hdBuildingNormalUrl?.(hdLayout.style) : null);
   const bldMatS = resolveGlTex(glLive, art, "bld_mat", hdLayout ? art.hdBuildingMatUrl?.(hdLayout.style) : null);
@@ -687,7 +682,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
   }
 
   // 优先走 WebGL2 HD-2D 实时光影/法线/阴影/波光水面/移轴景深管线
-  if (useHd && glCandidate) {
+  if (glCandidate) {
     const sheetMeta = art.baseSheet?.(sheetName) ?? art.sheet?.(sheetName);
     const charsMeta = art.baseSheet?.("chars") ?? art.sheet?.("chars");
     const glBldReady = !hdLayout || hdLayout.buildings.length === 0 || (bldAlbS.ready && bldNrmS.ready && bldMatS.ready);
@@ -824,14 +819,14 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
   const arrowAlb = !arrowAlbS.isBitmap && readyImg(arrowAlbS.img as HTMLImageElement | null) ? (arrowAlbS.img as HTMLImageElement) : null;
   const propsAlb = !propsAlbS.isBitmap && readyImg(propsAlbS.img as HTMLImageElement | null) ? (propsAlbS.img as HTMLImageElement) : null;
   const portShipsAlb = !portShipsAlbS.isBitmap && readyImg(portShipsAlbS.img as HTMLImageElement | null) ? (portShipsAlbS.img as HTMLImageElement) : null;
-  const useHdBuildings2d = Boolean(useHd && hdLayout && portScene.hdGroundMap && (hdLayout.buildings.length === 0 || bldAlb));
+  const useHdBuildings2d = Boolean(hdLayout && portScene.hdGroundMap && (hdLayout.buildings.length === 0 || bldAlb));
   const mapBytes2d: Uint8Array = useHdBuildings2d && portScene.hdBaseMap ? portScene.hdBaseMap : M;
 
   const wctx = getWideStageCtx(ctx, vw, vh);
   wctx.fillStyle = "#081424";
   wctx.fillRect(0, 0, vw, vh);
-  wctx.imageSmoothingEnabled = useHd;
-  if (useHd) wctx.imageSmoothingQuality = "high";
+  wctx.imageSmoothingEnabled = true;
+  wctx.imageSmoothingQuality = "high";
 
   let usedHdMap = false;
   if (useHdBuildings2d && portScene.hdGroundMap) {
@@ -865,7 +860,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
       const dy = my * TILE - camPxY;
       for (let mx = startCol; mx <= endCol; mx++) {
         const t = mapBytes2d[rowOff + mx];
-        if (drawSheetTileDirect(wctx, art, sheetName, t, mx * TILE - camPxX, dy, TILE, TILE, scr, true, useHd)) {
+        if (drawSheetTileDirect(wctx, art, sheetName, t, mx * TILE - camPxX, dy, TILE, TILE, scr, true)) {
           usedHdMap = true;
         }
       }
@@ -924,7 +919,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
       drawAtlasSprite2d(portShipsAlb, it.b);
     } else if (it.kind === "sp") {
       const sp = it.sp;
-      drawSheetTileDirect(wctx, art, "chars", sp.spriteIdx, sp.xPx, sp.yPx, sp.w, sp.h, scr, false, useHd);
+      drawSheetTileDirect(wctx, art, "chars", sp.spriteIdx, sp.xPx, sp.yPx, sp.w, sp.h, scr, false);
     }
   }
 
@@ -1291,7 +1286,6 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
     viewRows,
   };
 
-  const useHd = true;
   const w = m.globals.weather & 15;
   const Tdir = seaScene.SJ.tab.shipDir;
   const heroId = m.globals.hero;
@@ -1354,9 +1348,9 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
   }
 
   // 优先走 WebGL2 HD-2D 全球实时洋面波光/大陆架浅水/山脉浮雕光影管线
-  const glCandidate = useHd ? getSharedHd2dRenderer() : null;
+  const glCandidate = getSharedHd2dRenderer();
   const glLive = glCandidate && glCandidate.isReady() ? glCandidate : null;
-  if (useHd && glCandidate) {
+  if (glCandidate) {
     const seaMeta = art.sheet?.("seachip");
     const shipsMeta = art.sheet?.("sea_ships");
     const albS = resolveGlTex(glLive, art, "sea_alb", art.hdSheetUrl?.("seachip"));
@@ -1469,8 +1463,8 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
   const wctx = getWideStageCtx(ctx, vw, vh);
   wctx.fillStyle = "#082040";
   wctx.fillRect(0, 0, vw, vh);
-  wctx.imageSmoothingEnabled = useHd;
-  if (useHd) wctx.imageSmoothingQuality = "high";
+  wctx.imageSmoothingEnabled = true;
+  wctx.imageSmoothingQuality = "high";
 
   for (let r = 0; r < viewRows; r++) {
     const wy = baseWY + r;
@@ -1478,14 +1472,14 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
     const dy = r * TILE - offPxYInt;
     for (let c = 0; c < viewCols; c++) {
       const t = getGlobalSeaTile(seaScene, baseWX + c, wy);
-      drawSheetTileDirect(wctx, art, "seachip", t, c * TILE - offPxXInt, dy, TILE, TILE, scr, true, useHd);
+      drawSheetTileDirect(wctx, art, "seachip", t, c * TILE - offPxXInt, dy, TILE, TILE, scr, true);
     }
   }
 
   for (const sp of visibleSprites) {
-    drawSheetTileDirect(wctx, art, "sea_ships", sp.spriteIdx, Math.round(sp.xPx), Math.round(sp.yPx), sp.w, sp.h, scr, false, useHd);
+    drawSheetTileDirect(wctx, art, "sea_ships", sp.spriteIdx, Math.round(sp.xPx), Math.round(sp.yPx), sp.w, sp.h, scr, false);
   }
-  if (useHd) applyHdAtmosphereTint(wctx, scr, vw, vh);
+  applyHdAtmosphereTint(wctx, scr, vw, vh);
 
   if (wideStageCanvas && wctx !== ctx) {
     ctx.imageSmoothingEnabled = false;

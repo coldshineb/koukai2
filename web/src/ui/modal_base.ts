@@ -121,23 +121,17 @@ export function createScrollMemory(initialRoot: HTMLElement | null = null): Scro
 
 const COMPOSED_CACHE_MAX = 64;
 
-/** 同步 body 像素头像渲染类名：高清重绘走平滑缩放，原版像素保持 crisp pixelated */
-export function syncPortraitRenderingClass(hd: boolean): void {
-  document.body.classList.toggle("uw2-pixel-portraits", !hd);
-}
-
 /** 渲染 5 层拼合随机头像 (part_a..e.png)，缓存命中时同步返回 dataURL */
-export function getComposedPortraitCached(type: number, parts: number, hd = true): string | null {
+export function getComposedPortraitCached(type: number, parts: number): string | null {
   const s = Math.max(0, Math.min(6, type & 0xffff));
-  return composedCache.get(`${hd ? "hd" : "px"}_${s}_${parts & 0xffff}`) ?? null;
+  return composedCache.get(`${s}_${parts & 0xffff}`) ?? null;
 }
 
 export async function getComposedPortraitSrc(art: any, type: number, parts: number): Promise<string | null> {
   if (!art) return null;
   const s = Math.max(0, Math.min(6, type & 0xffff));
   const p = parts & 0xffff;
-  const hd = Boolean(art.hdPortraits);
-  const key = `${hd ? "hd" : "px"}_${s}_${p}`;
+  const key = `${s}_${p}`;
   if (composedCache.has(key)) return composedCache.get(key)!;
 
   const layers: [string, number, number][] = [
@@ -942,7 +936,7 @@ function appendModalPrompt(container: HTMLElement, promptText: string, portrait?
   if (pc && art) {
     const img = document.createElement("img");
     img.className = "uw2-portrait-img";
-    const cached = getComposedPortraitCached(pc.type, pc.parts, Boolean(art.hdPortraits));
+    const cached = getComposedPortraitCached(pc.type, pc.parts);
     if (cached) img.src = cached;
     else void getComposedPortraitSrc(art, pc.type, pc.parts).then(src => { if (src) img.src = src; });
     row.appendChild(img);
@@ -1524,9 +1518,8 @@ export function syncDomDialog(
     return;
   }
   const pcKey = pc ? `${pc.type}_${pc.parts}` : "";
-  const hdPor = art?.hdPortraits ? 1 : 0;
   const fyn = floatingYesNo;
-  const key = `${hdPor}|${d.portraitId ?? ""}|${pcKey}|${purl ?? ""}|${d.portraitKind ?? ""}|${d.speaker ?? ""}|${d.eventArtUrl ?? ""}|${d.waiting ? 1 : 0}|${fyn ? `${fyn.yesLabel}/${fyn.noLabel}` : ""}|${d.text}`;
+  const key = `${d.portraitId ?? ""}|${pcKey}|${purl ?? ""}|${d.portraitKind ?? ""}|${d.speaker ?? ""}|${d.eventArtUrl ?? ""}|${d.waiting ? 1 : 0}|${fyn ? `${fyn.yesLabel}/${fyn.noLabel}` : ""}|${d.text}`;
   if (key === lastDialogKey && dialogEl) {
     syncHudInputLock();
     return;
@@ -1551,7 +1544,7 @@ export function syncDomDialog(
   if (pc) {
     const img = document.createElement("img");
     img.className = "uw2-portrait-img";
-    const cached = getComposedPortraitCached(pc.type, pc.parts, Boolean(art?.hdPortraits));
+    const cached = getComposedPortraitCached(pc.type, pc.parts);
     if (cached) {
       img.src = cached;
     } else {

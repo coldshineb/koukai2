@@ -233,12 +233,11 @@ await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, dueli
   assert.equal(art.hdSheetUrl("chars"), "./assets/art/sheets/hd/chars.png");
 });
 
-await test("ArtRegistry hdPortraits toggles UW2 named, Gaiden overlay, and kaoParts HD assets & all files exist", () => {
+await test("ArtRegistry resolves UW2 named, Gaiden overlay, and kaoParts HD assets & all files exist", () => {
   const uwManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/manifest.json"), "utf8"));
   const gdManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/gaiden/manifest.json"), "utf8"));
   const art = new M.ArtRegistry("./assets");
   art.manifest = uwManifest;
-  art.setHdPortraits(true);
   assert.equal(art.portraitUrl(0), "./assets/art/portraits/named/portrait_000.png");
   assert.equal(art.kaoPartSheet("a")?.path, "portraits/parts/part_a.png");
   assert.equal(art.gaidenPortraitUrl(130), "./assets/art/gaiden/portraits/portrait_130.png");
@@ -258,12 +257,6 @@ await test("ArtRegistry hdPortraits toggles UW2 named, Gaiden overlay, and kaoPa
     const p = path.join(assets, `art/portraits/parts/part_${k}.png`);
     assert.ok(fs.existsSync(p), `Missing HD kaoPart sheet: ${p}`);
   }
-  // Unified HD portraits keep HD paths even if legacy toggle is invoked
-  art.setHdPortraits(false);
-  assert.equal(art.portraitUrl(130), "./assets/art/gaiden/portraits/portrait_130.png");
-  assert.equal(art.portraitUrl(0), "./assets/art/portraits/named/portrait_000.png");
-  assert.equal(art.kaoPartSheet("c")?.path, "portraits/parts/part_c.png");
-  assert.equal(art.gaidenPortraitUrl(131), "./assets/art/gaiden/portraits/portrait_131.png");
 
   // Verify all HD illustration PNGs (interiors, graph events, UW2/Gaiden events, endings, backgrounds) resolve and exist on disk
   const assetDiskPath = (url) => path.join(assets, String(url || "").replace(/^\.\/assets\//, ""));
@@ -888,7 +881,6 @@ await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles
   assert.equal(reg.duelDeckUrl("port"), "assets/art/duel/deck_port.png");
   assert.equal(reg.duelDeckUrl("cliff"), "assets/art/gaiden/duel/deck_cliff.png");
   assert.equal(reg.backgroundUrl("ending_cliff"), "assets/art/gaiden/backgrounds/ending_cliff.png");
-  reg.hdPortraits = true;
   assert.equal(reg.portraitUrl(152), "assets/art/gaiden/portraits/portrait_152.png");
   assert.equal(reg.portraitUrl(152, false), "assets/art/gaiden/portraits/portrait_152.png");
 
@@ -1215,7 +1207,6 @@ await test("Gaiden portrait fallback resolves Miranda/Salvador saves cleanly and
   const gdManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/gaiden/manifest.json"), "utf8"));
   const art = new M.ArtRegistry("./assets");
   art.manifest = uwManifest;
-  art.setHdPortraits(true);
   art.setCampaignOverlay(gdManifest, "gaiden");
 
   // Simulate an older Gaiden save where unselected hero (#0 or #1) and unnamed event slots (#2..#4) still have portrait=0

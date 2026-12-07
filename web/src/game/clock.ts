@@ -294,7 +294,7 @@ export class GameClock {
       const fromTitle = ui.stage.hasActiveTitleScreen();
       if (g.port !== GameConst.EMPTY_SLOT) await this.portScene.enter({ immediate: fromTitle });   // 1721f: 8c53 进港
       else await this.portScene.enterSea({ immediate: fromTitle });                                //        851f 出海
-      if (!(g.options & OptionFlag.BGM)) bgm.fadeOut();
+      if (this.c.sys?.timer?.virtual && !(g.options & OptionFlag.BGM)) bgm.fadeOut();
       sys.mouseShow();
       if (fromTitle) {
         palette.cur.set(palette.target);

@@ -576,9 +576,10 @@ export class SeaScene extends PortScene {
     return this._seaInterp!;
   }
 
-  /** 计算海上单逻辑步基准时长（ms）：校准 32px 高清视口与无阻塞累加器下的航行节奏，还原原版实机流速 */
+  /** 计算海上单逻辑步基准时长（ms）：现代模式已弃用存档内 seaSpeed，固定采用原版 0 对应基准节奏并统一由 sys.timeScale 控制倍速 */
   calcSeaStepMs(): number {
-    return Math.max(TICK_MS * 2, (1 + (this.m.globals.seaSpeed || 0)) * TICK_MS * 2);
+    const DEFAULT_SEA_STEP_MS = TICK_MS * 2;
+    return DEFAULT_SEA_STEP_MS;
   }
 
   resetSeaInterp(): void {
@@ -1434,7 +1435,7 @@ export class SeaScene extends PortScene {
     const sys = this.c.sys, g = this.m.globals;
     sys.mouseHide();
     this.helmDraw(0);
-    if (g.options & 1) { this.needle = d; this.helmDraw(9); } else this.needle = 0xff;
+    if (!this.c.sys?.timer?.virtual || (g.options & 1)) { this.needle = d; this.helmDraw(9); } else this.needle = 0xff;
     sys.mouseShow();
   }
 
@@ -2401,7 +2402,7 @@ export class SeaScene extends PortScene {
   }
 
   scroll(): void {
-    const gm = this.m, F = heroFleet(gm), m = gm.globals.seaScroll;
+    const gm = this.m, F = heroFleet(gm), m = this.c?.sys?.timer?.virtual ? gm.globals.seaScroll : 0;
     const rx = seaS16(F.x) - this.vx1006, si = this.vx1006 % 0x2d0;
     if (11 - m > rx) { if (si > 0) this.vx1006 = this.vx1006 - 1; }
     else if (m + 11 < rx) { if (si < 0x2b8) this.vx1006 = this.vx1006 + 1; }

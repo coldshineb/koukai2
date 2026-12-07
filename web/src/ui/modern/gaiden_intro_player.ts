@@ -273,7 +273,6 @@ class LiveSeaCutsceneStage {
     const vh = this.canvas.height;
     const T = SEA_TILE_PX;
     const art = this.ctx.art;
-    const useHd = true;
 
     const viewColsF = vw / T;
     const viewRowsF = vh / T;
@@ -291,7 +290,7 @@ class LiveSeaCutsceneStage {
     const viewRows = Math.ceil((vh + offPxY) / T);
 
     const animPhase = Math.floor(tSec * 4) & 1;
-    const shipScale = useHd ? 1.28 : 1.0;
+    const shipScale = 1.28;
     const visibleSprites: Hd2dSprite[] = [];
     let heroScreenX = vw * 0.5;
     let heroScreenY = vh * 0.5;
@@ -322,7 +321,7 @@ class LiveSeaCutsceneStage {
       visibleSprites.push({ spriteIdx: idx, xPx: dx, yPx: dy, w: sw, h: sh, sortY: sy + T * 2, isHero: s.isHero });
     }
 
-    if (useHd && art) {
+    if (art) {
       const seaMeta = art.sheet?.("seachip");
       const shipsMeta = art.sheet?.("sea_ships");
       const albSheet = art.getImage(art.hdSheetUrl?.("seachip"));
@@ -387,9 +386,9 @@ class LiveSeaCutsceneStage {
     g.fillStyle = "#082850";
     g.fillRect(0, 0, vw, vh);
     const seaMeta = art?.sheet?.("seachip");
-    const seaUrl = useHd ? (art?.hdSheetUrl?.("seachip") ?? art?.sheetUrl?.("seachip")) : art?.sheetUrl?.("seachip");
+    const seaUrl = art?.hdSheetUrl?.("seachip") ?? art?.sheetUrl?.("seachip");
     const seaImg = seaUrl ? art.getImage(seaUrl) : null;
-    g.imageSmoothingEnabled = useHd;
+    g.imageSmoothingEnabled = true;
     if (seaMeta && readyImg(seaImg)) {
       const nw = seaImg!.naturalWidth || seaImg!.width;
       const nh = seaImg!.naturalHeight || seaImg!.height;
@@ -419,7 +418,7 @@ class LiveSeaCutsceneStage {
     }
 
     const shipMeta = art?.sheet?.("sea_ships");
-    const shipUrl = useHd ? (art?.hdSheetUrl?.("sea_ships") ?? art?.sheetUrl?.("sea_ships")) : art?.sheetUrl?.("sea_ships");
+    const shipUrl = art?.hdSheetUrl?.("sea_ships") ?? art?.sheetUrl?.("sea_ships");
     const shipImg = shipUrl ? art.getImage(shipUrl) : null;
     for (const sp of visibleSprites) {
       if (shipMeta && readyImg(shipImg)) {

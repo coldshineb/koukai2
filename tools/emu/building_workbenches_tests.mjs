@@ -416,5 +416,48 @@ await test("Gamble workbench opens, switches 二十一点 / 扑克骰子 tabs, a
   });
 });
 
+await test("Inn 就寝 tab offers single-screen presets, slider, steppers, and direct sleep confirmation", async () => {
+  await withFakeDom(async ({ fakeBody, findAll }) => {
+    const h = createBuildingHarness(fakeBody);
+    h.c.palette = { fadeBlack: async () => {} };
+    const pInn = h.b.enter(4);
+    await new Promise(r => setTimeout(r, 10));
+
+    const sleepTab = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "就寝")[0];
+    assert.ok(sleepTab, "Inn renders 就寝 tab");
+    sleepTab.dispatch("click", {});
+    await new Promise(r => setTimeout(r, 10));
+
+    assert.equal(findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent.includes("自选时间")).length, 0, "removes 2-step 自选时间 flow");
+    const presets = findAll(fakeBody, el => el.classList?.contains("uw2-inn-preset-btn"));
+    assert.equal(presets.length, 6, "renders 6 quick-pick hour presets");
+    const slider = findAll(fakeBody, el => el.tagName === "INPUT" && el.type === "range")[0];
+    assert.ok(slider, "renders 0..23 hour slider");
+    assert.equal(slider.value, "8");
+
+    const clockEl = findAll(fakeBody, el => el.classList?.contains("uw2-inn-sleep-clock"))[0];
+    assert.equal(clockEl?.textContent, "次日 08:00");
+    const confirmBtn = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "就寝" && el.classList?.contains("uw2-btn-primary"))[0];
+    assert.ok(confirmBtn, "renders primary 就寝 confirm button");
+
+    // Click 02:00 夜市 preset -> updates slider & clock text
+    presets.find(b => b.dataset.hour === "2")?.dispatch("click", {});
+    assert.equal(slider.value, "2");
+    assert.equal(clockEl.textContent, "次日 02:00");
+
+    // Step +1 to 03:00 and confirm sleep
+    const plusBtn = findAll(fakeBody, el => el.tagName === "BUTTON" && el.classList?.contains("uw2-btn-step") && el.textContent === "+")[0];
+    assert.ok(plusBtn, "renders + stepper");
+    plusBtn.dispatch("click", {});
+    assert.equal(slider.value, "3");
+    assert.equal(clockEl.textContent, "次日 03:00");
+
+    confirmBtn.dispatch("click", {});
+    await pInn;
+    assert.equal(h.c.innWakeSlot, 9, "innSleep(3) sets innWakeSlot=9");
+    assert.equal(Boolean(h.m.globals.dailyFlags & 0x80), true, "innSleep sets dailyFlags 0x80");
+  });
+});
+
 console.log(`[building_workbenches_tests] passed=${passed} failed=${failed}`);
 if (failed > 0) process.exit(1);

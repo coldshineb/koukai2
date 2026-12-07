@@ -48,6 +48,7 @@ export { syncDomDuelHud, runDomDuelMove, hideDomDuelHud, renderWideDuel } from "
 export { toSimp } from "../../web/src/ui/text_util.ts";
 export { computeAutoUiScale, resolveUiScaleFactor, applyUiScale, UI_SCALE_OPTIONS } from "../../web/src/core/ui_scale.ts";
 export { runDomSettingsModal } from "../../web/src/ui/settings_modal.ts";
+export { runModernSettings } from "../../web/src/ui/modern/settings_controller.ts";
 export { findEditableTarget, showEditContextMenu, closeEditContextMenu, initEditContextMenu } from "../../web/src/ui/edit_context_menu.ts";
 export { pickCrewSpeaker, setHeroMoney, setPartySalaryUnit, setPortBuildDays, writeCstrAtAddr, fleetShipSlot, heroFleet, heroOrDockSlot } from "../../web/src/model/world_helpers.ts";
 export { GameConst, ShipSlotFlag, SkillFlag, WorkDS } from "../../web/src/model/flags.ts";
@@ -1898,12 +1899,11 @@ await test("4K UI scale calculation, Electron/Web applyUiScale, and settings cho
     assert.equal(classes.has("uw2-topbar-compact"), true, "1360px @ 150% activates compact topbar");
     assert.equal(classes.has("uw2-topbar-tight"), true, "1360px @ 150% activates tight topbar");
 
-    // Settings choice row renders & updates
+    // Settings choice row renders & updates, and omitting sliders hides range inputs & 操作与速度 heading
     let curChoice = "auto";
     const pSet = M.runDomSettingsModal({
       title: "设置",
       toggles: [{ label: "BGM", onText: "ON", offText: "OFF", get: () => true, toggle: () => {} }],
-      sliders: [],
       choices: [{
         label: "界面缩放",
         options: M.UI_SCALE_OPTIONS,
@@ -1912,14 +1912,75 @@ await test("4K UI scale calculation, Electron/Web applyUiScale, and settings cho
       }],
     });
     await new Promise(r => setTimeout(r, 10));
+    assert.equal(findAll(fakeBody, el => el.tagName === "INPUT" && el.type === "range").length, 0, "omitted sliders renders zero range inputs");
+    assert.equal(findAll(fakeBody, el => el.classList?.contains("uw2-settings-heading") && el.textContent === "操作与速度").length, 0, "omitted sliders hides 操作与速度 heading");
     const btn150 = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "150%")[0];
     assert.ok(btn150, "settings modal renders 150% scale button");
     btn150.dispatch("click", {});
     await new Promise(r => setTimeout(r, 5));
     assert.equal(curChoice, "1.5");
     assert.equal(btn150.classList.contains("active"), true);
-    findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "完成")[0].dispatch("click", {});
+    findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
     await pSet;
+
+    // runModernSettings renders 4 tabbed categories, switches panes, resets rules, and omits deprecated controls
+    const testPrefs = {
+      bgmPack: "ps1",
+      uiScale: "auto",
+      unlock1552: true,
+      unlockCashCap: false,
+      fixItemShopNight: false,
+      fixPalaceHeroCaptain: false,
+      fixScoutSpeedArgs: false,
+      fixPirateChase: false,
+      fixDelegateRoute: true,
+      fixSupplyMorale: true,
+      unlockTradeLogCap: false,
+      keepTabAlive: true,
+      autoCheckUpdate: true,
+      expeditionConsole: false,
+    };
+    const pModern = M.runModernSettings({
+      prefs: testPrefs,
+      state: { model: { globals: { options: 0, seaScroll: 5, seaSpeed: 5, weather: 0 } } },
+      bgm: { song: 0xff, setPack: async () => {} },
+    });
+    await new Promise(r => setTimeout(r, 10));
+    const navBtns = findAll(fakeBody, el => el.classList?.contains("uw2-settings-nav-btn"));
+    assert.deepEqual(
+      navBtns.map(b => b.dataset.tab),
+      ["general", "rules", "assist", "about"],
+      "runModernSettings renders 4 category tabs",
+    );
+    const panes = findAll(fakeBody, el => el.classList?.contains("uw2-settings-pane"));
+    assert.equal(panes.find(p => p.dataset.tab === "general")?.hidden, false, "general pane active initially");
+    assert.equal(panes.find(p => p.dataset.tab === "rules")?.hidden, true, "rules pane hidden initially");
+    navBtns.find(b => b.dataset.tab === "rules")?.dispatch("click", {});
+    assert.equal(panes.find(p => p.dataset.tab === "general")?.hidden, true, "general pane hides after switching tab");
+    assert.equal(panes.find(p => p.dataset.tab === "rules")?.hidden, false, "rules pane becomes visible on click");
+
+    const resetBtn = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "恢复默认")[0];
+    assert.ok(resetBtn, "rules pane exposes 恢复默认 button");
+    resetBtn.dispatch("click", {});
+    await new Promise(r => setTimeout(r, 5));
+    assert.equal(testPrefs.fixPirateChase, true, "reset restores fixPirateChase=true");
+    assert.equal(testPrefs.unlock1552, false, "reset restores unlock1552=false");
+
+    assert.equal(findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "完成").length, 0, "settings modal must not render redundant 完成 footer button");
+    const headingsAndHints = findAll(fakeBody, el => el.classList?.contains("uw2-settings-heading") || el.classList?.contains("uw2-settings-hint")).map(el => el.textContent || "");
+    for (const txt of headingsAndHints) {
+      assert.equal(txt.includes("默认开启") || txt.includes("默认关闭"), false, `settings must not repeat 默认开启/默认关闭: ${txt}`);
+    }
+
+    const settingLabels = findAll(fakeBody, el => el.classList?.contains("uw2-settings-label")).map(el => el.textContent);
+    for (const removed of ["动画效果", "背景音乐", "海上移动值", "海上速度"]) {
+      assert.equal(settingLabels.includes(removed), false, `runModernSettings must omit deprecated setting ${removed}`);
+    }
+    assert.equal(findAll(fakeBody, el => el.classList?.contains("uw2-settings-heading") && el.textContent === "操作与速度").length, 0, "runModernSettings omits 操作与速度 heading");
+    assert.equal(settingLabels.includes("音乐版本"), true, "runModernSettings keeps 音乐版本");
+    assert.equal(settingLabels.includes("界面缩放"), true, "runModernSettings keeps 界面缩放");
+    findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
+    await pModern;
   });
 });
 

@@ -19,8 +19,7 @@ export async function runDomInnWorkbench(b: Buildings): Promise<void> {
 
   let tab = 0;
   let notice = initGreet;
-  let customWakeMode = false;
-  let customWakeHour = 8;
+  let wakeHour = 8;
   let chatPid = -1;
   let chatGreetingPid = -1;
   let chatGreeting = "";
@@ -60,8 +59,7 @@ export async function runDomInnWorkbench(b: Buildings): Promise<void> {
             onClick: () => {
               tab = idx;
               if (idx === 2) {
-                customWakeMode = false;
-                notice = "明天8∶00出发。可以吗？";
+                notice = "";
               }
               render();
             },
@@ -143,120 +141,124 @@ export async function runDomInnWorkbench(b: Buildings): Promise<void> {
           pane.appendChild(box);
           shell.h.body.appendChild(pane);
         } else {
-          const box = document.createElement("div");
-          box.className = "uw2-action-box";
-          box.style.gap = "12px";
-
-          if (!customWakeMode) {
-            const ask = document.createElement("div");
-            ask.style.cssText = "font-size:15px;font-weight:600;color:var(--uw2-ink);white-space:pre-line;line-height:1.6;";
-            ask.textContent = "明天8∶00出发。\n可以吗？";
-
-            const row = document.createElement("div");
-            row.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;align-items:center;";
-
-            const btnYes = document.createElement("button");
-            btnYes.className = "uw2-btn uw2-btn-primary";
-            btnYes.textContent = "是（8∶00 出发）";
-            btnYes.addEventListener("click", () => {
-              notice = "那好，就那么安排吧。";
-              chosenWakeHour = 8;
-              doSleep = true;
-              done();
-            });
-
-            const btnNo = document.createElement("button");
-            btnNo.className = "uw2-btn";
-            btnNo.textContent = "否（自选时间）";
-            btnNo.addEventListener("click", () => {
-              customWakeMode = true;
-              notice = "那么您想几点出发呢？";
-              render();
-            });
-
-            row.append(btnYes, btnNo);
-            box.append(ask, row);
-          } else {
-            const ask = document.createElement("div");
-            ask.style.cssText = "font-size:15px;font-weight:600;color:var(--uw2-ink);";
-            ask.textContent = "那么您想几点出发呢？（0-23）";
-
-            const ctrlRow = document.createElement("div");
-            ctrlRow.style.cssText = "display:flex;align-items:center;gap:12px;flex-wrap:wrap;";
-
-            const numInp = document.createElement("input");
-            numInp.type = "number";
-            numInp.className = "uw2-input uw2-input-num-md";
-            numInp.min = "0";
-            numInp.max = "23";
-            numInp.value = String(customWakeHour);
-
-            const slider = document.createElement("input");
-            slider.type = "range";
-            slider.className = "uw2-slider";
-            slider.style.cssText = "flex:1;min-width:180px;";
-            slider.min = "0";
-            slider.max = "23";
-            slider.value = String(customWakeHour);
-
-            const periodLabel = (hr: number) =>
-              hr < 4 || hr >= 20 ? "深夜" : hr < 8 ? "黎明" : hr < 16 ? "白天" : "黄昏";
-            const preview = document.createElement("span");
-            preview.style.cssText = "font-size:15px;font-weight:700;color:#7a4f12;min-width:100px;";
-            preview.textContent = `${customWakeHour}∶00（${periodLabel(customWakeHour)}）`;
-
-            const syncHr = bindNumericDraftPair({
-              input: numInp,
-              slider,
-              min: 0,
-              max: 23,
-              fallback: 8,
-              onChange: hr => {
-                customWakeHour = hr;
-                preview.textContent = `${customWakeHour}∶00（${periodLabel(customWakeHour)}）`;
-                btnConfirm.textContent = `${customWakeHour}∶00 出发`;
-              },
-            });
-
-            const presets = document.createElement("div");
-            presets.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
-            for (const [hr, tag] of [[0, "0∶00 深夜"], [4, "4∶00 黎明"], [8, "8∶00 上午"], [12, "12∶00 正午"], [16, "16∶00 黄昏"], [20, "20∶00 夜晚"]] as const) {
-              const pb = document.createElement("button");
-              pb.className = "uw2-btn";
-              pb.style.cssText = "padding:4px 10px !important;min-height:28px;font-size:12px;";
-              pb.textContent = tag;
-              pb.addEventListener("click", () => syncHr(hr));
-              presets.appendChild(pb);
+          const pad2 = (n: number) => String(n).padStart(2, "0");
+          const periodMeta = (hr: number): { cls: string; label: string; icon: string } => {
+            if (hr < 4 || hr >= 20) {
+              return {
+                cls: "is-night",
+                label: hr < 4 ? "深夜" : "夜晚",
+                icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
+              };
             }
+            if (hr < 8) {
+              return {
+                cls: "is-dawn",
+                label: "黎明",
+                icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M4.93 10.93l2.83 2.83M19.07 10.93l-2.83 2.83M2 18h20M7 18a5 5 0 0 1 10 0"/></svg>`,
+              };
+            }
+            if (hr < 16) {
+              return {
+                cls: "is-day",
+                label: hr < 12 ? "上午" : "正午",
+                icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`,
+              };
+            }
+            return {
+              cls: "is-dusk",
+              label: "黄昏",
+              icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10V2M4.93 10.93l2.83 2.83M19.07 10.93l-2.83 2.83M2 18h20M17 18a5 5 0 0 0-10 0"/></svg>`,
+            };
+          };
 
-            const actRow = document.createElement("div");
-            actRow.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;align-items:center;";
+          const wrap = document.createElement("div");
+          wrap.className = "uw2-inn-sleep";
 
-            const btnConfirm = document.createElement("button");
-            btnConfirm.className = "uw2-btn uw2-btn-primary";
-            btnConfirm.textContent = `${customWakeHour}∶00 出发`;
-            btnConfirm.addEventListener("click", () => {
-              notice = `${customWakeHour}∶00。\n那好，就那么安排吧。`;
-              chosenWakeHour = customWakeHour;
-              doSleep = true;
-              done();
-            });
+          const hero = document.createElement("div");
+          hero.className = "uw2-inn-sleep-hero";
+          const heroMain = document.createElement("div");
+          heroMain.className = "uw2-inn-sleep-main";
+          const icoEl = document.createElement("span");
+          icoEl.className = "uw2-inn-sleep-ico";
+          const clockEl = document.createElement("span");
+          clockEl.className = "uw2-inn-sleep-clock";
+          const periodPill = document.createElement("span");
+          periodPill.className = "uw2-pill uw2-inn-sleep-pill";
+          heroMain.append(icoEl, clockEl, periodPill);
 
-            const btnBack = document.createElement("button");
-            btnBack.className = "uw2-btn";
-            btnBack.textContent = "返回";
-            btnBack.addEventListener("click", () => {
-              customWakeMode = false;
-              notice = "明天8∶00出发。可以吗？";
-              render();
-            });
+          const btnConfirm = document.createElement("button");
+          btnConfirm.type = "button";
+          btnConfirm.className = "uw2-btn uw2-btn-primary";
+          btnConfirm.textContent = "就寝";
+          btnConfirm.addEventListener("click", () => {
+            chosenWakeHour = wakeHour;
+            doSleep = true;
+            done();
+          });
+          hero.append(heroMain, btnConfirm);
 
-            ctrlRow.append(numInp, slider, preview);
-            actRow.append(btnConfirm, btnBack);
-            box.append(ask, ctrlRow, presets, actRow);
+          const presetsGrid = document.createElement("div");
+          presetsGrid.className = "uw2-inn-presets";
+          const presetItems = [
+            [2, "02:00", "夜市"],
+            [4, "04:00", "黎明"],
+            [8, "08:00", "清晨"],
+            [12, "12:00", "正午"],
+            [16, "16:00", "黄昏"],
+            [20, "20:00", "夜晚"],
+          ] as const;
+          const presetBtns: Array<{ hour: number; btn: HTMLButtonElement }> = [];
+          for (const [hr, tm, tag] of presetItems) {
+            const pb = document.createElement("button");
+            pb.type = "button";
+            pb.className = "uw2-inn-preset-btn";
+            pb.dataset.hour = String(hr);
+            pb.innerHTML = `<span class="uw2-inn-preset-time">${tm}</span><span class="uw2-inn-preset-tag">${tag}</span>`;
+            pb.addEventListener("click", () => syncWake(hr));
+            presetBtns.push({ hour: hr, btn: pb });
+            presetsGrid.appendChild(pb);
           }
 
-          shell.h.body.appendChild(box);
+          const sliderRow = document.createElement("div");
+          sliderRow.className = "uw2-inn-slider-row";
+          const minusBtn = document.createElement("button");
+          minusBtn.type = "button";
+          minusBtn.className = "uw2-btn uw2-btn-step";
+          minusBtn.textContent = "−";
+
+          const slider = document.createElement("input");
+          slider.type = "range";
+          slider.className = "uw2-slider uw2-inn-slider";
+          slider.min = "0";
+          slider.max = "23";
+          slider.step = "1";
+
+          const plusBtn = document.createElement("button");
+          plusBtn.type = "button";
+          plusBtn.className = "uw2-btn uw2-btn-step";
+          plusBtn.textContent = "+";
+          sliderRow.append(minusBtn, slider, plusBtn);
+
+          const syncWake = (hr: number) => {
+            wakeHour = Math.max(0, Math.min(23, Math.trunc(hr)));
+            const meta = periodMeta(wakeHour);
+            hero.className = `uw2-inn-sleep-hero ${meta.cls}`;
+            icoEl.innerHTML = meta.icon;
+            clockEl.textContent = `次日 ${pad2(wakeHour)}:00`;
+            periodPill.textContent = meta.label;
+            for (const p of presetBtns) p.btn.classList.toggle("is-active", p.hour === wakeHour);
+            slider.value = String(wakeHour);
+            minusBtn.disabled = wakeHour <= 0;
+            plusBtn.disabled = wakeHour >= 23;
+          };
+
+          slider.addEventListener("input", () => syncWake(Number(slider.value)));
+          minusBtn.addEventListener("click", () => syncWake(wakeHour - 1));
+          plusBtn.addEventListener("click", () => syncWake(wakeHour + 1));
+          syncWake(wakeHour);
+
+          wrap.append(hero, presetsGrid, sliderRow);
+          shell.h.body.appendChild(wrap);
         }
       });
 

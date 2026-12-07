@@ -60,7 +60,6 @@ export class ArtRegistry {
   manifest: ArtManifest | null = null;
   overlayManifest: ArtManifest | null = null;
   overlayBaseUrl = "";
-  hdPortraits = true;
   private images = new Map<string, HTMLImageElement>();
   private loading = new Map<string, Promise<HTMLImageElement | null>>();
   private bitmaps = new Map<string, ImageBitmap>();
@@ -68,11 +67,6 @@ export class ArtRegistry {
 
   constructor(assetsBase: string) {
     this.baseUrl = assetsBase.replace(/\/+$/, "") + "/art";
-  }
-
-  /** 兼容保留接口（全量角色已统一采用复刻高清头像） */
-  setHdPortraits(_enabled: boolean): void {
-    this.hdPortraits = true;
   }
 
   /** 切换战役覆盖清单 (如外传 art/gaiden/manifest.json); 传 null 恢复纯本篇 */

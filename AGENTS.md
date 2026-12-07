@@ -11,3 +11,6 @@
 2. **Architecture & Legacy Preservation**:
    - Core layers (`web/src/scenes/`, `game/`, `ui/dos/`, `model/`, `domain/`) must stay decoupled from DOM/renderer symbols and pass `npm run check:arch`.
    - Keep `LegacyGameUI` and `tools/emu/` regression parity intact; never edit `tools/emu/regress_all.js` or `tools/emu/prep_local.py`.
+3. **Brand Art Fidelity & Clean Asset Layout**:
+   - Never replace original game logos, brand badges, credits text, or stylized title lettering with guessed system/web fonts or estimated CSS offsets; reuse existing traced SVGs or vectorize all graphic + text elements 1:1 from authentic assets so layout and proportions stay exact.
+   - Place HD assets directly under functional folders in `web/assets/art/` (keeping `sheets/hd/` only where non-HD sheet fallbacks coexist), never introduce extra `hd/` or `*_hd/` sub-nesting, and delete superseded legacy DOS image files instead of leaving orphan duplicates on disk.

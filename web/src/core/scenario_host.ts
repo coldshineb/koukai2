@@ -226,7 +226,7 @@ export class ModernScenarioHost implements IScenarioHost {
     if (faceId !== null && faceId !== 0xff && faceId !== 0xffff && (faceId & 0xc000) !== 0) {
       img.classList.remove("is-building");
       const style = this.resolveComposedStyle(faceId);
-      const cached = getComposedPortraitCached(style, faceId, Boolean(this.c?.art?.hdPortraits));
+      const cached = getComposedPortraitCached(style, faceId);
       if (cached) {
         img.src = cached;
         img.style.display = "block";
@@ -462,15 +462,13 @@ export class ModernScenarioHost implements IScenarioHost {
       };
       const noBtn = document.createElement("button");
       noBtn.type = "button";
-      noBtn.className = "uw2-step-btn";
-      noBtn.style.padding = "8px 20px";
+      noBtn.className = "uw2-btn";
       noBtn.textContent = "否";
       noBtn.addEventListener("click", e => { e.stopPropagation(); finish(false); });
 
       const yesBtn = document.createElement("button");
       yesBtn.type = "button";
       yesBtn.className = "uw2-btn uw2-btn-primary";
-      yesBtn.style.padding = "8px 22px";
       yesBtn.textContent = "是";
       yesBtn.addEventListener("click", e => { e.stopPropagation(); finish(true); });
 

@@ -801,7 +801,7 @@ export class PortScene {
     const { sys } = this.c;
     sys.mouseHide();
     this.needleDraw(0);
-    if (this.m.globals.options & 1) {
+    if (!this.c.sys?.timer?.virtual || (this.m.globals.options & 1)) {
       this.needle = dir;
       this.needleDraw(4);
     } else {
@@ -1411,7 +1411,7 @@ export class PortScene {
         this.cursor = shape;
         sys.setCursorShape(shape);
       }
-      const portBaseTicks = this.m.globals.options & 1 ? 8 : 4;
+      const portBaseTicks = !sys.timer.virtual || (this.m.globals.options & 1) ? 8 : 4;
       sys.timer.set(sys.timer.virtual ? portBaseTicks : Math.max(1, Math.round(portBaseTicks / 1.5)));
       if (effKey && di) {
         face = di - 1;

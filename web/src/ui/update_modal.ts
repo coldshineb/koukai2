@@ -75,12 +75,7 @@ export function openDomUpdateModal(ctx?: { prefs?: UserPrefs } | null): Promise<
     const repoNote = document.createElement("span");
     repoNote.className = "uw2-update-repo";
     repoNote.textContent = `仓库 ${getBuildInfo().repo} · Tag: ${getBuildInfo().releaseTag}`;
-    const closeBtn = document.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.className = "uw2-btn";
-    closeBtn.textContent = "关闭";
-    closeBtn.addEventListener("click", finish);
-    footer.append(repoNote, closeBtn);
+    footer.appendChild(repoNote);
     h.modal.appendChild(footer);
 
     const render = () => {
