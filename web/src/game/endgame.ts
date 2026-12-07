@@ -2,7 +2,6 @@
 // 原版: 对话窗口 0x2ea → 保存进度 (16ee2 → 16cf0) → 淡黑 → 175ca 收尾 → INT 65h 把 主角名字符串、国籍 ×2、核对值 交给 KOUKAI2.COM → 结束码 1
 //   → KOUKAI2.COM 运行 END.EXE (game/ending.ts)。网页版以 MainExit 例外带着同样的参数离开游戏循环, 由 main.ts 接着运行结局。
 import { Commands, type CommandsSceneHost } from "../scenes/commands.ts";
-import type { GameContext } from "../core/context.ts";
 import { GameConst, OptionFlag } from "../model/flags.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { captureConsoleText, toSimp } from "../ui/text_util.ts";

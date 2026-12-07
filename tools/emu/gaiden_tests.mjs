@@ -24,7 +24,7 @@ export { BGM } from "../../web/src/core/audio.ts";
 export { StoryRunner } from "../../web/src/game/story_runner.ts";
 export { ScenarioMemoryAdapter, ENV_COMMON, ENV_HERO } from "../../web/src/game/scenario_adapter.ts";
 export { settleGaidenPirateTribute } from "../../web/src/game/gaiden_callbacks.ts";
-export { collectTradeLogEntries, appendTradeLog, clearTradeLogsBuffer, collectAvailableCaptains, getWorkState, setWorkCurParam, personRawBytes } from "../../web/src/model/world_helpers.ts";
+export { collectTradeLogEntries, appendTradeLog, clearTradeLogsBuffer, collectAvailableCaptains, getWorkState, setWorkCurParam, personRawBytes, heroShipSlot } from "../../web/src/model/world_helpers.ts";
 export { getPersonPortraitSrc } from "../../web/src/ui/modal_base.ts";
 export { convertGaidenSlotBytes, GAIDEN_LEGACY_SLOT_SIZE } from "../../web/src/save/legacy_import.ts";
 export {
@@ -52,6 +52,7 @@ export { GameClock } from "../../web/src/game/clock.ts";
 export { Buildings } from "../../web/src/scenes/buildings.ts";
 export { ItemShop } from "../../web/src/scenes/itemshop.ts";
 export { Duel } from "../../web/src/scenes/duel.ts";
+export { NavalBattle } from "../../web/src/scenes/battle.ts";
 export { cprintf } from "../../web/src/ui/dos/printf.ts";
 export { Kao } from "../../web/src/decoders/kao.ts";
 export { runDomBelongings } from "../../web/src/ui/belongings_modal.ts";
@@ -1044,30 +1045,42 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
   const art = new M.ArtRegistry("./assets");
   art.manifest = uwManifest;
 
-  // 1) UW2 base mode uses +0x55 (85)
+  // 1) UW2 base mode uses +0x55 (85) -> HD discoveries pool
   assert.equal(art.itemIconOffset(), 0x55);
-  assert.equal(art.itemUrl(0), "./assets/art/discoveries/disc_085.png");
+  assert.equal(art.itemUrl(0), "./assets/art/hd/discoveries/disc_085.png");
+  for (let i = 0; i < 128; i++) {
+    const fn = `disc_${String(i).padStart(3, "0")}.png`;
+    const diskPath = path.join(assets, `art/hd/discoveries/${fn}`);
+    assert.ok(fs.existsSync(diskPath), `Missing UW2 HD discovery PNG ${fn}`);
+    assert.ok(fs.statSync(diskPath).size > 1024, `UW2 HD PNG ${fn} unexpectedly small`);
+  }
   for (let i = 0; i < worldUw2.tables.items.length; i++) {
     const it = worldUw2.tables.items[i];
     const url = art.itemUrl(it.icon);
     const expectedIdx = String(it.icon + 0x55).padStart(3, "0");
-    assert.equal(url, `./assets/art/discoveries/disc_${expectedIdx}.png`, `UW2 item[${i}] (${it.name}) mismatch`);
-    assert.ok(fs.existsSync(path.join(assets, `art/discoveries/disc_${expectedIdx}.png`)), `Missing UW2 item PNG disc_${expectedIdx}.png`);
+    assert.equal(url, `./assets/art/hd/discoveries/disc_${expectedIdx}.png`, `UW2 item[${i}] (${it.name}) mismatch`);
+    assert.ok(fs.existsSync(path.join(assets, `art/hd/discoveries/disc_${expectedIdx}.png`)), `Missing UW2 HD item PNG disc_${expectedIdx}.png`);
   }
 
   // 2) Gaiden overlay uses +0x68 (104), fixing 匕首=disc_104 instead of disc_085 (penguin)
   art.setCampaignOverlay(gdManifest, "gaiden");
   assert.equal(art.itemIconOffset(), 0x68);
-  assert.equal(art.itemUrl(0), "./assets/art/gaiden/discoveries/disc_104.png");
-  assert.notEqual(art.itemUrl(0), "./assets/art/gaiden/discoveries/disc_085.png");
+  assert.equal(art.itemUrl(0), "./assets/art/gaiden/hd/discoveries/disc_104.png");
+  assert.notEqual(art.itemUrl(0), "./assets/art/gaiden/hd/discoveries/disc_085.png");
+  for (const k of Object.keys(gdManifest.discoveries)) {
+    const fn = `disc_${String(Number(k)).padStart(3, "0")}.png`;
+    const diskPath = path.join(assets, `art/gaiden/hd/discoveries/${fn}`);
+    assert.ok(fs.existsSync(diskPath), `Missing Gaiden HD discovery PNG ${fn}`);
+    assert.ok(fs.statSync(diskPath).size > 1024, `Gaiden HD PNG ${fn} unexpectedly small`);
+  }
 
   for (const [tag, wDoc] of [["Miranda", worldMiranda], ["Salvador", worldSalvador]]) {
     for (let i = 0; i < wDoc.tables.items.length; i++) {
       const it = wDoc.tables.items[i];
       const url = art.itemUrl(it.icon);
       const expectedIdx = String(it.icon + 0x68).padStart(3, "0");
-      assert.equal(url, `./assets/art/gaiden/discoveries/disc_${expectedIdx}.png`, `${tag} item[${i}] (${it.name}) icon=${it.icon} mismatch`);
-      assert.ok(fs.existsSync(path.join(assets, `art/gaiden/discoveries/disc_${expectedIdx}.png`)), `Missing Gaiden item PNG disc_${expectedIdx}.png`);
+      assert.equal(url, `./assets/art/gaiden/hd/discoveries/disc_${expectedIdx}.png`, `${tag} item[${i}] (${it.name}) icon=${it.icon} mismatch`);
+      assert.ok(fs.existsSync(path.join(assets, `art/gaiden/hd/discoveries/disc_${expectedIdx}.png`)), `Missing Gaiden HD item PNG disc_${expectedIdx}.png`);
     }
   }
 
@@ -1079,17 +1092,17 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
     const diskRel = url.replace("./assets/", "");
     assert.ok(fs.existsSync(path.join(assets, diskRel)), `Missing discovery file on disk: ${diskRel}`);
   }
-  assert.equal(art.discoveryUrl(98), "./assets/art/gaiden/discoveries/disc_098.png"); // 狮身人面像
-  assert.equal(art.discoveryUrl(9), "./assets/art/discoveries/disc_009.png"); // 莱昂企鹅
+  assert.equal(art.discoveryUrl(98), "./assets/art/gaiden/hd/discoveries/disc_098.png"); // 狮身人面像
+  assert.equal(art.discoveryUrl(9), "./assets/art/hd/discoveries/disc_009.png"); // 莱昂企鹅
 
   // 3) Kao.drawItemIcon draws Gaiden itemEntry (+0x68) and reverts cleanly when overlay is cleared
   const drawnPaths = [];
   const mockScr = { drawImage(img) { drawnPaths.push(img?.src ?? img); } };
   const kao = new M.Kao(art);
   art.loadImage = async () => null; // prevent async image load in Node
-  art.images.set("./assets/art/gaiden/discoveries/disc_104.png", { src: "disc_104", naturalWidth: 48, naturalHeight: 48 });
-  art.images.set("./assets/art/gaiden/discoveries/disc_164.png", { src: "disc_164", naturalWidth: 48, naturalHeight: 48 });
-  art.images.set("./assets/art/discoveries/disc_085.png", { src: "uw2_disc_085", naturalWidth: 48, naturalHeight: 48 });
+  art.images.set("./assets/art/gaiden/hd/discoveries/disc_104.png", { src: "disc_104", naturalWidth: 256, naturalHeight: 256 });
+  art.images.set("./assets/art/gaiden/hd/discoveries/disc_164.png", { src: "disc_164", naturalWidth: 256, naturalHeight: 256 });
+  art.images.set("./assets/art/hd/discoveries/disc_085.png", { src: "uw2_disc_085", naturalWidth: 256, naturalHeight: 256 });
   assert.equal(kao.drawItemIcon(mockScr, 0, 0x10, 0xc0, true), 0);
   assert.equal(kao.drawItemIcon(mockScr, 60, 0x10, 0xc0, true), 0);
   art.setCampaignOverlay(null);
@@ -1193,14 +1206,14 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
     // Initial selection is index 0 -> 匕首 (icon=0 -> disc_104.png)
     let imgs = findAll(fakeBody, el => el.tagName === "IMG");
     assert.equal(imgs.length, 1);
-    assert.equal(imgs[0].src, "./assets/art/gaiden/discoveries/disc_104.png");
+    assert.equal(imgs[0].src, "./assets/art/gaiden/hd/discoveries/disc_104.png");
     // Click each item row and confirm its illustration matches disc_(104 + item.icon).png
     for (let idx = 0; idx < testIds.length; idx++) {
       const rows = findAll(fakeBody, el => el.tagName === "BUTTON" && el.classList.contains("uw2-row-card"));
       rows[idx].dispatch("click", {});
       imgs = findAll(fakeBody, el => el.tagName === "IMG");
       const it = st.model.item(testIds[idx]);
-      const expected = `./assets/art/gaiden/discoveries/disc_${String(it.icon + 0x68).padStart(3, "0")}.png`;
+      const expected = `./assets/art/gaiden/hd/discoveries/disc_${String(it.icon + 0x68).padStart(3, "0")}.png`;
       assert.equal(imgs[0]?.src, expected, `runDomBelongings row ${idx} (item ${testIds[idx]}) expected ${expected}`);
     }
     const closeBtn = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0];
@@ -1247,6 +1260,68 @@ await test("Gaiden portrait fallback resolves Miranda/Salvador saves cleanly and
   art.setCampaignOverlay(null);
   const stUw2 = new M.GameState(uw2Init, schema);
   assert.equal(await M.getPersonPortraitSrc(art, M.personRawBytes(stUw2.model.person(0)), { isGaiden: false, personId: 0 }), "./assets/art/hd/portraits/named/portrait_000.png");
+});
+
+await test("NavalBattle.desert advances linked list past loyal captains and removes disloyal ones without hanging", async () => {
+  const battleData = JSON.parse(fs.readFileSync(path.join(assets, "data/battle.json"), "utf8"));
+  const st = new M.GameState(uw2Init, schema);
+  const m = st.model;
+  const msgs = [];
+  const removed = [];
+  const heroFleetAddr = m.fleet(m.heroPerson().fleet).addr;
+  const mockSea = {
+    fleet: heroFleetAddr,
+    c: {
+      state: st,
+      message: (id) => msgs.push(id),
+      menu: { waitPrompt: async () => {} },
+      sys: { rng: { random: () => 0 } },
+    },
+    P: { battle: battleData },
+    b: { removeShip: (i) => removed.push(i) },
+  };
+  const nb = new M.NavalBattle(mockSea);
+  nb.talkWin = async () => ({ op_win_close: async () => {} });
+
+  // Outgunned hero fleet: [9d40] + 0x14 <= [9d42]
+  nb.set16(0x9d40, 10);
+  nb.set16(0x9d42, 100);
+  nb.set16(0x97e0, 0x9800);
+  nb.set16(0x97e0 + 4, nb.heroFleet);
+
+  const p0 = m.heroPerson();
+  const p1 = m.person(1);
+  const p2 = m.person(2);
+  const p3 = m.person(3);
+  p1.loyalty = 80; // >= 0x28 (loyal)
+  p2.loyalty = 20; // <  0x28 (disloyal)
+  p3.loyalty = 60; // >= 0x28 (loyal)
+  m.crewSlot(2).captain = 2;
+
+  const nodes = [
+    { ptr: 0x9800, person: p0, slot: 0, cell: 0x010, next: 0x9818 },
+    { ptr: 0x9818, person: p1, slot: 1, cell: 0x020, next: 0x9830 },
+    { ptr: 0x9830, person: p2, slot: 2, cell: 0x030, next: 0x9848 },
+    { ptr: 0x9848, person: p3, slot: 3, cell: 0x040, next: 0 },
+  ];
+  for (const n of nodes) {
+    nb.set16(n.ptr + 0, n.person.addr);
+    nb.set16(n.ptr + 2, M.heroShipSlot(m, n.slot).addr);
+    nb.set16(n.ptr + 4, n.cell);
+    nb.set16(n.ptr + 8, n.next);
+  }
+  nb.set8(0x8e14 + 0x030, 0x85);
+
+  await nb.desert();
+
+  assert.deepEqual(removed, [2]);
+  assert.equal(msgs.length, 1);
+  assert.equal(nb.u16(0x9800 + 8), 0x9818);
+  assert.equal(nb.u16(0x9818 + 8), 0x9848);
+  assert.equal(nb.u16(0x9848 + 8), 0);
+  assert.equal(nb.u8(0x8e14 + 0x030), 0x05);
+  assert.equal(p2.role, 0);
+  assert.equal(p2.fleet, 0xff);
 });
 
 console.log(`[gaiden_tests] passed=${passed} failed=${failed}`);

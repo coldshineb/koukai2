@@ -199,7 +199,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
         if (imgUrl) {
           const img = document.createElement("img");
           img.src = imgUrl;
-          img.style.cssText = "width:80px;height:80px;object-fit:contain;border-radius:8px;border:1px solid var(--uw2-gold);background:#141c2b;image-rendering:pixelated;flex-shrink:0;";
+          img.style.cssText = "width:80px;height:80px;object-fit:contain;border-radius:8px;border:1px solid var(--uw2-gold);background:#141c2b;flex-shrink:0;";
           head.appendChild(img);
         }
         const titleBox = document.createElement("div");

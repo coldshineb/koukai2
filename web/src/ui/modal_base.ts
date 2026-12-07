@@ -1235,7 +1235,7 @@ export function runDomInfoLines(
       wrap.style.cssText = "display:flex;gap:14px;align-items:flex-start;";
       const img = document.createElement("img");
       img.src = imageUrl;
-      img.style.cssText = "width:clamp(96px,6.5vw,132px);height:clamp(96px,6.5vw,132px);object-fit:contain;border-radius:8px;border:1px solid var(--uw2-gold);background:#141c2b;image-rendering:pixelated;flex-shrink:0;";
+      img.style.cssText = "width:clamp(96px,6.5vw,132px);height:clamp(96px,6.5vw,132px);object-fit:contain;border-radius:8px;border:1px solid var(--uw2-gold);background:#141c2b;flex-shrink:0;";
       const col = document.createElement("div");
       col.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;";
       for (const line of lines) {

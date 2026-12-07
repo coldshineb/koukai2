@@ -386,8 +386,9 @@ export class ArtRegistry {
   discoveryEntry(id: number): ArtEntry | null {
     const k = String(id & 0xff);
     const ov = this.overlayManifest?.discoveries?.[k];
-    if (ov) return this.markOverlay(ov);
-    return this.manifest?.discoveries[k] ?? null;
+    if (ov) return this.markOverlay({ ...ov, path: `hd/${ov.path}` });
+    const base = this.manifest?.discoveries[k] ?? null;
+    return base ? { ...base, path: `hd/${base.path}` } : null;
   }
 
   /** 道具小图在 discoveries 图集池中的起始索引偏移（本篇 0x55 = 85；外传新增 19 格发现物后移至 0x68 = 104） */

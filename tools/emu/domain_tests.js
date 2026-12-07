@@ -794,6 +794,45 @@
               const ec = seaNpc._exactFleetCoord(H);
               check("_exactFleetCoord preserves sub-tile interpolation in open water", Math.abs(ec[0] - (gx + 0x3b / 0x3c)) < 1e-6 && Math.abs(ec[1] - (gy + 0x1e / 0x3c)) < 1e-6, { gx, gy, ec });
             }
+            let southCorner = null;
+            for (let y = 3; y < 68 && !southCorner; y++) {
+              for (let x = 4; x < 68 && !southCorner; x++) {
+                const isWater2x2 =
+                  seaNpc.mapBuf[y * 0x60 + x] < 0x34 &&
+                  seaNpc.mapBuf[y * 0x60 + x + 1] < 0x34 &&
+                  seaNpc.mapBuf[(y + 1) * 0x60 + x] < 0x34 &&
+                  seaNpc.mapBuf[(y + 1) * 0x60 + x + 1] < 0x34;
+                if (!isWater2x2) continue;
+                const southLand = seaNpc.mapBuf[(y + 2) * 0x60 + x] >= 0x34;
+                const swColWater =
+                  seaNpc.mapBuf[y * 0x60 + x - 1] < 0x34 &&
+                  seaNpc.mapBuf[(y + 1) * 0x60 + x - 1] < 0x34 &&
+                  seaNpc.mapBuf[(y + 2) * 0x60 + x - 1] < 0x34 &&
+                  seaNpc.mapBuf[(y + 2) * 0x60 + x - 2] < 0x34 &&
+                  seaNpc.mapBuf[(y + 2) * 0x60 + x - 3] < 0x34;
+                const seLandWater = seaNpc.mapBuf[(y + 2) * 0x60 + x + 1] < 0x34;
+                if (southLand && swColWater && seLandWater) southCorner = { x, y };
+              }
+            }
+            if (southCorner) {
+              const gx = (seaNpc.item * 0x2d0 + seaNpc.bda6 + southCorner.x) % 0x870;
+              const gy = seaNpc.bdaa + southCorner.y;
+              H.x = gx; H.y = gy; H.subX = 0x05; H.subY = 0x32;
+              seaNpc.resetSeaInterp();
+              seaNpc.beginSeaStepSnapshot();
+              // Move NW completely clear of the south headland corner: static _exactFleetCoord pops south, rawInterp stays monotone NW
+              H.x = (gx - 3 + 0x870) % 0x870; H.y = gy; H.subX = 0x30; H.subY = 0x28;
+              seaNpc.commitSeaStepSnapshot();
+              const rp = seaNpc._seaInterp.rawPrev.get(H.addr);
+              const rc = seaNpc._seaInterp.rawCurr.get(H.addr);
+              const cp = seaNpc._seaInterp.prev.get(H.addr);
+              const cc = seaNpc._seaInterp.curr.get(H.addr);
+              check(
+                "rawInterp snapshots stay monotone NW off coastal corner without backward Y unclamp pop",
+                Boolean(rp && rc && cp && cc && cp[1] === gy && cc[1] > gy && rc[1] < rp[1]),
+                { rp, rc, cp, cc },
+              );
+            }
           }
           // Case 11: NPC port entry docks cleanly around capes, narrow straits, and inland harbor icons
           {

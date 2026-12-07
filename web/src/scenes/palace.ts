@@ -124,7 +124,6 @@ export class Palace {
   }
 
   async run(): Promise<unknown> {
-    const b = this.b;
     const m = this.m;
     const hd = m.heroInfo();
     const { sys } = this.c;

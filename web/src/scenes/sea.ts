@@ -25,7 +25,6 @@ import {
   fleetShipSlot,
   getFleetRouteExtra,
   getFoodRationPct,
-  getPartySalaryUnit,
   getPortEcoExtra,
   getSeaEncounter,
   getSeaEncounterIndex,
@@ -105,9 +104,13 @@ export interface SeaInterpState {
   prev: Map<number, [number, number]>;
   curr: Map<number, [number, number]>;
   pendingPrev: Map<number, [number, number]>;
+  rawPrev: Map<number, [number, number]>;
+  rawCurr: Map<number, [number, number]>;
+  rawPendingPrev: Map<number, [number, number]>;
   seq: number;
   stepStartMs: number;
   steerSnapHero: [number, number] | null;
+  rawSteerSnapHero: [number, number] | null;
 }
 
 export interface SeaStatsSummary {
@@ -210,6 +213,13 @@ export class SeaScene extends PortScene {
 
   wrapDeltaX(ax: number, bx: number): number {
     let d = seaS16(bx) - seaS16(ax);
+    if (d > 0x438) d -= 0x870;
+    else if (d < -0x438) d += 0x870;
+    return d;
+  }
+
+  _wrapFloatDeltaX(ax: number, bx: number): number {
+    let d = bx - ax;
     if (d > 0x438) d -= 0x870;
     else if (d < -0x438) d += 0x870;
     return d;
@@ -461,6 +471,16 @@ export class SeaScene extends PortScene {
     this.invalidate(24 * dy + dx);
   }
 
+  _rawFleetCoord(fl: FleetView): [number, number] {
+    const rawSubX = Math.max(-0.99, Math.min(0.99, seaS8(fl.subX) / 60));
+    const rawSubY = Math.max(-0.99, Math.min(0.99, seaS8(fl.subY) / 60));
+    const bx = ((seaS16(this.wx(fl.addr)) % 0x870) + 0x870) % 0x870;
+    const by = Math.max(0, Math.min(0x438 - 1, seaS16(this.wy(fl.addr))));
+    const wx = (((bx + rawSubX) % 0x870) + 0x870) % 0x870;
+    const wy = Math.max(0, Math.min(0x438 - 1, by + rawSubY));
+    return [wx, wy];
+  }
+
   _exactFleetCoord(fl: FleetView): [number, number] {
     const rawSubX = Math.max(-0.99, Math.min(0.99, seaS8(fl.subX) / 60));
     const rawSubY = Math.max(-0.99, Math.min(0.99, seaS8(fl.subY) / 60));
@@ -496,16 +516,22 @@ export class SeaScene extends PortScene {
     return [wx, wy];
   }
 
-  _snapshotFleets(targetMap: Map<number, [number, number]>): void {
+  _snapshotFleets(
+    targetMap: Map<number, [number, number]>,
+    rawMap?: Map<number, [number, number]>,
+  ): void {
     targetMap.clear();
+    rawMap?.clear();
     const m = this.m;
     const heroFl = fleetByAddr(m, this.fleet);
     targetMap.set(this.fleet, this._exactFleetCoord(heroFl));
+    rawMap?.set(this.fleet, this._rawFleetCoord(heroFl));
     for (let k = 0; k < WorldConst.TOTAL_FLEETS; k++) {
       const fl = m.fleet(k);
       if (fl.addr === this.fleet) continue;
       if ((fl.flags & FleetFlag.IN_PORT) || !(fl.flags & FleetFlag.AT_SEA)) continue;
       targetMap.set(fl.addr, this._exactFleetCoord(fl));
+      rawMap?.set(fl.addr, this._rawFleetCoord(fl));
     }
   }
 
@@ -519,15 +545,38 @@ export class SeaScene extends PortScene {
     return this._seaInterp!;
   }
 
+  /** 计算海上单逻辑步基准时长（ms）：校准 32px 高清视口与无阻塞累加器下的航行节奏，还原原版实机流速 */
+  calcSeaStepMs(): number {
+    return Math.max(TICK_MS * 2, (1 + (this.m.globals.seaSpeed || 0)) * TICK_MS * 2);
+  }
+
   resetSeaInterp(): void {
     const now = this._seaClockNow();
-    const stepMs = Math.max(TICK_MS, (1 + (this.m.globals.seaSpeed || 0)) * TICK_MS);
+    const stepMs = this.calcSeaStepMs();
     const prev = new Map<number, [number, number]>();
     const curr = new Map<number, [number, number]>();
     const pendingPrev = new Map<number, [number, number]>();
-    this._snapshotFleets(prev);
+    const rawPrev = new Map<number, [number, number]>();
+    const rawCurr = new Map<number, [number, number]>();
+    const rawPendingPrev = new Map<number, [number, number]>();
+    this._snapshotFleets(prev, rawPrev);
     for (const [addr, pos] of prev) curr.set(addr, [pos[0], pos[1]]);
-    this._seaInterp = { accumMs: 0, lastWallMs: now, stepMs, prev, curr, pendingPrev, seq: 0, stepStartMs: now, steerSnapHero: null };
+    for (const [addr, pos] of rawPrev) rawCurr.set(addr, [pos[0], pos[1]]);
+    this._seaInterp = {
+      accumMs: 0,
+      lastWallMs: now,
+      stepMs,
+      prev,
+      curr,
+      pendingPrev,
+      rawPrev,
+      rawCurr,
+      rawPendingPrev,
+      seq: 0,
+      stepStartMs: now,
+      steerSnapHero: null,
+      rawSteerSnapHero: null,
+    };
     this._seaSubStepsThisFrame = 0;
   }
 
@@ -535,10 +584,15 @@ export class SeaScene extends PortScene {
     const st = this._ensureSeaInterp();
     st.stepStartMs = seaNowMs();
     st.pendingPrev ??= new Map();
-    this._snapshotFleets(st.pendingPrev);
+    st.rawPendingPrev ??= new Map();
+    this._snapshotFleets(st.pendingPrev, st.rawPendingPrev);
     if (st.steerSnapHero) {
       st.pendingPrev.set(this.fleet, st.steerSnapHero);
       st.steerSnapHero = null;
+    }
+    if (st.rawSteerSnapHero) {
+      st.rawPendingPrev.set(this.fleet, st.rawSteerSnapHero);
+      st.rawSteerSnapHero = null;
     }
   }
 
@@ -546,27 +600,39 @@ export class SeaScene extends PortScene {
     const st = this._ensureSeaInterp();
     const wallNow = seaNowMs();
     const bigPause = wallNow - st.stepStartMs > 160;
-    this._snapshotFleets(st.curr);
-    const nextPrev = st.pendingPrev ?? st.prev;
-    for (const [addr, curPos] of st.curr) {
-      const prevPos = nextPrev.get(addr);
-      if (bigPause || !prevPos) {
-        nextPrev.set(addr, [curPos[0], curPos[1]]);
-        continue;
+    this._snapshotFleets(st.curr, st.rawCurr);
+    const reconcilePrev = (
+      currMap: Map<number, [number, number]>,
+      nextPrev: Map<number, [number, number]>,
+    ): void => {
+      for (const [addr, curPos] of currMap) {
+        const prevPos = nextPrev.get(addr);
+        if (bigPause || !prevPos) {
+          nextPrev.set(addr, [curPos[0], curPos[1]]);
+          continue;
+        }
+        const dx = this._wrapFloatDeltaX(prevPos[0], curPos[0]);
+        const dy = curPos[1] - prevPos[1];
+        if (Math.hypot(dx, dy) > 2.5) nextPrev.set(addr, [curPos[0], curPos[1]]);
       }
-      const dx = this.wrapDeltaX(prevPos[0], curPos[0]);
-      const dy = curPos[1] - prevPos[1];
-      if (Math.hypot(dx, dy) > 2.5) nextPrev.set(addr, [curPos[0], curPos[1]]);
-    }
+    };
+    const nextPrev = st.pendingPrev ?? st.prev;
+    reconcilePrev(st.curr, nextPrev);
     if (st.pendingPrev) {
       st.pendingPrev = st.prev;
       st.prev = nextPrev;
+    }
+    const nextRawPrev = st.rawPendingPrev ?? st.rawPrev;
+    reconcilePrev(st.rawCurr, nextRawPrev);
+    if (st.rawPendingPrev) {
+      st.rawPendingPrev = st.rawPrev;
+      st.rawPrev = nextRawPrev;
     }
     if (bigPause) {
       st.accumMs = 0;
       st.lastWallMs = this._seaClockNow();
     }
-    st.stepMs = Math.max(TICK_MS, (1 + (this.m.globals.seaSpeed || 0)) * TICK_MS);
+    st.stepMs = this.calcSeaStepMs();
     st.seq++;
   }
 
@@ -585,9 +651,8 @@ export class SeaScene extends PortScene {
   async waitSeaStepPace(): Promise<void> {
     const sys = this.c.sys, menu = this.c.menu!, g = this.m.globals;
     const st = this._ensureSeaInterp();
-    const calcStepMs = (): number => Math.max(TICK_MS, (1 + (g.seaSpeed || 0)) * TICK_MS);
     const readNow = (): number => this._seaClockNow();
-    st.stepMs = calcStepMs();
+    st.stepMs = this.calcSeaStepMs();
     let now = readNow();
     let dt = Math.max(0, Math.min(80, now - st.lastWallMs));
     st.lastWallMs = now;
@@ -605,22 +670,29 @@ export class SeaScene extends PortScene {
         const tBefore = seaNowMs();
         await this.seaInput();
         const modalDelay = seaNowMs() - tBefore > 60;
-        st.stepMs = calcStepMs();
+        st.stepMs = this.calcSeaStepMs();
         if (this.timeAbort() || g.port !== GameConst.EMPTY_SLOT || this._pendingTeleportPort !== undefined) return;
         const nowStopped = Boolean(g.seaFlags2 & 0x20);
         if (!nowStopped && (prevStopped || F.dir !== prevDir)) {
-          const prevPos = st.prev.get(this.fleet);
-          const currPos = st.curr.get(this.fleet);
-          if (prevPos && currPos) {
-            const alpha = Math.max(0, Math.min(1, st.stepMs > 0 ? st.accumMs / st.stepMs : 1));
-            const dx = this.wrapDeltaX(prevPos[0], currPos[0]);
+          const alpha = Math.max(0, Math.min(1, st.stepMs > 0 ? st.accumMs / st.stepMs : 1));
+          const captureSteerPos = (
+            prevMap: Map<number, [number, number]> | undefined,
+            currMap: Map<number, [number, number]> | undefined,
+          ): [number, number] | null => {
+            const prevPos = prevMap?.get(this.fleet);
+            const currPos = currMap?.get(this.fleet);
+            if (!prevPos || !currPos) return null;
+            const dx = this._wrapFloatDeltaX(prevPos[0], currPos[0]);
             const dy = currPos[1] - prevPos[1];
-            if (Math.hypot(dx, dy) <= 2.5) {
-              const wx = (((prevPos[0] + dx * alpha) % 0x870) + 0x870) % 0x870;
-              const wy = Math.max(0, Math.min(0x438 - 1, prevPos[1] + dy * alpha));
-              st.steerSnapHero = [wx, wy];
-            }
-          }
+            if (Math.hypot(dx, dy) > 2.5) return null;
+            const wx = (((prevPos[0] + dx * alpha) % 0x870) + 0x870) % 0x870;
+            const wy = Math.max(0, Math.min(0x438 - 1, prevPos[1] + dy * alpha));
+            return [wx, wy];
+          };
+          const snapPos = captureSteerPos(st.prev, st.curr);
+          if (snapPos) st.steerSnapHero = snapPos;
+          const rawSnapPos = captureSteerPos(st.rawPrev, st.rawCurr);
+          if (rawSnapPos) st.rawSteerSnapHero = rawSnapPos;
           st.accumMs = 0;
           st.lastWallMs = readNow();
           return;
@@ -635,7 +707,7 @@ export class SeaScene extends PortScene {
       now = readNow();
       dt = Math.max(0, Math.min(80, now - st.lastWallMs));
       st.lastWallMs = now;
-      st.stepMs = calcStepMs();
+      st.stepMs = this.calcSeaStepMs();
       const scale = Math.max(0, sys.timeScale ?? 1);
       if (scale > 0) st.accumMs += dt * scale;
     }

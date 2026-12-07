@@ -891,14 +891,13 @@ input[type="range"]:disabled {
   align-items: flex-start;
 }
 .uw2-land-disc-img {
-  width: 96px;
-  height: 72px;
-  object-fit: contain;
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
   border-radius: 6px;
   border: 1px solid rgba(154, 119, 56, 0.55);
   background: #142238;
   flex-shrink: 0;
-  image-rendering: pixelated;
 }
 .uw2-land-disc-desc {
   font-size: 12.5px;
@@ -4106,6 +4105,8 @@ body[data-uw2-modal="open"] .uw2-dialog-floating {
   max-width: 100%;
   max-height: 160px;
   object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid var(--uw2-gold);
 }
 @media (max-width: 760px) {
   .uw2-talk-split,

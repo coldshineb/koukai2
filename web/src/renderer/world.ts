@@ -364,6 +364,18 @@ let hdPortWaitStartMs = 0;
 let lastHdSeaReady = false;
 let hdSeaWaitStartMs = 0;
 
+interface SeaVisClampBias {
+  cx: number;
+  cy: number;
+  visX: number;
+  visY: number;
+  lastMs: number;
+  lastRawX: number;
+  lastRawY: number;
+}
+const seaVisClampBias = new Map<number, SeaVisClampBias>();
+let seaVisBiasScene: SeaScene | null = null;
+
 /** 出海或回主菜单时清理港内 2D 离屏画布、调色盘/挤压图集及海图块缓存 */
 export function releaseWorldRendererCaches() {
   palSheetCache.clear();
@@ -374,6 +386,8 @@ export function releaseWorldRendererCaches() {
   seaChunkDiscSig = -1;
   seaBufCache = null;
   seaBufKey = "";
+  seaVisClampBias.clear();
+  seaVisBiasScene = null;
   lastHdPortId = -1;
   lastHdPortW = 0;
   lastHdPortH = 0;
@@ -992,25 +1006,72 @@ function isGlobalSeaTileLand(seaScene: SeaScene, wx: number, wy: number): boolea
   return false;
 }
 
-function clampVisualSeaFootprint(seaScene: SeaScene, wx: number, wy: number): [number, number] {
+function isFootprint2x2Water(seaScene: SeaScene, bx: number, by: number): boolean {
+  return !isGlobalSeaTileLand(seaScene, bx, by)
+    && !isGlobalSeaTileLand(seaScene, bx + 1, by)
+    && !isGlobalSeaTileLand(seaScene, bx, by + 1)
+    && !isGlobalSeaTileLand(seaScene, bx + 1, by + 1);
+}
+
+function clampVisualSeaFootprint(
+  seaScene: SeaScene,
+  wx: number,
+  wy: number,
+  preferClampAxis: "x" | "y" | null = null,
+): [number, number] {
   if (!seaScene?.wm?.decode) return [wrapMod(wx, SEA_WORLD_W), clamp(wy, 0, SEA_WORLD_H - 1)];
   const nwx = wrapMod(wx, SEA_WORLD_W);
   const nwy = clamp(wy, 0, SEA_WORLD_H - 1);
   const bx = Math.floor(nwx);
   const by = Math.floor(nwy);
-  let fx = nwx - bx;
-  let fy = nwy - by;
-  if (fx > 0 && (isGlobalSeaTileLand(seaScene, bx + 2, by) || isGlobalSeaTileLand(seaScene, bx + 2, by + 1))) {
-    fx = 0;
+  const fx = nwx - bx;
+  const fy = nwy - by;
+  const clampInCell = (
+    cx: number,
+    cy: number,
+    cfx: number,
+    cfy: number,
+    pref: "x" | "y" | null,
+  ): [number, number] => {
+    let xOff = cfx;
+    let yOff = cfy;
+    if (xOff > 0 && (isGlobalSeaTileLand(seaScene, cx + 2, cy) || isGlobalSeaTileLand(seaScene, cx + 2, cy + 1))) {
+      xOff = 0;
+    }
+    if (yOff > 0 && (isGlobalSeaTileLand(seaScene, cx, cy + 2) || isGlobalSeaTileLand(seaScene, cx + 1, cy + 2))) {
+      yOff = 0;
+    }
+    if (xOff > 0 && yOff > 0 && isGlobalSeaTileLand(seaScene, cx + 2, cy + 2)) {
+      if (pref === "y") yOff = 0;
+      else if (pref === "x") xOff = 0;
+      else if (xOff >= yOff) yOff = 0;
+      else xOff = 0;
+    }
+    return [wrapMod(cx + xOff, SEA_WORLD_W), clamp(cy + yOff, 0, SEA_WORLD_H - 1)];
+  };
+  if (isFootprint2x2Water(seaScene, bx, by)) {
+    return clampInCell(bx, by, fx, fy, preferClampAxis);
   }
-  if (fy > 0 && (isGlobalSeaTileLand(seaScene, bx, by + 2) || isGlobalSeaTileLand(seaScene, bx + 1, by + 2))) {
-    fy = 0;
+  const neighbors: [number, number][] = [
+    [wrapMod(bx - 1, SEA_WORLD_W), by],
+    [wrapMod(bx + 1, SEA_WORLD_W), by],
+    [bx, by - 1],
+    [bx, by + 1],
+  ];
+  let bestPos: [number, number] | null = null;
+  let bestDist = Infinity;
+  for (const [nx, ny] of neighbors) {
+    if (ny < 0 || ny >= SEA_WORLD_H - 1 || !isFootprint2x2Water(seaScene, nx, ny)) continue;
+    const cfx = clamp(wrapSignedDelta(nwx - nx, SEA_WORLD_W), 0, 0.999);
+    const cfy = clamp(nwy - ny, 0, 0.999);
+    const [px, py] = clampInCell(nx, ny, cfx, cfy, null);
+    const dist = Math.hypot(wrapSignedDelta(px - nwx, SEA_WORLD_W), py - nwy);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestPos = [px, py];
+    }
   }
-  if (fx > 0 && fy > 0 && isGlobalSeaTileLand(seaScene, bx + 2, by + 2)) {
-    if (fx >= fy) fy = 0;
-    else fx = 0;
-  }
-  return [wrapMod(bx + fx, SEA_WORLD_W), clamp(by + fy, 0, SEA_WORLD_H - 1)];
+  return bestPos ?? clampInCell(bx, by, fx, fy, preferClampAxis);
 }
 
 function exactFleetPos(seaScene: SeaScene, fl: FleetView): [number, number] {
@@ -1038,23 +1099,130 @@ function exactFleetPos(seaScene: SeaScene, fl: FleetView): [number, number] {
   return clampVisualSeaFootprint(seaScene, wx, wy);
 }
 
-/** 依据固定步长逻辑前后快照 (prev -> curr) 做确定性线性插值，并裁除越入陆地的亚格视觉位移 */
-function evalSeaFleetInterp(
+function evalSeaFleetRawInterp(
   seaScene: SeaScene,
   fl: FleetView,
   alpha: number,
-): [number, number] {
+): { pos: [number, number]; steppedOk: boolean; stepDist: number } {
   const interp = seaScene._seaInterp;
+  const rawPrev = interp?.rawPrev?.get(fl.addr) as [number, number] | undefined;
+  const rawCurr = interp?.rawCurr?.get(fl.addr) as [number, number] | undefined;
+  if (rawPrev && rawCurr) {
+    const dx = wrapSignedDelta(rawCurr[0] - rawPrev[0], SEA_WORLD_W);
+    const dy = rawCurr[1] - rawPrev[1];
+    const dist = Math.hypot(dx, dy);
+    if (dist <= 2.5) {
+      return {
+        pos: [wrapMod(rawPrev[0] + dx * alpha, SEA_WORLD_W), clamp(rawPrev[1] + dy * alpha, 0, SEA_WORLD_H - 1)],
+        steppedOk: true,
+        stepDist: dist,
+      };
+    }
+    return { pos: [rawCurr[0], rawCurr[1]], steppedOk: false, stepDist: 0 };
+  }
   const prev = interp?.prev?.get(fl.addr) as [number, number] | undefined;
   const curr = interp?.curr?.get(fl.addr) as [number, number] | undefined;
   if (prev && curr) {
     const dx = wrapSignedDelta(curr[0] - prev[0], SEA_WORLD_W);
     const dy = curr[1] - prev[1];
-    if (Math.hypot(dx, dy) <= 2.5) {
-      return clampVisualSeaFootprint(seaScene, prev[0] + dx * alpha, prev[1] + dy * alpha);
+    const dist = Math.hypot(dx, dy);
+    if (dist <= 2.5) {
+      return {
+        pos: [wrapMod(prev[0] + dx * alpha, SEA_WORLD_W), clamp(prev[1] + dy * alpha, 0, SEA_WORLD_H - 1)],
+        steppedOk: true,
+        stepDist: dist,
+      };
+    }
+    return { pos: [curr[0], curr[1]], steppedOk: false, stepDist: 0 };
+  }
+  return { pos: exactFleetPos(seaScene, fl), steppedOk: false, stepDist: 0 };
+}
+
+/** 依据原始亚格插值轨迹并叠加单向平滑海岸避让偏移，消除绕离陆地边角时的视觉回弹卡顿 */
+export function evalSmoothSeaFleetPos(
+  seaScene: SeaScene,
+  fl: FleetView,
+  alpha: number,
+  tNow: number,
+  speedScale = 1,
+): [number, number] {
+  if (seaVisBiasScene !== seaScene) {
+    seaVisClampBias.clear();
+    seaVisBiasScene = seaScene;
+  }
+  const { pos: rawPos, steppedOk, stepDist } = evalSeaFleetRawInterp(seaScene, fl, alpha);
+  const [tgtX, tgtY] = clampVisualSeaFootprint(seaScene, rawPos[0], rawPos[1]);
+  const prevBias = seaVisClampBias.get(fl.addr);
+  const jumpDist = prevBias
+    ? Math.hypot(wrapSignedDelta(rawPos[0] - prevBias.lastRawX, SEA_WORLD_W), rawPos[1] - prevBias.lastRawY)
+    : 0;
+  let candDx = 0;
+  let candDy = 0;
+  let hadPrev = false;
+  if (steppedOk && prevBias && tNow >= prevBias.lastMs && jumpDist <= 2.5) {
+    hadPrev = true;
+    const dtSec = Math.max(0, Math.min(0.05, (tNow - prevBias.lastMs) / 1000));
+    const dtEff = dtSec * Math.max(0.5, speedScale);
+    const stepMs = Math.max(50, seaScene._seaInterp?.stepMs || 200);
+    const rawSpeed = stepDist / (stepMs / 1000);
+    const maxBiasVel = rawSpeed > 1e-4 ? Math.max(0.05, rawSpeed * 0.65) : 0.2;
+    const shrinkBias = (val: number): number => {
+      const absVal = Math.abs(val);
+      if (absVal < 1e-3) return 0;
+      const expStep = absVal * (1 - Math.exp(-5.0 * dtEff));
+      const step = Math.min(expStep, maxBiasVel * dtEff);
+      return absVal <= step + 1e-3 ? 0 : val - Math.sign(val) * step;
+    };
+    const baseCx = shrinkBias(prevBias.cx);
+    const baseCy = shrinkBias(prevBias.cy);
+    const prevVisDx = wrapSignedDelta(prevBias.visX - rawPos[0], SEA_WORLD_W);
+    const prevVisDy = prevBias.visY - rawPos[1];
+    candDx = baseCx < 0 ? Math.max(baseCx, Math.min(0, prevVisDx)) : baseCx > 0 ? Math.min(baseCx, Math.max(0, prevVisDx)) : 0;
+    candDy = baseCy < 0 ? Math.max(baseCy, Math.min(0, prevVisDy)) : baseCy > 0 ? Math.min(baseCy, Math.max(0, prevVisDy)) : 0;
+  }
+  const candX = wrapMod(rawPos[0] + candDx, SEA_WORLD_W);
+  const candY = clamp(rawPos[1] + candDy, 0, SEA_WORLD_H - 1);
+  // 仅在同一格对角陆角处沿用上帧受限轴，避免跨入海峡等狭道后仍被旧轴向锁死在入口外
+  let preferAxis: "x" | "y" | null = null;
+  if (hadPrev && prevBias && Math.floor(candX) === Math.floor(rawPos[0]) && Math.floor(candY) === Math.floor(rawPos[1])) {
+    if (prevBias.cy !== 0 && prevBias.cx === 0) preferAxis = "y";
+    else if (prevBias.cx !== 0 && prevBias.cy === 0) preferAxis = "x";
+  }
+  let [safeX, safeY] = clampVisualSeaFootprint(seaScene, candX, candY, preferAxis);
+  // 海岸偏移只可能发生在单格亚格范围 (<=1.0)；若跨入海峡等窄通道被对岸挡住导致滞后 >1.05 格或双轴停滞，切回合法通道轴
+  if (hadPrev && prevBias) {
+    const lagX = Math.abs(wrapSignedDelta(safeX - tgtX, SEA_WORLD_W));
+    const lagY = Math.abs(safeY - tgtY);
+    const wantMoveX = Math.abs(wrapSignedDelta(tgtX - prevBias.visX, SEA_WORLD_W)) > 0.02;
+    const wantMoveY = Math.abs(tgtY - prevBias.visY) > 0.02;
+    const stallX = Math.abs(wrapSignedDelta(safeX - prevBias.visX, SEA_WORLD_W)) < 1e-4;
+    const stallY = Math.abs(safeY - prevBias.visY) < 1e-4;
+    if (lagX > 1.25 || lagY > 1.25 || (wantMoveX && stallX && (!wantMoveY || stallY))) {
+      [safeX, safeY] = clampVisualSeaFootprint(seaScene, candX, tgtY);
+      if (Math.abs(wrapSignedDelta(safeX - tgtX, SEA_WORLD_W)) > 1.25) {
+        [safeX, safeY] = clampVisualSeaFootprint(seaScene, tgtX, candY);
+      }
+      if (
+        Math.abs(wrapSignedDelta(safeX - tgtX, SEA_WORLD_W)) > 1.25 ||
+        Math.abs(safeY - tgtY) > 1.25
+      ) {
+        safeX = tgtX;
+        safeY = tgtY;
+      }
     }
   }
-  return exactFleetPos(seaScene, fl);
+  const effCx = wrapSignedDelta(safeX - rawPos[0], SEA_WORLD_W);
+  const effCy = safeY - rawPos[1];
+  seaVisClampBias.set(fl.addr, {
+    cx: Math.abs(effCx) < 1e-3 ? 0 : effCx,
+    cy: Math.abs(effCy) < 1e-3 ? 0 : effCy,
+    visX: safeX,
+    visY: safeY,
+    lastMs: tNow,
+    lastRawX: rawPos[0],
+    lastRawY: rawPos[1],
+  });
+  return [safeX, safeY];
 }
 
 /** 16:9 全球无缝海面渲染器（结合固定步长前后快照插值与 WebGL2 亚像素浮点镜头） */
@@ -1081,7 +1249,8 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
   const heroStopped = paused || !!(m.globals.seaFlags2 & 0x20) || (heroFl.dir & 0xff) === 8;
   const stepAlpha = typeof seaScene.getSeaInterpAlpha === "function" ? seaScene.getSeaInterpAlpha(tNow) : 1;
 
-  const [heroVisWX, heroVisWY] = evalSeaFleetInterp(seaScene, heroFl, stepAlpha);
+  const speedScale = Math.max(0, sys?.timeScale ?? 1);
+  const [heroVisWX, heroVisWY] = evalSmoothSeaFleetPos(seaScene, heroFl, stepAlpha, tNow, speedScale);
   const heroSmooth = { wx: heroVisWX, wy: heroVisWY };
 
   const vw = scr?.viewW || VIEW_W;
@@ -1132,7 +1301,7 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
     if (isHero) {
       pos = heroSmooth;
     } else {
-      const [wx, wy] = evalSeaFleetInterp(seaScene, fl, stepAlpha);
+      const [wx, wy] = evalSmoothSeaFleetPos(seaScene, fl, stepAlpha, tNow, speedScale);
       pos = { wx, wy };
     }
     const fx = wrapSignedDelta(pos.wx - baseWX, WORLD_W);
@@ -1217,8 +1386,9 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
       const { mode, fade } = calcHdFadeFactor(scr, weatherMode);
       let heroMoveDir: [number, number] = [0, 0];
       if (!heroStopped) {
-        const hp = seaScene._seaInterp?.prev?.get(F) as [number, number] | undefined;
-        const hc = seaScene._seaInterp?.curr?.get(F) as [number, number] | undefined;
+        const interp = seaScene._seaInterp;
+        const hp = (interp?.rawPrev?.get(F) ?? interp?.prev?.get(F)) as [number, number] | undefined;
+        const hc = (interp?.rawCurr?.get(F) ?? interp?.curr?.get(F)) as [number, number] | undefined;
         const stepDx = hp && hc ? wrapSignedDelta(hc[0] - hp[0], WORLD_W) : 0;
         const stepDy = hp && hc ? hc[1] - hp[1] : 0;
         const mv = Math.hypot(stepDx, stepDy);

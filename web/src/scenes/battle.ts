@@ -851,10 +851,10 @@ export class NavalBattle {
     const m = this.m, message = this.c.message!, menu = this.c.menu!;
     let E = 0x97e0;
     for (let dx = 0; dx < 4; dx++, E += 8) if (this.u16(E + 4) === this.heroFleet) break;
-    const prev = this.u16(E);
+    let prev = this.u16(E);
     for (let si = this.u16(prev + 8); si; si = this.u16(prev + 8)) {
       const P = personByAddr(m, this.u16(si));
-      if (P.loyalty >= 0x28) continue;
+      if (P.loyalty >= 0x28) { prev = si; continue; }
       const sc = await this.talkWin(2, P);
       message(0x313 + (P.flags >> 6), P.familyNameBytes);
       await menu.waitPrompt();
