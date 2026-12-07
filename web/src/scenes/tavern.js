@@ -1,5 +1,5 @@
 // tavern.js — 酒馆 (饮酒叙话 / 航海者闲聊 / 酒吧女郎 / 雇用水手 / 解雇水手 / 赌博分派)
-import { ListSelect } from "../ui/dos/listsel.js";
+import { ListSelect } from "../ui/dos/listsel.ts";
 import { Gamble } from "./gamble.js";
 import { DiscoveryFlag, FleetFlag, GameConst, ItemFlag } from "../model/flags.ts";
 import {

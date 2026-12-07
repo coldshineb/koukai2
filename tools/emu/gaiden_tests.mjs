@@ -52,7 +52,7 @@ export { GameClock } from "../../web/src/game/clock.js";
 export { Buildings } from "../../web/src/scenes/buildings.js";
 export { ItemShop } from "../../web/src/scenes/itemshop.js";
 export { Duel } from "../../web/src/scenes/duel.js";
-export { cprintf } from "../../web/src/ui/dos/printf.js";
+export { cprintf } from "../../web/src/ui/dos/printf.ts";
 export { Kao } from "../../web/src/decoders/kao.ts";
 export { runDomBelongings } from "../../web/src/ui/belongings_modal.ts";
 `,

@@ -4,7 +4,7 @@
 import { DiscoveryFlag, GameConst, MenuId, SeaFlag2, ShipSlotFlag } from "../model/flags.ts";
 import { heroShipSlot } from "../model/world_helpers.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
-import { ListSelect } from "../ui/dos/listsel.js";
+import { ListSelect } from "../ui/dos/listsel.ts";
 import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
 
 const ldS16 = v => (v << 16) >> 16;

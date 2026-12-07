@@ -8,7 +8,7 @@ import type {
   ScenarioWindowDef,
 } from "./protocol.ts";
 import { GameConst } from "../../model/flags.ts";
-import { NameInput } from "./nameinput.js";
+import { NameInput } from "./nameinput.ts";
 
 function createLegacyWorkbenches(): IGameUIWorkbenches {
   return {

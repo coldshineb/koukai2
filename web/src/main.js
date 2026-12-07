@@ -10,7 +10,7 @@ import { SfxPort } from "./core/sfx.ts";
 import { loadJSON, loadBinary, evictAsset } from "./core/assets.ts";
 import { Palette, paletteTables } from "./core/palette.ts";
 import { decodeMapNodesJson } from "./decoders/bin_json.ts";
-import { createUI } from "./ui/dos/index.js";
+import { createUI } from "./ui/dos/index.ts";
 import { GameState } from "./game/state.js";
 import { TextCodec, encodeState } from "./game/data.js";
 import { SaveFile } from "./save/savefile.ts";

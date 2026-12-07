@@ -14,7 +14,7 @@ import {
 import { calcCargoUsed, calcShipLoadTotal } from "../domain/fleet.ts";
 import { getCashCap } from "../core/prefs.ts";
 import { getWebUiScale } from "../core/ui_scale.ts";
-import { ListSelect } from "./dos/listsel.js";
+import { ListSelect } from "./dos/listsel.ts";
 import { createScrollMemory, createSegGroup, getPersonPortraitSrc, getSafeInsets, handleModalTabArrowKey, syncTabButtons } from "./modal_base.ts";
 import type { ScrollMemory } from "./modal_base.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";

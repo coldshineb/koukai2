@@ -10,7 +10,7 @@ import {
   heroOrDockSlot,
   personRawBytes,
 } from "../model/world_helpers.ts";
-import { ListSelect } from "./dos/listsel.js";
+import { ListSelect } from "./dos/listsel.ts";
 import { captureConsoleText, decodeCleanCstr } from "./text_util.ts";
 import { renderTalkCardHead } from "./buildings/shared.ts";
 import { createDomModal, createScrollMemory, createSegGroup, getPersonPortraitSrc, splitLordHeader, syncTabButtons } from "./modal_base.ts";

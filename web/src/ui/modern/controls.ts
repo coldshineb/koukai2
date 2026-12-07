@@ -1,9 +1,9 @@
 // ui/modern/controls.ts — 现代 16:9 DOM 控件子类（从 ui/dos/* 剥离宽屏与 DOM 逻辑，保持 ui/dos 纯净 640×400）
-import { MenuSystem } from "../dos/menu.js";
-import { ListSelect } from "../dos/listsel.js";
-import { NumPad } from "../dos/numpad.js";
-import { CellSelect } from "../dos/cellsel.js";
-import { NameInput } from "../dos/nameinput.js";
+import { MenuSystem } from "../dos/menu.ts";
+import { ListSelect, type ListSelectContext } from "../dos/listsel.ts";
+import { NumPad } from "../dos/numpad.ts";
+import { CellSelect } from "../dos/cellsel.ts";
+import { NameInput, type NameInputContext } from "../dos/nameinput.ts";
 import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
 import { readCstrAtAddr, writeCstrAtAddr } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
@@ -173,7 +173,13 @@ export class ModernMenuSystem extends MenuSystem {
   }
 }
 
+export interface ModernListSelectContext extends ListSelectContext {
+  codec?: { decode(bytes: Uint8Array): string };
+}
+
 export class ModernListSelect extends ListSelect {
+  declare c: ModernListSelectContext;
+
   async select(al: number, count: number, promptText?: string): Promise<number> {
     if (this.c.codec) {
       return this.wideSelect(al, count, promptText);
@@ -615,7 +621,20 @@ export class ModernCellSelect extends CellSelect {
   }
 }
 
+export interface ModernNameInputContext extends NameInputContext {
+  codec?: { decode(bytes: Uint8Array): string };
+  modernUI?: {
+    inputName(opts: {
+      title: string;
+      defaultValue: string;
+      maxBytes: number;
+      encode: (s: string) => Uint8Array;
+    }): Promise<{ status: 1 | 2 | 3; bytes?: Uint8Array }>;
+  };
+}
+
 export class ModernNameInput extends NameInput {
+  declare c: ModernNameInputContext;
   _lastKind = 3;
 
   prompt(kind: number, n: number): void {

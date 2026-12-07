@@ -2,7 +2,7 @@
 import { GameConst } from "../../model/flags.ts";
 import { barmaidByAddr, heroOrDockSlot, personRawBytes } from "../../model/world_helpers.ts";
 import { domS16 } from "../../domain/economy.ts";
-import { ListSelect } from "../dos/listsel.js";
+import { ListSelect } from "../dos/listsel.ts";
 import { captureConsoleText, decodeCleanCstr } from "../text_util.ts";
 import { createScrollMemory, createSegGroup, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";

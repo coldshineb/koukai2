@@ -3,8 +3,8 @@
 //   0 交易所 (market.js) / 1 酒馆 (tavern.js + gamble.js) / 2 造船厂 (shipyard.js) / 3 码头 (wharf.js)
 //   4 旅馆 + 10 教会 + 11 占卜师 (church_inn_fortune.js) / 5 王宫 (palace.js) / 6 事务所 (office.js)
 //   7 住宅 (house.js) / 8 银行 (bank.js) / 9 道具店 (itemshop.js)
-import { NumPad } from "../ui/dos/numpad.js";
-import { ListSelect } from "../ui/dos/listsel.js";
+import { NumPad } from "../ui/dos/numpad.ts";
+import { ListSelect } from "../ui/dos/listsel.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
 import { Market } from "./market.js";
 import { Palace } from "./palace.js";

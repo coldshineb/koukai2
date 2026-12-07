@@ -14,13 +14,13 @@ import { Commands } from "./commands.js";
 import { seaNegotiate } from "./negotiate.js";
 import { NavalBattle } from "./battle.js";
 import { WorldMap } from "../decoders/worldmap.ts";
-import { CellSelect } from "../ui/dos/cellsel.js";
+import { CellSelect } from "../ui/dos/cellsel.ts";
 import { FleetAI } from "../game/fleetai.js";
 import { MainExit } from "../game/endgame.js";
 import { Land } from "./land.js";
 import { DiscoveryFlag, FleetFlag, GameConst, SeaFlag2, SkillFlag } from "../model/flags.ts";
 import { TICK_MS } from "../core/sys.ts";
-import { ListSelect } from "../ui/dos/listsel.js";
+import { ListSelect } from "../ui/dos/listsel.ts";
 import {
   WorldConst,
   appendTradeLog,

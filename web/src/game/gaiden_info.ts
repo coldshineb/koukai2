@@ -9,7 +9,7 @@
 import { DS } from "../model/schema_views.ts";
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { fleetShipSlot, heroFleet } from "../model/world_helpers.ts";
-import { ListSelect } from "../ui/dos/listsel.js";
+import { ListSelect } from "../ui/dos/listsel.ts";
 import { decodeCleanCstr } from "../ui/text_util.ts";
 
 /** KOUKAIGD.EXE 0x482d98 合同对象显示名 (0..19) */

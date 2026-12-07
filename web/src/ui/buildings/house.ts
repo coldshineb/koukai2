@@ -4,7 +4,7 @@ import { addCashClamped, getCashCap } from "../../core/prefs.ts";
 import { getWorkState, revealEntireWorldMap, setExploreUnrep } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, preserveScroll, runDomStoryCard, syncTabButtons } from "../modal_base.ts";
-import { ListSelect } from "../dos/listsel.js";
+import { ListSelect } from "../dos/listsel.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 // =========================================================================
 // 9. 住宅一体化工作台 (House — 发现物收购 / 地图制作 / 测量技术 / 砲术)

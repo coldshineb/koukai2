@@ -63,6 +63,22 @@ export interface LegacyRect {
 
 export type WideRenderFn = (ctx: CanvasRenderingContext2D, scr: Screen) => void;
 
+export interface WideSeaCam {
+  camX: number;
+  camY: number;
+  baseWX: number;
+  baseWY: number;
+  tile: number;
+  viewW: number;
+  viewH: number;
+  vx1006: number;
+  vy1008: number;
+  worldW: number;
+  worldH: number;
+  viewCols: number;
+  viewRows: number;
+}
+
 export function dac8(v4: number): number {
   const v6 = v4 * 4;
   return (v6 << 2) | (v6 >> 4);
@@ -111,6 +127,7 @@ export class Screen {
   matteColor?: string;
   _battleHudActive?: boolean;
   _duelHudActive?: boolean;
+  _wideSeaCam: WideSeaCam | null = null;
 
   constructor(canvas: HTMLCanvasElement | null = null) {
     this.fb = new Uint8Array(SCREEN_W * SCREEN_H);
