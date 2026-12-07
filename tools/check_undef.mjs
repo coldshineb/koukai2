@@ -4,6 +4,7 @@
 //   invalid module imports / const reassignments / duplicate declarations.
 // Runs before `vite build` so missing-import bugs cannot slip into builds.
 
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -68,11 +69,27 @@ if (readResult.error) {
   process.exit(1);
 }
 
+const SRC_DIR = path.join(ROOT, "web", "src");
+function findResidualJs(dir) {
+  const hits = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) hits.push(...findResidualJs(full));
+    else if (entry.isFile() && entry.name.endsWith(".js")) hits.push(path.relative(ROOT, full));
+  }
+  return hits;
+}
+const residualJs = findResidualJs(SRC_DIR);
+if (residualJs.length > 0) {
+  console.error(`[check_undef] Residual .js files found under web/src:\n  ${residualJs.join("\n  ")}`);
+  process.exit(1);
+}
+
 const parsed = ts.parseJsonConfigFileContent(
   readResult.config,
   ts.sys,
   ROOT,
-  { noEmit: true, checkJs: true },
+  { noEmit: true },
   TSCONFIG_PATH,
 );
 if (parsed.errors.length > 0) {
