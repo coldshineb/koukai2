@@ -200,6 +200,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
         S.propulsion = stype.propulsion;
         S.guns = plUmin(S.guns, isTrade ? si.maxGuns : 0);
         S.crew = plUmin(S.crew, isTrade ? si.maxCrew : 0);
+        if (!S.crew) M.morale = 0;
         S.ship = n;
         if (!isTrade) S.flags = ShipSlotFlag.ACTIVE;
         M.water = 0; M.food = 0; M.material = 0; M.ammo = 0;
@@ -588,6 +589,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                   S.flags &= ~ShipSlotFlag.CANNON_MASK;
                   if (S.guns) S.flags |= oldSlotView.flags & ShipSlotFlag.CANNON_MASK;
                   S.crew = plUmin(oldSlotView.crew, newShipRec.maxCrew);
+                  M.morale = S.crew ? oldCrewSlot.morale : 0;
                   if (domS16(b.cargoUsed(tradeIn)) <= domS16(newShipRec.maxCargo)) {
                     M.water = oldCrewSlot.water;
                     M.food = oldCrewSlot.food;

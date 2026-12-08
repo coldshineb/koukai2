@@ -584,12 +584,18 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
       const next = Math.max(0, Math.min(cur + delta, Math.min(cur + pool, maxCrew)));
       if (next === cur) return;
       slotView.crew = next;
-      const prevPool = pool;
-      pool = (pool - next + cur) & 0xffff;
-      cs.morale = 0;
-      if (next) cs.morale = cur < next ? Math.trunc((mor * cur + (next - cur) * poolMorale) / next) : mor;
-      poolMorale = 0;
-      if (pool) poolMorale = (cur < next ? poolMorale : Math.trunc((poolMorale * prevPool + (cur - next) * mor) / pool)) & 0xff;
+      // 士气跟随水手：只混合接收方，部分调出不改变留下水手的士气。
+      if (next < cur) {
+        const count = cur - next;
+        poolMorale = Math.trunc((poolMorale * pool + mor * count) / (pool + count));
+        pool += count;
+        if (!next) cs.morale = 0;
+      } else {
+        const count = next - cur;
+        cs.morale = Math.trunc((mor * cur + poolMorale * count) / next);
+        pool -= count;
+        if (!pool) poolMorale = 0;
+      }
       render();
     };
 

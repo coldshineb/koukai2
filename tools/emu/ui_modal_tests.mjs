@@ -30,6 +30,8 @@ export { Buildings } from "../../web/src/scenes/buildings.ts";
 export { Commands } from "../../web/src/scenes/commands.ts";
 export { Monthly } from "../../web/src/game/monthly.ts";
 export { GameState } from "../../web/src/game/state.ts";
+export { createDefaultPrefs } from "../../web/src/core/prefs.ts";
+export { setFoodRationPct, setWaterRationPct } from "../../web/src/model/world_helpers.ts";
 export { GameClock } from "../../web/src/game/clock.ts";
 export { LegacyGameUI } from "../../web/src/ui/dos/legacy_presenter.ts";
 export { ModernGameUI } from "../../web/src/ui/modern/presenter.ts";
@@ -1105,6 +1107,67 @@ await test("runDomFleetHub merges into 舰船整备 & 舰队统筹 and enforces 
   });
 });
 
+await test("Gaiden: collect a fourth ship, reassign sailors in batches, then sail on shared supplies", async () => {
+  await withFakeDom(async ({ fakeBody, findAll }) => {
+    const { cmd, m } = createHubHarness(M);
+    cmd.st.setCampaign("gaiden");
+    const data = name => JSON.parse(fs.readFileSync(path.join(ROOT, "web/assets/data", name + ".json"), "utf8"));
+    const assets = { data: data("port"), sea: data("sea"), worldmap: new Uint8Array(0) };
+    const c = Object.assign(cmd.c, {
+      state: cmd.st, portAssets: assets, prefs: M.createDefaultPrefs(),
+      sys: { rng: { random: () => 0 } }, persons: new Array(80).fill(0),
+    });
+    assert.equal(c.prefs.fixSupplyMorale, true);
+    const yard = new M.Buildings({ c, P: assets, panels() {} });
+    cmd.b.fleetShips = () => yard.fleetShips();
+    const slots = [0, 1, 2, 3];
+    const crew = () => slots.map(i => M.heroOrDockSlot(m, i).crew);
+    for (const i of slots) {
+      m.setPartyCrew(i, i);
+      m.person(i).role = [1, 2, 2, 6][i];
+      m.person(i).setStats(0, 0);
+      const slot = i === 3 ? 10 : i;
+      const s = M.heroOrDockSlot(m, slot), cs = m.crewSlot(slot);
+      s.ship = i; s.flags = i === 3 ? M.ShipSlotFlag.BUILDING : M.ShipSlotFlag.ACTIVE;
+      s.crew = [40, 30, 12, 0][i]; cs.morale = [80, 40, 60, 0][i];
+      cs.captain = i === 3 ? (m.globals.port | 0x80) : i;
+      m.ship(i).maxCrew = 100;
+      cs.food = cs.water = i === 0 ? 4000 : 0;
+    }
+    M.setPortBuildDays(m.portEconomy(m.globals.port), 0);
+    const clickText = (root, label) => findAll(root, el => el.tagName === "BUTTON" && el.textContent === label)[0].dispatch("click", {});
+    const delivery = M.runDomShipyardWorkbench(yard);
+    clickText(fakeBody, "领取新船");
+    clickText(fakeBody, "关闭");
+    await delivery;
+    assert.equal(M.heroOrDockSlot(m, 3).ship, 3);
+    assert.deepEqual(crew(), [40, 30, 12, 0]);
+
+    const hub = M.runDomFleetHub(cmd);
+    const select = i => findAll(fakeBody, el => el.classList?.contains("uw2-fleet-ship-row"))[i].dispatch("click", {});
+    const step = label => clickText(findAll(fakeBody, el => el.classList?.contains("uw2-fleet-crew-top"))[0], label);
+    step("-10"); select(3); step("+1"); step("+10");
+    assert.equal(m.crewSlot(3).morale, 80, "a partial withdrawal must not reset the flagship sailors left in the pool");
+    step("-10"); select(0); step("+10"); // return the same men; empty the pool before mixing sources
+    assert.deepEqual(crew(), [40, 30, 12, 0]);
+    step("-10"); select(1); step("-10");       // pool: 10 × 80 + 10 × 40
+    select(3); step("+1"); step("+10"); step("+10"); // allocate all 20 in three batches
+    clickText(fakeBody, "关闭");
+    await hub;
+    assert.deepEqual(crew(), [30, 20, 12, 20]);
+
+    m.globals.port = 0xff; m.globals.weather = 0;
+    M.setFoodRationPct(m, 100); M.setWaterRationPct(m, 100);
+    const sea = new M.SeaScene(c, assets);
+    for (let day = 0; day < 3; day++) { sea.foodDaily(); sea.waterDaily(); }
+    assert.deepEqual(crew(), [30, 20, 12, 20], "no desertion after a healthy crew transfers to the new ship");
+    assert.deepEqual(slots.map(i => m.crewSlot(i).morale), [80, 40, 60, 60]);
+    m.crewSlot(3).morale = 10;
+    sea.foodDaily();
+    assert.ok(crew()[3] < 20, "genuinely low morale still causes desertion");
+  });
+});
+
 await test("runDomOrderHub routes formation/rations to 舰队统筹 and wage to 人物", async () => {
   await withFakeDom(async ({ fakeBody, findAll }) => {
     const { cmd } = createHubHarness(M, true);
@@ -1774,6 +1837,7 @@ await test("Wharf dock disables equip without role>2 mate and Shipyard delivery 
 
     const s0 = M.heroOrDockSlot(m, 0);
     s0.flags = M.ShipSlotFlag.ACTIVE; s0.ship = 0; s0.crew = 15; s0.guns = 5;
+    m.crewSlot(0).morale = 73;
     m.ship(0).type = 0; m.ship(0).maxCrew = 20; m.ship(0).maxGuns = 10; m.ship(0).maxCargo = 50;
     m.crewSlot(0).captain = 0;
     m.crewSlot(0).water = 50; m.crewSlot(0).food = 50;
@@ -1831,6 +1895,7 @@ await test("Wharf dock disables equip without role>2 mate and Shipyard delivery 
     assert.equal(M.heroOrDockSlot(m, 0).ship, 5, "new ship moved into slot 0");
     assert.equal(M.heroOrDockSlot(m, 0).guns, 5, "traded-in guns preserved");
     assert.equal(M.heroOrDockSlot(m, 0).crew, 15, "traded-in crew preserved");
+    assert.equal(m.crewSlot(0).morale, 73, "the transferred crew brings its morale to the replacement hull");
     assert.equal(m.crewSlot(0).water, 50, "traded-in water preserved");
     assert.equal(m.crewSlot(0).food, 50, "traded-in food preserved");
     assert.equal(m.crewSlot(0).getCargoGoods(0), 1, "traded-in cargo item preserved");

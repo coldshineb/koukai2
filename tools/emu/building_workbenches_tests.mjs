@@ -14,6 +14,7 @@ fs.writeFileSync(
   ENTRY,
   `
 export { GameState } from "../../web/src/game/state.ts";
+export { Title } from "../../web/src/game/title.ts";
 export { TextCodec, encodeState } from "../../web/src/game/data.ts";
 export { Font } from "../../web/src/core/font.ts";
 export { TextConsole } from "../../web/src/ui/dos/console.ts";
@@ -28,7 +29,7 @@ export { ItemShop } from "../../web/src/scenes/itemshop.ts";
 export { Gamble } from "../../web/src/scenes/gamble.ts";
 export { ModernGameUI } from "../../web/src/ui/modern/presenter.ts";
 export { toSimp } from "../../web/src/ui/t2s.ts";
-export { GameConst, ShipSlotFlag, SkillFlag, NobleFlag, ItemFlag } from "../../web/src/model/flags.ts";
+export { GameConst, ShipSlotFlag, SkillFlag, NobleFlag, ItemFlag, OptionFlag } from "../../web/src/model/flags.ts";
 export { writeCstrAtAddr, heroFleet, fleetShipSlot } from "../../web/src/model/world_helpers.ts";
 `,
   "utf8",
@@ -524,6 +525,96 @@ await test("Foreign palace enables 免税证 (disables 私掠许可证), grants 
     await pMkt2;
   });
 });
+
+// Restore the serialized rank/ending flags (no new save metadata). Click the actual
+// audience button, not its identically named tab. The common script can match a
+// wildcard handler even though this visit contains no dialogue.
+for (const [campaign, foreign, ready, commonChap] of [
+  ["uw2", true, true, 0], ["uw2", true, false, 0], ["uw2", true, true, 0xff],
+  ["gaiden", true, true, 0], ["gaiden", false, true, 0], ["uw2", false, true, 0],
+]) {
+  const label = `${campaign} ${foreign ? "foreign" : "home"} Duke, ending=${ready}, chapter=${commonChap}`;
+  await test(`Loaded save: ${label} audience`, () => withFakeDom(async ({ fakeBody, findAll }) => {
+    const h = createBuildingHarness(fakeBody);
+    if (campaign === "gaiden") {
+      const miranda = JSON.parse(fs.readFileSync(path.join(ASSETS, "gaiden/data/world_miranda.json"), "utf8"));
+      h.st.resetFromSnapshot(M.encodeState(miranda, schema, codec));
+    }
+    h.st.setCampaign(campaign);
+    const g = h.m.globals;
+    const home = h.m.heroPerson().face & 7;
+    const nation = foreign ? (home === 1 ? 0 : 1) : home;
+    g.port = h.m.country(nation).capitalPort;
+    assert.equal(h.m.port(g.port).region & 7, nation);
+    h.m.heroInfo().setCountryStanding(nation, 100);
+    h.m.heroInfo().rank = 9;
+    g.heroChap = M.GameConst.EMPTY_SLOT;
+    g.commonChap = commonChap; g.commonSec = 0;
+    g.options = M.OptionFlag.SCENARIO | (ready ? M.OptionFlag.ENDING_READY : 0);
+    const bytes = h.st.exportSaveBytes().slice();
+    h.m.heroInfo().rank = 0;
+    new M.Title(h.c).applyLoad(bytes);
+    assert.equal(h.m.heroInfo().rank, 9);
+    const savedFlags = g.options;
+    const file = p => JSON.parse(fs.readFileSync(path.join(ASSETS, p), "utf8"));
+    h.c.noEvents = false;
+    h.c.scenarioData = { vm: file("scenario/vm.json"),
+      [campaign === "gaiden" ? "gaidenStory" : "story"]: { 0: file(`${campaign === "gaiden" ? "gaiden/" : ""}scenario/story0.json`) } };
+    const endingReached = new Error("entered mainEnding");
+    h.c.palette = { fadeBlack: async () => { throw endingReached; } };
+    const outcome = h.b.enter(5).then(() => "closed", err => err);
+    const tick = () => new Promise(r => setImmediate(r));
+    await tick();
+    const modal = () => findAll(fakeBody, el => el.classList?.contains("uw2-modal"))[0];
+    const original = modal();
+    const audience = findAll(original, el => el.textContent === "晋见国王" && el.classList?.contains("uw2-btn-primary"))[0];
+    assert.ok(audience, "audience action is available");
+    audience.click();
+    await tick();
+    if (campaign === "uw2" && !foreign && ready) {
+      assert.equal(await Promise.race([outcome, tick().then(() => "still open")]), endingReached, "home UW2 ending remains reachable");
+      return;
+    }
+    assert.equal(await Promise.race([outcome, tick().then(() => "still open")]), "still open", "ordinary visit must not leave the game");
+    const current = modal();
+    assert.ok(current?.isConnected, "royal workbench is still open");
+    if (commonChap === 0xff) assert.equal(current, original, "no eligible script: do not flash/remount the workbench");
+    assert.ok(findAll(current, el => el.classList?.contains("uw2-tab-btn") && el.classList.contains("active") && el.textContent === "势力状况").length,
+      "completed audience shows the king's realm report");
+    assert.equal(g.options, savedFlags, "foreign visits do not consume a pending ending");
+    findAll(current, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].click();
+    assert.equal(await outcome, "closed");
+  }));
+}
+
+await test("Audience gives a blocking story the screen once and respects its abort", () => withFakeDom(async ({ fakeBody, findAll }) => {
+  const h = createBuildingHarness(fakeBody);
+  const tick = () => new Promise(r => setImmediate(r));
+  const modals = () => findAll(fakeBody, el => el.classList?.contains("uw2-modal"));
+  h.m.heroInfo().rank = 9;
+  h.m.globals.options |= M.OptionFlag.ENDING_READY;
+  h.c.noEvents = false;
+  let finishStory;
+  const story = new Promise(r => { finishStory = r; });
+  const calls = [];
+  h.c.events = {
+    async check(env, port, building) { calls.push([env.name, port, building]); return 1; },
+    async run() { assert.equal(modals().length, 0, "palace cannot intercept script input"); return story; },
+  };
+  const visit = h.b.enter(5);
+  await tick();
+  const audience = findAll(modals()[0], el => el.classList?.contains("uw2-btn-primary") && el.textContent === "晋见国王")[0];
+  audience.click(); audience.click();
+  await tick();
+  assert.equal(modals().length, 0);
+  finishStory(0);
+  await tick();
+  assert.deepEqual(calls, [["SNRn", 0, 0x15]], "an aborted hero script must not run the common script or ending");
+  const active = findAll(modals()[0], el => el.classList?.contains("uw2-tab-btn") && el.classList.contains("active"))[0];
+  assert.equal(active?.textContent, "晋见国王");
+  findAll(modals()[0], el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].click();
+  await visit;
+}));
 
 console.log(`[building_workbenches_tests] passed=${passed} failed=${failed}`);
 if (failed > 0) process.exit(1);

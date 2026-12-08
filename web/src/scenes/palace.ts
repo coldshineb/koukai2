@@ -3,7 +3,7 @@ import type { GameContext } from "../core/context.ts";
 import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.ts";
 import type { ScenarioEnv } from "../game/scenario_adapter.ts";
 import type { GameState } from "../game/state.ts";
-import { GameConst, ShipSlotFlag } from "../model/flags.ts";
+import { GameConst, OptionFlag, ShipSlotFlag } from "../model/flags.ts";
 import type { NobleView, WorldModel } from "../model/schema_views.ts";
 import { collectAvailableCaptains, getWorkState, heroShipSlot, setPortBuildDays, writeShipName } from "../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
@@ -115,11 +115,12 @@ export class Palace {
   }   // seg0:9076
 
   // 2e09:5525 (共用) / 2e09:5678 (主角): 有事件就运行并返回结果, 没有返回 1
-  async event(env: ScenarioEnv, building: number): Promise<unknown> {
+  async event(env: ScenarioEnv, building: number, beforeRun?: () => void): Promise<unknown> {
     if (this.c.noEvents) return 1;
     const sc = (this.c.events ??= new Scenario(this.c));
     sc.scene = this.b.p;
     if (!(await sc.check(env, this.b.port, building))) return 1;
+    beforeRun?.();
     return sc.run(env);
   }
 
@@ -187,16 +188,23 @@ export class Palace {
     b.p.panels();
   }
 
-  async runAudienceEvents(): Promise<boolean> {
+  async runAudienceEvents(beforeRun?: () => void): Promise<boolean> {
     const g = this.m.globals;
     const w = getWorkState(this.m);
     if (this.same() && (w.flags & 2)) {
       g.commonChap = w.royalChap;
       g.commonSec = 0;
-      await this.event(ENV_COMMON, 5);
+      await this.event(ENV_COMMON, 5, beforeRun);
     }
-    if (!(await this.event(ENV_HERO, 0x15))) return false;
-    return Boolean(await this.event(ENV_COMMON, 0x15));
+    if (!(await this.event(ENV_HERO, 0x15, beforeRun))) return false;
+    return Boolean(await this.event(ENV_COMMON, 0x15, beforeRun));
+  }
+
+  // 爵位结局属于本篇的本国君主；外国觐见不能消耗旧档待触发的结局，
+  // 外传的结局则始终由其剧本决定（不是本篇的 0x0f）。
+  hasDukeEnding(): boolean {
+    return this.st.campaign === "uw2" && this.same() && this.m.heroInfo().rank === 9
+      && Boolean(this.m.globals.options & OptionFlag.ENDING_READY);
   }
 
   // 0fea:2f43 = 12de3 可当船长的人: 主角 (没有担任舰队船长时) + 船员栏中职务 > 2 的人

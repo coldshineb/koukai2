@@ -1,5 +1,5 @@
 // ui/buildings/palace.ts — 王宫一体化工作台
-import { GameConst, OptionFlag, ShipSlotFlag } from "../../model/flags.ts";
+import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
 import { getCashCap } from "../../core/prefs.ts";
 import { getCountryExtra, getWorkState, writeShipName } from "../../model/world_helpers.ts";
 import { mainEnding } from "../../game/endgame.ts";
@@ -70,20 +70,16 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
   const scrollMem = createScrollMemory();
 
   for (;;) {
-    let pendingAction: null | "royal_event" = null;
-
-    await new Promise<void>(resolve => {
-      let settled = false;
-
-      const done = () => {
-        if (settled) return;
-        settled = true;
+    const reopen = await new Promise<boolean>((resolve, reject) => {
+      let closed = false, visiting = false;
+      const close = () => {
+        if (closed) return;
+        closed = true;
         scrollMem.save();
         shell.h.close();
-        resolve();
       };
-
-      const shell = createWorkbenchShell(`${portName} · 王宫`, palace.money, done, getBuildingArtUrl(c, 5, b.p));
+      const done = () => { close(); resolve(false); };
+      const shell = createWorkbenchShell(`${portName} · 王宫`, palace.money, done, getBuildingArtUrl(c, 5, b.p), () => visiting);
 
       scrollMem.attach(shell.h.body);
       const render = () => scrollMem.run(`tab:${tab}`, () => {
@@ -187,10 +183,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
           btnAud.className = "uw2-btn uw2-btn-primary";
           btnAud.style.alignSelf = "flex-start";
           btnAud.textContent = UI_STR.palaceActions.audience;
-          btnAud.addEventListener("click", () => {
-            pendingAction = "royal_event";
-            done();
-          });
+          btnAud.addEventListener("click", () => { void visit(); });
 
           const btnSit = document.createElement("button");
           btnSit.className = "uw2-btn";
@@ -471,18 +464,39 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
         shell.h.body.appendChild(split);
       });
 
+      async function visit() {
+        if (visiting || closed) return;
+        visiting = true;
+        shell.h.modal.inert = true;
+        try {
+          // Leave the workbench up while checking for scripts. A matching story
+          // needs its own input surface: close exactly once, before it runs.
+          const completed = await palace.runAudienceEvents(close);
+          if (completed && palace.hasDukeEnding()) {
+            close();
+            await mainEnding(b.p, 0x0f);
+          }
+          if (completed) {
+            tab = 1;
+            notice = capMsg(c, 0x1c5, palace.heroName());
+          }
+          if (closed) {
+            b.after();
+            resolve(true);
+          } else {
+            shell.h.modal.inert = false;
+            render();
+          }
+        } catch (err) {
+          close();
+          reject(err); // includes MainExit from a legitimate ending
+        } finally {
+          visiting = false;
+        }
+      }
+
       render();
     });
-
-    if (pendingAction === "royal_event") {
-      const completed = await palace.runAudienceEvents();
-      if (completed && hd.rank === 9 && (g.options & OptionFlag.ENDING_READY)) {
-        await mainEnding(b.p, 0x0f);
-        return;
-      }
-      b.after();
-      continue;
-    }
-    break;
+    if (!reopen) break;
   }
 }
