@@ -366,9 +366,8 @@ await test("ArtRegistry.retainPortHdStyle evicts inactive styles and notifies El
 
   const art = new M.ArtRegistry("./assets");
   const keepUrls = [
-    "./assets/art/sheets/portchip_2.png",
     "./assets/art/buildings/bld_style_2.png",
-    "./assets/art/sheets/hd/seachip.png",
+    "./assets/art/sheets/seachip.png",
     "./assets/art/buildings/hd_ground_atlas.png",
   ];
   const dropPortUrls = [
@@ -378,16 +377,16 @@ await test("ArtRegistry.retainPortHdStyle evicts inactive styles and notifies El
     "./assets/art/gaiden/duel/duel_bg.png",
   ];
   await art.preloadUrls([...keepUrls, ...dropPortUrls]);
-  const evicted1 = art.retainPortHdStyle("portchip_2", 2);
+  const evicted1 = art.retainPortHdStyle(2);
   assert.equal(evicted1, 4);
   assert.equal(trimCount, 1);
   for (const u of keepUrls) assert.ok(art.getImage(u), `expected kept: ${u}`);
   for (const u of dropPortUrls) assert.equal(art.images.has(u), false, `expected evicted: ${u}`);
 
-  const evictedSea = art.retainPortHdStyle(null, null);
-  assert.equal(evictedSea, 3); // sheets/portchip_2, bld_style_2, hd_ground_atlas; seachip stays!
+  const evictedSea = art.retainPortHdStyle(null);
+  assert.equal(evictedSea, 2); // bld_style_2, hd_ground_atlas; seachip stays!
   assert.equal(trimCount, 2);
-  assert.ok(art.images.has("./assets/art/sheets/hd/seachip.png"));
+  assert.ok(art.images.has("./assets/art/sheets/seachip.png"));
 
   if (origImg === undefined) delete globalThis.Image; else globalThis.Image = origImg;
   if (origWin === undefined) delete globalThis.window; else globalThis.window = origWin;

@@ -157,7 +157,7 @@ export async function runDomTavernWorkbench(b: Buildings, drinkNameBytes: Uint8A
           if (shipImgUrl) {
             const img = document.createElement("img");
             img.src = shipImgUrl;
-            img.style.cssText = "width:56px;height:42px;object-fit:contain;border-radius:6px;border:1px solid rgba(154,119,56,0.35);background:#1b2a40;flex-shrink:0;";
+            img.style.cssText = "width:56px;height:42px;object-fit:cover;border-radius:6px;border:1px solid rgba(154,119,56,0.35);background:#1b2a40;flex-shrink:0;";
             leftInfo.appendChild(img);
           }
           const txt = document.createElement("div");

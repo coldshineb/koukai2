@@ -698,13 +698,12 @@ export class ModernGameUI implements IGameUI {
         const background = Boolean(opts?.background);
         if (!this.c.art) return;
         const art = this.c.art;
-        const sn = portScene?.chipSetName || "portchip_0";
         const stIdx = portScene?.hdLayout?.style;
         const gl = getSharedHd2dRenderer();
         gl?.releaseSeaTextures?.();
-        art.retainPortHdStyle?.(sn, typeof stIdx === "number" ? stIdx : null);
+        art.retainPortHdStyle?.(typeof stIdx === "number" ? stIdx : null);
         const entries: Array<{ key: string; url: string | null | undefined }> = [
-          { key: "chAlb", url: art.hdSheetUrl?.("chars") },
+          { key: "chAlb", url: art.sheetUrl?.("chars") },
           { key: "chNrm", url: art.hdSheetNormalUrl?.("chars") },
           { key: "ground_alb", url: art.hdGroundAtlasUrl?.() },
           { key: "ground_nrm", url: art.hdGroundNormalUrl?.() },
@@ -715,7 +714,7 @@ export class ModernGameUI implements IGameUI {
             : [
                 { key: "port_props_alb", url: art.hdPortPropsUrl?.() },
                 { key: "port_props_nrm", url: art.hdPortPropsNormalUrl?.() },
-                { key: "port_ships_alb", url: art.hdSheetUrl?.("sea_ships") },
+                { key: "port_ships_alb", url: art.sheetUrl?.("sea_ships") },
                 { key: "port_ships_nrm", url: art.hdSheetNormalUrl?.("sea_ships") },
               ]),
           ...(typeof stIdx === "number"
@@ -821,14 +820,14 @@ export class ModernGameUI implements IGameUI {
       releasePortStageCaches: () => {
         getSharedHd2dRenderer()?.releasePortTextures?.();
         releaseWorldRendererCaches();
-        this.c.art?.retainPortHdStyle?.(null, null);
+        this.c.art?.retainPortHdStyle?.(null);
       },
       preloadBattleAssets: async () => {
         if (!this.c.art) return;
         const art = this.c.art;
         const hdUrls = [
           ...["battle_ships", "naval_battle", "battle_fx_lg", "battle_fx_sm", "battle_ball", "board_fx"].map(s =>
-            art.hdSheetUrl?.(s),
+            art.sheetUrl?.(s),
           ),
           art.hdBattleTerrainPropsUrl?.(),
         ];
@@ -917,7 +916,7 @@ export class ModernGameUI implements IGameUI {
         this._titleWarmupActive = false;
         getSharedHd2dRenderer()?.releaseAllTextures?.();
         releaseWorldRendererCaches();
-        this.c.art?.retainPortHdStyle?.(null, null);
+        this.c.art?.retainPortHdStyle?.(null);
       },
       hasActiveTitleScreen: () => Boolean(this.c.codec) && hasActiveDomTitleScreen(),
       fadeOutTitleScreen: async () => {
@@ -1230,10 +1229,10 @@ export class ModernGameUI implements IGameUI {
     const entries: Array<{ key: string; url: string | null | undefined }> = [];
     if (portId === GameConst.EMPTY_SLOT) {
       entries.push(
-        { key: "sea_alb", url: art.hdSheetUrl?.("seachip") },
+        { key: "sea_alb", url: art.sheetUrl?.("seachip") },
         { key: "sea_nrm", url: art.hdSheetNormalUrl?.("seachip") },
         { key: "sea_mat", url: art.hdSheetMatUrl?.("seachip") },
-        { key: "sea_chAlb", url: art.hdSheetUrl?.("sea_ships") },
+        { key: "sea_chAlb", url: art.sheetUrl?.("sea_ships") },
         { key: "sea_chNrm", url: art.hdSheetNormalUrl?.("sea_ships") },
       );
     } else {
@@ -1245,7 +1244,7 @@ export class ModernGameUI implements IGameUI {
       entries.push(
         ...(!skipChars
           ? [
-              { key: "chAlb", url: art.hdSheetUrl?.("chars") },
+              { key: "chAlb", url: art.sheetUrl?.("chars") },
               { key: "chNrm", url: art.hdSheetNormalUrl?.("chars") },
             ]
           : []),
@@ -1255,7 +1254,7 @@ export class ModernGameUI implements IGameUI {
         { key: "door_arrow_nrm", url: art.hdDoorArrowsNormalUrl?.() },
         { key: "port_props_alb", url: art.hdPortPropsUrl?.() },
         { key: "port_props_nrm", url: art.hdPortPropsNormalUrl?.() },
-        { key: "port_ships_alb", url: art.hdSheetUrl?.("sea_ships") },
+        { key: "port_ships_alb", url: art.sheetUrl?.("sea_ships") },
         { key: "port_ships_nrm", url: art.hdSheetNormalUrl?.("sea_ships") },
         ...(typeof stIdx === "number"
           ? [

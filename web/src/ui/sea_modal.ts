@@ -430,11 +430,9 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
   }
 
   const sheetMeta = art?.sheet?.("seachip") ?? null;
-  const stdUrl = sheetMeta ? art?.sheetUrl?.("seachip") ?? null : null;
-  const hdUrl = sheetMeta ? art?.hdSheetUrl?.("seachip") ?? null : null;
+  const seaUrl = sheetMeta ? art?.sheetUrl?.("seachip") ?? null : null;
 
-  let stdImg: HTMLImageElement | null = stdUrl ? art?.getImage?.(stdUrl) ?? null : null;
-  let hdImg: HTMLImageElement | null = hdUrl ? art?.getImage?.(hdUrl) ?? null : null;
+  let seaImg: HTMLImageElement | null = seaUrl ? art?.getImage?.(seaUrl) ?? null : null;
 
   const rx = wrapWorldDeltaX(normX - baseWX);
   const ry = normY - baseWY;
@@ -482,11 +480,10 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
       ctx.fillStyle = "#0a1f3d";
       ctx.fillRect(0, 0, sz, sz);
 
-      const hdActive = Boolean(hdImg);
-      const sheet = hdImg ?? stdImg;
+      const sheet = seaImg;
       if (sheet && sheetMeta) {
-        ctx.imageSmoothingEnabled = hdActive;
-        if (hdActive) ctx.imageSmoothingQuality = "high";
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
         const sxScale = (sheet.naturalWidth || sheetMeta.w) / sheetMeta.w;
         const syScale = (sheet.naturalHeight || sheetMeta.h) / sheetMeta.h;
         for (let rr = 0; rr < 48; rr++) {
@@ -553,15 +550,9 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
 
     drawLocalChart();
 
-    if (stdUrl && !stdImg) {
-      void art?.loadImage?.(stdUrl).then((img: HTMLImageElement | null) => {
-        stdImg = img;
-        if (!closed && img && !hdImg) drawLocalChart();
-      }).catch(() => {});
-    }
-    if (hdUrl && !hdImg) {
-      void art?.loadImage?.(hdUrl).then((img: HTMLImageElement | null) => {
-        hdImg = img;
+    if (seaUrl && !seaImg) {
+      void art?.loadImage?.(seaUrl).then((img: HTMLImageElement | null) => {
+        seaImg = img;
         if (!closed && img) drawLocalChart();
       }).catch(() => {});
     }

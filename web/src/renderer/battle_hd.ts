@@ -960,16 +960,16 @@ export function renderHdBattle(
   const art = battle?.c?.art;
   if (!art) return false;
 
-  const shipsUrl = art.hdSheetUrl?.("battle_ships");
+  const shipsUrl = art.sheetUrl?.("battle_ships");
   const shipsImg = shipsUrl ? art.getImage?.(shipsUrl) : null;
   if (!readyImg(shipsImg)) return false;
 
   const propsUrl = art.hdBattleTerrainPropsUrl?.();
   const propsImg = propsUrl ? art.getImage?.(propsUrl) : null;
-  const fxLgImg = art.getImage?.(art.hdSheetUrl?.("battle_fx_lg"));
-  const fxSmImg = art.getImage?.(art.hdSheetUrl?.("battle_fx_sm"));
-  const ballImg = art.getImage?.(art.hdSheetUrl?.("battle_ball"));
-  const boardImg = art.getImage?.(art.hdSheetUrl?.("board_fx"));
+  const fxLgImg = art.getImage?.(art.sheetUrl?.("battle_fx_lg"));
+  const fxSmImg = art.getImage?.(art.sheetUrl?.("battle_fx_sm"));
+  const ballImg = art.getImage?.(art.sheetUrl?.("battle_ball"));
+  const boardImg = art.getImage?.(art.sheetUrl?.("board_fx"));
   const fortUrl = battle?.m?.isGaiden ? art.sheetUrl?.("battle_fortress") : null;
   const fortImg = fortUrl ? art.getImage?.(fortUrl) : null;
 

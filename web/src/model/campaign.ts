@@ -256,7 +256,7 @@ export async function activateCampaign(
     // 必须等待外传 HD 角色贴图就绪后再进场景，避免首帧因 chars 未加载完成回退到 2D 纯色地板闪屏
     if (ctx.art) {
       await ctx.art.preloadUrls([
-        ctx.art.hdSheetUrl?.("chars"),
+        ctx.art.sheetUrl?.("chars"),
         ctx.art.hdSheetNormalUrl?.("chars"),
       ]).catch(() => {});
     }

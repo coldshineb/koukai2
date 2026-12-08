@@ -229,9 +229,8 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
   const mapEntry = art?.graphEntry?.("GRAPH.DAT", 0x19);
   const mapUrl = mapEntry ? `${art.baseUrl}/${mapEntry.path}` : null;
   const seaMeta = art?.sheet?.("seachip");
-  const stdSeaUrl = seaMeta ? art?.sheetUrl?.("seachip") ?? null : null;
-  const hdSeaUrl = seaMeta ? art?.hdSheetUrl?.("seachip") ?? null : null;
-  let hdSeaPending = false;
+  const seaUrl = seaMeta ? art?.sheetUrl?.("seachip") ?? null : null;
+  let seaPending = false;
   const wm = scene?.wm ?? null;
 
   let mode: "world" | "local" = "world";
@@ -411,19 +410,18 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
     ctx.fillStyle = "#08182e";
     ctx.fillRect(0, 0, sz, sz);
 
-    const hdImg = hdSeaUrl ? art?.getImage?.(hdSeaUrl) : null;
-    if (hdSeaUrl && !hdImg && !hdSeaPending) {
-      hdSeaPending = true;
-      void art?.loadImage?.(hdSeaUrl).then(() => {
-        hdSeaPending = false;
+    const sheetImg = seaUrl ? art?.getImage?.(seaUrl) : null;
+    if (seaUrl && !sheetImg && !seaPending) {
+      seaPending = true;
+      void art?.loadImage?.(seaUrl).then(() => {
+        seaPending = false;
         if (mode === "local" && container.isConnected) drawLocal();
-      }).catch(() => { hdSeaPending = false; });
+      }).catch(() => { seaPending = false; });
     }
-    const sheetImg = hdImg ?? (stdSeaUrl ? art?.getImage?.(stdSeaUrl) : null);
     const scaleX = sheetImg && seaMeta ? (sheetImg.naturalWidth || seaMeta.w) / seaMeta.w : 1;
     const scaleY = sheetImg && seaMeta ? (sheetImg.naturalHeight || seaMeta.h) / seaMeta.h : 1;
-    ctx.imageSmoothingEnabled = Boolean(hdImg);
-    if (hdImg) ctx.imageSmoothingQuality = "high";
+    ctx.imageSmoothingEnabled = Boolean(sheetImg);
+    if (sheetImg) ctx.imageSmoothingQuality = "high";
 
     const localTiles = new Uint8Array(72 * 72).fill(0xff);
     const decodedItems = new Map<string, Uint8Array>();
@@ -470,7 +468,7 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
       }
     }
 
-    if (hdImg) {
+    if (sheetImg) {
       paintHdSeaDetailOverlay(ctx, localTiles, 72, 72, tilePx, zoomCol * 24, zoomRow * 24, 24);
     }
 
@@ -504,15 +502,12 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
   if (mapUrl && !art?.getImage?.(mapUrl)) {
     void art?.loadImage?.(mapUrl).then(() => { if (mode === "world" && container.isConnected) drawWorld(); }).catch(() => {});
   }
-  if (hdSeaUrl && !art?.getImage?.(hdSeaUrl)) {
-    hdSeaPending = true;
-    void art?.loadImage?.(hdSeaUrl).then(() => {
-      hdSeaPending = false;
+  if (seaUrl && !art?.getImage?.(seaUrl)) {
+    seaPending = true;
+    void art?.loadImage?.(seaUrl).then(() => {
+      seaPending = false;
       if (mode === "local" && container.isConnected) drawLocal();
-    }).catch(() => { hdSeaPending = false; });
-  }
-  if (stdSeaUrl && !hdSeaUrl && !art?.getImage?.(stdSeaUrl)) {
-    void art?.loadImage?.(stdSeaUrl).then(() => { if (mode === "local" && container.isConnected) drawLocal(); }).catch(() => {});
+    }).catch(() => { seaPending = false; });
   }
 
   const findNearestWorldPort = (mx: number, my: number) => {

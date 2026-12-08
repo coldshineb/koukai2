@@ -1562,8 +1562,8 @@ input[type="range"]:disabled {
   text-align: right;
 }
 .uw2-info-hub.uw2-battle-info .uw2-ship-art-lg {
-  width: 120px;
-  height: 76px;
+  width: 108px;
+  height: 81px;
 }
 .uw2-battle-info .uw2-battle-info-orders {
   grid-template-columns: minmax(0, 1fr);
@@ -1605,12 +1605,11 @@ input[type="range"]:disabled {
 .uw2-battle-info-ship-image {
   width: 100%;
   height: 140px;
-  object-fit: contain;
-  padding: 8px;
+  object-fit: cover;
+  padding: 0;
   border: 1px solid var(--uw2-gold);
   border-radius: 8px;
   background: #0e1b30;
-  image-rendering: pixelated;
 }
 .uw2-step-row {
   display: flex;
@@ -1786,13 +1785,13 @@ input[type="range"]:disabled {
   color: #5e3804;
 }
 .uw2-fm-ship-art {
-  width: 58px;
-  height: 36px;
-  object-fit: contain;
+  width: 56px;
+  height: 42px;
+  object-fit: cover;
   border-radius: 5px;
   background: radial-gradient(circle at 50% 45%, #162b4d 0%, #0b1629 100%);
   border: 1px solid rgba(154, 119, 56, 0.55);
-  padding: 2px;
+  padding: 0;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   flex-shrink: 0;
 }
@@ -6461,33 +6460,32 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
   gap: 10px;
 }
 .uw2-ship-art-lg {
-  width: 170px;
+  width: 144px;
   height: 108px;
-  object-fit: contain;
+  object-fit: cover;
   border-radius: 8px;
   background: #0e1b30;
   border: 1px solid var(--uw2-gold);
-  padding: 6px;
+  padding: 0;
   flex-shrink: 0;
 }
 .uw2-info-hub .uw2-ship-art-lg {
-  width: 122px;
-  height: 76px;
-  padding: 4px;
+  width: 108px;
+  height: 81px;
+  padding: 0;
 }
 .uw2-figurehead-art {
-  width: 64px;
-  height: 80px;
-  object-fit: contain;
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
   border-radius: 6px;
   background: #0e1b30;
   border: 1px solid var(--uw2-gold);
-  image-rendering: pixelated;
   flex-shrink: 0;
 }
 .uw2-info-hub .uw2-figurehead-art {
-  width: 50px;
-  height: 62px;
+  width: 64px;
+  height: 64px;
 }
 .uw2-ship-supply-grid {
   flex: 1 1 200px;
@@ -6730,13 +6728,13 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
   border-bottom: 1px solid rgba(154, 119, 56, 0.18);
 }
 .uw2-fleet-ship-art {
-  width: 70px;
-  height: 44px;
-  object-fit: contain;
+  width: 64px;
+  height: 48px;
+  object-fit: cover;
   border-radius: 6px;
   background: radial-gradient(circle at 50% 45%, #162b4d 0%, #0b1629 100%);
   border: 1px solid rgba(154, 119, 56, 0.55);
-  padding: 2px;
+  padding: 0;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   flex-shrink: 0;
 }
@@ -7309,8 +7307,8 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
     gap: 8px;
   }
   .uw2-fleet-ship-art {
-    width: 52px;
-    height: 33px;
+    width: 48px;
+    height: 36px;
   }
   .uw2-fleet-prep-cols {
     gap: 10px;

@@ -1572,12 +1572,11 @@ await test("mountDomWorldChart preloads hd seachip sheet", async () => {
         graphEntry: () => null,
         sheet: name => (name === "seachip" ? { cols: 16, tileW: 16, tileH: 16, w: 256, h: 128, count: 128 } : null),
         sheetUrl: name => `/assets/art/sheets/${name}.png`,
-        hdSheetUrl: name => `/assets/art/sheets/hd/${name}.png`,
         getImage: () => null,
         loadImage: async url => { loadedUrls.push(url); return {}; },
       },
     });
-    assert.ok(loadedUrls.includes("/assets/art/sheets/hd/seachip.png"), `expected HD seachip preload, got: ${loadedUrls.join(",")}`);
+    assert.ok(loadedUrls.includes("/assets/art/sheets/seachip.png"), `expected flattened seachip preload, got: ${loadedUrls.join(",")}`);
   });
 });
 
@@ -1655,7 +1654,6 @@ await test("runDomTreasureChartModal uses pure HD seachip without world minimap,
       baseUrl: "/assets/art",
       sheet: () => ({ cols: 16, w: 128, h: 128, tileW: 8, tileH: 8, count: 256 }),
       sheetUrl: () => "/assets/art/sheets/seachip.png",
-      hdSheetUrl: () => "/assets/art/sheets/hd/seachip.png",
       getImage: () => null,
       loadImage: async url => {
         loadedUrls.push(url);
@@ -1675,7 +1673,7 @@ await test("runDomTreasureChartModal uses pure HD seachip without world minimap,
     });
     await new Promise(r => setTimeout(r, 10));
 
-    assert.ok(loadedUrls.includes("/assets/art/sheets/hd/seachip.png"), "treasure chart loads HD seachip sheet");
+    assert.ok(loadedUrls.includes("/assets/art/sheets/seachip.png"), "treasure chart loads flattened seachip sheet");
     assert.ok(!loadedUrls.some(u => u.includes("g1_25")), "no global minimap spoiler loaded");
 
     const allText = findAll(fakeBody, el => Boolean(el.textContent)).map(el => el.textContent).join(" ");

@@ -237,9 +237,9 @@ export class ArtRegistry {
    * 仅保留当前所在港口风貌的高清图集与建筑图集，其余风貌与一次性过场/单挑大图全部释放。
    * 传 `(null, null)`（如出海时）会连带清理全部港口高清资源与共享地面/门前箭头图集。
    */
-  retainPortHdStyle(activeChipSet: string | null, activeStyle: number | null): number {
+  retainPortHdStyle(activeStyle: number | null): number {
     let evicted = 0;
-    const dropGround = activeChipSet === null && activeStyle === null;
+    const dropGround = activeStyle === null;
     const evictMatching = (keys: Iterable<string>, dropFn: (u: string) => boolean): boolean => {
       let did = false;
       for (const url of [...keys]) {
@@ -260,12 +260,9 @@ export class ArtRegistry {
           if (dropFn(url)) did = true;
           continue;
         }
-        if (/\/sheets\/(?:hd\/)?(?:battle_|naval_battle|board_fx|gamble_)/.test(url)) {
+        if (/\/sheets\/(?:battle_|naval_battle|board_fx|gamble_)/.test(url)) {
           if (dropFn(url)) did = true;
           continue;
-        }
-        if (dropGround && /\/sheets\/portchip_\d+\.png$/.test(url)) {
-          if (dropFn(url)) did = true;
         }
       }
       return did;
@@ -496,43 +493,17 @@ export class ArtRegistry {
     return this.manifest?.sheets?.[name] ?? null;
   }
 
-  /** 本篇基础图集元数据 (用于 HD 图集切片行列数，避免被外传原版 256 格 portchip 覆盖行列数) */
-  baseSheet(name: string): ArtSheetEntry | null {
-    return this.manifest?.sheets?.[name] ?? null;
-  }
-
   sheetUrl(name: string): string | null {
     return this.resolveEntry(this.sheet(name) as any);
-  }
-
-  hdSheetUrl(name: string): string | null {
-    if (!this.sheet(name)) return null;
-    if (name === "chars" && this.overlayManifest?.sheets?.chars && this.overlayBaseUrl) {
-      return `${this.overlayBaseUrl}/sheets/hd/chars.png`;
-    }
-    if (
-      name === "chars" ||
-      name === "seachip" ||
-      name === "sea_ships" ||
-      name === "battle_ships" ||
-      name === "naval_battle" ||
-      name === "battle_fx_lg" ||
-      name === "battle_fx_sm" ||
-      name === "battle_ball" ||
-      name === "board_fx"
-    ) {
-      return `${this.baseUrl}/sheets/hd/${name}.png`;
-    }
-    return null;
   }
 
   hdSheetNormalUrl(name: string): string | null {
     if (!this.sheet(name)) return null;
     if (name === "chars" && this.overlayManifest?.sheets?.chars && this.overlayBaseUrl) {
-      return `${this.overlayBaseUrl}/sheets/hd/chars_nrm.png`;
+      return `${this.overlayBaseUrl}/sheets/chars_nrm.png`;
     }
     if (name === "chars" || name === "seachip" || name === "sea_ships") {
-      return `${this.baseUrl}/sheets/hd/${name}_nrm.png`;
+      return `${this.baseUrl}/sheets/${name}_nrm.png`;
     }
     return null;
   }
@@ -540,7 +511,7 @@ export class ArtRegistry {
   hdSheetMatUrl(name: string): string | null {
     if (!this.sheet(name)) return null;
     if (name === "seachip") {
-      return `${this.baseUrl}/sheets/hd/${name}_mat.png`;
+      return `${this.baseUrl}/sheets/${name}_mat.png`;
     }
     return null;
   }
@@ -582,7 +553,7 @@ export class ArtRegistry {
   }
 
   hdBattleTerrainPropsUrl(): string {
-    return `${this.baseUrl}/sheets/hd/battle_terrain_props.png`;
+    return `${this.baseUrl}/sheets/battle_terrain_props.png`;
   }
 
   endingUrl(index: number): string | null {

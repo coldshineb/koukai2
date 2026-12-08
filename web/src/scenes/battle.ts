@@ -2527,7 +2527,7 @@ export class NavalBattle {
     }
     this.ui.stage.deactivateBattleStage();
     (this.c.scr as { _battleMsg?: string | null })._battleMsg = null;
-    this.c.art?.retainPortHdStyle?.(null, null);
+    this.c.art?.retainPortHdStyle?.(null);
     await this.fadeOutField();                                          // bd26
     if (this.c.palette!.ending) return;
     await this.sea.enterSea();

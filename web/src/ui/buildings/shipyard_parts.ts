@@ -29,7 +29,7 @@ export function renderShipHeader(art: ArtRegistry | null | undefined, box: HTMLE
   if (url) {
     const img = document.createElement("img");
     img.src = url;
-    img.style.cssText = "width:112px;height:84px;object-fit:contain;border-radius:8px;border:1px solid rgba(154,119,56,0.4);background:#1b2a40;";
+    img.style.cssText = "width:112px;height:84px;object-fit:cover;border-radius:8px;border:1px solid rgba(154,119,56,0.4);background:#1b2a40;";
     head.appendChild(img);
   }
   const meta = document.createElement("div");

@@ -1494,11 +1494,6 @@
     }
   },
   "figureheads": {
-    "0": {
-      "path": "figureheads/figurehead_00.png",
-      "w": 48,
-      "h": 48
-    },
     "1": {
       "path": "figureheads/figurehead_01.png",
       "w": 48,
@@ -1546,16 +1541,6 @@
     },
     "10": {
       "path": "figureheads/figurehead_10.png",
-      "w": 48,
-      "h": 48
-    },
-    "11": {
-      "path": "figureheads/figurehead_11.png",
-      "w": 48,
-      "h": 48
-    },
-    "12": {
-      "path": "figureheads/figurehead_12.png",
       "w": 48,
       "h": 48
     }
@@ -1749,86 +1734,6 @@
     }
   },
   "sheets": {
-    "hud_buttons": {
-      "path": "sheets/hud_buttons.png",
-      "w": 96,
-      "h": 80,
-      "tileW": 24,
-      "tileH": 80,
-      "cols": 4,
-      "rows": 1,
-      "count": 4
-    },
-    "portchip_0": {
-      "path": "sheets/portchip_0.png",
-      "w": 256,
-      "h": 240,
-      "tileW": 16,
-      "tileH": 16,
-      "cols": 16,
-      "rows": 15,
-      "count": 240
-    },
-    "portchip_1": {
-      "path": "sheets/portchip_1.png",
-      "w": 256,
-      "h": 240,
-      "tileW": 16,
-      "tileH": 16,
-      "cols": 16,
-      "rows": 15,
-      "count": 240
-    },
-    "portchip_2": {
-      "path": "sheets/portchip_2.png",
-      "w": 256,
-      "h": 240,
-      "tileW": 16,
-      "tileH": 16,
-      "cols": 16,
-      "rows": 15,
-      "count": 240
-    },
-    "portchip_3": {
-      "path": "sheets/portchip_3.png",
-      "w": 256,
-      "h": 240,
-      "tileW": 16,
-      "tileH": 16,
-      "cols": 16,
-      "rows": 15,
-      "count": 240
-    },
-    "portchip_4": {
-      "path": "sheets/portchip_4.png",
-      "w": 256,
-      "h": 240,
-      "tileW": 16,
-      "tileH": 16,
-      "cols": 16,
-      "rows": 15,
-      "count": 240
-    },
-    "portchip_5": {
-      "path": "sheets/portchip_5.png",
-      "w": 256,
-      "h": 240,
-      "tileW": 16,
-      "tileH": 16,
-      "cols": 16,
-      "rows": 15,
-      "count": 240
-    },
-    "portchip_6": {
-      "path": "sheets/portchip_6.png",
-      "w": 256,
-      "h": 240,
-      "tileW": 16,
-      "tileH": 16,
-      "cols": 16,
-      "rows": 15,
-      "count": 240
-    },
     "chars": {
       "path": "sheets/chars.png",
       "w": 256,
@@ -1858,26 +1763,6 @@
       "cols": 8,
       "rows": 4,
       "count": 32
-    },
-    "compass": {
-      "path": "sheets/compass.png",
-      "w": 160,
-      "h": 48,
-      "tileW": 40,
-      "tileH": 24,
-      "cols": 4,
-      "rows": 2,
-      "count": 8
-    },
-    "seacompass": {
-      "path": "sheets/seacompass.png",
-      "w": 288,
-      "h": 64,
-      "tileW": 32,
-      "tileH": 32,
-      "cols": 9,
-      "rows": 2,
-      "count": 18
     },
     "naval_battle": {
       "path": "sheets/naval_battle.png",
@@ -1928,26 +1813,6 @@
       "cols": 1,
       "rows": 1,
       "count": 1
-    },
-    "dials": {
-      "path": "sheets/dials.png",
-      "w": 360,
-      "h": 40,
-      "tileW": 40,
-      "tileH": 40,
-      "cols": 9,
-      "rows": 1,
-      "count": 9
-    },
-    "supply_icons": {
-      "path": "sheets/supply_icons.png",
-      "w": 64,
-      "h": 32,
-      "tileW": 16,
-      "tileH": 32,
-      "cols": 4,
-      "rows": 1,
-      "count": 4
     },
     "board_fx": {
       "path": "sheets/board_fx.png",

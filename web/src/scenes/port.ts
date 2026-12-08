@@ -176,11 +176,6 @@ export async function loadPortAssets(ctx: GameContext): Promise<PortAssets> {
   for (const rel of ["za_dat.json", "portmap.json", "windcur.json", "worldmap.json", "monster.json"]) {
     evictAsset(`${A}/data/${rel}`);
   }
-  // 仅预加载常驻轻量 HUD 图集；7 套港口、海面、海战、赌博图集全部按进入场景按需加载并在离开时释放
-  if (ctx.art) {
-    const hudSheets = ["compass", "seacompass", "dials", "supply_icons", "hud_buttons"];
-    await ctx.art.preloadUrls(hudSheets.map(s => ctx.art.sheetUrl(s)));
-  }
   const result: PortAssets = {
     za,
     map,

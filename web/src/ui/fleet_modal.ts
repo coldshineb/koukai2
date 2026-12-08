@@ -1054,7 +1054,7 @@ export function runDomShipInfo(
     if (shipUrl) {
       const img = document.createElement("img");
       img.src = shipUrl;
-      img.style.cssText = "width:100%;max-height:140px;object-fit:contain;border-radius:8px;background:#0e1b30;border:1px solid var(--uw2-gold);padding:8px;";
+      img.style.cssText = "width:100%;aspect-ratio:4/3;max-height:150px;object-fit:cover;border-radius:8px;background:#0e1b30;border:1px solid var(--uw2-gold);";
       left.appendChild(img);
     }
     renderShipDetailsCard(left, meta, leftLines);

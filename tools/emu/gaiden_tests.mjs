@@ -209,7 +209,7 @@ await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, dueli
   // Base UW2 mode
   assert.equal(art.portraitUrl(128), null);
   assert.equal(art.shipUrl(25), null);
-  assert.equal(art.hdSheetUrl("chars"), "./assets/art/sheets/hd/chars.png");
+  assert.equal(art.sheetUrl("chars"), "./assets/art/sheets/chars.png");
   // Enable Gaiden overlay
   art.setCampaignOverlay(gdManifest, "gaiden");
   assert.equal(art.portraitUrl(128), "./assets/art/gaiden/portraits/portrait_128.png");
@@ -218,19 +218,15 @@ await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, dueli
   assert.equal(art.shipUrl(25), "./assets/art/gaiden/ships/ship_25.png");
   assert.equal(art.sheetUrl("chars"), "./assets/art/gaiden/sheets/chars.png");
   assert.equal(art.sheetUrl("battle_fortress"), "./assets/art/gaiden/sheets/battle_fortress.png");
-  assert.equal(art.sheetUrl("portchip_0"), "./assets/art/gaiden/sheets/portchip_0.png");
-  assert.equal(art.sheet("portchip_2")?.count, 256);
-  assert.equal(art.baseSheet("portchip_2")?.count, 240); // HD sheet metadata stays 16x15
-  assert.equal(art.hdSheetUrl("chars"), "./assets/art/gaiden/sheets/hd/chars.png");
-  assert.equal(art.hdSheetNormalUrl("chars"), "./assets/art/gaiden/sheets/hd/chars_nrm.png");
-  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/sheets/hd/chars.png")), "Missing gaiden HD chars.png");
-  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/sheets/hd/chars_nrm.png")), "Missing gaiden HD chars_nrm.png");
+  assert.equal(art.hdSheetNormalUrl("chars"), "./assets/art/gaiden/sheets/chars_nrm.png");
+  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/sheets/chars.png")), "Missing gaiden HD chars.png");
+  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/sheets/chars_nrm.png")), "Missing gaiden HD chars_nrm.png");
   assert.equal(art.duelFighter("iae4")?.url, "./assets/art/gaiden/duel/iae4.png");
   assert.equal(art.duelFighter("iae1")?.url, "./assets/art/duel/iae1.png"); // fallback to UW2 IAE1
   // Clear overlay restores pure UW2
   art.setCampaignOverlay(null);
   assert.equal(art.portraitUrl(128), null);
-  assert.equal(art.hdSheetUrl("chars"), "./assets/art/sheets/hd/chars.png");
+  assert.equal(art.sheetUrl("chars"), "./assets/art/sheets/chars.png");
 });
 
 await test("ArtRegistry resolves UW2 named, Gaiden overlay, and kaoParts HD assets & all files exist", () => {

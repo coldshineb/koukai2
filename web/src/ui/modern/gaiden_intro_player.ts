@@ -324,10 +324,10 @@ class LiveSeaCutsceneStage {
     if (art) {
       const seaMeta = art.sheet?.("seachip");
       const shipsMeta = art.sheet?.("sea_ships");
-      const albSheet = art.getImage(art.hdSheetUrl?.("seachip"));
+      const albSheet = art.getImage(art.sheetUrl?.("seachip"));
       const nrmSheet = art.getImage(art.hdSheetNormalUrl?.("seachip"));
       const matSheet = art.getImage(art.hdSheetMatUrl?.("seachip"));
-      const shipsAlb = art.getImage(art.hdSheetUrl?.("sea_ships"));
+      const shipsAlb = art.getImage(art.sheetUrl?.("sea_ships"));
       const shipsNrm = art.getImage(art.hdSheetNormalUrl?.("sea_ships"));
       if (seaMeta && shipsMeta && readyImg(albSheet) && readyImg(nrmSheet) && readyImg(matSheet) && readyImg(shipsAlb) && readyImg(shipsNrm)) {
         const glRenderer = getSharedHd2dRenderer();
@@ -386,7 +386,7 @@ class LiveSeaCutsceneStage {
     g.fillStyle = "#082850";
     g.fillRect(0, 0, vw, vh);
     const seaMeta = art?.sheet?.("seachip");
-    const seaUrl = art?.hdSheetUrl?.("seachip") ?? art?.sheetUrl?.("seachip");
+    const seaUrl = art?.sheetUrl?.("seachip");
     const seaImg = seaUrl ? art.getImage(seaUrl) : null;
     g.imageSmoothingEnabled = true;
     if (seaMeta && readyImg(seaImg)) {
@@ -418,7 +418,7 @@ class LiveSeaCutsceneStage {
     }
 
     const shipMeta = art?.sheet?.("sea_ships");
-    const shipUrl = art?.hdSheetUrl?.("sea_ships") ?? art?.sheetUrl?.("sea_ships");
+    const shipUrl = art?.sheetUrl?.("sea_ships");
     const shipImg = shipUrl ? art.getImage(shipUrl) : null;
     for (const sp of visibleSprites) {
       if (shipMeta && readyImg(shipImg)) {
@@ -469,12 +469,12 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
   if (ctx.art?.preloadUrls) {
     const styleIdx = heroId === 1 ? 2 : 0;
     const urls: (string | null | undefined)[] = [
-      ctx.art.hdSheetUrl?.("seachip"),
+      ctx.art.sheetUrl?.("seachip"),
       ctx.art.hdSheetNormalUrl?.("seachip"),
       ctx.art.hdSheetMatUrl?.("seachip"),
-      ctx.art.hdSheetUrl?.("sea_ships"),
+      ctx.art.sheetUrl?.("sea_ships"),
       ctx.art.hdSheetNormalUrl?.("sea_ships"),
-      ctx.art.hdSheetUrl?.("chars"),
+      ctx.art.sheetUrl?.("chars"),
       ctx.art.hdSheetNormalUrl?.("chars"),
       ctx.art.hdGroundAtlasUrl?.(),
       ctx.art.hdGroundNormalUrl?.(),

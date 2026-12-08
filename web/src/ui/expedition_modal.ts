@@ -1367,7 +1367,7 @@ function getShipHelperNames(ctx: any): {
   const figureheads = Array.from({ length: 11 }, (_, i) =>
     i === 0
       ? "无船首像"
-      : (figRaw[i - 1] ? decText(ctx, expHexBytes(figRaw[i - 1])) : "") || `船首像 #${i}`,
+      : (figRaw[i] ? decText(ctx, expHexBytes(figRaw[i])) : "") || `船首像 #${i}`,
   );
   const goods = Array.from({ length: 46 }, (_, i) =>
     (goodsRaw[i] ? decText(ctx, expHexBytes(goodsRaw[i])) : "") || `商品 #${i}`,
@@ -1620,7 +1620,7 @@ function renderShipsTab(root: HTMLElement, ctx: any): void {
     if (shipImgUrl) {
       const img = document.createElement("img");
       img.src = shipImgUrl;
-      img.style.cssText = "width:96px;height:72px;object-fit:contain;border-radius:8px;background:#102036;border:1px solid rgba(154,119,56,0.45);padding:4px;";
+      img.style.cssText = "width:96px;height:72px;object-fit:cover;border-radius:8px;background:#102036;border:1px solid rgba(154,119,56,0.45);";
       headBox.appendChild(img);
     }
     const hRight = document.createElement("div");

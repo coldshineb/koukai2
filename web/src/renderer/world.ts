@@ -149,7 +149,7 @@ const extrudedHdCache = new Map<string, ExtrudedHdCache>();
 const DAY_REF_SUM = DAY_PAL_RGB.slice(8).reduce((acc, [r, g, b]) => acc + r + g + b, 0);
 
 function getExtrudedHdSheet(art: ArtRegistry, sheetName: string, meta: ArtSheetEntry): ExtrudedHdCache | null {
-  const url = art?.hdSheetUrl?.(sheetName);
+  const url = art?.sheetUrl?.(sheetName);
   const img = url ? art.getImage(url) : null;
   if (!img || !img.complete) return null;
   const nw = (img as HTMLImageElement).naturalWidth || img.width;
@@ -260,7 +260,7 @@ function drawSheetTileDirect(
   const col = tileIdx % meta.cols;
   const row = Math.floor(tileIdx / meta.cols);
 
-  const hdMeta = art?.baseSheet?.(sheetName) ?? meta;
+  const hdMeta = meta;
   if (hdMeta && tileIdx < hdMeta.count) {
     const hd = getExtrudedHdSheet(art, sheetName, hdMeta);
     if (hd) {
@@ -477,7 +477,6 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
   const art = portScene.c.art;
   const M = portScene.map;
   if (!M || !art) return;
-  const sheetName = portScene.chipSetName || "portchip_0";
 
   const vw = scr?.viewW || VIEW_W;
   const vh = scr?.viewH || VIEW_H;
@@ -587,7 +586,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
   const arrowNrmS = resolveGlTex(glLive, art, "door_arrow_nrm", art.hdDoorArrowsNormalUrl?.());
   const propsAlbS = resolveGlTex(glLive, art, "port_props_alb", hdLayout ? art.hdPortPropsUrl?.() : null);
   const propsNrmS = resolveGlTex(glLive, art, "port_props_nrm", hdLayout ? art.hdPortPropsNormalUrl?.() : null);
-  const portShipsAlbS = resolveGlTex(glLive, art, "port_ships_alb", hdLayout ? art.hdSheetUrl?.("sea_ships") : null);
+  const portShipsAlbS = resolveGlTex(glLive, art, "port_ships_alb", hdLayout ? art.sheetUrl?.("sea_ships") : null);
   const portShipsNrmS = resolveGlTex(glLive, art, "port_ships_nrm", hdLayout ? art.hdSheetNormalUrl?.("sea_ships") : null);
   const useHdBuildings = Boolean(hdLayout && (hdLayout.buildings.length === 0 || bldAlbS.ready));
   const mapBytes: Uint8Array = useHdBuildings && portScene.hdBaseMap ? portScene.hdBaseMap : M;
@@ -614,7 +613,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
   // 港湾固定停泊帆船（配置写死在 hd_ports.json，位置恒定不随进港随机变化）
   const visiblePortShips: Hd2dBuilding[] = [];
   if (useHdBuildings && hdLayout && Array.isArray(hdLayout.ships) && hdLayout.ships.length > 0 && portShipsAlbS.ready) {
-    const shipsMeta = art.baseSheet?.("sea_ships") ?? art.sheet?.("sea_ships");
+    const shipsMeta = art.sheet?.("sea_ships");
     const scols = shipsMeta?.cols || 8;
     const srows = shipsMeta?.rows || 4;
     const spPadU = 0.5 / Math.max(1, scols * 128);
@@ -683,18 +682,11 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
 
   // 优先走 WebGL2 HD-2D 实时光影/法线/阴影/波光水面/移轴景深管线
   if (glCandidate) {
-    const sheetMeta = art.baseSheet?.(sheetName) ?? art.sheet?.(sheetName);
-    const charsMeta = art.baseSheet?.("chars") ?? art.sheet?.("chars");
+    const charsMeta = art.sheet?.("chars");
     const glBldReady = !hdLayout || hdLayout.buildings.length === 0 || (bldAlbS.ready && bldNrmS.ready && bldMatS.ready);
-    const glGroundReady = !hdLayout || !portScene.hdGroundMap || (groundAlbS.ready && groundNrmS.ready);
     const glArrowReady = !hdLayout || visibleDoorArrows.length === 0 || (arrowAlbS.ready && arrowNrmS.ready);
     const useGlGround = Boolean(useHdBuildings && portScene.hdGroundMap && groundAlbS.ready && groundNrmS.ready);
-    const needSheetTex = !useGlGround;
-    const albS = needSheetTex ? resolveGlTex(glLive, art, "alb", art.hdSheetUrl?.(sheetName)) : null;
-    const nrmS = needSheetTex ? resolveGlTex(glLive, art, "nrm", art.hdSheetNormalUrl?.(sheetName)) : null;
-    const matS = needSheetTex ? resolveGlTex(glLive, art, "mat", art.hdSheetMatUrl?.(sheetName)) : null;
-    const sheetTexReady = !needSheetTex || Boolean(albS?.ready && nrmS?.ready && matS?.ready);
-    const chAlbS = resolveGlTex(glLive, art, "chAlb", art.hdSheetUrl?.("chars"));
+    const chAlbS = resolveGlTex(glLive, art, "chAlb", art.sheetUrl?.("chars"));
     const chNrmS = resolveGlTex(glLive, art, "chNrm", art.hdSheetNormalUrl?.("chars"));
     const useGlArrows = Boolean(useHdBuildings && visibleDoorArrows.length > 0 && arrowAlbS.ready && arrowNrmS.ready);
     const useGlPortShips = Boolean(useHdBuildings && visiblePortShips.length > 0 && portShipsAlbS.ready && portShipsNrmS.ready);
@@ -706,12 +698,10 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
     );
     if (
       glLive &&
-      sheetMeta &&
       charsMeta &&
       glBldReady &&
-      glGroundReady &&
+      useGlGround &&
       glArrowReady &&
-      sheetTexReady &&
       chAlbS.ready &&
       chNrmS.ready
     ) {
@@ -731,13 +721,13 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
         fade,
         heroScreenX: hxPx + TILE,
         heroScreenY: hyPx + TILE * 1.4,
-        albSheet: albS?.img ?? null,
-        nrmSheet: nrmS?.img ?? null,
-        matSheet: matS?.img ?? null,
+        albSheet: null,
+        nrmSheet: null,
+        matSheet: null,
         charsAlb: chAlbS.img,
         charsNrm: chNrmS.img,
-        sheetCols: sheetMeta.cols,
-        sheetRows: sheetMeta.rows,
+        sheetCols: 16,
+        sheetRows: 15,
         charsCols: charsMeta.cols,
         charsRows: charsMeta.rows,
         sprites: visibleSprites,
@@ -759,9 +749,6 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
         groundAtlas: useGlGround ? groundAlbS.img : null,
         groundNrm: useGlGround ? groundNrmS.img : null,
         imgUrls: {
-          ...(albS ? { alb: albS.url } : {}),
-          ...(nrmS ? { nrm: nrmS.url } : {}),
-          ...(matS ? { mat: matS.url } : {}),
           chAlb: chAlbS.url,
           chNrm: chNrmS.url,
           bld_alb: useHdBuildings && glBldReady ? bldAlbS.url : null,
@@ -784,9 +771,6 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
         lastHdPortH = vh;
         hdPortWaitStartMs = 0;
         evictUploadedGlImages(art, [
-          ...(albS ? [albS] : []),
-          ...(nrmS ? [nrmS] : []),
-          ...(matS ? [matS] : []),
           chAlbS, chNrmS, bldAlbS, bldNrmS, bldMatS, groundAlbS, groundNrmS, arrowAlbS, arrowNrmS,
           ...(useGlPortShips ? [portShipsAlbS, portShipsNrmS] : []),
           ...(useGlPortProps ? [propsAlbS, propsNrmS] : []),
@@ -820,7 +804,6 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
   const propsAlb = !propsAlbS.isBitmap && readyImg(propsAlbS.img as HTMLImageElement | null) ? (propsAlbS.img as HTMLImageElement) : null;
   const portShipsAlb = !portShipsAlbS.isBitmap && readyImg(portShipsAlbS.img as HTMLImageElement | null) ? (portShipsAlbS.img as HTMLImageElement) : null;
   const useHdBuildings2d = Boolean(hdLayout && portScene.hdGroundMap && (hdLayout.buildings.length === 0 || bldAlb));
-  const mapBytes2d: Uint8Array = useHdBuildings2d && portScene.hdBaseMap ? portScene.hdBaseMap : M;
 
   const wctx = getWideStageCtx(ctx, vw, vh);
   wctx.fillStyle = "#081424";
@@ -855,16 +838,8 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
     }
     usedHdMap = true;
   } else {
-    for (let my = startRow; my <= endRow; my++) {
-      const rowOff = my * P_MAP_W;
-      const dy = my * TILE - camPxY;
-      for (let mx = startCol; mx <= endCol; mx++) {
-        const t = mapBytes2d[rowOff + mx];
-        if (drawSheetTileDirect(wctx, art, sheetName, t, mx * TILE - camPxX, dy, TILE, TILE, scr, true)) {
-          usedHdMap = true;
-        }
-      }
-    }
+    wctx.fillStyle = "#104490";
+    wctx.fillRect(0, 0, vw, vh);
   }
 
   const drawAtlasSprite2d = (img: HTMLImageElement, b: Hd2dBuilding) => {
@@ -1353,10 +1328,10 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
   if (glCandidate) {
     const seaMeta = art.sheet?.("seachip");
     const shipsMeta = art.sheet?.("sea_ships");
-    const albS = resolveGlTex(glLive, art, "sea_alb", art.hdSheetUrl?.("seachip"));
+    const albS = resolveGlTex(glLive, art, "sea_alb", art.sheetUrl?.("seachip"));
     const nrmS = resolveGlTex(glLive, art, "sea_nrm", art.hdSheetNormalUrl?.("seachip"));
     const matS = resolveGlTex(glLive, art, "sea_mat", art.hdSheetMatUrl?.("seachip"));
-    const shipsAlbS = resolveGlTex(glLive, art, "sea_chAlb", art.hdSheetUrl?.("sea_ships"));
+    const shipsAlbS = resolveGlTex(glLive, art, "sea_chAlb", art.sheetUrl?.("sea_ships"));
     const shipsNrmS = resolveGlTex(glLive, art, "sea_chNrm", art.hdSheetNormalUrl?.("sea_ships"));
     if (glLive && seaMeta && shipsMeta && albS.ready && nrmS.ready && matS.ready && shipsAlbS.ready && shipsNrmS.ready) {
       const padW = viewCols + 4;

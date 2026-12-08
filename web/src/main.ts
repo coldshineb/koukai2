@@ -389,7 +389,7 @@ function frame(ts: number): void {
       ctx.scenarioFallbackSpeaker = null;
       getSharedHd2dRenderer()?.releaseAllTextures?.();
       releaseWorldRendererCaches();
-      ctx.art?.retainPortHdStyle?.(null, null);
+      ctx.art?.retainPortHdStyle?.(null);
       ctx.art?.evictPrefix?.("/opening/");
       ctx.art?.evictPrefix?.("/ending/");
       ctx.bgm?.fadeOut?.();
