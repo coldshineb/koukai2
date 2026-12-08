@@ -459,5 +459,71 @@ await test("Inn 就寝 tab offers single-screen presets, slider, steppers, and d
   });
 });
 
+await test("Foreign palace enables 免税证 (disables 私掠许可证), grants permit without s16 cash overflow, and Market reflects tax-free status & price", async () => {
+  await withFakeDom(async ({ fakeBody, findAll }) => {
+    const h = createBuildingHarness(fakeBody);
+    // Hero is Portugal (0), rank 2; Port 1 is Seville (Spain, region & 7 === 1)
+    h.m.heroPerson().face = 0x60;
+    h.m.heroInfo().rank = 2;
+    h.m.heroInfo().setCountryStanding(1, 100);
+    h.m.globals.port = 1;
+    h.m.port(1).region = 0x51;
+    h.c.prefs = { unlockCashCap: true };
+    h.b.money = 400_000_000; // > 327,680,000 to verify no s16 gold-ingot overflow
+
+    // 1) Market BEFORE permit: 20% tax active
+    const pMkt1 = h.b.enter(0);
+    await new Promise(r => setTimeout(r, 10));
+    const pills1 = findAll(fakeBody, el => el.classList?.contains("uw2-pill")).map(el => el.textContent);
+    assert.ok(pills1.includes("购入税 20%"), `expected 购入税 20% pill before permit, got: ${pills1.join(", ")}`);
+    const mktObj = new M.Market(h.b);
+    const priceBefore = mktObj.price(0);
+    assert.equal(mktObj.license(), 0, "no license before purchase");
+    findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
+    await pMkt1;
+
+    // 2) Foreign Palace (Spain): 私掠许可证 disabled, 免税证 enabled & purchasable for (11 - 2) * 10000 = 90000
+    const pPal = h.b.enter(5);
+    await new Promise(r => setTimeout(r, 10));
+    const permTab = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "许可与归化")[0];
+    assert.ok(permTab, "Palace renders 许可与归化 tab");
+    permTab.dispatch("click", {});
+    await new Promise(r => setTimeout(r, 10));
+
+    const lomBtn = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "私掠许可证")[0];
+    const tfBtn = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "免税证")[0];
+    assert.equal(Boolean(lomBtn?.disabled), true, "foreign palace disables 私掠许可证");
+    assert.equal(Boolean(tfBtn?.disabled), false, "foreign palace enables 免税证");
+
+    tfBtn.dispatch("click", {});
+    await new Promise(r => setTimeout(r, 10));
+    const yesBtn = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "是")[0];
+    assert.ok(yesBtn, "confirm button appears for foreign tax-exemption permit");
+    yesBtn.dispatch("click", {});
+    await new Promise(r => setTimeout(r, 10));
+
+    assert.equal(h.b.money, 400_000_000 - 90_000, "deducts (11 - rank) * 10000 for foreign permit");
+    let hasSpainPermit = false;
+    for (let i = 0; i < M.GameConst.INV_SLOTS; i++) {
+      if (h.m.inventory(i) === 0x24) hasSpainPermit = true;
+    }
+    assert.equal(hasSpainPermit, true, "writes Spain tax-exemption permit (0x24) to inventory");
+
+    findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
+    await pPal;
+
+    // 3) Market AFTER permit: 已免税 pill & buy price drops (no 20% tax)
+    const pMkt2 = h.b.enter(0);
+    await new Promise(r => setTimeout(r, 10));
+    const pills2 = findAll(fakeBody, el => el.classList?.contains("uw2-pill")).map(el => el.textContent);
+    assert.ok(pills2.includes("已免税"), `expected 已免税 pill after permit, got: ${pills2.join(", ")}`);
+    assert.equal(mktObj.license(), 1, "license active after purchase");
+    const priceAfter = mktObj.price(0);
+    assert.ok(priceAfter < priceBefore, `expected tax-free price (${priceAfter}) < taxed price (${priceBefore})`);
+    findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
+    await pMkt2;
+  });
+});
+
 console.log(`[building_workbenches_tests] passed=${passed} failed=${failed}`);
 if (failed > 0) process.exit(1);

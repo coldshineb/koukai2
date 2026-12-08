@@ -238,9 +238,10 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
           const box = document.createElement("div");
           box.className = "uw2-action-box";
 
-          // 1. 私掠许可证
+          // 1. 私掠许可证 (原版 !same() 时 menu.disabled = 2 禁用此项)
           const lomBtn = document.createElement("button");
           lomBtn.className = "uw2-row-card";
+          lomBtn.disabled = !palace.same();
           lomBtn.textContent = UI_STR.palaceActions.letterOfMarque;
           lomBtn.addEventListener("click", () => {
             permConfirm = null;
@@ -264,7 +265,6 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
 
           const tfBtn = document.createElement("button");
           tfBtn.className = "uw2-row-card";
-          tfBtn.disabled = !palace.same();
           tfBtn.textContent = UI_STR.palaceActions.taxFree;
           tfBtn.addEventListener("click", () => {
             permConfirm = null;
@@ -322,7 +322,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
                 if (slot === -1) { notice = capMsg(c, 0x368); render(); return; }
                 if (slot === -2) { notice = capMsg(c, 0x361); render(); return; }
                 if (tfCostW > 0) {
-                  if (plS16(Math.trunc(palace.money / 10000)) < tfCostW) { notice = capMsg(c, 0x36e); render(); return; }
+                  if (Math.trunc(palace.money / 10000) < tfCostW) { notice = capMsg(c, 0x36e); render(); return; }
                   palace.money = (palace.money + Math.imul(tfCostW, -10000)) | 0;
                 }
                 m.setInventory(slot, tfTarget);

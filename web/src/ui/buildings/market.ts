@@ -33,7 +33,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
     let agreedUnit: { code: number; price: number } | null = null;
     const hero = market.m.heroPerson();
     const capMsg = (id: number, ...args: PrintfArg[]) => toSimp(b.captureMessage(id, ...args).trim());
-    let toastMsg = capMsg(market.m.heroInfo().tradeFame >= 1000 ? 1 : 0, hero.givenNameBytes, hero.familyNameBytes);
+    let toastMsg = `${capMsg(market.m.heroInfo().tradeFame >= 1000 ? 1 : 0, hero.givenNameBytes, hero.familyNameBytes)} ${capMsg(market.license() ? 0x2fa : 0x2fb)}`.trim();
 
     const h = createDomModal({
       title: `${portName} · ${marketTitle}`,
@@ -43,9 +43,11 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
       onCancel: () => resolve(),
     });
 
+    const taxPill = document.createElement("span");
+    taxPill.className = "uw2-pill";
     const moneyPill = document.createElement("span");
     moneyPill.className = "uw2-pill";
-    h.headerRight.prepend(moneyPill);
+    h.headerRight.prepend(taxPill, moneyPill);
 
     const toolbar = mountBuildingBanner(h.modal, h.body, getBuildingArtUrl(c, 0, b.p));
 
@@ -187,6 +189,9 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
 
     const render = (keepScroll = true) => {
       const money = market.money;
+      const licensed = Boolean(market.license());
+      taxPill.className = licensed ? "uw2-pill is-gold" : "uw2-pill";
+      taxPill.textContent = licensed ? "已免税" : "购入税 20%";
       moneyPill.textContent = `金块 ${Math.trunc(money / 10000)}  ·  金币 ${money % 10000}`;
       toastEl.textContent = toastMsg;
 
@@ -507,7 +512,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
         for (let si = 0; si < T.catEnd[selPriceCat] - di; si++) {
           const g = (di + si) & 0xff;
           const rb = market.regionBuy(g);
-          const buyStr = rb ? String(rb) : g === E.specialtyGood ? String(market.price(g)) : dec(T.none as Uint8Array);
+          const buyStr = rb ? String(rb) : g === E.specialtyGood ? String(market.price(9)) : dec(T.none as Uint8Array);
           const card = document.createElement("div");
           card.className = "uw2-slot-card";
           card.innerHTML = `<span class="uw2-item-name">${dec(market.goodsName(g))}</span><span class="uw2-item-price">${buyStr} / ${market.sellPrice(g)}</span>`;
