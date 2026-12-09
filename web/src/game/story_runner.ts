@@ -11,9 +11,10 @@ import {
   setPortBuildDays,
   writeShipName,
 } from "../model/world_helpers.ts";
-import { calcCargoUsed, calcShipFreeCargo } from "../domain/fleet.ts";
+import { calcCargoUsed } from "../domain/fleet.ts";
+import { discardInventorySlot } from "../domain/inventory.ts";
 import type { IScenarioHost, ScenarioWindowDef } from "../ui/dos/protocol.ts";
-import { ENV_HERO, ScenarioMemoryAdapter, SC_STRLEN, type ScenarioEnv } from "./scenario_adapter.ts";
+import { ENV_COMMON, ENV_HERO, ScenarioMemoryAdapter, SC_STRLEN, type ScenarioEnv } from "./scenario_adapter.ts";
 import { runGaidenCallback } from "./gaiden_callbacks.ts";
 import { encodeTextForFont, encodeTextLossy } from "../ui/t2s.ts";
 import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
@@ -371,7 +372,35 @@ export class StoryRunner {
     const amts = Array.from({ length: GameConst.CARGO_SLOTS }, (_, k) => cs.getCargoAmts(k));
     return calcCargoUsed(cs.water, cs.food, cs.material, cs.ammo, goods, amts);
   }
-  free(i: number): number { return calcShipFreeCargo(this.m.ship(this.slotView(i).ship).maxCargo, this.used(i)); }
+  free(i: number): number {
+    // An overloaded legacy ship has no room, not 65535 units of unsigned room.
+    return Math.max(0, this.m.ship(this.slotView(i).ship).maxCargo - this.used(i));
+  }
+
+  private isFreightOffer(): boolean {
+    return this.env === ENV_COMMON && this.chap === 1 && this.sec === 0;
+  }
+
+  /** Plan without changing a single hold. A matching row takes precedence over an empty one. */
+  private cargoTargets(goods: number): { ship: number; row: number; held: number; space: number }[] {
+    const targets: { ship: number; row: number; held: number; space: number }[] = [];
+    if (goods === GameConst.EMPTY_SLOT) return targets;
+    for (let ship = 0; ship < GameConst.FLEET_SHIPS; ship++) {
+      if (!this.active(ship)) continue;
+      const cs = this.m.crewSlot(ship);
+      let row: number = -1;
+      for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
+        const kind = cs.getCargoGoods(k);
+        if (kind === goods) { row = k; break; }
+        if (kind === GameConst.EMPTY_SLOT && row < 0) row = k;
+      }
+      if (row < 0) continue;
+      const held = cs.getCargoGoods(row) === goods ? cs.getCargoAmts(row) : 0;
+      const space = Math.min(this.free(ship), 0xffff - held);
+      if (space > 0) targets.push({ ship, row, held, space });
+    }
+    return targets;
+  }
   captainCandidate(): number {
     const m = this.m, L: number[] = [];
     let k = 0;
@@ -719,29 +748,42 @@ export class StoryRunner {
         return SIG_NONE;
       }
       case "money_div10000": this.setVar(step.var, Math.trunc(this.money / 10000)); return SIG_NONE;
-
-      case "cargo_free":
-        this.setVar(step.var, 0);
-        for (let i = 0; i < GameConst.FLEET_SHIPS; i++) if (this.active(i)) this.setVar(step.var, this.getVar(step.var) + this.free(i));
+      case "cargo_free": {
+        let space = 0;
+        if (this.isFreightOffer()) {
+          // SNR0 1/0 (both campaigns) chooses the offered goods in v18 before EE.
+          // Count only places where the following cargo_load can place that kind.
+          for (const target of this.cargoTargets(this.getVar(18) & 0xff)) space += target.space;
+          // UW2 scales this result by 8/10 in a 16-bit register before capping its offer at 140.
+          if (!this.isGaiden) space = Math.min(space, 0xffff >>> 3);
+        } else {
+          for (let i = 0; i < GameConst.FLEET_SHIPS; i++) if (this.active(i)) space += this.free(i);
+        }
+        this.setVar(step.var, space);
         return SIG_NONE;
+      }
       case "cargo_load": {
-        const m = this.m, g = this.getVar(step.varGoods) & 0xff;
-        let amt = this.getVar(step.varAmount);
-        for (let i = 0; i < GameConst.FLEET_SHIPS && amt; i++) {
-          if (!this.active(i)) continue;
-          const free = this.free(i);
-          if (!free) continue;
-          const cs = m.crewSlot(i);
-          let found: number = GameConst.EMPTY_SLOT;
-          for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-            if (cs.getCargoGoods(k) === g) { found = k; break; }
-            if (cs.getCargoGoods(k) === GameConst.EMPTY_SLOT && found === GameConst.EMPTY_SLOT) { found = k; cs.setCargoAmts(k, 0); }
+        const goods = this.getVar(step.varGoods) & 0xff;
+        let remaining = this.getVar(step.varAmount);
+        const targets = this.cargoTargets(goods);
+        if (remaining < 0 || remaining > targets.reduce((sum, t) => sum + t.space, 0)) {
+          // The dialog yields between quote and loading. Never write half a shipment or
+          // execute the deadline / next_section for an offer that can no longer fit.
+          if (this.isFreightOffer()) {
+            this.setFlag(0, false);
+            this.setVar(63, 0);
           }
-          if (found === GameConst.EMPTY_SLOT) continue;
-          cs.setCargoGoods(found, g);
-          const add = srUmin(amt, free);
-          cs.setCargoAmts(found, cs.getCargoAmts(found) + add);
-          amt = (amt - add) & 0xffff;
+          if (this.cur >= 0) this.clearText();
+          this.showUtf8Text("船上已经装不下这批货了。整理货舱后再来吧。");
+          await this.host.waitKey();
+          return SIG_STOP;
+        }
+        for (const { ship, row, held, space } of targets) {
+          if (!remaining) break;
+          const n = Math.min(space, remaining), cs = this.m.crewSlot(ship);
+          cs.setCargoGoods(row, goods);
+          cs.setCargoAmts(row, held + n);
+          remaining -= n;
         }
         return SIG_NONE;
       }
@@ -852,7 +894,7 @@ export class StoryRunner {
           for (let i = 0; i < GameConst.INV_SLOTS; i++) {
             if (this.m.inventory(i) === GameConst.EMPTY_SLOT) { full = false; break; }
           }
-          if (full) this.m.setInventory(GameConst.INV_SLOTS - 1, GameConst.EMPTY_SLOT);
+          if (full) discardInventorySlot(this.m, GameConst.INV_SLOTS - 1);
         }
         return SIG_NONE;
       case "log_add": {
