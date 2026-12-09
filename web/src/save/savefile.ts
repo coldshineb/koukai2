@@ -155,7 +155,25 @@ export class SaveFile {
     return count;
   }
 
-  importBuffer(data: ArrayBuffer | Uint8Array, targetSlot = 0) {
+  async importSlotsDurably(items: Parameters<SaveStore["importSlots"]>[0], heroId?: number): Promise<number> {
+    if (!this.store) throw new Error("SaveFile 尚未连接 JSON SaveStore");
+    try { return await this.store.importSlotsDurably(items, heroId); }
+    finally {
+      this.b[0] = this.store.bundle.heroId & 0xff;
+      this.b.set(this.store.buildLegacyHeaders(), HEADER_OFF);
+    }
+  }
+
+  async importBufferDurably(data: ArrayBuffer | Uint8Array, targetSlot?: number) {
+    if (!this.store) throw new Error("SaveFile 尚未连接 JSON SaveStore");
+    try { return await this.store.importBufferDurably(data, targetSlot); }
+    finally {
+      this.b[0] = this.store.bundle.heroId & 0xff;
+      this.b.set(this.store.buildLegacyHeaders(), HEADER_OFF);
+    }
+  }
+
+  importBuffer(data: ArrayBuffer | Uint8Array, targetSlot?: number) {
     if (!this.store) throw new Error("SaveFile 尚未連接 JSON SaveStore");
     const res = this.store.importBuffer(data, targetSlot);
     this.b[0] = this.store.bundle.heroId & 0xff;

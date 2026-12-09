@@ -1,7 +1,8 @@
 // ui/save_modal.ts — 现代无限槽位存盘工作台（IndexedDB 本地保存 + 导出 JSON + 导入 JSON/原版 KOUKAI2.DAT 自由选槽）
 import type { SaveSlotV2 } from "../save/format.ts";
-import type { InspectedImport } from "../save/store.ts";
-import { createDomModal, createScrollMemory, runDomYesNo, syncTabButtons } from "./modal_base.ts";
+import { planSaveImport } from "../save/store.ts";
+import type { InspectedImport, SaveImportItem } from "../save/store.ts";
+import { createDomModal, createScrollMemory, runDomList, runDomYesNo, syncTabButtons } from "./modal_base.ts";
 import { toSimp } from "./text_util.ts";
 import { isDomTitleEntryLocked, subscribeTitleEntryLock } from "./title_screen.ts";
 
@@ -13,6 +14,22 @@ function fmtSavePortName(s: SaveSlotV2["summary"]): string {
   return toSimp(s.portName || "海上");
 }
 
+function slotLabel(key: SaveSlotV2["slotIndex"]): string {
+  return key === "auto" ? "自动存档" : `槽位 ${key + 1}`;
+}
+
+function targetList(keys: SaveSlotV2["slotIndex"][]): string {
+  const ranges: string[] = [];
+  for (let i = 0; i < keys.length; i++) {
+    const start = keys[i];
+    if (start === "auto") { ranges.push(slotLabel(start)); continue; }
+    let end = start;
+    while (i + 1 < keys.length && keys[i + 1] === end + 1) { end++; i++; }
+    ranges.push(slotLabel(start) + (end === start ? "" : `～${end + 1}`));
+  }
+  return ranges.join("、");
+}
+
 export interface SaveModalBridge {
   getSlots: () => Promise<Array<SaveSlotV2 | null>>;
   getAutoSave: () => Promise<SaveSlotV2 | null>;
@@ -20,7 +37,7 @@ export interface SaveModalBridge {
   restoreAutoSave?: (slot: SaveSlotV2) => Promise<void>;
   exportJson: (slotIndex?: number | "auto", stripCompat?: boolean) => Promise<string>;
   inspectImportBuffer: (buf: ArrayBuffer) => Promise<InspectedImport>;
-  importSlots: (items: Array<{ slot: SaveSlotV2; targetIndex: number }>, heroId?: number) => Promise<number>;
+  importSlots: (items: SaveImportItem[], heroId?: number) => Promise<number>;
   importBuffer: (buf: ArrayBuffer, targetSlot?: number) => Promise<{ kind: string; importedSlots: number }>;
   canSaveCurrent?: () => boolean;
   saveCurrentToSlot?: (slotIndex: number) => Promise<void>;
@@ -67,7 +84,7 @@ interface PendingImportState {
   fileName: string;
   inspected: InspectedImport;
   selected: boolean[];
-  targetMode: "append" | "slot";
+  targetMode: "original" | "append" | "slot";
   targetStart: number;
 }
 
@@ -179,7 +196,7 @@ export class ModernSaveModal {
               fileName: file.name,
               inspected,
               selected: inspected.entries.map(() => true),
-              targetMode: "append",
+              targetMode: inspected.kind === "json-bundle" || inspected.kind === "json-slot" ? "original" : "append",
               targetStart: nextAppendIndex(),
             };
             notice = `${file.name}（${inspected.entries.length} 份）`;
@@ -227,7 +244,7 @@ export class ModernSaveModal {
             }
             await this.bridge.restoreAutoSave(rec.slot);
           } else {
-            await this.bridge.importSlots([{ slot: rec.slot, targetIndex: rec.key }]);
+            await this.bridge.importSlots([{ slot: rec.slot, targetIndex: rec.key, expected: null }]);
           }
           lastDeleted = null;
           selKey = rec.key;
@@ -370,6 +387,11 @@ export class ModernSaveModal {
           if (h.body.firstElementChild !== importSplit) h.body.replaceChildren(importSplit);
           importLeftTitle.textContent = kindLabel;
           importLeftList.replaceChildren();
+          const chosen = imp.inspected.entries.filter((_, i) => imp.selected[i]);
+          const appendIdx = nextAppendIndex();
+          const manualStart = imp.targetMode === "original" ? undefined : imp.targetMode === "append" ? appendIdx : imp.targetStart;
+          const plan = planSaveImport(chosen, manualStart);
+          const targets = new Map(chosen.map((entry, i) => [entry.sourceIndex, plan[i].targetIndex] as const));
           imp.inspected.entries.forEach((entry, idx) => {
             const s = entry.slot.summary;
             const isGd = (s.campaign ?? entry.slot.state.campaign) === "gaiden";
@@ -378,9 +400,15 @@ export class ModernSaveModal {
               : `<span style="display:inline-block;padding:1px 6px;margin:0 6px;border-radius:4px;font-size:11px;font-weight:700;background:#1e4a73;color:#d8eeff;vertical-align:1px;">本篇</span>`;
             const row = document.createElement("button");
             row.className = `uw2-row-card ${imp.selected[idx] ? "selected" : ""}`;
-            row.innerHTML =
-              `<span class="uw2-item-name">${imp.selected[idx] ? "☑" : "☐"}${badge}槽位 ${entry.sourceIndex + 1} · ${fmtSaveHeroName(s)}</span>` +
-              `<span class="uw2-item-meta">${s.dateStr} · ${fmtSavePortName(s)}</span>`;
+            const dest = targets.get(entry.sourceIndex);
+            const name = document.createElement("span");
+            name.className = "uw2-item-name";
+            name.innerHTML = (imp.selected[idx] ? "☑" : "☐") + badge;
+            name.append(`${slotLabel(entry.sourceIndex)} · ${fmtSaveHeroName(s)}`);
+            const meta = document.createElement("span");
+            meta.className = "uw2-item-meta";
+            meta.textContent = `${s.dateStr} · ${fmtSavePortName(s)}` + (dest !== undefined && dest !== entry.sourceIndex ? ` → ${slotLabel(dest)}` : "");
+            row.append(name, meta);
             row.addEventListener("click", () => {
               imp.selected[idx] = !imp.selected[idx];
               render();
@@ -388,12 +416,18 @@ export class ModernSaveModal {
             importLeftList.appendChild(row);
           });
 
-          const chosenCount = imp.selected.filter(Boolean).length;
-          const appendIdx = nextAppendIndex();
+          const chosenCount = plan.length;
           syncTabButtons(importModeRow, [
             {
+              key: "original",
+              label: "按原槽位恢复",
+              active: imp.targetMode === "original",
+              className: "uw2-tab-btn",
+              onClick: () => { imp.targetMode = "original"; render(); },
+            },
+            {
               key: "append",
-              label: `追加到末尾（槽位 ${appendIdx + 1} 起）`,
+              label: `追加到手动槽（${appendIdx + 1} 起）`,
               active: imp.targetMode === "append",
               className: "uw2-tab-btn",
               onClick: () => {
@@ -404,7 +438,7 @@ export class ModernSaveModal {
             },
             {
               key: "slot",
-              label: "指定槽位",
+              label: "指定手动槽",
               active: imp.targetMode === "slot",
               className: "uw2-tab-btn",
               onClick: () => {
@@ -421,33 +455,28 @@ export class ModernSaveModal {
             const lbl = document.createElement("span");
             lbl.className = "uw2-kv-label";
             lbl.textContent = chosenCount > 1 ? "起始槽位" : "目标槽位";
-            const sel = document.createElement("select");
-            sel.className = "uw2-input";
-            const maxOpt = Math.max(cachedSlots.length + 5, 15, imp.targetStart + 2);
-            for (let i = 0; i < maxOpt; i++) {
-              const ex = cachedSlots[i];
-              const opt = document.createElement("option");
-              opt.value = String(i);
-              opt.textContent = ex
-                ? `槽位 ${i + 1} · ${ex.summary.heroName} (${ex.summary.dateStr})`
-                : `槽位 ${i + 1}（空）`;
-              if (i === imp.targetStart) opt.selected = true;
-              sel.appendChild(opt);
-            }
-            sel.addEventListener("change", () => {
-              imp.targetStart = Number(sel.value);
-              render();
+            const pick = document.createElement("button");
+            pick.className = "uw2-btn uw2-btn-sm";
+            pick.textContent = slotLabel(imp.targetStart);
+            pick.addEventListener("click", async () => {
+              const n = Math.max(cachedSlots.length + 5, 15, imp.targetStart + 2);
+              const labels = Array.from({ length: n }, (_, i) => {
+                const s = cachedSlots[i]?.summary;
+                return slotLabel(i) + (s ? ` · ${fmtSaveHeroName(s)} (${s.dateStr})` : "（空）");
+              });
+              const i = await runDomList("选择手动槽位", labels);
+              if (i >= 0 && !settled && pendingImport === imp) { imp.targetStart = i; render(); }
             });
-            pickRow.append(lbl, sel);
+            pickRow.append(lbl, pick);
             importControlsSlot.appendChild(pickRow);
           }
 
-          const startIdx = imp.targetMode === "append" ? appendIdx : imp.targetStart;
+          const destinations = targetList(plan.map(it => it.targetIndex));
           const rangeRow = document.createElement("div");
           rangeRow.className = "uw2-kv-row";
           rangeRow.innerHTML =
             `<span class="uw2-kv-label">导入范围</span>` +
-            `<span class="uw2-kv-val">${chosenCount === 0 ? "—" : chosenCount === 1 ? `槽位 ${startIdx + 1}` : `槽位 ${startIdx + 1} ～ ${startIdx + chosenCount}`}</span>`;
+            `<span class="uw2-kv-val">${destinations || "—"}</span>`;
           importControlsSlot.appendChild(rangeRow);
 
           const actRow = document.createElement("div");
@@ -457,24 +486,34 @@ export class ModernSaveModal {
           okBtn.disabled = chosenCount === 0;
           okBtn.textContent = `确认导入 (${chosenCount})`;
           okBtn.addEventListener("click", async () => {
-            const items: Array<{ slot: SaveSlotV2; targetIndex: number }> = [];
-            let offset = 0;
-            imp.inspected.entries.forEach((entry, idx) => {
-              if (!imp.selected[idx]) return;
-              items.push({ slot: entry.slot, targetIndex: startIdx + offset });
-              offset++;
-            });
+            if (busy || !plan.length) return;
+            busy = true;
             try {
+              const [slots, auto] = await Promise.all([this.bridge.getSlots(), this.bridge.getAutoSave()]);
+              if (settled || pendingImport !== imp) return;
+              const items = plan.map(it => ({ ...it, expected: (it.targetIndex === "auto" ? auto : slots[it.targetIndex]) ?? null }));
+              const conflicts = items.filter(it => it.expected).map(it => it.targetIndex);
+              if (conflicts.length) {
+                const ok = await runDomYesNo(
+                  `${targetList(conflicts)}已有进度。确认用所选备份覆盖吗？其他槽位不变。`,
+                  "确认覆盖", "取消", undefined, { title: "导入覆盖确认", yesDanger: true },
+                );
+                if (!ok || settled || pendingImport !== imp) return;
+              }
+              notice = "正在写入存档…";
+              toastEl.textContent = notice;
               const count = await this.bridge.importSlots(items, imp.inspected.heroId);
               if (lastDeleted && items.some(it => it.targetIndex === lastDeleted?.key)) lastDeleted = null;
               pendingImport = null;
-              selKey = startIdx;
-              notice = `已导入 ${count} 份（槽位 ${startIdx + 1}${count > 1 ? `～${startIdx + count}` : ""}）`;
+              selKey = plan[0].targetIndex;
+              notice = `已导入 ${count} 份（${destinations}）`;
               this.bridge.onToast(notice);
               await reloadData(false);
             } catch (e: any) {
               notice = "导入失败：" + (e?.message ?? e);
-              render();
+              await reloadData(false);
+            } finally {
+              busy = false;
             }
           });
           const cancelImpBtn = document.createElement("button");

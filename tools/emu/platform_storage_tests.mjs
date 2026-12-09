@@ -138,6 +138,44 @@ await test("SaveStore.open migrates existing localStorage saves into empty nativ
   delete globalThis.localStorage;
 });
 
+await test("backup import is durable, atomic and compares against the latest save, not a stale open window", async () => {
+  const dat = fs.readFileSync(path.join(assets, "save/KOUKAI2.DAT"));
+  const slot = (idx, key) => M.createSaveSlotV2(key, dat.subarray(0x97 + idx * 0x8074, 0x97 + (idx + 1) * 0x8074), undefined, schema, codec, { includeCompat: true });
+  const baseline = M.createEmptyBundleV2();
+  baseline.slots[6] = slot(4, 6);
+  baseline.autoSave = slot(5, "auto");
+  let disk = JSON.stringify(baseline), allow = false;
+  globalThis.localStorage = { getItem: () => null, setItem: () => { throw Error("test quota"); } };
+  globalThis.uw2Storage = { platform: "electron", readSaves: async () => disk, writeSaves: async json => {
+    if (allow) disk = json;
+    return allow;
+  } };
+  try {
+    const open = () => M.SaveStore.open("", initState, schema, codec);
+    const a = await open(), b = await open();
+    const manual = slot(1, 10), auto = slot(2, "auto");
+    const plan = () => [{ slot: manual, targetIndex: 10, expected: null }, { slot: auto, targetIndex: "auto", expected: a.bundle.autoSave }];
+    const before = JSON.stringify(a.bundle), oldDisk = disk;
+    await assert.rejects(a.importSlotsDurably(plan()), /没有可写的存储/);
+    assert.equal(JSON.stringify(a.bundle), before, "failed commit does not change live state");
+    assert.equal(disk, oldDisk);
+
+    allow = true;
+    const stale = plan();
+    await b.importSlotsDurably([{ slot: slot(9, 19), targetIndex: 19, expected: null }, { slot: slot(7, "auto"), targetIndex: "auto", expected: b.bundle.autoSave }]);
+    const newest = disk;
+    await assert.rejects(a.importSlotsDurably(stale), /重新确认/);
+    assert.equal(disk, newest, "conflict aborts the entire backup");
+    assert.ok(a.getSlot(19), "a new confirmation sees the latest durable state");
+    assert.equal(await a.importSlotsDurably(plan()), 2);
+    const restored = await open();
+    assert.deepEqual(restored.loadSlotBytes(6), new Uint8Array(dat.subarray(0x97 + 4 * 0x8074, 0x97 + 5 * 0x8074)));
+    assert.deepEqual(restored.loadSlotBytes(19), new Uint8Array(dat.subarray(0x97 + 9 * 0x8074, 0x97 + 10 * 0x8074)));
+    assert.deepEqual(restored.loadSlotBytes(10), new Uint8Array(dat.subarray(0x97 + 0x8074, 0x97 + 2 * 0x8074)));
+    assert.deepEqual(restored.loadAutoBytes(), new Uint8Array(dat.subarray(0x97 + 2 * 0x8074, 0x97 + 3 * 0x8074)));
+  } finally { delete globalThis.uw2Storage; delete globalThis.localStorage; }
+});
+
 await test("loadPrefs & savePrefs read from and mirror to native disk storage", async () => {
   const ls = makeMemoryLocalStorage();
   globalThis.localStorage = ls;
@@ -399,9 +437,9 @@ await test("calcLandWaterMatchFood fills ship deficits first then fleet water sh
   ];
   const adds = M.calcLandWaterMatchFood(ships);
   assert.equal(adds.get(0), 5, "ship 0 fills its max free 5 barrels toward its own deficit");
-  assert.equal(adds.get(1), 24, "ship 1 covers remaining 240 raw water shortfall");
-  const nextWater = (Math.trunc(15 / 10) + 5) * 10 + (Math.trunc(200 / 10) + 24) * 10;
-  assert.equal(nextWater, 500, "total fleet water exactly matches total food (500)");
+  assert.equal(adds.get(1), 24, "ship 1 covers the remaining 235 points with whole barrels");
+  const nextWater = ships.reduce((sum, s) => sum + s.waterRaw + (adds.get(s.slot) ?? 0) * 10, 0);
+  assert.equal(nextWater, 505, "enough for 500 food points without discarding the partial barrel");
 
   const alreadyFull = M.calcLandWaterMatchFood([
     { slot: 0, name: "A", captain: "C1", crew: 30, waterRaw: 250, foodRaw: 200, usedCargo: 45, maxCargo: 50, free: 5 },
