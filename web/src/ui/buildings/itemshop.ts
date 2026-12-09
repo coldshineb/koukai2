@@ -1,6 +1,6 @@
 // ui/buildings/itemshop.ts — 道具店一体化工作台
 import { GameConst, ItemFlag } from "../../model/flags.ts";
-import { addCashClamped } from "../../core/prefs.ts";
+import { getCashCap } from "../../core/prefs.ts";
 import { calcItemBuyPrice, calcItemHaggleSellPrice, calcItemSellBasePrice } from "../../domain/economy.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
@@ -296,6 +296,11 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
         } else {
           const basePrice = calcItemSellBasePrice(item.priceDiv100);
           const activePrice = haggleState && haggleState.it === it ? haggleState.price : basePrice;
+          const room = Math.max(0, getCashCap(c) - shop.money);
+          const saleBlock = (space: number) => activePrice <= 0 ? "本店不收购此道具。"
+            : activePrice <= space ? "" : space <= 0 ? "持有现金已达上限，暂时无法卖出。"
+            : `钱包还能收取 ${space.toLocaleString()} 金币，不足以收取全部卖价。`;
+          const block = saleBlock(room);
           if (item.power === 0) {
             addPriceRow("交易状态", "不可出售", "is-danger");
           } else {
@@ -303,6 +308,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
             if (haggleState && haggleState.it === it) {
               addPriceRow("议价后", `${activePrice.toLocaleString()} 金币`, "is-gold");
             }
+            if (!equipped && block) addPriceRow("暂不可卖", block, "is-danger");
           }
           detail.appendChild(priceList);
 
@@ -320,16 +326,20 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
           const sellBtn = document.createElement("button");
           sellBtn.className = "uw2-btn uw2-btn-primary";
           sellBtn.textContent = `卖出 (${activePrice.toLocaleString()} 金币)`;
+          sellBtn.disabled = !equipped && item.power !== 0 && !!block;
           sellBtn.addEventListener("click", () => {
             if (equipped) { notice = capMsg(c, 0x14d); render(); return; }
             if (item.power === 0) { notice = capMsg(c, 0x3a1); render(); return; }
-            shop.money = addCashClamped(shop.money, activePrice, c);
-            for (let i = 0; i < GameConst.INV_SLOTS; i++) {
-              if (m.inventory(i) === it) { m.setInventory(i, GameConst.EMPTY_SLOT); break; }
-            }
+            const blocked = saleBlock(Math.max(0, getCashCap(c) - shop.money));
+            if (blocked) { notice = blocked; render(); return; }
+            let index = 0;
+            while (index < GameConst.INV_SLOTS && m.inventory(index) !== it) index++;
+            if (index === GameConst.INV_SLOTS) { render(); return; }
+            m.setInventory(index, GameConst.EMPTY_SLOT);
+            shop.money += activePrice;
             haggleState = null;
             b.p.panels();
-            notice = capMsg(c, 0xf8);
+            notice = `${decodeCleanCstr(codec, item.nameBytes)}  +${activePrice.toLocaleString()} 金币`;
             render();
           });
           btnRow.appendChild(sellBtn);

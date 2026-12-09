@@ -75,8 +75,8 @@ export async function runDomTavernWorkbench(b: Buildings, drinkNameBytes: Uint8A
         const si = plUmin(((rank + 1) * A) & 0xffff, apps);
         const wage = Math.trunc(eco0 / 20) + 5;
         const totalRoom = ships.reduce((acc, s) => acc + s.room, 0);
-        const byMoney = Math.trunc(b.money / wage) & 0xffff;
-        const lim = isHire && !hiredToday && b.money >= 10 ? plUmin(plUmin(byMoney, si), totalRoom) : 0;
+        const byMoney = Math.floor(b.money / wage);
+        const lim = isHire && !hiredToday && b.money >= 10 ? Math.min(byMoney, si, totalRoom) : 0;
 
         const draftMap = isHire ? hireAdds : dismissSubs;
         let running = 0;
@@ -262,7 +262,7 @@ export async function runDomTavernWorkbench(b: Buildings, drinkNameBytes: Uint8A
           if (total <= 0) return;
           if (isHire) {
             if (hiredToday || total > lim) return;
-            b.payMoney(((wage * total) << 16) >> 16);
+            if (!b.payMoney(wage * total)) { notice = "金币不足，请重新选择雇用人数。"; render(); return; }
             for (const s of ships) {
               const add = hireAdds.get(s.slot) || 0;
               if (add <= 0) continue;
