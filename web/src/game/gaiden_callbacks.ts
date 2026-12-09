@@ -1,10 +1,11 @@
 // game/gaiden_callbacks.ts — 外传 (Gaiden) 0xD9 回调表实现
 // 对照 KOUKAIGD.EXE 0x47F100 派发表 (Group 0..4):
 //   Group 0: 0..1 空操作; 2 抽取物价区商品; 3 查物价区售价; 4..10 交易所/公爵委任文本
-//   Group 2: 0 萨尔瓦多海盗进贡与爵位结算 (30/80/200 金块); 1 萨尔瓦多海上追逐过场; 2 洋上要塞最终海战
+//   Group 2: 0 萨尔瓦多海盗进贡与爵位结算 (30/80/200 金块); 1 米兰达送萨尔瓦多回阿尔及尔; 2 洋上要塞最终海战
 //   Group 3: 重绘港内建筑背景与标题
 //   Group 4: 强制触发离港/码头剧情检查 (building = 0x13)
 import { GameConst } from "../model/flags.ts";
+import { GAIDEN_FORTRESS_BATTLE_UNAVAILABLE } from "./gaiden_fortress.ts";
 import type { StoryRunner } from "./story_runner.ts";
 
 /** 萨尔瓦多海盗进贡门槛 (单位: 1 万金币 = 1 金块; 对照 0x47F068: 30, 80, 200) */
@@ -132,22 +133,25 @@ export async function runGaidenCallback(runner: StoryRunner, group: number, id: 
         return;
       }
       if (id === 1) {
-        // 0x4407c0: 萨尔瓦多 ch15 s0 船队出海追击过场
-        if (typeof runner.c.playGaidenChaseCutscene === "function") {
-          await runner.c.playGaidenChaseCutscene(runner);
-        } else if (runner.host.sleep) {
-          await runner.host.sleep(15);
-        }
+        // 0x4407c0: SNR2 15/0, 在搭船对白（MES 2946）和抵达对白（2947）之间演出。
+        // 只演出航行；港口/舰队等剧情状态仍由剧本处理。
+        await runner.c.ui?.workbenches?.runGaidenAlgiersVoyage?.();
         return;
       }
       if (id === 2) {
         // 0x407bf0: 洋上要塞最终海战 (对阵 person #60; 战果写入 v49: 0=胜, 1=负, 2=撤退)
         await runner.closeAll();
-        let outcome = 0;
+        let outcome = GAIDEN_FORTRESS_BATTLE_UNAVAILABLE;
         if (typeof runner.c.launchSeaFortressBattle === "function") {
-          outcome = await runner.c.launchSeaFortressBattle(runner);
+          const result = await runner.c.launchSeaFortressBattle(runner);
+          if (result === 0 || result === 1 || result === 2) outcome = result;
         }
         runner.setVar(49, outcome);
+        if (outcome === GAIDEN_FORTRESS_BATTLE_UNAVAILABLE) {
+          runner.winOpen(0);
+          runner.showUtf8Text("洋上要塞海战暂时无法开始。请稍后再试。");
+          await runner.host.waitKey();
+        }
         return;
       }
       return;

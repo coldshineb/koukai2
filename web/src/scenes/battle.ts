@@ -20,6 +20,7 @@ import { FleetFlag, GameConst, ShipSlotFlag } from "../model/flags.ts";
 import type { PersonView, WorldModel } from "../model/schema_views.ts";
 import { duelInBattle } from "./duel.ts";
 import {
+  GAIDEN_FORTRESS_BATTLE_UNAVAILABLE,
   SEA_FORTRESS_HEX_OFFSETS,
   fortressSpriteIndex,
   isFortressCoreProtected,
@@ -2552,12 +2553,13 @@ export class NavalBattle {
   }
 }
 
-/** 外传 d9(2,2) 专用入口: 编成洋上要塞舰队 (person #60) 并启动最终海战, 返回 0=胜, 1=负, 2=撤退 */
+/** 外传 d9(2,2) 专用入口: 编成洋上要塞舰队 (person #60) 并启动最终海战, 返回 0=胜, 1=负, 2=撤退, -1=未能开战 */
 export async function launchSeaFortressBattle(runner: { c: GameContext }): Promise<number> {
   const c = runner.c;
+  const sea = c.seaScene;
+  const battle = sea?.P?.battle;
+  if (!sea || !battle?.coast || !battle.ds) return GAIDEN_FORTRESS_BATTLE_UNAVAILABLE;
   const m = c.state.model;
-  const sea = (c.seaScene ?? c.events?.scene) as SeaScene | undefined;
-  if (!sea || !sea.P?.battle) return 0;
   if (c.art?.sheetUrl) {
     const u = c.art.sheetUrl("battle_fortress");
     if (u) await c.art.loadImage(u).catch(() => {});

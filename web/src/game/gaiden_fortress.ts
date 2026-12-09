@@ -11,6 +11,8 @@ import { fleetShipSlot, shipSlotByAddr } from "../model/world_helpers.ts";
 export const FORTRESS_CORE_TYPE = 25;
 export const FORTRESS_TURRET_MIN = 26;
 export const FORTRESS_TURRET_MAX = 31;
+// v49 的 0/1/2 都是已经开打的结果；-1 让剧本保留当前章节、等下次触发。
+export const GAIDEN_FORTRESS_BATTLE_UNAVAILABLE = -1;
 
 /** 六角格洋上要塞固定阵型: [dx, dy] 相对核心中心 */
 export const SEA_FORTRESS_HEX_OFFSETS: ReadonlyArray<readonly [number, number]> = [
@@ -100,6 +102,7 @@ export function mapFortressBattleResult(code9bfb: number): number {
   if (code9bfb === 4 || code9bfb === 6) return 0;
   // 1=日落, 2/3/8/9=撤离/停战 -> 撤退 (2)
   if (code9bfb === 1 || code9bfb === 2 || code9bfb === 3 || code9bfb === 8 || code9bfb === 9) return 2;
-  // 5/7=主角方战败 -> 失败 (1)
-  return 1;
+  // 5/7=主角方战败 -> 失败 (1); 0 或未知值表示没有有效战果。
+  if (code9bfb === 5 || code9bfb === 7) return 1;
+  return GAIDEN_FORTRESS_BATTLE_UNAVAILABLE;
 }
