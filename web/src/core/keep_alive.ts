@@ -8,6 +8,7 @@
 //   5. visibilitychange / freeze / pagehide / beforeunload / 定时自动写入非破坏性 autoSave，并在游戏中启用关闭确认
 import { DS } from "../model/schema_views.ts";
 import { getNativePlatform } from "../save/storage_bridge.ts";
+import { isCombatInProgress } from "../game/combat_lifecycle.ts";
 
 export const KEEP_ALIVE_FREQ_HZ = 12;
 export const KEEP_ALIVE_GAIN = 0.0006;
@@ -30,6 +31,8 @@ export interface TabKeepAliveOptions {
   isInGame?: () => boolean;
   canAutoSave?: () => boolean;
   performAutoSave?: (reason: KeepAliveSaveReason) => boolean | void;
+  onHiddenFrame?: () => void;
+  onFrameBoundary?: () => void;
 }
 
 export interface TabKeepAliveStatus {
@@ -131,7 +134,7 @@ export function buildAutoSaveSnapshot(
  * 在安全节点写入非破坏性自动存档 (`store.saveAuto`)，并对连续一致的状态快照去重跳过。
  */
 export function saveEmergencyAutoSnapshot(ctx: any, prevStateRef?: AutoSaveSnapshotRef): boolean {
-  if (!ctx?.state || !ctx?.rt || !ctx?.saveFile?.store) return false;
+  if (!ctx?.state || !ctx?.rt || !ctx?.saveFile?.store || isCombatInProgress(ctx)) return false;
   let raw: Uint8Array | null = null;
   try {
     raw = ctx.state.exportSaveBytes?.() ?? null;
@@ -188,6 +191,10 @@ export class TabKeepAlive {
   private readonly canAutoSaveFn: () => boolean;
   private readonly performAutoSaveFn: (reason: KeepAliveSaveReason) => boolean | void;
   private readonly lockName: string;
+  private readonly onHiddenFrame?: () => void;
+  private readonly onFrameBoundary?: () => void;
+  private hiddenFrameTimer: ReturnType<typeof setInterval> | null = null;
+  private pageSuspended = false;
 
   private disposed = false;
   private hasUserGesture = false;
@@ -214,6 +221,7 @@ export class TabKeepAlive {
   };
   private readonly onVisibilityBound = () => {
     if (this.disposed) return;
+    this.syncHiddenFrames();
     if (isDocumentHidden()) {
       this.triggerAutoSave("hidden");
       return;
@@ -224,8 +232,14 @@ export class TabKeepAlive {
       void this.ensureWakeLock();
     }
   };
-  private readonly onFreezeBound = () => { this.triggerAutoSave("freeze"); };
-  private readonly onPageHideBound = () => { this.triggerAutoSave("pagehide"); };
+  private suspendPage(reason: "freeze" | "pagehide"): void {
+    this.pageSuspended = true;
+    this.syncHiddenFrames();
+    this.triggerAutoSave(reason);
+  }
+  private readonly onFreezeBound = () => this.suspendPage("freeze");
+  private readonly onPageHideBound = () => this.suspendPage("pagehide");
+  private readonly onResumeBound = () => { this.pageSuspended = false; this.syncHiddenFrames(); };
   private readonly onBeforeUnloadBound = (e: BeforeUnloadEvent) => {
     this.triggerAutoSave("beforeunload");
     if (this.isBrowser && this.enabled && this.isInGameFn()) {
@@ -257,9 +271,12 @@ export class TabKeepAlive {
     this.canAutoSaveFn = opts.canAutoSave ?? (() => false);
     this.performAutoSaveFn = opts.performAutoSave ?? (() => false);
     this.lockName = makeTabLockName();
+    this.onHiddenFrame = opts.onHiddenFrame;
+    this.onFrameBoundary = opts.onFrameBoundary;
 
     this.attachListeners();
     this.startAutoSaveTimer();
+    this.syncHiddenFrames();
 
     if (this.enabled && this.isBrowser) {
       this.requestPersistentStorage();
@@ -290,6 +307,7 @@ export class TabKeepAlive {
     const next = Boolean(enabled);
     if (this.enabled === next || this.disposed) return;
     this.enabled = next;
+    this.syncHiddenFrames();
     if (next) {
       if (this.isBrowser) {
         this.requestPersistentStorage();
@@ -335,6 +353,7 @@ export class TabKeepAlive {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.syncHiddenFrames();
     if (this.intervalTimer !== null) {
       clearInterval(this.intervalTimer);
       this.intervalTimer = null;
@@ -357,11 +376,13 @@ export class TabKeepAlive {
       window.addEventListener?.("mousedown", this.onGestureBound, { passive: true });
       window.addEventListener?.("focus", this.onFocusBound);
       window.addEventListener?.("pagehide", this.onPageHideBound);
+      window.addEventListener?.("pageshow", this.onResumeBound);
       window.addEventListener?.("beforeunload", this.onBeforeUnloadBound);
     }
     if (typeof document !== "undefined") {
       document.addEventListener?.("visibilitychange", this.onVisibilityBound);
       document.addEventListener?.("freeze", this.onFreezeBound);
+      document.addEventListener?.("resume", this.onResumeBound);
     }
   }
 
@@ -373,18 +394,32 @@ export class TabKeepAlive {
       window.removeEventListener?.("mousedown", this.onGestureBound);
       window.removeEventListener?.("focus", this.onFocusBound);
       window.removeEventListener?.("pagehide", this.onPageHideBound);
+      window.removeEventListener?.("pageshow", this.onResumeBound);
       window.removeEventListener?.("beforeunload", this.onBeforeUnloadBound);
     }
     if (typeof document !== "undefined") {
       document.removeEventListener?.("visibilitychange", this.onVisibilityBound);
       document.removeEventListener?.("freeze", this.onFreezeBound);
+      document.removeEventListener?.("resume", this.onResumeBound);
     }
+  }
+
+  /** A browser has exactly one logic source: visible rAF or a hidden, non-rendering heartbeat. */
+  get canPresentFrame(): boolean { return !this.pageSuspended && (!this.isBrowser || !isDocumentHidden()); }
+
+  private syncHiddenFrames(): void {
+    this.onFrameBoundary?.();
+    if (this.hiddenFrameTimer !== null) { clearInterval(this.hiddenFrameTimer); this.hiddenFrameTimer = null; }
+    if (this.disposed || !this.enabled || !this.isBrowser || this.pageSuspended || !isDocumentHidden() || !this.onHiddenFrame) return;
+    this.hiddenFrameTimer = setInterval(() => {
+      if (!this.disposed && this.enabled && !this.pageSuspended && isDocumentHidden() && this.isInGameFn()) this.onHiddenFrame?.();
+    }, 50);
   }
 
   private startAutoSaveTimer(): void {
     if (this.autoSaveIntervalMs <= 0) return;
     this.intervalTimer = setInterval(() => {
-      if (this.disposed || isDocumentHidden()) return;
+      if (this.disposed || this.pageSuspended || (isDocumentHidden() && !(this.isBrowser && this.enabled && this.isInGameFn()))) return;
       this.triggerAutoSave("interval");
     }, this.autoSaveIntervalMs);
   }

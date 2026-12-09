@@ -27,6 +27,7 @@ import type { NewGameData } from "./game/newgame.ts";
 import { initSafeAreaSync, onSafeInsetsChange } from "./ui/modal_base.ts";
 import { initEditContextMenu } from "./ui/edit_context_menu.ts";
 import { GameClock } from "./game/clock.ts";
+import { isCombatInProgress } from "./game/combat_lifecycle.ts";
 import { playHdOpening } from "./ui/modern/hd_opening_player.ts";
 import { playHdGaidenEnding, playHdUw2Ending, type Uw2EndingInputParams } from "./ui/modern/hd_ending_player.ts";
 import { MainExit, mainEnding } from "./game/endgame.ts";
@@ -164,6 +165,7 @@ const canSaveLiveGame = (): boolean => Boolean(
   ctx.rt.month < 0xf0 &&
   ctx.rt.day < 0xf0 &&
   ctx.rt.time < 0xf0 &&
+  !isCombatInProgress(ctx) &&
   !ctx.scr?._battleHudActive &&
   !ctx.scr?._duelHudActive &&
   ctx.state
@@ -189,16 +191,17 @@ shell = new ModernShell({
       if (isLegacyGaidenDat(buf)) await Promise.all([f.ensureGaidenImportContext(ctx.gaidenAssets), ensureCn2t()]);
       return f.inspectImportBuffer(buf);
     },
-    importSlots: async (items, heroId) => (await ensureSaveFile()).importSlots(items, heroId),
+    importSlots: async (items, heroId) => (await ensureSaveFile()).importSlotsDurably(items, heroId),
     importBuffer: async (buf, targetSlot) => {
       const f = await ensureSaveFile();
       if (isLegacyGaidenDat(buf)) await Promise.all([f.ensureGaidenImportContext(ctx.gaidenAssets), ensureCn2t()]);
-      return f.importBuffer(buf, targetSlot);
+      return f.importBufferDurably(buf, targetSlot);
     },
     canSaveCurrent: () => canSaveLiveGame(),
     saveCurrentToSlot: async (slotIndex) => {
       if (!canSaveLiveGame()) throw new Error("当前界面暂不支持直接保存");
       const f = await ensureSaveFile();
+      if (!canSaveLiveGame()) throw new Error("当前界面暂不支持直接保存");
       const snap = buildAutoSaveSnapshot(ctx.state.exportSaveBytes(), ctx.rt!);
       if (snap[DS.PORT - DS.STATE_BASE] !== 0xff && snap[DS.LAST_PORT - DS.STATE_BASE] !== 0xff) {
         snap[DS.LAST_PORT - DS.STATE_BASE] = 0x82;
@@ -268,6 +271,8 @@ ctx.keepAlive = createTabKeepAlive({
   isInGame: () => Boolean(shell.isInGame) && document.body?.dataset.uw2TitleActive !== "1" && !ctx.halted && !ctx.palette?.ending,
   canAutoSave: () => Boolean(canSaveLiveGame() && ctx.saveFile?.store),
   performAutoSave: () => saveEmergencyAutoSnapshot(ctx, lastAutoSnap),
+  onFrameBoundary: () => sys.resetFrameTime(),
+  onHiddenFrame: () => { if (!ctx.halted && sys.timeScale > 0) sys.advanceFrame(performance.now()); },
 });
 if (typeof document !== "undefined" && (document as Document & { wasDiscarded?: boolean }).wasDiscarded) {
   void ensureSaveFile()
@@ -319,7 +324,7 @@ const uw2Save = {
           if (!file) { resolve(null); return; }
           const buf = await file.arrayBuffer();
           if (isLegacyGaidenDat(buf)) await Promise.all([f.ensureGaidenImportContext(ctx.gaidenAssets), ensureCn2t()]);
-          resolve(f.importBuffer(buf, targetSlot));
+          resolve(f.importBufferDurably(buf, targetSlot));
         } catch (e) { reject(e); }
       };
       inp.click();
@@ -332,12 +337,16 @@ const uw2Save = {
 scr.cursor = null;
 sys._frameDriverActive = true;
 function presentFrame(): void {
-  if (document.body.dataset.uw2TitleActive !== "1") scr.present();
+  if (ctx.keepAlive?.canPresentFrame && document.body.dataset.uw2TitleActive !== "1") scr.present();
   if (!ctx.halted) requestAnimationFrame(frame);
 }
 function frame(ts: number): void {
+  if (!ctx.keepAlive?.canPresentFrame) {
+    if (!ctx.halted) requestAnimationFrame(frame);
+    return;
+  }
   const now = typeof ts === "number" && Number.isFinite(ts) ? ts : performance.now();
-  const woke = sys.flushFrameWaiters(now);
+  const woke = sys.advanceFrame(now);
   if (!woke) {
     presentFrame();
     return;

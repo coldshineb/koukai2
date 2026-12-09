@@ -70,18 +70,18 @@ export class Timer {
   remMs = 0;
   lastMs = 0;
 
-  constructor(virtual = false, getScale: () => number = () => 1) {
+  constructor(virtual = false, getScale: () => number = () => 1, private readonly clock = nowMs) {
     this.virtual = virtual;
     this.getScale = getScale;
   }
   set(n: number): void {
     this.count = n & 0xffff;
     this.remMs = this.count * TICK_MS;
-    this.lastMs = nowMs();
+    this.lastMs = this.clock();
   }
   get(): number {
     if (this.virtual) { if (this.count) this.count--; return this.count; }
-    const t = nowMs(), dt = Math.max(0, Math.min(200, t - this.lastMs));
+    const t = this.clock(), dt = Math.max(0, Math.min(200, t - this.lastMs));
     this.lastMs = t;
     const scale = this.getScale();
     if (scale > 0 && this.remMs > 0) this.remMs = Math.max(0, this.remMs - dt * scale);
@@ -108,6 +108,7 @@ export class Sys {
   _frameWaiters: Array<() => void> = [];
   _frameDriverActive = false;
   lastFrameMs: number;
+  private frameWallMs: number | null = null;
   poll: () => Promise<void>;
   onIO: ((sys: Sys) => void) | null = null;
   _battleViewport?: BattleViewportRect | null;
@@ -116,13 +117,20 @@ export class Sys {
 
   constructor({ virtual = false, poll = null }: SysOptions = {}) {
     this.rng = new Rng();
-    this.timer = new Timer(virtual, () => this.timeScale);
     this.lastFrameMs = nowMs();
+    this.timer = new Timer(virtual, () => this.timeScale, () => this._frameDriverActive ? this.lastFrameMs : nowMs());
     this.poll = poll || (() => (
       this._frameDriverActive
         ? new Promise<void>(r => this._frameWaiters.push(r))
         : yieldFrame()
     ));
+  }
+  resetFrameTime(): void { this.frameWallMs = null; }
+  /** Only time delivered by the active frame source is admitted. Never replay a suspended tab's backlog. */
+  advanceFrame(wallMs: number): boolean {
+    const dt = this.frameWallMs === null ? 0 : Math.max(0, Math.min(80, wallMs - this.frameWallMs));
+    this.frameWallMs = wallMs;
+    return this.flushFrameWaiters(this.lastFrameMs + dt);
   }
   flushFrameWaiters(ts = nowMs()): boolean {
     this.lastFrameMs = ts;

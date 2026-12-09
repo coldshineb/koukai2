@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
+import { testHiddenFrames } from "./hidden_frame_regressions.mjs";
 
 const ROOT = process.cwd();
 const ENTRY = path.join(ROOT, "tools/work/keep_alive_test_entry.ts");
@@ -18,6 +19,7 @@ export { TextCodec, encodeState } from "../../web/src/game/data.ts";
 export { TabKeepAlive, buildAutoSaveSnapshot, saveEmergencyAutoSnapshot, KEEP_ALIVE_FREQ_HZ, KEEP_ALIVE_GAIN } from "../../web/src/core/keep_alive.ts";
 export { DS } from "../../web/src/model/schema_views.ts";
 export { GameState } from "../../web/src/game/state.ts";
+export { Sys, TICK_MS } from "../../web/src/core/sys.ts";
 `,
   "utf8",
 );
@@ -100,7 +102,7 @@ await test("buildAutoSaveSnapshot & saveEmergencyAutoSnapshot preserve live stat
     const ref = { bytes: null, extraLen: -1, extBytes: null, campaign: "" };
     const fakeCtx = { state, rt, saveFile: { store } };
     assert.equal(M.saveEmergencyAutoSnapshot(fakeCtx, ref), true);
-    assert.equal(store.bundle.autoSave?.summary.year, 1527);
+    assert.equal(store.bundle.autoSave?.summary.year, 1528); // HUD and original save headers: 1501 + raw year.
     assert.equal(store.bundle.autoSave?.summary.month, 6);
     assert.equal(store.bundle.autoSave?.summary.day, 20);
     assert.equal(store.bundle.autoSave?.summary.time, 33);
@@ -310,6 +312,8 @@ await test("TabKeepAlive manages locks, wakeLock, infrasonic audio, autosave & b
     if (origNavDesc) Object.defineProperty(globalThis, "navigator", origNavDesc); else delete globalThis.navigator;
   }
 });
+
+await testHiddenFrames(M, test);
 
 console.log(`[keep_alive_tests] passed=${passed} failed=${failed}`);
 if (failed > 0) process.exit(1);

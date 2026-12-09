@@ -44,7 +44,7 @@ export async function runModernSettings(ctx: any): Promise<void> {
             label: "防标签页休眠保活",
             onText: "开启",
             offText: "关闭",
-            hint: "切出标签页保持运行并自动存档",
+            hint: "切出时自动存档；开启后在浏览器允许时继续航行，系统冻结期间不补算进度",
             get: () => prefs.keepTabAlive !== false,
             toggle: () => {
               prefs.keepTabAlive = !(prefs.keepTabAlive !== false);
