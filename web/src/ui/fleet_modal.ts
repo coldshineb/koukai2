@@ -1,6 +1,7 @@
 // ui/fleet_modal.ts — 舰队经营面板与人物情报卡
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { heroOrDockSlot, heroShipSlot, personRawBytes } from "../model/world_helpers.ts";
+import { inspectCommodity, setCommodityQuantity } from "../model/commodity_cargo.ts";
 import { domS16 } from "../domain/economy.ts";
 import { FleetStaging } from "../game/fleet_staging.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
@@ -194,10 +195,7 @@ function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: HTMLEle
     if (code === 0x81) return Math.trunc(domS16(M.food) / 10);
     if (code === 0x82) return domS16(M.material);
     if (code === 0x83) return domS16(M.ammo);
-    for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-      if (M.getCargoGoods(k) === code) return domS16(M.getCargoAmts(k));
-    }
-    return 0;
+    return inspectCommodity(M, code).quantity;
   };
 
   const setShipItemQty = (slot: number, code: number, targetRaw: number): boolean => {
@@ -207,23 +205,16 @@ function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: HTMLEle
     const inPool = poolAmt(code);
     const canUnload = findPoolWriteSlot(code) >= 0;
 
-    let cargoKindsUsed = 0, existingCargoSlot = -1, emptyCargoSlot = -1;
-    if (!(code & 0x80)) {
-      for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-        const cg = M.getCargoGoods(k);
-        if (cg === code) existingCargoSlot = k;
-        if (cg !== GameConst.EMPTY_SLOT) cargoKindsUsed++;
-        else if (emptyCargoSlot < 0) emptyCargoSlot = k;
-      }
-    }
+    const cargo = (code & 0x80) ? null : inspectCommodity(M, code);
 
     const minVal = canUnload ? 0 : cur;
-    const blockedNewKind = !(code & 0x80) && existingCargoSlot < 0 && (emptyCargoSlot < 0 || cargoKindsUsed >= GameConst.CARGO_SLOTS);
+    const blockedNewKind = cargo && cargo.matches.length === 0 && cargo.empty < 0;
     const maxVal = blockedNewKind ? cur : Math.min(cur + free, cur + inPool);
     const target = Math.max(minVal, Math.min(maxVal, Math.trunc(targetRaw) || 0));
     const delta = target - cur;
     if (delta === 0) return false;
     opts.beforeTransfer(slot);
+    if (cargo && !setCommodityQuantity(M, code, target)) return false;
 
     if (delta > 0) {
       let rem = delta;
@@ -247,17 +238,6 @@ function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: HTMLEle
     else if (code === 0x81) M.food += delta * 10;
     else if (code === 0x82) M.material = Math.max(0, domS16(M.material) + delta);
     else if (code === 0x83) M.ammo = Math.max(0, domS16(M.ammo) + delta);
-    else if (existingCargoSlot >= 0) {
-      if (target <= 0) {
-        M.setCargoGoods(existingCargoSlot, GameConst.EMPTY_SLOT);
-        M.setCargoAmts(existingCargoSlot, 0);
-      } else {
-        M.setCargoAmts(existingCargoSlot, target);
-      }
-    } else if (emptyCargoSlot >= 0 && target > 0) {
-      M.setCargoGoods(emptyCargoSlot, code);
-      M.setCargoAmts(emptyCargoSlot, target);
-    }
 
     M.loadTotal = b.loadTotal(slot);
     opts.afterTransfer();

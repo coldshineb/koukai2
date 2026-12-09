@@ -1,6 +1,7 @@
 // ui/buildings/shipyard_parts.ts — 造船厂工作台共用子组件与剩余货物分配弹窗（从 shipyard.ts 拆分）
 import { GameConst, ShipSlotFlag, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot, heroShipSlot } from "../../model/world_helpers.ts";
+import { inspectCommodity, setCommodityQuantity } from "../../model/commodity_cargo.ts";
 import { createDomModal, createSegGroup, preserveScroll, runDomYesNo } from "../modal_base.ts";
 import { decodeCleanCstr, toSimp } from "../text_util.ts";
 import type { ArtRegistry } from "../../core/art_registry.ts";
@@ -339,10 +340,7 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
     if (code === 0x81) return Math.trunc(((M.food << 16) >> 16) / 10);
     if (code === 0x82) return (M.material << 16) >> 16;
     if (code === 0x83) return (M.ammo << 16) >> 16;
-    for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-      if (M.getCargoGoods(k) === code) return M.getCargoAmts(k);
-    }
-    return 0;
+    return inspectCommodity(M, code).quantity;
   };
 
   const setShipItemQty = (slot: number, code: number, targetRaw: number): boolean => {
@@ -352,22 +350,15 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
     const inPool = poolAmt(code);
     const canUnload = findPoolWriteSlot(code) >= 0;
 
-    let cargoKindsUsed = 0, existingCargoSlot = -1, emptyCargoSlot = -1;
-    if (!(code & 0x80)) {
-      for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-        const cg = M.getCargoGoods(k);
-        if (cg === code) existingCargoSlot = k;
-        if (cg !== GameConst.EMPTY_SLOT) cargoKindsUsed++;
-        else if (emptyCargoSlot < 0) emptyCargoSlot = k;
-      }
-    }
+    const cargo = (code & 0x80) ? null : inspectCommodity(M, code);
 
     const minVal = canUnload ? 0 : cur;
-    const blockedNewKind = !(code & 0x80) && existingCargoSlot < 0 && (emptyCargoSlot < 0 || cargoKindsUsed >= GameConst.CARGO_SLOTS);
+    const blockedNewKind = cargo && cargo.matches.length === 0 && cargo.empty < 0;
     const maxVal = blockedNewKind ? cur : Math.min(cur + free, cur + inPool);
     const target = Math.max(minVal, Math.min(maxVal, Math.trunc(targetRaw) || 0));
     const delta = target - cur;
     if (delta === 0) return false;
+    if (cargo && !setCommodityQuantity(M, code, target)) return false;
 
     if (delta > 0) {
       let rem = delta;
@@ -391,17 +382,6 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
     else if (code === 0x81) M.food = target === 0 ? 0 : Math.max(0, M.food + delta * 10);
     else if (code === 0x82) M.material = Math.max(0, M.material + delta);
     else if (code === 0x83) M.ammo = Math.max(0, M.ammo + delta);
-    else if (existingCargoSlot >= 0) {
-      if (target <= 0) {
-        M.setCargoGoods(existingCargoSlot, GameConst.EMPTY_SLOT);
-        M.setCargoAmts(existingCargoSlot, 0);
-      } else {
-        M.setCargoAmts(existingCargoSlot, target);
-      }
-    } else if (emptyCargoSlot >= 0 && target > 0) {
-      M.setCargoGoods(emptyCargoSlot, code);
-      M.setCargoAmts(emptyCargoSlot, target);
-    }
 
     M.loadTotal = b.loadTotal(slot);
     b.p?.seaPanel?.();

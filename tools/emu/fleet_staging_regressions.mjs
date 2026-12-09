@@ -119,4 +119,23 @@ export async function testFleetStaging({ M, test, withFakeDom, createHubHarness 
     }
     click("关闭"); await closed;
   }));
+  await test("Fleet staging: move one unit from a loaded legacy split commodity without losing its other stack", () => withFakeDom(async dom => {
+    const { cmd, m } = harness(), { click, select } = controls(dom);
+    const src = m.crewSlot(0), dst = m.crewSlot(1), code = 12;
+    for (const s of [src, dst]) for (let i = 0; i < 5; i++) { s.setCargoGoods(i, 255); s.setCargoAmts(i, 0); }
+    src.setCargoGoods(0, code); src.setCargoAmts(0, 3);
+    src.setCargoGoods(1, code); src.setCargoAmts(1, 20);
+    cmd.st.loadSaveBytes(cmd.st.exportSaveBytes().slice());
+    const closed = M.runDomFleetHub(cmd);
+    const inputs = () => dom.findAll(dom.fakeBody, el => el.classList?.contains("uw2-fleet-cargo-num"));
+    const send = (el, n) => { el.value = String(n); el.dispatch("change"); };
+    const row = inputs().find(el => Number(el.value) === 23);
+    assert.ok(row, "quantity editor shows both old physical rows as one good");
+    const label = row.getAttribute("aria-label");
+    send(row, 22); select(1); send(inputs().find(el => el.getAttribute("aria-label") === label), 1);
+    click("关闭"); await closed;
+    cmd.st.loadSaveBytes(cmd.st.exportSaveBytes().slice());
+    const stacks = s => Array.from({ length: 5 }, (_, i) => [s.getCargoGoods(i), s.getCargoAmts(i)]).filter(([id]) => id === code);
+    assert.deepEqual([stacks(src), stacks(dst)], [[[code, 22]], [[code, 1]]]);
+  }));
 }

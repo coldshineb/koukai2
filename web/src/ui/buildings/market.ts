@@ -1,6 +1,8 @@
 // ui/buildings/market.ts — 交易所一体化工作台
 import { GameConst, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot } from "../../model/world_helpers.ts";
+import { inspectCommodity, setCommodityQuantity } from "../../model/commodity_cargo.ts";
+import { getCashCap } from "../../core/prefs.ts";
 import { domS16, domUmin16, domUmax16, calcHaggleBounds, calcBuyPriceShift, calcSellPriceShift, clampPriceIndexUp, clampPriceIndexDown } from "../../domain/economy.ts";
 import { decodeCleanCstr, toSimp } from "../text_util.ts";
 import { createDomModal, createScrollMemory, createSegGroup, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
@@ -76,9 +78,10 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
       return list;
     };
 
+    type SaleGood = { g: number; name: string; amt: number; sellPrice: number };
     const getShips = () => {
       const n = b.fleetShips();
-      const out: { slot: number; name: string; used: number; max: number; free: number; cargoSlots: { j: number; g: number; name: string; amt: number; sellPrice: number }[] }[] = [];
+      const out: { slot: number; name: string; used: number; max: number; free: number; cargoSlots: SaleGood[] }[] = [];
       for (let i = 0; i < n; i++) {
         const slot = c.persons![i] & 0xff;
         const shipId = heroOrDockSlot(market.m, slot).ship;
@@ -86,11 +89,11 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
         const max = domS16(ship.maxCargo);
         const used = domS16(b.cargoUsed(slot));
         const cs = market.m.crewSlot(slot);
-        const cargoSlots = [];
+        const cargoSlots: SaleGood[] = [];
         for (let j = 0; j < GameConst.CARGO_SLOTS; j++) {
           const g = cs.getCargoGoods(j);
-          if (g >= 46) continue;
-          cargoSlots.push({ j, g, name: dec(market.goodsName(g)), amt: domS16(cs.getCargoAmts(j)), sellPrice: market.sellPrice(g) });
+          if (g >= 46 || cargoSlots.some(row => row.g === g)) continue;
+          cargoSlots.push({ g, name: dec(market.goodsName(g)), amt: inspectCommodity(cs, g).quantity, sellPrice: market.sellPrice(g) });
         }
         out.push({ slot, name: dec(ship.nameBytes), used, max, free: Math.max(0, max - used), cargoSlots });
       }
@@ -100,12 +103,8 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
     const computeBuyMax = (good: { price?: number; code?: number } | null | undefined, ship: { free?: number; slot?: number } | null | undefined, unitPrice = good?.price ?? 0) => {
       if (!good || !ship || ship.slot === undefined || good.code === undefined || unitPrice <= 0) return 0;
       const cs = market.m.crewSlot(ship.slot);
-      let hasSlot = false;
-      for (let j = 0; j < GameConst.CARGO_SLOTS; j++) {
-        const cg = cs.getCargoGoods(j);
-        if (cg === GameConst.EMPTY_SLOT || cg === good.code) { hasSlot = true; break; }
-      }
-      if (!hasSlot) return 0;
+      const { matches, empty } = inspectCommodity(cs, good.code);
+      if (!matches.length && empty < 0) return 0;
       return Math.max(0, Math.min(ship.free ?? 0, Math.floor((market.money >>> 0) / unitPrice)));
     };
 
@@ -342,13 +341,12 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
           onCommit: committedQty => {
             if (!selGood || !selShip) return;
             const E = market.eco, cs = market.m.crewSlot(selShip.slot);
-            let j = 0;
-            while (j < GameConst.CARGO_SLOTS && cs.getCargoGoods(j) !== GameConst.EMPTY_SLOT && cs.getCargoGoods(j) !== selGood.code) j++;
-            if (j >= GameConst.CARGO_SLOTS) return;
+            const held = inspectCommodity(cs, selGood.code).quantity;
+            const free = selShip.max - domS16(b.cargoUsed(selShip.slot));
+            if (committedQty > free || committedQty * unitPrice > market.money ||
+                !setCommodityQuantity(cs, selGood.code, held + committedQty)) { render(); return; }
             market.tradeLog(0x0c, selGood.code, unitPrice, committedQty);
             market.money = market.money - committedQty * unitPrice;
-            cs.setCargoGoods(j, selGood.code);
-            cs.setCargoAmts(j, cs.getCargoAmts(j) + committedQty);
             const cat = market.cat(selGood.code);
             const { catDelta: d, allDelta: t } = calcBuyPriceShift(committedQty * unitPrice, E.commerce);
             E.setPrices(cat, clampPriceIndexUp(E.getPrices(cat), d));
@@ -413,11 +411,21 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
           });
 
           const selCargo = cargos[selCargoIdx];
-          const maxSell = selCargo?.amt ?? 0;
+          const room = Math.max(0, getCashCap(c) - market.money);
+          const maxSell = selCargo && selCargo.sellPrice > 0
+            ? Math.min(selCargo.amt, Math.floor(room / selCargo.sellPrice)) : 0;
           if (qty > maxSell) qty = maxSell;
           if (qty === 0 && maxSell > 0) qty = maxSell;
 
           right.appendChild(clist);
+          if (selCargo && maxSell < selCargo.amt) {
+            const hint = document.createElement("div");
+            hint.className = "uw2-speech-box";
+            hint.textContent = selCargo.sellPrice <= 0 ? "本港不收购此商品。"
+              : room === 0 ? "持有现金已达上限，暂时无法卖出。"
+              : `钱包还能收取 ${room.toLocaleString()} 金币，本次最多可卖 ${maxSell} 份。`;
+            right.appendChild(hint);
+          }
           mountMarketQtyDock({
             parent: right,
             label: selCargo ? selCargo.name : "",
@@ -430,16 +438,22 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
             onCommit: committedQty => {
               if (!selCargo || !selShip) return;
               const E = market.eco, cs = market.m.crewSlot(selShip.slot);
-              market.money = market.money + committedQty * selCargo.sellPrice;
-              cs.setCargoAmts(selCargo.j, cs.getCargoAmts(selCargo.j) - committedQty);
+              const proceeds = committedQty * selCargo.sellPrice;
+              const held = inspectCommodity(cs, selCargo.g).quantity;
+              if (committedQty > held || proceeds <= 0 || proceeds > getCashCap(c) - market.money ||
+                  !setCommodityQuantity(cs, selCargo.g, held - committedQty)) {
+                toastMsg = "可售数量已变化，请重新确认。";
+                render();
+                return;
+              }
+              market.money += proceeds;
               const cat = market.cat(selCargo.g);
-              const { catDelta: d, allDelta: t } = calcSellPriceShift(committedQty * selCargo.sellPrice, E.commerce);
+              const { catDelta: d, allDelta: t } = calcSellPriceShift(proceeds, E.commerce);
               E.setPrices(cat, clampPriceIndexDown(E.getPrices(cat), d));
               for (let i = 0; i < 10; i++) E.setPrices(i, clampPriceIndexDown(E.getPrices(i), t));
-              if (cs.getCargoAmts(selCargo.j) === 0) cs.setCargoGoods(selCargo.j, GameConst.EMPTY_SLOT);
               b.loadTotal(selShip.slot);
               b.p.panels();
-              toastMsg = `${selCargo.name} ×${committedQty}  +${committedQty * selCargo.sellPrice}`;
+              toastMsg = `${selCargo.name} ×${committedQty}  +${proceeds}`;
               qty = 0;
               render();
             },
