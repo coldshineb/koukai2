@@ -22,6 +22,7 @@ export class GameState {
   _model: WorldModel | null;
   _prefs?: UserPrefs;
   extraTradeLogs: ExtraTradeLogRecord[];
+  private readonly saveProjections = new Set<(model: WorldModel) => void>();
 
   // schema: assets/data/schema.json (可省略; 提供时可用表名/字段名访问)
   constructor(bytes?: Uint8Array | null, schema: SchemaJson | null = null) {
@@ -44,8 +45,20 @@ export class GameState {
     return (this._model ??= new WorldModel(this));
   }
 
-  /** 导出当前可存档快照（供 SaveFile.writeSlot 使用，隔离底层 .b） */
-  exportSaveBytes(): Uint8Array { return this.b; }
+  /** 编辑器可在存档副本上还原尚未结清的字段，不回滚其他已提交的进度。 */
+  projectSaveBytes(project: (model: WorldModel) => void): () => void {
+    this.saveProjections.add(project);
+    return () => { this.saveProjections.delete(project); };
+  }
+
+  exportSaveBytes(): Uint8Array {
+    if (!this.saveProjections.size) return this.b;
+    const copy = new GameState(this.b, this.schema);
+    copy.setCampaign(this.campaign);
+    copy.extBuf.set(this.extBuf);
+    for (const project of this.saveProjections) project(copy.model);
+    return copy.b;
+  }
 
   /** 导出外传扩展状态快照 (仅 campaign === "gaiden" 时非空) */
   exportExtBytes(): Uint8Array | null { return this.campaign === "gaiden" ? this.extBuf.slice() : null; }
@@ -58,6 +71,7 @@ export class GameState {
 
   /** 从档槽字节恢复游戏状态，返回附加工作缓冲 [0c8e] */
   loadSaveBytes(slot: Uint8Array): Uint8Array {
+    this.saveProjections.clear();
     this.b.set(slot.subarray(0, STATE_LOAD_SIZE));
     const tail = slot.slice(STATE_LOAD_SIZE);
     this.b.set(tail, STATE_LOAD_SIZE);
@@ -67,6 +81,7 @@ export class GameState {
 
   /** 重置为初始游戏状态快照 */
   resetFromSnapshot(initState: Uint8Array, extSnapshot: Uint8Array | null = null): void {
+    this.saveProjections.clear();
     this.b.set(initState.subarray(0, this.b.length));
     this.extBuf.fill(0);
     if (extSnapshot) this.extBuf.set(extSnapshot.subarray(0, EXT_TAIL_SIZE));

@@ -307,7 +307,7 @@ export function isFootprint2x2WaterAt(ix: number, iy: number, isTileLand: SeaTil
   );
 }
 
-/** 将连续物理坐标 (wx, wy) 投影到最近的合法 2x2 全海整数格 (F.x, F.y) 及亚格偏移 (subX, subY) */
+/** Project to DOS 1/60-tile coordinates, keeping the integer 2x2 footprint in water. */
 export function projectToLegal2x2(
   wx: number,
   wy: number,
@@ -315,6 +315,14 @@ export function projectToLegal2x2(
 ): { x: number; y: number; subX: number; subY: number } {
   const nwx = wrapWorldX(wx);
   const nwy = Math.max(0, Math.min(SEA_WORLD_H - 2, wy));
+  const tickX = Math.round(nwx * 60);
+  const tickY = Math.round(nwy * 60);
+  const cellX = wrapWorldX(Math.floor(tickX / 60));
+  const cellY = Math.floor(tickY / 60);
+  // Prefer the conventional unsigned 0..59 residuals understood by DOS saves.
+  if (isFootprint2x2WaterAt(cellX, cellY, isTileLand)) {
+    return { x: cellX, y: cellY, subX: tickX % 60, subY: tickY % 60 };
+  }
   const fx = Math.floor(nwx);
   const fy = Math.floor(nwy);
 
@@ -347,8 +355,10 @@ export function projectToLegal2x2(
     bestY = Math.max(0, Math.min(SEA_WORLD_H - 2, Math.round(nwy)));
   }
 
-  const subX = Math.max(0, Math.min(59, Math.round(wrapDeltaX(bestX, nwx) * 60)));
-  const subY = Math.max(0, Math.min(59, Math.round((nwy - bestY) * 60)));
+  // Against a coast the nearest legal anchor can be ahead of the circle.
+  // Its residual is a signed byte (as in the renderer), not zero.
+  const subX = Math.max(-59, Math.min(59, Math.round(wrapDeltaX(bestX, nwx) * 60))) & 0xff;
+  const subY = Math.max(-59, Math.min(59, Math.round((nwy - bestY) * 60))) & 0xff;
   return { x: bestX, y: bestY, subX, subY };
 }
 
@@ -377,8 +387,9 @@ export class SeaPhysicsWorld {
     if (existing && !this.isExternallyModified(existing, fl)) {
       return existing;
     }
-    const baseWx = wrapWorldX(fl.x);
-    const baseWy = Math.max(0, Math.min(SEA_WORLD_H - 2, fl.y));
+    const savedOffset = (b: number) => Math.max(-59, Math.min(59, (b << 24) >> 24)) / 60;
+    const baseWx = wrapWorldX(fl.x + savedOffset(fl.subX));
+    const baseWy = Math.max(0, Math.min(SEA_WORLD_H - 2, fl.y + savedOffset(fl.subY)));
     const pushed = pushCircleOutOfLand(baseWx + 1.0, baseWy + 1.0, SHIP_COLLISION_RADIUS, isTileLand, 4);
     const wx = wrapWorldX(pushed.cx - 1.0);
     const wy = Math.max(0, Math.min(SEA_WORLD_H - 2, pushed.cy - 1.0));

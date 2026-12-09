@@ -1,6 +1,6 @@
 // ui/buildings/shipyard.ts — 造船厂一体化工作台与剩余货物分配弹窗
 import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
-import { getPortEcoExtra, heroOrDockSlot, setPortBuildDays, writeShipName } from "../../model/world_helpers.ts";
+import { findShipRecord, getPortEcoExtra, heroOrDockSlot, setPortBuildDays, writeShipName } from "../../model/world_helpers.ts";
 import { domS16 } from "../../domain/economy.ts";
 import { decodeCleanCstr } from "../text_util.ts";
 import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
@@ -183,10 +183,8 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
         return -1;
       };
 
-      const allocShipRecord = (slotIdx: number, typeId: number, tmpl: ShipView, stype: ShipTypeView, isTrade: boolean, captainId: number, nameBytes: Uint8Array) => {
+      const allocShipRecord = (n: number, slotIdx: number, typeId: number, tmpl: ShipView, stype: ShipTypeView, isTrade: boolean, captainId: number, nameBytes: Uint8Array) => {
         const S = heroOrDockSlot(m, slotIdx), M = m.crewSlot(slotIdx);
-        let n = 0;
-        for (let i = 0; i < 0x28; i++) if (m.ship(i).type === GameConst.EMPTY_SLOT) { n = i; break; }
         const si = m.ship(n);
         si.maxGuns = stype.maxGuns;
         si.type = typeId;
@@ -203,6 +201,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
         if (!S.crew) M.morale = 0;
         S.ship = n;
         if (!isTrade) S.flags = ShipSlotFlag.ACTIVE;
+        else if (!S.guns) S.flags &= ~ShipSlotFlag.CANNON_MASK;
         M.water = 0; M.food = 0; M.material = 0; M.ammo = 0;
         M.navRatio = 0x19; M.lookRatio = 0x32; M.captain = captainId;
         M.loadTotal = 0; M.figurehead = 0;
@@ -650,8 +649,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             desc.textContent = capMsg(c, b.BT.typeMsg[t]);
             box.appendChild(desc);
 
-            b.freeSlots();
-            const hasDockSlot = domS16(c.persons![0]) >= 10;
+            const hasDockSlot = b.freeSlots() > 0 && domS16(c.persons![0]) >= 10;
             if (!hasDockSlot) {
               const full = document.createElement("div");
               full.style.cssText = "font-size:13px;font-weight:700;color:#a13626;";
@@ -690,11 +688,13 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 onKickout: () => { kickedOut = true; done(); },
                 onRender: render,
                 onCommit: (offer, avail, nameTxt) => {
+                  const record = findShipRecord(m);
+                  if (record < 0) { notice = "没有空闲的船只记录，未签约或扣款。"; render(); return; }
                   b.money = (avail - offer) | 0;
                   b.b2f4 = GameConst.EMPTY_SLOT;
                   b.b2f6 = buildSlot;
                   b.b2f7 = b.port | 0x80;
-                  const { S, M, si } = allocShipRecord(buildSlot, t, tmpl, stype, false, b.port | 0x80, encodeShipNameSafe(nameTxt, tmpl.nameBytes));
+                  const { S, M, si } = allocShipRecord(record, buildSlot, t, tmpl, stype, false, b.port | 0x80, encodeShipNameSafe(nameTxt, tmpl.nameBytes));
                   S.flags = ShipSlotFlag.BUILDING;
                   si.flags = (si.flags & 0xf8) | newMat;
                   S.maxDurability = durVal;
@@ -799,13 +799,15 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 if (targetSlot < 0) return;
                 const capId = needReplace ? m.crewSlot(replaceSlot).captain : freeMateCap;
                 if (capId < 0) return;
+                const record = findShipRecord(m, needReplace ? targetSlot : -1);
+                if (record < 0) { notice = "没有空闲的船只记录，未购船或扣款。"; render(); return; }
                 b.money = (avail - offer) | 0;
                 b.b2f4 = needReplace ? replaceSlot : GameConst.EMPTY_SLOT;
                 b.b2f6 = targetSlot;
                 b.b2f7 = capId;
                 const leftData = { goods: new Array(9).fill(0xff), amt: new Array(9).fill(0) };
                 if (b.b2f4 !== GameConst.EMPTY_SLOT) b.transfer(0, leftData);
-                allocShipRecord(targetSlot, u.type, tmpl, stype, b.b2f4 !== GameConst.EMPTY_SLOT, capId, encodeShipNameSafe(nameTxt, tmpl.nameBytes));
+                allocShipRecord(record, targetSlot, u.type, tmpl, stype, b.b2f4 !== GameConst.EMPTY_SLOT, capId, encodeShipNameSafe(nameTxt, tmpl.nameBytes));
                 if (capId !== m.globals.hero) m.person(capId).role = 2;
                 m.usedShipCache(0).setShipTypes(u.cacheIdx, GameConst.EMPTY_SLOT);
                 b.fleetRecalc();

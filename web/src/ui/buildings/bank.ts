@@ -52,7 +52,9 @@ export function runDomBankWorkbench(bank: Bank): Promise<void> {
       if (tab === 2) {
         if (bal > 0) return { max: 0, blockMsg: capMsg(c, 0x6f) };
         if (!canTakeLoan(m.heroInfo().rank, g.bankQuotient)) return { max: 0, blockMsg: capMsg(c, 0x71) };
-        return { max: calcLoanLimit(m.heroInfo().rank, bal), blockMsg: "" };
+        const room = getCashCap(c) - bank.money;
+        if (room <= 0) return { max: 0, blockMsg: "持有现金已达上限，不能再贷款。" };
+        return { max: Math.min(room, calcLoanLimit(m.heroInfo().rank, bal)), blockMsg: "" };
       }
       if (bal >= 0) return { max: 0, blockMsg: capMsg(c, 0x76) };
       const owe = -bal | 0;
@@ -179,7 +181,14 @@ export function runDomBankWorkbench(bank: Bank): Promise<void> {
             bank.money = (bank.money + amt) | 0;
             notice = capMsg(c, 0x6e, amt);
           } else if (tab === 2) {
-            const nb = (bal - amt) | 0;
+            // A stale draft must never create debt for cash that cannot be received.
+            const limit = getLimitAndBlock();
+            if (amt > limit.max) {
+              notice = limit.blockMsg || "可借金额已变化，请重新确认。";
+              render();
+              return;
+            }
+            const nb = (bank.bal - amt) | 0;
             bank.store(nb, "loan");
             bank.money = (bank.money + amt) | 0;
             notice = capMsg(c, 0x74, amt);

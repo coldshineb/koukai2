@@ -404,6 +404,60 @@ for (const tc of CASES) {
   });
 }
 
+// Borrow through the workbench so its offer, cash cap and signed debt encoding agree.
+for (const [name, unlocked, room, existingDebt, expected] of [
+  ["ordinary credit limit", false, 12500, 245, 10755],
+  ["exact headroom", false, 11000, 0, 11000],
+  ["near default cap", false, 37, 245, 37],
+  ["near unlocked cap", true, 1, 245, 1],
+  ["no headroom", false, 0, 0, 0],
+]) {
+  await test(`Bank loan credits exactly the new debt: ${name}`, () => withFakeDom(async ({ fakeBody, findAll }) => {
+    const h = createBuildingHarness(fakeBody);
+    h.c.prefs = { unlockCashCap: unlocked };
+    const cap = unlocked ? M.GameConst.MAX_CASH_UNLOCKED : M.GameConst.MAX_CASH;
+    h.b.money = cap - room;
+    h.m.heroInfo().rank = 1;
+    const bank = new M.Bank(h.b);
+    bank.store(-existingDebt, "loan");
+    const start = bank.money, startBalance = bank.bal;
+    const button = text => findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === text)[0];
+    const visit = h.b.enter(8);
+    await new Promise(r => setImmediate(r));
+    button("贷款").click();
+    const amount = findAll(fakeBody, el => el.tagName === "INPUT" && el.type === "number")[0];
+    button("全部")?.click();
+    button("确认贷款")?.click();
+    assert.deepEqual([bank.money - start, startBalance - bank.bal], [expected, expected]);
+    assert.equal(Number(amount?.max ?? 0), expected, "input only offers money that can actually be received");
+    const snapshot = h.st.exportSaveBytes().slice();
+    new M.Title(h.c).applyLoad(snapshot);
+    assert.deepEqual([bank.money, bank.bal], [start + expected, startBalance - expected], "cash and debt round-trip together");
+    button("关闭").click();
+    await visit;
+  }));
+}
+
+await test("Bank does not charge a stale loan draft after available wallet space changes", () => withFakeDom(async ({ fakeBody, findAll }) => {
+  const h = createBuildingHarness(fakeBody), bank = new M.Bank(h.b);
+  const button = text => findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === text)[0];
+  bank.store(0);
+  h.m.heroInfo().rank = 1;
+  h.b.money = M.GameConst.MAX_CASH - 250;
+  const visit = h.b.enter(8);
+  await new Promise(r => setImmediate(r));
+  button("贷款").click();
+  button("全部").click();
+  h.b.money = M.GameConst.MAX_CASH - 10;
+  button("确认贷款").click();
+  assert.deepEqual([bank.money, bank.bal], [M.GameConst.MAX_CASH - 10, 0], "reject stale amount before changing balance");
+  button("全部").click();
+  button("确认贷款").click();
+  assert.deepEqual([bank.money, bank.bal], [M.GameConst.MAX_CASH, -10]);
+  button("关闭").click();
+  await visit;
+}));
+
 await test("Gamble workbench opens, switches 二十一点 / 扑克骰子 tabs, and closes cleanly", async () => {
   await withFakeDom(async ({ fakeBody, findAll }) => {
     const h = createBuildingHarness();

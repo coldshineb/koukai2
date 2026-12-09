@@ -4,6 +4,7 @@ import { DiscoveryFlag, GameConst, ShipSlotFlag, SkillFlag } from "../model/flag
 import { DS } from "../model/schema_views.ts";
 import {
   WorldConst,
+  canReleaseShipRecord,
   fleetShipSlot,
   heroFleet,
   heroOrDockSlot,
@@ -1698,7 +1699,7 @@ function renderShipsTab(root: HTMLElement, ctx: any): void {
     delBtn.className = "uw2-btn";
     delBtn.textContent = "移除此船";
     delBtn.addEventListener("click", () => {
-      rec.type = GameConst.EMPTY_SLOT;
+      if (canReleaseShipRecord(m, sIdx)) rec.type = GameConst.EMPTY_SLOT;
       slotView.flags = 0;
       slotView.ship = GameConst.EMPTY_SLOT;
       slotView.crew = 0;

@@ -1,5 +1,5 @@
 // shipyard.ts — 造船厂状态与折抵/余货桥接 (现代工作台逻辑见 ui/buildings/shipyard.ts)
-import { GameConst } from "../model/flags.ts";
+import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { addCashClamped } from "../core/prefs.ts";
 import { heroOrDockSlot } from "../model/world_helpers.ts";
 import { domS16, domUmin16 } from "../domain/economy.ts";
@@ -47,9 +47,9 @@ class ShipyardMixin {
     const Ss = heroOrDockSlot(m, src);
     const shipD = m.ship(Sd.ship);
     left.goods.fill(0xff);
+    const cannonType = Ss.flags & ShipSlotFlag.CANNON_MASK; // in-place trades share the same slot
     Sd.guns = domUmin16(Ss.guns, shipD.maxGuns);
-    Sd.flags &= 0xf8;
-    if (Sd.guns) Sd.flags |= Ss.flags & 7;
+    Sd.flags = (Sd.flags & ~ShipSlotFlag.CANNON_MASK) | (Sd.guns ? cannonType : 0);
     Sd.crew = domUmin16(Ss.crew, shipD.maxCrew);
     if (flag && domS16(this.cargoUsed(src)) <= domS16(shipD.maxCargo)) {
       Md.water = Ms.water;

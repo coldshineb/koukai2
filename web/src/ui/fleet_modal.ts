@@ -2,6 +2,7 @@
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { heroOrDockSlot, heroShipSlot, personRawBytes } from "../model/world_helpers.ts";
 import { domS16 } from "../domain/economy.ts";
+import { FleetStaging } from "../game/fleet_staging.ts";
 import { decodeCleanCstr, toSimp } from "./text_util.ts";
 import { createDomModal, createScrollMemory, getPersonPortraitSrc, runDomYesNo, syncTabButtons } from "./modal_base.ts";
 import { findEditableTarget } from "./edit_context_menu.ts";
@@ -138,6 +139,8 @@ interface FleetCargoEditorOptions {
   shipSlot: number;
   container: HTMLElement;
   onAutoFillDone?: (moved: number, remainingCount: number) => boolean | void;
+  beforeTransfer: (slot: number) => void;
+  afterTransfer: () => void;
   onMutate?: () => void;
 }
 
@@ -220,6 +223,7 @@ function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: HTMLEle
     const target = Math.max(minVal, Math.min(maxVal, Math.trunc(targetRaw) || 0));
     const delta = target - cur;
     if (delta === 0) return false;
+    opts.beforeTransfer(slot);
 
     if (delta > 0) {
       let rem = delta;
@@ -239,8 +243,8 @@ function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: HTMLEle
       la[ws] = (la[ws] || 0) + back;
     }
 
-    if (code === 0x80) M.water = target === 0 ? 0 : Math.max(0, domS16(M.water) + delta * 10);
-    else if (code === 0x81) M.food = target === 0 ? 0 : Math.max(0, domS16(M.food) + delta * 10);
+    if (code === 0x80) M.water += delta * 10;
+    else if (code === 0x81) M.food += delta * 10;
     else if (code === 0x82) M.material = Math.max(0, domS16(M.material) + delta);
     else if (code === 0x83) M.ammo = Math.max(0, domS16(M.ammo) + delta);
     else if (existingCargoSlot >= 0) {
@@ -256,6 +260,7 @@ function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: HTMLEle
     }
 
     M.loadTotal = b.loadTotal(slot);
+    opts.afterTransfer();
     b.p?.seaPanel?.();
     b.p?.panels?.();
     return true;
@@ -468,6 +473,8 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
     const tempLa = new Array<number>(9).fill(0);
     let closing = false;
     const hasTempLeft = () => tempLg.some((g, i) => g !== 0xff && tempLa[i] > 0);
+    const staging = new FleetStaging(cmd.st, kind => b.LO?.gunWeight?.[kind] ?? 0);
+    const afterTransfer = () => staging.settle(pool > 0, hasTempLeft());
 
     const tryClose = async () => {
       if (closing) return;
@@ -487,9 +494,6 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
         );
         closing = false;
         if (!dismiss) { activeTab = FLEET_HUB_TAB.SHIPS; render(); return; }
-        c.shell?.showToast?.(`已解雇 ${pool} 名待命水手`);
-        pool = 0;
-        poolMorale = 0;
       }
       if (hasTempLeft()) {
         closing = true;
@@ -502,6 +506,9 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
         if (!discard) { activeTab = FLEET_HUB_TAB.SHIPS; render(); return; }
         c.shell?.showToast?.("已放弃暂存区剩余物资");
       }
+      // 两个确认都结束才提交；在第二步返回不应悄悄解雇水手。
+      if (pool) c.shell?.showToast?.(`已解雇 ${pool} 名待命水手`);
+      staging.settle(false, false);
       h.close();
       resolve();
     };
@@ -583,6 +590,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
       const cur = slotView.crew, maxCrew = ship.maxCrew, mor = cs.morale;
       const next = Math.max(0, Math.min(cur + delta, Math.min(cur + pool, maxCrew)));
       if (next === cur) return;
+      staging.track(slot, "crew");
       slotView.crew = next;
       // 士气跟随水手：只混合接收方，部分调出不改变留下水手的士气。
       if (next < cur) {
@@ -596,6 +604,8 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
         pool -= count;
         if (!pool) poolMorale = 0;
       }
+      cs.loadTotal = b.loadTotal(slot);
+      afterTransfer();
       render();
     };
 
@@ -654,6 +664,8 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
           formCard.append(formHead);
           if (!hasShips()) {
             formCard.append(makeEl("div", "uw2-empty", "当前暂无在役舰船，无法调整队形。"));
+          } else if (staging.pinsSlots) {
+            formCard.append(makeEl("div", "uw2-empty", "请先完成当前舰船调配，再调整队形。"));
           } else {
             const formHost = makeEl("div", "uw2-formation-host");
             const formActions = makeEl("div", "uw2-dialog-actions uw2-formation-actions");
@@ -837,6 +849,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
             if (s !== -1) { cmd.setCaptain(curShip.slot, c.persons[s]); render(); }
           }, "uw2-btn uw2-btn-sm");
           const scrapBtn = makeBtn(m1b[4] || "报废", async () => {
+            if (staging.pinsSlots || staging.holds(curShip.slot)) return;
             toastMsg = "";
             await cmd.scrapShip(curShip.slot);
             for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
@@ -845,7 +858,12 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
             }
             render();
           }, "uw2-btn uw2-btn-sm uw2-btn-danger");
-          scrapBtn.disabled = ships.length <= 1 || curShip.capId === m.globals.hero;
+          const syncScrap = () => {
+            const pending = staging.pinsSlots || staging.holds(curShip.slot);
+            scrapBtn.disabled = pending || ships.length <= 1 || curShip.capId === m.globals.hero;
+            scrapBtn.title = pending ? "请先完成水手和积载分配，再报废此船。" : "";
+          };
+          syncScrap();
           btns.append(capBtn, scrapBtn);
           head.append(meta, btns);
 
@@ -937,11 +955,14 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
             la: tempLa,
             shipSlot: curShip.slot,
             container: cargoCard,
+            beforeTransfer: slot => staging.track(slot, "cargo"),
+            afterTransfer,
             onAutoFillDone: () => {
               render();
               return true;
             },
             onMutate: () => {
+              syncScrap();
               for (const lc of leftCardMeta) {
                 const used = domS16(b.cargoUsed(lc.slot));
                 const free = Math.max(0, lc.maxCargo - used);

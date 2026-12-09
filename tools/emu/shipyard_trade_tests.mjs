@@ -1,0 +1,158 @@
+// Exercises the normal shipyard buttons against near-full and previously aliased save states.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const port = JSON.parse(readFileSync(new URL("../../web/assets/data/port.json", import.meta.url), "utf8"));
+
+export async function testShipyardTrades(M, withFakeDom, test) {
+  const { ACTIVE, CANNON_MASK } = M.ShipSlotFlag;
+  const EMPTY = M.GameConst.EMPTY_SLOT;
+  const enc = s => new TextEncoder().encode(s);
+  const inYard = scenario => withFakeDom(async ({ fakeBody, findAll }) => {
+    const st = new M.GameState(), m = st.model, slot = i => M.heroOrDockSlot(m, i);
+    const c = {
+      state: st, persons: new Array(80).fill(0), art: null,
+      codec: { decode: bytes => new TextDecoder().decode(Uint8Array.from(bytes)) },
+      con: { putc() {} }, message() {}, sys: { rng: { random: () => 0 } }, portAssets: { data: port },
+    };
+    const b = new M.Buildings({ c, P: c.portAssets, panels() {} });
+    m.globals.hero = 0; m.globals.port = 0; m.globals.money = 100000;
+    m.portEconomy(0).industry = 900;
+    M.setPortBuildDays(m.portEconomy(0), EMPTY);
+    for (let i = 0; i < M.GameConst.PARTY_SLOTS; i++) m.setPartyCrew(i, EMPTY);
+    // Repeated old trades could leave otherwise unused records marked occupied.
+    for (let i = 0; i < 40; i++) m.ship(i).type = i === 39 ? EMPTY : 0;
+    for (let i = 0; i < 2; i++) {
+      slot(i).ship = i; slot(i).flags = ACTIVE | 3; slot(i).guns = 5; slot(i).crew = 12;
+      m.crewSlot(i).captain = i; m.crewSlot(i).morale = 67; m.person(i).role = i ? 2 : 1;
+      for (let k = 0; k < M.GameConst.CARGO_SLOTS; k++) m.crewSlot(i).setCargoGoods(k, EMPTY);
+      m.ship(i).maxGuns = 8; m.ship(i).maxCrew = 20;
+    }
+    M.writeCstrAtAddr(m, m.ship(0).addr, enc("Flagship"));
+    M.writeCstrAtAddr(m, m.ship(1).addr, enc("Escort"));
+    M.writeCstrAtAddr(m, m.ship(41).addr, enc("Cutter"));
+    m.ship(41).maxCrew = 20;
+    for (let i = 0; i < 25; i++) m.shipType(i).price = 100;
+    const type = m.shipType(1);
+    type.capacity = 80; type.maxGuns = 3;
+    for (let k = 0; k < 5; k++) m.usedShipCache(0).setShipTypes(k, k < 3 ? 1 : EMPTY);
+    const buttons = pred => findAll(fakeBody, el => el.tagName === "BUTTON" && pred(el));
+    const click = (pred, i = 0) => {
+      const el = buttons(pred)[i];
+      assert.ok(el && !el.disabled, "expected an enabled shipyard action");
+      el.dispatch("click", {});
+    };
+    const tab = i => click(el => el.classList?.contains("uw2-tab-btn"), i);
+    const buy = (replace = true) => {
+      tab(1);
+      if (replace) click(el => el.textContent.startsWith("替换 "), 1);
+      click(el => el.textContent.startsWith(M.UI_STR.shipyardTabs[1] + "（"));
+    };
+    const opened = M.runDomShipyardWorkbench(b);
+    try { await scenario({ m, b, slot, buy, tab, click }); }
+    finally { click(el => el.textContent === "关闭"); await opened; }
+  });
+
+  await test("Shipyard: repeated escort trades cannot consume records or overwrite the flagship", () =>
+    inYard(({ m, slot, buy }) => {
+      const used = () => Array.from({ length: 40 }, (_, i) => m.ship(i).type).filter(t => t !== EMPTY).length;
+      const usedBefore = used(), name = Array.from(m.ship(0).nameBytes);
+      buy(); buy();
+      assert.deepEqual(Array.from(m.ship(0).nameBytes), name, "flagship record changed");
+      assert.notEqual(slot(1).ship, slot(0).ship);
+      assert.equal(m.ship(slot(1).ship).type, 1);
+      assert.equal(used(), usedBefore, "a replacement must not leak a ship record");
+      assert.equal(m.usedShipCache(0).getShipTypes(1), EMPTY, "second purchase committed");
+      m.ship(39).type = 0; // a completed trade still works when the table is entirely full
+      buy();
+      assert.equal(m.usedShipCache(0).getShipTypes(2), EMPTY);
+      assert.equal(used(), 40);
+      assert.deepEqual(Array.from(m.ship(0).nameBytes), name);
+    }));
+
+  await test("Shipyard: used-ship trade retains the cannon type until the last gun is lost", () =>
+    inYard(({ m, slot, buy }) => {
+      buy();
+      assert.equal(slot(1).guns, 3);
+      assert.equal(slot(1).flags & CANNON_MASK, 3);
+      assert.equal(slot(1).crew, 12); assert.equal(m.crewSlot(1).morale, 67);
+      m.shipType(1).maxGuns = 0;
+      buy();
+      assert.equal(slot(1).guns, 0);
+      assert.equal(slot(1).flags & CANNON_MASK, 0);
+    }));
+
+  await test("Shipyard: a full record table rejects both new orders and untraded used ships before payment", () =>
+    inYard(({ m, b, slot, buy, tab, click }) => {
+      m.ship(39).type = 0;
+      m.setPartyCrew(0, 2); m.person(2).role = 6;
+      const money = b.money, name = Array.from(m.ship(0).nameBytes);
+      buy(false);
+      assert.equal(b.money, money); assert.equal(m.usedShipCache(0).getShipTypes(0), 1);
+      assert.equal(m.person(2).role, 6); assert.notEqual(b.slotState(2), ACTIVE);
+      tab(0);
+      click(el => el.textContent.startsWith("签约造船"));
+      assert.equal(b.money, money); assert.notEqual(b.slotState(10), M.ShipSlotFlag.BUILDING);
+      assert.equal(slot(0).ship, 0); assert.deepEqual(Array.from(m.ship(0).nameBytes), name);
+    }));
+
+  await test("Shipyard: replacing an escort sharing the flagship record uses a separate record", () =>
+    inYard(({ m, slot, buy }) => {
+      slot(1).ship = slot(0).ship;
+      const name = Array.from(m.ship(0).nameBytes);
+      buy();
+      assert.equal(slot(1).ship, 39);
+      assert.deepEqual(Array.from(m.ship(0).nameBytes), name);
+    }));
+
+  await test("Shipyard: a full table with an aliased trade-in refuses without altering either owner", () =>
+    inYard(({ m, b, slot, buy }) => {
+      slot(1).ship = slot(0).ship; m.ship(39).type = 0;
+      const money = b.money, name = Array.from(m.ship(0).nameBytes);
+      buy();
+      assert.equal(slot(1).ship, 0); assert.equal(slot(1).guns, 5);
+      assert.equal(slot(1).flags & CANNON_MASK, 3);
+      assert.deepEqual(Array.from(m.ship(0).nameBytes), name);
+      assert.equal(b.money, money); assert.equal(m.usedShipCache(0).getShipTypes(0), 1);
+    }));
+
+  const recordBytes = (m, id) => Array.from(m.st.bytes(m.ship(id).addr, 0x16));
+  await test("Shipyard: selling an aliased escort leaves all flagship record bytes intact", () =>
+    inYard(({ m, b, slot, tab, click }) => {
+      slot(1).ship = slot(0).ship;
+      const before = recordBytes(m, 0), money = b.money;
+      tab(3); click(el => el.classList.contains("uw2-row-card"), 1);
+      click(el => el.textContent.startsWith(M.UI_STR.shipyardTabs[3] + "（"));
+      assert.equal(b.slotState(1), 0); assert.ok(b.money > money);
+      assert.deepEqual(recordBytes(m, 0), before);
+    }));
+
+  await test("Shipyard: collecting a new ship in place of an aliased escort preserves the flagship", () =>
+    inYard(({ m, slot, tab, click }) => {
+      slot(1).ship = slot(0).ship;
+      const before = recordBytes(m, 0);
+      slot(10).ship = 5; slot(10).flags = M.ShipSlotFlag.BUILDING;
+      m.crewSlot(10).captain = m.globals.port | 0x80;
+      m.ship(5).type = 1; m.ship(5).maxGuns = 6; m.ship(5).maxCrew = 25; m.ship(5).maxCargo = 60;
+      M.setPortBuildDays(m.portEconomy(0), 0);
+      tab(0); click(el => el.textContent.startsWith("替换 "), 1);
+      click(el => el.textContent === "领取新船");
+      assert.equal(slot(1).ship, 5); assert.equal(slot(1).crew, 12);
+      assert.deepEqual(recordBytes(m, 0), before);
+    }));
+
+  await test("Ship removal: active/building owners and templates are protected; last owners release normally", () =>
+    inYard(({ m, b, slot }) => {
+      const shared = recordBytes(m, 1);
+      slot(10).ship = 1; slot(10).flags = M.ShipSlotFlag.BUILDING;
+      M.SeaScene.prototype.removeShip.call({ m, b }, 1);
+      assert.deepEqual(recordBytes(m, 1), shared, "a ship under construction still owns the record");
+      b.removeShip(10);
+      assert.equal(m.ship(1).type, EMPTY, "stale pointers in empty slots do not prevent release");
+      assert.equal(m.ship(1).maxCrew, 0);
+      slot(2).ship = 40; slot(2).flags = ACTIVE;
+      const template = recordBytes(m, 40);
+      b.removeShip(2);
+      assert.deepEqual(recordBytes(m, 40), template);
+    }));
+}

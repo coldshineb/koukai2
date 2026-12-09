@@ -13,6 +13,7 @@ import type { WorldModel } from "../model/schema_views.ts";
 import {
   WorldConst,
   barmaidByAddr,
+  canReleaseShipRecord,
   collectAvailableCaptains,
   getWorkState,
   heroFleet,
@@ -800,12 +801,14 @@ export class Buildings {
     const m = this.m;
     const M = m.crewSlot(slot);
     const S = heroOrDockSlot(m, slot);
-    const ship = m.ship(S.ship);
-    ship.type = GameConst.EMPTY_SLOT;
-    ship.maxGuns = 0;
-    ship.flags = 0;
-    ship.maxCargo = 0;
-    ship.maxCrew = 0;
+    if (canReleaseShipRecord(m, slot)) {
+      const ship = m.ship(S.ship);
+      ship.type = GameConst.EMPTY_SLOT;
+      ship.maxGuns = 0;
+      ship.flags = 0;
+      ship.maxCargo = 0;
+      ship.maxCrew = 0;
+    }
     S.propulsion = 0xff;
     S.turn = 0xff;
     S.maxDurability = 0xff;

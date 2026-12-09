@@ -1056,6 +1056,52 @@
               check("Continuous physics resyncs immediately when fleet coords are externally modified", Boolean(synced && Math.abs(synced[0] - 112) < 1e-3 && Math.abs(synced[1] - 408) < 1e-3), synced);
             }
 
+            // A game day is 72 sea ticks. Changing wall-clock speed must not change its distance.
+            for (const frameMs of [17, 20, 40, 80]) {
+              const sailDay = async (scale) => {
+                const { seaC, HC } = mkContSea(100, 400, 0);
+                let now = 0, polls = 0;
+                seaC._seaClockNow = () => now;
+                seaC.calcSeaStepMs = () => 40; // 17ms frames deliberately leave time for the next tick
+                seaC.continuousHeroSpeed = () => 8; // stay on the same unobstructed water leg
+                seaC.c.sys.timeScale = scale;
+                seaC.c.sys.poll = async () => {
+                  if (++polls > 400) throw Error("sea day stalled");
+                  now += frameMs;
+                };
+                seaC.c.menu.source = () => 0;
+                seaC.resetSeaInterp();
+                seaC.steerAngle(Math.PI / 2);
+                const start = seaC.getContinuousFleetPos(HC)[0];
+                for (let i = 0; i < 72; i++) await seaC.waitSeaStepPace();
+                return U.wrapDeltaX(start, seaC.getContinuousFleetPos(HC)[0]);
+              };
+              const normal = await sailDay(1), fast = await sailDay(4);
+              check(`Sea day distance at 4x matches 1x (${frameMs}ms wall frames)`, normal > 0 && Math.abs(fast - normal) < 1e-6, { normal, fast });
+            }
+
+            // A new physics world (load/reset) must round-trip the saved 1/60-tile position.
+            {
+              const { seaC, HC } = mkContSea(100, 400, 0);
+              HC.subX = 45; HC.subY = 15; // older/DOS save, nonnegative residuals
+              let p = seaC.getContinuousFleetPos(HC);
+              check("Existing sea save restores positive sub-tile bytes", Math.abs(p[0] - 100.75) < 1e-8 && Math.abs(p[1] - 400.25) < 1e-8, p);
+              const water = () => false;
+              for (const [x, y] of [[100.2, 400.7], [100.8, 400.1], [U.SEA_WORLD_W - 0.25, 404.75]]) {
+                const saved = U.projectToLegal2x2(x, y, water);
+                Object.assign(HC, saved);
+                p = new U.SeaPhysicsWorld().getPos(HC, water);
+                check(`Continuous position round-trips anchor and fractional bytes (${x}, ${y})`, Math.abs(U.wrapDeltaX(x, p[0])) <= 1/120 + 1e-8 && Math.abs(y - p[1]) <= 1/120 + 1e-8, { saved, p });
+              }
+              // Floor anchor overlaps land, although the circle itself is clear.
+              const shore = (x, y) => x === 100 && y === 400;
+              const saved = U.projectToLegal2x2(100.8, 400.6, shore);
+              Object.assign(HC, saved);
+              p = new U.SeaPhysicsWorld().getPos(HC, shore);
+              check("Coastal save retains signed residual from a legal anchor", U.isFootprint2x2WaterAt(saved.x, saved.y, shore)
+                && saved.subX > 127 && Math.abs(p[0] - 100.8) < 1e-8 && Math.abs(p[1] - 400.6) < 1e-8, { saved, p });
+            }
+
             // 12f: Continuous NPC fleet stepping keeps 0 overlap and valid landAt=0 anchors
             {
               const { seaC, aiC, mnC, HC } = mkContSea(136, 381, 0);

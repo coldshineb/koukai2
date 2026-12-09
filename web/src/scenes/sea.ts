@@ -800,8 +800,14 @@ export class SeaScene extends PortScene {
   }
 
   stepContinuousFrame(dtSec: number): void {
-    const dt = Math.max(0, Math.min(0.05, dtSec));
-    if (dt <= 0 || this.port !== 0xff) return;
+    if (!Number.isFinite(dtSec) || dtSec <= 0 || this.port !== 0xff) return;
+    // Bound each collision/steering step, not the scaled simulation time itself.
+    const steps = Math.max(1, Math.ceil(dtSec * 1000 / TICK_MS - 1e-9));
+    const dt = dtSec / steps;
+    for (let i = 0; i < steps; i++) this.stepContinuousSlice(dt);
+  }
+
+  private stepContinuousSlice(dt: number): void {
     const m = this.m;
     const g = m.globals;
     const stepMs = this.calcSeaStepMs();
@@ -854,10 +860,20 @@ export class SeaScene extends PortScene {
     let now = readNow();
     let dt = Math.max(0, Math.min(80, now - st.lastWallMs));
     st.lastWallMs = now;
-    const scale0 = Math.max(0, sys.timeScale ?? 1);
-    if (scale0 > 0) st.accumMs += dt * scale0;
-    const applyContinuousFrame = (frameDtMs: number): void => {
-      if (frameDtMs <= 0 || scale0 <= 0 || !this.useContinuousPhysics() || (this.a9c8 & 1)) return;
+    const maxStepsPerFrame = 6;
+    let movedThisTickMs = 0;
+    const advanceFrame = (wallMs: number): void => {
+      // Budget physics and the logical clock together. At low FPS, cap catch-up
+      // on admission rather than moving the fleet and then discarding clock ticks.
+      const scaledMs = wallMs * Math.max(0, sys.timeScale ?? 1);
+      st.accumMs = Math.min(maxStepsPerFrame * st.stepMs, st.accumMs + scaledMs);
+      if (Math.abs(st.accumMs - st.stepMs) < 1e-7) st.accumMs = st.stepMs;
+      // A fast frame can contain several logical ticks. Do not move ahead of
+      // their wind, AI or day boundary; leave surplus time for the next tick.
+      const dueThisTickMs = Math.min(st.stepMs, st.accumMs);
+      const elapsedMs = Math.max(0, dueThisTickMs - movedThisTickMs);
+      movedThisTickMs = dueThisTickMs;
+      if (elapsedMs <= 0 || !this.useContinuousPhysics() || (this.a9c8 & 1)) return;
       if (sys.mouse?.dragActive && sys.mouse.vx !== undefined && sys.mouse.vy !== undefined) {
         const steerRes = this.steerFromScreenPos(sys.mouse.vx, sys.mouse.vy);
         if (typeof steerRes === "number") {
@@ -869,11 +885,11 @@ export class SeaScene extends PortScene {
       if (kv) {
         this.steerAngle(normalizeAngle(Math.atan2(kv.dx, -kv.dy)));
       }
-      this.stepContinuousFrame((frameDtMs * scale0) / 1000);
+      this.stepContinuousFrame(elapsedMs / 1000);
     };
-    applyContinuousFrame(dt);
+    advanceFrame(dt);
 
-    while (st.accumMs < st.stepMs || (this._seaSubStepsThisFrame || 0) >= 6) {
+    while (st.accumMs < st.stepMs || (this._seaSubStepsThisFrame || 0) >= maxStepsPerFrame) {
       if (this.timeAbort() || g.port !== GameConst.EMPTY_SLOT || this._pendingTeleportPort !== undefined) return;
       const dragOnly = this.useContinuousPhysics() && Boolean(sys.mouse?.dragActive) && !(this.a9c8 & 1)
         && !sys.kbhit?.() && !sys.mouseRight?.() && !sys.mouse?.lastClick;
@@ -915,36 +931,15 @@ export class SeaScene extends PortScene {
         }
         if (modalDelay) st.lastWallMs = readNow();
       }
-      if ((this._seaSubStepsThisFrame || 0) >= 6 && st.accumMs >= st.stepMs) {
-        st.accumMs = Math.min(st.accumMs, st.stepMs * 0.99);
-      }
       await sys.poll();
       this._seaSubStepsThisFrame = 0;
       now = readNow();
       dt = Math.max(0, Math.min(80, now - st.lastWallMs));
       st.lastWallMs = now;
       st.stepMs = this.calcSeaStepMs();
-      const scale = Math.max(0, sys.timeScale ?? 1);
-      if (scale > 0) {
-        st.accumMs += dt * scale;
-        if (this.useContinuousPhysics() && !(this.a9c8 & 1)) {
-          if (sys.mouse?.dragActive && sys.mouse.vx !== undefined && sys.mouse.vy !== undefined) {
-            const steerRes = this.steerFromScreenPos(sys.mouse.vx, sys.mouse.vy);
-            if (typeof steerRes === "number") {
-              this.steerAngle(steerRes);
-              sys.mouse.lastClick = null;
-            }
-          }
-          const kv = sys.heldDirVector?.();
-          if (kv) {
-            this.steerAngle(normalizeAngle(Math.atan2(kv.dx, -kv.dy)));
-          }
-          this.stepContinuousFrame((dt * scale) / 1000);
-        }
-      }
+      advanceFrame(dt);
     }
     st.accumMs -= st.stepMs;
-    if (st.accumMs > st.stepMs * 2) st.accumMs = st.stepMs * 0.99;
     this._seaSubStepsThisFrame = (this._seaSubStepsThisFrame || 0) + 1;
   }
 
@@ -2677,15 +2672,7 @@ export class SeaScene extends PortScene {
   }
 
   removeShip(i: number): void {
-    const m = this.m, M = m.crewSlot(i), S = heroShipSlot(m, i), ship = m.ship(S.ship);
-    ship.type = 0xff; ship.maxGuns = 0; ship.flags = 0; ship.maxCargo = 0; ship.maxCrew = 0;
-    S.propulsion = 0xff; S.turn = 0xff; S.maxDurability = 0xff; S.durability = 0xff; S.guns = 0xff;
-    S.crew = 0; S.flags = 0;
-    M.ammo = 0; M.material = 0; M.food = 0; M.water = 0;
-    for (let k = 0; k < 5; k++) { M.setCargoGoods(k, 0xff); M.setCargoAmts(k, 0); }
-    M.loadTotal = 0;
-    if (M.captain !== m.globals.hero) m.person(M.captain).role = 6;
-    M.captain = 0xff; M.morale = 0; M.figurehead = 0; M.navRatio = 0x19; M.navRatio = 0x32;
+    this.b.removeShip(i);
   }
 
   async shipLostMsg(i: number): Promise<void> {

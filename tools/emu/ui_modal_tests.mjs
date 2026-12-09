@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
+import { testFleetStaging } from "./fleet_staging_regressions.mjs";
+import { testShipyardTrades } from "./shipyard_trade_tests.mjs";
 
 const ROOT = process.cwd();
 const ENTRY = path.join(ROOT, "tools/work/ui_modal_test_entry.ts");
@@ -30,6 +32,9 @@ export { Buildings } from "../../web/src/scenes/buildings.ts";
 export { Commands } from "../../web/src/scenes/commands.ts";
 export { Monthly } from "../../web/src/game/monthly.ts";
 export { GameState } from "../../web/src/game/state.ts";
+export { TextCodec, encodeState } from "../../web/src/game/data.ts";
+export { createSaveSlotV2, v2ToStateBytes } from "../../web/src/save/format.ts";
+export { TabKeepAlive, saveEmergencyAutoSnapshot } from "../../web/src/core/keep_alive.ts";
 export { createDefaultPrefs } from "../../web/src/core/prefs.ts";
 export { setFoodRationPct, setWaterRationPct } from "../../web/src/model/world_helpers.ts";
 export { GameClock } from "../../web/src/game/clock.ts";
@@ -979,6 +984,8 @@ function createHubHarness(M, withShips = true) {
   return { cmd, m };
 }
 
+await testFleetStaging({ M, test, withFakeDom, createHubHarness });
+
 await test("runDomInfoHub consolidates 自舰队 + 舰船 + 积载一览 into 4 tabs and preserves cargo best-port lookup", async () => {
   await withFakeDom(async ({ fakeBody, findAll }) => {
     const { cmd } = createHubHarness(M, true);
@@ -1811,6 +1818,8 @@ await test("Gaiden starvation bad ending (0x19 / noCrew) renders modern story ca
     assert.equal(palette.ending, 0);
   });
 });
+
+await testShipyardTrades(M, withFakeDom, test);
 
 await test("Wharf dock disables equip without role>2 mate and Shipyard delivery preserves trade-in cargo/guns/crew", async () => {
   await withFakeDom(async ({ fakeBody, findAll }) => {

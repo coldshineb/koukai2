@@ -69,6 +69,38 @@ export function heroOrDockSlot(m: WorldModel, slot: number): ShipSlotView {
   return slot < 10 ? fleetShipSlot(heroFleet(m), slot) : m.dockSlot(slot - 10);
 }
 
+// 前 40 条是玩家船只记录；其后是船型模板，不能分配或释放。
+const PERSONAL_SHIP_RECORDS = GameConst.FLEET_SHIPS + WorldConst.TOTAL_DOCK_SLOTS;
+
+function occupiedShipRecordIds(m: WorldModel, exceptSlot: number): Set<number> {
+  const records = new Set<number>();
+  for (let i = 0; i < PERSONAL_SHIP_RECORDS; i++) {
+    if (i === exceptSlot) continue;
+    const s = heroOrDockSlot(m, i), state = s.flags & ShipSlotFlag.STATE_MASK;
+    if (state === ShipSlotFlag.ACTIVE || state === ShipSlotFlag.BUILDING) records.add(s.ship);
+  }
+  return records;
+}
+
+/** 旧档可能有同一船只记录挂在多个船位；最后一个所有者才能释放记录。 */
+export function canReleaseShipRecord(m: WorldModel, slot: number): boolean {
+  const id = heroOrDockSlot(m, slot).ship;
+  return id < PERSONAL_SHIP_RECORDS && !occupiedShipRecordIds(m, slot).has(id);
+}
+
+/** 换购优先复用旧船独有记录；无安全候选时返回 -1，不能退回记录 0。 */
+export function findShipRecord(m: WorldModel, tradeSlot = -1): number {
+  const reserved = occupiedShipRecordIds(m, tradeSlot);
+  if (tradeSlot >= 0) {
+    const current = heroOrDockSlot(m, tradeSlot).ship;
+    if (current < PERSONAL_SHIP_RECORDS && !reserved.has(current)) return current;
+  }
+  for (let i = 0; i < PERSONAL_SHIP_RECORDS; i++) {
+    if (!reserved.has(i) && m.ship(i).type === GameConst.EMPTY_SLOT) return i;
+  }
+  return -1;
+}
+
 /** 写入出航天数 */
 export function setDaysAtSea(m: WorldModel, days: number): void {
   m.st.set8(DS.DAYS_AT_SEA, days);
