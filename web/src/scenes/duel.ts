@@ -3,9 +3,10 @@
 // 状态都在 DS (以原版地址存放在海战的 DS 镜像 ctx.battleDS; 0ca4..8d17 走 GameState)，画面由 ArtRegistry 标准 PNG 精灵表绘制。
 import type { GameContext, PortAssets } from "../core/context.ts";
 import type { GameState } from "../game/state.ts";
+import { withCombatSession } from "../game/combat_lifecycle.ts";
 import { GameConst, ItemFlag } from "../model/flags.ts";
 import type { PersonView, WorldModel } from "../model/schema_views.ts";
-import { personByAddr, personRawBytes } from "../model/world_helpers.ts";
+import { personByAddr, personRawBytes, shipSlotByAddr } from "../model/world_helpers.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
 import type { IGameUI } from "../ui/dos/protocol.ts";
 import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
@@ -612,7 +613,11 @@ export class Duel {
 
 // ================= 12bba 海战的入口 (0fea:2d1a) =================
 // b: NavalBattle; ax = 1 玩家发起 / 0 电脑发起; T = 对方的船 (海战船记录地址)
-export async function duelInBattle(b: DuelBattleHost, ax: number, T: number): Promise<void> {
+export function duelInBattle(b: DuelBattleHost, ax: number, T: number): Promise<void> {
+  return withCombatSession(b.c, () => resolveBattleDuel(b, ax, T));
+}
+
+async function resolveBattleDuel(b: DuelBattleHost, ax: number, T: number): Promise<void> {
   const ui = getUI(b.c);
   const d = new Duel(b.c, b.sea.P);
   d.scene = b.sea;
@@ -639,7 +644,7 @@ export async function duelInBattle(b: DuelBattleHost, ax: number, T: number): Pr
   if (v === 0 || v === 0xc8) {
     if (ax) {
       if (!(b.u8(T + 0x0d) & 0xc0)) b.set8(0x9bfb, v < 1 ? 7 : 6);
-      else b.set16(b.u16(T + 2), 0);                                    // T 船位 +0 (水手) = 0
+      else shipSlotByAddr(b.c.state.model, b.u16(T + 2)).crew = 0;       // 原版 12c52 写真实船位，不是海战工作区
     } else b.set8(0x9bfb, v < 1 ? 6 : 7);
   }
   const { palette, scr } = b.c;
@@ -654,7 +659,11 @@ export async function duelInBattle(b: DuelBattleHost, ax: number, T: number): Pr
 
 // ================= 剧本命令 E8 (32377 → 0fea:2ca9 = 12b49) =================
 // sc: Scenario; person: 人物编号 (命令的操作数); duelVar: 外传 3 字节 E8 附带变量值 (初始血量平衡)
-export async function duelFromScenario(sc: DuelScenarioHost, person: number, duelVar?: number): Promise<void> {
+export function duelFromScenario(sc: DuelScenarioHost, person: number, duelVar?: number): Promise<void> {
+  return withCombatSession(sc.c, () => resolveScenarioDuel(sc, person, duelVar));
+}
+
+async function resolveScenarioDuel(sc: DuelScenarioHost, person: number, duelVar?: number): Promise<void> {
   const c = sc.c, m = c.state.model, g = m.globals, scene = sc.scene ?? undefined, P = scene?.P ?? c.portAssets!;
   const opp = m.person(person & 0xff);
   const isGaiden = c.state?.campaign === "gaiden";

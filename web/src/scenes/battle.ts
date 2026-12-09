@@ -15,7 +15,8 @@
 // 一骑打 12998 以下: scenes/duel.ts (RE_NOTES 30.16..30.18)
 import type { GameContext } from "../core/context.ts";
 import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.ts";
-import { FleetFlag } from "../model/flags.ts";
+import { withCombatSession } from "../game/combat_lifecycle.ts";
+import { FleetFlag, GameConst, ShipSlotFlag } from "../model/flags.ts";
 import type { PersonView, WorldModel } from "../model/schema_views.ts";
 import { duelInBattle } from "./duel.ts";
 import {
@@ -29,6 +30,9 @@ import {
 import {
   WorldConst,
   appendTradeLog,
+  collectAvailableCaptains,
+  findFreeShipRecords,
+  findShipRecord,
   fleetByAddr,
   fleetShipSlot,
   getCountryExtra,
@@ -170,7 +174,11 @@ export class NavalBattle {
   mapAt(x: number, y: number): number { return (0x8e14 + y * 0x34 + x) & 0xffff; }
 
   // ================= 10f7e 海战 =================
-  async run(al: number, dl: number, bl: number, arg: number): Promise<void> {
+  run(al: number, dl: number, bl: number, arg: number): Promise<void> {
+    return withCombatSession(this.c, () => this.runEngagement(al, dl, bl, arg));
+  }
+
+  private async runEngagement(al: number, dl: number, bl: number, arg: number): Promise<void> {
     const m = this.m, ws = getWorkState(m), hero = m.globals.hero;
     const enemy = hero === al ? dl : al;
     ws.commonBattleTarget = enemy; ws.heroBattleTarget = enemy;
@@ -818,7 +826,7 @@ export class NavalBattle {
       let keep: number;
       if (Math.floor(f / 10) !== 6) {
         message(0x339);
-        b.money = Math.trunc(((b.money * 2) | 0) / 3);                  // seg0:3722
+        b.money = Math.trunc(b.money * 2 / 3);                          // 解限后两倍可超出有符号 32 位
         keep = 2;
       } else {
         message(0x33a); await menu.waitPrompt();
@@ -1688,6 +1696,7 @@ export class NavalBattle {
 
   // abef 目标是敌方旗舰
   async duelOffer(T: number): Promise<number> {
+    if (isFortressCoreProtected(this, T)) return 0;                     // 交给 board 提示炮台仍在，不能用决斗绕过
     const E = this.enemySide(this.u16(0x9bc2));
     if (this.u16(E) !== T && this.u16(E + 0x10) !== T) return 0;
     this.msgArea(); this.c.message!(0x302);
@@ -1769,6 +1778,7 @@ export class NavalBattle {
   // e735 损伤
   damage(T: number): void {
     const m = this.m, S = shipSlotByAddr(m, this.u16(T + 2)), cur = this.u16(0x9bc2);
+    const protectedCore = isFortressCoreProtected(this, T);             // 扣耐久前计数，避免只余一座炮台时保护失效
     const d = this.shipDist(cur, T);
     const di = this.power(cur, d);
     let k = 0;
@@ -1779,7 +1789,7 @@ export class NavalBattle {
     S.durability = btUmin(S.durability, S.maxDurability);
     { const v = (this.rnd(3) + (di >>> 1)) & 0xffff; S.crew = S.crew - btUmin(S.crew, v); }
     // 外传 0x409980: 外围炮台尚存时, 洋上要塞主体 (type 25) 无法被击沉或全灭水手
-    if (isFortressCoreProtected(this, T)) {
+    if (protectedCore) {
       if (S.durability < 1) S.durability = 1;
       if (S.crew < 1) S.crew = 1;
     }
@@ -1961,7 +1971,7 @@ export class NavalBattle {
       if (this.c.scr) this.c.scr.dirty = true;
       return;
     }
-    if (this.u16(this.u16(0x9bc0)) === cur) {
+    if (this.u16(this.u16(0x9bc0)) === cur && !isFortressCoreProtected(this, cur)) {
       const di = this.enemySide(cur), d2 = (di + 0x10) & 0xffff;
       if ((this.u16(di + 4) === this.heroFleet && this.u16(di) === T) || (this.u16(d2 + 4) === this.heroFleet && this.u16(d2) === T)) {
         const a = (this.rnd(0x0f) + this.abil(cur, 5)) & 0xffff;
@@ -1992,6 +2002,7 @@ export class NavalBattle {
     const C = shipSlotByAddr(m, this.u16(cur + 2));
     p = this.meleePower(T);
     C.crew = C.crew - btUmin(C.crew, p);
+    if (!C.crew && isFortressCoreProtected(this, cur)) C.crew = 1;
   }
 
   // d95e 白刃战威力
@@ -2370,9 +2381,10 @@ export class NavalBattle {
     const list = new Array<number>(10).fill(0); let n = 0, t = 0;
     for (let B = this.u16(E); B; B = this.u16(B + 8)) {
       if (!shipSlotByAddr(m, this.u16(B + 2)).durability) continue;     // 耐久 0 (击沉)
+      t++;                                                            // 撤出或不在视野的船保留自己的货物份额
+      if (this.u8(B + 0x0c) & 0x40) continue;
       const [x, y] = this.pos(B);
       if (this.inView(x, y)) list[n++] = B;                             // be86
-      t++;
     }
     if (!n) return;
     let cap = 0; for (let i = 0; i < n; i++) cap = (cap + m.ship(shipSlotByAddr(m, this.u16(list[i] + 2)).ship).maxCargo) & 0xffff;
@@ -2398,42 +2410,49 @@ export class NavalBattle {
       amt[4] = (amt[4] + g) & 0xffff;
     }
     let has = 0; for (let k = 0; k < 9; k++) { if (!amt[k]) types[k] = 0xff; else has = 1; }
-    const fs = b.fleetShips();                                          // 12c8a
-    const left = btUmin(0x0a - fs, btUmin(b.crewList(), n)) & 0xff;     // 12de3
-    const slots = new Array<number>(10).fill(0), P = this.c.persons!;
+    const captains = this.captureCaptains();
+    const left = Math.min(this.emptyFleetBerths().length, findFreeShipRecords(m).length, captains.length, n);
     if (left) {
-      const capCount = b.crewList();
-      const captains = Array.from({ length: capCount }, (_, k) => P[k] & 0xff);
-      let j = 0;
-      for (let i = 0; i < n; i++) {
-        if (!list[i]) continue;
-        const B = list[i]; list[i] = 0; list[j] = B; slots[j] = this.u16(B + 2); P[j] = shipSlotByAddr(m, slots[j]).ship; j++;
-      }
+      const slots = list.slice(0, n).map(B => this.u16(B + 2));
+      for (let i = 0; i < n; i++) this.c.persons![i] = shipSlotByAddr(m, slots[i]).ship;
       const picks = await this.ui.workbenches.runBattleCaptureSelect(
         this,
-        { count: j, left, slots: slots.slice(0, j), captains, buildPrompt: () => b.captureMessage(0x22e, j, left) },
-        async () => {
-          const sel = await b.listSel().select(0x0e, j, b.captureMessage(0x22e, j, left));
-          return sel;
-        },
+        { count: n, left, slots, captains, buildPrompt: () => b.captureMessage(0x22e, n, left) },
+        () => b.listSel().select(0x0e, n, b.captureMessage(0x22e, n, left)),
       );
+      const claimed = new Set<number>();
       for (const pick of picks ?? []) {
-        b.crewList();
-        const capt = P[0] & 0xff;
-        await this.captureShip(slots[pick.index], capt, { skipPrompt: true, customNameBytes: pick.nameBytes });
+        if (claimed.size >= left) break;
+        const i = pick.index;
+        if (!Number.isInteger(i) || i < 0 || i >= n || claimed.has(i) || (this.u8(list[i] + 0x0c) & 0x40)) continue;
+        const capt = this.captureCaptains()[0];
+        if (capt === undefined) break;
+        if (await this.captureShip(slots[i], capt, { skipPrompt: true, customNameBytes: pick.nameBytes })) claimed.add(i);
       }
     }
     await this.closeAllWin();                                           // 2e09:3d2b
     if (has) { b.fleetTable(); await b.distribute(Uint8Array.from(types), Uint16Array.from(amt)); }        // 1e628 / 1fcf7
   }
 
-  // ffc1 掳获 S
-  async captureShip(sAddr: number, capt: number, opts: BattleCaptureShipOpts = {}): Promise<void> {
+  private emptyFleetBerths(): number[] {
+    const places: number[] = [];
+    for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
+      if ((heroShipSlot(this.m, i).flags & ShipSlotFlag.STATE_MASK) === 0) places.push(i);
+    }
+    return places;
+  }
+
+  private captureCaptains(): number[] {
+    return [...new Set(collectAvailableCaptains(this.m, Boolean(this.c.prefs?.fixPalaceHeroCaptain)))];
+  }
+
+  // ffc1 掳获 S；弹窗期间可用资源可能变化，提交时在任何存档写入之前重新核对。
+  async captureShip(sAddr: number, capt: number, opts: BattleCaptureShipOpts = {}): Promise<boolean> {
     const m = this.m, b = this.sea.b, S = shipSlotByAddr(m, sAddr), R = m.ship(S.ship);
-    let i = 0; for (; i < 10; i++) { const v = heroShipSlot(m, i).flags & 0x30; if (v !== 0x10 && v !== 0x20) break; }
-    const D = i < 10 ? heroShipSlot(m, i) : m.dockSlot(i - 10), M = i < 10 ? m.crewSlot(i) : null;
-    let n = 0;
-    for (let k = 0; k < 0x28; k++) if (m.ship(k).type === 0xff) { n = k; break; }
+    const i = this.emptyFleetBerths()[0], n = findShipRecord(m);
+    if (i === undefined || n < 0 || !this.captureCaptains().includes(capt) || !S.durability ||
+        (S.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE || R.type === GameConst.EMPTY_SLOT) return false;
+    const D = heroShipSlot(m, i), M = m.crewSlot(i);
     const N = m.ship(n);
     D.maxDurability = S.maxDurability; D.durability = S.durability; D.turn = S.turn; D.propulsion = S.propulsion; D.guns = S.guns;
     D.crew = btUmin(Math.trunc(btS16(S.crew) / 10) & 0xffff, R.maxCrew);
@@ -2441,14 +2460,12 @@ export class NavalBattle {
     N.maxGuns = R.maxGuns; N.type = R.type; N.flags = R.flags;
     N.maxCrew = R.maxCrew; N.maxCargo = R.maxCargo;
     writeShipName(N, opts?.customNameBytes?.length ? opts.customNameBytes : R.nameBytes);
-    if (M) {
-      M.water = 0; M.food = 0; M.material = 0; M.ammo = 0;
-      M.navRatio = 0x19; M.lookRatio = 0x32; M.captain = capt; M.morale = 0x3c;
-      M.loadTotal = 0;
-      for (let k = 0; k < 5; k++) { M.setCargoGoods(k, 0xff); M.setCargoAmts(k, 0); }
-    }
+    M.water = 0; M.food = 0; M.material = 0; M.ammo = 0;
+    M.navRatio = 0x19; M.lookRatio = 0x32; M.captain = capt; M.morale = 0x3c;
+    M.loadTotal = 0;
+    for (let k = 0; k < 5; k++) { M.setCargoGoods(k, 0xff); M.setCargoAmts(k, 0); }
     m.person(capt).role = 2;
-    if (opts?.skipPrompt) return;
+    if (opts.skipPrompt) return true;
     if (!b.beginWideTalk(null)) await this.scWin(0);
     this.c.message!(0x22d);
     const oldName = N.nameBytes.slice();
@@ -2456,6 +2473,7 @@ export class NavalBattle {
     ni.prompt(2, 7);
     if ((await ni.run(N.addr, 7)) !== 1) writeShipName(N, oldName);
     await b.closeTalk();
+    return true;
   }
 
   // 10984 声望
@@ -2540,12 +2558,12 @@ export async function launchSeaFortressBattle(runner: { c: GameContext }): Promi
   const m = c.state.model;
   const sea = (c.seaScene ?? c.events?.scene) as SeaScene | undefined;
   if (!sea || !sea.P?.battle) return 0;
-  prepareSeaFortressEnemyFleet(m, 60);
   if (c.art?.sheetUrl) {
     const u = c.art.sheetUrl("battle_fortress");
     if (u) await c.art.loadImage(u).catch(() => {});
   }
   const nb = new NavalBattle(sea);
+  prepareSeaFortressEnemyFleet(m, 60);
   await nb.run(m.globals.hero, 60, 0xff, 0xff);
   return mapFortressBattleResult(nb.u8(0x9bfb));
 }

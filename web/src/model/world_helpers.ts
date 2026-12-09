@@ -88,6 +88,19 @@ export function canReleaseShipRecord(m: WorldModel, slot: number): boolean {
   return id < PERSONAL_SHIP_RECORDS && !occupiedShipRecordIds(m, slot).has(id);
 }
 
+function unclaimedShipRecords(m: WorldModel, reserved: Set<number>): number[] {
+  const free: number[] = [];
+  for (let i = 0; i < PERSONAL_SHIP_RECORDS; i++) {
+    if (!reserved.has(i) && m.ship(i).type === GameConst.EMPTY_SLOT) free.push(i);
+  }
+  return free;
+}
+
+/** 海战收编同时需要空记录及空舰队位，不能抢用船坞、在建船或旧档别名。 */
+export function findFreeShipRecords(m: WorldModel): number[] {
+  return unclaimedShipRecords(m, occupiedShipRecordIds(m, -1));
+}
+
 /** 换购优先复用旧船独有记录；无安全候选时返回 -1，不能退回记录 0。 */
 export function findShipRecord(m: WorldModel, tradeSlot = -1): number {
   const reserved = occupiedShipRecordIds(m, tradeSlot);
@@ -95,10 +108,7 @@ export function findShipRecord(m: WorldModel, tradeSlot = -1): number {
     const current = heroOrDockSlot(m, tradeSlot).ship;
     if (current < PERSONAL_SHIP_RECORDS && !reserved.has(current)) return current;
   }
-  for (let i = 0; i < PERSONAL_SHIP_RECORDS; i++) {
-    if (!reserved.has(i) && m.ship(i).type === GameConst.EMPTY_SLOT) return i;
-  }
-  return -1;
+  return unclaimedShipRecords(m, reserved)[0] ?? -1;
 }
 
 /** 写入出航天数 */
