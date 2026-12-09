@@ -6,6 +6,7 @@
 import { createEmptyBundleV2, createSaveSlotV2, SAVE_SLOTS_COUNT } from "./format.ts";
 import type { SaveBundleV2 } from "./format.ts";
 import { DS, OFF } from "../model/schema_views.ts";
+import { mapGaidenFleetOffset } from "../model/gaiden_layout.ts";
 import { WorkDS } from "../model/flags.ts";
 import { EXT_TAIL_SIZE } from "../game/state.ts";
 import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
@@ -239,7 +240,9 @@ function remapGaidenWin95Var(val: number, heroId: number): number {
   }
   // fleets[70] @ 0x47B8A8 (stride 133B)
   if (val >= 0x47b8a8 && val < 0x47b8a8 + 70 * 133) {
-    return DS.TBL_FLEET + (val - 0x47b8a8);
+    const d = val - 0x47b8a8;
+    const field = d % 133;
+    return DS.TBL_FLEET + d - field + mapGaidenFleetOffset(field);
   }
   // countries[7] @ 0x47DD08 (stride 31B -> 32B)
   if (val >= 0x47dd08 && val < 0x47dd08 + 7 * 31) {
