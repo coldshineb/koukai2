@@ -676,10 +676,7 @@ async function resolveScenarioDuel(sc: DuelScenarioHost, person: number, duelVar
   const initHp = isGaiden && typeof duelVar === "number" && duelVar > 0 && duelVar < 200 ? duelVar : 0x64;
   d.set8(0x9c2a, initHp);
   await d.body();                                                       // 12998
-  // 外传 0x441D40: 萨尔瓦多对阵 portrait === 0x93 特殊剧本单挑直接返回剧本
-  if (isGaiden && g.hero === 1 && (opp.portrait & 0xff) === 0x93 && d.u8(0x9c2a) === 0) {
-    d.set8(0x9c2a, 1);
-  }
+  // 外传剧本通过 sys#6 读取真实体力：0 是败北结局，1 是尚可再战。
   c.con!.puts(d.ds(0xa127));
   await c.palette!.fadeBlack();                                          // 99f2
   ui.stage.enterClassicFramebuffer();
