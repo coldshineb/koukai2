@@ -3,8 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
+import { testBrowserInteractions } from "./browser_input_regressions.mjs";
 import { testFleetStaging } from "./fleet_staging_regressions.mjs";
 import { testShipyardTrades } from "./shipyard_trade_tests.mjs";
+import { testSeaExploration } from "./sea_exploration_regressions.mjs";
 
 const ROOT = process.cwd();
 const ENTRY = path.join(ROOT, "tools/work/ui_modal_test_entry.ts");
@@ -16,10 +18,15 @@ fs.writeFileSync(
   `
 export { bindNumericDraftPair, createDomModal, lockWidePromptInput, runDomFloatingYesNo, runDomList, runDomMenu, runDomNumInput, syncDomDialog } from "../../web/src/ui/modal_base.ts";
 export { ModernSaveModal } from "../../web/src/ui/save_modal.ts";
+export { ModernScenarioHost } from "../../web/src/core/scenario_host.ts";
+export { Sys } from "../../web/src/core/sys.ts";
+export { discardInventorySlot } from "../../web/src/domain/inventory.ts";
 export { renderPersonDetailsCard, renderPersonListItem, renderPersonStatGrid } from "../../web/src/ui/info_cards.ts";
 export { ModernShell } from "../../web/src/ui/shell.ts";
 export { mountDomWorldChart } from "../../web/src/ui/map_modal.ts";
 export { runDomTreasureChartModal } from "../../web/src/ui/sea_modal.ts";
+export { calcLandWaterMatchFood } from "../../web/src/ui/sea_modal.ts";
+export { Land } from "../../web/src/scenes/land.ts";
 export { GameRuntime } from "../../web/src/core/runtime.ts";
 export { syncDomWorldHud } from "../../web/src/ui/world_hud.ts";
 export { bindInput } from "../../web/src/core/input.ts";
@@ -260,6 +267,8 @@ async function test(name, fn) {
     failed++;
   }
 }
+
+await testBrowserInteractions(M, test, withFakeDom);
 
 await test("createDomModal close button honors onBack when onCancel is omitted instead of orphaning modal", async () => {
   await withFakeDom(({ fakeBody }) => {
@@ -1820,6 +1829,7 @@ await test("Gaiden starvation bad ending (0x19 / noCrew) renders modern story ca
 });
 
 await testShipyardTrades(M, withFakeDom, test);
+await testSeaExploration({ M, test, withFakeDom, createHubHarness });
 
 await test("Wharf dock disables equip without role>2 mate and Shipyard delivery preserves trade-in cargo/guns/crew", async () => {
   await withFakeDom(async ({ fakeBody, findAll }) => {

@@ -51,10 +51,6 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
     promptCommandKeys.delete(e.key);
     if (e.code in MOVE_CODE_TO_KEY) sys.setDirHeld?.(e.code, 0, false);
   });
-  addEventListener("blur", () => sys.clearHeldDirs?.());
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) sys.clearHeldDirs?.();
-  });
 
   const updatePosFromClient = (clientX: number, clientY: number) => {
     const r = canvas.getBoundingClientRect();
@@ -121,7 +117,6 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
     sys.mouse.buttons &= ~(e.button === 2 ? 2 : e.button === 0 ? 1 : 0);
     if (e.button === 0) sys.mouse.dragActive = false;
   });
-  addEventListener("blur", () => { sys.mouse.dragActive = false; });
 
   // 触屏适配：单指点击/拖动等价左键与航行拖拽；长按 (460ms) 或双指轻触触发右键返回
   let activeTouchId: number | null = null;
@@ -144,6 +139,22 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
     }
     activeTouchId = null;
   };
+  // A release can go to a different tab/app. Never keep a DOS button, steering click or delayed
+  // long press across a focus loss; doing so can also leave MenuSystem.waitRelease pending.
+  const resetTransientInput = () => {
+    endActiveTouch(false);
+    if (rightPulseTimer) { clearTimeout(rightPulseTimer); rightPulseTimer = 0; }
+    sys.clearHeldDirs?.();
+    promptCommandKeys.clear();
+    sys.mouse.buttons = 0;
+    sys.mouse.lastClick = null;
+    sys.mouse.mdx = sys.mouse.mdy = 0;
+    sys.keybuf?.splice(0);
+  };
+  addEventListener("blur", resetTransientInput);
+  addEventListener("pagehide", resetTransientInput);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) resetTransientInput(); });
+  document.addEventListener("freeze", resetTransientInput);
   canvas.addEventListener("touchstart", (e: TouchEvent) => {
     if (sys._touchSelectMode) {
       const t = e.touches[0] || e.changedTouches[0];
@@ -223,7 +234,7 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
     }
     e.preventDefault();
   }, { passive: false });
-  canvas.addEventListener("touchcancel", () => endActiveTouch(false));
+  canvas.addEventListener("touchcancel", resetTransientInput);
 
   const gInput = globalThis as unknown as Record<string, unknown>;
   gInput.__uw2TriggerRightClick = triggerRightClick;

@@ -1,12 +1,17 @@
 // core/scenario_host.ts — 阶段 5 现代高清剧情对话宿主 (实现 IScenarioHost)
 // 保留原版事件插图 (EVENT*.DAT)、一骑打、音乐与结局，将剧情对话窗口、头像、菜单与是/否改以现代高清羊皮纸卡片呈现。
 import type { IScenarioHost, ScenarioWindowDef } from "../ui/dos/protocol.ts";
-import { GameConst } from "../model/flags.ts";
+import { GameConst, ItemFlag } from "../model/flags.ts";
+import { WorldConst } from "../model/world_helpers.ts";
+import { discardInventorySlot } from "../domain/inventory.ts";
 import { stripEscBytes, toSimp } from "../ui/text_util.ts";
 import {
   getBuildingArtUrl,
   getComposedPortraitCached,
   getComposedPortraitSrc,
+  isDialogInputCovered,
+  runDomMenu,
+  runDomYesNo,
   waitDomContinue,
 } from "../ui/modal_base.ts";
 import { hideDomWorldHud } from "../ui/world_hud.ts";
@@ -427,7 +432,7 @@ export class ModernScenarioHost implements IScenarioHost {
         btns[cursor]?.focus();
       };
       const onKey = (e: KeyboardEvent) => {
-        if (e.isComposing) return;
+        if (e.isComposing || isDialogInputCovered()) return;
         const tgt = e.target as HTMLElement | null;
         if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.isContentEditable)) return;
         if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
@@ -473,7 +478,7 @@ export class ModernScenarioHost implements IScenarioHost {
       yesBtn.addEventListener("click", e => { e.stopPropagation(); finish(true); });
 
       const onKey = (e: KeyboardEvent) => {
-        if (e.isComposing) return;
+        if (e.isComposing || isDialogInputCovered()) return;
         const tgt = e.target as HTMLElement | null;
         if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.isContentEditable)) return;
         if (e.key === "Escape" || e.key === "n" || e.key === "N") {
@@ -489,6 +494,7 @@ export class ModernScenarioHost implements IScenarioHost {
         }
       };
       const onContext = (e: MouseEvent) => {
+        if (isDialogInputCovered()) return;
         e.preventDefault(); e.stopImmediatePropagation(); finish(false);
       };
       window.addEventListener("keydown", onKey, true);
@@ -578,41 +584,25 @@ export class ModernScenarioHost implements IScenarioHost {
   async discardItem(): Promise<void> {
     const m = this.c.state?.model;
     if (!m) return;
-    const invSlots: { slot: number; itemId: number; name: string }[] = [];
+    const slots: { slot: number; id: number; label: string }[] = [];
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
       const id = m.inventory(i);
-      if (id === GameConst.EMPTY_SLOT) continue;
-      // 跳过已装备或关键剧情道具 (flags bit0=已装备)
-      const it = m.item(id);
-      const rawName = this.c.codec ? toSimp(this.c.codec.decode(it.name).trim()) : `道具#${id}`;
-      invSlots.push({ slot: i, itemId: id, name: rawName || `道具#${id}` });
+      if (id === GameConst.EMPTY_SLOT) return;
+      const item = id < WorldConst.TOTAL_ITEMS ? m.item(id) : null;
+      const name = (item && this.decodeBytes(item.nameBytes)) || `道具 #${id}`;
+      slots.push({ slot: i, id, label: item && (item.kindFlags & ItemFlag.EQUIPPED) ? `${name}（已装备）` : name });
     }
-    if (invSlots.length < GameConst.INV_SLOTS) return;
-    // DOM 模式提供丢弃选择面板; 无 DOM 时丢弃最后一格
     if (typeof document === "undefined" || !this.root) {
-      const last = invSlots[invSlots.length - 1];
-      m.setInventory(last.slot, GameConst.EMPTY_SLOT);
+      discardInventorySlot(m, GameConst.INV_SLOTS - 1);
       return;
     }
-    const labels = invSlots.slice(0, 8).map(x => `丢弃: ${x.name}`);
-    const win = this.curWin;
-    this.ensureCard();
-    if (this.textEl) this.textEl.textContent = "随身物品已满，请选择要丢弃的物品：";
-    this.syncSpeaker(null);
-    this.activeFaceId = null;
-    if (this.portraitImg) this.portraitImg.style.display = "none";
-    try {
-      const picked = await this.selectMenuUtf8(labels);
-      const chosen = invSlots[picked] ?? invSlots[invSlots.length - 1];
-      m.setInventory(chosen.slot, GameConst.EMPTY_SLOT);
-    } finally {
-      if (win) {
-        this.clearWindowText(win);
-        this.syncPortrait(this.windowFaces.get(win) ?? null);
-        this.refreshCurrentSpeaker();
-      } else {
-        this.destroyCard();
-      }
+    // Use a scrollable inventory list, not 20 wrapping buttons in the dialogue card.
+    for (;;) {
+      const pick = await runDomMenu(slots.map(s => s.label), 0, false, "随身物品已满", "请选择要丢弃的物品。");
+      const chosen = slots[pick];
+      if (!chosen || !await runDomYesNo(`确定丢弃「${chosen.label}」？`, "丢弃", "重新选择", undefined, { title: "丢弃物品", yesDanger: true })) continue;
+      if (m.inventory(chosen.slot) === chosen.id) discardInventorySlot(m, chosen.slot);
+      return;
     }
   }
 

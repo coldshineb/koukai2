@@ -6,6 +6,11 @@ import { findEditableTarget } from "./edit_context_menu.ts";
 
 let modalDepth = 0;
 const modalStack: HTMLElement[] = [];
+let modalId = 0;
+
+export function isDialogInputCovered(): boolean {
+  return !!document.querySelector(".uw2-modal-backdrop, .uw2-gaiden-video-overlay, .uw2-gaiden-intro-overlay, .uw2-gaiden-ending-overlay");
+}
 const composedCache = new Map<string, string>();
 
 const SCROLL_SELECTORS = [
@@ -282,18 +287,54 @@ export function waitDomContinue(opts?: { stage?: HTMLElement | null }): Promise<
     let settled = false;
     let leftDown = false;
     let rightDown = false;
-    const isBlocked = () => !!document.querySelector(".uw2-modal-backdrop");
+    const isBlocked = isDialogInputCovered;
+    let touch: { id: number; x: number; y: number; time: number; valid: boolean } | null = null;
+    const resetGesture = () => { touch = null; leftDown = false; rightDown = false; };
+    const onHidden = () => { if (document.hidden) resetGesture(); };
     const finish = () => {
       if (settled) return;
       settled = true;
       scope.removeEventListener("mousedown", onMouseDown as EventListener, true);
       scope.removeEventListener("click", onClick as EventListener, true);
+      scope.removeEventListener("touchstart", onTouchStart as EventListener, true);
+      scope.removeEventListener("touchmove", onTouchMove as EventListener, true);
+      scope.removeEventListener("touchend", onTouchEnd as EventListener, true);
+      scope.removeEventListener("touchcancel", onTouchCancel as EventListener, true);
+      window.removeEventListener("blur", resetGesture);
+      document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("mouseup", onMouseUp, true);
       window.removeEventListener("contextmenu", onContextMenu, true);
       window.removeEventListener("keydown", onKey, true);
       popModalLock();
       resolve();
     };
+    // Own the entire stage gesture, including the canvas whose input adapter disables synthetic clicks.
+    // A press begun elsewhere, a drag (even back to its start), a hold or two fingers is not "continue".
+    const consumeTouch = (e: TouchEvent) => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const onTouchStart = (e: TouchEvent) => {
+      if (touch) { touch.valid = false; consumeTouch(e); return; }
+      if (isBlocked() || (e.target as Element | null)?.closest?.("button,a,input,textarea,select,[contenteditable=true]")) return;
+      const p = e.changedTouches[0];
+      if (!p) return;
+      touch = { id: p.identifier, x: p.clientX, y: p.clientY, time: e.timeStamp, valid: e.touches.length === 1 };
+      consumeTouch(e);
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!touch) return;
+      const p = Array.from(e.touches).find(p => p.identifier === touch!.id);
+      if (!p || e.touches.length !== 1 || Math.hypot(p.clientX - touch.x, p.clientY - touch.y) > 12) touch.valid = false;
+      consumeTouch(e);
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!touch) return;
+      const p = Array.from(e.changedTouches).find(p => p.identifier === touch!.id);
+      const advance = !isBlocked() && touch.valid && e.touches.length === 0 && !!p
+        && Math.hypot(p.clientX - touch.x, p.clientY - touch.y) <= 12 && e.timeStamp - touch.time < 460;
+      if (!e.touches.length) touch = null;
+      consumeTouch(e);
+      if (advance) finish();
+    };
+    const onTouchCancel = (e: TouchEvent) => { if (touch) { resetGesture(); consumeTouch(e); } };
     const onMouseDown = (e: MouseEvent) => {
       if (isBlocked()) return;
       if (e.button === 0) {
@@ -323,6 +364,7 @@ export function waitDomContinue(opts?: { stage?: HTMLElement | null }): Promise<
       finish();
     };
     const onContextMenu = (e: MouseEvent) => {
+      if (touch || (e as PointerEvent).pointerType === "touch") { e.preventDefault(); return; }
       if (isBlocked() || findEditableTarget(e.target)) return;
       if (!rightDown && scope instanceof HTMLElement && e.target instanceof Node && !scope.contains(e.target)) return;
       rightDown = false;
@@ -341,6 +383,13 @@ export function waitDomContinue(opts?: { stage?: HTMLElement | null }): Promise<
     };
     scope.addEventListener("mousedown", onMouseDown as EventListener, true);
     scope.addEventListener("click", onClick as EventListener, true);
+    const captureTouch = { capture: true, passive: false };
+    scope.addEventListener("touchstart", onTouchStart as EventListener, captureTouch);
+    scope.addEventListener("touchmove", onTouchMove as EventListener, captureTouch);
+    scope.addEventListener("touchend", onTouchEnd as EventListener, captureTouch);
+    scope.addEventListener("touchcancel", onTouchCancel as EventListener, captureTouch);
+    window.addEventListener("blur", resetGesture);
+    document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("mouseup", onMouseUp, true);
     window.addEventListener("contextmenu", onContextMenu, true);
     window.addEventListener("keydown", onKey, true);
@@ -716,6 +765,19 @@ export function handleModalTabArrowKey(root: HTMLElement, e: KeyboardEvent): boo
   return true;
 }
 
+function trapModalTab(modal: HTMLElement, e: KeyboardEvent): boolean {
+  if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return false;
+  const items = Array.from(modal.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [tabindex], [contenteditable=true]"))
+    .filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest("[inert],[hidden]")
+      && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible");
+  const index = items.indexOf(document.activeElement as HTMLElement);
+  const next = index < 0 ? (e.shiftKey ? items.length - 1 : 0) : (index + (e.shiftKey ? -1 : 1) + items.length) % items.length;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  (items[next] || modal).focus();
+  return true;
+}
+
 export function createDomModal(opts: {
   title: string;
   size?: "sm" | "md" | "wide";
@@ -724,6 +786,7 @@ export function createDomModal(opts: {
   onCancel?: () => void;
   onBack?: () => boolean;
 }): DomModalHandle {
+  const previousFocus = document.activeElement as HTMLElement | null;
   pushModalLock();
   const zIndex = 100 + modalDepth * 10;
 
@@ -733,6 +796,9 @@ export function createDomModal(opts: {
 
   const modal = document.createElement("div");
   modal.className = `uw2-card uw2-modal ${opts.size ? `uw2-modal-${opts.size}` : ""}`;
+  modal.tabIndex = -1;
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
   modalNavState.set(modal, { activeListIdx: 0 });
 
   const trackActiveList = (ev: Event) => {
@@ -761,6 +827,8 @@ export function createDomModal(opts: {
   const titleEl = document.createElement("span");
   titleEl.className = "uw2-modal-title";
   titleEl.textContent = opts.title;
+  titleEl.id = `uw2-dialog-title-${++modalId}`;
+  modal.setAttribute("aria-labelledby", titleEl.id);
 
   const headerRight = document.createElement("div");
   headerRight.className = "uw2-modal-header-right";
@@ -772,9 +840,15 @@ export function createDomModal(opts: {
     closed = true;
     window.removeEventListener("keydown", onKey, true);
     const idx = modalStack.lastIndexOf(backdrop);
+    const wasTop = idx >= 0 && idx === modalStack.length - 1;
     if (idx >= 0) modalStack.splice(idx, 1);
     backdrop.remove();
     popModalLock();
+    if (wasTop) {
+      const parent = modalStack[modalStack.length - 1];
+      if (previousFocus?.isConnected && (!parent || parent.contains(previousFocus))) previousFocus.focus?.({ preventScroll: true });
+      else parent?.querySelector<HTMLElement>(".uw2-modal")?.focus?.({ preventScroll: true });
+    }
   };
 
   if (cancelable) {
@@ -832,6 +906,7 @@ export function createDomModal(opts: {
     if (e.isComposing) return;
     if (document.querySelector(".uw2-gaiden-video-overlay, .uw2-gaiden-intro-overlay, .uw2-gaiden-ending-overlay")) return;
     if (modalStack[modalStack.length - 1] !== backdrop) return;
+    if (trapModalTab(modal, e)) return;
     if (e.key === "Escape" && cancelable) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -856,6 +931,7 @@ export function createDomModal(opts: {
   backdrop.appendChild(modal);
   modalStack.push(backdrop);
   document.body.appendChild(backdrop);
+  modal.focus?.({ preventScroll: true });
 
   return { backdrop, modal, header, headerRight, titleEl, body, close: doClose };
 }
@@ -1156,6 +1232,7 @@ export function runDomStoryCard(
   return new Promise(resolve => {
     let settled = false;
     const onKey = (e: KeyboardEvent) => {
+      if (modalStack[modalStack.length - 1] !== h.backdrop) return;
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -1654,7 +1731,7 @@ export function runDomFloatingYesNo(scr: any, yesLabel = "是", noLabel = "否")
       resolve(v);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing || isEditableControl(e.target) || isEditableControl(document.activeElement)) return;
+      if (e.isComposing || isDialogInputCovered() || isEditableControl(e.target) || isEditableControl(document.activeElement)) return;
       if (e.key === "Escape" || e.key === "n" || e.key === "N") {
         e.preventDefault(); e.stopImmediatePropagation(); finish(0);
       } else if (e.key === "y" || e.key === "Y") {
@@ -1673,7 +1750,7 @@ export function runDomFloatingYesNo(scr: any, yesLabel = "是", noLabel = "否")
       }
     };
     const onContext = (e: MouseEvent) => {
-      if (findEditableTarget(e.target)) return;
+      if (isDialogInputCovered() || findEditableTarget(e.target)) return;
       e.preventDefault(); e.stopImmediatePropagation();
       finish(0);
     };
