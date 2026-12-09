@@ -5,26 +5,28 @@ import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
 
 const ROOT = process.cwd();
-const TMP = path.join(ROOT, "tools/work/story_lifter_bundle.mjs");
+const checkGenerated = process.argv.includes("--check-generated");
+const checkOnly = checkGenerated || process.argv.includes("--check");
 
-buildSync({
-  entryPoints: [path.join(ROOT, "web/src/game/story_lifter.ts")],
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  outfile: TMP,
-});
+// speaker is a reader-facing annotation from the names lookup, not an opcode
+// operand. Older checked-in files omit some of these labels.
+const withoutSpeakerLabels = story => JSON.parse(JSON.stringify(story, function (key, value) {
+  return key === "speaker" && (this.op === "say" || this.op === "face") ? undefined : value;
+}));
 
-const { liftScenarioToStory, liftEntryControlFlow, mapGaidenAddrField } = await import("file://" + TMP.replace(/\\/g, "/"));
-const TMP_SCHEMA = path.join(ROOT, "tools/work/story_schema_bundle.mjs");
-buildSync({
-  entryPoints: [path.join(ROOT, "web/src/game/story_schema.ts")],
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  outfile: TMP_SCHEMA,
-});
-const { formatCondExpr, parseWhenExpr } = await import("file://" + TMP_SCHEMA.replace(/\\/g, "/"));
+async function importTool(file) {
+  const out = buildSync({
+    entryPoints: [path.join(ROOT, "web/src/game", file)],
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    write: false,
+  }).outputFiles[0];
+  return import("data:text/javascript;base64," + Buffer.from(out.contents).toString("base64"));
+}
+
+const { liftScenarioToStory, liftEntryControlFlow, mapGaidenAddrField } = await importTool("story_lifter.ts");
+const { formatCondExpr, parseWhenExpr } = await importTool("story_schema.ts");
 
 const isGaiden = process.argv.includes("--gaiden");
 const assetsDir = path.join(ROOT, isGaiden ? "web/assets/gaiden" : "web/assets");
@@ -72,7 +74,7 @@ function verifyEntryEquivalence(rawCode, entryAt, astSteps, mes) {
       case "sleep": return `sleep:${ins.ticks}`;
       case "screen_op": return `screen_op:${ins.mode}`;
       case "log_add": return `log_add:${ins.b0},${ins.b1},${ins.b2},${ins.b3},${ins.b4},${ins.b5},${ins.b6}`;
-      case "stage_nop": return `stage_nop:${ins.op}`;
+      case "stage_nop": return `stage_nop:${ins.op}:${[ins.a0, ins.a1, ins.a2, ins.a3, ins.a4].filter(a => typeof a === "number").join(",")}:${ins.op === 0xdb ? mes[ins.a1] ?? "" : ""}`;
       default: return `${ins.k}:${ins.win ?? ins.flag ?? ins.var ?? ins.song ?? ins.person ?? ins.code ?? ins.girl ?? ""}`;
     }
   };
@@ -95,7 +97,7 @@ function verifyEntryEquivalence(rawCode, entryAt, astSteps, mes) {
       case "sleep": return `sleep:${st.ticks}`;
       case "screen_op": return `screen_op:${st.mode}`;
       case "log_add": return `log_add:${st.args.join(",")}`;
-      case "stage_nop": return `stage_nop:${st.rawOp}`;
+      case "stage_nop": return `stage_nop:${st.rawOp}:${st.stageArgs.join(",")}:${st.movement ?? ""}`;
       default: return `${st.op}:${st.win ?? st.flag ?? st.var ?? st.song ?? st.person ?? st.code ?? st.girl ?? ""}`;
     }
   };
@@ -227,11 +229,15 @@ for (let n = 0; n < snrCount; n++) {
   const snr = JSON.parse(fs.readFileSync(path.join(assetsDir, `scenario/snr${n}.json`), "utf8"));
   const mes = JSON.parse(fs.readFileSync(path.join(assetsDir, `text/snr${n}.json`), "utf8"));
   const story = liftScenarioToStory(n, snr, mes, meta, { gaiden: isGaiden });
-  fs.writeFileSync(
-    path.join(assetsDir, `scenario/story${n}.json`),
-    JSON.stringify(story, null, 2) + "\n",
-    "utf8",
-  );
+  const out = path.join(assetsDir, `scenario/story${n}.json`);
+  if (checkGenerated) {
+    const shipped = JSON.parse(fs.readFileSync(out, "utf8"));
+    assert.deepEqual(withoutSpeakerLabels(shipped), withoutSpeakerLabels(story),
+      `story${n}.json differs from current lifter output`);
+    console.log(`[lift_stories] story${n}.json matches generated script data (speaker labels excluded)`);
+  } else if (!checkOnly) {
+    fs.writeFileSync(out, JSON.stringify(story, null, 2) + "\n", "utf8");
+  }
   for (let ci = 0; ci < story.chapters.length; ci++) {
     const ch = story.chapters[ci];
     const rawCh = snr.chapters[ci];
@@ -252,4 +258,4 @@ for (let n = 0; n < snrCount; n++) {
   }
 }
 
-console.log(`[lift_stories] generated ${isGaiden ? "gaiden story0..2" : "story0..6"}.json OK! handlers=${totalHandlers} paths_verified=${totalPathsChecked} max_ast_steps=${maxSteps}`);
+console.log(`[lift_stories] ${checkOnly ? "validated" : "generated"} ${isGaiden ? "gaiden story0..2" : "story0..6"}.json OK! handlers=${totalHandlers} paths_verified=${totalPathsChecked} max_ast_steps=${maxSteps}`);

@@ -537,6 +537,7 @@ input[type="range"]:disabled {
 }
 
 .uw2-theater-bg-frame {
+  position: relative;
   padding: 8px;
   border-radius: 12px;
   background: rgba(14, 18, 28, 0.9);
@@ -552,6 +553,30 @@ input[type="range"]:disabled {
   border-radius: 6px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+}
+
+.uw2-theater-actors {
+  position: absolute;
+  inset: 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.uw2-theater-actor {
+  position: absolute;
+  width: 10%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -100%);
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+
+.uw2-theater-actor img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 50%;
 }
 
 .uw2-event-cg-overlay {

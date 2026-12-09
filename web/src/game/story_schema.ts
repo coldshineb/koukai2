@@ -376,7 +376,7 @@ export type StoryStep =
   | { readonly op: "discard_item" }
   | { readonly op: "log_add"; readonly args: readonly number[] }
   | { readonly op: "gd_call"; readonly group: number; readonly id: number }
-  | { readonly op: "stage_nop"; readonly rawOp: number }
+  | { readonly op: "stage_nop"; readonly rawOp: number; readonly stageArgs?: readonly number[]; readonly movement?: string }
   | { readonly op: "ending"; readonly code: number }
   | { readonly op: "next_section" }
   | { readonly op: "next_chapter" }

@@ -309,6 +309,7 @@ export interface IGameUIWorkbenches {
   ) => Promise<number>;
   runGaidenOpenVideo: () => Promise<void>;
   runGaidenHeroIntro: (heroId: number) => Promise<void>;
+  runGaidenAlgiersVoyage?: () => Promise<void>;
   runGaidenBadEnding: (badKey: string, heroId: number, runEnding: () => Promise<void>) => Promise<boolean>;
   runGaidenVictoryEnding?: (code: number, heroId: number) => Promise<void>;
 }
@@ -349,6 +350,8 @@ export interface IScenarioHost {
   closeAllPictures?(): void;
   sleep?(ticks: number): Promise<void>;
   screenOp?(mode: number): Promise<void>;
+  playGaidenStageCue?(cue: import("../../game/gaiden_stage.ts").GaidenStageCue): Promise<void>;
+  endGaidenStage?(): void;
   discardItem?(): Promise<void>;
   refreshBuilding?(bld: number): Promise<void>;
   refreshPanels(): void;

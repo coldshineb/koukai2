@@ -4,6 +4,7 @@ import type { IScenarioHost, ScenarioWindowDef } from "../ui/dos/protocol.ts";
 import { GameConst, ItemFlag } from "../model/flags.ts";
 import { WorldConst } from "../model/world_helpers.ts";
 import { discardInventorySlot } from "../domain/inventory.ts";
+import { GaidenStage, type GaidenStageActor, type GaidenStageCue } from "../game/gaiden_stage.ts";
 import { stripEscBytes, toSimp } from "../ui/text_util.ts";
 import {
   getBuildingArtUrl,
@@ -41,6 +42,7 @@ export class ModernScenarioHost implements IScenarioHost {
   private fadeEl: HTMLElement | null = null;
   private stageBgEl: HTMLElement | null = null;
   private captionEl: HTMLElement | null = null;
+  private readonly gaidenStage = new GaidenStage();
   private activeFaceId: number | null = null;
   private curWin: ScenarioWindowDef | null = null;
   private buffer = "";
@@ -118,6 +120,89 @@ export class ModernScenarioHost implements IScenarioHost {
   private destroyStageBg(): void {
     this.stageBgEl?.remove();
     this.stageBgEl = null;
+  }
+
+  private mountStageBg(url: string): HTMLElement {
+    hideDomWorldHud();
+    this.destroyStageBg();
+    const bg = document.createElement("div");
+    bg.className = "uw2-theater-bg";
+    const frame = document.createElement("div");
+    frame.className = "uw2-theater-bg-frame";
+    const img = document.createElement("img");
+    img.className = "uw2-theater-bg-img";
+    img.src = url;
+    img.alt = "";
+    frame.appendChild(img);
+    bg.appendChild(frame);
+    this.root.appendChild(bg);
+    this.stageBgEl = bg;
+    return frame;
+  }
+
+  private paintGaidenStage(actors: readonly GaidenStageActor[]): void {
+    if (this.fadeEl || this.cgEl) return;
+    const previous = this.stageBgEl?.querySelector(".uw2-theater-actors");
+    if (!actors.length) {
+      previous?.remove();
+      return;
+    }
+    const url = this.c.scenarioFallbackArtUrl;
+    const frame = this.stageBgEl?.querySelector(".uw2-theater-bg-frame") ?? (url ? this.mountStageBg(url) : null);
+    if (!frame) return;
+    const layer = previous ?? document.createElement("div");
+    if (!previous) {
+      layer.className = "uw2-theater-actors";
+      layer.setAttribute("aria-hidden", "true");
+      frame.appendChild(layer);
+    }
+    const art = this.c.art;
+    const chars = art?.sheet?.("chars");
+    const sheetUrl = art?.sheetUrl?.("chars");
+    const hero = this.c.state?.model?.globals?.hero ?? 0;
+    const disguised = hero === 0 && Boolean((this.c.state?.model?.item(99).kindFlags ?? 0) & ItemFlag.EQUIPPED);
+    const nodes = actors.map(actor => {
+      const el = document.createElement("div");
+      el.className = "uw2-theater-actor";
+      el.style.left = `${actor.x * 5}%`;
+      el.style.top = `${actor.y * 8}%`;
+      // DA identifies Miranda/Salvador as 49/50 in the recorded scene casts
+      // (130/131 in a few portrait-based cues). Port movement uses rows 0/1.
+      // Keep other actors' named portrait rather than guessing a walk sheet.
+      const row = actor.slot === 10 && disguised
+        ? 3
+        : actor.portrait === 49 || actor.portrait === 130
+          ? 0
+          : actor.portrait === 50 || actor.portrait === 131
+            ? 1
+            : actor.slot === 10 && actor.portrait === 255
+              ? hero
+              : null;
+      if (row !== null && sheetUrl && chars?.cols > 1 && chars.rows > 1) {
+        el.style.backgroundImage = `url("${sheetUrl}")`;
+        el.style.backgroundSize = `${chars.cols * 100}% ${chars.rows * 100}%`;
+        el.style.backgroundPosition = `${(actor.direction * 2 + actor.phase) * 100 / (chars.cols - 1)}% ${row * 100 / (chars.rows - 1)}%`;
+      } else {
+        const portrait = actor.portrait < 255 ? art?.portraitUrl?.(actor.portrait) : null;
+        if (!portrait) return null;
+        const img = document.createElement("img");
+        img.alt = "";
+        img.src = portrait;
+        el.appendChild(img);
+      }
+      return el;
+    }).filter((el): el is HTMLDivElement => el !== null);
+    layer.replaceChildren(...nodes);
+  }
+
+  async playGaidenStageCue(cue: GaidenStageCue): Promise<void> {
+    const canPresent = !this.fadeEl && !this.cgEl && (this.stageBgEl || this.c.scenarioFallbackArtUrl);
+    await this.gaidenStage.run(cue, actors => this.paintGaidenStage(actors), canPresent ? ms => new Promise<void>(r => setTimeout(r, ms)) : async () => {});
+  }
+
+  endGaidenStage(): void {
+    this.gaidenStage.reset();
+    if (this.stageBgEl?.querySelector(".uw2-theater-actors")) this.destroyStageBg();
   }
 
   private destroyCaption(): void {
@@ -613,22 +698,7 @@ export class ModernScenarioHost implements IScenarioHost {
     const url = getBuildingArtUrl(this.c, bld, this.getScene()) ?? this.c.art?.buildingUrl?.(bld) ?? null;
     this.c.scenarioFallbackArtUrl = url;
     this.c.scenarioFallbackSpeaker = getBuildingLabel(bld, this.getScene());
-    if (url) {
-      hideDomWorldHud();
-      this.destroyStageBg();
-      const bg = document.createElement("div");
-      bg.className = "uw2-theater-bg";
-      const frame = document.createElement("div");
-      frame.className = "uw2-theater-bg-frame";
-      const img = document.createElement("img");
-      img.className = "uw2-theater-bg-img";
-      img.src = url;
-      img.alt = "";
-      frame.appendChild(img);
-      bg.appendChild(frame);
-      this.root.appendChild(bg);
-      this.stageBgEl = bg;
-    }
+    if (url) this.mountStageBg(url);
     this.refreshPanels();
   }
 

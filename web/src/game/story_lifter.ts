@@ -20,6 +20,7 @@ import {
   type StoryStep,
   type StoryTrigger,
 } from "./story_schema.ts";
+import { mapGaidenFleetOffset } from "../model/gaiden_layout.ts";
 
 export interface RawScenarioIns {
   at: number;
@@ -73,6 +74,8 @@ export function mapGaidenAddrField(kind: number, field: number): number {
     if (field === 25) return 20; // nobles.flags
   } else if (kind === 6) {
     if (field === 93) return 63; // workVars.extra (inventory[0])
+  } else if (kind === 8) {
+    return mapGaidenFleetOffset(field);
   }
   return field;
 }
@@ -212,7 +215,13 @@ function convertInstruction(ins: RawScenarioIns, mes: readonly string[], meta?: 
     case "log_add":
       return { op: "log_add", args: [ins.b0 ?? 0, ins.b1 ?? 0, ins.b2 ?? 0, ins.b3 ?? 0, ins.b4 ?? 0, ins.b5 ?? 0, ins.b6 ?? 0] };
     case "gd_call": return { op: "gd_call", group: ins.group ?? 0, id: ins.id ?? 0 };
-    case "stage_nop": return { op: "stage_nop", rawOp: ins.op ?? 0 };
+    case "stage_nop": {
+      const rawOp = ins.op ?? 0;
+      // Gaiden uses the MES table for compact stage movement programs as well as dialogue.
+      // Keep all original operands even when a host only supports a subset of the theater VM.
+      const stageArgs = [ins.a0, ins.a1, ins.a2, ins.a3, ins.a4].filter((a): a is number => typeof a === "number");
+      return { op: "stage_nop", rawOp, stageArgs, ...(rawOp === 0xdb ? { movement: msgText(ins.a1) } : {}) };
+    }
     case "ending": return { op: "ending", code: ins.code };
     case "next_section": return { op: "next_section" };
     case "next_chapter": return { op: "next_chapter" };

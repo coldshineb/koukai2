@@ -79,7 +79,7 @@ import { runDomBelongings, runDomFormation } from "../belongings_modal.ts";
 import { openDomUpdateModal } from "../update_modal.ts";
 import { UI_STR } from "../strings.ts";
 import { showGaidenBadEndingCard } from "../../game/gaiden_ending.ts";
-import { playGaidenOpenVideo, runGaidenHeroIntro } from "./gaiden_intro_player.ts";
+import { playGaidenAlgiersVoyage, playGaidenOpenVideo, runGaidenHeroIntro } from "./gaiden_intro_player.ts";
 import { playHdGaidenEnding } from "./hd_ending_player.ts";
 import { runModernSettings } from "./settings_controller.ts";
 import { runWideLandingRectPicker } from "./world_overlays.ts";
@@ -334,6 +334,7 @@ function createModernWorkbenches(ui: ModernGameUI): IGameUIWorkbenches {
     },
     runGaidenOpenVideo: () => playGaidenOpenVideo(c()),
     runGaidenHeroIntro: (heroId: number) => runGaidenHeroIntro(c(), heroId),
+    runGaidenAlgiersVoyage: () => playGaidenAlgiersVoyage(c()),
     runGaidenBadEnding: async (badKey, heroId, runEnding) => {
       if (await showGaidenBadEndingCard(c(), badKey, heroId)) return true;
       await runEnding();
