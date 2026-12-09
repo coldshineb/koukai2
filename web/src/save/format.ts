@@ -233,6 +233,32 @@ export function v2ToStateBytes(
   return out;
 }
 
+/** 旧 DAT 的 _compat 可能是地图、日志等进度的唯一来源。先无损转换为稀疏补丁，再省略它。 */
+export function toPortableSaveState(state: SaveStateV2, schema: any, codec: any, base: Uint8Array): SaveStateV2 {
+  if (!state._compat) return state;
+  const bytes = v2ToStateBytes(state, schema, codec, base);
+  const { _compat, statePatch, ...named } = state;
+  const patch = buildStatePatch(bytes, v2ToStateBytes(named, schema, codec, base));
+  return patch ? { ...named, statePatch: patch } : named;
+}
+
+function saveDate(g: SaveStateV2["globals"]) {
+  const year = 1501 + ((g.year ?? 0) & 0xff);
+  const month = ((g.month ?? 0) & 0xff) + 1;
+  const day = ((g.day ?? 0) & 0xff) + 1;
+  const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return { year, month, day, dateStr };
+}
+
+/** 修正旧版已缓存的摘要日期；不改变游戏状态、原版档头或现实保存时间。 */
+export function withSaveDate(slot: SaveSlotV2): SaveSlotV2 {
+  const g = slot.state?.globals;
+  if (!slot.summary || !g || ![g.year, g.month, g.day].every(Number.isFinite)) return slot;
+  const d = saveDate(g), s = slot.summary;
+  if (s.year === d.year && s.month === d.month && s.day === d.day && s.dateStr === d.dateStr) return slot;
+  return { ...slot, summary: { ...s, ...d } };
+}
+
 /** 从具名状态创建可读存盘摘要 */
 export function buildSaveSummary(
   state: SaveStateV2,
@@ -247,9 +273,7 @@ export function buildSaveSummary(
   const family = typeof heroRec?.familyName === "string" ? heroRec.familyName : "";
   const heroName = (given && family ? `${given} ${family}` : given || family).trim();
 
-  const year = (state.campaign === "gaiden" ? 1501 : 1500) + ((g.year ?? 0) & 0xff);
-  const month = ((g.month ?? 0) & 0xff) + 1;
-  const day = ((g.day ?? 0) & 0xff) + 1;
+  const { year, month, day, dateStr } = saveDate(g);
   const time = (g.time ?? 0) & 0xff;
   const portId = header15 ? header15[12] : ((g.port ?? GameConst.EMPTY_SLOT) & 0xff);
   const flag = header15 ? header15[13] : 0;
@@ -261,7 +285,6 @@ export function buildSaveSummary(
     portName = typeof pRec?.name === "string" && pRec.name ? pRec.name : `Port #${portId}`;
   }
 
-  const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   return {
     ...(state.campaign === "gaiden" ? { campaign: "gaiden" as const } : {}),
     heroId,
@@ -361,11 +384,12 @@ export function isSaveBundleV2(obj: unknown): obj is SaveBundleV2 {
 export function parseSaveJsonV2(text: string): SaveBundleV2 | SaveSlotV2 {
   const parsed = JSON.parse(text);
   if (isSaveBundleV2(parsed)) {
-    const slots: Array<SaveSlotV2 | null> = Array.from({ length: SAVE_SLOTS_COUNT }, (_, i) => parsed.slots[i] ?? null);
-    return { ...parsed, slots };
+    // 数组下标就是手动槽身份；十槽限制仅适用于原版 DAT。
+    const slots = parsed.slots.map(slot => slot ? withSaveDate(slot) : null);
+    return { ...parsed, slots, autoSave: parsed.autoSave ? withSaveDate(parsed.autoSave) : null };
   }
   if (parsed && typeof parsed === "object" && parsed.state && parsed.summary) {
-    return parsed as SaveSlotV2;
+    return withSaveDate(parsed as SaveSlotV2);
   }
   throw new Error("不支持的 JSON 存盘格式 (预期 uw2-save-v2)");
 }

@@ -153,6 +153,71 @@
     check("SaveFile(store).restoreAuto recovers deleted autoSave roundtrip", eqBytes(store2.loadAutoBytes(), newgame));
   }
 
+  // Production DAT data as first opened by automatic migration, before a modern re-save.
+  {
+    const dos = U.importLegacySave(k2, schema, codec);
+    const wrap = bundle => new U.SaveFile(new Uint8Array(U.FILE_SIZE), new U.SaveStore(bundle, schema, codec, newgame));
+    const fresh = () => wrap(U.createEmptyBundleV2());
+    const encode = text => new TextEncoder().encode(text);
+    const migrated = wrap(dos);
+    const fromDat = i => k2.subarray(U.LEGACY_SLOT_OFF + i * U.LEGACY_SLOT_SIZE, U.LEGACY_SLOT_OFF + (i + 1) * U.LEGACY_SLOT_SIZE);
+    const hdrs = U.parseLegacyHeaders(k2);
+    const ids = hdrs.filter(h => h.occupied).map(h => h.slotIndex);
+    const restored = fresh();
+    restored.importBuffer(encode(migrated.exportJson()));
+    for (const i of ids) {
+      const single = fresh(), json = migrated.exportJson({ slotIndex: i });
+      single.importBuffer(encode(json));
+      check(`default DAT backup slot ${i + 1}: standalone and bundle both retain every byte`,
+        !JSON.parse(json).state._compat && eqBytes(single.slot(i), fromDat(i)) && eqBytes(restored.slot(i), fromDat(i)));
+      const origYear = Number(hdrs[i].rawDate.match(/(\d{4})$/)?.[1]);
+      check(`main story summary matches native slot ${i + 1} date`, migrated.store.getSlot(i).summary.year === origYear);
+    }
+
+    // Real state payloads, deliberately placed at separated modern indices; use distinct source progress for each target.
+    const sparse = U.createEmptyBundleV2(3);
+    const put = (i, slot) => ({ ...slot, slotIndex: i });
+    sparse.slots[0] = put(0, dos.slots[ids[0]]);
+    sparse.slots[10] = put(10, dos.slots[ids[1]]);
+    sparse.slots[15] = put(15, dos.slots[ids[2]]);
+    sparse.autoSave = put("auto", dos.slots[ids[3]]);
+    const source = wrap(sparse), doc = encode(source.exportJson()), dest = fresh();
+    const other = dos.slots[ids[4]];
+    dest.importSlots([{ slot: other, targetIndex: 6 }]);
+    const r = dest.importBuffer(doc);
+    check("whole backup preserves sparse manual indices and distinct auto without touching unrelated progress",
+      r.importedSlots === 4 && eqBytes(dest.slot(0), fromDat(ids[0])) && eqBytes(dest.slot(10), fromDat(ids[1])) &&
+      eqBytes(dest.slot(15), fromDat(ids[2])) && eqBytes(dest.store.loadAutoBytes(), fromDat(ids[3])) &&
+      eqBytes(dest.slot(6), fromDat(ids[4])) && dest.store.bundle.slots.map((s, i) => s ? i : -1).filter(i => i >= 0).join() === "0,6,10,15" &&
+      dest.store.bundle.autoSave.slotIndex === "auto" && dest.headers().length === 150);
+
+    const onlyAuto = U.createEmptyBundleV2();
+    onlyAuto.autoSave = sparse.autoSave;
+    const autoJson = encode(wrap(onlyAuto).exportJson()), autoDest = fresh();
+    check("auto-only backup restores into independent auto, never into manual 1",
+      autoDest.importBuffer(autoJson).importedSlots === 1 && autoDest.store.getSlot(0) === null &&
+      eqBytes(autoDest.store.loadAutoBytes(), fromDat(ids[3])));
+    autoDest.importSlots([{ slot: other, targetIndex: "auto" }]);
+    const before = JSON.stringify(autoDest.store.bundle);
+    let conflict = false;
+    try { autoDest.importBuffer(doc); } catch { conflict = true; }
+    check("conflicting auto in bundle is rejected atomically, including all nonconflicting manuals",
+      conflict && JSON.stringify(autoDest.store.bundle) === before);
+
+    const vintage = JSON.parse(migrated.exportJson({ slotIndex: ids[0] }));
+    const correctYear = vintage.summary.year, savedAt = vintage.summary.savedAt;
+    vintage.summary.year--;
+    vintage.summary.dateStr = vintage.summary.dateStr.replace(String(correctYear), String(correctYear - 1));
+    const stored = U.createEmptyBundleV2();
+    stored.slots[0] = vintage;
+    const reopened = wrap(stored), external = fresh();
+    external.importBuffer(encode(JSON.stringify(vintage)));
+    check("already-written main story summary corrected on open and JSON import, save time and state unchanged",
+      [reopened, external].every(f => f.store.getSlot(0).summary.year === correctYear &&
+        f.store.getSlot(0).summary.dateStr.startsWith(correctYear + "-") && f.store.getSlot(0).summary.savedAt === savedAt &&
+        eqBytes(f.slot(0), fromDat(ids[0]))));
+  }
+
   // ---- 4. Gaiden KOUKAIGD.DAT read-only import (312,411 bytes = 0x97 + 10 × 0x79FA) ----
   {
     const personNames = JSON.parse(fs.readFileSync(path.join(A, "gaiden/data/person_names.json"), "utf8"));
