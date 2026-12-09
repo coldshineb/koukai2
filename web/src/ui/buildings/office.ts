@@ -1,14 +1,15 @@
 // ui/buildings/office.ts — 事务所一体化工作台
 import { GameConst, TreatyFlag } from "../../model/flags.ts";
-import { getCountryExtra, getWorkState, setWorkCurParam } from "../../model/world_helpers.ts";
+import { getCountryExtra, getWorkState, setWorkCurParam, WorldConst } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import type { Office } from "../../scenes/office.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16 } from "./shared.ts";
 
-/** 解析当前正在执行的国王委托提示（对应 office.js jobHint 原文，仅输出原版台词）。 */
-function resolveJobHintText(office: Office): string {
+type QuestHint = { text: string; officeMap?: true };
+
+function resolveJobHint(office: Office): QuestHint {
   const b = office.b, c = office.c, m = office.m, sys = c.sys;
   const wk = getWorkState(m);
   let dx = 1;
@@ -19,21 +20,34 @@ function resolveJobHintText(office: Office): string {
       if (((v - t) & 0xff) === 0xf6 || v === t) { dx = 0; break; }
     }
   }
-  if (!dx || wk.curKind !== 0x0b) return capMsg(c, 0x253);
+  if (!dx || wk.curKind !== 0x0b) return { text: capMsg(c, 0x253) };
   if (wk.targetPort === 0xff) wk.targetPort = sys.rng.random(0x2a);
   const item = m.item(wk.targetItem).nameBytes;
   if ((wk.targetPort & 0xff) === b.port) {
-    if (wk.targetPerson === 0xff) {
+    const heroFleet = m.heroPerson().fleet;
+    const joined = (who: number) => heroFleet !== GameConst.EMPTY_SLOT && m.person(who).fleet === heroFleet;
+    const who = wk.targetPerson & 0xff;
+    const current = who < WorldConst.TOTAL_PERSONS ? m.person(who) : null;
+    // A known contact can change ports or sail in another fleet (rumors still track
+    // them). Replace only a missing/unreachable contact or a member of our own fleet.
+    if (!current || !(current.face & 0x20) || joined(who)
+        || (current.stayPort >= WorldConst.NORMAL_PORTS && current.fleet >= WorldConst.TOTAL_FLEETS)) {
       const far = sys.rng.random(wk.randRange + 1) !== 0;
-      for (;;) {
-        wk.targetPerson = sys.rng.random(0x29) + 0x4f;
-        const q = m.person(wk.targetPerson & 0xff).stayPort;
-        if (q === 0xff) continue;
-        if (far ? q >= 0x2a : q < 0x2a) break;
+      const preferred: number[] = [], alternate: number[] = [];
+      for (let id = 0x4f; id < 0x78; id++) {
+        const p = m.person(id);
+        if (p.stayPort >= WorldConst.NORMAL_PORTS || !(p.face & 0x20) || joined(id)) continue;
+        ((p.stayPort >= 0x2a) === far ? preferred : alternate).push(id);
       }
+      const pool = preferred.length ? preferred : alternate;
+      if (!pool.length) {
+        wk.targetPerson = GameConst.EMPTY_SLOT;
+        return { text: "能提供线索的航海士都不在港。事务所留有一份地图，可按原价购买。", officeMap: true };
+      }
+      wk.targetPerson = pool[sys.rng.random(pool.length)];
     }
     const p = m.person(wk.targetPerson & 0xff);
-    return `${capMsg(c, 0x254, item, p.givenNameBytes, p.familyNameBytes)}\n${capMsg(c, 0x255)}`;
+    return { text: `${capMsg(c, 0x254, item, p.givenNameBytes, p.familyNameBytes)}\n${capMsg(c, 0x255)}` };
   }
   const q = wk.targetPort & 0xff, port = m.port(q);
   const posMsg = toSimp(captureConsoleText(c, () => {
@@ -41,7 +55,7 @@ function resolveJobHintText(office: Office): string {
     b.latLong(port.x, port.y);
     c.message!(0x259);
   }).trim());
-  return `${capMsg(c, 0x256, item, port.nameBytes)}\n${posMsg}`;
+  return { text: `${capMsg(c, 0x256, item, port.nameBytes)}\n${posMsg}` };
 }
 
 // ============================================================================
@@ -72,7 +86,8 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
 
   for (;;) {
     let pickJobIdx = -1;
-    let cachedHintText: string | null = null;
+    let cachedHint: QuestHint | null = null;
+    let buyOfficeMap = false;
 
     await new Promise<void>(resolve => {
       let settled = false;
@@ -162,8 +177,8 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
               const tp = wk.targetPort & 0xff;
               p.textContent = tp === b.port ? capMsg(c, 0x3a3) : capMsg(c, 0x152, office.portName(tp));
             } else {
-              cachedHintText ??= resolveJobHintText(office);
-              p.textContent = cachedHintText;
+              cachedHint ??= resolveJobHint(office);
+              p.textContent = cachedHint.text;
             }
           } else if ((wk.flags & 3) === 3) {
             p.textContent = toSimp(captureConsoleText(c, () => {
@@ -175,6 +190,14 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
             p.textContent = "—";
           }
           box.appendChild(p);
+          if (cachedHint?.officeMap) {
+            const buy = document.createElement("button");
+            buy.type = "button";
+            buy.className = "uw2-btn uw2-btn-primary";
+            buy.textContent = "购买藏宝图（1,000 金）";
+            buy.addEventListener("click", () => { buyOfficeMap = true; done(); });
+            box.appendChild(buy);
+          }
           right.appendChild(box);
         } else {
           const lt = document.createElement("div");
@@ -292,6 +315,13 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
       render();
     });
 
+    if (buyOfficeMap) {
+      // Reuse the informant's normal offer: confirmation, price, inventory and discovery.
+      b.talkPerson(0x78);
+      try { await b.questItem(); } finally { await b.closeTalk(); }
+      b.after();
+      continue;
+    }
     if (pickJobIdx >= 0) {
       const wk = getWorkState(m);
       const k = wk.kindAt(pickJobIdx) & 0xff;

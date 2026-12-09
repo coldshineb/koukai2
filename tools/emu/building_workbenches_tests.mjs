@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
+import { testPortEconomy } from "./port_economy_regressions.mjs";
 
 const ROOT = process.cwd();
 const ENTRY = path.join(ROOT, "tools/work/building_workbenches_test_entry.ts");
@@ -404,6 +405,8 @@ for (const tc of CASES) {
   });
 }
 
+await testPortEconomy({ M, test, withFakeDom, createBuildingHarness });
+
 // Borrow through the workbench so its offer, cash cap and signed debt encoding agree.
 for (const [name, unlocked, room, existingDebt, expected] of [
   ["ordinary credit limit", false, 12500, 245, 10755],
@@ -579,6 +582,77 @@ await test("Foreign palace enables 免税证 (disables 私掠许可证), grants 
     await pMkt2;
   });
 });
+
+// Royal treasure commission: check the real office workbench, not just the picker.
+async function exerciseTreasureOffice({ fakeBody, findAll }, opts) {
+  const { b, c, m, st } = createBuildingHarness(fakeBody);
+  const g = m.globals, targetItem = 0x50, map = targetItem - 10;
+  g.commonChap = 11; g.commonSec = 2; g.port = 0;
+  m.heroPerson().fleet = 0;
+  st.set16(0x0d74, 0x0b); st.set16(0x0d88, 0);
+  st.set16(0x0d8a, opts.assigned ?? 0xff); st.set16(0x0d8c, targetItem); st.set16(0x0d96, 1);
+  for (let id = 79; id <= 119; id++) {
+    const p = m.person(id);
+    p.face |= 0x20; p.fleet = 0; p.stayPort = 0xff;
+  }
+  for (const [id, port] of opts.people) { m.person(id).fleet = 0xff; m.person(id).stayPort = port; }
+  if (opts.gone !== undefined) m.person(opts.gone).fleet = 0xff;
+  for (let k = 0; k < M.GameConst.INV_SLOTS; k++) m.setInventory(k, opts.full ? 1 : 0xff);
+  if (opts.owned) m.setInventory(1, opts.owned === "map" ? map : targetItem);
+  const start = b.money = opts.gold ?? 1000;
+  let calls = 0;
+  c.sys.rng.random = n => {
+    assert.ok(++calls < 12, "hint selection must always terminate");
+    return n === 2 && opts.far ? 1 : 0;
+  };
+  const button = text => findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === text)[0];
+  const visit = b.enter(6);
+  await new Promise(r => setTimeout(r, 0));
+  const buy = button("购买藏宝图（1,000 金）");
+  if (opts.owned) {
+    assert.equal(buy, undefined, "already owns map/treasure: no duplicate offer");
+    assert.equal(st.u16(0x0d8a), 0xff, "no need to assign any informant");
+    assert.equal(b.money, start);
+  } else if (opts.person !== undefined) {
+    assert.equal(st.u16(0x0d8a), opts.person);
+    assert.equal(buy, undefined, "never sell a shortcut while an informant is available");
+  } else {
+    assert.ok(buy);
+    assert.equal(st.u16(0x0d8a), 0xff);
+    // Suppress just the presentation and answer the clerk. The actual quest offer,
+    // its price/inventory checks and the item+discovery award are not mocked.
+    b.talkPerson = b.talkClear = () => {};
+    b.closeTalk = b.wait = async () => {};
+    c.message = () => {};
+    c.menu.yesNo = async () => opts.agree !== false;
+    buy.click();
+    await new Promise(r => setTimeout(r, 0));
+    assert.equal(b.money, start - (opts.award ? 1000 : 0));
+    assert.equal(Array.from({ length: M.GameConst.INV_SLOTS }, (_, i) => m.inventory(i)).includes(map), !!opts.award);
+    assert.equal(g.commonChap, 11, "buying the map does not skip finding the treasure");
+    assert.equal(Boolean(button("购买藏宝图（1,000 金）")), !opts.award);
+  }
+  button("关闭").click();
+  await visit;
+}
+
+for (const [label, opts] of [
+  ["preferred far", { people: [[79, 2], [80, 60]], far: true, person: 80 }],
+  ["preferred near", { people: [[79, 2], [80, 60]], person: 79 }],
+  ["all far hired", { people: [[79, 2]], far: true, person: 79 }],
+  ["all near hired", { people: [[80, 60]], person: 80 }],
+  ["saved informant later hired", { people: [[79, 2]], assigned: 80, person: 79 }],
+  ["saved informant moved port: honor assignment", { people: [[79, 2], [80, 60]], assigned: 80, person: 80 }],
+  ["saved informant disappeared", { people: [[79, 2]], assigned: 80, gone: 80, person: 79 }],
+  ["no available sailor: can buy map", { people: [], award: true }],
+  ["no available sailor: may decline", { people: [], agree: false }],
+  ["no available sailor: 999 gold is not enough", { people: [], gold: 999 }],
+  ["no available sailor: full inventory", { people: [], full: true }],
+  ["map already owned", { people: [], owned: "map" }],
+  ["treasure already owned", { people: [], owned: "treasure" }],
+]) {
+  await test(`Office treasure: ${label}`, () => withFakeDom(dom => exerciseTreasureOffice(dom, opts)));
+}
 
 // Restore the serialized rank/ending flags (no new save metadata). Click the actual
 // audience button, not its identically named tab. The common script can match a
