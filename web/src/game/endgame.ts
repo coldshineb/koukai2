@@ -76,7 +76,14 @@ export async function mainEnding(scene: EndgameSceneHost, code: number): Promise
   }
   if (g.port !== GameConst.EMPTY_SLOT) g.lastPort = 0x82;
   g.options &= ~OptionFlag.ENDING_READY;
-  if (code !== 0x0f) g.options &= ~OptionFlag.SCENARIO;
+  if (code !== 0x0f) {
+    g.options &= ~OptionFlag.SCENARIO;
+  } else if ((g.options & OptionFlag.SCENARIO) && (g.commonChap === 0 || g.commonChap > 5)) {
+    // SNR0 chapters 1..5 are independent guild jobs. Only retire the royal
+    // audience (or an idle selector) once, when creating the coronation save.
+    g.commonChap = 0;
+    g.commonSec = 0;
+  }
   await (scene.commands ??= new Commands(scene)).save(code === 0x0f ? 3 : 2);   // 16ee2 → 16cf0 (取消也照样继续)
   await palette.fadeBlack();                                        // 99f2
   // 175ca(code): 9712(0x14) 音乐淡出, 07f7 清画面, [03ea] = 0, 174b5 / 1743 (调色盘循环停止) / 168a 收尾

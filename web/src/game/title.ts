@@ -189,13 +189,11 @@ export class Title {
     if (!(o & (OptionFlag.SCENARIO | OptionFlag.ENDING_READY))) {
       g.heroChap = GameConst.EMPTY_SLOT;
       g.heroSec = 0;
-    } else if (!(o & OptionFlag.ENDING_READY)) {
-      o = (o | OptionFlag.SCENARIO) & ~OptionFlag.ENDING_READY;
-      g.commonChap = 0;
-      g.commonSec = 0;
-    } else {
-      o |= OptionFlag.SCENARIO | OptionFlag.ENDING_READY;
+    } else if (o & OptionFlag.ENDING_READY) {
+      o |= OptionFlag.SCENARIO;
     }
+    // ENDING_READY stays off after the Duke ending, even in all subsequent saves.
+    // A normal load must never throw away the common commission in those bytes.
     g.options = o;
     // 1681a: 日期拷贝到运行期变量 [0532..0535]
     this.c.rt = { year: g.year, month: g.month, day: g.day, time: g.time };
