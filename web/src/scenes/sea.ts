@@ -185,7 +185,8 @@ export class SeaScene extends PortScene {
   fleetAI?: FleetAI;
   clock?: GameClock;
   pathBuf?: Uint16Array;
-  landFlag = 0;
+  landFlag = 1;
+  landVisitId = 0;
   landSite?: LandSite;
   nationNames?: Uint8Array[];
   fleetTypes?: Uint8Array[];
@@ -1095,16 +1096,27 @@ export class SeaScene extends PortScene {
     return this.findNearestSeaCoord(tx, ty);
   }
 
+  private leaveLandForMapTravel(): void {
+    this.landVisitId++;
+    const g = this.m.globals;
+    g.seaFlags2 &= ~SeaFlag2.LANDED_MASK;
+    g.discoveryId = GameConst.EMPTY_SLOT;
+    this.landSite = undefined;
+    this.landFlag = 1;
+    if (this.c.landRT) { this.c.landRT.b8e0 = 0; this.c.landRT.bc18 = 0; }
+  }
+
   teleportToPort(portId: number): boolean {
     const pid = portId & 0xff;
     if (pid >= WorldConst.TOTAL_PORTS) return false;
     const m = this.m, g = m.globals, pv = m.port(pid), fl = heroFleet(m);
     const [sx, sy] = this.findPortSeaCoord(pv.x, pv.y);
+    if (g.port !== pid) this.leaveLandForMapTravel();
     pv.region |= 0x50;
     fl.x = sx; fl.y = sy; fl.subX = 0; fl.subY = 0; fl.dir = 8; fl.mission = 0; fl.routeFlags = 0;
     this.resetDelegateRouteState(null);
     fl.flags = (fl.flags & ~0x10) | 1;
-    g.seaFlags2 |= 0x20;
+    g.seaFlags2 = (g.seaFlags2 & ~0x80) | SeaFlag2.STOPPED;
     const base = Math.trunc(sx / 0x2d0) * 0x2d0;
     g.seaViewX = Math.max(base, Math.min(base + 0x2b8, sx - 11));
     g.seaViewY = Math.max(0, Math.min(0x420, sy - 11));
@@ -1157,9 +1169,15 @@ export class SeaScene extends PortScene {
   teleportToSeaNear(tx: number, ty: number): [number, number] {
     const [sx, sy] = this.findNearestSeaCoord(tx, ty);
     const m = this.m, g = m.globals, fl = heroFleet(m);
+    if (g.port !== GameConst.EMPTY_SLOT || fl.x !== sx || fl.y !== sy) {
+      this.leaveLandForMapTravel();
+      fl.subX = 0; fl.subY = 0;
+    }
+    this._pendingTeleportPort = undefined;
     fl.x = sx; fl.y = sy; fl.dir = 8; fl.mission = 0; fl.routeFlags = 0;
+    fl.flags = (fl.flags & ~FleetFlag.IN_PORT) | FleetFlag.AT_SEA;
     this.resetDelegateRouteState(null);
-    g.seaFlags2 |= 0x20;
+    g.seaFlags2 = (g.seaFlags2 & ~0x80) | SeaFlag2.STOPPED;
     const base = Math.trunc(sx / 0x2d0) * 0x2d0;
     g.seaViewX = Math.max(base, Math.min(base + 0x2b8, sx - 11));
     g.seaViewY = Math.max(0, Math.min(0x420, sy - 11));
@@ -2451,8 +2469,7 @@ export class SeaScene extends PortScene {
 
   near(r: number, x: number, y: number): boolean {
     const F = this.fleet, fx = this.wx(F), fy = this.wy(F);
-    const dx = fx < x ? x - fx : fx - x, dy = fy < y ? y - fy : fy - y;
-    return dx <= r && dy <= r;
+    return Math.abs(this.wrapDeltaX(fx, x)) <= r && Math.abs(fy - y) <= r;
   }
 
   inSight(r: number, x: number, y: number): boolean {

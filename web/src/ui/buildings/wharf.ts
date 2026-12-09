@@ -602,7 +602,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
       m.globals.seaFlags2 &= ~SeaFlag2.STOPPED;
       sea.foodDaily!();
       sea.waterDaily!();
-      await sea.enterSea!();
+      await sea.enterSea!({ fromPort: true });
       m.globals.lastPort = GameConst.EMPTY_SLOT;
       return 1;
     }
