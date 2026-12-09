@@ -1,6 +1,8 @@
 // ui/modern/gaiden_intro_player.ts — 外传独立开场视频 (open.webm) 与米兰达/萨尔瓦多全屏实机 HD-2D 序章演出
 import type { IntroDialogLine } from "../../game/gaiden_intro.ts";
+import type { GameContext } from "../../core/context.ts";
 import { hideDomWorldHud } from "../world_hud.ts";
+import { isWidePromptInputLocked, lockWidePromptInput } from "../modal_base.ts";
 import { loadPortAssets, PortScene } from "../../scenes/port.ts";
 import { WorldMap } from "../../decoders/worldmap.ts";
 import { renderWidePort } from "../../renderer/world.ts";
@@ -262,6 +264,25 @@ class LiveSeaCutsceneStage {
     this.curMoving = moving;
   }
 
+  harborApproach(x: number, y: number): { start: CutsceneShip; end: CutsceneShip } | undefined {
+    // Use a clear reach of water beside the actual port, rather than placing a
+    // real fleet on the save map or reusing the unrelated prologue chase route.
+    let best: { distance: number; start: CutsceneShip; end: CutsceneShip } | undefined;
+    for (let d = 0; d < 8; d++) {
+      const dx = DIR8_DX[d], dy = DIR8_DY[d];
+      const at = (n: number): CutsceneShip => ({ x: x + dx * n, y: y + dy * n, dir: (d + 4) & 7, isHero: true });
+      const water = (p: CutsceneShip) => p.y >= 0 && p.y < SEA_WORLD_H && this.getGlobalSeaTile(p.x, p.y) < 0x34;
+      let near = 1;
+      while (near <= 4 && !water(at(near))) near++;
+      if (near > 4) continue;
+      let far = near;
+      while (far < 14 && water(at(far + 1))) far++;
+      const distance = far - near;
+      if (distance >= 3 && (!best || distance > best.distance)) best = { distance, start: at(far), end: at(near) };
+    }
+    return best;
+  }
+
   render(camCenterX: number, camCenterY: number, ships: CutsceneShip[], tSec: number, moving = true): void {
     this.curCamX = camCenterX;
     this.curCamY = camCenterY;
@@ -452,6 +473,100 @@ class LiveSeaCutsceneStage {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
     }
+  }
+}
+
+/** SNR2 15/0: Miranda's ship carries the cast to Algiers. This stage is presentational only. */
+export async function playGaidenAlgiersVoyage(ctx: GameContext): Promise<void> {
+  if (typeof document === "undefined" || typeof window === "undefined" || !ctx.state || !ctx.portAssets?.worldmap || !ctx.portAssets.sea) return;
+  const stage = new LiveSeaCutsceneStage(ctx);
+  if (!stage.g2d) return;
+
+  const harbor = ctx.state.model.port(4);
+  const route = stage.harborApproach(harbor.x, harbor.y);
+  if (!route) return;
+  const { start, end } = route;
+
+  const wrap = document.createElement("div");
+  wrap.className = "uw2-gaiden-intro-overlay";
+  wrap.style.cssText = "position:fixed;inset:0;z-index:20000;background:#08101e;overflow:hidden;";
+  wrap.setAttribute("role", "dialog");
+  wrap.setAttribute("aria-modal", "true");
+  wrap.setAttribute("aria-label", "航向阿尔及尔");
+  const skip = document.createElement("button");
+  skip.type = "button";
+  skip.className = "uw2-btn";
+  skip.textContent = "跳过过场 [Esc]";
+  skip.style.cssText = "position:absolute;top:18px;right:22px;z-index:1;";
+  wrap.append(stage.canvas, skip);
+
+  const previousFocus = document.activeElement as HTMLElement | null;
+  const releaseInput = isWidePromptInputLocked() ? undefined : lockWidePromptInput();
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  const duration = reducedMotion ? 700 : 2500;
+  const art = ctx.art;
+  try {
+    // Request the same atlases as the intro player. The canvas stage can use
+    // its existing 2D fallback while assets are loading or WebGL is unavailable.
+    void art?.preloadUrls([
+      art.sheetUrl("seachip"), art.hdSheetNormalUrl("seachip"), art.hdSheetMatUrl("seachip"),
+      art.sheetUrl("sea_ships"), art.hdSheetNormalUrl("sea_ships"),
+    ]).catch(() => {});
+    document.body.appendChild(wrap);
+    skip.focus({ preventScroll: true });
+
+    await new Promise<void>(resolve => {
+      const t0 = performance.now();
+      let raf = 0;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        cancelAnimationFrame(raf);
+        clearTimeout(timeout);
+        window.removeEventListener("keydown", onKey, true);
+        skip.removeEventListener("click", finish);
+        resolve();
+      };
+      const onKey = (e: KeyboardEvent) => {
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat && (e.key === "Escape" || e.key === "Enter" || e.key === " ")) finish();
+      };
+      const timeout = setTimeout(finish, duration + 500);
+      window.addEventListener("keydown", onKey, true);
+      skip.addEventListener("click", finish);
+
+      const tick = (now: number) => {
+        const elapsed = Math.max(0, now - t0);
+        const p = reducedMotion ? 1 : Math.min(1, elapsed / duration);
+        const ship = { ...end, x: start.x + (end.x - start.x) * p, y: start.y + (end.y - start.y) * p };
+        try {
+          stage.render(ship.x, ship.y, [ship], reducedMotion ? 0 : elapsed * 0.001, !reducedMotion && p < 1);
+          if (!reducedMotion) {
+            const g = stage.g2d;
+            const fade = Math.min(1, Math.max(0, 1 - elapsed / 180, 1 - (duration - elapsed) / 220));
+            g.save();
+            g.globalAlpha = fade;
+            g.fillStyle = "#08101e";
+            g.fillRect(0, 0, stage.canvas.width, stage.canvas.height);
+            g.restore();
+          }
+        } catch {
+          // A presentation error must not interrupt the chapter.
+          finish();
+          return;
+        }
+        if (elapsed >= duration) finish();
+        else raf = requestAnimationFrame(tick);
+      };
+      tick(t0);
+    });
+  } finally {
+    wrap.remove();
+    releaseInput?.();
+    if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
   }
 }
 
