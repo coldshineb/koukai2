@@ -4,7 +4,6 @@ import type { GameContext } from "../core/context.ts";
 import { faUmin, faUmax, faLdiv, faLmul, type FleetAI, type FleetAITable } from "./fleetai.ts";
 import { FleetFlag, GameConst, ShipSlotFlag, TreatyFlag } from "../model/flags.ts";
 import type { CountryView, PortView, ShipSlotView, WorldModel } from "../model/schema_views.ts";
-import { getCashCap } from "../core/prefs.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
 import {
   fleetByAddr,
@@ -59,7 +58,6 @@ export class Monthly {
     const rt = this.c.rt!;
     m.globals.month = 0;                                                          // [0caa] (存盘的年) 不更新
     rt.year = (rt.year + 1) & 0xff;
-    if (rt.year > 0x34 && !this.c.prefs?.unlock1552) this.c.palette!.ending = 0x10; // 1552 年 → 游戏结束
     this.ai.sea.seaYear();                                                        // 71ad
     for (let p = 0; p < 120; p++) {
       const pv = m.person(p);
@@ -661,7 +659,7 @@ export class Monthly {
       }
       msg = 0x23c;
     } else {
-      setHeroMoney(m, (gold - total) | 0, getCashCap(this.c));
+      setHeroMoney(m, (gold - total) | 0);
       msg = 0x23e;
     }
     const h1c = m.heroPerson().getStats(0);

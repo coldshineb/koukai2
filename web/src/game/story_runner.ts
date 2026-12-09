@@ -2,7 +2,6 @@
 // 支持高层融合指令 (say / get_field / set_field / alu_field / set / calc / when) 与结构化流程树。
 import { DS } from "../model/schema_views.ts";
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
-import { getCashCap } from "../core/prefs.ts";
 import {
   appendTradeLog,
   fleetShipSlot,
@@ -101,7 +100,7 @@ export class StoryRunner {
   get isGaiden(): boolean { return this.doc?.campaign === "gaiden" || this.c.state?.campaign === "gaiden"; }
   get isUtf8Doc(): boolean { return this.doc?.encoding === "utf8"; }
   get money(): number { return this.m.globals.money; }
-  set money(v: number) { setHeroMoney(this.m, v, getCashCap(this.c)); }
+  set money(v: number) { setHeroMoney(this.m, v); }
 
   setVmConfig(vm: { windows: ScenarioWindowDef[]; textColor: string; seed0: number }): void {
     this.vm = vm;
@@ -739,7 +738,7 @@ export class StoryRunner {
         this.panels();
         return SIG_NONE;
       case "money_add":
-        this.money = (this.money + (this.isGaiden ? this.getVar(step.var) : srS16(this.getVar(step.var)))) | 0;
+        this.money = this.money + (this.isGaiden ? this.getVar(step.var) : srS16(this.getVar(step.var)));
         this.panels();
         return SIG_NONE;
       case "money_sub": {

@@ -564,7 +564,7 @@ class TavernMixin {
       M.stayPort = M.stayPort >= 0x2a ? sys.rng.random(0x3a) + 0x2a : sys.rng.random(0x2a);
       return 0;
     }
-    this.money = (this.money + 50000 * n) | 0;
+    this.money += 50000 * n;
     w.targetItemWord = 0;
     this.p.panels();
     return 1;

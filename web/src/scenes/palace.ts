@@ -177,9 +177,7 @@ export class Palace {
     await this.kingSayWait(0x1c2);
     await this.kingSayWait(0x1c3);
     await this.kingSayWait(0x1c4);
-    this.money = this.c.prefs?.unlockCashCap
-      ? Math.trunc(this.money / 5)
-      : (this.money + Math.trunc((this.money << 2) / -5)) | 0;
+    this.money = Math.trunc(this.money / 5);
     const nb = (bal + Math.trunc((bal << 2) / -5)) | 0;
     const q = Math.trunc(nb / 100);
     g.bankQuotient = q & 0xffff;
@@ -209,7 +207,7 @@ export class Palace {
 
   // 0fea:2f43 = 12de3 可当船长的人: 主角 (没有担任舰队船长时) + 船员栏中职务 > 2 的人
   mates(): number {
-    const L = collectAvailableCaptains(this.m, Boolean(this.c.prefs?.fixPalaceHeroCaptain));
+    const L = collectAvailableCaptains(this.m);
     this.b.setPersons(L);
     return L.length;
   }

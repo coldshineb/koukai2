@@ -2,7 +2,6 @@
 import { GameConst, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot } from "../../model/world_helpers.ts";
 import { inspectCommodity, setCommodityQuantity } from "../../model/commodity_cargo.ts";
-import { getCashCap } from "../../core/prefs.ts";
 import { domS16, domUmin16, domUmax16, calcHaggleBounds, calcBuyPriceShift, calcSellPriceShift, clampPriceIndexUp, clampPriceIndexDown } from "../../domain/economy.ts";
 import { decodeCleanCstr, toSimp } from "../text_util.ts";
 import { createDomModal, createScrollMemory, createSegGroup, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
@@ -411,7 +410,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
           });
 
           const selCargo = cargos[selCargoIdx];
-          const room = Math.max(0, getCashCap(c) - market.money);
+          const room = Math.max(0, GameConst.MAX_CASH - market.money);
           const maxSell = selCargo && selCargo.sellPrice > 0
             ? Math.min(selCargo.amt, Math.floor(room / selCargo.sellPrice)) : 0;
           if (qty > maxSell) qty = maxSell;
@@ -440,7 +439,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
               const E = market.eco, cs = market.m.crewSlot(selShip.slot);
               const proceeds = committedQty * selCargo.sellPrice;
               const held = inspectCommodity(cs, selCargo.g).quantity;
-              if (committedQty > held || proceeds <= 0 || proceeds > getCashCap(c) - market.money ||
+              if (committedQty > held || proceeds <= 0 || proceeds > GameConst.MAX_CASH - market.money ||
                   !setCommodityQuantity(cs, selCargo.g, held - committedQty)) {
                 toastMsg = "可售数量已变化，请重新确认。";
                 render();

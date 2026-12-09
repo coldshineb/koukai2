@@ -179,7 +179,7 @@ await test("backup import is durable, atomic and compares against the latest sav
 await test("loadPrefs & savePrefs read from and mirror to native disk storage", async () => {
   const ls = makeMemoryLocalStorage();
   globalThis.localStorage = ls;
-  let diskPrefs = JSON.stringify({ bgmPack: "cd30", unlock1552: true, expeditionConsole: true });
+  let diskPrefs = JSON.stringify({ bgmPack: "cd30", unlock1552: false, expeditionConsole: true });
 
   globalThis.uw2Storage = {
     getPlatform: () => "android",
@@ -189,14 +189,14 @@ await test("loadPrefs & savePrefs read from and mirror to native disk storage", 
 
   const p = M.loadPrefs();
   assert.equal(p.bgmPack, "cd30");
-  assert.equal(p.unlock1552, true);
+  assert.equal(Object.hasOwn(p, "unlock1552"), false);
   assert.equal(p.expeditionConsole, true);
   assert.equal(p.uiScale, "auto");
 
-  M.savePrefs({ ...p, unlockCashCap: true, uiScale: "1.5" });
-  assert.equal(JSON.parse(diskPrefs).unlockCashCap, true);
-  assert.equal(JSON.parse(diskPrefs).uiScale, "1.5");
-  assert.equal(JSON.parse(ls.getItem("uw2.prefs.v1")).unlockCashCap, true);
+  M.savePrefs({ ...p, unlockCashCap: false, uiScale: "1.5" });
+  assert.equal(Object.hasOwn(JSON.parse(diskPrefs), "unlock1552"), false);
+  assert.equal(Object.hasOwn(JSON.parse(diskPrefs), "unlockCashCap"), false);
+  assert.deepEqual(JSON.parse(ls.getItem("uw2.prefs.v1")), JSON.parse(diskPrefs));
   assert.equal(M.loadPrefs().uiScale, "1.5");
 
   delete globalThis.uw2Storage;

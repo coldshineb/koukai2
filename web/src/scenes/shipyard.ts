@@ -1,7 +1,6 @@
 // shipyard.ts — 造船厂状态与折抵/余货桥接 (现代工作台逻辑见 ui/buildings/shipyard.ts)
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
-import { addCashClamped } from "../core/prefs.ts";
-import { heroOrDockSlot } from "../model/world_helpers.ts";
+import { addCashClamped, heroOrDockSlot } from "../model/world_helpers.ts";
 import { domS16, domUmin16 } from "../domain/economy.ts";
 import type { Buildings } from "./buildings.ts";
 
@@ -104,7 +103,7 @@ class ShipyardMixin {
       M2.captain = m.globals.hero;
     }
     m.person(M.captain).role = 6;
-    this.money = addCashClamped(this.money, Math.trunc(this.shipPrice(this.b2f4) / 2), this.c);
+    this.money = addCashClamped(this.money, Math.trunc(this.shipPrice(this.b2f4) / 2));
     this.removeShip(this.b2f4);
     this.p.panels();
   }

@@ -1278,7 +1278,7 @@ export class PortScene {
         await menu!.waitPrompt();
         b.greet(0x34d);
         await menu!.waitPrompt();
-        b.money = (b.money - Math.trunc(Math.imul(b.money, 3) / 4)) | 0;
+        b.money -= Math.trunc(b.money * 3 / 4);
         hd.setCountryStanding(nation, (hd.getCountryStanding(nation) + 20) & 0xff);
       } else {
         message!(0x34a);

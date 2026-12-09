@@ -2371,7 +2371,7 @@ export class NavalBattle {
       for (let i = 0; i < 0x14; i++) if (m.inventory(i) === 0xff) { m.setInventory(i, item); break; }
     }
     message(0x232);
-    b.money = (b.money + money) | 0;
+    b.money += money;
     await menu.waitPrompt(); await b.closeTalk();
     await this.capture(E);                                              // 10138
   }
@@ -2444,7 +2444,7 @@ export class NavalBattle {
   }
 
   private captureCaptains(): number[] {
-    return [...new Set(collectAvailableCaptains(this.m, Boolean(this.c.prefs?.fixPalaceHeroCaptain)))];
+    return [...new Set(collectAvailableCaptains(this.m))];
   }
 
   // ffc1 掳获 S；弹窗期间可用资源可能变化，提交时在任何存档写入之前重新核对。

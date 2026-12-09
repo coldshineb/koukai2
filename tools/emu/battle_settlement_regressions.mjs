@@ -26,7 +26,7 @@ const roundtrip = st => {
 };
 function make() {
   const state = new U.GameState(snapshot, schema), m = state.model;
-  const c = { state, codec, prefs: { unlockCashCap: true, fixPalaceHeroCaptain: true },
+  const c = { state, codec,
     sys: { rng: { random: () => 0 } }, palette: { fadeBlack: done }, scr: { clear: noop },
     ui: { stage: { pushStage: () => ({}), popStage: noop, hideDuelHud: noop,
       deactivateBattleStage: noop, syncBattleAfterSubscene: noop }, primitives: {}, workbenches: {} },

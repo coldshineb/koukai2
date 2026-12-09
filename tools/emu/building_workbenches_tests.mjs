@@ -407,21 +407,36 @@ for (const tc of CASES) {
     });
   });
 }
+await test("Item shop greeting and inventory agree at both night market boundaries", () => withFakeDom(async ({ fakeBody, findAll }) => {
+  for (const [time, night] of [[5, false], [6, true], [8, true], [9, false], [12, false]]) {
+    const h = createBuildingHarness(fakeBody);
+    h.c.rt.time = time;
+    const port = h.m.portEconomy(0);
+    for (let i = 0; i < 4; i++) port.setShopItems(i, i + 1);
+    assert.equal(new M.ItemShop(h.b).shopList(), night ? 4 : 3);
+    const calls = [], message = h.c.message;
+    h.c.message = (id, ...args) => { calls.push(id); return message(id, ...args); };
+    const closed = h.b.enter(9);
+    await new Promise(r => setImmediate(r));
+    assert.equal(calls[0], night ? 0x2fc : 0xeb);
+    findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].click();
+    await closed;
+  }
+}));
+
 
 await testPortEconomy({ M, test, withFakeDom, createBuildingHarness });
 
-// Borrow through the workbench so its offer, cash cap and signed debt encoding agree.
-for (const [name, unlocked, room, existingDebt, expected] of [
-  ["ordinary credit limit", false, 12500, 245, 10755],
-  ["exact headroom", false, 11000, 0, 11000],
-  ["near default cap", false, 37, 245, 37],
-  ["near unlocked cap", true, 1, 245, 1],
-  ["no headroom", false, 0, 0, 0],
+for (const [name, room, existingDebt, expected] of [
+  ["ordinary credit limit", 12500, 245, 10755],
+  ["exact headroom", 11000, 0, 11000],
+  ["near wallet cap", 37, 245, 37],
+  ["single coin of headroom", 1, 245, 1],
+  ["no headroom", 0, 0, 0],
 ]) {
   await test(`Bank loan credits exactly the new debt: ${name}`, () => withFakeDom(async ({ fakeBody, findAll }) => {
     const h = createBuildingHarness(fakeBody);
-    h.c.prefs = { unlockCashCap: unlocked };
-    const cap = unlocked ? M.GameConst.MAX_CASH_UNLOCKED : M.GameConst.MAX_CASH;
+    const cap = M.GameConst.MAX_CASH;
     h.b.money = cap - room;
     h.m.heroInfo().rank = 1;
     const bank = new M.Bank(h.b);
@@ -529,7 +544,6 @@ await test("Foreign palace enables 免税证 (disables 私掠许可证), grants 
     h.m.heroInfo().setCountryStanding(1, 100);
     h.m.globals.port = 1;
     h.m.port(1).region = 0x51;
-    h.c.prefs = { unlockCashCap: true };
     h.b.money = 400_000_000; // > 327,680,000 to verify no s16 gold-ingot overflow
 
     // 1) Market BEFORE permit: 20% tax active

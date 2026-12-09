@@ -264,7 +264,7 @@ export function getTradeLogEntry(m: WorldModel, index: number): TradeLogEntryVie
   };
 }
 
-/** 按时间顺序返回全部航海日志（解锁上限时先含超出 48 笔的历史记录，再接最近 48 笔环形槽） */
+/** 按时间顺序返回航海日志：扩展历史在前，原版缓冲的最近 48 笔在后。 */
 export function collectTradeLogEntries(m: WorldModel): TradeLogEntryView[] {
   const extra: ExtraTradeLogRecord[] = (m.st as any).extraTradeLogs ?? [];
   const out = extra.map(makeExtraTradeLogAccessor);
@@ -375,19 +375,24 @@ export function writePersonNamePart(p: PersonView, isFamily: boolean, src: Uint8
 }
 
 /** 读取/写入 32 位金钱（与 GlobalsView.money 同步） */
-export function setHeroMoney(m: WorldModel, v: number, maxCash = 600_000_000): void {
-  const clamped = v > maxCash ? maxCash : v;
+export function setHeroMoney(m: WorldModel, v: number): void {
+  const clamped = Math.min(v, GameConst.MAX_CASH);
   m.st.set16(DS.MONEY, clamped & 0xffff);
   m.st.set16(0x12b0, (clamped >>> 16) & 0xffff);
 }
 
+/** 先加再限制上限，避免位运算提前将 32 位现金溢出为负值。 */
+export function addCashClamped(cash: number, delta: number): number {
+  return Math.min(cash + delta, GameConst.MAX_CASH) | 0;
+}
+
 /** 收集可用作新船船长的人选：主角未任船长时列入主角，再加职务 > 2 的随行同伴 */
-export function collectAvailableCaptains(m: WorldModel, fixEmptySlotBug = false): number[] {
+export function collectAvailableCaptains(m: WorldModel): number[] {
   const heroId = m.globals.hero;
   const list: number[] = [];
   let i = 0;
   for (; i < GameConst.FLEET_SHIPS; i++) {
-    if (fixEmptySlotBug && (heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === 0) continue;
+    if ((heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === 0) continue;
     if (m.crewSlot(i).captain === heroId) break;
   }
   if (i === GameConst.FLEET_SHIPS) list.push(heroId);
@@ -469,7 +474,7 @@ export function getPersonByte(p: PersonView, off: number): number {
   return p.st.u8(p.addr + off);
 }
 
-/** 写入一笔航海日志（默认使用 48 笔环形缓冲，开启 unlockTradeLogCap 时将溢出记录保留到扩展历史列表） */
+/** 写入航海日志：最近 48 笔沿用原版环形缓冲，移出的历史保存在扩展列表。 */
 export function appendTradeLog(
   m: WorldModel,
   rt: { year: number; month: number; day: number },
@@ -483,17 +488,15 @@ export function appendTradeLog(
   let i = 0;
   while (i < N && st.u16(B + i * 16) !== 0xffff) i++;
   if (i === N) {
-    if (st._prefs?.unlockTradeLogCap) {
-      const list: ExtraTradeLogRecord[] = (st.extraTradeLogs ??= []);
-      list.push({
-        dateWord: st.u16(B),
-        type: st.u16(B + 2),
-        arg4: st.u16(B + 4),
-        arg6: st.u16(B + 6),
-        arg8: st.u16(B + 8),
-        arg10: st.u16(B + 10),
-      });
-    }
+    const list: ExtraTradeLogRecord[] = (st.extraTradeLogs ??= []);
+    list.push({
+      dateWord: st.u16(B),
+      type: st.u16(B + 2),
+      arg4: st.u16(B + 4),
+      arg6: st.u16(B + 6),
+      arg8: st.u16(B + 8),
+      arg10: st.u16(B + 10),
+    });
     st.b.copyWithin(B - DS.STATE_BASE, B - DS.STATE_BASE + 16, B - DS.STATE_BASE + 0x300);
     i = N - 1;
   }

@@ -13,7 +13,6 @@ import {
   writeShipName,
 } from "../model/world_helpers.ts";
 import { calcCargoUsed, calcShipLoadTotal } from "../domain/fleet.ts";
-import { getCashCap } from "../core/prefs.ts";
 import { getWebUiScale } from "../core/ui_scale.ts";
 import { ListSelect } from "./dos/listsel.ts";
 import { createScrollMemory, createSegGroup, getPersonPortraitSrc, getSafeInsets, handleModalTabArrowKey, syncTabButtons } from "./modal_base.ts";
@@ -874,7 +873,7 @@ function renderHeroTab(root: HTMLElement, ctx: any): void {
   const g = m.globals;
   const hd = m.heroInfo();
   const hero = m.heroPerson();
-  const cap = getCashCap(ctx);
+  const cap = GameConst.MAX_CASH;
 
   const grid = document.createElement("div");
   grid.className = "uw2-exp-grid";

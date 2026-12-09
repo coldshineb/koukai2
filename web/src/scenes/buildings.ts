@@ -4,7 +4,6 @@
 //   4 旅馆 + 10 教会 + 11 占卜师 (church_inn_fortune.ts) / 5 王宫 (palace.ts) / 6 事务所 (office.ts)
 //   7 住宅 (house.ts) / 8 银行 (bank.ts) / 9 道具店 (itemshop.ts)
 import type { GameContext } from "../core/context.ts";
-import { addCashClamped, getCashCap } from "../core/prefs.ts";
 import { domS16, domUmin16 } from "../domain/economy.ts";
 import { calcCargoUsed, calcShipLoadTotal, calcShipSpeed } from "../domain/fleet.ts";
 import type { GameState } from "../game/state.ts";
@@ -12,6 +11,7 @@ import { FleetFlag, GameConst, ShipSlotFlag } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";
 import {
   WorldConst,
+  addCashClamped,
   barmaidByAddr,
   canReleaseShipRecord,
   collectAvailableCaptains,
@@ -265,7 +265,7 @@ export class Buildings {
   get m(): WorldModel { return this.c.state.model; }
   get port(): number { return this.m.globals.port; }
   get money(): number { return this.m.globals.money; }
-  set money(v: number) { setHeroMoney(this.m, v, getCashCap(this.c)); }
+  set money(v: number) { setHeroMoney(this.m, v); }
   noEvent(): boolean {
     const w = getWorkState(this.m);
     return w.commonEvent === 0 && w.heroEvent === 0;
@@ -499,9 +499,9 @@ export class Buildings {
     return L.length;
   }
 
-  // seg0:8894 后的金钱增减 (2553b: 默认上限 6 亿, unlockCashCap 时 20 亿)
+  // seg0:8894 后的金钱增减，统一遵循现金硬上限
   addMoney(v: number): void {
-    this.money = addCashClamped(this.money, v, this.c);
+    this.money = addCashClamped(this.money, v);
     this.p.panels();
   }
   payMoney(v: number): 0 | 1 {
@@ -625,7 +625,7 @@ export class Buildings {
 
   // 0fea:2f43 = 12de3: 主角没有担任任何船的船长时列入主角, 再列入职务 > 2 的船员 → [0538]
   crewList(): number {
-    const L = collectAvailableCaptains(this.m, Boolean(this.c.prefs?.fixPalaceHeroCaptain));
+    const L = collectAvailableCaptains(this.m);
     this.setPersons(L);
     return L.length;
   }

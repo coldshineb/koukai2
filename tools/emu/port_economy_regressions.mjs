@@ -45,15 +45,12 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
     assert.deepEqual([read(), b.money - before], [[[g, 22]], price]);
     await close(v);
   });
-
-  for (const [label, unlocked, units, extra] of [
-    ["full wallet", false, 0, 0], ["one coin short", false, 0, -1],
-    ["partial batch", false, 2, 1], ["exact proceeds", false, 10, 0],
-    ["ordinary sale", false, 20, 0], ["unlocked wallet", true, 2, 1],
+  for (const [label, units, extra] of [
+    ["full wallet", 0, 0], ["one coin short", 0, -1],
+    ["partial batch", 2, 1], ["exact proceeds", 10, 0], ["ordinary sale", 20, 0],
   ]) {
-    await bench("market: " + label, async ({ c, m, b, cs, cls, tab, visit, close, reload }) => {
-      c.prefs = { unlockCashCap: unlocked };
-      const cap = unlocked ? M.GameConst.MAX_CASH_UNLOCKED : M.GameConst.MAX_CASH;
+    await bench("market: " + label, async ({ b, cs, cls, tab, visit, close, reload }) => {
+      const cap = M.GameConst.MAX_CASH;
       const market = new M.Market(b), code = market.reg.getBuyGoods(0), price = market.sellPrice(code);
       assert.ok(price > 1);
       cs.setCargoGoods(0, code); cs.setCargoAmts(0, 10);
@@ -70,15 +67,12 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
       await close(v);
     });
   }
-
-  for (const [label, unlocked, room, succeeds] of [
-    ["full wallet", false, 0, false], ["one coin short", false, 2499, false],
-    ["exact receipts", false, 2500, true], ["ordinary sale", false, 5000, true],
-    ["unlocked wallet short", true, 2499, false],
+  for (const [label, room, succeeds] of [
+    ["full wallet", 0, false], ["one coin short", 2499, false],
+    ["exact receipts", 2500, true], ["ordinary sale", 5000, true],
   ]) {
-    await bench("indivisible item: " + label, async ({ c, m, b, cls, tab, visit, close, reload }) => {
-      c.prefs = { unlockCashCap: unlocked };
-      const cap = unlocked ? M.GameConst.MAX_CASH_UNLOCKED : M.GameConst.MAX_CASH;
+    await bench("indivisible item: " + label, async ({ m, b, cls, tab, visit, close, reload }) => {
+      const cap = M.GameConst.MAX_CASH;
       for (let i = 0; i < M.GameConst.INV_SLOTS; i++) m.setInventory(i, 255);
       const id = 24; m.setInventory(0, id); m.item(id).kindFlags &= ~0x10;
       m.item(id).priceDiv100 = 50; m.item(id).power = 1;

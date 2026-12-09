@@ -41,7 +41,7 @@ export { buildGaidenBadEndingCardSpec, formatGaidenEndingText, runGaidenEnding }
 export { decodeUw2EndingParams } from "../../web/src/ui/modern/hd_ending_player.ts";
 export { Screen } from "../../web/src/core/screen.ts";
 export { Sys } from "../../web/src/core/sys.ts";
-export { addCashClamped, getCashCap } from "../../web/src/core/prefs.ts";
+export { addCashClamped } from "../../web/src/model/world_helpers.ts";
 export {
   getGaidenActiveMissions,
   getGaidenContracts,
@@ -568,22 +568,21 @@ await test("Phase 4: Miranda auto-sailing waypoints arrive at Genoa (~230,322) &
   assert.ok(formatted.includes("1525年6月15日") && formatted.includes("萨尔瓦多·雷斯"), `Formatted bad ending: ${formatted}`);
 });
 
-await test("Phase 4: Global prefs toggles (cash cap, trade log cap, hero captain fix) work in Gaiden", () => {
+await test("Phase 4: Gaiden uses fixed cash, full logs and captain eligibility without prefs", () => {
   const { st } = makeGaidenRunner(worldMiranda);
-  const ctxUnlocked = { prefs: { unlockCashCap: true, unlockTradeLogCap: true, fixPalaceHeroCaptain: true } };
-  assert.equal(M.getCashCap(ctxUnlocked), 2000000000);
-  assert.equal(M.addCashClamped(1000000000, 500000000, ctxUnlocked), 1500000000);
-  // Trade log cap unlock in Gaiden
+  assert.equal(M.addCashClamped(1_000_000_000, 500_000_000), 1_500_000_000);
+  assert.equal(M.addCashClamped(1_900_000_000, 500_000_000), 2_000_000_000);
   M.clearTradeLogsBuffer(st.model);
-  st._prefs = ctxUnlocked.prefs;
   for (let i = 0; i < 55; i++) {
     M.appendTradeLog(st.model, { year: 24, month: 4, day: 8 }, 60, i, 0, 0);
   }
   assert.equal(M.collectTradeLogEntries(st.model).length, 55);
-  // Palace hero captain fix for Miranda (hero === 0)
-  for (let s = 0; s < 10; s++) st.model.crewSlot(s).captain = 0xff;
-  const caps = M.collectAvailableCaptains(st.model, true);
-  assert.ok(caps.includes(0), "fixPalaceHeroCaptain includes Miranda (hero=0)");
+  for (let s = 0; s < 10; s++) {
+    st.model.fleet(0).shipSlot(s).flags = 0;
+    st.model.crewSlot(s).captain = 0; // the empty slot must not reserve Miranda
+  }
+  assert.ok(M.collectAvailableCaptains(st.model).includes(0));
+
 });
 
 await test("Phase 5: GlobalsView daysAtSea/windCur/cooldown10a6 & ship_name '南风'/'胜利者' encoding", async () => {

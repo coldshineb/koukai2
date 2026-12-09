@@ -1,6 +1,5 @@
 // ui/buildings/bank.ts — 银行一体化工作台
 import { GameConst } from "../../model/flags.ts";
-import { getCashCap } from "../../core/prefs.ts";
 import { domS16, calcDepositLimit, canTakeLoan, calcLoanLimit } from "../../domain/economy.ts";
 import { decodeCleanCstr } from "../text_util.ts";
 import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
@@ -46,13 +45,13 @@ export function runDomBankWorkbench(bank: Bank): Promise<void> {
       }
       if (tab === 1) {
         if (bal <= 0) return { max: 0, blockMsg: capMsg(c, 0x68) };
-        if (bank.money > getCashCap(c) - 100) return { max: 0, blockMsg: capMsg(c, 0x6b) };
+        if (bank.money > GameConst.MAX_CASH - 100) return { max: 0, blockMsg: capMsg(c, 0x6b) };
         return { max: bal, blockMsg: "" };
       }
       if (tab === 2) {
         if (bal > 0) return { max: 0, blockMsg: capMsg(c, 0x6f) };
         if (!canTakeLoan(m.heroInfo().rank, g.bankQuotient)) return { max: 0, blockMsg: capMsg(c, 0x71) };
-        const room = getCashCap(c) - bank.money;
+        const room = GameConst.MAX_CASH - bank.money;
         if (room <= 0) return { max: 0, blockMsg: "持有现金已达上限，不能再贷款。" };
         return { max: Math.min(room, calcLoanLimit(m.heroInfo().rank, bal)), blockMsg: "" };
       }
@@ -175,7 +174,7 @@ export function runDomBankWorkbench(bank: Bank): Promise<void> {
             bank.money = (bank.money - amt) | 0;
             notice = capMsg(c, 0x6a, amt);
           } else if (tab === 1) {
-            if (bank.money + amt > getCashCap(c)) { notice = capMsg(c, 0x6d); render(); return; }
+            if (bank.money + amt > GameConst.MAX_CASH) { notice = capMsg(c, 0x6d); render(); return; }
             const nb = (bal - amt) | 0;
             bank.store(nb, "normal");
             bank.money = (bank.money + amt) | 0;

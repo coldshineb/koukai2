@@ -19,7 +19,6 @@ export async function runModernSettings(ctx: any): Promise<void> {
     list.map(item => ({
       label: item.label,
       hint: item.hint,
-      defaultOn: Boolean(DEFAULT_PREFS[item.key]),
       onText: "开",
       offText: "关",
       get: () => Boolean(prefs[item.key]),

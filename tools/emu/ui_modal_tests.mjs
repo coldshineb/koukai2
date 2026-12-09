@@ -637,7 +637,6 @@ await test("Monthly.salary uses non-blocking ModernShell notification in modern 
     const makeCtx = wideRenderer => {
       const ctx = {
         state: st,
-        prefs: { cashCapUnlocked: false, unlockCashCap: false },
         codec: { decode: bytes => new TextDecoder().decode(Uint8Array.from(bytes)) },
         con: { right: 0x50, putc: () => {} },
         sys: { mouseHide() {}, mouseShow() {} },
@@ -1879,7 +1878,6 @@ await test("Wharf dock disables equip without role>2 mate and Shipyard delivery 
       printf() {}, message() {},
       menuItems: () => Array.from({ length: 10 }, () => enc("项")),
       portAssets: { data: portData },
-      prefs: { fixPalaceHeroCaptain: true },
     };
     const b = new M.Buildings({ c, P: { data: portData }, panels() {}, seaPanel() {} });
 
@@ -2009,15 +2007,9 @@ await test("4K UI scale calculation, Electron/Web applyUiScale, and settings cho
     const testPrefs = {
       bgmPack: "ps1",
       uiScale: "auto",
-      unlock1552: true,
-      unlockCashCap: false,
-      fixItemShopNight: false,
-      fixPalaceHeroCaptain: false,
-      fixScoutSpeedArgs: false,
       fixPirateChase: false,
       fixDelegateRoute: true,
       fixSupplyMorale: true,
-      unlockTradeLogCap: false,
       keepTabAlive: true,
       autoCheckUpdate: true,
       expeditionConsole: false,
@@ -2046,7 +2038,9 @@ await test("4K UI scale calculation, Electron/Web applyUiScale, and settings cho
     resetBtn.dispatch("click", {});
     await new Promise(r => setTimeout(r, 5));
     assert.equal(testPrefs.fixPirateChase, true, "reset restores fixPirateChase=true");
-    assert.equal(testPrefs.unlock1552, false, "reset restores unlock1552=false");
+    assert.equal(findAll(fakeBody, el => el.textContent === "原版扩展").length, 0);
+    assert.equal(findAll(panes.find(p => p.dataset.tab === "rules"), el =>
+      el.classList?.contains("uw2-settings-label")).length, 3, "only the three independent experience fixes remain");
 
     assert.equal(findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "完成").length, 0, "settings modal must not render redundant 完成 footer button");
     const headingsAndHints = findAll(fakeBody, el => el.classList?.contains("uw2-settings-heading") || el.classList?.contains("uw2-settings-hint")).map(el => el.textContent || "");

@@ -1,6 +1,5 @@
 // ui/buildings/itemshop.ts — 道具店一体化工作台
 import { GameConst, ItemFlag } from "../../model/flags.ts";
-import { getCashCap } from "../../core/prefs.ts";
 import { calcItemBuyPrice, calcItemHaggleSellPrice, calcItemSellBasePrice } from "../../domain/economy.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
@@ -11,9 +10,7 @@ import { capMsg, fmtMoneyPill } from "./shared.ts";
 export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
   const b = shop.b, m = shop.m, c = shop.c;
   const { codec, art, sys, message, printf } = c;
-  const t = c.rt!.time;
-  const isNightGreet = c.prefs?.fixItemShopNight ? (t >= 6 && t < 9) : (t >= 12 && t < 18);
-  const initGreet = capMsg(c, isNightGreet ? 0x2fc : 0xeb);
+  const initGreet = capMsg(c, shop.isNightMarket ? 0x2fc : 0xeb);
   const tabLabels = [...UI_STR.itemShopTabs];
   const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
 
@@ -296,7 +293,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
         } else {
           const basePrice = calcItemSellBasePrice(item.priceDiv100);
           const activePrice = haggleState && haggleState.it === it ? haggleState.price : basePrice;
-          const room = Math.max(0, getCashCap(c) - shop.money);
+          const room = Math.max(0, GameConst.MAX_CASH - shop.money);
           const saleBlock = (space: number) => activePrice <= 0 ? "本店不收购此道具。"
             : activePrice <= space ? "" : space <= 0 ? "持有现金已达上限，暂时无法卖出。"
             : `钱包还能收取 ${space.toLocaleString()} 金币，不足以收取全部卖价。`;
@@ -330,7 +327,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
           sellBtn.addEventListener("click", () => {
             if (equipped) { notice = capMsg(c, 0x14d); render(); return; }
             if (item.power === 0) { notice = capMsg(c, 0x3a1); render(); return; }
-            const blocked = saleBlock(Math.max(0, getCashCap(c) - shop.money));
+            const blocked = saleBlock(Math.max(0, GameConst.MAX_CASH - shop.money));
             if (blocked) { notice = blocked; render(); return; }
             let index = 0;
             while (index < GameConst.INV_SLOTS && m.inventory(index) !== it) index++;

@@ -28,6 +28,11 @@ export class ItemShop {
   get ui(): IGameUI { return getUI(this.c); }
   get st(): GameState { return this.b.st; }
   get m(): WorldModel { return this.b.st.model; }
+
+  get isNightMarket(): boolean {
+    const time = this.c.rt!.time;
+    return time >= 6 && time < 9;
+  }
   get money(): number { return this.b.money; }
   set money(v: number) { this.b.money = v; }
 
@@ -38,8 +43,7 @@ export class ItemShop {
   // 130f7 本店商品 → [0538]
   shopList(): number {
     const eco = this.m.portEconomy(this.b.port);
-    const t = this.c.rt!.time;
-    const n = t >= 6 && t < 9 ? 4 : 3;
+    const n = this.isNightMarket ? 4 : 3;
     const L: number[] = [];
     for (let i = 0; i < n; i++) {
       const v = eco.getShopItems(i);

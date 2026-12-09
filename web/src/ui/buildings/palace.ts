@@ -1,6 +1,5 @@
 // ui/buildings/palace.ts — 王宫一体化工作台
 import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
-import { getCashCap } from "../../core/prefs.ts";
 import { getCountryExtra, getWorkState, writeShipName } from "../../model/world_helpers.ts";
 import { mainEnding } from "../../game/endgame.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
@@ -362,7 +361,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
           fundsBtn.addEventListener("click", () => {
             aidNamingOpen = false;
             if (!country.aidMoneyK) { notice = capMsg(c, 0x1cd); render(); return; }
-            if (palace.money + country.aidMoneyK * 1000 > getCashCap(c)) { notice = capMsg(c, 0x212); render(); return; }
+            if (palace.money + country.aidMoneyK * 1000 > GameConst.MAX_CASH) { notice = capMsg(c, 0x212); render(); return; }
             const amtK = country.aidMoneyK;
             palace.money = (palace.money + amtK * 1000) | 0;
             country.aidMoneyK = 0;

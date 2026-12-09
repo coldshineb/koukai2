@@ -176,25 +176,26 @@
     eq("portmap.json decoded byte length", decodePortMapJson(rd("portmap.json")).length, 930816);
   }
 
-  // ---- 6. UserPrefs defaults, cash cap unlock, hero captain bugfix, 1552 unlock, BGM packs ----
+  // ---- 6. 固定游戏规则、可选体验修复与音轨 ----
   {
     const fs = require("fs");
     const path = require("path");
     const prefs = U.createDefaultPrefs();
     eq("default prefs bgmPack == ps1", prefs.bgmPack, "ps1");
     eq("default prefs uiScale == auto", prefs.uiScale, "auto");
-    eq("default prefs classic rule toggles off",
-      prefs.unlock1552 || prefs.unlockCashCap || prefs.fixItemShopNight || prefs.fixPalaceHeroCaptain || prefs.fixScoutSpeedArgs || prefs.unlockTradeLogCap,
-      false);
+    const removed = ["unlock1552", "unlockCashCap", "fixItemShopNight", "fixPalaceHeroCaptain", "fixScoutSpeedArgs", "unlockTradeLogCap"];
+    check("retired overrides are absent from defaults and settings", removed.every(key =>
+      !(key in prefs) && !U.RULE_TOGGLES.some(t => t.key === key)));
     eq("default prefs fixPirateChase & fixDelegateRoute on", prefs.fixPirateChase && prefs.fixDelegateRoute, true);
     check("RULE_TOGGLES exposes fixPirateChase", U.RULE_TOGGLES.some(t => t.key === "fixPirateChase"), true);
     check("RULE_TOGGLES exposes fixDelegateRoute", U.RULE_TOGGLES.some(t => t.key === "fixDelegateRoute"), true);
     {
       const origLS = globalThis.localStorage;
-      let stored = JSON.stringify({ bgmPack: "ps1", unlock1552: true });
+      let stored = JSON.stringify({ bgmPack: "ps1", ...Object.fromEntries(removed.map(key => [key, false])) });
       globalThis.localStorage = { getItem: () => stored, setItem: (_k, v) => { stored = v; } };
       try {
         const migrated = U.loadPrefs();
+        check("loadPrefs ignores retired overrides", removed.every(key => !(key in migrated)));
         eq("loadPrefs missing fixPirateChase preserves default true", migrated.fixPirateChase, true);
         eq("loadPrefs missing fixDelegateRoute preserves default true", migrated.fixDelegateRoute, true);
         stored = JSON.stringify({ fixPirateChase: false, fixDelegateRoute: false });
@@ -211,27 +212,19 @@
       eq("splitLordHeader money", mHdr, "所持金");
       eq("splitLordHeader contrib", cHdr, "贡献度");
       const initEmptyLogs = st => { for (let i = 0; i < 48; i++) st.set16(U.DS.TRADE_LOGS + i * 16, 0xffff); };
-      const stCapOff = new U.GameState();
-      initEmptyLogs(stCapOff);
-      stCapOff._prefs = { ...prefs, unlockTradeLogCap: false };
-      for (let k = 0; k < 55; k++) U.appendTradeLog(stCapOff.model, { year: 22, month: 0, day: 0 }, 9, k, 0, 0);
-      eq("trade log cap default stays at 48", U.collectTradeLogEntries(stCapOff.model).length, 48);
-      eq("trade log cap default keeps newest at tail", U.collectTradeLogEntries(stCapOff.model)[47].argU16(0), 54);
-      const stCapOn = new U.GameState();
-      initEmptyLogs(stCapOn);
-      stCapOn._prefs = { ...prefs, unlockTradeLogCap: true };
-      for (let k = 0; k < 55; k++) U.appendTradeLog(stCapOn.model, { year: 22, month: 0, day: 0 }, 9, k, 0, 0);
-      const allLogs = U.collectTradeLogEntries(stCapOn.model);
-      eq("trade log cap unlocked preserves 55 entries", allLogs.length, 55);
-      eq("trade log cap unlocked preserves oldest #0", allLogs[0].argU16(0), 0);
-      eq("trade log cap unlocked preserves newest #54", allLogs[54].argU16(0), 54);
+      const st = new U.GameState();
+      initEmptyLogs(st);
+      for (let k = 0; k < 55; k++) U.appendTradeLog(st.model, { year: 22, month: 0, day: 0 }, 9, k, 0, 0);
+      const allLogs = U.collectTradeLogEntries(st.model);
+      eq("trade logs preserve 55 entries without preferences", allLogs.length, 55);
+      eq("trade logs preserve oldest #0", allLogs[0].argU16(0), 0);
+      eq("trade logs preserve newest #54", allLogs[54].argU16(0), 54);
+      eq("overflow archive keeps the seven displaced entries", st.extraTradeLogs.length, 7);
+      eq("legacy buffer retains newest 48, starting at #7", st.u16(U.DS.TRADE_LOGS + 4), 7);
     }
-    eq("cash cap default == 600M", U.getCashCap({ prefs }), 600_000_000);
-    eq("addCashClamped default clamps to 600M", U.addCashClamped(590_000_000, 50_000_000, { prefs }), 600_000_000);
-    const unlocked = { prefs: { ...prefs, unlockCashCap: true } };
-    eq("cash cap unlocked == 2B", U.getCashCap(unlocked), 2_000_000_000);
-    eq("addCashClamped unlocked allows 1.5B without i32 wrap", U.addCashClamped(1_000_000_000, 500_000_000, unlocked), 1_500_000_000);
-    eq("addCashClamped unlocked clamps to 2B", U.addCashClamped(1_900_000_000, 500_000_000, unlocked), 2_000_000_000);
+    eq("fixed wallet cap is 2B", U.GameConst.MAX_CASH, 2_000_000_000);
+    eq("cash accepts 1.5B without preferences", U.addCashClamped(1_000_000_000, 500_000_000), 1_500_000_000);
+    eq("cash addition clamps before i32 overflow", U.addCashClamped(1_900_000_000, 500_000_000), 2_000_000_000);
 
     const st = new U.GameState();
     st.model.globals.hero = 0;
@@ -239,8 +232,9 @@
     st.model.fleet(0).shipSlot(0).flags = 0x10;
     st.model.crewSlot(0).captain = 2; // hero not commanding slot 0
     // empty slot 1 has captain=0 (john) and flags=0
-    eq("collectAvailableCaptains original skips hero 0 on empty slot", U.collectAvailableCaptains(st.model, false).includes(0), false);
-    eq("collectAvailableCaptains fixed includes hero 0 on empty slot", U.collectAvailableCaptains(st.model, true).includes(0), true);
+    eq("empty slot does not prevent hero 0 from captaining", U.collectAvailableCaptains(st.model).includes(0), true);
+    st.model.crewSlot(0).captain = 0;
+    eq("hero 0 cannot captain a second active ship", U.collectAvailableCaptains(st.model).includes(0), false);
 
     const bgmJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../web/assets/data/bgm.json"), "utf8"));
     const bgmDir = path.resolve(__dirname, "../../web/bgm");
@@ -263,6 +257,40 @@
       portAssets: { data: { daysInMonth: [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] } },
     };
     const clk = new U.GameClock(ctx);
+    {
+      const late = new U.GameState();
+      const c = { rt: { year: 0x34 }, palette: { ending: 0 }, prefs: U.createDefaultPrefs() };
+      let rollovers = 0;
+      const mon = new U.Monthly({ c, m: late.model, sea: { seaYear() { rollovers++; } } });
+      mon.yearEnd();
+      eq("1552 cutoff does not end the game", c.palette.ending, 0);
+      eq("year advances and normal rollover still runs", c.rt.year, 0x35);
+      eq("year rollover invokes sea updates", rollovers, 1);
+    }
+    {
+      const m = new U.GameState().model;
+      m.person(0).fleet = 0;
+      m.globals.portFlags = (3 << 3) | 5;
+      m.globals.windCur = (6 << 3) | 2;
+      const picks = [0, 255], captured = [];
+      await U.SeaScene.prototype.scout.call({
+        m, c: { sys: { rng: {} }, menuItems: () => [] }, nationNames: [],
+        scoutPick: async () => picks.shift(),
+        fleetSpeed: (_fleet, ...args) => { captured.push(...args); return 0; },
+        ui: { primitives: { showInfoLines: async () => true } },
+      });
+      eq("scouting reads the same wind/current ordering as sailing", captured.join(","), "3,5,2,6");
+    }
+    {
+      const m = new U.GameState().model;
+      const buildings = {
+        money: U.GameConst.MAX_CASH,
+        crewSpeaks() {}, greet() {}, talkPerson() {}, async closeTalk() {},
+      };
+      const c = { sys: { rng: { random: () => 149 } }, message() {}, menu: { async waitPrompt() {} } };
+      await U.PortScene.prototype.refused.call({ c, m, buildings }, 1, m.heroInfo());
+      eq("port confiscation leaves a quarter at the 2B cash cap", buildings.money, 500_000_000);
+    }
     clk.portScene = {
       seaYear() {},
       seaMonth() {},

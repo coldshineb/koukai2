@@ -7,7 +7,6 @@ export interface DomSettingsToggle {
   onText: string;
   offText: string;
   hint?: string;
-  defaultOn?: boolean;
   get: () => boolean;
   toggle: () => void | Promise<void>;
 }
@@ -364,26 +363,9 @@ export function runDomSettingsModal(opts: {
       }
       pane.appendChild(createPaneHeader("规则与修复", resetBtn));
 
-      const hasCategorizedDefaults = rules.some(r => r.defaultOn !== undefined);
-      if (hasCategorizedDefaults) {
-        const fixes = rules.filter(r => r.defaultOn);
-        const extensions = rules.filter(r => !r.defaultOn);
-        if (fixes.length) {
-          const secFix = createSection("体验修复", () => `${fixes.filter(r => r.get()).length}/${fixes.length}`);
-          fixes.forEach(item => appendToggleRow(secFix, item, false));
-          pane.appendChild(secFix);
-        }
-        if (extensions.length) {
-          const secExt = createSection("原版扩展", () => `${extensions.filter(r => r.get()).length}/${extensions.length}`);
-          extensions.forEach(item => appendToggleRow(secExt, item, false));
-          pane.appendChild(secExt);
-        }
-      } else {
-        const secAll = createSection("规则开关", () => `${rules.filter(r => r.get()).length}/${rules.length}`);
-        rules.forEach(item => appendToggleRow(secAll, item, false));
-        pane.appendChild(secAll);
-      }
-
+      const sec = createSection("体验修复", () => `${rules.filter(r => r.get()).length}/${rules.length}`);
+      rules.forEach(item => appendToggleRow(sec, item, false));
+      pane.appendChild(sec);
       tabs.push({
         id: "rules",
         label: "规则与修复",

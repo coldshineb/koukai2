@@ -520,7 +520,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
             });
 
             // 配备 (船坞 → 舰队)
-            const availCaptains = collectAvailableCaptains(m, Boolean(c.prefs?.fixPalaceHeroCaptain));
+            const availCaptains = collectAvailableCaptains(m);
             const hasFreeFleetSlot = fleetList.length < GameConst.FLEET_SHIPS;
             const takeBtn = document.createElement("button");
             takeBtn.className = "uw2-btn";

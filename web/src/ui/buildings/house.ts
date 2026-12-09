@@ -1,7 +1,6 @@
 // ui/buildings/house.ts — 住宅一体化工作台
 import { DiscoveryFlag, GameConst, NobleFlag, SkillFlag } from "../../model/flags.ts";
-import { addCashClamped, getCashCap } from "../../core/prefs.ts";
-import { getWorkState, revealEntireWorldMap, setExploreUnrep } from "../../model/world_helpers.ts";
+import { addCashClamped, getWorkState, revealEntireWorldMap, setExploreUnrep } from "../../model/world_helpers.ts";
 import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, preserveScroll, runDomStoryCard, syncTabButtons } from "../modal_base.ts";
 import { ListSelect } from "../dos/listsel.ts";
@@ -234,7 +233,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
                 const nameBytes = ListSelect.colonyRec(c, n);
                 speechText = capMsg(c, 0x1e6 + Math.trunc(v / 25), nameBytes, pay);
                 notice = speechText;
-                house.money = addCashClamped(house.money, pay, c);
+                house.money = addCashClamped(house.money, pay);
                 const hd = m.heroInfo(), add = ((v === 100 ? 15 : 8) * v) & 0xffff;
                 hd.adventureFame = (hd.adventureFame + hsUmin((GameConst.MAX_FAME - hd.adventureFame) & 0xffff, add)) & 0xffff;
                 d.flags |= 0x10;
@@ -365,7 +364,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
                 const total = getWorkState(m).exploreTotal;
                 const hd = m.heroInfo();
                 hd.adventureFame = (hd.adventureFame + hsUmin((GameConst.MAX_FAME - hd.adventureFame) & 0xffff, Math.imul(5, unrep))) & 0xffff;
-                const room = getCashCap(c) - house.money;
+                const room = GameConst.MAX_CASH - house.money;
                 house.money = (house.money + (room > pay ? pay : room)) | 0;
                 setExploreUnrep(m, 0);
                 b.p.panels();
