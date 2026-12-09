@@ -13,6 +13,7 @@ import { Monthly } from "./monthly.ts";
 import { mainEnding } from "./endgame.ts";
 import { runGaidenEnding } from "./gaiden_ending.ts";
 import { GameConst, OptionFlag } from "../model/flags.ts";
+import { completePendingStoryCrew } from "../model/story_crew.ts";
 import type { FleetView, WorldModel } from "../model/schema_views.ts";
 import {
   getDaysAtSea,
@@ -127,6 +128,7 @@ export class GameClock {
 
   // 1b1d2 一个时刻 (港口)
   async slot(): Promise<void> {
+    completePendingStoryCrew(this.m);
     const palette = this.c.palette!;
     const g = this.m.globals;
     switch (palette.fadeState) {                                                      // [a4aa]

@@ -13,6 +13,7 @@ import {
 } from "../model/world_helpers.ts";
 import { calcCargoUsed } from "../domain/fleet.ts";
 import { discardInventorySlot } from "../domain/inventory.ts";
+import { requestStoryCrew } from "../model/story_crew.ts";
 import type { IScenarioHost, ScenarioWindowDef } from "../ui/dos/protocol.ts";
 import { ENV_COMMON, ENV_HERO, ScenarioMemoryAdapter, SC_STRLEN, type ScenarioEnv } from "./scenario_adapter.ts";
 import { runGaidenCallback } from "./gaiden_callbacks.ts";
@@ -501,6 +502,7 @@ export class StoryRunner {
       await this.closeAll();
       if (this.isGaiden && this.host.screenOp) await this.host.screenOp(1);
     } finally {
+      if (this.isGaiden) this.host.endGaidenStage?.();
       this.c.scenarioFallbackArtUrl = prevFallbackArt;
       this.c.scenarioFallbackSpeaker = prevFallbackSpeaker;
     }
@@ -857,11 +859,15 @@ export class StoryRunner {
         return SIG_NONE;
       }
       case "crew_join": {
-        const m = this.m;
-        const maxParty = this.isGaiden ? 30 : GameConst.PARTY_SLOTS;
-        for (let i = 0; i < maxParty; i++) if (m.partyCrew(i) === GameConst.EMPTY_SLOT) { m.setPartyCrew(i, step.person); break; }
-        const pv = m.person(step.person), hv = m.heroPerson();
-        pv.role = 6; pv.fleet = hv.fleet; pv.stayPort = hv.stayPort;
+        const status = requestStoryCrew(this.m, step.person);
+        if (status === "pending") {
+          if (this.cur < 0) this.winOpen(0);
+          else this.clearText();
+          this.showUtf8Text("同伴名單已滿。騰出名額後，這位同伴會自動加入。");
+          await this.host.waitKey();
+        } else if (status === "unavailable") {
+          this.onWarn(`劇本同伴 ${step.person} 無法登記入隊`);
+        }
         return SIG_NONE;
       }
       case "barmaid_love": {
@@ -907,6 +913,13 @@ export class StoryRunner {
         await runGaidenCallback(this, step.group, step.id);
         return SIG_NONE;
       case "stage_nop":
+        if (this.isGaiden && step.stageArgs) {
+          await this.host.playGaidenStageCue?.({
+            rawOp: step.rawOp,
+            stageArgs: step.stageArgs,
+            movement: step.movement,
+          });
+        }
         return SIG_NONE;
       case "ending":
         this.blackout = false;

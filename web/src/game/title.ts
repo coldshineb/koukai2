@@ -5,6 +5,7 @@ import { SaveFile } from "../save/savefile.ts";
 import { NewGame, type NewGameData } from "./newgame.ts";
 import { loadPortAssets } from "../scenes/port.ts";
 import { GameConst, MenuId, OptionFlag } from "../model/flags.ts";
+import { completePendingStoryCrew, recoverMissingGideon } from "../model/story_crew.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import { activateCampaign } from "../model/campaign.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
@@ -185,6 +186,8 @@ export class Title {
     this.c.buf0c8e = st.loadSaveBytes(slot);                      // 读入缓冲 [0c8e] 的 0x300 bytes
     if (extBytes) st.loadExtBytes?.(extBytes);
     if (Array.isArray(extraTradeLogs)) st.extraTradeLogs = extraTradeLogs;
+    recoverMissingGideon(st.model);
+    completePendingStoryCrew(st.model);
     let o = g.options;
     if (!(o & (OptionFlag.SCENARIO | OptionFlag.ENDING_READY))) {
       g.heroChap = GameConst.EMPTY_SLOT;

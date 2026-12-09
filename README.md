@@ -90,10 +90,11 @@ Android 正式版签名可通过被忽略的 `android/keystore.properties` 或�
 ## 测试
 
 ```bash
-npm run test:ui        # 现代 UI 弹窗与全建筑工作台测试（48 项）
-npm run test:gaiden    # 外传战役、剧本、要塞与结局测试（25 项）
-npm run test:domain    # 经济、舰队、海上消耗与数据解码测试（175 项）
-npm run test:story     # 本篇剧本与虚拟机测试（25 项）
+npm run test:gaiden      # 外传战役、剧本、舰队布局、决斗与要塞
+npm run test:domain      # 经济、舰队与海上规则
+npm run test:story       # 本篇剧本与王室／公会委托
+npm run test:story:sweep # 两个战役各剧本入口的读档一致性
+npm run test:save        # 存档兼容、跨端存储与平台桥接
 npm run test:save      # 存档兼容、跨端存储与平台桥接测试（69 项）
 npm run test:keepalive # 标签页防休眠与紧急自动存档测试（3 项）
 npm run test:prep && npm run test:data   # 世界初值编解码校验

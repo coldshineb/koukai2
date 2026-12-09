@@ -26,8 +26,9 @@
     "test:save": "node tools/emu/save_tests.js && node tools/emu/platform_storage_tests.mjs",
     "test:ui": "node tools/emu/ui_modal_tests.mjs && node tools/emu/building_workbenches_tests.mjs",
     "test:keepalive": "node tools/emu/keep_alive_tests.mjs",
-    "test:story": "node tools/emu/story_tests.mjs && node tools/emu/commission_regressions.mjs",
-    "test:gaiden": "node tools/emu/gaiden_tests.mjs",
+    "test:story": "node tools/emu/story_tests.mjs && node tools/emu/commission_regressions.mjs && node tools/emu/story_crew_regressions.mjs",
+    "test:story:sweep": "node tools/emu/story_sweep.mjs",
+    "test:gaiden": "node tools/emu/gaiden_tests.mjs && node tools/emu/gaiden_fleet_layout_regressions.mjs && node tools/emu/gaiden_combat_story_regressions.mjs && node tools/emu/gaiden_voyage_tests.mjs && node tools/emu/gaiden_stage_regressions.mjs",
     "lift:stories": "node tools/lift_stories.mjs",
     "test:fast": "npm run test:prep && node tools/emu/run_regress.js --fast",
     "test:all": "npm run test:prep && node tools/emu/run_regress.js --all"
