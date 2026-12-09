@@ -29,7 +29,7 @@ import { initEditContextMenu } from "./ui/edit_context_menu.ts";
 import { GameClock } from "./game/clock.ts";
 import { isCombatInProgress } from "./game/combat_lifecycle.ts";
 import { playHdOpening } from "./ui/modern/hd_opening_player.ts";
-import { playHdGaidenEnding, playHdUw2Ending, type Uw2EndingInputParams } from "./ui/modern/hd_ending_player.ts";
+import { playHdGaidenEnding, playHdUw2Ending } from "./ui/modern/hd_ending_player.ts";
 import { MainExit, mainEnding } from "./game/endgame.ts";
 import { duelFromScenario } from "./scenes/duel.ts";
 import { loadPortAssets } from "./scenes/port.ts";
@@ -387,11 +387,12 @@ function frame(ts: number): void {
     } catch (e) {
       if (!(e instanceof MainExit)) throw e;
       ctx.bgm.optionOff = null;
-      if ("campaign" in e.params && e.params.campaign === "gaiden" || ctx.state.campaign === "gaiden") {
-        const gp = "campaign" in e.params && e.params.campaign === "gaiden" ? e.params : null;
+      const params = e.params;
+      if ("campaign" in params || ctx.state.campaign === "gaiden") {
+        const gp = "campaign" in params ? params : null;
         await playHdGaidenEnding(ctx, gp?.code ?? e.code, gp?.hero ?? ctx.state.model.globals.hero);
       } else {
-        await playHdUw2Ending(ctx, e.params as Uw2EndingInputParams);
+        await playHdUw2Ending(ctx, e.uw2Ending ?? params);
       }
       // 结局播完后回到主菜单：重置状态、调色盘、时钟倍速与 GPU/图集缓存，避免内存驻留与黑屏
       ctx.scenarioFallbackArtUrl = null;

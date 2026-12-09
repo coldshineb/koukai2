@@ -1,21 +1,30 @@
 // endgame.ts — MAIN.EXE 1764f (0fea:77af) 的结局分支: code 0..5 = 剧本结局 (剧本命令 F4), 0x0f = 爵位 9 (王宫 2ac50) (RE_NOTES 34.1 / 34.8)
 // 原版: 对话窗口 0x2ea → 保存进度 (16ee2 → 16cf0) → 淡黑 → 175ca 收尾 → INT 65h 把 主角名字符串、国籍 ×2、核对值 交给 KOUKAI2.COM → 结束码 1
-//   → KOUKAI2.COM 运行 END.EXE (game/ending.ts)。网页版以 MainExit 例外带着同样的参数离开游戏循环, 由 main.ts 接着运行结局。
+//   → KOUKAI2.COM 运行 END.EXE (game/ending.ts)。MainExit 保留原版参数，并另带高清结局使用的结构化数据。
+import { isPureUtf8FrameBytes } from "../core/utf8_cstr.ts";
 import { Commands, type CommandsSceneHost } from "../scenes/commands.ts";
 import { GameConst, OptionFlag } from "../model/flags.ts";
 import { getUI } from "../ui/dos/legacy_presenter.ts";
-import { captureConsoleText, toSimp } from "../ui/text_util.ts";
+import { captureConsoleText, decodeCleanCstr, toSimp } from "../ui/text_util.ts";
 
 export type MainExitParams =
   | { campaign: "gaiden"; hero: number; code: number | "duelDefeat" }
   | { v3: number; v4: number; v5: number; name: Uint8Array };
+
+export interface Uw2EndingPresentation {
+  hero: number;
+  isRank9: boolean;
+  nation: number;
+  givenName?: string;
+  familyName?: string;
+}
 
 export class MainExit extends Error {
   mainExit: true;
   code: number;
   params: MainExitParams;
 
-  constructor(code: number, params: MainExitParams) {
+  constructor(code: number, params: MainExitParams, readonly uw2Ending?: Uw2EndingPresentation) {
     super("main exit " + code);
     Object.defineProperty(this, "name", { value: "MainExit" });
     this.mainExit = true;
@@ -93,20 +102,28 @@ export async function mainEnding(scene: EndgameSceneHost, code: number): Promise
   palette.stopCycle?.();
   // DS:bb14 = 主角名 + DS:a3d7 (" ") + 姓; KOUKAI2.COM (AH=01) 拷贝 0x15 bytes
   const hero = m.heroPerson();
-  const z = (a: Uint8Array): number[] => {
-    const b = Array.from(a);
-    const i = b.indexOf(0);
-    return i < 0 ? b : b.slice(0, i);
+  const z = (bytes: Uint8Array): Uint8Array => {
+    const end = bytes.indexOf(0);
+    return end < 0 ? bytes : bytes.subarray(0, end);
   };   // 4d1a / 4d31 strcpy / strcat
-  const s = [...z(hero.givenNameBytes), 0x20, ...z(hero.familyNameBytes), 0];
+  const givenBytes = z(hero.givenNameBytes), familyBytes = z(hero.familyNameBytes);
+  const s = [...givenBytes, 0x20, ...familyBytes, 0];
   const name = new Uint8Array(0x15);
   name.set(s.slice(0, 0x15));
-  let cd = code;
-  let nation = 0;
-  if (code === 0x0f) {
-    cd = 0x100 | g.hero;
-    nation = hero.face & 0x0f;
-  }
+  const isRank9 = code === 0x0f;
+  const cd = isRank9 ? 0x100 | g.hero : code;
+  const nation = isRank9 ? hero.face & 0x0f : 0;
   const chk = (((cd << 7) | nation) ^ 0x1565) & 0xffff;
-  throw new MainExit(code, { v3: nation, v4: nation, v5: chk, name });   // INT 65h AH=1 / 3 / 4 / 5, 2f6e, 3531(1)
+  // 高清版不依赖固定国籍的旧校验表，也不需要将两个名字塞入同一个定长缓冲区。
+  const decodeName = (bytes: Uint8Array): string | undefined => (
+    isPureUtf8FrameBytes(bytes) ? c.codec?.decode(bytes) : decodeCleanCstr(c.codec, bytes)
+  ) || undefined;
+  const uw2Ending = isRank9 || (code >= 0 && code < 6) ? {
+    hero: isRank9 ? g.hero : code,
+    isRank9,
+    nation: hero.face & 7,
+    givenName: decodeName(givenBytes),
+    familyName: decodeName(familyBytes),
+  } : undefined;
+  throw new MainExit(code, { v3: nation, v4: nation, v5: chk, name }, uw2Ending);  // 保留 INT 65h AH=1 / 3 / 4 / 5
 }

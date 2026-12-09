@@ -16,8 +16,10 @@ fs.writeFileSync(
   `
 export { GameState } from "../../web/src/game/state.ts";
 export { Title } from "../../web/src/game/title.ts";
+export { MainExit, mainEnding } from "../../web/src/game/endgame.ts";
 export { TextCodec, encodeState } from "../../web/src/game/data.ts";
 export { Font } from "../../web/src/core/font.ts";
+export { encodeUtf8FieldBytes } from "../../web/src/core/utf8_cstr.ts";
 export { TextConsole } from "../../web/src/ui/dos/console.ts";
 export { cprintf } from "../../web/src/ui/dos/printf.ts";
 export { Buildings } from "../../web/src/scenes/buildings.ts";
@@ -29,9 +31,10 @@ export { Bank } from "../../web/src/scenes/bank.ts";
 export { ItemShop } from "../../web/src/scenes/itemshop.ts";
 export { Gamble } from "../../web/src/scenes/gamble.ts";
 export { ModernGameUI } from "../../web/src/ui/modern/presenter.ts";
+export { decodeUw2EndingParams } from "../../web/src/ui/modern/hd_ending_player.ts";
 export { toSimp } from "../../web/src/ui/t2s.ts";
 export { GameConst, ShipSlotFlag, SkillFlag, NobleFlag, ItemFlag, OptionFlag } from "../../web/src/model/flags.ts";
-export { writeCstrAtAddr, heroFleet, fleetShipSlot } from "../../web/src/model/world_helpers.ts";
+export { writeCstrAtAddr, writePersonNamePart, heroFleet, fleetShipSlot } from "../../web/src/model/world_helpers.ts";
 `,
   "utf8",
 );
@@ -714,6 +717,79 @@ for (const [campaign, foreign, ready, commonChap] of [
     assert.equal(await outcome, "closed");
   }));
 }
+
+function setupEndingHandoff(h) {
+  const saves = [];
+  h.c.win.stack = [];
+  h.c.palette = { fadeBlack: async () => {} };
+  h.c.ui.stage.enterClassicFramebuffer = () => {};
+  h.c.ui.stage.hideAllHuds = () => {};
+  h.c.ui.primitives.showStoryCard = async () => true;
+  h.scene.commands = { save: async kind => saves.push(kind) };
+  return saves;
+}
+
+await test("A naturalized Duke gets the HD ending for the new country through the palace audience", () => withFakeDom(async ({ fakeBody, findAll }) => {
+  const h = createBuildingHarness(fakeBody);
+  const g = h.m.globals;
+  const nation = 1;
+  h.scene.port = g.port = h.m.country(nation).capitalPort;
+  g.options = M.OptionFlag.SCENARIO | M.OptionFlag.ENDING_READY;
+  g.heroChap = M.GameConst.EMPTY_SLOT;
+  g.commonChap = 0;
+  h.m.heroInfo().rank = 9;
+  const saves = setupEndingHandoff(h);
+  const pending = h.b.enter(5).catch(error => error);
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  await tick();
+  const click = (label, cls) => {
+    const modal = findAll(fakeBody, el => el.classList?.contains("uw2-modal"))[0];
+    const button = findAll(modal, el => el.tagName === "BUTTON" && el.textContent === label
+      && (!cls || el.classList.contains(cls)))[0];
+    assert.ok(button && !button.disabled, label);
+    button.click();
+  };
+  click("许可与归化");
+  click("申请国籍");
+  click("是");
+  assert.equal(h.m.heroPerson().face & 7, nation);
+  click("晋见国王", "uw2-tab-btn");
+  click("晋见国王", "uw2-btn-primary");
+  const ending = await Promise.race([pending, tick().then(() => "still open")]);
+  assert.ok(ending instanceof M.MainExit, String(ending));
+  assert.deepEqual(saves, [3]);
+  assert.equal(g.options & M.OptionFlag.ENDING_READY, 0);
+  assert.deepEqual(Object.keys(ending.params), ["v3", "v4", "v5", "name"], "DOS handoff stays unchanged");
+  assert.equal(ending.params.v5, (((0x100 << 7) | nation) ^ 0x1565) & 0xffff);
+  assert.deepEqual(M.decodeUw2EndingParams(ending.uw2Ending ?? ending.params, codec), {
+    hero: 0, isRank9: true, nation, givenName: "约翰", familyName: "法雷尔", valid: true,
+  });
+}));
+
+await test("UW2 scenario-ending handoff preserves full UTF-8 names with internal spaces", () => withFakeDom(async ({ fakeBody }) => {
+  for (const [givenName, familyName] of [
+    ["林小雪", "欧阳明"],
+    ["Anne Marie", "de la Vega"],
+    ["Captain Anne Marie", "歐陽明"],
+  ]) {
+    const h = createBuildingHarness(fakeBody);
+    const saves = setupEndingHandoff(h);
+    for (const [family, value] of [[false, givenName], [true, familyName]]) {
+      const bytes = new Uint8Array(13);
+      bytes.set(M.encodeUtf8FieldBytes(value, 12));
+      M.writePersonNamePart(h.m.heroPerson(), family, bytes);
+    }
+    await assert.rejects(M.mainEnding(h.scene, 0), error => {
+      assert.ok(error instanceof M.MainExit);
+      assert.equal(error.params.name.length, 0x15);
+      assert.deepEqual(M.decodeUw2EndingParams(error.uw2Ending ?? error.params, codec), {
+        hero: 0, isRank9: false, nation: 0, givenName, familyName, valid: true,
+      });
+      return true;
+    });
+    assert.deepEqual(saves, [2]);
+  }
+}));
 
 await test("Audience gives a blocking story the screen once and respects its abort", () => withFakeDom(async ({ fakeBody, findAll }) => {
   const h = createBuildingHarness(fakeBody);

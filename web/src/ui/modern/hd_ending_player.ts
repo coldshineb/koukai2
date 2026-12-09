@@ -129,9 +129,7 @@ export function decodeUw2EndingParams(params: Uw2EndingInputParams, codec?: any)
 }
 
 function applyTemplate(tpl: string, given: string, family: string): string {
-  return (tpl ?? "")
-    .replace(/\{given\}/g, given)
-    .replace(/\{family\}/g, family);
+  return (tpl ?? "").replace(/\{(given|family)\}/g, (_, field) => field === "given" ? given : family);
 }
 
 function preloadImage(url: string | null | undefined): Promise<HTMLImageElement | null> {
