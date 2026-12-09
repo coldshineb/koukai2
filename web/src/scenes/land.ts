@@ -43,6 +43,7 @@ export class Land {
   b: Buildings;
   S: unknown;
   rt: LandRT;
+  private readonly visitId: number;
   workbench: LandWorkbench | null;
 
   constructor(sea: SeaScene) {
@@ -52,12 +53,13 @@ export class Land {
     this.b = sea.b;
     this.S = sea.SS;
     this.rt = (this.c.landRT ??= { b8e0: 0, bc18: 0 });
+    this.visitId = sea.landVisitId;
     this.workbench = null;
   }
 
   get m(): WorldModel { return this.c.state.model; }
   get ui(): IGameUI { return getUI(this.c); }
-  get flag(): number { return this.sea.landFlag ?? 0; }                         // [b8de] (BSS 初值 0)
+  get flag(): number { return this.sea.landFlag; }                              // DOS [b8de] starts at 1 (ordinary coast)
   disc(): DiscoveryView { return this.m.discovery(this.m.globals.discoveryId); }       // seg0:5cce
   present(i: number): boolean { return (heroShipSlot(this.m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE; }
 
@@ -115,8 +117,10 @@ export class Land {
         g.discoveryId = GameConst.EMPTY_SLOT;
         return;
       }
-    } else if (this.sea.landFlag == null && landed !== SeaFlag2.LANDED_MASK) {
-      this.sea.landFlag = landed === 0x08 ? 1 : 0;
+    } else {
+      // Native and remake saves encode coast / desert / village as 08 / 10 / 18.
+      // Both fresh and reused scenes must use the saved site, not the last visit.
+      this.sea.landFlag = landed === 0x10 ? 0 : 1;
     }
     const r = sys.rng.random(100);                                      // 4dc4
     this.rt.b8e0 = ((m.heroPerson().getStats(7) * this.flag) & 0xffff) > r ? 1 : 0;
@@ -128,7 +132,7 @@ export class Land {
 
   stay(discovery: boolean): void {
     const g = this.m.globals;
-    g.seaFlags2 = (g.seaFlags2 & 0x7f) | (discovery ? 0x38 : this.flag ? 0x28 : 0x30);
+    g.seaFlags2 = (g.seaFlags2 & ~(0x80 | SeaFlag2.LANDED_MASK)) | (discovery ? 0x38 : this.flag ? 0x28 : 0x30);
   }
 
   landTitle(): string {
@@ -212,7 +216,7 @@ export class Land {
   }
 
   explorationInterrupted(): boolean {
-    return Boolean(this.c.palette!.ending) || this.sea.timeAbort() || this.m.globals.port !== GameConst.EMPTY_SLOT;
+    return this.visitId !== this.sea.landVisitId || Boolean(this.c.palette!.ending) || this.sea.timeAbort() || this.m.globals.port !== GameConst.EMPTY_SLOT;
   }
 
   mustLeave(): boolean {
@@ -529,6 +533,11 @@ export class Land {
     await this.ui.workbenches.runLandWater(this, async () => {});
   }
 
+  // A whole barrel costs one cargo slot. Stored supply points are read as signed words.
+  private waterRoom(maxCargo: number, usedCargo: number, water: number): number {
+    return Math.max(0, Math.min(maxCargo - usedCargo, Math.floor((0x7fff - water) / 10)));
+  }
+
   // 现代羊皮纸多船一体化上陆补水工作台（单窗批量调配各船水量、按粮补水/全补满）
   waterOptions() {
     const m = this.m;
@@ -543,7 +552,7 @@ export class Land {
       const ship = m.ship(slotView.ship);
       const usedCargo = this.b.cargoUsed(slot);
       const maxCargo = ldS16(ship.maxCargo);
-      const free = Math.max(0, maxCargo - usedCargo);
+      const free = this.waterRoom(maxCargo, usedCargo, cs.water);
       ships.push({
         slot,
         name: toSimp(decodeCleanCstr(codec, ship.nameBytes)),
@@ -565,9 +574,12 @@ export class Land {
   applyWater(adds: Iterable<[number, number]>): void {
     const m = this.m;
     for (const [slot, add] of adds) {
-      if (add <= 0) continue;
+      if (!Number.isInteger(slot) || slot < 0 || slot >= GameConst.FLEET_SHIPS || !this.present(slot)
+        || !Number.isFinite(add) || add < 1) continue;
       const cs = m.crewSlot(slot);
-      cs.water = Math.imul(Math.trunc(ldS16(cs.water) / 10) + add, 10) & 0xffff;
+      const ship = m.ship(heroShipSlot(m, slot).ship);
+      const room = this.waterRoom(ldS16(ship.maxCargo), this.b.cargoUsed(slot), cs.water);
+      cs.water += Math.min(room, Math.trunc(add)) * 10;
     }
     this.sea.seaPanel();                                                // 8067
   }

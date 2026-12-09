@@ -47,14 +47,11 @@ export function calcLandWaterMatchFood(ships: readonly LandWaterShip[]): Map<num
     const prev = out.get(s.slot) || 0;
     const avail = Math.max(0, s.free - prev);
     if (avail <= 0 || targetRaw <= 0) return;
-    const lostRem = prev === 0 ? (Math.max(0, s.waterRaw) % 10) : 0;
-    const want = Math.ceil((targetRaw + lostRem) / 10);
+    const want = Math.ceil(targetRaw / 10);
     const take = Math.min(avail, Math.max(0, want));
     if (take <= 0) return;
-    const beforeRaw = prev > 0 ? (Math.trunc(s.waterRaw / 10) + prev) * 10 : s.waterRaw;
-    const afterRaw = (Math.trunc(s.waterRaw / 10) + prev + take) * 10;
     out.set(s.slot, prev + take);
-    remRaw = Math.max(0, remRaw - Math.max(0, afterRaw - beforeRaw));
+    remRaw = Math.max(0, remRaw - take * 10);
   };
 
   // 第 1 轮：优先补足单船水 < 粮的缺口
@@ -135,7 +132,7 @@ export function mountDomLandWater(
     for (const s of ships) {
       const add = draft.get(s.slot) || 0;
       totalAdd += add;
-      nextWaterRaw += add > 0 ? (Math.trunc(s.waterRaw / 10) + add) * 10 : Math.max(0, s.waterRaw);
+      nextWaterRaw += Math.max(0, s.waterRaw) + add * 10;
     }
     const nextWaterDays = totalCrew > 0 ? Math.trunc(nextWaterRaw / totalCrew) : 0;
     const sailDays = totalCrew > 0 ? Math.trunc(Math.min(nextWaterRaw, totalFoodRaw) / totalCrew) : 0;
@@ -213,13 +210,13 @@ export function mountDomLandWater(
     const stepBtns = rowSeg.buttons.slice(0, 4);
     const maxBtn = rowSeg.buttons[4];
 
-    const curWater = Math.trunc(s.waterRaw / 10);
+    const curWater = s.waterRaw / 10;
     const curFood = Math.trunc(s.foodRaw / 10);
 
     rowSyncs.push(() => {
       const v = draft.get(s.slot) || 0;
       metaLine.textContent = v > 0
-        ? `水 ${curWater} → ${curWater + v} · 粮 ${curFood} · 货舱 ${s.usedCargo} → ${s.usedCargo + v}/${s.maxCargo}（余 ${s.free - v}）`
+        ? `水 ${curWater} → ${(s.waterRaw + v * 10) / 10} · 粮 ${curFood} · 货舱 ${s.usedCargo} → ${s.usedCargo + v}/${s.maxCargo}（余 ${s.free - v}）`
         : `水 ${curWater} · 粮 ${curFood} · 货舱 ${s.usedCargo}/${s.maxCargo}（余 ${s.free}）`;
       slider.value = String(v);
       deltaBadge.textContent = v > 0 ? `+${v}` : "0";
