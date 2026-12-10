@@ -11,7 +11,7 @@ export async function testBrowserInteractions(M, test, withFakeDom) {
       const schema = json("data/schema"), codec = new M.TextCodec(json("font/charmap"));
       const state = new M.GameState(M.encodeState(json("gaiden/data/world_miranda"), schema, codec), schema);
       state.setCampaign("gaiden");
-      const m = state.model, host = new M.ModernScenarioHost({ state, codec }, fakeBody, () => null, {});
+      const m = state.model, host = new M.ScenarioHost({ state, codec }, fakeBody, () => null, {});
       for (let i = 0; i < 20; i++) m.setInventory(i, i + 1);
       m.item(20).kindFlags |= 0x10;
       const oldFlags = m.item(20).kindFlags;
@@ -35,7 +35,7 @@ export async function testBrowserInteractions(M, test, withFakeDom) {
   await test("Nested modals own keys and context menu, trap Tab/Shift+Tab and restore focus after Escape", () =>
     withFakeDom(async ({ fakeDoc, fakeBody, fakeWin }) => {
       fakeDoc.querySelector = s => fakeBody.querySelector(s);
-      const host = new M.ModernScenarioHost({}, fakeBody, () => null, {});
+      const host = new M.ScenarioHost({}, fakeBody, () => null, {});
       let answer = "pending"; const done = host.confirmYesNo().then(v => { answer = v; });
       const promptButton = fakeDoc.activeElement;
       const modal = M.createDomModal({ title: "设置" });
@@ -65,7 +65,7 @@ export async function testBrowserInteractions(M, test, withFakeDom) {
     withFakeDom(async ({ fakeWin, fakeDoc, fakeBody }) => {
       const stage = fakeDoc.createElement("div"), canvas = fakeDoc.createElement("canvas");
       stage.id = "uw2-stage"; stage.append(canvas); fakeBody.append(stage); fakeDoc.removeEventListener = () => {};
-      const host = new M.ModernScenarioHost({}, stage, () => null, {});
+      const host = new M.ScenarioHost({}, stage, () => null, {});
       let page = 0;
       const done = (async () => { for (; page < 2; page++) await host.waitKey(); })();
       const p = (x, id = 1) => ({ identifier: id, clientX: x, clientY: 4 });

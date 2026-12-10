@@ -1,10 +1,14 @@
 // model/campaign.ts — 双战役隔离配置与热切换 (UW2 本篇 1521 vs 外传 Gaiden 1524)
-import { loadJSON } from "../core/assets.ts";
-import { encodeState } from "../game/data.ts";
-import { decodePortMapJson, decodeZaDatJson } from "../decoders/bin_json.ts";
+import type { GaidenGoodsNameTable, GaidenPersonNameTable } from "../data/name_items.ts";
+import type { GaidenIntroData } from "../game/gaiden_intro.ts";
+import type { GaidenEndingData } from "../game/gaiden_ending.ts";
+import { loadJSON } from "../platform/assets.ts";
+import { GAIDEN_BGM, type BgmGaidenOverlay } from "../platform/bgm_tracks.ts";
+import { encodeState } from "../data/state_data.ts";
+import { applyPortMapOverlay, applyZaOverlay, decodePortMapJson, decodeZaDatJson, type PortMapJson, type ZaDatJson } from "../data/bin_json.ts";
 import { DS } from "./schema_views.ts";
-import { EXT_TAIL_SIZE } from "../game/state.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
+import { EXT_TAIL_SIZE } from "./state.ts";
+import { getUI } from "../ports/protocol.ts";
 
 export type CampaignId = "uw2" | "gaiden";
 
@@ -56,15 +60,15 @@ export interface GaidenAssetBundle {
   initStateSalvador: Uint8Array;
   initExtSalvador: Uint8Array;
   artManifest: any;
-  bgmMap: any;
+  bgmMap: BgmGaidenOverlay;
   za: Uint8Array;
   map: Uint8Array;
   colony: any;
   itemMes: any;
-  personNames: { givenUtf8: string[]; familyUtf8: string[]; given: string[]; family: string[] };
-  goodsNames: { items: string[]; itemsTrad: string[] };
-  introData: any;
-  endingData: any;
+  personNames: GaidenPersonNameTable;
+  goodsNames: GaidenGoodsNameTable;
+  introData: GaidenIntroData;
+  endingData: GaidenEndingData;
 }
 
 function writeCstr(buf: Uint8Array, off: number, maxLen: number, str: string, codec: any): void {
@@ -163,7 +167,6 @@ export async function loadGaidenAssets(ctx: any): Promise<GaidenAssetBundle> {
     worldMiranda,
     worldSalvador,
     artManifest,
-    bgmMap,
     zaJson,
     mapJson,
     colony,
@@ -176,15 +179,22 @@ export async function loadGaidenAssets(ctx: any): Promise<GaidenAssetBundle> {
     loadJSON(`${A}/gaiden/data/world_miranda.json`),
     loadJSON(`${A}/gaiden/data/world_salvador.json`),
     loadJSON(`${A}/art/gaiden/manifest.json`),
-    loadJSON(`${A}/gaiden/data/bgm_gaiden.json`),
     loadJSON(`${A}/gaiden/data/za_dat.json`),
     loadJSON(`${A}/gaiden/data/portmap.json`),
     loadJSON(`${A}/gaiden/text/colony.json`),
     loadJSON(`${A}/gaiden/text/item_mes.json`),
-    loadJSON(`${A}/gaiden/data/person_names.json`),
-    loadJSON(`${A}/gaiden/data/goods_names.json`),
-    loadJSON(`${A}/gaiden/data/intro_data.json`),
-    loadJSON(`${A}/gaiden/data/ending_data.json`),
+    loadJSON<GaidenPersonNameTable>(`${A}/gaiden/data/person_names.json`),
+    loadJSON<GaidenGoodsNameTable>(`${A}/gaiden/data/goods_names.json`),
+    loadJSON<GaidenIntroData>(`${A}/gaiden/data/intro_data.json`),
+    loadJSON<GaidenEndingData>(`${A}/gaiden/data/ending_data.json`),
+  ]);
+
+  // A direct Gaiden launch can precede the first main port. When already loaded,
+  // use the decoded main buffers instead of loading the full assets a second time.
+  const mainMaps = ctx._uw2PortOverrides;
+  const [baseZa, baseMap] = mainMaps ? [mainMaps.za, mainMaps.map] : await Promise.all([
+    loadJSON<ZaDatJson>(`${A}/data/za_dat.json`, { cache: false }).then(decodeZaDatJson),
+    loadJSON<PortMapJson>(`${A}/data/portmap.json`, { cache: false }).then(decodePortMapJson),
   ]);
 
   const initStateMiranda = encodeState(worldMiranda, ctx.schema, ctx.codec);
@@ -200,9 +210,9 @@ export async function loadGaidenAssets(ctx: any): Promise<GaidenAssetBundle> {
     initStateSalvador,
     initExtSalvador,
     artManifest,
-    bgmMap,
-    za: decodeZaDatJson(zaJson),
-    map: decodePortMapJson(mapJson),
+    bgmMap: GAIDEN_BGM,
+    za: applyZaOverlay(baseZa, zaJson),
+    map: applyPortMapOverlay(baseMap, mapJson),
     colony,
     itemMes,
     personNames,
@@ -252,12 +262,13 @@ export async function activateCampaign(
     const gd = await loadGaidenAssets(ctx);
     ctx.gaidenAssets = gd;
     ctx.art?.setCampaignOverlay?.(gd.artManifest, "gaiden");
+    void ctx.art?.preloadUiArt?.().catch(() => {});
     ctx.bgm?.setCampaignOverlay?.(gd.bgmMap);
-    // 必须等待外传 HD 角色贴图就绪后再进场景，避免首帧因 chars 未加载完成回退到 2D 纯色地板闪屏
+    // 必须等待外传角色贴图就绪后再进场景，避免首帧因 chars 未加载完成回退到 2D 纯色地板闪屏
     if (ctx.art) {
       await ctx.art.preloadUrls([
         ctx.art.sheetUrl?.("chars"),
-        ctx.art.hdSheetNormalUrl?.("chars"),
+        ctx.art.sheetNormalUrl?.("chars"),
       ]).catch(() => {});
     }
     if (ctx.portAssets) {
@@ -271,11 +282,11 @@ export async function activateCampaign(
       const snap = isSalvador ? gd.initStateSalvador : gd.initStateMiranda;
       const ext = isSalvador ? gd.initExtSalvador : gd.initExtMiranda;
       ctx.initState = snap;
-      ctx.initExtState = ext;
       ctx.state.resetFromSnapshot(snap, ext);
     }
   } else {
     ctx.art?.setCampaignOverlay?.(null, "");
+    void ctx.art?.preloadUiArt?.().catch(() => {});
     ctx.bgm?.setCampaignOverlay?.(null);
     if (ctx.portAssets && ctx._uw2PortOverrides) {
       ctx.portAssets.za = ctx._uw2PortOverrides.za;
@@ -284,7 +295,6 @@ export async function activateCampaign(
       ctx.portAssets.itemMes = ctx._uw2PortOverrides.itemMes;
     }
     ctx.initState = ctx._uw2InitState;
-    ctx.initExtState = null;
     if (!opts.skipStateReset) {
       ctx.state.resetFromSnapshot(ctx._uw2InitState, null);
     }

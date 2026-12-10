@@ -1,11 +1,11 @@
 // ui/battle_hud.ts — 海战 HUD、战场 Canvas 视图与信息弹窗
 // 左侧 (20, 10, 728×700) 渲染 1.75× 缩放六角格海战场，右侧显示旗舰状态、风向与战术小地图。
 import { createDomModal, createScrollMemory, getPersonPortraitSrc } from "./modal_base.ts";
-import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
-import { getWebUiScale } from "../core/ui_scale.ts";
-import type { Screen } from "../core/screen.ts";
+import { encodeUtf8FieldBytes } from "../text/utf8_cstr.ts";
+import { getWebUiScale } from "../platform/ui_scale.ts";
+import type { Screen } from "../app/screen.ts";
 import type { NavalBattle } from "../scenes/battle.ts";
-import type { BattleCapturePick } from "./dos/protocol.ts";
+import type { BattleCapturePick } from "../ports/protocol.ts";
 import {
   renderPersonDetailsCard,
   renderPersonIdentityHead,
@@ -14,7 +14,7 @@ import {
   type PersonInfoMeta,
 } from "./info_cards.ts";
 import { hideDomWorldHud } from "./world_hud.ts";
-import { decodeCleanCstr, toSimp } from "./text_util.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import {
   fleetByAddr,
@@ -29,9 +29,9 @@ import { isFortressCoreProtected } from "../game/gaiden_fortress.ts";
 import {
   battleHexCenter,
   type BattleViewport,
-  renderHdBattle,
+  renderBattle,
   resetBattleSmoothState,
-} from "../renderer/battle_hd.ts";
+} from "../renderer/battle_view.ts";
 
 export const BATTLE_VIEWPORT = { x: 20, y: 10, w: 728, h: 700, srcW: 416, srcH: 400 };
 
@@ -66,18 +66,18 @@ export function computeBattleMinimapCenter(relX: number, relY: number): { cx: nu
 }
 
 function resetBattleCamOverride(battle: NavalBattle) {
-  if (!battle || !battle._hdCamOverride) return;
-  battle._hdCamOverride = null;
+  if (!battle || !battle._camOverride) return;
+  battle._camOverride = null;
   if (battle.c?.scr) battle.c.scr.dirty = true;
   if (miniResetBtn) miniResetBtn.style.display = "none";
   statusCard?.classList.remove("is-panned");
 }
 
 function panBattleFromMinimap(battle: NavalBattle, clientX: number, clientY: number) {
-  if (!battle || !miniCanvas || battle._hdPickActive || document.body?.dataset.uw2Modal === "open") return;
+  if (!battle || !miniCanvas || battle._pickActive || document.body?.dataset.uw2Modal === "open") return;
   const rect = miniCanvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
-  battle._hdCamOverride = computeBattleMinimapCenter((clientX - rect.left) / rect.width, (clientY - rect.top) / rect.height);
+  battle._camOverride = computeBattleMinimapCenter((clientX - rect.left) / rect.width, (clientY - rect.top) / rect.height);
   if (battle.c?.scr) battle.c.scr.dirty = true;
   if (miniResetBtn) miniResetBtn.style.display = "";
   statusCard?.classList.add("is-panned");
@@ -101,7 +101,7 @@ function ensureBattleRoot(): HTMLElement | null {
   statusCard = document.createElement("div");
   statusCard.className = "uw2-card uw2-battle-card uw2-battle-status-card";
   statusCard.addEventListener("click", () => {
-    if (activeBattle?._hdCamOverride) resetBattleCamOverride(activeBattle);
+    if (activeBattle?._camOverride) resetBattleCamOverride(activeBattle);
   });
 
   const miniCard = document.createElement("div");
@@ -127,7 +127,7 @@ function ensureBattleRoot(): HTMLElement | null {
   let dragging = false;
   miniCanvas.addEventListener("pointerdown", e => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (!activeBattle || activeBattle._hdPickActive || document.body?.dataset.uw2Modal === "open") return;
+    if (!activeBattle || activeBattle._pickActive || document.body?.dataset.uw2Modal === "open") return;
     e.preventDefault();
     e.stopPropagation();
     dragging = true;
@@ -147,7 +147,7 @@ function ensureBattleRoot(): HTMLElement | null {
   miniCanvas.addEventListener("pointerup", endDrag);
   miniCanvas.addEventListener("pointercancel", endDrag);
   miniCanvas.addEventListener("contextmenu", e => {
-    if (!activeBattle?._hdCamOverride) return;
+    if (!activeBattle?._camOverride) return;
     e.preventDefault();
     e.stopPropagation();
     resetBattleCamOverride(activeBattle);
@@ -184,7 +184,7 @@ export function hideDomBattleHud() {
   if (msgCard) msgCard.style.display = "flex";
   if (miniResetBtn) miniResetBtn.style.display = "none";
   statusCard?.classList.remove("is-panned");
-  if (activeBattle) activeBattle._hdCamOverride = null;
+  if (activeBattle) activeBattle._camOverride = null;
   activeBattle = null;
   hideBattleHoverCard();
   delete document.body.dataset.uw2Battle;
@@ -370,8 +370,8 @@ function bindBattleCanvasPick(
 ): () => void {
   const scr = battle?.c?.scr;
   const clearHover = () => {
-    if (battle._hdHoverShip) {
-      battle._hdHoverShip = 0;
+    if (battle._hoverShip) {
+      battle._hoverShip = 0;
       if (scr) scr.dirty = true;
     }
     if (canvas) canvas.style.cursor = "";
@@ -387,8 +387,8 @@ function bindBattleCanvasPick(
     if (document.body?.dataset.uw2Modal === "open") { clearHover(); return; }
     const hit = hitTestBattleShip(battle, e.clientX, e.clientY);
     const hoverPtr = opts.getHoverPtr(hit);
-    if (battle._hdHoverShip !== hoverPtr) {
-      battle._hdHoverShip = hoverPtr;
+    if (battle._hoverShip !== hoverPtr) {
+      battle._hoverShip = hoverPtr;
       if (scr) scr.dirty = true;
     }
     canvas.style.cursor = hit ? "pointer" : "";
@@ -1782,7 +1782,7 @@ export async function runDomBattleShipOrders(battle: NavalBattle, B: number): Pr
 
   try {
     for (;;) {
-      battle._hdSelectedShip = curB;
+      battle._selectedShip = curB;
       if (scr) scr.dirty = true;
 
       const shipSlot = shipSlotByAddr(m, battle.u16(curB + 2));
@@ -1990,8 +1990,8 @@ export async function runDomBattleShipOrders(battle: NavalBattle, B: number): Pr
       }
     }
   } finally {
-    battle._hdSelectedShip = 0;
-    battle._hdHoverShip = 0;
+    battle._selectedShip = 0;
+    battle._hoverShip = 0;
     if (canvas) canvas.style.cursor = "";
     if (scr) scr.dirty = true;
   }
@@ -2304,8 +2304,8 @@ export function syncDomBattleHud(battle: NavalBattle) {
   const root = ensureBattleRoot();
   if (!root || !statusCard || !msgCard) return;
   activeBattle = battle;
-  if (miniResetBtn) miniResetBtn.style.display = battle?._hdCamOverride ? "" : "none";
-  statusCard.classList.toggle("is-panned", Boolean(battle?._hdCamOverride));
+  if (miniResetBtn) miniResetBtn.style.display = battle?._camOverride ? "" : "none";
+  statusCard.classList.toggle("is-panned", Boolean(battle?._camOverride));
   root.style.display = "";
   document.body.dataset.uw2Battle = "1";
 
@@ -2496,7 +2496,7 @@ export function computeBattleViewport(
 /** 解析手机/缩放视口的镜头锚点：仅锚定玩家选定船或玩家旗舰，AI 回合切换 0x9bc2 时保持静止不跳闪。 */
 export function resolveBattleFocusPos(battle: NavalBattle): [number, number] | null {
   if (!battle) return null;
-  const selShip = battle._hdSelectedShip;
+  const selShip = battle._selectedShip;
   if (selShip && battle.u16?.(selShip + 2)) {
     return (battle.pos?.(selShip) as [number, number]) ?? null;
   }
@@ -2543,7 +2543,7 @@ export function renderWideBattle(ctx: CanvasRenderingContext2D, scr: Screen, bat
     hudLeftInView,
     battle.u8(0x9bef),
     battle.u8(0x9bf0),
-    battle?._hdCamOverride ?? null,
+    battle?._camOverride ?? null,
     { cssH, isCoarse, focusPos, uiScale: getWebUiScale() },
   );
   if (battle?.c?.sys) battle.c.sys._battleViewport = vp;
@@ -2551,7 +2551,7 @@ export function renderWideBattle(ctx: CanvasRenderingContext2D, scr: Screen, bat
   ctx.fillStyle = "#081222";
   ctx.fillRect(0, 0, vw, vh);
 
-  renderHdBattle(ctx, scr, battle, vp);
+  renderBattle(ctx, scr, battle, vp);
 
   ctx.save();
   ctx.strokeStyle = "#b8904a";

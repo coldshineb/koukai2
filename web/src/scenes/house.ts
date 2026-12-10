@@ -1,31 +1,31 @@
 // house.ts — 住宅状态与学费桥接 (现代工作台逻辑见 ui/buildings/house.ts)
-import type { GameContext } from "../core/context.ts";
-import type { GameState } from "../game/state.ts";
+import { assetCstr } from "../platform/asset_text.ts";
+import { nameItems } from "../data/name_items.ts";
+import type { GameContext } from "../ports/context.ts";
+import type { GameState } from "../model/state.ts";
 import type { NobleView, WorldModel } from "../model/schema_views.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import type { IGameUI } from "../ui/dos/protocol.ts";
+import { getUI } from "../ports/protocol.ts";
+import type { IGameUI } from "../ports/protocol.ts";
 import type { Buildings } from "./buildings.ts";
 
 const hsUmin = (a: number, b: number): number => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);
 
-export interface HouseBld2Data {
-  stats: string[];
-  measureSkills: number[];
-  gunSkills: number[];
-  mapSkills: number[];
-  [key: string]: unknown;
+export interface HouseSkillStats {
+  navigation: readonly number[];
+  gunnery: readonly number[];
 }
 
 export class House {
   b: Buildings;
-  D: HouseBld2Data;
+  skillStats: HouseSkillStats;
   stats: Uint8Array[];
   noble?: NobleView;
 
   constructor(b: Buildings) {
     this.b = b;
-    this.D = b.p.P.data.bld2 as HouseBld2Data;
-    this.stats = this.D.stats.map(s => Uint8Array.from([...(s.match(/../g) || []).map(h => parseInt(h, 16)), 0]));
+    this.skillStats = (b.p.P.data.bld2 as { house: { skillStats: HouseSkillStats } }).house.skillStats;
+    // The eighth pointer overlaps the next DS table and spells "d" in MAIN.EXE.
+    this.stats = [...nameItems(b.c, "stats"), "d"].map(s => assetCstr(b.c, s));
   }
 
   get c(): GameContext { return this.b.c; }
@@ -40,7 +40,7 @@ export class House {
     const b = this.b;
     if (m.isGaiden && (b.port === 4 || b.port === 8)) {
       this.noble = m.noble(b.port === 4 ? 17 : 16);
-      return this.ui.workbenches.runGaidenSpecialHouse(this, b.port === 4 ? "pirate_hq" : "miranda_home", async () => {});
+      return this.ui.workbenches.runGaidenSpecialHouse?.(this, b.port === 4 ? "pirate_hq" : "miranda_home");
     }
     const maxNobles = m.isGaiden ? 22 : 20;
     for (let i = 0; i < maxNobles; i++) {
@@ -50,11 +50,11 @@ export class House {
       const t = noble.kind;
       if (t > 3) {
         if (m.isGaiden) {
-          return this.ui.workbenches.runGaidenSpecialHouse(this, b.port === 35 ? "wolf_lab" : "generic", async () => {});
+          return this.ui.workbenches.runGaidenSpecialHouse?.(this, b.port === 35 ? "wolf_lab" : "generic");
         }
         return;
       }
-      return this.ui.workbenches.runHouse(this, async () => {});
+      return this.ui.workbenches.runHouse?.(this);
     }
     b.crewSpeaks();
     this.c.message!(0x3a5);

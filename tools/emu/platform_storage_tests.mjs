@@ -15,13 +15,13 @@ fs.writeFileSync(
   `
 export { SaveStore } from "../../web/src/save/store.ts";
 export { createEmptyBundleV2, createSaveSlotV2 } from "../../web/src/save/format.ts";
-export { loadPrefs, savePrefs } from "../../web/src/core/prefs.ts";
-export { getNativePlatform, exportViaNativeDialog } from "../../web/src/save/storage_bridge.ts";
+export { loadPrefs, savePrefs } from "../../web/src/platform/prefs.ts";
+export { getNativePlatform, exportViaNativeDialog } from "../../web/src/platform/storage_bridge.ts";
 export { createScrollMemory, syncAndroidSafeInsets, initSafeAreaSync, getSafeInsets } from "../../web/src/ui/modal_base.ts";
 export { calcLandWaterMatchFood } from "../../web/src/ui/sea_modal.ts";
-export { ArtRegistry } from "../../web/src/core/art_registry.ts";
-export { TextCodec, encodeState } from "../../web/src/game/data.ts";
-export { SfxPort, UW2_SFX_TABLE, GAIDEN_WAV_SFX_IDS } from "../../web/src/core/sfx.ts";
+export { ArtRegistry } from "../../web/src/data/art_registry.ts";
+export { TextCodec, encodeState } from "../../web/src/data/state_data.ts";
+export { SfxPort, UW2_SFX_TABLE, GAIDEN_WAV_SFX_IDS } from "../../web/src/platform/sfx.ts";
 `,
   "utf8",
 );
@@ -35,7 +35,7 @@ buildSync({
 });
 
 buildSync({
-  entryPoints: [path.join(ROOT, "web/src/core/audio.ts")],
+  entryPoints: [path.join(ROOT, "web/src/platform/audio.ts")],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -285,6 +285,20 @@ await test("createScrollMemory isolates scrollTop per viewKey & resets fresh/zer
   assert.equal(pane2.scrollTop, 415, "reopened modal restores .uw2-pane scrollTop");
 });
 
+await test("Main BGM routes CD overrides, PS1 fallback, one-shot tracks and silence", async () => {
+  const { BGM } = await import(`file://${AUDIO_TMP.replace(/\\/g, "/")}`);
+  const bgm = new BGM("./assets");
+  const calls = [];
+  bgm.playFile = async (file, loop) => { calls.push([file, loop]); };
+  bgm.stop = () => { calls.push(["stop"]); };
+  bgm.pack = "cd30";
+  await bgm.playSong(3);
+  await bgm.playSong(21);
+  await bgm.playSong(22);
+  await bgm.playSong(255);
+  assert.deepEqual(calls, [["cd30/cd30_02.mp3", true], ["ps1_13.mp3", false], ["stop"]]);
+});
+
 await test("BGM uses Android native uw2Bgm bridge when present (loop, jingle, fadeOut)", async () => {
   const calls = [];
   let seq = 0;
@@ -382,7 +396,7 @@ await test("initSafeAreaSync converts physical Android display cutout px via dev
   if (origGcs === undefined) delete globalThis.getComputedStyle; else globalThis.getComputedStyle = origGcs;
 });
 
-await test("ArtRegistry.retainPortHdStyle evicts inactive styles and notifies Electron trimMemory", async () => {
+await test("ArtRegistry.retainPortStyle evicts inactive styles and notifies Electron trimMemory", async () => {
   const origImg = globalThis.Image;
   const origWin = globalThis.window;
   let trimCount = 0;
@@ -406,7 +420,7 @@ await test("ArtRegistry.retainPortHdStyle evicts inactive styles and notifies El
   const keepUrls = [
     "./assets/art/buildings/bld_style_2.png",
     "./assets/art/sheets/seachip.png",
-    "./assets/art/buildings/hd_ground_atlas.png",
+    "./assets/art/buildings/ground_atlas.png",
   ];
   const dropPortUrls = [
     "./assets/art/buildings/bld_style_0.png",
@@ -415,14 +429,14 @@ await test("ArtRegistry.retainPortHdStyle evicts inactive styles and notifies El
     "./assets/art/gaiden/duel/duel_bg.png",
   ];
   await art.preloadUrls([...keepUrls, ...dropPortUrls]);
-  const evicted1 = art.retainPortHdStyle(2);
+  const evicted1 = art.retainPortStyle(2);
   assert.equal(evicted1, 4);
   assert.equal(trimCount, 1);
   for (const u of keepUrls) assert.ok(art.getImage(u), `expected kept: ${u}`);
   for (const u of dropPortUrls) assert.equal(art.images.has(u), false, `expected evicted: ${u}`);
 
-  const evictedSea = art.retainPortHdStyle(null);
-  assert.equal(evictedSea, 2); // bld_style_2, hd_ground_atlas; seachip stays!
+  const evictedSea = art.retainPortStyle(null);
+  assert.equal(evictedSea, 2); // bld_style_2, ground_atlas; seachip stays!
   assert.equal(trimCount, 2);
   assert.ok(art.images.has("./assets/art/sheets/seachip.png"));
 

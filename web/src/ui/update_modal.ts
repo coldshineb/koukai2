@@ -1,13 +1,13 @@
 // ui/update_modal.ts — Nightly 版本检查、提交日志展示与下载跳转弹窗
-import { formatBuildTimestamp, getBuildBadgeLabel, getBuildInfo } from "../core/build_info.ts";
-import { createDefaultPrefs, savePrefs, type UserPrefs } from "../core/prefs.ts";
+import { formatBuildTimestamp, getBuildBadgeLabel, getBuildInfo } from "../platform/build_info.ts";
+import { createDefaultPrefs, savePrefs, type UserPrefs } from "../platform/prefs.ts";
 import {
   checkNightlyUpdate,
   getCachedUpdateResult,
   notifyUpdateStateChanged,
   openExternalUrl,
   type UpdateCheckResult,
-} from "../core/updater.ts";
+} from "../platform/updater.ts";
 import { createDomModal } from "./modal_base.ts";
 
 function statusMeta(res: UpdateCheckResult | null, loading: boolean): { badge: string; cls: string; title: string } {

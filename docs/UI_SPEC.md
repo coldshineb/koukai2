@@ -1,4 +1,4 @@
-# 《大航海时代 II · HD-2D 复刻版》现代 UI 设计与工程规范（强约束）
+# 《大航海时代 II · 复刻版》现代 UI 设计与工程规范（强约束）
 
 本文档为 `web/src/ui/` 下所有现代 DOM/CSS 界面的**强制规范**。所有样式令牌与锁定尺寸统一定义在 `web/src/ui/theme.css`，并由构建脚本 `tools/check_ui_spec.mjs`（随 `npm run build` / `npm run typecheck` 自动执行）做静态门禁校验。
 

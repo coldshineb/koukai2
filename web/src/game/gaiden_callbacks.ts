@@ -13,7 +13,7 @@ export const GAIDEN_PIRATE_THRESHOLDS = [30, 80, 200, 0] as const;
 
 function getGoodsNameUtf8(runner: StoryRunner, goodsId: number): string {
   const gn = runner.c.gaidenAssets?.goodsNames;
-  return gn?.items?.[goodsId] ?? gn?.itemsTrad?.[goodsId] ?? `商品#${goodsId}`;
+  return gn?.entries[goodsId]?.name ?? `商品#${goodsId}`;
 }
 
 /** 0x440710: 萨尔瓦多海盗进贡与海盗等级结算 (d9(2, 0)) */

@@ -3,10 +3,10 @@ import { createEmptyBundleV2, createSaveSlotV2, decodeGaidenExtHex, isSaveBundle
 import type { SaveBundleV2, SaveSlotV2 } from "./format.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import type { CampaignId } from "../model/campaign.ts";
-import { encodeState } from "../game/data.ts";
+import { encodeState } from "../data/state_data.ts";
 import { importLegacyGaidenSave, importLegacySave, isLegacyGaidenDat, isLegacyKoukaiDat } from "./legacy_import.ts";
 import type { GaidenImportContext } from "./legacy_import.ts";
-import { getNativeStorage, readNativeSavesJson, writeNativeSavesJson } from "./storage_bridge.ts";
+import { getNativeStorage, readNativeSavesJson, writeNativeSavesJson } from "../platform/storage_bridge.ts";
 
 export const SAVE_STORAGE_KEY_V2 = "uw2.saves.v2";
 export const LEGACY_STORAGE_KEY = "uw2.KOUKAI2.DAT";

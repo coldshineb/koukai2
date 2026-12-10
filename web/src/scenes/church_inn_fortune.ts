@@ -4,8 +4,8 @@ import type { Buildings } from "./buildings.ts";
 
 class ChurchInnFortuneMixin {
   async inn(this: Buildings): Promise<unknown> {
-    this.c.randomParts = this.c.sys.rng.random(0x3fff) | 0xc000;
-    return this.ui.workbenches.runInn(this, async () => {});
+    this.c.sys.rng.random(0x3fff); // Keep the original inn-entry RNG advance.
+    return this.ui.workbenches.runInn?.(this);
   }
 
   innGreetText(this: Buildings, n: number): string {
@@ -65,11 +65,11 @@ class ChurchInnFortuneMixin {
       return;
     }
     const base = this.mosque * 0x2c8;
-    return this.ui.workbenches.runChurch(this, base, async () => {});
+    return this.ui.workbenches.runChurch?.(this, base);
   }
 
   async fortune(this: Buildings): Promise<unknown> {
-    return this.ui.workbenches.runFortune(this, async () => {});
+    return this.ui.workbenches.runFortune?.(this);
   }
 
   crewCount(this: Buildings): number {
@@ -83,10 +83,6 @@ class ChurchInnFortuneMixin {
     return L.length;
   }
 
-  static expNeed(lv: number): number {
-    const m = Math.min(lv, 0x12);
-    return (m * m * 30) & 0xffff;
-  }
 }
 
 export function installChurchInnFortune(proto: Buildings): void {

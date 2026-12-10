@@ -1,7 +1,7 @@
 // ui/world_hud.ts — 港口/海面主 HUD
 import { GameConst, ItemFlag, SeaFlag2, ShipSlotFlag } from "../model/flags.ts";
 import { fleetByAddr, fleetShipSlot, getPortEcoExtra, getSeaEnv, getWorkState, personRawBytes, toS16, WorldConst } from "../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "./text_util.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
 import { getPersonPortraitSrc, isWorldInputLocked } from "./modal_base.ts";
 import { hideDomBattleHud } from "./battle_hud.ts";
 import { PortMove } from "../scenes/portmove.ts";

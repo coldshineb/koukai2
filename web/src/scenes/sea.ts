@@ -1,21 +1,22 @@
 // scenes/sea.ts — 海上场景 (MAIN.EXE: 出海 seg0:851f、海上画面 6b30 / 6cfc / 8067、时间主循环的海上部分 1fd9:13c1 / 1afe8 / 2e09:38ec / 2e09:2f3d、
 //   每日 195b6、天候 19a99 / 19f48)
 // 与港口共用同一个场景对象 (SeaScene 继承 PortScene): 原版的地图窗口 (1fac)、图块缓存 cs:1b2c、地图缓冲 [03f6]、罗盘指针 [8c1d] 都是同一份
-import type { GameContext, PortAssets } from "../core/context.ts";
+import type { GameContext, PortAssets } from "../ports/context.ts";
 import { PortScene } from "./port.ts";
 import { Buildings } from "./buildings.ts";
 import { Commands } from "./commands.ts";
 import { seaNegotiate } from "./negotiate.ts";
 import { NavalBattle } from "./battle.ts";
-import { WorldMap } from "../decoders/worldmap.ts";
-import { CellSelect, type CellSelectContext } from "../ui/dos/cellsel.ts";
+import { WorldMap, type SeaTilesData } from "../data/worldmap.ts";
+import { encodeFleetLowTables } from "../data/fleet_tables.ts";
+import type { CellPicker } from "../ports/controls_api.ts";
 import { FleetAI } from "../game/fleetai.ts";
 import type { GameClock } from "../game/clock.ts";
 import { MainExit } from "../game/endgame.ts";
 import { Land } from "./land.ts";
 import { DiscoveryFlag, FleetFlag, GameConst, SeaFlag2, SkillFlag } from "../model/flags.ts";
 import type { CrewSlotView, FleetView, PersonView } from "../model/schema_views.ts";
-import { TICK_MS } from "../core/sys.ts";
+import { TICK_MS } from "../platform/sys.ts";
 import {
   DIR8_ANGLES,
   HERO_TURN_RATE_RAD,
@@ -26,7 +27,7 @@ import {
   normalizeAngle,
   wrapDeltaX,
 } from "../game/sea_physics.ts";
-import { ListSelect } from "../ui/dos/listsel.ts";
+import { colonyRecord } from "../game/list_rows.ts";
 import {
   WorldConst,
   appendTradeLog,
@@ -51,14 +52,11 @@ import {
   setSeaEncounterIndex,
   shiftUsedShipCache,
 } from "../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
+import { assetCstr } from "../platform/asset_text.ts";
+import { nameItems } from "../data/name_items.ts";
+import { SEA_BUTTONS } from "./sea_buttons.ts";
 
-const seaHex = (s: string): Uint8Array => {
-  const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
-  const o = new Uint8Array(b.length + 1);
-  o.set(b);
-  return o;
-};
 const seaS16 = (v: number): number => (v << 16) >> 16;
 const seaS8 = (v: number): number => (v << 24) >> 24;
 const seaUmin = (a: number, b: number): number => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);   // seg0:4d7c
@@ -78,28 +76,16 @@ export interface LandSite {
   y: number;
 }
 
-export interface SeaJsonData {
+type SeaOffset = { dx: number; dy: number };
+export interface SeaJsonData extends SeaTilesData {
   str: Record<string, string>;
-  months: string[];
-  nodeCount: number;
-  statNames: string[];
-  tab: {
-    dock12: number[];
-    shipDir: number[];
-    buttons: number[];
-    dir3: number[];
-    dirX: number[];
-    dirY: number[];
-    path8: number[];
-    windSpeed: number[];
-    usedShips: number[];
-    usedShips2: number[];
-    landDX: number[];
-    landDY: number[];
-    chartX: number[];
-    [key: string]: number[];
+  navigation: {
+    steps: (SeaOffset & { cost: number; spriteDirection: number })[];
+    headingByDelta: number[][];
+    dockOffsets: SeaOffset[];
+    landingOffsets: SeaOffset[];
   };
-  [key: string]: unknown;
+  usedShipyard: { typeIdsByRegion: (number | null)[][]; typeIdsByCommerce: number[] };
 }
 
 export interface SeaPointRef {
@@ -149,8 +135,10 @@ export interface SeaLandInfo {
 
 export class SeaScene extends PortScene {
   SJ: SeaJsonData;
-  SS: Record<string, Uint8Array>;
-  seaMonths: Uint8Array[];
+  private seaText?: Record<string, Uint8Array>;
+  get SS(): Record<string, Uint8Array> {
+    return this.seaText ??= Object.fromEntries(Object.entries(this.SJ.str).map(([k, s]) => [k, assetCstr(this.c, s)]));
+  }
   wm: WorldMap;
   seaBuf: Uint8Array;
   region: number;
@@ -182,24 +170,25 @@ export class SeaScene extends PortScene {
   _seaStats?: SeaStatsSummary;
   _pendingTeleportPort?: number;
   _validLandIndices: number[] | null = null;
+  private readonly directionX: number[];
+  private readonly directionY: number[];
   fleetAI?: FleetAI;
   clock?: GameClock;
   pathBuf?: Uint16Array;
   landFlag = 1;
   landVisitId = 0;
   landSite?: LandSite;
-  nationNames?: Uint8Array[];
   fleetTypes?: Uint8Array[];
   headNames?: Uint8Array[];
   dsLow?: Uint8Array;
 
   constructor(ctx: GameContext, P: PortAssets) {
     super(ctx, P);
-    const S = P.sea as unknown as SeaJsonData;                             // assets/data/sea.json (tools/extract_sea.py)
+    const S = P.sea;
     this.SJ = S;
-    this.SS = Object.fromEntries(Object.entries(S.str).map(([k, v]) => [k, seaHex(v)]));
-    this.seaMonths = S.months.map(seaHex);                                 // DS:8af0 月份字符串
-    this.wm = new WorldMap(P.worldmap as Uint8Array, S as unknown as ConstructorParameters<typeof WorldMap>[1]);
+    this.directionX = S.navigation.steps.map(step => step.dx);
+    this.directionY = S.navigation.steps.map(step => step.dy);
+    this.wm = new WorldMap(P.worldmap as Uint8Array, S);
     this.seaBuf = new Uint8Array(0x2400);                                  // [03f4]:[03f6]
     this.region = 0xffff; this.item = 0xff; this.bda6 = 0; this.bdaa = 0;  // DS 初值: [06c8] = FFFF、[06ca] = FF、[bda6] = [bdaa] = 0
     this.speed = 0; this.sight = 0; this.a9c8 = 0; this.bda8 = 0; this.btnX = 0; this.btnY = 0;
@@ -279,13 +268,9 @@ export class SeaScene extends PortScene {
 
   isAtTargetDockRing(F: FleetView, pid: number | null): boolean {
     if (pid === null || pid === undefined || pid < 0 || pid >= WorldConst.TOTAL_PORTS) return false;
-    const R = this.m.port(pid), T = this.SJ.tab.dock12;
+    const R = this.m.port(pid), T = this.SJ.navigation.dockOffsets;
     const dx = this.wrapDeltaX(F.x, R.x), dy = seaS16(R.y) - seaS16(F.y);
-    let inRing = false;
-    for (let k = 0; k < 12; k++) {
-      if (T[2 * k] === dx && T[2 * k + 1] === dy) { inRing = true; break; }
-    }
-    if (!inRing) return false;
+    if (!T.some(offset => offset.dx === dx && offset.dy === dy)) return false;
     if (!this.map) return true;
     const fAddr = F.addr;
     let cx = (Math.trunc(this.wx(fAddr) / 24) % 30) - 1, cy = (Math.trunc(this.wy(fAddr) / 24) % 45) - 1;
@@ -364,11 +349,11 @@ export class SeaScene extends PortScene {
 
   // ================= 进入海上 seg0:851f =================
   async enterSea(opts: { immediate?: boolean; fromPort?: boolean } = {}): Promise<void> {
-    const palette = this.c.palette!, sys = this.c.sys, con = this.c.con!;
+    const palette = this.c.palette!, sys = this.c.sys;
     const m = this.m, g = m.globals;
     if (palette.ending) { await palette.fadeBlack(); return; }
     const N = this.nodes;
-    for (let i = 0; i < this.SJ.nodeCount; i++) if (isExploreLocationNodeMarked(m, i) && N.length > i * 16 + 1) N[i * 16 + 1] |= 0x80;
+    for (let i = 0; i < (N.length >>> 4); i++) if (isExploreLocationNodeMarked(m, i)) N[i * 16 + 1] |= 0x80;
     this.bda8 = 0;
     for (let i = 0; i < 0x14; i++) { const v = m.inventory(i); if (v === 0x18) this.bda8 |= 0x80; else if (v === 0x19) this.bda8 |= 0x40; }
     g.port = 0xff;
@@ -394,15 +379,12 @@ export class SeaScene extends PortScene {
     }
     this.c.bgm.playSong(g.hero + 4);
     sys.mouseHide();
-    con.right = 0x50;
-    this.c.scr.clear(0);
-    this.seaDate();
+    this.c.scr.clear();
     this.clearCache();
     this.region = 0xffff;
     this.seaView();
     palette.selectTimePalette(this.time, true, g.weather);
     if (immediate) { palette.cur.set(palette.target); palette.writeDAC(); }
-    this.c.scr.setAtmosphere?.({ active: true, atSea: true, weather: g.weather & 15 });
     this.ui.stage.enterSea(this);
     this.a9c8 = 0;
     this.seaPanel();
@@ -416,35 +398,13 @@ export class SeaScene extends PortScene {
   stormSound(): void { this.c.sfx?.voice(0x0c5a); this.c.sfx?.note(0x30); }
 
   // ================= 画面 =================
-  seaNum(col: number, v: number): void {
-    this.ui.stage.runClassicOnly(() => {
-      const con = this.c.con!, printf = this.c.printf!;
-      con.right = 0x4f;
-      con.setCursor(col, 0x10);
-      printf(this.SS.day2, v + 1);
-    });
-  }
 
-  seaYear(): void { if (this.port === 0xff) this.seaNum(0x43, this.c.rt!.year + 0x5dc); }
 
   seaMonth(): void {
     if (this.port !== 0xff) return;
-    this.ui.stage.runClassicOnly(() => {
-      const con = this.c.con!, printf = this.c.printf!, rt = this.c.rt!;
-      con.setCursor(0x48, 0x10);
-      printf(this.SS.month, this.seaMonths[rt.month]);
-    });
   }
 
-  seaDay(): void { if (this.port === 0xff) this.seaNum(0x4c, this.c.rt!.day); }
 
-  seaDate(): void {
-    this.ui.stage.runClassicOnly(() => {
-      this.seaYear();
-      this.seaMonth();
-      this.seaDay();
-    });
-  }
 
   regionOf(): number {
     const F = this.fleet;
@@ -480,27 +440,7 @@ export class SeaScene extends PortScene {
     if (this.region !== si) { this.region = si; this.decodeRegion(si); this.fleetsRegion(); this.explore(); }
     this.viewOffset();
     this.clearCache();
-    this.drawMap();
     this.seaPanel();
-  }
-
-  sprite(col: number, y: number, off: number): void {
-    if (col < 0 || col + 4 > 80 || y < 0 || y + 32 > 400) { seaTodo("精靈超出畫面"); return; }
-    const idx = (off - 0x4000) >> 9;
-    this.c.art?.drawSheetTile(this.c.scr, "sea_ships", idx, col * 8, y, { transparent: true });
-  }
-
-  drawFleet(f: number | FleetView, k: number, heroOnly: boolean): void {
-    const m = this.m, F = this.asFleet(f), dx = seaS16(F.x) - this.vx1006, dy = seaS16(F.y) - this.vy1008, T = this.SJ.tab.shipDir;
-    let si: number;
-    if (F.addr === this.fleet) {
-      let i = 0; while (i < 10 && m.crewSlot(i).captain !== m.globals.hero) i++;
-      si = (m.ship(heroOrDockSlot(m, i).ship).flags & 0x10) << 8;
-    } else si = (((m.ship(fleetShipSlot(F, 0).ship).flags & 0x10) << 8) + 0x2000) & 0xffff;
-    const d = T[F.dir & 7] + 0x10;
-    si = heroOnly ? (si + (((d * 2 + (this.time & 1)) << 9) & 0xffff)) & 0xffff : (si + ((d << 10) & 0xffff) + (((k + this.time) & 1) << 9)) & 0xffff;
-    this.sprite((dx + 6) * 2, dy * 16 + 8, si);
-    this.invalidate(24 * dy + dx);
   }
 
   _rawFleetCoord(fl: FleetView): [number, number] {
@@ -815,8 +755,7 @@ export class SeaScene extends PortScene {
     const b = g.windCur;
     const curDir = (b & 0x38) >> 3;
     const curStr = b & 7;
-    const dirX = this.SJ.tab.dirX;
-    const dirY = this.SJ.tab.dirY;
+    const dirX = this.directionX, dirY = this.directionY;
     const isLand = (tx: number, ty: number): boolean => this.isSeaTileLand(tx, ty);
 
     const F = heroFleet(m);
@@ -946,7 +885,7 @@ export class SeaScene extends PortScene {
 
   // 6cfc
   async seaTick(): Promise<void> {
-    const sys = this.c.sys, menu = this.c.menu!, con = this.c.con!, printf = this.c.printf!;
+    const sys = this.c.sys, menu = this.c.menu!;
     const m = this.m, g = m.globals;
     const si = this.regionOf();
     if (this.region !== si) { this.region = si; this.decodeRegion(si); this.fleetsRegion(); this.explore(); }
@@ -964,22 +903,6 @@ export class SeaScene extends PortScene {
       await this.waitSeaStepPace();
     }
     sys.mouseHide();
-    this.drawMap();
-    this.ui.stage.runClassicOnly(() => {
-      const w = g.weather & 15;
-      if (w === 0 || w === 2) {
-        for (let row = 0; row < 0x17; row++) for (let k = 0; k < 0x46; k++) {
-          const F = m.fleet(k), dx = seaS16(F.x) - this.vx1006, dy = seaS16(F.y) - this.vy1008;
-          if (dx < 0 || dx >= 0x17 || row !== dy) continue;
-          if (F.flags & 0x10 || !(F.flags & 1)) continue;
-          if (this.landAt(seaS16(F.x), seaS16(F.y))) continue;
-          this.drawFleet(F, k, false);
-        }
-      } else this.drawFleet(heroFleet(m), 0, true);
-    });
-    this.seaDate();
-    this.dials();
-    this.ui.stage.runClassicOnly(() => { con.setCursor(0x45, 0xd0); printf(this.SS.speed, (this.speed + 1) >> 1); });
     this.seaCursor();
     sys.mouseShow();
   }
@@ -991,22 +914,7 @@ export class SeaScene extends PortScene {
     if (this.cursor !== si) { this.cursor = si; sys.setCursorShape(si); }
   }
 
-  dials(): void {
-    if (this.port !== 0xff) return;
-    const m = this.m, a = m.globals.portFlags, b = m.globals.windCur;
-    this.dial(0x40, (a & 0x38) >> 3, a & 7);
-    this.dial(0x70, (b & 0x38) >> 3, b & 7);
-    this.dial(0xa0, heroFleet(m).dir, 0xffff);
-  }
 
-  dial(y: number, dir: number, str: number): void {
-    this.ui.stage.runClassicOnly(() => {
-      const scr = this.c.scr, con = this.c.con!, printf = this.c.printf!, art = this.c.art;
-      const idx = str !== 0 && dir < 8 ? dir : 8;
-      art?.drawSheetTile(scr, "dials", idx, 0x47 * 8, y);
-      if (seaS16(str) >= 0) { con.setCursor(0x43, y + 0x18); printf(this.SS.dialNum, str); }
-    });
-  }
 
   landAt(x: number, y: number): 0 | 1 {
     const o = ((seaS16(y) - this.bdaa) * 0x60 + (seaS16(x) % 0x2d0) - this.bda6) & 0xffff, B = this.mapBuf, g = (i: number): number => B[i & 0xffff] ?? 0;
@@ -1019,13 +927,13 @@ export class SeaScene extends PortScene {
     const cellX = Math.trunc(x / 24), cellY = Math.trunc(wy / 24);
     const item = Math.trunc(cellX / 30), col = cellX % 30;
     const subC = Math.trunc((x % 24) / 2), subR = Math.trunc((wy % 24) / 2);
-    const codes = this.wm?.codes, ct = this.wm?.ct;
-    if (!codes || !ct) return 0;
+    const codes = this.wm?.codes;
+    if (!codes) return 0;
     const v = codes[((item * 1350 + cellY * 30 + col) * 144 + subR * 12 + subC) | 0] ?? 0;
     const quad = ((wy & 1) << 1) | (x & 1);
     if (v < 0x10) return (v & (8 >> quad)) ? 1 : 0;
     if (v === 0x10 || v === 0x11 || v === 0x12) return 1;
-    return (ct[v * 4 + quad] ?? 0) >= 0x34 ? 1 : 0;
+    return this.wm.terrainTile(v, quad) >= 0x34 ? 1 : 0;
   }
 
   safeWorldLandAt(x: number, y: number): 0 | 1 {
@@ -1144,10 +1052,10 @@ export class SeaScene extends PortScene {
       this.bdba = this.vy * 96 + this.vx;
       this.initNpcs();
       if (!this.night()) {
-        this._hdNeedNpcClean = false;
-        this.placeHdNpcsCleanly();
+        this._needNpcClean = false;
+        this.placeNpcsCleanly();
       } else {
-        this._hdNeedNpcClean = true;
+        this._needNpcClean = true;
       }
       g.lastPort = pid;
       this.talkCool = 10;
@@ -1185,7 +1093,6 @@ export class SeaScene extends PortScene {
       this.region = 0xffff;
       this.item = Math.trunc(this.vx1006 / 0x2d0) & 0xff;
       this.seaView();
-      this.ui.stage.runClassicOnly(() => this.drawFleet(fl, 0, true));
       this.c.scr.dirty = true;
     } else {
       this._pendingTeleportSea = { x: sx, y: sy };
@@ -1197,11 +1104,9 @@ export class SeaScene extends PortScene {
 
   // 8067
   seaPanel(): void {
-    const m = this.m, g = m.globals, con = this.c.con!, printf = this.c.printf!, sys = this.c.sys;
+    const m = this.m, g = m.globals;
     if (this.port !== 0xff) return;
-    con.right = 0x4f;
-    con.puts(this.SS.dateColor);
-    const F = heroFleet(m), T = this.SJ.tab.windSpeed;
+    const F = heroFleet(m);
     let minSpd = 10000, slowSlot = heroShipSlot(m, 0), slowIdx = 0, minDur = 100, maxLook = 0, crewSum = 0, maxCrewSum = 0, morale = 0;
     const sums = [0, 0, 0, 0];
     const row = ((Math.abs(((g.portFlags & 0x38) >> 3) - F.dir) & 0xff) * 8);
@@ -1216,7 +1121,7 @@ export class SeaScene extends PortScene {
       const cap = seaS16(Ty.capacity);
       const P = m.person(M.captain), nav = P.navLevel, sk = P.getStats(1);
       morale += crew * M.morale;
-      const w2 = seaS16(T[row + t] * S.propulsion);
+      const w2 = seaS16(this.legacyWindFactor(row + t) * S.propulsion);
       const q = seaUmin(100, Math.trunc((drv * crew) / t5) & 0xffff);
       const c = seaUmin(0x96, (0xb4 - seaUmin(0xb4, Math.trunc(seaS16(Math.imul(100, seaS16(load))) / cap))) & 0xffff);
       let u = Math.trunc(seaS16(Math.imul(q, w2)) / 100) & 0xffff;
@@ -1252,29 +1157,12 @@ export class SeaScene extends PortScene {
       ammo: seaS16(sums[3]),
       daysAtSea: g.daysAtSea,
     };
-    this.c.hud?.updateSea?.(this._seaStats);
-    this.ui.stage.runClassicOnly(() => {
-      sys.mouseHide();
-      const B = (y: number, v: number): void => this.commandsObj().bar(2, y, seaS16(v));
-      for (let n = 0; n < 2; n++) {
-        B(0x48, slowSlot.turn); B(0x60, slowSlot.propulsion); B(0x78, minDur); B(0x90, loadPct);
-        B(0xa8, Math.trunc((100 * this.sight) / 24));
-        if (!maxCrewSum) maxCrewSum = 1;
-        if (!crewSum) crewSum = 1;
-        B(0xc0, Math.trunc((seaS16(crewSum) * 100) / seaS16(maxCrewSum)));
-        B(0xd8, Math.trunc(morale / seaS16(crewSum)));
-        for (let k = 0; k < 2; k++) { con.setCursor(6, k * 32 + 0x108); printf(this.SS.n5, Math.floor(sums[k] / 10)); }
-        for (let k = 2; k < 4; k++) { con.setCursor(6, k * 32 + 0x108); printf(this.SS.n5b, seaS16(sums[k])); }
-        con.setCursor(0x45, 0xf0); printf(this.SS.n3, g.daysAtSea);
-      }
-      sys.mouseShow();
-    });
   }
 
   commandsObj(): Commands { return (this.commands ??= new Commands(this)); }
 
   async runSeaCmd(cmd: number | string | { type: string; tab?: number; slotKey?: number | "auto"; itemId?: number }): Promise<void> {
-    const sys = this.c.sys, con = this.c.con!, menu = this.c.menu!;
+    const sys = this.c.sys, menu = this.c.menu!;
     if (sys.mouse) sys.mouse.lastClick = null;
     sys.mouseHide();
     const cm = this.commandsObj();
@@ -1283,7 +1171,7 @@ export class SeaScene extends PortScene {
       if (typeof cmd === "number") {
         await [() => cm.info(), () => cm.manage(), () => cm.order(), () => cm.nav()][cmd]();
       } else {
-        await cm.runModernAction(cmd);
+        await cm.runAction(cmd);
       }
     } catch (err) {
       if (err instanceof MainExit) throw err;
@@ -1294,7 +1182,6 @@ export class SeaScene extends PortScene {
       sys.mouseShow();
     }
     if (this.timeAbort()) return;
-    con.left = 0; con.right = 0x50;
     if (!this.c.palette!.ending) {
       if (this.port === GameConst.EMPTY_SLOT) this.seaPanel();
       else this.panels();
@@ -1347,7 +1234,7 @@ export class SeaScene extends PortScene {
       if (k === 0x1c || k === 0x64 || k === 0x44) return 0x36;
       return k;
     };
-    const readSeaKey = (allowClassicMapClick: boolean): number => {
+    const readSeaKey = (): number => {
       if (sys.mouseEvent() === 0x82) return 0x1b;
       let rawKey = this.readInput();
       if (!rawKey && !sys.timer.virtual && !(this.a9c8 & 1) && !sys.mouse?.lastClick) {
@@ -1358,18 +1245,9 @@ export class SeaScene extends PortScene {
         key: translateSeaKey(rawKey),
         sys,
         steerFromViewPos,
-        onClassicMapClick: allowClassicMapClick ? () => {
-          this.a9c8 |= 2;
-          const p = sys.mousePos(), x = p.x - 0x60, y = p.y - 8;
-          if (x >= 0 && x < 0x180 && y >= 0 && y < 0x180) {
-            this.a9c8 &= 0xfd;
-            return ((x >> 7) + 3 * ((0x180 - y) >> 7) + 0x31) & 0xff;
-          }
-          return 0xff;
-        } : undefined,
       });
     };
-    let key = readSeaKey(true);
+    let key = readSeaKey();
     if (key === 0x30 || key === 0x1b) this.a9c8 |= 1;
     if (this.a9c8 & 1) { key = 0; this.cursor = 0x2570; sys.setCursorShape(0x2570); await menu.waitRelease(); }
     for (;;) {
@@ -1381,7 +1259,7 @@ export class SeaScene extends PortScene {
         if (!(this.a9c8 & 1)) return;
         continue;
       }
-      if (this.a9c8 & 1) key = readSeaKey(false);
+      if (this.a9c8 & 1) key = readSeaKey();
       if (key || (this.a9c8 & 2)) { await this.seaButton(key); if (this.timeAbort()) return; }
       if (!(this.a9c8 & 1)) return;
       await sys.poll();
@@ -1390,23 +1268,13 @@ export class SeaScene extends PortScene {
 
   // 21008
   async seaButton(key: number): Promise<void> {
-    const sys = this.c.sys, con = this.c.con!, g = this.m.globals, B = this.SJ.tab.buttons;
+    const sys = this.c.sys, g = this.m.globals, B = SEA_BUTTONS;
     const p = sys.mousePos(); this.btnX = p.x; this.btnY = p.y;
     let di = 13;
     if (key && key !== 0xff) {
       for (let i = 0; i < 13; i++) {
-        if (key === B[i * 9 + 8]) { di = i; break; }
+        if (key === B[i].key) { di = i; break; }
       }
-    }
-    if (di === 13) {
-      this.ui.stage.runClassicOnly(() => {
-        di = 0;
-        for (; di < 13; di++) {
-          const o = di * 9, i16 = (k: number): number => seaS16(B[o + k] | (B[o + k + 1] << 8)), x0 = i16(0), y0 = i16(2), w = i16(4), h = i16(6);
-          if (key === B[o + 8]) break;
-          if ((this.a9c8 & 3) && x0 <= this.btnX && x0 + w >= this.btnX && y0 <= this.btnY && y0 + h >= this.btnY) break;
-        }
-      });
     }
     if (di < 13 && !((g.seaFlags2 & 0x18) && di < 9)) {
       let needPanel = di >= 8;
@@ -1418,12 +1286,9 @@ export class SeaScene extends PortScene {
       else {
         sys.mouseHide();
         const cm = this.commandsObj();
-        cm.press(di - 9);
         await [() => cm.info(), () => cm.manage(), () => cm.order(), () => cm.nav()][di - 9]();
-        cm.release(di - 9);
         sys.mouseShow();
         if (this.timeAbort()) return;
-        con.left = 0; con.right = 0x50;
       }
       if (needPanel && !this.c.palette!.ending) this.seaPanel();
     }
@@ -1447,34 +1312,22 @@ export class SeaScene extends PortScene {
     if (this.needle === d) return;
     const sys = this.c.sys, g = this.m.globals;
     sys.mouseHide();
-    this.helmDraw(0);
-    if (!this.c.sys?.timer?.virtual || (g.options & 1)) { this.needle = d; this.helmDraw(9); } else this.needle = 0xff;
+    if (!this.c.sys?.timer?.virtual || (g.options & 1)) { this.needle = d;  } else this.needle = 0xff;
     sys.mouseShow();
   }
 
-  helmDraw(base: number): void {
-    this.ui.stage.runClassicOnly(() => {
-      const n = this.needle; if (n === 0xff) return;
-      const col = n > 4 ? 0x3e : n === 0 || n === 4 ? 0x43 : 0x48, y = n < 2 || n === 7 ? 0x110 : n === 2 || n === 6 ? 0x138 : 0x160;
-      this.c.art?.drawSheetTile(this.c.scr, "seacompass", n + base, col * 8, y);
-    });
-  }
 
-  cellSel(): CellSelect { return (this.c.cellSel ??= new CellSelect(this.c as CellSelectContext)); }
+  cellSel(): CellPicker { return this.c.cellSel!; }
 
   // 2e09:310b = 3119b
   async chooseDest(): Promise<0 | 1> {
-    const m = this.m, g = m.globals, sys = this.c.sys, win = this.c.win!, con = this.c.con!, printf = this.c.printf!, F = heroFleet(m);
+    const m = this.m, g = m.globals, sys = this.c.sys, F = heroFleet(m);
     g.seaFlags2 |= 0x20;
     sys.mouseHide();
     this.cursor = 0x2840; sys.setCursorShape(0x2840);
     const deleg = g.seaFlags2 & 0x80;
     if (!deleg) {
-      this.ui.primitives.promptCellTarget("请指定目的地", () => {
-        win.labelBox(0x1b, 0xc8, 0x12, 0x20);
-        printf(this.SS.destPrompt);
-        con.right = 0x50;
-      });
+      this.ui.primitives.promptCellTarget("请指定目的地");
     }
     await this.c.menu!.waitRelease();
     let x: number, y: number;
@@ -1488,7 +1341,6 @@ export class SeaScene extends PortScene {
       const init = (Math.imul(0x18, seaS16(F.y - this.vy1008)) - this.vx1006 + F.x) & 0xffff;
       const si = await this.cellSel().select(0x60, 8, 0x18, 0x10, 0x10, 0x18, seaS16(init));
       if (sys.mouse) sys.mouse.lastClick = null;
-      if (!deleg) await this.ui.stage.runClassicAsync(() => win.close());
       sys.mouseShow();
       if (si === -1) return 0;
       x = (si % 0x18) + this.vx1006; y = Math.trunc(si / 0x18) + this.vy1008;
@@ -1546,6 +1398,10 @@ export class SeaScene extends PortScene {
     return ((N[o] ?? 0) | ((N[o + 1] ?? 0) << 8)) & 0xffff;
   }
 
+  private headingFromDelta(dx: number, dy: number): number {
+    return this.SJ.navigation.headingByDelta[dy + 1]?.[dx + 1] ?? 8;
+  }
+
   // 313b1
   autoSteer(f: number | FleetView): number {
     const F = this.asFleet(f), exR = getFleetRouteExtra(F);
@@ -1578,7 +1434,7 @@ export class SeaScene extends PortScene {
       const e = seaS16(exR.routeErr + di); exR.routeErr = e;
       if (e < 0) ex = 0; else { exR.routeErr = e - dy; ex = seaSgn(seaS16(tx - fx)); }
     }
-    const dir = this.SJ.tab.dir3[3 * ey + ex + 4];
+    const dir = this.headingFromDelta(ex, ey);
     if (fixHero) {
       this._heroAutoCellKey = cellKey;
       this._heroAutoDir = dir;
@@ -1801,7 +1657,7 @@ export class SeaScene extends PortScene {
   }
 
   pathStaysInsideRegion(F: FleetView, target: SeaPointRef): boolean {
-    const buf = this.pathBuf!, D = this.SJ.tab.path8;
+    const buf = this.pathBuf!, D = this.SJ.navigation.steps;
     const left = (this.item * 0x2d0 + this.bda6) & 0xffff, top = this.bdaa & 0xffff;
     const sx = (F.x - left) & 0xff, sy = (F.y - top) & 0xff;
     const tx = (target.x - left) & 0xff, ty = (target.y - top) & 0xff;
@@ -1823,7 +1679,7 @@ export class SeaScene extends PortScene {
       if (px === tx && py === ty) return true;
       let bestV = buf[py * 72 + px], nx = px, ny = py;
       for (let k = 0; k < 8; k++) {
-        const qx = px + D[k * 3], qy = py + D[k * 3 + 1];
+        const qx = px + D[k].dx, qy = py + D[k].dy;
         if (qx < 0 || qx >= 72 || qy < 0 || qy >= 72) continue;
         const v = buf[qy * 72 + qx];
         if (v < bestV) { bestV = v; nx = qx; ny = qy; }
@@ -1851,7 +1707,7 @@ export class SeaScene extends PortScene {
   }
 
   nearestNode(px: number, py: number): number {
-    const N = this.SJ.nodeCount;
+    const N = this.nodes.length >>> 4;
     let best = 0xffffffff, bi = 0xffff;
     for (let i = N - 1; i >= 0 && best !== 0; i--) {
       const dx = seaS16((this.nodeW(i, 0) & 0x7fff) - px), dy = seaS16(this.nodeW(i, 2) - py);
@@ -1877,7 +1733,7 @@ export class SeaScene extends PortScene {
     if ((s0 & 0x8000) && start === goal) { exR.routeMode |= 0x28; return 1; }
     if (fix || navFix) {
       const heroOnly = F.addr === this.fleet;
-      const count = this.SJ.nodeCount;
+      const count = N.length >>> 4;
       const bestCost = new Float64Array(count).fill(Infinity), nextHop = new Int32Array(count).fill(-1);
       bestCost[goal] = 0;
       const q = [goal], inQ = new Uint8Array(count); inQ[goal] = 1;
@@ -1996,9 +1852,14 @@ export class SeaScene extends PortScene {
     return 1;
   }
 
+  // The old 128-byte view includes bytes beyond the wind table when indexed by ship type.
+  private legacyWindFactor(index: number): number {
+    return index >= 0 && index < 0x80 ? this.readDsLow(0x06d8 + index) : 0;
+  }
+
   // 314eb
   shipSpeedAt(h: number, wStr: number, wDir: number): number {
-    const m = this.m, T = this.SJ.tab.windSpeed;
+    const m = this.m;
     const k = Math.abs(wDir - h) & 0xff, row = k * 8, beat = k >= 3 && k <= 5;
     let best = 0xc8, fore = 0;
     for (let i = 0; i < 10; i++) {
@@ -2008,7 +1869,7 @@ export class SeaScene extends PortScene {
       const P = m.person(M.captain);
       let ws: number;
       if (!(ship.flags & 0x10)) { ws = wStr < 3 ? 3 : wStr; fore = (fore - 1) & 0xff; } else ws = wStr;
-      let v = Math.trunc(seaS16(Math.imul((T[row + Ty.buildLevel] * S.propulsion) & 0xffff, ws)) / 0x96) & 0xff;
+      let v = Math.trunc(seaS16(Math.imul((this.legacyWindFactor(row + Ty.buildLevel) * S.propulsion) & 0xffff, ws)) / 0x96) & 0xff;
       const q = Math.trunc(Math.imul(M.lookRatio, seaS16(S.crew)) / Ty.minCrew);
       v = Math.trunc(((seaUmin(100, q & 0xffff) * v) & 0xffff) / 100) & 0xff;
       const pct = Math.trunc(seaS16(Math.imul(100, seaS16(M.loadTotal))) / seaS16(Ty.capacity));
@@ -2026,7 +1887,7 @@ export class SeaScene extends PortScene {
 
   // 31728
   stepFleet(h: number, out: { crossed?: number; x?: number; y?: number }): 0 | 1 {
-    const m = this.m, F = heroFleet(m), X = this.SJ.tab.dirX, Y = this.SJ.tab.dirY, b = m.globals.windCur;
+    const m = this.m, F = heroFleet(m), X = this.directionX, Y = this.directionY, b = m.globals.windCur;
     const cd = (b & 0x38) >> 3, cs = b & 7;
     out.crossed = 0;
     const ddx = seaS8(Math.imul(X[h], seaS8(this.speed)) + Math.imul(X[cd], cs)), ddy = seaS8(Math.imul(Y[h], seaS8(this.speed)) + Math.imul(Y[cd], cs));
@@ -2057,7 +1918,7 @@ export class SeaScene extends PortScene {
   }
 
   findReachableRegionWaypoint(F: FleetView, W: SeaPointRef): 0 | 1 {
-    const D = this.SJ.tab.path8;
+    const D = this.SJ.navigation.steps;
     const left = (this.item * 0x2d0 + this.bda6) & 0xffff, top = this.bdaa & 0xffff;
     const sx = (F.x - left) & 0xff, sy = (F.y - top) & 0xff;
     if (sx >= 72 || sy >= 72) return 0;
@@ -2074,7 +1935,7 @@ export class SeaScene extends PortScene {
       while (head < q.length) {
         const cur = q[head++], x = cur % 72, y = Math.floor(cur / 72), d = dist[cur];
         for (let k = 0; k < 8; k++) {
-          const nx = x + D[k * 3], ny = y + D[k * 3 + 1];
+          const nx = x + D[k].dx, ny = y + D[k].dy;
           if (nx < 0 || nx >= 72 || ny < 0 || ny >= 72) continue;
           const n = ny * 72 + nx;
           if (dist[n] >= 0 || land[n]) continue;
@@ -2162,19 +2023,19 @@ export class SeaScene extends PortScene {
       const alt = this.ptLocal(T.x, T.y);
       if (!this.findReachableRegionWaypoint(F, alt) || !this.pathField(F, alt)) return -1;
     }
-    const buf = this.pathBuf!, D = this.SJ.tab.path8;
+    const buf = this.pathBuf!, D = this.SJ.navigation.steps;
     const left = (this.item * 0x2d0 + this.bda6) & 0xffff, top = this.bdaa & 0xffff;
     const sx = seaS16(F.x - left), sy = seaS16(F.y - top);
     if (sx < 0 || sx >= 72 || sy < 0 || sy >= 72) return -1;
     let best = buf[sy * 72 + sx], bd = -1;
     for (let k = 0; k < 8; k++) {
-      const nx = sx + D[k * 3], ny = sy + D[k * 3 + 1];
+      const nx = sx + D[k].dx, ny = sy + D[k].dy;
       if (nx < 0 || nx >= 72 || ny < 0 || ny >= 72) continue;
       const w = buf[ny * 72 + nx];
       if (w < best) { best = w; bd = k; }
     }
     if (bd < 0) return -1;
-    return this.SJ.tab.dir3[(D[bd * 3 + 1] + 1) * 3 + (D[bd * 3] + 1)];
+    return this.headingFromDelta(D[bd].dx, D[bd].dy);
   }
 
   async heroMove(): Promise<void> {
@@ -2284,7 +2145,7 @@ export class SeaScene extends PortScene {
   }
 
   _runPathFieldPass(F: FleetView, T: SeaPointRef, allowNarrow1x1: boolean): 0 | 1 {
-    const D = this.SJ.tab.path8, N = 72 * 72, Q = new Int32Array(N);
+    const D = this.SJ.navigation.steps, N = 72 * 72, Q = new Int32Array(N);
     const buf = (this.pathBuf ??= new Uint16Array(0x8000)); buf.fill(0);
     const left = (this.item * 0x2d0 + this.bda6) & 0xffff, top = this.bdaa & 0xffff;
     const sx = (F.x - left) & 0xff, sy = (F.y - top) & 0xff, tx = (T.x - left) & 0xff, ty = (T.y - top) & 0xff;
@@ -2300,10 +2161,10 @@ export class SeaScene extends PortScene {
     while (head !== tail) {
       const cur = Q[head], x = cur % 72, y = Math.floor(cur / 72), d = buf[cur];
       for (let k = 0; k < 8; k++) {
-        const nx = (x + D[k * 3]) & 0xff, ny = (y + D[k * 3 + 1]) & 0xff;
+        const nx = (x + D[k].dx) & 0xff, ny = (y + D[k].dy) & 0xff;
         if (nx >= 72 || ny >= 72) continue;
         if (nx === sx && ny === sy) {
-          this._lastPathCost = (d + D[k * 3 + 2]) & 0xffff;
+          this._lastPathCost = (d + D[k].cost) & 0xffff;
           this._lastPathEntryCell = cur;
           return 1;
         }
@@ -2316,7 +2177,7 @@ export class SeaScene extends PortScene {
             if (buf[n + 1] === 0x801 || buf[n + 72] === 0x801 || buf[n + 73] === 0x801) continue;
           }
         }
-        buf[n] = (d + D[k * 3 + 2]) & 0xffff;
+        buf[n] = (d + D[k].cost) & 0xffff;
         let slot = tail, bx = tail - 1;
         for (;;) {
           if (bx < 0) bx = N - 1;
@@ -2362,7 +2223,7 @@ export class SeaScene extends PortScene {
   }
 
   pathStep(f: number | FleetView, T: SeaPointRef, mode: number): 0 | 1 {
-    const F = this.asFleet(f), D = this.SJ.tab.path8, navFix = this.navFixEnabled();
+    const F = this.asFleet(f), D = this.SJ.navigation.steps, navFix = this.navFixEnabled();
     if (!this.pathField(F, T)) return 0;
     const buf = this.pathBuf!;
     const left = (this.item * 0x2d0 + this.bda6) & 0xffff, top = this.bdaa & 0xffff;
@@ -2376,18 +2237,18 @@ export class SeaScene extends PortScene {
     while (cur !== ti && path.length < 0x100) {
       let best = buf[cur & 0x7fff], bd = 0, foundStep = false;
       for (let k = 0; k < 8; k++) {
-        const nx = x + D[k * 3], ny = y + D[k * 3 + 1];
+        const nx = x + D[k].dx, ny = y + D[k].dy;
         if (nx < 0 || nx >= 72 || ny < 0 || ny >= 72) continue;
-        const w = buf[(cur + D[k * 3 + 1] * 72 + D[k * 3]) & 0x7fff];
+        const w = buf[(cur + D[k].dy * 72 + D[k].dx) & 0x7fff];
         if (w < best) { best = w; bd = k; foundStep = true; }
       }
       if (navFix && !foundStep) break;
-      cur = seaS16(cur + D[bd * 3] + 72 * D[bd * 3 + 1]); path.push(cur); x += D[bd * 3]; y += D[bd * 3 + 1];
+      cur = seaS16(cur + D[bd].dx + 72 * D[bd].dy); path.push(cur); x += D[bd].dx; y += D[bd].dy;
     }
     if (!path.length) return 0;
     let y0 = Math.trunc(path[0] / 72), x0 = path[0] % 72, run = 0, si = 1;
-    let d = this.SJ.tab.dir3[(y0 - fy) * 3 + (x0 - fx) + 4];
-    const X = this.SJ.tab.dirX, Y = this.SJ.tab.dirY, next = (k: number): number => (x0 + X[k]) + (y0 + Y[k]) * 72;
+    let d = this.headingFromDelta(x0 - fx, y0 - fy);
+    const X = this.directionX, Y = this.directionY, next = (k: number): number => (x0 + X[k]) + (y0 + Y[k]) * 72;
     for (; si < path.length; si++, run++) {
       if (path[si] !== next(d)) break;
       x0 += X[d]; y0 += Y[d];
@@ -2479,18 +2340,16 @@ export class SeaScene extends PortScene {
   }
 
   async found(kind: number, id: number): Promise<void> {
-    const sys = this.c.sys, con = this.c.con!, printf = this.c.printf!, message = this.c.message!, win = this.c.win!, menu = this.c.menu!, m = this.m;
+    const sys = this.c.sys, textOut = this.c.textOut!, printf = this.c.printf!, message = this.c.message!, win = this.c.win!, menu = this.c.menu!, m = this.m;
     let fame = 0x32;
     this.decodeRegion(this.region);
     sys.mouseHide();
-    this.drawMap();
-    const l = con.left, r = con.right;
-    if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 0);
-    con.puts(this.SS.captain);
+    if (!this.b.beginWideTalk(null)) win.open();
+    textOut.puts(this.SS.captain);
     if (kind === 0) {
       printf(this.SS.foundPort, m.port(id).nameBytes);
       fame = id >= 0x64 ? 0x32 : (0x19 * m.portEconomy(id).regionGroup) & 0xffff;
-    } else con.puts(this.SS.foundVillage);
+    } else textOut.puts(this.SS.foundVillage);
     if (fame) {
       const H = m.heroInfo();
       H.adventureFame = H.adventureFame + seaUmin(50000 - H.adventureFame, fame);
@@ -2498,7 +2357,6 @@ export class SeaScene extends PortScene {
     }
     await menu.waitPrompt(); await win.close();
     sys.mouseShow();
-    con.left = l; con.right = r;
   }
 
   monsterRead(i: number): void {
@@ -2512,19 +2370,17 @@ export class SeaScene extends PortScene {
   }
 
   async seaEvent(n: number): Promise<void> {
-    const sys = this.c.sys, con = this.c.con!, message = this.c.message!, win = this.c.win!, menu = this.c.menu!, sfx = this.c.sfx;
+    const sys = this.c.sys, textOut = this.c.textOut!, message = this.c.message!, win = this.c.win!, menu = this.c.menu!, sfx = this.c.sfx;
     sys.mouseHide();
     if (this.seaEventFn(n & 0xff)) {
-      const l = con.left, r = con.right;
       sfx?.voice(0x0c44); sfx?.note(0x30); await sys.waitTicks(0x1e); sfx?.off(); await sys.waitTicks(0x14);
       sfx?.voice(0x0c44); sfx?.note(0x30); await sys.waitTicks(0x1e); sfx?.off();
-      if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 0);
-      con.puts(this.SS.seaEvent); await menu.waitPrompt(); await win.close();
+      if (!this.b.beginWideTalk(null)) win.open();
+      textOut.puts(this.SS.seaEvent); await menu.waitPrompt(); await win.close();
       for (let i = 0; i < 2; i++) {
-        if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 0);
+        if (!this.b.beginWideTalk(null)) win.open();
         message((((n & 0xff) + 0xff) * 2 + i) & 0xffff); await menu.waitPrompt(); await win.close();
       }
-      con.left = l; con.right = r;
       this.seaPanel();
       sfx?.off();
     }
@@ -2602,11 +2458,10 @@ export class SeaScene extends PortScene {
   }
 
   async seaNotice(pic: number, msg: number): Promise<void> {
-    const sys = this.c.sys, graph = this.c.graph!, message = this.c.message!, menu = this.c.menu!, win = this.c.win!;
+    const sys = this.c.sys, message = this.c.message!, menu = this.c.menu!, win = this.c.win!;
     const eventArtUrl = this.ui.primitives.resolveEventArtUrl("GRAPH.DAT", pic);
     sys.mouseHide();
     this.clearCache();
-    if (!eventArtUrl) graph.draw(pic, 0xa0, 0x10);
     this.b.crewSpeaks();
     message(msg);
     if (eventArtUrl) this.ui.primitives.setDialogEventArtUrl(eventArtUrl);
@@ -2635,7 +2490,7 @@ export class SeaScene extends PortScene {
     if (crew && n) return;
     if (palette.ending) return;
     sys.mouseHide();
-    if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x12, 0x80, 0x22, 0x60, 0);
+    if (!this.b.beginWideTalk(null)) win.open();
     message(n ? 0x1ba : 0x1ba + 0x87); await menu.waitPrompt(); await win.close();
     sys.mouseHide();
     await palette.fadeBlack();
@@ -2694,13 +2549,12 @@ export class SeaScene extends PortScene {
 
   async shipLostMsg(i: number): Promise<void> {
     if (this.port !== 0xff) return;
-    const sys = this.c.sys, message = this.c.message!, con = this.c.con!, m = this.m, ship = m.ship(i);
+    const sys = this.c.sys, message = this.c.message!, m = this.m, ship = m.ship(i);
     sys.mouseHide();
     const p = this.b.crewSpeaks();
     message(p !== 0xff && (m.person(p).flags & 8) ? 0x151 : 0x150, ship.nameBytes);
     await this.c.menu!.waitPrompt(); await this.c.win!.close();
     sys.mouseShow();
-    con.right = 0x50;
   }
 
   watcher(): number {
@@ -2734,11 +2588,10 @@ export class SeaScene extends PortScene {
   }
 
   async crewSay(m0: number, m1: number, eventPic: number | null = null): Promise<void> {
-    const message = this.c.message!, menu = this.c.menu!, win = this.c.win!, graph = this.c.graph!, m = this.m;
+    const message = this.c.message!, menu = this.c.menu!, win = this.c.win!, m = this.m;
     const eventArtUrl = eventPic !== null ? this.ui.primitives.resolveEventArtUrl("GRAPH.DAT", eventPic) : null;
     if (eventPic !== null) {
       this.clearCache();
-      if (!eventArtUrl) graph.draw(eventPic, 0xa0, 0x10);
     }
     const p = this.b.crewSpeaks();
     message(p !== 0xff && (m.person(p).flags & 8) ? m1 : m0);
@@ -2752,7 +2605,6 @@ export class SeaScene extends PortScene {
       sys.mouseHide();
       const si = ((g.weather & 15) + 0xaf) * 2;
       await this.crewSay(si, si + 1, (g.weather & 15) === 1 ? 0x3a : null);
-      this.drawMap();
       sys.mouseShow();
       g.weather = (g.weather & 0xbf) | 0x80;
     }
@@ -2839,18 +2691,18 @@ export class SeaScene extends PortScene {
 
   // ================= 靠港 0fea:c0d9 = 1bf79 =================
   async dock(preferPortId: number | null = null): Promise<void> {
-    const m = this.m, g = m.globals, F = this.fleet, T = this.SJ.tab.dock12;
+    const m = this.m, g = m.globals, F = this.fleet, T = this.SJ.navigation.dockOffsets;
     let cx = (Math.trunc(this.wx(F) / 24) % 30) - 1, cy = (Math.trunc(this.wy(F) / 24) % 45) - 1;
     cx = cx < 0 ? 0 : cx > 0x1b ? 0x1b : cx; cy = cy < 0 ? 0 : cy > 0x2a ? 0x2a : cy;
     const rx = seaS16((this.wx(F) % 0x2d0) - 24 * cx), ry = seaS16(this.wy(F) - 24 * cy);
     const passes = preferPortId !== null ? [preferPortId, null] : [null];
     for (const targetId of passes) {
-      for (let k = 0; k < 12; k++) {
-        const x = T[2 * k] + rx, y = T[2 * k + 1] + ry;
+      for (const { dx, dy } of T) {
+        const x = dx + rx, y = dy + ry;
         if (x < 0 || x >= 0x60 || y < 0 || y >= 0x60) continue;
         const t = this.map[y * 0x60 + x];
         if (t !== 0x74 && t !== 0x78) continue;
-        const pid = this.portIdAt(this.wx(F) + T[2 * k], this.wy(F) + T[2 * k + 1]) & 0xff;
+        const pid = this.portIdAt(this.wx(F) + dx, this.wy(F) + dy) & 0xff;
         if (targetId !== null && pid !== targetId) continue;
         g.port = pid;
         if (!(await this.askDock())) { g.port = 0xff; return; }
@@ -2904,12 +2756,13 @@ export class SeaScene extends PortScene {
     const c0 = m.usedShipCache(0);
     c0.port = port;
     for (let i = 0; i < 5; i++) c0.setShipTypes(i, 0xff);
-    const E = m.portEconomy(port), R = this.SJ.tab.usedShips, row = getPortEcoExtra(E).shipRegion * 8;
+    const E = m.portEconomy(port), yard = this.SJ.usedShipyard;
+    const types = yard.typeIdsByRegion[getPortEcoExtra(E).shipRegion] ?? [];
     let di = 8;
-    for (let i = 0; i < 8; i++) { const t = R[row + i]; if (t === 0xff || ((10 * m.shipType(t).shipClass) & 0xffff) > E.industry) di--; }
+    for (let i = 0; i < 8; i++) { const t = types[i]; if (t == null || ((10 * m.shipType(t).shipClass) & 0xffff) > E.industry) di--; }
     let k = 0;
-    if (di) for (let n = 0; n < 3; n++) c0.setShipTypes(k++, R[row + (rng.random(di) & 0xff)]);
-    for (let n = 0; n < 2; n++) c0.setShipTypes(k++, this.SJ.tab.usedShips2[rng.random(Math.floor(seaUmin(E.commerce, 0x2a8) / 0x28) + 1) & 0xff]);
+    if (di) for (let n = 0; n < 3; n++) c0.setShipTypes(k++, types[rng.random(di) & 0xff] ?? 0xff);
+    for (let n = 0; n < 2; n++) c0.setShipTypes(k++, yard.typeIdsByCommerce[rng.random(Math.floor(seaUmin(E.commerce, 0x2a8) / 0x28) + 1) & 0xff]);
   }
 
   levelUp(P: PersonView, g: number): number {
@@ -2927,32 +2780,30 @@ export class SeaScene extends PortScene {
   }
 
   async levelMsg(P: PersonView, kind: number): Promise<void> {
-    const m = this.m, sys = this.c.sys, con = this.c.con!, printf = this.c.printf!, menu = this.c.menu!, win = this.c.win!, rng = sys.rng;
-    const l = con.left, r = con.right;
+    const m = this.m, sys = this.c.sys, textOut = this.c.textOut!, printf = this.c.printf!, menu = this.c.menu!, win = this.c.win!, rng = sys.rng;
     sys.mouseHide();
     const p = this.b.crewSpeaks();
-    con.puts(p !== 0xff && m.person(p).addr === P.addr ? this.SS.assistant : kind === 0 ? this.SS.captainT : P.givenNameBytes);
-    con.puts(this.SS.levelUp);
+    textOut.puts(p !== 0xff && m.person(p).addr === P.addr ? this.SS.assistant : kind === 0 ? this.SS.captainT : P.givenNameBytes);
+    textOut.puts(this.SS.levelUp);
     let up = 0;
     for (let i = 0; i < 3; i++) {
       const cur = P.getStats(i), v = seaUmin(rng.random(3), (100 - cur) & 0xffff) & 0xff;
       if (!v) continue;
-      printf(this.SS.listSep, this.SJ.statNames[i] ? seaHex(this.SJ.statNames[i]) : Uint8Array.of(0));
+      printf(this.SS.listSep, assetCstr(this.c, nameItems(this.c, "stats")[i] ?? ""));
       P.setStats(i, cur + v); up = 1;
     }
-    if (up) { con.setCursor(con.x - 2, con.y); con.puts(this.SS.rise); }
+    if (up) { textOut.puts(this.SS.rise); }
     this.c.sfx?.voice(0x0c2e); this.c.sfx?.note(0x3c);
     await sys.waitTicks(0x14);
     this.c.sfx?.off();
     await menu.waitPrompt(); await win.close();
     sys.mouseShow();
-    con.left = l; con.right = r;
   }
 
   locationBits(): void {
     const m = this.m, N = (this.c.nodesRT ?? this.c.mapNodes) as Uint8Array | undefined;
     if (!N) return;
-    for (let i = 0; i < this.SJ.nodeCount; i++) {
+    for (let i = 0; i < (N.length >>> 4); i++) {
       const x = Math.floor(((N[i * 16] | (N[i * 16 + 1] << 8)) & 0x7fff) / 24), y = Math.trunc(seaS16(N[i * 16 + 2] | (N[i * 16 + 3] << 8)) / 24);
       if (isWorldCellExplored(m, x, y)) markExploreLocationNode(m, i);
     }
@@ -2984,17 +2835,17 @@ export class SeaScene extends PortScene {
 
   // ================= 现代 HUD 情境探测与一键行动辅助 =================
   nearbyDockPort(): number | null {
-    const g = this.m.globals, F = this.fleet, T = this.SJ.tab.dock12;
+    const g = this.m.globals, F = this.fleet, T = this.SJ.navigation.dockOffsets;
     if (!this.map || (g.seaFlags2 & SeaFlag2.LANDED_MASK)) return null;
     let cx = (Math.trunc(this.wx(F) / 24) % 30) - 1, cy = (Math.trunc(this.wy(F) / 24) % 45) - 1;
     cx = cx < 0 ? 0 : cx > 0x1b ? 0x1b : cx; cy = cy < 0 ? 0 : cy > 0x2a ? 0x2a : cy;
     const rx = seaS16((this.wx(F) % 0x2d0) - 24 * cx), ry = seaS16(this.wy(F) - 24 * cy);
-    for (let k = 0; k < 12; k++) {
-      const x = T[2 * k] + rx, y = T[2 * k + 1] + ry;
+    for (const { dx, dy } of T) {
+      const x = dx + rx, y = dy + ry;
       if (x < 0 || x >= 0x60 || y < 0 || y >= 0x60) continue;
       const t = this.map[y * 0x60 + x];
       if (t !== 0x74 && t !== 0x78) continue;
-      const pid = this.portIdAt(this.wx(F) + T[2 * k], this.wy(F) + T[2 * k + 1]) & 0xff;
+      const pid = this.portIdAt(this.wx(F) + dx, this.wy(F) + dy) & 0xff;
       if (pid < WorldConst.TOTAL_PORTS) return pid;
     }
     return null;
@@ -3007,7 +2858,7 @@ export class SeaScene extends PortScene {
     }
     if (!this.map) return { landed: false, count: 0, validIndices: [], discoveryName: "" };
     const rx = this.wx(F) - this.vx1006, ry = this.wy(F) - this.vy1008;
-    const DX = this.SJ.tab.landDX, DY = this.SJ.tab.landDY;
+    const offsets = this.SJ.navigation.landingOffsets;
     let cx = (Math.trunc(this.wx(F) / 24) % 30) - 1, cy = (Math.trunc(this.wy(F) / 24) % 45) - 1;
     cx = cx < 0 ? 0 : cx > 0x1b ? 0x1b : cx; cy = cy < 0 ? 0 : cy > 0x2a ? 0x2a : cy;
     const bx = seaS16((this.wx(F) % 0x2d0) - 24 * cx), by = seaS16(this.wy(F) - 24 * cy);
@@ -3016,7 +2867,7 @@ export class SeaScene extends PortScene {
     let idx = 0;
     for (let d = 0; d < 8; d++) {
       if (d < 2 ? !(ry > 0) : d < 4 ? !(rx < 0x16) : d < 6 ? !(ry < 0x16) : !(rx > 0)) continue;
-      const x = rx + DX[d], y = ry + DY[d];
+      const x = rx + offsets[d].dx, y = ry + offsets[d].dy;
       const t = this.map[((y - ry + by) * 0x60 + (x - rx + bx)) & 0xffff] ?? 0;
       if (t === 0x41 || t === 0x49 || t === 0x51 || t === 0x59 || (t >= 0x7c && t < 0x80)) {
         validIndices.push(idx);
@@ -3025,7 +2876,7 @@ export class SeaScene extends PortScene {
           if (did !== 0xff) {
             const disc = m.discovery(did);
             if (disc.flags & (DiscoveryFlag.KNOWN | DiscoveryFlag.FOUND)) {
-              discoveryName = toSimp(decodeCleanCstr(this.c.codec, ListSelect.colonyRec(this.c, did)));
+              discoveryName = toSimp(decodeCleanCstr(this.c.codec, colonyRecord(this.c, did)));
             }
           }
         }
@@ -3087,7 +2938,7 @@ export class SeaScene extends PortScene {
 
   // ================= 停船 / 出航 20ee3 =================
   async stopToggle(): Promise<void> {
-    const g = this.m.globals, win = this.c.win!, con = this.c.con!, menu = this.c.menu!, codec = this.c.codec;
+    const g = this.m.globals, codec = this.c.codec;
     const stopped = Boolean(g.seaFlags2 & 0x20);
     await this.ui.stage.toggleSeaAnchor({
       stopped,
@@ -3098,12 +2949,6 @@ export class SeaScene extends PortScene {
         else { g.seaFlags2 = (g.seaFlags2 | 0x20) & 0x7f; this.resetDelegateRouteState(null); }
         this.seaPanel();
       },
-      classicFallback: async () => {
-        if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x10, 0xa0, 0x24, 0x48, 1);
-        if (g.seaFlags2 & 0x20) { con.puts(this.SS.move); g.seaFlags2 &= 0xdf; }
-        else { con.puts(this.SS.stop); g.seaFlags2 = (g.seaFlags2 | 0x20) & 0x7f; this.resetDelegateRouteState(null); }
-        await menu.waitPrompt(); await win.close();
-      },
     });
   }
 
@@ -3111,7 +2956,7 @@ export class SeaScene extends PortScene {
   async land(): Promise<void> {
     const g = this.m.globals, F = this.fleet, menu = this.c.menu!, message = this.c.message!, win = this.c.win!;
     if (g.seaFlags2 & SeaFlag2.LANDED_MASK) { await this.landExplore(); return; }
-    const rx = this.wx(F) - this.vx1006, ry = this.wy(F) - this.vy1008, DX = this.SJ.tab.landDX, DY = this.SJ.tab.landDY, Pn = this.c.persons!;
+    const rx = this.wx(F) - this.vx1006, ry = this.wy(F) - this.vy1008, offsets = this.SJ.navigation.landingOffsets, Pn = this.c.persons!;
     let cx = (Math.trunc(this.wx(F) / 24) % 30) - 1, cy = (Math.trunc(this.wy(F) / 24) % 45) - 1;
     cx = cx < 0 ? 0 : cx > 0x1b ? 0x1b : cx; cy = cy < 0 ? 0 : cy > 0x2a ? 0x2a : cy;
     const bx = seaS16((this.wx(F) % 0x2d0) - 24 * cx), by = seaS16(this.wy(F) - 24 * cy);
@@ -3119,7 +2964,7 @@ export class SeaScene extends PortScene {
     const validIndices: number[] = [];
     for (let d = 0; d < 8; d++) {
       if (d < 2 ? !(ry > 0) : d < 4 ? !(rx < 0x16) : d < 6 ? !(ry < 0x16) : !(rx > 0)) continue;
-      const lx = rx + DX[d], ly = ry + DY[d];
+      const lx = rx + offsets[d].dx, ly = ry + offsets[d].dy;
       const t0 = this.map[((ly - ry + by) * 0x60 + (lx - rx + bx)) & 0xffff] ?? 0;
       if (t0 === 0x41 || t0 === 0x49 || t0 === 0x51 || t0 === 0x59 || (t0 >= 0x7c && t0 < 0x80)) {
         validIndices.push(n);
@@ -3184,11 +3029,9 @@ export class SeaScene extends PortScene {
       if (i === menu.cur) return;
       menu.prev = menu.cur;
       menu.cur = i;
-      menu.moveHighlight();
     };
 
     sys.mouseShow();
-    menu.highlight(0);
     let last = pointer();
     try {
       for (;;) {
@@ -3215,7 +3058,6 @@ export class SeaScene extends PortScene {
         await sys.poll();
       }
     } finally {
-      menu.highlight(menu.bracket);
       if (sys.mouse) sys.mouse.lastClick = null;
       await menu.waitRelease();
       sys.mouseHide();
@@ -3244,7 +3086,7 @@ export class SeaScene extends PortScene {
 
   async smallMsg(m: number): Promise<void> {
     const win = this.c.win!, message = this.c.message!, menu = this.c.menu!;
-    if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+    if (!this.b.beginWideTalk(null)) win.open();
     message(m); await menu.waitPrompt(); await win.close();
   }
 
@@ -3260,7 +3102,7 @@ export class SeaScene extends PortScene {
       const nat = Math.floor(m.person(tg).fleet / 10), hn = m.heroPerson().face & 0x0f;
       if (nat === hn && hn !== 6) {
         const win = this.c.win!, message = this.c.message!, menu = this.c.menu!;
-        if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+        if (!this.b.beginWideTalk(null)) win.open();
         message(0x30e);
         const ok = await menu.yesNo(); await win.close();
         if (!ok) continue;
@@ -3277,103 +3119,18 @@ export class SeaScene extends PortScene {
       const si = await this.b.listSel().select(3, n);
       await this.c.win!.close();
       if (si === -1) return 0xff;
-      const domData = this.commandsObj().personInfo(this.c.persons![si], 0x0f, 0);
+      const domData = this.commandsObj().personInfo(this.c.persons![si], 0);
       const ok = await this.ui.workbenches.runPersonInfo(
         domData,
-        async () => Boolean(await this.c.menu!.yesNo()),
         ["取消", "开战"],
       );
       if (ok) return this.c.persons![si];
     }
   }
 
-  // ================= 情报 航海图 / 随身物 地图 =================
-  chartTiles(): Uint8Array | null { return null; }
-
-  chartQuad(col: number, y: number, bc: number, br: number, _T: Uint8Array | null, mode: number): void {
-    const m = this.m, scr = this.c.scr, art = this.c.art;
-    bc %= 0x5a;
-    if (mode === 0 && !isWorldCellExplored(m, bc, br)) { scr.fillCols(col, y, 0x18, 0xc0, 9); return; }
-    const it = (3 * Math.trunc(br / 0x2d) + Math.trunc(bc / 0x1e)) & 0xff;
-    if (it !== this.item) this.item = it;
-    let ox = 0x18, oy = 0x18, r = (br % 0x2d) - 1, c = (bc % 0x1e) - 1;
-    if (c < 0) { c = 0; ox = 0; } else if (c > 0x1b) { ox = 0x30; c = 0x1b; }
-    if (r < 0) { r = 0; oy = 0; } else if (r > 0x2a) { oy = 0x30; r = 0x2a; }
-    if (mode === 0) this.decodeRegion(0x1e * r + c);
-    else this.wm.decodeChart(m.st, this.item, 0x1e * r + c, this.seaBuf);
-    for (let rr = 0; rr < 0x18; rr++) for (let cc = 0; cc < 0x18; cc++)
-      art?.drawSheetTile(scr, "seachip", this.seaBuf[0x60 * (oy + rr) + ox + cc], (col + cc) * 8, y + rr * 8, { dw: 8, dh: 8, smooth: true });
-  }
-
-  xorLine(x0: number, y: number, x1: number, color: number): void {
-    const [cx0, cy0, cx1, cy1] = this.c.clip ?? [0, 0, 0x27f, 0x18f], fb = this.c.scr.fb;
-    if (y < cy0 || y > cy1) return;
-    for (let x = Math.max(x0, cx0); x <= Math.min(x1, cx1); x++) fb[y * 640 + x] ^= color & 15;
-    this.c.scr.dirty = true;
-  }
-
-  async worldView(): Promise<void> {
-    const m = this.m, palette = this.c.palette!, graph = this.c.graph!, scr = this.c.scr, F = heroFleet(m);
-    scr.setAtmosphere?.({ active: false });
-    this.ui.stage.enterClassicFramebuffer();
-    await palette.fadeBlack();
-    graph.draw(0x19, 0, 0);
-    for (let r = 0; r < 0x2d; r++) {
-      let si = 0x5a - 0x1e;
-      for (let c = 0; c < 0x5a; c++) {
-        if (!isWorldCellExplored(m, si, r)) scr.fillRectPxPlanes(6 * c + 0x32, 6 * r + 0x32, 6 * c + 0x37, 6 * r + 0x37, 0x0d, 4);
-        si = (si + 1) % 0x5a;
-      }
-    }
-    const x = Math.trunc((((0x18 * 0x1e + F.x) % 0x870) - 0x0c) / 4) + 0x32;
-    let y = Math.trunc((seaS16(F.y) - 0x0c) / 4) + 0x32;
-    for (let i = 0; i < 6; i++, y++) this.xorLine(x, y, x + 5, 0x0b);
-    await palette.fadeTo(palette.table("chart"));
-  }
-
-  async chart(): Promise<void> {
-    const m = this.m, g = m.globals, palette = this.c.palette!, sys = this.c.sys, graph = this.c.graph!, scr = this.c.scr, menu = this.c.menu!, F = heroFleet(m);
-    const item0 = this.item, needle0 = this.needle, inPort = this.port !== 0xff;
-    if (inPort) this.item = 0xff;
-    const T = this.chartTiles();
-    await this.worldView();
-    let init = Math.trunc(F.y / 0x18) * 0x5a + Math.trunc(((0x1e * 0x18 + F.x) % 0x870) / 0x18);
-    for (;;) {
-      const r = await this.cellSel().select(0x32, 0x32, 0x5a, -6, 6, 0x2d, init);
-      if (r === -1) break;
-      const col = ((r % 0x5a) - 0x1e + 0x5a) % 0x5a, row = Math.trunc(r / 0x5a);
-      let seen = 0;
-      for (let yy = row; yy < row + 2; yy++) for (let xx = col; xx < col + 2; xx++) if (yy < 45 && xx < 90 && isWorldCellExplored(m, xx, yy)) seen = 1;
-      if (!seen) continue;
-      init = r;
-      await palette.fadeBlack();
-      scr.clear(0);
-      if (inPort) { graph.draw8(g.options & 0x80 ? 3 : 5, 0, 0); this.panels(); }
-      else { graph.draw8(g.options & 0x80 ? 2 : 4, 0, 0); this.seaDate(); this.seaPanel(); this.dials(); }
-      this.chartQuad(0x0c, 8, col, row, T, 0); this.chartQuad(0x24, 8, col + 1, row, T, 0);
-      this.chartQuad(0x0c, 0xc8, col, row + 1, T, 0); this.chartQuad(0x24, 0xc8, col + 1, row + 1, T, 0);
-      await palette.fadeTo(palette.table("chart"));
-      sys.flush(); await menu.waitRelease(); await menu.waitPress();
-      await palette.fadeBlack();
-      await this.worldView();
-      await palette.fadeTo(palette.table("chart"));
-    }
-    await palette.fadeBlack();
-    if (inPort) { this.loadPort(); graph.draw8(g.options & 0x80 ? 3 : 5, 0, 0); this.panels(); this.compass(0xff); this.compass(needle0); }
-    else {
-      if (this.item !== item0) this.item = item0;
-      this.decodeRegion(this.region);
-      graph.draw8(g.options & 0x80 ? 2 : 4, 0, 0);
-      this.helm(0xff); this.helm(needle0);
-    }
-    palette.selectTimePalette(this.time, !inPort, g.weather);
-    this.clearCache(); this.drawMap();
-    await palette.fadeToTarget();
-    sys.flush();
-  }
-
+  // ================= 随身物 地图 =================
   async mapItem(it: number): Promise<void> {
-    const m = this.m, g = m.globals, palette = this.c.palette!, sys = this.c.sys, menu = this.c.menu!, codec = this.c.codec, item0 = this.item, inPort = this.port !== 0xff;
+    const m = this.m, codec = this.c.codec;
     const itObj = m.item(it), R = m.discovery(itObj.power);
     const x = seaS16(R.x), y = seaS16(R.y);
     await this.ui.workbenches.runTreasureChart(
@@ -3384,37 +3141,13 @@ export class SeaScene extends PortScene {
         wm: this.wm,
         st: m.st,
       }),
-      async () => {
-        if (inPort) this.item = 0xff;
-        await palette.fadeBlack();
-        const T = this.chartTiles() ?? new Uint8Array(0x1000), A = this.SJ.tab.chartX;
-        for (let dx = 0; dx < 2; dx++) for (let di = 0; di < 8; di++) for (let si = 0; si < 4; si++) {
-          const src = T[0x41 * 32 + di * 4 + si], a = A[dx * 8 + di], b = A[dx * 8 - di + 7], o = (dx * 8 + di) * 4 + si;
-          if (si === 1) { T[0x7c * 32 + o] = src | a; T[0x7e * 32 + o] = src | b; }
-          else { T[0x7c * 32 + o] = src & ~a & 0xff; T[0x7e * 32 + o] = src & ~b & 0xff; }
-        }
-        let di = Math.trunc(x / 0x18), si = Math.trunc(y / 0x18);
-        if (x % 0x18 < 0x0c) di += 0x59;
-        if (y % 0x18 < 0x0c && si) si--;
-        this.chartQuad(0x0c, 8, di, si, T, 1); this.chartQuad(0x24, 8, di + 1, si, T, 1);
-        this.chartQuad(0x0c, 0xc8, di, si + 1, T, 1); this.chartQuad(0x24, 0xc8, di + 1, si + 1, T, 1);
-        await palette.fadeTo(palette.table("chart"));
-        sys.flush(); await menu.waitRelease(); await menu.waitPress();
-        if (inPort) this.loadPort();
-        else { if (this.item !== item0) this.item = item0; this.decodeRegion(this.region); }
-        await palette.fadeBlack();
-        palette.selectTimePalette(this.time, !inPort, g.weather);
-        this.clearCache(); this.drawMap();
-        await palette.fadeToTarget();
-        sys.flush();
-      },
     );
   }
 
   async scout(): Promise<void> {
-    const m = this.m, g = m.globals, win = this.c.win!, con = this.c.con!, printf = this.c.printf!, message = this.c.message!, menu = this.c.menu!, S = this.SS, rng = this.c.sys.rng;
+    const m = this.m, g = m.globals, win = this.c.win!, printf = this.c.printf!, message = this.c.message!, menu = this.c.menu!, S = this.SS, rng = this.c.sys.rng;
     const types = (this.fleetTypes ??= this.c.menuItems!(0x27)), heads = (this.headNames ??= this.c.menuItems!(0x28));
-    const nations = (this.nationNames ??= this.P.data.nations!.map(seaHex));
+    const nations = this.nations;
     for (;;) {
       const al = await this.scoutPick();
       if (al === 0xff) return;
@@ -3444,26 +3177,20 @@ export class SeaScene extends PortScene {
         return { title: "侦察报告", lines };
       });
       if (shown === null) {
-        win.shadowedSaved(0x0f, 0x20, 0x21, 0xd8, 1);
-        con.left = 0x11; con.right = 0x2e;
-        con.setCursor(-1, 0x30);
+        win.open();
         printf(S.scName, P.givenNameBytes, P.familyNameBytes);
         printf(S.scNation, nations[nat], types[ty]);
         printf(S.scSpeed, Math.trunc(seaS16(spd) / 2));
         printf(S.scHead, heads[F.dir] ?? Uint8Array.of(0));
-        con.setCursor(-1, 0x98);
-        con.lineH = 0x10;
         let col = 0;
         for (let i = 0; i < 10; i++) {
           const Sl = fleetShipSlot(F, i);
           if ((Sl.flags & 0x30) !== 0x10) continue;
-          con.setCursor(col ? 0x20 : 0x11, -1);
           printf(S.scShip, m.ship(Sl.ship).nameBytes);
           if (col) printf(S.nl);
           col ^= 1;
         }
         await menu.waitPrompt(); await win.close();
-        con.lineH = 0x18;
       }
       if (Math.trunc(P.fleet / 10) !== 6 || P.fleet === 0x3c) continue;
       const n = this.b.crewCount(); let mx = 0;
@@ -3524,7 +3251,7 @@ export class SeaScene extends PortScene {
         const R = m.port(di);
         if (((R.x - (pc % 0x18)) & 0xffff) !== g.seaViewX || ((R.y - Math.trunc(pc / 0x18)) & 0xffff) !== g.seaViewY) continue;
         if (!(R.region & 0x10)) continue;
-        if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+        if (!this.b.beginWideTalk(null)) win.open();
         printf(this.SS.scPort, R.nameBytes);
         await menu.waitPrompt(); await win.close();
         return 0x80;
@@ -3537,7 +3264,7 @@ export class SeaScene extends PortScene {
         return this.c.persons![si] & 0xff;
       }
     }
-    if (!this.b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+    if (!this.b.beginWideTalk(null)) win.open();
     message(0xd7); await menu.waitPrompt(); await win.close(); return 0x80;
   }
 
@@ -3552,7 +3279,8 @@ export class SeaScene extends PortScene {
   }
 
   readDsLow(addr: number): number {
-    const D = (this.dsLow ??= Uint8Array.from((this.P.fleet?.dsLow ?? "").match(/../g) ?? [], h => parseInt(h, 16)));
+    const fleet = this.P.fleet;
+    const D = (this.dsLow ??= fleet?.dsLow ? encodeFleetLowTables(fleet.dsLow, fleet.tab.goodsCat, this.c.names, this.c.codec ?? this.c.font) : new Uint8Array(0));
     return readDsLowOrStateByte(this.m, D, addr);
   }
 

@@ -1,9 +1,9 @@
 // ui/buildings/house.ts — 住宅一体化工作台
 import { DiscoveryFlag, GameConst, NobleFlag, SkillFlag } from "../../model/flags.ts";
 import { addCashClamped, getWorkState, revealEntireWorldMap, setExploreUnrep } from "../../model/world_helpers.ts";
-import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
+import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, preserveScroll, runDomStoryCard, syncTabButtons } from "../modal_base.ts";
-import { ListSelect } from "../dos/listsel.ts";
+import { colonyRecord } from "../../game/list_rows.ts";
 import type { House } from "../../scenes/house.ts";
 import type { DiscoveryView } from "../../model/schema_views.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
@@ -135,7 +135,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               const d = m.discovery(n), v = d.importance;
               const kMul = hsS16(Math.imul(5 - (noble.flags & NobleFlag.REWARD_MASK), v === 100 ? 4 : 1));
               const pay = Math.imul(Math.imul(kMul, v), 50);
-              const name = decodeCleanCstr(codec, ListSelect.colonyRec(c, n));
+              const name = decodeCleanCstr(codec, colonyRecord(c, n));
               const row = document.createElement("button");
               row.className = `uw2-row-card ${idx === selDiscIdx ? "selected" : ""}`;
               row.innerHTML = `<span class="uw2-item-name">${name}</span><span class="uw2-item-price">${pay.toLocaleString()} 金币</span>`;
@@ -158,7 +158,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
         } else if (kind >= 2) {
           const isGun = kind === 3;
           const req = isGun ? [75, 65, 80] : [70, 80, 70];
-          const idxs = isGun ? house.D.gunSkills : house.D.measureSkills;
+          const idxs = isGun ? house.skillStats.gunnery : house.skillStats.navigation;
           const learned = !!(hero.skills & (isGun ? SkillFlag.GUNNERY : SkillFlag.SURVEY));
           const kvBox = document.createElement("div");
           kvBox.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-top:8px;";
@@ -219,7 +219,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               const d = m.discovery(n), v = d.importance;
               const kMul = hsS16(Math.imul(5 - (noble.flags & NobleFlag.REWARD_MASK), v === 100 ? 4 : 1));
               const pay = Math.imul(Math.imul(kMul, v), 50);
-              const name = decodeCleanCstr(codec, ListSelect.colonyRec(c, n));
+              const name = decodeCleanCstr(codec, colonyRecord(c, n));
               const box = document.createElement("div");
               box.className = "uw2-speech-box";
               box.textContent = speechText || capMsg(c, 0x1e5);
@@ -230,7 +230,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               btn.style.alignSelf = "flex-start";
               btn.textContent = `${tabLabels[1]}「${name}」（+${pay.toLocaleString()} 金币）`;
               btn.addEventListener("click", () => {
-                const nameBytes = ListSelect.colonyRec(c, n);
+                const nameBytes = colonyRecord(c, n);
                 speechText = capMsg(c, 0x1e6 + Math.trunc(v / 25), nameBytes, pay);
                 notice = speechText;
                 house.money = addCashClamped(house.money, pay);
@@ -311,7 +311,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
             kv.style.cssText = "display:flex;flex-direction:column;gap:6px;";
             let html = "";
             for (let i = 0; i < 3; i++) {
-              const cur = hero.getStats(house.D.mapSkills[i]);
+              const cur = hero.getStats(house.skillStats.navigation[i]);
               html += `<div class="uw2-kv-row"><span class="uw2-kv-label">${decodeCleanCstr(codec, names[i])}</span><span class="uw2-kv-val" style="color:${cur >= 75 ? "#247544" : "#b83d3d"};">${cur} / 75</span></div>`;
             }
             html += `<div class="uw2-kv-row"><span class="uw2-kv-label">学费</span><span class="uw2-item-price">${fee.toLocaleString()} 金币</span></div>`;
@@ -330,7 +330,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               btn.textContent = `${tabLabels[1]}（${fee.toLocaleString()} 金币）`;
               btn.addEventListener("click", () => {
                 for (let i = 0; i < 3; i++) {
-                  if (hero.getStats(house.D.mapSkills[i]) < 75) {
+                  if (hero.getStats(house.skillStats.navigation[i]) < 75) {
                     speechText = capMsg(c, 0x1f6, names[i]);
                     notice = speechText;
                     render();
@@ -405,8 +405,8 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
                 si = hsS16(Math.imul(Math.trunc(Math.trunc(si / 6) / 5) + sys.rng.random(2), 5));
                 di = hsS16(Math.imul(Math.trunc(di / 5) + sys.rng.random(2), 5));
                 house.money = (house.money - 20000) | 0;
-                speechText = toSimp(captureConsoleText(c, () => {
-                  c.message!(0x30f); c.message!(ns, di); c.message!(ew, si); c.message!(0x310);
+                speechText = toSimp(c.composeText!(t => {
+                  t.message(0x30f); t.message(ns, di); t.message(ew, si); t.message(0x310);
                 }).trim());
                 notice = speechText;
                 render();
@@ -418,8 +418,8 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
           // 种类 2 测量技术 / 种类 3 砲术
           const isGun = kind === 3;
           const M = isGun
-            ? { ask: 0x2e7, done: 0x2e8, lack: 0x2e9, poor: 0x2eb, ok: 0x2ec, bye: 0x2ed, bit: SkillFlag.GUNNERY, req: [75, 65, 80], idx: house.D.gunSkills }
-            : { ask: 0x2ee, done: 0x2ef, lack: 0x2f0, poor: 0x1f8, ok: 0x1f9, bye: 0x2f1, bit: SkillFlag.SURVEY, req: [70, 80, 70], idx: house.D.measureSkills };
+            ? { ask: 0x2e7, done: 0x2e8, lack: 0x2e9, poor: 0x2eb, ok: 0x2ec, bye: 0x2ed, bit: SkillFlag.GUNNERY, req: [75, 65, 80], idx: house.skillStats.gunnery }
+            : { ask: 0x2ee, done: 0x2ef, lack: 0x2f0, poor: 0x1f8, ok: 0x1f9, bye: 0x2f1, bit: SkillFlag.SURVEY, req: [70, 80, 70], idx: house.skillStats.navigation };
           const learned = !!(hero.skills & M.bit);
           const fee = house.fee();
 

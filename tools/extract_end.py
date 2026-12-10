@@ -5,6 +5,7 @@
   ENDGRP.DAT 與 EVENT0..6.DAT 已在 web/assets/gfx (tools/extract.py / extract_event.py)
 用法: python tools/extract_end.py [sea2目錄] [assets目錄]   (預設 tools/work/sea2 與 web/assets)"""
 import os, sys, json, struct
+from charmap_data import legacy_characters
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
@@ -18,7 +19,7 @@ def main(sea2=None, assets=None):
     code = ex[struct.unpack("<H", ex[8:10])[0] * 16:]
     ds = code[DS:]                                     # 初值区到映像结尾 (之后是未初始化区, 程序启动时为 0)
     cm = json.load(open(os.path.join(assets, "font", "charmap.json"), encoding="utf-8"))
-    c2u = {r[0]: r[3] for r in cm["table"]}
+    c2u = legacy_characters(cm)
 
     def dec(o):
         e = ds.index(b"\0", o); bs = ds[o:e]; out = []; i = 0

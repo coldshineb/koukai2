@@ -1,10 +1,10 @@
 // gamble.ts — 赌博状态与洗牌桥接 (现代工作台逻辑见 ui/buildings/gamble.ts)
-import type { GameContext } from "../core/context.ts";
-import type { Rng } from "../core/sys.ts";
-import type { GameState } from "../game/state.ts";
+import type { GameContext } from "../ports/context.ts";
+import type { Rng } from "../platform/sys.ts";
+import type { GameState } from "../model/state.ts";
 import type { WorldModel } from "../model/schema_views.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import type { IGameUI } from "../ui/dos/protocol.ts";
+import { getUI } from "../ports/protocol.ts";
+import type { IGameUI } from "../ports/protocol.ts";
 import type { Buildings } from "./buildings.ts";
 
 export class Gamble {
@@ -31,7 +31,7 @@ export class Gamble {
       await this.b.closeTalk();
       return;
     }
-    return this.ui.workbenches.runGamble(this, async () => {});
+    return this.ui.workbenches.runGamble?.(this);
   }
 
   // 2e0b6 洗牌: 0..51 以 random(52) 交换 0xd0 次, 取前 24 张

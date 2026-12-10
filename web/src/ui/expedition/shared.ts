@@ -1,13 +1,11 @@
 // ui/expedition/shared.ts — 航海统筹面板共享辅助函数与常量
+import { nameItems } from "../../data/name_items.ts";
 import { GameConst } from "../../model/flags.ts";
 import { WorldConst } from "../../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "../text_util.ts";
+import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
 
 export const COUNTRY_NAMES = ["葡萄牙", "西班牙", "奥斯曼帝国", "英国", "意大利", "荷兰", "无所属/海盗"];
-export const ROLE_NAMES = ["提督", "船长", "助手", "会计", "水手长", "水手"];
-export const RANK_NAMES = ["无爵位", "士爵", "准爵士", "爵士", "准男爵", "男爵", "子爵", "伯爵", "侯爵", "公爵"];
 export const PIRATE_RANK_NAMES = ["见习海盗", "战士", "猛士", "英雄"];
-export const DISC_KIND_NAMES = ["遗迹/历史", "村落/部族", "生物", "植物", "地质奇观", "海兽/传闻", "珍宝", "秘境"];
 
 export const GOOD_CATEGORY_NAMES = [
   "食料品", "调味料", "嗜好品", "香料", "医药品",
@@ -45,9 +43,9 @@ function capPlainMsg(ctx: any, msgId: number): string {
 }
 
 export function getLiquorNames(ctx: any): string[] {
-  const raw: string[] = ctx?.portAssets?.data?.tavern?.liquors ?? [];
+  const raw = nameItems(ctx, "liquors");
   return Array.from({ length: 14 }, (_, i) =>
-    (raw[i] ? decText(ctx, expHexBytes(raw[i])) : "") || FALLBACK_LIQUORS[i] || `酒类 #${i}`,
+    (raw[i] ? toSimp(raw[i]) : "") || FALLBACK_LIQUORS[i] || `酒类 #${i}`,
   );
 }
 
@@ -81,17 +79,10 @@ export function decText(ctx: any, bts: Uint8Array): string {
   return toSimp(decodeCleanCstr(ctx.codec, bts));
 }
 
-export function expHexBytes(hex: string): Uint8Array {
-  const clean = String(hex ?? "").replace(/\s+/g, "");
-  const out = new Uint8Array(clean.length >> 1);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) || 0;
-  return out;
-}
-
 export function getGoodsNames(ctx: any): string[] {
-  const goodsRaw: string[] = ctx?.portAssets?.data?.goods ?? [];
+  const goodsRaw = nameItems(ctx, "goods");
   return Array.from({ length: 46 }, (_, i) =>
-    (goodsRaw[i] ? decText(ctx, expHexBytes(goodsRaw[i])) : "") || `商品 #${i}`,
+    (goodsRaw[i] ? toSimp(goodsRaw[i]) : "") || `商品 #${i}`,
   );
 }
 

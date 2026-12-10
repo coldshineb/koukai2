@@ -91,7 +91,7 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
       m.portEconomy(0).commerce = 780; m.heroInfo().rank = 9; m.globals.dailyFlags &= ~1;
       b.money = money; b.tvA = 26;
       const oldCrew = flag.crew;
-      const closed = c.ui.workbenches.runTavern(b, Uint8Array.of(0), () => Promise.resolve());
+      const closed = c.ui.workbenches.runTavern(b, Uint8Array.of(0), 0, async () => {});
       await new Promise(r => setImmediate(r));
       assert.equal(Number(cls("uw2-slider")[0].max), expected);
       button("最大").click();

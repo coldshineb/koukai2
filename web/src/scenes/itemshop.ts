@@ -1,28 +1,16 @@
 // itemshop.ts — 道具店状态桥接 (现代工作台逻辑见 ui/buildings/itemshop.ts)
-import type { GameContext } from "../core/context.ts";
-import type { GameState } from "../game/state.ts";
+import type { GameContext } from "../ports/context.ts";
+import type { GameState } from "../model/state.ts";
 import { GameConst } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import type { IGameUI } from "../ui/dos/protocol.ts";
+import { getUI } from "../ports/protocol.ts";
+import type { IGameUI } from "../ports/protocol.ts";
 import type { Buildings } from "./buildings.ts";
 
-const isHex = (s: string): Uint8Array => {
-  const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
-  const o = new Uint8Array(b.length + 1);
-  o.set(b);
-  return o;
-};
 
 export class ItemShop {
   b: Buildings;
-  F: Record<string, Uint8Array>;
-
-  constructor(b: Buildings) {
-    this.b = b;
-    const fmt = (b.p.P.data.bld2 as { fmt: Record<string, string> }).fmt;
-    this.F = Object.fromEntries(Object.entries(fmt).map(([k, v]) => [k, isHex(v)]));
-  }
+  constructor(b: Buildings) { this.b = b; }
 
   get c(): GameContext { return this.b.c; }
   get ui(): IGameUI { return getUI(this.c); }
@@ -37,7 +25,7 @@ export class ItemShop {
   set money(v: number) { this.b.money = v; }
 
   async run(): Promise<unknown> {
-    return this.ui.workbenches.runItemShop(this, async () => {});
+    return this.ui.workbenches.runItemShop?.(this);
   }
 
   // 130f7 本店商品 → [0538]

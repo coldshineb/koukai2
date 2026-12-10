@@ -8,12 +8,12 @@ const code = buildSync({
   stdin: {
     resolveDir: root,
     contents: `
-      export { GameState } from "./web/src/game/state.ts";
+      export { GameState } from "./web/src/model/state.ts";
       export { GameClock } from "./web/src/game/clock.ts";
       export { Scenario, ENV_HERO } from "./web/src/game/scenario.ts";
       export { Title } from "./web/src/game/title.ts";
-      export { Font } from "./web/src/core/font.ts";
-      export { TextCodec, encodeState } from "./web/src/game/data.ts";
+      export { Font } from "./web/src/text/font.ts";
+      export { TextCodec, encodeState } from "./web/src/data/state_data.ts";
       export { createSaveSlotV2, v2ToStateBytes } from "./web/src/save/format.ts";
       export { getPartySalaryUnit, setPartySalaryUnit } from "./web/src/model/world_helpers.ts";
     `,
@@ -27,7 +27,7 @@ const charmap = asset("font/charmap.json");
 const codec = new M.TextCodec(charmap);
 const font = new M.Font().loadCharmap(charmap);
 const base = M.encodeState(asset("data/world.json"), schema, codec);
-const scenarioData = { vm: asset("scenario/vm.json"), story: { 2: asset("scenario/story2.json") } };
+const scenarioData = { story: { 2: asset("scenario/story2.json") } };
 const GIDEON = 73, EMPTY = 0xff, HERO_FLEET = 10;
 const queueStart = 0x0d4e, queueMagic = 0x0d5a;
 
@@ -71,7 +71,7 @@ function makeContext(st, modern) {
   const ctx = {
     state: st, codec, font, sys: {},
     rt: { year: 22, month: 4, day: 10, time: 18 }, scenarioData, scenarioHost: host,
-    palette: { fadeState: 7, selectTimePalette: noop, fadeToTarget: noop, invert: true },
+    palette: { fadeState: 7, selectTimePalette: noop, fadeToTarget: noop, setTarget: noop, T: {} },
   };
   return { ctx, displayed };
 }

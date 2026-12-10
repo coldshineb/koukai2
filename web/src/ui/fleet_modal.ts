@@ -4,7 +4,7 @@ import { heroOrDockSlot, heroShipSlot, personRawBytes } from "../model/world_hel
 import { inspectCommodity, setCommodityQuantity } from "../model/commodity_cargo.ts";
 import { domS16 } from "../domain/economy.ts";
 import { FleetStaging } from "../game/fleet_staging.ts";
-import { decodeCleanCstr, toSimp } from "./text_util.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
 import { createDomModal, createScrollMemory, getPersonPortraitSrc, runDomYesNo, syncTabButtons } from "./modal_base.ts";
 import { findEditableTarget } from "./edit_context_menu.ts";
 import { createSegGroup, mountDomFormation } from "./belongings_modal.ts";
@@ -463,7 +463,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
         for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
           if ((heroOrDockSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE && m.crewSlot(i).captain === m.globals.hero) { heroCap = true; break; }
         }
-        if (!heroCap) { toastMsg = cmd.cap(() => c.message(0xe2)); render(); return; }
+        if (!heroCap) { toastMsg = c.messageString!(0xe2); render(); return; }
       }
       if (pool > 0) {
         closing = true;
@@ -684,7 +684,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
             const chev = makeEl("span", "uw2-fleet-post-chev", "更换 ›");
             card.append(img, metaBox, chev);
             card.addEventListener("click", async () => {
-              if (!b.crewCount()) { toastMsg = cmd.cap(() => c.message(0xe5)); render(); return; }
+              if (!b.crewCount()) { toastMsg = c.messageString!(0xe5); render(); return; }
               toastMsg = "";
               cmd.posts = scanPosts();
               await cmd.setPost(k);
@@ -1030,52 +1030,6 @@ export async function runDomPersonInfo(
     renderPersonDetailsCard(dBox, meta, detailLines);
 
     split.append(leftCard, dBox);
-    h.body.append(split);
-  });
-}
-
-// ============================================================================
-// 5. 现代舰船情报弹窗
-// ============================================================================
-export function runDomShipInfo(
-  art: any,
-  typeId: number,
-  leftLines: string[],
-  bars: { label: string; cur: number; max: number }[],
-  meta?: ShipInfoMeta,
-): Promise<void> {
-  return new Promise(resolve => {
-    const h = createDomModal({
-      title: meta?.shipTitle || leftLines[1] || leftLines[0] || "",
-      size: "wide",
-      cancelable: true,
-      closeLabel: "关闭",
-      onCancel: () => resolve(),
-    });
-    const split = document.createElement("div");
-    split.className = "uw2-split";
-
-    const left = document.createElement("div");
-    left.className = "uw2-action-box";
-    const shipUrl = art?.shipUrl?.(typeId);
-    if (shipUrl) {
-      const img = document.createElement("img");
-      img.src = shipUrl;
-      img.style.cssText = "width:100%;aspect-ratio:4/3;max-height:150px;object-fit:cover;border-radius:8px;background:#0e1b30;border:1px solid var(--uw2-gold);";
-      left.appendChild(img);
-    }
-    renderShipDetailsCard(left, meta, leftLines);
-
-    const right = document.createElement("div");
-    right.className = "uw2-action-box";
-    for (const b of bars) {
-      const pct = b.max > 0 ? Math.min(100, Math.round((b.cur / b.max) * 100)) : 0;
-      const row = document.createElement("div");
-      row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:3px;"><span>${b.label}</span><span>${b.cur} / ${b.max}</span></div><div class="uw2-bar-track"><div class="uw2-bar-fill" style="width:${pct}%"></div></div>`;
-      right.appendChild(row);
-    }
-
-    split.append(left, right);
     h.body.append(split);
   });
 }

@@ -11,7 +11,7 @@ class WharfMixin {
     const w = getWorkState(m);
     const hero = m.heroPerson();
     if (this.port >= 0x64 && this.port < 0x82) {
-      return await this.ui.workbenches.runWharf(this, async () => {});
+      return await this.ui.workbenches.runWharf?.(this);
     }
     this.guards();
     await this.crewDemands();
@@ -22,7 +22,7 @@ class WharfMixin {
       await this.wait();
       w.flags |= 2;
     }
-    return await this.ui.workbenches.runWharf(this, async () => {});
+    return await this.ui.workbenches.runWharf?.(this);
   }
 
   // 28741: 夜间 (时刻 ≤ 0x12 或 ≥ 0x36) random(3)=0 且港口所属国与主角舰队国家敌对时, 站立行人 4..7 改成卫兵站在入口旁

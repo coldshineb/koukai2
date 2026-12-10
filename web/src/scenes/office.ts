@@ -1,18 +1,14 @@
 // office.ts — 事务所状态与事件桥接 (现代工作台逻辑见 ui/buildings/office.ts)
-import type { GameContext } from "../core/context.ts";
+import { assetCstr } from "../platform/asset_text.ts";
+import { nameItems } from "../data/name_items.ts";
+import type { GameContext } from "../ports/context.ts";
 import { Scenario, ENV_COMMON } from "../game/scenario.ts";
-import type { GameState } from "../game/state.ts";
+import type { GameState } from "../model/state.ts";
 import type { WorldModel } from "../model/schema_views.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import type { IGameUI } from "../ui/dos/protocol.ts";
+import { getUI } from "../ports/protocol.ts";
+import type { IGameUI } from "../ports/protocol.ts";
 import type { Buildings } from "./buildings.ts";
 
-const ofHex = (s: string): Uint8Array => {
-  const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
-  const o = new Uint8Array(b.length + 1);
-  o.set(b);
-  return o;
-};
 
 export class Office {
   b: Buildings;
@@ -21,9 +17,9 @@ export class Office {
 
   constructor(b: Buildings) {
     this.b = b;
-    const D = b.p.P.data.bld2 as { jobs: string[]; nations: string[] };
-    this.jobs = D.jobs.map(ofHex);
-    this.nations = D.nations.map(ofHex);
+    const { jobs } = (b.p.P.data.bld2 as { office: { jobs: string[] } }).office;
+    this.jobs = jobs.map(s => assetCstr(b.c, s));
+    this.nations = nameItems(b.c, "countries").map(s => assetCstr(b.c, s));
   }
 
   get c(): GameContext { return this.b.c; }
@@ -33,7 +29,7 @@ export class Office {
   portName(q: number): Uint8Array { return this.m.port(q & 0xff).nameBytes; }
 
   async run(): Promise<unknown> {
-    return this.ui.workbenches.runOffice(this, async () => {});
+    return this.ui.workbenches.runOffice?.(this);
   }
 
   // 剧本 2e09:5481 / 53f0 (共用 SNR0)

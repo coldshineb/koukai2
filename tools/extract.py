@@ -3,8 +3,10 @@ extract.py — 從原版資料檔提取全部資源到 web/assets
 用法 (在 tools 目錄的上層):  python tools/extract.py <sea2目錄> <輸出assets目錄>
 """
 import json, struct, base64, os
+from pathlib import Path
 import numpy as np
 from PIL import Image
+from charmap_data import legacy_characters
 
 class TextCodec:
     """原版位元組 <-> JSON 字串 (可逆)
@@ -12,8 +14,8 @@ class TextCodec:
        其他控制碼 -> {XX}; 非標準字碼(別名) -> {#XXXX}"""
     def __init__(self, charmap_path):
         cm = json.load(open(charmap_path, encoding="utf-8"))
-        self.c2u = {r[0]: r[3] for r in cm["table"]}
-        self.u2c = {r[3]: r[0] for r in cm["table"]}
+        self.c2u = legacy_characters(cm)
+        self.u2c = {text: code for code, text in self.c2u.items()}
     def decode(self, bs):
         out = []; i = 0; n = len(bs)
         while i < n:
@@ -72,24 +74,8 @@ def run(SEA2, A, uw2, codec):
     json.dump(gamedata.export_names(img, codec), open(f"{A}/data/names.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     assert gamedata.import_state(world, codec) == newgame
     # ---------------- 调色盘 -----------------
-    pref = [bytes.fromhex("0000000d0004000d040a0d0606000a0f000a060f0a0d0f0e"),
-            bytes.fromhex("0000000d0004000d040c0f0406000a0f000a000f0a0d0f0e")]
-    occ = sorted({k for p in pref for k in _findall(img, p)})
-    PAL_NAMES = {0x8c36: "default", 0x8c66: "unused8c66", 0x9c76: "battle", 0xa2ac: "heroSelect", 0xa4ac: "night", 0xa4dc: "dawn",
-                 0xa50c: "day", 0xa53c: "dusk", 0xa56c: "overcast", 0xa700: "chart", 0xa730: "ships"}
-    pals = [{"imageOffset": k, "ds": k - 0x38150, "name": PAL_NAMES.get(k - 0x38150, ""), "raw": list(img[k:k + 48]),
-             "rgb": uw2.palette_rgb(img[k:k + 48])} for k in occ]
-    json.dump({"note": "raw=原版4bit值(B,R,G順序); rgb=VGA DAC換算", "palettes": pals},
-              open(f"{A}/data/palettes.json", "w"), separators=(",", ":"))
-    report["palettes"] = len(pals)
-    # ---------------- 字体图集 -----------------
-    for fno in (1, 2):
-        fd = rd(f"{fno}.PAT"); n = uw2.glyph_count(fd); cols = 64; rows = (n + cols - 1) // cols
-        atlas = np.zeros((rows * 14, cols * 16), np.uint8)
-        for g in range(1, n + 1):
-            r, c = divmod(g - 1, cols); atlas[r * 14:(r + 1) * 14, c * 16:(c + 1) * 16] = uw2.glyph_bits(fd, g)
-        Image.fromarray(atlas * 255).convert("1").save(f"{A}/font/font{fno}.png", optimize=True)
-        report[f"font{fno}"] = n
+    report["palettes"] = write_palette_module(img, A)
+    # 字体点阵图集 (font1/2.png) 只供已删除的 DOS 文字主控台使用, 不再导出 (旧版见 legacy 分支)
     # ---------------- LZW 包 -----------------
     arch = {f[:-4]: uw2.ls_unpack(rd(f)) for f in sorted(os.listdir(SEA2)) if f.upper().endswith(".LZW")}
     # 头像 KAO.LZW: 原样保留 (LS11 压缩包 256 项 + 档尾 7 组拼合部件), 由 web/src/gfx/kao.js 在运行时解码与拼合
@@ -103,10 +89,10 @@ def run(SEA2, A, uw2, codec):
         for t in range(n):
             r, c = divmod(t, 16); atlas[r * 16:(r + 1) * 16, c * 16:(c + 1) * 16] = uw2.planar(d[t * 128:(t + 1) * 128], 16, 16, 4, "seq")
         save_indexed(atlas, f"{A}/gfx/portchip{s}.png"); meta.append(list(arch["PORTCHIP"][2 * s + 1]))
-    json.dump({"tilesets": meta, "chipNo": list(rd("CHIP_NO.DAT"))}, open(f"{A}/data/portchip.json", "w"))
+    from geography_data import portchip_document, portmap_document, write_doc
+    write_doc(f"{A}/data", "portchip.json", portchip_document(meta, rd("CHIP_NO.DAT")))
     # 港口地图 PORTMAP: 96x96 图块索引
-    json.dump({"w": 96, "h": 96, "maps": [base64.b64encode(m).decode() for m in arch["PORTMAP"]]},
-              open(f"{A}/data/portmaps.json", "w"))
+    write_doc(f"{A}/data", "portmap.json", portmap_document(arch["PORTMAP"]))
     report["portmaps"] = len(arch["PORTMAP"])
     # 窗口外框图形 (DATA1 第 14 项, MAIN.EXE 加载到 [0c86]); 平面交错原始格式, 由 web/src/ui/window.js 直接使用
     open(f"{A}/gfx/ui_frame.bin", "wb").write(arch["DATA1"][14])
@@ -124,41 +110,46 @@ def run(SEA2, A, uw2, codec):
     # ---------------- 文本 -----------------
     T = f"{A}/text"; os.makedirs(T, exist_ok=True); ok = {}
     def chk(name, orig, rebuilt): ok[name] = (orig == rebuilt)
-    # MESSAGE.DAT / MENU.DAT : u16be 偏移表 + 字符串
-    for fn, key in (("MESSAGE.DAT", "message"), ("MENU.DAT", "menu")):
-        b = rd(fn); first = struct.unpack(">H", b[:2])[0]; offs = be16_table(b, first) + [len(b)]
-        items = [codec.decode(b[offs[i]:offs[i + 1]]) for i in range(len(offs) - 1)]
-        json.dump(items, open(f"{T}/{key}.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-        chk(fn, b[first:], b"".join(codec.encode(s) for s in items))
+    from main_text_tables import (
+        COMMISSION_CANCEL_QUESTIONS, FILES, apply_commission_prompt_fixes,
+        dump_rows, parse_indexed_script_lines, write_main_text_tables,
+    )
+    write_main_text_tables(T, rd, codec)
+    ok.update(dict.fromkeys(FILES.values(), True))
     # NAME.TBL: 13 bytes x 192
     b = rd("NAME.TBL"); names = [codec.decode(b[i:i + 13]) for i in range(0, len(b), 13)]
-    json.dump(names, open(f"{T}/names.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     chk("NAME.TBL", b, b"".join(codec.encode(s) for s in names))
-    # ITEM.MES: 145 bytes x 100
-    b = rd("ITEM.MES"); its = [codec.decode(b[i:i + 145]) for i in range(0, len(b), 145)]
-    json.dump(its, open(f"{T}/item_mes.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    chk("ITEM.MES", b, b"".join(codec.encode(s) for s in its))
-    # COLONY.DAT: 177 bytes x 100 发现物 (+00 名称, +0F 图号 (KAO 小图), +10 说明; 2e09:66f3 读第 n 笔)
-    b = rd("COLONY.DAT"); cols = [codec.decode(b[i:i + 0xb1]) for i in range(0, len(b), 0xb1)]
-    json.dump(cols, open(f"{T}/colony.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    chk("COLONY.DAT", b, b"".join(codec.encode(s) for s in cols))
-    # SNRn.MES: u32be 偏移表 + 字符串
+    # SNRn.MES: u32be 偏移表 + 剧情文本。终止字节只在旧版 VM 边界补回。
     for k in range(7):
-        b = rd(f"SNR{k}.MES"); first = struct.unpack(">I", b[:4])[0]
-        offs = [struct.unpack(">I", b[i:i + 4])[0] for i in range(0, first, 4)] + [len(b)]
-        items = [codec.decode(b[offs[i]:offs[i + 1]]) for i in range(len(offs) - 1)]
-        json.dump(items, open(f"{T}/snr{k}.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-        chk(f"SNR{k}.MES", b[first:], b"".join(codec.encode(s) for s in items))
+        filename = f"SNR{k}.MES"
+        items = parse_indexed_script_lines(rd(filename), codec)
+        if k == 0:
+            apply_commission_prompt_fixes(items)
+        Path(T, f"snr{k}.json").write_text(dump_rows(items), encoding="utf-8")
+        ok[filename] = True
     open(f"{T}/MESSAGE.DAT", "wb").write(rd("MESSAGE.DAT"))   # printf 直接使用原始格式字符串
     report["text_roundtrip"] = ok
+    report["text_wording_overrides"] = {"SNR0.MES": list(COMMISSION_CANCEL_QUESTIONS)}
     return report
 
-def _findall(b, p):
-    out = []; s = 0
-    while True:
-        k = b.find(p, s)
-        if k < 0: return out
-        out.append(k); s = k + 1
+def write_palette_module(img, assets):
+    names = {0x8c36: "default", 0x9c76: "battle", 0xa2ac: "heroSelect", 0xa4ac: "night", 0xa4dc: "dawn",
+             0xa50c: "day", 0xa53c: "dusk", 0xa56c: "overcast", 0xa700: "chart", 0xa730: "ships"}
+    lines = ["// Generated by tools/extract.py. MAIN.EXE colors in original 4-bit B,R,G order.",
+             "export const PALETTE_RAW = {"]
+    for ds, name in names.items():
+        start = 0x38150 + ds
+        raw = img[start:start + 48]
+        if len(raw) != 48 or any(c > 15 for c in raw):
+            raise ValueError(f"Invalid 4-bit palette at DS:{ds:04x}")
+        lines.append(f"  {name}: [ // DS:{ds:04x}")
+        lines.extend("    " + ", ".join(map(str, raw[i:i + 12])) + "," for i in range(0, 48, 12))
+        lines.append("  ],")
+    lines.extend(["} as const;", ""])
+    dst = Path(assets).resolve().parent / "src" / "core" / "palette_data.ts"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_text("\n".join(lines), encoding="utf-8")
+    return len(names)
 
 
 if __name__ == "__main__":

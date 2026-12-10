@@ -1,10 +1,10 @@
 // ui/shell.ts — 阶段 4 现代高清 DOM/CSS 壳层 (倍速 / 暂停 / 独立音量 / 存盘管理 / 全屏幕)
-import type { GameRuntime, GameSpeed } from "../core/runtime.ts";
-import { ModernSaveModal } from "./save_modal.ts";
+import type { GameRuntime, GameSpeed } from "../platform/runtime.ts";
+import { SaveModal } from "./save_modal.ts";
 import type { SaveModalBridge } from "./save_modal.ts";
 import { openTutorialModal } from "./tutorial_modal.ts";
 import { closeExpeditionWindow } from "./expedition_modal.ts";
-import { getNativePlatform } from "../save/storage_bridge.ts";
+import { getNativePlatform } from "../platform/storage_bridge.ts";
 import { initSafeAreaSync, isWorldInputLocked } from "./modal_base.ts";
 
 export interface HudNoticeOptions {
@@ -18,7 +18,7 @@ export interface HudNoticeOptions {
   durationMs?: number;
 }
 
-export interface ModernShellDeps {
+export interface ShellDeps {
   runtime: GameRuntime;
   saveBridge: Omit<SaveModalBridge, "onToast">;
   expeditionEnabled?: boolean;
@@ -27,9 +27,9 @@ export interface ModernShellDeps {
   onReturnToTitle?: () => void;
 }
 
-export class ModernShell {
+export class Shell {
   readonly runtime: GameRuntime;
-  readonly saveModal: ModernSaveModal;
+  readonly saveModal: SaveModal;
   readonly overlay: HTMLElement;
   private pauseBadge: HTMLElement;
   private expeditionBtn: HTMLButtonElement | null = null;
@@ -44,14 +44,14 @@ export class ModernShell {
   private toastEl: HTMLElement | null = null;
   private noticeStackEl: HTMLElement | null = null;
 
-  constructor(deps: ModernShellDeps) {
+  constructor(deps: ShellDeps) {
     this.runtime = deps.runtime;
     this.expeditionEnabled = Boolean(deps.expeditionEnabled);
     this.onToggleExpedition = deps.onToggleExpedition ?? null;
     this.onOpenSettings = deps.onOpenSettings ?? null;
     this.onReturnToTitle = deps.onReturnToTitle ?? null;
     this.overlay = document.getElementById("uw2-overlay") as HTMLElement;
-    this.saveModal = new ModernSaveModal({
+    this.saveModal = new SaveModal({
       ...deps.saveBridge,
       onToast: msg => this.showToast(msg),
     });

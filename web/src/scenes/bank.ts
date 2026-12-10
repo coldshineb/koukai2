@@ -1,10 +1,10 @@
 // bank.ts — 银行状态桥接 (现代工作台逻辑见 ui/buildings/bank.ts)
-import type { GameContext } from "../core/context.ts";
+import type { GameContext } from "../ports/context.ts";
 import { encodeBankBalance, type BankStoreMode } from "../domain/economy.ts";
-import type { GameState } from "../game/state.ts";
+import type { GameState } from "../model/state.ts";
 import type { WorldModel } from "../model/schema_views.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import type { IGameUI } from "../ui/dos/protocol.ts";
+import { getUI } from "../ports/protocol.ts";
+import type { IGameUI } from "../ports/protocol.ts";
 import type { Buildings } from "./buildings.ts";
 
 export class Bank {
@@ -27,6 +27,6 @@ export class Bank {
   }
 
   async run(): Promise<unknown> {
-    return this.ui.workbenches.runBank(this, async () => {});
+    return this.ui.workbenches.runBank?.(this);
   }
 }

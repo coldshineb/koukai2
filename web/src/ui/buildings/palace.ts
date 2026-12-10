@@ -2,8 +2,8 @@
 import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
 import { getCountryExtra, getWorkState, writeShipName } from "../../model/world_helpers.ts";
 import { mainEnding } from "../../game/endgame.ts";
-import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
-import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
+import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
+import { encodeUtf8FieldBytes } from "../../text/utf8_cstr.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import type { Palace } from "../../scenes/palace.ts";
@@ -51,11 +51,11 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
     else if (sel === 3) ok = (a(2) || a(4)) && a(3);
     else if (sel <= 7) { ok = true; for (let i = 4; i <= sel; i++) if (!a(i)) ok = false; }
     const summary = ports.length === 0
-      ? toSimp(captureConsoleText(c, () => { c.message!(0x1d1 + sel); c.message!(0x1c7); }).trim())
-      : toSimp(captureConsoleText(c, () => {
-          c.message!(0x1d1 + sel);
-          if (ok) c.message!(0x1c9, Math.trunc(B[n * 8 + sel] / palace.div[sel]));
-          else c.message!(0x1c8);
+      ? toSimp(c.composeText!(t => { t.message(0x1d1 + sel); t.message(0x1c7); }).trim())
+      : toSimp(c.composeText!(t => {
+          t.message(0x1d1 + sel);
+          if (ok) t.message(0x1c9, Math.trunc(B[n * 8 + sel] / palace.div[sel]));
+          else t.message(0x1c8);
         }).trim());
     return { ports, summary };
   };

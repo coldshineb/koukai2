@@ -1,4 +1,4 @@
-/* modern/theme.css — 阶段 4 现代高清 UI 壳与大航海时代羊皮纸/深海蓝/古铜金视觉主题 */
+/* ui/theme.css — UI 壳与大航海时代羊皮纸/深海蓝/古铜金视觉主题 */
 @font-face {
   font-family: "Noto Serif SC";
   font-style: normal;
@@ -391,29 +391,6 @@ input[type="range"]:disabled {
   flex: 1 1 auto;
 }
 
-.uw2-scenario-card {
-  width: min(92%, clamp(720px, 50vw, 1280px));
-  min-height: clamp(120px, 14.5vh, 184px);
-  padding: clamp(14px, 1.4vh, 22px) clamp(18px, 1.4vw, 28px);
-  display: flex;
-  gap: clamp(14px, 1.2vw, 22px);
-  align-items: center;
-  margin-bottom: 56px;
-  position: relative;
-  z-index: 45;
-}
-
-.uw2-portrait-canvas {
-  width: 68px;
-  height: 85px;
-  flex: 0 0 68px;
-  object-fit: cover;
-  border: 2px solid var(--uw2-gold);
-  border-radius: 6px;
-  background: #141c2b;
-}
-
-.uw2-portrait-canvas.is-building,
 .uw2-portrait-img.is-building {
   width: 96px;
   height: 80px;
@@ -421,27 +398,16 @@ input[type="range"]:disabled {
   object-fit: cover;
 }
 
-.uw2-scenario-card .uw2-portrait-canvas,
 .uw2-dialog-floating .uw2-portrait-img {
   width: clamp(72px, 5vw, 112px);
   height: clamp(90px, 6.25vw, 140px);
   flex: 0 0 auto;
 }
 
-.uw2-scenario-card .uw2-portrait-canvas.is-building,
 .uw2-dialog-floating .uw2-portrait-img.is-building {
   width: clamp(96px, 6.5vw, 144px);
   height: clamp(80px, 5.4vw, 120px);
   flex: 0 0 auto;
-}
-
-.uw2-scenario-body {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 6px;
 }
 
 .uw2-dialog-speaker {
@@ -451,13 +417,6 @@ input[type="range"]:disabled {
   line-height: 1.3;
   letter-spacing: 0.6px;
   margin-bottom: 2px;
-}
-
-.uw2-scenario-card .uw2-dialog-actions {
-  margin-top: 0;
-  margin-left: 8px;
-  flex-shrink: 0;
-  align-self: center;
 }
 
 .uw2-scenario-menu {
@@ -555,30 +514,6 @@ input[type="range"]:disabled {
   image-rendering: crisp-edges;
 }
 
-.uw2-theater-actors {
-  position: absolute;
-  inset: 8px;
-  overflow: hidden;
-  border-radius: 6px;
-  pointer-events: none;
-}
-
-.uw2-theater-actor {
-  position: absolute;
-  width: 10%;
-  aspect-ratio: 1;
-  transform: translate(-50%, -100%);
-  background-repeat: no-repeat;
-  image-rendering: pixelated;
-}
-
-.uw2-theater-actor img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  border-radius: 50%;
-}
-
 .uw2-event-cg-overlay {
   position: absolute;
   left: 50%;
@@ -653,14 +588,6 @@ input[type="range"]:disabled {
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
 }
 
-.uw2-dialog {
-  width: min(92%, clamp(680px, 46vw, 1080px));
-  padding: clamp(16px, 1.5vh, 24px) clamp(20px, 1.5vw, 30px);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .uw2-dialog-text {
   font-size: clamp(16.5px, 1.05vw, 22px);
   line-height: 1.65;
@@ -671,34 +598,6 @@ input[type="range"]:disabled {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-}
-
-.uw2-menu-list {
-  min-width: 240px;
-  max-height: 68%;
-  overflow-y: auto;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.uw2-menu-item {
-  width: 100%;
-  text-align: left;
-  padding: 9px 14px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--uw2-ink);
-  font-size: 15px;
-  cursor: pointer;
-}
-
-.uw2-menu-item:hover,
-.uw2-menu-item.focused {
-  background: rgba(200, 162, 88, 0.28);
-  border-color: var(--uw2-gold);
 }
 
 .uw2-numpad {
@@ -750,6 +649,12 @@ input[type="range"]:disabled {
   flex-direction: column;
   overflow: hidden;
   animation: uw2ModalPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 弹窗本身只为接收键盘（Tab / Esc）而获得焦点，不显示浏览器的键盘焦点框 */
+.uw2-modal:focus,
+.uw2-modal:focus-visible {
+  outline: none;
 }
 
 .uw2-modal-header {
@@ -1961,14 +1866,6 @@ input[type="range"]:disabled {
   align-items: center;
   justify-content: center;
   gap: 3px;
-}
-.uw2-sup-val {
-  min-width: 34px;
-  text-align: center;
-  font-weight: 700;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  color: var(--uw2-ink);
 }
 .uw2-pers-card {
   position: relative;
@@ -6180,8 +6077,7 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
   color: var(--uw2-ink-muted);
 }
 @media (max-width: 980px), (pointer: coarse), (max-height: 540px) {
-  .uw2-dialog-floating,
-  .uw2-scenario-card {
+  .uw2-dialog-floating {
     width: min(94%, 640px);
     min-height: 68px;
     padding: 8px 12px;
@@ -6189,13 +6085,11 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
     margin-bottom: 42px;
   }
   .uw2-dialog-floating .uw2-portrait-img,
-  .uw2-scenario-card .uw2-portrait-canvas,
   .uw2-modal-prompt-row .uw2-portrait-img {
     width: 52px;
     height: 65px;
   }
   .uw2-dialog-floating .uw2-portrait-img.is-building,
-  .uw2-scenario-card .uw2-portrait-canvas.is-building,
   .uw2-modal-prompt-row .uw2-portrait-img.is-building {
     width: 72px;
     height: 60px;
@@ -8102,8 +7996,8 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
   }
 }
 
-/* ==================== HD-2D 完整 12 幕开场片头 ==================== */
-.uw2-hd-opening {
+/* ==================== 完整 12 幕开场片头 ==================== */
+.uw2-opening-overlay {
   position: fixed;
   inset: 0;
   z-index: 21000;
@@ -8115,7 +8009,7 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
   user-select: none;
 }
 
-.uw2-hd-opening-stage {
+.uw2-opening-stage {
   position: relative;
   container-type: inline-size;
   width: min(100vw, calc(100vh * 16 / 9));
@@ -8127,8 +8021,8 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
   box-shadow: 0 0 64px rgba(0, 0, 0, 0.9);
 }
 
-.uw2-hd-opening-video,
-.uw2-hd-opening-canvas {
+.uw2-opening-video,
+.uw2-opening-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -8137,11 +8031,11 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
   object-fit: cover;
 }
 
-.uw2-hd-opening-video {
+.uw2-opening-video {
   z-index: 1;
 }
 
-.uw2-hd-opening-canvas {
+.uw2-opening-canvas {
   z-index: 2;
   pointer-events: none;
 }
@@ -8248,7 +8142,7 @@ body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
 }
 
 @media (orientation: portrait) and (max-width: 720px) {
-  .uw2-hd-opening-stage {
+  .uw2-opening-stage {
     overflow: visible;
   }
 
@@ -8414,12 +8308,19 @@ html.uw2-web-scaled .uw2-opening-skip-btn {
   zoom: var(--uw2-web-ui-scale);
 }
 
-html.uw2-web-scaled #uw2-overlay > .uw2-scenario-card,
 html.uw2-web-scaled #uw2-overlay > .uw2-dialog-floating,
 html.uw2-web-scaled #uw2-overlay > .uw2-theater-caption {
   zoom: var(--uw2-web-ui-scale);
   max-width: calc(94vw / var(--uw2-web-ui-scale));
 }
+
+/* 结局 / 外传序章的对话卡不在 #uw2-overlay 里，同样套用网页端整体缩放，保证与普通对话框同大小 */
+html.uw2-web-scaled .uw2-ending-overlay .uw2-dialog-floating,
+html.uw2-web-scaled .uw2-gaiden-intro-overlay .uw2-dialog-floating {
+  zoom: var(--uw2-web-ui-scale);
+  max-width: calc(94vw / var(--uw2-web-ui-scale));
+}
+
 
 html.uw2-web-scaled .uw2-modal-backdrop > .uw2-modal {
   zoom: var(--uw2-web-ui-scale);
@@ -8528,8 +8429,8 @@ html.uw2-web-scaled .uw2-ctx-menu {
 }
 
 
-/* ---------------- 全屏高清结局演出（UW2 本篇 + 外传，取代 DOS 640×400 模拟） ---------------- */
-.uw2-hd-ending {
+/* ---------------- 全屏结局演出（UW2 本篇 + 外传） ---------------- */
+.uw2-ending-overlay {
   position: fixed;
   inset: 0;
   z-index: 22000;
@@ -8539,7 +8440,7 @@ html.uw2-web-scaled .uw2-ctx-menu {
   font-family: var(--uw2-font-ui);
 }
 
-.uw2-hd-ending-stage {
+.uw2-ending-overlay-stage {
   position: relative;
   width: 100%;
   height: 100%;
@@ -8589,27 +8490,24 @@ html.uw2-web-scaled .uw2-ctx-menu {
   pointer-events: none;
 }
 
+/* 结局对话卡直接使用普通对话框的类（.uw2-card.uw2-dialog-floating：头像、说话人、正文、▼ 全部同源样式）。
+   .uw2-ending-talk 只负责摆放（上/下）与说话人明暗，不再有自己的尺寸、边框、字体。 */
 .uw2-ending-talk-layer {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 2;
-  width: min(860px, calc(100vw - 32px));
-  height: min(640px, calc(100vh - 48px));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 18px 0;
+  padding: 56px max(16px, calc((100vw - 1200px) / 2));
   pointer-events: none;
 }
 
 .uw2-ending-talk {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  width: min(640px, 100%);
-  padding: 16px 20px;
-  border-radius: 12px;
+  margin-bottom: 0;
+  --uw2-standalone-mb: 0px;
   pointer-events: auto;
-  transition: opacity 0.24s ease, transform 0.24s ease, filter 0.24s ease;
+  transition: opacity 0.24s ease, filter 0.24s ease;
 }
 
 .uw2-ending-talk.top {
@@ -8628,59 +8526,17 @@ html.uw2-web-scaled .uw2-ctx-menu {
 
 .uw2-ending-talk.active {
   opacity: 1;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(212, 175, 95, 0.55);
-}
-
-.uw2-ending-talk-port {
-  flex: 0 0 auto;
-  width: 76px;
-  height: 95px;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 2px solid var(--uw2-gold);
-  background: #101826;
-}
-
-.uw2-ending-talk-port .uw2-portrait-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.uw2-ending-talk-body {
-  flex: 1;
-  min-width: 0;
-  position: relative;
-  padding-bottom: 18px;
-}
-
-.uw2-ending-talk-speaker {
-  font-size: 14px;
-  font-weight: 700;
-  color: #7c5216;
-  margin-bottom: 6px;
-}
-
-.uw2-ending-talk-text {
-  font-size: clamp(16px, 1.3vw, 19px);
-  line-height: 1.65;
-  color: var(--uw2-ink);
-  white-space: pre-line;
 }
 
 .uw2-ending-prompt {
   position: absolute;
   right: 0;
   bottom: 0;
-  font-size: 15px;
-  color: #b58222;
-  animation: uw2EndingPulse 0.9s ease-in-out infinite;
-}
-
-@keyframes uw2EndingPulse {
-  0%, 100% { opacity: 0.35; transform: translateY(0); }
-  50% { opacity: 1; transform: translateY(3px); }
+  /* 与普通对话框的继续箭头 (.uw2-dialog-next) 完全一致：同一符号、颜色、字重、字号与摆动动画 */
+  color: #9e6f1e;
+  font-weight: 700;
+  font-size: clamp(14px, 0.9vw, 18px);
+  animation: uw2Bob 0.9s ease-in-out infinite;
 }
 
 .uw2-ending-summary-card {
@@ -8892,6 +8748,8 @@ html.uw2-web-scaled .uw2-ctx-menu {
 
 .uw2-ending-epilogue-track {
   will-change: transform;
+  /* 滚动开始前先放在视窗下方，避免淡入期间整段文字先出现一下 (脚本在首帧接管 transform) */
+  transform: translate3d(0, 100vh, 0);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -8999,6 +8857,8 @@ html.uw2-web-scaled .uw2-ctx-menu {
 
 .uw2-ending-letter-track {
   will-change: transform;
+  /* 同上：信文在滚动开始前不能整段显示在视窗里 */
+  transform: translate3d(0, 100vh, 0);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -9021,7 +8881,7 @@ html.uw2-web-scaled .uw2-ctx-menu {
   inset: 0;
   width: 100%;
   height: 100%;
-  padding: 24px;
+  padding: 24px 24px 56px;
   align-items: center;
   justify-content: flex-end;
 }
@@ -9093,14 +8953,6 @@ html.uw2-web-scaled .uw2-ctx-menu {
   .uw2-ending-vignette-frame {
     width: min(260px, 68vw);
   }
-  .uw2-ending-talk {
-    padding: 12px 14px;
-    gap: 12px;
-  }
-  .uw2-ending-talk-port {
-    width: 58px;
-    height: 72px;
-  }
 }
 
 @media (max-height: 480px) and (orientation: landscape) {
@@ -9132,11 +8984,28 @@ html.uw2-web-scaled .uw2-ctx-menu {
     grid-template-columns: 1.2fr 0.8fr;
     height: calc(100vh - 28px);
   }
-  .uw2-ending-talk {
-    padding: 10px 12px;
-  }
-  .uw2-ending-talk-port {
-    width: 52px;
-    height: 65px;
+}
+
+/* 独立覆盖层（结局 / 外传序章）里的对话卡 (ui/dialog_card.ts)：与普通对话框同源样式，
+   但不被“弹窗打开隐藏对话框 / 海战对话框停靠 / 海上 HUD 抬高”这些只针对世界界面的规则影响 */
+.uw2-dialog-standalone.is-hidden {
+  display: none !important;
+}
+body[data-uw2-modal="open"] .uw2-dialog-standalone:not(.is-hidden) {
+  display: flex !important;
+}
+body[data-uw2-battle="1"] .uw2-dialog-standalone {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  width: min(92%, clamp(720px, 50vw, 1280px));
+  margin: 0 0 var(--uw2-standalone-mb, 56px);
+  z-index: 45;
+}
+@media (min-width: 981px) and (max-width: 1660px) and (pointer: fine) {
+  /* 抵消上面给世界界面对话框的“海上 HUD 抬高 108px”，回到基础的 56px（结局卡自己用变量取 0） */
+  body:has(.uw2-world-hud.at-sea):not([data-uw2-battle="1"]) .uw2-dialog-standalone {
+    margin-bottom: var(--uw2-standalone-mb, 56px);
   }
 }
+

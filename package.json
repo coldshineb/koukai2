@@ -2,7 +2,7 @@
   "name": "uw2-remake",
   "version": "0.1.0",
   "private": true,
-  "description": "大航海时代 II · HD-2D 复刻版",
+  "description": "大航海时代 II · 复刻版",
   "author": "Yukinoshita Coldshine",
   "main": "electron/main.cjs",
   "scripts": {
@@ -19,8 +19,9 @@
     "check:arch": "node tools/check_arch.mjs",
     "check:ui": "node tools/check_ui_spec.mjs",
     "typecheck": "node tools/check_undef.mjs && node tools/check_arch.mjs && node tools/check_ui_spec.mjs",
-    "test:prep": "python tools/emu/prep_local.py && python tools/emu/make_runf.py",
-    "test:data": "node tools/emu/run_local.js data_tests.js",
+    "test:prep": "python tools/emu/prep_local.py",
+    "test:data": "node tools/emu/run_local.js data_tests.js && node tools/emu/run_local.js data_tests_event.js",
+    "test:assets": "node tools/emu/battle_asset_tests.mjs && node tools/emu/palette_data_regressions.mjs && node tools/emu/geography_regressions.mjs && node tools/emu/fleet_tables_regressions.mjs && node tools/emu/main_text_tables_tests.mjs && node tools/emu/port_asset_names_test.mjs && node tools/emu/scene_assets_test.mjs && node tools/emu/art_charmap_regressions.mjs && node tools/emu/legacy_asset_text_tests.mjs && node tools/emu/text_format_tests.mjs",
     "test:domain": "node tools/emu/domain_tests.js",
     "test:battle": "node tools/emu/battle_settlement_regressions.mjs",
     "test:save": "node tools/emu/save_tests.js && node tools/emu/platform_storage_tests.mjs",
@@ -29,9 +30,7 @@
     "test:story": "node tools/emu/story_tests.mjs && node tools/emu/commission_regressions.mjs && node tools/emu/story_crew_regressions.mjs",
     "test:story:sweep": "node tools/emu/story_sweep.mjs",
     "test:gaiden": "node tools/emu/gaiden_tests.mjs && node tools/emu/gaiden_fleet_layout_regressions.mjs && node tools/emu/gaiden_combat_story_regressions.mjs && node tools/emu/gaiden_voyage_tests.mjs && node tools/emu/gaiden_stage_regressions.mjs",
-    "lift:stories": "node tools/lift_stories.mjs",
-    "test:fast": "npm run test:prep && node tools/emu/run_regress.js --fast",
-    "test:all": "npm run test:prep && node tools/emu/run_regress.js --all"
+    "lift:stories": "node tools/lift_stories.mjs"
   },
   "devDependencies": {
     "electron": "^45.5.0",
@@ -110,7 +109,7 @@
       "icon": "desktop/icon.png",
       "executableName": "uw2-remake",
       "category": "Game",
-      "synopsis": "大航海时代 II · HD-2D 复刻版",
+      "synopsis": "大航海时代 II · 复刻版",
       "target": [
         {
           "target": "AppImage",

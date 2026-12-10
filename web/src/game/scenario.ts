@@ -1,21 +1,20 @@
 // scenario.ts — 剧情触发与执行引擎 (基于语义化 story0..6.json + StoryRunner；支持由原版 VM 指令集无损提升)
-import { loadJSON } from "../core/assets.ts";
-import type { GameContext } from "../core/context.ts";
-import { duelFromScenario } from "../scenes/duel.ts";
-import { mainEnding } from "./endgame.ts";
+import { loadJSON } from "../platform/assets.ts";
+import type { GameContext } from "../ports/context.ts";
 import { GameConst, OptionFlag } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";
-import { LegacyScenarioHost } from "../ui/dos/legacy_presenter.ts";
+import type { IScenarioHost } from "../ports/protocol.ts";
 import { ENV_COMMON, ENV_HERO, ScenarioMemoryAdapter, type ScenarioEnv } from "./scenario_adapter.ts";
 import { StoryRunner } from "./story_runner.ts";
+import { SCENARIO_VM } from "./scenario_vm.ts";
 import { liftScenarioToStory, type RawScenarioDoc } from "./story_lifter.ts";
 import type { StoryDoc } from "./story_schema.ts";
-import type { GameState } from "./state.ts";
+import type { GameState } from "../model/state.ts";
 
 export { ENV_COMMON, ENV_HERO };
 
 export interface ScenarioSceneRef {
-  P?: { battle?: { ds?: Record<string, string> } };
+  P?: { battle?: Pick<import("../data/battle_data.ts").BattleJson, "seed"> };
 }
 
 const scWarned = new Set<string>();
@@ -29,12 +28,10 @@ const scTodo = (n: string): void => {
 export class Scenario {
   c: GameContext;
   mem: ScenarioMemoryAdapter;
-  host: LegacyScenarioHost;
+  host: IScenarioHost;
   runner: StoryRunner;
   files: Record<string, StoryDoc>;
-  _vmPromise: Promise<this> | null;
   _filePromises: Record<string, Promise<StoryDoc> | undefined>;
-  vm: unknown;
   F: StoryDoc | null;
   env: ScenarioEnv;
   fileNo: number;
@@ -43,15 +40,11 @@ export class Scenario {
   constructor(ctx: GameContext) {
     this.c = ctx;
     this.mem = (ctx.scenarioMemory as ScenarioMemoryAdapter | undefined) ?? new ScenarioMemoryAdapter(ctx, scTodo);
-    this.host = (ctx.scenarioHost as LegacyScenarioHost | undefined) ?? new LegacyScenarioHost(ctx, () => this.scene, {
-      runDuel: (sc, person, duelVar) => duelFromScenario(sc, person, duelVar),
-      triggerEnding: (scene, code) => mainEnding(scene, code),
-    });
+    if (!ctx.scenarioHost) throw new Error("Scenario: ctx.scenarioHost 未设置");
+    this.host = ctx.scenarioHost as IScenarioHost;
     this.runner = new StoryRunner(ctx, this.mem, this.host, scTodo, () => this.duelHp(), this);
     this.files = {};
-    this._vmPromise = null;
     this._filePromises = {};
-    this.vm = null;
     this.F = null;
     this.env = ENV_COMMON;
     this.fileNo = 0;
@@ -74,26 +67,12 @@ export class Scenario {
 
   duelHp(): number {
     if (this.c.battleDS) return this.c.battleDS[0x9c2a];
-    const h = (this.scene?.P ?? {}).battle?.ds?.["9bfe"];
-    return h ? parseInt(h.substr((0x9c2a - 0x9bfe) * 2, 2), 16) : 0;
+    return this.scene?.P?.battle?.seed?.initialDuelHp ?? 0;
   }
 
   async init(): Promise<this> {
-    if (this.vm) return this;
-    if (!this._vmPromise) {
-      const D = this.c.scenarioData;
-      this._vmPromise = (D?.vm ? Promise.resolve(D.vm) : loadJSON(this.c.ASSETS + "/scenario/vm.json"))
-        .then(vm => {
-          this.vm = vm;
-          this.runner.setVmConfig(vm);
-          return this;
-        })
-        .catch(err => {
-          this._vmPromise = null;
-          throw err;
-        });
-    }
-    return this._vmPromise;
+    if (!this.runner.vm) this.runner.setVmConfig(SCENARIO_VM);
+    return this;
   }
 
   async file(n: number): Promise<StoryDoc> {

@@ -8,6 +8,7 @@ export async function testSeaExploration({ M, test, withFakeDom, createHubHarnes
   const codec = new M.TextCodec(json("web/assets/font/charmap.json"));
   const base = M.encodeState(json("web/assets/data/world.json"), schema, codec);
   const portData = json("web/assets/data/port.json");
+  const seaData = json("web/assets/data/sea.json");
   const fixture = process.env.UW2_EXPLORATION_SLOT;
   const host = () => {
     const { cmd, m } = createHubHarness(M);
@@ -15,7 +16,7 @@ export async function testSeaExploration({ M, test, withFakeDom, createHubHarnes
     const c = Object.assign(cmd.c, { state: cmd.st, codec, sys: { rng: { random: () => 0 }, mickeys() {} },
       prefs: { fixPirateChase: true }, rt: { time: 23, day: 2, month: 1, year: 30 },
       palette: {}, scr: {}, portAssets: { data: portData }, persons: new Uint16Array(100) });
-    const s = Object.assign(Object.create(M.SeaScene.prototype), { c, P: c.portAssets,
+    const s = Object.assign(Object.create(M.SeaScene.prototype), { c, P: c.portAssets, SJ: seaData,
       seaPanel() {}, seaView() {}, timeAbort: () => false, landFlag: 0, landVisitId: 0 });
     const f = M.heroFleet(m);
     return { s, m, f, c };

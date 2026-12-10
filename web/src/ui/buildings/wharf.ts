@@ -10,8 +10,8 @@ import {
 } from "../../model/world_helpers.ts";
 import { calcWharfSupplyUnitPrice, domS16, domUmin16, getWharfSupplyPriceCategory } from "../../domain/economy.ts";
 import { marketTradeLog } from "../../scenes/market.ts";
-import { decodeCleanCstr } from "../text_util.ts";
-import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
+import { decodeCleanCstr } from "../../text/text_util.ts";
+import { encodeUtf8FieldBytes } from "../../text/utf8_cstr.ts";
 import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import { UI_STR } from "../strings.ts";

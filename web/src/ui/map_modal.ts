@@ -2,7 +2,7 @@
 import { WorldConst, heroFleet, isWorldCellExplored } from "../model/world_helpers.ts";
 import { createDomModal, createSegGroup } from "./modal_base.ts";
 import { findEditableTarget } from "./edit_context_menu.ts";
-import { decodeCleanCstr, UI_FONT } from "./text_util.ts";
+import { decodeCleanCstr, UI_FONT } from "../text/text_util.ts";
 
 export interface ChartPortMarker {
   id: number;
@@ -21,7 +21,7 @@ export interface ChartPortLabelBox<T extends ChartPortMarker = ChartPortMarker> 
 }
 
 /** 为局部海域格子图叠加高清海岸浅滩渐变、浪花纹理、陆地起伏与经纬网格 */
-export function paintHdSeaDetailOverlay(
+export function paintSeaDetailOverlay(
   ctx: CanvasRenderingContext2D,
   tiles: Uint8Array,
   cols: number,
@@ -469,7 +469,7 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
     }
 
     if (sheetImg) {
-      paintHdSeaDetailOverlay(ctx, localTiles, 72, 72, tilePx, zoomCol * 24, zoomRow * 24, 24);
+      paintSeaDetailOverlay(ctx, localTiles, 72, 72, tilePx, zoomCol * 24, zoomRow * 24, 24);
     }
 
     const baseWX = zoomCol * 24;
@@ -607,13 +607,6 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
     renderAll();
   };
   window.addEventListener("contextmenu", onLocalRightClick, true);
-}
-
-export function runDomWorldChartModal(c: any, title: string, scene?: any): Promise<void> {
-  return new Promise(resolve => {
-    const h = createDomModal({ title, size: "wide", cancelable: true, closeLabel: "关闭", onCancel: () => resolve() });
-    mountDomWorldChart(h.body, c, scene);
-  });
 }
 
 /** 统一航海图工作台（海上支持点击港口委任航行） */

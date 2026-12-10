@@ -1,7 +1,7 @@
 // ui/buildings/bank.ts — 银行一体化工作台
 import { GameConst } from "../../model/flags.ts";
 import { domS16, calcDepositLimit, canTakeLoan, calcLoanLimit } from "../../domain/economy.ts";
-import { decodeCleanCstr } from "../text_util.ts";
+import { decodeCleanCstr } from "../../text/text_util.ts";
 import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import type { Bank } from "../../scenes/bank.ts";
 import { UI_STR } from "../strings.ts";

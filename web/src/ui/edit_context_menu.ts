@@ -1,5 +1,5 @@
 // ui/edit_context_menu.ts — 所有文本/数字编辑框右键上下文菜单（复制 / 粘贴 / 剪切 / 清空），并阻止触发关闭弹窗
-import { getWebUiScale } from "../core/ui_scale.ts";
+import { getWebUiScale } from "../platform/ui_scale.ts";
 
 export type EditableControl = HTMLInputElement | HTMLTextAreaElement;
 

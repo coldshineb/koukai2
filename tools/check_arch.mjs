@@ -1,6 +1,7 @@
 // Static architecture boundary gate for UW2 Remake core layers:
-// Enforces that scenes/, game/, ui/dos/, model/, and domain/ stay free of
+// Enforces that scenes/, game/, model/, and domain/ stay free of
 // DOM/modern-renderer branching, forbidden UI/renderer imports, and raw DOM globals.
+// (The DOS UI layer ui/dos/ has been removed; the legacy DOS build lives on the `legacy` branch.)
 
 import fs from "node:fs";
 import path from "node:path";
@@ -9,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC_ROOT = path.join(ROOT, "web", "src");
 
-const CORE_DIRS = ["scenes", "game", "ui/dos", "model", "domain"];
+const CORE_DIRS = ["scenes", "game", "model", "domain"];
 
 const FORBIDDEN_SYMBOL_RE = /\b(hasDom|wideRenderer|_battleHudActive|_duelHudActive|wideOverlays|wideDialog|isModern|isWideActive|isBattleHudActive|isDuelHudActive)\b/;
 

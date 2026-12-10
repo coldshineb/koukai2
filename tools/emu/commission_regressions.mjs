@@ -7,10 +7,10 @@ import { createRequire } from "node:module";
 
 const bundled = buildSync({
   stdin: { resolveDir: process.cwd(), loader: "ts", contents: [
-    'export { GameState } from "./web/src/game/state";',
-    'export { TextCodec, encodeState } from "./web/src/game/data";',
+    'export { GameState } from "./web/src/model/state";',
+    'export { TextCodec, encodeState } from "./web/src/data/state_data";',
     'export { v2ToStateBytes } from "./web/src/save/format";',
-    'export { Font } from "./web/src/core/font";',
+    'export { Font } from "./web/src/text/font";',
     'export { Title } from "./web/src/game/title";',
     'export { Scenario, ENV_COMMON } from "./web/src/game/scenario";',
     'export { mainEnding, MainExit } from "./web/src/game/endgame";',
@@ -30,7 +30,7 @@ const main = process.argv[2] ? M.v2ToStateBytes(JSON.parse(fs.readFileSync(proce
   : M.encodeState(json("data/world"), schema, codec);
 const miranda = json("gaiden/data/world_miranda");
 const gaiden = M.encodeState(miranda, schema, codec), ext = M.encodeGaidenExtBuffer(miranda, codec);
-const story = { uw2: json("scenario/story0"), gaiden: json("gaiden/scenario/story0") }, vm = json("scenario/vm");
+const story = { uw2: json("scenario/story0"), gaiden: json("gaiden/scenario/story0") };
 const noop = () => {};
 function make(campaign) {
   const state = new M.GameState(campaign === "uw2" ? main : gaiden, schema);
@@ -45,7 +45,7 @@ function make(campaign) {
   };
   const c = { campaign, state, codec, font, sys: { rng: { random: () => 0 } },
     rt: { year: g.year, month: g.month, day: g.day, time: g.time }, scenarioHost: host,
-    scenarioData: { vm, [campaign === "uw2" ? "story" : "gaidenStory"]: { 0: story[campaign] } } };
+    scenarioData: { [campaign === "uw2" ? "story" : "gaidenStory"]: { 0: story[campaign] } } };
   const sc = new M.Scenario(c);
   sc.runner.env = M.ENV_COMMON;
   return { state, m: state.model, g, c, host, sc, v: (i, x) => sc.runner.setVar(i, x) };
@@ -82,8 +82,8 @@ for (const [code, chap, expectedChap, mode] of [[15, 11, 0, 3], [15, 3, 3, 3], [
     const h = make("uw2");
     Object.assign(h.g, { commonChap: chap, commonSec: 1, heroChap: 2, heroSec: 1 });
     h.g.options |= M.OptionFlag.SCENARIO | M.OptionFlag.ENDING_READY;
-    Object.assign(h.c, { scr: { clear: noop }, con: { setCursor: noop, puts: noop }, palette: { fadeBlack: noop },
-      win: { stack: [] }, message: noop, menu: {}, ui: { stage: { enterClassicFramebuffer: noop, hideAllHuds: noop },
+    Object.assign(h.c, { scr: { clear: noop }, textOut: { setCursor: noop, puts: noop }, palette: { fadeBlack: noop },
+      win: { stack: [] }, message: noop, messageString: () => "", printfString: () => "", composeText: () => "", menu: {}, ui: { stage: { clearStage: noop, hideAllHuds: noop },
         primitives: { showStoryCard: () => true } } });
     let writes = 0;
     const scene = { c: h.c, commands: { save: m => { writes++; assert.equal(m, mode); assert.equal(h.g.commonChap, expectedChap); } } };

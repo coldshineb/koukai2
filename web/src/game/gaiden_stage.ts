@@ -2,7 +2,7 @@
 export interface GaidenStageCue {
   rawOp: number;
   stageArgs: readonly number[];
-  movement?: string;
+  movement?: GaidenMovementProgram;
 }
 
 export interface GaidenStageActor {
@@ -14,17 +14,36 @@ export interface GaidenStageActor {
   phase: number;
 }
 
-const DIRECTIONS = "URDL";
+const DIRECTIONS = ["up", "right", "down", "left"] as const;
 const DELTAS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
-export function compileGaidenMovement(program: string): Array<{ direction?: number; steps: number; move: boolean }> {
+type Direction = typeof DIRECTIONS[number];
+type SourceCount = number | string; // preserve non-canonical spellings when present
+export type GaidenMovementCommand =
+  | readonly ["walk" | "face", Direction, count?: SourceCount]
+  | readonly ["wait", count?: SourceCount]
+  | readonly ["source", control: string];
+export type GaidenMovementProgram = readonly GaidenMovementCommand[];
+
+/** Rebuild the Win95 source language, including unsupported control tokens. */
+export function encodeGaidenMovement(program: GaidenMovementProgram): string {
+  return program.map(command => {
+    if (command[0] === "source") return command[1];
+    if (command[0] === "wait") return "W" + (command[1] ?? "");
+    const ch = "URDL"[DIRECTIONS.indexOf(command[1])];
+    return (command[0] === "walk" ? ch : ch.toLowerCase()) + (command[2] ?? "");
+  }).join("");
+}
+
+export function compileGaidenMovement(program: GaidenMovementProgram): Array<{ direction?: number; steps: number; move: boolean }> {
   const out: Array<{ direction?: number; steps: number; move: boolean }> = [];
-  for (const m of program.matchAll(/([A-Za-z])(\d*)/g)) {
-    const command = m[1], direction = DIRECTIONS.indexOf(command.toUpperCase());
-    const steps = Math.min(40, m[2] ? Number(m[2]) : 1);
-    if (direction >= 0) out.push({ direction, steps: command.toUpperCase() === command ? steps : 0, move: command.toUpperCase() === command });
-    else if (command === "W") out.push({ steps, move: false });
-    // Remaining letters are effect/visibility/synchronization controls. Their
-    // numeric operands belong to them, not to the next movement token.
+  for (const command of program) {
+    if (command[0] === "source") continue; // semantics not implemented; retain exact source controls
+    if (command[0] === "wait") {
+      out.push({ steps: Math.min(40, Number(command[1] ?? 1)), move: false });
+      continue;
+    }
+    const move = command[0] === "walk";
+    out.push({ direction: DIRECTIONS.indexOf(command[1]), steps: move ? Math.min(40, Number(command[2] ?? 1)) : 0, move });
   }
   return out;
 }
@@ -35,7 +54,7 @@ type WaitStage = (ms: number) => Promise<void>;
 /** DA positions actor slots; DB assigns a path; D6 7/8 delimit the simultaneous run. */
 export class GaidenStage {
   private readonly cast = new Map<number, GaidenStageActor>();
-  private readonly paths = new Map<number, string>();
+  private readonly paths = new Map<number, GaidenMovementProgram>();
   private epoch = 0;
 
   reset(): void {
@@ -64,7 +83,7 @@ export class GaidenStage {
       return;
     }
     if (cue.rawOp === 0xdb) {
-      if (typeof cue.movement === "string") this.paths.set(command, cue.movement);
+      if (cue.movement) this.paths.set(command, cue.movement);
       return;
     }
     if (cue.rawOp !== 0xd6) return;

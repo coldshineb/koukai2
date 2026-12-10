@@ -1,26 +1,21 @@
 // scenes/duel.ts — 一骑打 (MAIN.EXE 12998 以下; docs/RE_NOTES.md 30.16..30.18)
 // 入口: 海战 0fea:2d1a = 12bba → NavalBattle.duel(ax, T) → duelInBattle();  剧本命令 E8 0fea:2ca9 = 12b49 → duelFromScenario()
 // 状态都在 DS (以原版地址存放在海战的 DS 镜像 ctx.battleDS; 0ca4..8d17 走 GameState)，画面由 ArtRegistry 标准 PNG 精灵表绘制。
-import type { GameContext, PortAssets } from "../core/context.ts";
-import type { GameState } from "../game/state.ts";
+import type { GameContext, PortAssets } from "../ports/context.ts";
+import type { GameState } from "../model/state.ts";
 import { withCombatSession } from "../game/combat_lifecycle.ts";
 import { GameConst, ItemFlag } from "../model/flags.ts";
 import type { PersonView, WorldModel } from "../model/schema_views.ts";
-import { personByAddr, personRawBytes, shipSlotByAddr } from "../model/world_helpers.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import type { IGameUI } from "../ui/dos/protocol.ts";
-import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
+import { personByAddr, shipSlotByAddr } from "../model/world_helpers.ts";
+import { getUI } from "../ports/protocol.ts";
+import type { IGameUI } from "../ports/protocol.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
 import type { PortScene } from "./port.ts";
+import { DUEL_DS_BASE, DUEL_DS_SEED } from "./duel_ds.ts";
+import { createBattleMemory } from "../data/battle_data.ts";
 
-const duHex = (s: string): Uint8Array => {
-  const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
-  const o = new Uint8Array(b.length + 1);
-  o.set(b);
-  return o;
-};
 const duS16 = (v: number): number => (v << 16) >> 16;
 const duUmin = (a: number, b: number): number => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);   // seg0:4d7c
-const DU_DS0 = 0x9d44;
 // 12176 的动作表 (6 列 × 6 格): 高 4 比特 − 1 = dx, 低 4 比特 = 格; 第 0..2 列 攻击 3 招、第 3..5 列 防守 3 招
 const DU_ANIM: number[][] = [
   [0x06, 0x01, 0x07, 0x08, 0x00, 0x01],
@@ -30,16 +25,6 @@ const DU_ANIM: number[][] = [
   [0x01, 0x16, 0x17, 0x17, 0x18, 0x11],
   [0x06, 0x17, 0x27, 0x28, 0x28, 0x21],
 ];
-
-export interface DuelJson {
-  ds: Record<string, string>;
-  attack: string[];
-  defend: string[];
-}
-
-export interface DuelAssets {
-  J: DuelJson;
-}
 
 export type DuelViewState =
   | { mode: "frame"; L: number; a: number; b: number; dxA: number; dyA: number; dxB: number; dyB: number }
@@ -70,26 +55,12 @@ export interface DuelScenarioHost {
   scene?: DuelSceneHost | null;
   b876: number;
   closeAll(): Promise<void>;
-  panels(): void;
-}
-
-// 加载文字常数 (data/duel.json)；精灵图形由 ArtRegistry 下的 web/assets/art/duel/*.png 提供
-export async function loadDuelAssets(
-  A: string,
-  _loadBinary: (url: string) => Promise<Uint8Array>,
-  loadJSON: <T = unknown>(url: string) => Promise<T>,
-): Promise<DuelAssets> {
-  const J = await loadJSON<DuelJson>(A + "/data/duel.json");
-  return { J };
 }
 
 export class Duel {
   c: GameContext;
   P: PortAssets;
-  J: DuelJson;
   W: Uint8Array;
-  atk: Uint8Array[];
-  def: Uint8Array[];
   curAction: [number, number];
   viewState: DuelViewState | null;
   active = false;
@@ -101,30 +72,22 @@ export class Duel {
 
   get ui(): IGameUI { return getUI(this.c); }
 
-  // c: 共用对象; P: loadPortAssets() 的结果 (P.duel = loadDuelAssets(), P.battle = 海战常数)
+  // P.battle 提供海战初值；单挑使用同一 DS 镜像。
   constructor(c: GameContext, P: PortAssets) {
     this.c = c;
     this.P = P;
-    const D = P.duel as DuelAssets;
-    this.J = D.J;
     let W: Uint8Array;
     if (c.battleDS instanceof Uint8Array) {
       W = c.battleDS;
     } else {                                                              // 与 NavalBattle 相同: MAIN.EXE 的初值
-      W = new Uint8Array(0x10000);
-      for (const [a, h] of Object.entries(P.battle.ds ?? {})) {
-        W.set(Uint8Array.from((h.match(/../g) || []).map(x => parseInt(x, 16))), parseInt(a, 16));
-      }
+      W = createBattleMemory(c, P.battle);
       c.battleDS = W;
     }
     this.W = W;
     if (!c.duelDSInit) {
-      const h = this.J.ds["9d44"];
-      for (let i = 0; i < h.length / 2; i++) this.W[DU_DS0 + i] = parseInt(h.substr(2 * i, 2), 16);
+      this.W.set(DUEL_DS_SEED, DUEL_DS_BASE);
       c.duelDSInit = 1;
     }
-    this.atk = this.J.attack.map(duHex);
-    this.def = this.J.defend.map(duHex);
     this.curAction = [0, 0];
     this.viewState = null;
   }
@@ -162,7 +125,6 @@ export class Duel {
 
   // ================= 12998 本体 =================
   async body(): Promise<void> {
-    const con = this.c.con!;
     const sys = this.c.sys;
     this.active = true;
     this.roundNum = 1;
@@ -172,13 +134,10 @@ export class Duel {
     this.ui.stage.clearOverlays();
     this.ui.stage.enterDuel(this);
     this.alloc();                                                       // 111ce
-    const l = con.left, r = con.right;
-    con.left = 0; con.right = 0x4f;
     this.set8(0x9d4a, 1); this.set8(0x9d4b, 1);
     if (this.scene && "cursor" in this.scene) this.scene.cursor = 0x2570;   // [06d6] = 0x2570
     sys.setCursorShape(0x2570);                                         // 5050
     await this.screen();                                                // 12612
-    this.hp();                                                          // 1148a
     let si = 0;
     for (; si < 0x14; si++) {
       this.set16(0x9d4e, si % 2);
@@ -192,7 +151,6 @@ export class Duel {
       const d = this.damage();                                          // 1231f
       await this.anim(d);                                               // 12176
       if (await this.result(d)) break;                                  // 12149
-      this.hp();                                                        // 1148a
     }
     if (si === 0x14) {
       this.phase = "result";
@@ -209,7 +167,6 @@ export class Duel {
       await this.frame(1, 1); await this.wait(4);
       await this.frame(0, 0); await this.wait(si);
     }
-    con.left = l; con.right = r;
     this.free();                                                        // 0030 × 2、2e09:7030、11236
   }
 
@@ -243,16 +200,11 @@ export class Duel {
     return sideIdx === 0 ? this.u8(0xa020 + k) : this.u8(0xa027 - k);
   }
 
-  // ================= 12612 画面 =================
+  // ================= 12612 画面 (双方姓名 / 体力 / 武器防具由 duel_hud 直接读状态显示) =================
   async screen(): Promise<void> {
     const scr = this.c.scr;
-    const graph = this.c.graph!;
-    const kao = this.c.kao!;
-    const con = this.c.con!;
-    const printf = this.c.printf!;
     const m = this.m, g = m.globals, h = this.h;
     const diP = personByAddr(m, h === 0 ? this.u16(0x9d44) : this.u16(0x9d46));
-    const siP = personByAddr(m, h === 0 ? this.u16(0x9d46) : this.u16(0x9d44));
     const bgMode = this.duelBgMode();
     await this.ui.stage.preloadDuelAssets({
       bgMode,
@@ -260,48 +212,10 @@ export class Duel {
       oppPortrait: diP.portrait,
       isGaiden: this.st?.campaign === "gaiden",
     });
-    scr.clear(0);                                                       // 07f7
-    graph.draw(0x17, 0, 0);
-    if (g.port !== GameConst.EMPTY_SLOT) graph.draw(0x18, 0x50, 0xa8);
-    kao.drawPerson(scr, personRawBytes(siP), 0x0c, 0x38);               // 7d39
-    kao.drawPerson(scr, personRawBytes(diP), 0x3c, 0x38);
-    con.puts(this.ds(0xa0f3));
-    con.setCursor(0x0c, 0x18); printf(this.ds(0xa0fa), siP.givenNameBytes, siP.familyNameBytes);
-    con.setCursor(0x2a, 0x18); printf(this.ds(0xa103), diP.givenNameBytes, diP.familyNameBytes);
+    scr.clear();                                                       // 07f7
     this.equip();                                                       // 12490
-    const k = 7 * h;
-    const item = (a: number, x: number, y: number, f: number): void => {
-      const n = this.u8(a);
-      if (n === 0xff) return;
-      con.setCursor(x, y);
-      printf(this.ds(f), this.itemName(n));
-    };
-    item(0xa025 - k, 0x19, 0x38, 0xa10c); item(0xa026 - k, 0x19, 0x50, 0xa10f);
-    item(0xa01e + k, 0x29, 0x38, 0xa112); item(0xa01f + k, 0x29, 0x50, 0xa117);
-    this.msgClear();                                                    // 11275
     this.set8(0x9d58, 0);
     await this.enter();                                                 // 11cbd
-  }
-
-  // 11275 消息区: 0906(0x1a, 0x70, 0x1c, 0x30, 7), 光标 (0x1c, 0x80), 左右边界 0x1c / 0x35, a051
-  msgClear(): void {
-    const scr = this.c.scr;
-    const con = this.c.con!;
-    scr.fillCols(0x1a, 0x70, 0x1c, 0x30, 7);
-    con.setCursor(0x1c, 0x80); con.left = 0x1c; con.right = 0x35;
-    con.puts(this.ds(0xa051));
-  }
-
-  // 1148a 体力: 主角那方 / 对手 的数值于 (0x17, 0x168) / (0x33, 0x168)
-  hp(): void {
-    const con = this.c.con!;
-    const printf = this.c.printf!;
-    const v = this.u8(0x9c2a);
-    con.left = 0; con.right = 0x4f;
-    const [di, si] = this.h === 0 ? [0xc8 - v, v] : [v, 0xc8 - v];
-    con.puts(this.ds(0xa0c0));
-    con.setCursor(0x17, 0x168); printf(this.ds(0xa0c7), di);
-    con.setCursor(0x33, 0x168); printf(this.ds(0xa0ce), si);
   }
 
   // 12490 装备 (RE_NOTES 30.18)
@@ -326,7 +240,6 @@ export class Duel {
 
   // ================= 画面的格 (由 PNG 精灵表绘制) =================
   loadAnim(side: number, n: number): void { this.curAction[side] = n; }
-  cacheFrames(): void {}
 
   async frame(a: number, b: number): Promise<void> {
     this.viewState = {
@@ -364,11 +277,9 @@ export class Duel {
     this.set16(0x9d4e, 0);
     this.pos();
     this.loadAnim(0, 0); this.loadAnim(1, 0);
-    this.cacheFrames();
     this.set16(0x9d50, 1); this.set16(0x9d54, 0xffff); this.set16(0x9d56, 0); this.set16(0x9d52, 0);
     let di = 0x11, si = -7;
     await palette.fadeTo(palette.table("battle"));                      // bcfa (淡入战场调色盘; 循环随即停止)
-    if (!palette.invert) palette.stopCycle();                           // [c2d6] = 0 → 1743
     let cR = 0, cL = 0;                                                 // [bp-6] 右 (主角那方) 走的步数、[bp-8] 左 (对手)
     while (this.s16(0x9d4c) !== si) {
       this.frameApart(cR % 2, cL % 2, di, si);                          // 11b4d
@@ -404,23 +315,19 @@ export class Duel {
   // 11424 玩家: 主角那方是攻方 → 11394 攻击菜单, 否则 113dc 防守菜单
   async playerMove(si: number): Promise<void> {
     const p = this.h === 0 ? 0x9d4a : 0x9d4b;
-    const r = await this.ask(si, this.side === 0 ? 0xa06d : 0xa0a1, this.side === 0 ? this.atk : this.def);
+    const r = await this.ask(si, this.side === 0);
     this.set8(p, (this.u8(p) << 2) | r);
   }
 
-  async ask(si: number, title: number, items: Uint8Array[]): Promise<number> {
-    const picked = await this.ui.primitives.pickDuelMove(
-      Math.trunc(si / 2) + 1,
-      this.side === 0,
-      () => items.map(b => decodeCleanCstr(this.c.codec, b)),
-    );
+  async ask(si: number, isAttack: boolean): Promise<number> {
+    const picked = await this.ui.primitives.pickDuelMove(isAttack);
     if (picked != null) return picked & 0xff;
-    const con = this.c.con!;
+    const title = isAttack ? 0xa06d : 0xa0a1;
+    const table = isAttack ? 0xa086 : 0xa0ba;
+    const items = [0, 2, 4].map(offset => this.ds(this.u16(table + offset)));
     const printf = this.c.printf!;
     const menu = this.c.menu!;
-    this.msgClear();
     printf(this.ds(title), Math.trunc(si / 2) + 1);
-    con.left = 0; con.right = 0x4f;
     let r: number;
     do r = await menu.listMenuKeep(0x46, 0xf0, items, 0); while (r === 0xff);   // 14411
     return r & 0xff;
@@ -512,29 +419,13 @@ export class Duel {
       const fa = p === 0 ? si % 2 : 2, fb = p === 0 ? 2 : si % 2;
       this.set16(0x9d52, p === 0 ? 0 : -((si % 2) << 3)); this.set16(0x9d56, p === 0 ? -((si % 2) << 3) : 0);
       await this.frame(fa, fb);
-      this.flash(si, dmg);
       await this.wait(4);
       si++; this.set16(0x9d4c, this.s16(0x9d4c) + step);
     }
     this.set16(0x9d56, 0); this.set16(0x9d52, 0);
     await this.frame(p >= 1 ? 3 : 0, p < 1 ? 3 : 0);
-    for (let i = 0; i < 4; i++) { this.flash(si++, dmg); await this.wait(4); }
+    for (let i = 0; i < 4; i++) await this.wait(4);                    // 11dcc 伤害数字闪烁 (duel_hud 显示)
     return 0;
-  }
-
-  // 11dcc 伤害数字 (偶数格显示「-%d」, 奇数格清掉), 第 8 格起不画
-  flash(n: number, dmg: number): void {
-    if (duS16(n) >= 8) return;
-    const con = this.c.con!;
-    const printf = this.c.printf!;
-    con.left = 0; con.right = 0x4f;
-    if (this.side === 0) {
-      if (n % 2 === 0) { con.puts(this.ds(0xa0d5)); con.setCursor(0x1a, 0x168); printf(this.ds(0xa0dc), dmg); }
-      else { con.setCursor(0x1a, 0x168); con.puts(this.ds(0xa0e0)); }
-    } else {
-      if (n % 2 === 0) { con.puts(this.ds(0xa0e4)); con.setCursor(0x36, 0x168); printf(this.ds(0xa0eb), dmg); }
-      else { con.setCursor(0x36, 0x168); con.puts(this.ds(0xa0ef)); }
-    }
   }
 
   // 11e6b 倒下
@@ -549,23 +440,19 @@ export class Duel {
     };
     this.ui.stage.syncDuelHud(this);
     const di = this.side, step = di < 1 ? -1 : 1;
-    let b8 = 0, ba = 0;
+    let b8 = 0;
     for (let si = 0; si < 7; si++) {
       const fa = di === 0 ? si % 2 : 2, fb = di === 0 ? 2 : si % 2;
       if (di) this.set16(0x9d52, this.u16(0x9d52) + b8);
       if (!di) this.set16(0x9d56, this.u16(0x9d56) + b8);
       await this.frame(fa, fb);
-      this.flash(ba++, dmg);
       b8 = si >= 3 ? 8 : -8;
       await this.wait(4);
       this.set16(0x9d4c, this.s16(0x9d4c) + step);
     }
     this.set16(0x9d56, 0); this.set16(0x9d52, 0);
-    this.flash(ba++, dmg);
     await this.frame(di >= 1 ? 3 : 0, di < 1 ? 3 : 0);
     await this.wait(4);
-    this.flash(ba++, dmg);
-    this.hp();
     for (let i = 0; i < 0x10; i++) {
       if (di === 0) await this.frame(i % 2 + 4, 3); else await this.frame(3, i % 2 + 4);
       await this.wait(4);
@@ -575,7 +462,7 @@ export class Duel {
   // ================= 12a93 经验 =================
   async exp(ax: number): Promise<void> {
     const m = this.m;
-    const con = this.c.con!;
+    const textOut = this.c.textOut!;
     const menu = this.c.menu!;
     const opp = personByAddr(m, ax ? this.u16(0x9d46) : this.u16(0x9d44));
     const H = m.heroPerson();
@@ -585,7 +472,7 @@ export class Duel {
         picId: null,
         text: toSimp(decodeCleanCstr(this.c.codec, this.ds(0xa11c))),
       })))) {
-        this.msgClear(); con.puts(this.ds(0xa11c)); await menu.waitPrompt();          // 147ab
+        textOut.puts(this.ds(0xa11c)); await menu.waitPrompt();          // 147ab
       }
       n = (10 * opp.battleLevel) & 0xffff;
     } else n = (3 * opp.battleLevel) & 0xffff;
@@ -652,7 +539,7 @@ async function resolveBattleDuel(b: DuelBattleHost, ax: number, T: number): Prom
   ui.stage.popStage(prevStage);
   ui.stage.hideDuelHud();
   b.c.art?.evictPrefix?.("/duel/");
-  scr.clear(0);                                                         // be20 (HDAT 重读, 移植版不需要) / 07f7
+  scr.clear();                                                         // be20 (HDAT 重读, 移植版不需要) / 07f7
   b.drawPanel(); b.redraw();                                            // c581 / c608
   await b.fadeIn();                                                     // bcfa
 }
@@ -677,23 +564,16 @@ async function resolveScenarioDuel(sc: DuelScenarioHost, person: number, duelVar
   d.set8(0x9c2a, initHp);
   await d.body();                                                       // 12998
   // 外传剧本通过 sys#6 读取真实体力：0 是败北结局，1 是尚可再战。
-  c.con!.puts(d.ds(0xa127));
   await c.palette!.fadeBlack();                                          // 99f2
-  ui.stage.enterClassicFramebuffer();
+  ui.stage.clearStage();
   ui.stage.hideDuelHud();
   c.art?.evictPrefix?.("/duel/");
   if (g.port === GameConst.EMPTY_SLOT) {
     // 海上剧情单挑结束必须恢复海面渲染器，严禁调用 PortScene.interior() 切回港口贴图
     ui.stage.restoreOrEnterSea(prevStage, scene);
-    if (c.scr) {
-      c.scr.setAtmosphere?.({ active: true, atSea: true });
-      c.scr.dirty = true;
-    }
-    scene?.drawMap?.();
+    if (c.scr) c.scr.dirty = true;
   } else {
     scene?.loadPort?.();                                                // 88e9
-    c.graph!.draw8(g.options & 0x80 ? 3 : 5, 0, 0);                      // 5a91 ([8b1e] 前后各反转一次, 两次相同)
-    sc.panels();                                                        // 8894
     if (scene?.interior) await scene.interior(sc.b876);                 // 8ebc([b876])
   }
   await c.palette!.fadeToTarget();                                       // 99e8

@@ -1,4 +1,4 @@
-import type { GameContext } from "../core/context.ts";
+import type { GameContext } from "../ports/context.ts";
 
 // Battle turns, duel results, and prize allocation can't be reconstructed from a save.
 // Track the operation, not its currently visible HUD (which can disappear during dialogs).

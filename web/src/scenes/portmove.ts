@@ -1,5 +1,5 @@
 // scenes/portmove.ts — 港内移动: **非原版的扩充功能（仿《大航海时代外传》）**
-import type { GameContext } from "../core/context.ts";
+import type { GameContext } from "../ports/context.ts";
 import type { Commands } from "./commands.ts";
 import type { PortScene } from "./port.ts";
 

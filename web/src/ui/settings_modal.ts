@@ -1,5 +1,5 @@
 // ui/settings_modal.ts — 独立现代环境设置弹窗（左侧分类导航 + 右侧分区卡片工作台，标题画面与游戏内共用）
-import { toSimp } from "./text_util.ts";
+import { toSimp } from "../text/text_util.ts";
 import { createDomModal } from "./modal_base.ts";
 
 export interface DomSettingsToggle {
@@ -103,9 +103,9 @@ export function runDomSettingsModal(opts: {
       if (heading) {
         const hd = document.createElement("div");
         hd.className = "uw2-settings-heading";
-        const hdTitle = document.createElement("span");
-        hdTitle.textContent = heading;
-        hd.appendChild(hdTitle);
+        const headingTitle = document.createElement("span");
+        headingTitle.textContent = heading;
+        hd.appendChild(headingTitle);
         if (badgeSync) {
           const pill = document.createElement("span");
           pill.className = "uw2-pill";

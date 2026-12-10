@@ -2,6 +2,8 @@
 #   MAIN.EXE DGROUP 内的表 (见 TABLES; 用途见 docs/RE_NOTES.md 第 29 节)、DS:0000..0ca4 常数区 (dsLow) 与 NAME.TBL (185a7 新人物的名 / 姓: 6 国 × 16 笔 × 26 bytes = 名 13 + 姓 13)
 # 用法: python tools/extract_fleet.py <sea2 目录> <web/assets 目录>   (或 exec 后调用 main(sea2, assets))
 import json, os, struct, sys
+from gamedata import NAME_TABLES, FIXED_NAME_TABLES
+from legacy_asset_text import asset_text_decoder
 
 DS = 0x38150
 
@@ -18,6 +20,69 @@ TABLES = {
 }
 
 
+def decode_name_pools(raw, decode):
+    """Two independent 13-byte NAME.TBL fields; omit only trailing zero padding."""
+    if len(raw) != 6 * 16 * 26:
+        raise ValueError("NAME.TBL must have six pools of sixteen records")
+    pools = []
+    for country in range(6):
+        buf = raw[country * 416:(country + 1) * 416]
+        pools.append({
+            "countryId": country,
+            "given": [decode(buf[i:i + 13].rstrip(b"\0")) for i in range(0, 416, 26)],
+            "family": [decode(buf[i + 13:i + 26].rstrip(b"\0")) for i in range(0, 416, 26)],
+        })
+    return pools
+
+
+def decode_low_tables(ds, decode, name_catalog=None):
+    if len(ds) != 0x0ca4:
+        raise ValueError("fleet DS prefix truncated")
+    placed = bytearray(len(ds))
+    def claim(start, end):
+        placed[start:end] = bytes([1]) * (end - start)
+
+    def claim_name(name, idx, start, end):
+        if name_catalog is not None and decode(ds[start:end].split(b"\0", 1)[0]) != name_catalog[name][idx]:
+            raise ValueError(f"fleet DS name differs from names.json: {name}[{idx}]")
+        claim(start, end)
+
+    claim(0x06d8, 0x0728)  # speed and signed X/Y deltas
+    claim(0x0784, 0x078e)  # same bytes as tab.goodsCat
+    layout = {}
+    for name, start, n, _ in NAME_TABLES:
+        offsets = list(struct.unpack_from("<%dH" % n, ds, start))
+        for i, a in enumerate(offsets):
+            claim_name(name, i, a, ds.index(0, a) + 1)
+        claim(start, start + n * 2)
+        layout[name] = {"tableDs": start, "textOffsets": offsets}
+    for name, start, stride, n, _ in FIXED_NAME_TABLES:
+        for i in range(n):
+            a = start + stride * i
+            z = ds.find(b"\0", a, a + stride)
+            claim_name(name, i, a, z + 1 if z >= 0 else a + stride)
+        layout[name] = {"tableDs": start, "stride": stride, "count": n}
+
+    segments = []
+    pos = 0
+    while pos < len(ds):
+        if placed[pos]:
+            pos += 1
+            continue
+        end = placed.find(b"\1", pos)
+        if end < 0:
+            end = len(ds)
+        segments.append({"ds": pos, "hex": ds[pos:end].hex()})
+        pos = end
+    return {
+        "speedByRelativeDirection": [list(ds[a:a + 8]) for a in range(0x06d8, 0x0718, 8)],
+        "stepX": list(struct.unpack_from("8b", ds, 0x0718)),
+        "stepY": list(struct.unpack_from("8b", ds, 0x0720)),
+        "nameLayout": layout,
+        "rawSegments": segments,
+    }
+
+
 def main(sea2, assets):
     ex = open(os.path.join(sea2, "MAIN.EXE"), "rb").read(); img = ex[struct.unpack("<H", ex[8:10])[0] * 16:]
     tab = {}
@@ -26,9 +91,17 @@ def main(sea2, assets):
         tab[k] = list(raw) if t == "b" else list(struct.unpack("<%dH" % (n // 2), raw)) if t == "w" else raw.hex()
     names = open(os.path.join(sea2, "NAME.TBL"), "rb").read()
     # DS:0000..0ca4 (存盘区之前的常数区): 原版在表外读取时用到 (例: 航向 FF 时 1ae55 读 DS:0718+FF、1acbf 读 DS:06d8 + 8k + 帆种)
-    out = {"tab": tab, "names": names.hex(), "dsLow": img[DS:DS + 0x0ca4].hex()}
+    decode = asset_text_decoder(assets)
+    catalog_path = os.path.join(assets, "data", "names.json")
+    catalog = None
+    if os.path.isfile(catalog_path):
+        with open(catalog_path, encoding="utf-8") as f:
+            catalog = json.load(f)
+    out = {"tab": tab, "names": decode_name_pools(names, decode),
+           "dsLow": decode_low_tables(img[DS:DS + 0x0ca4], decode, catalog)}
     p = os.path.join(assets, "data", "fleet.json")
-    json.dump(out, open(p, "w", encoding="utf-8"), ensure_ascii=False)
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=1)
     print("->", p, {k: len(v) for k, v in tab.items()}, "NAME.TBL", len(names), "bytes")
     return out
 

@@ -3,7 +3,7 @@ import type { SaveSlotV2 } from "../save/format.ts";
 import { planSaveImport } from "../save/store.ts";
 import type { InspectedImport, SaveImportItem } from "../save/store.ts";
 import { createDomModal, createScrollMemory, runDomList, runDomYesNo, syncTabButtons } from "./modal_base.ts";
-import { toSimp } from "./text_util.ts";
+import { toSimp } from "../text/text_util.ts";
 import { isDomTitleEntryLocked, subscribeTitleEntryLock } from "./title_screen.ts";
 
 function fmtSaveHeroName(s: SaveSlotV2["summary"]): string {
@@ -88,7 +88,7 @@ interface PendingImportState {
   targetStart: number;
 }
 
-export class ModernSaveModal {
+export class SaveModal {
   private readonly bridge: SaveModalBridge;
   private active = false;
 

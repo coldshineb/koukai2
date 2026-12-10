@@ -1,16 +1,16 @@
 // scenes/land.ts — 上陆探索 (MAIN.EXE 2e09 段: 34d54 上陆、34ccc 发现物、3453b 修理、34734 搜索) — docs/RE_NOTES.md 第 36 节
 // 由 SeaScene.landExplore() 创建 (34ec7 选好位置之后, 或 seaFlags2 & LANDED_MASK 时直接调用)。
 // 原版运行期变量 (不在存盘内): [b8de] = sea.landFlag (34ec7 设置, 地图格 0x59 时 0)、[b8e0] 补水可行、[bc18] 雇用的向导 → ctx.landRT
-import type { GameContext } from "../core/context.ts";
-import type { GameState } from "../game/state.ts";
+import type { GameContext } from "../ports/context.ts";
+import type { GameState } from "../model/state.ts";
 import { DiscoveryFlag, GameConst, MenuId, SeaFlag2, ShipSlotFlag } from "../model/flags.ts";
 import type { DiscoveryView, ShipSlotView, ShipTypeView, WorldModel } from "../model/schema_views.ts";
 import { heroShipSlot } from "../model/world_helpers.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import { ListSelect } from "../ui/dos/listsel.ts";
-import type { PrintfArg } from "../ui/dos/printf.ts";
-import type { IGameUI } from "../ui/dos/protocol.ts";
-import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
+import { getUI } from "../ports/protocol.ts";
+import { colonyRecord } from "../game/list_rows.ts";
+import type { PrintfArg } from "../text/printf.ts";
+import type { IGameUI } from "../ports/protocol.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
 import type { Buildings } from "./buildings.ts";
 import type { SeaScene } from "./sea.ts";
 
@@ -124,7 +124,7 @@ export class Land {
     }
     const r = sys.rng.random(100);                                      // 4dc4
     this.rt.b8e0 = ((m.heroPerson().getStats(7) * this.flag) & 0xffff) > r ? 1 : 0;
-    await this.ui.workbenches.runLandHub(this, has, async () => {});
+    await this.ui.workbenches.runLandHub?.(this, has);
   }
 
   // 340c0 离开: 0x1a1 是 → 0 (离开), 否 → 1
@@ -160,7 +160,7 @@ export class Land {
     const id = m.globals.discoveryId;
     const d = id === GameConst.EMPTY_SLOT ? null : this.disc();
     const discovered = !!(d && (d.flags & (DiscoveryFlag.KNOWN | DiscoveryFlag.FOUND)));
-    const name = discovered && this.c.codec ? decodeCleanCstr(this.c.codec, ListSelect.colonyRec(this.c as never, id)) : "";
+    const name = discovered && this.c.codec ? decodeCleanCstr(this.c.codec, colonyRecord(this.c as never, id)) : "";
     const terrain = (d && !(d.flags & DiscoveryFlag.FOUND)) ? "村落" : this.flag ? "海岸" : "沙漠岸边";
     const displayName = name || terrain;
     const state = {
@@ -300,12 +300,11 @@ export class Land {
   }
 
   async revealDiscovery(d: DiscoveryView): Promise<void> {
-    const { message, menu, win, graph } = this.c;
+    const { message, menu, win } = this.c;
     const type = d.flags & DiscoveryFlag.KIND_MASK;
     const eventArtUrl = !type ? this.ui.primitives.resolveEventArtUrl("GRAPH.DAT", 0x40) : null;
     if (!type) {                                                        // 2103 + 5b5d(GRAPH #0x40, 0xa0, 0x10) + 9768(0c18) / 9804(3c), 不放键
       this.sea.clearCache();
-      if (!eventArtUrl) graph!.draw(0x40, 0xa0, 0x10);
       this.c.sfx?.voice(0x0c18);
       this.c.sfx?.note(0x3c);
     }
@@ -381,7 +380,6 @@ export class Land {
     const amt = new Uint16Array(9);
     goods[0] = 0x81;
     amt[0] = n & 0xffff;
-    this.b.fleetTable();
     if (this.workbench && !this.c.codec) await this.workbench.play(() => this.b.distribute(goods, amt));
     else await this.b.distribute(goods, amt);
   }
@@ -395,7 +393,7 @@ export class Land {
       if (r < 0) break;
       const slot = this.c.persons![r] & 0xff;
       const S = heroShipSlot(m, slot);
-      await this.ui.workbenches.runLandRepair(this, slot, S, async () => {});
+      await this.ui.workbenches.runLandRepair?.(this, slot, S);
     }
     sea.fleetDurability(sea.fleet);                                     // 0fea:83f9
   }
@@ -530,7 +528,7 @@ export class Land {
       this.workbench.showWater();
       return;
     }
-    await this.ui.workbenches.runLandWater(this, async () => {});
+    await this.ui.workbenches.runLandWater?.(this);
   }
 
   // A whole barrel costs one cargo slot. Stored supply points are read as signed words.

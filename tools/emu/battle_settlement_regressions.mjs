@@ -6,8 +6,8 @@ import fs from "node:fs";
 import { buildSync } from "esbuild";
 
 const entry = [
-  "game/state", "game/data", "save/format", "game/gaiden_fortress", "game/combat_lifecycle",
-  "core/keep_alive", "scenes/battle", "scenes/buildings", "scenes/duel",
+  "model/state", "data/state_data", "save/format", "game/gaiden_fortress", "game/combat_lifecycle",
+  "app/keep_alive", "scenes/battle", "scenes/buildings", "scenes/duel",
   "model/world_helpers", "model/flags",
 ].map(path => `export * from "./web/src/${path}.ts";`).join("\n");
 const built = buildSync({ stdin: { contents: entry, resolveDir: process.cwd() }, platform: "node", format: "esm", bundle: true, write: false });
@@ -19,7 +19,7 @@ const base = U.encodeState(data("world"), schema, codec);
 const fixture = process.env.UW2_BATTLE_TEST_SLOT;
 const snapshot = fixture ? U.v2ToStateBytes(json(fixture).state, schema, codec, base) : base;
 const noop = () => {}, done = async () => {};
-const battleData = data("battle"), duelData = data("duel");
+const battleData = data("battle");
 const roundtrip = st => {
   const save = U.createSaveSlotV2(0, st.exportSaveBytes(), undefined, schema, codec);
   return new U.GameState(U.v2ToStateBytes(save.state, schema, codec, base), schema).model;
@@ -30,10 +30,10 @@ function make() {
     sys: { rng: { random: () => 0 } }, palette: { fadeBlack: done }, scr: { clear: noop },
     ui: { stage: { pushStage: () => ({}), popStage: noop, hideDuelHud: noop,
       deactivateBattleStage: noop, syncBattleAfterSubscene: noop }, primitives: {}, workbenches: {} },
-    con: {}, message: noop, menuItems: () => [], menu: { waitPrompt: done, popupMenu: async () => 2 },
+    textOut: {}, message: noop, messageString: () => "", printfString: () => "", composeText: () => "", menuItems: () => [], menu: { waitPrompt: done, popupMenu: async () => 2 },
     persons: new Uint16Array(256) };
   const b = Object.assign(Object.create(U.Buildings.prototype), { c, p: { panels: noop }, crewSpeaks: noop, closeTalk: done, distribute: done });
-  const sea = { c, b, P: { battle: battleData, duel: { J: duelData }, data: { nations: Array(7).fill("41") } }, fleet: U.heroFleet(m).addr };
+  const sea = { c, b, P: { battle: battleData }, nations: Array.from({ length: 7 }, () => Uint8Array.of(65,0)), fleet: U.heroFleet(m).addr };
   const nb = new U.NavalBattle(sea);
   Object.assign(nb, { closeAllWin: done, talkWin: done, fadeOutField: done, fadeIn: done, redraw: noop, drawPanel: noop, msgArea: noop });
   return { state, nb, c, b, m, sea };
@@ -117,7 +117,7 @@ test("retreating escort is neither selectable nor stripped of its share of cargo
   nb.erase = noop; nb.goalFlee(); assert.ok(nb.u8(T + 0xc) & 0x40);
   F.cargoGood = 10; F.cargoAmt = 20;
   c.ui.workbenches.runBattleCaptureSelect = async (_, opts) => { assert.deepEqual(opts.slots, [U.fleetShipSlot(F, 0).addr]); return []; };
-  let cargo = 0; b.distribute = async (_types, amounts) => { cargo = amounts[4]; }; b.fleetTable = noop;
+  let cargo = 0; b.distribute = async (_types, amounts) => { cargo = amounts[4]; };
   await nb.capture(E); assert.equal(cargo, 10);
   U.fleetShipSlot(F, 0).durability = 0; c.ui.workbenches.runBattleCaptureSelect = () => assert.fail("escaped-only prize");
   cargo = 0; await nb.capture(E); assert.equal(cargo, 0);

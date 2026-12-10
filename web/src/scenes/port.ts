@@ -1,37 +1,40 @@
 // scenes/port.ts — 港口场景 (MAIN.EXE seg0:5f0c..6a65, 869f..8c53, 8dfd..8f03, 9453..95f2 与 0FEA 段 1b1a3..1bb49)
-import { loadBinary, loadJSON, evictAsset } from "../core/assets.ts";
-import type { GameContext, PortAssets } from "../core/context.ts";
+import { assetCstr } from "../platform/asset_text.ts";
+import { nameItems } from "../data/name_items.ts";
+import { PORT_COMMANDS } from "../model/port_input.ts";
+import { loadJSON, evictAsset } from "../platform/assets.ts";
+import type { GameContext, PortAssets } from "../ports/context.ts";
 import {
+  decodeCollisionRuns,
   decodeMonsterJson,
+  decodePortChipJson,
   decodePortMapJson,
+  decodeTileRuns,
   decodeWindCurJson,
   decodeWorldMapJson,
   decodeZaDatJson,
-} from "../decoders/bin_json.ts";
-import type { GameState } from "../game/state.ts";
+  writePortEntrances,
+  type CollisionRuns,
+  type PortChipJson,
+  type PortEntrances,
+  type TileRun,
+} from "../data/bin_json.ts";
+import type { GameState } from "../model/state.ts";
+import { legacyMonthLabels } from "../game/calendar.ts";
 import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.ts";
 import { GameConst, ItemFlag, TreatyFlag } from "../model/flags.ts";
 import type { HeroDataView, WorldModel } from "../model/schema_views.ts";
 import { getPortNpc, getWorkState, setPortNpc } from "../model/world_helpers.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import type { IGameUI } from "../ui/dos/protocol.ts";
-import { getBuildingLabel } from "../ui/speaker_names.ts";
-import { captureConsoleText } from "../ui/text_util.ts";
+import { getUI } from "../ports/protocol.ts";
+import type { IGameUI } from "../ports/protocol.ts";
+import { getBuildingLabel } from "../game/speaker_names.ts";
+import type { TextSink } from "../ports/context.ts";
 import { Buildings } from "./buildings.ts";
 import { Commands } from "./commands.ts";
-import { loadDuelAssets } from "./duel.ts";
 import { PortMove } from "./portmove.ts";
 
-const pHex = (s: string): Uint8Array => {
-  const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
-  const o = new Uint8Array(b.length + 1);
-  o.set(b);
-  return o;
-};
 const P_MAP_W = 96;
 const P_VIEW = 24;
-const P_VIEW_X = 96;
-const P_VIEW_Y = 8;
 const P_CURSORS = [0x2570, 0x29f0, 0x28d0, 0x2690, 0x27b0];        // 1b966: 无 / ↑ / → / ↓ / ←
 const pS16 = (v: number): number => (v << 16) >> 16;
 
@@ -46,8 +49,8 @@ interface GaidenExtraHouseDef {
   roadRects: Array<[number, number, number, number]>;
 }
 
-// 外传在阿尔及尔(4)与热那亚(8)新增了建筑 7 (海盗总部 / 贝尔蒂家)，动态叠加入 HD 港口布局 (仅外传态生效，不修改本篇 hd_ports.json)
-const GAIDEN_HD_EXTRA_HOUSES: Record<number, GaidenExtraHouseDef> = {
+// 外传在阿尔及尔(4)与热那亚(8)新增了建筑 7 (海盗总部 / 贝尔蒂家)，动态叠加入港口布局 (仅外传态生效，不修改本篇 port_layouts.json)
+const GAIDEN_EXTRA_HOUSES: Record<number, GaidenExtraHouseDef> = {
   4: {
     kStr: "house_res|7x5|7:4",
     x: 45,
@@ -70,7 +73,7 @@ const GAIDEN_HD_EXTRA_HOUSES: Record<number, GaidenExtraHouseDef> = {
   },
 };
 
-export interface HdBuildingRect {
+export interface BuildingRect {
   kStr: string;
   x: number;
   y: number;
@@ -79,14 +82,14 @@ export interface HdBuildingRect {
   uvRect: [number, number, number, number] | null;
 }
 
-export interface HdShipPlacement {
+export interface ShipPlacement {
   spriteIdx: number;
   x: number;
   y: number;
   size: number;
 }
 
-export interface HdPropPlacement {
+export interface PropPlacement {
   propIdx: number;
   x: number;
   y: number;
@@ -95,76 +98,67 @@ export interface HdPropPlacement {
   uvRect: [number, number, number, number];
 }
 
-export interface HdPortLayout {
+export interface PortLayout {
   style: number;
   tilePx: number;
-  buildings: HdBuildingRect[];
-  ships: HdShipPlacement[];
-  props: HdPropPlacement[];
+  buildings: BuildingRect[];
+  ships: ShipPlacement[];
+  props: PropPlacement[];
 }
 
-interface HdPortRecord {
-  s: number;
-  doors?: number[];
-  base?: string;
-  solid?: string;
-  ground?: string;
-  b?: Array<[string, number, number, number, number]>;
-  ships?: Array<[number, number, number, number]>;
-  props?: Array<[number, number, number, number]>;
+interface PortLayoutRecord {
+  portId: number;
+  styleId: number;
+  entrances: PortEntrances;
+  collision: CollisionRuns;
+  terrainRuns: TileRun[];
+  buildings: { spriteKey: string; x: number; y: number; width: number; height: number }[];
+  mooredShips?: { spriteIndex: number; x: number; y: number; size: number }[];
+  sceneryPlacements?: [definitionIndex: number, x: number, y: number, scale: number][];
   _baseDecoded?: Uint8Array;
   _solidDecoded?: Uint8Array;
-  _groundDecoded?: Uint8Array | null;
-  _buildings?: HdBuildingRect[];
-  _ships?: HdShipPlacement[];
-  _props?: HdPropPlacement[];
+  _groundDecoded?: Uint8Array;
+  _buildings?: BuildingRect[];
+  _ships?: ShipPlacement[];
+  _props?: PropPlacement[];
 }
 
-export interface HdPortsJson {
-  tilePx?: number;
-  ports?: HdPortRecord[];
-  styles?: Record<number, { sprites?: Record<string, [number, number, number, number]> }>;
-  propDefs?: Array<{ col: number; row: number; size?: number; ground?: boolean }>;
-  propAtlas?: { cols?: number; rows?: number; cellPx?: number };
-}
-
-function decodeHdRle(s: string | undefined, len = 0x2400): Uint8Array {
-  const out = new Uint8Array(len);
-  if (!s) return out;
-  let idx = 0;
-  for (const tok of s.split(" ")) {
-    if (!tok) continue;
-    const star = tok.indexOf("*");
-    if (star >= 0) {
-      const v = parseInt(tok.slice(0, star), 16);
-      const cnt = parseInt(tok.slice(star + 1), 10);
-      out.fill(v, idx, Math.min(len, idx + cnt));
-      idx += cnt;
-    } else if (idx < len) {
-      out[idx++] = parseInt(tok, 16);
-    }
-  }
-  return out;
+export interface PortLayoutsJson {
+  format: "uw2-port-layouts-v2";
+  width: number;
+  height: number;
+  tilePx: number;
+  terrainValues: ["water", "grass", "sand", "plaza"];
+  runFields: ["tileCode", "length"];
+  sceneryPlacementFields: ["definitionIndex", "x", "y", "scale"];
+  ports: PortLayoutRecord[];
+  styles: {
+    atlasWidth: number;
+    atlasHeight: number;
+    spriteUvRects: Record<string, [number, number, number, number]>;
+    baseTileCodes: Record<"water" | "grass" | "sand" | "plaza", number>;
+  }[];
+  propDefs?: { id: string; atlasColumn: number; atlasRow: number; baseSize: number; renderOnGround: boolean }[];
+  propAtlas?: { cols: number; rows: number; cellPx: number };
 }
 
 export async function loadPortAssets(ctx: GameContext): Promise<PortAssets> {
   const A = ctx.ASSETS;
-  const [zaJson, mapJson, data, windJson, portchipMeta, colony, itemMes, commands, worldmapJson, sea, battle, fleet, duel, monsterJson, hdPorts] = await Promise.all([
+  const [zaJson, mapJson, data, windJson, portchipMeta, colony, itemMes, commands, worldmapJson, sea, battle, fleet, monsterJson, portLayouts] = await Promise.all([
     loadJSON(A + "/data/za_dat.json"),
     loadJSON(A + "/data/portmap.json"),
     loadJSON<PortAssets["data"]>(A + "/data/port.json"),
     loadJSON(A + "/data/windcur.json"),
-    loadJSON<{ chipNo: number[]; tilesets: number[][] }>(A + "/data/portchip.json"),
+    loadJSON<PortChipJson>(A + "/data/portchip.json"),
     loadJSON(A + "/text/colony.json"),
     loadJSON<PortAssets["itemMes"]>(A + "/text/item_mes.json"),
     loadJSON(A + "/data/commands.json"),
     loadJSON(A + "/data/worldmap.json"),
-    loadJSON(A + "/data/sea.json"),
-    loadJSON(A + "/data/battle.json"),
+    loadJSON<PortAssets["sea"]>(A + "/data/sea.json"),
+    loadJSON<PortAssets["battle"]>(A + "/data/battle.json"),
     loadJSON<PortAssets["fleet"]>(A + "/data/fleet.json"),
-    loadDuelAssets(A, loadBinary, loadJSON),
     loadJSON(A + "/data/monster.json"),
-    loadJSON(A + "/data/hd_ports.json").catch(() => null),
+    loadJSON<PortLayoutsJson>(A + "/data/port_layouts.json").catch(() => null),
   ]);
   const za = decodeZaDatJson(zaJson);
   const map = decodePortMapJson(mapJson);
@@ -173,7 +167,7 @@ export async function loadPortAssets(ctx: GameContext): Promise<PortAssets> {
   const monster = decodeMonsterJson(monsterJson);
   data.bld2 = await loadJSON<Record<string, unknown>>(A + "/data/buildings2.json");
   // 已解码为紧凑 TypedArray/结构的数据立即退出 assets 缓存，避免双倍保留大 JSON 对象
-  for (const rel of ["za_dat.json", "portmap.json", "windcur.json", "worldmap.json", "monster.json"]) {
+  for (const rel of ["za_dat.json", "portmap.json", "windcur.json", "worldmap.json", "monster.json", "portchip.json"]) {
     evictAsset(`${A}/data/${rel}`);
   }
   const result: PortAssets = {
@@ -181,8 +175,7 @@ export async function loadPortAssets(ctx: GameContext): Promise<PortAssets> {
     map,
     data,
     wind,
-    chipNo: portchipMeta.chipNo,
-    tilesets: portchipMeta.tilesets,
+    ...decodePortChipJson(portchipMeta),
     colony,
     itemMes,
     commands,
@@ -190,9 +183,8 @@ export async function loadPortAssets(ctx: GameContext): Promise<PortAssets> {
     sea,
     battle,
     fleet,
-    duel,
     monster,
-    hdPorts,
+    portLayouts,
   };
   ctx._uw2PortOverrides = { za, map, colony, itemMes };
   if (ctx.campaign === "gaiden" && ctx.gaidenAssets) {
@@ -223,24 +215,22 @@ export class PortScene {
   tileCache: Map<number, unknown>;
   map!: Uint8Array;
   chipSetName?: string;
-  hdBaseMap: Uint8Array | null = null;
-  hdSolid: Uint8Array | null = null;
-  hdGroundMap: Uint8Array | null = null;
-  hdLayout: HdPortLayout | null = null;
+  layoutBaseMap: Uint8Array | null = null;
+  solidMap: Uint8Array | null = null;
+  groundMap: Uint8Array | null = null;
+  portLayout: PortLayout | null = null;
   buildings?: Buildings;
   commands?: Commands;
   pmTarget?: number;
   pendingCmd?: number | string | { type: string; tab?: number; slotKey?: number | "auto"; itemId?: number };
   _pendingTeleportSea?: boolean | { x: number; y: number };
-  _hdNeedNpcClean?: boolean;
+  _needNpcClean?: boolean;
   _npcFrames?: number[];
   _lastDir?: number;
   _rawCutsceneCamera?: boolean;
   _overrideHeroSpriteRow?: number | null;
   _hideHeroSprite?: boolean;
   _extraCutsceneSprites?: Array<{ wx: number; wy: number; spriteIdx: number }> | null;
-  oldVx = 0;
-  oldVy = 0;
   lastTalkCode = 0;
 
   get ui(): IGameUI { return getUI(this.c); }
@@ -250,10 +240,10 @@ export class PortScene {
     this.P = P;
     const F = P.data.fmt as Record<string, string>;
     this.F = {};
-    for (const k in F) this.F[k] = pHex(F[k]);
-    this.months = (P.data.months as string[]).map(pHex);
-    this.nations = (P.data.nations as string[]).map(pHex);
-    this.goods = (P.data.goods as string[]).map(pHex);
+    for (const k in F) this.F[k] = assetCstr(ctx, F[k]);
+    this.months = legacyMonthLabels();
+    this.nations = nameItems(ctx, "countries").map(s => assetCstr(ctx, s));
+    this.goods = nameItems(ctx, "goods").map(s => assetCstr(ctx, s));
     this.cache = new Int16Array(P_VIEW * P_VIEW).fill(-1);
     this.door = new Uint8Array(24);       // DS:0904
     this.bd78 = new Uint8Array(4);
@@ -326,19 +316,18 @@ export class PortScene {
     }
     // 防御性修复：若旧档/初始态中站立 NPC 表全为 0 (npc(5)/npc(7) 均为 d=0 商贩)，重跑 initNpcs() 恢复狗/卫兵/老人
     if (this.npc(5).d === 0 && this.npc(7).d === 0) this.initNpcs();
-    if (!this.night()) this.placeHdNpcsCleanly();
+    if (!this.night()) this.placeNpcsCleanly();
     sys.mouseHide();
     this.toggle = 0;
-    this.c.scr.clear(0);
+    this.c.scr.clear();
     this.bdba = this.vy * P_MAP_W + this.vx;
-    palette!.selectTimePalette(this.time, false, g.weather);          // 0fea:98ce = 1976e (先设置目标调色盘供 HD 文字取色)
+    palette!.selectTimePalette(this.time, false, g.weather);          // 0fea:98ce = 1976e (先设置目标调色盘供文字取色)
     if (immediate) {
       palette!.cur.set(palette!.target);
       palette!.writeDAC();
     }
     this.redraw();                                                    // 0fea:b303 = 1b1a3
     this.panels();                                                    // 8894
-    this.c.scr.setAtmosphere?.({ active: true, atSea: false });
     this.ui.primitives.setDialog(null);
     this.ui.stage.enterPort(this);
     this.buildings ??= new Buildings(this);
@@ -362,11 +351,11 @@ export class PortScene {
   // 88a7: ZA_DAT.DAT 第 min(港,100) 笔 24 bytes → DS:0904
   loadZa(): void {
     const m = Math.min(this.port, 100);
-    const hdPack = this.P.hdPorts as HdPortsJson | null | undefined;
-    const hdDoors = hdPack?.ports?.[m]?.doors;
-    if (hdDoors && hdDoors.length >= 24) {
-      for (let i = 0; i < 24; i++) this.door[i] = hdDoors[i];
-      const extra = this.m.isGaiden ? GAIDEN_HD_EXTRA_HOUSES[m] : null;
+    const layoutPack = this.P.portLayouts as PortLayoutsJson | null | undefined;
+    const layoutDoors = layoutPack?.ports[m]?.entrances;
+    if (layoutDoors) {
+      writePortEntrances(layoutDoors, this.door);
+      const extra = this.m.isGaiden ? GAIDEN_EXTRA_HOUSES[m] : null;
       if (extra && this.door[14] >= 0x5f) {
         this.door[14] = extra.doorX;
         this.door[15] = extra.doorY;
@@ -385,62 +374,65 @@ export class PortScene {
     const m = p < 100 ? p : 100;
     this.map = this.P.map.subarray(m * 0x2400, (m + 1) * 0x2400);
     this.tileCache.clear();
-    const hdPack = this.P.hdPorts as HdPortsJson | null | undefined;
-    const hdRec = hdPack?.ports?.[m];
-    if (hdRec && hdPack?.styles?.[hdRec.s]) {
-      hdRec._baseDecoded ??= decodeHdRle(hdRec.base, 0x2400);
-      hdRec._solidDecoded ??= decodeHdRle(hdRec.solid, 0x2400);
-      hdRec._groundDecoded ??= hdRec.ground ? decodeHdRle(hdRec.ground, 0x2400) : null;
-      const spMap = hdPack.styles[hdRec.s].sprites || {};
-      if (!hdRec._buildings) {
-        hdRec._buildings = (hdRec.b || []).map(([kStr, x, y, w, h]) => ({
-          kStr, x, y, w, h, uvRect: spMap[kStr] || null,
-        })).filter(b => b.uvRect);
+    const layoutPack = this.P.portLayouts as PortLayoutsJson | null | undefined;
+    const layoutRec = layoutPack?.ports?.[m];
+    if (layoutRec && layoutPack?.styles[layoutRec.styleId]) {
+      const size = layoutPack.width * layoutPack.height;
+      const style = layoutPack.styles[layoutRec.styleId];
+      layoutRec._solidDecoded ??= decodeCollisionRuns(layoutRec.collision, size);
+      layoutRec._groundDecoded ??= decodeTileRuns(layoutRec.terrainRuns, size);
+      if (!layoutRec._baseDecoded) {
+        const codes = layoutPack.terrainValues.map(surface => style.baseTileCodes[surface]);
+        layoutRec._baseDecoded = layoutRec._groundDecoded.map(terrain => {
+          const tile = codes[terrain];
+          if (tile === undefined) throw new Error(`Invalid terrain index ${terrain}`);
+          return tile;
+        });
       }
-      if (!hdRec._ships) {
-        hdRec._ships = (hdRec.ships || []).map(([spriteIdx, x, y, size]) => ({
-          spriteIdx, x, y, size,
-        }));
-      }
-      if (!hdRec._props) {
-        const pDefs = hdPack.propDefs || [];
-        const pAtlas = hdPack.propAtlas || { cols: 4, rows: 3, cellPx: 256 };
-        const cols = pAtlas.cols || 4;
-        const rows = pAtlas.rows || 3;
-        const padU = 1 / Math.max(1, cols * (pAtlas.cellPx || 256));
-        const padV = 1 / Math.max(1, rows * (pAtlas.cellPx || 256));
-        hdRec._props = (hdRec.props || []).map(([propIdx, x, y, scale]): HdPropPlacement | null => {
+      const spMap = style.spriteUvRects;
+      layoutRec._buildings ??= layoutRec.buildings.map(({ spriteKey, x, y, width, height }) => ({
+        kStr: spriteKey, x, y, w: width, h: height, uvRect: spMap[spriteKey] || null,
+      })).filter(b => b.uvRect);
+      layoutRec._ships ??= (layoutRec.mooredShips ?? []).map(({ spriteIndex, x, y, size }) => ({
+        spriteIdx: spriteIndex, x, y, size,
+      }));
+      if (!layoutRec._props) {
+        const pDefs = layoutPack.propDefs ?? [];
+        const { cols, rows, cellPx } = layoutPack.propAtlas ?? { cols: 4, rows: 3, cellPx: 256 };
+        const padU = 1 / Math.max(1, cols * cellPx);
+        const padV = 1 / Math.max(1, rows * cellPx);
+        layoutRec._props = (layoutRec.sceneryPlacements ?? []).map(([propIdx, x, y, scale]): PropPlacement | null => {
           const def = pDefs[propIdx];
           if (!def) return null;
           return {
             propIdx,
             x,
             y,
-            size: (def.size || 1.5) * (scale || 1),
-            ground: def.ground ? 1 : 0,
+            size: def.baseSize * scale,
+            ground: def.renderOnGround ? 1 : 0,
             uvRect: [
-              def.col / cols + padU,
-              def.row / rows + padV,
-              (def.col + 1) / cols - padU,
-              (def.row + 1) / rows - padV,
+              def.atlasColumn / cols + padU,
+              def.atlasRow / rows + padV,
+              (def.atlasColumn + 1) / cols - padU,
+              (def.atlasRow + 1) / rows - padV,
             ],
           };
-        }).filter((x): x is HdPropPlacement => Boolean(x));
+        }).filter((x): x is PropPlacement => Boolean(x));
       }
-      let solidBuf = hdRec._solidDecoded;
-      let groundBuf = hdRec._groundDecoded;
-      let buildings = hdRec._buildings;
-      const extra = this.m.isGaiden ? GAIDEN_HD_EXTRA_HOUSES[m] : null;
+      let solidBuf = layoutRec._solidDecoded;
+      let groundBuf = layoutRec._groundDecoded;
+      let buildings = layoutRec._buildings;
+      const extra = this.m.isGaiden ? GAIDEN_EXTRA_HOUSES[m] : null;
       if (extra && spMap[extra.kStr]) {
-        solidBuf = new Uint8Array(hdRec._solidDecoded);
+        solidBuf = new Uint8Array(layoutRec._solidDecoded);
         for (let yy = extra.y; yy < extra.y + extra.h; yy++) {
           for (let xx = extra.x; xx < extra.x + extra.w; xx++) {
             const isDoorGap = yy === extra.y + extra.h - 1 && (xx === extra.doorX || xx === extra.doorX + 1);
             if (!isDoorGap) solidBuf[yy * P_MAP_W + xx] = 1;
           }
         }
-        if (hdRec._groundDecoded && Array.isArray(extra.roadRects)) {
-          groundBuf = new Uint8Array(hdRec._groundDecoded);
+        if (layoutRec._groundDecoded && Array.isArray(extra.roadRects)) {
+          groundBuf = new Uint8Array(layoutRec._groundDecoded);
           for (const [rx, ry, rw, rh] of extra.roadRects) {
             for (let yy = ry; yy < ry + rh; yy++) {
               if (yy < 0 || yy >= P_MAP_W) continue;
@@ -453,25 +445,25 @@ export class PortScene {
           }
         }
         buildings = [
-          ...hdRec._buildings,
+          ...layoutRec._buildings,
           { kStr: extra.kStr, x: extra.x, y: extra.y, w: extra.w, h: extra.h, uvRect: spMap[extra.kStr] },
         ];
       }
-      this.hdBaseMap = hdRec._baseDecoded;
-      this.hdSolid = solidBuf;
-      this.hdGroundMap = groundBuf;
-      this.hdLayout = {
-        style: hdRec.s,
-        tilePx: hdPack.tilePx || 96,
+      this.layoutBaseMap = layoutRec._baseDecoded;
+      this.solidMap = solidBuf;
+      this.groundMap = groundBuf;
+      this.portLayout = {
+        style: layoutRec.styleId,
+        tilePx: layoutPack.tilePx,
         buildings,
-        ships: hdRec._ships,
-        props: hdRec._props,
+        ships: layoutRec._ships,
+        props: layoutRec._props,
       };
     } else {
-      this.hdBaseMap = null;
-      this.hdSolid = null;
-      this.hdGroundMap = null;
-      this.hdLayout = null;
+      this.layoutBaseMap = null;
+      this.solidMap = null;
+      this.groundMap = null;
+      this.portLayout = null;
     }
   }
 
@@ -522,13 +514,13 @@ export class PortScene {
     }
   }
 
-  /** HD 模式下判定 (x,y) 对 NPC 是否安全 */
-  hdNpcSafeSpot(x: number, y: number, allowWallSide = false): boolean {
-    if (!this.hdGroundMap || !this.hdSolid) return true;
+  /** 判定 (x,y) 对 NPC 是否安全 */
+  npcSafeSpot(x: number, y: number, allowWallSide = false): boolean {
+    if (!this.groundMap || !this.solidMap) return true;
     const isRoadTile = (px: number, py: number): boolean => {
       if (px < 2 || py < 2 || px > 0x5c || py > 0x5c) return false;
       if (this.blockedAt((py + 1) * P_MAP_W + px)) return false;
-      return this.hdGroundMap![(py + 1) * P_MAP_W + px] === 3 && this.hdGroundMap![(py + 1) * P_MAP_W + px + 1] === 3;
+      return this.groundMap![(py + 1) * P_MAP_W + px] === 3 && this.groundMap![(py + 1) * P_MAP_W + px + 1] === 3;
     };
     if (!isRoadTile(x, y)) return false;
     for (let k = 0; k < 12; k++) {
@@ -554,9 +546,9 @@ export class PortScene {
     return false;
   }
 
-  /** HD 模式下重整 NPC */
-  placeHdNpcsCleanly(): void {
-    if (!this.hdGroundMap || !this.hdSolid) return;
+  /** 重整 NPC */
+  placeNpcsCleanly(): void {
+    if (!this.groundMap || !this.solidMap) return;
     if (this.port >= 100) {
       for (let idx = 0; idx < 8; idx++) {
         this.setNpc(idx, 0, 0xff);
@@ -659,14 +651,14 @@ export class PortScene {
         for (const [ox, oy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
           const nx = tx + ox;
           const ny = ty + oy;
-          if ((nx & 0xffff) < 0x5e && (ny & 0xffff) < 0x5e && !this.blockedAt((ny + 1) * P_MAP_W + nx) && this.hdNpcSafeSpot(nx, ny, false)) {
+          if ((nx & 0xffff) < 0x5e && (ny & 0xffff) < 0x5e && !this.blockedAt((ny + 1) * P_MAP_W + nx) && this.npcSafeSpot(nx, ny, false)) {
             dirs++;
           }
         }
         return dirs;
       };
       const canPlace = (tx: number, ty: number, minDirs: number): boolean =>
-        this.hdNpcSafeSpot(tx, ty, isStanding) &&
+        this.npcSafeSpot(tx, ty, isStanding) &&
         (isStanding || walkRoomDirs(tx, ty) >= minDirs) &&
         freeFromTaken(tx, ty) &&
         bfsAllDoorsReachable(tx, ty);
@@ -721,27 +713,8 @@ export class PortScene {
     this.c.bgm.playSong(song);
   }
 
-  // ================= 绘图 =================
-  drawTileAt(t: number, dx: number, dy: number): void {
-    this.c.art?.drawSheetTile(this.c.scr, this.chipSetName || "portchip_0", t, dx, dy);
-  }
-
   clearCache(): void { this.cache.fill(-1); }
 
-  drawMap(): void {
-    this.ui.stage.runClassicOnly(() => {
-      const M = this.map;
-      for (let r = 0; r < P_VIEW; r++) {
-        for (let c = 0; c < P_VIEW; c++) {
-          const t = M[(this.bdba + r * P_MAP_W + c) & 0xffff];
-          const k = r * P_VIEW + c;
-          if (this.cache[k] === t) continue;
-          this.cache[k] = t;
-          this.drawTileAt(t, P_VIEW_X + c * 16, P_VIEW_Y + r * 16);
-        }
-      }
-    });
-  }
 
   invalidate(k: number): void {
     for (const d of [0, 1, P_VIEW, P_VIEW + 1]) {
@@ -749,20 +722,7 @@ export class PortScene {
     }
   }
 
-  drawFigure(x: number, y: number, off: number): void {
-    this.ui.stage.runClassicOnly(() => {
-      const M = this.map;
-      const i = (y + this.vy) * P_MAP_W + x + this.vx;
-      const dx = (x + 6) * 16;
-      const dy = y * 16 + 8;
-      this.drawTileAt(M[i], dx, dy);
-      this.drawTileAt(M[i + 1], dx + 16, dy);
-      this.drawTileAt(M[i + 0x60], dx, dy + 16);
-      this.drawTileAt(M[i + 0x61], dx + 16, dy + 16);
-      const localIdx = Math.floor(off / 0x280);
-      const globalIdx = localIdx < 8 ? this.m.globals.hero * 8 + localIdx : 48 + (localIdx - 8);
-      this.c.art?.drawSheetTile(this.c.scr, "chars", globalIdx, dx, dy, { transparent: true });
-    });
+  drawFigure(x: number, y: number, _off: number): void {
     this.invalidate(y * P_VIEW + x);
   }
 
@@ -777,28 +737,18 @@ export class PortScene {
     this.ui.primitives.setDialog(null);
     this.ui.stage.clearOverlays();
     this.clearCache();
-    this.drawMap();
     this.drawHero(this.hx, this.hy, 2);
     if (this.port !== 0xff) this.ui.stage.enterPort(this);
     this.c.scr.dirty = true;
   }
 
-  needleDraw(base: number): void {
-    const n = this.needle;
-    if (n === 0xff) return;
-    const col = n === 1 ? 0x45 : n === 3 ? 0x3f : 0x42;
-    const y = n === 0 ? 0x130 : n === 2 ? 0x170 : 0x150;
-    this.c.art?.drawSheetTile(this.c.scr, "compass", n + base, col * 8, y);
-  }
-
+  // 罗盘指针方向 (needle) 由 world_hud 显示
   compass(dir: number): void {
     if (this.needle === dir) return;
     const { sys } = this.c;
     sys.mouseHide();
-    this.needleDraw(0);
     if (!this.c.sys?.timer?.virtual || (this.m.globals.options & 1)) {
       this.needle = dir;
-      this.needleDraw(4);
     } else {
       this.needle = 0xff;
     }
@@ -808,85 +758,14 @@ export class PortScene {
   panels(): void {
     const s = this.c.sys;
     s.mouseHide();
-    this.panel();
-    this.panel();
     s.mouseShow();
-    this.c.hud?.updatePort(this);
   }
 
-  panel(): void {
-    this.ui.stage.runClassicOnly(() => {
-      const { con, printf, message } = this.c;
-      const m = this.m;
-      const g = m.globals;
-      const F = this.F;
-      const rt = this.c.rt!;
-      const P = this.port;
-      con!.puts(F.color);
-      con!.setCursor(6, 0x10);
-      printf!(F.year, rt.year + 1);
-      con!.setCursor(3, 0x28);
-      printf!(F.date, this.months[rt.month], rt.day + 1);
-      con!.setCursor(1, 0x90);
-      const t = rt.time;
-      printf!(F.clock, ((Math.floor(t / 3) + 11) % 12) + 1, (t % 3) * 20, t >= 0x24 ? 0x50 : 0x41);
-      con!.left = 5;
-      con!.lineH = 0x28;
-      con!.right = 0x4f;
-      const hd = m.heroInfo();
-      let fame = hd.tradeFame;
-      if (hd.pirateFame > fame) fame = hd.pirateFame;
-      if (hd.adventureFame > fame) fame = hd.adventureFame;
-      con!.setCursor(6, 0xf8);
-      printf!(F.fame, fame);
-      con!.setCursor(5, 0x140);
-      const money = g.money;
-      printf!(F.money, money % 10000, Math.trunc(money / 10000));
-      con!.lineH = 0x10;
-      con!.left = 0x3d;
-      con!.setCursor(0x3d, 8);
-      if (P < 100) {
-        message!(0x181 + m.portEconomy(P).priceRegion);
-        con!.puts(F.empty);
-      } else {
-        con!.puts(F.supply);
-      }
-      this.c.scr.fillCols(0x3d, 0x18, 0x12, 0x10, 7);
-      printf!(F.portName, m.port(P).nameBytes);
-      if (P < 100) {
-        con!.left = 0x46;
-        con!.lineH = 0x20;
-        const E = m.portEconomy(P);
-        con!.setCursor(0x46, 0x60);
-        let sum = 0;
-        for (let i = 0; i < 10; i++) sum += E.getPrices(i);
-        printf!(F.economy, pS16(E.commerce), E.commerceInvest, pS16(E.industry), E.industryInvest, Math.trunc(sum / 10) + 50);
-      }
-      con!.lineH = 0x18;
-    });
-  }
 
-  wallpaper(mode: number): void {
-    const s = this.c.scr;
-    const g = this.c.gfx!;
-    for (let r = 0; r < 6; r++) {
-      for (let k = 0; k < 3; k++) {
-        s.glyphMode(k * 16 + 12, r * 64 + 8, 8, 0x40, g.subarray(0x3ca0), mode);
-        s.glyphMode(k * 16 + 20, r * 64 + 40, 8, 0x20, g.subarray(0x3ca0), mode);
-        s.glyphMode(k * 16 + 20, r * 64 + 8, 8, 0x20, g.subarray(0x3da0), mode);
-      }
-    }
-  }
 
-  async interior(k: number): Promise<void> {
+  async interior(_k: number): Promise<void> {
     if (this.port === GameConst.EMPTY_SLOT) return;
-    await this.ui.stage.enterPortInterior(this, async () => {
-      const { art } = this.c;
-      const picId = k === 10 && this.colonyChurch() ? 0x14 : k + 6;
-      const entry = art?.graphEntry?.("GRAPH.DAT", picId);
-      if (entry) await art.loadImage(`${art.baseUrl}/${entry.path}`);
-      this.ui.stage.enterBuilding(this, k, picId);
-    });
+    await this.ui.stage.enterPortInterior(this);
   }
 
   colonyChurch(): boolean { return this.port < 100 && this.P.chipNo[this.port] === 2; }
@@ -897,8 +776,8 @@ export class PortScene {
   }
 
   blockedAt(i: number): number {
-    if (this.hdSolid) {
-      return (this.hdSolid[i] | this.hdSolid[i + 1]) ? 1 : 0;
+    if (this.solidMap) {
+      return (this.solidMap[i] | this.solidMap[i + 1]) ? 1 : 0;
     }
     const M = this.map;
     const [, P1, P2, P3] = this.bd78;
@@ -930,13 +809,13 @@ export class PortScene {
 
   npcs(): void {
     if (this.night()) {
-      this._hdNeedNpcClean = true;
+      this._needNpcClean = true;
       this.initNpcs();
       return;
     }
-    if (this._hdNeedNpcClean) {
-      this._hdNeedNpcClean = false;
-      this.placeHdNpcsCleanly();
+    if (this._needNpcClean) {
+      this._needNpcClean = false;
+      this.placeNpcsCleanly();
     }
     const rng = this.c.sys.rng;
     const frames = (this._npcFrames ??= [0, 0, 0, 0]);
@@ -962,8 +841,8 @@ export class PortScene {
       }
       const set = (di & 1) * 4 + dir + 4;
       let nd: number;
-      const hdStayOnRoad = !this.hdGroundMap || this.hdNpcSafeSpot(x, y);
-      if (!this.collide(di, x, y) && (x & 0xffff) < 0x5e && (y & 0xffff) < 0x5e && !this.blockedAt((y + 1) * P_MAP_W + x) && hdStayOnRoad) {
+      const stayOnRoad = !this.groundMap || this.npcSafeSpot(x, y);
+      if (!this.collide(di, x, y) && (x & 0xffff) < 0x5e && (y & 0xffff) < 0x5e && !this.blockedAt((y + 1) * P_MAP_W + x) && stayOnRoad) {
         if (!this.outOfView(x, y)) this.drawFigure(x - this.vx, y - this.vy, set * 0x500 + (((x + y) & 1) === 0 ? 0x280 : 0));
         this.setNpc(di, 0, x);
         this.setNpc(di, 1, y);
@@ -977,46 +856,46 @@ export class PortScene {
   }
 
   async talk(code: number): Promise<void> {
-    const { sys, win, menu, message } = this.c;
+    const { sys } = this.c;
     const m = this.m;
     const P = this.port;
     const port = m.port(P);
     const nation = port.region & 7;
-    const emit = (): void => {
+    const emit = (t: TextSink): void => {
       switch (code) {
         case 1:
-          if (P < 100) message!(0x282 + P);
-          else message!(0x242, port.nameBytes);
+          if (P < 100) t.message(0x282 + P);
+          else t.message(0x242, port.nameBytes);
           break;
-        case 2: message!((this.c.rt!.day % 10) + 0x276); break;
+        case 2: t.message((this.c.rt!.day % 10) + 0x276); break;
         case 3: {
           const cache = m.usedShipCache(0);
           let k = 0;
           while (k < 5 && cache.getShipTypes(k) === GameConst.EMPTY_SLOT) k++;
-          if (k < 5) message!(0x280, m.ship(cache.getShipTypes(k) + 40).nameBytes);
-          else message!(0x281);
+          if (k < 5) t.message(0x280, m.ship(cache.getShipTypes(k) + 40).nameBytes);
+          else t.message(0x281);
           break;
         }
-        case 4: message!(nation + 0x26f); break;
+        case 4: t.message(nation + 0x26f); break;
         case 5:
           if (P >= 100) {
-            message!(0x242, port.nameBytes);
+            t.message(0x242, port.nameBytes);
             break;
           }
           if (this.isCapital()) {
-            message!(0x243, this.nations[nation], port.nameBytes);
+            t.message(0x243, this.nations[nation], port.nameBytes);
             break;
           }
-          if (nation !== 6) message!(0x244, this.nations[nation], port.region & 0x80 ? this.F.colony : this.F.ally, port.nameBytes);
-          else message!(0x245, port.nameBytes);
+          if (nation !== 6) t.message(0x244, this.nations[nation], port.region & 0x80 ? this.F.colony : this.F.ally, port.nameBytes);
+          else t.message(0x245, port.nameBytes);
           break;
-        case 6: message!((P % 3) + 0x26b); break;
-        case 7: message!(0x26e, this.nations[m.heroPerson().face & 15]); break;
+        case 6: t.message((P % 3) + 0x26b); break;
+        case 7: t.message(0x26e, this.nations[m.heroPerson().face & 15]); break;
         case 8: {
-          message!(0x268);
+          t.message(0x268);
           const g = P < 100 ? m.portEconomy(P).specialtyGood : GameConst.EMPTY_SLOT;
-          if (g !== GameConst.EMPTY_SLOT && g < this.goods.length && this.goods[g]) message!(0x269, this.goods[g]);
-          else message!(0x26a);
+          if (g !== GameConst.EMPTY_SLOT && g < this.goods.length && this.goods[g]) t.message(0x269, this.goods[g]);
+          else t.message(0x26a);
           break;
         }
       }
@@ -1024,20 +903,9 @@ export class PortScene {
     const npcSpeaker = code === 7 ? "卫兵" : code === 6 ? "市民" : "港内行人";
     await this.ui.primitives.promptDialog(
       {
-        buildText: () => captureConsoleText(this.c, emit),
+        buildText: () => this.c.composeText!(emit),
         speaker: npcSpeaker,
         beforeWait: () => sys.flush(),
-      },
-      async () => {
-        sys.mouseHide();
-        win!.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 0);
-        emit();
-        sys.flush();
-        sys.mouseShow();
-        await menu!.waitPrompt();
-        sys.mouseHide();
-        await win!.close();
-        sys.mouseShow();
       },
     );
   }
@@ -1059,8 +927,6 @@ export class PortScene {
     let si = dy;
     moved: {
       if (ox + dx < 0 || ox + dx >= 0x17 || oy + dy < 0 || oy + dy >= 0x17) break moved;
-      this.oldVy = this.vy;
-      this.oldVx = this.vx;
       const code = this.collide(-1, this.vx + ox + dx, oy + this.vy + dy);
       if (code && (code !== this.lastTalkCode || this.talkCool >= 3)) {
         await this.talk(code);
@@ -1119,7 +985,6 @@ export class PortScene {
     this.compass(face);
     this.toggle ^= 1;
     sys.mouseHide();
-    this.drawMap();
     sys.flush();
     this.drawHero(this.hx, this.hy, face);
     this.npcs();
@@ -1130,9 +995,10 @@ export class PortScene {
   doorEntryY(ey: number): number {
     if (ey <= 0 || ey >= 0xfe) return ey;
     const m = Math.min(this.port, 100);
-    const hdPack = this.P.hdPorts as HdPortsJson | null | undefined;
-    const hasHd = Boolean(this.hdSolid || (hdPack?.ports?.[m] && hdPack?.styles?.[hdPack.ports[m].s]));
-    return hasHd ? ey - 1 : ey;
+    const layoutPack = this.P.portLayouts as PortLayoutsJson | null | undefined;
+    const layoutRecord = layoutPack?.ports[m];
+    const hasLayout = Boolean(this.solidMap || (layoutRecord && layoutPack?.styles[layoutRecord.styleId]));
+    return hasLayout ? ey - 1 : ey;
   }
 
   doorAt(): number {
@@ -1172,7 +1038,6 @@ export class PortScene {
       if (this.vy < 0x48) this.vy++;
     }
     this.bdba = this.vy * P_MAP_W + this.vx;
-    this.drawMap();
     this.drawHero(this.hx, this.hy, 0);
     this.c.scr.dirty = true;
   }
@@ -1185,7 +1050,7 @@ export class PortScene {
     this.cursor = 0x2570;
     sys.setCursorShape(0x2570);
     if (!this.isOpen(k)) {
-      if (this.hdSolid) this.stepOutOfClosedDoor();
+      if (this.solidMap) this.stepOutOfClosedDoor();
       await this.closed(k);
       return 0;
     }
@@ -1254,12 +1119,10 @@ export class PortScene {
     const hero = m.heroPerson();
     const prevKind = b._curBuildingKind;
     const prevName = b._curBuildingName;
-    const prevUrl = b._curBuildingArtUrl;
     let restoreCtx: (() => void) | null = null;
     if (buildingKind >= 0 && buildingKind <= 11) {
       b._curBuildingKind = buildingKind;
       b._curBuildingName = getBuildingLabel(buildingKind, this) ?? "";
-      b._curBuildingArtUrl = this.ui.primitives.getBuildingArtUrl(buildingKind, this);
       restoreCtx = this.ui.primitives.pushBuildingContext(buildingKind, this, b._curBuildingName);
     }
     try {
@@ -1293,7 +1156,6 @@ export class PortScene {
       restoreCtx?.();
       b._curBuildingKind = prevKind;
       b._curBuildingName = prevName;
-      b._curBuildingArtUrl = prevUrl;
     }
   }
 
@@ -1302,23 +1164,14 @@ export class PortScene {
   }
 
   async closed(buildingKind = -1): Promise<void> {
-    const { sys, win, menu, message } = this.c;
     const bldUrl = buildingKind >= 0 ? this.ui.primitives.getBuildingArtUrl(buildingKind, this) : null;
     const bldLabel = buildingKind >= 0 ? getBuildingLabel(buildingKind, this) : null;
     await this.ui.primitives.promptDialog(
       {
-        buildText: () => captureConsoleText(this.c, () => message!(0x2fd)),
+        buildText: () => this.c.messageString!(0x2fd),
         portraitUrl: bldUrl,
         portraitKind: bldUrl ? "building" : undefined,
         speaker: bldLabel,
-      },
-      async () => {
-        sys.mouseHide();
-        win!.shadowedSaved(0x1c, 0x30, 0x14, 0x30, 0);
-        message!(0x2fd);
-        await menu!.waitPrompt();
-        await win!.close();
-        sys.mouseShow();
       },
     );
   }
@@ -1341,22 +1194,14 @@ export class PortScene {
   }
 
   async buttons(key: number): Promise<number> {
-    const B = this.P.data.buttons!;
-    if (key && key !== 0xff) {
-      for (let i = 8; i < 12; i++) {
-        if (B[i][4] === key) {
-          await (this.commands ??= new Commands(this)).button(i - 8);
-          return 0xff;
-        }
-      }
+    const command = PORT_COMMANDS.findIndex(button => button.key === key);
+    if (command >= 0) {
+      await (this.commands ??= new Commands(this)).button(command);
+      return 0xff;
     }
     return this.ui.stage.resolvePortDirection({
       key,
       mousePos: () => this.c.sys.mousePos(),
-      buttons: B,
-      onClassicCommand: async (idx: number) => {
-        await (this.commands ??= new Commands(this)).button(idx);
-      },
     });
   }
 
@@ -1375,7 +1220,7 @@ export class PortScene {
         this.pendingCmd = undefined;
         const cmds = (this.commands ??= new Commands(this));
         if (typeof cmd === "number") await cmds.button(cmd);
-        else await cmds.runModernAction(cmd);
+        else await cmds.runAction(cmd);
         if (this.port === 0xff || this.timeAbort()) return 0;
         if (this.pmTarget === undefined && !palette!.ending) this.panels();
         continue;
@@ -1416,7 +1261,6 @@ export class PortScene {
       } else {
         this.toggle ^= 1;
         sys.mouseHide();
-        this.drawMap();
         this.drawHero(this.hx, this.hy, face);
         this.drawHero(this.hx, this.hy, face);
         this.npcs();

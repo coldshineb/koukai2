@@ -13,26 +13,22 @@ class ShipyardMixin {
   async shipyard(this: Buildings): Promise<void> {
     const m = this.m;
     const g = m.globals;
-    await this.ui.stage.applyClassicPalette("ships");
     if (g.dailyFlags & 2) {
       this.greet(0xf9);
       await this.wait();
       return;
     }
-    await this.ui.workbenches.runShipyard(this, async () => {});
+    await this.ui.workbenches.runShipyard?.(this);
     this.fleetRecalc();
-    await this.ui.stage.restoreClassicTimePalette(this.c.rt!.time, false, g.weather);
   }
 
   // 0fea:e788 + 0fea:fe57
   async leftovers(this: Buildings, left: ShipyardLeftovers): Promise<unknown> {
-    return this.ui.workbenches.runLeftovers(this, left.goods, left.amt, async () => {});
+    return this.ui.workbenches.runLeftovers?.(this, left.goods, left.amt);
   }
 
-  fleetTable(this: Buildings): void {}
-
   async distribute(this: Buildings, lg: Uint8Array, la: Uint16Array): Promise<unknown> {
-    return this.ui.workbenches.runLeftovers(this, lg, la, async () => {});
+    return this.ui.workbenches.runLeftovers?.(this, lg, la);
   }
 
   // 2b326 折抵船 (b2f4) 的砲、水手、补给与货物

@@ -6,8 +6,8 @@ import { buildSync } from "esbuild";
 const bundle = buildSync({
   stdin: {
     contents: `
-      export { GameState } from "./web/src/game/state.ts";
-      export { TextCodec, encodeState } from "./web/src/game/data.ts";
+      export { GameState } from "./web/src/model/state.ts";
+      export { TextCodec, encodeState } from "./web/src/data/state_data.ts";
       export { encodeGaidenExtBuffer } from "./web/src/model/campaign.ts";
       export { Scenario, ENV_HERO } from "./web/src/game/scenario.ts";
       export { Duel, duelFromScenario } from "./web/src/scenes/duel.ts";
@@ -36,12 +36,32 @@ const world = json("gaiden/data/world_salvador.json");
 const worldState = encodeState(world, schema, codec);
 const extState = encodeGaidenExtBuffer(world, codec);
 const story2 = json("gaiden/scenario/story2.json");
-const vm = json("scenario/vm.json");
 const battle = json("data/battle.json");
-const portAssets = { battle, duel: { J: json("data/duel.json") } };
+const portAssets = { battle };
 
 const no = () => {};
 const asyncNo = async () => {};
+
+// The DOS fallback still reads the original six C strings through their DS pointer tables.
+{
+  const calls = [];
+  const d = new Duel({
+    codec,
+    ui: { primitives: { pickDuelMove: async () => null } },
+    scr: {}, textOut: { puts: no }, printf: no,
+    menu: { listMenuKeep: async (_x, _y, labels) => {
+      calls.push(labels.map(bytes => Buffer.from(bytes).toString("hex")));
+      return 1;
+    } },
+  }, portAssets);
+  assert.equal(await d.ask(0, true), 1);
+  assert.equal(await d.ask(0, false), 1);
+  assert.deepEqual(calls, [
+    ["a6aa202096ad00", "a8f620209dfc00", "92af2020a6aa00"],
+    ["93362020a3d700", "92af2020a74400", "9cdf2020a43200"],
+  ]);
+  console.log("OK   DOS duel fallback keeps original action order and bytes");
+}
 
 function fixture(chapter, section, port) {
   const state = new GameState(worldState, schema);
@@ -68,14 +88,14 @@ function fixture(chapter, section, port) {
   const ctx = {
     state, codec, font: { encode: s => codec.encode(s) },
     rt: { year: 24, month: 4, day: 8, time: 0 },
-    con: { puts: no }, graph: { draw8: no },
+    textOut: { puts: no }, graph: { draw8: no },
     palette: { fadeBlack: asyncNo, fadeToTarget: asyncNo },
     ui: {
-      stage: { pushStage: no, enterClassicFramebuffer: no, hideDuelHud: no },
+      stage: { pushStage: no, clearStage: no, hideDuelHud: no },
       primitives: { getBuildingArtUrl: no },
     },
     portAssets, scenarioHost: host,
-    scenarioData: { vm, gaidenStory: { 2: story2 } },
+    scenarioData: { gaidenStory: { 2: story2 } },
   };
   const scenario = new Scenario(ctx);
   return { ctx, m, g, log, scenario,

@@ -403,11 +403,10 @@ export function collectAvailableCaptains(m: WorldModel): number[] {
   return list;
 }
 
-/** 写入工作标志 / 章节字节（仅限原版状态区间） */
-export function clearTradeLogsBuffer(m: WorldModel): Uint8Array {
+/** 将原版航海日志工作区清为 FF。 */
+export function clearTradeLogsBuffer(m: WorldModel): void {
   const off = DS.TRADE_LOGS - DS.STATE_BASE;
   m.st.b.fill(0xff, off, off + 0x300);
-  return m.st.b.slice(off, off + 0x300);
 }
 
 export function clearExploreMap(m: WorldModel): void {

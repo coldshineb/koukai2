@@ -9,8 +9,8 @@
 import { DS } from "../model/schema_views.ts";
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { fleetShipSlot, heroFleet } from "../model/world_helpers.ts";
-import { ListSelect } from "../ui/dos/listsel.ts";
-import { decodeCleanCstr } from "../ui/text_util.ts";
+import { colonyRecord } from "./list_rows.ts";
+import { decodeCleanCstr } from "../text/text_util.ts";
 
 /** KOUKAIGD.EXE 0x482d98 合同对象显示名 (0..19) */
 export const GAIDEN_CONTRACT_NAMES: readonly string[] = [
@@ -179,10 +179,10 @@ function hasFleetGoodsQty(m: any, goodsId: number, needQty: number): boolean {
   return total >= needQty;
 }
 
-function getGoodsName(ctx: any, m: any, goodsId: number): string {
+function getGoodsName(ctx: any, goodsId: number): string {
   const id = goodsId & 0xff;
   const gn = ctx?.gaidenAssets?.goodsNames;
-  if (gn?.items?.[id]) return gn.items[id];
+  if (gn?.entries[id]?.name) return gn.entries[id].name;
   const p = ctx?.seaScene ?? ctx?.portScene;
   if (p?.goods?.[id] && ctx?.codec) return decodeCleanCstr(ctx.codec, p.goods[id]);
   return `商品#${id}`;
@@ -268,7 +268,7 @@ export function getMirandaCurrentTask(ctx: any, m: any): string | null {
       if (sec < 2 || getHeroVar(m, 11) !== 2) return null;
       const gid = getHeroVar(m, 18) & 0xff;
       const qty = getHeroVar(m, 19);
-      const gname = getGoodsName(ctx, m, gid);
+      const gname = getGoodsName(ctx, gid);
       return hasFleetGoodsQty(m, gid, qty) ? `给朱亚诺教授送去${gname}。` : `购入${qty}箱${gname}。`;
     }
     case 10:
@@ -356,12 +356,12 @@ export function getGaidenGuildWork(ctx: any, m: any): string | null {
     case 1:
       if (sec === 0) return `去${getPortName(ctx, m, srcPort)}港接受运输商品的工作。`;
       if (sec === 1 && !getCommonFlag(m, 0)) {
-        return `在${dateStr}之前，将${qty}箱${getGoodsName(ctx, m, param)}运到${getPortName(ctx, m, dstVal)}港。`;
+        return `在${dateStr}之前，将${qty}箱${getGoodsName(ctx, param)}运到${getPortName(ctx, m, dstVal)}港。`;
       }
       return `在${getPortName(ctx, m, srcPort)}港接受报酬${reward}枚金币。`;
     case 2:
       if (sec === 0) return `去${getPortName(ctx, m, srcPort)}港接受购买商品的工作。`;
-      return `在${dateStr}之前，将${qty}箱${getGoodsName(ctx, m, param)}运到${getPortName(ctx, m, srcPort)}港。`;
+      return `在${dateStr}之前，将${qty}箱${getGoodsName(ctx, param)}运到${getPortName(ctx, m, srcPort)}港。`;
     case 3:
       if (getCommonFlag(m, 1)) return `在${getPortName(ctx, m, srcPort)}港接受报酬${reward}枚金币。`;
       if (getCommonFlag(m, 2)) return `在${getPortName(ctx, m, srcPort)}港接受一半报酬${reward >>> 1}枚金币。`;
@@ -380,7 +380,7 @@ export function getGaidenGuildWork(ctx: any, m: any): string | null {
       return `在${dateStr}之前，在${getPortName(ctx, m, srcPort)}港的银行接受报酬${reward}枚金币。`;
     case 6:
       if (sec !== 2) return null;
-      return `购买${qty}箱${getGoodsName(ctx, m, param)}，送到热那亚总督府。`;
+      return `购买${qty}箱${getGoodsName(ctx, param)}，送到热那亚总督府。`;
     case 7:
       if (sec !== 2) return null;
       if (getCommonFlag(m, 1)) return "向佩特斯总督报告。";
@@ -449,7 +449,7 @@ export function formatGaidenLogEntry(ctx: any, m: any, e: any): string | null {
     if (sub === 22) {
       const gid = e.argU16(2);
       const qty = e.argU16(4);
-      return `受朱亚诺教授的委托去购买${qty}箱${getGoodsName(ctx, m, gid)}。`;
+      return `受朱亚诺教授的委托去购买${qty}箱${getGoodsName(ctx, gid)}。`;
     }
     return GAIDEN_MIRANDA_LOGS[sub] ?? `米兰达冒险日志 (#${sub + 1})`;
   }
@@ -471,8 +471,8 @@ export function formatGaidenLogEntry(ctx: any, m: any, e: any): string | null {
     const gid = e.argU16(2);
     const qty = e.argU16(4);
     const mon = e.argU16(6);
-    if (pId === 0x7f) return `接受了在${mon}个月内购入${qty}箱${getGoodsName(ctx, m, gid)}的工作。`;
-    return `接受了在${mon}个月内把${qty}箱${getGoodsName(ctx, m, gid)}运到${getPortName(ctx, m, pId)}港的工作。`;
+    if (pId === 0x7f) return `接受了在${mon}个月内购入${qty}箱${getGoodsName(ctx, gid)}的工作。`;
+    return `接受了在${mon}个月内把${qty}箱${getGoodsName(ctx, gid)}运到${getPortName(ctx, m, pId)}港的工作。`;
   }
   if (t === 17) {
     const res = e.argU16(0);
@@ -493,7 +493,7 @@ export function formatGaidenLogEntry(ctx: any, m: any, e: any): string | null {
     switch (sub) {
       case 0: return "拒绝了王命。";
       case 1: return "顺利地完成了王命。";
-      case 2: return `接受了购入${a2}箱${getGoodsName(ctx, m, a1)}的王命。`;
+      case 2: return `接受了购入${a2}箱${getGoodsName(ctx, a1)}的王命。`;
       case 3: return `接受了给${GAIDEN_ROYAL_RECIPIENTS[a1] ?? getNationName(ctx, a1)}送去亲笔信的王命。`;
       case 4: return `受命作为使者，去与${getNationName(ctx, a1)}缔结条约。`;
       case 5: return `受命去发展${a1}个同盟港。`;
@@ -523,7 +523,7 @@ export function formatGaidenLogEntry(ctx: any, m: any, e: any): string | null {
         let discName = `发现物#${a1}`;
         try {
           if (ctx?.portAssets?.colony && ctx?.codec) {
-            const rec = ListSelect.colonyRec(ctx, a1);
+            const rec = colonyRecord(ctx, a1);
             if (rec) discName = decodeCleanCstr(ctx.codec, rec);
           }
         } catch { /* fallback */ }

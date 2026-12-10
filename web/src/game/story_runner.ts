@@ -13,14 +13,13 @@ import {
 import { calcCargoUsed } from "../domain/fleet.ts";
 import { discardInventorySlot } from "../domain/inventory.ts";
 import { requestStoryCrew } from "../model/story_crew.ts";
-import type { IScenarioHost, ScenarioWindowDef } from "../ui/dos/protocol.ts";
+import type { IScenarioHost, ScenarioWindowDef } from "../ports/protocol.ts";
 import { ENV_COMMON, ENV_HERO, ScenarioMemoryAdapter, SC_STRLEN, type ScenarioEnv } from "./scenario_adapter.ts";
 import { runGaidenCallback } from "./gaiden_callbacks.ts";
-import { encodeTextForFont, encodeTextLossy } from "../ui/t2s.ts";
-import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
-import { decodeCleanCstr } from "../ui/text_util.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import { getBuildingLabel } from "../ui/speaker_names.ts";
+import { encodeTextForFont, encodeTextLossy } from "../text/t2s.ts";
+import { encodeUtf8FieldBytes } from "../text/utf8_cstr.ts";
+import { decodeCleanCstr } from "../text/text_util.ts";
+import { getBuildingLabel } from "./speaker_names.ts";
 import {
   parseFieldTarget,
   parseOperandToken,
@@ -30,7 +29,6 @@ import {
   type StoryDoc,
   type StoryHandler,
   type StoryOperand,
-  type StorySection,
   type StoryStep,
 } from "./story_schema.ts";
 
@@ -67,7 +65,6 @@ export class StoryRunner {
   doc: StoryDoc | null = null;
   chap = 0;
   sec = 0;
-  section: StorySection | null = null;
   handler: StoryHandler | null = null;
   triggerPort = 0xff;
   b876 = 0;
@@ -237,7 +234,8 @@ export class StoryRunner {
 
   // ---------------- 文本编码与 $dNN/$n/$s/$rNN 展开 ----------------
   encodeText(text: string): Uint8Array {
-    return this.c.font.encode(text ?? "{00}");
+    // The story keeps readable text; the original VM sees a C string.
+    return this.c.font.encode((text ?? "") + "{00}");
   }
 
   decodeCstrUtf8(addr: number): string {
@@ -421,16 +419,14 @@ export class StoryRunner {
     this.doc = doc;
     this.triggerPort = port;
     this.b876 = building;
-    if (this.chap === 0xff) { this.section = null; return false; }
+    if (this.chap === 0xff) return false;
     const ch = doc.chapters[this.chap];
-    if (!ch) { this.chap = 0xff; this.section = null; return false; }
+    if (!ch) { this.chap = 0xff; return false; }
     const sec = ch.sections[this.sec];
     if (!sec) {
       this.onWarn(`劇本 ${doc.id} 章 ${this.chap} 節 ${this.sec} 不存在`);
-      this.section = null;
       return false;
     }
-    this.section = sec;
     for (const tr of sec.triggers) {
       if (!(tr.port === port || (port < env.portMax && tr.port === 0xa3))) continue;
       if (!(tr.building === building || tr.building === 0xff)) continue;
@@ -449,9 +445,7 @@ export class StoryRunner {
         const ch = doc.chapters[this.chap];
         if (!ch) this.chap = 0xff;
         else {
-          const sec = ch.sections[this.sec];
-          if (!sec) this.onWarn(`劇本 ${doc.id} 章 ${this.chap} 節 ${this.sec} 不存在`);
-          else this.section = sec;
+          if (!ch.sections[this.sec]) this.onWarn(`劇本 ${doc.id} 章 ${this.chap} 節 ${this.sec} 不存在`);
         }
       }
     }
@@ -463,9 +457,7 @@ export class StoryRunner {
         const ch = doc.chapters[this.chap];
         if (!ch) this.chap = 0xff;
         else {
-          const sec = ch.sections[0];
-          if (!sec) this.onWarn(`劇本 ${doc.id} 章 ${this.chap} 節 0 不存在`);
-          else this.section = sec;
+          if (!ch.sections[0]) this.onWarn(`劇本 ${doc.id} 章 ${this.chap} 節 0 不存在`);
         }
       }
     }
@@ -488,7 +480,7 @@ export class StoryRunner {
     const sceneRef = this.scenarioRef?.scene;
     const isPortBuilding = this.triggerPort < 0xa0 && this.b876 >= 0 && this.b876 <= 11;
     this.c.scenarioFallbackArtUrl = isPortBuilding
-      ? getUI(this.c).primitives.getBuildingArtUrl(this.b876, sceneRef)
+      ? this.c.ui?.primitives.getBuildingArtUrl(this.b876, sceneRef) ?? null
       : null;
     this.c.scenarioFallbackSpeaker = isPortBuilding
       ? getBuildingLabel(this.b876, sceneRef)

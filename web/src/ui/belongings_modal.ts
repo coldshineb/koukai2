@@ -5,7 +5,7 @@ import { createDomModal, createSegGroup, preserveScroll } from "./modal_base.ts"
 export { createSegGroup } from "./modal_base.ts";
 export type { SegBtnSpec } from "./modal_base.ts";
 import { UI_STR } from "./strings.ts";
-import { decodeCleanCstr, toSimp } from "./text_util.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
 
 /** 随身物一体化工作台：顶部已装备总览 + 左侧道具清单 + 右侧详情（装备/卸下就地生效，按类别智能显示按钮） */
 export async function runDomBelongings(cmd: any): Promise<void> {
@@ -182,7 +182,7 @@ export async function runDomBelongings(cmd: any): Promise<void> {
           if (surveyInPort) {
             const warn = document.createElement("div");
             warn.className = "uw2-slot-sub";
-            warn.textContent = cmd.cap(() => c.message(0x2f4));
+            warn.textContent = c.messageString!(0x2f4);
             right.appendChild(warn);
           }
 
@@ -263,7 +263,7 @@ export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElem
   if (oldSlots.length === 1) {
     const notice = document.createElement("div");
     notice.className = "uw2-speech-box uw2-fm-single-notice";
-    notice.textContent = cmd.cap(() => c.message(0xd9));
+    notice.textContent = c.messageString!(0xd9);
     root.prepend(notice);
   }
 

@@ -2,11 +2,11 @@
 import { getPersonPortraitSrc } from "./modal_base.ts";
 import { hideDomWorldHud } from "./world_hud.ts";
 import { hideDomBattleHud } from "./battle_hud.ts";
-import { decodeCleanCstr, toSimp } from "./text_util.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
 import { GameConst } from "../model/flags.ts";
 import { personByAddr, personRawBytes } from "../model/world_helpers.ts";
-import type { ArtEntry } from "../core/art_registry.ts";
-import type { Screen } from "../core/screen.ts";
+import type { ArtEntry } from "../data/art_registry.ts";
+import type { Screen } from "../app/screen.ts";
 import type { Duel } from "../scenes/duel.ts";
 
 let duelRoot: HTMLElement | null = null;
@@ -150,7 +150,11 @@ export function syncDomDuelHud(duel: Duel) {
   });
 }
 
-export function runDomDuelMove(_round: number, isAttack: boolean, labels: string[]): Promise<number> {
+const ATTACK_LABELS = ["劈刺", "横斩", "力劈"] as const;
+const DEFEND_LABELS = ["化解", "力敌", "闪躲"] as const;
+
+export function runDomDuelMove(isAttack: boolean): Promise<number> {
+  const labels = isAttack ? ATTACK_LABELS : DEFEND_LABELS;
   const root = ensureDuelRoot();
   if (!root || !botBar) return Promise.resolve(0);
 
@@ -181,15 +185,14 @@ export function runDomDuelMove(_round: number, isAttack: boolean, labels: string
     const btns: HTMLButtonElement[] = [];
     const heroWeaponKind = lastDuel ? (lastDuel.weaponKind?.(0) ?? 0) : 0;
 
-    labels.forEach((raw, i) => {
-      const cleanName = toSimp(raw).replace(/\s+/g, "");
+    labels.forEach((label, i) => {
       const hasAffinity = isAttack && heroWeaponKind > 0 && heroWeaponKind === i + 1;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `uw2-duel-move-card ${i === selected ? "selected" : ""}`;
       btn.innerHTML =
         `<span class="uw2-duel-keycap">${i + 1}</span>` +
-        `<span class="uw2-duel-move-name">${cleanName}</span>` +
+        `<span class="uw2-duel-move-name">${label}</span>` +
         (hasAffinity ? `<span class="uw2-duel-affinity" title="武器契合">★</span>` : "");
       btn.addEventListener("mouseenter", () => { selected = i; sync(); });
       btn.addEventListener("click", () => done(i));
@@ -278,7 +281,7 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: Screen, duel:
     groundNorm = 0.86;
   }
   const bgImg = bgUrl ? art.getImage(bgUrl) : null;
-  const isHdBg = Boolean(bgImg && (bgImg.naturalWidth || 0) > 640);
+  const isLargeBg = Boolean(bgImg && (bgImg.naturalWidth || 0) > 640);
 
   ctx.fillStyle = bgFallback;
   ctx.fillRect(0, 0, vw, vh);
@@ -287,8 +290,8 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: Screen, duel:
     const bw = bgImg.naturalWidth || 1440;
     const bh = bgImg.naturalHeight || 528;
     ctx.save();
-    ctx.imageSmoothingEnabled = isHdBg || vw > bw;
-    if (isHdBg) {
+    ctx.imageSmoothingEnabled = isLargeBg || vw > bw;
+    if (isLargeBg) {
       const coverScale = Math.max(vw / bw, vh / bh);
       const drawW = bw * coverScale;
       const drawH = bh * coverScale;
@@ -337,17 +340,18 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: Screen, duel:
     const frameIdx = isWalk ? actionVal : actionVal - 6;
     const wepKind = duel.weaponKind?.(sideIdx) ?? 0;
 
+    const action = sheet.actions[baseAction];
+    if (!action) return;
     let minX = Infinity, maxX = -Infinity, minY = Infinity;
-    const drawList: Array<{ f: NonNullable<typeof sheet.entries>[number][number]; fx: number; fy: number }> = [];
-    for (const layerEntry of [baseAction * 5, baseAction * 5 + wepKind + 1]) {
-      const f = sheet.entries?.[layerEntry]?.[frameIdx];
+    const drawList: Array<{ source: typeof action.body[number]["atlasRect"]; fx: number; fy: number }> = [];
+    for (const f of [action.body[frameIdx], action.weaponLayers[wepKind]?.[frameIdx]]) {
       if (!f) continue;
-      const fx = dx + (winColOffset + f.x + offDx) * 8 * scale;
-      const fy = dy + (f.y + offDy) * scale;
+      const fx = dx + (winColOffset + f.drawOrigin.column8px + offDx) * 8 * scale;
+      const fy = dy + (f.drawOrigin.pixelY + offDy) * scale;
       minX = Math.min(minX, fx);
-      maxX = Math.max(maxX, fx + f.sw * scale);
+      maxX = Math.max(maxX, fx + f.atlasRect.width * scale);
       minY = Math.min(minY, fy);
-      drawList.push({ f, fx, fy });
+      drawList.push({ source: f.atlasRect, fx, fy });
     }
     if (!drawList.length) return;
 
@@ -365,13 +369,13 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: Screen, duel:
     ctx.fill();
     ctx.restore();
 
-    for (const { f, fx, fy } of drawList) {
-      ctx.drawImage(sheetImg, f.sx, f.sy, f.sw, f.sh, fx, fy, f.sw * scale, f.sh * scale);
+    for (const { source: { x, y, width, height }, fx, fy } of drawList) {
+      ctx.drawImage(sheetImg, x, y, width, height, fx, fy, width * scale, height * scale);
     }
   };
 
   const drawRail = (pos: number, winColOffset: number) => {
-    if (isHdBg || bgMode !== "sea") return;
+    if (isLargeBg || bgMode !== "sea") return;
     const p = pos + 7;
     if (p <= 8) {
       const railL = getImg(dm?.rails?.left);
@@ -394,7 +398,7 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: Screen, duel:
 
   if (vs) {
     if (vs.mode === "apart") {
-      if (!isHdBg && deckImg) {
+      if (!isLargeBg && deckImg) {
         const rCol = vs.di + 0x23 - 0x0f;
         const lCol = vs.si + 0x17 - 0x0f;
         ctx.drawImage(deckImg, (vs.di + 0x13) * 8, 0, 96, 120, dx + rCol * 8 * scale, dy, 96 * scale, dh);
@@ -407,7 +411,7 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: Screen, duel:
       drawRail(vs.si, vs.si + 8);
     } else {
       const winCol = vs.L + 8;
-      if (!isHdBg && deckImg) {
+      if (!isLargeBg && deckImg) {
         ctx.drawImage(deckImg, (vs.L + 7) * 8, 0, 192, 120, dx + winCol * 8 * scale, dy, 192 * scale, dh);
       }
       drawFighter(0, winCol, vs.a, vs.dxA, vs.dyA);

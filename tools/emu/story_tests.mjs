@@ -10,8 +10,9 @@ const TMP = path.join(ROOT, "tools/work/story_test_bundle.mjs");
 buildSync({
   stdin: {
     contents: `
-      export { GameState } from "./web/src/game/state.ts";
+      export { GameState } from "./web/src/model/state.ts";
       export { Scenario, ENV_COMMON, ENV_HERO } from "./web/src/game/scenario.ts";
+      export { SCENARIO_VM } from "./web/src/game/scenario_vm.ts";
       export { ScenarioMemoryAdapter, SC_STRLEN } from "./web/src/game/scenario_adapter.ts";
       export { liftScenarioToStory } from "./web/src/game/story_lifter.ts";
       export { GameConst, OptionFlag, ShipSlotFlag } from "./web/src/model/flags.ts";
@@ -28,6 +29,7 @@ buildSync({
 });
 
 const {
+  SCENARIO_VM,
   GameState,
   Scenario,
   ENV_COMMON,
@@ -49,12 +51,12 @@ const {
 const assetsDir = path.join(ROOT, "web/assets");
 const newgameBin = new Uint8Array(fs.readFileSync(path.join(ROOT, "tools/work/newgame.bin")));
 const schema = JSON.parse(fs.readFileSync(path.join(assetsDir, "data/schema.json"), "utf8"));
-const vmJson = JSON.parse(fs.readFileSync(path.join(assetsDir, "scenario/vm.json"), "utf8"));
+const vmJson = SCENARIO_VM;
 const charmap = JSON.parse(fs.readFileSync(path.join(assetsDir, "font/charmap.json"), "utf8"));
 
 // 轻量编码器（复刻 core/font.js encode() 逻辑，供 Node 无浏览器实测）
 const u2c = new Map();
-for (const [code, , , u] of charmap.table) u2c.set(u, code);
+for (const [code, unicode] of Object.entries(charmap.legacyCodeToUnicode)) u2c.set(unicode, parseInt(code, 16));
 const testFont = {
   encode(s) {
     const out = [];
@@ -182,7 +184,7 @@ class ReferenceBytecodeVM {
     return this.ret;
   }
   expand(n) {
-    const b = this.c.font.encode(this.F.mes[n] ?? "{00}"), H = this.m.heroPerson().addr, out = [];
+    const b = this.c.font.encode((this.F.mes[n] ?? "") + "{00}"), H = this.m.heroPerson().addr, out = [];
     const cstr = a => { for (let i = a; ; i++) { const v = this.rd8(i); if (!v) break; out.push(v); } };
     for (let i = 0; i < b.length && b[i]; ) {
       if (b[i] >= 0x80) { out.push(b[i], b[i + 1]); i += 2; continue; }
@@ -264,7 +266,7 @@ class ReferenceBytecodeVM {
       case "msg_expand": this.expand(ins.msg); return true;
       case "wait_key": await this.host.waitKey(); return true;
       case "menu": {
-        const b = this.c.font.encode(this.F.mes[ins.msg] ?? "{00}"), items = []; let cur = [];
+        const b = this.c.font.encode((this.F.mes[ins.msg] ?? "") + "{00}"), items = []; let cur = [];
         for (let i = 0; i < SC_STRLEN && i < b.length; i++) { if (!b[i]) break; if (b[i] === 0x0a) { items.push(Uint8Array.from([...cur, 0])); cur = []; continue; } cur.push(b[i]); }
         items.push(Uint8Array.from([...cur, 0]));
         this.setVar(ins.var, (await this.host.selectMenu(items)) & 0xff);
@@ -347,7 +349,7 @@ async function runEquivalenceCase({ label, env, hero = 0, chap = 0, sec = 0, por
       names: namesJson,
       persons: [],
       scenarioHost: host,
-      scenarioData: { vm: vmJson, story: { [fileNo]: storyDocs[fileNo] } },
+      scenarioData: { story: { [fileNo]: storyDocs[fileNo] } },
     };
     return { st, ctx };
   };
@@ -521,7 +523,7 @@ await runEquivalenceCase({
   st.model.globals.heroChap = 1; st.model.globals.heroSec = 1;
   const sc = new Scenario({
     state: st, rt: { year: 22, month: 4, day: 10, time: 18 }, font: testFont, persons: [],
-    scenarioHost: hostSpy, scenarioData: { vm: vmJson, snr: { 1: snrDocs[1] }, mes: { 1: snrMes[1] } },
+    scenarioHost: hostSpy, scenarioData: { snr: { 1: snrDocs[1] }, mes: { 1: snrMes[1] } },
   });
   const chk = await sc.check(ENV_HERO, 0, 7);
   const ret = await sc.run(ENV_HERO);

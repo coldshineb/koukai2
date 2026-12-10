@@ -6,9 +6,9 @@
 #               0x78..0x7b = 半陆半海); 编号 < 0x78 时原版整格不写 (保留缓冲原内容) — 文件中没有这种格 (本工具检查)
 #     b&0x80 = 0: 接着 18 bytes 遮罩 (144 比特, 每 byte 高比特在前), 比特 1 的位置依序由数据流取 1 byte, 0 的位置用范本; b&0x80 = 1: 整格 = 范本
 #   码: < 0x10 = 陆/海 4 比特 (8 左上, 4 右上, 2 左下, 1 右下); 0x10/0x12 港口; 0x11 发现物; >= 0x13 由 DATA1 #18 取 2×2 图块
-# 验证: (1) 每格解码后的结尾 = 下一格的偏移、最后一格的结尾 = 项目长度 (格式完全吻合, 没有多余或不足的字节);
-#       (2) tools/emu/worldmap_tests.js 以原版 22d62 (含海岸接边、港口/发现物) 与网页端解码逐 byte 比对。
-# 输出: <assets>/gfx/worldmap.bin (3 × 1350 格 × 144 码) 与 <work>/worldmap_overview.png (1080 × 540, 1 像素 = 1 码: 黑 = 海, 灰 = 陆, 白 = 其他码)
+# 验证: 每格解码后的结尾 = 下一格的偏移、最后一格的结尾 = 项目长度 (格式完全吻合, 没有多余或不足的字节);
+#       世界地图与原版字节一致由 npm run test:assets (geography_regressions.mjs) 检查。
+# 输出: <assets>/data/worldmap.json (3 × 1350 格 × 144 码) 与 <work>/worldmap_overview.png (1080 × 540, 1 像素 = 1 码: 黑 = 海, 灰 = 陆, 白 = 其他码)
 # 用法: python tools/extract_worldmap.py <sea2 目录> <web/assets 目录> [<输出图目录>]   (或 exec 后调用 main(...); decode_all(...) 供 extract_sea.py 使用)
 import os, struct, sys, zlib
 
@@ -69,7 +69,8 @@ def png_gray(path, w, h, pix):
 
 def main(sea2, assets, work=None):
     codes = decode_all(sea2)
-    open(os.path.join(assets, "gfx", "worldmap.bin"), "wb").write(codes)
+    from geography_data import worldmap_document, write_doc
+    write_doc(os.path.join(assets, "data"), "worldmap.json", worldmap_document(codes))
     work = work or os.path.join(HERE, "work")
     W, H = 1080, 540
     pix = bytearray(W * H)

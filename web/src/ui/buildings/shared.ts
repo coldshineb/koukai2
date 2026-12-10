@@ -1,11 +1,11 @@
 // ui/buildings/shared.ts — 12 建筑一体化工作台共用壳体、数字/消息工具与统一双栏投资面板
-import type { ArtRegistry } from "../../core/art_registry.ts";
-import type { GameContext } from "../../core/context.ts";
+import type { ArtRegistry } from "../../data/art_registry.ts";
+import type { GameContext } from "../../ports/context.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
-import type { PrintfArg } from "../dos/printf.ts";
+import type { PrintfArg } from "../../text/printf.ts";
 import { GameConst } from "../../model/flags.ts";
 import { personRawBytes } from "../../model/world_helpers.ts";
-import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
+import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
 import { bindNumericDraftPair, createDomModal, createSegGroup, getPersonPortraitSrc, mountBuildingBanner } from "../modal_base.ts";
 import {
   renderPersonDetailsCard,
@@ -15,7 +15,7 @@ import {
 } from "../info_cards.ts";
 
 export const capMsg = (c: GameContext, id: number, ...args: PrintfArg[]) =>
-  toSimp(captureConsoleText(c, () => c.message!(id, ...args)).trim());
+  toSimp(c.messageString!(id, ...args).trim());
 
 export const fmtMoneyPill = (money: number) => `金块 ${Math.trunc(money / 10000)}  ·  金币 ${money % 10000}`;
 

@@ -21,6 +21,9 @@ import {
   type StoryTrigger,
 } from "./story_schema.ts";
 import { mapGaidenFleetOffset } from "../model/gaiden_layout.ts";
+import type { GaidenMovementProgram } from "./gaiden_stage.ts";
+
+export type ScenarioMessage = string | { movement: GaidenMovementProgram };
 
 export interface RawScenarioIns {
   at: number;
@@ -89,8 +92,7 @@ function cleanPreview(s: string): string {
 }
 
 function splitMenuOptions(text: string): string[] {
-  const cleaned = text.replace(/\{00\}$/, "");
-  return cleaned.split("\n").map(s => s.replace(/\{[0-9A-Fa-f]{2}\}/g, "").trim());
+  return text.split("\n").map(s => s.replace(/\{[0-9A-Fa-f]{2}\}/g, "").trim());
 }
 
 function summarizeSteps(steps: readonly StoryStep[]): string {
@@ -126,8 +128,12 @@ function formatBuildingLabel(port: number, building: number): string {
   return BUILDING_LABELS[building] ?? `场所 #${building}`;
 }
 
-function convertInstruction(ins: RawScenarioIns, mes: readonly string[], meta?: StoryMetadataLookup, gaiden = false): StoryStep {
-  const msgText = (id: number): string => mes[id] ?? (gaiden ? "" : "{00}");
+function convertInstruction(ins: RawScenarioIns, mes: readonly ScenarioMessage[], meta?: StoryMetadataLookup, gaiden = false): StoryStep {
+  const msgText = (id: number): string => {
+    const text = mes[id];
+    if (text !== undefined && typeof text !== "string") throw new Error(`Stage movement ${id} referenced as dialogue`);
+    return text ?? "";
+  };
   switch (ins.k) {
     case "win_open": return { op: "win_open", win: ins.win };
     case "win_close": return { op: "win_close" };
@@ -220,7 +226,10 @@ function convertInstruction(ins: RawScenarioIns, mes: readonly string[], meta?: 
       // Gaiden uses the MES table for compact stage movement programs as well as dialogue.
       // Keep all original operands even when a host only supports a subset of the theater VM.
       const stageArgs = [ins.a0, ins.a1, ins.a2, ins.a3, ins.a4].filter((a): a is number => typeof a === "number");
-      return { op: "stage_nop", rawOp, stageArgs, ...(rawOp === 0xdb ? { movement: msgText(ins.a1) } : {}) };
+      if (rawOp !== 0xdb) return { op: "stage_nop", rawOp, stageArgs };
+      const source = mes[ins.a1];
+      if (!source || typeof source === "string") throw new Error(`Missing structured stage movement ${ins.a1}`);
+      return { op: "stage_nop", rawOp, stageArgs, movement: source.movement };
     }
     case "ending": return { op: "ending", code: ins.code };
     case "next_section": return { op: "next_section" };
@@ -825,7 +834,7 @@ function computeExtendedLiveness(root: readonly StoryStep[]): LiveMap {
 export function liftEntryControlFlow(
   code: readonly RawScenarioIns[],
   entryAt: number,
-  mes: readonly string[],
+  mes: readonly ScenarioMessage[],
   meta?: StoryMetadataLookup,
   options?: { rawAstOnly?: boolean; gaiden?: boolean },
 ): StoryStep[] {
@@ -1103,7 +1112,7 @@ export function liftEntryControlFlow(
 export function liftScenarioToStory(
   id: number,
   rawDoc: RawScenarioDoc,
-  mes: readonly string[],
+  mes: readonly ScenarioMessage[],
   meta?: StoryMetadataLookup,
   options?: { gaiden?: boolean },
 ): StoryDoc {

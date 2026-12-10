@@ -1,8 +1,8 @@
-# 大航海时代 II · HD-2D 复刻版（Uncharted Waters II Remake）
+# 大航海时代 II · 复刻版（Uncharted Waters II Remake）
 
 基于《大航海时代 II》（DOS 繁体中文版 `MAIN.EXE`）与《大航海时代 II 外传》（Windows 版 `koukaigd.exe`）逆向重制，采用 **TypeScript + Vite + WebGL2 / Canvas 2D + DOM** 架构，支持 **Web、Windows / macOS / Linux、Android**。
 
-- 分支：`main` 为 16:9 HD-2D 主线（含本篇 6 主角与外传双主角）；`legacy` 为原版 DOS `640×400` VGA 基线。
+- 分支：`main` 为 16:9 主线（含本篇 6 主角与外传双主角）；`legacy` 为原版 DOS `640×400` VGA 基线。
 - 文档：[docs/RE_NOTES.md](docs/RE_NOTES.md)（逆向数据与内存布局）｜[docs/UI_SPEC.md](docs/UI_SPEC.md)（现代 UI 规范）。
 
 ## 主要特性
@@ -73,7 +73,7 @@ uw2_remake/
 ├── web/
 │   ├── index.html       页面入口
 │   ├── bgm/             PS1 / CD30 / 外传音轨与 WAV 音效
-│   ├── assets/          美术图集（art/）、数据 JSON、字库、外传与剧本
+│   ├── assets/          美术图集（art/）、数据 JSON、字码对照表、外传与剧本
 │   └── src/             引擎核心、渲染器、存档、游戏流程、场景与现代 UI
 └── tools/               静态校验、资源提取、打包与回归测试脚本
 ```

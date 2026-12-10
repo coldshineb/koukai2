@@ -1,21 +1,14 @@
 # extract_battle.py — 海战 (MAIN.EXE 10f7e 以下, docs/RE_NOTES.md 第 30 节) 用到的原始数据 → web/assets
 #   gfx/hdat.bin       HDAT.PUT 原样 (0x7b88 bytes; 0be20 读到 [03ee]:0): 战场图块 13 张 × 0x200 (32×32, 4 平面交错) 起于 0,
 #                      船的图 0x1a00 + (种类 × 6 + 方向) × 0x280 (前 0x80 = 1bpp 遮罩 4 栏 × 32 行, 后 0x200 = 4 平面图像)
-#   data/battle.json   DS 常数:
-#     ds       DS:9bfe..9d2f 的初始内容 (小地图点阵 9bfe、调色盘循环 9c2e..9c75、战场调色盘 9c76、面板字符串 9ca6..9d2e);
-#              海战的 DS 工作区 (8e14..9e5f) 以 MAIN.EXE 的初始值开始, 这一段是其中唯一非 0 的部分
-#     t07ec    DS:07ec 每种 船 +8 & 7 的值 (word 表, 取低字节): 0f259 → 船 +15
-#     t07fc    DS:07fc 同上 (word 表): 0f259 的倍率
-#     coast    0ebce 依 8 邻格的陆地比特 (bit7 左上 .. bit0 右下) 选海岸图块的分歧链 (ec77..ed4d, 以 dec / sub / jcc 逐一比较),
-#              由 MAIN.EXE 的机器码直接求值: {字节合: 图块值}, 其他组合不改
-#     ds["8cd6"]  DS:8cd6..8e13 (情报 / 信号 / 作战的字符串 8cd6..8de7、远程函数表; 8cd6..8d17 虽在存盘区的地址范围内,
-#                 移植版的状态在 8a18 起放交易记录, 所以字符串放在 DS 镜像)
-#     shipNames   DS:091c 船链序号的名称 (旗舰、１号舰 … ９号舰), 10 个 C 字符串
-#     str         DS:a779 / a780 (1c652 对方船只数据的色码与「\n%s\n」)
+#   data/battle.json   海战面板、信号、跳转表、小地图点阵、邻格和颜色循环。
+#   海岸图块规则由 MAIN.EXE ec77..ed4d 的机器码求值，输出水面邻格的方向。
+#   炮种常量在 battle_data.ts；海战调色与船名复用 palette_data.ts / names.shipSlots。
 # 用法: python extract_battle.py <sea2 目录> <web/assets 目录>
 import json, os, shutil, struct, sys
+from legacy_asset_text import asset_text_decoder
 
-DS = 0x38150          # DGROUP 在 MAIN.EXE 加载映像中的线性地址 (与 re_env.py 相同)
+DS = 0x38150          # DGROUP 在 MAIN.EXE 加载映像中的线性地址
 
 
 def coast_table(img):
@@ -50,23 +43,64 @@ def coast_table(img):
     return out
 
 
+def battle_asset(img, assets):
+    b = lambda o, n: img[DS + o:DS + o + n]
+    decode = asset_text_decoder(assets)
+
+    def words(address, count, signed=False):
+        return list(struct.unpack("<" + ("h" if signed else "H") * count, b(address, 2 * count)))
+
+    def strings(*spans):
+        out = {}
+        for start, end in spans:
+            addr = start
+            for raw in b(start, end - start).split(b"\0"):
+                if raw:
+                    out[f"{addr:04x}"] = decode(raw)
+                addr += len(raw) + 1
+        return out
+
+    def pointers(start, count):
+        return [dict(zip(("offset", "segment"), words(start + 4 * i, 2))) for i in range(count)]
+
+    cycle = [words(0x9c2e + 16 * i, 8) for i in range(4)]
+    cycle_pointers = words(0x9c6e, 4)
+    assert all(color <= 0xfff for frame in cycle for color in frame)
+    assert all(p in range(0x9c2e, 0x9c6e, 16) for p in cycle_pointers)
+
+    # The game reads these two small fixed tables as paired constants in battle_data.ts.
+    assert words(0x07ec, 8) == [0, 3, 2, 2, 5, 5, 2, 5]
+    assert words(0x07fc, 8) == [0, 20, 14, 10, 10, 4, 4, 20]
+    return {
+        "coastTiles": [
+            {"waterNeighbors": [direction for i, direction in enumerate(("NW", "N", "NE", "W", "E", "SW", "S", "SE"))
+                                 if mask & (128 >> i)], "tile": tile}
+            for mask, tile in sorted(coast_table(img).items())
+        ],
+        "seed": {
+            "minimapGlyphs": [list(b(0x9bfe + 4 * i, 4)) for i in range(2)],
+            "hexNeighbors": [dict(zip(("dx", "evenColumnDy", "oddColumnDy"), words(0x9c06 + 6 * i, 3, signed=True))) for i in range(6)],
+            "initialDuelHp": b(0x9c2a, 1)[0],
+            "initialWorkBytes": list(b(0x9c2b, 3)),
+            "paletteCycle": {
+                "framesBgr": [[[c & 15, (c >> 4) & 15, (c >> 8) & 15] for c in frame] for frame in cycle],
+                "playOrder": [(p - 0x9c2e) // 16 for p in cycle_pointers],
+            },
+            "panelText": strings((0x9ca6, 0x9d30)),
+            "infoAndSignalText": strings((0x8cd6, 0x8d36), (0x8d52, 0x8df4)),
+            "infoCommandPointers": pointers(0x8d36, 7),
+            "battleCommandPointers": pointers(0x8df4, 8),
+        },
+    }
+
+
 def main(sea2, assets):
     ex = open(os.path.join(sea2, "MAIN.EXE"), "rb").read(); img = ex[struct.unpack("<H", ex[8:10])[0] * 16:]
-    b = lambda o, n: img[DS + o:DS + o + n]
     os.makedirs(os.path.join(assets, "gfx"), exist_ok=True)
     shutil.copyfile(os.path.join(sea2, "HDAT.PUT"), os.path.join(assets, "gfx", "hdat.bin"))
-    cs = lambda o: img[DS + o:img.index(b"\0", DS + o)].hex()          # DS 上的 C 字符串
-    w = lambda o: struct.unpack("<H", b(o, 2))[0]
-    J = {
-        "ds": {"9bfe": b(0x9bfe, 0x9d30 - 0x9bfe).hex(), "8cd6": b(0x8cd6, 0x8e14 - 0x8cd6).hex()},
-        "t07ec": [b(0x07ec + 2 * i, 1)[0] for i in range(8)],
-        "t07fc": [b(0x07fc + 2 * i, 1)[0] for i in range(8)],
-        "coast": {str(k): v for k, v in sorted(coast_table(img).items())},
-        "shipNames": [cs(w(0x091c + 2 * i)) for i in range(10)],
-        "str": {"a779": cs(0xa779), "a780": cs(0xa780)},
-    }
+    J = battle_asset(img, assets)
     json.dump(J, open(os.path.join(assets, "data", "battle.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print("battle.json", len(J["coast"]), "coast entries; hdat.bin", os.path.getsize(os.path.join(assets, "gfx", "hdat.bin")))
+    print("battle.json", len(J["coastTiles"]), "coast entries; hdat.bin", os.path.getsize(os.path.join(assets, "gfx", "hdat.bin")))
 
 
 if __name__ == "__main__":

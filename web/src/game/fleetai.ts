@@ -3,7 +3,7 @@
 // 运行期变量 (DS, 不在存盘): [c2ea] 目前处理的舰队、[bdb8] 任务的国家 (只在 3407f 写入)、[bd7c] 任务中的舰队 → ctx.aiVars
 // 尚未移植 (主控台警告): 海战本体 10f7e (第 30 节, 经 SeaScene.navalBattle 调用)
 
-import type { GameContext } from "../core/context.ts";
+import type { GameContext } from "../ports/context.ts";
 import { FleetFlag, GameConst, ShipSlotFlag } from "../model/flags.ts";
 import type { FleetView, ShipSlotView, WorldModel } from "../model/schema_views.ts";
 import {
@@ -19,7 +19,7 @@ import {
   shipSlotByAddr,
 } from "../model/world_helpers.ts";
 import type { SeaScene } from "../scenes/sea.ts";
-import type { GameState } from "./state.ts";
+import type { GameState } from "../model/state.ts";
 import { DIR8_ANGLES, wrapDeltaX } from "./sea_physics.ts";
 
 const faS16 = (v: number): number => (v << 16) >> 16;

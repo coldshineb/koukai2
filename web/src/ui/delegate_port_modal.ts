@@ -1,10 +1,11 @@
 // ui/delegate_port_modal.ts — 海上「委任航行」结构化港口选择器（搜索 / 海域筛选 / 距离排序 / 航向缩略图）
+import { nameItems } from "../data/name_items.ts";
 import { GameConst } from "../model/flags.ts";
 import { domS16 } from "../domain/economy.ts";
 import { WorldConst, heroFleet, isWorldCellExplored } from "../model/world_helpers.ts";
 import { createDomModal, createScrollMemory } from "./modal_base.ts";
 import { UI_STR } from "./strings.ts";
-import { decodeCleanCstr, toSimp } from "./text_util.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
 
 type SortKey = "dist" | "region" | "name" | "orig";
 
@@ -60,14 +61,6 @@ function formatLatLon(x: number, y: number): string {
   return `${ns}${latDeg}° ${ew}${lonDeg}°`;
 }
 
-function hexToBytes(hex: string): Uint8Array {
-  const m = hex.match(/../g);
-  if (!m) return Uint8Array.of(0);
-  const out = new Uint8Array(m.length + 1);
-  for (let i = 0; i < m.length; i++) out[i] = parseInt(m[i], 16);
-  return out;
-}
-
 function readCleanMsg(c: any, id: number): string {
   if (!c) return "";
   if (typeof c.messageText === "function") {
@@ -89,15 +82,8 @@ function buildPortEntries(c: any, count: number): { entries: DelegatePortEntry[]
   const destX = toS16(fl.destX);
   const destY = toS16(fl.destY);
   const isDelegating = Boolean(g.seaFlags2 & 0x80);
-  const goodsHex: string[] = Array.isArray(c.portAssets?.data?.goods) ? c.portAssets.data.goods : [];
-  const goodsNameCache = new Map<number, string>();
-  const getGoodName = (gid: number): string => {
-    if (goodsNameCache.has(gid)) return goodsNameCache.get(gid)!;
-    const raw = goodsHex[gid];
-    const txt = raw && c.codec ? toSimp(decodeCleanCstr(c.codec, hexToBytes(raw))) : "";
-    goodsNameCache.set(gid, txt);
-    return txt;
-  };
+  const goods = nameItems(c, "goods");
+  const getGoodName = (gid: number): string => toSimp(goods[gid] ?? "");
 
   const entries: DelegatePortEntry[] = [];
   for (let i = 0; i < count; i++) {

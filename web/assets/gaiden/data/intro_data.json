@@ -1,624 +1,633 @@
 {
-  "format": "gaiden-intro-v1",
+  "format": "gaiden-intro-v2",
   "miranda": {
-    "act1Title": "1522年  港口城市热那亚",
-    "act1Prologue": [
-      "从小时候就经常做这样的梦:",
-      "一天，出现一位白马王子，",
-      "向我求婚……"
-    ],
-    "act1Dialog": [
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "又得来银行……\n明知道不会借给我钱……"
-      },
-      {
-        "speaker": "相貌凶恶的男人",
-        "portrait": 151,
-        "text": "嘿！皮耶德！你这个臭小子！！"
-      },
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "老头子追上来了！"
-      },
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "小姐，对不起，\n能让我躲一会儿吗？"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "你是谁？"
-      },
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "喂、喂，别那么大声……"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "啊，救命啊！\n色鬼，强盗，杀人犯……！！"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "是有坏人追你吗？"
-      },
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "坏人……\n对对，正追我呢。"
-      },
-      {
-        "speaker": "外面传来的声音",
-        "portrait": -1,
-        "text": "喂，皮耶德！出来！"
-      },
-      {
-        "speaker": "面貌凶恶的男人",
-        "portrait": 151,
-        "text": "喂喂，藏起来也没有用！！"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "喂，你干什么？\n不许随便闯进别人家！"
-      },
-      {
-        "speaker": "面貌凶恶的男人",
-        "portrait": 151,
-        "text": "小姐，刚才有个小白脸\n跑到这儿来了吗？"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "我不、不知道！！"
-      },
-      {
-        "speaker": "面貌凶恶的男人",
-        "portrait": 151,
-        "text": "我找他有重要的事，\n还是快乖乖告诉我吧！"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "我已经说过不知道了。\n快点出去！"
-      },
-      {
-        "speaker": "面貌凶恶的男人",
-        "portrait": 151,
-        "text": "小姐，我是个急性子。\n你要是还不告诉我，\n我可要让你吃苦头了！"
-      },
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "小姐，你不要紧吗？"
-      },
-      {
-        "speaker": "面貌凶恶的男人",
-        "portrait": 151,
-        "text": "啊！你想干什么！"
-      },
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "你欺负弱小女孩，\n马上从这里滚出去！！"
-      },
-      {
-        "speaker": "面貌凶恶的男人",
-        "portrait": 151,
-        "text": "那、那是因为\n你跑到这里来了。"
-      },
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "别废话！！快点滚出去！"
-      },
-      {
-        "speaker": "面貌凶恶的男人",
-        "portrait": 151,
-        "text": "好啊，你还欠我钱呢……\n你等着！"
-      },
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "对不起，吓着你了吗？"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "嗯，不要紧……"
-      },
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "那个家伙太不像话了。\n向这么可爱的女孩……"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "我……可爱？"
-      },
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "是啊。而且也有勇气，\n将来一定是个好妻子。"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "你是要娶我吗？"
-      },
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "啊？！不……\n这事等你长大以后再说吧。"
-      },
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "啊，再呆下去要闹误会了。"
-      },
-      {
-        "speaker": "皮耶德",
-        "portrait": 4,
-        "text": "给你添麻烦了，\n有缘还会再见面的。"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "啊。"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "……向我求婚了。"
-      }
-    ],
-    "act2Title": [
-      "３年后",
-      "热那亚海上"
-    ],
-    "seaStart": {
-      "x": 200,
-      "y": 350,
-      "dir": 2
+    "genoaStreet": {
+      "title": "1522年  港口城市热那亚",
+      "prologue": [
+        "从小时候就经常做这样的梦:",
+        "一天，出现一位白马王子，",
+        "向我求婚……"
+      ],
+      "bgm": 1,
+      "dialog": [
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "又得来银行……\n明知道不会借给我钱……"
+        },
+        {
+          "speaker": "相貌凶恶的男人",
+          "portrait": 151,
+          "text": "嘿！皮耶德！你这个臭小子！！"
+        },
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "老头子追上来了！"
+        },
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "小姐，对不起，\n能让我躲一会儿吗？"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "你是谁？"
+        },
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "喂、喂，别那么大声……"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "啊，救命啊！\n色鬼，强盗，杀人犯……！！"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "是有坏人追你吗？"
+        },
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "坏人……\n对对，正追我呢。"
+        },
+        {
+          "speaker": "外面传来的声音",
+          "portrait": -1,
+          "text": "喂，皮耶德！出来！"
+        },
+        {
+          "speaker": "面貌凶恶的男人",
+          "portrait": 151,
+          "text": "喂喂，藏起来也没有用！！"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "喂，你干什么？\n不许随便闯进别人家！"
+        },
+        {
+          "speaker": "面貌凶恶的男人",
+          "portrait": 151,
+          "text": "小姐，刚才有个小白脸\n跑到这儿来了吗？"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "我不、不知道！！"
+        },
+        {
+          "speaker": "面貌凶恶的男人",
+          "portrait": 151,
+          "text": "我找他有重要的事，\n还是快乖乖告诉我吧！"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "我已经说过不知道了。\n快点出去！"
+        },
+        {
+          "speaker": "面貌凶恶的男人",
+          "portrait": 151,
+          "text": "小姐，我是个急性子。\n你要是还不告诉我，\n我可要让你吃苦头了！"
+        },
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "小姐，你不要紧吗？"
+        },
+        {
+          "speaker": "面貌凶恶的男人",
+          "portrait": 151,
+          "text": "啊！你想干什么！"
+        },
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "你欺负弱小女孩，\n马上从这里滚出去！！"
+        },
+        {
+          "speaker": "面貌凶恶的男人",
+          "portrait": 151,
+          "text": "那、那是因为\n你跑到这里来了。"
+        },
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "别废话！！快点滚出去！"
+        },
+        {
+          "speaker": "面貌凶恶的男人",
+          "portrait": 151,
+          "text": "好啊，你还欠我钱呢……\n你等着！"
+        },
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "对不起，吓着你了吗？"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "嗯，不要紧……"
+        },
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "那个家伙太不像话了。\n向这么可爱的女孩……"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "我……可爱？"
+        },
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "是啊。而且也有勇气，\n将来一定是个好妻子。"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "你是要娶我吗？"
+        },
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "啊？！不……\n这事等你长大以后再说吧。"
+        },
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "啊，再呆下去要闹误会了。"
+        },
+        {
+          "speaker": "皮耶德",
+          "portrait": 4,
+          "text": "给你添麻烦了，\n有缘还会再见面的。"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "啊。"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "……向我求婚了。"
+        }
+      ]
     },
-    "seaBgm": 1,
-    "leg1": [
-      [
-        0,
-        3
+    "genoaApproach": {
+      "title": [
+        "３年后",
+        "热那亚海上"
       ],
-      [
-        1,
-        60
+      "start": {
+        "x": 200,
+        "y": 350,
+        "heading": "east"
+      },
+      "outboundLeg": [
+        {
+          "heading": "north",
+          "steps": 3
+        },
+        {
+          "heading": "northEast",
+          "steps": 60
+        },
+        {
+          "heading": "north",
+          "steps": 20
+        },
+        {
+          "heading": "northEast",
+          "steps": 48
+        },
+        {
+          "heading": "east",
+          "steps": 19
+        }
       ],
-      [
-        0,
-        20
+      "midSeaDialog": [
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "左转舵３０度，去热那亚！"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "怎么样？已经相当不错了吧。"
+        },
+        {
+          "speaker": "弗里奥",
+          "portrait": 152,
+          "text": "你这么喜欢船啊？"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "要嫁给世界头号的冒险家，\n怎么能不会……"
+        },
+        {
+          "speaker": "弗里奥",
+          "portrait": 152,
+          "text": "冒险家？那个皮耶德吗？\n还说孩子话……"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "他向我求过婚。"
+        },
+        {
+          "speaker": "弗里奥",
+          "portrait": 152,
+          "text": "好好，我知道了。"
+        }
       ],
-      [
-        1,
-        48
-      ],
-      [
-        2,
-        19
+      "arrivalLeg": [
+        {
+          "heading": "northEast",
+          "steps": 56
+        },
+        {
+          "heading": "east",
+          "steps": 39
+        },
+        {
+          "heading": "northEast",
+          "steps": 14
+        },
+        {
+          "heading": "north",
+          "steps": 10
+        },
+        {
+          "heading": "northEast",
+          "steps": 3
+        },
+        {
+          "heading": "north",
+          "steps": 11
+        }
       ]
-    ],
-    "midSeaDialog": [
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "左转舵３０度，去热那亚！"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "怎么样？已经相当不错了吧。"
-      },
-      {
-        "speaker": "弗里奥",
-        "portrait": 152,
-        "text": "你这么喜欢船啊？"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "要嫁给世界头号的冒险家，\n怎么能不会……"
-      },
-      {
-        "speaker": "弗里奥",
-        "portrait": 152,
-        "text": "冒险家？那个皮耶德吗？\n还说孩子话……"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "他向我求过婚。"
-      },
-      {
-        "speaker": "弗里奥",
-        "portrait": 152,
-        "text": "好好，我知道了。"
-      }
-    ],
-    "leg2": [
-      [
-        1,
-        56
-      ],
-      [
-        2,
-        39
-      ],
-      [
-        1,
-        14
-      ],
-      [
-        0,
-        10
-      ],
-      [
-        1,
-        3
-      ],
-      [
-        0,
-        11
+    },
+    "genoaDocks": {
+      "title": "热那亚港",
+      "dialog": [
+        {
+          "speaker": "商人",
+          "portrait": -1,
+          "text": "啊，弗里奥，你回来了？"
+        },
+        {
+          "speaker": "弗里奥",
+          "portrait": 152,
+          "text": "这里该进些什么货？"
+        },
+        {
+          "speaker": "商人",
+          "portrait": -1,
+          "text": "里斯本的岩盐是好东西，\n赶紧买吧。"
+        },
+        {
+          "speaker": "商人",
+          "portrait": -1,
+          "text": "……喂，听说了吗？\n那个皮耶德好像回来了。"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "大叔！真的吗！？"
+        },
+        {
+          "speaker": "商人",
+          "portrait": -1,
+          "text": "啊？……都那么说。"
+        },
+        {
+          "speaker": "米兰达",
+          "portrait": 130,
+          "text": "我得赶快走。"
+        },
+        {
+          "speaker": "商人",
+          "portrait": -1,
+          "text": "怎么了？"
+        },
+        {
+          "speaker": "弗里奥",
+          "portrait": 152,
+          "text": "那孩子就是崇拜皮耶德……"
+        },
+        {
+          "speaker": "商人",
+          "portrait": -1,
+          "text": "皮耶德是挺受年轻人欢迎的。"
+        },
+        {
+          "speaker": "弗里奥",
+          "portrait": 152,
+          "text": "哎呀……"
+        }
       ]
-    ],
-    "act3Title": "热那亚港",
-    "act3Dialog": [
-      {
-        "speaker": "商人",
-        "portrait": -1,
-        "text": "啊，弗里奥，你回来了？"
-      },
-      {
-        "speaker": "弗里奥",
-        "portrait": 152,
-        "text": "这里该进些什么货？"
-      },
-      {
-        "speaker": "商人",
-        "portrait": -1,
-        "text": "里斯本的岩盐是好东西，\n赶紧买吧。"
-      },
-      {
-        "speaker": "商人",
-        "portrait": -1,
-        "text": "……喂，听说了吗？\n那个皮耶德好像回来了。"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "大叔！真的吗！？"
-      },
-      {
-        "speaker": "商人",
-        "portrait": -1,
-        "text": "啊？……都那么说。"
-      },
-      {
-        "speaker": "米兰达",
-        "portrait": 130,
-        "text": "我得赶快走。"
-      },
-      {
-        "speaker": "商人",
-        "portrait": -1,
-        "text": "怎么了？"
-      },
-      {
-        "speaker": "弗里奥",
-        "portrait": 152,
-        "text": "那孩子就是崇拜皮耶德……"
-      },
-      {
-        "speaker": "商人",
-        "portrait": -1,
-        "text": "皮耶德是挺受年轻人欢迎的。"
-      },
-      {
-        "speaker": "弗里奥",
-        "portrait": 152,
-        "text": "哎呀……"
-      }
-    ]
+    }
   },
   "salvador": {
-    "act1Dialog": [
-      {
-        "speaker": "艾丝米拉达",
-        "portrait": 154,
-        "text": "今天狗怎么总叫？"
-      },
-      {
-        "speaker": "何塞",
-        "portrait": 155,
-        "text": "嗯，可能有什么事吧……"
-      },
-      {
-        "speaker": "何塞",
-        "portrait": 155,
-        "text": "慎重起见，\n我出去看看吧。"
-      },
-      {
-        "speaker": "外面传来何塞的声音",
-        "portrait": -1,
-        "text": "啊！"
-      },
-      {
-        "speaker": "艾丝米拉达",
-        "portrait": 154,
-        "text": "……！！"
-      },
-      {
-        "speaker": "艾登",
-        "portrait": 135,
-        "text": "可找到你了。\n你干了不可饶恕的事！"
-      },
-      {
-        "speaker": "艾丝米拉达",
-        "portrait": 154,
-        "text": "你为什么要杀死何塞？！"
-      },
-      {
-        "speaker": "希尔顿",
-        "portrait": 127,
-        "text": "逆我者亡。\n艾登，你先出去吧。"
-      },
-      {
-        "speaker": "艾登",
-        "portrait": 135,
-        "text": "是、是。"
-      },
-      {
-        "speaker": "希尔顿",
-        "portrait": 127,
-        "text": "哦，在哪儿？"
-      },
-      {
-        "speaker": "艾丝米拉达",
-        "portrait": 154,
-        "text": "只有那个孩子……"
-      },
-      {
-        "speaker": "希尔顿",
-        "portrait": 127,
-        "text": "这孩子要按照我的方式培养。"
-      },
-      {
-        "speaker": "希尔顿",
-        "portrait": 127,
-        "text": "我要让他忘掉自己的事。"
-      },
-      {
-        "speaker": "艾丝米拉达",
-        "portrait": 154,
-        "text": "啊！"
-      },
-      {
-        "speaker": "萨尔瓦多(幼年)",
-        "portrait": -1,
-        "text": "……"
-      }
-    ],
-    "act2Title": "1525年  地中海",
-    "seaBgm": 2,
-    "playerStart": {
-      "x": 200,
-      "y": 374,
-      "dir": 6
-    },
-    "targetStart": {
-      "x": 176,
-      "y": 367,
-      "dir": 1,
-      "dx": 4,
-      "dy": -4
-    },
-    "chasePath": [
-      [
-        0,
-        11
-      ],
-      [
-        7,
-        24
-      ],
-      [
-        0,
-        10
-      ],
-      [
-        7,
-        51
-      ],
-      [
-        0,
-        60
-      ],
-      [
-        1,
-        37
-      ],
-      [
-        0,
-        21
-      ],
-      [
-        1,
-        32
+    "algiersNight": {
+      "bgm": 13,
+      "dialog": [
+        {
+          "speaker": "艾丝米拉达",
+          "portrait": 154,
+          "text": "今天狗怎么总叫？"
+        },
+        {
+          "speaker": "何塞",
+          "portrait": 155,
+          "text": "嗯，可能有什么事吧……"
+        },
+        {
+          "speaker": "何塞",
+          "portrait": 155,
+          "text": "慎重起见，\n我出去看看吧。"
+        },
+        {
+          "speaker": "外面传来何塞的声音",
+          "portrait": -1,
+          "text": "啊！"
+        },
+        {
+          "speaker": "艾丝米拉达",
+          "portrait": 154,
+          "text": "……！！"
+        },
+        {
+          "speaker": "艾登",
+          "portrait": 135,
+          "text": "可找到你了。\n你干了不可饶恕的事！"
+        },
+        {
+          "speaker": "艾丝米拉达",
+          "portrait": 154,
+          "text": "你为什么要杀死何塞？！"
+        },
+        {
+          "speaker": "希尔顿",
+          "portrait": 127,
+          "text": "逆我者亡。\n艾登，你先出去吧。"
+        },
+        {
+          "speaker": "艾登",
+          "portrait": 135,
+          "text": "是、是。"
+        },
+        {
+          "speaker": "希尔顿",
+          "portrait": 127,
+          "text": "哦，在哪儿？"
+        },
+        {
+          "speaker": "艾丝米拉达",
+          "portrait": 154,
+          "text": "只有那个孩子……"
+        },
+        {
+          "speaker": "希尔顿",
+          "portrait": 127,
+          "text": "这孩子要按照我的方式培养。"
+        },
+        {
+          "speaker": "希尔顿",
+          "portrait": 127,
+          "text": "我要让他忘掉自己的事。"
+        },
+        {
+          "speaker": "艾丝米拉达",
+          "portrait": 154,
+          "text": "啊！"
+        },
+        {
+          "speaker": "萨尔瓦多(幼年)",
+          "portrait": -1,
+          "text": "……"
+        }
       ]
-    ],
-    "boardDialog": [
-      {
-        "speaker": "萨尔瓦多",
-        "portrait": 131,
-        "text": "哪里？敌人在哪里？"
+    },
+    "pursuit": {
+      "title": "1525年  地中海",
+      "bgm": 2,
+      "start": {
+        "x": 200,
+        "y": 374,
+        "heading": "west"
       },
-      {
-        "speaker": "萨尔瓦多",
-        "portrait": 131,
-        "text": "太弱了！\n就没有个厉害点的吗？"
+      "targetLead": {
+        "start": 4.5,
+        "end": 1.1
       },
-      {
-        "speaker": "霍莱斯",
-        "portrait": 133,
-        "text": "少爷，请到后面的船上来吧。"
-      },
-      {
-        "speaker": "萨尔瓦多",
-        "portrait": 131,
-        "text": "住口！"
-      },
-      {
-        "speaker": "霍莱斯",
-        "portrait": 133,
-        "text": "少爷！"
-      },
-      {
-        "speaker": "萨尔瓦多",
-        "portrait": 131,
-        "text": "你是这条船的船长吧。\n对不起，这条船我要了。"
-      },
-      {
-        "speaker": "敌船长",
-        "portrait": 151,
-        "text": "你就是海盗的首领？\n小子，别得意！"
-      },
-      {
-        "speaker": "萨尔瓦多",
-        "portrait": 131,
-        "text": "你说什么！"
-      },
-      {
-        "speaker": "霍莱斯",
-        "portrait": 133,
-        "text": "少爷！"
-      },
-      {
-        "speaker": "萨尔瓦多",
-        "portrait": 131,
-        "text": "霍莱斯，你别出手！"
-      },
-      {
-        "speaker": "萨尔瓦多",
-        "portrait": 131,
-        "text": "你最好老老实实交出船。"
-      },
-      {
-        "speaker": "敌船长",
-        "portrait": 151,
-        "text": "嘿，真是笑话！\n小子！嘴上功夫算你厉害。\n不过，你的剑术怎么样？"
-      }
-    ],
-    "postDuelDialog": [
-      {
-        "speaker": "霍莱斯",
-        "portrait": 133,
-        "text": "好像没有人反抗了。\n这下这条船就是少爷的了。"
-      },
-      {
-        "speaker": "萨尔瓦多",
-        "portrait": 131,
-        "text": "嗯。可是老对付这种商船队……\n不行。约克整天跟战舰队交手呢。"
-      },
-      {
-        "speaker": "霍莱斯",
-        "portrait": 133,
-        "text": "啊，不用着急。\n头一次出战，这样已经不错了。赶快回去吧。"
-      }
-    ],
-    "yorkDialog": [
-      {
-        "speaker": "约克",
-        "portrait": 136,
-        "text": "哈，今天大有收获。"
-      },
-      {
-        "speaker": "萨尔瓦多",
-        "portrait": 131,
-        "text": "……你怎么在这儿？"
-      },
-      {
-        "speaker": "约克",
-        "portrait": 136,
-        "text": "我来传令。\n首领正找你呢。"
-      },
-      {
-        "speaker": "萨尔瓦多",
-        "portrait": 131,
-        "text": "父亲……"
-      },
-      {
-        "speaker": "约克",
-        "portrait": 136,
-        "text": "可是，找你可够费劲的。\n没想到你出海了。"
-      },
-      {
-        "speaker": "约克",
-        "portrait": 136,
-        "text": "不得不借用了副首领的快船。"
-      },
-      {
-        "speaker": "霍莱斯",
-        "portrait": 133,
-        "text": "啊？！难道黑胡子大爷也来了……"
-      },
-      {
-        "speaker": "艾登",
-        "portrait": 135,
-        "text": "我来不好吗？"
-      },
-      {
-        "speaker": "艾登",
-        "portrait": 135,
-        "text": "萨尔瓦多！\n谁允许你出战的？！"
-      },
-      {
-        "speaker": "霍莱斯",
-        "portrait": 133,
-        "text": "对不起，\n是我带的路……"
-      },
-      {
-        "speaker": "艾登",
-        "portrait": 135,
-        "text": "我没有问你！"
-      },
-      {
-        "speaker": "艾登",
-        "portrait": 135,
-        "text": "霍莱斯，交给你的工作就是看着这小子，别让他惹出什么乱子。"
-      },
-      {
-        "speaker": "约克",
-        "portrait": 136,
-        "text": "副首领，\n赶快回去吧。\n首领都等得不耐烦了。"
-      },
-      {
-        "speaker": "艾登",
-        "portrait": 135,
-        "text": "嗯。\n好吧，先回去。"
-      },
-      {
-        "speaker": "艾登",
-        "portrait": 135,
-        "text": "快点跟来！！"
-      },
-      {
-        "speaker": "霍莱斯",
-        "portrait": 133,
-        "text": "是！"
-      }
-    ]
+      "course": [
+        {
+          "heading": "north",
+          "steps": 11
+        },
+        {
+          "heading": "northWest",
+          "steps": 24
+        },
+        {
+          "heading": "north",
+          "steps": 10
+        },
+        {
+          "heading": "northWest",
+          "steps": 51
+        },
+        {
+          "heading": "north",
+          "steps": 60
+        },
+        {
+          "heading": "northEast",
+          "steps": 37
+        },
+        {
+          "heading": "north",
+          "steps": 21
+        },
+        {
+          "heading": "northEast",
+          "steps": 32
+        }
+      ],
+      "boardingDialog": [
+        {
+          "speaker": "萨尔瓦多",
+          "portrait": 131,
+          "text": "哪里？敌人在哪里？"
+        },
+        {
+          "speaker": "萨尔瓦多",
+          "portrait": 131,
+          "text": "太弱了！\n就没有个厉害点的吗？"
+        },
+        {
+          "speaker": "霍莱斯",
+          "portrait": 133,
+          "text": "少爷，请到后面的船上来吧。"
+        },
+        {
+          "speaker": "萨尔瓦多",
+          "portrait": 131,
+          "text": "住口！"
+        },
+        {
+          "speaker": "霍莱斯",
+          "portrait": 133,
+          "text": "少爷！"
+        },
+        {
+          "speaker": "萨尔瓦多",
+          "portrait": 131,
+          "text": "你是这条船的船长吧。\n对不起，这条船我要了。"
+        },
+        {
+          "speaker": "敌船长",
+          "portrait": 151,
+          "text": "你就是海盗的首领？\n小子，别得意！"
+        },
+        {
+          "speaker": "萨尔瓦多",
+          "portrait": 131,
+          "text": "你说什么！"
+        },
+        {
+          "speaker": "霍莱斯",
+          "portrait": 133,
+          "text": "少爷！"
+        },
+        {
+          "speaker": "萨尔瓦多",
+          "portrait": 131,
+          "text": "霍莱斯，你别出手！"
+        },
+        {
+          "speaker": "萨尔瓦多",
+          "portrait": 131,
+          "text": "你最好老老实实交出船。"
+        },
+        {
+          "speaker": "敌船长",
+          "portrait": 151,
+          "text": "嘿，真是笑话！\n小子！嘴上功夫算你厉害。\n不过，你的剑术怎么样？"
+        }
+      ],
+      "duelTitle": "甲板白刃战 · 萨尔瓦多获胜！",
+      "postDuelDialog": [
+        {
+          "speaker": "霍莱斯",
+          "portrait": 133,
+          "text": "好像没有人反抗了。\n这下这条船就是少爷的了。"
+        },
+        {
+          "speaker": "萨尔瓦多",
+          "portrait": 131,
+          "text": "嗯。可是老对付这种商船队……\n不行。约克整天跟战舰队交手呢。"
+        },
+        {
+          "speaker": "霍莱斯",
+          "portrait": 133,
+          "text": "啊，不用着急。\n头一次出战，这样已经不错了。赶快回去吧。"
+        }
+      ],
+      "yorkDialog": [
+        {
+          "speaker": "约克",
+          "portrait": 136,
+          "text": "哈，今天大有收获。"
+        },
+        {
+          "speaker": "萨尔瓦多",
+          "portrait": 131,
+          "text": "……你怎么在这儿？"
+        },
+        {
+          "speaker": "约克",
+          "portrait": 136,
+          "text": "我来传令。\n首领正找你呢。"
+        },
+        {
+          "speaker": "萨尔瓦多",
+          "portrait": 131,
+          "text": "父亲……"
+        },
+        {
+          "speaker": "约克",
+          "portrait": 136,
+          "text": "可是，找你可够费劲的。\n没想到你出海了。"
+        },
+        {
+          "speaker": "约克",
+          "portrait": 136,
+          "text": "不得不借用了副首领的快船。"
+        },
+        {
+          "speaker": "霍莱斯",
+          "portrait": 133,
+          "text": "啊？！难道黑胡子大爷也来了……"
+        },
+        {
+          "speaker": "艾登",
+          "portrait": 135,
+          "text": "我来不好吗？"
+        },
+        {
+          "speaker": "艾登",
+          "portrait": 135,
+          "text": "萨尔瓦多！\n谁允许你出战的？！"
+        },
+        {
+          "speaker": "霍莱斯",
+          "portrait": 133,
+          "text": "对不起，\n是我带的路……"
+        },
+        {
+          "speaker": "艾登",
+          "portrait": 135,
+          "text": "我没有问你！"
+        },
+        {
+          "speaker": "艾登",
+          "portrait": 135,
+          "text": "霍莱斯，交给你的工作就是看着这小子，别让他惹出什么乱子。"
+        },
+        {
+          "speaker": "约克",
+          "portrait": 136,
+          "text": "副首领，\n赶快回去吧。\n首领都等得不耐烦了。"
+        },
+        {
+          "speaker": "艾登",
+          "portrait": 135,
+          "text": "嗯。\n好吧，先回去。"
+        },
+        {
+          "speaker": "艾登",
+          "portrait": 135,
+          "text": "快点跟来！！"
+        },
+        {
+          "speaker": "霍莱斯",
+          "portrait": 133,
+          "text": "是！"
+        }
+      ]
+    }
   }
 }

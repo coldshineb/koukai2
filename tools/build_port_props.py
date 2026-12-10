@@ -1,5 +1,5 @@
-"""build_port_props.py — 基于全图洋红扣像 + 连通域精准切分构建 4×3 手绘 HD-2D 港内植被图集 (Albedo + Normal)，
-并为全部 101 个港口生成完全固定、确定性的港湾停泊帆船与草地树木/草丛配置，直接写入 hd_ports.json。
+"""build_port_props.py — 基于全图洋红扣像 + 连通域精准切分构建 4×3 手绘 港内植被图集 (Albedo + Normal)，
+并为全部 101 个港口生成完全固定、确定性的港湾停泊帆船与草地树木/草丛配置，直接写入 port_layouts.json。
 """
 
 from __future__ import annotations
@@ -12,11 +12,16 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import binary_dilation, gaussian_filter, label, sobel
 
+if __package__:
+    from .geography_data import BUILDINGS, ship_placement, prop_definition, unpack_collision, unpack_tiles, write_doc
+else:
+    from geography_data import BUILDINGS, ship_placement, prop_definition, unpack_collision, unpack_tiles, write_doc
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-RAW_PROPS = ROOT / "tools" / "hd_assets" / "port_props_raw.jpg"
-OUT_PROPS_ALB = ROOT / "web" / "assets" / "art" / "hd" / "buildings" / "hd_port_props.png"
-OUT_PROPS_NRM = ROOT / "web" / "assets" / "art" / "hd" / "buildings" / "hd_port_props_nrm.png"
-HD_PORTS_JSON = ROOT / "web" / "assets" / "data" / "hd_ports.json"
+RAW_PROPS = ROOT / "tools" / "art_sources" / "port_props_raw.jpg"
+OUT_PROPS_ALB = ROOT / "web" / "assets" / "art" / "buildings" / "port_props.png"
+OUT_PROPS_NRM = ROOT / "web" / "assets" / "art" / "buildings" / "port_props_nrm.png"
+PORT_LAYOUTS_JSON = ROOT / "web" / "assets" / "data" / "port_layouts.json"
 
 CELL_SZ = 256
 GRID_COLS = 4
@@ -264,46 +269,24 @@ def build_props_atlas() -> None:
     print(f"Saved foliage atlas: {OUT_PROPS_ALB} ({atlas_alb.size}) & {OUT_PROPS_NRM}")
 
 
-def decode_rle(s: str, length: int = 96 * 96) -> bytearray:
-    out = bytearray(length)
-    if not s:
-        return out
-    idx = 0
-    for tok in s.split():
-        if "*" in tok:
-            a, b = tok.split("*")
-            v = int(a, 16)
-            cnt = int(b)
-            end = min(length, idx + cnt)
-            out[idx:end] = bytes([v]) * (end - idx)
-            idx = end
-        elif idx < length:
-            out[idx] = int(tok, 16)
-            idx += 1
-    return out
 
 
 def bake_port_ships_and_props(port_id: int, prec: dict) -> tuple[list, list]:
     """为单个港口确定性生成固定停泊船只与可行走草地树木/草丛配置。"""
     rng = random.Random(20260517 + port_id * 7919)
-    style = int(prec["s"])
-    ground = decode_rle(prec.get("ground", ""))
-    solid = decode_rle(prec.get("solid", ""))
-    doors = prec.get("doors", [])
-    buildings = prec.get("b", [])
+    style = prec["styleId"]
+    ground = unpack_tiles(prec["terrainRuns"], 96 * 96)
+    solid = unpack_collision(prec["collision"], 96 * 96)
+    doors = prec["entrances"]
 
-    bld_rects: list[tuple[int, int, int, int]] = [(int(b[1]), int(b[2]), int(b[3]), int(b[4])) for b in buildings]
-    for ex in GAIDEN_EXTRA_RECTS.get(port_id, []):
-        bld_rects.append(ex)
-
-    door_pts: list[tuple[int, int]] = []
-    for k in range(0, min(24, len(doors)), 2):
-        dx, dy = int(doors[k]), int(doors[k + 1])
-        if (dx or dy) and dx < 0x5F and dy < 0x5F:
-            door_pts.append((dx, dy))
-
-    wharf_x = int(doors[6]) if len(doors) >= 8 and doors[6] < 0x5F else 48
-    wharf_y = int(doors[7]) if len(doors) >= 8 and doors[7] < 0x5F else 64
+    bld_rects = [(b["x"], b["y"], b["width"], b["height"]) for b in prec["buildings"]]
+    bld_rects.extend(GAIDEN_EXTRA_RECTS.get(port_id, []))
+    # Use the legacy slot order so deterministic placement stays identical.
+    door_pts = [(dx, dy) for slot in BUILDINGS for dx, dy in [doors[slot]]
+                if (dx or dy) and dx < 0x5F and dy < 0x5F]
+    wx, wy = doors["wharf"]
+    wharf_x = wx if wx < 0x5F else 48
+    wharf_y = wy if wy < 0x5F else 64
 
     def g_at(x: int, y: int) -> int:
         if 0 <= x < 96 and 0 <= y < 96:
@@ -504,12 +487,9 @@ def bake_port_ships_and_props(port_id: int, prec: dict) -> tuple[list, list]:
 
 def main() -> None:
     build_props_atlas()
-    data = json.loads(HD_PORTS_JSON.read_text(encoding="utf-8"))
+    data = json.loads(PORT_LAYOUTS_JSON.read_text(encoding="utf-8"))
     data["propAtlas"] = {"cols": GRID_COLS, "rows": GRID_ROWS, "cellPx": CELL_SZ}
-    data["propDefs"] = [
-        {"id": d["id"], "col": d["col"], "row": d["row"], "size": d["size"], "ground": d["ground"]}
-        for d in PROP_DEFS
-    ]
+    data["propDefs"] = [prop_definition(d) for d in PROP_DEFS]
 
     tot_ships = 0
     tot_trees = 0
@@ -518,8 +498,8 @@ def main() -> None:
     min_ships = 999
     for pid, prec in enumerate(data["ports"]):
         ships, props = bake_port_ships_and_props(pid, prec)
-        prec["ships"] = ships
-        prec["props"] = props
+        prec["mooredShips"] = [ship_placement(*ship) for ship in ships]
+        prec["sceneryPlacements"] = props
         tot_ships += len(ships)
         min_ships = min(min_ships, len(ships))
         for pr in props:
@@ -530,14 +510,14 @@ def main() -> None:
             else:
                 tot_grass += 1
 
-    HD_PORTS_JSON.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
-    sz_kb = HD_PORTS_JSON.stat().st_size / 1024.0
+    write_doc(PORT_LAYOUTS_JSON.parent, PORT_LAYOUTS_JSON.name, data)
+    sz_kb = PORT_LAYOUTS_JSON.stat().st_size / 1024.0
     print(
-        f"Baked all {len(data['ports'])} ports into {HD_PORTS_JSON} ({sz_kb:.1f} KB): "
+        f"Baked all {len(data['ports'])} ports into {PORT_LAYOUTS_JSON} ({sz_kb:.1f} KB): "
         f"ships={tot_ships} (min={min_ships}/port), trees={tot_trees}, bushes={tot_bushes}, grass={tot_grass}"
     )
-    print("Port 0 (Lisbon) ships:", data["ports"][0]["ships"])
-    print("Port 0 (Lisbon) props count:", len(data["ports"][0]["props"]))
+    print("Port 0 (Lisbon) ships:", data["ports"][0]["mooredShips"])
+    print("Port 0 (Lisbon) props count:", len(data["ports"][0]["sceneryPlacements"]))
 
 
 if __name__ == "__main__":

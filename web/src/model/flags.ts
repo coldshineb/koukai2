@@ -61,22 +61,6 @@ export const OptionFlag = {
   SCENARIO: 0x40,       // bit6: 主角剧本激活
 } as const;
 
-/** 港口 12 种建筑编号 (MAIN.EXE DS:a612 处理函数表索引) */
-export const BuildingId = {
-  MARKET: 0,            // 交易所
-  TAVERN: 1,            // 酒馆
-  SHIPYARD: 2,          // 造船厂
-  WHARF: 3,             // 码头
-  INN: 4,               // 旅馆
-  PALACE: 5,            // 王宫
-  OFFICE: 6,            // 事务所
-  HOUSE: 7,             // 住宅
-  BANK: 8,              // 银行
-  ITEM_SHOP: 9,         // 道具店
-  CHURCH: 10,           // 教会
-  FORTUNE: 11,          // 占卜师
-} as const;
-
 /** 船位 flags (+0x08) */
 export const ShipSlotFlag = {
   CANNON_MASK: 0x07,    // 低 3 位: 砲种
@@ -110,24 +94,6 @@ export const DiscoveryFlag = {
 export const ItemFlag = {
   KIND_MASK: 0x0f,      // 低 4 位: 道具种类
   EQUIPPED: 0x10,       // bit4: 已装备
-} as const;
-
-/** 道具种类 (ItemFlag.KIND_MASK) */
-export const ItemKind = {
-  DAGGER: 0,
-  RAPIER: 1,
-  SCIMITAR: 2,
-  SABER: 3,
-  SHIELD: 4,
-  DEFENSE: 5,
-  ARMOR: 6,
-  NAVI_TOOL: 7,
-  SEA_GEAR: 8,
-  CONSUMABLE: 9,
-  ACCESSORY: 10,
-  TREASURE: 11,
-  MAP: 12,
-  RELIC: 13,
 } as const;
 
 /** 常用 MENU.DAT 编号 */

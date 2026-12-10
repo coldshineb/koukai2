@@ -6,8 +6,8 @@ import { buildSync } from "esbuild";
 const build = buildSync({
   stdin: {
     contents: `
-      export { GameState } from "./web/src/game/state.ts";
-      export { TextCodec, encodeState } from "./web/src/game/data.ts";
+      export { GameState } from "./web/src/model/state.ts";
+      export { TextCodec, encodeState } from "./web/src/data/state_data.ts";
       export { Scenario, ENV_COMMON, ENV_HERO } from "./web/src/game/scenario.ts";
       export { encodeGaidenExtBuffer } from "./web/src/model/campaign.ts";
       export { DS, OFF } from "./web/src/model/schema_views.ts";
@@ -29,7 +29,6 @@ const read = name => JSON.parse(fs.readFileSync("web/assets/" + name + ".json", 
 const schema = read("data/schema");
 const codec = new M.TextCodec(read("font/charmap"));
 const scenarioData = {
-  vm: read("scenario/vm"),
   gaidenStory: [0, 1, 2].map(n => read("gaiden/scenario/story" + n)),
 };
 

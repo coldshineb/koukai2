@@ -1,7 +1,9 @@
 // game/scenario_adapter.ts — 剧本 VM 的内存地址桥接层
+import { legacyGaidenPersonName, nameItems } from "../data/name_items.ts";
 // 把 SNR 剧本对原版 DS 地址的读写 (rd8/wr8/rd16/wr16 与 31f0b 记录表索引) 独立封装,
 // 让阶段 3–5 切换至纯 JSON 状态对象时, 只需替换此适配器而无需改动剧本指令解释器。
 import { DS } from "../model/schema_views.ts";
+import { mainColonyBytes } from "../text/main_text.ts";
 import { WorkDS } from "../model/flags.ts";
 import { heroOrDockSlot } from "../model/world_helpers.ts";
 
@@ -74,9 +76,7 @@ export class ScenarioMemoryAdapter {
     const personIdx = off >> 1;
     const isFamily = (off & 1) === 1;
     if (personIdx < 0 || personIdx >= 120) return;
-    const strTrad = isFamily
-      ? (names.family?.[nameIdx] ?? names.familyUtf8?.[nameIdx] ?? "")
-      : (names.given?.[nameIdx] ?? names.givenUtf8?.[nameIdx] ?? "");
+    const strTrad = legacyGaidenPersonName(names, nameIdx, isFamily ? "family" : "given");
     const personAddr = this.st.model.person(personIdx).addr + (isFamily ? 0x0d : 0x00);
     if (this.c.font?.encode) {
       try {
@@ -150,6 +150,10 @@ export class ScenarioMemoryAdapter {
     const c = this.c, col = c.portAssets?.colony;
     if (!col || i >= col.length) return;
     const raw = col[i];
+    if (raw && typeof raw === "object" && "description" in raw) {
+      this.extra.set(mainColonyBytes(c.font, raw), SC_COLONY);
+      return;
+    }
     if (raw && typeof raw === "object") {
       // 外传 COLONY 对象: { name, icon, desc, nameTrad, descTrad }
       const nameTrad = raw.nameTrad ?? raw.name ?? "";
@@ -170,10 +174,10 @@ export class ScenarioMemoryAdapter {
   }
 
   goodsNameRead(i: number): void {
-    const gn = this.c.gaidenAssets?.goodsNames;
-    const uwName = !this.isGaiden ? (this.c.names?.goods?.items?.[i] ?? "") : "";
-    const utf8 = this.isGaiden ? (gn?.items?.[i] ?? "") : uwName;
-    const trad = this.isGaiden ? (gn?.itemsTrad?.[i] ?? utf8) : uwName;
+    const gaidenName = this.c.gaidenAssets?.goodsNames?.entries[i];
+    const uwName = this.isGaiden ? "" : nameItems(this.c, "goods")[i] ?? "";
+    const utf8 = this.isGaiden ? gaidenName?.name ?? "" : uwName;
+    const trad = this.isGaiden ? gaidenName?.legacyName ?? utf8 : uwName;
     this.utf8Ptrs.set(SC_GOODS_BUF, utf8);
     for (let k = 0; k < SC_GOODS_LEN; k++) this.extra[SC_GOODS_BUF + k] = 0;
     if (this.c.font?.encode && trad) {

@@ -1,15 +1,17 @@
 // ui/buildings/itemshop.ts — 道具店一体化工作台
 import { GameConst, ItemFlag } from "../../model/flags.ts";
 import { calcItemBuyPrice, calcItemHaggleSellPrice, calcItemSellBasePrice } from "../../domain/economy.ts";
-import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
+import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
 import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import type { ItemShop } from "../../scenes/itemshop.ts";
 import { capMsg, fmtMoneyPill } from "./shared.ts";
 
+const ITEM_PRICE_FORMAT = "%ld";
+
 export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
   const b = shop.b, m = shop.m, c = shop.c;
-  const { codec, art, sys, message, printf } = c;
+  const { codec, art, sys } = c;
   const initGreet = capMsg(c, shop.isNightMarket ? 0x2fc : 0xeb);
   const tabLabels = [...UI_STR.itemShopTabs];
   const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
@@ -188,7 +190,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
         const rawDesc = c.portAssets?.itemMes?.[it];
         const fallbackInfoLines = typeof b.itemInfoLines === "function"
           ? b.itemInfoLines(it, 0)
-          : captureConsoleText(c, () => b.itemInfo(it, 0)).split("\n").map(s => toSimp(s.trim())).filter(Boolean);
+          : c.composeText!(t => b.itemInfo(it, 0, t)).split("\n").map(s => toSimp(s.trim())).filter(Boolean);
         const descTxt = rawDesc ? toSimp(String(rawDesc).replace(/\s+/g, " ").trim()) : fallbackInfoLines.join("\n");
 
         const head = document.createElement("div");
@@ -266,7 +268,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
           addPriceRow("买价", `${price.toLocaleString()} 金币`, "is-gold");
           detail.appendChild(priceList);
 
-          const ask = toSimp(captureConsoleText(c, () => { message!(0xf0, item.nameBytes); printf!(shop.F.ld, price); message!(0xf1); }).trim());
+          const ask = toSimp(c.composeText!(t => { t.message(0xf0, item.nameBytes); t.printf(ITEM_PRICE_FORMAT, price); t.message(0xf1); }).trim());
           const pAsk = document.createElement("div");
           pAsk.className = "uw2-speech-box";
           pAsk.textContent = ask;
@@ -310,8 +312,8 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
           detail.appendChild(priceList);
 
           const ask = haggleState && haggleState.it === it
-            ? toSimp(captureConsoleText(c, () => { message!(0xf6); printf!(shop.F.ld3, activePrice); message!(0xf7); }).trim())
-            : toSimp(captureConsoleText(c, () => { message!(0xf5, item.nameBytes); printf!(shop.F.ld2, activePrice); message!(0xf7); }).trim());
+            ? toSimp(c.composeText!(t => { t.message(0xf6); t.printf(ITEM_PRICE_FORMAT, activePrice); t.message(0xf7); }).trim())
+            : toSimp(c.composeText!(t => { t.message(0xf5, item.nameBytes); t.printf(ITEM_PRICE_FORMAT, activePrice); t.message(0xf7); }).trim());
           const pAsk = document.createElement("div");
           pAsk.className = "uw2-speech-box";
           pAsk.textContent = ask;

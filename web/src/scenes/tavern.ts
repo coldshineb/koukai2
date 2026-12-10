@@ -1,6 +1,6 @@
 // tavern.ts — 酒馆 (饮酒叙话 / 航海者闲聊 / 酒吧女郎 / 雇用水手 / 解雇水手 / 赌博分派)
-import { ListSelect } from "../ui/dos/listsel.ts";
-import type { PrintfArg } from "../ui/dos/printf.ts";
+import { colonyRecord } from "../game/list_rows.ts";
+import type { PrintfArg } from "../text/printf.ts";
 import { Gamble } from "./gamble.ts";
 import { DiscoveryFlag, FleetFlag, GameConst, ItemFlag } from "../model/flags.ts";
 import {
@@ -12,9 +12,11 @@ import {
   setPartySalaryUnit,
 } from "../model/world_helpers.ts";
 import { domS16, domUmin16 } from "../domain/economy.ts";
-import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
-import { encodeTextLossy, toSimp } from "../ui/t2s.ts";
+import { decodeCleanCstr } from "../text/text_util.ts";
+import type { TextSink } from "../ports/context.ts";
+import { encodeTextLossy, toSimp } from "../text/t2s.ts";
 import type { Buildings } from "./buildings.ts";
+import { mainItemDescriptionBytes } from "../text/main_text.ts";
 
 export interface GirlDialogue {
   say(n: number, ...args: PrintfArg[]): void;
@@ -57,12 +59,11 @@ class TavernMixin {
     const girlA = this.tavernGirlA();
     this.girl = this.tavernGirl();
     const drink = this.T.liquors[m.portEconomy(this.port).liquor];
-    return this.ui.workbenches.runTavern(
+    return this.ui.workbenches.runTavern?.(
       this,
       drink,
       girlA,
       () => (this.gambleG ??= new Gamble(this)).run(),
-      async () => {},
     );
   }
 
@@ -167,8 +168,8 @@ class TavernMixin {
   }
 
   // 253b4 座标 → 纬度 (北/南 0x7e/0x7f) 与经度 (东/西 0x80/0x81)
-  latLong(this: Buildings, x: number, y: number): void {
-    const { message } = this.c;
+  latLong(this: Buildings, x: number, y: number, t?: Pick<TextSink, "message">): void {
+    const message = t ? t.message : this.c.message!;
     const v = domS16(0x280 - domS16(y));
     let di = 0x80;
     let si = (domS16(x) + 0x7bd) % 0x870;
@@ -176,8 +177,8 @@ class TavernMixin {
       di = 0x81;
       si = 0x870 - si;
     }
-    message!(v >= 0 ? 0x7e : 0x7f, Math.trunc(domS16(Math.abs(v) << 3) / 0x39));
-    message!(di, Math.trunc(si / 6));
+    message(v >= 0 ? 0x7e : 0x7f, Math.trunc(domS16(Math.abs(v) << 3) / 0x39));
+    message(di, Math.trunc(si / 6));
   }
 
   // 25ba4 随机舰队 (0x52d4 + 0x1e×random(10)) 的 +16..+1a 商品; 试 50 次都没有就改说港口情报
@@ -399,18 +400,15 @@ class TavernMixin {
     return 1;
   }
 
-  // 新增 (非原版): 查看航海者能力 — 复用「情报 → 人物情报」的 Commands.personInfo
-  mateStatsLabel(this: Buildings): Uint8Array { return encodeTextLossy(this.c.font, "查看能力{00}"); }
-
   async mateStats(this: Buildings): Promise<number> {
     const { win } = this.c;
     const cm = this.p.commandsObj?.();
     if (!cm) return 1;
     await this.ui.primitives.suspendTalkDuring(
       async () => {
-        win!.save(0x0f, 0x20, 0x28, 0x160);
-        const data = cm.personInfo(this.mateNo, 0x0f, 0);
-        await this.ui.workbenches.runPersonInfo(data, () => this.wait());
+        win!.open();
+        const data = cm.personInfo(this.mateNo, 0);
+        await this.ui.workbenches.runPersonInfo(data);
         await win!.close();
       },
       () => this.talkPerson(this.mateNo),
@@ -552,14 +550,13 @@ class TavernMixin {
     await this.wait();
     const escaped = sys.rng.random(100) > H.getStats(7) && !sys.rng.random(3);
     const n = escaped ? 0 : domS16(w.rewardScale);
-    this.ui.primitives.switchTalkSpeaker(() => this.talkPerson(this.mateNo), () => this.talkClear());
+    this.ui.primitives.switchTalkSpeaker(() => this.talkPerson(this.mateNo));
     if (escaped) message!(0x262);
     else message!(0x261, domS16(5 * n));
     await this.wait();
-    this.ui.primitives.switchTalkSpeaker(() => this.talkTop(hero), () => this.talkClearTop());
+    this.ui.primitives.switchTalkSpeaker(() => this.talkTop(hero));
     message!(escaped ? 0x265 : 0x266);
     await this.wait();
-    await this.ui.stage.runClassicAsync(() => this.closeTalk());
     if (escaped) {
       M.stayPort = M.stayPort >= 0x2a ? sys.rng.random(0x3a) + 0x2a : sys.rng.random(0x2a);
       return 0;
@@ -590,37 +587,6 @@ class TavernMixin {
     return true;
   }
 
-  async barGirl(this: Buildings): Promise<void> {
-    const m = this.m;
-    const g = barmaidByAddr(m, this.girl);
-    const all = this.c.menuItems!(14);
-    const items: Uint8Array[] = [];
-    const kinds: number[] = [];
-    if (this.girlOffersVoyageGift()) {
-      items.push(all[0], all[1]);
-      kinds.push(0, 1);
-    }
-    items.push(all[2], all[3]);
-    kinds.push(2, 3);
-    this.greet(0x92, g.nameBytes);
-    await this.wait();
-    if (!this.payGirlAdmission()) {
-      this.crewSpeaks([4, 3, 5, 2, 6]);
-      this.c.message!(0x93);
-      await this.wait();
-      await this.closeTalk();
-      return;
-    }
-    for (;;) {
-      const sel = await this.menu(items);
-      if (sel === 0xff) return;
-      const k = kinds[sel];
-      if (k !== 1) this.talkGirl(this.girlFace(), g.addr);
-      await [() => this.girlVoyage(), () => this.girlGift(), () => this.girlSurvey(), () => this.girlInfo()][k]();
-      if (k !== 1) await this.closeTalk();
-    }
-  }
-
   // 26941 航海见闻
   girlVoyageChoices(this: Buildings): number[] {
     const L: number[] = [];
@@ -629,23 +595,6 @@ class TavernMixin {
       if (!(f & DiscoveryFlag.FOUND) && (f & DiscoveryFlag.KNOWN)) L.push(i);
     }
     return L;
-  }
-
-  async girlVoyage(this: Buildings): Promise<void> {
-    const g = barmaidByAddr(this.m, this.girl);
-    const lvl = (g.flags & 0x30) >> 4;
-    const L = this.girlVoyageChoices();
-    if (!L.length) {
-      this.talkMessage2(0x138);
-      await this.wait();
-      return;
-    }
-    this.setPersons(L);
-    const r = await this.listSel().select(0x92, L.length);
-    if (r === -1) return;
-    const n = this.c.persons![r] & 0xff;
-    await this.discInfo(n);
-    await this.shareGirlVoyage(n, this.girlDialogue(), lvl);
   }
 
   async shareGirlVoyage(this: Buildings, n: number, dialogue: GirlDialogue, lvl?: number): Promise<void> {
@@ -676,15 +625,15 @@ class TavernMixin {
     description: string;
     imageUrl: string | null;
   } {
-    const { codec, printf, art } = this.c;
+    const { codec, art } = this.c;
     const B = this.BG;
     const d = this.m.discovery(n);
-    const rec = ListSelect.colonyRec(this.c as never, n);
+    const rec = colonyRecord(this.c as never, n);
     const imp = this.c.menuItems!(0x22);
     return {
       title: decodeCleanCstr(codec, rec),
-      category: captureConsoleText(this.c, () => printf!(B.cat as Uint8Array, B.discCats[d.flags & DiscoveryFlag.KIND_MASK])),
-      importance: captureConsoleText(this.c, () => printf!(B.imp as Uint8Array, imp[Math.trunc(d.importance / 0x19)] ?? Uint8Array.of(0))),
+      category: this.c.printfString!(B.cat as Uint8Array, B.discCats[d.flags & DiscoveryFlag.KIND_MASK]),
+      importance: this.c.printfString!(B.imp as Uint8Array, imp[Math.trunc(d.importance / 0x19)] ?? Uint8Array.of(0)),
       description: decodeCleanCstr(codec, rec.subarray(0x10)),
       imageUrl: art?.discoveryUrl?.(rec[0x0f]) ?? null,
     };
@@ -693,7 +642,7 @@ class TavernMixin {
   // 2e09:681c (348ac → 347a0) 发现物数据窗口
   async discInfo(this: Buildings, n: number): Promise<void> {
     const m = this.m;
-    const { con, printf, kao, scr, win } = this.c;
+    const { printf, win } = this.c;
     const B = this.BG;
     const d = m.discovery(n);
     m.globals.discoveryId = n;                                                     // 348ac: [8246] = 发现物编号
@@ -705,24 +654,14 @@ class TavernMixin {
     });
     if (handled !== null) return;
     const imp = this.c.menuItems!(0x22);
-    const rec = ListSelect.colonyRec(this.c as never, n);
-    await win!.open(0x0f, 0x20, 0x1c, 0xd0, 0);                              // seg0:74f7
-    kao!.drawItem(scr, rec[0x0f], 0x11, 0x30);                               // seg0:7d4c
-    con!.puts(B.discHdr as Uint8Array);
-    con!.setCursor(0x18, 0x30);
+    const rec = colonyRecord(this.c as never, n);
+    win!.open();                                                             // seg0:74f7
     printf!(B.s as Uint8Array, rec);
-    con!.setCursor(0x20, 0x48);
     printf!(B.cat as Uint8Array, B.discCats[d.flags & DiscoveryFlag.KIND_MASK]);
-    con!.setCursor(0x18, 0x58);
     printf!(B.imp as Uint8Array, imp[Math.trunc(d.importance / 0x19)] ?? Uint8Array.of(0));
-    con!.left = 0x11;
-    con!.right = 0x28;
-    con!.lineH = 0x10;
-    con!.setCursor(0x13, 0x70);
     printf!(B.s as Uint8Array, rec.subarray(0x10));
     await this.wait();
     await this.closeTalk();
-    con!.lineH = 0x18;
   }
 
   // 26a64 送她礼物
@@ -736,46 +675,6 @@ class TavernMixin {
       if (t === 0x0a || t === 0x0b) L.push(it);
     }
     return L;
-  }
-
-  async girlGift(this: Buildings): Promise<void> {
-    const m = this.m;
-    const g = barmaidByAddr(m, this.girl);
-    const lvl = (g.flags & 0x30) >> 4;
-    const L = this.girlGiftChoices();
-    if (!L.length) {
-      this.talkGirl(this.girlFace(), g.addr);
-      this.talkMessage2(g.flags & 1 ? 0x14a : 0x14b);
-      await this.wait();
-      await this.closeTalk();
-      return;
-    }
-    this.setPersons(L);
-    let it: number;
-    for (;;) {
-      const r = await this.listSel().select(0x8d, L.length);
-      if (r === -1) return;
-      it = this.c.persons![r] & 0xff;
-      const picked = await this.ui.primitives.showInfoLines(() => {
-        const item = m.item(it);
-        return {
-          title: decodeCleanCstr(this.c.codec, item.nameBytes),
-          lines: this.itemInfoLines(it, 0),
-          buttons: ["是", "否"],
-          imageUrl: this.c.art?.itemUrl?.(item.icon) ?? null,
-        };
-      });
-      if (picked !== null) {
-        if (picked === 0) break;
-      } else {
-        this.table();                                                        // 0fea:b6bc
-        this.itemInfo(it, 0);
-        if (await this.c.menu!.yesNo()) break;
-      }
-    }
-    this.talkGirl(this.girlFace(), g.addr);
-    await this.giveGirlGift(it, this.girlDialogue(), lvl);
-    await this.closeTalk();
   }
 
   girlGiftEffect(this: Buildings, it: number, lvl = (barmaidByAddr(this.m, this.girl).flags & 0x30) >> 4): { add: number; msg: number } {
@@ -819,7 +718,7 @@ class TavernMixin {
   /** 取得道具详情行数组（DOM 与弹窗共用：保留外传原生 UTF-8 说明中的全角标点如「～」） */
   itemInfoLines(this: Buildings, it: number, flag = 0): string[] {
     const item = this.m.item(it);
-    const lines = captureConsoleText(this.c, () => this.itemInfo(it, flag)).split("\n").map(s => toSimp(s.trim())).filter(Boolean);
+    const lines = this.c.composeText!(t => this.itemInfo(it, flag, t)).split("\n").map(s => toSimp(s.trim())).filter(Boolean);
     const rawDesc = String((this.c.portAssets?.itemMes as Record<number, string> | string[] | undefined)?.[it] ?? "").replace(/\{00\}/g, "").trim();
     if (this.m.isGaiden && rawDesc) {
       const t = item.kindFlags & ItemFlag.KIND_MASK;
@@ -829,31 +728,22 @@ class TavernMixin {
     return lines;
   }
 
-  // 29340 道具数据
-  itemInfo(this: Buildings, it: number, flag: number): void {
-    const { con, printf, kao, scr, font } = this.c;
+  // 29340 道具数据（原版在固定位置逐段输出；现代界面只要文字，所以只把各段依次写进 t）
+  itemInfo(this: Buildings, it: number, flag: number, t: TextSink): void {
+    const { font } = this.c;
     const B = this.BG;
     const item = this.m.item(it);
-    const t = item.kindFlags & ItemFlag.KIND_MASK;
+    const kind = item.kindFlags & ItemFlag.KIND_MASK;
     const v = item.power;
     const rawMes = String((this.c.portAssets?.itemMes as Record<number, string> | string[] | undefined)?.[it] ?? "");
-    const mesWithZero = rawMes.endsWith("{00}") ? rawMes : `${rawMes}{00}`;
-    const desc = encodeTextLossy(font, mesWithZero);
-    con!.setCursor(0x10, 0x90);
-    printf!(B.itemHdr as Uint8Array, item.nameBytes, B.itemTypes[t]);
-    this.ui.stage.runClassicOnly(() => kao?.drawItemIcon?.(scr, item.icon, 0x10, 0xc0));
-    if (flag && (item.kindFlags & ItemFlag.EQUIPPED)) con!.puts(B.equip as Uint8Array);
+    const desc = this.m.isGaiden ? encodeTextLossy(font, rawMes + "{00}")
+      : mainItemDescriptionBytes(font!, rawMes);
+    t.printf(B.itemHdr as Uint8Array, item.nameBytes, B.itemTypes[kind]);
+    if (flag && (item.kindFlags & ItemFlag.EQUIPPED)) t.puts(B.equip as Uint8Array);
     const lv = this.c.menuItems!(0x22);
-    con!.setCursor(0x10, 0xa8);
-    if (t <= 3) printf!(B.atk as Uint8Array, lv[Math.max(0, Math.min(4, v >= 0x23 ? 4 : Math.trunc((v - 5) / 6)))]);
-    if (t === 6) printf!(B.def as Uint8Array, lv[Math.max(0, Math.min(4, v > 0x28 ? 4 : Math.trunc((v - 10) / 10)))]);
-    con!.puts(B.color0 as Uint8Array);
-    con!.right = 0x35;
-    con!.lineH = 0x10;
-    con!.left = 0x1e;
-    con!.setCursor(0x1e, 0xb0);
-    con!.puts(desc);
-    con!.lineH = 0x18;
+    if (kind <= 3) t.printf(B.atk as Uint8Array, lv[Math.max(0, Math.min(4, v >= 0x23 ? 4 : Math.trunc((v - 5) / 6)))]);
+    if (kind === 6) t.printf(B.def as Uint8Array, lv[Math.max(0, Math.min(4, v > 0x28 ? 4 : Math.trunc((v - 10) / 10)))]);
+    t.puts(desc);
   }
 
   girlDialogue(this: Buildings): GirlDialogue {
@@ -871,27 +761,6 @@ class TavernMixin {
   }
 
   surveyFleetKinds(this: Buildings, n: number): Uint8Array[] { return this.c.menuItems!(n === 6 ? 0x2d : 0x2c); }
-
-  // 26ece 调查结果
-  async girlSurvey(this: Buildings): Promise<void> {
-    const m = this.m;
-    const g = barmaidByAddr(m, this.girl);
-    if (g.quest !== GameConst.EMPTY_SLOT) {
-      if (g.questDays) {
-        this.talkMessage2(0x219);
-        await this.wait();
-      } else {
-        await this.surveyReport();
-      }
-      return;
-    }
-    if (this.girlSurveyMinimum() > g.affection) {
-      this.talkMessage2(0x215);
-      await this.wait();
-      return;
-    }
-    await this.surveyAsk();
-  }
 
   // 26bdc 委托调查
   async surveyAsk(this: Buildings, menuOptions?: { keepWideTalkOnCancel?: boolean }): Promise<number | undefined> {
@@ -975,19 +844,6 @@ class TavernMixin {
 
   // 272c5 探听情报
   girlWorkAvailable(this: Buildings): boolean { return !!(this.m.globals.commonChap && this.m.globals.commonSec); }
-
-  async girlInfo(this: Buildings): Promise<void> {
-    const menu = this.c.menu!;
-    const items = this.c.menuItems!(0x0d);
-    this.talkMessage2(0x18e);
-    for (;;) {
-      if (!this.girlWorkAvailable()) menu.disabled = 1;
-      const sel = await this.menu(items, { keepWideTalkOnCancel: true });
-      if (sel === 0xff) return;
-      const result = await [() => this.girlWork(), () => this.girlLikes(), () => this.girlAge()][sel]();
-      if (result === 0xff && this.ui.primitives.hasActiveTalk()) this.talkMessage2(0x18e);
-    }
-  }
 
   // 27224 她的喜好
   async girlLikes(this: Buildings, { say, wait }: GirlDialogue = this.girlDialogue()): Promise<void> {

@@ -13,7 +13,7 @@
 //   9bc0 目前这一方 (97e0 + 8k)  9bc2 目前的船  9bef/9bf0 窗口左上 (栏 / 列)  9bf2..9bf7 风力表  9bf8 风向  9bf9 风力
 //   9bfb 结束原因 (0 = 继续; 1 日落, 2/3/9 对话后不打, 4/5 一方全灭, 8 剧本)  9c2a/9c2c  9d3e 主角在攻方  9d40/9d42 双方战力
 // 一骑打 12998 以下: scenes/duel.ts (RE_NOTES 30.16..30.18)
-import type { GameContext } from "../core/context.ts";
+import type { GameContext } from "../ports/context.ts";
 import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.ts";
 import { withCombatSession } from "../game/combat_lifecycle.ts";
 import { FleetFlag, GameConst, ShipSlotFlag } from "../model/flags.ts";
@@ -22,7 +22,6 @@ import { duelInBattle } from "./duel.ts";
 import {
   GAIDEN_FORTRESS_BATTLE_UNAVAILABLE,
   SEA_FORTRESS_HEX_OFFSETS,
-  fortressSpriteIndex,
   isFortressCoreProtected,
   isSeaFortressType,
   mapFortressBattleResult,
@@ -41,17 +40,18 @@ import {
   getWorkState,
   heroShipSlot,
   personByAddr,
-  personRawBytes,
   shipSlotByAddr,
   writeShipName,
 } from "../model/world_helpers.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import type { PrintfArg } from "../ui/dos/printf.ts";
-import type { IGameUI } from "../ui/dos/protocol.ts";
-import { captureConsoleText, toSimp } from "../ui/text_util.ts";
+import { getUI } from "../ports/protocol.ts";
+import type { PrintfArg } from "../text/printf.ts";
+import type { IGameUI } from "../ports/protocol.ts";
+import { toSimp } from "../text/text_util.ts";
 import type { SeaScene } from "./sea.ts";
+import { assetCstr } from "../platform/asset_text.ts";
+import { nameItems } from "../data/name_items.ts";
+import { battleCoastByMask, CANNON_GUNNERY, createBattleMemory } from "../data/battle_data.ts";
 
-const btHex = (s: string): Uint8Array => Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
 const btS16 = (v: number): number => (v << 16) >> 16;
 const btUmin = (a: number, b: number): number => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);   // seg0:4d7c
 const btUmax = (a: number, b: number): number => ((a & 0xffff) < (b & 0xffff) ? b & 0xffff : a & 0xffff);   // seg0:4d87
@@ -59,15 +59,7 @@ const btUdiv32 = (a: number, b: number): number => Math.floor((a >>> 0) / (b >>>
 const btSdiv32 = (a: number, b: number): number => Math.trunc((a | 0) / (b | 0)) | 0;        // seg0:3722 (32 比特有号除法)
 const btMul32 = (a: number, b: number): number => Math.imul(a | 0, b | 0) >>> 0;            // seg0:37bc (32 比特乘法, 取低 32 比特)
 
-export interface BattleJson {
-  coast: Record<string, number>;
-  ds: Record<string, string>;
-  t07ec: number[];
-  t07fc: number[];
-  shipNames: string[];
-}
-
-export interface BattleHdFx {
+export interface BattleFx {
   ball: {
     vx: number;
     vy: number;
@@ -121,39 +113,37 @@ export interface BattleCaptureShipOpts {
 export class NavalBattle {
   sea: SeaScene;
   c: GameContext;
-  J: BattleJson;
-  hd: Uint8Array;
   coast: Map<number, number>;
   W: Uint8Array;
-  _hdMarks: Map<string, number>;
-  _hdPickActive: boolean;
-  _hdCamOverride: { cx: number; cy: number } | null = null;
-  _hdHoverShip = 0;
-  _hdSelectedShip = 0;
-  _hdFx: BattleHdFx;
+  _marks: Map<string, number>;
+  _unmanned: Set<string>;                                           // 无人船所在格 "x,y"：原版把该格标成不可通行 (bit7)，渲染按水格绘制，不画海岸贴图
+  _pickActive: boolean;
+  _camOverride: { cx: number; cy: number } | null = null;
+  _hoverShip = 0;
+  _selectedShip = 0;
+  _fx: BattleFx;
   _msgRaw: number[] = [];
   _wideMsg = "";
-  _origBattlePutc: ((ch: number) => void) | null = null;
+  /** 消息区 (c2ee) 打开后为 true：之后的 message / printf 文字同时进宽屏讯息栏；状态栏 / 船号 / 是否确认改写文字区时关闭 */
+  msgBarOn = false;
 
   constructor(sea: SeaScene) {
     this.sea = sea;
     this.c = sea.c;
-    const J = sea.P.battle as unknown as BattleJson;                      // assets/data/battle.json (tools/extract_battle.py)
-    this.J = J;
-    this.hd = (sea.P as { hdat?: Uint8Array }).hdat ?? new Uint8Array(0); // HDAT.PUT = [03ee]:0
-    this.coast = new Map(Object.entries(J.coast).map(([k, v]) => [+k, v]));
+    const J = sea.P.battle;
+    this.coast = battleCoastByMask(J.coastTiles);
     let W: Uint8Array;
     if (this.c.battleDS instanceof Uint8Array) {
       W = this.c.battleDS;
     } else {                                                              // DS 工作区: MAIN.EXE 的初值
-      W = new Uint8Array(0x10000);
-      for (const [a, h] of Object.entries(J.ds)) W.set(btHex(h), parseInt(a, 16));
+      W = createBattleMemory(this.c, J);
       this.c.battleDS = W;
     }
     this.W = W;
-    this._hdMarks = new Map();
-    this._hdPickActive = false;
-    this._hdFx = { ball: null, impact: null, board: null };
+    this._marks = new Map();
+    this._unmanned = new Set();
+    this._pickActive = false;
+    this._fx = { ball: null, impact: null, board: null };
   }
 
   get m(): WorldModel { return this.c.state.model; }
@@ -208,7 +198,7 @@ export class NavalBattle {
       if (ally.d === 0xff && Math.floor(f / 10) === nD) { ally.d = p; m = 0x30b; }
       else if (ally.a === 0xff && Math.floor(f / 10) === nA) { ally.a = p; m = 0x30c; }
       else continue;
-      if (!this.sea.b.beginWideTalk(null)) this.c.win!.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+      if (!this.sea.b.beginWideTalk(null)) this.c.win!.open();
       this.c.message!(m, R.givenNameBytes, R.familyNameBytes);
       await this.c.menu!.waitPrompt();
       await this.c.win!.close();
@@ -225,14 +215,14 @@ export class NavalBattle {
     this.ui.primitives.setDialog(null);
     this.ui.stage.clearOverlays();
     await palette.fadeBlack();                                          // 99f2（先在原海上画面淡黑，避免未初始化的战场层闪现原版 UI）
-    scr.clear(0);                                                       // 清空上一场景残留的 fb/hdCanvas 像素，确保经典像素海战无串图
+    scr.clear();                                                        // 清空上一场景残留的图层像素
     bgm.playSong(0x10);                                                 // 9670(0x10)
     this.sea.cursor = 0x2570; sys.setCursorShape(0x2570);               // [06d6] = 0x2570, 5050
     const di = this.setup(al, dl, bl, arg);                             // f84d
     await this.ui.stage.preloadBattleAssets(this);
     this.ui.stage.prepareBattleStage();
     this.drawPanel();                                                   // c581
-    this.drawField();                                                   // c5ff
+    this._marks.clear();                                              // c5ff
     this.ui.stage.activateBattleStage(this);
     await this.fadeIn();                                                // bcfa
     // 剧本: 2e09:55c2(0xa1, [0d56]) / 2e09:5546、2e09:5481(0xa1, [0de0]) / 2e09:53f0 — 剧本要求时 [9bfb] = 8, 不打
@@ -363,11 +353,10 @@ export class NavalBattle {
       this.set16(si + 0x0e, (this.u16(si + 0x0e) + (this.rnd(b1) & 0xff)) & 0xffff);
       mul = first ? 3 : 2;
     }
-    const g = slot.flags & 7;
-    let r = this.J.t07ec[g];
-    this.set8(si + 0x15, r);
-    if (r) r--;
-    for (let i = 0; i < 5; i++) this.set8(si + 0x10 + i, (T[5 * r + i] * this.J.t07fc[g]) & 0xff);
+    const { range, hitScale } = CANNON_GUNNERY[slot.flags & 7];
+    this.set8(si + 0x15, range);
+    const row = Math.max(range - 1, 0);
+    for (let i = 0; i < 5; i++) this.set8(si + 0x10 + i, (T[5 * row + i] * hitScale) & 0xff);
     const P = personByAddr(m, this.u16(si)), a = P.battleLevel, b = P.getStats(5);
     this.set8(si + 0x16, Math.floor(((Math.floor((a * b) / 100) + (b >> 1)) * mul) / 3));
   }
@@ -536,7 +525,7 @@ export class NavalBattle {
 
   // f7e3 以船 B 为准的窗口左上: 栏 − 6 (0..0x27)、列 − 6 (0..0x24)
   viewFor(B: number): void {
-    this._hdCamOverride = null;
+    this._camOverride = null;
     const [x, y] = this.pos(B);
     this.set8(0x9bf0, 0); this.set8(0x9bef, 0);
     if (x > 6) { this.set8(0x9bef, x - 6); if (this.u8(0x9bef) > 0x27) this.set8(0x9bef, 0x27); }
@@ -544,67 +533,25 @@ export class NavalBattle {
   }
 
   // ================= 画面 =================
-  // c581 右侧面板: GRAPH.DAT #0x1a 于 (0x1a0, 0)、c327、小地图底色、风向盘 ([0c86] + 0x490 + 0x320 × ((15 × 风向 − 风向 / 3) / 10))、c2ee
+  // 战场、船、右侧面板与状态栏由宽屏渲染器（ui/battle_hud.ts renderWideBattle）按状态直接绘制；
+  // 这里只保留原版绘制例程对讯息栏收字（msgBarOn）与战术标记（_marks）的影响。
+  // c581 右侧面板: c327 状态 + c2ee 消息区
   drawPanel(): void {
-    const graph = this.c.graph!;
-    const scr = this.c.scr;
-    graph.draw(0x1a, 0x1a0, 0);
     this.status();                                                      // c327
-    scr.fillCols(0x35, 8, 0x1a, 0xc0, 5);
-    const w = this.u8(0x9bf8), si = (Math.trunc((0x0f * w - Math.floor(w / 3)) / 10) * 0x320) & 0xffff;
-    const dialIdx = Math.min(8, Math.max(0, Math.trunc(si / 0x320)));
-    this.c.art?.drawSheetTile(scr, "dials", dialIdx, 0x37 * 8, 0xe6);
     this.msgArea();                                                     // c2ee
   }
 
-  // c2ee 消息区: 0906(0x35, 0x148, 0x18, 0x38, 0), 左右边界 0x36 / 0x4b, 光标 (0x36, 0x150), 字符串 9cb8
+  // c2ee 消息区: 清空讯息栏, 之后的文字进讯息栏 (原版另写颜色控制码 9cb8, 讯息栏会滤掉)
   msgArea(): void {
-    const scr = this.c.scr;
-    const con = this.c.con!;
     this._msgRaw = [];
     this._wideMsg = "";
-    scr.fillCols(0x35, 0x148, 0x18, 0x38, 0);
-    con.right = 0x4b; con.left = 0x36; con.setCursor(0x36, 0x150);
-    con.puts(this.ds(0x9cb8));
+    this.msgBarOn = true;
   }
 
-  // c327 状态: 主角旗舰的 耐久 / 水手 / 转向 / 推进 / 砲弹、船名、时辰
+  // c327 状态: 原版把主角旗舰的 耐久 / 水手 / 转向 / 推进 / 砲弹、船名、时辰写到右侧状态栏（现由 battle_hud 直接读状态显示）；
+  // 文字游标离开消息区, 讯息栏停止收字
   status(): void {
-    const scr = this.c.scr;
-    const con = this.c.con!;
-    const printf = this.c.printf!;
-    const m = this.m;
-    con.left = 0x36; con.right = 0x4d;
-    con.puts(this.ds(0x9cc0));
-    let B = 0;
-    let di: ReturnType<typeof shipSlotByAddr> | null = null;
-    let R: ReturnType<WorldModel["ship"]> | null = null;
-    let T: ReturnType<WorldModel["shipType"]> | null = null;
-    for (let k = 0; k < 4; k++) {
-      const E = 0x97e0 + 8 * k;
-      if (this.u16(E + 4) !== this.heroFleet) continue;
-      B = this.u16(E); di = shipSlotByAddr(m, this.u16(B + 2)); R = m.ship(di.ship); T = m.shipType(R.type);
-      break;
-    }
-    scr.fillCols(0x3f, 0xe8, 0x0e, 0x50, 7);
-    scr.fillCols(0x3b, 0x118, 1, 0x10, 7);
-    scr.fillCols(0x3b, 0xd4, 1, 0x10, 7);
-    con.setCursor(0x37, 0xd4); printf(this.ds(0x9cc8));
-    con.setCursor(0x37, 0x118); con.puts(this.ds(0x9ccd));
-    con.setCursor(0x3f, 0xe8); con.puts(this.ds(0x9cd2));
-    con.setCursor(0x3f, 0xf8); con.puts(this.ds(0x9cd9));
-    con.setCursor(0x3f, 0x108); con.puts(this.ds(0x9ce0));
-    con.setCursor(0x3f, 0x118); con.puts(this.ds(0x9ce7));
-    con.setCursor(0x3f, 0x128); con.puts(this.ds(0x9cee));
-    con.setCursor(0x3e, 0xd8); printf(this.ds(0x9cf5), R!.nameBytes);
-    const t = this.c.rt!.time & 0xff;
-    con.setCursor(0x38, 0x128); printf(this.ds(0x9cfa), Math.floor(t / 3));
-    con.setCursor(0x3b, 0x128); printf(this.ds(0x9cfe), (t % 3) * 0x14);
-    con.setCursor(0x46, 0xe8); printf(this.ds(0x9d03), di!.durability, di!.maxDurability);
-    con.setCursor(0x46, 0xf8); printf(this.ds(0x9d0b), di!.crew, R!.maxCrew);
-    con.setCursor(0x46, 0x108); printf(this.ds(0x9d13), di!.turn, T!.turn);
-    con.setCursor(0x46, 0x118); printf(this.ds(0x9d1b), di!.propulsion, T!.propulsion);
-    con.setCursor(0x46, 0x128); printf(this.ds(0x9d23), this.u16(B + 0x0e));
+    this.msgBarOn = false;
   }
 
   // be86 (栏, 列) 在窗口内 (13 × 12)
@@ -613,119 +560,25 @@ export class NavalBattle {
     return ox <= x && ox + 0x0d > x && oy <= y && oy + 0x0c > y;
   }
 
-  // c5ff = c2cf 窗口内所有图块 (c2a4 → c14e) + c0e6 小地图的陆地
-  drawField(): void {
-    this._hdMarks?.clear();
-    for (let y = 0; y < 0x30; y++) for (let x = 0; x < 0x34; x++) if (this.inView(x, y)) this.tile(x, y);
-    this.miniLand();
-  }
-
-  // 02a7 模式 1/2/3 (XOR/AND/OR) 的 4 平面交错图 (移植版的画面是索引像素: 4 个平面的运算 = 索引的比特运算)
-  putOp(col: number, y: number, w: number, h: number, mode: number, src: Uint8Array, off: number): number {
-    const scr = this.c.scr;
-    if (mode === 0) return scr.putPlanar(col, y, w, h, src, off);
-    if (!scr.inBounds(col, y, w, h)) return -1;
-    const fb = scr.fb; let s = off;
-    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++, s += 4) {
-      const o = (y + r) * 640 + (col + c) * 8, p0 = src[s], p1 = src[s + 1], p2 = src[s + 2], p3 = src[s + 3];
-      for (let i = 0; i < 8; i++) {
-        const b = 7 - i, v = ((p0 >> b) & 1) | (((p1 >> b) & 1) << 1) | (((p2 >> b) & 1) << 2) | (((p3 >> b) & 1) << 3);
-        if (mode === 1) fb[o + i] ^= v; else if (mode === 2) fb[o + i] &= v; else fb[o + i] |= v;
-      }
-    }
-    scr.dirty = true;
-    return 0;
-  }
-
-  // c14e 一格图块 (naval_battle.png): 偶数栏整张 (最下一列再补下一列的上半); 奇数栏下移半格
-  tile(x: number, y: number): void {
-    const { scr, art } = this.c;
-    const cx = x - this.u8(0x9bef), si = y - this.u8(0x9bf0);
-    const t = this.u8(this.mapAt(x, y)) & 0x1f;
-    const belowT = this.u8(this.mapAt(x, btUmin(y + 1, 0x2f))) & 0x1f;
-    const dx = cx * 32;
-    if (x & 1) {
-      if (si === 0) art?.drawSheetTile(scr, "naval_battle", t, dx, si << 5);
-      else art?.drawSheetTile(scr, "naval_battle", t, dx, (si << 5) + 0x10, { syOff: 16, sh: 16 });
-      art?.drawSheetTile(scr, "naval_battle", belowT, dx, (si + 1) << 5, { syOff: 0, sh: 16 });
-    } else {
-      art?.drawSheetTile(scr, "naval_battle", t, dx, si << 5);
-      if (si === 0x0b) art?.drawSheetTile(scr, "naval_battle", belowT, dx, 0x180, { syOff: 0, sh: 16 });
-    }
-  }
-
-  // c0e6 小地图的陆地: 0636 点阵 DS:9bfe + (栏 % 2) × 4, 模式 0x400 (色 0) 于 (0x35 + 栏 / 2, (列 + 2) × 4)
-  miniLand(): void {
-    for (let y = 0; y < 0x30; y++) for (let x = 0; x < 0x34; x++)
-      if (this.u8(this.mapAt(x, y)) & 0x80) this.miniDot(x, y, 0x400);
-  }
-
-  miniDot(x: number, y: number, mode: number): void {
-    this.c.scr.glyphMode(0x35 + Math.trunc(x / 2), (y + 2) * 4, 1, 4, this.W.subarray(0x9bfe + (x % 2) * 4), mode);
-  }   // be49 / c0e6
-
-  // c0ad 所有的船: c05d (战场) + beb7 (小地图)
+  // c0ad 所有的船 (c05d)
   drawShips(): void {
-    for (let k = 0; k < 4; k++) for (let si = this.u16(0x97e0 + 8 * k); si; si = this.u16(si + 8)) { this.drawShip(si); this.miniShip(si); }
+    for (let k = 0; k < 4; k++) for (let si = this.u16(0x97e0 + 8 * k); si; si = this.u16(si + 8)) this.drawShip(si);
   }
 
-  // c05d: 在窗口内、船位 +2 (耐久) ≠ 0、未沉 (+0c bit6) → bf16 (外传洋上要塞损毁部件仍绘制残骸)
+  // c05d → bf16: 在窗口内、未沉 (耐久 ≠ 0 且 +0c bit6 = 0)、有水手的船, 原版在船旁写舰队编号 (9ca6 / 9cad + 9cb4),
+  // 文字游标离开消息区, 讯息栏停止收字。船的图由宽屏渲染器绘制。
   drawShip(B: number): void {
     const [x, y] = this.pos(B);
     if (!this.inView(x, y)) return;
     const S = shipSlotByAddr(this.m, this.u16(B + 2));
-    const shipType = this.m.ship(S.ship).type;
-    const destroyed = !S.durability || Boolean(this.u8(B + 0x0c) & 0x40);
-    if (destroyed && !(this.m.isGaiden && isSeaFortressType(shipType))) return;
-    this.shipSprite(B, x, y);
+    if (!S.durability || (this.u8(B + 0x0c) & 0x40) || !S.crew) return;
+    this.msgBarOn = false;
   }
 
-  // bf16 船的图
-  shipSprite(B: number, x: number, y: number): void {
-    const scr = this.c.scr;
-    const con = this.c.con!;
-    const printf = this.c.printf!;
-    const art = this.c.art;
-    const m = this.m, fl = this.u8(B + 0x0d);
-    const S = shipSlotByAddr(m, this.u16(B + 2));
-    const cx = x - this.u8(0x9bef), cy = y - this.u8(0x9bf0), dy = x % 2 === 1 ? 0x10 : 0;
-    const X = cx << 2, Y = (cy << 5) + dy;
-    const shipType = m.ship(S.ship).type;
-    if (m.isGaiden && isSeaFortressType(shipType)) {
-      const destroyed = !S.durability || Boolean(this.u8(B + 0x0c) & 0x40);
-      art?.drawSheetTile(scr, "battle_fortress", fortressSpriteIndex(shipType, destroyed), X * 8, Y, { transparent: true });
-      if (destroyed || !S.crew) return;
-      con.puts(this.ds(this.u16(0x97e0 + ((fl & 0x30) >> 1)) === B ? 0x9ca6 : 0x9cad));
-      con.setCursor((fl & 0x20 ? 3 : 0) + X, Y);
-      printf(this.ds(0x9cb4), fl & 0x0f);
-      return;
-    }
-    let di = fl & 0x80 ? 0 : 1;
-    if (!(m.ship(S.ship).flags & 0x10)) di += 2;
-    const idx = di * 6 + this.u8(B + 0x0a);
-    art?.drawSheetTile(scr, "battle_ships", idx, X * 8, Y, { transparent: true });
-    if (!S.crew) return;
-    con.puts(this.ds(this.u16(0x97e0 + ((fl & 0x30) >> 1)) === B ? 0x9ca6 : 0x9cad));
-    con.setCursor((fl & 0x20 ? 3 : 0) + X, Y);
-    printf(this.ds(0x9cb4), fl & 0x0f);
-  }
-
-  // beb7 小地图的船: 主角方 (bit7) 色 7 (bit6 时 6), 对方 色 2 (bit6 时 3)
-  miniShip(B: number): void {
-    if (!shipSlotByAddr(this.m, this.u16(B + 2)).durability || (this.u8(B + 0x0c) & 0x40)) return;
-    const [x, y] = this.pos(B), fl = this.u8(B + 0x0d);
-    const c = fl & 0x80 ? (fl & 0x40 ? 6 : 7) : (fl & 0x40 ? 3 : 2);
-    this.miniDot(x, y, 0x400 | c);
-  }
-
-  // bcfa 淡入战场调色盘 (DS:9c76), [03ea] = 0 且未反色时开始调色盘循环 16ee(DS:9c6e, 4, 0x10)
+  // bcfa 淡入战场调色盘 (DS:9c76)；原版随后开始水面的调色盘循环 16ee(DS:9c6e, 4, 0x10), 现代海战画面不使用索引色, 不再模拟
   async fadeIn(): Promise<void> {
     const palette = this.c.palette!;
     await palette.fadeTo(palette.table("battle"));
-    if (!palette.ending && !palette.invert) {
-      const frames = [0, 1, 2, 3].map(i => { const p = this.u16(0x9c6e + 2 * i); return Array.from({ length: 8 }, (_, j) => this.u16(p + 2 * j)); });
-      palette.startCycle(frames, 0x10);
-    }
   }
 
   // ================= 开战前的对话 fcdb =================
@@ -746,19 +599,11 @@ export class NavalBattle {
     };
     await sc.init();
     await sc.op_win_open?.({ win: n });
-    if ((sc.cur ?? -1) >= 0 && sc.W) {
-      const w = sc.W(sc.cur!);
-      this.c.kao!.drawPerson(this.c.scr, personRawBytes(P), w.faceX, w.faceY);
-    }
     return { op_win_close: async () => { await sc.op_win_close?.(); } };
   }
 
   async closeAllWin(): Promise<void> {
-    await this.ui.primitives.closeTalkOrFallback(async () => {
-      const sc = (this.c.events ??= new Scenario(this.c));
-      await sc.init();
-      await sc.closeAll();
-    });
+    await this.ui.primitives.closeTalkOrFallback();
   }   // 2e09:3d2b
 
   async parley(arg: number): Promise<number> {
@@ -1195,12 +1040,6 @@ export class NavalBattle {
         this,
         items,
         menu.disabled,
-        async () => {
-          menu.wideMenuTitle = "战斗指令";
-          const picked = await menu.popupMenu(items, 0);               // 0fea:46ec (8 项, 不可取消)
-          menu.wideMenuTitle = "";
-          return picked;
-        },
       );
       if (res?.shipPtr) {
         await this.shipOrders(res.shipPtr);
@@ -1211,8 +1050,8 @@ export class NavalBattle {
         await this.openBattleInfo(tab, { shipPtr: res.inspectShipPtr });
         continue;
       }
-      if (res.cmd !== 2 && res.cmd !== 6 && this._hdCamOverride) {
-        this._hdCamOverride = null;
+      if (res.cmd !== 2 && res.cmd !== 6 && this._camOverride) {
+        this._camOverride = null;
         this.c.scr.dirty = true;
       }
       const ax = await this.command(res.cmd);                           // DS:8df4 远程函数表
@@ -1237,9 +1076,7 @@ export class NavalBattle {
 
   // ================= b258 情报 / b30f 信号 / b6db 作战 (RE_NOTES 30.15) =================
   shipName(k: number): Uint8Array {
-    const v = btHex(this.J.shipNames[k & 0x0f] ?? ""), o = new Uint8Array(v.length + 1);
-    o.set(v);
-    return o;
+    return assetCstr(this.c, nameItems(this.c, "shipSlots")[k & 0x0f] ?? "");
   }   // DS:091c 船链名
 
   async cmdInfo(): Promise<number> {
@@ -1291,12 +1128,11 @@ export class NavalBattle {
     const menu = this.c.menu!;
     let builtWide = false;
     await menu.waitRelease();
-    await this.ui.workbenches.runBattleInfo(
+    await this.ui.workbenches.runBattleInfo?.(
       () => {
         builtWide = true;
         return this.buildBattleInfoTarget(tab, entry);
       },
-      async () => {},
     );
     if (builtWide) await menu.waitRelease();
   }
@@ -1312,7 +1148,7 @@ export class NavalBattle {
   // b30f 信号: 目前这艘 (旗舰) +0c bit3 / bit2 / bit0 切换 → 结束时抄给本方之后的每艘
   async cmdSignal(): Promise<number> {
     const cur = this.u16(0x9bc2);
-    await this.ui.workbenches.runBattleSignal(this, cur, async () => {});
+    await this.ui.workbenches.runBattleSignal?.(this, cur);
     for (let B = this.u16(cur + 8); B; B = this.u16(B + 8)) {
       const f = this.u8(cur + 0x0c);
       this.set8(B + 0x0c, (this.u8(B + 0x0c) & 0xf0) | (f & 0x0d) | ((f & 1) << 1));
@@ -1361,7 +1197,7 @@ export class NavalBattle {
 
   // b61f 一艘船的命令
   async shipOrders(B: number): Promise<void> {
-    await this.ui.workbenches.runBattleShipOrders(this, B, async () => {});
+    await this.ui.workbenches.runBattleShipOrders?.(this, B);
     this.msgArea();
   }
 
@@ -1460,9 +1296,9 @@ export class NavalBattle {
     }
   }
 
-  // bd3f 标记图 (HD 战场战术六角框 / 方向标记)
+  // bd3f 标记图 (战场战术六角框 / 方向标记)
   mark(x: number, y: number, t: number): void {
-    this._hdMarks?.set(`${x},${y}`, t);
+    this._marks?.set(`${x},${y}`, t);
   }
 
   // a6f2
@@ -1508,19 +1344,19 @@ export class NavalBattle {
 
   // b99c 选一格
   async pickCell(): Promise<number> {
-    if (this._hdCamOverride) {
-      this._hdCamOverride = null;
+    if (this._camOverride) {
+      this._camOverride = null;
       this.c.scr.dirty = true;
     }
     const menu = this.c.menu!, p = this.s16(0x9bd0 + 2 * this.u8(0x9bee));
     menu.cur = ((p % 0x34) + (Math.trunc(p / 0x34) - this.u8(0x9bf0)) * 0x0d - this.u8(0x9bef)) & 0xffff;
     menu.hexX = this.u8(0x9bef);                                       // 13e0e 的斜向键读 DS:9bef
-    this._hdPickActive = true;
+    this._pickActive = true;
     let r: number;
     try {
       r = (await menu.customMenu(0x9c, 0x0d, 3)) & 0xff;
     } finally {
-      this._hdPickActive = false;
+      this._pickActive = false;
     }
     if (r === 0xff) return -1;
     return btS16(((Math.floor(r / 0x0d) + this.u8(0x9bf0)) * 0x34 + r % 0x0d + this.u8(0x9bef)) & 0xffff);
@@ -1541,7 +1377,7 @@ export class NavalBattle {
     }
   }
 
-  redraw(): void { this.drawField(); this.drawShips(); }                     // c608 = c5ff + c0ad
+  redraw(): void { this._marks.clear(); this.drawShips(); }                // c608 = c5ff + c0ad
 
   // ad20 移动
   async cmdMove(): Promise<number> {
@@ -1620,10 +1456,7 @@ export class NavalBattle {
     const B = this.u16(0x9bc2), p = this.s16(B + 4), si = p % 0x34, di = Math.trunc(p / 0x34);
     const [nx, ny] = moved ? this.nb(p, this.u8(B + 0x0a)) : [si, di];
     this.set16(B + 4, (0x34 * ny + nx) & 0xffff);
-    if (this.inView(si, di)) this.tile(si, di);                         // c2a4
-    this.miniDot(si, di, 0x405);                                        // be49(色 5)
     this.drawShip(this.u16(0x9bc2));                                    // c05d
-    this.miniShip(this.u16(0x9bc2));                                    // beb7
     await this.c.sys.waitTicks(8);
     const o = this.mapAt(si, di), a = this.u8(o) & 0xe0;
     this.and8(o, 0x1f);
@@ -1633,7 +1466,7 @@ export class NavalBattle {
 
   // a80a
   async scrollTo(): Promise<void> {
-    this._hdCamOverride = null;
+    this._camOverride = null;
     const ox = this.u8(0x9bef), oy = this.u8(0x9bf0);
     this.viewFor(this.u16(0x9bc2));                                     // f7e3
     const tx = this.u8(0x9bef), ty = this.u8(0x9bf0);
@@ -1802,32 +1635,19 @@ export class NavalBattle {
     if (k & 4) { const v = (this.rnd(3) + (di >>> 1)) & 0xffff; S.turn = S.turn - btUmin(S.turn, v); }
   }
 
-  spr(col: number, y: number, w: number, h: number, mask: number, img: number): void {
-    this.c.scr.glyphMode(col, y, w, h, this.hd.subarray(mask & 0xffff), 0x20f);
-    this.putOp(col, y, w, h, 3, this.hd, img & 0xffff);
-  }
-
-  restoreUnder(): void { this.c.win!.closeNow(); }                            // c744
-
-  // cdcd 砲击动画
+  // cdcd 砲击动画 (着弹火花 _fx.impact 由宽屏渲染器绘制)
   async shotAnim(T: number): Promise<void> {
     const B = this.u16(0x9bc2), [x0, y0] = this.pos(B), [tx, ty] = this.pos(T);
-    const win = this.c.win!;
     const sys = this.c.sys;
     if (this.inView(x0, y0) || this.inView(tx, ty)) await this.trajectory(T);   // c853
     if (!this.inView(tx, ty)) return;
     this.c.sfx?.voice(0x0bec); this.c.sfx?.note(0x24);                // ce57: 9768(DS:0bec) + 9804(0x24)
-    const col = ((tx - this.u8(0x9bef)) << 2) & 0xffff, y = ((((ty - this.u8(0x9bf0)) << 5) + ((tx % 2) >= 1 ? 0x10 : 0))) & 0xffff;
     const both = async (): Promise<void> => {
       const o = this.rnd(2) ? 0 : 2;
       for (let i = 0; i < 4; i++) {
-        win.save(col, y, 4, 0x20);                                      // 50c4
-        this._hdFx.impact = { tx, ty, lgFrame: i, smFrame: i, smOffset: o };
-        this.c.art?.drawSheetTile(this.c.scr, "battle_fx_lg", i, col * 8, y, { transparent: true });
-        this.c.art?.drawSheetTile(this.c.scr, "battle_fx_sm", i, (col + o) * 8, y + 0x0c, { transparent: true });
+        this._fx.impact = { tx, ty, lgFrame: i, smFrame: i, smOffset: o };
         await sys.waitTicks(8);
-        this._hdFx.impact = null;
-        this.restoreUnder();                                            // c744
+        this._fx.impact = null;
       }
     };
     try {
@@ -1836,38 +1656,32 @@ export class NavalBattle {
       if (r >= 4 && this.shipDist(T, B) === r) {
         const o = this.rnd(2) ? 0 : 2;
         for (let i = 0; i < 4; i++) {
-          win.save(col, y, 4, 0x20);
-          this._hdFx.impact = { tx, ty, lgFrame: -1, smFrame: i, smOffset: o };
-          this.c.art?.drawSheetTile(this.c.scr, "battle_fx_sm", i, (col + o) * 8, y + 0x0c, { transparent: true });
+          this._fx.impact = { tx, ty, lgFrame: -1, smFrame: i, smOffset: o };
           await sys.waitTicks(8);
-          this._hdFx.impact = null;
-          this.restoreUnder();
+          this._fx.impact = null;
         }
       } else {
         for (let i = 0; i < 4; i++) {
-          win.save(col, y, 4, 0x20);
-          this._hdFx.impact = { tx, ty, lgFrame: i, smFrame: -1, smOffset: 0 };
-          this.c.art?.drawSheetTile(this.c.scr, "battle_fx_lg", i, col * 8, y, { transparent: true });
+          this._fx.impact = { tx, ty, lgFrame: i, smFrame: -1, smOffset: 0 };
           await sys.waitTicks(8);
-          this._hdFx.impact = null;
-          this.restoreUnder();
+          this._fx.impact = null;
         }
       }
       await both();
     } finally {
-      this._hdFx.impact = null;
+      this._fx.impact = null;
     }
   }
 
-  // c853 砲弹轨迹
+  // c853 砲弹轨迹 (砲弹与尾迹 _fx.ball 由宽屏渲染器绘制; drawn 只用于保持原版最后一格的停留时间)
   async trajectory(T: number): Promise<void> {
-    const B = this.u16(0x9bc2), win = this.c.win!, sys = this.c.sys;
+    const B = this.u16(0x9bc2), sys = this.c.sys;
     const [cx, cy] = this.pos(B), [tx, ty] = this.pos(T);
     const X0 = (cx << 5) & 0xffff, Y0 = ((cy << 5) + ((cx % 2) >= 1 ? 0x10 : 0)) & 0xffff;
     const X1 = (tx << 5) & 0xffff, Y1 = ((ty << 5) + ((tx % 2) >= 1 ? 0x10 : 0)) & 0xffff;
     const DX = X0 > X1 ? X0 - X1 : X1 - X0, DY = Y1 >= Y0 ? Y1 - Y0 : Y0 - Y1;
     let drawn = 0, pc = 0, pr = 0;
-    const hdTrail: Array<[number, number]> = [];
+    const shotTrail: Array<[number, number]> = [];
     this.c.sfx?.voice(0x0bec); this.c.sfx?.note(0x24);                // c906
     const body = (x: number, y: number): void => {
       const c = x >>> 3, r = y >>> 3;
@@ -1875,15 +1689,13 @@ export class NavalBattle {
       const vy = y - (this.u8(0x9bf0) << 5) + 12;
       const inSrcPx = !(x + 8 < X0) && !(x + 8 >= X0 + 0x20) && !(y + 8 < Y0) && Y0 + 0x20 > y + 8;
       if (!inSrcPx) {
-        hdTrail.push([vx, vy]);
-        if (hdTrail.length > 14) hdTrail.shift();
-        this._hdFx.ball = { vx, vy, x0: X0 - (this.u8(0x9bef) << 5) + 16, y0: Y0 - (this.u8(0x9bf0) << 5) + 16, x1: X1 - (this.u8(0x9bef) << 5) + 16, y1: Y1 - (this.u8(0x9bf0) << 5) + 16, trail: hdTrail.slice() };
+        shotTrail.push([vx, vy]);
+        if (shotTrail.length > 14) shotTrail.shift();
+        this._fx.ball = { vx, vy, x0: X0 - (this.u8(0x9bef) << 5) + 16, y0: Y0 - (this.u8(0x9bf0) << 5) + 16, x1: X1 - (this.u8(0x9bef) << 5) + 16, y1: Y1 - (this.u8(0x9bf0) << 5) + 16, trail: shotTrail.slice() };
       }
-      if (drawn && this.inView(pc >>> 2, pr >>> 2) && (pc !== c || pr !== r)) { this.restoreUnder(); drawn = 0; }
+      if (drawn && this.inView(pc >>> 2, pr >>> 2) && (pc !== c || pr !== r)) drawn = 0;
       if (drawn || !this.inView(c >>> 2, r >>> 2) || (pc === c && pr === r)) return;
-      const col = (c - (this.u8(0x9bef) << 2) + 1) & 0xffff, yy = (y - (this.u8(0x9bf0) << 5) + 8) & 0xffff;
-      win.save(col, yy, 1, 8); drawn = 1;                               // 50c4
-      if (!inSrcPx) this.c.art?.drawSheetTile(this.c.scr, "battle_ball", 0, col * 8, yy, { transparent: true });
+      drawn = 1;
       pc = c; pr = r;
     };
     try {
@@ -1916,9 +1728,9 @@ export class NavalBattle {
           y = (y + step) & 0xffff;
         }
       }
-      if (drawn && this.inView(pc >>> 2, pr >>> 2)) { await sys.waitTicks(1); this.restoreUnder(); }
+      if (drawn && this.inView(pc >>> 2, pr >>> 2)) await sys.waitTicks(1);
     } finally {
-      this._hdFx.ball = null;
+      this._fx.ball = null;
     }
   }
 
@@ -1957,6 +1769,7 @@ export class NavalBattle {
   // e6bb 无人船
   unmanned(T: number): void {
     const p = this.mapAt(...this.pos(T));
+    this._unmanned.add(this.pos(T).join(","));
     this.and8(p, 0x1f); this.or8(p, 0x80);
     if (this.u16(this.u16(0x9bc0) + 4) === this.heroFleet) this.gainExp(this.u16(this.u16(0x9bc2)), (0x0a * shipSlotByAddr(this.m, this.u16(T + 2)).maxDurability) & 0xffff);
     this.untarget(T);
@@ -2016,9 +1829,9 @@ export class NavalBattle {
     return btUmax(btUmin(0x32, v), 1);
   }
 
-  // d1eb 接舷动画
+  // d1eb 接舷动画 (_fx.board 由宽屏渲染器绘制)
   async boardAnim(T: number): Promise<void> {
-    const cur = this.u16(0x9bc2), win = this.c.win!, sys = this.c.sys, scr = this.c.scr, art = this.c.art;
+    const cur = this.u16(0x9bc2), sys = this.c.sys;
     const [cx, cy] = this.pos(cur), [tx, ty] = this.pos(T);
     if (!this.inView(cx, cy) && !this.inView(tx, ty)) return;
     this.c.sfx?.voice(0x0c02); this.c.sfx?.note(0x30);                // d2ea
@@ -2027,18 +1840,14 @@ export class NavalBattle {
       for (let k = 0; k < 3; k++) {
         const [x, y] = k % 2 ? [cx, cy] : [tx, ty];
         if (!this.inView(x, y)) continue;
-        const col = ((x - this.u8(0x9bef)) << 2) & 0xffff, yy = ((((y - this.u8(0x9bf0)) << 5) + ((x % 2) >= 1 ? 0x10 : 0))) & 0xffff;
         for (let i = 0; i < 8; i++) {
-          win.save(col, yy, 4, 0x20);                                     // 50c4
-          this._hdFx.board = { x, y, frame: tab[i] };
-          art?.drawSheetTile?.(scr, "board_fx", tab[i], col * 8, yy, { transparent: true });
+          this._fx.board = { x, y, frame: tab[i] };
           await sys.waitTicks(2);
-          this._hdFx.board = null;
-          this.restoreUnder();                                            // c744
+          this._fx.board = null;
         }
       }
     } finally {
-      this._hdFx.board = null;
+      this._fx.board = null;
     }
     this.c.sfx?.off();                                                  // d3d0: 9888
     this.drawShip(T); this.drawShip(cur);                               // c05d
@@ -2075,10 +1884,10 @@ export class NavalBattle {
 
   // bca4 是否
   async confirm(): Promise<number> {
-    const con = this.c.con!, l = con.left, r = con.right, x = con.x, y = con.y;
-    con.right = 0x4f; con.left = 0; con.x = 0; con.y = 0xc8;
+    const bar = this.msgBarOn;
+    this.msgBarOn = false;
     const v = await this.c.menu!.yesNo();
-    con.left = l; con.right = r; con.x = x; con.y = y;
+    this.msgBarOn = bar;
     return v;
   }
 
@@ -2097,11 +1906,9 @@ export class NavalBattle {
         if ((this.u8(bx + 0x0c) & 0x80) && this.u16(bx + 6) === B) { this.set16(bx + 6, 0); this.and8(bx + 0x0c, 0x7f); }
   }
 
-  // c6fa 擦掉一艘船
+  // c6fa 擦掉一艘船 (清掉图上的船位标记)
   erase(B: number): void {
     const [x, y] = this.pos(B);
-    if (this.inView(x, y)) this.tile(x, y);                             // c2a4 → c14e
-    this.miniDot(x, y, 0x405);                                          // be49(色 5)
     this.and8(this.mapAt(x, y), 0x1f);
   }
 
@@ -2248,11 +2055,7 @@ export class NavalBattle {
 
   // 国名 DS:08de (7 项)
   get nations(): Uint8Array[] {
-    return (this.sea.nationNames ??= this.sea.P.data.nations!.map(h => {
-      const v = btHex(h), o = new Uint8Array(v.length + 1);
-      o.set(v);
-      return o;
-    }));
+    return this.sea.nations;
   }
 
   async scWin(n: number): Promise<Scenario> {
@@ -2270,7 +2073,6 @@ export class NavalBattle {
     const message = this.c.message!;
     const menu = this.c.menu!;
     const bgm = this.c.bgm;
-    const graph = this.c.graph!;
     const win = this.c.win!;
     const rt = this.c.rt!;
     const palette = this.c.palette!;
@@ -2284,10 +2086,9 @@ export class NavalBattle {
       if (await this.ui.primitives.showStoryCard(() => ({
         picId,
         title,
-        text: toSimp(captureConsoleText(this.c, () => message(n, ...a))),
+        text: toSimp(this.c.messageString!(n, ...a)),
       }))) return;
-      if (picId !== null) graph.draw(picId, 0x78, 0x20);
-      win.shadowedSaved(7, 0xb0, 0x26, 0x90, 0);
+      win.open();
       await say(n, ...a);
     };
     const Y = (rt.year & 0xff) + 0x5dd, Mo = (rt.month & 0xff) + 1, D = (rt.day & 0xff) + 1;
@@ -2364,7 +2165,7 @@ export class NavalBattle {
       if (L.length < 0x14) item = getFleetOfficer(F, 0);
     }
     const money = (((F.funds + 1) & 0xffff) * 100) >>> 0;
-    if (!b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+    if (!b.beginWideTalk(null)) win.open();
     message(0x230, money);
     if (item !== 0xff) {
       message(0x231, m.item(item).nameBytes);                           // 5cde
@@ -2419,7 +2220,6 @@ export class NavalBattle {
       const picks = await this.ui.workbenches.runBattleCaptureSelect(
         this,
         { count: n, left, slots, captains, buildPrompt: () => b.captureMessage(0x22e, n, left) },
-        () => b.listSel().select(0x0e, n, b.captureMessage(0x22e, n, left)),
       );
       const claimed = new Set<number>();
       for (const pick of picks ?? []) {
@@ -2432,7 +2232,7 @@ export class NavalBattle {
       }
     }
     await this.closeAllWin();                                           // 2e09:3d2b
-    if (has) { b.fleetTable(); await b.distribute(Uint8Array.from(types), Uint16Array.from(amt)); }        // 1e628 / 1fcf7
+    if (has) await b.distribute(Uint8Array.from(types), Uint16Array.from(amt));
   }
 
   private emptyFleetBerths(): number[] {
@@ -2510,11 +2310,11 @@ export class NavalBattle {
     }
     D.setCountryStanding(hn, D.getCountryStanding(hn) - btUmin(this.rnd(5) + 0x0a, D.getCountryStanding(hn)));
     if (D.getCountryStanding(hn) <= 0x28) {
-      if (!b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+      if (!b.beginWideTalk(null)) win.open();
       message(0x238); await menu.waitPrompt(); await b.closeTalk();
       D.rank = 0; H.face = (H.face & 0xf0) | 6;
     } else if (D.rank && D.getCountryStanding(hn) <= 0x46) {
-      if (!b.beginWideTalk(null)) win.shadowedSaved(0x14, 0x80, 0x1e, 0x60, 0);
+      if (!b.beginWideTalk(null)) win.open();
       message(0x239); await menu.waitPrompt(); await b.closeTalk();
       D.rank = 0;
     } else return;
@@ -2533,20 +2333,15 @@ export class NavalBattle {
   // bd26
   async fadeOutField(): Promise<void> {
     const palette = this.c.palette!;
-    if (!palette.ending && !palette.invert) palette.stopCycle();
     await palette.fadeBlack();
   }
 
   // ff5c / 19ba1 / 851f 回到海上画面
   async backToSea(): Promise<void> {
     this.sea.b.endWideTalk();
-    if (this._origBattlePutc) {
-      this.c.con!.putc = this._origBattlePutc;
-      this._origBattlePutc = null;
-    }
     this.ui.stage.deactivateBattleStage();
     (this.c.scr as { _battleMsg?: string | null })._battleMsg = null;
-    this.c.art?.retainPortHdStyle?.(null);
+    this.c.art?.retainPortStyle?.(null);
     await this.fadeOutField();                                          // bd26
     if (this.c.palette!.ending) return;
     await this.sea.enterSea();
@@ -2558,7 +2353,7 @@ export async function launchSeaFortressBattle(runner: { c: GameContext }): Promi
   const c = runner.c;
   const sea = c.seaScene;
   const battle = sea?.P?.battle;
-  if (!sea || !battle?.coast || !battle.ds) return GAIDEN_FORTRESS_BATTLE_UNAVAILABLE;
+  if (!sea || !battle?.coastTiles || !battle.seed) return GAIDEN_FORTRESS_BATTLE_UNAVAILABLE;
   const m = c.state.model;
   if (c.art?.sheetUrl) {
     const u = c.art.sheetUrl("battle_fortress");

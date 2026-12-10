@@ -1,21 +1,17 @@
 // market.ts — 交易所状态与价格桥接 (现代工作台逻辑见 ui/buildings/market.ts)
-import type { GameClockRuntime, GameContext } from "../core/context.ts";
+import { assetCstr } from "../platform/asset_text.ts";
+import { nameItems } from "../data/name_items.ts";
+import type { GameClockRuntime, GameContext } from "../ports/context.ts";
 import { domS16, goodsCategory, hasTradeLicense, calcBuyPrice, calcSellPrice } from "../domain/economy.ts";
-import type { GameState } from "../game/state.ts";
+import type { GameState } from "../model/state.ts";
 import { GameConst } from "../model/flags.ts";
 import type { PortEconomyView, PortView, RegionPriceView, WorldModel } from "../model/schema_views.ts";
 import { appendTradeLog, heroShipSlot } from "../model/world_helpers.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import type { IGameUI } from "../ui/dos/protocol.ts";
-import type { PrintfArg } from "../ui/dos/printf.ts";
+import { getUI } from "../ports/protocol.ts";
+import type { IGameUI } from "../ports/protocol.ts";
+import type { PrintfArg } from "../text/printf.ts";
 import type { Buildings } from "./buildings.ts";
 
-const mHex = (s: string): Uint8Array => {
-  const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
-  const o = new Uint8Array(b.length + 1);
-  o.set(b);
-  return o;
-};
 const mS16 = domS16;
 
 // 0fea:e3e5 = 1e285 → 1e1ff 交易记录: 缓冲 [0c8e] 48 笔 × 16 bytes (DS.TRADE_LOGS); 满了就整体前移、写在最后一笔
@@ -25,9 +21,9 @@ export function marketTradeLog(st: GameState, rt: GameClockRuntime, kind: number
 
 export interface MarketTables {
   cats: Uint8Array[];
-  catEnd: number[];
+  catEnd: readonly number[];
   goods: Uint8Array[];
-  [key: string]: Uint8Array[] | number[] | Uint8Array;
+  none: Uint8Array;
 }
 
 export class Market {
@@ -37,12 +33,11 @@ export class Market {
   constructor(b: Buildings) {
     this.b = b;
     const M = b.p.P.data.market!;
-    const D = b.p.P.data as { goods: string[] };
     this.T = {
-      cats: M.cats.map(mHex),
-      catEnd: M.catEnd,
-      goods: D.goods.map(mHex),
-      ...Object.fromEntries(Object.entries(M.fmt).map(([k, v]) => [k, mHex(v)])),
+      cats: nameItems(b.c, "goodsCategories").map(s => assetCstr(b.c, s)),
+      catEnd: b.p.P.fleet?.tab.goodsCat ?? [],
+      goods: nameItems(b.c, "goods").map(s => assetCstr(b.c, s)),
+      none: assetCstr(b.c, M.fmt.none),
     };
   }
 
@@ -57,12 +52,6 @@ export class Market {
   set money(v: number) { this.b.money = v; }
   wait(): Promise<void> { return this.b.wait(); }
   greet(n: number, ...a: PrintfArg[]): void { this.b.greet(n, ...a); }
-  async crewSays(n: number, ...a: PrintfArg[]): Promise<void> {
-    this.b.crewSpeaks([4, 3, 5, 2, 6]);
-    this.c.message!(n, ...a);
-    await this.wait();
-    await this.b.closeTalk();
-  }   // seg0:9076 + 消息
   goodsName(g: number): Uint8Array { return this.T.goods[g] ?? Uint8Array.of(0); }
 
   // 2441e 商品分类: 第一个 DS:0784[i] > g 的 i, 没有 = 0
@@ -124,6 +113,6 @@ export class Market {
   }
 
   async run(): Promise<unknown> {
-    return this.ui.workbenches.runMarket(this, async () => {});
+    return this.ui.workbenches.runMarket?.(this);
   }
 }

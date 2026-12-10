@@ -1,8 +1,7 @@
 // commands.ts — 港口画面右侧 4 个指令按钮 (MAIN.EXE 0FEA:1b8c8 → DS:a642 远程函数表) 与其在港内可用的子功能
-import type { GameClockRuntime, GameContext } from "../core/context.ts";
-import type { ScreenSnapshot } from "../core/screen.ts";
+import type { GameClockRuntime, GameContext } from "../ports/context.ts";
 import { Title } from "../game/title.ts";
-import type { GameState } from "../game/state.ts";
+import type { GameState } from "../model/state.ts";
 import { GameConst, ItemFlag, OptionFlag, SeaFlag2, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
 import type { ItemView, WorldModel } from "../model/schema_views.ts";
 import {
@@ -21,31 +20,25 @@ import {
   setSeaCooldown,
   setWaterRationPct,
 } from "../model/world_helpers.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import type { IGameUI } from "../ui/dos/protocol.ts";
-import { captureConsoleText, decodeCleanCstr, toSimp } from "../ui/text_util.ts";
+import { getUI } from "../ports/protocol.ts";
+import type { IGameUI } from "../ports/protocol.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
 import { Buildings } from "./buildings.ts";
+import { assetCstr } from "../platform/asset_text.ts";
+import { nameItems } from "../data/name_items.ts";
 import type { PortScene } from "./port.ts";
-import { PortMove } from "./portmove.ts";
 import type { SeaScene } from "./sea.ts";
+import { encodeFleetWindSpeedRegion } from "../data/fleet_tables.ts";
 
-const cmHex = (s: string): Uint8Array => {
-  const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
-  const o = new Uint8Array(b.length + 1);
-  o.set(b);
-  return o;
-};
 const cmStrlen = (s: ArrayLike<number>): number => { let n = 0; while (n < s.length && s[n]) n++; return n; };
 const cmUmin = (a: number, b: number): number => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);     // seg0:4d7c (无号)
 
 export type CommandsSceneHost = PortScene & Partial<SeaScene> & { tile?: (t: number) => Uint8Array };
 
 export interface CommandsTables {
-  gunW: number[];
-  goodsCat: number[];
+  cannonWeight: number[];
   cannons: Uint8Array[];
   skills: Uint8Array[];
-  [key: string]: unknown;
 }
 
 export class Commands {
@@ -53,19 +46,17 @@ export class Commands {
   c: GameContext;
   S: Record<string, Uint8Array>;
   T: CommandsTables;
-  pressSave?: ScreenSnapshot | null;
+  private windFactors?: Uint8Array;
   posts: number[] = [0xff, 0xff, 0xff];
 
   constructor(scene: CommandsSceneHost) {
     this.p = scene;
     this.c = scene.c;
-    const J = scene.P.commands as { str: Record<string, string>; tab: { gunW: number[]; goodsCat: number[]; [k: string]: unknown }; ptr: { skills: string[] } };
-    this.S = Object.fromEntries(Object.entries(J.str).map(([k, v]) => [k, cmHex(v)]));
-    const D = scene.P.data;
-    const h = (a: string[]): Uint8Array[] => a.map(cmHex);
-    this.T = { ...J.tab, cannons: h(D.build!.cannons), skills: h(J.ptr.skills) };
+    const J = scene.P.commands as { str: Record<string, string>; cannonWeight: number[] };
+    this.S = Object.fromEntries(Object.entries(J.str).map(([k, s]) => [k, assetCstr(this.c, s)]));
+    const labels = (group: "cannons" | "skills"): Uint8Array[] => nameItems(this.c, group).map(s => assetCstr(this.c, s));
+    this.T = { cannonWeight: J.cannonWeight, cannons: labels("cannons"), skills: labels("skills") };
     this.c.persons ??= new Array(0x50).fill(0);
-    this.c.barColors ??= [0, 0];                                       // DS:bafa / bafc (BSS 初值 0, seg0:9376 设置)
   }
 
   get st(): GameState { return this.c.state; }
@@ -74,12 +65,19 @@ export class Commands {
   get rt(): GameClockRuntime { return this.c.rt!; }
   get ui(): IGameUI { return getUI(this.c); }
 
+  windFactor(index: number): number {
+    const fleet = this.p.P.fleet;
+    const bytes = this.windFactors ??= fleet?.dsLow
+      ? encodeFleetWindSpeedRegion(fleet.dsLow)
+      : new Uint8Array(0);
+    return bytes[index] ?? 0;
+  }
+
   // ================= 1b8c8 后半: 指令按钮 n (0..3) =================
   async button(n: number): Promise<void> {
     const { sys, menu } = this.c;
     const mnu = menu! as unknown as { wideAnchorCmd: number };
     sys.mouseHide();
-    this.press(n);                                                     // seg0:9396
     mnu.wideAnchorCmd = n;
     try {
       switch (n) {
@@ -90,32 +88,13 @@ export class Commands {
       }
     } finally {
       mnu.wideAnchorCmd = -1;
-      this.release(n);                                                 // seg0:937e
       sys.mouseShow();
     }
   }
 
   // seg0:9396 按钮凹下
-  press(n: number): void {
-    this.ui.stage.runClassicOnly(() => {
-      const { scr, gfx, art } = this.c;
-      const y = 0x48 + 0x50 * n;
-      this.pressSave = scr.saveRegion(0x4d * 8, y, 24, 0x50);
-      if (this.m.globals.options & OptionFlag.ANIMATION) {
-        art?.drawSheetTile(scr, "hud_buttons", n, 0x4d * 8, y);
-      } else {
-        scr.glyphMode(0x4d, y, 3, 0x50, gfx!.subarray(0), 0x107);
-      }
-    });
-  }
 
   // seg0:937e 还原 (2997)
-  release(n: number): void {
-    this.ui.stage.runClassicOnly(() => {
-      if (!this.pressSave) return;
-      this.c.scr.restoreRegion(this.pressSave, 0, 0x48 + 0x50 * n, 0x50);
-    });
-  }
 
   // 20b0c 右侧菜单 (y, 项目)
   async popMenu(y: number, items: Uint8Array[], title = ""): Promise<number> {
@@ -136,15 +115,6 @@ export class Commands {
     }
   }
 
-  // 20b40 重画地图窗口 (不画主角) → 淡入 → 清键盘
-  async redrawMap(): Promise<void> {
-    const p = this.p;
-    p.clearCache();
-    p.drawMap();
-    await this.c.palette!.fadeToTarget();
-    this.c.sys.flush();
-  }
-
   // 1721f 依目前位置重新进入港口 (8c53) 或海上 (851f)
   async reenter(): Promise<void> {
     if (this.m.globals.port !== GameConst.EMPTY_SLOT) await this.p.enter();
@@ -160,7 +130,7 @@ export class Commands {
   // 294bf
   smallWin(): void {
     if (this.b.beginWideTalk(null)) return;
-    this.c.win!.shadowedSaved(0x12, 0x30, 0x1c, 0x60, 0);
+    this.c.win!.open();
   }
 
   async waitClose(): Promise<void> {
@@ -176,13 +146,9 @@ export class Commands {
     return decodeCleanCstr(this.c.codec, bts);
   }
 
-  cap(fn: () => void): string {
-    return captureConsoleText(this.c, fn);
-  }
-
   // ================= 情报 1fd9:0e33 (20bc3) =================
   async info(initialTab = 0): Promise<void> {
-    await this.ui.workbenches.runInfoHub(this, async () => {}, initialTab);
+    await this.ui.workbenches.runInfoHub?.(this, initialTab);
   }
 
   discList(first?: boolean): number {
@@ -200,11 +166,10 @@ export class Commands {
   }
 
   // ---- 0 自舰队情报 1d65e → 1d0e8(主角舰队) ----
-  shipInfo(slot: number, x: number) {
+  shipInfo(slot: number) {
     const m = this.m;
-    const { scr, graph, con, printf, message, win } = this.c;
+    const { scr } = this.c;
     const b = this.b;
-    const S0 = this.S;
     const T = this.T;
     const lab = this.c.menuItems!(0x29);
     const S = heroShipSlot(m, slot);
@@ -217,82 +182,37 @@ export class Commands {
     const sup = [Math.trunc(s16(M.water) / 10), Math.trunc(s16(M.food) / 10), s16(M.material), s16(M.ammo)];
     const cur = [S.durability, S.turn, S.propulsion, S.crew, M.morale, this.c.cargoUsed!(slot), (this.c.cargoUsed!(slot) + S.guns + S.crew) & 0xffff];   // 5d36 / 5d8b
     const max = [S.maxDurability, TR.turn, TR.propulsion, ship.maxCrew, 100, ship.maxCargo, TR.capacity];
-    win!.frame(x, 0x20, 0x29, 0x150, 0);
-    graph!.draw(ship.type + 0x1c, (x + 2) << 3, 0x30);                   // seg0:8050
-    con!.puts(S0.siColor);
     const fh = M.figurehead;
-    if (fh) this.c.art?.drawEntry(scr, this.c.art.figureheadEntry(fh), (x + 0x13) * 8, 0x30);
-    for (let r = 0; r < 2; r++) {
-      for (let c = 0; c < 2; c++) {
-        this.c.art?.drawSheetTile(scr, "supply_icons", 2 * r + c, (c * 7 + x + 0x1a) * 8, r * 0x28 + 0x30);
-        con!.setCursor((c + 4) * 7 + x, r * 0x28 + 0x40);
-        printf!(S0.n4, sup[2 * r + c]);
-      }
-    }
-    scr.fillCols(x + 0x14, 0x80, 1, 0xe0, 2);
-    con!.left = x + 2;
-    con!.setCursor(con!.left, 0x98);
-    printf!(S0.siClass, tmpl.nameBytes);
-    con!.setCursor(con!.left, 0xa8);
-    message!(0x374, ship.nameBytes);
-    message!(0x375, cap.givenNameBytes);
-    message!(0x377, T.cannons[S.flags & 7]);
-    con!.left++;
-    con!.setCursor(con!.left, 0xea);
-    if (S.flags & 7) message!(0x378, S.guns, ship.maxGuns, s16(T.gunW[S.flags & 7] * S.guns));
-    con!.left--;
-    con!.setCursor(con!.left, 0x100);
-    message!(0x379);
     const s0 = S.crew;
     const a = Math.trunc(((M.lookRatio * s0) >>> 0) / 100) & 0xffff;
     const bb = Math.trunc(((M.navRatio * s0) >>> 0) / 100) & 0xffff;
-    con!.setCursor(con!.left, 0x112);
-    message!(0x37a, a, bb, (s0 - a - bb) & 0xffff);
-    con!.setCursor(con!.left, 0x128);
-    message!(0x37b, TR.minCrew);
-    con!.left += 2;
-    con!.setCursor(con!.left, 0x13a);
-    message!(0x37c);
     const pct = Math.trunc((100 * cur[6]) / (s16(max[6]) || 1)) & 0xffff;
-    if (pct > 0x4f) con!.puts(S0.siHi);
-    else if (pct > 0x1e) con!.puts(S0.siMid);
-    message!(0x37d, pct);
-    con!.setCursor(con!.left, 0x14c);
-    message!(0x37e, (b.shipSpeed(slot) + 1) >> 1);
-    this.c.barColors = [2, 1];                                          // seg0:9376(2, 1)
-    for (let i = 0; i < 7; i++) {
-      con!.setCursor(x + 0x16, (i + 4) << 5);
-      message!(0x37f, lab[i], cur[i], max[i]);
-      this.barFrame(x + 0x18, (i << 5) + 0x94, 1);
-      this.bar(x + 0x18, (i << 5) + 0x94, Math.trunc((100 * cur[i]) / (s16(max[i]) || 1)), 1);
-    }
-    if (this.c.codec && this.c.art && scr.hdCtx) {
+    if (this.c.codec && this.c.art && scr.canvas) {
       const dec = (bts: Uint8Array): string => this.dec(bts);
-      const capFn = (fn: () => void): string => this.cap(fn);
       const cannonIdx = S.flags & 7;
-      const gunWeight = cannonIdx ? s16(T.gunW[cannonIdx] * S.guns) : 0;
+      const gunWeight = cannonIdx ? s16(T.cannonWeight[cannonIdx] * S.guns) : 0;
       const deckCrew = (s0 - a - bb) & 0xffff;
       const speedKt = (b.shipSpeed(slot) + 1) >> 1;
       const leftLines = [
         dec(tmpl.nameBytes),
-        capFn(() => message!(0x374, ship.nameBytes)),
-        capFn(() => message!(0x375, cap.givenNameBytes)),
-        capFn(() => message!(0x377, T.cannons[cannonIdx])),
+        this.c.messageString!(0x374, ship.nameBytes),
+        this.c.messageString!(0x375, cap.givenNameBytes),
+        this.c.messageString!(0x377, T.cannons[cannonIdx]),
       ];
       if (cannonIdx) {
-        leftLines.push(capFn(() => message!(0x378, S.guns, ship.maxGuns, gunWeight)));
+        leftLines.push(this.c.messageString!(0x378, S.guns, ship.maxGuns, gunWeight));
       }
       leftLines.push(
-        capFn(() => {
-          message!(0x379);
-          message!(0x37a, a, bb, deckCrew);
+        this.c.composeText!(t => {
+          t.message(0x379);
+          t.message(0x37a, a, bb, deckCrew);
         }),
-        capFn(() => message!(0x37b, TR.minCrew)),
-        capFn(() => {
-          message!(0x37c);
-          message!(0x37d, pct);
+        this.c.messageString!(0x37b, TR.minCrew),
+        this.c.composeText!(t => {
+          t.message(0x37c);
+          t.message(0x37d, pct);
         }),
-        capFn(() => message!(0x37e, speedKt)),
+        this.c.messageString!(0x37e, speedKt),
       );
       const data = {
         typeId: ship.type,
@@ -300,7 +220,7 @@ export class Commands {
         supplies: sup,
         leftLines: leftLines.filter(Boolean),
         meta: {
-          shipTitle: capFn(() => message!(0x374, ship.nameBytes)),
+          shipTitle: this.c.messageString!(0x374, ship.nameBytes),
           shipClass: dec(tmpl.nameBytes),
           captainName: dec(cap.givenNameBytes),
           cannonName: dec(T.cannons[cannonIdx]),
@@ -325,18 +245,16 @@ export class Commands {
   }
 
   // ---- 2 人物情报 1d6bf ----
-  personInfo(n: number, x: number, mode: number) {
+  personInfo(n: number, mode: number) {
     const m = this.m;
     const g = m.globals;
-    const { scr, con, printf, message, kao, win } = this.c;
+    const { scr } = this.c;
     const b = this.b;
     const S0 = this.S;
     const T = this.T;
     const P = m.person(n);
     const H = m.heroInfo();
     const isHero = n === g.hero;
-    const xs = [0x0e, 0x13, 0x1c, 0x21, 0x0e];
-    const ys = [0x118, 0x118, 0x118, 0x118, 0x130];
     let si7 = 0;
     let shipR = null;
     if (mode) {
@@ -353,73 +271,19 @@ export class Commands {
       }
       if (si7 !== 0xff) shipR = m.ship(heroShipSlot(m, si7).ship);
     }
-    win!.frame(x, 0x20, 0x28, 0x160, 0);
-    kao!.drawPerson(scr, personRawBytes(P), x + 2, 0x30);
-    scr.fillCols(x + 0x0c, 0x90, 1, 0xe0, 2);
-    con!.left = x + 0x0b;
-    con!.setCursor(con!.left, 0x30);
-    con!.puts(S0.piColor);
-    if (mode) {
-      if (si7 !== 0xff) message!(0x39d, shipR!.nameBytes);
-      message!(0x380, b.T.crewRoles[P.role]);
-    }
-    message!(0x381, P.givenNameBytes, P.familyNameBytes);
-    message!(0x382, P.age);
-    this.c.barColors = [2, 1];
-    for (let i = 0; i < 7; i++) {
-      con!.setCursor(x + 2, (i << 5) + 0x90);
-      printf!(S0.piStat, b.T.stats[i], P.getStats(i));
-      this.barFrame(x + 2, (i << 5) + 0xa4);
-      this.bar(x + 2, (i << 5) + 0xa4, P.getStats(i));
-    }
-    con!.left = x + 0x0e;
-    con!.setCursor(con!.left, 0x90);
-    if (mode) {
-      if (isHero) {
-        message!(0x383);
-        const ti = H.rank;
-        if (ti) printf!(S0.piTitle, g.hero === 5 ? b.T.ottomanTitles[ti] : b.T.titles[ti]);
-        else message!(0x384);
-      } else {
-        for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
-          if (m.partyCrew(i) === n) message!(0x385, 10 * getPartySalaryUnit(m, i));
-        }
-      }
-    }
-    message!(0x386, P.navLevel);
-    con!.left += 6;
-    con!.setCursor(con!.left, -1);
-    message!(0x387, P.navExp);
-    con!.left -= 6;
-    con!.setCursor(con!.left, -1);
-    message!(0x388, P.battleLevel);
-    con!.left += 6;
-    con!.setCursor(con!.left, -1);
-    message!(0x389, P.battleExp);
-    con!.left -= 6;
-    con!.setCursor(con!.left, -1);
-    message!(0x38a, this.p.nations[P.face & 0x0f]);
-    message!(0x38b);
-    for (let i = 0; i < 5; i++) {
-      message!(0x38c);
-      if (P.skills & (0x10 >> i)) message!(0x38d);
-      con!.setCursor(xs[i] + x, ys[i] + 0x20);
-      message!(0x380, T.skills[i]);
-    }
-    message!(0x38c);
-    if (this.c.codec && this.c.art && scr.hdCtx) {
+    if (this.c.codec && this.c.art && scr.canvas) {
       const dec = (bts: Uint8Array): string => this.dec(bts);
-      const cap = (fn: () => void): string => this.cap(fn);
-      const fullName = cap(() => message!(0x381, P.givenNameBytes, P.familyNameBytes));
+
+      const fullName = this.c.messageString!(0x381, P.givenNameBytes, P.familyNameBytes);
       const headerLines = [
         fullName,
-        cap(() => message!(0x382, P.age)),
+        this.c.messageString!(0x382, P.age),
       ];
-      const shipLabel = mode && si7 !== 0xff ? cap(() => message!(0x374, shipR!.nameBytes)) : "";
+      const shipLabel = mode && si7 !== 0xff ? this.c.messageString!(0x374, shipR!.nameBytes) : "";
       const roleLabel = mode ? dec(b.T.crewRoles[P.role]) : "";
       if (mode) {
-        const shipTxt = si7 !== 0xff ? cap(() => message!(0x39d, shipR!.nameBytes)) : "";
-        const roleTxt = cap(() => message!(0x380, b.T.crewRoles[P.role]));
+        const shipTxt = si7 !== 0xff ? this.c.messageString!(0x39d, shipR!.nameBytes) : "";
+        const roleTxt = this.c.messageString!(0x380, b.T.crewRoles[P.role]);
         headerLines.push([shipTxt, roleTxt].filter(Boolean).join("  "));
       }
       const detailLines: string[] = [];
@@ -435,31 +299,31 @@ export class Commands {
             titleValue = prNames[Math.max(0, Math.min(3, ti))];
             detailLines.push(`${titleLabel}  ${titleValue}`);
           } else {
-            titleLabel = cap(() => message!(0x383)).replace(/[/／:：\s]+$/g, "") || "爵位";
+            titleLabel = this.c.messageString!(0x383).replace(/[/／:：\s]+$/g, "") || "爵位";
             titleValue = ti
               ? dec(g.hero === 5 ? b.T.ottomanTitles[ti] : b.T.titles[ti])
-              : (cap(() => message!(0x384)).trim() || "无");
-            detailLines.push(cap(() => {
-              message!(0x383);
-              if (ti) printf!(S0.piTitle, g.hero === 5 ? b.T.ottomanTitles[ti] : b.T.titles[ti]);
-              else message!(0x384);
+              : (this.c.messageString!(0x384).trim() || "无");
+            detailLines.push(this.c.composeText!(t => {
+              t.message(0x383);
+              if (ti) t.printf(S0.piTitle, g.hero === 5 ? b.T.ottomanTitles[ti] : b.T.titles[ti]);
+              else t.message(0x384);
             }));
           }
         } else {
           for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
             if (m.partyCrew(i) === n) {
               salary = 10 * getPartySalaryUnit(m, i);
-              detailLines.push(cap(() => message!(0x385, salary!)));
+              detailLines.push(this.c.messageString!(0x385, salary!));
               break;
             }
           }
         }
       }
       detailLines.push(
-        cap(() => message!(0x386, P.navLevel)) + "  " + cap(() => message!(0x387, P.navExp)),
-        cap(() => message!(0x388, P.battleLevel)) + "  " + cap(() => message!(0x389, P.battleExp)),
-        cap(() => message!(0x38a, this.p.nations[P.face & 0x0f])),
-        cap(() => message!(0x38b)),
+        this.c.messageString!(0x386, P.navLevel) + "  " + this.c.messageString!(0x387, P.navExp),
+        this.c.messageString!(0x388, P.battleLevel) + "  " + this.c.messageString!(0x389, P.battleExp),
+        this.c.messageString!(0x38a, this.p.nations[P.face & 0x0f]),
+        this.c.messageString!(0x38b),
         T.skills.map((sk, i) => ((P.skills & (0x10 >> i)) ? "○ " : "· ") + dec(sk)).join("   "),
       );
       const faceId = (P.portrait & 0xc000) ? 0 : (P.portrait & 0xff);
@@ -496,7 +360,7 @@ export class Commands {
   // ---- 3 主公情报 1cc11 ----
   bestPort(g: number): number {
     const m = this.m;
-    const cats = this.T.goodsCat;
+    const cats = this.p.P.fleet?.tab.goodsCat ?? [];
     let best = 0;
     let port = 0;
     let cat = 0;
@@ -518,64 +382,12 @@ export class Commands {
     return port;
   }
 
-  // ---- 6 发现物情报 1d084: 清单 0x92 → 发现物数据 ----
-  async portMap(): Promise<void> {
-    await this.ui.workbenches.runPortMap(
-      this,
-      () => this.dec(this.c.menuItems!(0x1a)[9]),
-      async () => {
-        const { sys, menu } = this.c;
-        sys.flush();
-        await menu!.waitRelease();
-        await menu!.waitPress();
-        await menu!.waitRelease();
-      },
-    );
-  }
 
-  // 1d710 模式 2: 地图第 (bc, br) 块 24×24 格以 8×8 缩小图块画于 (栏 col, y)
-  miniQuad(col: number, y: number, bc: number, br: number): void {
-    const p = this.p;
-    const fb = this.c.scr.fb;
-    const M = p.map;
-    bc %= 0x5a;
-    for (let r = 0; r < 24; r++) {
-      for (let c = 0; c < 24; c++) {
-        const px = p.tile!(M[(br * 24 + r) * 0x60 + bc * 24 + c]);
-        const o = (y + r * 8) * 640 + (col + c) * 8;
-        // 1d8ac: DS:a7b8 把每 4 个像素 (半个字节) 缩成第 0 与第 3 个像素; 只取偶数行
-        for (let yy = 0; yy < 8; yy++) {
-          for (let xx = 0; xx < 8; xx++) fb[o + yy * 640 + xx] = px[(yy * 2) * 16 + (xx >> 1) * 4 + (xx & 1) * 3];
-        }
-      }
-    }
-    this.c.scr.dirty = true;
-  }
 
-  // 1fd9:1f9d 矩形外框
-  clipRect(x0: number, y0: number, x1: number, y1: number, color: number, [cx0, cy0, cx1, cy1]: [number, number, number, number]): void {
-    const s = this.c.scr;
-    const v = (x: number, ya: number, yb: number): void => {
-      if (x < cx0 || x > cx1) return;
-      const a = Math.max(Math.min(ya, yb), cy0);
-      const b = Math.min(Math.max(ya, yb), cy1);
-      if (a <= b) s.line(x, a, x, b, color);
-    };
-    const h = (y: number, xa: number, xb: number): void => {
-      if (y < cy0 || y > cy1) return;
-      const a = Math.max(Math.min(xa, xb), cx0);
-      const b = Math.min(Math.max(xa, xb), cx1);
-      if (a <= b) s.line(a, y, b, y, color);
-    };
-    v(x0, y0, y1);
-    h(y1, x0, x1);
-    v(x1, y0, y1);
-    h(y0, x0, x1);
-  }
 
   // ================= 经营 1fd9:0fdc (20d6c) =================
   async manage(initialTab = 0): Promise<void> {
-    await this.ui.workbenches.runFleetHub(this, async () => {}, initialTab);
+    await this.ui.workbenches.runFleetHub?.(this, initialTab);
   }
 
   setCaptain(slot: number, p: number): void {
@@ -600,7 +412,7 @@ export class Commands {
     M.captain = p;
   }
 
-  winE2(): void { this.c.win!.shadowedSaved(0x10, 0xa0, 0x24, 0x48, 1); }       // 1e89e
+  winE2(): void { this.c.win!.open(); }       // 1e89e
 
   // 1ed2d 人事变更
   async setPost(k: number): Promise<void> {
@@ -616,7 +428,7 @@ export class Commands {
     const P = m.person(p);
     const r = P.role;
     if (r === 2) {
-      if (await this.ui.primitives.notice(() => this.cap(() => message!(0xe3, P.givenNameBytes, roles[3 + k])))) return;
+      if (await this.ui.primitives.notice(() => this.c.messageString!(0xe3, P.givenNameBytes, roles[3 + k]))) return;
       this.winE2();
       message!(0xe3, P.givenNameBytes, roles[3 + k]);
       await this.waitClose();
@@ -626,7 +438,7 @@ export class Commands {
     if (cur < 0x78) m.person(cur).role = 6;
     P.role = k + 3;
     if (k < 3) this.posts[k] = p;
-    if (await this.ui.primitives.notice(() => this.cap(() => message!(0xe4, P.givenNameBytes, roles[P.role])))) return;
+    if (await this.ui.primitives.notice(() => this.c.messageString!(0xe4, P.givenNameBytes, roles[P.role]))) return;
     this.winE2();
     message!(0xe4, P.givenNameBytes, roles[P.role]);
     await this.waitClose();
@@ -655,22 +467,15 @@ export class Commands {
     const S = heroShipSlot(m, slot);
     const ship = m.ship(S.ship);
     if (M.captain === m.globals.hero) {
-      if (await this.ui.primitives.notice(() => this.cap(() => message!(0xe9)))) return;
-      this.c.win!.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 1);
+      if (await this.ui.primitives.notice(() => this.c.messageString!(0xe9))) return;
+      this.c.win!.open();
       message!(0xe9);
       await menu!.waitPrompt();
       await this.c.win!.close();
       return;
     }
     const yes = await this.ui.primitives.confirmDialog(
-      () => this.cap(() => message!(0xea, ship.nameBytes)),
-      async () => {
-        this.c.win!.shadowedSaved(0x10, 0xa0, 0x24, 0x80, 1);
-        message!(0xea, ship.nameBytes);
-        const r = await menu!.yesNo();
-        await this.c.win!.close();
-        return Boolean(r);
-      },
+      () => this.c.messageString!(0xea, ship.nameBytes),
     );
     if (yes) {
       b.removeShip(slot);
@@ -757,12 +562,11 @@ export class Commands {
 
   async order(): Promise<void> {
     const items = this.c.menuItems!(0x1c).slice(0, 6);
-    await this.ui.workbenches.runOrderHub(this, items, async () => {});
-    await this.ui.stage.runClassicAsync(() => this.redrawMap());
+    await this.ui.workbenches.runOrderHub?.(this, items);
   }
 
   async formation(title = ""): Promise<void> {
-    await this.ui.workbenches.runFormation(this, title, async () => {});
+    await this.ui.workbenches.runFormation?.(this, title);
   }
 
   fmApply(old: number[], nw: number[]): void {
@@ -827,7 +631,7 @@ export class Commands {
       }
       if (found) break;
     }
-    return this.cap(() => (who === p ? this.c.message!(0xdd) : this.c.message!(0xde, m.person(p).givenNameBytes)));
+    return who === p ? this.c.messageString!(0xdd) : this.c.messageString!(0xde, m.person(p).givenNameBytes);
   }
 
   crewRoleLabel(p: number): string {
@@ -840,15 +644,13 @@ export class Commands {
     const g = this.m.globals;
     const { menu, palette } = this.c;
     const items = this.c.menuItems!(g.seaFlags2 & SeaFlag2.STOPPED ? 0x2e : 0x1d).slice(0, 6);
-    const pm = this.ui.stage.appendClassicNavItems(items, () => (PortMove.enabled(this.c) ? PortMove.label(this.c) : null));
     let si = 0;
     while (!palette!.ending) {                                         // 20fd9: [03ea] == 0
       if (si) break;
       if (g.seaFlags2 & SeaFlag2.LANDED_MASK) menu!.disabled |= 7;
       if (g.port !== GameConst.EMPTY_SLOT) menu!.disabled |= 0x0f;
       if (!this.itemList()) menu!.disabled |= 0x10;
-      if (pm && g.port === GameConst.EMPTY_SLOT) menu!.disabled |= 0x40;
-      const r = await this.popMenu(pm ? 0xc8 : 0xe0, items, "航海术");
+      const r = await this.popMenu(0xe0, items, "航海术");
       switch (r) {
         case 0: await this.p.delegate?.(); si = 1; break;              // 2e09:3223 委任 (以下 4 项在港时禁用; scenes/sea.js)
         case 1: await this.p.stopToggle?.(); si = 1; break;            // 20ee3 停船 / 出航
@@ -856,11 +658,9 @@ export class Commands {
         case 3: await this.p.land?.(); si = 1; break;                  // 2e09:6e37 = 34ec7 登陆
         case 4: await this.belongings(); break;                        // 29a4c (不结束)
         case 5: si = await this.functions(); break;                    // 215bd
-        case 6: si = await PortMove.choose(this); break;               // 扩充功能: 港内移动 (scenes/portmove.ts)
         default: si = 1;
       }
     }
-    await this.ui.stage.runClassicAsync(() => this.redrawMap());
   }
 
   // 0fea:32a6 = 13146 随身物 (DS:2e57, 20 格, FF = 空) → [0538], 返回个数
@@ -877,7 +677,7 @@ export class Commands {
 
   // 29a4c 随身物
   async belongings(): Promise<void> {
-    await this.ui.workbenches.runBelongings(this, async () => {});
+    await this.ui.workbenches.runBelongings?.(this);
   }
 
   toggleEquipDirect(it: number) {
@@ -940,7 +740,7 @@ export class Commands {
     return list;
   }
 
-  async runModernAction(action: string | { type: string; tab?: number; slotKey?: number | "auto"; itemId?: number }): Promise<void> {
+  async runAction(action: string | { type: string; tab?: number; slotKey?: number | "auto"; itemId?: number }): Promise<void> {
     const m = this.m;
     const g = m.globals;
     const atSea = g.port === GameConst.EMPTY_SLOT;
@@ -950,10 +750,10 @@ export class Commands {
       case "info": await this.info(); break;
       case "manage": await this.manage(typeof action === "object" ? (action.tab ?? 0) : 0); break;
       case "belongings": await this.belongings(); break;
-      case "lord": await this.ui.workbenches.runModernLordModal(this, async () => {}); break;
+      case "lord": await this.ui.workbenches.runLordModal?.(this); break;
       case "map":
         if (!getWorkState(m).exploreTotal) break;
-        await this.ui.workbenches.runMapModal(this, {
+        await this.ui.workbenches.runMapModal?.(this, {
           canDelegate: atSea && Boolean(this.p.canDelegate?.()),
           onDelegatePort: (pid: number) => {
             if (this.p.delegateToPort?.(pid)) {
@@ -1024,17 +824,17 @@ export class Commands {
 
   // 2962f 用不了
   async cantUse(t: number): Promise<void> {
-    const { con } = this.c;
+    const { textOut } = this.c;
     const S = this.S;
     this.smallWin();
-    if (t <= 3) con!.puts(S.kWeapon);
-    else if (t === 4) con!.puts(S.kShield);
+    if (t <= 3) textOut!.puts(S.kWeapon);
+    else if (t === 4) textOut!.puts(S.kShield);
     else if (t === 5) {
-      con!.puts(S.kDefense);
-      con!.puts(S.kWeapon);
-    } else if (t === 6) con!.puts(S.kArmor);
-    else con!.puts(S.kThing);
-    con!.puts(S.cantUse);
+      textOut!.puts(S.kDefense);
+      textOut!.puts(S.kWeapon);
+    } else if (t === 6) textOut!.puts(S.kArmor);
+    else textOut!.puts(S.kThing);
+    textOut!.puts(S.cantUse);
     await this.waitClose();
   }
 
@@ -1103,7 +903,7 @@ export class Commands {
 
   // 29710 种类 8
   async useTool(it: number): Promise<void> {
-    const { con, printf } = this.c;
+    const { textOut, printf } = this.c;
     const S = this.S;
     const k = it - 0x17;
     if (k < 0 || k > 5) return this.cantUse(8);
@@ -1113,7 +913,7 @@ export class Commands {
       printf!(S.hour, Math.trunc(t / 3));
       if (t % 3) printf!(S.minute, (t % 3) * 2);
     } else {
-      con!.puts(k === 2 ? S.meow : S.farSight);
+      textOut!.puts(k === 2 ? S.meow : S.farSight);
     }
     await this.waitClose();
   }
@@ -1122,15 +922,15 @@ export class Commands {
   async useMedicine(it: number): Promise<void> {
     const m = this.m;
     const g = m.globals;
-    const { con } = this.c;
+    const { textOut } = this.c;
     const S = this.S;
     if (it === 0x29) {
       this.smallWin();
       if ((g.weather & 0x10) === 0x10) {
         g.weather &= 0xef;
-        con!.puts(S.ratGone);
+        textOut!.puts(S.ratGone);
       } else {
-        con!.puts(S.noTrouble);
+        textOut!.puts(S.noTrouble);
       }
       await this.waitClose();
     } else if (it === 0x2a) {
@@ -1138,10 +938,10 @@ export class Commands {
       if ((g.weather & 0x0f) === 1) {
         g.weather &= 0xf0;
         this.c.palette!.selectTimePalette(this.rt.time, g.port === GameConst.EMPTY_SLOT, g.weather);     // 0fea:98ce = 1976e
-        con!.puts(this.rt.time >= 0x0c && this.rt.time < 0x3c ? S.stormDay : S.stormNight);
+        textOut!.puts(this.rt.time >= 0x0c && this.rt.time < 0x3c ? S.stormDay : S.stormNight);
         this.c.sfx?.off();                                             // 297b4: 9888
       } else {
-        con!.puts(S.noTrouble2);
+        textOut!.puts(S.noTrouble2);
       }
       setSeaCooldown(m, this.c.sys.rng.random(6) + 0x0a);
       await this.waitClose();
@@ -1149,9 +949,9 @@ export class Commands {
       this.smallWin();
       if ((g.weather & 0x20) === 0x20) {
         g.weather &= 0xdf;
-        con!.puts(S.scurvyCured);
+        textOut!.puts(S.scurvyCured);
       } else {
-        con!.puts(S.good);
+        textOut!.puts(S.good);
       }
       await this.waitClose();
     } else {
@@ -1178,9 +978,7 @@ export class Commands {
           const o = g.options;
           await this.settings();
           if ((g.options ^ o) & 0x80) {
-            this.release(3);
             await this.reenter();
-            this.press(3);
           }   // 环境设置不会改 bit7 (死码, 照搬)
           break;
         }
@@ -1203,35 +1001,7 @@ export class Commands {
 
   // 214cf 环境设置
   async settings(): Promise<void> {
-    await this.ui.workbenches.runSettings(this.c, async () => {});
-  }
-
-  barFrame(x: number, y: number, wide = 0): void {
-    const s = this.c.scr;
-    const si = (x << 3) + 4;
-    const e = wide ? 0x6a : 0x38;
-    s.fillCols(x + 1, y, wide ? 0x0d : 7, 8, 5);
-    s.fillRectPxPlanes(si, y, si + 5, y + 7, 5, 4);
-    s.fillRectPxPlanes(si + e, y, si + e + 5, y + 7, 5, 4);
-    s.rectOutline(si, y, si + e + 5, y + 7, 0);
-    s.rectOutline(si + 5, y + 1, si + e, y + 6, 0);
-    s.line(si, y, si + e + 5, y, 7);
-    s.line(si, y, si, y + 7, 7);
-    s.line(si + 5, y + 6, si + e, y + 6, 7);
-    s.line(si + e, y + 1, si + e, y + 6, 7);
-  }
-
-  // seg0:92f7 百分比条
-  bar(x: number, y: number, v: number, wide = 0): void {
-    const s = this.c.scr;
-    const [ca, cb] = this.c.barColors!;
-    const c = v < 0 ? 0 : v > 100 ? 100 : v;
-    const si = wide ? c : Math.trunc(c / 2);
-    const x8 = x << 3;
-    const full = wide ? 100 : 50;
-    const end = wide ? 0x6d : 0x3b;
-    if (si) s.fillRectPxPlanes(x8 + 0x0a, y + 2, x8 + si + 9, y + 5, ca, 4);
-    if (si !== full) s.fillRectPxPlanes(x8 + si + 0x0a, y + 2, x8 + end, y + 5, cb, 4);
+    await this.ui.workbenches.runSettings?.(this.c);
   }
 
   // 0fea:7042 = 16ee2(mode)
@@ -1288,16 +1058,9 @@ export class Commands {
   }
 
   async quit(): Promise<void> {
-    const { win, con, menu, palette } = this.c;
+    const { palette } = this.c;
     const yes = await this.ui.primitives.confirmDialog(
       () => this.dec(this.S.quitAsk),
-      async () => {
-        win!.shadowedSaved(0x11, 0xa0, 0x20, 0x50, 1);
-        con!.puts(this.S.quitAsk);
-        const r = await menu!.yesNo();
-        await win!.close();
-        return Boolean(r);
-      },
     );
     if (!yes) return;
     await palette!.fadeBlack();
@@ -1306,5 +1069,5 @@ export class Commands {
 }
 
 export async function openDomSettings(ctx: GameContext): Promise<void> {
-  await getUI(ctx).workbenches.runSettings(ctx, async () => {});
+  await getUI(ctx).workbenches.runSettings?.(ctx);
 }

@@ -3,10 +3,10 @@
 //   16564 主角选择 (6 位主角头像, 调色盘循环, 框选高亮)   1637a 主角数据窗口   1630f 确认框
 //   164b7 改名 (2e09:2a38 键盘)   164e0 / 16506 姓名备份/还原
 //   16949 新游戏初始化: 162e4, 16854 (发现物/宝物), 168ea (地图窗口), 1681a, 167bd + 1fd9:333a (已探索范围)
-import type { GameContext } from "../core/context.ts";
-import type { Rng } from "../core/sys.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import type { IGameUI } from "../ui/dos/protocol.ts";
+import type { GameContext } from "../ports/context.ts";
+import type { Rng } from "../platform/sys.ts";
+import { getUI } from "../ports/protocol.ts";
+import type { IGameUI } from "../ports/protocol.ts";
 import { DiscoveryFlag, FleetFlag, GameConst } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";
 import {
@@ -17,16 +17,17 @@ import {
   markWorldCellExplored,
   writePersonNamePart,
 } from "../model/world_helpers.ts";
-import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
-import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
+import { nameItems } from "../data/name_items.ts";
+import { encodeUtf8FieldBytes } from "../text/utf8_cstr.ts";
 import { activateCampaign } from "../model/campaign.ts";
-import type { GameState } from "./state.ts";
-import type { PrintfArg } from "../ui/dos/printf.ts";
+import type { GameState } from "../model/state.ts";
+import type { PrintfArg } from "../text/printf.ts";
+import type { NameInputData } from "../ports/controls_api.ts";
 
 export interface NewGameData {
-  skillNames: string[];
-  heroSkill: number[];
-  heroMessage: number[];
+  heroes: { introMessageId: number; skillId: number }[];
+  nameInput: NameInputData;
 }
 
 interface HeroCardInfo {
@@ -41,49 +42,37 @@ interface HeroCardInfo {
   portraitUrl: string;
 }
 
-const ngHex = (s: string): Uint8Array => {
-  const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
-  const o = new Uint8Array(b.length + 1);
-  o.set(b);
-  return o;
-};
-
 export class NewGame {
   c: GameContext;
   d: NewGameData;
   nodes: Uint8Array;
-  skillNames: Uint8Array[];
 
   // data: assets/data/newgame.json; nodes: assets/data/mapnodes.json 解码后的节点字节表 (每笔 16 bytes)
   constructor(ctx: GameContext, data: NewGameData, nodes: Uint8Array) {
     this.c = ctx;
     this.d = data;
     this.nodes = nodes;
-    this.skillNames = data.skillNames.map(ngHex);
   }
 
   get ui(): IGameUI { return getUI(this.c); }
   get st(): GameState { return this.c.state as GameState; }
   get m(): WorldModel { return this.st.model; }
 
-  // 16f96: [03d5] ≠ 0 时先选主角 (本版本恒为 1); 取消返回 0
+  // 16f96: 先选主角；取消返回 0。
   async run(): Promise<number> {
     this.c._pendingGaidenIntro = null;
-    if (this.c.flag03d5 ?? 1) {
-      if (await this.select(0) === -1) return 0;
-    }
+    if (await this.select(0) === -1) return 0;
     this.init();
     if (this.c._pendingGaidenIntro !== null && this.c._pendingGaidenIntro !== undefined) {
       const introHero = this.c._pendingGaidenIntro;
       this.c._pendingGaidenIntro = null;
-      await this.ui.workbenches.runGaidenHeroIntro(introHero);
+      await this.ui.workbenches.runGaidenHeroIntro?.(introHero);
     }
-    // [03d5] = 0 时会把姓名写进 USERNAME.DAT (本版本不会发生)
     return 1;
   }
 
   captureMessage(n: number, ...args: PrintfArg[]): string {
-    return captureConsoleText(this.c, () => this.c.message!(n, ...args));
+    return this.c.messageString!(n, ...args);
   }
 
   // 16564 主角选择; 返回主角编号, 取消返回 -1
@@ -101,6 +90,7 @@ export class NewGame {
           }
           const dec = (b: Uint8Array): string => decodeCleanCstr(codec, b);
           const buildHero = (i: number): HeroCardInfo => {
+            const { introMessageId, skillId } = this.d.heroes[i];
             this.m.globals.hero = i;
             const p = this.m.heroPerson();
             return {
@@ -110,8 +100,8 @@ export class NewGame {
               family: dec(p.familyNameBytes),
               age: p.age,
               stats: Array.from({ length: 7 }, (_, k) => p.getStats(k)),
-              skill: dec(this.skillNames[this.d.heroSkill[i]]),
-              intro: this.captureMessage(this.d.heroMessage[i]),
+              skill: toSimp(nameItems(this.c, "skills")[skillId] ?? ""),
+              intro: this.captureMessage(introMessageId),
               portraitUrl: art!.portraitUrl(i) ?? "",
             };
           };
@@ -202,7 +192,6 @@ export class NewGame {
           return res.id;
         },
       },
-      async () => -1,
     );
   }
 
@@ -227,15 +216,13 @@ export class NewGame {
     this.shuffleDiscoveries(rng);                                         // 16854
     this.mapView();                                                       // 168ea
     this.c.rt = { year: g.year, month: g.month, day: g.day, time: g.time };   // 1681a: [0532..0535]
-    this.c.scenario = g.hero + 1;
-    this.c.eventFile = `EVENT${g.hero + 1}.DAT`;                          // 1681a 结尾: [0a89] = '1' + 主角 (剧情插图档, scenario.ts CB)
     this.c.windOffset = g.month >= 3 && g.month < 9 ? 0 : 0x1c2;
     {
       const r = (g.mouseSens + 2) * 2;
       this.c.sys!.mickeyRatio = [r, r];
     }
     this.exploreStart();                                                  // 167bd
-    this.c.buf0c8e = clearTradeLogsBuffer(m);
+    clearTradeLogsBuffer(m);
   }
 
   // 16854: 98 个发现物先全部标成「未发现」(+6 bit7), 再随机取消 50 个;

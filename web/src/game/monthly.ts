@@ -1,10 +1,11 @@
 // game/monthly.ts — 月末 18ff5 / 年末 16126 (MAIN.EXE 0fea 段 178a8..18ff5、16126), 依 docs/RE_NOTES.md 第 29.2–29.3 节
 // 港口与海上共用; 与舰队 AI (fleetai.ts) 共用 18299 战力、33921 去港 与运行期变量 [c2ea]
-import type { GameContext } from "../core/context.ts";
+import type { GameContext } from "../ports/context.ts";
+import { encodeFleetNamePools } from "../data/fleet_tables.ts";
 import { faUmin, faUmax, faLdiv, faLmul, type FleetAI, type FleetAITable } from "./fleetai.ts";
 import { FleetFlag, GameConst, ShipSlotFlag, TreatyFlag } from "../model/flags.ts";
 import type { CountryView, PortView, ShipSlotView, WorldModel } from "../model/schema_views.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
+import { getUI } from "../ports/protocol.ts";
 import {
   fleetByAddr,
   fleetShipSlot,
@@ -58,7 +59,6 @@ export class Monthly {
     const rt = this.c.rt!;
     m.globals.month = 0;                                                          // [0caa] (存盘的年) 不更新
     rt.year = (rt.year + 1) & 0xff;
-    this.ai.sea.seaYear();                                                        // 71ad
     for (let p = 0; p < 120; p++) {
       const pv = m.person(p);
       pv.age = pv.age + 1;
@@ -463,7 +463,7 @@ export class Monthly {
   newPerson(p: number, nat: number, kind: number): void {
     const m = this.m;
     const pv = m.person(p);
-    const NT = (this.c.nameTbl ??= Uint8Array.from((this.c.portAssets!.fleet.names.match(/../g) ?? []).map(h => parseInt(h, 16))));
+    const NT = (this.c.nameTbl ??= encodeFleetNamePools(this.c.portAssets!.fleet.names, this.c.codec ?? this.c.font));
     const eq = (a: Uint8Array, b: Uint8Array): boolean => {
       for (let i = 0; ; i++) {
         const x = a[i] ?? 0;
@@ -637,11 +637,6 @@ export class Monthly {
   // 18e7f 薪水与忠诚
   async salary(): Promise<void> {
     const m = this.m;
-    const sys = this.c.sys!;
-    const message = this.c.message!;
-    const menu = this.c.menu!;
-    const win = this.c.win!;
-    const con = this.c.con!;
     let total = 0;
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
       if (m.partyCrew(i) !== GameConst.EMPTY_SLOT) total += getPartySalaryUnit(m, i);
@@ -674,22 +669,12 @@ export class Monthly {
       pv.loyalty = faUmin(faUmax(0, v), 100);
     }
     if (!(m.globals.weather & 0x0f) && total !== 0 && m.globals.port === GameConst.EMPTY_SLOT) {
-      const b = this.ai.sea.b;
       const speakerIdx = pickCrewSpeaker(m, [4, 3, 5, 2, 6]);
       await getUI(this.c).stage.notifySeaSalary({
         speakerIdx,
         paid: msg === 0x23e,
         amount: total,
         msgId: msg,
-        classicFallback: async () => {
-          sys.mouseHide();
-          b.crewSpeaks([4, 3, 5, 2, 6]);                                    // seg0:9076
-          message(msg, total);
-          await menu.waitPrompt();                                          // 0fea:490b
-          await win.close();                                                // 796d
-          con.right = 0x50;                                                 // [8a22]
-          sys.mouseShow();
-        },
       });
     }
   }

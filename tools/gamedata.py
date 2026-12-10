@@ -273,16 +273,74 @@ NAME_TABLES = [
 FIXED_NAME_TABLES = [("titles", 0x082A, 9, 10, "0FEA:1cab0"), ("ottomanTitles", 0x0884, 9, 10, "0FEA:1caa6")]
 
 
+# Shipped seeds use readable gap fields. The runtime save schema/table IDs remain unchanged.
+WORLD_TABLE_NAMES = {"t52d4": "crewSlots", "t78f4": "regionPrices", "t7f74": "usedShipCaches"}
+
+
+def world_gap_field(name, ds, type_="u8", **kwargs):
+    return F(name, ds - STATE_BASE, type_, **kwargs)
+
+
+WF = world_gap_field
+WORLD_GAPS = [
+    {"name": "navigationAndStory", "ds": STATE_BASE, "size": 0x117A - STATE_BASE, "fields": [
+        WF("windCurrent", 0x0CB2),
+        WF("portNpcs", 0x0CBC, "struct", count=8, size=3,
+           fields=[F("x", 0), F("y", 1), F("direction", 2)]),
+        WF("heroStoryFlags", 0x0CD6, "bits", size=8),
+        WF("heroStoryVariables0To59", 0x0CDE, "u16", count=60),
+        WF("heroStoryBattleTarget", 0x0D56, "u16"),
+        WF("heroStoryVariables61To62", 0x0D58, "u16", count=2),
+        WF("heroStoryEvent", 0x0D5C, "u16"),
+        WF("commonStoryFlags", 0x0D60, "bits", size=8, evidence="旗標 16–23 與工作狀態位元組共用"),
+        WF("workOfferKinds", 0x0D68, "u16", count=3),
+        WF("workOfferParameters", 0x0D6E, "u16", count=3),
+        WF("workCurrentKind", 0x0D74, "u16"),
+        WF("commonStoryVariable7", 0x0D76, "u16"),
+        WF("workCurrentParameter", 0x0D78, "u16"),
+        WF("commonStoryVariables9To15", 0x0D7A, "u16", count=7),
+        WF("workTargetPort", 0x0D88, "u16"),
+        WF("workTargetPerson", 0x0D8A, "u16"),
+        WF("workTargetItemWord", 0x0D8C, "u16"),
+        WF("workRewardScale", 0x0D8E, "u16"),
+        WF("commonStoryVariables20To22", 0x0D90, "u16", count=3),
+        WF("workRandomRange", 0x0D96, "u16"),
+        WF("commonStoryVariables24To29", 0x0D98, "u16", count=6),
+        WF("royalAudienceChapterWord", 0x0DA4, "u16"),
+        WF("commonStoryVariables31To59", 0x0DA6, "u16", count=29),
+        WF("commonStoryBattleTarget", 0x0DE0, "u16"),
+        WF("commonStoryVariables61To62", 0x0DE2, "u16", count=2),
+        WF("commonStoryEvent", 0x0DE6, "u16"),
+        WF("exploredMapRows", 0x0DE8, "mapRows", size=12, count=45, columns=90),
+        WF("exploredMapTotal", 0x100E, "u16"),
+        WF("exploredMapUnreported", 0x1010, "u16"),
+        WF("seaEncounterPositions", 0x1012, "struct", count=10, size=4,
+           fields=[F("x", 0, "u16"), F("y", 2, "u16")]),
+        WF("seaEncounterEventIds", 0x103A, count=10),
+        WF("seaEncounterIndex", 0x1044),
+        WF("exploredLocationBits", 0x1046, "msbBits", size=0x60),
+        WF("dailySeaCooldown", 0x10A6),
+    ]},
+    {"name": "financesAndHero", "ds": 0x12AE, "size": 8, "fields": []},
+    {"name": "inventoryRemainder", "ds": 0x2E64, "size": 18, "fields": [
+        F("inventorySlots13To19", 0, "u8", count=7),
+    ]},
+]
+JOURNAL_FIELDS = [F("dateWord", 0, "u16"), F("type", 2, "u16"), F("arguments", 4, "u16", count=4)]
+TAIL.update(name="journalSlots", stride=16, count=48, fields=JOURNAL_FIELDS)
+
+
 # ---------------------------------------------------------------------------
 def schema():
+    tables = [dict(t, worldName=WORLD_TABLE_NAMES[t["name"]]) if t["name"] in WORLD_TABLE_NAMES else t for t in TABLES]
     return {"stateBase": STATE_BASE, "stateEnd": STATE_END, "loadSize": 0x8A18 - STATE_BASE,
-            "globals": GLOBALS, "tables": TABLES, "tail": TAIL}
+            "globals": GLOBALS, "tables": tables, "gaps": WORLD_GAPS, "tail": TAIL}
 
 
 def _ftype_size(f):
-    if f["type"] == "str":
+    if f["type"] in ("str", "bits", "msbBits"):
         return f["size"]
-    if f["type"] == "struct":
+    if f["type"] in ("struct", "mapRows"):
         return f["size"] * f.get("count", 1)
     w = {"u8": 1, "u16": 2, "u32": 4}[f["type"]]
     return w * f.get("count", 1)
@@ -303,6 +361,29 @@ def _spans(fields, size):
     return out
 
 
+def _enabled_bits(raw, msb):
+    return [i for i in range(len(raw) * 8) if raw[i >> 3] & ((0x80 >> (i & 7)) if msb else (1 << (i & 7)))]
+
+
+def _write_bits(out, off, n, bits, msb):
+    for i in bits:
+        if not 0 <= i < n * 8:
+            raise ValueError("bit outside state field")
+        out[off + (i >> 3)] |= (0x80 >> (i & 7)) if msb else (1 << (i & 7))
+
+
+def _map_row(raw, columns):
+    ranges = []
+    for i in _enabled_bits(raw, True):
+        if i >= columns:
+            break
+        if ranges and ranges[-1][1] == i - 1:
+            ranges[-1][1] = i
+        else:
+            ranges.append([i, i])
+    return {"exploredColumns": ranges, "unusedLowBits": raw[-1] & ((1 << (len(raw) * 8 - columns)) - 1)}
+
+
 def decode_record(b, fields, size, codec):
     rec = {}
     for off, f, n in _spans(fields, size):
@@ -319,6 +400,11 @@ def decode_record(b, fields, size, codec):
                 rec[f["name"] + "Tail"] = raw[k:].hex()
         elif t == "struct":
             rec[f["name"]] = [decode_record(raw[i * f["size"]:(i + 1) * f["size"]], f["fields"], f["size"], codec) for i in range(c)]
+        elif t in ("bits", "msbBits"):
+            rec[f["name"]] = _enabled_bits(raw, t == "msbBits")
+        elif t == "mapRows":
+            stride = f["size"]
+            rec[f["name"]] = [_map_row(raw[i * stride:(i + 1) * stride], f["columns"]) for i in range(c)]
         elif t == "u8":
             rec[f["name"]] = list(raw) if c else raw[0]
         elif t == "u16":
@@ -346,6 +432,22 @@ def encode_record(rec, fields, size, codec):
         elif t == "struct":
             for i in range(c):
                 out[off + i * f["size"]:off + (i + 1) * f["size"]] = encode_record(v[i], f["fields"], f["size"], codec)
+        elif t in ("bits", "msbBits"):
+            _write_bits(out, off, n, v, t == "msbBits")
+        elif t == "mapRows":
+            stride, columns = f["size"], f["columns"]
+            mask = (1 << (stride * 8 - columns)) - 1
+            if len(v) != c:
+                raise ValueError("wrong number of exploration rows")
+            for i, row in enumerate(v):
+                pos = off + i * stride
+                for first, last in row["exploredColumns"]:
+                    if not 0 <= first <= last < columns:
+                        raise ValueError("column outside exploration map")
+                    _write_bits(out, pos, stride, range(first, last + 1), True)
+                if not 0 <= row["unusedLowBits"] <= mask:
+                    raise ValueError("value outside exploration row padding")
+                out[pos + stride - 1] |= row["unusedLowBits"]
         elif t == "u8":
             out[off:off + n] = bytes(v) if c else bytes([v])
         elif t == "u16":
@@ -378,6 +480,77 @@ def _write_global(put, g, val):
         put(g["ds"], bytes([val & 0xff]))
 
 
+def _gap_fields(layout):
+    start = layout["ds"]
+    found = [g for g in GLOBALS if start <= g["ds"] < start + layout["size"]]
+    return layout["fields"] + [F(g["name"], g["ds"] - start, g["type"]) for g in found], found
+
+
+def _seed_source_globals(d):
+    return {**d["globals"], **d.get("sourceGapOverrides", {})}
+
+
+def retain_source_gap_globals(d, previous):
+    """The Gaiden extractor clones UW2 bytes but overrides named globals such as date/hero."""
+    if d["format"] == "uw2-state-2":
+        source = _seed_source_globals(previous)
+        d.pop("sourceGapOverrides", None)
+        shadows = {g["name"]: source[g["name"]]
+                   for layout in WORLD_GAPS for g in _gap_fields(layout)[1]
+                   if source[g["name"]] != d["globals"][g["name"]]}
+        if shadows:
+            d["sourceGapOverrides"] = shadows
+
+
+def structure_world_seed(d, codec):
+    """Turn the legacy world seed layout into editable named fields, keeping byte provenance."""
+    if d["format"] != "uw2-state-1":
+        raise ValueError("expected a legacy world snapshot")
+    gaps, overrides = {}, {}
+    for layout in WORLD_GAPS:
+        fields, globals_here = _gap_fields(layout)
+        raw = bytes.fromhex(d["gaps"]["%04x" % layout["ds"]])
+        if len(raw) != layout["size"]:
+            raise ValueError("unexpected world gap size")
+        group = decode_record(raw, fields, layout["size"], codec)
+        for g in globals_here:
+            name = g["name"]
+            original = group.pop(name)
+            if original != d["globals"][name]:
+                overrides[name] = original
+        if group:
+            gaps[layout["name"]] = group
+    tail = bytes.fromhex(d["tail"])
+    if len(tail) != TAIL["size"]:
+        raise ValueError("unexpected world journal size")
+    out = {k: v for k, v in d.items() if k not in ("gaps", "tail")}
+    out["format"] = "uw2-state-2"
+    out["tables"] = {WORLD_TABLE_NAMES.get(k, k): v for k, v in d["tables"].items()}
+    out["gaps"] = gaps
+    out["journalSlots"] = [decode_record(tail[i:i + TAIL["stride"]], JOURNAL_FIELDS, TAIL["stride"], codec)
+                           for i in range(0, TAIL["size"], TAIL["stride"])]
+    if overrides:
+        out["sourceGapOverrides"] = overrides
+    return out
+
+
+def unstructure_world_seed(d, codec):
+    source = _seed_source_globals(d)
+    gaps = {}
+    for layout in WORLD_GAPS:
+        fields, globals_here = _gap_fields(layout)
+        row = {**d["gaps"].get(layout["name"], {}), **{g["name"]: source[g["name"]] for g in globals_here}}
+        gaps["%04x" % layout["ds"]] = encode_record(row, fields, layout["size"], codec).hex()
+    if len(d["journalSlots"]) != TAIL["count"]:
+        raise ValueError("unexpected number of world journal slots")
+    result = {k: v for k, v in d.items() if k not in ("gaps", "journalSlots", "sourceGapOverrides")}
+    result["format"] = "uw2-state-1"
+    result["tables"] = {t["name"]: d["tables"][WORLD_TABLE_NAMES.get(t["name"], t["name"])] for t in TABLES}
+    result["gaps"] = gaps
+    result["tail"] = b"".join(encode_record(row, JOURNAL_FIELDS, TAIL["stride"], codec) for row in d["journalSlots"]).hex()
+    return result
+
+
 def export_state(b, codec):
     """state bytes (0x8074 或 0x7D74/0x7D75) -> dict"""
     full = bytes(b) + bytes(max(0, (STATE_END - STATE_BASE) - len(b)))
@@ -394,10 +567,12 @@ def export_state(b, codec):
     if p < TAIL["ds"]:
         out["gaps"]["%04x" % p] = sl(p, TAIL["ds"] - p).hex()
     out["tail"] = sl(TAIL["ds"], TAIL["size"]).hex()
-    return out
+    return structure_world_seed(out, codec)
 
 
 def import_state(d, codec):
+    if d["format"] == "uw2-state-2":
+        d = unstructure_world_seed(d, codec)
     buf = bytearray(STATE_END - STATE_BASE)
     put = lambda ds, bb: buf.__setitem__(slice(ds - STATE_BASE, ds - STATE_BASE + len(bb)), bb)
     for k, v in d["gaps"].items():
@@ -422,12 +597,12 @@ def export_names(main_exe_image, codec):
             e += 1
         return codec.decode(main_exe_image[DSL + o:e])
 
-    out = {}
-    for name, tbl, n, ref in NAME_TABLES:
-        out[name] = {"ds": "%04x" % tbl, "ref": ref, "items": [cstr(rd16(tbl + i * 2)) for i in range(n)]}
-    for name, base, stride, n, ref in FIXED_NAME_TABLES:
-        out[name] = {"ds": "%04x" % base, "stride": stride, "ref": ref,
-                     "items": [codec.decode(main_exe_image[DSL + base + i * stride:DSL + base + (i + 1) * stride].split(b"\0")[0]) for i in range(n)]}
+    # Record addresses and RE references belong to NAME_TABLES, not the runtime catalog.
+    out = {"format": "uw2-name-catalog-v2"}
+    for name, tbl, n, _ref in NAME_TABLES:
+        out[name] = [cstr(rd16(tbl + i * 2)) for i in range(n)]
+    for name, base, stride, n, _ref in FIXED_NAME_TABLES:
+        out[name] = [codec.decode(main_exe_image[DSL + base + i * stride:DSL + base + (i + 1) * stride].split(b"\0")[0]) for i in range(n)]
     return out
 
 

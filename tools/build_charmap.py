@@ -10,8 +10,9 @@ build_charmap.py — 建立 原版字碼 <-> 字型字序 <-> Unicode 對照表
 輸入:  sea2/1.PAT sea2/2.PAT, downloads/unifont-15.1.05.hex.gz
 輸出:  web/assets/font/charmap.json
 """
-import gzip, json, numpy as np
+import gzip, numpy as np
 from PIL import Image, ImageFilter
+from charmap_data import write_charmap
 
 def run(SEA2, UNIFONT, OUT, uw2):
     F = {1: open(f"{SEA2}/1.PAT", "rb").read(), 2: open(f"{SEA2}/2.PAT", "rb").read()}
@@ -126,7 +127,5 @@ def run(SEA2, UNIFONT, OUT, uw2):
             u = chr(0xE000 + g[1]) if g[0] == 1 else chr(0xF0000 + g[1])
         u2c[u] = cd; table.append([cd, g[0], g[1], u])
     alias = {cd: canon[g] for cd, g in entries.items() if canon[g] != cd}
-    json.dump({"format": "code,font,glyph,unicode", "table": table,
-               "alias": {f"{k:04X}": f"{v:04X}" for k, v in sorted(alias.items())}},
-              open(OUT, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    write_charmap(OUT, table, {f"{k:04X}": f"{v:04X}" for k, v in alias.items()})
     return table, alias

@@ -1,4 +1,4 @@
-import type { GameState } from "./state.ts";
+import type { GameState } from "../model/state.ts";
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { heroShipSlot } from "../model/world_helpers.ts";
 import type { CrewSlotView, WorldModel } from "../model/schema_views.ts";

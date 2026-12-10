@@ -8,14 +8,14 @@ import { buildSync } from "esbuild";
 const { text: bundle } = buildSync({
   stdin: {
     contents: `
-      export { GameState } from "./web/src/game/state.ts";
+      export { GameState } from "./web/src/model/state.ts";
       export { NewGame } from "./web/src/game/newgame.ts";
       export { Title } from "./web/src/game/title.ts";
       export { Scenario, ENV_COMMON, ENV_HERO } from "./web/src/game/scenario.ts";
-      export { TextCodec, encodeState } from "./web/src/game/data.ts";
+      export { TextCodec, encodeState } from "./web/src/data/state_data.ts";
       export { encodeGaidenExtBuffer } from "./web/src/model/campaign.ts";
       export { OptionFlag } from "./web/src/model/flags.ts";
-      export { Rng } from "./web/src/core/sys.ts";
+      export { Rng } from "./web/src/platform/sys.ts";
     `,
     resolveDir: process.cwd(),
     loader: "ts",
@@ -36,7 +36,6 @@ const gaidenAssets = {
   goodsNames: read("gaiden/data/goods_names.json"),
 };
 const colony = read("gaiden/text/colony.json");
-const vm = read("scenario/vm.json");
 // These include triggers for the palace's inner room and for pre/post sea battles,
 // not just entrances that look like ordinary buildings.
 const buildings = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 21, 60, 255];
@@ -116,7 +115,7 @@ async function runTrial(seed, docs, doc, chapter, section, port, building, varia
     ...commonAssets, gaidenAssets, portAssets: { colony },
     state: st, sys: {}, persons: [], scenarioHost: host,
     rt: { year: g.year, month: g.month, day: g.day, time: g.time },
-    scenarioData: { vm, [seed.campaign === "gaiden" ? "gaidenStory" : "story"]: docs },
+    scenarioData: { [seed.campaign === "gaiden" ? "gaidenStory" : "story"]: docs },
   };
   if (reload) new M.Title(ctx).applyLoad(st.exportSaveBytes().slice(), undefined, st.exportExtBytes());
   const sc = new M.Scenario(ctx);

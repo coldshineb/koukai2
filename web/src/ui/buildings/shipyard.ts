@@ -1,9 +1,10 @@
 // ui/buildings/shipyard.ts — 造船厂一体化工作台与剩余货物分配弹窗
+import { figureheadItems, hullMaterialItems } from "../../data/name_items.ts";
 import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
 import { findShipRecord, getPortEcoExtra, heroOrDockSlot, setPortBuildDays, writeShipName } from "../../model/world_helpers.ts";
 import { domS16 } from "../../domain/economy.ts";
-import { decodeCleanCstr } from "../text_util.ts";
-import { encodeUtf8FieldBytes } from "../../core/utf8_cstr.ts";
+import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
+import { encodeUtf8FieldBytes } from "../../text/utf8_cstr.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
@@ -28,10 +29,11 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
   const tabLabels = [...UI_STR.shipyardTabs];
   const remodelLabels = [...UI_STR.remodelTabs];
   const initGreet = capMsg(c, 0x4d);
+  // MAIN.EXE DS:b2c0: the 25 base ship descriptions are contiguous (MESSAGE 0xa8..0xc0).
+  const shipTypeDescription = (id: number) => id >= 0 && id < 25 ? capMsg(c, 0xa8 + id) : "";
 
-  const hexToU8 = (s: string) => Uint8Array.from([...(s.match(/../g) || []).map(h => parseInt(h, 16)), 0]);
-  const matTab = (c.portAssets?.data?.build?.materials || []).map(hexToU8);
-  const figTab = (c.portAssets?.data?.build?.figureheads || []).map(hexToU8);
+  const matTab = hullMaterialItems(c).map(toSimp);
+  const figTab = figureheadItems(c).map(toSimp);
 
   // 依原版 rmFigure / rmGuns 规则：切入「船首像」或「武装」时进行 1/20 稀有品判定；
   // 同一次进造船厂内保留已刷出的最高稀有档位（不因误点页签丢失，未达最高档仍可继续刷升级），且切到无稀有品的子页时清掉旧提示
@@ -99,7 +101,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
       if (rollFigureheads()) {
         const rares: string[] = [];
         for (let v = baseFigCount() + 1; v <= figCount; v++) {
-          rares.push(figTab[v] ? decodeCleanCstr(codec, figTab[v]) : `#${v}`);
+          rares.push(figTab[v] ? figTab[v] : `#${v}`);
         }
         notice = `${specialMsgText}（稀有船首像：${rares.join(" / ")}）`;
       } else if (notice.startsWith(specialMsgText)) {
@@ -155,14 +157,8 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
 
       const getBuildableTypes = () => {
         const ind = eco.industry;
-        const row = b.BT.levels[ecoEx.shipRegion];
-        const out: number[] = [];
-        for (let i = 0; i < 8; i++) {
-          const t = row[i];
-          if (t === GameConst.EMPTY_SLOT) break;
-          if (((10 * m.shipType(t).shipClass) & 0xffff) <= ind) out.push(t);
-        }
-        return out;
+        const row = b.BT.availableShipTypeIds[ecoEx.shipRegion] ?? [];
+        return row.filter(t => ((10 * m.shipType(t).shipClass) & 0xffff) <= ind);
       };
 
       const getUsedShips = () => {
@@ -309,7 +305,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             if (figCount > baseF) {
               const rares: string[] = [];
               for (let v = baseF + 1; v <= figCount; v++) {
-                rares.push(figTab[v] ? decodeCleanCstr(codec, figTab[v]) : `#${v}`);
+                rares.push(figTab[v] ? figTab[v] : `#${v}`);
               }
               const rareBan = document.createElement("div");
               rareBan.style.cssText = "padding:6px 10px;border-radius:6px;background:rgba(218,165,32,0.16);border:1px solid rgba(184,134,11,0.55);color:#7c4d08;font-size:12.5px;font-weight:700;";
@@ -319,7 +315,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const fGrid = document.createElement("div");
             fGrid.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:6px;";
             for (let v = 1; v <= figCount; v++) {
-              const nm = figTab[v] ? decodeCleanCstr(codec, figTab[v]) : `#${v}`;
+              const nm = figTab[v] ? figTab[v] : `#${v}`;
               const price = v * v * 500;
               const isRare = v > baseF;
               const equipped = cs.figurehead === v;
@@ -345,7 +341,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
               b.money = (b.money - price) | 0;
               cs.figurehead = selFig;
               b.p.panels();
-              notice = figTab[selFig] ? decodeCleanCstr(codec, figTab[selFig]) : "";
+              notice = figTab[selFig] ? figTab[selFig] : "";
               render();
             });
             box.appendChild(okBtn);
@@ -646,14 +642,14 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             renderShipHeader(art, box, t, decodeCleanCstr(codec, tmpl.nameBytes), `耐久 ${durVal} · 转向 ${stype.turn} · 推进 ${stype.propulsion} · 工期 ${buildTime} 天`);
             const desc = document.createElement("div");
             desc.className = "uw2-speech-box";
-            desc.textContent = capMsg(c, b.BT.typeMsg[t]);
+            desc.textContent = shipTypeDescription(t);
             box.appendChild(desc);
 
             const hasDockSlot = b.freeSlots() > 0 && domS16(c.persons![0]) >= 10;
             if (!hasDockSlot) {
               const full = document.createElement("div");
               full.style.cssText = "font-size:13px;font-weight:700;color:#a13626;";
-              full.textContent = decodeCleanCstr(codec, b.BT.fmt.dockFull);
+              full.textContent = UI_STR.shipyardDockFull;
               box.appendChild(full);
             } else {
               const buildSlot = c.persons![0];
@@ -664,7 +660,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
               mLbl.textContent = "材质";
               matRow.appendChild(mLbl);
               for (let mi = 0; mi < matCount; mi++) {
-                const mName = matTab[mi] ? decodeCleanCstr(codec, matTab[mi]) : `材质#${mi}`;
+                const mName = matTab[mi] ? matTab[mi] : `材质#${mi}`;
                 const mb = document.createElement("button");
                 mb.className = `uw2-btn ${newMat === mi ? "active" : ""}`;
                 mb.style.cssText = "padding:4px 10px;font-size:12px;";
@@ -754,7 +750,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             renderShipHeader(art, box, u.type, decodeCleanCstr(codec, tmpl.nameBytes), `耐久 ${usedDur} · 转向 ${stype.turn} · 推进 ${stype.propulsion} · 容量 ${stype.capacity}`);
             const desc = document.createElement("div");
             desc.className = "uw2-speech-box";
-            desc.textContent = capMsg(c, b.BT.typeMsg[u.type]);
+            desc.textContent = shipTypeDescription(u.type);
             box.appendChild(desc);
 
             const freeMateCap = b.findMate() ? (b.b2f7 & 0xff) : -1;

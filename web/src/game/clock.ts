@@ -3,13 +3,14 @@
 // 每个时刻: 1a011 风向/天候 → 1b1d2 (港口: 调色盘 + 港口行动, 返回消耗的时刻) → 舰队 AI (每格处理一支舰队, 1ac19)
 // 舰队 AI 1ac19 → game/fleetai.ts、月末 18ff5 / 年末 16126 → game/monthly.ts (docs/RE_NOTES.md 第 29 节)
 // 海上部分 (出海 851f、海上时刻 1fd9:13c1 / 1afe8 / 2e09:38ec、海上移动 6cfc / 2e09:2f3d、每日 195b6、天候 19a99 / 19f48、剧本 2e09:55c2) → scenes/sea.js
-import type { GameClockRuntime, GameContext } from "../core/context.ts";
-import { Palette } from "../core/palette.ts";
+import type { GameClockRuntime, GameContext } from "../ports/context.ts";
+import { Palette } from "../app/palette.ts";
 import { loadPortAssets } from "../scenes/port.ts";
 import { SeaScene } from "../scenes/sea.ts";
 import { Scenario, ENV_HERO } from "./scenario.ts";
 import { Title } from "./title.ts";
 import { Monthly } from "./monthly.ts";
+import { DAYS_IN_MONTH } from "./calendar.ts";
 import { mainEnding } from "./endgame.ts";
 import { runGaidenEnding } from "./gaiden_ending.ts";
 import { GameConst, OptionFlag } from "../model/flags.ts";
@@ -24,9 +25,9 @@ import {
   setSeaCooldown,
   setWindCurrent,
 } from "../model/world_helpers.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import { captureConsoleText, toSimp } from "../ui/text_util.ts";
-import type { GameState } from "./state.ts";
+import { getUI } from "../ports/protocol.ts";
+import { toSimp } from "../text/text_util.ts";
+import type { GameState } from "../model/state.ts";
 
 const clockWarned = new Set<string>();
 const clockTodo = (name: string): void => {
@@ -75,7 +76,7 @@ export class GameClock {
 
   // 1603c
   daysInMonth(): number {
-    const d = this.c.portAssets!.data.daysInMonth[this.rt.month];
+    const d = DAYS_IN_MONTH[this.rt.month];
     return this.rt.month === 1 && this.leap() ? d + 1 : d;
   }
 
@@ -187,7 +188,7 @@ export class GameClock {
     if (g.port !== GameConst.EMPTY_SLOT) this.portScene.redraw();                     // 1b1a3
     if (g.dailyFlags & 0x80) {
       this.rt.time = 0x48;
-    } else if (!palette.invert) {
+    } else {
       const name = this.rt.time < 0x48 ? (["night", "dawn", "day", "dusk", "overcast"] as const)[Palette.timeSlot(this.rt.time)] : "night";
       palette.setTarget(palette.T[name]);
     }
@@ -312,7 +313,6 @@ export class GameClock {
         this.c._pendingLoadSlot = undefined;
         sys.mouseHide();
         palette.ending = 0;
-        palette.invert = 0;
         palette.fadeState = 0;
         await palette.fadeBlack();
         this.c.events = null;
@@ -321,7 +321,6 @@ export class GameClock {
         this.c.nodesRT = null;
         this.c.battleDS = null;
         this.c.duelDSInit = 0;
-        this.c.buf0c8e = null;
         this.mon = null;
         ui.primitives.setDialog(null);
         this.c.shell?.clearNotices?.();
@@ -352,13 +351,8 @@ export class GameClock {
   // 1764f 结束处理 (RE_NOTES 30.13)
   async ending(code: number): Promise<boolean> {
     const scr = this.c.scr!;
-    const con = this.c.con!;
     const palette = this.c.palette!;
     const bgm = this.c.bgm!;
-    const graph = this.c.graph!;
-    const win = this.c.win!;
-    const message = this.c.message!;
-    const menu = this.c.menu!;
     const hi = code & 0xf0;
     if (hi === 0) await mainEnding(this.portScene, code);
     if (code !== 0x88 && hi !== 0x10) {
@@ -368,11 +362,9 @@ export class GameClock {
     this.c.sfx?.off();                                                  // 9888
     await palette.fadeBlack();
     const ui = getUI(this.c);
-    ui.stage.enterClassicFramebuffer();
+    ui.stage.clearStage();
     ui.stage.hideAllHuds();
-    scr.clear(0);
-    con.setCursor(0, 0);
-    con.puts(Uint8Array.of(0x1b, 0x43, 0x37, 0x1b, 0x42, 0x30, 0));     // DS:a3d0
+    scr.clear();
     const badKey = ({ 0: "journal", 8: "storm", 9: "noCrew", 0x0a: "defeat" } as const)[code & 0x0f] ?? "defeat";
     if (
       hi === 0x10 &&
@@ -382,7 +374,7 @@ export class GameClock {
       ))
     ) {
       palette.ending = 0;
-      scr.clear(0);
+      scr.clear();
       return true;
     }
     let m = 0;
@@ -394,31 +386,18 @@ export class GameClock {
     if (m) {
       const hero = this.m.heroPerson();
       const rt = this.rt;
-      if (!(await ui.primitives.showStoryCard(
+      // 原版 74f7 窗口（有图时先画 GRAPH 0x3d）+ 消息 + 147ab 等待 → 现代故事卡
+      await ui.primitives.showStoryCard(
         () => ({
           picId: (m & 0x8000) ? null : 0x3d,
-          text: toSimp(captureConsoleText(this.c, () =>
-            message(m & 0x7fff, (rt.year & 0xff) + 1, rt.month & 0xff, rt.day & 0xff, hero.givenNameBytes, hero.familyNameBytes, hero.givenNameBytes, hero.familyNameBytes),
-          )),
+          text: toSimp(this.c.messageString!(m & 0x7fff, (rt.year & 0xff) + 1, rt.month & 0xff, rt.day & 0xff, hero.givenNameBytes, hero.familyNameBytes, hero.givenNameBytes, hero.familyNameBytes)),
           title: "航海终结",
           buttonLabel: "返回标题",
         }),
         { forceWhenDom: true },
-      ))) {
-        if (m & 0x8000) {
-          await win.open(0x12, 0x50, 0x2c, 0xd8, 1);
-        } else {
-          graph.draw(0x3d, 0xb8, 0x20);
-          await win.open(0x12, 0xd8, 0x2c, 0xa8, 1);
-        }
-        message(m & 0x7fff, (rt.year & 0xff) + 1, rt.month & 0xff, rt.day & 0xff, hero.givenNameBytes, hero.familyNameBytes, hero.givenNameBytes, hero.familyNameBytes);
-        await palette.fadeToTarget();                                     // 99e8
-        await menu.waitPrompt();                                          // 147ab
-        await palette.fadeBlack();                                        // 99f2
-        await win.close();                                                // 796d
-      }
+      );
     }
-    scr.clear(0);
+    scr.clear();
     return true;
   }
 
@@ -430,14 +409,12 @@ export class GameClock {
       // 16173
       if (this.abort()) Object.assign(this.rt, { year: g.year, month: g.month, day: g.day, time: g.time });
       if (palette.ending) break;
-      this.portScene.seaYear();                                                       // 71ad
       this.rt.month = g.month;
       while (this.rt.month < 12 && !palette.ending) {
         const days = this.daysInMonth();
         this.portScene.seaMonth();                                                    // 71c6
         this.rt.day = !this.abort() && g.day >= days ? Math.max(0, days - 1) : g.day;
         while (!palette.ending && this.rt.day < days) {
-          this.portScene.seaDay();                                                    // 71f0
           await this.day();
           if (palette.ending || this.abort() || this.rt.day + 1 >= days) break;
           this.rt.day++;

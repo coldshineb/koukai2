@@ -1,5 +1,6 @@
 // ui/expedition_modal.ts — 独立可拖拽「航海统筹面板」浮窗（需在环境设置中开启，F8 或顶部栏入口呼出）
 // 提供港口快速传送、当前存档未发现村落与补给港核查、主角数值/金币/声望/舰队与全体航海家资料编辑。
+import { figureheadItems, nameItems } from "../data/name_items.ts";
 import { DiscoveryFlag, GameConst, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
 import { DS } from "../model/schema_views.ts";
 import {
@@ -13,12 +14,13 @@ import {
   writeShipName,
 } from "../model/world_helpers.ts";
 import { calcCargoUsed, calcShipLoadTotal } from "../domain/fleet.ts";
-import { getWebUiScale } from "../core/ui_scale.ts";
-import { ListSelect } from "./dos/listsel.ts";
+import { getWebUiScale } from "../platform/ui_scale.ts";
+import { colonyRecord } from "../game/list_rows.ts";
+import type { MainColony } from "../text/main_text.ts";
 import { createScrollMemory, createSegGroup, getPersonPortraitSrc, getSafeInsets, handleModalTabArrowKey, syncTabButtons } from "./modal_base.ts";
 import type { ScrollMemory } from "./modal_base.ts";
-import { decodeCleanCstr, toSimp } from "./text_util.ts";
-import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
+import { encodeUtf8FieldBytes } from "../text/utf8_cstr.ts";
 import { renderItemsTab } from "./expedition/items_tab.ts";
 import { renderEconomyTab } from "./expedition/economy_tab.ts";
 import { renderDiplomacyTab, renderWorldDebugTab } from "./expedition/diplomacy_and_debug_tabs.ts";
@@ -49,7 +51,7 @@ interface WinState {
   shipFilter: ShipFilter;
   selectedShipSlot: number;
   newShipType: number;
-  colonyFallback: string[] | null;
+  colonyFallback: MainColony[] | null;
   loadingColony: boolean;
   posX: number | null;
   posY: number | null;
@@ -120,18 +122,14 @@ function decText(ctx: any, bts: Uint8Array): string {
 
 function getColonyEntry(ctx: any, id: number): { name: string; desc: string } {
   if (ctx?.portAssets?.colony && ctx?.codec) {
-    const rec = ListSelect.colonyRec(ctx, id);
+    const rec = colonyRecord(ctx, id);
     const name = toSimp(decodeCleanCstr(ctx.codec, rec));
     const desc = toSimp(decodeCleanCstr(ctx.codec, rec.subarray(0x10)));
     return { name: name || `地点 #${id}`, desc };
   }
   if (state.colonyFallback && state.colonyFallback[id]) {
-    const raw = state.colonyFallback[id];
-    const parts = raw.split("{00}");
-    const name = toSimp((parts[0] ?? "").trim());
-    const descRaw = (parts[1] ?? "").replace(/^\s*\d+\S?\s*/, "").trim();
-    const desc = toSimp(descRaw.replace(/\{00\}.*$/s, "").trim());
-    return { name: name || `地点 #${id}`, desc };
+    const entry = state.colonyFallback[id];
+    return { name: toSimp(entry.name) || `地点 #${id}`, desc: toSimp(entry.description) };
   }
   return { name: `地点 #${id}`, desc: "" };
 }
@@ -1343,13 +1341,6 @@ function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
   root.append(ctrl, split);
 }
 
-function expHexBytes(s: string): Uint8Array {
-  const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
-  const o = new Uint8Array(b.length + 1);
-  o.set(b);
-  return o;
-}
-
 function getShipHelperNames(ctx: any): {
   cannons: string[];
   figureheads: string[];
@@ -1357,20 +1348,20 @@ function getShipHelperNames(ctx: any): {
   gunWeight: number[];
 } {
   const data = ctx?.portAssets?.data;
-  const cannonsRaw: string[] = data?.build?.cannons ?? [];
-  const figRaw: string[] = data?.build?.figureheads ?? [];
-  const goodsRaw: string[] = data?.goods ?? [];
+  const cannonsRaw = nameItems(ctx, "cannons");
+  const figRaw = figureheadItems(ctx);
+  const goodsRaw = nameItems(ctx, "goods");
   const gunWeight: number[] = data?.leftover?.gunWeight ?? [0, 20, 13, 10, 15, 11, 4, 15];
   const cannons = Array.from({ length: 8 }, (_, i) =>
-    (cannonsRaw[i] ? decText(ctx, expHexBytes(cannonsRaw[i])) : "") || (i === 0 ? "无武装" : `火炮 #${i}`),
+    (cannonsRaw[i] ? toSimp(cannonsRaw[i]) : "") || (i === 0 ? "无武装" : `火炮 #${i}`),
   );
   const figureheads = Array.from({ length: 11 }, (_, i) =>
     i === 0
       ? "无船首像"
-      : (figRaw[i] ? decText(ctx, expHexBytes(figRaw[i])) : "") || `船首像 #${i}`,
+      : (figRaw[i] ? toSimp(figRaw[i]) : "") || `船首像 #${i}`,
   );
   const goods = Array.from({ length: 46 }, (_, i) =>
-    (goodsRaw[i] ? decText(ctx, expHexBytes(goodsRaw[i])) : "") || `商品 #${i}`,
+    (goodsRaw[i] ? toSimp(goodsRaw[i]) : "") || `商品 #${i}`,
   );
   return { cannons, figureheads, goods, gunWeight };
 }

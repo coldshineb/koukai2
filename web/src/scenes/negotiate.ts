@@ -4,14 +4,8 @@ import { DiscoveryFlag, GameConst } from "../model/flags.ts";
 import { getWorkState } from "../model/world_helpers.ts";
 import type { SeaScene } from "./sea.ts";
 
-const negHex = (s: string): Uint8Array => {
-  const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
-  const o = new Uint8Array(b.length + 1);
-  o.set(b);
-  return o;
-};
 
-type NegotiateScene = SeaScene & { negNations?: Uint8Array[] };
+type NegotiateScene = SeaScene;
 
 // 20a6d: 附近 (距离 ≤ 2) 没有舰队 → 0xe1, 返回 1; 清单 0x8c 取消 → 1; 20127 返回 ≠ 0 → 再来一次; = 0 → 返回 0 (命令菜单结束)
 export async function seaNegotiate(sc: NegotiateScene): Promise<0 | 1> {
@@ -35,7 +29,7 @@ async function ngTalk(sc: NegotiateScene, p: number): Promise<0 | 1> {
   const { message, menu } = sc.c;
   const b = sc.b;
   const hero = g.hero;
-  const nations = (sc.negNations ??= (sc.P.data.nations as string[]).map(negHex));      // DS:08de
+  const nations = sc.nations;      // DS:08de
   const nation = (n: number): Uint8Array => nations[m.person(n).face & 0x0f];
   const fleet = m.fleet(m.person(p).fleet);
   let task = fleet.mission;

@@ -3,11 +3,11 @@ import { GameConst, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot } from "../../model/world_helpers.ts";
 import { inspectCommodity, setCommodityQuantity } from "../../model/commodity_cargo.ts";
 import { domS16, domUmin16, domUmax16, calcHaggleBounds, calcBuyPriceShift, calcSellPriceShift, clampPriceIndexUp, clampPriceIndexDown } from "../../domain/economy.ts";
-import { decodeCleanCstr, toSimp } from "../text_util.ts";
+import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
 import { createDomModal, createScrollMemory, createSegGroup, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import { renderUnifiedInvestPane } from "./shared.ts";
 import type { Market } from "../../scenes/market.ts";
-import type { PrintfArg } from "../dos/printf.ts";
+import type { PrintfArg } from "../../text/printf.ts";
 import { UI_STR } from "../strings.ts";
 // ============================================================================
 // 1. 交易所一体化工作台（买进 / 卖出 / 投资 / 物价）
@@ -525,7 +525,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
         for (let si = 0; si < T.catEnd[selPriceCat] - di; si++) {
           const g = (di + si) & 0xff;
           const rb = market.regionBuy(g);
-          const buyStr = rb ? String(rb) : g === E.specialtyGood ? String(market.price(9)) : dec(T.none as Uint8Array);
+          const buyStr = rb ? String(rb) : g === E.specialtyGood ? String(market.price(9)) : dec(T.none);
           const card = document.createElement("div");
           card.className = "uw2-slot-card";
           card.innerHTML = `<span class="uw2-item-name">${dec(market.goodsName(g))}</span><span class="uw2-item-price">${buyStr} / ${market.sellPrice(g)}</span>`;

@@ -17,7 +17,7 @@ const bundlePath = path.join(ROOT, "tools/work/render_uw2_sfx_bundle.mjs");
 fs.mkdirSync(path.dirname(entryPath), { recursive: true });
 fs.writeFileSync(
   entryPath,
-  `export { OPL3 } from "../../web/src/core/opl.ts";\nexport { FmDriver, SFX_VOICES } from "../../web/src/core/sfx.ts";\n`,
+  `export { OPL3 } from "../../web/src/platform/opl.ts";\nexport { FmDriver, SFX_VOICES } from "../../web/src/platform/sfx.ts";\n`,
   "utf8",
 );
 buildSync({

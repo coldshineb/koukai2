@@ -1,5 +1,6 @@
 import { DiscoveryFlag, GameConst, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
 import { domS16 } from "../domain/economy.ts";
+import { CANNON_GUNNERY } from "../data/battle_data.ts";
 import {
   WorldConst,
   collectTradeLogEntries,
@@ -10,8 +11,8 @@ import {
   heroOrDockSlot,
   personRawBytes,
 } from "../model/world_helpers.ts";
-import { ListSelect } from "./dos/listsel.ts";
-import { captureConsoleText, decodeCleanCstr } from "./text_util.ts";
+import { colonyRecord } from "../game/list_rows.ts";
+import { decodeCleanCstr } from "../text/text_util.ts";
 import { renderTalkCardHead } from "./buildings/shared.ts";
 import { createDomModal, createScrollMemory, createSegGroup, getPersonPortraitSrc, splitLordHeader, syncTabButtons } from "./modal_base.ts";
 import { UI_STR } from "./strings.ts";
@@ -45,7 +46,7 @@ function button(text: string, click: () => void, className = "uw2-btn") {
 export async function runDomLordModal(cmd: any): Promise<void> {
   const c = cmd.c, m = cmd.st.model, p = cmd.p, art = c.art;
   const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
-  const cap = (fn: () => void) => captureConsoleText(c, fn);
+
   const lab = c.menuItems(0x2a), hd = m.heroInfo();
   const money = m.globals.money;
   const heroP = m.heroPerson();
@@ -107,8 +108,8 @@ export async function runDomLordModal(cmd: any): Promise<void> {
     void getPersonPortraitSrc(art, personRawBytes(heroP), { isGaiden: m.isGaiden, personId: m.globals.hero }).then(src => { if (src) img.src = src; });
     topCard.append(img);
 
-    const [moneyHdr, contribHdr] = splitLordHeader(cap(() => c.message(0x38e)));
-    const heroName = cap(() => c.message(0x381, heroP.givenNameBytes, heroP.familyNameBytes));
+    const [moneyHdr, contribHdr] = splitLordHeader(c.messageString!(0x38e));
+    const heroName = c.messageString!(0x381, heroP.givenNameBytes, heroP.familyNameBytes);
     const bars = Math.trunc(money / 10000);
     const gold = money % 10000;
     const mCol = document.createElement("div");
@@ -124,7 +125,7 @@ export async function runDomLordModal(cmd: any): Promise<void> {
     topCard.append(mCol);
 
     const fameBox = element("div", "uw2-action-box");
-    fameBox.append(element("div", "uw2-pane-title", cap(() => c.message(0x391))));
+    fameBox.append(element("div", "uw2-pane-title", c.messageString!(0x391)));
     const fameVals = [hd.tradeFame, hd.pirateFame, hd.adventureFame];
     for (let i = 0; i < 3; i++) {
       const val = fameVals[i];
@@ -177,7 +178,7 @@ function mountMateWageForm(
   opts?: { onApplied?: (pid: number) => void; showHead?: boolean },
 ): () => void {
   const { c, m } = cmd;
-  const message = (id: number) => cmd.cap(() => c.message(id));
+  const message = (id: number) => c.messageString!(id);
   const name = () => cmd.dec(m.person(pid).givenNameBytes);
 
   const renderForm = (notice = "", focusInput = false) => {
@@ -315,7 +316,7 @@ export const INFO_HUB_TAB = {
 export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, p = cmd.p, art = c.art;
   const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
-  const cap = (fn: () => void) => captureConsoleText(c, fn);
+
   const tabLabels = [...UI_STR.infoTabs];
   const infoTitle = UI_STR.cmdButtons[0];
 
@@ -384,9 +385,8 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
       const renderFleetAndCargoTab = (root: HTMLElement) => {
         const fl = heroFleet(m);
         const admiral = m.person(fl.admiral);
-        const T = cmd.T;
         const wind = Math.abs(((m.globals.portFlags & 0x38) >> 3) - fl.dir) & 0xff;
-        const WT = T.windSpeed, wbase = wind << 3;
+        const wbase = wind << 3;
         let best = 10000, slow = fleetShipSlot(fl, 0), sumSail = 0, sumGuns = 0, sumX = 0, minDur = 100;
 
         for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
@@ -404,10 +404,10 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
           const capP = m.person(cs.captain), pc = capP.navLevel, pd = capP.getStats(1);
           sumGuns = (sumGuns + slot.guns) & 0xffff;
           const deck = umin(300, Math.trunc(s16((100 - r9 - r8) * sail) / 100) & 0xffff);
-          const k = slot.flags & ShipSlotFlag.CANNON_MASK;
-          const g = Math.trunc((umin(slot.guns, deck) * ((2 * T.gunA[k] + T.gunB[k]) & 0xffff)) / 10) & 0xffff;
+          const { range, hitScale } = CANNON_GUNNERY[slot.flags & ShipSlotFlag.CANNON_MASK];
+          const g = Math.trunc((umin(slot.guns, deck) * ((2 * range + hitScale) & 0xffff)) / 10) & 0xffff;
           sumX = (sumX + 2 * slot.durability + g + deck) & 0xffff;
-          const di2 = s16(WT[wbase + t] * s5);
+          const di2 = s16(cmd.windFactor(wbase + t) * s5);
           const q = umin(100, Math.trunc((r9 * sail) / (minS || 1)) & 0xffff);
           const cc = umin(150, (180 - umin(180, Math.trunc(s16(100 * w) / (maxw || 1)) & 0xffff)) & 0xffff);
           const x = Math.trunc(s16(q * di2) / 100) & 0xffff;
@@ -522,7 +522,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
         const right = element("div", "uw2-pane");
         if (slots.length) {
           const slot = slots[selShipIdx];
-          const data = cmd.shipInfo(slot, 0x0f);
+          const data = cmd.shipInfo(slot);
           if (data) {
             const topRow = element("div", "uw2-action-box uw2-ship-hero-row");
             const shipUrl = art?.shipUrl?.(data.typeId);
@@ -655,7 +655,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
             const hero = m.heroPerson();
             const remarks: { pid: number; text: string }[] = [];
             if (hero.skills & SkillFlag.ACCOUNTING) {
-              remarks.push({ pid: m.globals.hero, text: cap(() => c.message(0x350, p.goods[activeGoodId], bestPortName)) });
+              remarks.push({ pid: m.globals.hero, text: c.messageString!(0x350, p.goods[activeGoodId], bestPortName) });
             } else {
               for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
                 const cid = m.partyCrew(i);
@@ -663,8 +663,8 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
                 const cp = m.person(cid);
                 if (cp.role !== 4) continue;
                 const txt = (cp.skills & SkillFlag.ACCOUNTING)
-                  ? cap(() => c.message(0x351, p.goods[activeGoodId], bestPortName))
-                  : cap(() => c.message(0x352, p.goods[activeGoodId]));
+                  ? c.messageString!(0x351, p.goods[activeGoodId], bestPortName)
+                  : c.messageString!(0x352, p.goods[activeGoodId]);
                 remarks.push({ pid: cid, text: txt });
               }
             }
@@ -728,7 +728,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
         right.className = "uw2-pane";
         if (pids.length) {
           const pid = pids[selPersonIdx];
-          const data = cmd.personInfo(pid, 0x0f, 1);
+          const data = cmd.personInfo(pid, 1);
           if (data) {
             const card = document.createElement("div");
             card.className = "uw2-split uw2-talk-card";
@@ -758,7 +758,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
                         const unit = 10 * getPartySalaryUnit(m, i);
                         salaryValEl.textContent = data.meta
                           ? `${unit} 金币`
-                          : cap(() => c.message(0x385, unit));
+                          : c.messageString!(0x385, unit);
                         break;
                       }
                     }
@@ -804,7 +804,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
         const left = document.createElement("div");
         left.className = "uw2-list-col";
         ids.forEach((id, i) => {
-          const rec = ListSelect.colonyRec(c, id);
+          const rec = colonyRecord(c, id);
           const btn = document.createElement("button");
           btn.className = `uw2-row-card ${i === selDiscIdx ? "selected" : ""}`;
           btn.textContent = dec(rec);
@@ -820,7 +820,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
           const id = ids[selDiscIdx];
           const disc = m.discovery(id);
           const imp = c.menuItems(0x22);
-          const rec = ListSelect.colonyRec(c, id);
+          const rec = colonyRecord(c, id);
           const B = b.BG;
 
           const head = document.createElement("div");
@@ -864,16 +864,16 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
           const w = e.dateWord;
           if (w === 0xffff) break;
           const d = Math.trunc(w / 31), mon = Math.trunc(d / 12);
-          const date = cap(() => c.printf(S.logDate, mon + 1501, d % 12 + 1, w % 31 + 1));
+          const date = c.printfString!(S.logDate, mon + 1501, d % 12 + 1, w % 31 + 1);
           const t = e.type;
-          let text = cap(() => {
-            if (t === 0 || t === 1) c.message(t ? 0x16f : 0x16e, e.argU16(0), m.port(e.argU8(2)).nameBytes);
+          let text = c.composeText!((s: any) => {
+            if (t === 0 || t === 1) s.message(t ? 0x16f : 0x16e, e.argU16(0), m.port(e.argU8(2)).nameBytes);
             else if (t === 2) {
               const m34 = c.menuItems(0x34), m35 = c.menuItems(0x35), v = e.argU16(0);
               const k = v >= 60 ? 0 : v % 10 === 0 ? 0 : v % 10 < 5 ? 1 : 2;
-              c.message(0x345, p.nations[Math.trunc(v / 10)], m34[k], m35[e.argU16(2)]);
-            } else if (t === 9) c.message(0x17d, m.port(e.argU8(0)).nameBytes);
-            else if (t === 12) c.message(0x180, p.goods[e.argU16(0)], e.argI32HiLo(2), e.argU16(6));
+              s.message(0x345, p.nations[Math.trunc(v / 10)], m34[k], m35[e.argU16(2)]);
+            } else if (t === 9) s.message(0x17d, m.port(e.argU8(0)).nameBytes);
+            else if (t === 12) s.message(0x180, p.goods[e.argU16(0)], e.argI32HiLo(2), e.argU16(6));
           });
           if (!text && m.isGaiden) {
             text = formatGaidenLogEntry(c, m, e) ?? "";

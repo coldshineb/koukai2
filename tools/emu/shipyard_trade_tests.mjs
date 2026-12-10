@@ -4,16 +4,16 @@ import { readFileSync } from "node:fs";
 
 const port = JSON.parse(readFileSync(new URL("../../web/assets/data/port.json", import.meta.url), "utf8"));
 
-export async function testShipyardTrades(M, withFakeDom, test) {
+export async function testShipyardTrades(M, withFakeDom, test, codec, names) {
   const { ACTIVE, CANNON_MASK } = M.ShipSlotFlag;
   const EMPTY = M.GameConst.EMPTY_SLOT;
-  const enc = s => new TextEncoder().encode(s);
+  const enc = s => codec.encode(s);
   const inYard = scenario => withFakeDom(async ({ fakeBody, findAll }) => {
     const st = new M.GameState(), m = st.model, slot = i => M.heroOrDockSlot(m, i);
     const c = {
       state: st, persons: new Array(80).fill(0), art: null,
-      codec: { decode: bytes => new TextDecoder().decode(Uint8Array.from(bytes)) },
-      con: { putc() {} }, message() {}, sys: { rng: { random: () => 0 } }, portAssets: { data: port },
+      codec, names,
+      textOut: { putc() {} }, message() {}, messageString: () => "", printfString: () => "", composeText: () => "", sys: { rng: { random: () => 0 } }, portAssets: { data: port },
     };
     const b = new M.Buildings({ c, P: c.portAssets, panels() {} });
     m.globals.hero = 0; m.globals.port = 0; m.globals.money = 100000;

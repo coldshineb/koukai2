@@ -1,8 +1,8 @@
 // ui/sea_modal.ts — 海上与上陆探索专用 DOM 弹窗（从 scenes/land.js、scenes/sea.js 抽出）
 import { createDomModal, createSegGroup } from "./modal_base.ts";
 import { WorldConst, heroFleet } from "../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "./text_util.ts";
-import { ChartPortMarker, drawChartPortLabels, paintHdSeaDetailOverlay } from "./map_modal.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
+import { ChartPortMarker, drawChartPortLabels, paintSeaDetailOverlay } from "./map_modal.ts";
 
 export interface LandRepairRow {
   label: string;
@@ -504,7 +504,7 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
         }
       }
 
-      paintHdSeaDetailOverlay(ctx, tiles48, 48, 48, tilePx, baseWX, baseWY, 24);
+      paintSeaDetailOverlay(ctx, tiles48, 48, 48, tilePx, baseWX, baseWY, 24);
       const vig = ctx.createRadialGradient(sz / 2, sz / 2, sz * 0.34, sz / 2, sz / 2, sz * 0.72);
       vig.addColorStop(0, "rgba(0, 0, 0, 0)");
       vig.addColorStop(1, "rgba(38, 22, 6, 0.24)");

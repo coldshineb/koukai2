@@ -14,14 +14,16 @@ fs.mkdirSync(path.dirname(ENTRY), { recursive: true });
 fs.writeFileSync(
   ENTRY,
   `
-export { GameState } from "../../web/src/game/state.ts";
+export { GameState } from "../../web/src/model/state.ts";
 export { Title } from "../../web/src/game/title.ts";
 export { MainExit, mainEnding } from "../../web/src/game/endgame.ts";
-export { TextCodec, encodeState } from "../../web/src/game/data.ts";
-export { Font } from "../../web/src/core/font.ts";
-export { encodeUtf8FieldBytes } from "../../web/src/core/utf8_cstr.ts";
-export { TextConsole } from "../../web/src/ui/dos/console.ts";
-export { cprintf } from "../../web/src/ui/dos/printf.ts";
+export { TextCodec, encodeState } from "../../web/src/data/state_data.ts";
+export { mainMessageBytes, messageDisplayText } from "../../web/src/text/main_text.ts";
+export { Font } from "../../web/src/text/font.ts";
+export { encodeUtf8FieldBytes } from "../../web/src/text/utf8_cstr.ts";
+export { TextOut } from "../../web/src/text/text_out.ts";
+export { cprintf } from "../../web/src/text/printf.ts";
+export { formatCstrText, composeCstrText } from "../../web/src/text/text_util.ts";
 export { Buildings } from "../../web/src/scenes/buildings.ts";
 export { Market } from "../../web/src/scenes/market.ts";
 export { Palace } from "../../web/src/scenes/palace.ts";
@@ -30,9 +32,9 @@ export { House } from "../../web/src/scenes/house.ts";
 export { Bank } from "../../web/src/scenes/bank.ts";
 export { ItemShop } from "../../web/src/scenes/itemshop.ts";
 export { Gamble } from "../../web/src/scenes/gamble.ts";
-export { ModernGameUI } from "../../web/src/ui/modern/presenter.ts";
-export { decodeUw2EndingParams } from "../../web/src/ui/modern/hd_ending_player.ts";
-export { toSimp } from "../../web/src/ui/t2s.ts";
+export { GameUI } from "../../web/src/ui/presenter.ts";
+export { decodeUw2EndingParams } from "../../web/src/ui/ending_player.ts";
+export { toSimp } from "../../web/src/text/t2s.ts";
 export { GameConst, ShipSlotFlag, SkillFlag, NobleFlag, ItemFlag, OptionFlag } from "../../web/src/model/flags.ts";
 export { writeCstrAtAddr, writePersonNamePart, heroFleet, fleetShipSlot } from "../../web/src/model/world_helpers.ts";
 `,
@@ -53,8 +55,10 @@ const ASSETS = path.join(ROOT, "web/assets");
 const schema = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/schema.json"), "utf8"));
 const charmap = JSON.parse(fs.readFileSync(path.join(ASSETS, "font/charmap.json"), "utf8"));
 const world = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/world.json"), "utf8"));
+const names = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/names.json"), "utf8"));
 const portData = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/port.json"), "utf8"));
 portData.bld2 = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/buildings2.json"), "utf8"));
+const fleetData = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/fleet.json"), "utf8"));
 const commandsData = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/commands.json"), "utf8"));
 const msgText = JSON.parse(fs.readFileSync(path.join(ASSETS, "text/message.json"), "utf8"));
 const menuText = JSON.parse(fs.readFileSync(path.join(ASSETS, "text/menu.json"), "utf8"));
@@ -264,28 +268,34 @@ function createBuildingHarness(fakeBody) {
     wideOverlays: [],
     wideDialog: null,
     dirty: true,
-    fillCols() {},
     clear() {},
-    glyphMode() {},
   };
-  const con = new M.TextConsole(scr, font, { beep: () => {}, wait: async () => {} });
+  const textOut = new M.TextOut();
   const msgCache = new Map();
   const encodeMessage = n => {
     let buf = msgCache.get(n);
     if (!buf) {
-      const raw = msgText[n] ?? "";
-      buf = font.encode(raw.endsWith("{00}") ? raw : raw + "{00}");
+      buf = M.mainMessageBytes(font, msgText[n]);
       msgCache.set(n, buf);
     }
     return buf;
   };
-  const message = (n, ...args) => M.cprintf(encodeMessage(n), args, ch => con.putc(ch));
-  const messageText = n => M.toSimp((msgText[n] ?? "").replace(/\{[0-9A-F]{2}\}/g, "").replace(/\uE2BE/g, "十"));
-  const printf = (fmt, ...args) => M.cprintf(typeof fmt === "string" ? font.encode(fmt + "\0") : fmt, args, ch => con.putc(ch));
-  const menuItems = n => menuText[n].replace(/^(?:\{[0-9A-F]{2}\}|[^{]){2}/, "").split("{00}").slice(0, -1).map(s => font.encode(s + "{00}"));
+  const message = (n, ...args) => M.cprintf(encodeMessage(n), args, ch => textOut.putc(ch));
+  const messageText = n => M.toSimp(M.messageDisplayText(msgText[n]).replace(/\uE2BE/g, "十"));
+  const printf = (fmt, ...args) => M.cprintf(typeof fmt === "string" ? font.encode(fmt + "\0") : fmt, args, ch => textOut.putc(ch));
+  const toFmt = fmt => (typeof fmt === "string" ? font.encode(fmt + "\0") : fmt);
+  const messageString = (n, ...args) => M.formatCstrText(codec, encodeMessage(n), args);
+  const printfString = (fmt, ...args) => M.formatCstrText(codec, toFmt(fmt), args);
+  const composeText = build => M.composeCstrText(codec, (emit, puts) => build({
+    message: (n, ...args) => emit(encodeMessage(n), args),
+    printf: (fmt, ...args) => emit(toFmt(fmt), args),
+    puts,
+  }));
+  const menuItems = n => menuText[n].items.map(s => font.encode(s + "{00}"));
 
   const c = {
     state: st,
+    names,
     scr,
     sys: {
       rng: { random: n => (n > 0 ? 0 : 0) },
@@ -296,8 +306,8 @@ function createBuildingHarness(fakeBody) {
     gfx: new Uint8Array(0x4000),
     codec,
     font,
-    con,
-    win: { frame() {}, save() {}, close: async () => {}, shadowedSaved() {} },
+    textOut,
+    win: { open() {}, close: async () => {} },
     menu: { wideAnchorCmd: 0, wideMenuTitle: "", waitPrompt: async () => {}, listMenu: async () => 0xff },
     numpad: null,
     listSel: null,
@@ -308,17 +318,28 @@ function createBuildingHarness(fakeBody) {
     noEvents: true,
     portAssets: { itemMes },
     message,
+    messageString,
+    printfString,
+    composeText,
     messageText,
     printf,
     menuItems,
   };
-  c.ui = new M.ModernGameUI(fakeBody, c);
+  c.ui = new M.GameUI(fakeBody, c);
+  // 剧本宿主：测试只需要剧本能跑完，不需要真的画出对话窗口
+  c.scenarioHost = {
+    openWindow() {}, async closeWindow() {}, clearWindowText() {}, selectWindow() {}, drawFace() {}, showText() {},
+    async waitKey() {}, async selectMenu() { return 0xff; }, async confirmYesNo() { return false; },
+    playMusic() {}, async showPicture() {}, refreshPanels() {},
+    recalcFleetStrength() { return false; }, resumeFleet() { return false; },
+    async runDuel() {}, async triggerEnding() {},
+  };
 
   const scene = {
     c,
-    P: { data: portData, commands: commandsData },
+    P: { data: portData, commands: commandsData, fleet: fleetData },
     port: 0,
-    nations: portData.nations.map(s => Uint8Array.from([...(s.match(/../g) || []).map(h => parseInt(h, 16)), 0])),
+    nations: names.countries.map(s => codec.encode(s + "{00}")),
     colonyChurch: () => false,
     panels() {},
     clearCache() {},
@@ -414,8 +435,9 @@ await test("Item shop greeting and inventory agree at both night market boundari
     const port = h.m.portEconomy(0);
     for (let i = 0; i < 4; i++) port.setShopItems(i, i + 1);
     assert.equal(new M.ItemShop(h.b).shopList(), night ? 4 : 3);
-    const calls = [], message = h.c.message;
+    const calls = [], message = h.c.message, messageString = h.c.messageString;
     h.c.message = (id, ...args) => { calls.push(id); return message(id, ...args); };
+    h.c.messageString = (id, ...args) => { calls.push(id); return messageString(id, ...args); };
     const closed = h.b.enter(9);
     await new Promise(r => setImmediate(r));
     assert.equal(calls[0], night ? 0x2fc : 0xeb);
@@ -703,7 +725,7 @@ for (const [campaign, foreign, ready, commonChap] of [
     const savedFlags = g.options;
     const file = p => JSON.parse(fs.readFileSync(path.join(ASSETS, p), "utf8"));
     h.c.noEvents = false;
-    h.c.scenarioData = { vm: file("scenario/vm.json"),
+    h.c.scenarioData = {
       [campaign === "gaiden" ? "gaidenStory" : "story"]: { 0: file(`${campaign === "gaiden" ? "gaiden/" : ""}scenario/story0.json`) } };
     const endingReached = new Error("entered mainEnding");
     h.c.palette = { fadeBlack: async () => { throw endingReached; } };
@@ -736,14 +758,14 @@ function setupEndingHandoff(h) {
   const saves = [];
   h.c.win.stack = [];
   h.c.palette = { fadeBlack: async () => {} };
-  h.c.ui.stage.enterClassicFramebuffer = () => {};
+  h.c.ui.stage.clearStage = () => {};
   h.c.ui.stage.hideAllHuds = () => {};
   h.c.ui.primitives.showStoryCard = async () => true;
   h.scene.commands = { save: async kind => saves.push(kind) };
   return saves;
 }
 
-await test("A naturalized Duke gets the HD ending for the new country through the palace audience", () => withFakeDom(async ({ fakeBody, findAll }) => {
+await test("A naturalized Duke gets the ending for the new country through the palace audience", () => withFakeDom(async ({ fakeBody, findAll }) => {
   const h = createBuildingHarness(fakeBody);
   const g = h.m.globals;
   const nation = 1;

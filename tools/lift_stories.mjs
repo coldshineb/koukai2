@@ -27,6 +27,7 @@ async function importTool(file) {
 
 const { liftScenarioToStory, liftEntryControlFlow, mapGaidenAddrField } = await importTool("story_lifter.ts");
 const { formatCondExpr, parseWhenExpr } = await importTool("story_schema.ts");
+const { encodeGaidenMovement } = await importTool("gaiden_stage.ts");
 
 const isGaiden = process.argv.includes("--gaiden");
 const assetsDir = path.join(ROOT, isGaiden ? "web/assets/gaiden" : "web/assets");
@@ -54,10 +55,11 @@ const meta = { portNames, personNames, faceSpeakers, barmaidNames };
 
 // 校验某个入口：对比 AST 每条可达成指令序列 vs 原始字节码路径
 function verifyEntryEquivalence(rawCode, entryAt, astSteps, mes) {
+  const movement = id => mes[id]?.movement ? encodeGaidenMovement(mes[id].movement) : "";
   const atIdx = new Map(rawCode.map((ins, i) => [ins.at, i]));
   const traceKey = ins => {
     switch (ins.k) {
-      case "msg": return `msg:${ins.msg}:${mes[ins.msg] ?? (isGaiden ? "" : "{00}")}`;
+      case "msg": return `msg:${ins.msg}:${mes[ins.msg] ?? ""}`;
       case "msg_expand": return `msg_expand:${ins.msg}`;
       case "ship_name": return `ship_name:${ins.b1}:${ins.msg}`;
       case "menu": return `menu:${ins.var}:${ins.msg}`;
@@ -74,7 +76,7 @@ function verifyEntryEquivalence(rawCode, entryAt, astSteps, mes) {
       case "sleep": return `sleep:${ins.ticks}`;
       case "screen_op": return `screen_op:${ins.mode}`;
       case "log_add": return `log_add:${ins.b0},${ins.b1},${ins.b2},${ins.b3},${ins.b4},${ins.b5},${ins.b6}`;
-      case "stage_nop": return `stage_nop:${ins.op}:${[ins.a0, ins.a1, ins.a2, ins.a3, ins.a4].filter(a => typeof a === "number").join(",")}:${ins.op === 0xdb ? mes[ins.a1] ?? "" : ""}`;
+      case "stage_nop": return `stage_nop:${ins.op}:${[ins.a0, ins.a1, ins.a2, ins.a3, ins.a4].filter(a => typeof a === "number").join(",")}:${ins.op === 0xdb ? movement(ins.a1) : ""}`;
       default: return `${ins.k}:${ins.win ?? ins.flag ?? ins.var ?? ins.song ?? ins.person ?? ins.code ?? ins.girl ?? ""}`;
     }
   };
@@ -97,7 +99,7 @@ function verifyEntryEquivalence(rawCode, entryAt, astSteps, mes) {
       case "sleep": return `sleep:${st.ticks}`;
       case "screen_op": return `screen_op:${st.mode}`;
       case "log_add": return `log_add:${st.args.join(",")}`;
-      case "stage_nop": return `stage_nop:${st.rawOp}:${st.stageArgs.join(",")}:${st.movement ?? ""}`;
+      case "stage_nop": return `stage_nop:${st.rawOp}:${st.stageArgs.join(",")}:${st.movement ? encodeGaidenMovement(st.movement) : ""}`;
       default: return `${st.op}:${st.win ?? st.flag ?? st.var ?? st.song ?? st.person ?? st.code ?? st.girl ?? ""}`;
     }
   };
@@ -220,6 +222,20 @@ function verifyEntryEquivalence(rawCode, entryAt, astSteps, mes) {
   return checked;
 }
 
+function stringifyStory(story) {
+  // Keep each path on one line so changing a cue stays a one-line asset diff.
+  const programs = [];
+  let i = 0;
+  const json = JSON.stringify(story, (key, value) => {
+    if (key !== "movement" || !Array.isArray(value)) return value;
+    programs.push(JSON.stringify(value));
+    return null;
+  }, 2);
+  const compact = json.replace(/^([ ]+"movement": )null(,?)$/gm, (_full, lead, comma) => lead + programs[i++] + comma);
+  assert.equal(i, programs.length);
+  return compact + "\n";
+}
+
 let totalHandlers = 0;
 let totalPathsChecked = 0;
 let maxSteps = 0;
@@ -236,7 +252,7 @@ for (let n = 0; n < snrCount; n++) {
       `story${n}.json differs from current lifter output`);
     console.log(`[lift_stories] story${n}.json matches generated script data (speaker labels excluded)`);
   } else if (!checkOnly) {
-    fs.writeFileSync(out, JSON.stringify(story, null, 2) + "\n", "utf8");
+    fs.writeFileSync(out, stringifyStory(story), "utf8");
   }
   for (let ci = 0; ci < story.chapters.length; ci++) {
     const ch = story.chapters[ci];

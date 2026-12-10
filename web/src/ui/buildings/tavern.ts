@@ -2,11 +2,11 @@
 import { GameConst } from "../../model/flags.ts";
 import { barmaidByAddr, heroOrDockSlot, personRawBytes } from "../../model/world_helpers.ts";
 import { domS16 } from "../../domain/economy.ts";
-import { ListSelect } from "../dos/listsel.ts";
-import { captureConsoleText, decodeCleanCstr } from "../text_util.ts";
+import { colonyRecord } from "../../game/list_rows.ts";
+import { decodeCleanCstr } from "../../text/text_util.ts";
 import { createScrollMemory, createSegGroup, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
-import type { PrintfArg } from "../dos/printf.ts";
+import type { PrintfArg } from "../../text/printf.ts";
 import { UI_STR } from "../strings.ts";
 import {
   capMsg, createTalkSplit, createWorkbenchShell, fmtMoneyPill, plUmin,
@@ -588,7 +588,7 @@ function createBarmaidWorkbench(b: Buildings) {
       const say = (id: number, ...args: PrintfArg[]) => { lines.push(capMsg(c, id, ...args)); };
       await action({
         say, append: say,
-        position: (x, y) => { lines.push(captureConsoleText(c, () => b.latLong(x, y))); },
+        position: (x, y) => { lines.push(c.composeText!(t => b.latLong(x, y, t))); },
         wait: () => {},
       });
       response[actionView] = lines.filter(Boolean).join("\n");
@@ -622,7 +622,7 @@ function createBarmaidWorkbench(b: Buildings) {
       const choices: number[] = b.girlVoyageChoices();
       if (!choices.includes(discovery)) discovery = choices[0] ?? -1;
       choices.forEach(id => {
-        const name = decode(ListSelect.colonyRec(c, id));
+        const name = decode(colonyRecord(c, id));
         list.appendChild(select(shared.has(id) ? `${name} · 已分享` : name,
           () => {
             if (discovery === id) return;

@@ -1,23 +1,18 @@
 // palace.ts — 王宫状态与事件/造船桥接 (现代工作台逻辑见 ui/buildings/palace.ts)
-import type { GameContext } from "../core/context.ts";
+import { assetCstr } from "../platform/asset_text.ts";
+import type { GameContext } from "../ports/context.ts";
 import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.ts";
 import type { ScenarioEnv } from "../game/scenario_adapter.ts";
-import type { GameState } from "../game/state.ts";
+import type { GameState } from "../model/state.ts";
 import { GameConst, OptionFlag, ShipSlotFlag } from "../model/flags.ts";
 import type { NobleView, WorldModel } from "../model/schema_views.ts";
 import { collectAvailableCaptains, getWorkState, heroShipSlot, setPortBuildDays, writeShipName } from "../model/world_helpers.ts";
-import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import type { IGameUI } from "../ui/dos/protocol.ts";
-import type { PrintfArg } from "../ui/dos/printf.ts";
+import { decodeCleanCstr } from "../text/text_util.ts";
+import { getUI } from "../ports/protocol.ts";
+import type { IGameUI } from "../ports/protocol.ts";
+import type { PrintfArg } from "../text/printf.ts";
 import type { Buildings } from "./buildings.ts";
 
-const plHex = (s: string): Uint8Array => {
-  const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
-  const o = new Uint8Array(b.length + 1);
-  o.set(b);
-  return o;
-};
 
 export class Palace {
   b: Buildings;
@@ -29,9 +24,11 @@ export class Palace {
 
   constructor(b: Buildings) {
     this.b = b;
-    const D = b.p.P.data.bld2 as { fmt: Record<string, string>; regionDiv: number[] };
-    this.F = Object.fromEntries(Object.entries(D.fmt).map(([k, v]) => [k, plHex(v)]));
-    this.div = D.regionDiv;
+    const { audience, regionIncomeDivisor } = (b.p.P.data.bld2 as {
+      palace: { audience: Record<string, string>; regionIncomeDivisor: number[] };
+    }).palace;
+    this.F = Object.fromEntries(Object.entries(audience).map(([k, v]) => [k, assetCstr(b.c, v)]));
+    this.div = regionIncomeDivisor;
   }
 
   get c(): GameContext { return this.b.c; }
@@ -62,42 +59,23 @@ export class Palace {
 
   // seg0:7e60 国王窗口
   king(): void {
-    const { win, kao, scr, con, printf, codec } = this.c;
+    const { codec } = this.c;
     const K = this.kingRec;
     const fid = K.portrait & 0xff;
     this._kingPrefix = codec ? decodeCleanCstr(codec, K.nameBytes) : "";
     this._kingPortrait = fid;
     this.ui.primitives.openSpeakerBanner(
       { portraitId: fid, speaker: this._kingPrefix || null },
-      () => {
-        win!.frame(0x0c, 0x120, 0x2f, 0x68, 0);
-        kao!.drawNamed(scr, K.portrait, 0x0e, 0x12c);
-        con!.right = 0x38;
-        con!.left = 0x17;
-        con!.setCursor(0x17, 0x128);
-        printf!(this.F.kingName, K.nameBytes);
-      },
     );
   }
 
   // seg0:7fa8 国王说话
   kingSay(n: number, ...a: PrintfArg[]): void {
-    const { sys, con, scr, message } = this.c;
     this.ui.primitives.saySpeakerBanner(
       {
         portraitId: this._kingPortrait ?? null,
         speaker: this._kingPrefix || null,
-        buildText: () => captureConsoleText(this.c, () => message!(n, ...a)),
-      },
-      () => {
-        sys.mouseHide();
-        con!.right = 0x38;
-        con!.left = 0x17;
-        con!.setCursor(0x17, 0x140);
-        con!.puts(this.F.kingTalk);
-        scr.fillCols(0x16, 0x140, 0x24, 0x40, 7);
-        message!(n, ...a);
-        sys.mouseShow();
+        buildText: () => this.c.messageString!(n, ...a),
       },
     );
   }
@@ -106,13 +84,6 @@ export class Palace {
     this.kingSay(n, ...a);
     await this.b.wait();
   }
-
-  async crewSays(n: number): Promise<void> {
-    this.b.crewSpeaks([4, 3, 5, 2, 6]);
-    this.c.message!(n);
-    await this.b.wait();
-    await this.b.closeTalk();
-  }   // seg0:9076
 
   // 2e09:5525 (共用) / 2e09:5678 (主角): 有事件就运行并返回结果, 没有返回 1
   async event(env: ScenarioEnv, building: number, beforeRun?: () => void): Promise<unknown> {
@@ -137,7 +108,7 @@ export class Palace {
     if (hd.rank === 0 && (m.heroPerson().face & 0x0f) !== 6) {
       if (!this.same() || !(getWorkState(m).flags & 6)) return this.gw(0x54);
     }
-    return this.ui.workbenches.runPalace(this, async () => {});
+    return this.ui.workbenches.runPalace?.(this);
   }
 
   async arrest(): Promise<void> {

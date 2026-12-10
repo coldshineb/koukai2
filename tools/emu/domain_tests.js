@@ -236,12 +236,12 @@
     st.model.crewSlot(0).captain = 0;
     eq("hero 0 cannot captain a second active ship", U.collectAvailableCaptains(st.model).includes(0), false);
 
-    const bgmJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../web/assets/data/bgm.json"), "utf8"));
+    const bgmMap = U.MAIN_BGM;
     const bgmDir = path.resolve(__dirname, "../../web/bgm");
-    const ps1Files = Object.values(bgmJson.songs).filter(Boolean);
-    const cd30Unique = [...new Set(Object.values(bgmJson.packs?.cd30 || {}).filter(Boolean))];
+    const ps1Files = Object.values(bgmMap.songs).filter(Boolean);
+    const cd30Unique = [...new Set(Object.values(bgmMap.packs?.cd30 || {}).filter(Boolean))];
     check("bgm ps1 files all exist", ps1Files.length >= 20 && ps1Files.every(f => fs.existsSync(path.join(bgmDir, f))));
-    check("bgm cd30 files all exist", cd30Unique.length === 12 && bgmJson.packs?.cd30?.["3"] === "cd30/cd30_02.mp3" && cd30Unique.every(f => fs.existsSync(path.join(bgmDir, f))));
+    check("bgm cd30 files all exist", cd30Unique.length === 12 && bgmMap.packs?.cd30?.["3"] === "cd30/cd30_02.mp3" && cd30Unique.every(f => fs.existsSync(path.join(bgmDir, f))));
   }
 
   // ---- 7. GameClock month/year rollover never exposes rt.day >= daysInMonth or rt.month >= 12 ----
@@ -260,12 +260,11 @@
     {
       const late = new U.GameState();
       const c = { rt: { year: 0x34 }, palette: { ending: 0 }, prefs: U.createDefaultPrefs() };
-      let rollovers = 0;
-      const mon = new U.Monthly({ c, m: late.model, sea: { seaYear() { rollovers++; } } });
+      // 年末不再调用海上画面的 seaYear（原版只是重画年份，1f432e4 随 DOS 绘制一起删除）
+      const mon = new U.Monthly({ c, m: late.model, sea: {} });
       mon.yearEnd();
       eq("1552 cutoff does not end the game", c.palette.ending, 0);
       eq("year advances and normal rollover still runs", c.rt.year, 0x35);
-      eq("year rollover invokes sea updates", rollovers, 1);
     }
     {
       const m = new U.GameState().model;
@@ -274,7 +273,7 @@
       m.globals.windCur = (6 << 3) | 2;
       const picks = [0, 255], captured = [];
       await U.SeaScene.prototype.scout.call({
-        m, c: { sys: { rng: {} }, menuItems: () => [] }, nationNames: [],
+        m, c: { sys: { rng: {} }, menuItems: () => [] }, nations: [],
         scoutPick: async () => picks.shift(),
         fleetSpeed: (_fleet, ...args) => { captured.push(...args); return 0; },
         ui: { primitives: { showInfoLines: async () => true } },
@@ -287,7 +286,7 @@
         money: U.GameConst.MAX_CASH,
         crewSpeaks() {}, greet() {}, talkPerson() {}, async closeTalk() {},
       };
-      const c = { sys: { rng: { random: () => 149 } }, message() {}, menu: { async waitPrompt() {} } };
+      const c = { sys: { rng: { random: () => 149 } }, message() {}, messageString: () => "", printfString: () => "", composeText: () => "", menu: { async waitPrompt() {} } };
       await U.PortScene.prototype.refused.call({ c, m, buildings }, 1, m.heroInfo());
       eq("port confiscation leaves a quarter at the 2B cash cap", buildings.money, 500_000_000);
     }
@@ -448,27 +447,29 @@
       const worldJson = rd("world.json");
       const seaJson = rd("sea.json");
       const portJson = rd("port.json");
+      const names = rd("names.json");
+      const codec = new U.TextCodec(rd("../font/charmap.json"));
       const commandsJson = rd("commands.json");
       const wm = U.decodeWorldMapJson(rd("worldmap.json"));
       const rawMapNodes = U.decodeMapNodesJson(rd("mapnodes.json"));
-      for (let i = 0; i < seaJson.nodeCount; i++) rawMapNodes[(i << 4) + 1] |= 0x80;
+      for (let i = 0; i < (rawMapNodes.length >>> 4); i++) rawMapNodes[(i << 4) + 1] |= 0x80;
 
       const simRoute = (fromPid, toPid, fixDelegateRoute, maxSteps = 220) => {
-        const codec = { decode: () => "", encode: s => Buffer.from(s, "latin1") };
         const st = new U.GameState(U.encodeState(worldJson, schema, codec), schema);
         const mapNodes = Uint8Array.from(rawMapNodes);
         const ctx = {
           state: st,
+          codec, names,
           mapNodes,
           prefs: { ...U.createDefaultPrefs(), fixDelegateRoute },
           rt: { year: 22, month: 4, day: 1, time: 0 },
-          con: { left: 0, right: 0, setCursor() {}, puts() {} },
+          textOut: { puts() {} },
           printf() {},
           sys: { rng: { random: () => 0 }, mouseHide() {}, mouseShow() {}, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
-          art: { drawSheetTile() {} },
-          scr: { setAtmosphere() {}, fillRectPxPlanes() {}, box() {} },
+          art: {},
+          scr: { setLightingMode() {}, fillRectPxPlanes() {}, box() {} },
         };
-        const ss = new U.SeaScene(ctx, { data: portJson, commands: commandsJson, sea: seaJson, worldmap: wm, mapNodes, portmap: new Uint8Array(0) });
+        const ss = new U.SeaScene(ctx, { data: portJson, commands: commandsJson, sea: seaJson, worldmap: wm, fleet: rd("fleet.json"), mapNodes, portmap: new Uint8Array(0) });
         const m = st.model;
         const pa = m.port(fromPid), pb = m.port(toPid);
         const [sx, sy] = ss.findPortSeaCoord(pa.x, pa.y);
@@ -499,8 +500,8 @@
           const d = ss.autoSteer(F);
           traj.push({ x: F.x, y: F.y, d });
           if (d === 8 || d === 0xffff) break;
-          F.x = (F.x + ss.SJ.tab.dirX[d] + 0x870) % 0x870;
-          F.y += ss.SJ.tab.dirY[d];
+          F.x = (F.x + ss.SJ.navigation.steps[d].dx + 0x870) % 0x870;
+          F.y += ss.SJ.navigation.steps[d].dy;
           ss.item = Math.trunc(F.x / 0x2d0) & 0xff;
           const nr = ss.regionOf();
           if (nr !== ss.region) { ss.region = nr; ss.decodeRegion(nr); }
@@ -589,20 +590,20 @@
       {
         const fleetJson = rd("fleet.json");
         const simFullSea = (startPosOrPid, toPid, wDir = 5, wStr = 6, cDir = 3, cStr = 2, maxSteps = 8000) => {
-          const codec = { decode: () => "", encode: s => Buffer.from(s, "latin1") };
           const st = new U.GameState(U.encodeState(worldJson, schema, codec), schema);
           const mapNodes = Uint8Array.from(rawMapNodes);
           const ctx = {
             state: st,
+            codec, names,
             mapNodes,
             nodesRT: Uint8Array.from(mapNodes),
             prefs: { ...U.createDefaultPrefs(), fixDelegateRoute: true },
             rt: { year: 34, month: 0, day: 9, time: 0 },
-            con: { left: 0, right: 0, setCursor() {}, puts() {} },
+            textOut: { puts() {} },
             printf() {},
             sys: { rng: { random: () => 0 }, mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
-            art: { drawSheetTile() {} },
-            scr: { wideRenderer: null, setAtmosphere() {}, fillRectPxPlanes() {}, box() {} },
+            art: {},
+            scr: { wideRenderer: null, setLightingMode() {}, fillRectPxPlanes() {}, box() {} },
             menu: { disabled: 0 },
             win: {},
             palette: { ending: 0 },
@@ -675,7 +676,7 @@
           gLow.portFlags = 0;
           gLow.windCur = 0;
           const ctxLow = {
-            state: stLow,
+            state: stLow, codec, names,
             prefs: stLow._prefs,
             rt: { year: 22, month: 0, day: 0, time: 24 },
             mapNodes: Uint8Array.from(rawMapNodes),
@@ -726,14 +727,14 @@
           const stNpc = new U.GameState(newgameBin, schema);
           stNpc._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
           const ctxNpc = {
-            state: stNpc,
+            state: stNpc, codec, names,
             prefs: stNpc._prefs,
             rt: { year: 34, month: 0, day: 9, time: 0 },
             mapNodes: Uint8Array.from(rawMapNodes),
             nodesRT: Uint8Array.from(rawMapNodes),
             portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
             sys: { rng: { _s: 1, random(n) { this._s = (Math.imul(this._s, 1103515245) + 12345) & 0x7fffffff; return n ? this._s % n : 0; } }, mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
-            scr: { wideRenderer: null }, menu: { disabled: 0 }, con: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
+            scr: { wideRenderer: null }, menu: { disabled: 0 }, textOut: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
             ui: { stage: { runClassicOnly() {} }, primitives: { notice() { return false; } } },
           };
           const seaNpc = new U.SeaScene(ctxNpc, ctxNpc.portAssets);
@@ -875,14 +876,14 @@
               const stDock = new U.GameState(newgameBin, schema);
               stDock._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
               const ctxDock = {
-                state: stDock,
+                state: stDock, codec, names,
                 prefs: stDock._prefs,
                 rt: { year: 34, month: 0, day: 9, time: 0 },
                 mapNodes: Uint8Array.from(rawMapNodes),
                 nodesRT: Uint8Array.from(rawMapNodes),
                 portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
                 sys: { rng: { random: () => 0 }, mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
-                scr: { wideRenderer: null }, menu: { disabled: 0 }, con: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
+                scr: { wideRenderer: null }, menu: { disabled: 0 }, textOut: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
                 ui: { stage: { runClassicOnly() {} }, primitives: { notice() { return false; } } },
               };
               const seaDock = new U.SeaScene(ctxDock, ctxDock.portAssets);
@@ -925,14 +926,14 @@
               stOsc._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true, fixPirateChase: true };
               let oscRng = 12345;
               const ctxOsc = {
-                state: stOsc,
+                state: stOsc, codec, names,
                 prefs: stOsc._prefs,
                 rt: { year: 35, month: 3, day: 20, time: 0 },
                 mapNodes: Uint8Array.from(rawMapNodes),
                 nodesRT: Uint8Array.from(rawMapNodes),
                 portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
                 sys: { rng: { random: n => (n ? ((Math.imul(1103515245, ++oscRng) >>> 16) % n) : 0) }, mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
-                scr: { wideRenderer: null }, menu: { disabled: 0 }, con: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
+                scr: { wideRenderer: null }, menu: { disabled: 0 }, textOut: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
                 ui: { stage: { runClassicOnly() {} }, primitives: { notice() { return false; } } },
               };
               const seaOsc = new U.SeaScene(ctxOsc, ctxOsc.portAssets);
@@ -982,7 +983,7 @@
               stC._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
               let cRng = 777;
               const ctxC = {
-                state: stC,
+                state: stC, codec, names,
                 prefs: stC._prefs,
                 rt: { year: 35, month: 3, day: 20, time: 0 },
                 mapNodes: Uint8Array.from(rawMapNodes),
@@ -993,7 +994,7 @@
                   rng: { random: n => (n ? ((Math.imul(1103515245, ++cRng) >>> 16) % n) : 0) },
                   mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {},
                 },
-                scr: { wideRenderer: null }, menu: { disabled: 0 }, con: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
+                scr: { wideRenderer: null }, menu: { disabled: 0 }, textOut: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
                 ui: { stage: { runClassicOnly() {}, translateSeaInput: ({ key }) => key }, primitives: { notice() { return false; } } },
               };
               const seaC = new U.SeaScene(ctxC, ctxC.portAssets);
@@ -1159,7 +1160,7 @@
               const stR = new U.GameState(newgameBin, schema);
               stR._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
               const ctxR = {
-                state: stR,
+                state: stR, codec, names,
                 prefs: stR._prefs,
                 rt: { year: 35, month: 3, day: 20, time: 0 },
                 mapNodes: Uint8Array.from(rawMapNodes),
@@ -1188,7 +1189,7 @@
                   source: () => (mEvent === 0x80 ? 0 : 1),
                   async waitRelease() { while (mEvent !== 0x80) await ctxR.sys.poll(); },
                 },
-                con: { left: 0, right: 80, puts() {} },
+                textOut: { left: 0, right: 80, puts() {} },
                 win: {},
                 palette: { ending: 0 },
                 noFleets: 0,
@@ -1267,10 +1268,10 @@
                 palette: { fadeToTarget: async () => {}, fadeBlack: async () => {} },
                 state: { model: { globals: { options: 0, weather: 0, mouseSens: 3 } } },
                 sys: { timer: { virtual: false }, setMousePos() {}, mickeyRatio: [10, 10] },
-                con: { f29: 0 },
+                textOut: {},
                 bgm: { optionOff: () => true, fadeOut() { fadeOuts++; } },
                 sfx: { off() {}, voice() {}, note() {} },
-                ui: { stage: { initTitlePalette: async fn => { await fn(); } } },
+                ui: { stage: { initTitlePalette: async () => {} } },
               };
               const titleObj = new U.Title(titleMockCtx);
               await titleObj.init();
@@ -1319,7 +1320,7 @@
                 const mS = stS.model;
                 const prefs = { ...U.createDefaultPrefs(), fixSupplyMorale: fixOn };
                 const ctxS = {
-                  state: stS,
+                  state: stS, codec, names,
                   prefs,
                   rt: { year: 35, month: 3, day: 20, time: 0 },
                   portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },

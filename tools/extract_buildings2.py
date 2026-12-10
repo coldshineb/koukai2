@@ -1,7 +1,9 @@
 """第二批港口建築 (王宮 / 事務所 / 住宅 / 銀行 / 道具店) 用的 MAIN.EXE 常數 → web/assets/data/buildings2.json
 可重複執行: python tools/extract_buildings2.py   (需要 tools/work/sea2/MAIN.EXE)
-字串以原版位元組的十六進位存放 (不含結尾 0), 由 web/src/scenes/*.js 以 hex 解回。"""
+字串使用原版字模對照表解碼；控制碼及原樣位元組沿用 TextCodec 標記。"""
 import os, json, struct
+from legacy_asset_text import asset_text_decoder
+read_text = asset_text_decoder()
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 ex = open(os.path.join(ROOT, "tools", "work", "sea2", "MAIN.EXE"), "rb").read()
@@ -11,30 +13,28 @@ def cb(o):
     b = bytearray()
     while code[DS + o + len(b)]: b.append(code[DS + o + len(b)])
     return bytes(b)
-def h(o): return cb(o).hex()
-def w16(o): return struct.unpack("<H", code[DS + o:DS + o + 2])[0]
-def ptrs(o, n): return [h(w16(o + 2 * i)) for i in range(n)]
+def h(o): return read_text(cb(o))
 def raw(o, n): return list(code[DS + o:DS + o + n])
+assert raw(0xb4c8, 3) == raw(0xb4dc, 3)  # 制图和测量检查同一组能力。
 out = {
-    "nations": ptrs(0x08de, 7),            # DS:08de 国名指针表
-    "stats": ptrs(0x08f6, 8),              # DS:08f6 能力名指针表 (住宅 0x2f0 / 0x2e9)
-    "jobs": [h(0xb40a), h(0xb413), h(0xb41c), h(0xb425), h(0xb42e)],   # 事务所 工作介绍 2ce01 的 5 种工作名
-    "fmt": {
-        "kingName": h(0x8b62),             # seg0:7e60 「〔%s〕\n」
-        "kingTalk": h(0x8b80),             # seg0:7fa8 ESC C0 01 ESC B7
-        "color": h(0x8b88),                # seg0:7ffc
-        "nColor": h(0xb437),               # 2cf1e
-        "income": h(0xb43e), "minus": h(0xb455), "num4": h(0xb459),
-        "friendHdr": h(0xb460), "allyHdr": h(0xb469), "nation14": h(0xb473),
-        "minus2": h(0xb479), "num4b": h(0xb47d), "ally": h(0xb484), "block": h(0xb487),
-        "ld": h(0xb211), "ld2": h(0xb215), "ld3": h(0xb219),   # 道具店 %ld
-        "portRow": h(0xb226),              # 王宫 势力状况 29eb1
+    "format": "uw2-building-rules-v2",
+    "office": {"jobs": [h(0xb40a), h(0xb413), h(0xb41c), h(0xb425), h(0xb42e)]},
+    "palace": {
+        "audience": {
+            "kingName": h(0x8b62),         # seg0:7e60 「〔%s〕\n」
+            "kingTalk": h(0x8b80),         # seg0:7fa8 ESC C0 01 ESC B7
+        },
+        "regionIncomeDivisor": raw(0xb244, 8),  # 29fe7 势力状况
     },
-    "mapSkills": raw(0xb4c8, 3),           # 住宅 技能学习 2d93a 要检查的能力 (主角 +1c + i)
-    "measureSkills": raw(0xb4dc, 3),       # 住宅 种类 2 测量 2ddb6
-    "gunSkills": raw(0xb4e0, 3),           # 住宅 种类 3 砲术 2def5
-    "regionDiv": raw(0xb244, 8),           # 王宫 势力状况 29fe7 收益除数
+    "house": {
+        "skillStats": {
+            "navigation": raw(0xb4c8, 3),  # 2d93a / 2ddb6
+            "gunnery": raw(0xb4e0, 3),     # 2def5
+        },
+    },
 }
-dst = os.path.join(ROOT, "web", "assets", "data", "buildings2.json")
-open(dst, "w", encoding="utf-8").write(json.dumps(out, ensure_ascii=False, indent=1))
-print("wrote", dst)
+if __name__ == "__main__":
+    dst = os.path.join(ROOT, "web", "assets", "data", "buildings2.json")
+    with open(dst, "w", encoding="utf-8") as target:
+        json.dump(out, target, ensure_ascii=False, indent=1)
+    print("wrote", dst)

@@ -13,15 +13,17 @@ fs.mkdirSync(path.dirname(ENTRY), { recursive: true });
 fs.writeFileSync(
   ENTRY,
   `
-export { GameState, STATE_SIZE, EXT_TAIL_SIZE } from "../../web/src/game/state.ts";
-export { TextCodec, encodeState, decodeState } from "../../web/src/game/data.ts";
+export { GameState, STATE_SIZE, EXT_TAIL_SIZE } from "../../web/src/model/state.ts";
+export { TextCodec, encodeState, decodeState } from "../../web/src/data/state_data.ts";
 export { DS } from "../../web/src/model/schema_views.ts";
 export { encodeGaidenExtBuffer, CAMPAIGN_PROFILES } from "../../web/src/model/campaign.ts";
 export { SaveStore } from "../../web/src/save/store.ts";
 export { createEmptyBundleV2, createSaveSlotV2, decodeGaidenExtHex } from "../../web/src/save/format.ts";
-export { ArtRegistry } from "../../web/src/core/art_registry.ts";
-export { BGM } from "../../web/src/core/audio.ts";
+export { ArtRegistry } from "../../web/src/data/art_registry.ts";
+export { BGM } from "../../web/src/platform/audio.ts";
+export { GAIDEN_BGM } from "../../web/src/platform/bgm_tracks.ts";
 export { StoryRunner } from "../../web/src/game/story_runner.ts";
+export { SCENARIO_VM } from "../../web/src/game/scenario_vm.ts";
 export { ScenarioMemoryAdapter, ENV_COMMON, ENV_HERO } from "../../web/src/game/scenario_adapter.ts";
 export { settleGaidenPirateTribute } from "../../web/src/game/gaiden_callbacks.ts";
 export { collectTradeLogEntries, appendTradeLog, clearTradeLogsBuffer, collectAvailableCaptains, getWorkState, setWorkCurParam, personRawBytes, heroShipSlot } from "../../web/src/model/world_helpers.ts";
@@ -38,9 +40,9 @@ export {
 export { selectGaidenDuelFighter } from "../../web/src/ui/duel_hud.ts";
 export { simulateWaypointLeg } from "../../web/src/game/gaiden_intro.ts";
 export { buildGaidenBadEndingCardSpec, formatGaidenEndingText, runGaidenEnding } from "../../web/src/game/gaiden_ending.ts";
-export { decodeUw2EndingParams } from "../../web/src/ui/modern/hd_ending_player.ts";
-export { Screen } from "../../web/src/core/screen.ts";
-export { Sys } from "../../web/src/core/sys.ts";
+export { decodeUw2EndingParams } from "../../web/src/ui/ending_player.ts";
+export { Screen } from "../../web/src/app/screen.ts";
+export { Sys } from "../../web/src/platform/sys.ts";
 export { addCashClamped } from "../../web/src/model/world_helpers.ts";
 export {
   getGaidenActiveMissions,
@@ -48,14 +50,14 @@ export {
   getGaidenFortuneFameHint,
   formatGaidenLogEntry,
 } from "../../web/src/game/gaiden_info.ts";
-export { toSimp, encodeTextLossy, encodeTextForFont } from "../../web/src/ui/t2s.ts";
+export { toSimp, encodeTextLossy, encodeTextForFont } from "../../web/src/text/t2s.ts";
 export { GameClock } from "../../web/src/game/clock.ts";
 export { Buildings } from "../../web/src/scenes/buildings.ts";
 export { ItemShop } from "../../web/src/scenes/itemshop.ts";
 export { Duel } from "../../web/src/scenes/duel.ts";
 export { NavalBattle } from "../../web/src/scenes/battle.ts";
-export { cprintf } from "../../web/src/ui/dos/printf.ts";
-export { Kao } from "../../web/src/decoders/kao.ts";
+export { cprintf } from "../../web/src/text/printf.ts";
+export { composeCstrText } from "../../web/src/text/text_util.ts";
 export { runDomBelongings } from "../../web/src/ui/belongings_modal.ts";
 `,
   "utf8",
@@ -86,6 +88,7 @@ async function test(name, fn) {
 
 const assets = path.join(ROOT, "web/assets");
 const schema = JSON.parse(fs.readFileSync(path.join(assets, "data/schema.json"), "utf8"));
+const names = JSON.parse(fs.readFileSync(path.join(assets, "data/names.json"), "utf8"));
 const charmap = JSON.parse(fs.readFileSync(path.join(assets, "font/charmap.json"), "utf8"));
 const codec = new M.TextCodec(charmap);
 const worldUw2 = JSON.parse(fs.readFileSync(path.join(assets, "data/world.json"), "utf8"));
@@ -214,13 +217,13 @@ await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, dueli
   art.setCampaignOverlay(gdManifest, "gaiden");
   assert.equal(art.portraitUrl(128), "./assets/art/gaiden/portraits/portrait_128.png");
   assert.equal(art.portraitUrl(156), "./assets/art/gaiden/portraits/portrait_156.png");
-  assert.equal(art.portraitUrl(4), "./assets/art/portraits/named/portrait_004.png"); // fallback to UW2 HD
+  assert.equal(art.portraitUrl(4), "./assets/art/portraits/named/portrait_004.png"); // fallback to UW2 
   assert.equal(art.shipUrl(25), "./assets/art/gaiden/ships/ship_25.png");
   assert.equal(art.sheetUrl("chars"), "./assets/art/gaiden/sheets/chars.png");
   assert.equal(art.sheetUrl("battle_fortress"), "./assets/art/gaiden/sheets/battle_fortress.png");
-  assert.equal(art.hdSheetNormalUrl("chars"), "./assets/art/gaiden/sheets/chars_nrm.png");
-  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/sheets/chars.png")), "Missing gaiden HD chars.png");
-  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/sheets/chars_nrm.png")), "Missing gaiden HD chars_nrm.png");
+  assert.equal(art.sheetNormalUrl("chars"), "./assets/art/gaiden/sheets/chars_nrm.png");
+  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/sheets/chars.png")), "Missing gaiden chars.png");
+  assert.ok(fs.existsSync(path.join(assets, "art/gaiden/sheets/chars_nrm.png")), "Missing gaiden chars_nrm.png");
   assert.equal(art.duelFighter("iae4")?.url, "./assets/art/gaiden/duel/iae4.png");
   assert.equal(art.duelFighter("iae1")?.url, "./assets/art/duel/iae1.png"); // fallback to UW2 IAE1
   // Clear overlay restores pure UW2
@@ -229,7 +232,7 @@ await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, dueli
   assert.equal(art.sheetUrl("chars"), "./assets/art/sheets/chars.png");
 });
 
-await test("ArtRegistry resolves UW2 named, Gaiden overlay, and kaoParts HD assets & all files exist", () => {
+await test("ArtRegistry resolves UW2 named, Gaiden overlay, and kaoParts assets & all files exist", () => {
   const uwManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/manifest.json"), "utf8"));
   const gdManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/gaiden/manifest.json"), "utf8"));
   const art = new M.ArtRegistry("./assets");
@@ -240,56 +243,57 @@ await test("ArtRegistry resolves UW2 named, Gaiden overlay, and kaoParts HD asse
   art.setCampaignOverlay(gdManifest, "gaiden");
   assert.equal(art.portraitUrl(130), "./assets/art/gaiden/portraits/portrait_130.png");
   assert.equal(art.portraitUrl(4), "./assets/art/portraits/named/portrait_004.png");
-  // Verify all 128 UW2 HD portraits, 30 Gaiden HD portraits, and 5 HD kaoPart sheets exist on disk
+  // Verify all 128 UW2 portraits, 30 Gaiden portraits, and 5 kaoPart sheets exist on disk
   for (let i = 0; i < 128; i++) {
     const p = path.join(assets, `art/portraits/named/portrait_${String(i).padStart(3, "0")}.png`);
-    assert.ok(fs.existsSync(p), `Missing UW2 HD portrait: ${p}`);
+    assert.ok(fs.existsSync(p), `Missing UW2 portrait: ${p}`);
   }
   for (const k of Object.keys(gdManifest.portraits)) {
     const p = path.join(assets, "art/gaiden", gdManifest.portraits[k].path);
-    assert.ok(fs.existsSync(p), `Missing Gaiden HD portrait: ${p}`);
+    assert.ok(fs.existsSync(p), `Missing Gaiden portrait: ${p}`);
   }
   for (const k of ["a", "b", "c", "d", "e"]) {
     const p = path.join(assets, `art/portraits/parts/part_${k}.png`);
-    assert.ok(fs.existsSync(p), `Missing HD kaoPart sheet: ${p}`);
+    assert.ok(fs.existsSync(p), `Missing kaoPart sheet: ${p}`);
   }
 
-  // Verify all HD illustration PNGs (interiors, graph events, UW2/Gaiden events, endings, backgrounds) resolve and exist on disk
+  // Verify all illustration PNGs (interiors, graph events, UW2/Gaiden events, endings, backgrounds) resolve and exist on disk
   const assetDiskPath = (url) => path.join(assets, String(url || "").replace(/^\.\/assets\//, ""));
   art.setCampaignOverlay(null);
   for (let i = 0; i < 16; i++) {
     const url = art.buildingUrl(i);
-    assert.ok(url && url.endsWith(".png") && fs.existsSync(assetDiskPath(url)), `Missing HD building: ${url}`);
+    assert.ok(url && url.endsWith(".png") && fs.existsSync(assetDiskPath(url)), `Missing building: ${url}`);
     assert.equal(art.graphUrl("GRAPH.DAT", 6 + i), url);
   }
   for (const idx of [24, 53, 54, 55, 56, 57, 58, 59, 61, 63, 64]) {
     const url = art.graphUrl("GRAPH.DAT", idx);
-    assert.ok(url && url.includes("/graph/") && fs.existsSync(assetDiskPath(url)), `Missing HD graph #${idx}: ${url}`);
+    assert.ok(url && url.includes("/graph/") && fs.existsSync(assetDiskPath(url)), `Missing graph #${idx}: ${url}`);
   }
   for (let h = 0; h <= 6; h++) {
     const arr = uwManifest.events[`event${h}`] ?? [];
     for (let i = 0; i < arr.length; i++) {
       const url = art.eventUrl(h, i);
-      assert.ok(url && url.includes("/events/") && fs.existsSync(assetDiskPath(url)), `Missing HD UW2 event ${h}:${i}: ${url}`);
+      assert.ok(url && url.includes("/events/") && fs.existsSync(assetDiskPath(url)), `Missing UW2 event ${h}:${i}: ${url}`);
     }
   }
   for (const idx of [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 15, 16, 23, 30, 37, 38, 45, 46, 56]) {
     const url = art.endingUrl(idx);
-    assert.ok(url && url.includes("/ending/") && fs.existsSync(assetDiskPath(url)), `Missing HD ending #${idx}: ${url}`);
+    assert.ok(url && url.includes("/ending/") && fs.existsSync(assetDiskPath(url)), `Missing ending #${idx}: ${url}`);
   }
   art.setCampaignOverlay(gdManifest, "gaiden");
   for (let i = 0; i < 12; i++) {
     const url = art.eventUrl(0, i);
-    assert.ok(url && url.includes("/gaiden/events/") && fs.existsSync(assetDiskPath(url)), `Missing HD Gaiden event #${i}: ${url}`);
+    assert.ok(url && url.includes("/gaiden/events/") && fs.existsSync(assetDiskPath(url)), `Missing Gaiden event #${i}: ${url}`);
   }
   for (const bgKey of ["ending_cliff", "ending_genoa_home", "ending_ceuta_tavern"]) {
     const bgUrl = art.backgroundUrl(bgKey);
-    assert.ok(bgUrl && bgUrl.includes("/gaiden/backgrounds/") && fs.existsSync(assetDiskPath(bgUrl)), `Missing HD Gaiden bg ${bgKey}: ${bgUrl}`);
+    assert.ok(bgUrl && bgUrl.includes("/gaiden/backgrounds/") && fs.existsSync(assetDiskPath(bgUrl)), `Missing Gaiden bg ${bgKey}: ${bgUrl}`);
   }
 });
 
 await test("Gaiden BGM overlay maps all 14 tracks & every referenced MP3 exists on disk", () => {
-  const bgmGaiden = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/bgm_gaiden.json"), "utf8"));
+  const bgmGaiden = M.GAIDEN_BGM;
+  assert.equal(Object.keys(bgmGaiden.songs).length, 14);
   for (const [id, rel] of Object.entries(bgmGaiden.songs)) {
     const full = path.join(ROOT, "web/bgm", rel);
     assert.ok(fs.existsSync(full), `Missing BGM track ${id}: ${full}`);
@@ -309,20 +313,20 @@ await test("Gaiden lifted stories (story0..2), colony, intro_data, ending_data a
   assert.equal(colony[0].icon, 57);
   assert.ok(colony[0].desc.length > 5);
   const intro = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/intro_data.json"), "utf8"));
-  assert.equal(intro.miranda.leg1.length, 5);
-  assert.equal(intro.miranda.leg2.length, 6);
-  assert.equal(intro.salvador.chasePath.length, 8);
-  assert.ok(intro.miranda.act1Dialog.some(d => d.speaker === "米兰达" && d.portrait === 130));
-  assert.ok(intro.miranda.midSeaDialog.some(d => d.speaker === "弗里奥" && d.portrait === 152));
-  assert.ok(intro.salvador.boardDialog.some(d => d.speaker === "萨尔瓦多" && d.portrait === 131));
-  assert.ok(intro.salvador.boardDialog.some(d => d.portrait === 133));
+  assert.equal(intro.miranda.genoaApproach.outboundLeg.length, 5);
+  assert.equal(intro.miranda.genoaApproach.arrivalLeg.length, 6);
+  assert.equal(intro.salvador.pursuit.course.length, 8);
+  assert.ok(intro.miranda.genoaStreet.dialog.some(d => d.speaker === "米兰达" && d.portrait === 130));
+  assert.ok(intro.miranda.genoaApproach.midSeaDialog.some(d => d.speaker === "弗里奥" && d.portrait === 152));
+  assert.ok(intro.salvador.pursuit.boardingDialog.some(d => d.speaker === "萨尔瓦多" && d.portrait === 131));
+  assert.ok(intro.salvador.pursuit.boardingDialog.some(d => d.portrait === 133));
   const ending = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/ending_data.json"), "utf8"));
-  assert.ok(ending.miranda.letterLines.length >= 30);
-  assert.ok(ending.salvador.dialog.length >= 15);
+  assert.ok(ending.miranda.letter.lines.length >= 30);
+  assert.ok(ending.salvador.wantedPoster.dialog.length >= 15);
 });
 
 // ---- Phase 3: StoryRunner, ScenarioAdapter & Gaiden Callbacks ----
-const vmConfig = JSON.parse(fs.readFileSync(path.join(assets, "scenario/vm.json"), "utf8"));
+const vmConfig = M.SCENARIO_VM;
 const story0 = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/scenario/story0.json"), "utf8"));
 const story1 = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/scenario/story1.json"), "utf8"));
 const story2 = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/scenario/story2.json"), "utf8"));
@@ -340,6 +344,7 @@ function makeGaidenRunner(worldJson) {
   const ctx = {
     state: st,
     codec,
+    names,
     font: { encode: s => codec.encode(s) },
     rt: { year: 24, month: 4, day: 8, time: 0 },
     gaidenAssets: { personNames, goodsNames },
@@ -423,8 +428,8 @@ await test("Phase 3: Dynamic boss rename (persons[60].givenNameIdx/familyNameIdx
   assert.equal(mem.rd8(fAddr), 116);
   const decodedGiven = codec.decode(st.model.person(60).givenNameBytes).replace(/\{00\}.*/, "").trim();
   const decodedFamily = codec.decode(st.model.person(60).familyNameBytes).replace(/\{00\}.*/, "").trim();
-  assert.equal(decodedGiven, personNames.given[117]);
-  assert.equal(decodedFamily, personNames.family[116]);
+  assert.equal(decodedGiven, personNames.entries[117].legacyGiven ?? personNames.entries[117].given);
+  assert.equal(decodedFamily, personNames.entries[116].legacyFamily ?? personNames.entries[116].family);
   // Goods name kind=19 -> $r01 UTF-8 expansion
   const ptr = mem.recordAddr(19, 2, 0); // 胡椒
   runner.setVar(1, ptr);
@@ -560,11 +565,11 @@ await test("Phase 4: Gaiden duelist fighter mapping (iap1/2, iae2..6) preserves 
 
 await test("Phase 4: Miranda auto-sailing waypoints arrive at Genoa (~230,322) & ending formatter works", () => {
   const intro = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/intro_data.json"), "utf8"));
-  const p1 = M.simulateWaypointLeg(intro.miranda.seaStart.x, intro.miranda.seaStart.y, intro.miranda.leg1);
-  const p2 = M.simulateWaypointLeg(p1.x, p1.y, intro.miranda.leg2);
+  const p1 = M.simulateWaypointLeg(intro.miranda.genoaApproach.start.x, intro.miranda.genoaApproach.start.y, intro.miranda.genoaApproach.outboundLeg);
+  const p2 = M.simulateWaypointLeg(p1.x, p1.y, intro.miranda.genoaApproach.arrivalLeg);
   assert.ok(Math.abs(p2.x - 230) <= 2 && Math.abs(p2.y - 322) <= 2, `Miranda should arrive near Genoa (230,322), got (${p2.x},${p2.y})`);
   const ending = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/ending_data.json"), "utf8"));
-  const formatted = M.formatGaidenEndingText(ending.badEndings.defeat, 1525, 6, 15, "萨尔瓦多", "雷斯");
+  const formatted = M.formatGaidenEndingText(ending.badEndings.defeat.template, 1525, 6, 15, "萨尔瓦多", "雷斯");
   assert.ok(formatted.includes("1525年6月15日") && formatted.includes("萨尔瓦多·雷斯"), `Formatted bad ending: ${formatted}`);
 });
 
@@ -671,8 +676,8 @@ await test("Phase 5: Gaiden current missions, contracts, voyage log & inn wake-u
 });
 
 await test("Phase 6: Gaiden SFX 21/22 WAVs exist (not in BGM map), guild cancel clears curKind, ending data 1:1", async () => {
-  // 1. bgm_gaiden.json must ONLY contain CD tracks 0..13 (never 21/22 SFX!)
-  const bgmGaiden = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/bgm_gaiden.json"), "utf8"));
+  // 1. Gaiden CD tracks 0..13 only; 21/22 are SFX.
+  const bgmGaiden = M.GAIDEN_BGM;
   assert.equal("21" in bgmGaiden.songs, false, "song 21 is WAVES.K2 SFX, must not be in BGM songs map");
   assert.equal("22" in bgmGaiden.songs, false, "song 22 is WAVES.K2 SFX, must not be in BGM songs map");
   for (const sfxSong of [15, 16, 20, 21, 22, 23, 25, 26, 35, 36, 37, 40, 41, 42]) {
@@ -706,20 +711,21 @@ await test("Phase 6: Gaiden SFX 21/22 WAVs exist (not in BGM map), guild cancel 
   mem.clearEvent(M.ENV_COMMON);
   assert.equal(M.getWorkState(m).commonEvent, 0);
 
-  // 3. HD ending scripts & Gaiden ending assets integrity (zero DOS framebuffer)
+  // 3. ending scripts & Gaiden ending assets integrity (zero DOS framebuffer)
   const uwScriptsRaw = fs.readFileSync(path.join(assets, "data/ending_scripts.json"), "utf8");
   assert.ok(!/[\uE000-\uF8FF]/.test(uwScriptsRaw), "ending_scripts.json must have zero PUA characters");
   const uwScripts = JSON.parse(uwScriptsRaw);
   assert.equal(uwScripts.heroes.length, 6, "ending_scripts.json must contain all 6 heroes");
   assert.equal(uwScripts.epilogueLines.length, 17, "ending_scripts.json must contain 17 epilogue lines");
-  assert.equal(uwScripts.faceToPortrait.length, 21, "faceToPortrait must map all 21 ending faces");
+  assert.equal(uwScripts.speakers.length, 21, "speakers must map all 21 ending faces");
   assert.equal(uwScripts.rank9.lines.length, 4, "rank9 must have 4 prologue dialogue lines");
 
   const ending = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/ending_data.json"), "utf8"));
-  assert.equal(ending.miranda.introDialog[1].portrait, 152, "Furio portrait must be 152 (0x98)");
-  assert.equal(ending.miranda.letterLines.length, 47, "Miranda letter must have exact 47 (0x2f) lines");
-  assert.equal(ending.miranda.letterLines[26], "", "Line 26 (0x1a) is exact event_09 swap break");
-  assert.equal(ending.salvador.dialog.length, 21, "Salvador ending dialog must have all 21 lines");
+  assert.equal(ending.miranda.home.dialog[1].portrait, 152, "Furio portrait must be 152 (0x98)");
+  assert.equal(ending.miranda.letter.lines.length, 47, "Miranda letter must have exact 47 (0x2f) lines");
+  assert.deepEqual(ending.miranda.letter.changeArt, { afterLine: 26, eventArt: 9 });
+  assert.equal(ending.miranda.letter.lines[ending.miranda.letter.changeArt.afterLine], "", "Letter cue uses the original blank line");
+  assert.equal([ending.salvador.tavernIntroduction, ending.salvador.wantedPoster.dialog, ending.salvador.posterCloseUp.dialog].flat().filter(d => d.kind === "line").length, 21, "Salvador ending dialog must have all 21 lines");
   assert.equal(ending.uiTilesHex, undefined, "DOS uiTilesHex must be removed");
   assert.equal(ending.wallpaperHex, undefined, "DOS wallpaperHex must be removed");
   for (const rel of ["events/event_08.png", "events/event_09.png", "events/event_10.png", "events/event_11.png", "backgrounds/ending_genoa_home.png", "backgrounds/ending_ceuta_tavern.png", "backgrounds/end_logo.svg", "portraits/portrait_152.png"]) {
@@ -741,7 +747,7 @@ await test("Phase 6: Gaiden SFX 21/22 WAVs exist (not in BGM map), guild cancel 
   const scr = new M.Screen(null);
   const sys = new M.Sys({ virtual: true, poll: async () => {} });
 
-  // 4. Gaiden bad ending modern story-card parity & victory HD dispatch
+  // 4. Gaiden bad ending modern story-card parity & victory dispatch
   const bSpec = M.encodeState(worldMiranda, schema, codec);
   const stSpec = new M.GameState(bSpec, schema);
   stSpec.setCampaign("gaiden");
@@ -781,7 +787,7 @@ await test("Phase 6: Gaiden SFX 21/22 WAVs exist (not in BGM map), guild cancel 
       fadeOut: () => { fadedOut++; },
     },
     ui: {
-      stage: { enterClassicFramebuffer() {}, hideAllHuds() {} },
+      stage: { clearStage() {}, hideAllHuds() {} },
       primitives: {
         showStoryCard: async (buildSpec, opts) => {
           shownCards.push({ spec: buildSpec(), opts });
@@ -827,22 +833,24 @@ await test("Phase 7: Gaiden ItemShop (Genoa [9,21,58]), encodeTextLossy & itemIn
   }
 
   const scr = { wideRenderer: () => {}, dirty: true };
-  const con = {
+  const textOut = {
     x: 0, y: 0, left: 0, right: 79, lineH: 24,
     putc() {},
     puts(bytes) { for (let i = 0; i < bytes.length && bytes[i]; i++) this.putc(bytes[i]); },
     setCursor() {},
   };
-  const menuItems = n => menuJson[n].replace(/^(?:\{[0-9A-F]{2}\}|[^{]){2}/, "").split("{00}").slice(0, -1).map(s => codec.encode(s + "{00}"));
+  const menuItems = n => menuJson[n].items.map(s => codec.encode(s + "{00}"));
   const c = {
     state: st,
     codec,
+    names,
     scr,
-    con,
+    textOut,
     rt: { year: 24, month: 3, day: 7, time: 32 },
     font: { encode: s => codec.encode(s) },
     menuItems,
-    printf(fmt, ...args) { M.cprintf(fmt, args, ch => con.putc(ch)); },
+    printf(fmt, ...args) { M.cprintf(fmt, args, ch => textOut.putc(ch)); },
+    composeText: build => M.composeCstrText(codec, (emit, puts) => build({ message() {}, printf: (fmt, ...args) => emit(fmt, args), puts })),
     portAssets: { data: portJson, itemMes: itemMesGaiden },
     persons: new Array(0x50).fill(0),
   };
@@ -864,7 +872,6 @@ await test("Phase 7: Gaiden ItemShop (Genoa [9,21,58]), encodeTextLossy & itemIn
 });
 
 await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles, 16-bit portraits & gd_call(3,1)", async () => {
-  const duelData = JSON.parse(fs.readFileSync(path.join(assets, "data/duel.json"), "utf8"));
   const battleData = JSON.parse(fs.readFileSync(path.join(assets, "data/battle.json"), "utf8"));
   const baseArt = JSON.parse(fs.readFileSync(path.join(assets, "art/manifest.json"), "utf8"));
   const gaidenArt = JSON.parse(fs.readFileSync(path.join(assets, "art/gaiden/manifest.json"), "utf8"));
@@ -882,7 +889,7 @@ await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles
   const bM = M.encodeState(worldMiranda, schema, codec);
   const st = new M.GameState(bM, schema);
   st.setCampaign("gaiden");
-  const d = new M.Duel({ state: st, art: reg }, { duel: { J: duelData }, battle: battleData });
+  const d = new M.Duel({ state: st, art: reg, codec }, { battle: battleData });
   const gil = st.model.person(60);
   gil.portrait = 0x87; // story1 ch12 s7 [111] sets person[60].portrait = 135 (基尔) before duel
   assert.equal(gil.portrait & 0xff, 0x87);
@@ -1003,7 +1010,7 @@ await test("Gaiden SNR0 ch3 sec0 courier delivery (Naples -> Venice -> Naples) s
   assert.equal(runner.getFlag(1), 0, "Completing courier mission should clear common flags");
 });
 
-await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawItemIcon & runDomBelongings", async () => {
+await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), itemEntry drawing & runDomBelongings", async () => {
   const uwManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/manifest.json"), "utf8"));
   const gdManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/gaiden/manifest.json"), "utf8"));
   const gdColony = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/text/colony.json"), "utf8"));
@@ -1017,21 +1024,21 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
   const art = new M.ArtRegistry("./assets");
   art.manifest = uwManifest;
 
-  // 1) UW2 base mode uses +0x55 (85) -> HD discoveries pool
+  // 1) UW2 base mode uses +0x55 (85) -> discoveries pool
   assert.equal(art.itemIconOffset(), 0x55);
   assert.equal(art.itemUrl(0), "./assets/art/discoveries/disc_085.png");
   for (let i = 0; i < 128; i++) {
     const fn = `disc_${String(i).padStart(3, "0")}.png`;
     const diskPath = path.join(assets, `art/discoveries/${fn}`);
-    assert.ok(fs.existsSync(diskPath), `Missing UW2 HD discovery PNG ${fn}`);
-    assert.ok(fs.statSync(diskPath).size > 1024, `UW2 HD PNG ${fn} unexpectedly small`);
+    assert.ok(fs.existsSync(diskPath), `Missing UW2 discovery PNG ${fn}`);
+    assert.ok(fs.statSync(diskPath).size > 1024, `UW2 PNG ${fn} unexpectedly small`);
   }
   for (let i = 0; i < worldUw2.tables.items.length; i++) {
     const it = worldUw2.tables.items[i];
     const url = art.itemUrl(it.icon);
     const expectedIdx = String(it.icon + 0x55).padStart(3, "0");
     assert.equal(url, `./assets/art/discoveries/disc_${expectedIdx}.png`, `UW2 item[${i}] (${it.name}) mismatch`);
-    assert.ok(fs.existsSync(path.join(assets, `art/discoveries/disc_${expectedIdx}.png`)), `Missing UW2 HD item PNG disc_${expectedIdx}.png`);
+    assert.ok(fs.existsSync(path.join(assets, `art/discoveries/disc_${expectedIdx}.png`)), `Missing UW2 item PNG disc_${expectedIdx}.png`);
   }
 
   // 2) Gaiden overlay uses +0x68 (104), fixing 匕首=disc_104 instead of disc_085 (penguin)
@@ -1042,8 +1049,8 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
   for (const k of Object.keys(gdManifest.discoveries)) {
     const fn = `disc_${String(Number(k)).padStart(3, "0")}.png`;
     const diskPath = path.join(assets, `art/gaiden/discoveries/${fn}`);
-    assert.ok(fs.existsSync(diskPath), `Missing Gaiden HD discovery PNG ${fn}`);
-    assert.ok(fs.statSync(diskPath).size > 1024, `Gaiden HD PNG ${fn} unexpectedly small`);
+    assert.ok(fs.existsSync(diskPath), `Missing Gaiden discovery PNG ${fn}`);
+    assert.ok(fs.statSync(diskPath).size > 1024, `Gaiden PNG ${fn} unexpectedly small`);
   }
 
   for (const [tag, wDoc] of [["Miranda", worldMiranda], ["Salvador", worldSalvador]]) {
@@ -1052,7 +1059,7 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
       const url = art.itemUrl(it.icon);
       const expectedIdx = String(it.icon + 0x68).padStart(3, "0");
       assert.equal(url, `./assets/art/gaiden/discoveries/disc_${expectedIdx}.png`, `${tag} item[${i}] (${it.name}) icon=${it.icon} mismatch`);
-      assert.ok(fs.existsSync(path.join(assets, `art/gaiden/discoveries/disc_${expectedIdx}.png`)), `Missing Gaiden HD item PNG disc_${expectedIdx}.png`);
+      assert.ok(fs.existsSync(path.join(assets, `art/gaiden/discoveries/disc_${expectedIdx}.png`)), `Missing Gaiden item PNG disc_${expectedIdx}.png`);
     }
   }
 
@@ -1067,19 +1074,19 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
   assert.equal(art.discoveryUrl(98), "./assets/art/gaiden/discoveries/disc_098.png"); // 狮身人面像
   assert.equal(art.discoveryUrl(9), "./assets/art/discoveries/disc_009.png"); // 莱昂企鹅
 
-  // 3) Kao.drawItemIcon draws Gaiden itemEntry (+0x68) and reverts cleanly when overlay is cleared
+  // 3) art.itemEntry draws Gaiden item art (+0x68) and reverts cleanly when overlay is cleared
   const drawnPaths = [];
   const mockScr = { drawImage(img) { drawnPaths.push(img?.src ?? img); } };
-  const kao = new M.Kao(art);
+  const drawItemIcon = id => (art.drawEntry(mockScr, art.itemEntry(id), 0x80, 0xc0) ? 0 : -1);
   art.loadImage = async () => null; // prevent async image load in Node
   art.images.set("./assets/art/gaiden/discoveries/disc_104.png", { src: "disc_104", naturalWidth: 256, naturalHeight: 256 });
   art.images.set("./assets/art/gaiden/discoveries/disc_164.png", { src: "disc_164", naturalWidth: 256, naturalHeight: 256 });
   art.images.set("./assets/art/discoveries/disc_085.png", { src: "uw2_disc_085", naturalWidth: 256, naturalHeight: 256 });
-  assert.equal(kao.drawItemIcon(mockScr, 0, 0x10, 0xc0, true), 0);
-  assert.equal(kao.drawItemIcon(mockScr, 60, 0x10, 0xc0, true), 0);
+  assert.equal(drawItemIcon(0), 0);
+  assert.equal(drawItemIcon(60), 0);
   art.setCampaignOverlay(null);
   assert.equal(art.itemIconOffset(), 0x55);
-  assert.equal(kao.drawItemIcon(mockScr, 0, 0x10, 0xc0, false), 0);
+  assert.equal(drawItemIcon(0), 0);
   assert.deepEqual(drawnPaths, ["disc_104", "disc_164", "uw2_disc_085"]);
 
   // 4) Modern runDomBelongings end-to-end check with Gaiden Miranda inventory
@@ -1091,19 +1098,21 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), Kao.drawIte
   const testIds = [0, 16, 25, 24, 11, 73, 75, 21, 28, 46, 22, 42];
   testIds.forEach((id, slot) => st.model.setInventory(slot, id));
 
-  const menuItems = n => menuJson[n].replace(/^(?:\{[0-9A-F]{2}\}|[^{]){2}/, "").split("{00}").slice(0, -1).map(s => codec.encode(s + "{00}"));
+  const menuItems = n => menuJson[n].items.map(s => codec.encode(s + "{00}"));
   const cmdCtx = {
     state: st,
     codec,
+    names,
     art,
     font: { encode: s => codec.encode(s) },
     menuItems,
     portAssets: { data: portJson, itemMes: itemMesGaiden },
     persons: new Array(0x50).fill(0),
     scr: { wideRenderer: () => {}, dirty: true },
-    con: { x: 0, y: 0, left: 0, right: 79, lineH: 24, putc() {}, puts() {}, setCursor() {} },
+    textOut: { x: 0, y: 0, left: 0, right: 79, lineH: 24, putc() {}, puts() {}, setCursor() {} },
     printf() {},
     message() {},
+    messageString: () => "", printfString: () => "", composeText: () => "",
   };
   const bld = new M.Buildings({ c: cmdCtx, P: { data: portJson } });
   const fakeCmd = {
@@ -1244,7 +1253,9 @@ await test("NavalBattle.desert advances linked list past loyal captains and remo
     fleet: heroFleetAddr,
     c: {
       state: st,
+      codec,
       message: (id) => msgs.push(id),
+      messageString: (id) => { msgs.push(id); return ""; },
       menu: { waitPrompt: async () => {} },
       sys: { rng: { random: () => 0 } },
     },

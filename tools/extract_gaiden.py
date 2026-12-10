@@ -3,16 +3,15 @@
 产出:
   1. web/assets/gaiden/data/
        - world_miranda.json, world_salvador.json  (规范化为 UW2 WorldData 结构 + extTables + gaidenExt)
-       - portmap.json                             (100 港地图 RLE, 含阿尔及尔海盗总部等全部外传改动)
-       - za_dat.json                              (100 港建筑入口坐标, 含海盗总部坐标)
-       - bgm_gaiden.json                          (外传曲目映射: 10 首复用 cd30 + 4 首外传独占)
+       - portmap.json                             (相对本篇的港口地图格差分)
+       - za_dat.json                              (相对本篇的具名建筑入口差分，含海盗总部)
        - person_names.json                        (外传 216 组人物名/姓表, 供脚本动态改名 NPC#60 使用)
        - goods_names.json                         (46 种商品名, 供 addr_kind 19 使用)
        - intro_data.json                          (米兰达 & 萨尔瓦多开场脚本/对话/航行路径精确数据)
        - ending_data.json                         (米兰达家书/萨尔瓦多休达结局/全部 Bad Ending 文本)
   2. web/assets/gaiden/text/
        - snr0.json, snr1.json, snr2.json          (UTF-8 简体中文剧情文本)
-       - colony.json, item_mes.json, message.json, menu.json
+       - colony.json, item_mes.json
   3. web/assets/art/gaiden/
        - portraits/portrait_122.png, portrait_128..156.png (外传新增/变更具名头像, 64x80)
        - discoveries/disc_XXX.png                 (外传新增/变更发现物与道具图标, 48x48)
@@ -45,6 +44,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import uw2lib
 import extract_art
+from art_metadata import write_art_manifest
+from gaiden_scene_assets import intro_document, ending_document
 
 DEFAULT_CD = (
     r"E:\下载\[大航海时代外传][大航海時代外伝][19981115][Win95][简中][光盘镜像]"
@@ -160,7 +161,7 @@ def build_cn2t_encoder(strings):
     """使用项目内 node_modules/opencc-js 将简体名称转为 UW2 charmap.json 完全可编码的繁体字符串。
     针对 charmap.json 缺失的个别罕见汉字提供可读且音义贴近的替换，确保 GameState.b 0 未映射字符。"""
     charmap = json.load(open(os.path.join(ROOT, "web/assets/font/charmap.json"), encoding="utf-8"))
-    allowed = {row[3] for row in charmap["table"] if row[3]}
+    allowed = set(charmap["legacyCodeToUnicode"].values())
     # ASCII printable + fullwidth digits/symbols in charmap
     for ch in range(0x20, 0x7F):
         allowed.add(chr(ch))
@@ -453,6 +454,8 @@ def extract_person_names(pe):
 
 def extract_worlds(pe, kd_dir):
     """从 KOUKAIGD.EXE + SDATA.DAT 提取外传两套初始世界 JSON (米兰达 & 萨尔瓦多)"""
+    from gamedata import retain_source_gap_globals, WORLD_TABLE_NAMES
+
     uw2_world = json.load(open(os.path.join(ROOT, "web/assets/data/world.json"), encoding="utf-8"))
     given_raw, family_raw = extract_person_names(pe)
 
@@ -512,7 +515,7 @@ def extract_worlds(pe, kd_dir):
     if missing:
         # Provide automatic safe fallback if any char wasn't in fallback_char
         charmap = json.load(open(os.path.join(ROOT, "web/assets/font/charmap.json"), encoding="utf-8"))
-        allowed = {row[3] for row in charmap["table"] if row[3]} | {chr(c) for c in range(0x20, 0x7F)}
+        allowed = set(charmap["legacyCodeToUnicode"].values()) | {chr(c) for c in range(0x20, 0x7F)}
         extra_fb = {
             "祕": "秘", "僱": "雇", "紮": "扎", "紮": "札", "託": "托", "峯": "峰",
             "兇": "凶", "砲": "砲", "炮": "砲", "菸": "煙", "溼": "濕", "豔": "艷",
@@ -770,25 +773,30 @@ process.stdin.on('end', () => {
     else:
         print("  [charmap] 100% of Gaiden entity names mapped cleanly to charmap.json!")
 
-    # Save person_names.json (both UTF-8 Simplified and charmap-safe Traditional)
+    # Indices are referenced by saves/scripts. The optional spelling is needed only
+    # when the DOS charmap encoding uses a different string than the GBK original.
     person_names_doc = {
-        "format": "gaiden-person-names-v1",
-        "givenUtf8": given_raw,
-        "familyUtf8": family_raw,
-        "given": [cn2t[s] for s in given_raw],
-        "family": [cn2t[s] for s in family_raw],
+        "format": "gaiden-person-names-v2",
+        "entries": [
+            {"given": given, "family": family,
+             **({"legacyGiven": cn2t[given]} if cn2t[given] != given else {}),
+             **({"legacyFamily": cn2t[family]} if cn2t[family] != family else {})}
+            for given, family in zip(given_raw, family_raw)
+        ],
+    }
+    goods_names_doc = {
+        "format": "gaiden-goods-names-v2",
+        "entries": [
+            {"name": name, **({"legacyName": cn2t[name]} if cn2t[name] != name else {})}
+            for name in goods_raw
+        ],
     }
     os.makedirs(GAIDEN_DATA, exist_ok=True)
-    json.dump(
-        person_names_doc,
-        open(os.path.join(GAIDEN_DATA, "person_names.json"), "w", encoding="utf-8"),
-        ensure_ascii=False, indent=1,
-    )
-    json.dump(
-        {"format": "gaiden-goods-names-v1", "items": goods_raw, "itemsTrad": [cn2t[s] for s in goods_raw]},
-        open(os.path.join(GAIDEN_DATA, "goods_names.json"), "w", encoding="utf-8"),
-        ensure_ascii=False, indent=1,
-    )
+    for filename, doc in (("person_names.json", person_names_doc), ("goods_names.json", goods_names_doc)):
+        with open(os.path.join(GAIDEN_DATA, filename), "w", encoding="utf-8") as f:
+            f.write('{"format": ' + json.dumps(doc["format"]) + ',\n "entries": [\n')
+            f.write(",\n".join("  " + json.dumps(row, ensure_ascii=False) for row in doc["entries"]))
+            f.write("\n ]\n}\n")
 
     # Shared tables across both Gaiden heroes
     # 1) countries (7 x 31B -> UW2 32B schema: GD omits u_06 or shifts capitalPort from +10 to +9)
@@ -1106,6 +1114,9 @@ process.stdin.on('end', () => {
             "discoveries": discoveries,
             "items": items,
         }
+        if wdoc["format"] == "uw2-state-2":
+            wdoc["tables"] = {WORLD_TABLE_NAMES.get(k, k): v for k, v in wdoc["tables"].items()}
+            retain_source_gap_globals(wdoc, uw2_world)
         wdoc["extTables"] = {
             "nobles": nobles_all[20:],       # #20 加斯帕尔·比利, #21 长谷平藏
             "ships": ships_all[65:],         # #65..71 洋上要塞 7 部位
@@ -1125,19 +1136,6 @@ process.stdin.on('end', () => {
         print(f"  [world] wrote {outp} (hero={tag}, persons=120, nobles=22, ships=72, shipTypes=32)")
 
 
-def encode_rle_port(raw9216):
-    tokens = []
-    i = 0
-    n = len(raw9216)
-    while i < n:
-        v = raw9216[i]
-        j = i + 1
-        while j < n and raw9216[j] == v:
-            j += 1
-        cnt = j - i
-        tokens.append(f"{v:02x}*{cnt}" if cnt > 1 else f"{v:02x}")
-        i = j
-    return " ".join(tokens)
 
 
 def extract_port_and_text_data(pe, kd_dir):
@@ -1145,65 +1143,19 @@ def extract_port_and_text_data(pe, kd_dir):
     os.makedirs(GAIDEN_DATA, exist_ok=True)
     os.makedirs(GAIDEN_TEXT, exist_ok=True)
 
-    # 1. portmap.json (100 ports from PORTMAP.LZW + 101st dummy copy matching uw2-portmap-rle-v1)
-    pm_raw = open(os.path.join(kd_dir, "PORTMAP.LZW"), "rb").read()
-    pm_entries = uw2lib.ls_unpack(pm_raw)
-    ports_rle = [encode_rle_port(e) for e in pm_entries]
-    json.dump(
-        {"format": "uw2-portmap-rle-v1", "count": len(ports_rle), "w": 96, "h": 96, "ports": ports_rle},
-        open(os.path.join(GAIDEN_DATA, "portmap.json"), "w", encoding="utf-8"),
-        separators=(",", ":"),
-    )
-    print(f"  [portmap] {len(ports_rle)} Gaiden port maps written")
-
-    # 2. za_dat.json (101 x 24B = 12 building coords (x,y) per port)
+    # Only differing tiles and entrances are stored; extraction compares the original bytes.
+    from geography_data import write_gaiden_port_overlays
+    pm_entries = uw2lib.ls_unpack(open(os.path.join(kd_dir, "PORTMAP.LZW"), "rb").read())
     za_raw = open(os.path.join(kd_dir, "ZA_DAT.DAT"), "rb").read()
-    n_ports = len(za_raw) // 24
-    za_ports = []
-    for p in range(n_ports):
-        o = p * 24
-        za_ports.append([[za_raw[o + b * 2], za_raw[o + b * 2 + 1]] for b in range(12)])
-    json.dump(
-        {"format": "uw2-za-v1", "ports": za_ports},
-        open(os.path.join(GAIDEN_DATA, "za_dat.json"), "w", encoding="utf-8"),
-        separators=(",", ":"),
-    )
-    print(f"  [za_dat] {len(za_ports)} ports building coords written (Algiers Pirate HQ={za_ports[4][5]})")
+    write_gaiden_port_overlays(os.path.join(ROOT, "web", "assets", "data"), GAIDEN_DATA, pm_entries, za_raw)
+    print(f"  [portmap/za] overlays for {len(pm_entries)} ports written")
 
-    # 3. bgm_gaiden.json (复用 10 首 cd30 + 4 首外传独占)
-    bgm_doc = {
-        "format": "gaiden-bgm-v1",
-        "note": "外传 14 首 CD 音轨映射: 10 首频谱一致共用 web/bgm/cd30/cd30_*.mp3, 4 首外传独占放 web/bgm/gaiden/gd_*.mp3",
-        "songs": {
-            "0": "cd30/cd30_02.mp3",           # 初期设定/标题
-            "1": "gaiden/gd_01_miranda.mp3",   # 米兰达海上旋律 (独占)
-            "2": "gaiden/gd_02_salvador.mp3",  # 萨尔瓦多海上旋律 (独占)
-            "3": "cd30/cd30_04.mp3",           # 非洲港
-            "4": "cd30/cd30_05.mp3",           # 伊斯兰港
-            "5": "cd30/cd30_06.mp3",           # 欧洲港
-            "6": "cd30/cd30_07.mp3",           # 东亚·日本港
-            "7": "cd30/cd30_09.mp3",           # 补给港
-            "8": "cd30/cd30_08.mp3",           # HEX 海战
-            "9": "cd30/cd30_10.mp3",           # 王宫
-            "10": "cd30/cd30_11.mp3",          # 酒馆
-            "11": "cd30/cd30_12.mp3",          # 正常结束
-            "12": "gaiden/gd_12_bad_end.mp3",  # 不正常结束 (独占)
-            "13": "gaiden/gd_13_pirate_hq.mp3",  # 海盗总部 (独占)
-            "21": "gaiden/gd_12_bad_end.mp3",  # 0x15 bad ending alias
-            "22": "cd30/cd30_12.mp3",          # 0x16 ending alias
-        },
-        "once": [12, 21],
-        "titles": {
-            "0": "初期设定", "1": "米兰达的旋律", "2": "萨尔瓦多的旋律",
-            "3": "非洲港口", "4": "伊斯兰港口", "5": "欧洲港口",
-            "6": "东亚·日本港口", "7": "补给港", "8": "海战",
-            "9": "王宫", "10": "酒馆", "11": "正常结束",
-            "12": "不正常结束", "13": "海盗的总部",
-        },
-    }
-    json.dump(bgm_doc, open(os.path.join(GAIDEN_DATA, "bgm_gaiden.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    # BGM routing is maintained in web/src/platform/bgm_tracks.ts, not an extracted asset.
 
-    # 4. SNR0/1/2.MES -> UTF-8 JSON arrays
+    # 4. SNR0/1/2.MES: UTF-8 对白；DB 引用的编号另存为演出动作。
+    from gaiden_script_text import label_gaiden_script_text
+    from main_text_tables import dump_rows
+    from snr2json import read_gaiden_scenario
     for k in range(3):
         raw = open(os.path.join(kd_dir, f"SNR{k}.MES"), "rb").read()
         first = struct.unpack(">I", raw[:4])[0]
@@ -1215,8 +1167,11 @@ def extract_port_and_text_data(pe, kd_dir):
             if end == -1:
                 end = len(raw)
             msgs.append(raw[off:end].decode("gbk", "replace"))
-        json.dump(msgs, open(os.path.join(GAIDEN_TEXT, f"snr{k}.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-        print(f"  [text] snr{k}.json: {len(msgs)} messages")
+        doc = read_gaiden_scenario(os.path.join(kd_dir, f"SNR{k}.DAT"))
+        rows = label_gaiden_script_text(msgs, doc)
+        with open(os.path.join(GAIDEN_TEXT, f"snr{k}.json"), "w", encoding="utf-8") as f:
+            f.write(dump_rows(rows).rstrip("\n"))
+        print(f"  [text] snr{k}.json: {len(rows)} entries ({sum(isinstance(r, dict) for r in rows)} stage programs)")
 
     # 5. COLONY.DAT (100 x 177B: 21B name + 1B icon + 155B desc) -> colony.json
     col = open(os.path.join(kd_dir, "COLONY.DAT"), "rb").read()
@@ -1233,8 +1188,11 @@ def extract_port_and_text_data(pe, kd_dir):
     # Also map colony names/descs to charmap-safe Traditional Chinese for legacy ListSelect.colonyRec fallback
     col_map, _ = build_cn2t_encoder(col_strs)
     for row in colony:
-        row["nameTrad"] = col_map.get(row["name"], row["name"])
-        row["descTrad"] = col_map.get(row["desc"], row["desc"])
+        # Keep a separate legacy rendering only when it differs from the native text.
+        for native, compat in (("name", "nameTrad"), ("desc", "descTrad")):
+            alternate = col_map.get(row[native], row[native])
+            if alternate != row[native]:
+                row[compat] = alternate
     json.dump(colony, open(os.path.join(GAIDEN_TEXT, "colony.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
     # 6. ITEM.MES (100 x 145B) -> item_mes.json
@@ -1245,25 +1203,11 @@ def extract_port_and_text_data(pe, kd_dir):
         item_mes.append(rec.split(b"\0")[0].decode("gbk", "replace"))
     json.dump(item_mes, open(os.path.join(GAIDEN_TEXT, "item_mes.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
-    # 7. MESSAGE.DAT & MENU.DAT (>H offset table)
-    for fn, out_nm in [("MESSAGE.DAT", "message.json"), ("MENU.DAT", "menu.json")]:
-        raw = open(os.path.join(kd_dir, fn), "rb").read()
-        first = struct.unpack(">H", raw[:2])[0]
-        cnt = first // 2
-        arr = []
-        for i in range(cnt):
-            off = struct.unpack(">H", raw[i * 2 : i * 2 + 2])[0]
-            end = raw.find(b"\0", off)
-            if end == -1:
-                end = len(raw)
-            arr.append(raw[off:end].decode("gbk", "replace"))
-        json.dump(arr, open(os.path.join(GAIDEN_TEXT, out_nm), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print(f"  [text] colony({len(colony)}), item_mes({len(item_mes)}), message, menu written")
+    print(f"  [text] colony({len(colony)}), item_mes({len(item_mes)}) written")
 
     # 8. intro_data.json — 精确还原自 KOUKAIGD.EXE 0x43e8f0..0x43ff80
     def s(va): return pe.cstr(va)
     intro_doc = {
-        "format": "gaiden-intro-v1",
         "miranda": {
             "act1Title": s(0x47E400),  # "1522年  港口城市热那亚"
             "act1Prologue": [s(0x47E444), s(0x47E428), s(0x47E418)],
@@ -1353,7 +1297,6 @@ def extract_port_and_text_data(pe, kd_dir):
             "act2Title": s(0x47EC04),  # "1525年  地中海"
             "seaBgm": 2,
             "playerStart": {"x": 200, "y": 374, "dir": 6},
-            "targetStart": {"x": 176, "y": 367, "dir": 1, "dx": 4, "dy": -4},
             "chasePath": [[0, 11], [7, 24], [0, 10], [7, 51], [0, 60], [1, 37], [0, 21], [1, 32]],
             "boardDialog": [
                 {"speaker": "萨尔瓦多", "portrait": 131, "text": s(0x47EC34)},
@@ -1394,7 +1337,7 @@ def extract_port_and_text_data(pe, kd_dir):
             ],
         },
     }
-    json.dump(intro_doc, open(os.path.join(GAIDEN_DATA, "intro_data.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    json.dump(intro_document(intro_doc["miranda"], intro_doc["salvador"]), open(os.path.join(GAIDEN_DATA, "intro_data.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
     # 9. ending_data.json — 精确还原自 0x43da60..0x43dfb0 & 0x460870 & 0x47de00..0x47e160
     def emsg(mid):
@@ -1412,12 +1355,11 @@ def extract_port_and_text_data(pe, kd_dir):
             letter_lines.append("")
 
     ending_doc = {
-        "format": "gaiden-ending-v1",
         "miranda": {
             "location": s(0x47E140),  # "热那亚的家"
             "introDialog": [
                 {"speaker": "托尼", "portrait": 132, "text": emsg(0x6FE)},
-                {"speaker": "弗里奥", "portrait": 30, "text": emsg(0x6FF)},
+                {"speaker": "弗里奥", "portrait": 152, "text": emsg(0x6FF)},
                 {"speaker": "托尼", "portrait": 132, "text": emsg(0x700)},
             ],
             "letterLines": letter_lines,
@@ -1458,7 +1400,7 @@ def extract_port_and_text_data(pe, kd_dir):
             "duelDefeat": emsg(0x58C),
         },
     }
-    json.dump(ending_doc, open(os.path.join(GAIDEN_DATA, "ending_data.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    json.dump(ending_document(ending_doc["miranda"], ending_doc["salvador"], ending_doc["badEndings"]), open(os.path.join(GAIDEN_DATA, "ending_data.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     print("  [intro/ending] intro_data.json & ending_data.json written")
 
 
@@ -1830,7 +1772,7 @@ def extract_gaiden_art(pe, kd_dir):
 
     os.makedirs(GAIDEN_ART, exist_ok=True)
     mpath = os.path.join(GAIDEN_ART, "manifest.json")
-    json.dump(manifest, open(mpath, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    write_art_manifest(mpath, manifest)
     print(f"  [art] manifest written to {mpath}")
 
 

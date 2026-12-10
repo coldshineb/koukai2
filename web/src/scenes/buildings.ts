@@ -3,15 +3,16 @@
 //   0 交易所 (market.ts) / 1 酒馆 (tavern.ts + gamble.ts) / 2 造船厂 (shipyard.ts) / 3 码头 (wharf.ts)
 //   4 旅馆 + 10 教会 + 11 占卜师 (church_inn_fortune.ts) / 5 王宫 (palace.ts) / 6 事务所 (office.ts)
 //   7 住宅 (house.ts) / 8 银行 (bank.ts) / 9 道具店 (itemshop.ts)
-import type { GameContext } from "../core/context.ts";
+import { assetCstr } from "../platform/asset_text.ts";
+import { crewRoleItems, itemCategoryItems, nameItems } from "../data/name_items.ts";
+import type { GameContext, TextSink } from "../ports/context.ts";
 import { domS16, domUmin16 } from "../domain/economy.ts";
 import { calcCargoUsed, calcShipLoadTotal, calcShipSpeed } from "../domain/fleet.ts";
-import type { GameState } from "../game/state.ts";
+import type { GameState } from "../model/state.ts";
 import { FleetFlag, GameConst, ShipSlotFlag } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";
 import {
   WorldConst,
-  addCashClamped,
   barmaidByAddr,
   canReleaseShipRecord,
   collectAvailableCaptains,
@@ -19,20 +20,16 @@ import {
   heroFleet,
   heroOrDockSlot,
   heroShipSlot,
-  personRawBytes,
   setHeroMoney,
-  shipSlotByAddr,
   swapShipAndCrewSlots,
   pickCrewSpeaker,
 } from "../model/world_helpers.ts";
-import { ListSelect } from "../ui/dos/listsel.ts";
-import { NumPad, type NumPadContext } from "../ui/dos/numpad.ts";
-import type { NameInput } from "../ui/dos/nameinput.ts";
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import type { IGameUI, TalkPortraitInput } from "../ui/dos/protocol.ts";
-import type { PrintfArg } from "../ui/dos/printf.ts";
-import { captureConsoleText, decodeCleanCstr } from "../ui/text_util.ts";
-import { getBuildingLabel, resolvePersonSpeakerName } from "../ui/speaker_names.ts";
+import type { ListPicker, NameEditor, NumberInput } from "../ports/controls_api.ts";
+import { getUI } from "../ports/protocol.ts";
+import type { IGameUI, TalkPortraitInput } from "../ports/protocol.ts";
+import type { PrintfArg } from "../text/printf.ts";
+import { decodeCleanCstr } from "../text/text_util.ts";
+import { getBuildingLabel, resolvePersonSpeakerName } from "../game/speaker_names.ts";
 import { Bank } from "./bank.ts";
 import { installChurchInnFortune } from "./church_inn_fortune.ts";
 import type { Gamble } from "./gamble.ts";
@@ -47,14 +44,6 @@ import { installShipyard, type ShipyardLeftovers } from "./shipyard.ts";
 import { installTavern, type GirlDialogue } from "./tavern.ts";
 import { installWharf } from "./wharf.ts";
 
-const bHex = (s: string): Uint8Array => {
-  const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
-  const o = new Uint8Array(b.length + 1);
-  o.set(b);
-  return o;
-};
-const B_SPEECH = Uint8Array.of(0x1b, 0x43, 0x30, 0x01, 0x1b, 0x42, 0x37, 0);   // DS:8c12
-const B_COLOR = Uint8Array.of(0x1b, 0x43, 0x30, 0x1b, 0x42, 0x37, 0);          // DS:a60a / 8b79
 const bWarned = new Set<string>();
 const bTodo = (n: string): void => {
   if (!bWarned.has(n)) {
@@ -85,11 +74,9 @@ export interface BargirlTables {
 export type BuildingsSceneHost = PortScene & Partial<SeaScene>;
 
 export interface BuildTables {
-  levels: number[][];
-  typeMsg: number[];
+  availableShipTypeIds: number[][];
   cannonPrice: number[];
   cannons: Uint8Array[];
-  fmt: Record<string, Uint8Array>;
 }
 
 export interface LeftoverTables {
@@ -97,7 +84,6 @@ export interface LeftoverTables {
   speedRate: number[];
   gunWeight: number[];
   supplies: Uint8Array[];
-  fmt: Record<string, Uint8Array>;
 }
 
 // Mixin 方法声明合并（由 installTavern / installWharf / installShipyard / installChurchInnFortune 注入原型）
@@ -109,7 +95,7 @@ export interface Buildings {
   rumorNation(): Promise<void>;
   rumorPort(): Promise<void>;
   portInfo(q: number): Promise<void>;
-  latLong(x: number, y: number): void;
+  latLong(x: number, y: number, t?: Pick<TextSink, "message">): void;
   rumorTrade(): Promise<void>;
   rumorGoods(g: number): Promise<void>;
   rumorScenario(): Promise<boolean>;
@@ -119,7 +105,6 @@ export interface Buildings {
   mateScenario(needItem: boolean): Promise<number | null>;
   treat(): Promise<number>;
   mateInfo(): Promise<number>;
-  mateStatsLabel(): Uint8Array;
   mateStats(): Promise<number>;
   mateHire(strict: number): Promise<number>;
   mateHireCheck(strict: number): Promise<0 | 1>;
@@ -130,27 +115,22 @@ export interface Buildings {
   girlFace(): number;
   girlOffersVoyageGift(): boolean;
   payGirlAdmission(): boolean;
-  barGirl(): Promise<void>;
   girlVoyageChoices(): number[];
-  girlVoyage(): Promise<void>;
   shareGirlVoyage(n: number, dialogue: GirlDialogue, lvl?: number): Promise<void>;
   discoveryDetails(n: number): { title: string; category: string; importance: string; description: string; imageUrl: string | null };
   discInfo(n: number): Promise<void>;
   girlGiftChoices(): number[];
-  girlGift(): Promise<void>;
   girlGiftEffect(it: number, lvl?: number): { add: number; msg: number };
   giveGirlGift(it: number, dialogue?: GirlDialogue, lvl?: number): Promise<void>;
   itemInfoLines(it: number, flag?: number): string[];
-  itemInfo(it: number, flag: number): void;
+  itemInfo(it: number, flag: number, t: TextSink): void;
   girlDialogue(): GirlDialogue;
   girlSurveyMinimum(): number;
   surveyFleetKinds(n: number): Uint8Array[];
-  girlSurvey(): Promise<void>;
   surveyAsk(menuOptions?: { keepWideTalkOnCancel?: boolean }): Promise<number | undefined>;
   startGirlSurvey(n: number, k: number): void;
   surveyReport(dialogue?: GirlDialogue): Promise<void>;
   girlWorkAvailable(): boolean;
-  girlInfo(): Promise<void>;
   girlLikes(dialogue?: GirlDialogue): Promise<void>;
   girlAge(dialogue?: GirlDialogue): Promise<void>;
   girlWork(dialogue?: GirlDialogue, askSurvey?: () => Promise<number | undefined> | void): Promise<number | undefined>;
@@ -163,7 +143,6 @@ export interface Buildings {
 
   shipyard(): Promise<void>;
   leftovers(left: ShipyardLeftovers): Promise<unknown>;
-  fleetTable(): void;
   distribute(lg: Uint8Array, la: Uint16Array): Promise<unknown>;
   transfer(flag: boolean | number, left: ShipyardLeftovers): void;
   findMate(): 0 | 1;
@@ -181,13 +160,10 @@ export interface Buildings {
 export class Buildings {
   p: BuildingsSceneHost;
   c: GameContext;
-  numpad: NumPad;
+  get numpad(): NumberInput { return this.c.numpad!; }
   _curBuildingKind = -1;
   _curBuildingName = "";
-  _curBuildingArtUrl: string | null = null;
   T: TavernTables;
-  WF: Record<string, Uint8Array>;
-  SY: Record<string, Uint8Array>;
   BG: BargirlTables;
   _bt?: BuildTables;
   _lo?: LeftoverTables;
@@ -221,40 +197,29 @@ export class Buildings {
   constructor(scene: BuildingsSceneHost) {
     this.p = scene;
     this.c = scene.c;
-    this.numpad = (this.c.numpad ??= new NumPad(this.c as NumPadContext));
     this.c.cargoUsed = (s: number) => this.cargoUsed(s);
     this.c.persons ??= new Array(0x50).fill(0);
-    const T = scene.P.data.tavern as {
-      liquors: string[];
-      liquorPrice: number[];
-      titles: string[];
-      ottomanTitles: string[];
-      stats: string[];
-      crewRoles: string[];
-      fmt: Record<string, string>;
-    };
-    const h = (a: string[]): Uint8Array[] => a.map(bHex);                 // port.json (tools/extract_port.py 由 MAIN.EXE 产生)
+    const T = scene.P.data.tavern as { liquorPrice: number[]; fmt: Record<string, string> };
+    const encode = (s: string) => assetCstr(this.c, s);
+    const h = (items: readonly string[]) => items.map(encode);
     this.T = {
-      liquors: h(T.liquors),
+      liquors: h(nameItems(this.c, "liquors")),
       liquorPrice: T.liquorPrice,
-      titles: h(T.titles),
-      ottomanTitles: h(T.ottomanTitles),
-      stats: h(T.stats),
-      crewRoles: h(T.crewRoles),
-      fmt: Object.fromEntries(Object.entries(T.fmt).map(([k, v]) => [k, bHex(v)])),
+      titles: h(nameItems(this.c, "titles")),
+      ottomanTitles: h(nameItems(this.c, "ottomanTitles")),
+      stats: h(nameItems(this.c, "stats")),
+      crewRoles: h(crewRoleItems(this.c)),
+      fmt: Object.fromEntries(Object.entries(T.fmt).map(([k, v]) => [k, assetCstr(this.c, v)])),
     };
-    this.WF = Object.fromEntries(Object.entries(scene.P.data.wharf as Record<string, string>).map(([k, v]) => [k, bHex(v)]));   // 码头格式字符串
-    this.SY = Object.fromEntries(Object.entries(scene.P.data.shipyard as Record<string, string>).map(([k, v]) => [k, bHex(v)])); // 造船厂/船坞格式字符串
     {
-      const G = scene.P.data.bargirl as { discCats: string[]; itemTypes: string[]; surveyRange: number[]; fmt: Record<string, string> };
-      const D = scene.P.data as { nations: string[]; goods: string[] };
+      const G = scene.P.data.bargirl as { surveyRange: number[]; fmt: Record<string, string> };
       this.BG = {
-        discCats: G.discCats.map(bHex),
-        itemTypes: G.itemTypes.map(bHex),
+        discCats: h(nameItems(this.c, "discoveryCategories")),
+        itemTypes: h(itemCategoryItems(this.c)),
         survey: G.surveyRange,
-        nations: D.nations.map(bHex),
-        goods: D.goods.map(bHex),
-        ...Object.fromEntries(Object.entries(G.fmt).map(([k, v]) => [k, bHex(v)])),
+        nations: h(nameItems(this.c, "countries")),
+        goods: h(nameItems(this.c, "goods")),
+        ...Object.fromEntries(Object.entries(G.fmt).map(([k, v]) => [k, assetCstr(this.c, v)])),
       };
     }
   }
@@ -272,7 +237,7 @@ export class Buildings {
   }
 
   captureMessage(n: number, ...args: PrintfArg[]): string {
-    return captureConsoleText(this.c, () => this.c.message!(n, ...args));
+    return this.c.messageString!(n, ...args);
   }
 
   // 解析人物头像规格：同时支持具名头像 (0..127)、人物拼合头像 (portrait & 0xc000) 与随机无名头像 (n >= 0x78)
@@ -308,17 +273,12 @@ export class Buildings {
   }
 
   greet(n: number, ...args: PrintfArg[]): void {                                                    // seg0:8f03
-    const { sys, win, con, message } = this.c;
+    const { sys, message } = this.c;
     if (this.beginWideTalk(null)) {
       message!(n, ...args);
       return;
     }
     sys.mouseHide();
-    win!.frame(0x1e, 8, 0x1e, 0x80, 0);
-    con!.right = 0x38;
-    con!.left = 0x20;
-    con!.setCursor(0x20, 0x10);
-    con!.puts(B_SPEECH);
     message!(n, ...args);
     sys.mouseShow();
   }
@@ -348,62 +308,27 @@ export class Buildings {
   }
 
   after(): void {                                                              // 1b580 → 1b496
-    const s = this.c.scr;
-    const g = this.c.gfx!;
-    this.ui.stage.drawBuildingAfter(() => {
-      for (let r = 0; r < 4; r++) {
-        for (let k = 0; k < 3; k++) {
-          s.glyphMode(k * 16 + 12, r * 64 + 0x88, 8, 0x40, g.subarray(0x3ca0), 1);
-          s.glyphMode(k * 16 + 20, r * 64 + 0xa8, 8, 0x20, g.subarray(0x3ca0), 1);
-          s.glyphMode(k * 16 + 20, r * 64 + 0x88, 8, 0x20, g.subarray(0x3da0), 1);
-        }
-      }
-    });
-  }
-
-  table(): void {                                                              // 1b55c
-    const { graph, con } = this.c;
-    graph!.draw(0x16, 0x68, 0x88);
-    con!.puts(B_COLOR);
-    con!.left = 0x0e;
-    con!.right = 0x3a;
   }
 
   async wait(): Promise<void> { await this.c.menu!.waitPrompt(); }                       // 0fea:490b
 
-  // 人物对话窗口 seg0:7dac (col, y)
-  talkWindow(col: number, y: number): void {
-    const { win, con } = this.c;
-    win!.save(col, y, 0x27, 0x90);
-    win!.frame(col, y, 0x27, 0x90, 0);
-    con!.right = col + 0x24;
-    con!.left = col + 0x0b;
-    con!.setCursor(col + 0x0b, y + 0x10);
+  // 人物对话窗口 seg0:7dac（现代界面只占一层窗口栈）
+  talkWindow(): void {
+    this.c.win!.open();
   }
 
   // seg0:7f06 人物 n 发言 (>= 0x78 为随机无名人物)
   talkPerson(n: number): void {
-    const { kao, scr, sys } = this.c;
+    const { sys } = this.c;
     if (this.beginWideTalk(() => this.resolvePersonPortrait(n))) return;
     if (n >= 0x78) {
-      this.talkWindow(0x14, 0xc0);
-      kao!.drawRandomType(scr, sys.rng, sys.rng.random(0x3fff) | 0xc000, 0x16, 0xd0);
+      this.talkWindow();
+      sys.rng.random(0x3fff); sys.rng.random(7);                       // 原版画随机头像消耗的两次随机数
       return;
     }
-    this.talkWindow(0x14, 0xc0);
-    kao!.drawPerson(scr, personRawBytes(this.m.person(n)), 0x16, 0xd0);
+    this.talkWindow();
   }
 
-  // seg0:7e35 指定种类与部件的无名人物
-  talkFace(type: number, parts: number): void {
-    if (this.beginWideTalk(() => ({
-      portraitId: null,
-      portraitComposed: { type, parts },
-      speaker: this._curBuildingKind === 1 ? "酒馆客人" : (this._curBuildingName || "路人"),
-    }))) return;
-    this.talkWindow(0x14, 0xc0);
-    this.c.kao!.drawComposed(this.c.scr, type, parts, 0x16, 0xd0);
-  }
 
   // seg0:909b → 9010: 依职位优先序 [3,4,5,2,6] 找舰队中的船员发言
   crewSpeaks(order: number[] = [3, 4, 5, 2, 6]): number {
@@ -454,7 +379,6 @@ export class Buildings {
     this._curBuildingKind = k;
     this._curBuildingName = getBuildingLabel(k, this.p) ?? "";
     const restoreCtx = this.ui.primitives.pushBuildingContext(k, this.p, this._curBuildingName);
-    this._curBuildingArtUrl = this.ui.primitives.getBuildingArtUrl(k, this.p);
     try {
       switch (k) {
         case 0: return await (this.marketM ??= new Market(this)).run();
@@ -475,7 +399,6 @@ export class Buildings {
       restoreCtx();
       this._curBuildingKind = -1;
       this._curBuildingName = "";
-      this._curBuildingArtUrl = null;
       this.endWideTalk();
       this.ui.primitives.setDialog(null);
     }
@@ -499,11 +422,6 @@ export class Buildings {
     return L.length;
   }
 
-  // seg0:8894 后的金钱增减，统一遵循现金硬上限
-  addMoney(v: number): void {
-    this.money = addCashClamped(this.money, v);
-    this.p.panels();
-  }
   payMoney(v: number): 0 | 1 {
     if ((v >>> 0) > (this.money >>> 0)) return 0;
     this.money = (this.money - v) | 0;
@@ -513,42 +431,30 @@ export class Buildings {
 
   // seg0:7eac 酒吧女郎头像 (具名头像 face) 与姓名
   talkGirl(face: number, rec: number): void {
-    const { kao, scr, printf, codec } = this.c;
+    const { printf, codec } = this.c;
     const nameBytes = rec ? barmaidByAddr(this.m, rec).nameBytes : Uint8Array.of(0);
     if (this.beginWideTalk(() => ({ portraitId: face, speaker: decodeCleanCstr(codec, nameBytes) || null }))) {
       return;
     }
-    this.talkWindow(0x14, 0xc0);
-    kao!.drawNamed(scr, face, 0x16, 0xd0);
+    this.talkWindow();
     printf!(this.T.fmt.girlName, nameBytes);
   }
 
   // seg0:7ffc 对话窗口下半的消息
   talkMessage2(n: number, ...args: PrintfArg[]): void {
-    const { sys, con, scr } = this.c;
+    const { sys } = this.c;
     if (this.ui.primitives.clearTalk()) {
       this.c.message!(n, ...args);
       return;
     }
     sys.mouseHide();
-    con!.right = 0x38;
-    con!.left = 0x1f;
-    con!.setCursor(0x1f, 0xe8);
-    con!.puts(this.T.fmt.talk2);
-    scr.fillCols(0x1f, 0xe8, 0x1b, 0x58, 7);
     this.c.message!(n, ...args);
     sys.mouseShow();
   }
 
   // seg0:7f6e 清除对话窗口文字区 (发言者不变)
   talkClear(): void {
-    if (this.ui.primitives.clearTalk()) return;
-    const { con, scr } = this.c;
-    con!.right = 0x38;
-    con!.left = 0x1f;
-    con!.setCursor(0x1f, 0xd0);
-    con!.puts(B_COLOR);
-    scr.fillCols(0x1f, 0xd0, 0x1b, 0x70, 7);
+    this.ui.primitives.clearTalk();
   }
 
   async closeTalk(): Promise<void> {
@@ -556,63 +462,26 @@ export class Buildings {
     await this.c.win!.close();
   }                           // seg0:796d
 
-  todo(n: string): void { bTodo(n); }
 
   // ---------- 对话窗口 (上方 = 主角/对象, 下方 = 店家/路人) ----------
   // seg0:7ed8 上方窗口 (0x0d, 0x10) 人物 n 发言; n >= 0x78 为随机无名人物 (7df5)
   talkTop(n: number): void {
-    const { kao, scr, sys } = this.c;
+    const { sys } = this.c;
     if (this.beginWideTalk(() => this.resolvePersonPortrait(n))) return;
-    this.talkWindow(0x0d, 0x10);
-    if (n >= 0x78) kao!.drawRandomType(scr, sys.rng, sys.rng.random(0x3fff) | 0xc000, 0x0f, 0x20);
-    else kao!.drawPerson(scr, personRawBytes(this.m.person(n)), 0x0f, 0x20);
-  }
-
-  // seg0:7f34 清除上方窗口文字区
-  talkClearTop(): void {
-    if (this.ui.primitives.clearTalk()) return;
-    const { con, scr } = this.c;
-    con!.right = 0x31;
-    con!.left = 0x18;
-    con!.setCursor(0x18, 0x20);
-    con!.puts(this.T.fmt.talk3);
-    scr.fillCols(0x18, 0x20, 0x1b, 0x70, 7);
+    this.talkWindow();
+    if (n >= 0x78) { sys.rng.random(0x3fff); sys.rng.random(7); }   // 原版画随机头像消耗的两次随机数
   }
 
   // seg0:7e15 下方窗口, 随机无名人物
   randomTalk(): void {
-    const { kao, scr, sys } = this.c;
+    const { sys } = this.c;
     if (this.beginWideTalk(() => ({
       portraitId: null,
       portraitComposed: { type: sys.rng.random(7), parts: sys.rng.random(0x3fff) | 0xc000 },
       speaker: this._curBuildingKind === 1 ? "酒馆客人" : (this._curBuildingName || "路人"),
     }))) return;
-    this.talkWindow(0x14, 0xc0);
-    kao!.drawRandomType(scr, sys.rng, sys.rng.random(0x3fff) | 0xc000, 0x16, 0xd0);
-  }
-
-  async shipInfo(slot: number): Promise<void> {
-    const m = this.m;
-    const { con, printf, graph } = this.c;
-    const M = m.crewSlot(slot);
-    const S = heroOrDockSlot(m, slot);
-    const ship = m.ship(S.ship);
-    const type = ship.type;
-    const T = m.shipType(type);
-    await this.ui.stage.applyClassicPalette("ships");
-    this.table();
-    con!.left = 0x22;
-    con!.right = 0x35;
-    graph!.draw(type + 0x1c, 0x10 << 3, 0xa0);                                // seg0:8050
-    con!.setCursor(0x22, 0x90);
-    printf!(this.T.fmt.shipName, ship.nameBytes);
-    printf!(this.T.fmt.captain, m.person(M.captain).givenNameBytes);
-    printf!(this.T.fmt.crewHdr);
-    const crew = S.crew;
-    const a = Math.trunc(M.lookRatio * crew / 100) & 0xffff;
-    const b = Math.trunc(M.navRatio * crew / 100) & 0xffff;
-    printf!(this.T.fmt.crew, a, b, (crew - b - a) << 16 >> 16);
-    printf!(this.T.fmt.need, T.minCrew);
+    this.talkWindow();
+    sys.rng.random(0x3fff); sys.rng.random(7);                         // 原版画随机头像消耗的两次随机数
   }
 
   // ================= 3 码头 1fd9:8993 =================
@@ -638,68 +507,8 @@ export class Buildings {
     return calcCargoUsed(M.water, M.food, M.material, M.ammo, goods, amts);
   }
 
-  // 277c0 窗口 (不保存背景) + 文字颜色
-  winText(x: number, y: number, w: number, h: number): void {
-    this.c.win!.frame(x, y, w, h, 0);
-    this.c.con!.puts(this.WF.winColor);
-  }
+  listSel(): ListPicker { return this.c.listSel!; }
 
-  listSel(): ListSelect { return (this.c.listSel ??= new ListSelect(this.c as never)); }
-
-  // 2af30 船只数据
-  shipData(al: number, mode: number, slot = 0): void {
-    const m = this.m;
-    const { con, printf, graph } = this.c;
-    const F = this.SY;
-    let si;
-    let di;
-    let cur = 0;
-    let max = 0;
-    if (mode === 0) {
-      si = m.ship(al);
-      di = m.shipType(si.type);
-      cur = max = Math.trunc(9 * di.durability / 10) & 0xff;
-    } else if (mode === 1 || mode === 2) {
-      di = m.shipType(al);
-      si = m.ship(al + 0x28);
-      const d = Math.trunc(9 * di.durability / 10) & 0xffff;
-      if (mode === 1) cur = max = (d - Math.trunc((d & 0xff) / 15)) & 0xff;
-      else { max = d & 0xff; cur = 0; }
-    } else {
-      const S = slot >= 0x100 ? shipSlotByAddr(m, slot) : heroOrDockSlot(m, slot);
-      si = m.ship(S.ship);
-      di = m.shipType(si.type);
-      max = S.maxDurability;
-      cur = S.durability;
-    }
-    const turn = di.turn;
-    const prop = di.propulsion;
-    const load = mode === 2 ? di.capacity : si.maxCargo;
-    const crew = mode === 2 ? 0 : si.maxCrew;
-    const guns = mode === 2 ? 0 : si.maxGuns;
-    this.table();                                                            // bTable
-    graph!.draw(si.type + 0x1c, 0x0f << 3, 0xa0);                            // seg0:8050
-    con!.right = 0x3a;
-    con!.left = 0x20;
-    con!.setCursor(0x20, 0x90);
-    printf!(F.name, si.nameBytes, turn, prop);
-    con!.setCursor(0x20, 0xb8);
-    printf!(F.durability, cur, max);
-    con!.lineH = 0x10;
-    con!.setCursor(0x20, 0xd0);
-    printf!(F.load, di.capacity, load);
-    printf!(F.crew, di.maxCrewDiv10, crew);
-    printf!(F.need, di.minCrew, guns);
-    printf!(F.guns, di.maxGuns);
-    con!.lineH = 0x18;
-  }
-
-  // 2b119 船首像 (PNG)
-  figurehead(slot: number): void {
-    const fh = this.m.crewSlot(slot).figurehead;
-    if (!fh || fh >= 0x0b) return;
-    this.c.art?.drawEntry(this.c.scr, this.c.art.figureheadEntry(fh), 0x33 * 8, 0x9c);
-  }
 
   // 203e9 交换船位 a / b (9 bytes 船位 + 0x1e bytes 船员配置)
   swapSlots(a: number, b: number): void { swapShipAndCrewSlots(this.m, a, b); }
@@ -728,16 +537,6 @@ export class Buildings {
     }
   }
 
-  // 0fea:2e29 = 12cc9: 舰队中不是主角担任船长的船 → [0538]
-  notHeroShips(): number {
-    const m = this.m;
-    const heroId = m.globals.hero;
-    const n = this.fleetShips();
-    const L: number[] = [];
-    for (let i = 0; i < n; i++) if (m.crewSlot(this.c.persons![i]).captain !== heroId) L.push(this.c.persons![i]);
-    for (let i = 0; i < L.length; i++) this.c.persons![i] = L[i];
-    return L.length;
-  }
 
   // 0fea:2e6e = 12d0e: 空的船坞位 (10..39), 再加空的舰队位 (0..9) → [0538]
   freeSlots(): number {
@@ -838,17 +637,15 @@ export class Buildings {
     if (!this._bt) {
       const d = this.p.P.data.build!;
       this._bt = {
-        levels: d.levels,
-        typeMsg: d.typeMsg,
+        availableShipTypeIds: d.availableShipTypeIds,
         cannonPrice: d.cannonPrice,
-        cannons: d.cannons.map(bHex),
-        fmt: Object.fromEntries(Object.entries(d.fmt).map(([k, v]) => [k, bHex(v)])),
+        cannons: nameItems(this.c, "cannons").map(s => assetCstr(this.c, s)),
       };
     }
     return this._bt;
   }
 
-  nameInput(): NameInput { return (this.c.nameInput ??= this.ui.primitives.createNameInput(this.c.newgameData) as NameInput); }
+  nameInput(): NameEditor { return (this.c.nameInput ??= this.ui.primitives.createNameInput(this.c.newgameData!.nameInput)); }
 
   // seg0:5cee 担任职务 role 的船员 (船员栏 DS:2e1b), 没有 = FF
   roleMember(role: number): number {
@@ -860,21 +657,16 @@ export class Buildings {
     return GameConst.EMPTY_SLOT;
   }
 
-  noMoney(): void {
-    this.crewSpeaks([4, 3, 5, 2, 6]);
-    this.c.message!(0xcf);
-  }  // seg0:9076 + 2e09:56ee(0xcf)
 
   // ---------- 折抵旧船剩余货物重新分配 (RE_NOTES 20.9) ----------
   get LO(): LeftoverTables {                              // port.json leftover
     if (!this._lo) {
-      const d = this.p.P.data.leftover as { speedRate: number[]; gunWeight: number[]; supplies: string[]; fmt: Record<string, string> };
+      const d = this.p.P.data.leftover as { speedRate: number[]; gunWeight: number[]; supplies: string[] };
       this._lo = {
-        goods: (this.p.P.data.goods as string[]).map(bHex),
+        goods: nameItems(this.c, "goods").map(s => assetCstr(this.c, s)),
         speedRate: d.speedRate,
         gunWeight: d.gunWeight,
-        supplies: d.supplies.map(bHex),
-        fmt: Object.fromEntries(Object.entries(d.fmt).map(([k, v]) => [k, bHex(v)])),
+        supplies: d.supplies.map(s => assetCstr(this.c, s)),
       };
     }
     return this._lo;

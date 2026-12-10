@@ -9,7 +9,6 @@ import { FleetFlag, ShipSlotFlag } from "../model/flags.ts";
 import { fleetShipSlot, shipSlotByAddr } from "../model/world_helpers.ts";
 
 export const FORTRESS_CORE_TYPE = 25;
-export const FORTRESS_TURRET_MIN = 26;
 export const FORTRESS_TURRET_MAX = 31;
 // v49 的 0/1/2 都是已经开打的结果；-1 让剧本保留当前章节、等下次触发。
 export const GAIDEN_FORTRESS_BATTLE_UNAVAILABLE = -1;

@@ -1,7 +1,8 @@
 // ui/person_picker_modal.ts — 轻量人物选择器（人事变更 / 船长变更 / 酬金 / 测量任命共用）
+import { crewRoleItems, nameItems } from "../data/name_items.ts";
 import { GameConst, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
 import { heroShipSlot, personRawBytes } from "../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "./text_util.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
 import { createDomModal, createScrollMemory, getPersonPortraitSrc } from "./modal_base.ts";
 import { renderPersonStatGrid } from "./info_cards.ts";
 import { UI_STR } from "./strings.ts";
@@ -43,23 +44,11 @@ interface PersonEntry {
   personBytes: Uint8Array;
 }
 
-const bHex = (s: string): Uint8Array => {
-  const b = Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
-  const o = new Uint8Array(b.length + 1);
-  o.set(b);
-  return o;
-};
-
 function makeEl<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
   const el = document.createElement(tag);
   el.className = className;
   if (text !== undefined) el.textContent = text;
   return el;
-}
-
-function decHexArr(codec: any, arr?: string[]): string[] {
-  if (!arr || !codec) return [];
-  return arr.map(s => toSimp(decodeCleanCstr(codec, bHex(s))));
 }
 
 const SKILL_FILTERS: Array<{ key: SkillFilterKey; label: string }> = [
@@ -88,12 +77,10 @@ const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
 function buildPersonEntries(c: any, count: number): PersonEntry[] {
   const m = c.state?.model;
   const codec = c.codec;
-  const tav = c.portAssets?.data?.tavern;
-  const cmdPtr = c.portAssets?.commands?.ptr;
 
-  const crewRoles = decHexArr(codec, tav?.crewRoles);
-  const statLabels = decHexArr(codec, tav?.stats).slice(0, 7);
-  const skillLabels = decHexArr(codec, cmdPtr?.skills);
+  const crewRoles = crewRoleItems(c).map(toSimp);
+  const statLabels = nameItems(c, "stats").map(toSimp);
+  const skillLabels = nameItems(c, "skills").map(toSimp);
   const statName = (i: number) => statLabels[i] || UI_STR.heroStats[i] || "";
   const skillName = (i: number, fb: string) => skillLabels[i] || fb;
 

@@ -1,4 +1,5 @@
 // save/legacy_import.ts — 原版 KOUKAI2.DAT 与外传 KOUKAIGD.DAT 只读解析与导入器
+import { legacyGaidenPersonName, type GaidenPersonNameTable } from "../data/name_items.ts";
 // 只读：
 //   - 二代 DOS 原版 KOUKAI2.DAT (328,991 bytes = 0x97 + 10 × 0x8074) → uw2-save-v2 JSON
 //   - 外传 Win95 原版 KOUKAIGD.DAT (312,411 bytes = 0x97 + 10 × 0x79FA) → uw2-save-v2 JSON (campaign: "gaiden")
@@ -8,9 +9,9 @@ import type { SaveBundleV2 } from "./format.ts";
 import { DS, OFF } from "../model/schema_views.ts";
 import { mapGaidenFleetOffset } from "../model/gaiden_layout.ts";
 import { WorkDS } from "../model/flags.ts";
-import { EXT_TAIL_SIZE } from "../game/state.ts";
-import { encodeUtf8FieldBytes } from "../core/utf8_cstr.ts";
-import { toCharmapTrad } from "../ui/t2s.ts";
+import { EXT_TAIL_SIZE } from "../model/state.ts";
+import { encodeUtf8FieldBytes } from "../text/utf8_cstr.ts";
+import { toCharmapTrad } from "../text/t2s.ts";
 
 export const LEGACY_HEADER_OFF = 1;
 export const LEGACY_HEADER_SIZE = 15;
@@ -31,7 +32,7 @@ export interface LegacySlotHeaderInfo {
 }
 
 export interface GaidenImportContext {
-  personNames?: { given: string[]; family: string[] };
+  personNames?: GaidenPersonNameTable;
   worldMiranda?: any;
   worldSalvador?: any;
   baseStateMiranda?: Uint8Array;
@@ -452,8 +453,6 @@ export function convertGaidenSlotBytes(
   set16(DS.BANK_QUOTIENT, u16LE(slot, 0x188e + 30));
   set8(DS.BANK_REM, slot[0x188e + 32]);
 
-  const givenList = ctx?.personNames?.given;
-  const familyList = ctx?.personNames?.family;
   for (let i = 0; i < 120; i++) {
     const src = 0x0be6 + i * 27;
     const dst = DS.TBL_PERSON + i * 50;
@@ -466,8 +465,8 @@ export function convertGaidenSlotBytes(
       writeCstrAt(dst + OFF.PERSON.GIVEN_NAME, 13, heroGivenGbk, false);
       writeCstrAt(dst + OFF.PERSON.FAMILY_NAME, 13, heroFamilyGbk, false);
     } else {
-      const gName = givenList && gi < givenList.length ? givenList[gi] : "";
-      const fName = familyList && fi < familyList.length ? familyList[fi] : "";
+      const gName = legacyGaidenPersonName(ctx?.personNames, gi, "given");
+      const fName = legacyGaidenPersonName(ctx?.personNames, fi, "family");
       writeCstrAt(dst + OFF.PERSON.GIVEN_NAME, 13, gName, true);
       writeCstrAt(dst + OFF.PERSON.FAMILY_NAME, 13, fName, true);
     }

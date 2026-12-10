@@ -14,12 +14,12 @@ fs.writeFileSync(
   ENTRY,
   `
 export { SaveStore } from "../../web/src/save/store.ts";
-export { loadPrefs, savePrefs } from "../../web/src/core/prefs.ts";
-export { TextCodec, encodeState } from "../../web/src/game/data.ts";
-export { TabKeepAlive, buildAutoSaveSnapshot, saveEmergencyAutoSnapshot, KEEP_ALIVE_FREQ_HZ, KEEP_ALIVE_GAIN } from "../../web/src/core/keep_alive.ts";
+export { loadPrefs, savePrefs } from "../../web/src/platform/prefs.ts";
+export { TextCodec, encodeState } from "../../web/src/data/state_data.ts";
+export { TabKeepAlive, buildAutoSaveSnapshot, saveEmergencyAutoSnapshot, KEEP_ALIVE_FREQ_HZ, KEEP_ALIVE_GAIN } from "../../web/src/app/keep_alive.ts";
 export { DS } from "../../web/src/model/schema_views.ts";
-export { GameState } from "../../web/src/game/state.ts";
-export { Sys, TICK_MS } from "../../web/src/core/sys.ts";
+export { GameState } from "../../web/src/model/state.ts";
+export { Sys, TICK_MS } from "../../web/src/platform/sys.ts";
 `,
   "utf8",
 );

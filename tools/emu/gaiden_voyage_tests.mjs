@@ -5,13 +5,14 @@ import { buildSync } from "esbuild";
 const { outputFiles } = buildSync({
   stdin: {
     contents: `
-      export { GameState } from "./web/src/game/state.ts";
-      export { TextCodec, encodeState } from "./web/src/game/data.ts";
+      export { GameState } from "./web/src/model/state.ts";
+      export { TextCodec, encodeState } from "./web/src/data/state_data.ts";
       export { encodeGaidenExtBuffer } from "./web/src/model/campaign.ts";
       export { StoryRunner } from "./web/src/game/story_runner.ts";
+      export { SCENARIO_VM } from "./web/src/game/scenario_vm.ts";
       export { ScenarioMemoryAdapter, ENV_HERO } from "./web/src/game/scenario_adapter.ts";
-      export { decodeWorldMapJson } from "./web/src/decoders/bin_json.ts";
-      export { ModernGameUI } from "./web/src/ui/modern/presenter.ts";
+      export { decodeWorldMapJson } from "./web/src/data/bin_json.ts";
+      export { GameUI } from "./web/src/ui/presenter.ts";
     `,
     loader: "ts",
     resolveDir: process.cwd(),
@@ -111,14 +112,14 @@ function setup() {
     },
     art: {
       sheetUrl: name => name,
-      hdSheetNormalUrl: () => null,
-      hdSheetMatUrl: () => null,
+      sheetNormalUrl: () => null,
+      sheetMatUrl: () => null,
       sheet: () => ({ cols: 8, rows: 8 }),
       getImage: url => images[url] ?? null,
       preloadUrls: async urls => { preload.push(...urls.filter(Boolean)); },
     },
   };
-  ctx.ui = new m.ModernGameUI(document.body, ctx);
+  ctx.ui = new m.GameUI(document.body, ctx);
   return { state, ctx, preload };
 }
 
@@ -155,7 +156,7 @@ await withCanvas(async ({ renders, frames }) => {
   runner.env = m.ENV_HERO;
   runner.chap = 15;
   runner.sec = 0;
-  runner.setVmConfig(json("scenario/vm.json"));
+  runner.setVmConfig(m.SCENARIO_VM);
   const story = json("gaiden/scenario/story2.json");
   assert(runner.matchTrigger(story, m.ENV_HERO, 4, 7));
   await runner.runHandler(story, m.ENV_HERO);

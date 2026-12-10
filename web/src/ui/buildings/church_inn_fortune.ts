@@ -1,11 +1,14 @@
 // ui/buildings/church_inn_fortune.ts — 旅馆 / 教会 / 占卜师一体化工作台
 import { WorldConst, personRawBytes } from "../../model/world_helpers.ts";
 import { getGaidenFortuneFameHint } from "../../game/gaiden_info.ts";
-import { decodeCleanCstr } from "../text_util.ts";
+import { decodeCleanCstr } from "../../text/text_util.ts";
 import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, renderTalkCard, renderTalkSplit, talkCardData } from "./shared.ts";
+
+// 原版 MAIN.EXE DS:b49a：占卜结果显示的逐级声望门槛。
+const TITLE_FAME = [500, 2000, 4500, 8000, 12500, 18000, 24500, 32000, 40000, 54400] as const;
 // ============================================================================
 // 4. 旅馆面板 (Inn)
 // ============================================================================
@@ -501,7 +504,7 @@ export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
           ];
           if ((hero.face & 15) !== 6) {
             const fame = Math.max(hd.tradeFame, hd.pirateFame, hd.adventureFame);
-            const need = b.p.P.data.titleFame![hd.rank];
+            const need = TITLE_FAME[hd.rank];
             lines.push(need > fame ? capMsg(c, 0x223, (need - fame) & 0xffff) : capMsg(c, 0x2f2));
           }
           reading = lines.join("\n");

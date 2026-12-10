@@ -12,6 +12,7 @@
 """
 import json, os, subprocess
 from PIL import Image
+from art_metadata import write_art_manifest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ART = os.path.join(ROOT, "web", "assets", "art")
@@ -24,10 +25,8 @@ def dac8(v4):
 
 def load_palettes():
     js = """
-const fs = require('fs');
 require('./tools/work/ui_bundle.js');
-const raw = JSON.parse(fs.readFileSync('web/assets/data/palettes.json', 'utf8'));
-const tabs = globalThis.UI.paletteTables(raw);
+const tabs = globalThis.UI.paletteTables();
 const out = {};
 for (const [k, v] of Object.entries(tabs)) out[k] = Array.from(v);
 process.stdout.write(JSON.stringify(out));
@@ -316,21 +315,32 @@ process.stdout.write(String(g.offsets.length));
     print(f"[EVENT*.DAT] {total} story illustrations extracted")
 
 
+# 4 平面交错图块 (逐行, 每 8 像素 4 bytes) → 索引像素; 原版 seg0:02a7 mode 0 的解码 (运行时的 DOS 帧缓冲已移除, 这里自带)
+PLANAR_JS = r"""
+function planar(dat, off, cols, h) {
+  const out = new Uint8Array(cols * 8 * h);
+  let s = off;
+  for (let r = 0; r < h; r++) for (let c = 0; c < cols; c++, s += 4) {
+    const b0 = dat[s], b1 = dat[s + 1], b2 = dat[s + 2], b3 = dat[s + 3], o = (r * cols + c) * 8;
+    for (let i = 0; i < 8; i++) {
+      const k = 7 - i;
+      out[o + i] = ((b0 >> k) & 1) | (((b1 >> k) & 1) << 1) | (((b2 >> k) & 1) << 2) | (((b3 >> k) & 1) << 3);
+    }
+  }
+  return out;
+}
+"""
+
+
 def extract_figureheads(pals, manifest):
     """transit.bin: 0x1980 起每項 0x480 bytes (6 欄 × 48 行, 4 平面 16 色)"""
-    js = r"""
+    js = PLANAR_JS + r"""
 const fs = require('fs');
-require('./tools/work/ui_bundle.js');
-const U = globalThis.UI;
 const dat = new Uint8Array(fs.readFileSync('tools/work/gfx/transit.bin'));
 const count = Math.floor((dat.length - 0x1980) / 0x480);
 const chunks = [Buffer.from([count])];
 for (let i = 0; i < count; i++) {
-  const scr = new U.Screen(null);
-  scr.putPlanar(0, 0, 6, 48, dat, 0x1980 + i * 0x480);
-  const out = new Uint8Array(48 * 48);
-  for (let y = 0; y < 48; y++) out.set(scr.fb.subarray(y * 640, y * 640 + 48), y * 48);
-  chunks.push(Buffer.from(out));
+  chunks.push(Buffer.from(planar(dat, 0x1980 + i * 0x480, 6, 48)));
 }
 process.stdout.write(Buffer.concat(chunks));
 """
@@ -352,20 +362,17 @@ def extract_planar_sheet(dat_rel, start_off, count, tile_cols, tile_h, grid_cols
     grid_rows = (count + grid_cols - 1) // grid_cols
     sheet_w = grid_cols * tile_w
     sheet_h = grid_rows * tile_h
-    js = f"""
+    js = PLANAR_JS + f"""
 const fs = require('fs');
-require('./tools/work/ui_bundle.js');
-const U = globalThis.UI;
 const dat = new Uint8Array(fs.readFileSync('{dat_rel}'));
 const sheet = new Uint8Array({sheet_w} * {sheet_h});
 for (let i = 0; i < {count}; i++) {{
   const off = {start_off} + i * {tile_bytes};
   if (off + {tile_bytes} > dat.length) break;
-  const scr = new U.Screen(null);
-  scr.putPlanar(0, 0, {tile_cols}, {tile_h}, dat, off);
+  const tile = planar(dat, off, {tile_cols}, {tile_h});
   const gx = (i % {grid_cols}) * {tile_w}, gy = Math.floor(i / {grid_cols}) * {tile_h};
   for (let y = 0; y < {tile_h}; y++) {{
-    sheet.set(scr.fb.subarray(y * 640, y * 640 + {tile_w}), (gy + y) * {sheet_w} + gx);
+    sheet.set(tile.subarray(y * {tile_w}, (y + 1) * {tile_w}), (gy + y) * {sheet_w} + gx);
   }}
 }}
 process.stdout.write(Buffer.from(sheet));
@@ -726,8 +733,14 @@ def main():
     extract_ending_and_opening(pals, manifest)
     os.makedirs(ART, exist_ok=True)
     mpath = os.path.join(ART, "manifest.json")
-    with open(mpath, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2, ensure_ascii=False)
+    # The main-edition duel deck/sheets are independently curated PNG art.
+    # This extractor updates GRAPH/EVENT/KAO, and must not erase that manifest section.
+    if os.path.isfile(mpath):
+        with open(mpath, encoding="utf-8") as source:
+            duel = json.load(source).get("duel")
+        if duel:
+            manifest["duel"] = duel
+    write_art_manifest(mpath, manifest)
     print(f"[manifest.json] written to {mpath}")
 
 

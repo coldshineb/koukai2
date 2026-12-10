@@ -5,6 +5,7 @@
                                       片頭程式以原版 DS 偏移存取; 另附文字的可讀版本 (只供人閱讀, 程式不使用)
 用法: python tools/extract_open.py [sea2目錄] [assets目錄]   (預設 tools/work/sea2 與 web/assets)"""
 import os, sys, json, struct
+from charmap_data import legacy_characters
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 exec(open(os.path.join(HERE, "uw2lib.py"), encoding="utf-8").read())
@@ -36,7 +37,7 @@ def main(sea2=None, assets=None):
     ds = code[DS + DS_LO:DS + DS_HI]
     # 可读文字 (DS:0898 / DS:08ae 两个 11 项指针表)
     cm = json.load(open(os.path.join(assets, "font", "charmap.json"), encoding="utf-8"))
-    c2u = {r[0]: r[3] for r in cm["table"]}
+    c2u = legacy_characters(cm)
     def dec(o):
         e = code.index(b"\0", DS + o); bs = code[DS + o:e]; out = []; i = 0
         while i < len(bs):

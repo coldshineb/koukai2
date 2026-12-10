@@ -1,30 +1,6 @@
 // ui/tutorial_modal.ts — 独立游戏内「航海教程」页面（完整收录《大航海时代外传》42 篇建筑老人/醉汉/船爱好者教程 + 60 条航海小贴士）
 import { createDomModal, createScrollMemory, syncTabButtons } from "./modal_base.ts";
 
-interface TutorialSegment {
-  t: string;
-  hi: boolean;
-}
-
-interface TutorialEntry {
-  title: string;
-  segments: TutorialSegment[];
-}
-
-interface TutorialCategory {
-  id: string;
-  name: string;
-  npc: string;
-  greeting: string;
-  entries: TutorialEntry[];
-}
-
-interface TutorialData {
-  source: string;
-  categories: TutorialCategory[];
-  tips: string[];
-}
-
 const TAB_SHORT: Record<string, string> = {
   market: "交易所",
   tavern: "酒馆",
@@ -32,26 +8,18 @@ const TAB_SHORT: Record<string, string> = {
   wharf: "码头",
 };
 
-let cachedData: TutorialData | null = null;
 let openHandle: { close: () => void } | null = null;
-
-async function loadTutorialData(): Promise<TutorialData> {
-  if (cachedData) return cachedData;
-  const res = await fetch("./assets/data/tutorial.json");
-  if (!res.ok) throw new Error(`加载航海教程失败 (${res.status})`);
-  cachedData = (await res.json()) as TutorialData;
-  return cachedData;
-}
 
 export async function openTutorialModal(): Promise<void> {
   if (openHandle) return;
-  let data: TutorialData;
+  let data: typeof import("./tutorial_content.ts").TUTORIAL;
   try {
-    data = await loadTutorialData();
+    data = (await import("./tutorial_content.ts")).TUTORIAL;
   } catch (e) {
     console.error(e);
     return;
   }
+  if (openHandle) return;
 
   let activeTab = 0; // 0..3 = categories, 4 = 航海小贴士
   const selectedEntry = data.categories.map(() => 0);

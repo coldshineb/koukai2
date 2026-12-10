@@ -783,7 +783,6 @@ export class RegionPriceView {
   constructor(st: StateBuffer, addr: number) { this.st = st; this.addr = addr; }
   /** +0x00: 46 种商品卖价基准 */
   getSellBase(k: number): number { return this.st.u16(this.addr + 0x00 + k * 2); }
-  setSellBase(k: number, v: number): void { this.st.set16(this.addr + 0x00 + k * 2, v); }
   /** +0x5c: 9 种本区可买商品的买价基准 */
   getBuyBase(k: number): number { return this.st.u16(this.addr + 0x5c + k * 2); }
   setBuyBase(k: number, v: number): void { this.st.set16(this.addr + 0x5c + k * 2, v); }
@@ -871,10 +870,6 @@ export class GaidenExtView {
   set wolfGunpowderFlag(v: number) { this.st.set8(DS.EXT_GAIDEN_STATE + 5, v); }
   get endingReadyFlag(): number { return this.st.u8(DS.EXT_GAIDEN_STATE + 6); }
   set endingReadyFlag(v: number) { this.st.set8(DS.EXT_GAIDEN_STATE + 6, v); }
-  getPersonGivenIdx(i: number): number { return this.st.u8(DS.EXT_PERSON_NAMES + (i & 0xff) * 2); }
-  setPersonGivenIdx(i: number, v: number): void { this.st.set8(DS.EXT_PERSON_NAMES + (i & 0xff) * 2, v); }
-  getPersonFamilyIdx(i: number): number { return this.st.u8(DS.EXT_PERSON_NAMES + (i & 0xff) * 2 + 1); }
-  setPersonFamilyIdx(i: number, v: number): void { this.st.set8(DS.EXT_PERSON_NAMES + (i & 0xff) * 2 + 1, v); }
 }
 
 export class WorldModel {

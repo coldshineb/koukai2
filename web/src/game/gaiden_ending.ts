@@ -1,8 +1,30 @@
-// game/gaiden_ending.ts — 外传结局分发与坏结局现代故事卡规格（已彻底移除 DOS 640×400 VGA 帧缓冲模拟）
-import { getUI } from "../ui/dos/legacy_presenter.ts";
-import { decodeCleanCstr, toSimp } from "../ui/text_util.ts";
+// game/gaiden_ending.ts — 外传结局分发与坏结局故事卡规格
+import { getUI } from "../ports/protocol.ts";
+import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
 
-/** 格式化外传结局文本模板中的 %w (年/月/日) 与 %s (名/姓) */
+export type GaidenEndingStep =
+  | { kind: "line"; position: "top" | "bottom"; portrait: number; speaker: string; text: string }
+  | { kind: "close" };
+interface GaidenBadEnding {
+  layout: "shipwreckArt" | "textOnly";
+  template: string;
+}
+export interface GaidenEndingData {
+  format: "gaiden-ending-v2";
+  miranda: {
+    home: { location: string; background: string; dialog: GaidenEndingStep[] };
+    letter: { lines: string[]; eventArt: number; changeArt: { afterLine: number; eventArt: number }; reply: { portrait: number; text: string } };
+  };
+  salvador: {
+    tavern: { location: string; background: string };
+    tavernIntroduction: GaidenEndingStep[];
+    wantedPoster: { eventArt: number; dialog: GaidenEndingStep[] };
+    posterCloseUp: { eventArt: number; dialog: GaidenEndingStep[] };
+  };
+  badEndings: Record<string, GaidenBadEnding>;
+}
+
+/** 外传结局显式日期与主角名占位符。 */
 export function formatGaidenEndingText(
   template: string,
   year: number,
@@ -11,21 +33,17 @@ export function formatGaidenEndingText(
   given: string,
   family: string,
 ): string {
-  const wVals = [year, month, day];
-  let wi = 0;
-  let si = 0;
-  return (template ?? "")
-    .replace(/%w/g, () => String(wVals[wi++] ?? 0))
-    .replace(/%s/g, () => (si++ % 2 === 0 ? given : family));
+  const fields = { year, month, day, given, family };
+  return (template ?? "").replace(/\{(year|month|day|given|family)\}/g, (_, key: keyof typeof fields) => String(fields[key]));
 }
 
 const DEFAULT_BAD_ENDINGS: Readonly<Record<string, string>> = {
-  defeat: "%w年%w月%w日，\n%s·%s战败。旗舰的碎片四处漂流。此后，谁也没再见到过%s·%s。",
-  storm: "%w年%w月%w日，\n%s·%s的船遭遇猛烈的暴风雨，船体严重受损，不久即沉没。从此，再也没有人见到过%s·%s。",
-  noCrew: "%w年%w月%w日，\n%s·%s的船勉强航行，丧失了所有水手，不能航行了。此后，再也没有人见到过%s·%s和他的船。",
-  retire: "%w年%w月%w日，\n%s·%s结束了海上的生活。长期的航海，在他的脸上刻下了深深的皱纹。以后，他平静地度过了余生。",
-  journal: "%w年%w月%w日，\n%s·%s的航海日记写完了最后一页。%s·%s奔波传奇的生涯就此结束。",
-  duelDefeat: "%w年%w月%w日，\n%s·%s战败了。\n此后，没人知道%s·%s\n和他的伙伴们的去向。",
+  defeat: "{year}年{month}月{day}日，\n{given}·{family}战败。旗舰的碎片四处漂流。此后，谁也没再见到过{given}·{family}。",
+  storm: "{year}年{month}月{day}日，\n{given}·{family}的船遭遇猛烈的暴风雨，船体严重受损，不久即沉没。从此，再也没有人见到过{given}·{family}。",
+  noCrew: "{year}年{month}月{day}日，\n{given}·{family}的船勉强航行，丧失了所有水手，不能航行了。此后，再也没有人见到过{given}·{family}和他的船。",
+  retire: "{year}年{month}月{day}日，\n{given}·{family}结束了海上的生活。长期的航海，在他的脸上刻下了深深的皱纹。以后，他平静地度过了余生。",
+  journal: "{year}年{month}月{day}日，\n{given}·{family}的航海日记写完了最后一页。{given}·{family}奔波传奇的生涯就此结束。",
+  duelDefeat: "{year}年{month}月{day}日，\n{given}·{family}战败了。\n此后，没人知道{given}·{family}\n和他的伙伴们的去向。",
 };
 
 function getGaidenEndingDate(ctx: any): { year: number; month: number; day: number } {
@@ -37,7 +55,7 @@ function getGaidenEndingDate(ctx: any): { year: number; month: number; day: numb
   };
 }
 
-function resolveGaidenBadEndingKey(code: string, badMap: Record<string, string>): string {
+function resolveGaidenBadEndingKey(code: string, badMap: Readonly<Partial<GaidenEndingData["badEndings"]>>): string {
   return badMap[code] || DEFAULT_BAD_ENDINGS[code] ? code : "defeat";
 }
 
@@ -47,7 +65,7 @@ function isGaidenBadEndingNoPic(badKey: string): boolean {
 
 function formatResolvedGaidenBadEnding(
   code: string,
-  badMap: Record<string, string>,
+  badMap: Readonly<Partial<GaidenEndingData["badEndings"]>>,
   year: number,
   month: number,
   day: number,
@@ -55,9 +73,10 @@ function formatResolvedGaidenBadEnding(
   family: string,
 ): { isNoPic: boolean; text: string } {
   const badKey = resolveGaidenBadEndingKey(code, badMap);
-  const raw = badMap[badKey] ?? DEFAULT_BAD_ENDINGS[badKey] ?? "%w年%w月%w日，\n%s·%s的航程就此画上了句号。";
+  const scene = badMap[badKey];
+  const raw = scene?.template ?? DEFAULT_BAD_ENDINGS[badKey] ?? DEFAULT_BAD_ENDINGS.defeat;
   return {
-    isNoPic: isGaidenBadEndingNoPic(badKey),
+    isNoPic: scene ? scene.layout === "textOnly" : isGaidenBadEndingNoPic(badKey),
     text: formatGaidenEndingText(raw, year, month, day, given, family),
   };
 }
@@ -99,7 +118,7 @@ export async function showGaidenBadEndingCard(
 ): Promise<boolean> {
   if (!ctx?.scr || !ctx?.sys) return false;
   const ui = getUI(ctx);
-  ui.stage.enterClassicFramebuffer();
+  ui.stage.clearStage();
   ui.stage.hideAllHuds();
   ctx.scr.clear?.(0);
   ctx.bgm?.playGaidenSong?.(12);

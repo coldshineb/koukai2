@@ -1,15 +1,15 @@
 // ui/title_screen.ts — 标题画面、主人公选择与版本提示条
-import { toSimp } from "./text_util.ts";
+import { toSimp } from "../text/text_util.ts";
 import { createDomModal } from "./modal_base.ts";
 import { hideDomWorldHud } from "./world_hud.ts";
-import { getBuildBadgeLabel, getBuildInfo } from "../core/build_info.ts";
-import type { UserPrefs } from "../core/prefs.ts";
+import { getBuildBadgeLabel, getBuildInfo } from "../platform/build_info.ts";
+import type { UserPrefs } from "../platform/prefs.ts";
 import {
   getCachedUpdateResult,
   isUpdateAvailableForUser,
   subscribeUpdateResult,
   type UpdateCheckResult,
-} from "../core/updater.ts";
+} from "../platform/updater.ts";
 const HERO_ORIGINS = [
   { origin: "葡萄牙 · 里斯本", diff: "难度 ★★☆", role: "探险贵族" },
   { origin: "西班牙 · 塞维利亚", diff: "难度 ★★★", role: "复仇女海盗" },

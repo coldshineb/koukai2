@@ -1,7 +1,7 @@
 // ui/buildings/office.ts — 事务所一体化工作台
 import { GameConst, TreatyFlag } from "../../model/flags.ts";
 import { getCountryExtra, getWorkState, setWorkCurParam, WorldConst } from "../../model/world_helpers.ts";
-import { captureConsoleText, decodeCleanCstr, toSimp } from "../text_util.ts";
+import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import type { Office } from "../../scenes/office.ts";
@@ -50,10 +50,10 @@ function resolveJobHint(office: Office): QuestHint {
     return { text: `${capMsg(c, 0x254, item, p.givenNameBytes, p.familyNameBytes)}\n${capMsg(c, 0x255)}` };
   }
   const q = wk.targetPort & 0xff, port = m.port(q);
-  const posMsg = toSimp(captureConsoleText(c, () => {
-    c.message!(0x258, port.nameBytes);
-    b.latLong(port.x, port.y);
-    c.message!(0x259);
+  const posMsg = toSimp(c.composeText!(t => {
+    t.message(0x258, port.nameBytes);
+    b.latLong(port.x, port.y, t);
+    t.message(0x259);
   }).trim());
   return { text: `${capMsg(c, 0x256, item, port.nameBytes)}\n${posMsg}` };
 }
@@ -181,9 +181,9 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
               p.textContent = cachedHint.text;
             }
           } else if ((wk.flags & 3) === 3) {
-            p.textContent = toSimp(captureConsoleText(c, () => {
-              c.message!(0x19a + (m.heroPerson().face & 0x0f));
-              c.message!(0x3a4);
+            p.textContent = toSimp(c.composeText!(t => {
+              t.message(0x19a + (m.heroPerson().face & 0x0f));
+              t.message(0x3a4);
             }).trim());
           } else {
             p.style.color = "var(--uw2-ink-muted)";
