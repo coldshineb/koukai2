@@ -23,7 +23,9 @@ export const renderMethods = {
     const gl = this.gl;
     const isSea = p.sceneKind === "sea";
     const keyPfx = isSea ? "sea_" : "";
-    this.ensureTargets(p.vw, p.vh);
+    const rw = Math.max(1, Math.round(p.rw ?? p.vw));
+    const rh = Math.max(1, Math.round(p.rh ?? p.vh));
+    this.ensureTargets(rw, rh);
     this.syncMapTexture(p.mapBytes, p.mapW, p.mapH);
 
     const urls = p.imgUrls;
@@ -50,7 +52,7 @@ export const renderMethods = {
     // ---- Pass 1: MRT G-Buffer ----
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboGbuf);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
-    gl.viewport(0, 0, p.vw, p.vh);
+    gl.viewport(0, 0, rw, rh);
     gl.disable(gl.BLEND);
 
     gl.useProgram(this.progTerrain);
@@ -352,7 +354,7 @@ export const renderMethods = {
     // ---- Pass 2: 光影 + 投影 + 动态水面倒影 + 暖灯火 + 体积光 + 微尘 ----
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboLit);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-    gl.viewport(0, 0, p.vw, p.vh);
+    gl.viewport(0, 0, rw, rh);
     gl.useProgram(this.progLight);
     gl.bindVertexArray(this.vao);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texGCol);
@@ -379,8 +381,8 @@ export const renderMethods = {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // ---- Pass 3: 1/4 分辨率 HDR Bloom ----
-    const bw = Math.max(64, Math.floor(p.vw / 4));
-    const bh = Math.max(64, Math.floor(p.vh / 4));
+    const bw = Math.max(64, Math.floor(rw / 4));
+    const bh = Math.max(64, Math.floor(rh / 4));
     gl.viewport(0, 0, bw, bh);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboBloomA);
@@ -408,7 +410,7 @@ export const renderMethods = {
 
     // ---- Pass 4: Tilt-Shift 微距景深 + Bloom + ACES 输出 ----
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, p.vw, p.vh);
+    gl.viewport(0, 0, rw, rh);
     gl.useProgram(this.progFinal);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texLit);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.texBloomA);

@@ -465,6 +465,8 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
       const glOut = glLive.render({
         vw,
         vh,
+        rw: scr?.canvas?.width || vw,
+        rh: scr?.canvas?.height || vh,
         mapBytes: seaBuf,
         mapW: padW,
         mapH: padH,
@@ -503,9 +505,9 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
         lastSeaReadyBox.v = true;
         seaWaitStartMsBox.v = 0;
         evictUploadedGlImages(art, [albS, nrmS, matS, shipsAlbS, shipsNrmS]);
-        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingEnabled = glOut.width !== (scr?.canvas?.width || vw);
         ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
+        ctx.drawImage(glOut, 0, 0, glOut.width, glOut.height, 0, 0, vw, vh);
         drawFloatingHud(seaScene, true);
         return;
       }

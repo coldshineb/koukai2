@@ -241,6 +241,8 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
       const glOut = glLive.render({
         vw,
         vh,
+        rw: scr?.canvas?.width || vw,
+        rh: scr?.canvas?.height || vh,
         mapBytes,
         mapW: P_MAP_W,
         mapH: P_MAP_W,
@@ -307,9 +309,9 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
           ...(useGlPortShips ? [portShipsAlbS, portShipsNrmS] : []),
           ...(useGlPortProps ? [propsAlbS, propsNrmS] : []),
         ]);
-        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingEnabled = glOut.width !== (scr?.canvas?.width || vw);
         ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
+        ctx.drawImage(glOut, 0, 0, glOut.width, glOut.height, 0, 0, vw, vh);
         if (!scr?._skipHud) drawFloatingHud(portScene, false);
         return;
       }

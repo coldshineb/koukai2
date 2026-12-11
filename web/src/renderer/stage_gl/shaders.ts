@@ -694,7 +694,7 @@ void main() {
       float fy = foliageField(worldPx - vec2(0.0, 2.0));
       float glade = smoothstep(0.45, 0.75, worldFbm2(worldPx / 120.0, 576.0));
       float canopyH = clamp(f0 - glade * 0.42, 0.0, 1.0);
-      vec2 gradT = vec2(fx - f0, fy - f0) * (1.15 * mix(1.0, 0.22, glade)) * forestW;
+      vec2 gradT = vec2(fx - f0, fy - f0) * (0.35 * mix(1.0, 0.22, glade)) * forestW;
       N = normalize(N + vec3(-gradT.x, -gradT.y, 0.0));
 
       float macroTint = worldFbm2(worldPx / 48.0, 1440.0);
@@ -707,7 +707,7 @@ void main() {
       treeCol = mix(treeCol, sunlitCrown, smoothstep(0.62, 0.90, canopyH));
       vec3 procForest = mix(treeCol, meadow, glade * 0.75);
       float isGreenish = smoothstep(-0.02, 0.05, baseCol.g - baseCol.r * 0.88);
-      albedo = mix(albedo, procForest, isGreenish * 0.82 * forestW * (1.0 - isWater));
+      albedo = mix(albedo, procForest, isGreenish * 0.22 * forestW * (1.0 - isWater));
     }
     if (duneW > 0.02) {
       // 有机扭曲的撒哈拉错落风成沙丘与砾漠细节（取代单调斜向正弦条纹）
@@ -722,11 +722,11 @@ void main() {
       float dy = (1.0 - abs(sin(wx * 540.0 + (worldPx.y - 2.0) * 0.038 + warpA))) * 0.62
                + (1.0 - abs(cos(wx * 1080.0 - (worldPx.y - 2.0) * 0.028 + warpB))) * 0.38;
       float sandGrit = worldNoise(worldPx / 5.0, 13824.0);
-      N = normalize(N + vec3(-(dx - d0) * 0.65, -(dy - d0) * 0.65, 0.0) * duneW);
+      N = normalize(N + vec3(-(dx - d0) * 0.25, -(dy - d0) * 0.25, 0.0) * duneW);
       vec3 duneShadow = vec3(0.56, 0.42, 0.25);
       vec3 duneCrest = mix(vec3(0.74, 0.60, 0.38), vec3(0.80, 0.66, 0.43), sandGrit);
       vec3 warmSand = mix(duneShadow, duneCrest, smoothstep(0.28, 0.85, d0));
-      albedo = mix(albedo, warmSand, 0.56 * duneW * (1.0 - isWater));
+      albedo = mix(albedo, warmSand, 0.20 * duneW * (1.0 - isWater));
     }
   }
 
@@ -754,7 +754,7 @@ void main() {
     vec3 wN = uIsSea > 0.5
       ? evalSeaWaveNormal(worldPx, uTimeSec * (1.0 + uStormMix * 0.9), 1.0 + uStormMix * 0.85)
       : evalWaveNormal(worldPx, uTimeSec);
-    vec3 surfN = normalize(mix(N, wN, 0.92));
+    vec3 surfN = normalize(mix(N, wN, uIsSea > 0.5 ? 0.88 : 0.92));
 
     float deepMask = smoothstep(0.45, 0.95, isWater);
     vec3 pureOcean = uIsSea > 0.5 ? vec3(0.052, 0.24, 0.55) : vec3(0.032, 0.165, 0.42);
@@ -763,7 +763,7 @@ void main() {
       pureOcean = mix(vec3(0.032, 0.17, 0.45), vec3(0.068, 0.28, 0.60), depthVar);
       pureOcean = mix(pureOcean, vec3(0.028, 0.11, 0.26), uStormMix * 0.72);
     }
-    vec3 oceanAlbedo = mix(albedo, pureOcean, deepMask * mix(0.62, 0.56, uIsSea));
+    vec3 oceanAlbedo = mix(albedo, pureOcean, deepMask * mix(0.62, 0.85, uIsSea));
     float surfFoam = 0.0;
     if (uIsSea > 0.5) {
       float crestShade = clamp((wN.x + wN.y) * 0.30, -0.14, 0.24);

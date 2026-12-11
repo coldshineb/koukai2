@@ -31,6 +31,8 @@ export interface StageBuilding {
 export interface StageRenderParams {
   vw: number;
   vh: number;
+  rw?: number;
+  rh?: number;
   mapBytes: Uint8Array;
   mapW: number;
   mapH: number;
