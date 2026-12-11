@@ -4,8 +4,8 @@ import { storyWorldChangeField } from "./world_changes.ts";
 import { assessCommissionBattleTarget } from "../../model/story/business.ts";
 import { clearChapterFlags, readStoryValue, writeStoryValue, readStoryFlag, writeStoryFlag } from "../../model/story/progress.ts";
 import { STORY_NONE, storyReference, type StoryValue, type StoryReference } from "../../model/story/fields.ts";
-import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
-import { appendTradeLog, fleetShipSlot, heroFleet, setHeroMoney, collectAvailableCaptains } from "../../model/world_helpers.ts";
+import { GameConst, ShipSlotFlag, Portrait } from "../../model/flags.ts";
+import { WorldConst, appendTradeLog, fleetShipSlot, heroFleet, setHeroMoney, collectAvailableCaptains } from "../../model/world_helpers.ts";
 import { calcCargoUsed } from "../../domain/fleet.ts";
 import { discardInventorySlot } from "../../domain/inventory.ts";
 import { requestStoryCrew } from "../../model/story/crew.ts";
@@ -463,7 +463,7 @@ export class StoryRunner {
       }
       case "set_person_portrait_id": {
         const person=this.m.person(this.numberExpression(step.person));
-        person.portrait=(person.portrait&0xff00)|this.numberExpression(step.portraitId);
+        person.portrait=(person.portrait&~Portrait.ID_MASK)|this.numberExpression(step.portraitId);
         return SIG_NONE;
       }
       case "rename":this.mem.writeString(this.reference(this.readExpression(step.selection)),this.lastText);return SIG_NONE;
@@ -585,7 +585,7 @@ export class StoryRunner {
       }
 
       case "ship_new": {
-        const m = this.m, stype = m.shipType(step.type), tmpl = m.ship(step.type + 0x28);
+        const m = this.m, stype = m.shipType(step.type), tmpl = m.ship(step.type + WorldConst.TOTAL_SHIPS);
         let slot = 0;
         for (; slot < GameConst.FLEET_SHIPS; slot++) {
           const f = this.slotView(slot).flags & ShipSlotFlag.STATE_MASK;
@@ -595,14 +595,14 @@ export class StoryRunner {
         const cs = slot < GameConst.FLEET_SHIPS ? m.crewSlot(slot) : null;
         if (!cs) this.onWarn("剧本新船: 舰队已满");
         let n = 0;
-        for (; n < 0x28; n++) if (m.ship(n).type === GameConst.EMPTY_SLOT) break;
-        if (n === 0x28) n = 0;
+        for (; n < WorldConst.TOTAL_SHIPS; n++) if (m.ship(n).type === null) break;
+        if (n === WorldConst.TOTAL_SHIPS) n = 0;
         const ship = m.ship(n), crew = Math.trunc(9 * stype.durability / 10);
         sv.maxDurability = crew; sv.durability = crew; sv.turn = stype.turn; sv.propulsion = stype.propulsion;
         sv.guns = 0; sv.crew = 0; sv.ship = n; sv.flags = ShipSlotFlag.BUILDING;
         if (cs) {
           cs.water = 0; cs.food = 0; cs.material = 0; cs.ammo = 0;
-          cs.navRatio = 0x19; cs.lookRatio = 0x32; cs.captain = m.globals.port | 0x80; cs.loadTotal = 0;
+          cs.navRatio = 25; cs.lookRatio = 50; cs.captain = m.globals.port | GameConst.DOCKED_CAPTAIN; cs.loadTotal = 0;
           for (let k = 0; k < GameConst.CARGO_SLOTS; k++) { cs.setCargoGoods(k, null); cs.setCargoAmts(k, 0); }
         }
         ship.maxGuns = tmpl.maxGuns; ship.type = step.type; ship.flags = tmpl.flags; ship.maxCrew = tmpl.maxCrew;

@@ -27,7 +27,7 @@ const storyData = { story: { 2: asset("scenario/story2.json") } };
 const GIDEON = 73, EMPTY = 0xff, HERO_FLEET = 10;
 function makeState(full) {
   const st = M.GameState.fromCurrentState(structuredClone(base)), m = st.model;
-  Object.assign(m.globals, { hero: 1, heroChap: 1, heroSec: 4, options: 0x42, port: EMPTY });
+  Object.assign(m.globals, { hero: 1, heroChap: 1, heroSec: 4, options: 0x42, port: null });
   m.heroPerson().fleet = HERO_FLEET;
   for (let i = 0; i < 30; i++) m.setPartyCrew(i, full ? 6 + i : null);
   return st;

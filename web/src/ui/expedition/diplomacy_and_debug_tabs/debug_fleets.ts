@@ -1,6 +1,7 @@
 // ui/expedition/diplomacy_and_debug_tabs/debug_fleets.ts — 调试页：NPC 舰队与只读数据
-import { GameConst, ShipSlotFlag } from "../../../model/flags.ts";
-import { WorldConst, clearTradeLogsBuffer, collectTradeLogEntries, getWorkState } from "../../../model/world_helpers.ts";
+import { GameConst, ShipSlotFlag, FleetFlag } from "../../../model/flags.ts";
+import { WorldConst, clearTradeLogsBuffer, collectTradeLogEntries } from "../../../model/world_helpers.ts";
+import { getWorkState } from "../../../model/story/business.ts";
 import { decText, formatLatLon, getGoodsNames, getPersonName, getPortName, getShipTypeName, makeChipRow, makeNumEditor, syncGameVisuals } from "../shared.ts";
 import { countActiveShips, tabState, makeBadge, FLEET_MISSION_NAMES, makeSummaryBox, makeSectionCard, makeSelectField, makeBtn, formatTradeLogDate, describeTradeLog, makeCheckbox, makeKvRow } from "./widgets.ts";
 
@@ -10,7 +11,7 @@ export function renderNpcFleetsSub(root: HTMLElement, ctx: any, m: any, refresh:
   for (let f = 1; f <= 69; f++) {
     const fl = m.fleet(f);
     const activeCount = countActiveShips(fl);
-    const isActive = (fl.flags & 0x01) !== 0 || activeCount > 0 || fl.admiral !== null;
+    const isActive = (fl.flags & FleetFlag.AT_SEA) !== 0 || activeCount > 0 || fl.admiral !== null;
     if (isActive) activeFleetIds.push(f);
     if (!tabState.fleetOnlyActive || isActive) fleetIds.push(f);
   }
@@ -82,7 +83,7 @@ export function renderNpcFleetsSub(root: HTMLElement, ctx: any, m: any, refresh:
   const activeShips = countActiveShips(fl);
 
   const cargoLabel = `${fl.cargoGood < 46 ? goodsNames[fl.cargoGood] : "无"} ×${fl.cargoAmt}`;
-  const isFleetActive = (fl.flags & 0x01) !== 0;
+  const isFleetActive = (fl.flags & FleetFlag.AT_SEA) !== 0;
   const summaryCard = makeSummaryBox(
     `舰队 #${selId} · 提督 ${getPersonName(ctx, m, fl.admiral)}`,
     [

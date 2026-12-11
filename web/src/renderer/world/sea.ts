@@ -1,15 +1,17 @@
 // renderer/world/sea.ts — 海上宽屏渲染与舰队平滑插值
 import { NAVIGATION_STEPS } from "../../data/sea_rules.ts";
-import { FleetFlag, GameConst } from "../../model/flags.ts";
+import { FleetFlag, GameConst, SeaFlag2, Weather, PortRegion, DiscoveryFlag, ShipFlag } from "../../model/flags.ts";
 import { WorldConst, fleetByRef, fleetShipSlot, getSeaEnv } from "../../model/world_helpers.ts";
 import { VIEW_W, VIEW_H } from "../../platform/view.ts";
 import { getGraphicsQualityProfile } from "../../platform/graphics_quality.ts";
 import type { Screen } from "../screen.ts";
 import type { FleetView, WorldModel } from "../../model/schema_views.ts";
 import type { SeaScene } from "../../scenes/sea.ts";
-import { getSharedStageRenderer, type StageSprite } from "../stage_gl.ts";
-import { SEA_WORLD_H, SEA_WORLD_W, seaChunkWmRefBox, seaChunkCache, seaChunkTmpBox, seaVisBiasSceneBox, seaVisClampBias, seaChunkDiscSigBox, seaBufKeyBox, seaBufCacheBox, lastSeaReadyBox, seaWaitStartMsBox, drawFloatingHud, getWideStageCtx, wideStageCanvasBox } from "./stage.ts";
-import { P_MAP_W, wrapMod, clamp, wrapSignedDelta, nowMs, TILE, resolveGlTex, portModeFromTime, calcFadeFactor, evictUploadedGlImages, drawSheetTileDirect, applyAtmosphereTint } from "./tiles.ts";
+import { getSharedStageRenderer } from "../stage_gl.ts";
+import type { StageSprite } from "../stage_gl/types.ts";
+import { seaChunkWmRefBox, seaChunkCache, seaChunkTmpBox, seaVisBiasSceneBox, seaVisClampBias, seaChunkDiscSigBox, seaBufKeyBox, seaBufCacheBox, lastSeaReadyBox, seaWaitStartMsBox, drawFloatingHud, getWideStageCtx, wideStageCanvasBox } from "./stage.ts";
+import { wrapMod, clamp, wrapSignedDelta, nowMs, TILE, resolveGlTex, portModeFromTime, calcFadeFactor, evictUploadedGlImages, drawSheetTileDirect, applyAtmosphereTint } from "./tiles.ts";
+import { SEA_WORLD_W, SEA_WORLD_H, SEA_BUF_SIZE, SeaTile, SEA_CELL, SEA_CELL_COLS, SEA_PAGE_COLS, SEA_BUF_W, SEA_BUF_MAX_COL, SEA_BUF_MAX_ROW } from "../../data/sea_map.ts";
 
 const curDriftBox = { x: 0, y: 0, vx: 0, vy: 0, lastMs: 0 };
 
@@ -34,10 +36,10 @@ function evalSmoothOceanCurrent(m: WorldModel, tNow: number, paused: boolean): {
 function calcSeaDiscoverySig(m: WorldModel): number {
   let sig = 0;
   for (let p = 0; p < WorldConst.TOTAL_PORTS; p++) {
-    if (m.port(p).region & WorldConst.PORT_DISCOVERED_BIT) sig++;
+    if (m.port(p).region & PortRegion.DISCOVERED) sig++;
   }
   for (let d = 0; d < WorldConst.TOTAL_DISCOVERIES; d++) {
-    if (m.discovery(d).flags & WorldConst.DISCOVERY_CHART_BIT) sig += 256;
+    if (m.discovery(d).flags & DiscoveryFlag.SEEN_AT_SEA) sig += 256;
   }
   return sig;
 }
@@ -45,29 +47,29 @@ function calcSeaDiscoverySig(m: WorldModel): number {
 function getGlobalSeaTile(seaScene: SeaScene, wx: number, wy: number): number {
   if (wy < 0 || wy >= SEA_WORLD_H) return 0;
   const gwx = ((wx % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
-  const wcol = Math.floor(gwx / 24);
-  const wrow = Math.floor(wy / 24);
+  const wcol = Math.floor(gwx / SEA_CELL);
+  const wrow = Math.floor(wy / SEA_CELL);
   const wm = seaScene.wm;
   if (!wm?.decode) return 0;
   if (seaChunkWmRefBox.v !== wm) {
     seaChunkCache.clear();
     seaChunkWmRefBox.v = wm;
   }
-  const key = wrow * 90 + wcol;
+  const key = wrow * SEA_CELL_COLS + wcol;
   let chunk = seaChunkCache.get(key);
   if (!chunk) {
-    seaChunkTmpBox.v ??= new Uint8Array(0x2400);
-    const itIdx = Math.floor(wcol / 30);
-    const lc = wcol % 30;
-    let c = lc - 1, ox = 24;
-    if (c < 0) { c = 0; ox = 0; } else if (c > 27) { c = 27; ox = 48; }
-    let r = wrow - 1, oy = 24;
-    if (r < 0) { r = 0; oy = 0; } else if (r > 42) { r = 42; oy = 48; }
-    wm.decode(seaScene.st, itIdx, 30 * r + c, seaChunkTmpBox.v);
-    chunk = new Uint8Array(24 * 24);
-    for (let rr = 0; rr < 24; rr++) {
-      const srcOff = P_MAP_W * (oy + rr) + ox;
-      chunk.set(seaChunkTmpBox.v.subarray(srcOff, srcOff + 24), rr * 24);
+    seaChunkTmpBox.v ??= new Uint8Array(SEA_BUF_SIZE);
+    const itIdx = Math.floor(wcol / SEA_PAGE_COLS);
+    const lc = wcol % SEA_PAGE_COLS;
+    let c = lc - 1, ox = SEA_CELL;
+    if (c < 0) { c = 0; ox = 0; } else if (c > SEA_BUF_MAX_COL) { c = SEA_BUF_MAX_COL; ox = 2 * SEA_CELL; }
+    let r = wrow - 1, oy = SEA_CELL;
+    if (r < 0) { r = 0; oy = 0; } else if (r > SEA_BUF_MAX_ROW) { r = SEA_BUF_MAX_ROW; oy = 2 * SEA_CELL; }
+    wm.decode(seaScene.st, itIdx, SEA_PAGE_COLS * r + c, seaChunkTmpBox.v);
+    chunk = new Uint8Array(SEA_CELL * SEA_CELL);
+    for (let rr = 0; rr < SEA_CELL; rr++) {
+      const srcOff = SEA_BUF_W * (oy + rr) + ox;
+      chunk.set(seaChunkTmpBox.v.subarray(srcOff, srcOff + SEA_CELL), rr * SEA_CELL);
     }
     if (seaChunkCache.size > 400) {
       const firstKey = seaChunkCache.keys().next().value;
@@ -81,7 +83,7 @@ function getGlobalSeaTile(seaScene: SeaScene, wx: number, wy: number): number {
 function isGlobalSeaTileLand(seaScene: SeaScene, wx: number, wy: number): boolean {
   if (wy < 0 || wy >= SEA_WORLD_H) return true;
   if (typeof seaScene?.wm?.decode === "function") {
-    return getGlobalSeaTile(seaScene, wx, wy) >= 0x34;
+    return getGlobalSeaTile(seaScene, wx, wy) >= SeaTile.LAND_MIN;
   }
   return false;
 }
@@ -329,7 +331,7 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
   const sys = seaScene.c?.sys;
   const tNow = sys?._frameDriverActive && typeof sys.lastFrameMs === "number" ? sys.lastFrameMs : nowMs();
   const paused = (seaScene.c?.sys?.timeScale ?? 1) === 0;
-  const heroStopped = paused || !!(m.globals.seaFlags2 & 0x20) || heroFl.dir === 8;
+  const heroStopped = paused || !!(m.globals.seaFlags2 & SeaFlag2.STOPPED) || heroFl.dir === 8;
   const stepAlpha = typeof seaScene.getSeaInterpAlpha === "function" ? seaScene.getSeaInterpAlpha(tNow) : 1;
 
   const speedScale = Math.max(0, sys?.timeScale ?? 1);
@@ -370,7 +372,7 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
     viewRows,
   };
 
-  const w = m.globals.weather & 15;
+  const w = m.globals.weather & Weather.KIND_MASK;
   const Tdir = NAVIGATION_STEPS;
   const heroId = m.globals.hero;
 
@@ -392,27 +394,27 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
     const sx = fx * TILE - offPxXF;
     const sy = fy * TILE - offPxYF;
     if (sx < -64 || sx > vw || sy < -64 || sy > vh) return;
-    let si: number;
+    let spriteOffset: number;
     if (isHero) {
       let i = 0;
       while (i < GameConst.FLEET_SHIPS && m.crewSlot(i).captain !== heroId) i++;
       const shipId = fleetShipSlot(fl, i).ship;
-      si = (m.ship(shipId).flags & WorldConst.SHIP_LARGE_BIT) << 8;
+      spriteOffset = (m.ship(shipId).flags & ShipFlag.LARGE) << 8;
       heroScreenX = sx + TILE;
       heroScreenY = sy + TILE * 1.3;
     } else {
       const shipId = fleetShipSlot(fl, 0).ship;
-      si = ((m.ship(shipId).flags & WorldConst.SHIP_LARGE_BIT) << 8) + 0x2000;
+      spriteOffset = ((m.ship(shipId).flags & ShipFlag.LARGE) << 8) + 0x2000;
     }
     const d = Tdir[fl.dir & 7].spriteDirection + 16;
     const sailPhase = Math.floor(tNow / 240);
     const animBit = isHero
       ? (heroStopped ? 0 : (sailPhase & 1))
       : (paused ? 0 : ((sailPhase + k) & 1));
-    si = isHero
-      ? si + ((d * 2 + animBit) << 9)
-      : si + (d << 10) + (animBit << 9);
-    const idx = (si - 0x4000) >> 9;
+    spriteOffset = isHero
+      ? spriteOffset + ((d * 2 + animBit) << 9)
+      : spriteOffset + (d << 10) + (animBit << 9);
+    const idx = (spriteOffset - 0x4000) >> 9;
     const sw = Math.round(TILE * 2);
     const sh = Math.round(TILE * 2);
     const dx = sx;

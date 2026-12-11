@@ -7,19 +7,25 @@ import type { NavalBattle } from "../../scenes/battle.ts";
 import type { Duel } from "../../scenes/duel.ts";
 import { Screen } from "../../renderer/screen.ts";
 import { VIEW_H, VIEW_W } from "../../platform/view.ts";
-import { getBuildingArtUrl, getPersonPortraitSrc } from "../modal_base.ts";
+import { getBuildingArtUrl } from "../modal_base/navigation.ts";
+import { getPersonPortraitSrc } from "../modal_base/stack.ts";
 import { resolvePersonSpeakerName } from "../../game/speaker_names.ts";
-import { releaseWorldRendererCaches, renderWidePort, renderWideSea } from "../../renderer/world.ts";
+import { releaseWorldRendererCaches } from "../../renderer/world/stage.ts";
+import { renderWidePort } from "../../renderer/world/port.ts";
+import { renderWideSea } from "../../renderer/world/sea.ts";
 import { getSharedStageRenderer } from "../../renderer/stage_gl.ts";
 import { hideDomWorldHud } from "../world_hud.ts";
-import { fadeDomTitleScreenToBlack, fadeOutDomTitleScreen, hasActiveDomTitleScreen, setDomTitleWarmupStatus } from "../title_screen.ts";
+import { fadeDomTitleScreenToBlack, fadeOutDomTitleScreen, hasActiveDomTitleScreen, setDomTitleWarmupStatus } from "../title_screen/menu.ts";
 import { loadGaidenAssets } from "../../game/gaiden_assets.ts";
-import { BATTLE_VIEWPORT, hideDomBattleHud, renderWideBattle } from "../battle_hud.ts";
+import { BATTLE_VIEWPORT, hideDomBattleHud } from "../battle_hud/root.ts";
+import { renderWideBattle } from "../battle_hud/view.ts";
 import { hideDomDuelHud, renderWideDuel, syncDomDuelHud } from "../duel_hud.ts";
 import type { GameUI } from "../presenter.ts";
 import type { UiStageSnapshot } from "./shared.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { Key, KeyDir, keyDir } from "../../platform/keys.ts";
+import { Portrait } from "../../model/flags.ts";
+import { P_MAP_W } from "../../scenes/port/util.ts";
 
 export function createStageApi(ui: GameUI): IGameUIStage {
   return {
@@ -382,7 +388,7 @@ export function createStageApi(ui: GameUI): IGameUIStage {
           for (let k = 0; k < 12; k++) {
             const dx = portScene.entrance(k)[0];
             const dy = portScene.entrance(k)[1];
-            if (!(dx < 0x5f && dy < 0x5f && (dx || dy))) continue;
+            if (!(dx < P_MAP_W - 1 && dy < P_MAP_W - 1 && (dx || dy))) continue;
             const u = getBuildingArtUrl(ui.c, k, portScene);
             if (u && !seen.has(u)) {
               seen.add(u);
@@ -578,7 +584,7 @@ export function createStageApi(ui: GameUI): IGameUIStage {
         const p = m.person(pid);
         if (p) {
           const face = p.portrait & 0xffff;
-          if ((face & 0xc000) === 0 && face < 256) {
+          if ((face & Portrait.COMPOSED) === 0 && face < 256) {
             portraitUrl = ui.c.art?.portraitUrl?.(face) ?? null;
           }
         }

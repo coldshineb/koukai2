@@ -2,10 +2,10 @@
 import type { Screen } from "../screen.ts";
 import { PALETTE_RAW } from "../../data/palette_data.ts";
 import type { ArtRegistry, ArtSheetEntry } from "../../data/art_registry.ts";
-import { getSharedStageRenderer, type StageImageSource } from "../stage_gl.ts";
+import { getSharedStageRenderer } from "../stage_gl.ts";
+import type { StageImageSource } from "../stage_gl/types.ts";
 
 export const TILE = 32; // 40×22.5 格 = 1280×720，无黑边铺满整个 16:9 画面
-export const P_MAP_W = 0x60;
 
 // 与原版一致的 4-bit -> 6-bit VGA DAC -> 8-bit RGB 转换
 const dac8 = (v4: number) => Math.round(((v4 & 15) * 4 * 255) / 63);

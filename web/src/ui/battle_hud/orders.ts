@@ -5,6 +5,7 @@ import { shipSlotByRef } from "../../model/world_helpers.ts";
 import { ensureBattleRoot, actionCard, msgCard, bindBattleCanvasPick, appendHoverStat } from "./root.ts";
 import { infoEl, type BattleInfoTab } from "./widgets.ts";
 import { runDomBattleInfoModal } from "./info_modal.ts";
+import { ShipOrder, Affiliation } from "../../model/battle_state.ts";
 
 /** 右侧海战 HUD 无遮挡「信号」面板（3 个可点击开关 + 确定） */
 export function runDomBattleSignal(battle: NavalBattle, cur: number): Promise<void> {
@@ -50,9 +51,9 @@ export function runDomBattleSignal(battle: NavalBattle, cur: number): Promise<vo
       const grid = document.createElement("div");
       grid.className = "uw2-battle-cmd-row";
       const defs: [string, string, number][] = [
-        ["行动", (f & 8) ? "撤离" : "继续作战", 8],
-        ["阵形", (f & 4) ? "集结" : "分散", 4],
-        ["态势", (f & 1) ? "攻势" : "守势", 1],
+        ["行动", (f & ShipOrder.RETREAT) ? "撤离" : "继续作战", ShipOrder.RETREAT],
+        ["阵形", (f & ShipOrder.CONCENTRATE) ? "集结" : "分散", ShipOrder.CONCENTRATE],
+        ["态势", (f & ShipOrder.OFFENSIVE) ? "攻势" : "守势", ShipOrder.OFFENSIVE],
       ];
       for (const [label, val, bit] of defs) {
         const btn = document.createElement("button");
@@ -96,8 +97,8 @@ export async function runDomBattleShipOrders(battle: NavalBattle, B: number): Pr
 
       const shipSlot = shipSlotByRef(m, battle.combat.ship(curB).slotRef);
       const ship = m.ship(shipSlot.ship);
-      const shipType = m.shipType(ship.type);
-      const shipLabel = `${(battle.combat.ship(curB).affiliation & 0x0f) + 1}号 ${dec(ship.name)}`;
+      const shipType = m.shipType(ship.typeId);
+      const shipLabel = `${(battle.combat.ship(curB).affiliation & Affiliation.INDEX_MASK) + 1}号 ${dec(ship.name)}`;
       const subs = getAliveSubordinates();
 
       const action = await new Promise<{ type: "pickTarget" | "done" | "switchShip" | "inspect"; shipPtr?: number }>(resolve => {
@@ -218,17 +219,17 @@ export async function runDomBattleShipOrders(battle: NavalBattle, B: number): Pr
           };
 
           rowsWrap.appendChild(
-            makeSegRow("策略", "攻击", "退避", Boolean(f & 2), isAttack => {
+            makeSegRow("策略", "攻击", "退避", Boolean(f & ShipOrder.ATTACK), isAttack => {
               const curF = battle.combat.ship(curB).orders;
-              battle.combat.ship(curB).orders = isAttack ? (curF | 3) : (curF & ~3);
+              battle.combat.ship(curB).orders = isAttack ? (curF | ShipOrder.OFFENSIVE | ShipOrder.ATTACK) : (curF & ~(ShipOrder.OFFENSIVE | ShipOrder.ATTACK));
               if (scr) scr.dirty = true;
               renderCard();
             }),
           );
           rowsWrap.appendChild(
-            makeSegRow("战术", "炮击", "肉搏", Boolean(f & 0x10), isGun => {
+            makeSegRow("战术", "炮击", "肉搏", Boolean(f & ShipOrder.GUNNERY), isGun => {
               const curF = battle.combat.ship(curB).orders;
-              battle.combat.ship(curB).orders = isGun ? (curF | 0x10) : (curF & ~0x10);
+              battle.combat.ship(curB).orders = isGun ? (curF | ShipOrder.GUNNERY) : (curF & ~ShipOrder.GUNNERY);
               if (scr) scr.dirty = true;
               renderCard();
             }),
@@ -242,11 +243,11 @@ export async function runDomBattleShipOrders(battle: NavalBattle, B: number): Pr
           const tgtCtrls = document.createElement("div");
           tgtCtrls.className = "uw2-battle-seg-group";
           let targetText = "委任";
-          const hasTarget = Boolean(f & 0x80);
+          const hasTarget = Boolean(f & ShipOrder.HAS_TARGET);
           if (hasTarget) {
             const T = battle.combat.ship(curB).targetId;
-            const sideTag = (battle.combat.ship(T).affiliation & 0x20) ? "敌援" : "敌";
-            targetText = `${sideTag}·${dec(battle.shipName(battle.combat.ship(T).affiliation & 0x0f))}`;
+            const sideTag = (battle.combat.ship(T).affiliation & Affiliation.REINFORCEMENT_SLOT) ? "敌援" : "敌";
+            targetText = `${sideTag}·${dec(battle.shipName(battle.combat.ship(T).affiliation & Affiliation.INDEX_MASK))}`;
           }
           const tgtPill = document.createElement("span");
           tgtPill.className = `uw2-pill${hasTarget ? " err" : ""}`;
@@ -263,7 +264,7 @@ export async function runDomBattleShipOrders(battle: NavalBattle, B: number): Pr
             clearBtn.className = "uw2-battle-seg-btn";
             clearBtn.textContent = "清除";
             clearBtn.addEventListener("click", () => {
-              battle.combat.ship(curB).orders &= 0x7f;
+              battle.combat.ship(curB).orders &= ~ShipOrder.HAS_TARGET;
               battle.combat.ship(curB).targetId = 0;
               if (scr) scr.dirty = true;
               renderCard();
@@ -293,9 +294,9 @@ export async function runDomBattleShipOrders(battle: NavalBattle, B: number): Pr
         continue;
       }
       if (action.type === "pickTarget") {
-        battle.combat.ship(curB).orders |= 0x80;
+        battle.combat.ship(curB).orders |= ShipOrder.HAS_TARGET;
         battle.combat.ship(curB).targetId = await battle.pickTargetFor();
-        if (!battle.combat.ship(curB).targetId) battle.combat.ship(curB).orders &= 0x7f;
+        if (!battle.combat.ship(curB).targetId) battle.combat.ship(curB).orders &= ~ShipOrder.HAS_TARGET;
       }
     }
   } finally {

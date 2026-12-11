@@ -1,19 +1,15 @@
-import type { PersonPortraitData } from "../../model/world_helpers.ts";
+import { type PersonPortraitData, personPortrait } from "../../model/world_helpers.ts";
 // ui/buildings/shared.ts — 12 建筑一体化工作台共用壳体、数字/消息工具与统一双栏投资面板
 import type { ArtRegistry } from "../../data/art_registry.ts";
 import type { GameContext } from "../../ports/context.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import type { PrintfArg } from "../../text/printf.ts";
-import { GameConst } from "../../model/flags.ts";
-import { personPortrait } from "../../model/world_helpers.ts";
+import { GameConst, PersonFace, SkillFlag } from "../../model/flags.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { bindNumericDraftPair, createDomModal, createSegGroup, getPersonPortraitSrc, mountBuildingBanner } from "../modal_base.ts";
-import {
-  renderPersonDetailsCard,
-  renderPersonListItem,
-  renderPersonStatGrid,
-  type PersonInfoMeta,
-} from "../info_cards.ts";
+import { bindNumericDraftPair, mountBuildingBanner } from "../modal_base/navigation.ts";
+import { createDomModal, createSegGroup } from "../modal_base/modal.ts";
+import { getPersonPortraitSrc } from "../modal_base/stack.ts";
+import { renderPersonDetailsCard, renderPersonListItem, renderPersonStatGrid, type PersonInfoMeta } from "../info_cards.ts";
 
 export const capMsg = (c: GameContext, id: number, ...args: PrintfArg[]) =>
   c.messageString!(id, ...args).trim();
@@ -231,10 +227,10 @@ export function talkCardData(b: Buildings, pid: number): TalkCardData {
   const role = cleanText(b.T.crewRoles[P.role] ?? b.T.crewRoles[0]);
   const skillLabels = (b.p.commandsObj?.()?.T.skills ?? []) as string[];
   const fullName = cap(0x381, P.givenName, P.familyName);
-  const nation = cleanText(b.p.nations[P.face & 0x0f]).trim();
+  const nation = cleanText(b.p.nations[P.face & PersonFace.NATION_MASK]).trim();
   const skillItems = skillLabels.map((sk, i) => ({
     label: cleanText(sk),
-    owned: Boolean(P.skills & (0x10 >> i)),
+    owned: Boolean(P.skills & (SkillFlag.SURVEY >> i)),
   }));
   return {
     pid,
@@ -248,7 +244,7 @@ export function talkCardData(b: Buildings, pid: number): TalkCardData {
     levels: [
       `${cap(0x386, P.navLevel)}  ${cap(0x387, P.navExp)}`,
       `${cap(0x388, P.battleLevel)}  ${cap(0x389, P.battleExp)}`,
-      cap(0x38a, b.p.nations[P.face & 0x0f]),
+      cap(0x38a, b.p.nations[P.face & PersonFace.NATION_MASK]),
     ],
     skills: [
       cap(0x38b),

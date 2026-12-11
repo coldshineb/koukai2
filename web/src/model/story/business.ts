@@ -2,6 +2,7 @@
 // 普通游戏代码通过具名业务接口访问剧情状态。
 import type { WorldModel } from "../schema_views.ts";
 import { readStoryValue,writeStoryValue,readStoryFlag,writeStoryFlag } from "./progress.ts";
+import { WorkFlag } from "../flags.ts";
 
 
 function readProgress(m:WorldModel,scope:"common"|"hero",name:string):number{
@@ -67,5 +68,5 @@ export function assessCommissionBattleTarget(m: WorldModel): void {
   const enemy = m.person(work.commonBattleTarget);
   const enemyNation = Math.trunc(enemy.fleet / 10);
   const targetNation = readProgress(m, "common", "contractSubject");
-  work.flags = (work.flags & ~8) | (enemyNation === targetNation ? 8 : 0);
+  work.flags = (work.flags & ~WorkFlag.BATTLE_TARGET) | (enemyNation === targetNation ? WorkFlag.BATTLE_TARGET : 0);
 }

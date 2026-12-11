@@ -3,9 +3,9 @@
 import type { PortScene } from "../port.ts";
 import { decodeCollisionRuns, decodeTileRuns, ENTRANCES } from "../../data/bin_json.ts";
 import { StorySession } from "../../game/story/session.ts";
-import { TreatyFlag } from "../../model/flags.ts";
+import { TreatyFlag, PortRegion, PersonFace } from "../../model/flags.ts";
 import { Buildings } from "../buildings.ts";
-import { P_MAP_W, GAIDEN_EXTRA_HOUSES } from "./util.ts";
+import { GAIDEN_EXTRA_HOUSES, P_MAP_W, P_VIEW_MAX, PORT_NPC_NONE, PORT_NPC_HIDDEN } from "./util.ts";
 import type { PropPlacement } from "./types.ts";
 
 export const loadingMethods = {
@@ -32,9 +32,9 @@ export const loadingMethods = {
         this.vy = ey - 13;
         this.vx = ex - 12;
         if (this.vx < 0) this.vx = 0;
-        else if (this.vx >= 0x48) this.vx = 0x48;
+        else if (this.vx >= P_VIEW_MAX) this.vx = P_VIEW_MAX;
         if (this.vy < 0) this.vy = 0;
-        else if (this.vy >= 0x48) this.vy = 0x48;
+        else if (this.vy >= P_VIEW_MAX) this.vy = P_VIEW_MAX;
         this.hx = ex - this.vx;
         this.hy = ey - this.vy + 1;
         this.initNpcs();
@@ -42,11 +42,11 @@ export const loadingMethods = {
       g.lastPort = this.port;
       this.talkCool = 10;
     }
-    if (this.heroBlocked() && this.entrances.wharf[0] < 0x5f && this.entrances.wharf[1] < 0x5f) {
+    if (this.heroBlocked() && this.entrances.wharf[0] < P_MAP_W - 1 && this.entrances.wharf[1] < P_MAP_W - 1) {
       const ex = this.entrances.wharf[0];
       const ey = this.doorEntryY(this.entrances.wharf[1]);
-      this.vy = Math.max(0, Math.min(0x47, ey - 13));
-      this.vx = Math.max(0, Math.min(0x47, ex - 12));
+      this.vy = Math.max(0, Math.min(P_VIEW_MAX - 1, ey - 13));
+      this.vx = Math.max(0, Math.min(P_VIEW_MAX - 1, ex - 12));
       this.hx = Math.max(0, Math.min(23, ex - this.vx));
       this.hy = Math.max(0, Math.min(23, ey - this.vy + 1));
     }
@@ -77,7 +77,7 @@ export const loadingMethods = {
         void sc.preload();
       }
     }
-    this.needle = 0xff;
+    this.needle = null;
     this.portBgm();
     if (!immediate) await palette!.fadeToTarget();
   },
@@ -194,12 +194,12 @@ export const loadingMethods = {
     for (let i = 0, skip = 0; i < 4; i++) {
       if (i === 3) skip++;
       const [x, y] = this.entrance(skip + i);
-      if (x >= 0xfe || y >= 0xfe) {
-        this.setNpc(i, 0, 0xff);
-        this.setNpc(i, 1, 0xff);
+      if (x >= PORT_NPC_NONE || y >= PORT_NPC_NONE) {
+        this.setNpc(i, 0, PORT_NPC_HIDDEN);
+        this.setNpc(i, 1, PORT_NPC_HIDDEN);
         this.setNpc(i, 2, 2);
-        this.setNpc(i + 4, 0, 0xff);
-        this.setNpc(i + 4, 1, 0xff);
+        this.setNpc(i + 4, 0, PORT_NPC_HIDDEN);
+        this.setNpc(i + 4, 1, PORT_NPC_HIDDEN);
         this.setNpc(i + 4, 2, i);
         continue;
       }
@@ -212,14 +212,14 @@ export const loadingMethods = {
       if (i === 2) {
         this.setNpc(i, 0, x);
         this.setNpc(i, 1, y);
-        this.setNpc(i + 4, 0, 0xff);
-        this.setNpc(i + 4, 1, 0xff);
+        this.setNpc(i + 4, 0, PORT_NPC_HIDDEN);
+        this.setNpc(i + 4, 1, PORT_NPC_HIDDEN);
       }
     }
     const m = this.m;
-    const nation = m.port(this.port!).region & 7;
+    const nation = m.port(this.port!).region & PortRegion.OWNER_MASK;
     if (!this.night() && nation < 6) {
-      const heroNation = m.heroPerson().face & 15;
+      const heroNation = m.heroPerson().face & PersonFace.NATION_MASK;
       const wy = this.doorEntryY(this.entrances.wharf[1]);
       if ((m.country(nation).getTreaties(heroNation) & TreatyFlag.BLOCKADE)
         && this.entrances.wharf[0] - this.hx === this.vx
@@ -237,7 +237,7 @@ export const loadingMethods = {
   npcSafeSpot(x: number, y: number, allowWallSide = false): boolean {
     if (!this.groundMap || !this.solidMap) return true;
     const isRoadTile = (px: number, py: number): boolean => {
-      if (px < 2 || py < 2 || px > 0x5c || py > 0x5c) return false;
+      if (px < 2 || py < 2 || px > P_MAP_W - 4 || py > P_MAP_W - 4) return false;
       if (this.blockedAt((py + 1) * P_MAP_W + px)) return false;
       return this.groundMap![(py + 1) * P_MAP_W + px] === 3 && this.groundMap![(py + 1) * P_MAP_W + px + 1] === 3;
     };
@@ -245,18 +245,18 @@ export const loadingMethods = {
     for (let k = 0; k < 12; k++) {
       const dx = this.entrance(k)[0];
       const rawDy = this.entrance(k)[1];
-      if (dx >= 0xfe || rawDy >= 0xfe) continue;
+      if (dx >= PORT_NPC_NONE || rawDy >= PORT_NPC_NONE) continue;
       const ey = this.doorEntryY(rawDy);
       if (Math.abs(x - dx) <= 2 && Math.abs(y - ey) <= 2) return false;
       if (Math.abs(x - dx) <= 2 && Math.abs(y - rawDy) <= 2) return false;
     }
     const clearRow = (py: number): boolean => {
-      if (py < 2 || py > 0x5c) return false;
+      if (py < 2 || py > P_MAP_W - 4) return false;
       for (let cx = x - 2; cx <= x + 2; cx++) if (this.blockedAt((py + 1) * P_MAP_W + cx)) return false;
       return true;
     };
     const clearCol = (px: number): boolean => {
-      if (px < 2 || px > 0x5c) return false;
+      if (px < 2 || px > P_MAP_W - 4) return false;
       for (let cy = y - 2; cy <= y + 2; cy++) if (this.blockedAt((cy + 1) * P_MAP_W + px)) return false;
       return true;
     };
@@ -270,21 +270,21 @@ export const loadingMethods = {
     if (!this.groundMap || !this.solidMap) return;
     if (this.port! >= 100) {
       for (let idx = 0; idx < 8; idx++) {
-        this.setNpc(idx, 0, 0xff);
-        this.setNpc(idx, 1, 0xff);
+        this.setNpc(idx, 0, PORT_NPC_HIDDEN);
+        this.setNpc(idx, 1, PORT_NPC_HIDDEN);
       }
       return;
     }
     if (this.npc(5).d === 1) {
-      this.setNpc(5, 0, 0xff);
-      this.setNpc(5, 1, 0xff);
+      this.setNpc(5, 0, PORT_NPC_HIDDEN);
+      this.setNpc(5, 1, PORT_NPC_HIDDEN);
     }
     const taken: Array<[number, number]> = [];
     const nonGuardTaken: Array<[number, number]> = [];
     const preservedGuards = new Set<number>();
     for (let idx = 4; idx < 8; idx++) {
       const cur = this.npc(idx);
-      if (cur.d === 2 && cur.x < 0x5e && cur.y < 0x5e && !this.blockedAt((cur.y + 1) * P_MAP_W + cur.x)) {
+      if (cur.d === 2 && cur.x < P_MAP_W - 2 && cur.y < P_MAP_W - 2 && !this.blockedAt((cur.y + 1) * P_MAP_W + cur.x)) {
         preservedGuards.add(idx);
         taken.push([cur.x, cur.y]);
       }
@@ -295,7 +295,7 @@ export const loadingMethods = {
     for (let k = 0; k < 12; k++) {
       const dx = this.entrance(k)[0];
       const rawDy = this.entrance(k)[1];
-      if (dx < 0x5f && rawDy < 0x5f) doorTargets.push([dx, this.doorEntryY(rawDy)]);
+      if (dx < P_MAP_W - 1 && rawDy < P_MAP_W - 1) doorTargets.push([dx, this.doorEntryY(rawDy)]);
     }
     const sx = this.vx + this.hx;
     const sy = this.vy + this.hy;
@@ -307,13 +307,13 @@ export const loadingMethods = {
       for (let i = 0; i < nonGuardTaken.length; i++) {
         const nx = nonGuardTaken[i][0];
         const ny = nonGuardTaken[i][1];
-        for (let oy = Math.max(0, ny - 1); oy <= Math.min(0x5e, ny + 1); oy++) {
-          for (let ox = Math.max(0, nx - 1); ox <= Math.min(0x5e, nx + 1); ox++) npcBlk[oy * P_MAP_W + ox] = 1;
+        for (let oy = Math.max(0, ny - 1); oy <= Math.min(P_MAP_W - 2, ny + 1); oy++) {
+          for (let ox = Math.max(0, nx - 1); ox <= Math.min(P_MAP_W - 2, nx + 1); ox++) npcBlk[oy * P_MAP_W + ox] = 1;
         }
       }
       if (extraX >= 0) {
-        for (let oy = Math.max(0, extraY - 1); oy <= Math.min(0x5e, extraY + 1); oy++) {
-          for (let ox = Math.max(0, extraX - 1); ox <= Math.min(0x5e, extraX + 1); ox++) npcBlk[oy * P_MAP_W + ox] = 1;
+        for (let oy = Math.max(0, extraY - 1); oy <= Math.min(P_MAP_W - 2, extraY + 1); oy++) {
+          for (let ox = Math.max(0, extraX - 1); ox <= Math.min(P_MAP_W - 2, extraX + 1); ox++) npcBlk[oy * P_MAP_W + ox] = 1;
         }
       }
       seen.fill(0);
@@ -332,11 +332,11 @@ export const loadingMethods = {
           const idx = cur - P_MAP_W;
           if (!seen[idx] && !npcBlk[idx] && !this.blockedAt(cur)) { seen[idx] = 1; q[tail++] = idx; }
         }
-        if (cx < 0x5e) {
+        if (cx < P_MAP_W - 2) {
           const idx = cur + 1;
           if (!seen[idx] && !npcBlk[idx] && !this.blockedAt(idx + P_MAP_W)) { seen[idx] = 1; q[tail++] = idx; }
         }
-        if (cy < 0x5e) {
+        if (cy < P_MAP_W - 2) {
           const idx = cur + P_MAP_W;
           if (!seen[idx] && !npcBlk[idx] && !this.blockedAt(idx + P_MAP_W)) { seen[idx] = 1; q[tail++] = idx; }
         }
@@ -354,13 +354,13 @@ export const loadingMethods = {
       return reachableDoors.every(([tx, ty]) => seen[ty * P_MAP_W + tx]);
     };
     const UW2_NPC_ANCHOR = [0, 1, 2, 4, 0, 1, 2, 4];
-    const fallbackAnchors = [0, 1, 4, 3, 2, 6, 8, 9].filter(k => this.entrance(k)[0] < 0x5f);
+    const fallbackAnchors = [0, 1, 4, 3, 2, 6, 8, 9].filter(k => this.entrance(k)[0] < P_MAP_W - 1);
     for (let idx = 0; idx < 8; idx++) {
       if (preservedGuards.has(idx)) continue;
       const cur = this.npc(idx);
-      if (cur.x >= 0xfe || cur.y >= 0xfe) continue;
+      if (cur.x >= PORT_NPC_NONE || cur.y >= PORT_NPC_NONE) continue;
       const prefK = UW2_NPC_ANCHOR[idx];
-      const k = this.entrance(prefK)[0] < 0x5f ? prefK : (fallbackAnchors[idx % Math.max(1, fallbackAnchors.length)] ?? 3);
+      const k = this.entrance(prefK)[0] < P_MAP_W - 1 ? prefK : (fallbackAnchors[idx % Math.max(1, fallbackAnchors.length)] ?? 3);
       const doorX = this.entrance(k)[0];
       const ay = this.entrance(k)[1];
       const isStanding = idx >= 4;
@@ -370,7 +370,7 @@ export const loadingMethods = {
         for (const [ox, oy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
           const nx = tx + ox;
           const ny = ty + oy;
-          if (nx >= 0 && ny >= 0 && nx < 0x5e && ny < 0x5e && !this.blockedAt((ny + 1) * P_MAP_W + nx) && this.npcSafeSpot(nx, ny, false)) {
+          if (nx >= 0 && ny >= 0 && nx < P_MAP_W - 2 && ny < P_MAP_W - 2 && !this.blockedAt((ny + 1) * P_MAP_W + nx) && this.npcSafeSpot(nx, ny, false)) {
             dirs++;
           }
         }
@@ -413,8 +413,8 @@ export const loadingMethods = {
         taken.push(best);
         nonGuardTaken.push(best);
       } else {
-        this.setNpc(idx, 0, 0xff);
-        this.setNpc(idx, 1, 0xff);
+        this.setNpc(idx, 0, PORT_NPC_HIDDEN);
+        this.setNpc(idx, 1, PORT_NPC_HIDDEN);
       }
     }
   },

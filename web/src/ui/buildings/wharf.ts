@@ -1,12 +1,13 @@
-import { MenuId } from "../../model/flags.ts";
+import { MenuId, GameConst, SeaFlag2, ShipSlotFlag, FleetFlag } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/wharf.ts — 码头面板
-import { GameConst, SeaFlag2, ShipSlotFlag } from "../../model/flags.ts";
 import { WorldConst, collectAvailableCaptains, fleetByRef, heroOrDockSlot } from "../../model/world_helpers.ts";
 import { calcWharfSupplyUnitPrice, getWharfSupplyPriceCategory } from "../../domain/economy.ts";
 import { marketTradeLog } from "../../scenes/market.ts";
 import { cleanText, singleLine } from "../../text/text_util.ts";
-import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
+import { createDomModal } from "../modal_base/modal.ts";
+import { createScrollMemory } from "../modal_base/stack.ts";
+import { getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base/navigation.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import { UI_STR } from "../strings.ts";
 
@@ -21,7 +22,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
   const c = b.c, st = b.st, m = st.model;
   const dec = (bts: string) => cleanText(bts);
   const wharfTitle = WHARF_TITLE;
-  const isSupplyPort = b.port >= 0x64 && b.port < 0x82;
+  const isSupplyPort = b.port >= WorldConst.NORMAL_PORTS && b.port < WorldConst.TOTAL_PORTS;
   let portName = dec(m.port(b.port).name);
   const wharfMenu = [WHARF_DEPART, ...WHARF_TABS];
   const dockMenu = [...DOCK_ACTIONS];
@@ -438,6 +439,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
             const dockList: { slot: number; name: string; maxCrew: number }[] = [];
             for (let i = 0; i < b.dockedCount; i++) {
               const dSlot = b.dockList[i];
+              if (dSlot === null) continue;
               const dShip = m.ship(heroOrDockSlot(m, dSlot).ship);
               dockList.push({
                 slot: dSlot,
@@ -501,13 +503,14 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
             keepBtn.addEventListener("click", () => {
               if (!selF || selF.isHero || b.dockedCount >= b.dockCapacity) return;
               const d = b.dockList[b.dockedCount];
+              if (d === null) return;
               b.swapSlots(selF.slot, d);
               const mf = m.crewSlot(selF.slot), md = m.crewSlot(d);
               mf.morale = 0; md.morale = 0;
               heroOrDockSlot(m, selF.slot).crew = 0; heroOrDockSlot(m, d).crew = 0;
               mf.captain = GameConst.EMPTY_SLOT;
               m.person(md.captain).role = 6;
-              md.captain = b.port | 0x80;
+              md.captain = b.port | GameConst.DOCKED_CAPTAIN;
               b.compactSlots();
               resetDraft();
               toastOk = true; toastMsg = b.captureMessage(MessageId.ShipStored);
@@ -537,7 +540,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
               heroOrDockSlot(m, f).crew = 0; heroOrDockSlot(m, selD.slot).crew = 0;
               mf.captain = capId;
               m.person(capId).role = capId === m.globals.hero ? 1 : 2;
-              md.captain = b.port | 0x80;
+              md.captain = b.port | GameConst.DOCKED_CAPTAIN;
               b.compactSlots();
               resetDraft();
               toastOk = true; toastMsg = b.captureMessage(MessageId.ShipMovedToPort);
@@ -559,7 +562,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
               sfSlot.crew = Math.min(sdSlot.crew, cap);
               sdSlot.crew = 0;
               mf.captain = md.captain;
-              md.captain = b.port | 0x80;
+              md.captain = b.port | GameConst.DOCKED_CAPTAIN;
               b.compactSlots();
               resetDraft();
               toastOk = true; toastMsg = b.captureMessage(MessageId.ShipExchangeComplete);
@@ -591,7 +594,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
         heroFl.subY = 0;
       }
       heroFl.dir = 8;
-      heroFl.flags = (heroFl.flags & ~0x10) | 1;
+      heroFl.flags = (heroFl.flags & ~FleetFlag.IN_PORT) | FleetFlag.AT_SEA;
       m.globals.seaFlags2 &= ~SeaFlag2.STOPPED;
       sea.foodDaily!();
       sea.waterDaily!();

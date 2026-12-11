@@ -1,6 +1,6 @@
-import { FLEET_HUB_TAB, runDomFleetHub } from "./fleet_modal.ts";
+import { FLEET_HUB_TAB, runDomFleetHub } from "./fleet_modal/hub.ts";
 import { INFO_HUB_TAB, runDomInfoHub } from "./info_modal.ts";
-import { createDomModal } from "./modal_base.ts";
+import { createDomModal } from "./modal_base/modal.ts";
 import { UI_STR } from "./strings.ts";
 
 type SeaAction = 0 | 1 | 2;

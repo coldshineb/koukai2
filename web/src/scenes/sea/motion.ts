@@ -1,41 +1,42 @@
 // scenes/sea/motion.ts — SeaScene: 舰队坐标、步进插值、连续物理与转向
 // 这组方法由 sea.ts 的 mixinMethods 挂到 SeaScene.prototype 上； 方法里的 this 即 SeaScene（ThisType）。
 import type { SeaScene } from "../sea.ts";
-import { FleetFlag } from "../../model/flags.ts";
+import { FleetFlag, SeaWind, RouteMode, SeaFlag2, RouteFlag } from "../../model/flags.ts";
 import type { FleetView } from "../../model/schema_views.ts";
 import { TICK_MS } from "../../platform/sys.ts";
 import { HERO_TURN_RATE_RAD, NPC_TURN_RATE_RAD, angleToDir8, interpSpeedForAngle, normalizeAngle, wrapDeltaX } from "../../game/sea_physics.ts";
 import { WorldConst, fleetByRef, getFleetRouteExtra, heroFleet } from "../../model/world_helpers.ts";
 import { seaNowMs } from "./util.ts";
 import type { SeaInterpState } from "./types.ts";
+import { SEA_WORLD_W, SEA_WORLD_H, SEA_CELL, SEA_PAGE_W, SEA_BUF_W, SEA_BUF_INNER, SeaTile } from "../../data/sea_map.ts";
 
 export const motionMethods = {
 
   _rawFleetCoord(fl: FleetView): [number, number] {
     const rawSubX = Math.max(-0.99, Math.min(0.99, fl.subX / 60));
     const rawSubY = Math.max(-0.99, Math.min(0.99, fl.subY / 60));
-    const baseX = ((this.wx(fl.ref) % 0x870) + 0x870) % 0x870;
-    const baseY = Math.max(0, Math.min(0x438 - 1, this.wy(fl.ref)));
-    const wx = (((baseX + rawSubX) % 0x870) + 0x870) % 0x870;
-    const wy = Math.max(0, Math.min(0x438 - 1, baseY + rawSubY));
+    const baseX = ((this.wx(fl.ref) % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
+    const baseY = Math.max(0, Math.min(SEA_WORLD_H - 1, this.wy(fl.ref)));
+    const wx = (((baseX + rawSubX) % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
+    const wy = Math.max(0, Math.min(SEA_WORLD_H - 1, baseY + rawSubY));
     return [wx, wy];
   },
 
   _exactFleetCoord(fl: FleetView): [number, number] {
     const rawSubX = Math.max(-0.99, Math.min(0.99, fl.subX / 60));
     const rawSubY = Math.max(-0.99, Math.min(0.99, fl.subY / 60));
-    const baseX = ((this.wx(fl.ref) % 0x870) + 0x870) % 0x870;
-    const baseY = Math.max(0, Math.min(0x438 - 1, this.wy(fl.ref)));
+    const baseX = ((this.wx(fl.ref) % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
+    const baseY = Math.max(0, Math.min(SEA_WORLD_H - 1, this.wy(fl.ref)));
     let subX = rawSubX;
     let subY = rawSubY;
     const isLand = (gx: number, gy: number): boolean => {
-      if (gy < 0 || gy >= 0x438) return true;
-      const wx = ((gx % 0x870) + 0x870) % 0x870;
-      const item = Math.trunc(wx / 0x2d0);
-      const lx = (wx % 0x2d0) - this.bufOriginX;
+      if (gy < 0 || gy >= SEA_WORLD_H) return true;
+      const wx = ((gx % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
+      const item = Math.trunc(wx / SEA_PAGE_W);
+      const lx = (wx % SEA_PAGE_W) - this.bufOriginX;
       const ly = gy - this.bufOriginY;
-      if (item === this.item && lx >= 0 && lx < 0x60 && ly >= 0 && ly < 0x60) {
-        return (this.mapBuf[ly * 0x60 + lx] ?? 0) >= 0x34;
+      if (item === this.item && lx >= 0 && lx < SEA_BUF_W && ly >= 0 && ly < SEA_BUF_W) {
+        return (this.mapBuf[ly * SEA_BUF_W + lx] ?? 0) >= SeaTile.LAND_MIN;
       }
       return this._worldCellTileLand(wx, gy) !== 0;
     };
@@ -51,8 +52,8 @@ export const motionMethods = {
         else subX = 0;
       }
     }
-    const wx = (((baseX + subX) % 0x870) + 0x870) % 0x870;
-    const wy = Math.max(0, Math.min(0x438 - 1, baseY + subY));
+    const wx = (((baseX + subX) % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
+    const wy = Math.max(0, Math.min(SEA_WORLD_H - 1, baseY + subY));
     return [wx, wy];
   },
 
@@ -194,19 +195,19 @@ export const motionMethods = {
   },
 
   isSeaTileLand(tx: number, ty: number): boolean {
-    if (ty < 0 || ty >= 0x438) return true;
-    const wx = ((tx % 0x870) + 0x870) % 0x870;
-    const item = Math.trunc(wx / 0x2d0);
-    const lx = (wx % 0x2d0) - this.bufOriginX;
+    if (ty < 0 || ty >= SEA_WORLD_H) return true;
+    const wx = ((tx % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
+    const item = Math.trunc(wx / SEA_PAGE_W);
+    const lx = (wx % SEA_PAGE_W) - this.bufOriginX;
     const ly = ty - this.bufOriginY;
     if (
       this.region !== 0xffff
       && this.map === this.seaBuf
       && this._decodedItem === item
       && item === this.item
-      && lx >= 0 && lx < 0x48 && ly >= 0 && ly < 0x48
+      && lx >= 0 && lx < SEA_BUF_INNER && ly >= 0 && ly < SEA_BUF_INNER
     ) {
-      return (this.mapBuf[ly * 0x60 + lx] ?? 0) >= 0x34;
+      return (this.mapBuf[ly * SEA_BUF_W + lx] ?? 0) >= SeaTile.LAND_MIN;
     }
     return this._worldCellTileLand(wx, ty) !== 0;
   },
@@ -217,8 +218,8 @@ export const motionMethods = {
 
   continuousHeroSpeed(headingRad: number): number {
     const a = this.m.globals.portFlags;
-    const wStr = a & 7;
-    const wDir = (a & 0x38) >> 3;
+    const wStr = a & SeaWind.STRENGTH_MASK;
+    const wDir = (a & SeaWind.DIR_MASK) >> 3;
     return interpSpeedForAngle(headingRad, d => this.shipSpeedAt(d, wStr, wDir));
   },
 
@@ -227,14 +228,14 @@ export const motionMethods = {
     const exR = getFleetRouteExtra(F);
     let tx: number;
     let ty: number;
-    if (exR.routeMode & 0x80) {
+    if (exR.routeMode & RouteMode.TO_MIDPOINT) {
       tx = F.midX;
       ty = F.midY;
-    } else if (exR.routeMode & 0x20) {
+    } else if (exR.routeMode & RouteMode.TO_DESTINATION) {
       tx = F.destX;
       ty = F.destY;
     } else {
-      const n = F.getRoutePts(F.routeFlags & 7);
+      const n = F.getRoutePts(F.routeFlags & RouteFlag.NODE_MASK);
       tx = this.nodePosition(n).x;
       ty = this.nodePosition(n).y;
     }
@@ -246,7 +247,7 @@ export const motionMethods = {
 
   steerAngle(rad: number): void {
     const m = this.m;
-    m.globals.seaFlags2 &= 0x5f;
+    m.globals.seaFlags2 &= ~(SeaFlag2.STOPPED | SeaFlag2.DELEGATED);
     this.resetDelegateRouteState(null);
     const F = heroFleet(m);
     this.physics.setHeroTargetHeading(F, rad, (tx, ty) => this.isSeaTileLand(tx, ty));
@@ -282,13 +283,13 @@ export const motionMethods = {
     const F = heroFleet(this.m);
     const fx = F.x;
     const fy = F.y;
-    const nextItem = Math.trunc(fx / 0x2d0);
+    const nextItem = Math.trunc(fx / SEA_PAGE_W);
     if (nextItem !== this.item) {
       this.item = nextItem;
       this.region = 0xffff;
-      this.worldViewX = Math.max(nextItem * 0x2d0, Math.min(nextItem * 0x2d0 + 0x2b8, fx - 11));
+      this.worldViewX = Math.max(nextItem * SEA_PAGE_W, Math.min(nextItem * SEA_PAGE_W + SEA_PAGE_W - SEA_CELL, fx - 11));
       if (Math.abs(fy - this.worldViewY) > 20) {
-        this.worldViewY = Math.max(0, Math.min(0x420, fy - 11));
+        this.worldViewY = Math.max(0, Math.min(SEA_WORLD_H - SEA_CELL, fy - 11));
       }
     }
     const nextRegion = this.regionOf();
@@ -315,15 +316,15 @@ export const motionMethods = {
     const g = m.globals;
     const stepMs = this.calcSeaStepMs();
     const b = g.windCur;
-    const curDir = (b & 0x38) >> 3;
-    const curStr = b & 7;
+    const curDir = (b & SeaWind.DIR_MASK) >> 3;
+    const curStr = b & SeaWind.STRENGTH_MASK;
     const dirX = this.directionX, dirY = this.directionY;
     const isLand = (tx: number, ty: number): boolean => this.isSeaTileLand(tx, ty);
 
     const F = heroFleet(m);
     const heroBody = this.physics.ensureBody(F, isLand);
-    if (!(g.seaFlags2 & 0x20) && F.dir !== 8) {
-      if (g.seaFlags2 & 0x80) {
+    if (!(g.seaFlags2 & SeaFlag2.STOPPED) && F.dir !== 8) {
+      if (g.seaFlags2 & SeaFlag2.DELEGATED) {
         const routeAng = this.computeContinuousRouteHeading(F, heroBody.wx, heroBody.wy);
         if (routeAng !== null) heroBody.targetHeadingRad = routeAng;
       }
@@ -331,7 +332,7 @@ export const motionMethods = {
       this.speed = Math.round(sp);
       this.physics.stepBody(F, dt, sp, curDir, curStr, stepMs, dirX, dirY, isLand, HERO_TURN_RATE_RAD);
       this.syncRegionAfterContinuousMove();
-      if (g.seaFlags2 & 0x80) {
+      if (g.seaFlags2 & SeaFlag2.DELEGATED) {
         const targetPid = this.heroFixDelegate(F) ? this.resolveDelegatedPortId(F) : null;
         if (
           (targetPid !== null && this.isAtTargetDockRing(F, targetPid))
@@ -400,13 +401,13 @@ export const motionMethods = {
       if (hasInput) {
         const F = heroFleet(this.m);
         const prevDir = F.dir;
-        const prevStopped = Boolean(g.seaFlags2 & 0x20);
+        const prevStopped = Boolean(g.seaFlags2 & SeaFlag2.STOPPED);
         const tBefore = seaNowMs();
         await this.seaInput();
         const modalDelay = seaNowMs() - tBefore > 60;
         st.stepMs = this.calcSeaStepMs();
         if (this.timeAbort() || g.port !== null || this._pendingTeleportPort !== undefined) return;
-        const nowStopped = Boolean(g.seaFlags2 & 0x20);
+        const nowStopped = Boolean(g.seaFlags2 & SeaFlag2.STOPPED);
         if (!nowStopped && (prevStopped || F.dir !== prevDir)) {
           const alpha = Math.max(0, Math.min(1, st.stepMs > 0 ? st.accumMs / st.stepMs : 1));
           const captureSteerPos = (
@@ -419,8 +420,8 @@ export const motionMethods = {
             const dx = this._wrapFloatDeltaX(prevPos[0], currPos[0]);
             const dy = currPos[1] - prevPos[1];
             if (Math.hypot(dx, dy) > 2.5) return null;
-            const wx = (((prevPos[0] + dx * alpha) % 0x870) + 0x870) % 0x870;
-            const wy = Math.max(0, Math.min(0x438 - 1, prevPos[1] + dy * alpha));
+            const wx = (((prevPos[0] + dx * alpha) % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
+            const wy = Math.max(0, Math.min(SEA_WORLD_H - 1, prevPos[1] + dy * alpha));
             return [wx, wy];
           };
           const snapPos = captureSteerPos(st.prev, st.curr);

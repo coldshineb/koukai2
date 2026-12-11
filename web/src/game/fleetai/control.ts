@@ -2,7 +2,7 @@
 // 这组方法由 fleetai.ts 的 mixinMethods 挂到 FleetAI.prototype 上； 方法里的 this 即 FleetAI（ThisType）。
 import type { FleetAI } from "../fleetai.ts";
 import { GOODS_CATEGORY_ENDS } from "../../data/fleet_tables.ts";
-import { FleetFlag, GameConst, ShipSlotFlag } from "../../model/flags.ts";
+import { FleetFlag, GameConst, ShipSlotFlag, PersonFleet, PersonFace, RouteFlag } from "../../model/flags.ts";
 import type { FleetView, ShipSlotView } from "../../model/schema_views.ts";
 import { WorldConst, fleetByRef, fleetShipSlot, isComposedPortrait, shipSlotByRef } from "../../model/world_helpers.ts";
 import { faSpot12 } from "./util.ts";
@@ -108,11 +108,11 @@ export const controlMethods = {
     fl.flags = fl.flags & ~FleetFlag.AT_SEA;
     const pv = this.m.person(fl.admiral!);
     pv.role = 0;
-    pv.fleet = GameConst.EMPTY_SLOT;
-    if (!isComposedPortrait(pv) && this.rnd(10)) pv.stayPort = this.rnd(0x2a);
+    pv.fleet = PersonFleet.NONE;
+    if (!isComposedPortrait(pv) && this.rnd(10)) pv.stayPort = this.rnd(42);
     else {
       pv.stayPort = null;
-      pv.face = pv.face & 0xdf;
+      pv.face = pv.face & ~PersonFace.ACTIVE;
     }
     fl.admiral = null;
   },
@@ -170,7 +170,7 @@ export const controlMethods = {
     fl.target = portId;
     fl.destX = port.x;
     fl.destY = port.y;
-    fl.routeFlags = 0x4000;
+    fl.routeFlags = RouteFlag.NEEDS_ROUTE;
     fl.flags = fl.flags & ~(FleetFlag.IN_PORT | FleetFlag.ARRIVED);
   },
 
@@ -187,7 +187,7 @@ export const controlMethods = {
     fl.target = targetFl.admiral!;
     fl.destX = targetFl.x;
     fl.destY = targetFl.y;
-    fl.routeFlags = 0x4000;
+    fl.routeFlags = RouteFlag.NEEDS_ROUTE;
     fl.flags = fl.flags & ~(FleetFlag.IN_PORT | FleetFlag.ARRIVED);
   },
 
@@ -210,7 +210,7 @@ export const controlMethods = {
     const gFl = m.fleet(m.person(fl.target).fleet);
     fl.destX = gFl.x;
     fl.destY = gFl.y;
-    fl.routeFlags = this.sea.inRegion(fl.x, fl.y) ? 0x6000 : 0x4000;
+    fl.routeFlags = this.sea.inRegion(fl.x, fl.y) ? (RouteFlag.NEEDS_ROUTE | RouteFlag.TO_DESTINATION) : RouteFlag.NEEDS_ROUTE;
     if (clear) fl.flags = fl.flags & ~(FleetFlag.IN_PORT | FleetFlag.ARRIVED);
   },
 

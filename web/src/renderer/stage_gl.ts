@@ -10,7 +10,6 @@ import { lifecycleMethods, type LifecycleMethods } from "./stage_gl/lifecycle.ts
 import { texturesMethods, type TexturesMethods } from "./stage_gl/textures.ts";
 import { warmupMethods, type WarmupMethods } from "./stage_gl/warmup.ts";
 import { renderMethods, type RenderMethods } from "./stage_gl/render.ts";
-export type { StageImageSource, StageSprite, StageBuilding, StageRenderParams, TexEntry, PendingProgram } from "./stage_gl/types.ts";
 
 export class StagePortRenderer {
   readonly canvas: HTMLCanvasElement;

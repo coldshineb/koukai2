@@ -107,7 +107,7 @@ export class GlobalsView {
   get bankBalance(): number { const q = this.bankQuotient; return 100 * q + this.bankRem; }
 }
 
-/** countries (DS:0x117a, 7 × 0x20): 6 国 + 海盗 (与名称表 countries 同序) */
+/** countries (7 × 0x20): 6 国 + 海盗 (与名称表 countries 同序) */
 const emptyRecords = createWorldRecords();
 const emptyRecord = <K extends keyof WorldRecords>(key: K): WorldRecords[K][number] => structuredClone(emptyRecords[key][0]);
 
@@ -140,31 +140,31 @@ export class CountryView {
   setTreaties(k: number, v: number): void { if (k >= 0 && k < this.data.treaties.length) this.data.treaties[k] = v; }
 }
 
-/** heroData (DS:0x125a, 6 × 0x0e): 6 位主角名声、声望与爵位 */
+/** heroData (6 × 0x0e): 6 位主角名声、声望与爵位 */
 export class HeroDataView {
   readonly st: StateBuffer;
   readonly id: number;
   get ref(): number { return this.id + 1; }
   readonly data: HeroDataState;
   constructor(st: StateBuffer, id: number) { this.st = st; this.id = id; this.data = st.records.heroData[id] ?? emptyRecord("heroData"); }
-  /** 商人名声 (palace.js / market.js) */
+  /** 商人名声 */
   get tradeFame(): number { return this.data.tradeFame; }
   set tradeFame(v: number) { this.data.tradeFame = v; }
-  /** 海盗名声 (battle.js) */
+  /** 海盗名声 */
   get pirateFame(): number { return this.data.pirateFame; }
   set pirateFame(v: number) { this.data.pirateFame = v; }
-  /** 冒险家名声 (house.js / land.js) */
+  /** 冒险家名声 */
   get adventureFame(): number { return this.data.adventureFame; }
   set adventureFame(v: number) { this.data.adventureFame = v; }
   /** 对 7 国声望/功绩 */
   getCountryStanding(k: number): number { return this.data.countryStanding[k] ?? 0; }
   setCountryStanding(k: number, v: number): void { if (k >= 0 && k < this.data.countryStanding.length) this.data.countryStanding[k] = v; }
-  /** 爵位 0..9 (palace.js) */
+  /** 爵位 0..9 */
   get rank(): number { return this.data.rank; }
   set rank(v: number) { this.data.rank = v; }
 }
 
-/** persons (DS:0x12b6, 120 × 0x32): 人物 (主角、提督、船长、伙伴) */
+/** persons (120 × 0x32): 人物 (主角、提督、船长、伙伴) */
 export class PersonView {
   readonly st: StateBuffer;
   readonly id: number;
@@ -201,13 +201,13 @@ export class PersonView {
   /** 忠诚度 (wharf 加薪判定 < 30) */
   get loyalty(): number { return this.data.loyalty; }
   set loyalty(v: number) { this.data.loyalty = v; }
-  /** [rec+2Ch] → 舰队表; FE/FF = 无舰队 */
+  /** 所属舰队编号; PersonFleet.NONE / ABSENT = 没有舰队 */
   get fleet(): number { return this.data.fleet; }
   set fleet(v: number) { this.data.fleet = v; }
   /** 停留港口 (0xFF = 不在特定港) */
   get stayPort(): number | null { return this.data.stayPort; }
   set stayPort(v: number | null) { this.data.stayPort = v; }
-  /** 职务/薪水等级 (commands.js / buildings.js) */
+  /** 职务/薪水等级 */
   get role(): number { return this.data.role; }
   set role(v: number) { this.data.role = v; }
   /** 人物标志 (bit4 隐藏/不可交谈, bit5 性格/AI 等) */
@@ -221,7 +221,7 @@ export class PersonView {
   set face(v: number) { this.data.face = v; }
 }
 
-/** nobles (DS:0x2a26, 20 × 0x16): 剧情人物与住宅主人 (0..9 住宅收藏家/制图/学校, 10..15 各国国王) */
+/** nobles (20 × 0x16): 剧情人物与住宅主人 (0..9 住宅收藏家/制图/学校, 10..15 各国国王) */
 export class NobleView {
   readonly st: StateBuffer;
   readonly id: number;
@@ -245,7 +245,7 @@ export class NobleView {
   set port(v: number) { this.data.port = v; }
 }
 
-/** barmaids (DS:0x2bde, 34 × 0x13): 酒吧女郎 (前 30 人有效; 有 0x12 bytes 尾随数据在) */
+/** barmaids (34 × 0x13): 酒吧女郎 (前 30 人有效; 后面另有 0x12 bytes 尾随数据) */
 export class BarmaidView {
   readonly st: StateBuffer;
   readonly id: number;
@@ -275,7 +275,7 @@ export class BarmaidView {
   set flags(v: number) { this.data.flags = v; }
 }
 
-/** fleets (DS:0x2e76, 70 × 0x85): 70 支舰队 */
+/** fleets (70 × 0x85): 70 支舰队 */
 export class FleetView {
   readonly st: StateBuffer;
   readonly id: number;
@@ -349,7 +349,7 @@ export class FleetView {
   shipSlot(k: number): ShipSlotView { return new ShipSlotView(this.st, k >= 0 && k < 10 ? this.id * 10 + k + 1 : 0); }
 }
 
-/** t52d4 (DS:0x52d4, 40 × 0x1e): 船员配置 / 补给与载货表 (0..9 主角舰队, 10..39 船坞船) */
+/** t52d4 (40 × 0x1e): 船员配置 / 补给与载货表 (0..9 主角舰队, 10..39 船坞船) */
 export class CrewSlotView {
   readonly st: StateBuffer;
   readonly id: number;
@@ -377,7 +377,7 @@ export class CrewSlotView {
   /** 总载重 */
   get loadTotal(): number { return this.data.loadTotal; }
   set loadTotal(v: number) { this.data.loadTotal = v; }
-  /** 5 格商品数量 (buildings.js cargoUsed) */
+  /** 5 格商品数量 */
   getCargoAmts(k: number): number { return this.data.cargoAmts[k] ?? 0; }
   setCargoAmts(k: number, v: number): void { if (k >= 0 && k < this.data.cargoAmts.length) this.data.cargoAmts[k] = v; }
   /** 5 格商品编号 (null = 空) */
@@ -394,7 +394,7 @@ export class CrewSlotView {
   set figurehead(v: number) { this.data.figurehead = v; }
 }
 
-/** dockSlots (DS:0x5784, 30 × 0x09): 船坞船位 10..39 (0x572A + 9×编号), 与 fleets.ships 同格式 */
+/** dockSlots (30 × 0x09): 船坞船位 10..39, 与 fleets.ships 同格式 */
 export class ShipSlotView {
   readonly st: StateBuffer;
   readonly ref: number;
@@ -431,7 +431,7 @@ export class ShipSlotView {
   set flags(v: number) { this.data.flags = v; }
 }
 
-/** ships (DS:0x5892, 65 × 0x16): #0..39 个别船只 (类型 FF = 未使用); #40..64 为 25 种船型范本 */
+/** ships (65 × 0x16): #0..39 个别船只 (类型 null = 未使用); #40..64 为 25 种船型范本 */
 export class ShipView {
   readonly st: StateBuffer;
   readonly id: number;
@@ -441,9 +441,11 @@ export class ShipView {
   /** 船名 (范本为船种名) */
   get name(): string { return this.data.name; }
   set name(value: string) { this.data.name = singleLine(value); }
-  /** [rec+0Fh] → 船种表; FF = 空栏 */
-  get type(): number { return this.data.type; }
-  set type(v: number) { this.data.type = v; }
+  /** 船种 (null = 这条船记录没被使用) */
+  get type(): number | null { return this.data.type; }
+  set type(v: number | null) { this.data.type = v; }
+  /** 在用船只的船种：船位、舰队引用的船记录一定有船种 */
+  get typeId(): number { return this.data.type as number; }
   /** 船只标志 / 材质 (bit4 特殊船型/外观) */
   get flags(): number { return this.data.flags; }
   set flags(v: number) { this.data.flags = v; }
@@ -458,7 +460,7 @@ export class ShipView {
   set maxCargo(v: number) { this.data.maxCargo = v; }
 }
 
-/** shipTypes (DS:0x5e28, 25 × 0x0c): 25 种船的规格; 船种名见 ships #40..64, 说明见 MESSAGE #168..192 */
+/** shipTypes (25 × 0x0c): 25 种船的规格; 船种名见 ships #40..64, 说明见 MESSAGE #168..192 */
 export class ShipTypeView {
   readonly st: StateBuffer;
   readonly id: number;
@@ -497,7 +499,7 @@ export class ShipTypeView {
   set price(v: number) { this.data.price = v; }
 }
 
-/** ports (DS:0x5f54, 130 × 0x16): #0..99 港口 (对应 PORTMAP / CHIP_NO 100 张), #100..129 补给港 */
+/** ports (130 × 0x16): #0..99 港口 (对应 PORTMAP / CHIP_NO 100 张), #100..129 补给港 */
 export class PortView {
   readonly st: StateBuffer;
   readonly id: number;
@@ -518,7 +520,7 @@ export class PortView {
   set region(v: number) { this.data.region = v; }
 }
 
-/** portEconomy (DS:0x6a80, 100 × 0x25): 100 个港口的经济、物价与商店数据 */
+/** portEconomy (100 × 0x25): 100 个港口的经济、物价与商店数据 */
 export class PortEconomyView {
   readonly st: StateBuffer;
   readonly id: number;
@@ -566,7 +568,7 @@ export class PortEconomyView {
   set liquor(v: number) { this.data.liquor = v; }
 }
 
-/** t78f4 (DS:0x78f4, 13 × 0x80): 13 个物价地区的商品基准价表 (market.js) */
+/** t78f4 (13 × 0x80): 13 个物价地区的商品基准价表 */
 export class RegionPriceView {
   readonly st: StateBuffer;
   readonly id: number;
@@ -586,7 +588,7 @@ export class RegionPriceView {
   setBuyLevels(k: number, v: number): void { if (k >= 0 && k < this.data.buyLevels.length) this.data.buyLevels[k] = v; }
 }
 
-/** t7f74 (DS:0x7f74, 3 × 0x08): 造船厂中古船缓存表 (最近到过的 3 港) */
+/** t7f74 (3 × 0x08): 造船厂中古船缓存表 (最近到过的 3 港) */
 export class UsedShipCacheView {
   readonly st: StateBuffer;
   readonly id: number;
@@ -601,7 +603,7 @@ export class UsedShipCacheView {
   set port(v: number | null) { this.data.port = v; }
 }
 
-/** discoveries (DS:0x7f8c, 100 × 0x07): 100 个发现物, 名称与说明在 COLONY.DAT (100 × 177 bytes) */
+/** discoveries (100 × 0x07): 100 个发现物, 名称与说明在 COLONY.DAT (100 × 177 bytes) */
 export class DiscoveryView {
   readonly st: StateBuffer;
   readonly id: number;
@@ -625,7 +627,7 @@ export class DiscoveryView {
   set flags(v: number) { this.data.flags = v; }
 }
 
-/** items (DS:0x8248, 100 × 0x14): 道具 (说明见 ITEM.MES 100 笔) */
+/** items (100 × 0x14): 道具 (说明见 ITEM.MES 100 笔) */
 export class ItemView {
   readonly st: StateBuffer;
   readonly id: number;
@@ -649,7 +651,7 @@ export class ItemView {
   set kindFlags(v: number) { this.data.kindFlags = v; }
 }
 
-/** 外传 (Gaiden) 扩展状态视图 (虚拟 DS:0x8E32..0x9200) */
+/** 外传 (Gaiden) 扩展状态视图 */
 export class GaidenExtView {
   readonly st: StateBuffer;
   constructor(st: StateBuffer) { this.st = st; }

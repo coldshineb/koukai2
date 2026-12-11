@@ -7,6 +7,7 @@
 import type { WorldModel } from "../model/schema_views.ts";
 import { FleetFlag, ShipSlotFlag } from "../model/flags.ts";
 import { fleetShipSlot, shipSlotByRef } from "../model/world_helpers.ts";
+import { ShipOrder } from "../model/battle_state.ts";
 
 export const FORTRESS_CORE_TYPE = 25;
 export const FORTRESS_TURRET_MAX = 31;
@@ -47,9 +48,9 @@ export function countLivingFortressParts(battle: any, sideIdx = 1): number {
     const slotRef = battle.combat.ship(B).slotRef;
     if (!slotRef) continue;
     const S = shipSlotByRef(m, slotRef);
-    const typeId = m.ship(S.ship).type;
+    const typeId = m.ship(S.ship).typeId;
     if (!isSeaFortressType(typeId)) continue;
-    if (S.durability > 0 && !(battle.combat.ship(B).orders & 0x40)) {
+    if (S.durability > 0 && !(battle.combat.ship(B).orders & ShipOrder.OUT)) {
       living++;
     }
   }
@@ -62,7 +63,7 @@ export function isFortressCoreProtected(battle: any, targetB: number): boolean {
   const slotRef = battle.combat.ship(targetB).slotRef;
   if (!slotRef) return false;
   const S = shipSlotByRef(battle.m, slotRef);
-  const typeId = battle.m.ship(S.ship).type;
+  const typeId = battle.m.ship(S.ship).typeId;
   if (!isSeaFortressCore(typeId)) return false;
   const sideIdx = (battle.combat.ship(targetB).affiliation >> 4) & 3;
   return countLivingFortressParts(battle, sideIdx) > 1;

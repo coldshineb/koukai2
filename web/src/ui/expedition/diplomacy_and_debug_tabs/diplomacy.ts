@@ -1,7 +1,8 @@
 // ui/expedition/diplomacy_and_debug_tabs/diplomacy.ts — 外交页：各国、酒馆女招待、贵族
-import { NobleFlag, TreatyFlag } from "../../../model/flags.ts";
+import { NobleFlag, TreatyFlag, PersonFace, BarmaidFlag, BarmaidQuest } from "../../../model/flags.ts";
 import { COUNTRY_NAMES, decText, getPortName, makeChipRow, makeNumEditor, syncGameVisuals } from "../shared.ts";
 import { type DiplomacySubTab, tabState, makeSectionCard, makeSelectField, makeBtn, makeCheckbox, makeBadge, NOBLE_KIND_LABELS } from "./widgets.ts";
+import { WorldConst } from "../../../model/world_helpers.ts";
 
 // ==================== 1. 国家外交 / 酒吧女郎 / 住宅与国王 ====================
 
@@ -108,7 +109,7 @@ function renderCountriesSub(root: HTMLElement, ctx: any, m: any, refresh: () => 
       refresh();
     }),
     makeBtn("与主角国同盟", () => {
-      const heroNation = m.heroPerson().face & 0x0f;
+      const heroNation = m.heroPerson().face & PersonFace.NATION_MASK;
       if (heroNation < 0 || heroNation >= 7) return;
       if (heroNation === srcId) {
         ctx?.shell?.showToast?.("当前所选即为主角所属国");
@@ -176,7 +177,7 @@ function renderBarmaidsSub(root: HTMLElement, ctx: any, m: any, refresh: () => v
   search.value = tabState.barmaidSearch;
 
   const maxBtn = makeBtn("全部女郎好感 100", () => {
-    for (let i = 0; i < 30; i++) m.barmaid(i).affection = 100;
+    for (let i = 0; i < WorldConst.TOTAL_BARMAIDS; i++) m.barmaid(i).affection = 100;
     syncGameVisuals(ctx, "全部 30 位酒吧女郎好感度已设为 100");
     refresh();
   }, true);
@@ -211,7 +212,7 @@ function renderBarmaidsSub(root: HTMLElement, ctx: any, m: any, refresh: () => v
       const questText =
         bm.quest === null
           ? "无委托"
-          : `国家: ${COUNTRY_NAMES[bm.quest & 0x0f] ?? `势力#${bm.quest & 0x0f}`} · 类型: ${bm.quest >> 4} (剩${bm.questDays}天)`;
+          : `国家: ${COUNTRY_NAMES[bm.quest & BarmaidQuest.NATION_MASK] ?? `势力#${bm.quest & BarmaidQuest.NATION_MASK}`} · 类型: ${bm.quest >> BarmaidQuest.KIND_SHIFT} (剩${bm.questDays}天)`;
       const questBadge = makeBadge(questText, bm.quest === null ? "muted" : "ok");
       title.append(nameEl, portBadge, questBadge);
       head.appendChild(title);
@@ -252,13 +253,13 @@ function renderBarmaidsSub(root: HTMLElement, ctx: any, m: any, refresh: () => v
       const checks = document.createElement("div");
       checks.className = "uw2-chip-row";
       checks.append(
-        makeCheckbox("当前在店 (flags bit3)", (bm.flags & 0x08) !== 0, on => {
-          bm.flags = on ? bm.flags | 0x08 : bm.flags & ~0x08;
+        makeCheckbox("当前在店 (flags bit3)", (bm.flags & BarmaidFlag.IN_SHOP) !== 0, on => {
+          bm.flags = on ? bm.flags | BarmaidFlag.IN_SHOP : bm.flags & ~BarmaidFlag.IN_SHOP;
           syncGameVisuals(ctx, `已更新 ${name} 在店状态`);
           renderBarmaidList();
         }),
-        makeCheckbox("已登场激活 (flags bit6)", (bm.flags & 0x40) !== 0, on => {
-          bm.flags = on ? bm.flags | 0x40 : bm.flags & ~0x40;
+        makeCheckbox("已登场激活 (flags bit6)", (bm.flags & BarmaidFlag.SPECIAL) !== 0, on => {
+          bm.flags = on ? bm.flags | BarmaidFlag.SPECIAL : bm.flags & ~BarmaidFlag.SPECIAL;
           syncGameVisuals(ctx, `已更新 ${name} 登场状态`);
           renderBarmaidList();
         }),

@@ -6,6 +6,8 @@ import type { FleetView } from "../../model/schema_views.ts";
 import { wrapDeltaX } from "../../game/sea_physics.ts";
 import { heroFleet } from "../../model/world_helpers.ts";
 import type { SeaPointRef } from "./types.ts";
+import { SeaFlag2, SeaWind } from "../../model/flags.ts";
+import { SEA_WORLD_H, SEA_CELL, SEA_PAGE_W, SEA_BUF_W, SeaTile } from "../../data/sea_map.ts";
 
 export const pathingMethods = {
 
@@ -17,18 +19,18 @@ export const pathingMethods = {
       const isLand = (tx: number, ty: number): boolean => this.isSeaTileLand(tx, ty);
       const body = this.physics.ensureBody(F, isLand);
       if (dir !== 8) {
-        const routeAng = (m.globals.seaFlags2 & 0x80)
+        const routeAng = (m.globals.seaFlags2 & SeaFlag2.DELEGATED)
           ? this.computeContinuousRouteHeading(F, body.wx, body.wy)
           : null;
         if (routeAng !== null) body.targetHeadingRad = routeAng;
         this.speed = Math.round(this.continuousHeroSpeed(body.headingRad));
-        if (this.navFixEnabled() && (m.globals.seaFlags2 & 0x80)) {
+        if (this.navFixEnabled() && (m.globals.seaFlags2 & SeaFlag2.DELEGATED)) {
           const moved = Math.hypot(wrapDeltaX(body.stallAnchorX, body.wx), body.wy - body.stallAnchorY);
           if (moved >= 0.25) {
             body.stallAnchorX = body.wx;
             body.stallAnchorY = body.wy;
             body.stallTicks = 0;
-          } else if (this.speed > 0 || (m.globals.windCur & 7) > 0) {
+          } else if (this.speed > 0 || (m.globals.windCur & SeaWind.STRENGTH_MASK) > 0) {
             body.stallTicks++;
             if (body.stallTicks >= 8) {
               this.recoverDelegateRoute(F);
@@ -48,10 +50,10 @@ export const pathingMethods = {
   _runPathFieldPass(F: FleetView, T: SeaPointRef, allowNarrow1x1: boolean): 0 | 1 {
     const D = NAVIGATION_STEPS, N = 72 * 72, Q = new Int32Array(N);
     const buf = (this.pathBuf ??= new Uint16Array(0x8000)); buf.fill(0);
-    const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+    const left = this.item * SEA_PAGE_W + this.bufOriginX, top = this.bufOriginY;
     const sx = F.x - left, sy = F.y - top, tx = T.x - left, ty = T.y - top;
     if (sx >= 72 || sy >= 72 || tx >= 72 || ty >= 72) return 0;
-    for (let y = 0; y < 72; y++) for (let x = 0; x < 72; x++) buf[y * 72 + x] = this.mapBuf[y * 0x60 + x] >= 0x34 ? 0x801 : 0x800;
+    for (let y = 0; y < 72; y++) for (let x = 0; x < 72; x++) buf[y * 72 + x] = this.mapBuf[y * SEA_BUF_W + x] >= SeaTile.LAND_MIN ? 0x801 : 0x800;
     const ti = ty * 72 + tx;
     if (buf[ti] > 0x800) return 0;
     buf[ti] = 0;
@@ -127,7 +129,7 @@ export const pathingMethods = {
     const F = this.asFleet(f), D = NAVIGATION_STEPS, navFix = this.navFixEnabled();
     if (!this.pathField(F, T)) return 0;
     const buf = this.pathBuf!;
-    const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+    const left = this.item * SEA_PAGE_W + this.bufOriginX, top = this.bufOriginY;
     const fx = F.x - left, fy = F.y - top, tx = T.x - left, ty = T.y - top;
     const ti = ty * 72 + tx; let cur = fy * 72 + fx;
     if (cur === ti) {
@@ -135,7 +137,7 @@ export const pathingMethods = {
       T.x = left; T.y = top; return 1;
     }
     const path: number[] = []; let x = fx, y = fy;
-    while (cur !== ti && path.length < 0x100) {
+    while (cur !== ti && path.length < 256) {
       let best = buf[cur & 0x7fff], bd = 0, foundStep = false;
       for (let k = 0; k < 8; k++) {
         const nx = x + D[k].dx, ny = y + D[k].dy;
@@ -178,12 +180,12 @@ export const pathingMethods = {
 
   scroll(): void {
     const gm = this.m, F = heroFleet(gm), m = 0;
-    const rx = F.x - this.worldViewX, localX = this.worldViewX % 0x2d0;
+    const rx = F.x - this.worldViewX, localX = this.worldViewX % SEA_PAGE_W;
     if (11 - m > rx) { if (localX > 0) this.worldViewX = this.worldViewX - 1; }
-    else if (m + 11 < rx) { if (localX < 0x2b8) this.worldViewX = this.worldViewX + 1; }
+    else if (m + 11 < rx) { if (localX < SEA_PAGE_W - SEA_CELL) this.worldViewX = this.worldViewX + 1; }
     const ry = F.y - this.worldViewY, dy = this.worldViewY;
     if (11 - m > ry) { if (dy > 0) this.worldViewY = dy - 1; }
-    else if (m + 11 < ry) { if (dy < 0x420) this.worldViewY = dy + 1; }
+    else if (m + 11 < ry) { if (dy < SEA_WORLD_H - SEA_CELL) this.worldViewY = dy + 1; }
   },
 } satisfies ThisType<SeaScene>;
 

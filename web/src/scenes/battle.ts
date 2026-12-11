@@ -6,7 +6,7 @@ import { GAIDEN_FORTRESS_BATTLE_UNAVAILABLE, mapFortressBattleResult, prepareSea
 import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
 import type { SeaScene } from "./sea.ts";
-import { BattleState } from "../model/battle_state.ts";
+import { BattleState, BATTLE_WIDTH } from "../model/battle_state.ts";
 import { battleCoastByMask } from "../data/battle_data.ts";
 import { mixinMethods } from "../platform/mixin.ts";
 import type { BattleFx } from "./battle/types.ts";
@@ -18,8 +18,6 @@ import { movementMethods, type MovementMethods } from "./battle/movement.ts";
 import { combatMethods, type CombatMethods } from "./battle/combat.ts";
 import { rulesMethods, type RulesMethods } from "./battle/rules.ts";
 import { resultMethods, type ResultMethods } from "./battle/result.ts";
-export type { BattleFx, BattleInfoTab, BattleInfoFleet, BattleInfoTarget, BattleCaptureShipOpts } from "./battle/types.ts";
-export { BattleEndReason } from "./battle/types.ts";
 
 export class NavalBattle {
   sea: SeaScene;
@@ -59,8 +57,8 @@ export class NavalBattle {
 
   rnd(n: number): number { return n > 0 ? this.c.sys.rng.random(n) : 0; }                // (n ≤ 0 时不取随机数)
   get heroFleet(): number { return this.sea.fleet; }
-  pos(B: number): [number, number] { const p = this.combat.ship(B).cell; return [p % 0x34, Math.trunc(p / 0x34)]; } // 位置 → (栏, 列)
-  mapAt(x: number, y: number): number { return y * 52 + x; }
+  pos(B: number): [number, number] { const p = this.combat.ship(B).cell; return [p % BATTLE_WIDTH, Math.trunc(p / BATTLE_WIDTH)]; } // 位置 → (栏, 列)
+  mapAt(x: number, y: number): number { return y * BATTLE_WIDTH + x; }
 
   // 电脑行动
   get mv2(): Uint8Array { return this.combat.threat; }
@@ -89,6 +87,6 @@ export async function launchSeaFortressBattle(runner: { c: GameContext }): Promi
   }
   const nb = new NavalBattle(sea);
   prepareSeaFortressEnemyFleet(m, 60);
-  await nb.run(m.globals.hero, 60, 0xff, 0xff);
+  await nb.run(m.globals.hero, 60, null, null);
   return mapFortressBattleResult(nb.combat.endReason);
 }

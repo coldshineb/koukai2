@@ -5,8 +5,13 @@ import { NAVIGATION_STEPS, HEADING_BY_DELTA } from "../../data/sea_rules.ts";
 import { sailingWindFactor } from "../../data/fleet_tables.ts";
 import type { FleetView } from "../../model/schema_views.ts";
 import { getFleetRouteExtra, heroShipSlot, isExploreLocationNodeMarked } from "../../model/world_helpers.ts";
-import { seaTodo } from "./util.ts";
+import { warnOnce } from "../../platform/warn_once.ts";
 import type { SeaPointRef } from "./types.ts";
+import { RouteMode, RouteFlag, ShipSlotFlag, ShipFlag } from "../../model/flags.ts";
+import { SEA_WORLD_W, SEA_WORLD_H, SEA_CELL, SEA_PAGE_W, SEA_PAGE_COLS, SEA_BUF_W, SEA_BUF_INNER, SEA_BUF_MAX_COL, SEA_BUF_MAX_ROW, SeaTile } from "../../data/sea_map.ts";
+
+/** nearestNode() 结果里的标志：船正好停在这个节点上 */
+const NEAREST_EXACT = 0x8000;
 
 export const routingMethods = {
 
@@ -34,22 +39,22 @@ export const routingMethods = {
     if (F.x === F.destX && F.y === F.destY) return 8;
     if (!this.route(F)) return 0xff;                                       // 失败
     let tx: number, ty: number;
-    if (exR.routeMode & 0x80) { tx = F.midX; ty = F.midY; }
-    else if (exR.routeMode & 0x20) { tx = F.destX; ty = F.destY; }
-    else { const n = F.getRoutePts(F.routeFlags & 7); tx = this.nodePosition(n).x; ty = this.nodePosition(n).y; }
+    if (exR.routeMode & RouteMode.TO_MIDPOINT) { tx = F.midX; ty = F.midY; }
+    else if (exR.routeMode & RouteMode.TO_DESTINATION) { tx = F.destX; ty = F.destY; }
+    else { const n = F.getRoutePts(F.routeFlags & RouteFlag.NODE_MASK); tx = this.nodePosition(n).x; ty = this.nodePosition(n).y; }
     const fx = F.x, fy = F.y;
     if (this.navFixEnabled()) tx = this.wrapX(fx, tx);
     const fixHero = this.heroFixDelegate(F);
-    const cellKey = fixHero ? `${fx},${fy},${tx},${ty},${exR.routeMode & 0xa0}` : null;
-    if (fixHero && !(exR.routeMode & 2) && this._heroAutoCellKey === cellKey && this._heroAutoDir >= 0 && this._heroAutoDir <= 7) {
+    const cellKey = fixHero ? `${fx},${fy},${tx},${ty},${exR.routeMode & (RouteMode.TO_DESTINATION | RouteMode.TO_MIDPOINT)}` : null;
+    if (fixHero && !(exR.routeMode & RouteMode.RESET_LINE) && this._heroAutoCellKey === cellKey && this._heroAutoDir >= 0 && this._heroAutoDir <= 7) {
       return this._heroAutoDir;
     }
     const distX = Math.abs(fx - tx), distY = Math.abs(fy - ty);
     let ex: number, ey: number;
-    if (exR.routeMode & 2) {
+    if (exR.routeMode & RouteMode.RESET_LINE) {
       const span = fixHero && distY >= distX ? distY : distX;
       exR.routeErr = -Math.trunc(span / 2);
-      exR.routeMode &= 0xfd;
+      exR.routeMode &= ~RouteMode.RESET_LINE;
     }
     if (distY < distX) {
       ex = Math.sign(tx - fx);
@@ -70,36 +75,36 @@ export const routingMethods = {
 
   route(f: number | FleetView): number {
     const F = this.asFleet(f), exR = getFleetRouteExtra(F);
-    const node = F.routeFlags & 7, n = F.getRoutePts(node);
+    const node = F.routeFlags & RouteFlag.NODE_MASK, n = F.getRoutePts(node);
     const nx = this.nodePosition(n).x, ny = this.nodePosition(n).y;
     if (nx === F.x && ny === F.y) this.nextNode(F, node);
-    else if (this.navFixEnabled() && !(exR.routeMode & 0x20) && (F.routeFlags & 0xf0)) {
-      const multiLeft = ((F.routeFlags & 0xf0) & ((F.routeFlags & 0xf0) - 0x10)) !== 0;
-      if ((multiLeft || !(exR.routeMode & 8)) && Math.abs(this.wrapDeltaX(F.x, nx)) <= 2 && Math.abs(ny - F.y) <= 2) {
+    else if (this.navFixEnabled() && !(exR.routeMode & RouteMode.TO_DESTINATION) && (F.routeFlags & RouteFlag.NODES_LEFT)) {
+      const multiLeft = ((F.routeFlags & RouteFlag.NODES_LEFT) & ((F.routeFlags & RouteFlag.NODES_LEFT) - RouteFlag.NODE_STEP)) !== 0;
+      if ((multiLeft || !(exR.routeMode & RouteMode.FINAL_NODE)) && Math.abs(this.wrapDeltaX(F.x, nx)) <= 2 && Math.abs(ny - F.y) <= 2) {
         if (!this.inRegion(nx, ny) || this.pathField(F, { x: nx, y: ny })) {
           this.nextNode(F, node);
-          exR.routeMode &= 0x7f;
+          exR.routeMode &= ~RouteMode.TO_MIDPOINT;
         }
       }
     }
     if (this.inRegion(F.x, F.y)) return this.regionRoute(F);
-    exR.routeMode &= 0x7f;
-    if (!(exR.routeMode & 0x40)) return 1;
-    if (exR.routeMode & 8) { exR.routeMode |= 0x20; return 1; }
+    exR.routeMode &= ~RouteMode.TO_MIDPOINT;
+    if (!(exR.routeMode & RouteMode.NODES_USED_UP)) return 1;
+    if (exR.routeMode & RouteMode.FINAL_NODE) { exR.routeMode |= RouteMode.TO_DESTINATION; return 1; }
     return this.routeSearch(F);
   },
 
   nextNode(F: FleetView, node: number): void {
     const AE = [0x80, 0x40, 0x20, 0x10], exR = getFleetRouteExtra(F);
     let c = F.routeFlags & ~AE[node] & 0xffff;
-    c = (c & 0xfff8) | ((node + 1) & 3) | 0x200;
+    c = (c & ~RouteFlag.NODE_MASK) | ((node + 1) & 3) | RouteFlag.NODE_ADVANCED;
     F.routeFlags = c;
-    if (!(c & 0xf0)) exR.routeMode |= 0x40;
+    if (!(c & RouteFlag.NODES_LEFT)) exR.routeMode |= RouteMode.NODES_USED_UP;
   },
 
   inRegion(x: number, y: number): 0 | 1 {
-    const dx = x - (this.item * 0x2d0 + this.bufOriginX), dy = y - this.bufOriginY;
-    return dx >= 0 && dx < 0x48 && dy >= 0 && dy < 0x48 ? 1 : 0;
+    const dx = x - (this.item * SEA_PAGE_W + this.bufOriginX), dy = y - this.bufOriginY;
+    return dx >= 0 && dx < SEA_BUF_INNER && dy >= 0 && dy < SEA_BUF_INNER ? 1 : 0;
   },
 
   advanceRegionStep(F: FleetView, W: SeaPointRef): 0 | 1 {
@@ -112,103 +117,103 @@ export const routingMethods = {
 
   regionRoute(F: FleetView): 0 | 1 {
     const exR = getFleetRouteExtra(F), W = this.midPt(F), fix = this.heroFixDelegate(F), navFix = this.navFixEnabled();
-    if (fix && !(exR.routeMode & 0x20) && !this._delegateDirectFallback) {
+    if (fix && !(exR.routeMode & RouteMode.TO_DESTINATION) && !this._delegateDirectFallback) {
       const close = Math.abs(this.wrapDeltaX(F.x, F.destX)) <= 22 && Math.abs(F.destY - F.y) <= 22 ? 1 : 0;
       const regKey = ((this.item << 16) | this.region | (close << 24)) >>> 0;
       if (this._lastDirectCheckKey !== regKey) {
         this._lastDirectCheckKey = regKey;
-        if (this.tryDirectInRegionDest(F)) exR.routeMode &= ~0x80;
+        if (this.tryDirectInRegionDest(F)) exR.routeMode &= ~RouteMode.TO_MIDPOINT;
       }
     }
-    if (navFix && (exR.routeMode & 0x80)) {
+    if (navFix && (exR.routeMode & RouteMode.TO_MIDPOINT)) {
       const stale = (W.x === 0 && W.y === 0) || this.safeWorldLandAt(W.x, W.y)
         || Math.abs(this.wrapDeltaX(F.x, W.x)) > 74 || Math.abs(W.y - F.y) > 74;
-      if (stale) exR.routeMode &= ~0x80;
+      if (stale) exR.routeMode &= ~RouteMode.TO_MIDPOINT;
     }
-    if (!(exR.routeMode & 0x80)) exR.routeMode |= 0x82;
+    if (!(exR.routeMode & RouteMode.TO_MIDPOINT)) exR.routeMode |= (RouteMode.RESET_LINE | RouteMode.TO_MIDPOINT);
     else {
       const atMid = W.x === F.x && W.y === F.y;
       const nearMid = navFix && (W.x !== F.destX || W.y !== F.destY) && Math.abs(this.wrapDeltaX(F.x, W.x)) <= 1 && Math.abs(W.y - F.y) <= 1;
       if (!atMid && !nearMid) return 1;
       const prevMidX = W.x, prevMidY = W.y;
-      if (nearMid && !atMid) exR.routeMode &= ~0x80;
-      const node = F.routeFlags & 7, n = F.getRoutePts(node);
+      if (nearMid && !atMid) exR.routeMode &= ~RouteMode.TO_MIDPOINT;
+      const node = F.routeFlags & RouteFlag.NODE_MASK, n = F.getRoutePts(node);
       if ((this.nodePosition(n).x) === F.x && this.nodePosition(n).y === F.y) this.nextNode(F, node);
-      if (exR.routeMode & 0x40) { if (exR.routeMode & 8) exR.routeMode |= 0x20; else this.routeSearch(F); }
+      if (exR.routeMode & RouteMode.NODES_USED_UP) { if (exR.routeMode & RouteMode.FINAL_NODE) exR.routeMode |= RouteMode.TO_DESTINATION; else this.routeSearch(F); }
       if (this.advanceRegionStep(F, W)) {
         if (navFix) {
-          exR.routeMode |= 0x80;
-          if (W.x !== prevMidX || W.y !== prevMidY) exR.routeMode |= 2;
+          exR.routeMode |= RouteMode.TO_MIDPOINT;
+          if (W.x !== prevMidX || W.y !== prevMidY) exR.routeMode |= RouteMode.RESET_LINE;
         }
         return 1;
       }
-      if (fix && (exR.routeMode & 0x20)) {
+      if (fix && (exR.routeMode & RouteMode.TO_DESTINATION)) {
         this._delegateDirectFallback = true;
-        exR.routeMode = (exR.routeMode & ~0xa8) | 0x40;
-        F.routeFlags &= ~0xf0;
-        if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= 0x82; return 1; }
+        exR.routeMode = (exR.routeMode & ~(RouteMode.FINAL_NODE | RouteMode.TO_DESTINATION | RouteMode.TO_MIDPOINT)) | RouteMode.NODES_USED_UP;
+        F.routeFlags &= ~RouteFlag.NODES_LEFT;
+        if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= (RouteMode.RESET_LINE | RouteMode.TO_MIDPOINT); return 1; }
       }
-      if (navFix && F.ref !== this.fleet && (exR.routeMode & 0x20)) {
-        exR.routeMode = (exR.routeMode & ~0xa8) | 0x40;
-        F.routeFlags &= ~0xf0;
-        if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= 0x82; return 1; }
+      if (navFix && F.ref !== this.fleet && (exR.routeMode & RouteMode.TO_DESTINATION)) {
+        exR.routeMode = (exR.routeMode & ~(RouteMode.FINAL_NODE | RouteMode.TO_DESTINATION | RouteMode.TO_MIDPOINT)) | RouteMode.NODES_USED_UP;
+        F.routeFlags &= ~RouteFlag.NODES_LEFT;
+        if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= (RouteMode.RESET_LINE | RouteMode.TO_MIDPOINT); return 1; }
       }
-      if (navFix) exR.routeMode &= ~0x80;
+      if (navFix) exR.routeMode &= ~RouteMode.TO_MIDPOINT;
       return 0;
     }
-    if (exR.routeMode & 0x40) { if (exR.routeMode & 8) exR.routeMode |= 0x20; else this.routeSearch(F); }
+    if (exR.routeMode & RouteMode.NODES_USED_UP) { if (exR.routeMode & RouteMode.FINAL_NODE) exR.routeMode |= RouteMode.TO_DESTINATION; else this.routeSearch(F); }
     if (this.advanceRegionStep(F, W)) {
-      if (navFix) exR.routeMode |= 0x82;
+      if (navFix) exR.routeMode |= (RouteMode.RESET_LINE | RouteMode.TO_MIDPOINT);
       return 1;
     }
-    if (fix && (exR.routeMode & 0x20)) {
+    if (fix && (exR.routeMode & RouteMode.TO_DESTINATION)) {
       this._delegateDirectFallback = true;
-      exR.routeMode = (exR.routeMode & ~0xa8) | 0x40;
-      F.routeFlags &= ~0xf0;
-      if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= 0x82; return 1; }
+      exR.routeMode = (exR.routeMode & ~(RouteMode.FINAL_NODE | RouteMode.TO_DESTINATION | RouteMode.TO_MIDPOINT)) | RouteMode.NODES_USED_UP;
+      F.routeFlags &= ~RouteFlag.NODES_LEFT;
+      if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= (RouteMode.RESET_LINE | RouteMode.TO_MIDPOINT); return 1; }
     }
-    if (navFix && F.ref !== this.fleet && (exR.routeMode & 0x20)) {
-      exR.routeMode = (exR.routeMode & ~0xa8) | 0x40;
-      F.routeFlags &= ~0xf0;
-      if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= 0x82; return 1; }
+    if (navFix && F.ref !== this.fleet && (exR.routeMode & RouteMode.TO_DESTINATION)) {
+      exR.routeMode = (exR.routeMode & ~(RouteMode.FINAL_NODE | RouteMode.TO_DESTINATION | RouteMode.TO_MIDPOINT)) | RouteMode.NODES_USED_UP;
+      F.routeFlags &= ~RouteFlag.NODES_LEFT;
+      if (this.routeSearch(F) && this.advanceRegionStep(F, W)) { exR.routeMode |= (RouteMode.RESET_LINE | RouteMode.TO_MIDPOINT); return 1; }
     }
-    if (navFix) exR.routeMode &= ~0x80;
+    if (navFix) exR.routeMode &= ~RouteMode.TO_MIDPOINT;
     return 0;
   },
 
   wayTarget(F: FleetView, W: SeaPointRef): 0 | 1 {
-    if (getFleetRouteExtra(F).routeMode & 0x20) {
+    if (getFleetRouteExtra(F).routeMode & RouteMode.TO_DESTINATION) {
       const b = F.mission;
       if ((b <= 3 || b === 9) && this.inRegion(F.destX, F.destY) && this.landAt(F.destX, F.destY)) {
         this.nearSea(F, W); F.destX = W.x; F.destY = W.y;
       }
       W.x = F.destX; W.y = F.destY;
-    } else { const n = F.getRoutePts(F.routeFlags & 7); W.x = this.nodePosition(n).x; W.y = this.nodePosition(n).y; }
+    } else { const n = F.getRoutePts(F.routeFlags & RouteFlag.NODE_MASK); W.x = this.nodePosition(n).x; W.y = this.nodePosition(n).y; }
     return this.inRegion(W.x, W.y);
   },
 
   wrapX(fx: number, tx: number): number {
-    if (fx < 0x2d0) { if (tx >= 0x5a0) tx -= 0x870; } else if (fx >= 0x5a0) { if (tx < 0x2d0) tx += 0x870; }
+    if (fx < SEA_PAGE_W) { if (tx >= 2 * SEA_PAGE_W) tx -= SEA_WORLD_W; } else if (fx >= 2 * SEA_PAGE_W) { if (tx < SEA_PAGE_W) tx += SEA_WORLD_W; }
     return tx;
   },
 
   edgeTarget(F: FleetView, W: SeaPointRef): 0 | 1 {
-    const fx = F.x, fy = F.y, fm = fx % 0x2d0;
+    const fx = F.x, fy = F.y, fm = fx % SEA_PAGE_W;
     const targetX = this.wrapX(fx, W.x);
     if (this.navFixEnabled()) {
       const wy = W.y;
       const tryEdge = (nx: number, ny: number): 0 | 1 => {
-        if (ny < 0 || ny >= 0x438) return 0;
-        const wx = ((nx % 0x870) + 0x870) % 0x870;
+        if (ny < 0 || ny >= SEA_WORLD_H) return 0;
+        const wx = ((nx % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
         if (this.safeWorldLandAt(wx, ny)) return 0;
         W.x = wx; W.y = ny; return 1;
       };
       if (fm === 0 && fx > targetX) return tryEdge(fx - 2, fy);
-      if (fm === 0x2ce && targetX > fx) return tryEdge(fx + 2, fy);
+      if (fm === SEA_PAGE_W - 2 && targetX > fx) return tryEdge(fx + 2, fy);
       if (fy === 0 && wy < fy) return tryEdge(fx, fy - 2);
-      if (fy === 0x436 && wy > fy) return tryEdge(fx, fy + 2);
+      if (fy === SEA_WORLD_H - 2 && wy > fy) return tryEdge(fx, fy + 2);
       if (F.ref !== this.fleet) {
-        const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+        const left = this.item * SEA_PAGE_W + this.bufOriginX, top = this.bufOriginY;
         const relX = fx - left, relY = fy - top;
         if (relX <= 0 && targetX < left && tryEdge(left - 2, fy)) return 1;
         if (relX >= 70 && targetX >= left + 72 && tryEdge(left + 72, fy)) return 1;
@@ -218,21 +223,21 @@ export const routingMethods = {
       return 0;
     }
     if (fm === 0 && fx > targetX) { W.x = fx - 2; return 1; }
-    if (fm === 0x2ce && targetX > fx) { W.x = fx + 2; return 1; }
+    if (fm === SEA_PAGE_W - 2 && targetX > fx) { W.x = fx + 2; return 1; }
     if (fy === 0 && W.y < fy) { W.y = fy - 2; return 1; }
-    if (fy === 0x436 && W.y > fy) { W.y = fy + 2; return 1; }
+    if (fy === SEA_WORLD_H - 2 && W.y > fy) { W.y = fy + 2; return 1; }
     return 0;
   },
 
   clipTarget(F: FleetView, W: SeaPointRef): 0 | 1 {
-    const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+    const left = this.item * SEA_PAGE_W + this.bufOriginX, top = this.bufOriginY;
     const fx = F.x, fy = F.y;
     let x = this.wrapX(fx, W.x), y = W.y;
     const q = (a: number, b: number, c: number): number => Math.trunc((a * b) / c);
     if (left > x) { y = y + q(fy - y, left - x, fx - x); x = left; }
-    else if (left + 0x48 <= x) { y = y + q(fy - y, left - x + 0x46, fx - x); x = left + 0x46; }
+    else if (left + SEA_BUF_INNER <= x) { y = y + q(fy - y, left - x + SEA_BUF_INNER - 2, fx - x); x = left + SEA_BUF_INNER - 2; }
     if (top > y) { x = x + q(fx - x, top - y, fy - y); y = top; }
-    else if (top + 0x48 <= y) { x = x + q(fx - x, top - y + 0x46, fy - y); y = top + 0x46; }
+    else if (top + SEA_BUF_INNER <= y) { x = x + q(fx - x, top - y + SEA_BUF_INNER - 2, fy - y); y = top + SEA_BUF_INNER - 2; }
     W.x = x; W.y = y;
     return this.inRegion(W.x, W.y);
   },
@@ -250,7 +255,7 @@ export const routingMethods = {
     }
     let best: { x: number; y: number; pc: number; d2: number } | null = null;
     for (let i = 0; i < 12; i++) {
-      const wx = ((F.destX + D[2 * i]) % 0x870 + 0x870) % 0x870;
+      const wx = ((F.destX + D[2 * i]) % SEA_WORLD_W + SEA_WORLD_W) % SEA_WORLD_W;
       const wy = F.destY + D[2 * i + 1];
       if (!this.inRegion(wx, wy) || this.landAt(wx, wy)) continue;
       if (!this.pathField(F, { x: wx, y: wy })) continue;
@@ -264,7 +269,7 @@ export const routingMethods = {
       for (let dy = -r; dy <= r; dy++) {
         for (let dx = -r; dx <= r; dx++) {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-          const wx = ((F.destX + dx) % 0x870 + 0x870) % 0x870;
+          const wx = ((F.destX + dx) % SEA_WORLD_W + SEA_WORLD_W) % SEA_WORLD_W;
           const wy = F.destY + dy;
           if (!this.inRegion(wx, wy) || this.landAt(wx, wy)) continue;
           if (!this.pathField(F, { x: wx, y: wy })) continue;
@@ -283,16 +288,16 @@ export const routingMethods = {
 
   pathStaysInsideRegion(F: FleetView, target: SeaPointRef): boolean {
     const buf = this.pathBuf!, D = NAVIGATION_STEPS;
-    const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+    const left = this.item * SEA_PAGE_W + this.bufOriginX, top = this.bufOriginY;
     const sx = F.x - left, sy = F.y - top;
     const tx = target.x - left, ty = target.y - top;
     const marginOk = (px: number, py: number): boolean => {
-      const wx = (this.bufOriginX + px) % 0x2d0, wy = this.bufOriginY + py;
-      const cx = Math.max(0, Math.min(0x1b, (Math.trunc(wx / 24) % 30) - 1));
-      const cy = Math.max(0, Math.min(0x2a, Math.trunc(wy / 24) - 1));
+      const wx = (this.bufOriginX + px) % SEA_PAGE_W, wy = this.bufOriginY + py;
+      const cx = Math.max(0, Math.min(SEA_BUF_MAX_COL, (Math.trunc(wx / SEA_CELL) % SEA_PAGE_COLS) - 1));
+      const cy = Math.max(0, Math.min(SEA_BUF_MAX_ROW, Math.trunc(wy / SEA_CELL) - 1));
       const relTx = tx + this.bufOriginX - cx * 24, relTy = ty + this.bufOriginY - cy * 24;
-      const minX = cx === 0 ? 0 : 2, maxX = cx === 0x1b ? 72 : 70;
-      const minY = cy === 0 ? 0 : 2, maxY = cy === 0x2a ? 72 : 70;
+      const minX = cx === 0 ? 0 : 2, maxX = cx === SEA_BUF_MAX_COL ? 72 : 70;
+      const minY = cy === 0 ? 0 : 2, maxY = cy === SEA_BUF_MAX_ROW ? 72 : 70;
       return relTx >= minX && relTx < maxX && relTy >= minY && relTy < maxY;
     };
     if (!marginOk(sx, sy)) return false;
@@ -326,8 +331,8 @@ export const routingMethods = {
     }
     if (!this.pathField(F, target)) return false;
     if (!this.pathStaysInsideRegion(F, target)) return false;
-    F.routeFlags &= ~0xf0;
-    exR.routeMode = (exR.routeMode & 0xbf) | 0x28;
+    F.routeFlags &= ~RouteFlag.NODES_LEFT;
+    exR.routeMode = (exR.routeMode & ~RouteMode.NODES_USED_UP) | (RouteMode.FINAL_NODE | RouteMode.TO_DESTINATION);
     return true;
   },
 
@@ -337,11 +342,11 @@ export const routingMethods = {
     for (let i = N - 1; i >= 0 && best !== 0; i--) {
       const dx = (this.nodePosition(i).x) - px, dy = this.nodePosition(i).y - py;
       let wdx = dx;
-      if (dx > 0x438) wdx = wdx - 0x870; else if (wdx < -0x438) wdx = wdx + 0x870;
+      if (dx > SEA_WORLD_W / 2) wdx = wdx - SEA_WORLD_W; else if (wdx < -SEA_WORLD_W / 2) wdx = wdx + SEA_WORLD_W;
       const d = dy * dy + wdx * wdx;
       if (d < best) { best = d; bi = i; }
     }
-    return (best === 0 ? 0x8000 : 0) | bi;
+    return (best === 0 ? NEAREST_EXACT : 0) | bi;
   },
 
   routeSearch(F: FleetView): number {
@@ -353,9 +358,9 @@ export const routingMethods = {
     }
     const link = (n: number, k: number): number => N[n]?.links[k] ?? 65535;
     const cost = (n: number, k: number): number => N[n]?.costs[k] ?? 0;
-    const s0 = this.nearestNode(F.x, F.y), start = s0 & 0x7fff;
-    const goal = this.nearestNode(F.destX, F.destY) & 0x7fff;
-    if ((s0 & 0x8000) && start === goal) { exR.routeMode |= 0x28; return 1; }
+    const s0 = this.nearestNode(F.x, F.y), start = s0 & ~NEAREST_EXACT;
+    const goal = this.nearestNode(F.destX, F.destY) & ~NEAREST_EXACT;
+    if ((s0 & NEAREST_EXACT) && start === goal) { exR.routeMode |= (RouteMode.FINAL_NODE | RouteMode.TO_DESTINATION); return 1; }
     if (fix || navFix) {
       const heroOnly = F.ref === this.fleet;
       const count = N.length;
@@ -393,20 +398,20 @@ export const routingMethods = {
         if (Number.isFinite(bestCost[start])) {
           entry = start;
           const n1 = nextHop[start];
-          if (n1 >= 0 && !(s0 & 0x8000)) {
+          if (n1 >= 0 && !(s0 & NEAREST_EXACT)) {
             const sx = this.nodePosition(start).x, sy = this.nodePosition(start).y;
             const nx1 = this.nodePosition(n1).x, ny1 = this.nodePosition(n1).y;
             const dot = this.wrapDeltaX(F.x, sx) * this.wrapDeltaX(F.x, nx1) + (sy - F.y) * (ny1 - F.y);
             if (dot <= 0 && this.wrapDist2(F.x, F.y, nx1, ny1) <= this.wrapDist2(sx, sy, nx1, ny1) * 1.2) entry = n1;
           }
         } else {
-          seaTodo("232a6 路线搜寻失败");
+          warnOnce("海上路线搜寻失败");
         }
       }
       if (entry >= 0) {
         const ex = this.nodePosition(entry).x, ey = this.nodePosition(entry).y;
         if (ex === F.x && ey === F.y) {
-          if (entry === goal) { exR.routeMode = (exR.routeMode & 0xbf) | 0x28; return 1; }
+          if (entry === goal) { exR.routeMode = (exR.routeMode & ~RouteMode.NODES_USED_UP) | (RouteMode.FINAL_NODE | RouteMode.TO_DESTINATION); return 1; }
           if (nextHop[entry] >= 0) entry = nextHop[entry];
         }
         const path: number[] = [];
@@ -416,20 +421,20 @@ export const routingMethods = {
           if (cur === goal) break;
           cur = nextHop[cur];
         }
-        let slot = F.routeFlags & 7;
+        let slot = F.routeFlags & RouteFlag.NODE_MASK;
         for (let g = 0; g < 4 && (AE[slot & 3] & F.routeFlags); g++) slot = (slot + 1) & 3;
         for (let i = 0; i < path.length; i++, slot = (slot + 1) & 3) {
-          if ((F.routeFlags & 0xf0) === 0xf0) break;
+          if ((F.routeFlags & RouteFlag.NODES_LEFT) === RouteFlag.NODES_LEFT) break;
           F.routeFlags |= AE[slot & 3];
           F.setRoutePts(slot, path[i]);
-          if (path[i] === goal) { exR.routeMode |= 8; break; }
+          if (path[i] === goal) { exR.routeMode |= RouteMode.FINAL_NODE; break; }
         }
       }
-      exR.routeMode &= 0xbf;
+      exR.routeMode &= ~RouteMode.NODES_USED_UP;
       return 1;
     }
     const E: Array<{ flags: number; node: number; cost: number }> = [{ flags: 0, node: goal, cost: 0 }];
-    const vis = new Int16Array(0x300).fill(-1);
+    const vis = new Int16Array(768).fill(-1);
     vis[goal] = 0;
     const hero = F.ref === this.fleet;
     let head = 0, found = 0;
@@ -451,10 +456,10 @@ export const routingMethods = {
       head++;
     }
     const path: number[] = [];
-    if (!(s0 & 0x8000)) path.push(start);
+    if (!(s0 & NEAREST_EXACT)) path.push(start);
     let cur = start;
     while (cur !== goal && path.length < 4) {
-      if (vis[cur] < 0) { seaTodo("232a6 路线搜寻失败 (原版读到堆叠上的残值)"); break; }
+      if (vis[cur] < 0) { warnOnce("海上路线搜寻失败（原版这里读到的是未初始化的值）"); break; }
       const e = E[vis[cur]];
       let k = 0;
       for (let mask = 8; k < 4; k++, mask >>= 1) {
@@ -465,15 +470,15 @@ export const routingMethods = {
       cur = link(e.node, k);
       path.push(cur);
     }
-    let slot = F.routeFlags & 7;
+    let slot = F.routeFlags & RouteFlag.NODE_MASK;
     for (let g = 0; g < 4 && (AE[slot & 3] & F.routeFlags); g++) slot = (slot + 1) & 3;
     for (let i = 0; i < path.length; i++, slot = (slot + 1) & 3) {
-      if ((F.routeFlags & 0xf0) === 0xf0) break;
+      if ((F.routeFlags & RouteFlag.NODES_LEFT) === RouteFlag.NODES_LEFT) break;
       F.routeFlags |= AE[slot & 3];
       F.setRoutePts(slot, path[i]);
-      if (path[i] === goal) { exR.routeMode |= 8; break; }
+      if (path[i] === goal) { exR.routeMode |= RouteMode.FINAL_NODE; break; }
     }
-    exR.routeMode &= 0xbf;
+    exR.routeMode &= ~RouteMode.NODES_USED_UP;
     return 1;
   },
 
@@ -484,19 +489,19 @@ export const routingMethods = {
   shipSpeedAt(h: number, wStr: number, wDir: number): number {
     const m = this.m;
     const k = Math.abs(wDir - h), beat = k >= 3 && k <= 5;
-    let best = 0xc8, fore = 0;
+    let best = 200, fore = 0;
     for (let i = 0; i < 10; i++) {
       const S = heroShipSlot(m, i), M = m.crewSlot(i);
-      if ((S.flags & 0x30) !== 0x10) continue;
-      const ship = m.ship(S.ship), Ty = m.shipType(ship.type);
+      if ((S.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
+      const ship = m.ship(S.ship), Ty = m.shipType(ship.typeId);
       const P = m.person(M.captain);
       let ws: number;
-      if (!(ship.flags & 0x10)) { ws = wStr < 3 ? 3 : wStr; fore++; } else ws = wStr;
+      if (!(ship.flags & ShipFlag.LARGE)) { ws = wStr < 3 ? 3 : wStr; fore++; } else ws = wStr;
       let v = Math.trunc((this.windFactor(k, Ty.buildLevel) * S.propulsion * ws) / 150);
       const q = Math.trunc((M.lookRatio * S.crew) / Ty.minCrew);
       v = Math.trunc((Math.min(100, q) * v) / 100);
       const pct = Math.trunc((100 * M.loadTotal) / Ty.capacity);
-      const c = Math.min(0x96, Math.max(0, 0xb4 - pct));
+      const c = Math.min(150, Math.max(0, 180 - pct));
       v = Math.floor((v * c) / 100);
       const a = P.navLevel * v;
       const b7 = Math.min(30, Math.trunc(a / 10) + v);
@@ -510,14 +515,14 @@ export const routingMethods = {
 
   findReachableRegionWaypoint(F: FleetView, W: SeaPointRef): 0 | 1 {
     const D = NAVIGATION_STEPS;
-    const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+    const left = this.item * SEA_PAGE_W + this.bufOriginX, top = this.bufOriginY;
     const sx = F.x - left, sy = F.y - top;
     if (sx >= 72 || sy >= 72) return 0;
     const tgt = this.ptLocal(W.x, W.y);
     this.wayTarget(F, tgt);
     const tx = tgt.x, ty = tgt.y;
     const land = new Uint8Array(72 * 72);
-    for (let y = 0; y < 72; y++) for (let x = 0; x < 72; x++) land[y * 72 + x] = this.mapBuf[y * 0x60 + x] >= 0x34 ? 1 : 0;
+    for (let y = 0; y < 72; y++) for (let x = 0; x < 72; x++) land[y * 72 + x] = this.mapBuf[y * SEA_BUF_W + x] >= SeaTile.LAND_MIN ? 1 : 0;
     const runBfs = (allowNarrow: boolean): { dist: Int16Array; q: number[] } => {
       const dist = new Int16Array(72 * 72).fill(-1);
       const q = [sy * 72 + sx];
@@ -545,7 +550,7 @@ export const routingMethods = {
       for (const idx of cells) {
         const px = idx % 72, py = Math.floor(idx / 72);
         if (px === sx && py === sy) continue;
-        const wx = (left + px) % 0x870, wy = top + py;
+        const wx = (left + px) % SEA_WORLD_W, wy = top + py;
         const score = Math.hypot(this.wrapDeltaX(wx, tx), ty - wy) + res.dist[idx] * 0.25;
         if (score < bestScore) { bestScore = score; bestX = wx; bestY = wy; }
       }
@@ -578,8 +583,8 @@ export const routingMethods = {
     this._heroAutoCellKey = null;
     this._heroAutoDir = -1;
     const exR = getFleetRouteExtra(F);
-    exR.routeMode = (exR.routeMode & ~0xa8) | 0x42;
-    F.routeFlags &= ~0xf0;
+    exR.routeMode = (exR.routeMode & ~(RouteMode.FINAL_NODE | RouteMode.TO_DESTINATION | RouteMode.TO_MIDPOINT)) | (RouteMode.RESET_LINE | RouteMode.NODES_USED_UP);
+    F.routeFlags &= ~RouteFlag.NODES_LEFT;
     this.routeSearch(F);
   },
 
@@ -590,7 +595,7 @@ export const routingMethods = {
       if (!this.findReachableRegionWaypoint(F, alt) || !this.pathField(F, alt)) return -1;
     }
     const buf = this.pathBuf!, D = NAVIGATION_STEPS;
-    const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+    const left = this.item * SEA_PAGE_W + this.bufOriginX, top = this.bufOriginY;
     const sx = F.x - left, sy = F.y - top;
     if (sx < 0 || sx >= 72 || sy < 0 || sy >= 72) return -1;
     let best = buf[sy * 72 + sx], bd = -1;

@@ -1,7 +1,8 @@
 // game/fleetai/movement.ts — FleetAI: 海上时刻与卡住恢复
 // 这组方法由 fleetai.ts 的 mixinMethods 挂到 FleetAI.prototype 上； 方法里的 this 即 FleetAI（ThisType）。
 import type { FleetAI } from "../fleetai.ts";
-import { FleetFlag, GameConst } from "../../model/flags.ts";
+import { FleetFlag, GameConst, RouteFlag } from "../../model/flags.ts";
+import { MouseCode } from "../../platform/keys.ts";
 import { WorldConst, getSeaEnv } from "../../model/world_helpers.ts";
 import { DIR8_ANGLES, wrapDeltaX } from "../sea_physics.ts";
 
@@ -19,7 +20,7 @@ export const movementMethods = {
     const navFix = Boolean(sea.navFixEnabled?.());
     let k = 0;
     for (this.v.curFleet = 0; !palette.ending && this.v.curFleet < 70; k++, this.v.curFleet = this.v.curFleet + 1) {
-      if (sys.mouseEvent() === 0x82) sea.seaPaused = true;
+      if (sys.mouseEvent() === MouseCode.RIGHT) sea.seaPaused = true;
       const fl = m.fleet(k);
       if (fl.ref === this.heroFleet || !(fl.flags & FleetFlag.AT_SEA)) continue;
       if (this.c.noFleets) continue;                                          // 测试: 原版 改成不处理
@@ -35,7 +36,7 @@ export const movementMethods = {
         continue;
       }
       if (m.globals.port !== null || !this.sea.inRegion(fl.x, fl.y)) {
-        fl.routeFlags = fl.routeFlags & 0x7fff;
+        fl.routeFlags = fl.routeFlags & ~RouteFlag.TO_MIDPOINT;
         sea.physics?.clearNpc?.(fl.ref);
         continue;
       }
@@ -60,7 +61,7 @@ export const movementMethods = {
         continue;
       }
       if (navFix && d === 0xff) {
-        fl.routeFlags = (fl.routeFlags & 0x100) | 0x4000;
+        fl.routeFlags = (fl.routeFlags & RouteFlag.KEEP) | RouteFlag.NEEDS_ROUTE;
         sea.route(fl.ref);
         d = sea.autoSteer(fl);
         if (d === 8) {
@@ -86,7 +87,7 @@ export const movementMethods = {
           } else {
             body.stallTicks++;
             if (body.stallTicks >= 10) {
-              fl.routeFlags = (fl.routeFlags & 0x100) | 0x4000;
+              fl.routeFlags = (fl.routeFlags & RouteFlag.KEEP) | RouteFlag.NEEDS_ROUTE;
               sea.route(fl.ref);
               body.stallAnchorX = body.wx;
               body.stallAnchorY = body.wy;
@@ -98,7 +99,7 @@ export const movementMethods = {
     }
   },
 
-  // 区域改变时: 区域内、出航中、非 bit5 的他舰队 — 在陆地上 → (结果不用); 中途点在区域内且是陆地 → 重新搜索路线
+  // 区域改变时: 区域内、出航中、非 bit5 的他舰队 — 在陆地上 → 不处理; 中途点在区域内且是陆地 → 重新搜索路线
   regionChange(): void {
     const m = this.m;
     for (let k = 0; k < 70; k++) {
@@ -107,7 +108,7 @@ export const movementMethods = {
       if (!(fl.flags & FleetFlag.AT_SEA) || !this.sea.inRegion(fl.x, fl.y) || (fl.flags & FleetFlag.ARRIVED) || fl.ref === this.heroFleet) continue;
       if (this.land(fl.x, fl.y)) this.nextPoint(fl);
       if (this.inRegionMid(fl) && this.land(fl.midX, fl.midY)) {
-        fl.routeFlags = (fl.routeFlags & 0x100) | 0x4000;
+        fl.routeFlags = (fl.routeFlags & RouteFlag.KEEP) | RouteFlag.NEEDS_ROUTE;
       }
     }
     this.v.curFleet = 70;

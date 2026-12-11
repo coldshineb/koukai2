@@ -9,7 +9,7 @@ function spawnShipIntoSlot(ctx: any, targetSlot: number, shipTypeId: number, gun
   const m = ctx.state.model;
   let shipRecIdx = -1;
   for (let i = 0; i < 40; i++) {
-    if (m.ship(i).type === GameConst.EMPTY_SLOT) {
+    if (m.ship(i).type === null) {
       shipRecIdx = i;
       break;
     }
@@ -308,7 +308,7 @@ export function renderShipsTab(root: HTMLElement, ctx: any): void {
     delBtn.className = "uw2-btn";
     delBtn.textContent = "移除此船";
     delBtn.addEventListener("click", () => {
-      if (canReleaseShipRecord(m, sIdx)) rec.type = GameConst.EMPTY_SLOT;
+      if (canReleaseShipRecord(m, sIdx)) rec.type = null;
       slotView.flags = 0;
       slotView.ship = GameConst.EMPTY_SLOT;
       slotView.crew = 0;

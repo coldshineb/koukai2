@@ -1,15 +1,18 @@
-import { MenuId } from "../../model/flags.ts";
+import { MenuId, DiscoveryFlag, GameConst, NobleFlag, SkillFlag, ItemId } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/house.ts — 住宅一体化工作台
-import { DiscoveryFlag, GameConst, NobleFlag, SkillFlag } from "../../model/flags.ts";
-import { addCashClamped, getWorkState, revealEntireWorldMap } from "../../model/world_helpers.ts";
+import { addCashClamped, revealEntireWorldMap } from "../../model/world_helpers.ts";
+import { getWorkState } from "../../model/story/business.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { createScrollMemory, getBuildingArtUrl, preserveScroll, runDomStoryCard, syncTabButtons } from "../modal_base.ts";
+import { createScrollMemory, preserveScroll } from "../modal_base/stack.ts";
+import { getBuildingArtUrl, syncTabButtons } from "../modal_base/navigation.ts";
+import { runDomStoryCard } from "../modal_base/cards.ts";
 import { colonyEntry } from "../../game/list_rows.ts";
 import type { House } from "../../scenes/house.ts";
 import type { DiscoveryView } from "../../model/schema_views.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 import { UI_STR } from "../strings.ts";
+import { SEA_WORLD_W, EQUATOR_Y, GREENWICH_X } from "../../data/sea_map.ts";
 // =========================================================================
 // 9. 住宅一体化工作台 (House — 发现物收购 / 地图制作 / 测量技术 / 炮术)
 // =========================================================================
@@ -57,7 +60,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
       const hasTreasureMap = () => {
         for (let i = 0; i < GameConst.INV_SLOTS; i++) {
           const v = m.inventory(i);
-          if (v !== null && v >= 0x50 && v <= 0x59) return true;
+          if (v !== null && v >= ItemId.TREASURE_MAP_FIRST && v <= ItemId.TREASURE_MAP_LAST) return true;
         }
         return false;
       };
@@ -66,7 +69,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
         const out: number[] = [];
         for (let i = 0; i < 100; i++) {
           const f = m.discovery(i).flags;
-          if (!(f & DiscoveryFlag.FOUND) && (f & DiscoveryFlag.KNOWN) && !(f & 0x10)) out.push(i);
+          if (!(f & DiscoveryFlag.FOUND) && (f & DiscoveryFlag.KNOWN) && !(f & DiscoveryFlag.REPORTED)) out.push(i);
         }
         return out;
       };
@@ -235,7 +238,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
                 house.money = addCashClamped(house.money, pay);
                 const hd = m.heroInfo(), add = (v === 100 ? 15 : 8) * v;
                 hd.adventureFame = hd.adventureFame + Math.min(GameConst.MAX_FAME - hd.adventureFame, add);
-                d.flags |= 0x10;
+                d.flags |= DiscoveryFlag.REPORTED;
                 b.p.panels();
                 render();
               });
@@ -254,22 +257,22 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               btn.addEventListener("click", () => {
                 const dir = c.menuItems!(MenuId.COORDINATE_DIRECTIONS);
                 let d: DiscoveryView | null = null;
-                for (let i = 0; i < 50; i++) { const dc = m.discovery(i); if (!(dc.flags & DiscoveryFlag.FOUND) && !(dc.flags & 0x40)) { d = dc; break; } }
+                for (let i = 0; i < 50; i++) { const dc = m.discovery(i); if (!(dc.flags & DiscoveryFlag.FOUND) && !(dc.flags & DiscoveryFlag.SEEN_AT_SEA)) { d = dc; break; } }
                 if (!d) { speechText = capMsg(c, 0x1eb); notice = speechText; render(); return; }
                 let ew, lon, ns, lat;
-                if (sys.rng.random(0x50) > hero.getStats(7)) {
-                  const roll = sys.rng.random(0x48);
-                  ew = roll >= 0x24 ? 1 : 0;
-                  lon = Math.abs(roll - 0x24) * 5;
-                  const r = sys.rng.random(0x1b);
-                  ns = r >= 0x32 ? 2 : 3;
+                if (sys.rng.random(80) > hero.getStats(7)) {
+                  const roll = sys.rng.random(72);
+                  ew = roll >= 36 ? 1 : 0;
+                  lon = Math.abs(roll - 36) * 5;
+                  const r = sys.rng.random(27);
+                  ns = r >= 50 ? 2 : 3;
                   lat = Math.abs(r - 10) * 5;
                 } else {
                   ew = 0;
-                  let lonOffset = (d.x + 0x7bd) % 0x870;
-                  if (lonOffset > 0x438) { ew = 1; lonOffset = 0x870 - lonOffset; }
+                  let lonOffset = (d.x + (SEA_WORLD_W - GREENWICH_X)) % SEA_WORLD_W;
+                  if (lonOffset > SEA_WORLD_W / 2) { ew = 1; lonOffset = SEA_WORLD_W - lonOffset; }
                   lon = Math.trunc(Math.trunc(lonOffset / 6) / 5) * 5;
-                  const v = 0x280 - d.y;
+                  const v = EQUATOR_Y - d.y;
                   ns = v >= 0 ? 2 : 3;
                   lat = Math.trunc(Math.trunc((Math.abs(v) << 3) / 0x39) / 5) * 5;
                 }
@@ -395,10 +398,10 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               btn.addEventListener("click", () => {
                 if (house.money <= 20000) { speechText = capMsg(c, 0xef); notice = speechText; render(); return; }
                 let idx = 0;
-                for (; idx < GameConst.INV_SLOTS; idx++) { const v = m.inventory(idx); if (v !== null && v >= 0x50 && v <= 0x59) break; }
+                for (; idx < GameConst.INV_SLOTS; idx++) { const v = m.inventory(idx); if (v !== null && v >= ItemId.TREASURE_MAP_FIRST && v <= ItemId.TREASURE_MAP_LAST) break; }
                 const d = m.discovery(m.item(m.inventory(idx) ?? 0).power);
-                let lonOffset = (d.x + 0x7bd) % 0x870, latOffset = 0x280 - d.y, ew = 0x80;
-                if (lonOffset > 0x438) { ew = 0x81; lonOffset = 0x870 - lonOffset; }
+                let lonOffset = (d.x + (SEA_WORLD_W - GREENWICH_X)) % SEA_WORLD_W, latOffset = EQUATOR_Y - d.y, ew = 0x80;
+                if (lonOffset > SEA_WORLD_W / 2) { ew = 0x81; lonOffset = SEA_WORLD_W - lonOffset; }
                 const ns = latOffset >= 0 ? 0x7e : 0x7f;
                 latOffset = Math.trunc((Math.abs(latOffset) << 3) / 0x39);
                 lonOffset = (Math.trunc(Math.trunc(lonOffset / 6) / 5) + sys.rng.random(2)) * 5;

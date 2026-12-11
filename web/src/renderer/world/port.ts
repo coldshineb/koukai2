@@ -4,9 +4,11 @@ import { VIEW_W, VIEW_H } from "../../platform/view.ts";
 import { getGraphicsQualityProfile } from "../../platform/graphics_quality.ts";
 import type { Screen } from "../screen.ts";
 import type { PortScene } from "../../scenes/port.ts";
-import { getSharedStageRenderer, type StageBuilding, type StageSprite } from "../stage_gl.ts";
-import { TILE, P_MAP_W, nowMs, clamp, portModeFromTime, resolveGlTex, calcFadeFactor, evictUploadedGlImages, readyImg, drawSheetTileDirect, applyAtmosphereTint } from "./tiles.ts";
+import { getSharedStageRenderer } from "../stage_gl.ts";
+import type { StageBuilding, StageSprite } from "../stage_gl/types.ts";
+import { TILE, nowMs, clamp, portModeFromTime, resolveGlTex, calcFadeFactor, evictUploadedGlImages, readyImg, drawSheetTileDirect, applyAtmosphereTint } from "./tiles.ts";
 import { portSmoothBox, stepGridTween, evalGridTween, lastPortIdBox, lastPortWBox, lastPortHBox, portWaitStartMsBox, drawFloatingHud, getWideStageCtx, wideStageCanvasBox } from "./stage.ts";
+import { P_MAP_W, PORT_NPC_HIDDEN } from "../../scenes/port/util.ts";
 
 /** 16:9 全屏港口渲染器（60fps 平滑角色/NPC 移动与锁定居中镜头） */
 export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portScene: PortScene) {
@@ -60,7 +62,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
   if (!portScene.night()) {
     for (let i = 0; i < 8; i++) {
       const n = portScene.npc(i);
-      if (n.x === 0xff || n.y === 0xff) {
+      if (n.x === PORT_NPC_HIDDEN || n.y === PORT_NPC_HIDDEN) {
         portSmoothBox.v.npcs[i] = undefined;
         continue;
       }
@@ -203,7 +205,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
     const aSz = Math.round(TILE * 0.86);
     for (let k = 0; k < 12; k++) {
       const [dxTile, dyTile] = portScene.entrance(k);
-      if ((dxTile === 0 && dyTile === 0) || dxTile >= 0x5f || dyTile >= 0x5f) continue;
+      if ((dxTile === 0 && dyTile === 0) || dxTile >= P_MAP_W - 1 || dyTile >= P_MAP_W - 1) continue;
       const bob = Math.sin(tNow * 0.0045 + k * 0.7) * 3.0;
       const ax = Math.round((dxTile + 1.0) * TILE - aSz * 0.5 - camPxX);
       const ay = Math.round((dyTile + 1.04) * TILE + bob - camPxY);

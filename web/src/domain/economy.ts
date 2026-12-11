@@ -111,7 +111,7 @@ export function getWharfSupplyPriceCategory(itemKind: number): number {
 
 export function calcWharfSupplyUnitPrice(priceIndex: number, itemKind: number): number {
   if (itemKind === 0) return 0;
-  const base = itemKind === 1 ? 0x14 : itemKind === 2 ? 0x5a : itemKind === 3 ? 0x78 : 0;
+  const base = itemKind === 1 ? 20 : itemKind === 2 ? 90 : itemKind === 3 ? 120 : 0;
   if (!base) return 0;
-  return Math.trunc(((priceIndex + 0x32) * base) / 100);
+  return Math.trunc(((priceIndex + 50) * base) / 100);
 }

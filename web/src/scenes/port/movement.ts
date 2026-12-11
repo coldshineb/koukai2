@@ -3,12 +3,13 @@
 import type { PortScene } from "../port.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { StorySession, ENV_COMMON, ENV_HERO } from "../../game/story/session.ts";
-import { ItemFlag } from "../../model/flags.ts";
-import { getWorkState } from "../../model/world_helpers.ts";
+import { ItemFlag, PortRegion, PersonFace } from "../../model/flags.ts";
+import { getWorkState } from "../../model/story/business.ts";
 import type { TextSink } from "../../ports/context.ts";
 import { Buildings } from "../buildings.ts";
-import { P_MAP_W } from "./util.ts";
+
 import type { PortLayoutsJson } from "./types.ts";
+import { P_MAP_W, P_VIEW_MAX, P_VIEW, PORT_NPC_NONE } from "./util.ts";
 
 export const movementMethods = {
 
@@ -17,7 +18,7 @@ export const movementMethods = {
     const m = this.m;
     const P = this.port!;
     const port = m.port(P);
-    const nation = port.region & 7;
+    const nation = port.region & PortRegion.OWNER_MASK;
     const emit = (t: TextSink): void => {
       switch (code) {
         case 1:
@@ -44,11 +45,11 @@ export const movementMethods = {
             t.message(MessageId.IntroduceCapital, this.nations[nation], port.name);
             break;
           }
-          if (nation !== 6) t.message(MessageId.IntroduceNationalPort, this.nations[nation], port.region & 0x80 ? this.F.colony : this.F.ally, port.name);
+          if (nation !== 6) t.message(MessageId.IntroduceNationalPort, this.nations[nation], port.region & PortRegion.COLONY ? this.F.colony : this.F.ally, port.name);
           else t.message(MessageId.IntroducePort, port.name);
           break;
         case 6: t.message((P % 3) + 0x26b); break;
-        case 7: t.message(MessageId.NationalityLandingForbidden, this.nations[m.heroPerson().face & 15]); break;
+        case 7: t.message(MessageId.NationalityLandingForbidden, this.nations[m.heroPerson().face & PersonFace.NATION_MASK]); break;
         case 8: {
           t.message(MessageId.MerchantGreeting);
           const g = P < 100 ? m.portEconomy(P).specialtyGood : null;
@@ -84,7 +85,7 @@ export const movementMethods = {
     let stepX = dx;
     let stepY = dy;
     moved: {
-      if (ox + dx < 0 || ox + dx >= 0x17 || oy + dy < 0 || oy + dy >= 0x17) break moved;
+      if (ox + dx < 0 || ox + dx >= P_VIEW - 1 || oy + dy < 0 || oy + dy >= P_VIEW - 1) break moved;
       const code = this.collide(-1, this.vx + ox + dx, oy + this.vy + dy);
       if (code && (code !== this.lastTalkCode || this.talkCool >= 3)) {
         await this.talk(code);
@@ -103,11 +104,11 @@ export const movementMethods = {
             this.hx = ox + sgn * dy * k;
             let mapX = this.hx + this.vx;
             let mapY = this.hy + this.vy;
-            if (mapX < 0 || mapX >= 0x5f || mapY < 0 || mapY >= 0x5f) return 20;
+            if (mapX < 0 || mapX >= P_MAP_W - 1 || mapY < 0 || mapY >= P_MAP_W - 1) return 20;
             if (this.heroBlocked() || this.collide(-1, mapX, mapY)) return 20;
             mapY += dy;
             mapX += dx;
-            if (mapX < 0 || mapX >= 0x5f || mapY < 0 || mapY >= 0x5f) return 20;
+            if (mapX < 0 || mapX >= P_MAP_W - 1 || mapY < 0 || mapY >= P_MAP_W - 1) return 20;
             this.hx += dx;
             this.hy += dy;
             if (!this.heroBlocked() && !this.collide(-1, this.hx + this.vx, this.hy + this.vy)) return k;
@@ -129,13 +130,13 @@ export const movementMethods = {
         }
       }
       // 靠近边缘时滚动窗口
-      if ((stepX === -1 && this.hx < 4 && this.vx !== 0) || (stepX === 1 && this.hx > 0x12 && this.vx !== 0x48)) {
+      if ((stepX === -1 && this.hx < 4 && this.vx !== 0) || (stepX === 1 && this.hx > 18 && this.vx !== P_VIEW_MAX)) {
         this.hx -= stepX;
-        if (this.vx + stepX >= 0 && this.vx + stepX < 0x49) this.vx += stepX;
+        if (this.vx + stepX >= 0 && this.vx + stepX < P_VIEW_MAX + 1) this.vx += stepX;
       }
-      if ((stepY === -1 && this.hy < 4 && this.vy !== 0) || (stepY === 1 && this.hy > 0x12 && this.vy !== 0x48)) {
+      if ((stepY === -1 && this.hy < 4 && this.vy !== 0) || (stepY === 1 && this.hy > 18 && this.vy !== P_VIEW_MAX)) {
         this.hy -= stepY;
-        if (this.vy + stepY >= 0 && this.vy + stepY < 0x49) this.vy += stepY;
+        if (this.vy + stepY >= 0 && this.vy + stepY < P_VIEW_MAX + 1) this.vy += stepY;
       }
       face = stepY < 0 ? 0 : stepY > 0 ? 2 : stepX >= 0 ? 1 : 3;
     }
@@ -149,7 +150,7 @@ export const movementMethods = {
   },
 
   doorEntryY(ey: number): number {
-    if (ey <= 0 || ey >= 0xfe) return ey;
+    if (ey <= 0 || ey >= PORT_NPC_NONE) return ey;
     const m = Math.min(this.port!, 100);
     const layoutPack = this.P.portLayouts as PortLayoutsJson | null | undefined;
     const layoutRecord = layoutPack?.ports[m];
@@ -169,13 +170,13 @@ export const movementMethods = {
   isOpen(k: number): boolean {
     const t = this.time;
     switch (k) {
-      case 0: case 2: case 5: case 6: case 8: return t >= 12 && t < 0x3c;
-      case 1: return t < 12 || t >= 0x18;
+      case 0: case 2: case 5: case 6: case 8: return t >= 12 && t < 60;
+      case 1: return t < 12 || t >= 24;
       case 9:
-        if (t >= 0x18 && t < 0x3c) return true;
+        if (t >= 24 && t < 60) return true;
         return t >= 6 && t < 9;
       case 10: return t >= 12;
-      case 11: return t >= 0x30;
+      case 11: return t >= 48;
       default: return true;
     }
   },
@@ -184,14 +185,14 @@ export const movementMethods = {
   stepOutOfClosedDoor(): void {
     const wx = this.vx + this.hx;
     const wy = this.vy + this.hy;
-    if (wy + 1 >= 0x5f || this.blockedAt((wy + 2) * P_MAP_W + wx)) return;
+    if (wy + 1 >= P_MAP_W - 1 || this.blockedAt((wy + 2) * P_MAP_W + wx)) return;
     this.hy++;
-    if (this.hy > 0x12 && this.vy < 0x48) {
+    if (this.hy > 18 && this.vy < P_VIEW_MAX) {
       this.hy--;
       this.vy++;
-    } else if (this.hy >= 0x17) {
-      this.hy = 0x16;
-      if (this.vy < 0x48) this.vy++;
+    } else if (this.hy >= P_VIEW - 1) {
+      this.hy = 22;
+      if (this.vy < P_VIEW_MAX) this.vy++;
     }
     this.viewBufOffset = this.vy * P_MAP_W + this.vx;
     this.drawHero(this.hx, this.hy, 0);
@@ -234,7 +235,7 @@ export const movementMethods = {
     }
     const m = this.m;
     const hd = m.heroInfo();
-    const nation = m.port(this.port!).region & 7;
+    const nation = m.port(this.port!).region & PortRegion.OWNER_MASK;
     const ottomanDisguised = m.isGaiden && m.globals.hero === 0 && nation === 2 && Boolean(m.item(99).kindFlags & ItemFlag.EQUIPPED);
     if (![5, 7, 3, 10].includes(k) && nation !== 6 && !ottomanDisguised && hd.getCountryStanding(nation) < 80) {
       if (sys.rng.random(3) === 0 && sys.rng.random(100) > hd.getCountryStanding(nation) + 20) {

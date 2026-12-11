@@ -1,8 +1,10 @@
 import { MessageId } from "../text/message_ids.ts";
 // scenes/wharf.ts — 码头状态与船坞扫描桥接 (现代工作台逻辑见 ui/buildings/wharf.ts)
-import { GameConst, ShipSlotFlag, TreatyFlag } from "../model/flags.ts";
-import { WorldConst, getPartySalaryUnit, getWorkState, setPartySalaryUnit, setPortNpc } from "../model/world_helpers.ts";
+import { GameConst, ShipSlotFlag, TreatyFlag, PersonFleet, PortRegion, WorkFlag, PersonFace, PersonTrait } from "../model/flags.ts";
+import { WorldConst, getPartySalaryUnit, setPartySalaryUnit, setPortNpc } from "../model/world_helpers.ts";
+import { getWorkState } from "../model/story/business.ts";
 import type { Buildings } from "./buildings.ts";
+import { PORT_NPC_HIDDEN } from "./port/util.ts";
 
 /** 由 buildings.ts 的 mixinMethods 挂到 Buildings.prototype 上 */
 export class WharfMethods {
@@ -11,17 +13,17 @@ export class WharfMethods {
     const g = m.globals;
     const w = getWorkState(m);
     const hero = m.heroPerson();
-    if (this.port >= 0x64 && this.port < 0x82) {
+    if (this.port >= WorldConst.NORMAL_PORTS && this.port < WorldConst.TOTAL_PORTS) {
       return await this.ui.workbenches.runWharf?.(this);
     }
     this.guards();
     await this.crewDemands();
-    if (!g.commonChap && (w.flags & 3) && !(w.flags & 4) && !(((m.port(this.port).region & 7) ^ hero.face) & 0x0f)) {
+    if (!g.commonChap && (w.flags & (WorkFlag.CARGO_DELIVERED | WorkFlag.ON_TIME)) && !(w.flags & WorkFlag.LATE) && !(((m.port(this.port).region & PortRegion.OWNER_MASK) ^ hero.face) & PersonFace.NATION_MASK)) {
       this.greet(0x199);
-      this.c.message!(MessageId.KingManuel + (hero.face & 15));
+      this.c.message!(MessageId.KingManuel + (hero.face & PersonFace.NATION_MASK));
       this.c.message!(MessageId.SeekingHeroSuffix);
       await this.wait();
-      w.flags |= 2;
+      w.flags |= WorkFlag.ON_TIME;
     }
     return await this.ui.workbenches.runWharf?.(this);
   }
@@ -30,8 +32,8 @@ export class WharfMethods {
   guards(this: Buildings): void {
     const m = this.m;
     const t = this.c.rt!.time;
-    const nation = m.port(this.port).region & WorldConst.PORT_OWNER_MASK;
-    if (!(t <= 0x12 || t >= 0x36)) return;
+    const nation = m.port(this.port).region & PortRegion.OWNER_MASK;
+    if (!(t <= 18 || t >= 54)) return;
     if (this.c.sys.rng.random(3)) return;
     if (nation >= WorldConst.TOTAL_COUNTRIES) return;
     const fn = Math.trunc(m.heroPerson().fleet / 10);
@@ -44,8 +46,8 @@ export class WharfMethods {
       setPortNpc(m, 4 + i, 1, gy);
       setPortNpc(m, 4 + i, 2, i);
       if (i === 2) {
-        setPortNpc(m, 4 + i, 0, 0xff);
-        setPortNpc(m, 4 + i, 1, 0xff);
+        setPortNpc(m, 4 + i, 0, PORT_NPC_HIDDEN);
+        setPortNpc(m, 4 + i, 1, PORT_NPC_HIDDEN);
       }
     }
   }
@@ -56,10 +58,10 @@ export class WharfMethods {
     const { message, menu, sys } = this.c;
     for (const who of this.captainCandidates()) {
       const p = m.person(who);
-      if (p.loyalty >= 0x1e) continue;
-      if (sys.rng.random(4 - (p.flags & 3))) continue;
+      if (p.loyalty >= 30) continue;
+      if (sys.rng.random(4 - (p.flags & PersonTrait.TEMPER_MASK))) continue;
       for (let slot = 0; slot < GameConst.PARTY_SLOTS; slot++) {
-        if (who !== m.partyCrew(slot) || getPartySalaryUnit(m, slot) >= 0x13) continue;
+        if (who !== m.partyCrew(slot) || getPartySalaryUnit(m, slot) >= 19) continue;
         this.talkPerson(who);
         message!(MessageId.CrewWantsToLeave);
         await this.wait();
@@ -73,7 +75,7 @@ export class WharfMethods {
           if (await menu!.yesNo()) {
             await this.closeTalk();
             setPartySalaryUnit(m, slot, getPartySalaryUnit(m, slot) + 1);
-            p.loyalty = 0x1e;
+            p.loyalty = 30;
             continue;
           }
         }
@@ -95,7 +97,7 @@ export class WharfMethods {
     }
     const p = m.person(n);
     p.role = 0;
-    p.fleet = GameConst.EMPTY_SLOT;
+    p.fleet = PersonFleet.NONE;
     p.stayPort = this.port;
   }
 
@@ -104,15 +106,15 @@ export class WharfMethods {
     const m = this.m;
     this.fleetShipCount = this.fleetSlots().length;
     this.captainLimit = Math.min(this.heroAndCrew().length, 10);
-    this.dockList = [0xff, 0xff, 0xff, 0xff, 0xff];
+    this.dockList = [null, null, null, null, null];
     this.dockedCount = 0;
-    for (let i = 10; i < 0x28; i++) {
-      if (m.crewSlot(i).captain === (this.port | 0x80) && this.slotState(i) === ShipSlotFlag.ACTIVE) {
+    for (let i = 10; i < WorldConst.TOTAL_SHIPS; i++) {
+      if (m.crewSlot(i).captain === (this.port | GameConst.DOCKED_CAPTAIN) && this.slotState(i) === ShipSlotFlag.ACTIVE) {
         this.dockList[this.dockedCount++] = i;
       }
     }
     this.dockCapacity = this.dockedCount;
-    for (let i = 10; i < 0x28 && this.dockCapacity < 5; i++) {
+    for (let i = 10; i < WorldConst.TOTAL_SHIPS && this.dockCapacity < 5; i++) {
       const f = this.slotState(i);
       if (f !== ShipSlotFlag.ACTIVE && f !== ShipSlotFlag.BUILDING) this.dockList[this.dockCapacity++] = i;
     }

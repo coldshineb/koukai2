@@ -1,10 +1,10 @@
 // scenes/tavern/girls.ts — 酒馆: 酒吧女郎：同行、赠礼与调查
 // 这组方法由 buildings.ts 的 mixinMethods 挂到 Buildings.prototype 上；方法里的 this 即 Buildings（ThisType）。
-import { MenuId } from "../../model/flags.ts";
+import { MenuId, DiscoveryFlag, FleetFlag, GameConst, ItemFlag, ItemKind, WorkKind, PersonFace, BarmaidFlag, DailyFlag, BarmaidQuest } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { colonyEntry } from "../../game/list_rows.ts";
-import { DiscoveryFlag, FleetFlag, GameConst, ItemFlag } from "../../model/flags.ts";
-import { barmaidByRef, getWorkState } from "../../model/world_helpers.ts";
+import { barmaidByRef } from "../../model/world_helpers.ts";
+import { getWorkState } from "../../model/story/business.ts";
 import type { TextSink } from "../../ports/context.ts";
 import type { Buildings } from "../buildings.ts";
 import type { GirlDialogue } from "./types.ts";
@@ -14,7 +14,7 @@ export const girlsMethods = {
   // 女郎招呼
   async girlHello(this: Buildings): Promise<void> {
     const m = this.m;
-    if (!(m.heroPerson().face & 0x10)) return;
+    if (!(m.heroPerson().face & PersonFace.FEMALE)) return;
     const g = barmaidByRef(m, this.girl);
     this.talkGirl(this.girlFace(), g.ref);
     this.talkMessage2(g.quest !== null && g.questDays === 0 ? 0x133 : 0x134);
@@ -25,7 +25,7 @@ export const girlsMethods = {
   // 酒馆: 酒吧女郎
   girlFace(this: Buildings): number { return this.girl - 1 + 97; },
 
-  girlOffersVoyageGift(this: Buildings): boolean { return !(this.m.heroPerson().face & 0x10); },
+  girlOffersVoyageGift(this: Buildings): boolean { return !(this.m.heroPerson().face & PersonFace.FEMALE); },
 
   payGirlAdmission(this: Buildings): boolean {
     if (this.money < 10) return false;
@@ -36,7 +36,7 @@ export const girlsMethods = {
   // 航海见闻
   girlVoyageChoices(this: Buildings): number[] {
     const L: number[] = [];
-    for (let i = 0; i < 0x5a; i++) {
+    for (let i = 0; i < 90; i++) {
       const f = this.m.discovery(i).flags;
       if (!(f & DiscoveryFlag.FOUND) && (f & DiscoveryFlag.KNOWN)) L.push(i);
     }
@@ -48,19 +48,19 @@ export const girlsMethods = {
     const gv = m.globals;
     const g = barmaidByRef(m, this.girl);
     const d = m.discovery(n);
-    lvl ??= (g.flags & 0x30) >> 4;
+    lvl ??= (g.flags & BarmaidFlag.LEVEL_MASK) >> BarmaidFlag.LEVEL_SHIFT;
     const MSG = [0x13a, 0x13b, 0x13c, 0x13d, 0x13e, 0x13f, 0x140, 0x13b];
     let v = Math.trunc(d.importance / 10) + 1;
     dialogue.say(MessageId.RareGiftReaction);
     if (lvl >= 2) {
       v = v << 1;
       dialogue.append(MSG[d.flags & DiscoveryFlag.KIND_MASK]);
-      gv.dailyFlags &= 0xbf;
+      gv.dailyFlags &= ~DailyFlag.BARMAID_HEARD;
     }
     await dialogue.wait();
-    if (!(gv.dailyFlags & 0x40)) {
+    if (!(gv.dailyFlags & DailyFlag.BARMAID_HEARD)) {
       g.affection = Math.min(g.affection + v, 100);
-      gv.dailyFlags |= 0x40;
+      gv.dailyFlags |= DailyFlag.BARMAID_HEARD;
     }
   },
 
@@ -79,7 +79,7 @@ export const girlsMethods = {
     return {
       title: rec.name,
       category: this.c.printfString!(B.cat as string, B.discCats[d.flags & DiscoveryFlag.KIND_MASK]),
-      importance: this.c.printfString!(B.imp as string, imp[Math.trunc(d.importance / 0x19)] ?? ""),
+      importance: this.c.printfString!(B.imp as string, imp[Math.trunc(d.importance / 25)] ?? ""),
       description: rec.description,
       imageUrl: art?.discoveryUrl?.(rec.icon) ?? null,
     };
@@ -104,21 +104,21 @@ export const girlsMethods = {
       const it = m.inventory(i);
       if (it === null) continue;
       const t = m.item(it).kindFlags & ItemFlag.KIND_MASK;
-      if (t === 0x0a || t === 0x0b) L.push(it);
+      if (t === ItemKind.GIFT_A || t === ItemKind.GIFT_B) L.push(it);
     }
     return L;
   },
 
   girlGiftEffect(this: Buildings, it: number, lvl?: number): { add: number; msg: number } {
-    lvl ??= (barmaidByRef(this.m, this.girl).flags & 0x30) >> 4;
+    lvl ??= (barmaidByRef(this.m, this.girl).flags & BarmaidFlag.LEVEL_MASK) >> 4;
     const item = this.m.item(it);
     const t = item.kindFlags & ItemFlag.KIND_MASK;
     let add = Math.min(item.power, 10);
     let msg = 0;
     if (lvl === 0) {
-      if (t === 0x0a) msg = 0x142;
+      if (t === ItemKind.GIFT_A) msg = 0x142;
     } else if (lvl === 1) {
-      if (t === 0x0b) msg = 0x143;
+      if (t === ItemKind.GIFT_B) msg = 0x143;
     } else if (lvl === 3) {
       msg = 0x144;
     }
@@ -133,7 +133,7 @@ export const girlsMethods = {
     const { add, msg } = this.girlGiftEffect(it, lvl);
     if (msg) {
       dialogue.append(msg);
-      if (g.affection >= 0x50) {
+      if (g.affection >= 80) {
         await dialogue.wait();
         dialogue.say(MessageId.BarmaidReturnGift);
       }
@@ -172,8 +172,8 @@ export const girlsMethods = {
     t.printf(B.itemHdr as string, item.name, B.itemTypes[kind]);
     if (flag && (item.kindFlags & ItemFlag.EQUIPPED)) t.puts(B.equip as string);
     const lv = this.c.menuItems!(MenuId.ITEM_GRADES);
-    if (kind <= 3) t.printf(B.atk as string, lv[Math.max(0, Math.min(4, v >= 0x23 ? 4 : Math.trunc((v - 5) / 6)))]);
-    if (kind === 6) t.printf(B.def as string, lv[Math.max(0, Math.min(4, v > 0x28 ? 4 : Math.trunc((v - 10) / 10)))]);
+    if (kind <= 3) t.printf(B.atk as string, lv[Math.max(0, Math.min(4, v >= 35 ? 4 : Math.trunc((v - 5) / 6)))]);
+    if (kind === 6) t.printf(B.def as string, lv[Math.max(0, Math.min(4, v > 40 ? 4 : Math.trunc((v - 10) / 10)))]);
     t.puts(desc);
   },
 
@@ -188,7 +188,7 @@ export const girlsMethods = {
 
   girlSurveyMinimum(this: Buildings): number {
     const g = barmaidByRef(this.m, this.girl);
-    return this.m.heroPerson().face & 0x10 ? 0 : Math.trunc(0x50 / ((g.flags & 1) + 1));
+    return this.m.heroPerson().face & PersonFace.FEMALE ? 0 : Math.trunc(80 / ((g.flags & 1) + 1));
   },
 
   surveyFleetKinds(this: Buildings, n: number): string[] { return this.c.menuItems!(n === 6 ? MenuId.PIRATE_FLEET_TYPES : MenuId.NATIONAL_FLEET_TYPES); },
@@ -218,8 +218,8 @@ export const girlsMethods = {
     const g = barmaidByRef(m, this.girl);
     g.quest = n | (k << 4);
     const r = this.c.sys.rng.random(3);
-    const div = ((m.heroPerson().face & 0x10) + 1) * 5;
-    g.questDays = r + Math.trunc((0x6e - g.affection) / div);
+    const div = ((m.heroPerson().face & PersonFace.FEMALE) + 1) * 5;
+    g.questDays = r + Math.trunc((110 - g.affection) / div);
   },
 
   // 调查报告
@@ -228,8 +228,8 @@ export const girlsMethods = {
     const m = this.m;
     const g = barmaidByRef(m, this.girl);
     const v = g.quest ?? 0;
-    const nat = v & 0x0f;
-    const k = v >> 4;
+    const nat = v & BarmaidQuest.NATION_MASK;
+    const k = v >> BarmaidQuest.KIND_SHIFT;
     const items = this.surveyFleetKinds(nat);
     say(MessageId.BarmaidInvestigationComplete);
     await wait();
@@ -281,9 +281,9 @@ export const girlsMethods = {
   async girlLikes(this: Buildings, dialogue?: GirlDialogue): Promise<void> {
     const { say, wait } = dialogue ?? this.girlDialogue();
     const g = barmaidByRef(this.m, this.girl);
-    const lvl = (g.flags & 0x30) >> 4;
+    const lvl = (g.flags & BarmaidFlag.LEVEL_MASK) >> BarmaidFlag.LEVEL_SHIFT;
     const inc = (lvl & 0xfe) + 2;
-    if (this.c.sys.rng.random(0x32) < g.affection) {
+    if (this.c.sys.rng.random(50) < g.affection) {
       say(MessageId.BarmaidGiftPreference + lvl);
       g.affection = Math.min(g.affection + inc, 100);
     } else {
@@ -296,7 +296,7 @@ export const girlsMethods = {
   async girlAge(this: Buildings, dialogue?: GirlDialogue): Promise<void> {
     const { say, wait } = dialogue ?? this.girlDialogue();
     const g = barmaidByRef(this.m, this.girl);
-    if (g.affection > 0x50) say(MessageId.BarmaidAgeReveal, g.age);
+    if (g.affection > 80) say(MessageId.BarmaidAgeReveal, g.age);
     else say(MessageId.BarmaidAgeSecret);
     await wait();
   },
@@ -322,13 +322,13 @@ export const girlsMethods = {
       await wait();
       return undefined;
     };
-    if (t === 0x0c || t === 4) {
+    if (t === WorkKind.SURVEY || t === WorkKind.COMBAT) {
       const res = await askSurvey();
       return typeof res === "number" ? res : undefined;
     }
-    if (t === 9) return end(MessageId.InvestToAllyPort);
-    if (t === 0x0a) return end(MessageId.RareDiscoveryHint);
-    if (t === 0x0b) {
+    if (t === WorkKind.ALLY_PORT) return end(MessageId.InvestToAllyPort);
+    if (t === WorkKind.RARE_DISCOVERY) return end(MessageId.RareDiscoveryHint);
+    if (t === WorkKind.TREASURE_MAP) {
       for (let i = 0; i < GameConst.INV_SLOTS; i++) {
         const it = m.inventory(i);
         if (it === c8 - 10) {
@@ -337,9 +337,9 @@ export const girlsMethods = {
         }
         if (it === c8) {
           say(MessageId.BarmaidDiscoveryCongratulations, m.item(it).name);
-          if (!(gv.dailyFlags & 0x40)) {
+          if (!(gv.dailyFlags & DailyFlag.BARMAID_HEARD)) {
             g.affection = Math.min(g.affection + 10, 100);
-            gv.dailyFlags |= 0x40;
+            gv.dailyFlags |= DailyFlag.BARMAID_HEARD;
           }
           return undefined;
         }
@@ -366,8 +366,8 @@ export const girlsMethods = {
       return where();
     }
     const lucky = (): boolean => {
-      const r = sys.rng.random(0x96);
-      return m.heroPerson().getStats(6) + g.affection > r || !!(m.heroPerson().face & 0x10);
+      const r = sys.rng.random(150);
+      return m.heroPerson().getStats(6) + g.affection > r || !!(m.heroPerson().face & PersonFace.FEMALE);
     };
     if (t === 1) {
       if (a === gv.port) return end(MessageId.WorkAtCurrentPort);
@@ -380,20 +380,20 @@ export const girlsMethods = {
     }
     if (t === 2 || t === 6) {
       if (!lucky()) return end(MessageId.InformationUnknown);
-      let found = 0xff;
-      for (let i = 0; i < 0x28; i++) {
+      let found: number | null = null;
+      for (let i = 0; i < 40; i++) {
         const e = m.portEconomy(i);
         if (e.specialtyGood === c8 && e.specialtyLevel * 10 <= e.commerce) {
           found = i;
           break;
         }
       }
-      if (found !== 0xff) {
+      if (found !== null) {
         say(MessageId.GoodsLocationRumor, this.BG.goods[c8], m.port(found).name);
         await wait();
         return undefined;
       }
-      for (let k = 0x0c; k >= 0; k--) {
+      for (let k = 12; k >= 0; k--) {
         const R = m.regionPrice(k);
         for (let j = 0; j < 9; j++) {
           if (R.getBuyGoods(j) === c8) {
@@ -402,7 +402,7 @@ export const girlsMethods = {
           }
         }
       }
-      if (found === 0xff) return end(MessageId.InformationUnknown);
+      if (found === null) return end(MessageId.InformationUnknown);
       say(MessageId.BarmaidHeardOfGoods, this.BG.goods[c8]);
       append(MessageId.IberiaRegion + found);
       append(MessageId.BarmaidMerchantRumor);

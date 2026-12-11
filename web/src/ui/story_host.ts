@@ -2,27 +2,17 @@
 // 保留原版事件插图 (EVENT*.DAT)、一骑打、音乐与结局，将剧情对话窗口、头像、菜单与是/否改以现代高清羊皮纸卡片呈现。
 // 支持原版上下双对话窗：win 0/1 为上方槽位，win 2 为下方槽位，win 3 为事件插图大框。
 import type { IStoryHost } from "../ports/protocol.ts";
-import { GameConst, ItemFlag } from "../model/flags.ts";
+import { GameConst, ItemFlag, PortRegion, Portrait } from "../model/flags.ts";
 import { WorldConst } from "../model/world_helpers.ts";
 import { discardInventorySlot } from "../domain/inventory.ts";
-import {
-  getBuildingArtUrl,
-  getComposedPortraitCached,
-  getComposedPortraitSrc,
-  isDialogInputCovered,
-  runDomMenu,
-  runDomYesNo,
-  waitDomContinue,
-} from "./modal_base.ts";
+import { getBuildingArtUrl, waitDomContinue } from "./modal_base/navigation.ts";
+import { getComposedPortraitCached, getComposedPortraitSrc, isDialogInputCovered } from "./modal_base/stack.ts";
+import { runDomMenu, runDomYesNo } from "./modal_base/modal.ts";
 import { hideDomWorldHud } from "./world_hud.ts";
 import { createDialogCard } from "./dialog_card.ts";
 import { GAIDEN_WAV_SFX_IDS } from "../platform/sfx.ts";
 import { cleanText } from "../text/text_util.ts";
-import {
-  extractLeadingSpeakerTag,
-  getBuildingLabel,
-  resolveUnifiedSpeaker,
-} from "../game/speaker_names.ts";
+import { extractLeadingSpeakerTag, getBuildingLabel, resolveUnifiedSpeaker } from "../game/speaker_names.ts";
 
 export interface StoryHostDeps {
   runDuel: (scenario: any, person: number, duelVar?: number) => Promise<void>;
@@ -322,7 +312,7 @@ export class StoryHost implements IStoryHost {
     const portId = m?.globals?.port;
     const style =
       m && portId !== undefined && portId !== null
-        ? (m.port(portId).region & 7) % 7
+        ? (m.port(portId).region & PortRegion.OWNER_MASK) % 7
         : ((faceId & 0x3f) + ((faceId >> 8) & 0x3f)) % 7;
     this.composedStyleCache.set(faceId, style);
     return style;
@@ -351,7 +341,7 @@ export class StoryHost implements IStoryHost {
   private syncPortrait(pane: StoryTalkPane, faceId: number | null): void {
     pane.faceId = faceId;
     const img = pane.portraitImg;
-    if (faceId !== null && faceId !== 0xff && faceId !== 0xffff && (faceId & 0xc000) !== 0) {
+    if (faceId !== null && faceId !== 0xff && faceId !== 0xffff && (faceId & Portrait.COMPOSED) !== 0) {
       img.classList.remove("is-building");
       const style = this.resolveComposedStyle(faceId);
       const cached = getComposedPortraitCached(style, faceId);

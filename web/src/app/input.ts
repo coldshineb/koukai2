@@ -3,11 +3,11 @@ import { keyToBios } from "../platform/keymap.ts";
 import type { Screen } from "../renderer/screen.ts";
 import { VIEW_W, VIEW_H } from "../platform/view.ts";
 import type { Sys } from "../platform/sys.ts";
-import { isWidePromptInputLocked, isWorldInputLocked } from "../ui/modal_base.ts";
+import { isWidePromptInputLocked, isWorldInputLocked } from "../ui/modal_base/stack.ts";
 import { Key } from "../platform/keys.ts";
 
 // 浏览器保留键 (刷新 / 强制刷新 / 开发者工具): 不送进游戏、不 preventDefault。
-// 原版只看单独的 F5 (numpad.js 0x3f = 填入最大值) 等; DOS 下 Ctrl+F5 是另一个扫描码 (0x62), 原版本来就不当作 F5, 所以放行不影响原版操作。
+// 原版只看单独的 F5 (数字输入框里 F5 = 填入最大值) 等; DOS 下 Ctrl+F5 是另一个扫描码 (0x62), 原版本来就不当作 F5, 所以放行不影响原版操作。
 function browserReserved(e: KeyboardEvent): boolean {
   const mod = e.ctrlKey || e.metaKey;
   if (mod && (e.code === "F5" || e.code === "KeyR")) return true;                 // Ctrl+F5 / Ctrl+R / Ctrl+Shift+R

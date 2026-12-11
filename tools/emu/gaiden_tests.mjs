@@ -27,8 +27,9 @@ export { GAIDEN_BGM } from "../../web/src/platform/bgm_tracks.ts";
 export { StoryRunner } from "../../web/src/game/story/runner.ts";
 export { StoryStateAccess, ENV_COMMON, ENV_HERO } from "../../web/src/game/story/adapter.ts";
 export { settleGaidenPirateTribute } from "../../web/src/game/story/gaiden_callbacks.ts";
-export { collectTradeLogEntries, appendTradeLog, clearTradeLogsBuffer, collectAvailableCaptains, getWorkState, setWorkCurParam, personPortrait, heroShipSlot, fleetShipSlot } from "../../web/src/model/world_helpers.ts";
-export { getPersonPortraitSrc } from "../../web/src/ui/modal_base.ts";
+export { collectTradeLogEntries, appendTradeLog, clearTradeLogsBuffer, collectAvailableCaptains, personPortrait, heroShipSlot, fleetShipSlot } from "../../web/src/model/world_helpers.ts";
+export { getWorkState, setWorkCurParam } from "../../web/src/model/story/business.ts";
+export { getPersonPortraitSrc } from "../../web/src/ui/modal_base/stack.ts";
 export {
   isSeaFortressType,
   isSeaFortressCore,
@@ -39,7 +40,7 @@ export {
 } from "../../web/src/domain/gaiden_fortress.ts";
 export { introHeadingDir } from "../../web/src/game/gaiden_intro.ts";
 export { buildGaidenBadEndingCardSpec, formatGaidenEndingText, runGaidenEnding } from "../../web/src/game/gaiden_ending.ts";
-export { decodeUw2EndingParams } from "../../web/src/ui/ending_player.ts";
+export { decodeUw2EndingParams } from "../../web/src/ui/ending_player/script.ts";
 export { Screen } from "../../web/src/renderer/screen.ts";
 export { Sys } from "../../web/src/platform/sys.ts";
 export { addCashClamped } from "../../web/src/model/world_helpers.ts";

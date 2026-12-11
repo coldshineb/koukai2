@@ -1,10 +1,11 @@
 import { MessageId } from "../text/message_ids.ts";
 // ui/world_hud.ts — 港口/海面主 HUD
-import { GameConst, ItemFlag, SeaFlag2, ShipSlotFlag } from "../model/flags.ts";
-import { fleetByRef, fleetShipSlot, getPortEcoExtra, getSeaEnv, getWorkState, personPortrait, WorldConst } from "../model/world_helpers.ts";
+import { GameConst, ItemFlag, SeaFlag2, ShipSlotFlag, PortRegion } from "../model/flags.ts";
+import { fleetByRef, fleetShipSlot, getPortEcoExtra, getSeaEnv, personPortrait, WorldConst } from "../model/world_helpers.ts";
+import { getWorkState } from "../model/story/business.ts";
 import { cleanText } from "../text/text_util.ts";
-import { getPersonPortraitSrc, isWorldInputLocked } from "./modal_base.ts";
-import { hideDomBattleHud } from "./battle_hud.ts";
+import { getPersonPortraitSrc, isWorldInputLocked } from "./modal_base/stack.ts";
+import { hideDomBattleHud } from "./battle_hud/root.ts";
 import { PortMove } from "../scenes/portmove.ts";
 
 let hudRoot: HTMLElement | null = null;
@@ -288,7 +289,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
   const t = rt.time;
   const hh = ((Math.floor(t / 3) + 11) % 12) + 1;
   const mm = String((t % 3) * 20).padStart(2, "0");
-  const ap = t >= 0x24 ? "PM" : "AM";
+  const ap = t >= 36 ? "PM" : "AM";
   const dateOnlyText = `A.D.${rt.year + 1501} ${monthStr} ${rt.day + 1}`;
   const dateText = atSea ? dateOnlyText : `${dateOnlyText}  ${hh}:${mm}${ap}`;
   const hd = m.heroInfo();
@@ -357,8 +358,8 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
   if (statusStripEl) {
     const g = m.globals;
     const isLanded = Boolean(g.seaFlags2 & SeaFlag2.LANDED_MASK);
-    const isDelegated = Boolean(g.seaFlags2 & 0x80);
-    const isStopped = Boolean(g.seaFlags2 & 0x20) && !isLanded;
+    const isDelegated = Boolean(g.seaFlags2 & SeaFlag2.DELEGATED);
+    const isStopped = Boolean(g.seaFlags2 & SeaFlag2.STOPPED) && !isLanded;
     const delegatedName = atSea && isDelegated ? (scene.delegatedPortName?.() ?? "") : "";
     const disasters: Array<{ kind: string; label: string; itemId: number; hasItem: boolean; itemName: string }> =
       atSea && cm?.activeSeaDisasters ? cm.activeSeaDisasters() : [];
@@ -421,7 +422,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
     const portName = cleanText(m.port(P).name);
     const E = P < 100 ? m.portEconomy(P) : null;
     const regionName = E ? c.messageText(MessageId.IberiaRegion + E.priceRegion).trim() : "补给港";
-    const ownerIdx = P < 100 ? (m.port(P).region & WorldConst.PORT_OWNER_MASK) : 6;
+    const ownerIdx = P < 100 ? (m.port(P).region & PortRegion.OWNER_MASK) : 6;
     const nationName = ownerIdx < WorldConst.TOTAL_COUNTRIES && scene.nations?.[ownerIdx]
       ? cleanText(scene.nations[ownerIdx]).trim()
       : "";
@@ -653,7 +654,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
   }
 
   // 3. 左下：罗盘
-  const rawNeedle = scene.needle === 0xff ? 0 : scene.needle;
+  const rawNeedle = scene.needle ?? 0;
   const deg = atSea ? rawNeedle * 45 : rawNeedle * 90;
   const blKey = `${deg}`;
   if (blKey !== lastBlKey) {
@@ -743,7 +744,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
       const dockPid: number | null = scene.nearbyDockPort?.() ?? null;
       const dockName = dockPid !== null ? cleanText(m.port(dockPid).name) : "";
       const landInfo = scene.nearbyLandInfo?.() ?? { landed: false, count: 0, discoveryName: "" };
-      const isStopped = Boolean(m.globals.seaFlags2 & 0x20);
+      const isStopped = Boolean(m.globals.seaFlags2 & SeaFlag2.STOPPED);
       const canDel = Boolean(scene.canDelegate?.());
       const ordSum = cm?.orderSummary ? cm.orderSummary() : { nearFleets: 0, isNight: false };
 

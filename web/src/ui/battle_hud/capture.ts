@@ -1,5 +1,6 @@
 // ui/battle_hud/capture.ts — 拿获舰船弹窗
-import { createDomModal, createScrollMemory } from "../modal_base.ts";
+import { createDomModal } from "../modal_base/modal.ts";
+import { createScrollMemory } from "../modal_base/stack.ts";
 import type { NavalBattle } from "../../scenes/battle.ts";
 import type { BattleCapturePick } from "../../ports/protocol.ts";
 import { cleanText } from "../../text/text_util.ts";
@@ -30,9 +31,9 @@ export function runDomBattleCaptureModal(
     const slotRef = opts.slots[origIdx];
     const slot = shipSlotByRef(m, slotRef);
     const ship = m.ship(slot.ship);
-    const shipType = m.shipType(ship.type);
+    const shipType = m.shipType(ship.typeId);
     const defaultName = dec(ship.name);
-    const typeName = dec(m.ship(ship.type + 0x28).name);
+    const typeName = dec(m.ship(ship.typeId + 40).name);
     const cannonIdx = slot.flags & ShipSlotFlag.CANNON_MASK;
     const cannonName = cannons[cannonIdx] ? dec(cannons[cannonIdx]) : "无";
     const durRatio = slot.maxDurability > 0 ? slot.durability / slot.maxDurability : 0;
@@ -203,7 +204,7 @@ export function runDomBattleCaptureModal(
       detailPane.replaceChildren();
 
       const heroBox = infoEl("div", "uw2-action-box uw2-ship-hero-row");
-      const shipUrl = art?.shipUrl?.(ent.ship.type);
+      const shipUrl = art?.shipUrl?.(ent.ship.typeId);
       if (shipUrl) {
         const img = document.createElement("img");
         img.src = shipUrl;

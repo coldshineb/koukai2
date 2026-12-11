@@ -4,17 +4,16 @@ import type { GameContext } from "../ports/context.ts";
 import { StorySession, ENV_COMMON, ENV_HERO } from "../game/story/session.ts";
 import type { StoryEnv } from "../game/story/adapter.ts";
 import type { GameState } from "../model/state.ts";
-import { GameConst, OptionFlag, ShipSlotFlag } from "../model/flags.ts";
+import { GameConst, OptionFlag, ShipSlotFlag, Portrait, PersonFace, PortRegion, WorkFlag } from "../model/flags.ts";
 import type { NobleView, WorldModel } from "../model/schema_views.ts";
-import { getWorkState, heroShipSlot } from "../model/world_helpers.ts";
+import { getWorkState } from "../model/story/business.ts";
+import { heroShipSlot } from "../model/world_helpers.ts";
 import { cleanText } from "../text/text_util.ts";
-import { getUI } from "../ports/protocol.ts";
-import type { IGameUI } from "../ports/protocol.ts";
+import { getUI, type IGameUI } from "../ports/protocol.ts";
 import type { PrintfArg } from "../text/printf.ts";
 import type { Buildings } from "./buildings.ts";
 
 /** 各地区商业收入换算系数，按地区编号索引。 */
-export { REGION_INCOME_DIVISORS } from "../data/fleet_tables.ts";
 import { REGION_INCOME_DIVISORS } from "../data/fleet_tables.ts";
 
 export class Palace {
@@ -34,7 +33,7 @@ export class Palace {
   get m(): WorldModel { return this.b.st.model; }
   get money(): number { return this.b.money; }
   set money(v: number) { this.b.money = v; }
-  get nation(): number { return this.m.port(this.b.port).region & 7; }
+  get nation(): number { return this.m.port(this.b.port).region & PortRegion.OWNER_MASK; }
   same(mask = 0x0f): boolean { return ((this.nation ^ this.m.heroPerson().face) & mask) === 0; }   // 港口所属国 = 主角国籍
   heroName(): string { return this.m.heroPerson().familyName; }
 
@@ -57,7 +56,7 @@ export class Palace {
   // 国王窗口
   king(): void {
     const K = this.kingRec;
-    const fid = K.portrait & 0xff;
+    const fid = K.portrait & Portrait.ID_MASK;
     this._kingPrefix = cleanText(K.name);
     this._kingPortrait = fid;
     this.ui.primitives.openSpeakerBanner(
@@ -81,7 +80,7 @@ export class Palace {
     await this.b.wait();
   }
 
-  // (共用) / (主角): 有事件就运行并返回结果, 没有返回 1
+  // 共用剧本 / 主角剧本: 有事件就运行并返回结果, 没有返回 1
   async event(env: StoryEnv, building: number, beforeRun?: () => void): Promise<unknown> {
     if (this.c.noEvents) return 1;
     const sc = (this.c.events ??= new StorySession(this.c));
@@ -101,8 +100,8 @@ export class Palace {
       await this.gw(0x1bb, this.heroName());
       return this.arrest();
     }
-    if (hd.rank === 0 && (m.heroPerson().face & 0x0f) !== 6) {
-      if (!this.same() || !(getWorkState(m).flags & 6)) return this.gw(0x54);
+    if (hd.rank === 0 && (m.heroPerson().face & PersonFace.NATION_MASK) !== 6) {
+      if (!this.same() || !(getWorkState(m).flags & WorkFlag.DONE_MASK)) return this.gw(0x54);
     }
     return this.ui.workbenches.runPalace?.(this);
   }
@@ -123,7 +122,7 @@ export class Palace {
       await b.wait();
       await b.closeTalk();
       await palette!.fadeBlack();
-      await sys.waitTenths(0x14);
+      await sys.waitTenths(20);
       await palette!.fadeToTarget();
       b.crewSpeaks();
       this.c.message!(MessageId.CaptureEscape);
@@ -137,7 +136,7 @@ export class Palace {
     await b.closeTalk();
     await palette!.fadeBlack();
     b.after();
-    await sys.waitTenths(0x0f);
+    await sys.waitTenths(15);
     await palette!.fadeToTarget();
     this.king();
     await this.kingSayWait(0x1c1, this.heroName());
@@ -156,7 +155,7 @@ export class Palace {
   async runAudienceEvents(beforeRun?: () => void): Promise<boolean> {
     const g = this.m.globals;
     const w = getWorkState(this.m);
-    if (this.same() && (w.flags & 2)) {
+    if (this.same() && (w.flags & WorkFlag.ON_TIME)) {
       g.commonChap = w.royalChap;
       g.commonSec = 0;
       await this.event(ENV_COMMON, 5, beforeRun);
@@ -186,7 +185,7 @@ export class Palace {
     const S = heroShipSlot(m, i);
     let n = 0;
     for (let k = 0; k < 40; k++) {
-      if (m.ship(k).type === GameConst.EMPTY_SLOT) {
+      if (m.ship(k).type === null) {
         n = k;
         break;
       }
@@ -210,7 +209,7 @@ export class Palace {
       cs.ammo = 0;
       cs.navRatio = 25;
       cs.lookRatio = 50;
-      cs.captain = b.port | 0x80;
+      cs.captain = b.port | GameConst.DOCKED_CAPTAIN;
       cs.loadTotal = 0;
       for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
         cs.setCargoGoods(k, null);

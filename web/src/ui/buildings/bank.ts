@@ -2,7 +2,8 @@
 import { GameConst } from "../../model/flags.ts";
 import { calcDepositLimit, canTakeLoan, calcLoanLimit } from "../../domain/economy.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
+import { bindNumericDraftPair, getBuildingArtUrl, syncTabButtons } from "../modal_base/navigation.ts";
+import { createScrollMemory } from "../modal_base/stack.ts";
 import type { Bank } from "../../scenes/bank.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 

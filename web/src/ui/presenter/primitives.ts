@@ -3,7 +3,9 @@ import type { IGameUIPrimitives, LandingCell, TalkPortraitInput, TalkPortraitSpe
 import type { PortScene } from "../../scenes/port.ts";
 import type { SeaScene } from "../../scenes/sea.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { getBuildingArtUrl, runDomInfoLines, runDomStoryCard, showWideNotice } from "../modal_base.ts";
+import { getBuildingArtUrl } from "../modal_base/navigation.ts";
+import { runDomInfoLines, runDomStoryCard } from "../modal_base/cards.ts";
+import { showWideNotice } from "../modal_base/dialog.ts";
 import { getBuildingLabel } from "../../game/speaker_names.ts";
 import { runDomDuelMove } from "../duel_hud.ts";
 import { runWideLandingRectPicker } from "../world_overlays.ts";

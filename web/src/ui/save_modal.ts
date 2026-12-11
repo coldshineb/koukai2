@@ -1,9 +1,10 @@
 // ui/save_modal.ts — 现代无限槽位存盘工作台（IndexedDB 本地保存 + JSON 备份导入导出）
 import type { SaveSlot } from "../save/format.ts";
-import { planSaveImport } from "../save/store.ts";
-import type { InspectedImport, SaveImportItem } from "../save/store.ts";
-import { createDomModal, createScrollMemory, runDomList, runDomYesNo, syncTabButtons } from "./modal_base.ts";
-import { isDomTitleEntryLocked, subscribeTitleEntryLock } from "./title_screen.ts";
+import { planSaveImport, type InspectedImport, type SaveImportItem } from "../save/store.ts";
+import { createDomModal, runDomList, runDomYesNo } from "./modal_base/modal.ts";
+import { createScrollMemory } from "./modal_base/stack.ts";
+import { syncTabButtons } from "./modal_base/navigation.ts";
+import { isDomTitleEntryLocked, subscribeTitleEntryLock } from "./title_screen/menu.ts";
 
 function fmtSaveHeroName(s: SaveSlot["summary"]): string {
   return s.heroName ? s.heroName.trim().replace(/\s+/g, "·") : `主角 #${s.heroId + 1}`;

@@ -1,19 +1,18 @@
-// 拆分说明：部分函数已移到 ui/info_modal/*.ts，这里重新导出原有的对外名字。
-import { MenuId } from "../model/flags.ts";
+import { MenuId, DiscoveryFlag, GameConst, ShipSlotFlag, SkillFlag, SeaWind } from "../model/flags.ts";
 import { MessageId } from "../text/message_ids.ts";
-import { DiscoveryFlag, GameConst, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
 import { CANNON_GUNNERY } from "../data/battle_data.ts";
 import { collectTradeLogEntries, fleetShipSlot, getPartySalaryUnit, hasTradeLogEntries, heroFleet, heroOrDockSlot, personPortrait } from "../model/world_helpers.ts";
 import { colonyEntry } from "../game/list_rows.ts";
 import { cleanText } from "../text/text_util.ts";
-import { createDomModal, createScrollMemory, getPersonPortraitSrc, syncTabButtons } from "./modal_base.ts";
+import { createDomModal } from "./modal_base/modal.ts";
+import { createScrollMemory, getPersonPortraitSrc } from "./modal_base/stack.ts";
+import { syncTabButtons } from "./modal_base/navigation.ts";
 import { UI_STR } from "./strings.ts";
 import { formatGaidenLogEntry } from "../game/gaiden_info.ts";
 import { renderPersonDetailsCard, renderPersonIdentityHead, renderPersonListItem, renderPersonStatGrid, renderShipDetailsCard } from "./info_cards.ts";
 import { element, mountMateWageForm } from "./info_modal/lord.ts";
 
 const INFO_TABS = ["舰队与积载", "人物", "发现物", "航海日志"] as const;
-export { runDomLordModal } from "./info_modal/lord.ts";
 
 export const INFO_HUB_TAB = {
   FLEET_CARGO: 0,
@@ -95,7 +94,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
       const renderFleetAndCargoTab = (root: HTMLElement) => {
         const fl = heroFleet(m);
         const admiral = m.person(fl.admiral);
-        const wind = Math.abs(((m.globals.portFlags & 0x38) >> 3) - fl.dir);
+        const wind = Math.abs(((m.globals.portFlags & SeaWind.DIR_MASK) >> 3) - fl.dir);
         let best = 10000, slow = fleetShipSlot(fl, 0), sumSail = 0, sumGuns = 0, sumX = 0, minDur = 100;
 
         for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {

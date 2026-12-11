@@ -9,25 +9,12 @@ import { crewRoleItems, itemCategoryItems, nameItems } from "../data/name_items.
 import type { GameContext } from "../ports/context.ts";
 import { calcCargoUsed, calcShipLoadTotal, calcShipSpeed } from "../domain/fleet.ts";
 import type { GameState } from "../model/state.ts";
-import { FleetFlag, GameConst, ShipSlotFlag } from "../model/flags.ts";
+import { FleetFlag, GameConst, ShipSlotFlag, Portrait, PersonTrait, PersonFace, PortRegion, ShipFlag } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";
-import {
-  WorldConst,
-  barmaidByRef,
-  canReleaseShipRecord,
-  collectAvailableCaptains,
-  getWorkState,
-  heroFleet,
-  heroOrDockSlot,
-  heroShipSlot,
-  setHeroMoney,
-  swapShipAndCrewSlots,
-  pickCrewSpeaker,
-  partyMembers,
-} from "../model/world_helpers.ts";
+import { WorldConst, barmaidByRef, canReleaseShipRecord, collectAvailableCaptains, heroFleet, heroOrDockSlot, heroShipSlot, setHeroMoney, swapShipAndCrewSlots, pickCrewSpeaker, partyMembers } from "../model/world_helpers.ts";
+import { getWorkState } from "../model/story/business.ts";
 import type { ListPicker, NameEditor, NumberInput } from "../ports/controls_api.ts";
-import { getUI } from "../ports/protocol.ts";
-import type { IGameUI, TalkPortraitInput } from "../ports/protocol.ts";
+import { getUI, type IGameUI, type TalkPortraitInput } from "../ports/protocol.ts";
 import type { PrintfArg } from "../text/printf.ts";
 import { cleanText } from "../text/text_util.ts";
 import { getBuildingLabel, resolvePersonSpeakerName } from "../game/speaker_names.ts";
@@ -47,14 +34,7 @@ import { matesMethods, type MatesMethods } from "./tavern/mates.ts";
 import { girlsMethods, type GirlsMethods } from "./tavern/girls.ts";
 import { WharfMethods } from "./wharf.ts";
 import { mixinMethods } from "../platform/mixin.ts";
-
-const bWarned = new Set<string>();
-const bTodo = (n: string): void => {
-  if (!bWarned.has(n)) {
-    bWarned.add(n);
-    console.warn("尚未移植: " + n);
-  }
-};
+import { warnOnce } from "../platform/warn_once.ts";
 
 export interface TavernTables {
   liquors: string[];
@@ -114,13 +94,13 @@ export class Buildings {
   worship = 0;
   mosque = 0;
   tradeSlot = 0;
-  captainSwapSlot = 0xff;
+  captainSwapSlot: number | null = null;
   deliveryCaptain = 0;
   fleetShipCount = 0;
   captainLimit = 0;
   dockedCount = 0;
   dockCapacity = 0;
-  dockList: number[] = [0xff, 0xff, 0xff, 0xff, 0xff];
+  dockList: (number | null)[] = [null, null, null, null, null];
   tvA = 0;
   girl = 0;
   aef0 = 0;
@@ -169,7 +149,7 @@ export class Buildings {
     return this.c.messageString!(n, ...args);
   }
 
-  // 解析人物头像规格：同时支持具名头像 (0..127)、人物拼合头像 (portrait & 0xc000) 与随机无名头像 (n >= 0x78)
+  // 解析人物头像规格：同时支持具名头像 (0..127)、人物拼合头像 (portrait & 0xc000) 与随机无名头像 (n >= WorldConst.TOTAL_PERSONS)
   resolvePersonPortrait(n: number): {
     portraitId: number | null;
     portraitComposed?: { type: number; parts: number } | null;
@@ -177,18 +157,18 @@ export class Buildings {
   } {
     const { sys } = this.c;
     const m = this.m;
-    if (n >= 0x78) {
+    if (n >= WorldConst.TOTAL_PERSONS) {
       return {
         portraitId: null,
-        portraitComposed: { type: sys.rng.random(7), parts: sys.rng.random(0x3fff) | 0xc000 },
+        portraitComposed: { type: sys.rng.random(7), parts: sys.rng.random(Portrait.PARTS_MASK) | Portrait.COMPOSED },
         speaker: this._curBuildingKind === 1 ? "酒馆客人" : (this._curBuildingName || null),
       };
     }
     const p = m.person(n);
     const parts = p.portrait;
     const speaker = resolvePersonSpeakerName(this.c, n);
-    if (parts & 0xc000) {
-      return { portraitId: null, portraitComposed: { type: p.face & 15, parts }, speaker };
+    if (parts & Portrait.COMPOSED) {
+      return { portraitId: null, portraitComposed: { type: p.face & PersonFace.NATION_MASK, parts }, speaker };
     }
     return { portraitId: parts, portraitComposed: null, speaker };
   }
@@ -250,7 +230,7 @@ export class Buildings {
   // 本港可在旅馆交谈的人物（不在酒馆的）；total 是本港人物总数
   portTalkers(): { talkers: number[]; total: number } {
     const all = this.portPersonsAll();
-    return { talkers: all.filter(n => !(this.m.person(n).flags & 0x10)), total: all.length };
+    return { talkers: all.filter(n => !(this.m.person(n).flags & PersonTrait.IN_TAVERN)), total: all.length };
   }
 
   // 在本港的人物 (主角除外, +31 bit5): 停留港 = 本港, 或在主角舰队, 或所属舰队停泊在本港
@@ -263,7 +243,7 @@ export class Buildings {
     for (let i = 0; i < WorldConst.TOTAL_PERSONS; i++) {
       if (i === g.hero) continue;
       const p = m.person(i);
-      if (!(p.face & 0x20)) continue;
+      if (!(p.face & PersonFace.ACTIVE)) continue;
       const f = p.fleet;
       if (p.stayPort === this.port || f === hFleet) {
         L.push(i);
@@ -295,7 +275,7 @@ export class Buildings {
         case 9: return await (this.itemM ??= new ItemShop(this)).run();            // itemshop.ts
         case 10: return await this.church();
         case 11: return await this.fortune();
-        default: bTodo(["交易所", "酒馆", "造船厂", "码头", "旅馆", "王宫", "事务所", "住宅", "银行?", "道具店", "教会", "占卜师"][k] + " (1fd9 段建筑 " + k + ")");
+        default: warnOnce("未知的建筑种类 " + k);
       }
     } finally {
       restoreCtx();
@@ -348,7 +328,7 @@ export class Buildings {
   }
 
   // ---------- 对话窗口 (上方 = 主角/对象, 下方 = 店家/路人) ----------
-  // 上方窗口 (0x0d, 0x10) 人物 n 发言; n >= 0x78 为随机无名人物
+  // 上方窗口 (0x0d, 0x10) 人物 n 发言; n >= WorldConst.TOTAL_PERSONS 为随机无名人物
   talkTop(n: number): void {
     this.beginWideTalk(() => this.resolvePersonPortrait(n));
   }
@@ -358,7 +338,7 @@ export class Buildings {
     const { sys } = this.c;
     this.beginWideTalk(() => ({
       portraitId: null,
-      portraitComposed: { type: sys.rng.random(7), parts: sys.rng.random(0x3fff) | 0xc000 },
+      portraitComposed: { type: sys.rng.random(7), parts: sys.rng.random(Portrait.PARTS_MASK) | Portrait.COMPOSED },
       speaker: this._curBuildingKind === 1 ? "酒馆客人" : (this._curBuildingName || "路人"),
     }));
   }
@@ -399,10 +379,10 @@ export class Buildings {
         }
       }
     }
-    for (let i = 10; i < 0x27; i++) {
+    for (let i = 10; i < WorldConst.TOTAL_SHIPS - 1; i++) {
       const f = this.slotState(i);
       if (f === ShipSlotFlag.ACTIVE || f === ShipSlotFlag.BUILDING) continue;
-      for (let j = i + 1; j < 0x28; j++) {
+      for (let j = i + 1; j < WorldConst.TOTAL_SHIPS; j++) {
         if (this.slotState(j) === ShipSlotFlag.ACTIVE) {
           this.swapSlots(i, j);
           break;
@@ -454,9 +434,9 @@ export class Buildings {
   shipPrice(slot: number): number {
     const m = this.m;
     const ship = m.ship(heroOrDockSlot(m, slot).ship);
-    const T = m.shipType(ship.type).price;
+    const T = m.shipType(ship.typeId).price;
     const q = Math.trunc(T * 4 / 5);
-    const r = Math.trunc(T * (ship.flags & 7) / 10);
+    const r = Math.trunc(T * (ship.flags & ShipFlag.MATERIAL_MASK) / 10);
     return Math.trunc(((q + r) * (this.priceIndex() + 50)) / 100) * 10;
   }
 
@@ -467,7 +447,7 @@ export class Buildings {
     const S = heroOrDockSlot(m, slot);
     if (canReleaseShipRecord(m, slot)) {
       const ship = m.ship(S.ship);
-      ship.type = GameConst.EMPTY_SLOT;
+      ship.type = null;
       ship.maxGuns = 0;
       ship.flags = 0;
       ship.maxCargo = 0;
@@ -493,8 +473,8 @@ export class Buildings {
     M.captain = GameConst.EMPTY_SLOT;
     M.morale = 0;
     M.figurehead = 0;
-    M.navRatio = 0x19;
-    M.navRatio = 0x32;                                    // 原版连写两次 navRatio (lookRatio 不变)
+    M.navRatio = 25;
+    M.navRatio = 50;                                    // 原版连写两次 navRatio (lookRatio 不变)
   }
 
   // 造新船 / 买旧船 / 改造 ----------
@@ -511,14 +491,14 @@ export class Buildings {
 
   nameInput(): NameEditor { return (this.c.nameInput ??= this.ui.primitives.createNameInput()); }
 
-  // 担任职务 role 的船员 (船员栏), 没有 = FF
-  roleMember(role: number): number {
+  // 担任职务 role 的船员 (船员栏), 没有 = null
+  roleMember(role: number): number | null {
     const m = this.m;
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
       const n = m.partyCrew(i);
       if (n !== null && m.person(n).role === role) return n;
     }
-    return GameConst.EMPTY_SLOT;
+    return null;
   }
 
   // 折抵旧船剩余货物重新分配 ----------
@@ -537,7 +517,7 @@ export class Buildings {
   // 船位 slot 的总载重 = 已用载货 + 炮重 + 水手 (写到船员配置 +0a)
   loadTotal(slot: number): number {
     const S = heroOrDockSlot(this.m, slot);
-    return calcShipLoadTotal(this.cargoUsed(slot), this.LO.gunWeight[S.flags & 7], S.guns, S.crew);
+    return calcShipLoadTotal(this.cargoUsed(slot), this.LO.gunWeight[S.flags & ShipSlotFlag.CANNON_MASK], S.guns, S.crew);
   }
 
   // 船速
@@ -545,7 +525,7 @@ export class Buildings {
     const m = this.m;
     const S = heroOrDockSlot(m, slot);
     const ship = m.ship(S.ship);
-    const t = ship.type;
+    const t = ship.typeId;
     const T = m.shipType(t);
     const M = m.crewSlot(slot);
     const P = m.person(M.captain);
@@ -566,7 +546,7 @@ export class Buildings {
   investSupport(amount: number, ind = this.m.portEconomy(this.port).industry): void {      // 交易所: 以商业值 (+0) 为基准
     const m = this.m;
     const E = m.portEconomy(this.port);
-    const nat = m.heroPerson().face & 15;
+    const nat = m.heroPerson().face & PersonFace.NATION_MASK;
     const q = Math.trunc(amount / ind);
     let v: number;
     if (nat !== 6) {
@@ -609,12 +589,12 @@ export class Buildings {
     const m = this.m;
     const E = m.portEconomy(this.port);
     const P = m.port(this.port);
-    const nat = m.heroPerson().face & 15;
+    const nat = m.heroPerson().face & PersonFace.NATION_MASK;
     const D = m.heroInfo();
-    const old = P.region & WorldConst.PORT_OWNER_MASK;
+    const old = P.region & PortRegion.OWNER_MASK;
     let owner = 6;
-    for (let i = 0; i < 6; i++) if (E.getInfluence(i) >= 0x4b) owner = i;
-    P.region = (P.region & 0xf8) | owner;
+    for (let i = 0; i < 6; i++) if (E.getInfluence(i) >= 75) owner = i;
+    P.region = (P.region & ~PortRegion.OWNER_MASK) | owner;
     if (old !== 6 && owner !== old && old !== nat) {
       D.setCountryStanding(old, D.getCountryStanding(old) - Math.min(5, D.getCountryStanding(old)));
     }

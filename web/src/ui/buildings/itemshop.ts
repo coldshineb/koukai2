@@ -1,10 +1,11 @@
-import { MenuId } from "../../model/flags.ts";
+import { MenuId, GameConst, ItemFlag } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/itemshop.ts — 道具店一体化工作台
-import { GameConst, ItemFlag } from "../../model/flags.ts";
 import { calcItemBuyPrice, calcItemHaggleSellPrice, calcItemSellBasePrice } from "../../domain/economy.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
+import { createDomModal } from "../modal_base/modal.ts";
+import { createScrollMemory } from "../modal_base/stack.ts";
+import { getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base/navigation.ts";
 import type { ItemShop } from "../../scenes/itemshop.ts";
 import { capMsg, fmtMoneyPill } from "./shared.ts";
 import { inventoryItems } from "../../model/world_helpers.ts";
@@ -179,10 +180,10 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
         const lvItems = c.menuItems!(MenuId.ITEM_GRADES);
         let powerBadge = "";
         if (itemType <= 3) {
-          const gIdx = itemVal >= 0x23 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 5) / 6)));
+          const gIdx = itemVal >= 35 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 5) / 6)));
           powerBadge = `攻击力 · ${cleanText(lvItems[gIdx] ?? "")}`;
         } else if (itemType === 6) {
-          const gIdx = itemVal > 0x28 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 10) / 10)));
+          const gIdx = itemVal > 40 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 10) / 10)));
           powerBadge = `防御力 · ${cleanText(lvItems[gIdx] ?? "")}`;
         }
 

@@ -28,7 +28,7 @@
     "test:save": "npm run test:bundle && node tools/emu/save_tests.js && node tools/emu/platform_storage_tests.mjs",
     "test:ui": "node tools/emu/ui_modal_tests.mjs && node tools/emu/building_workbenches_tests.mjs",
     "test:keepalive": "node tools/emu/keep_alive_tests.mjs",
-    "test:story": "node tools/emu/story_doc_tests.mjs && node tools/emu/story_tests.mjs && node tools/emu/story_property_tests.mjs && node tools/emu/commission_regressions.mjs && node tools/emu/story_crew_regressions.mjs",
+    "test:story": "node tools/emu/story_doc_tests.mjs && node tools/emu/story_tests.mjs && node tools/emu/story_property_tests.mjs && node tools/emu/commission_regressions.mjs && node tools/emu/story_crew_regressions.mjs && node tools/emu/story_case_tests.mjs && node tools/emu/story_replay_tests.mjs",
     "test:soak": "node tools/emu/soak_tests.mjs 40 1",
     "test:gaiden": "node tools/emu/gaiden_tests.mjs && node tools/emu/gaiden_combat_story_regressions.mjs && node tools/emu/gaiden_voyage_tests.mjs && node tools/emu/gaiden_stage_regressions.mjs"
   },

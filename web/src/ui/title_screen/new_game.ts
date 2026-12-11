@@ -1,5 +1,5 @@
 // ui/title_screen/new_game.ts — 新游戏主人公选择
-import { createDomModal } from "../modal_base.ts";
+import { createDomModal } from "../modal_base/modal.ts";
 import { titleEntryLocked, subscribeTitleEntryLock } from "./menu.ts";
 
 const HERO_ORIGINS = [

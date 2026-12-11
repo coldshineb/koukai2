@@ -1,7 +1,7 @@
 // ui/expedition_modal/hero.ts — 主角页
-import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
+import { GameConst, ShipSlotFlag, SkillFlag } from "../../model/flags.ts";
 import { fleetShipSlot, heroFleet } from "../../model/world_helpers.ts";
-import { createSegGroup } from "../modal_base.ts";
+import { createSegGroup } from "../modal_base/modal.ts";
 import { getBankTotal, syncGameVisuals, setBankTotal, PIRATE_RANK_NAMES, RANK_NAMES, makeNumEditor, COUNTRY_NAMES, decText, STAT_LABELS, SKILL_ITEMS } from "./shared.ts";
 import { renderContents } from "./window.ts";
 
@@ -175,7 +175,7 @@ export function renderHeroTab(root: HTMLElement, ctx: any): void {
     for (let i = 0; i < 8; i++) hero.setStats(i, 100);
     hero.navLevel = Math.max(hero.navLevel, 50);
     hero.battleLevel = Math.max(hero.battleLevel, 50);
-    hero.skills |= 0x1f;
+    hero.skills |= SkillFlag.ALL;
     syncGameVisuals(ctx, "已强化主角全属性与技能");
     renderContents();
   });

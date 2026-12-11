@@ -1,17 +1,16 @@
 // app/title.ts — 开机流程与标题菜单 (main)
-// 与原版的差异: 依需求移除说明书密码确认 (main 中的)；标题菜单没有「结束游戏」。
+// 与原版的差异: 依需求移除说明书密码确认；标题菜单没有「结束游戏」。
 import type { GameContext } from "../ports/context.ts";
 import { namedWorldFromSave, type SaveSlot } from "../save/format.ts";
 import { SaveStore } from "../save/store.ts";
 import { NewGame } from "../game/newgame.ts";
-import { loadPortAssets } from "../scenes/port.ts";
-import { GameConst, OptionFlag } from "../model/flags.ts";
+import { loadPortAssets } from "../scenes/port/util.ts";
+import { GameConst, OptionFlag, Weather } from "../model/flags.ts";
 import { completePendingStoryCrew } from "../model/story/crew.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import type { NamedWorldState } from "../model/named_state.ts";
 import { activateCampaign } from "../game/campaign_switch.ts";
-import { getUI } from "../ports/protocol.ts";
-import type { IGameUI } from "../ports/protocol.ts";
+import { getUI, type IGameUI } from "../ports/protocol.ts";
 
 export const SONG_TITLE = 3;
 
@@ -33,7 +32,7 @@ export class Title {
     scr!.clear();
     await this.ui.stage.initTitlePalette();
     // 鼠标初始位置在右下角 (0x27F, 0x18F)
-    Object.assign(this.c.sys!.mouse, { x: 0x27f, y: 0x18f });
+    Object.assign(this.c.sys!.mouse, { x: 639, y: 399 });
   }
 
   // restart: 功能「结束游戏」后回到标题，以 DATA1 #15 重新加载初始状态
@@ -178,7 +177,7 @@ export class Title {
     const g = this.c.state!.model.globals;
     const sfx = this.c.sfx;
     sfx?.off();
-    if ((g.weather & 15) === 1) {
+    if ((g.weather & Weather.KIND_MASK) === 1) {
       sfx?.voice(0x0c5a);
       sfx?.note(0x30);
     }

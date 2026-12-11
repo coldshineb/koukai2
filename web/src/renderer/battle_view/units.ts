@@ -2,6 +2,8 @@
 import { fortressSpriteIndex, isSeaFortressType } from "../../domain/gaiden_fortress.ts";
 import { shipSlotByRef } from "../../model/world_helpers.ts";
 import { type BattleViewport, visibleGridBounds, smoothStateBox, hexCenter, traceHex, DIR_VEC, battleModeFromTime } from "./terrain.ts";
+import { ShipOrder, Affiliation } from "../../model/battle_state.ts";
+import { ShipFlag } from "../../model/flags.ts";
 
 export function drawBattleShips(
   ctx: CanvasRenderingContext2D,
@@ -62,7 +64,7 @@ export function drawBattleShips(
       const shipRec = m.ship(S.ship);
       const shipType = shipRec.type;
       const isFort = Boolean(m.isGaiden && isSeaFortressType(shipType));
-      const destroyed = !S.durability || Boolean(battle.combat.ship(B).orders & 0x40);
+      const destroyed = !S.durability || Boolean(battle.combat.ship(B).orders & ShipOrder.OUT);
       if (destroyed && !isFort) continue;
 
       const [gx, gy] = battle.pos(B);
@@ -107,11 +109,11 @@ export function drawBattleShips(
       const sy = cy0 + vy * scale;
 
       const fl = battle.combat.ship(B).affiliation;
-      const isPlayerSide = Boolean(fl & 0x80);
-      const isAllyReinforce = isPlayerSide && Boolean(fl & 0x40);
+      const isPlayerSide = Boolean(fl & Affiliation.PLAYER_SIDE);
+      const isAllyReinforce = isPlayerSide && Boolean(fl & Affiliation.REINFORCEMENT);
       const dir = battle.combat.ship(B).direction % 6;
       let spriteRow = isPlayerSide ? 0 : 1;
-      if (!(shipRec.flags & 0x10)) spriteRow += 2;
+      if (!(shipRec.flags & ShipFlag.LARGE)) spriteRow += 2;
 
       list.push({
         B,
@@ -123,7 +125,7 @@ export function drawBattleShips(
         isPlayerSide,
         isAllyReinforce,
         isFlag: flagAddr === B,
-        slotIdx: fl & 0x0f,
+        slotIdx: fl & Affiliation.INDEX_MASK,
         crew: S.crew,
         dur: S.durability,
         maxDur: S.maxDurability,
@@ -239,7 +241,7 @@ export function drawBattleShips(
 
     // 4) 清晰现代舰号角标与受损耐久血条
     if (!sh.destroyed) {
-      const badgeX = sh.sx + ((sh.fl & 0x20) ? 10 : -11) * scale;
+      const badgeX = sh.sx + ((sh.fl & Affiliation.REINFORCEMENT_SLOT) ? 10 : -11) * scale;
       const badgeY = drawY - 12 * scale;
       const bw = (sh.isFlag ? 20 : 15) * Math.max(0.85, scale * 0.62);
       const bh = 13 * Math.max(0.85, scale * 0.62);

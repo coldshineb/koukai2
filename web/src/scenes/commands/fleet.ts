@@ -1,9 +1,8 @@
 // scenes/commands/fleet.ts — Commands: 舰队管理、舰船与船员设定
 // 这组方法由 commands.ts 的 mixinMethods 挂到 Commands.prototype 上； 方法里的 this 即 Commands（ThisType）。
 import type { Commands } from "../commands.ts";
-import { MenuId } from "../../model/flags.ts";
+import { MenuId, PortRegion, FleetFlag, SeaFlag2, GameConst, ShipSlotFlag } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
-import { GameConst, SeaFlag2, ShipSlotFlag } from "../../model/flags.ts";
 import { WorldConst, getPartySalaryUnit, heroFleet, heroOrDockSlot, heroShipSlot, setPartySalaryUnit, partyMembers, inventoryItems } from "../../model/world_helpers.ts";
 import { GOODS_CATEGORY_ENDS } from "../../data/fleet_tables.ts";
 
@@ -21,11 +20,11 @@ export const fleetMethods = {
     for (let p = 0; p < WorldConst.NORMAL_PORTS; p++) {
       const R = m.port(p);
       const E = m.portEconomy(p);
-      const pr = E.getPrices(cat) + 0x32;
+      const pr = E.getPrices(cat) + 50;
       const v = E.specialtyGood === g
         ? Math.trunc(pr * E.specialtyBase / 200)
         : Math.trunc(pr * m.regionPrice(E.priceRegion).getSellBase(g) / 100);                        // 地区价
-      if (v > best && (R.region & 0x40)) {
+      if (v > best && (R.region & PortRegion.VISITED)) {
         best = v;
         port = p;
       }
@@ -69,7 +68,7 @@ export const fleetMethods = {
     const crew = partyMembers(this.m);
     const s = await b.listSel().select(0x89, crew, roleName ? `任命${roleName}` : "人事变更");
     if (s === -1) return;
-    const cur = k < 3 ? this.posts[k] : 0;
+    const cur = k < 3 ? this.posts[k] : null;
     const p = crew[s];
     const P = m.person(p);
     const r = P.role;
@@ -77,8 +76,8 @@ export const fleetMethods = {
       await this.ui.primitives.notice(() => this.c.messageString!(MessageId.CaptainCannotChangeRole, P.givenName, roles[3 + k]));
       return;
     }
-    if (r >= 3 && r <= 5) this.posts[r - 3] = 0xff;
-    if (cur < 0x78) m.person(cur).role = 6;
+    if (r >= 3 && r <= 5) this.posts[r - 3] = null;
+    if (cur !== null && cur < WorldConst.TOTAL_PERSONS) m.person(cur).role = 6;
     P.role = k + 3;
     if (k < 3) this.posts[k] = p;
     await this.ui.primitives.notice(() => this.c.messageString!(MessageId.AssignCrewRole, P.givenName, roles[P.role]));
@@ -129,16 +128,16 @@ export const fleetMethods = {
     const m = this.m;
     const g = m.globals;
     const atSea = g.port === null;
-    const isNight = atSea && (this.c.rt!.time < 0x0f || this.c.rt!.time >= 0x3c);
+    const isNight = atSea && (this.c.rt!.time < 15 || this.c.rt!.time >= 60);
     let nearFleets = 0;
     if (atSea) {
       const HF = heroFleet(m);
       const hx = HF.x;
       const hy = HF.y;
       const hero = g.hero;
-      for (let k = 0; k < 0x46; k++) {
+      for (let k = 0; k < WorldConst.TOTAL_FLEETS; k++) {
         const F = m.fleet(k);
-        if (!(F.flags & 1) || (F.flags & 0x10) || F.admiral === hero) continue;
+        if (!(F.flags & FleetFlag.AT_SEA) || (F.flags & FleetFlag.IN_PORT) || F.admiral === hero) continue;
         const fx = F.x;
         const fy = F.y;
         if (Math.abs(fx - hx) <= 2 && Math.abs(fy - hy) <= 2) nearFleets++;
@@ -146,7 +145,7 @@ export const fleetMethods = {
     }
     const waterPct = m.party.waterRation;
     const foodPct = m.party.foodRation;
-    const div = (g.seaFlags2 & 0x18) ? 200 : 100;
+    const div = (g.seaFlags2 & SeaFlag2.LANDED_MASK) ? 200 : 100;
     let shipCount = 0;
     let totalCrew = 0;
     let waterRaw = 0;
@@ -236,7 +235,7 @@ export const fleetMethods = {
       }
     }
     const person = m.person(p);
-    return { idx, person, current: 10 * getPartySalaryUnit(m, idx), max: 2000, locked: person.loyalty >= 0x50 };
+    return { idx, person, current: 10 * getPartySalaryUnit(m, idx), max: 2000, locked: person.loyalty >= 80 };
   },
 
   applyWage({ idx, person, current }: { idx: number; person: { loyalty: number }; current: number }, value: number): void {
@@ -282,7 +281,7 @@ export const fleetMethods = {
       if (!inventoryItems(this.m).length) menu!.disabled |= 0x10;
       const r = await this.popMenu(0xe0, items, "航海术");
       switch (r) {
-        case 0: await this.p.delegate?.(); done = 1; break;              // 委任 (以下 4 项在港时禁用; scenes/sea.js)
+        case 0: await this.p.delegate?.(); done = 1; break;              // 委任 (以下 4 项在港时禁用)
         case 1: await this.p.stopToggle?.(); done = 1; break;            // 停船 / 出航
         case 2: await this.p.dock?.(); done = 1; break;                  // 靠港
         case 3: await this.p.land?.(); done = 1; break;                  // 登陆

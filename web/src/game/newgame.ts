@@ -8,7 +8,7 @@ import type { GameContext } from "../ports/context.ts";
 import type { Rng } from "../platform/sys.ts";
 import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
-import { DiscoveryFlag, FleetFlag, SkillId } from "../model/flags.ts";
+import { DiscoveryFlag, FleetFlag, SkillId, PortRegion, ItemId } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";
 import {
   clearExploreMap,
@@ -21,6 +21,7 @@ import { nameItems } from "../data/name_items.ts";
 import { activateCampaign } from "./campaign_switch.ts";
 import type { GameState } from "../model/state.ts";
 import type { PrintfArg } from "../text/printf.ts";
+import { SEA_WORLD_H, SEA_CELL, SEA_PAGE_W } from "../data/sea_map.ts";
 
 /** 本篇六位主角的介绍及初始技能，按主角编号排列。 */
 export const HERO_PROFILES = [
@@ -199,7 +200,7 @@ export class NewGame {
     const p = m.heroPerson();
     const fl = m.fleet(p.fleet);
     fl.flags |= FleetFlag.AT_SEA;
-    p.setStats(7, rng.random(0x65));
+    p.setStats(7, rng.random(101));
     if (m.isGaiden) {
       // 外传保留 world_miranda / world_salvador 指定的初始港口 (热那亚=8 / 阿尔及尔=4)
       // 并将 lastPort 重置为 EMPTY_SLOT，确保首次进港执行 initNpcs() 与码头定位
@@ -208,7 +209,7 @@ export class NewGame {
     } else {
       g.port = fl.homePort;                                               // 出发港
     }
-    m.port(g.port!).region |= 0x50;
+    m.port(g.port!).region |= (PortRegion.DISCOVERED | PortRegion.VISITED);
     this.shuffleDiscoveries(rng);
     this.mapView();
     this.c.rt = { year: g.year, month: g.month, day: g.day, time: g.time };
@@ -233,9 +234,9 @@ export class NewGame {
     for (let n = 0; n < 10;) {
       const k = rng.random(98);
       const d = m.discovery(k);
-      if ((d.flags & DiscoveryFlag.FOUND) && d.item < 0x5a) {
-        d.item = n + 0x5a;
-        m.item(0x50 + n).power = k;
+      if ((d.flags & DiscoveryFlag.FOUND) && d.item < ItemId.TREASURE_DISCOVERY_BASE) {
+        d.item = n + ItemId.TREASURE_DISCOVERY_BASE;
+        m.item(ItemId.TREASURE_MAP_FIRST + n).power = k;
         n++;
       }
     }
@@ -247,13 +248,13 @@ export class NewGame {
     const g = m.globals;
     const fl = m.fleet(m.heroPerson().fleet);
     const x = fl.x;
-    const base = Math.trunc(x / 0x2d0) * 0x2d0;
+    const base = Math.trunc(x / SEA_PAGE_W) * SEA_PAGE_W;
     let vx = x - 11;
     if (vx < base) vx = base;
-    else if (base + 0x2b8 <= vx) vx = base + 0x2b8;
+    else if (base + SEA_PAGE_W - SEA_CELL <= vx) vx = base + SEA_PAGE_W - SEA_CELL;
     let vy = fl.y - 11;
     if (vy < 0) vy = 0;
-    else if (0x420 <= vy) vy = 0x420;
+    else if (SEA_WORLD_H - SEA_CELL <= vy) vy = SEA_WORLD_H - SEA_CELL;
     g.seaViewX = vx;
     g.seaViewY = vy;
   }
@@ -262,8 +263,8 @@ export class NewGame {
   exploreStart(): void {
     const m = this.m;
     clearExploreMap(m);
-    for (let row = 8; row <= 0x11; row++) {
-      for (let col = 4; col <= 0x10; col++) {
+    for (let row = 8; row <= 17; row++) {
+      for (let col = 4; col <= 16; col++) {
         markWorldCellExplored(m, col, row);
       }
     }

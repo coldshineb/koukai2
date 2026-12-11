@@ -1,9 +1,10 @@
 // ui/expedition_modal/villages.ts — 发现物 / 村落页
-import { DiscoveryFlag } from "../../model/flags.ts";
+import { DiscoveryFlag, PortRegion } from "../../model/flags.ts";
 import { WorldConst, heroFleet } from "../../model/world_helpers.ts";
 import { state, type VillageFilter, decText, formatLatLon, getColonyEntry, DISC_KIND_NAMES, syncGameVisuals } from "./shared.ts";
 import { makeChipRow, renderContents } from "./window.ts";
 import { drawWorldPins } from "./ports.ts";
+import { SEA_WORLD_W } from "../../data/sea_map.ts";
 
 export function renderVillagesTab(root: HTMLElement, ctx: any): void {
   const m = ctx.state.model;
@@ -14,12 +15,12 @@ export function renderVillagesTab(root: HTMLElement, ctx: any): void {
   let unfoundActive = 0, seaFound = 0, knownUnrep = 0, supplyUnfound = 0;
   for (let i = 0; i < WorldConst.TOTAL_DISCOVERIES; i++) {
     const f = m.discovery(i).flags;
-    if (!(f & 0xc0)) unfoundActive++;
-    else if ((f & 0x40) && !(f & DiscoveryFlag.KNOWN) && !(f & DiscoveryFlag.FOUND)) seaFound++;
+    if (!(f & (DiscoveryFlag.SEEN_AT_SEA | DiscoveryFlag.FOUND))) unfoundActive++;
+    else if ((f & DiscoveryFlag.SEEN_AT_SEA) && !(f & DiscoveryFlag.KNOWN) && !(f & DiscoveryFlag.FOUND)) seaFound++;
     if ((f & DiscoveryFlag.KNOWN) && !(f & DiscoveryFlag.FOUND)) knownUnrep++;
   }
   for (let i = WorldConst.NORMAL_PORTS; i < WorldConst.TOTAL_PORTS; i++) {
-    if (!(m.port(i).region & 0x30)) supplyUnfound++;
+    if (!(m.port(i).region & (PortRegion.DISCOVERED | PortRegion.HIDDEN))) supplyUnfound++;
   }
 
   const ctrl = document.createElement("div");
@@ -59,11 +60,11 @@ export function renderVillagesTab(root: HTMLElement, ctx: any): void {
     if (state.villageFilter === "supply_unfound") {
       for (let i = WorldConst.NORMAL_PORTS; i < WorldConst.TOTAL_PORTS; i++) {
         const pv = m.port(i);
-        if (pv.region & 0x30) continue;
+        if (pv.region & (PortRegion.DISCOVERED | PortRegion.HIDDEN)) continue;
         const name = decText(ctx, pv.name);
         if (q && !name.toLowerCase().includes(q) && !String(i).includes(q)) continue;
         const wx = pv.x, wy = pv.y;
-        const dx = Math.min(Math.abs(wx - fx), 0x870 - Math.abs(wx - fx));
+        const dx = Math.min(Math.abs(wx - fx), SEA_WORLD_W - Math.abs(wx - fx));
         const dist = Math.round(Math.hypot(dx, wy - fy));
         entries.push({
           key: 1000 + i, isSupply: true, id: i, name, cat: "补给港/聚落", imp: 0, flags: pv.region,
@@ -75,9 +76,9 @@ export function renderVillagesTab(root: HTMLElement, ctx: any): void {
       for (let i = 0; i < WorldConst.TOTAL_DISCOVERIES; i++) {
         const d = m.discovery(i);
         const f = d.flags;
-        const isSeaFoundOnly = (f & 0x40) !== 0 && !(f & DiscoveryFlag.KNOWN) && !(f & DiscoveryFlag.FOUND);
+        const isSeaFoundOnly = (f & DiscoveryFlag.SEEN_AT_SEA) !== 0 && !(f & DiscoveryFlag.KNOWN) && !(f & DiscoveryFlag.FOUND);
         const isKnownUnrep = (f & DiscoveryFlag.KNOWN) !== 0 && !(f & DiscoveryFlag.FOUND);
-        const isUnfoundActive = !(f & 0xc0);
+        const isUnfoundActive = !(f & (DiscoveryFlag.SEEN_AT_SEA | DiscoveryFlag.FOUND));
         if (state.villageFilter === "unfound_active" && !isUnfoundActive) continue;
         if (state.villageFilter === "sea_found" && !isSeaFoundOnly) continue;
         if (state.villageFilter === "known_unrep" && !isKnownUnrep) continue;
@@ -85,13 +86,13 @@ export function renderVillagesTab(root: HTMLElement, ctx: any): void {
         const { name, desc } = getColonyEntry(ctx, i);
         if (q && !name.toLowerCase().includes(q) && !desc.toLowerCase().includes(q) && !String(i).includes(q)) continue;
         const wx = d.x, wy = d.y;
-        const dx = Math.min(Math.abs(wx - fx), 0x870 - Math.abs(wx - fx));
+        const dx = Math.min(Math.abs(wx - fx), SEA_WORLD_W - Math.abs(wx - fx));
         const dist = Math.round(Math.hypot(dx, wy - fy));
         let statusText = "未发现";
         let statusCls = "muted";
         if (f & DiscoveryFlag.FOUND) { statusText = "已结案/未启用"; statusCls = "dim"; }
         else if (f & DiscoveryFlag.KNOWN) { statusText = "已调查"; statusCls = "ok"; }
-        else if (f & 0x40) { statusText = "已发现村落"; statusCls = "warn"; }
+        else if (f & DiscoveryFlag.SEEN_AT_SEA) { statusText = "已发现村落"; statusCls = "warn"; }
 
         entries.push({
           key: i, isSupply: false, id: i, name, cat: DISC_KIND_NAMES[f & DiscoveryFlag.KIND_MASK] ?? "未知",
@@ -136,18 +137,18 @@ export function renderVillagesTab(root: HTMLElement, ctx: any): void {
         toggleBtn.textContent = "标记已发现";
         toggleBtn.addEventListener("click", ev => {
           ev.stopPropagation();
-          m.port(e.id).region |= 0x50;
+          m.port(e.id).region |= (PortRegion.DISCOVERED | PortRegion.VISITED);
           syncGameVisuals(ctx, `已将补给港 ${e.name} 设为已发现`);
           renderContents();
         });
       } else {
-        const isFound = (e.flags & 0xc0) !== 0;
+        const isFound = (e.flags & (DiscoveryFlag.SEEN_AT_SEA | DiscoveryFlag.FOUND)) !== 0;
         toggleBtn.textContent = isFound ? "重置未发现" : "设为已发现";
         toggleBtn.addEventListener("click", ev => {
           ev.stopPropagation();
           const dv = m.discovery(e.id);
-          if (isFound) dv.flags = dv.flags & 0x07;
-          else dv.flags |= 0x40 | DiscoveryFlag.KNOWN;
+          if (isFound) dv.flags = dv.flags & DiscoveryFlag.KIND_MASK;
+          else dv.flags |= DiscoveryFlag.SEEN_AT_SEA | DiscoveryFlag.KNOWN;
           syncGameVisuals(ctx, `已更新 ${e.name} 状态`);
           renderContents();
         });

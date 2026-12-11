@@ -1,8 +1,11 @@
 // ui/controls/menu.ts — 菜单系统
 import type { MenuControl } from "../../ports/controls_api.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { lockWidePromptInput, runDomFloatingYesNo, runDomMenu, runDomYesNo } from "../modal_base.ts";
-import { runDomBattleMenu, runDomBattleYesNo, showDomBattleContinue } from "../battle_hud.ts";
+import { lockWidePromptInput } from "../modal_base/stack.ts";
+import { runDomFloatingYesNo } from "../modal_base/dialog.ts";
+import { runDomMenu, runDomYesNo } from "../modal_base/modal.ts";
+import { runDomBattleMenu, runDomBattleYesNo } from "../battle_hud/turn.ts";
+import { showDomBattleContinue } from "../battle_hud/root.ts";
 import { Key, MouseCode } from "../../platform/keys.ts";
 
 export interface MenuDeps {

@@ -87,13 +87,7 @@ export const warmupMethods = {
       return { done: finalized + readyPending, total };
     }
     return { done: finalized, total };
-  },
-
-  /** 在主标题空闲期无阻塞分步推进着色器编译，不提前分配大尺寸 FBO 避免卡顿 */
-  pollWarmup(_vw = 1280, _vh = 720): boolean {
-    if (!this.isReady()) return true;
-    return this.stepBackgroundCompile();
-  },
+  },
 
   flush(): void {
     if (this.isReady()) this.gl.flush();

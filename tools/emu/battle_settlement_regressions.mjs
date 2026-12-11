@@ -44,7 +44,7 @@ function prizes(count = 1) {
   m.globals.hero = 0; m.person(0).fleet = 0;
   for (let i = 0; i < 40; i++) {
     const s = U.heroOrDockSlot(m, i);
-    s.flags = 0; s.ship = 0xff; m.ship(i).type = 0xff; m.crewSlot(i).captain = 0xff;
+    s.flags = 0; s.ship = 0xff; m.ship(i).type = null; m.crewSlot(i).captain = 0xff;
   }
   for (let i = 0; i < U.GameConst.PARTY_SLOTS; i++) m.setPartyCrew(i, null);
   const owned = U.heroShipSlot(m, 0);
@@ -123,8 +123,8 @@ for (const which of ["full records", "nine active + one under construction", "no
 }
 test("record and berth limits are independent; reserved legacy ids and duplicate picks are not allocated", async () => {
   const { nb, c, state, m } = prizes(2);
-  for (let i = 0; i < 40; i++) m.ship(i).type = i === 1 || i === 2 ? 0xff : 3;
-  assign(m, 10, 1, 32); m.ship(1).type = 0xff; // occupied by an old dock slot even though its record looks empty
+  for (let i = 0; i < 40; i++) m.ship(i).type = i === 1 || i === 2 ? null : 3;
+  assign(m, 10, 1, 32); m.ship(1).type = null; // occupied by an old dock slot even though its record looks empty
   c.ui.workbenches.runBattleCaptureSelect = async (_, opts) => {
     assert.equal(opts.left, 1); assert.equal(opts.count, 2);
     return [{ index: -1 }, { index: 1 }, { index: 1 }, { index: 0 }];

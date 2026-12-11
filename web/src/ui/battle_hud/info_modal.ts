@@ -1,15 +1,17 @@
 // ui/battle_hud/info_modal.ts — 战场情报弹窗
 import { CANNON_WEIGHTS } from "../../data/port_rules.ts";
-import { createDomModal, createScrollMemory, getPersonPortraitSrc } from "../modal_base.ts";
+import { createDomModal } from "../modal_base/modal.ts";
+import { createScrollMemory, getPersonPortraitSrc } from "../modal_base/stack.ts";
 import type { NavalBattle } from "../../scenes/battle.ts";
 import { renderPersonDetailsCard, renderPersonIdentityHead, renderPersonListItem, renderPersonStatGrid, type PersonInfoMeta } from "../info_cards.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
+import { GameConst, ShipSlotFlag, PersonFace, SkillFlag } from "../../model/flags.ts";
 import { fleetByRef, fleetShipSlot, getPartySalaryUnit, personByRef, personPortrait, shipSlotByRef } from "../../model/world_helpers.ts";
 import type { PersonView, ShipSlotView, WorldModel } from "../../model/schema_views.ts";
 import { isFortressCoreProtected } from "../../domain/gaiden_fortress.ts";
 import { type BattleInfoTab, type BattleInfoData, type BattleInfoFleet, infoEl, makePill, makeBadge, makeKvRow, makeBarRow, makeSectionHeader, type FactionFilter } from "./widgets.ts";
 import { hideBattleHoverCard } from "./root.ts";
+import { ShipOrder, Affiliation } from "../../model/battle_state.ts";
 
 /** 宽屏海战情报。切换页签和条目时共用一个弹窗及输入锁。 */
 export function runDomBattleInfoModal(
@@ -62,17 +64,17 @@ export function runDomBattleInfoModal(
     if (!B) return false;
     const owner = fleetByShipPtr.get(B);
     if (owner) return isFleetAlly(owner);
-    return Boolean(battle.combat.ship(B).affiliation & 0x80);
+    return Boolean(battle.combat.ship(B).affiliation & Affiliation.PLAYER_SIDE);
   };
   const isFlagshipPtr = (B?: number, fleet?: BattleInfoFleet) => {
     if (!B) return false;
     const owner = fleet ?? fleetByShipPtr.get(B);
-    return owner ? owner.ships[0] === B : Boolean(battle.combat.ship(B).orders & 0x20);
+    return owner ? owner.ships[0] === B : Boolean(battle.combat.ship(B).orders & ShipOrder.FLAGSHIP);
   };
 
   const shipStatusMeta = (slot: ShipSlotView, B?: number): { text: string; badge: "ok" | "warn" | "muted" | "dim"; pill: "" | "ok" | "err" } => {
     if (!slot.durability) return { text: "已击沉", badge: "dim", pill: "err" };
-    if (B && (battle.combat.ship(B).orders & 0x40)) return { text: "已离场", badge: "muted", pill: "" };
+    if (B && (battle.combat.ship(B).orders & ShipOrder.OUT)) return { text: "已离场", badge: "muted", pill: "" };
     if (!slot.crew) return { text: "无人船", badge: "warn", pill: "" };
     if (B && isFortressCoreProtected(battle, B)) return { text: "炮台保护中", badge: "warn", pill: "" };
     if (B) return { text: "在战场", badge: "ok", pill: "ok" };
@@ -87,8 +89,8 @@ export function runDomBattleInfoModal(
     const ally = isShipAlly(B, ownerFleet);
     const flagship = isFlagshipPtr(B, ownerFleet);
     const ship = m.ship(slot.ship);
-    const type = m.shipType(ship.type);
-    const typeName = dec(m.ship(ship.type + 0x28).name);
+    const type = m.shipType(ship.typeId);
+    const typeName = dec(m.ship(ship.typeId + 40).name);
     const st = shipStatusMeta(slot, B);
     const heroSlotIdx = heroSlotIndexByRef.get(slot.ref);
     const isHeroShip = heroSlotIdx !== undefined;
@@ -100,7 +102,7 @@ export function runDomBattleInfoModal(
 
     // 顶部舰船图 + 4 格核心战况指标（与情报中心舰船页保持同等紧凑比例）
     const heroBox = infoEl("div", "uw2-action-box uw2-ship-hero-row");
-    const shipUrl = art?.shipUrl?.(ship.type);
+    const shipUrl = art?.shipUrl?.(ship.typeId);
     if (shipUrl) {
       const img = document.createElement("img");
       img.src = shipUrl;
@@ -126,7 +128,7 @@ export function runDomBattleInfoModal(
       const power = battle.combat.ship(B).power;
       const morale = battle.combat.ship(B).morale;
       const range = battle.combat.ship(B).range;
-      const speedVal = isHeroShip && (battle.combat.ship(B).affiliation & 0x80) && typeof bObj?.shipSpeed === "function"
+      const speedVal = isHeroShip && (battle.combat.ship(B).affiliation & Affiliation.PLAYER_SIDE) && typeof bObj?.shipSpeed === "function"
         ? `${(bObj.shipSpeed(heroSlotIdx) + 1) >> 1} 节`
         : null;
       const miniCells: Array<[string, string | number]> = [
@@ -323,8 +325,8 @@ export function runDomBattleInfoModal(
       navExp: p.navExp,
       battleLevel: p.battleLevel,
       battleExp: p.battleExp,
-      nation: nations[p.face & 0x0f] ? dec(nations[p.face & 0x0f]) : "—",
-      skills: skills.map((sk, i) => ({ label: dec(sk), owned: Boolean(p.skills & (0x10 >> i)) })),
+      nation: nations[p.face & PersonFace.NATION_MASK] ? dec(nations[p.face & PersonFace.NATION_MASK]) : "—",
+      skills: skills.map((sk, i) => ({ label: dec(sk), owned: Boolean(p.skills & (SkillFlag.SURVEY >> i)) })),
     };
 
     const card = infoEl("div", "uw2-split uw2-talk-card");
@@ -371,7 +373,7 @@ export function runDomBattleInfoModal(
       if ((slot.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
       ships.push(slot);
       const B = bySlot.get(slot.ref);
-      if (slot.durability > 0 && !(B && (battle.combat.ship(B).orders & 0x40))) aliveCount++;
+      if (slot.durability > 0 && !(B && (battle.combat.ship(B).orders & ShipOrder.OUT))) aliveCount++;
       totalCrew += slot.crew;
       totalCannons += slot.guns;
       minDur = Math.min(minDur, slot.durability);
@@ -422,7 +424,7 @@ export function runDomBattleInfoModal(
     ships.forEach(slot => {
       const B = bySlot.get(slot.ref);
       const ship = m.ship(slot.ship);
-      const typeName = dec(m.ship(ship.type + 0x28).name);
+      const typeName = dec(m.ship(ship.typeId + 40).name);
       const st = shipStatusMeta(slot, B);
       const row = document.createElement("button");
       row.type = "button";
@@ -465,7 +467,7 @@ export function runDomBattleInfoModal(
       const slot = shipSlot(B);
       const ship = m.ship(slot.ship);
       const f = battle.combat.ship(B).orders;
-      const num = (battle.combat.ship(B).affiliation & 0x0f) + 1;
+      const num = (battle.combat.ship(B).affiliation & Affiliation.INDEX_MASK) + 1;
 
       const card = infoEl("div", "uw2-action-box");
       const topRow = infoEl("div", "uw2-info-head-row");
@@ -477,20 +479,20 @@ export function runDomBattleInfoModal(
       if (B === flag) {
         tags.appendChild(makePill("提督指挥", "is-gold"));
       } else {
-        const form = (f & 8) ? "撤离" : (f & 4) ? "集结" : "分散";
-        const stance = (f & 1) ? "攻势" : "守势";
-        const strat = (f & 2) ? "攻击" : "退避";
-        const tactic = (f & 0x10) ? "炮击" : "肉搏";
+        const form = (f & ShipOrder.RETREAT) ? "撤离" : (f & ShipOrder.CONCENTRATE) ? "集结" : "分散";
+        const stance = (f & ShipOrder.OFFENSIVE) ? "攻势" : "守势";
+        const strat = (f & ShipOrder.ATTACK) ? "攻击" : "退避";
+        const tactic = (f & ShipOrder.GUNNERY) ? "炮击" : "肉搏";
         tags.append(
-          makeBadge(form, (f & 8) ? "warn" : "muted"),
-          makePill(stance, (f & 1) ? "err" : "ok"),
-          makeBadge(strat, (f & 2) ? "ok" : "warn"),
+          makeBadge(form, (f & ShipOrder.RETREAT) ? "warn" : "muted"),
+          makePill(stance, (f & ShipOrder.OFFENSIVE) ? "err" : "ok"),
+          makeBadge(strat, (f & ShipOrder.ATTACK) ? "ok" : "warn"),
           makeBadge(tactic, "muted"),
         );
-        if (f & 0x80) {
+        if (f & ShipOrder.HAS_TARGET) {
           const T = battle.combat.ship(B).targetId;
-          const sideTag = (battle.combat.ship(T).affiliation & 0x20) ? "敌援" : "敌";
-          const targetName = `${sideTag}·${dec(battle.shipName(battle.combat.ship(T).affiliation & 0x0f))}`;
+          const sideTag = (battle.combat.ship(T).affiliation & Affiliation.REINFORCEMENT_SLOT) ? "敌援" : "敌";
+          const targetName = `${sideTag}·${dec(battle.shipName(battle.combat.ship(T).affiliation & Affiliation.INDEX_MASK))}`;
           tags.appendChild(makePill(`目标：${targetName}`, "err"));
         } else {
           tags.appendChild(makeBadge("委任", "dim"));
@@ -532,7 +534,7 @@ export function runDomBattleInfoModal(
     return sorted.map(B => {
       const slot = shipSlot(B);
       const ship = m.ship(slot.ship);
-      const typeName = dec(m.ship(ship.type + 0x28).name);
+      const typeName = dec(m.ship(ship.typeId + 40).name);
       const ownerFleet = fleetByShipPtr.get(B);
       const ally = isShipAlly(B, ownerFleet);
       const flagship = isFlagshipPtr(B, ownerFleet);
@@ -612,7 +614,7 @@ export function runDomBattleInfoModal(
         if ((s.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
         totalShips++;
         const B = bySlot.get(s.ref);
-        if (s.durability > 0 && !(B && (battle.combat.ship(B).orders & 0x40))) aliveShips++;
+        if (s.durability > 0 && !(B && (battle.combat.ship(B).orders & ShipOrder.OUT))) aliveShips++;
         totalCrew += s.crew;
         totalGuns += s.guns;
       }
@@ -668,7 +670,7 @@ export function runDomBattleInfoModal(
     const ally = isFleetAlly(fleet);
     for (const B of fleet.ships) {
       const slot = shipSlot(B);
-      if (slot.durability > 0 && !(battle.combat.ship(B).orders & 0x40)) {
+      if (slot.durability > 0 && !(battle.combat.ship(B).orders & ShipOrder.OUT)) {
         if (ally) allyAliveTotal++;
         else enemyAliveTotal++;
       }

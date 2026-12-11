@@ -116,7 +116,7 @@ export interface ShipSlotState {
 
 export interface ShipState {
   name: string;
-  type: number;
+  type: number | null;
   flags: number;
   maxGuns: number;
   maxCrew: number;

@@ -1,23 +1,24 @@
 // scenes/tavern/talk.ts — 酒馆: 饮酒叙话、传闻与航海者闲聊
 // 这组方法由 buildings.ts 的 mixinMethods 挂到 Buildings.prototype 上；方法里的 this 即 Buildings（ThisType）。
-import { MenuId } from "../../model/flags.ts";
+import { MenuId, GameConst, PersonFace, BarmaidFlag, PersonTrait, WorkFlag, WorkKind, PortRegion } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { Gamble } from "../gamble.ts";
-import { GameConst } from "../../model/flags.ts";
-import { WorldConst, getCountryMonthlyExtra, getWorkState } from "../../model/world_helpers.ts";
+import { getCountryMonthlyExtra, WorldConst } from "../../model/world_helpers.ts";
+import { getWorkState } from "../../model/story/business.ts";
 import type { TextSink } from "../../ports/context.ts";
 import type { Buildings } from "../buildings.ts";
+import { SEA_WORLD_W, GREENWICH_X, EQUATOR_Y } from "../../data/sea_map.ts";
 
 export const talkMethods = {
 
   // 本港的酒吧女郎 (m.barmaid(i))
   tavernGirlA(this: Buildings): number {
     const m = this.m;
-    if (m.heroPerson().face & 0x10) return 0;
-    for (let i = 0; i < 0x1e; i++) {
+    if (m.heroPerson().face & PersonFace.FEMALE) return 0;
+    for (let i = 0; i < WorldConst.TOTAL_BARMAIDS; i++) {
       const bm = m.barmaid(i);
       const f = bm.flags;
-      if (bm.port === this.port && (f & 8) && (f & 0x40)) return bm.ref;
+      if (bm.port === this.port && (f & BarmaidFlag.IN_SHOP) && (f & BarmaidFlag.SPECIAL)) return bm.ref;
     }
     return 0;
   },
@@ -25,11 +26,11 @@ export const talkMethods = {
   tavernGirl(this: Buildings): number {
     const m = this.m;
     const heroFace = m.heroPerson().face;
-    for (let i = 0; i < 0x1e; i++) {
+    for (let i = 0; i < WorldConst.TOTAL_BARMAIDS; i++) {
       const bm = m.barmaid(i);
       const f = bm.flags;
-      if (bm.port === this.port && (f & 8) && !(f & 0x40)) {
-        if ((heroFace & 0x10) && !(f & 1)) return 0;
+      if (bm.port === this.port && (f & BarmaidFlag.IN_SHOP) && !(f & BarmaidFlag.SPECIAL)) {
+        if ((heroFace & PersonFace.FEMALE) && !(f & 1)) return 0;
         return bm.ref;
       }
     }
@@ -77,9 +78,9 @@ export const talkMethods = {
     await this.wait();
     let done = false;
     if (g.commonChap) done = await this.rumorStory();
-    else if ((w.flags & 3) && !(w.flags & 4)) {
+    else if ((w.flags & (WorkFlag.CARGO_DELIVERED | WorkFlag.ON_TIME)) && !(w.flags & WorkFlag.LATE)) {
       await this.rumorNation();
-      w.flags |= 2;
+      w.flags |= WorkFlag.ON_TIME;
       done = true;
     }
     if (!done) {
@@ -99,7 +100,7 @@ export const talkMethods = {
         message!(MessageId.However);
         message!(MessageId.BeingPursued, this.p.nations[found]);
         await this.wait();
-      } else if (sys.rng.random(0x514 - 12 * heat) > eco.commerce) {
+      } else if (sys.rng.random(1300 - 12 * heat) > eco.commerce) {
         await this.rumorPort();
       } else {
         await this.rumorTrade();
@@ -113,7 +114,7 @@ export const talkMethods = {
     const { message } = this.c;
     this.talkClear();
     message!(MessageId.RoyalSummonsRumorPrefix);
-    message!(MessageId.KingManuel + (this.m.heroPerson().face & 15));
+    message!(MessageId.KingManuel + (this.m.heroPerson().face & PersonFace.NATION_MASK));
     message!(MessageId.SeekingHeroSuffix);
     await this.wait();
   },
@@ -127,9 +128,9 @@ export const talkMethods = {
       const a = rng.random(5);
       const b = rng.random(2);
       if (!b && a > port) continue;
-      if (b && a + port > 0x63) continue;
+      if (b && a + port > 99) continue;
       const q = b ? port + a : port - a;
-      if (m.port(q).region & WorldConst.PORT_DISCOVERED_BIT) continue;
+      if (m.port(q).region & PortRegion.DISCOVERED) continue;
       return this.portInfo(q);
     }
   },
@@ -154,12 +155,12 @@ export const talkMethods = {
   // 座标 → 纬度 (北/南 0x7e/0x7f) 与经度 (东/西 0x80/0x81)
   latLong(this: Buildings, x: number, y: number, t?: Pick<TextSink, "message">): void {
     const message = t ? t.message : this.c.message!;
-    const v = 0x280 - y;
+    const v = EQUATOR_Y - y;
     let lonMsg = 0x80;
-    let lonOffset = (x + 0x7bd) % 0x870;
-    if (lonOffset > 0x438) {
+    let lonOffset = (x + (SEA_WORLD_W - GREENWICH_X)) % SEA_WORLD_W;
+    if (lonOffset > SEA_WORLD_W / 2) {
       lonMsg = 0x81;
-      lonOffset = 0x870 - lonOffset;
+      lonOffset = SEA_WORLD_W - lonOffset;
     }
     message(v >= 0 ? 0x7e : 0x7f, Math.trunc((Math.abs(v) << 3) / 0x39));
     message(lonMsg, Math.trunc(lonOffset / 6));
@@ -171,7 +172,7 @@ export const talkMethods = {
     const rng = this.c.sys.rng;
     let cs = null;
     let k = 0;
-    for (let n = 0; n < 0x32; n++) {
+    for (let n = 0; n < 50; n++) {
       cs = m.crewSlot(rng.random(10));
       k = rng.random(5);
       if (cs.getCargoGoods(k) !== null) break;
@@ -210,13 +211,13 @@ export const talkMethods = {
     const ev = w.curKind;
     const who = w.targetPerson;
     const item = w.targetItemWord;
-    if (ev === 0x0b && who !== 0xff) {
+    if (ev === WorkKind.TREASURE_MAP && who !== 0xff) {
       for (let i = 0; i < GameConst.INV_SLOTS; i++) {
         const v = m.inventory(i);
         if (v === item - 10 || v === item) return false;
       }
     }
-    if (!((ev === 0x0b && who !== 0xff) || ev === 5)) return false;
+    if (!((ev === WorkKind.TREASURE_MAP && who !== 0xff) || ev === WorkKind.FIND_PERSON)) return false;
     if (who % 3 !== this.port % 3) return false;
     const M = m.person(who);
     if (M.stayPort !== null) {
@@ -245,7 +246,7 @@ export const talkMethods = {
   // 酒馆里的航海者（本港人物中 +2f bit4 的）；total 是本港人物总数
   tavernTalkers(this: Buildings): { talkers: number[]; total: number } {
     const all = this.portPersonsAll();
-    return { talkers: all.filter(n => this.m.person(n).flags & 0x10), total: all.length };
+    return { talkers: all.filter(n => this.m.person(n).flags & PersonTrait.IN_TAVERN), total: all.length };
   },
 
   // 自我介绍文本 (不弹对话框, 供工作台人物卡显示); 同时设置 treat() 需要的状态
@@ -259,7 +260,7 @@ export const talkMethods = {
       return this.captureMessage(r === 0 ? 0x86 : r === 1 ? 0x87 : 0x88);
     }
     const f = M.fleet;
-    if (f < 0x46 && f >= 0x3c) {
+    if (f < 70 && f >= 60) {
       this.aef0 = 1;
       return this.captureMessage(MessageId.HostileCaptainWarning + sys.rng.random(2));
     }

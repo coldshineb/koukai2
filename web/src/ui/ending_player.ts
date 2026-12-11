@@ -1,13 +1,9 @@
 // ui/ending_player.ts — 本篇与外传的全屏结局播放器
-// 拆分说明：部分函数已移到 ui/ending_player/*.ts，这里重新导出原有的对外名字。
 import { loadJSON } from "../platform/assets.ts";
 import { showGaidenBadEndingCard, type GaidenEndingData, type GaidenEndingStep } from "../game/gaiden_ending.ts";
 import { cleanText } from "../text/text_util.ts";
 import { EndingController, runDialogueSequence } from "./ending_player/controller.ts";
 import { applyTemplate, preloadImage } from "./ending_player/script.ts";
-export { decodeUw2EndingParams } from "./ending_player/script.ts";
-export type { Uw2EndingScriptDialogue, Uw2EndingFlashback, Uw2EndingHeroScript, Uw2EndingScriptsJson, DecodedUw2EndingParams, Uw2EndingInputParams } from "./ending_player/script.ts";
-export { playUw2Ending } from "./ending_player/uw2.ts";
 
 export async function playGaidenEnding(
   ctx: any,

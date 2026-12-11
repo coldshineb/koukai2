@@ -1,10 +1,10 @@
 // ui/expedition_modal/navigators.ts — 航海士页与舰船辅助计算
 import { CANNON_WEIGHTS } from "../../data/port_rules.ts";
 import { figureheadItems, nameItems } from "../../data/name_items.ts";
-import { GameConst } from "../../model/flags.ts";
+import { GameConst, SkillFlag, PersonFace, ShipSlotFlag } from "../../model/flags.ts";
 import { WorldConst, heroOrDockSlot, personPortrait } from "../../model/world_helpers.ts";
 import { calcCargoUsed, calcShipLoadTotal } from "../../domain/fleet.ts";
-import { getPersonPortraitSrc } from "../modal_base.ts";
+import { getPersonPortraitSrc } from "../modal_base/stack.ts";
 import { state, type NavFilter, decText, ROLE_NAMES, setPersonInParty, syncGameVisuals, COUNTRY_NAMES, makeNumEditor, STAT_LABELS, SKILL_ITEMS } from "./shared.ts";
 import { makeChipRow, renderContents } from "./window.ts";
 
@@ -142,7 +142,7 @@ export function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
     maxBtn.textContent = "全属性 100 · 全技能";
     maxBtn.addEventListener("click", () => {
       for (let i = 0; i < 8; i++) pv.setStats(i, 100);
-      pv.skills |= 0x1f;
+      pv.skills |= SkillFlag.ALL;
       pv.loyalty = 100;
       syncGameVisuals(ctx, `已强化航海家 ${gn || `#${pid}`}`);
       renderContents();
@@ -165,11 +165,11 @@ export function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
       const o = document.createElement("option");
       o.value = String(i);
       o.textContent = COUNTRY_NAMES[i];
-      if ((pv.face & 0x0f) === i) o.selected = true;
+      if ((pv.face & PersonFace.NATION_MASK) === i) o.selected = true;
       natSel.appendChild(o);
     }
     natSel.addEventListener("change", () => {
-      pv.face = (pv.face & 0xf0) | (Number(natSel.value) & 0x0f);
+      pv.face = (pv.face & ~PersonFace.NATION_MASK) | (Number(natSel.value) & PersonFace.NATION_MASK);
       syncGameVisuals(ctx);
     });
     natField.append(natLbl, natSel);
@@ -281,5 +281,5 @@ export function recalcShipSlotLoad(m: any, slotIdx: number, gunWeight: number[])
   const slot = heroOrDockSlot(m, slotIdx);
   const cs = m.crewSlot(slotIdx);
   const used = computeSlotCargoUsed(m, slotIdx);
-  cs.loadTotal = calcShipLoadTotal(used, gunWeight[slot.flags & 7] ?? 0, slot.guns, slot.crew);
+  cs.loadTotal = calcShipLoadTotal(used, gunWeight[slot.flags & ShipSlotFlag.CANNON_MASK] ?? 0, slot.guns, slot.crew);
 }

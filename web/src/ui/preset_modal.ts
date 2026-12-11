@@ -1,8 +1,9 @@
 // ui/preset_modal.ts — 预制剧本章节跳档弹窗（遵循 UI_SPEC.md：单行页签工具栏 + 双栏列表详情 + 固定底栏）
 import { validateSaveSlot, type SaveSlot } from "../save/format.ts";
 import type { GameContext } from "../ports/context.ts";
-import { createDomModal, syncTabButtons } from "./modal_base.ts";
-import { isDomTitleEntryLocked, subscribeTitleEntryLock } from "./title_screen.ts";
+import { createDomModal } from "./modal_base/modal.ts";
+import { syncTabButtons } from "./modal_base/navigation.ts";
+import { isDomTitleEntryLocked, subscribeTitleEntryLock } from "./title_screen/menu.ts";
 
 export interface PresetIndexEntry {
   id: string;

@@ -13,7 +13,7 @@ const entry = `
   export { GameClock } from "./web/src/app/clock.ts";
   export { Title } from "./web/src/app/title.ts";
   export { SeaScene } from "./web/src/scenes/sea.ts";
-  export { loadPortAssets } from "./web/src/scenes/port.ts";
+  export { loadPortAssets } from "./web/src/scenes/port/util.ts";
   export { NavalBattle } from "./web/src/scenes/battle.ts";
   export { Duel, duelFromStory } from "./web/src/scenes/duel.ts";
   export { Rng } from "./web/src/platform/sys.ts";

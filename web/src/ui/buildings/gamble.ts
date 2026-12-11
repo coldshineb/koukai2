@@ -1,7 +1,10 @@
 // ui/buildings/gamble.ts — 酒馆赌博面板（二十一点与扑克骰子）
-import { createDomModal, createSegGroup, getComposedPortraitSrc, getGraphArtUrl, getPersonPortraitSrc, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
+import { createDomModal, createSegGroup } from "../modal_base/modal.ts";
+import { getComposedPortraitSrc, getPersonPortraitSrc } from "../modal_base/stack.ts";
+import { getGraphArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base/navigation.ts";
 import type { Gamble } from "../../scenes/gamble.ts";
 import { personPortrait } from "../../model/world_helpers.ts";
+import { Portrait } from "../../model/flags.ts";
 
 const SUITS = ["♠", "♥", "♦", "♣"];
 const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
@@ -71,7 +74,7 @@ export async function runDomGamble(gamble: Gamble): Promise<void> {
 
   const genRandomFace = () => ({
     type: gamble.rng.random(7),
-    parts: gamble.rng.random(0x3fff) | 0xc000,
+    parts: gamble.rng.random(Portrait.PARTS_MASK) | Portrait.COMPOSED,
   });
   const dealerFace = genRandomFace();
   const opp1Face = genRandomFace();

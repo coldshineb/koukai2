@@ -1,4 +1,3 @@
-export { getWorkState, setWorkCurParam } from "./story/business.ts";
 // 强类型领域视图与复合业务辅助函数。
 import {
   BarmaidView,
@@ -10,7 +9,7 @@ import {
   WorldModel,
 } from "./schema_views.ts";
 import { copyNamedFields } from "./named_state.ts";
-import { GameConst, ShipSlotFlag } from "./flags.ts";
+import { GameConst, ShipSlotFlag, SeaWind } from "./flags.ts";
 
 export const WorldConst = {
   NORMAL_PORTS: 100,
@@ -19,15 +18,12 @@ export const WorldConst = {
   TOTAL_ITEMS: 100,
   TOTAL_FLEETS: 70,
   TOTAL_PERSONS: 120,
-  TOTAL_BARMAIDS: 24,
+  TOTAL_BARMAIDS: 30,
   TOTAL_NOBLES: 20,
   TOTAL_COUNTRIES: 6,
   TOTAL_SHIP_TYPES: 25,
   TOTAL_DOCK_SLOTS: 30,
-  PORT_DISCOVERED_BIT: 0x10,
-  PORT_OWNER_MASK: 0x07,
-  DISCOVERY_CHART_BIT: 0x40,
-  SHIP_LARGE_BIT: 0x10,
+  TOTAL_SHIPS: 40,
 } as const;
 
 /** 舰队内第 slot 艘船的船位视图 (0..9) */
@@ -78,7 +74,7 @@ export function canReleaseShipRecord(m: WorldModel, slot: number): boolean {
 function unclaimedShipRecords(m: WorldModel, reserved: Set<number>): number[] {
   const free: number[] = [];
   for (let i = 0; i < PERSONAL_SHIP_RECORDS; i++) {
-    if (!reserved.has(i) && m.ship(i).type === GameConst.EMPTY_SLOT) free.push(i);
+    if (!reserved.has(i) && m.ship(i).type === null) free.push(i);
   }
   return free;
 }
@@ -109,10 +105,10 @@ export function getSeaEnv(m: WorldModel) {
   const a = m.globals.portFlags;
   const b = m.globals.windCur;
   return {
-    windDir: (a & 0x38) >> 3,
-    windStr: a & 7,
-    curDir: (b & 0x38) >> 3,
-    curStr: b & 7,
+    windDir: (a & SeaWind.DIR_MASK) >> 3,
+    windStr: a & SeaWind.STRENGTH_MASK,
+    curDir: (b & SeaWind.DIR_MASK) >> 3,
+    curStr: b & SeaWind.STRENGTH_MASK,
     daysAtSea: m.globals.daysAtSea,
   };
 }
@@ -272,7 +268,7 @@ export function markExploreLocationNode(m: WorldModel, nodeIdx: number): void {
   if (nodeIdx >= 0 && nodeIdx < m.runtime.exploration.locationNodes.length) m.runtime.exploration.locationNodes[nodeIdx] = true;
 }
 
-/** 同伴薪水/贡献基准字节 (DS:0x2e39 + slot) */
+/** 同伴薪水/贡献基准字节 */
 export function getPartySalaryUnit(m: WorldModel, slot: number): number {
   return m.party.salaryUnits[slot] ?? 0;
 }
@@ -333,7 +329,7 @@ export function appendTradeLog(
   });
 }
 
-/** 港内 NPC 坐标/朝向 (DS:0x0cbc + i * 3) */
+/** 港内 NPC 坐标/朝向 */
 export function getPortNpc(m: WorldModel, i: number) {
   return { ...m.runtime.portNpcs[i] };
 }
@@ -377,12 +373,12 @@ export function discoverWorldCellIfUnseen(m: WorldModel, col: number, row: numbe
   }
 }
 
-/** 地点探索位图查询 (DS:0x1046) */
+/** 地点探索位图查询 */
 export function isExploreLocationNodeMarked(m: WorldModel, nodeIdx: number): boolean {
   return m.runtime.exploration.locationNodes[nodeIdx] ?? false;
 }
 
-/** 海上特殊事件/海怪触发点 (DS:0x1012 + 4*i, 事件编号 0x103a + i, 当前序号 0x1044) */
+/** 海上特殊事件/海怪触发点 */
 /** 将中古船缓存第 slotIdx 项（8B）提升至第 0 格 */
 export function promoteUsedShipCache(m: WorldModel, slotIdx: number): void {
   const cache = m.records.usedShipCache, selected = structuredClone(cache[slotIdx]);

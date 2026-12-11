@@ -1,12 +1,13 @@
 // ui/expedition_modal/shared.ts — 远征窗口的类型、共享状态、数据访问与数值编辑器
-import { GameConst, SkillFlag } from "../../model/flags.ts";
+import { GameConst, SkillFlag, PersonFleet } from "../../model/flags.ts";
 import { colonyEntry } from "../../game/list_rows.ts";
 import type { MainColony } from "../../text/main_text.ts";
-import type { ScrollMemory } from "../modal_base.ts";
+import type { ScrollMemory } from "../modal_base/stack.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { NAME_CATALOG } from "../../text/name_catalog.ts";
 import { UI_STR } from "../strings.ts";
 import { refreshExpeditionWindow } from "./window.ts";
+import { SEA_WORLD_W, GREENWICH_X, EQUATOR_Y } from "../../data/sea_map.ts";
 
 export type TabId = "ports" | "economy" | "villages" | "hero" | "items" | "diplomacy" | "navigators" | "ships" | "world_debug";
 export type PortFilter = "all" | "normal" | "supply" | "found" | "unfound";
@@ -83,18 +84,18 @@ export const PIRATE_RANK_NAMES: readonly string[] = UI_STR.pirateRanks;
 export const DISC_KIND_NAMES = ["遗迹/历史", "村落/部族", "生物", "植物", "地质奇观", "海兽/传闻", "珍宝", "秘境"];
 
 export function formatLatLon(x: number, y: number): { lat: string; lon: string; full: string } {
-  const sx = ((Math.round(x) % 0x870) + 0x870) % 0x870;
+  const sx = ((Math.round(x) % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
   const sy = Math.round(y);
-  let lonOffset = (sx + 0x7bd) % 0x870;
+  let lonOffset = (sx + (SEA_WORLD_W - GREENWICH_X)) % SEA_WORLD_W;
   let ew = "东经";
-  if (lonOffset > 0x438) {
+  if (lonOffset > SEA_WORLD_W / 2) {
     ew = "西经";
-    lonOffset = 0x870 - lonOffset;
+    lonOffset = SEA_WORLD_W - lonOffset;
   }
   const lonDeg = Math.round(lonOffset / 6);
-  const dLat = 0x280 - sy;
+  const dLat = EQUATOR_Y - sy;
   const ns = dLat >= 0 ? "北纬" : "南纬";
-  const latDeg = Math.round(Math.abs(dLat) * 8 / 0x39);
+  const latDeg = Math.round(Math.abs(dLat) * 8 / 57);
   return { lat: `${ns}${latDeg}°`, lon: `${ew}${lonDeg}°`, full: `${ns}${latDeg}° ${ew}${lonDeg}°` };
 }
 
@@ -182,7 +183,7 @@ export function setPersonInParty(m: any, pid: number, wantInParty: boolean): boo
           m.setPartyCrew(k, m.partyCrew(k + 1));
         }
         m.setPartyCrew(GameConst.PARTY_SLOTS - 1, null);
-        p.fleet = 0xfe;
+        p.fleet = PersonFleet.ABSENT;
         return true;
       }
     }

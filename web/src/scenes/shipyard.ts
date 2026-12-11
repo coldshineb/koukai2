@@ -1,5 +1,5 @@
 // scenes/shipyard.ts — 造船厂状态与折抵/余货桥接 (现代工作台逻辑见 ui/buildings/shipyard.ts)
-import { GameConst, ShipSlotFlag } from "../model/flags.ts";
+import { GameConst, ShipSlotFlag, DailyFlag } from "../model/flags.ts";
 import { addCashClamped, heroOrDockSlot } from "../model/world_helpers.ts";
 import type { Buildings } from "./buildings.ts";
 
@@ -13,7 +13,7 @@ export class ShipyardMethods {
   async shipyard(this: Buildings): Promise<void> {
     const m = this.m;
     const g = m.globals;
-    if (g.dailyFlags & 2) {
+    if (g.dailyFlags & DailyFlag.SHIPYARD_ANGRY) {
       this.greet(0xf9);
       await this.wait();
       return;
@@ -91,7 +91,7 @@ export class ShipyardMethods {
   sellDone(this: Buildings): void {
     const m = this.m;
     const M = m.crewSlot(this.tradeSlot);
-    if (this.captainSwapSlot !== 0xff) {
+    if (this.captainSwapSlot !== null) {
       const M2 = m.crewSlot(this.captainSwapSlot);
       M.captain = M2.captain;
       M2.captain = m.globals.hero;

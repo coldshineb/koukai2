@@ -1,12 +1,5 @@
 // ui/controls.ts — 16:9 DOM 输入控件（菜单、清单、数量输入、选格、姓名输入）
-// 拆分说明：部分函数已移到 ui/controls/*.ts，这里重新导出原有的对外名字。
 import type { NameEditor } from "../ports/controls_api.ts";
-export { MenuSystem } from "./controls/menu.ts";
-export type { MenuDeps, MenuInput } from "./controls/menu.ts";
-export { ListSelect, NumPad } from "./controls/list_num.ts";
-export type { ListSelectContext } from "./controls/list_num.ts";
-export { CellSelect } from "./controls/cell_select.ts";
-export type { CellSelectContext } from "./controls/cell_select.ts";
 
 /** 姓名输入框的结果：1 = 确认（text 为新名字），2 = 取消，3 = 留空 */
 export type NameDialogResult = { status: 1 | 2 | 3; text?: string };

@@ -16,7 +16,10 @@ fs.mkdirSync(path.dirname(ENTRY), { recursive: true });
 fs.writeFileSync(
   ENTRY,
   `
-export { bindNumericDraftPair, createDomModal, lockWidePromptInput, runDomFloatingYesNo, runDomList, runDomMenu, runDomNumInput, syncDomDialog } from "../../web/src/ui/modal_base.ts";
+export { bindNumericDraftPair } from "../../web/src/ui/modal_base/navigation.ts";
+export { createDomModal, runDomList, runDomMenu } from "../../web/src/ui/modal_base/modal.ts";
+export { lockWidePromptInput } from "../../web/src/ui/modal_base/stack.ts";
+export { runDomFloatingYesNo, syncDomDialog } from "../../web/src/ui/modal_base/dialog.ts";
 export { SaveModal } from "../../web/src/ui/save_modal.ts";
 export { StoryHost } from "../../web/src/ui/story_host.ts";
 export { Sys } from "../../web/src/platform/sys.ts";
@@ -34,7 +37,7 @@ export { runDomShipyardWorkbench } from "../../web/src/ui/buildings/shipyard.ts"
 export { runDomWharfWorkbench } from "../../web/src/ui/buildings/wharf.ts";
 export { runDomItemShopWorkbench } from "../../web/src/ui/buildings/itemshop.ts";
 export { ItemShop } from "../../web/src/scenes/itemshop.ts";
-export { setDomTitleWarmupStatus, runDomTitleMenu, fadeOutDomTitleScreen } from "../../web/src/ui/title_screen.ts";
+export { setDomTitleWarmupStatus, runDomTitleMenu, fadeOutDomTitleScreen } from "../../web/src/ui/title_screen/menu.ts";
 export { Buildings } from "../../web/src/scenes/buildings.ts";
 export { Commands } from "../../web/src/scenes/commands.ts";
 export { Monthly } from "../../web/src/game/monthly.ts";
@@ -48,14 +51,19 @@ export { GameClock } from "../../web/src/app/clock.ts";
 export { GameUI } from "../../web/src/ui/presenter.ts";
 export { PortScene } from "../../web/src/scenes/port.ts";
 export { SeaScene } from "../../web/src/scenes/sea.ts";
-export { CellSelect, ListSelect, MenuSystem } from "../../web/src/ui/controls.ts";
+export { CellSelect } from "../../web/src/ui/controls/cell_select.ts";
+export { ListSelect } from "../../web/src/ui/controls/list_num.ts";
+export { MenuSystem } from "../../web/src/ui/controls/menu.ts";
 export { runDomDelegatePortPicker } from "../../web/src/ui/delegate_port_modal.ts";
 export { runDomPersonPicker } from "../../web/src/ui/person_picker_modal.ts";
 export { INFO_HUB_TAB, runDomInfoHub } from "../../web/src/ui/info_modal.ts";
-export { FLEET_HUB_TAB, runDomFleetHub } from "../../web/src/ui/fleet_modal.ts";
+export { FLEET_HUB_TAB, runDomFleetHub } from "../../web/src/ui/fleet_modal/hub.ts";
 export { runDomOrderHub } from "../../web/src/ui/order_modal.ts";
-export { battleHexCenter } from "../../web/src/renderer/battle_view.ts";
-export { computeBattleMinimapCenter, computeBattleViewport, hitTestBattleShip, resolveBattleFocusPos, runDomBattleCaptureModal, runDomBattleTurnPanel } from "../../web/src/ui/battle_hud.ts";
+export { battleHexCenter } from "../../web/src/renderer/battle_view/terrain.ts";
+export { computeBattleMinimapCenter, hitTestBattleShip } from "../../web/src/ui/battle_hud/root.ts";
+export { computeBattleViewport, resolveBattleFocusPos } from "../../web/src/ui/battle_hud/view.ts";
+export { runDomBattleCaptureModal } from "../../web/src/ui/battle_hud/capture.ts";
+export { runDomBattleTurnPanel } from "../../web/src/ui/battle_hud/turn.ts";
 export { UI_STR } from "../../web/src/ui/strings.ts";
 export { syncDomDuelHud, runDomDuelMove, hideDomDuelHud, renderWideDuel } from "../../web/src/ui/duel_hud.ts";
 export { openTutorialModal } from "../../web/src/ui/tutorial_modal.ts";
@@ -66,7 +74,8 @@ export { runDomSettings } from "../../web/src/ui/settings_controller.ts";
 export { findEditableTarget, showEditContextMenu, closeEditContextMenu, initEditContextMenu } from "../../web/src/ui/edit_context_menu.ts";
 export { pickCrewSpeaker, setHeroMoney, setPartySalaryUnit, fleetShipSlot, heroFleet, heroOrDockSlot } from "../../web/src/model/world_helpers.ts";
 export { GameConst, ShipSlotFlag, SkillFlag } from "../../web/src/model/flags.ts";
-export { playUw2Ending, playGaidenEnding } from "../../web/src/ui/ending_player.ts";
+export { playUw2Ending } from "../../web/src/ui/ending_player/uw2.ts";
+export { playGaidenEnding } from "../../web/src/ui/ending_player.ts";
 `,
   "utf8",
 );
@@ -92,7 +101,7 @@ const readThemeCss = () => {
 const readSplitSource = rel => {
   const main = path.resolve(ROOT, rel + ".ts");
   const dir = path.resolve(ROOT, rel);
-  let out = fs.readFileSync(main, "utf8");
+  let out = fs.existsSync(main) ? fs.readFileSync(main, "utf8") : "";
   if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir).sort()) if (f.endsWith(".ts")) out += "\\n" + fs.readFileSync(path.join(dir, f), "utf8");
   return out;
 };
@@ -1484,7 +1493,7 @@ await test("Shipyard workbench left lists match real quoted prices (950 / 9,900)
       fleetSlots: () => [],
       freeSlotList: () => [10],
       findMate: () => 1,
-      roleMember: () => 0xff,
+      roleMember: () => null,
       cargoUsed: () => 0,
       loadTotal: () => 0,
       shipPrice: () => 100,
@@ -1862,7 +1871,8 @@ await test("Wharf dock disables equip without role>2 mate and Shipyard delivery 
     m.ship(5).type = 1; m.ship(5).maxCrew = 40; m.ship(5).maxGuns = 20; m.ship(5).maxCargo = 100;
     m.shipType(0).price = 100; m.shipType(1).price = 200;
     m.crewSlot(bs).captain = 0 | 0x80;
-    m.portEconomy(0).data.buildDays = 0;
+    m.portEconomy(0).data.buildDays = 0;
+
 
     const pSy = M.runDomShipyardWorkbench(b);
     await new Promise(r => setTimeout(r, 10));

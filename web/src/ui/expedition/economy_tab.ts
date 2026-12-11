@@ -1,5 +1,5 @@
 // ui/expedition/economy_tab.ts — 航海统筹面板「港口经济」标签页
-import { GameConst } from "../../model/flags.ts";
+import { GameConst, PortRegion } from "../../model/flags.ts";
 import { getPortEcoExtra, WorldConst } from "../../model/world_helpers.ts";
 import {
   COUNTRY_NAMES,
@@ -121,7 +121,7 @@ export function renderEconomyTab(root: HTMLElement, ctx: any, refresh: () => voi
 
       const p = m.port(pid);
       const eco = m.portEconomy(pid);
-      const nat = p.region & WorldConst.PORT_OWNER_MASK;
+      const nat = p.region & PortRegion.OWNER_MASK;
       const natName = COUNTRY_NAMES[nat] ?? `国家#${nat}`;
       const avgPct = getAvgPricePct(eco);
       const isCurrent = pid === curPort;
@@ -194,7 +194,7 @@ export function renderEconomyTab(root: HTMLElement, ctx: any, refresh: () => voi
     refresh();
   };
 
-  const curNat = p.region & WorldConst.PORT_OWNER_MASK;
+  const curNat = p.region & PortRegion.OWNER_MASK;
   const curNatName = COUNTRY_NAMES[curNat] ?? `国家#${curNat}`;
   const regionHex = `0x${p.region.toString(16).toUpperCase().padStart(2, "0")}`;
   const avgPricePct = getAvgPricePct(eco);
@@ -257,7 +257,7 @@ export function renderEconomyTab(root: HTMLElement, ctx: any, refresh: () => voi
 
   const nationOpts = COUNTRY_NAMES.map((name, idx) => ({ value: idx, text: `${idx}: ${name}` }));
   const nationRow = makeInlineSelect("所属国家", curNat, nationOpts, nat => {
-    p.region = (p.region & ~WorldConst.PORT_OWNER_MASK) | (nat & WorldConst.PORT_OWNER_MASK);
+    p.region = (p.region & ~PortRegion.OWNER_MASK) | (nat & PortRegion.OWNER_MASK);
     commit(`已将 ${portName} 归属设为 ${COUNTRY_NAMES[nat] ?? nat}`);
   });
 
@@ -267,10 +267,10 @@ export function renderEconomyTab(root: HTMLElement, ctx: any, refresh: () => voi
   allyLbl.className = "uw2-exp-check";
   const allyChk = document.createElement("input");
   allyChk.type = "checkbox";
-  allyChk.checked = (p.region & 0x08) !== 0;
+  allyChk.checked = (p.region & PortRegion.IMPORTANT) !== 0;
   allyChk.addEventListener("change", () => {
-    if (allyChk.checked) p.region |= 0x08;
-    else p.region &= ~0x08;
+    if (allyChk.checked) p.region |= PortRegion.IMPORTANT;
+    else p.region &= ~PortRegion.IMPORTANT;
     commit(`已${allyChk.checked ? "开启" : "关闭"} ${portName} 同盟/翻倍收益标志`);
   });
   allyLbl.append(allyChk, document.createTextNode("同盟/双倍收益标志 (region bit3)"));

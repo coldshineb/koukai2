@@ -1,9 +1,10 @@
-import { MenuId } from "../../model/flags.ts";
+import { MenuId, BarmaidFlag, PersonFace, PortRegion } from "../../model/flags.ts";
 // ui/buildings/church_inn_fortune.ts — 旅馆 / 教会 / 占卜师一体化工作台
 import { WorldConst, personPortrait, partyMembers } from "../../model/world_helpers.ts";
 import { getGaidenFortuneFameHint } from "../../game/gaiden_info.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
+import { bindNumericDraftPair, getBuildingArtUrl, syncTabButtons } from "../modal_base/navigation.ts";
+import { createScrollMemory } from "../modal_base/stack.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, renderTalkCard, renderTalkSplit, talkCardData } from "./shared.ts";
 
@@ -119,7 +120,7 @@ export async function runDomInnWorkbench(b: Buildings): Promise<void> {
           }));
         } else if (tab === 1) {
           const eco = m.portEconomy(b.port);
-          const allyIdx = m.port(b.port).region & WorldConst.PORT_OWNER_MASK;
+          const allyIdx = m.port(b.port).region & PortRegion.OWNER_MASK;
 
           const pane = document.createElement("div");
           pane.className = "uw2-pane";
@@ -421,7 +422,7 @@ export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
   const tabLabels = [...FORTUNE_TABS];
   const initGreet = capMsg(c, 0x12a);
 
-  const expNeed = (lv: number) => { const m = Math.min(lv, 0x12); return m * m * 30; };
+  const expNeed = (lv: number) => { const m = Math.min(lv, 18); return m * m * 30; };
 
   return new Promise(resolve => {
     let settled = false;
@@ -489,8 +490,8 @@ export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
       btn.style.alignSelf = "flex-start";
       btn.textContent = `占卜「${tabLabels[tab]}」（50 金币）`;
       btn.addEventListener("click", () => {
-        if (b.money < 0x32) { notice = capMsg(c, 0x12c); render(); return; }
-        b.money = (b.money - 0x32) | 0;
+        if (b.money < 50) { notice = capMsg(c, 0x12c); render(); return; }
+        b.money = (b.money - 50) | 0;
         b.p.panels();
         notice = capMsg(c, 0x12d);
         if (tab === 0) {
@@ -503,7 +504,7 @@ export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
             capMsg(c, 0x221, (expNeed(hero.navLevel) - hero.navExp) << 16 >> 16),
             capMsg(c, 0x222, (expNeed(hero.battleLevel) - hero.battleExp) << 16 >> 16),
           ];
-          if ((hero.face & 15) !== 6) {
+          if ((hero.face & PersonFace.NATION_MASK) !== 6) {
             const fame = Math.max(hd.tradeFame, hd.pirateFame, hd.adventureFame);
             const need = TITLE_FAME[hd.rank];
             lines.push(need > fame ? capMsg(c, 0x223, need - fame) : capMsg(c, 0x2f2));
@@ -513,7 +514,7 @@ export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
           let foundGirl = null;
           for (let i = 0; i < 30; i++) {
             const bm = m.barmaid(i);
-            if (bm.port === b.port && (bm.flags & 8) && !(bm.flags & 0x40)) { foundGirl = bm; break; }
+            if (bm.port === b.port && (bm.flags & BarmaidFlag.IN_SHOP) && !(bm.flags & BarmaidFlag.SPECIAL)) { foundGirl = bm; break; }
           }
           if (!foundGirl) reading = capMsg(c, 0x149);
           else if (foundGirl.affection >= 80) reading = capMsg(c, 0x146, foundGirl.name);

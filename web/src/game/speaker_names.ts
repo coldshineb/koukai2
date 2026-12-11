@@ -3,6 +3,7 @@
 // 确保所有对话仅显示一处统一的黄色发言者名签，不再在正文中重复出现原版写死的 〔...〕 / §...§ 前缀。
 import { WorldConst } from "../model/world_helpers.ts";
 import { cleanText } from "../text/text_util.ts";
+import { Portrait } from "../model/flags.ts";
 
 export const BUILDING_LABELS: readonly string[] = [
   "交易所",
@@ -160,7 +161,7 @@ export function resolveFaceSpeakerName(ctx: any, faceId: number | null | undefin
   const isGaiden = Boolean(m?.isGaiden || ctx?.state?.campaign === "gaiden");
 
   // 拼合随机头像：仅当与世界中某人物的精确 portrait 字段完全一致时才解析其姓名
-  if ((fid & 0xc000) !== 0) {
+  if ((fid & Portrait.COMPOSED) !== 0) {
     if (m) {
       for (let i = 0; i < WorldConst.TOTAL_PERSONS; i++) {
         const p = m.person(i);
@@ -176,7 +177,7 @@ export function resolveFaceSpeakerName(ctx: any, faceId: number | null | undefin
   // 当前主角自定义姓名优先
   if (m) {
     const hero = m.heroPerson();
-    if (hero && (hero.portrait & 0xc000) === 0 && (hero.portrait & 0xff) === fid) {
+    if (hero && (hero.portrait & Portrait.COMPOSED) === 0 && (hero.portrait & Portrait.ID_MASK) === fid) {
       const heroNm = formatPersonName(hero);
       if (heroNm) return heroNm;
     }
@@ -198,7 +199,7 @@ export function resolveFaceSpeakerName(ctx: any, faceId: number | null | undefin
   if (m) {
     for (let i = 0; i < WorldConst.TOTAL_PERSONS; i++) {
       const p = m.person(i);
-      if ((p.portrait & 0xc000) === 0 && (p.portrait & 0xff) === fid) {
+      if ((p.portrait & Portrait.COMPOSED) === 0 && (p.portrait & Portrait.ID_MASK) === fid) {
         const nm = formatPersonName(p);
         if (nm) return nm;
       }
@@ -206,7 +207,7 @@ export function resolveFaceSpeakerName(ctx: any, faceId: number | null | undefin
     const nobleCount = isGaiden ? 22 : 20;
     for (let i = 0; i < nobleCount; i++) {
       const nb = m.noble(i);
-      if (nb && (nb.portrait & 0xff) === fid) {
+      if (nb && (nb.portrait & Portrait.ID_MASK) === fid) {
         const nm = cleanText(nb.name);
         if (nm) return normalizeSpeakerLabel(nm);
       }

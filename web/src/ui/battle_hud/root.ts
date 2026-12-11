@@ -5,8 +5,10 @@ import { hideDomWorldHud } from "../world_hud.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { shipSlotByRef } from "../../model/world_helpers.ts";
 import type { WorldModel } from "../../model/schema_views.ts";
-import { battleHexCenter, type BattleViewport, resetBattleSmoothState } from "../../renderer/battle_view.ts";
+import { battleHexCenter, type BattleViewport } from "../../renderer/battle_view/terrain.ts";
+import { resetBattleSmoothState } from "../../renderer/battle_view.ts";
 import { infoEl, makePill } from "./widgets.ts";
+import { ShipOrder, BattleCell, Affiliation, BATTLE_WIDTH, BATTLE_HEIGHT } from "../../model/battle_state.ts";
 
 export const BATTLE_VIEWPORT = { x: 20, y: 10, w: 728, h: 700, srcW: 416, srcH: 400 };
 
@@ -37,7 +39,7 @@ function arrowSvg(deg: number): string {
 export function computeBattleMinimapCenter(relX: number, relY: number): { cx: number; cy: number } {
   const nx = Math.max(0, Math.min(1, relX));
   const ny = Math.max(0, Math.min(1, relY));
-  return { cx: nx * 0x34, cy: ny * 0x30 };
+  return { cx: nx * BATTLE_WIDTH, cy: ny * BATTLE_HEIGHT };
 }
 
 function resetBattleCamOverride(battle: NavalBattle) {
@@ -229,7 +231,7 @@ export function hitTestBattleShip(battle: NavalBattle, clientX: number, clientY:
     for (let B = battle.combat.fleet(E).flagshipId; B; B = battle.combat.ship(B).nextShipId) {
       const slotRef = battle.combat.ship(B).slotRef;
       if (!slotRef) continue;
-      if (!shipSlotByRef(battle.m, slotRef).durability || (battle.combat.ship(B).orders & 0x40)) continue;
+      if (!shipSlotByRef(battle.m, slotRef).durability || (battle.combat.ship(B).orders & ShipOrder.OUT)) continue;
       const [gx, gy] = battle.pos(B);
       const [sx, sy] = battleHexCenter(gx, gy, ox, oy, vp, scale);
       const d = Math.hypot(vx - sx, vy - sy);
@@ -267,8 +269,8 @@ function showBattleHoverCard(battle: NavalBattle, hit: BattleShipHit) {
   const B = hit.ptr;
   const slot = shipSlotByRef(m, battle.combat.ship(B).slotRef);
   const ship = m.ship(slot.ship);
-  const type = m.shipType(ship.type);
-  const typeName = dec(m.ship(ship.type + 0x28).name);
+  const type = m.shipType(ship.typeId);
+  const typeName = dec(m.ship(ship.typeId + 40).name);
   const sName = dec(ship.name);
   const fl = battle.combat.ship(B).affiliation;
   const E = hit.sideIdx + 1;
@@ -276,7 +278,7 @@ function showBattleHoverCard(battle: NavalBattle, hit: BattleShipHit) {
   const isOwn = E === currentSide;
   const isFlag = battle.combat.fleet(E).flagshipId === B;
   const factionLabel = isOwn ? "我方" : hit.isAlly ? "盟友" : hit.sideIdx >= 2 ? "敌援" : "敌方";
-  const titleText = isOwn ? `${(fl & 0x0f) + 1}号 ${sName}` : sName;
+  const titleText = isOwn ? `${(fl & Affiliation.INDEX_MASK) + 1}号 ${sName}` : sName;
 
   const scr = battle?.c?.scr;
   const canvas = scr?.canvas as HTMLCanvasElement | undefined;
@@ -318,13 +320,13 @@ function showBattleHoverCard(battle: NavalBattle, hit: BattleShipHit) {
     const f = battle.combat.ship(B).orders;
     const orders = infoEl("div", "uw2-battle-hover-orders");
     orders.append(
-      makePill((f & 2) ? "攻击" : "退避", (f & 2) ? "ok" : ""),
-      makePill((f & 0x10) ? "炮击" : "肉搏"),
+      makePill((f & ShipOrder.ATTACK) ? "攻击" : "退避", (f & ShipOrder.ATTACK) ? "ok" : ""),
+      makePill((f & ShipOrder.GUNNERY) ? "炮击" : "肉搏"),
     );
-    if (f & 0x80) {
+    if (f & ShipOrder.HAS_TARGET) {
       const T = battle.combat.ship(B).targetId;
-      const sideTag = (battle.combat.ship(T).affiliation & 0x20) ? "敌援" : "敌";
-      orders.appendChild(makePill(`目标 ${sideTag}·${dec(battle.shipName(battle.combat.ship(T).affiliation & 0x0f))}`, "err"));
+      const sideTag = (battle.combat.ship(T).affiliation & Affiliation.REINFORCEMENT_SLOT) ? "敌援" : "敌";
+      orders.appendChild(makePill(`目标 ${sideTag}·${dec(battle.shipName(battle.combat.ship(T).affiliation & Affiliation.INDEX_MASK))}`, "err"));
     } else {
       orders.appendChild(makePill("目标 委任"));
     }
@@ -478,12 +480,12 @@ export function syncDomBattleHud(battle: NavalBattle) {
         const slotRef = battle.combat.ship(B).slotRef;
         flagSlot = shipSlotByRef(m, slotRef);
         flagShip = m.ship(flagSlot.ship);
-        flagType = m.shipType(flagShip.type);
+        flagType = m.shipType(flagShip.typeId);
       }
     }
     for (let s = battle.combat.fleet(E).flagshipId; s; s = battle.combat.ship(s).nextShipId) {
       const slot = battle.combat.ship(s).slotRef;
-      if (slot && shipSlotByRef(m, slot).durability && !(battle.combat.ship(s).orders & 0x40)) {
+      if (slot && shipSlotByRef(m, slot).durability && !(battle.combat.ship(s).orders & ShipOrder.OUT)) {
         if ((k & 1) === heroSideParity) allyShips++;
         else enemyShips++;
       }
@@ -534,9 +536,9 @@ export function syncDomBattleHud(battle: NavalBattle) {
     miniCtx.fillStyle = "#163b64";
     miniCtx.fillRect(0, 0, 208, 192);
     miniCtx.fillStyle = "#5b7a48";
-    for (let y = 0; y < 0x30; y++) {
-      for (let x = 0; x < 0x34; x++) {
-        if (battle.combat.terrain[battle.mapAt(x, y)] & 0x80) {
+    for (let y = 0; y < BATTLE_HEIGHT; y++) {
+      for (let x = 0; x < BATTLE_WIDTH; x++) {
+        if (battle.combat.terrain[battle.mapAt(x, y)] & BattleCell.BLOCKED) {
           miniCtx.fillRect(x * 4, y * 4, 4, 4);
         }
       }
@@ -553,11 +555,11 @@ export function syncDomBattleHud(battle: NavalBattle) {
     for (let k = 0; k < 4; k++) {
       for (let s = battle.combat.fleet(k + 1).flagshipId; s; s = battle.combat.ship(s).nextShipId) {
         const slot = battle.combat.ship(s).slotRef;
-        if (!slot || !shipSlotByRef(m, slot).durability || (battle.combat.ship(s).orders & 0x40)) continue;
+        if (!slot || !shipSlotByRef(m, slot).durability || (battle.combat.ship(s).orders & ShipOrder.OUT)) continue;
         const [sx, sy] = battle.pos(s);
         const fl = battle.combat.ship(s).affiliation;
         const isFlag = battle.combat.fleet(((fl >> 4) & 3) + 1).flagshipId === s;
-        miniCtx.fillStyle = (fl & 0x80) ? (isFlag ? "#ffe066" : "#6ee7b7") : (isFlag ? "#ff5a5f" : "#fca5a5");
+        miniCtx.fillStyle = (fl & Affiliation.PLAYER_SIDE) ? (isFlag ? "#ffe066" : "#6ee7b7") : (isFlag ? "#ff5a5f" : "#fca5a5");
         miniCtx.fillRect(sx * 4, sy * 4, 4, 4);
       }
     }

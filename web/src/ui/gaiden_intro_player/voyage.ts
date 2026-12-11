@@ -1,6 +1,6 @@
 // ui/gaiden_intro_player/voyage.ts — 萨尔瓦多返回阿尔及尔航行
 import type { GameContext } from "../../ports/context.ts";
-import { isWidePromptInputLocked, lockWidePromptInput } from "../modal_base.ts";
+import { isWidePromptInputLocked, lockWidePromptInput } from "../modal_base/stack.ts";
 import { LiveSeaCutsceneStage } from "./stages.ts";
 
 /** story2 15/0: Miranda's ship carries the cast to Algiers. This stage is presentational only. */

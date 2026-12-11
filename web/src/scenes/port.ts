@@ -19,8 +19,6 @@ import { loadingMethods, type LoadingMethods } from "./port/loading.ts";
 import { worldMethods, type WorldMethods } from "./port/world.ts";
 import { movementMethods, type MovementMethods } from "./port/movement.ts";
 import { entryMethods, type EntryMethods } from "./port/entry.ts";
-export { loadPortAssets } from "./port/util.ts";
-export type { GaidenExtraHouseDef, BuildingRect, ShipPlacement, PropPlacement, PortLayout, PortLayoutRecord, PortLayoutsJson } from "./port/types.ts";
 
 export class PortScene {
   c: GameContext;
@@ -34,7 +32,7 @@ export class PortScene {
   phase: number;
   toggle: number;
   talkCool: number;
-  needle: number;
+  needle: number | null;
   viewBufOffset: number;
   tileCache: Map<number, unknown>;
   map!: Uint8Array;
@@ -71,7 +69,7 @@ export class PortScene {
     this.phase = 0;
     this.toggle = 0;
     this.talkCool = 10;
-    this.needle = 0xff;
+    this.needle = null;
     this.viewBufOffset = 0;
     this.tileCache = new Map();
   }

@@ -1,5 +1,5 @@
 // ui/expedition/diplomacy_and_debug_tabs/debug_time.ts — 调试页：世界与时间 / 探索
-import { OptionFlag } from "../../../model/flags.ts";
+import { OptionFlag, DailyFlag } from "../../../model/flags.ts";
 import { clearExploreMap, getSeaEnv, isWorldCellExplored, revealEntireWorldMap } from "../../../model/world_helpers.ts";
 import { DIR_LABELS, PIRATE_RANK_NAMES, WEATHER_NAMES, formatGameClock, makeChipRow, makeNumEditor, syncGameVisuals } from "../shared.ts";
 import { type DebugSubTab, tabState, makeSectionCard, makeSelectField, makeBadge, makeCheckbox, makeBtn, makeSummaryBox } from "./widgets.ts";
@@ -124,13 +124,13 @@ function renderTimeExploreSub(root: HTMLElement, ctx: any, m: any, refresh: () =
   const dailyHex = makeBadge(`每日标志: 0x${g.dailyFlags.toString(16).padStart(2, "0")}`);
   dailyRow.append(
     dailyHex,
-    makeCheckbox("bit1: 今日造船厂被拒", (g.dailyFlags & 0x02) !== 0, on => {
-      g.dailyFlags = on ? g.dailyFlags | 0x02 : g.dailyFlags & ~0x02;
+    makeCheckbox("bit1: 今日造船厂被拒", (g.dailyFlags & DailyFlag.SHIPYARD_ANGRY) !== 0, on => {
+      g.dailyFlags = on ? g.dailyFlags | DailyFlag.SHIPYARD_ANGRY : g.dailyFlags & ~DailyFlag.SHIPYARD_ANGRY;
       syncGameVisuals(ctx, "已更新每日造船厂冷却标志");
       refresh();
     }),
-    makeCheckbox("bit6: 今日女郎见闻已探听", (g.dailyFlags & 0x40) !== 0, on => {
-      g.dailyFlags = on ? g.dailyFlags | 0x40 : g.dailyFlags & ~0x40;
+    makeCheckbox("bit6: 今日女郎见闻已探听", (g.dailyFlags & DailyFlag.BARMAID_HEARD) !== 0, on => {
+      g.dailyFlags = on ? g.dailyFlags | DailyFlag.BARMAID_HEARD : g.dailyFlags & ~DailyFlag.BARMAID_HEARD;
       syncGameVisuals(ctx, "已更新每日女郎探听标志");
       refresh();
     }),

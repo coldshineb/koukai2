@@ -7,7 +7,8 @@ import { cleanText } from "../../text/text_util.ts";
 import { UI_STR } from "../strings.ts";
 import { runDomDelegatePortPicker } from "../delegate_port_modal.ts";
 import { runDomPersonPicker } from "../person_picker_modal.ts";
-import { runDomList, runDomNumPad } from "../modal_base.ts";
+import { runDomList } from "../modal_base/modal.ts";
+import { runDomNumPad } from "../modal_base/cards.ts";
 import type { MenuInput } from "./menu.ts";
 
 export interface ListSelectContext extends ListRowContext {

@@ -3,9 +3,11 @@
 import type { NavalBattle } from "../battle.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { StorySession, ENV_COMMON, ENV_HERO } from "../../game/story/session.ts";
-import { FleetFlag } from "../../model/flags.ts";
-import { fleetByRef, getWorkState, heroShipSlot, personByRef, shipSlotByRef, inventoryItems } from "../../model/world_helpers.ts";
+import { FleetFlag, ShipSlotFlag, PersonFace } from "../../model/flags.ts";
+import { fleetByRef, heroShipSlot, personByRef, shipSlotByRef, inventoryItems } from "../../model/world_helpers.ts";
+import { getWorkState } from "../../model/story/business.ts";
 import { BattleEndReason } from "./types.ts";
+import { ShipOrder, BattleCell, BATTLE_WIDTH, BATTLE_HEIGHT } from "../../model/battle_state.ts";
 
 export const rulesMethods = {
   // 停船
@@ -38,31 +40,31 @@ export const rulesMethods = {
   leaveField(B: number): void {
     this.erase(B);
     this.untarget(B);
-    this.combat.ship(B).orders |= 0x40;
+    this.combat.ship(B).orders |= ShipOrder.OUT;
   },
 
   untarget(B: number): void {
     let E = this.enemySide(B);
     for (let k = 0; k < 2; k++, E += 2)
       for (let ship = this.combat.fleet(E).flagshipId; ship; ship = this.combat.ship(ship).nextShipId)
-        if ((this.combat.ship(ship).orders & 0x80) && this.combat.ship(ship).targetId === B) { this.combat.ship(ship).targetId = 0; this.combat.ship(ship).orders &= 0x7f; }
+        if ((this.combat.ship(ship).orders & ShipOrder.HAS_TARGET) && this.combat.ship(ship).targetId === B) { this.combat.ship(ship).targetId = 0; this.combat.ship(ship).orders &= ~ShipOrder.HAS_TARGET; }
   },
 
   // 擦掉一艘船 (清掉图上的船位标记)
   erase(B: number): void {
     const [x, y] = this.pos(B);
-    this.combat.terrain[this.mapAt(x, y)] &= 0x1f;
+    this.combat.terrain[this.mapAt(x, y)] &= BattleCell.TILE_MASK;
   },
 
   // 菜单的不可选项
   enable(): void {
     let dis = 0;
-    const idx = this.combat.routeStep, p = this.combat.routeCells[idx], x = p % 0x34, y = Math.trunc(p / 0x34), dir = this.combat.routeDirections[idx];
+    const idx = this.combat.routeStep, p = this.combat.routeCells[idx], x = p % BATTLE_WIDTH, y = Math.trunc(p / BATTLE_WIDTH), dir = this.combat.routeDirections[idx];
     const cur = this.activeShipId;
     let E = this.enemySide(cur), n = 0;
     for (let k = 0; k < 2; k++, E += 2) {
       for (let ship = this.combat.fleet(E).flagshipId; ship; ship = this.combat.ship(ship).nextShipId) {
-        if (!this.alive(ship) || (this.combat.ship(ship).orders & 0x40)) continue;
+        if (!this.alive(ship) || (this.combat.ship(ship).orders & ShipOrder.OUT)) continue;
         const [ex, ey] = this.pos(ship);
         if (this.inRange(cur, x, y, ex, ey, dir) || this.dist(x, y, ex, ey) === 1) n++;
       }
@@ -70,7 +72,7 @@ export const rulesMethods = {
     if (!n) dis |= 2;
     let alive = 0, vis = 0;
     for (let ship = this.combat.ship(cur).nextShipId; ship; ship = this.combat.ship(ship).nextShipId) {
-      if (!this.alive(ship) || (this.combat.ship(ship).orders & 0x40)) continue;
+      if (!this.alive(ship) || (this.combat.ship(ship).orders & ShipOrder.OUT)) continue;
       const [x, yy] = this.pos(ship);
       if (this.inView(x, yy)) vis++;
       alive++;
@@ -86,7 +88,7 @@ export const rulesMethods = {
 
   alive(B: number): boolean {
     const S = shipSlotByRef(this.m, this.combat.ship(B).slotRef);
-    return S.crew !== 0 && S.durability !== 0 && !(this.combat.ship(B).orders & 0x40);
+    return S.crew !== 0 && S.durability !== 0 && !(this.combat.ship(B).orders & ShipOrder.OUT);
   },
 
   inRange(B: number, x: number, y: number, tx: number, ty: number, dir: number): number {
@@ -119,8 +121,8 @@ export const rulesMethods = {
   },
 
   edgeSea(x: number, y: number): 0 | 1 {
-    if (x && y && x !== 0x33 && y !== 0x2f) return 0;
-    return this.combat.terrain[this.mapAt(x, y)] & 0x80 ? 0 : 1;
+    if (x && y && x !== BATTLE_WIDTH - 1 && y !== BATTLE_HEIGHT - 1) return 0;
+    return this.combat.terrain[this.mapAt(x, y)] & BattleCell.BLOCKED ? 0 : 1;
   },
 
   // 结束判定
@@ -132,7 +134,7 @@ export const rulesMethods = {
       if (this.alive(this.combat.fleet(E).flagshipId)) return 1;
       this.endReason = this.combat.fleet(E).fleetRef === this.heroFleet ? BattleEndReason.PlayerDefeated : BattleEndReason.EnemyDefeated;
     } else this.endReason = this.combat.fleet(E).fleetRef === this.heroFleet ? BattleEndReason.PlayerDefeated : BattleEndReason.EnemyDefeated;
-    if (this.combat.ship(this.combat.fleet(E).flagshipId).orders & 0x40) this.endReason = this.endReason - 2;
+    if (this.combat.ship(this.combat.fleet(E).flagshipId).orders & ShipOrder.OUT) this.endReason = this.endReason - 2;
     return 0;
   },
 
@@ -146,8 +148,8 @@ export const rulesMethods = {
     if (r !== 5 && r !== 7) {
       for (let i = 0; i < 10; i++) {
         const M = m.crewSlot(i);
-        if (M.captain >= 0x78) continue;
-        if ((heroShipSlot(m, i).flags & 0x30) !== 0x10) { b.removeShip(i); continue; }
+        if (M.captain >= 120) continue;
+        if ((heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) { b.removeShip(i); continue; }
         if (!(r & 1)) this.gainExp(m.person(M.captain).ref, Math.trunc(totalDurability / 5));
       }
     }
@@ -163,7 +165,7 @@ export const rulesMethods = {
       this.sea.ai.strength(F.ref);
       if (F.ref === this.heroFleet) continue;
       const S = shipSlotByRef(m, this.combat.ship(B).slotRef);
-      if ((S.flags & 0x30) === 0x10 && (personByRef(m, this.combat.ship(B).captainRef).face & 0x20) && S.crew && S.durability && this.endReason !== 6) continue;
+      if ((S.flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE && (personByRef(m, this.combat.ship(B).captainRef).face & PersonFace.ACTIVE) && S.crew && S.durability && this.endReason !== 6) continue;
       this.dissolve(F.admiral!);
     }
     if (this.c.prefs?.fixPirateChase && f < 70 && (r === 1 || r === 2 || r === 3 || r === 9)) {

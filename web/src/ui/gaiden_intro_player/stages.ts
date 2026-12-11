@@ -3,15 +3,15 @@ import { NAVIGATION_STEPS } from "../../data/sea_rules.ts";
 import type { PortAssets } from "../../ports/context.ts";
 import { PortScene } from "../../scenes/port.ts";
 import { WorldMap } from "../../data/worldmap.ts";
-import { renderWidePort } from "../../renderer/world.ts";
-import { getSharedStageRenderer, type StageSprite } from "../../renderer/stage_gl.ts";
+import { renderWidePort } from "../../renderer/world/port.ts";
+import { getSharedStageRenderer } from "../../renderer/stage_gl.ts";
+import type { StageSprite } from "../../renderer/stage_gl/types.ts";
 import { resolveGlTex, evictUploadedGlImages } from "../../renderer/world/tiles.ts";
 import { getGraphicsQualityProfile } from "../../platform/graphics_quality.ts";
+import { SEA_WORLD_W, SEA_WORLD_H, SEA_BUF_SIZE, SeaTile } from "../../data/sea_map.ts";
 
 export const DIR8_DX = [0, 1, 1, 1, 0, -1, -1, -1] as const;
 export const DIR8_DY = [-1, -1, 0, 1, 1, 1, 0, -1] as const;
-const SEA_WORLD_W = 0x870; // 2160
-const SEA_WORLD_H = 0x438; // 1080
 const SEA_TILE_PX = 32;
 
 export interface CutsceneShip {
@@ -149,7 +149,7 @@ export class LiveSeaCutsceneStage {
   readonly wm: WorldMap | null;
   readonly shipDirTab: readonly number[];
   private chunkCache = new Map<number, Uint8Array>();
-  private tmpBuf = new Uint8Array(0x2400);
+  private tmpBuf = new Uint8Array(SEA_BUF_SIZE);
   private rafId = 0;
   private curCamX = 200;
   private curCamY = 350;
@@ -213,7 +213,7 @@ export class LiveSeaCutsceneStage {
     for (let d = 0; d < 8; d++) {
       const dx = DIR8_DX[d], dy = DIR8_DY[d];
       const at = (n: number): CutsceneShip => ({ x: x + dx * n, y: y + dy * n, dir: (d + 4) & 7, isHero: true });
-      const water = (p: CutsceneShip) => p.y >= 0 && p.y < SEA_WORLD_H && this.getGlobalSeaTile(p.x, p.y) < 0x34;
+      const water = (p: CutsceneShip) => p.y >= 0 && p.y < SEA_WORLD_H && this.getGlobalSeaTile(p.x, p.y) < SeaTile.LAND_MIN;
       let near = 1;
       while (near <= 4 && !water(at(near))) near++;
       if (near > 4) continue;
@@ -381,7 +381,7 @@ export class LiveSeaCutsceneStage {
         const dy = r * T - offPxY;
         for (let c = 0; c < viewCols; c++) {
           const tid = this.getGlobalSeaTile(baseWX + c, wy);
-          g.fillStyle = tid >= 0x29 ? "#4f7a44" : "#114985";
+          g.fillStyle = tid >= SeaTile.CHART_LAND_MIN ? "#4f7a44" : "#114985";
           g.fillRect(c * T - offPxX, dy, T, T);
         }
       }

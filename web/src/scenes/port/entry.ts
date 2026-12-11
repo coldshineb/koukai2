@@ -9,6 +9,7 @@ import { Buildings } from "../buildings.ts";
 import { Commands } from "../commands.ts";
 import { PortMove } from "../portmove.ts";
 import { Key, MouseCode } from "../../platform/keys.ts";
+import { GameConst } from "../../model/flags.ts";
 
 export const entryMethods = {
 
@@ -162,7 +163,7 @@ export const entryMethods = {
 
   timeAbort(): boolean {
     const r = this.c.rt!;
-    return r.month >= 0xf0 || r.day >= 0xf0 || r.time >= 0xf0;
+    return r.month >= GameConst.TIME_ABORT || r.day >= GameConst.TIME_ABORT || r.time >= GameConst.TIME_ABORT;
   },
 
   async action(): Promise<number> {

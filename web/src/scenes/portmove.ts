@@ -1,10 +1,11 @@
 // scenes/portmove.ts — 港内移动: **非原版的扩充功能（仿《大航海时代外传》）**
 import type { GameContext } from "../ports/context.ts";
 import type { PortScene } from "./port.ts";
+import { P_MAP_W, P_VIEW_MAX, PORT_NPC_HIDDEN } from "./port/util.ts";
 
 const PM_W = 96;
-const PM_LAST = 0x5e;
-const pmClamp = (v: number): number => (v < 0 ? 0 : v > 0x48 ? 0x48 : v);
+const PM_LAST = P_MAP_W - 2;
+const pmClamp = (v: number): number => (v < 0 ? 0 : v > P_VIEW_MAX ? P_VIEW_MAX : v);
 
 export class PortMove {
   static enabled(ctx: GameContext): boolean { return !!ctx.portMove; }
@@ -13,7 +14,7 @@ export class PortMove {
   static present(p: PortScene, k: number): boolean {
     const x = p.entrance(k)[0];
     const y = p.entrance(k)[1];
-    return !(x === 0 && y === 0) && !(x === 0xff && y === 0xff) && x <= PM_LAST && y <= PM_LAST;
+    return !(x === 0 && y === 0) && !(x === PORT_NPC_HIDDEN && y === PORT_NPC_HIDDEN) && x <= PM_LAST && y <= PM_LAST;
   }
 
   static walkable(p: PortScene, x: number, y: number): boolean {
@@ -26,7 +27,7 @@ export class PortMove {
     if (p.night()) return g;
     for (let b = 4; b < 8; b++) {
       const n = p.npc(b);
-      if (n.d === 2 && n.x !== 0xff) g.push(n);
+      if (n.d === 2 && n.x !== PORT_NPC_HIDDEN) g.push(n);
     }
     return g;
   }
@@ -91,7 +92,7 @@ export class PortMove {
       const n = p.npc(b);
       if (n.x !== ex || n.y !== ey) continue;
       const free = (x: number, y: number): boolean => {
-        if (x >= 0x5e || y >= 0x5e) return false;
+        if (x >= P_MAP_W - 2 || y >= P_MAP_W - 2) return false;
         if (Math.abs(x - ex) <= 2 && Math.abs(y - ey) <= 2) return false;   // 主角往任何方向走第一步都不会撞到 (目标格 ±1)
         for (let o = 0; o < 8; o++) {
           if (o === b) continue;

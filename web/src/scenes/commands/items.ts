@@ -2,9 +2,11 @@
 // 这组方法由 commands.ts 的 mixinMethods 挂到 Commands.prototype 上； 方法里的 this 即 Commands（ThisType）。
 import type { Commands } from "../commands.ts";
 import { MessageId } from "../../text/message_ids.ts";
-import { GameConst, ItemFlag, SeaFlag2, SkillFlag } from "../../model/flags.ts";
+import { GameConst, ItemFlag, ItemKind, EndingCode, SeaFlag2, SkillFlag, Weather, PersonFace, ItemId } from "../../model/flags.ts";
 import type { ItemView } from "../../model/schema_views.ts";
-import { fleetByRef, getWorkState, partyMembers } from "../../model/world_helpers.ts";
+import { fleetByRef, partyMembers } from "../../model/world_helpers.ts";
+import { getWorkState } from "../../model/story/business.ts";
+import { SEA_WORLD_W, GREENWICH_X, EQUATOR_Y } from "../../data/sea_map.ts";
 
 export const itemsMethods = {
 
@@ -18,13 +20,13 @@ export const itemsMethods = {
     const S = this.S;
     const item = m.item(it);
     const t = item.kindFlags & ItemFlag.KIND_MASK;
-    if (t >= 7) return { changed: false, text: this.dec(S.noEquip) };
+    if (t >= ItemKind.SURVEY) return { changed: false, text: this.dec(S.noEquip) };
     if (item.kindFlags & ItemFlag.EQUIPPED) {
       item.kindFlags &= ~ItemFlag.EQUIPPED;
       return { changed: true, equipped: false, text: this.dec(S.unequip) };
     }
     const cat = (k: number): number => (k <= 3 ? 0 : k <= 5 ? 1 : k === 6 ? 2 : -1);
-    const slot = [0xff, 0xff, 0xff];
+    const slot: (number | null)[] = [null, null, null];
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
       const x = m.inventory(i);
       if (x === null) continue;
@@ -38,7 +40,7 @@ export const itemsMethods = {
       const k = cat(t);
       if (k >= 0) slot[k] = it;
     }
-    for (const x of slot) if (x !== 0xff) m.item(x).kindFlags |= ItemFlag.EQUIPPED;
+    for (const x of slot) if (x !== null) m.item(x).kindFlags |= ItemFlag.EQUIPPED;
     return { changed: true, equipped: true, text: this.dec(S.equipped) };
   },
 
@@ -49,7 +51,7 @@ export const itemsMethods = {
       const id = m.inventory(i);
       if (id === null) continue;
       const item = m.item(id);
-      if ((item.kindFlags & ItemFlag.KIND_MASK) !== 7) continue;
+      if ((item.kindFlags & ItemFlag.KIND_MASK) !== ItemKind.SURVEY) continue;
       if (!best || item.power < best.power) {
         best = { itemId: id, power: item.power, name: this.dec(item.name) };
       }
@@ -67,9 +69,9 @@ export const itemsMethods = {
     };
     const itemName = (id: number): string => this.dec(m.item(id).name);
     const list: Array<{ kind: "storm" | "rats" | "scurvy"; label: string; itemId: number; hasItem: boolean; itemName: string }> = [];
-    if ((g.weather & 0x0f) === 1) list.push({ kind: "storm", label: "暴风雨", itemId: 0x2a, hasItem: hasItem(0x2a), itemName: itemName(0x2a) });
-    if (g.weather & 0x10) list.push({ kind: "rats", label: "鼠患", itemId: 0x29, hasItem: hasItem(0x29), itemName: itemName(0x29) });
-    if (g.weather & 0x20) list.push({ kind: "scurvy", label: "坏血病", itemId: 0x2b, hasItem: hasItem(0x2b), itemName: itemName(0x2b) });
+    if ((g.weather & Weather.KIND_MASK) === 1) list.push({ kind: "storm", label: "暴风雨", itemId: ItemId.STORM_CHARM, hasItem: hasItem(ItemId.STORM_CHARM), itemName: itemName(ItemId.STORM_CHARM) });
+    if (g.weather & Weather.RATS) list.push({ kind: "rats", label: "鼠患", itemId: ItemId.RAT_POISON, hasItem: hasItem(ItemId.RAT_POISON), itemName: itemName(ItemId.RAT_POISON) });
+    if (g.weather & Weather.SCURVY) list.push({ kind: "scurvy", label: "坏血病", itemId: ItemId.LIME_JUICE, hasItem: hasItem(ItemId.LIME_JUICE), itemName: itemName(ItemId.LIME_JUICE) });
     return list;
   },
 
@@ -100,8 +102,8 @@ export const itemsMethods = {
       case "quit": await this.quit(); break;
       case "loadSlot": {
         this.c._pendingLoadSlot = typeof action === "object" ? action.slotKey : undefined;
-        this.c.rt!.time = this.c.rt!.day = this.c.rt!.month = 0xf0;
-        this.c.palette!.ending = 0x89;
+        this.c.rt!.time = this.c.rt!.day = this.c.rt!.month = GameConst.TIME_ABORT;
+        this.c.palette!.ending = EndingCode.RETIRE;
         break;
       }
       case "survey": {
@@ -126,7 +128,7 @@ export const itemsMethods = {
       }
       case "stopToggle": if (atSea && !landed) await this.p.stopToggle?.(); break;
       case "cancelDelegate":
-        if (atSea && (g.seaFlags2 & 0x80)) {
+        if (atSea && (g.seaFlags2 & SeaFlag2.DELEGATED)) {
           this.p.cancelDelegate?.();
           this.c.shell?.showToast?.("已取消委任");
         }
@@ -150,7 +152,7 @@ export const itemsMethods = {
       case 7: return this.useNavi(item);
       case 8: return this.useTool(it);
       case 9: return this.useMedicine(it);
-      case 0x0c: return this.p.mapItem?.(it);                                       // (scenes/sea.js)
+      case 0x0c: return this.p.mapItem?.(it);
       default: return this.cantUse(t);
     }
   },
@@ -190,7 +192,7 @@ export const itemsMethods = {
       await this.waitClose();
       if (!(await this.pickSurveyor())) {
         this.b.talkPerson(g.hero);
-        if (H.face & 0x10) {
+        if (H.face & PersonFace.FEMALE) {
           message!(MessageId.InexperiencedSurveyor);
           message!(MessageId.SurveyResultConfident);
         } else {
@@ -203,15 +205,15 @@ export const itemsMethods = {
     }
     const F = fleetByRef(m, this.p.fleet!);
     const prec = item.power;
-    let lonOffset = (F.x + 0x7bd) % 0x870;
+    let lonOffset = (F.x + (SEA_WORLD_W - GREENWICH_X)) % SEA_WORLD_W;
     let lonMsg = 0x80;
-    const lat = 0x280 - F.y;
-    if (lonOffset > 0x438) {
+    const lat = EQUATOR_Y - F.y;
+    if (lonOffset > SEA_WORLD_W / 2) {
       lonMsg = 0x81;
-      lonOffset = 0x870 - lonOffset;
+      lonOffset = SEA_WORLD_W - lonOffset;
     }
     const lon = Math.trunc(lonOffset / (prec * 6)) * prec;
-    const latv = Math.trunc((Math.abs(lat) << 3) / (prec * 0x39)) * prec;
+    const latv = Math.trunc((Math.abs(lat) << 3) / (prec * 57)) * prec;
     this.smallWin();
     message!(lat >= 0 ? 0x7e : 0x7f, err + latv);
     message!(lonMsg, err + lon);
@@ -255,31 +257,31 @@ export const itemsMethods = {
     const g = m.globals;
     const { textOut } = this.c;
     const S = this.S;
-    if (it === 0x29) {
+    if (it === ItemId.RAT_POISON) {
       this.smallWin();
-      if ((g.weather & 0x10) === 0x10) {
-        g.weather &= 0xef;
+      if ((g.weather & Weather.RATS) === Weather.RATS) {
+        g.weather &= ~Weather.RATS;
         textOut!.puts(S.ratGone);
       } else {
         textOut!.puts(S.noTrouble);
       }
       await this.waitClose();
-    } else if (it === 0x2a) {
+    } else if (it === ItemId.STORM_CHARM) {
       this.smallWin();
-      if ((g.weather & 0x0f) === 1) {
-        g.weather &= 0xf0;
+      if ((g.weather & Weather.KIND_MASK) === 1) {
+        g.weather &= ~Weather.KIND_MASK;
         this.c.palette!.selectTimePalette(this.rt.time, g.port === null, g.weather);
-        textOut!.puts(this.rt.time >= 0x0c && this.rt.time < 0x3c ? S.stormDay : S.stormNight);
+        textOut!.puts(this.rt.time >= 12 && this.rt.time < 60 ? S.stormDay : S.stormNight);
         this.c.sfx?.off();
       } else {
         textOut!.puts(S.noTrouble2);
       }
-      m.globals.stormCooldown = this.c.sys.rng.random(6) + 0x0a;
+      m.globals.stormCooldown = this.c.sys.rng.random(6) + 10;
       await this.waitClose();
-    } else if (it === 0x2b) {
+    } else if (it === ItemId.LIME_JUICE) {
       this.smallWin();
-      if ((g.weather & 0x20) === 0x20) {
-        g.weather &= 0xdf;
+      if ((g.weather & Weather.SCURVY) === Weather.SCURVY) {
+        g.weather &= ~Weather.SCURVY;
         textOut!.puts(S.scurvyCured);
       } else {
         textOut!.puts(S.good);

@@ -4,6 +4,7 @@ import { GameConst } from "../../model/flags.ts";
 import { WorldConst } from "../../model/world_helpers.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { UI_STR } from "../strings.ts";
+import { SEA_WORLD_W, GREENWICH_X, EQUATOR_Y } from "../../data/sea_map.ts";
 
 export const COUNTRY_NAMES: readonly string[] = UI_STR.countryNames;
 export const PIRATE_RANK_NAMES: readonly string[] = UI_STR.pirateRanks;
@@ -105,18 +106,18 @@ export function getPersonName(ctx: any, m: any, pid: number): string {
 }
 
 export function formatLatLon(x: number, y: number): { lat: string; lon: string; full: string } {
-  const sx = ((Math.round(x) % 0x870) + 0x870) % 0x870;
+  const sx = ((Math.round(x) % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
   const sy = Math.round(y);
-  let lonOffset = (sx + 0x7bd) % 0x870;
+  let lonOffset = (sx + (SEA_WORLD_W - GREENWICH_X)) % SEA_WORLD_W;
   let ew = "东经";
-  if (lonOffset > 0x438) {
+  if (lonOffset > SEA_WORLD_W / 2) {
     ew = "西经";
-    lonOffset = 0x870 - lonOffset;
+    lonOffset = SEA_WORLD_W - lonOffset;
   }
   const lonDeg = Math.round(lonOffset / 6);
-  const dLat = 0x280 - sy;
+  const dLat = EQUATOR_Y - sy;
   const ns = dLat >= 0 ? "北纬" : "南纬";
-  const latDeg = Math.round(Math.abs(dLat) * 8 / 0x39);
+  const latDeg = Math.round(Math.abs(dLat) * 8 / 57);
   return { lat: `${ns}${latDeg}°`, lon: `${ew}${lonDeg}°`, full: `${ns}${latDeg}° ${ew}${lonDeg}°` };
 }
 

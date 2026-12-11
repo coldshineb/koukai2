@@ -1,11 +1,13 @@
 import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/market.ts — 交易所一体化工作台
-import { GameConst, SkillFlag } from "../../model/flags.ts";
+import { GameConst, SkillFlag, PortRegion, PersonFace } from "../../model/flags.ts";
 import { heroOrDockSlot } from "../../model/world_helpers.ts";
 import { inspectCommodity, setCommodityQuantity } from "../../model/commodity_cargo.ts";
 import { calcHaggleBounds, calcBuyPriceShift, calcSellPriceShift, clampPriceIndexUp, clampPriceIndexDown } from "../../domain/economy.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { createDomModal, createScrollMemory, createSegGroup, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
+import { createDomModal, createSegGroup } from "../modal_base/modal.ts";
+import { createScrollMemory } from "../modal_base/stack.ts";
+import { getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base/navigation.ts";
 import { renderUnifiedInvestPane } from "./shared.ts";
 import type { Market } from "../../scenes/market.ts";
 import type { PrintfArg } from "../../text/printf.ts";
@@ -72,7 +74,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
           list.push({ v: g, code, name: dec(market.goodsName(code)), price: market.price(g), idx: market.sup(code) + 50, isSpec: false });
         }
       }
-      if (E.specialtyGood !== null && 10 * E.specialtyLevel <= E.commerce && market.sup(E.specialtyGood) < 0x5a) {
+      if (E.specialtyGood !== null && 10 * E.specialtyLevel <= E.commerce && market.sup(E.specialtyGood) < 90) {
         const code = E.specialtyGood;
         list.push({ v: g, code, name: dec(market.goodsName(code)), price: market.price(g), idx: market.sup(code) + 50, isSpec: true });
       }
@@ -267,7 +269,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
 
         right.append(rt, slist);
         if (selGood && selGood.price > 1 && !agreedUnit) {
-          const bonus = (((market.port.region & 7) ^ hero.face) & 0x0f) === 0 ? market.m.heroInfo().rank : 0;
+          const bonus = (((market.port.region & PortRegion.OWNER_MASK) ^ hero.face) & PersonFace.NATION_MASK) === 0 ? market.m.heroInfo().rank : 0;
           const { lo, mid } = calcHaggleBounds(selGood.price, bonus);
           const hRow = document.createElement("div");
           hRow.className = "uw2-step-row";
@@ -311,7 +313,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
                 return;
               }
               const acc = b.roleMember(4);
-              const autoCut = (hero.skills & SkillFlag.NEGOTIATE) || (acc !== GameConst.EMPTY_SLOT && (market.m.person(acc).skills & SkillFlag.ACCOUNTING));
+              const autoCut = (hero.skills & SkillFlag.NEGOTIATE) || (acc !== null && (market.m.person(acc).skills & SkillFlag.ACCOUNTING));
               if (autoCut) {
                 agreedUnit = { code: selGood.code, price: lo };
                 haggleOpen = false;

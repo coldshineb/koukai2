@@ -1,8 +1,8 @@
 import { MessageId } from "../text/message_ids.ts";
 // scenes/negotiate.ts — 海上 命令 交涉 (工作「找持有地图的人」)
-// 。交涉没有能力 / 好感判定, 结果完全由对方舰队的任务 (fleet.mission) 决定; 任务 3 / 4 / 11 谈完直接开战。
-import { DiscoveryFlag, GameConst } from "../model/flags.ts";
-import { getWorkState } from "../model/world_helpers.ts";
+// 交涉没有能力 / 好感判定, 结果完全由对方舰队的任务 (fleet.mission) 决定; 任务 3 / 4 / 11 谈完直接开战。
+import { DiscoveryFlag, GameConst, PersonFace, WorkKind } from "../model/flags.ts";
+import { getWorkState } from "../model/story/business.ts";
 import type { SeaScene } from "./sea.ts";
 
 
@@ -30,17 +30,17 @@ async function ngTalk(sc: NegotiateScene, p: number): Promise<0 | 1> {
   const b = sc.b;
   const hero = g.hero;
   const nations = sc.nations;
-  const nation = (n: number): string => nations[m.person(n).face & 0x0f];
+  const nation = (n: number): string => nations[m.person(n).face & PersonFace.NATION_MASK];
   const fleet = m.fleet(m.person(p).fleet);
   let task = fleet.mission;
   const target = fleet.target;
-  if (g.commonChap && w.curKind === 0x0b && (w.targetPerson & 0xff) === p) {   // 工作中、种类 0x0b、对象 (只比低字节)
+  if (g.commonChap && w.curKind === WorkKind.TREASURE_MAP && (w.targetPerson & 0xff) === p) {   // 工作中、寻宝种类、对象 (只比低字节)
     b.talkPerson(p);
     await ngSellMap(sc);
     await b.closeTalk();
     return 1;
   }
-  if (task === 0xff) {
+  if (task === GameConst.EMPTY_SLOT) {
     b.talkPerson(p);
     message!(MessageId.IntroduceFleetCommander, nation(p), m.person(p).givenName);                // 「我是%s的%s。」
     await menu!.waitPrompt();
@@ -65,7 +65,7 @@ async function ngTalk(sc: NegotiateScene, p: number): Promise<0 | 1> {
   }
   await menu!.waitPrompt();
   await b.closeTalk();
-  if (!peaceful) await sc.navalBattle(p, hero, 0xff, 0xff);
+  if (!peaceful) await sc.navalBattle(p, hero, null, null);
   return peaceful;
 }
 

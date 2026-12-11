@@ -255,7 +255,7 @@
       m.person(0).fleet = 0;
       m.globals.portFlags = (3 << 3) | 5;
       m.globals.windCur = (6 << 3) | 2;
-      const picks = [0, 255], captured = [];
+      const picks = [0, null], captured = [];
       await U.SeaScene.prototype.scout.call({
         m, c: { sys: { rng: {} }, menuItems: () => [] }, nations: [],
         scoutPick: async () => picks.shift(),

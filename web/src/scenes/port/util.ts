@@ -7,6 +7,11 @@ import type { GaidenExtraHouseDef, PortLayoutsJson } from "./types.ts";
 export const P_MAP_W = 96;
 
 export const P_VIEW = 24;
+/** 港口画面左上角能卷到的最远位置 */
+export const P_VIEW_MAX = P_MAP_W - P_VIEW;
+/** 港口 NPC / 入口坐标表中的无效或隐藏哨兵值 */
+export const PORT_NPC_NONE = 0xfe;
+export const PORT_NPC_HIDDEN = 0xff;
 
 // 外传在阿尔及尔(4)与热那亚(8)新增了建筑 7 (海盗总部 / 贝尔蒂家)，动态叠加入港口布局 (仅外传态生效，不修改本篇 port_layouts.json)
 export const GAIDEN_EXTRA_HOUSES: Record<number, GaidenExtraHouseDef> = {

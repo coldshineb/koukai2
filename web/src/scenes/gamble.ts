@@ -37,11 +37,11 @@ export class Gamble {
 
   // 洗牌: 0..51 以 random(52) 交换 0xd0 次, 取前 24 张
   shuffle(): number[] {
-    const d = Array.from({ length: 0x34 }, (_, i) => i);
-    for (let n = 0, i = 0; n < 0xd0; i = ++n % 0x34) {
-      const j = this.rng.random(0x34);
+    const d = Array.from({ length: 52 }, (_, i) => i);
+    for (let n = 0, i = 0; n < 208; i = ++n % 52) {
+      const j = this.rng.random(52);
       if (j !== i) [d[i], d[j]] = [d[j], d[i]];
     }
-    return d.slice(0, 0x18);
+    return d.slice(0, 24);
   }
 }

@@ -1,10 +1,10 @@
 import { REGION_INCOME_DIVISORS, DIPLOMACY_OUTCOMES, ReinforcementGroup, REINFORCEMENT_RULES, RIVAL_SHIP_UPGRADES } from "../data/fleet_tables.ts";
 import { FLEET_NAME_POOLS } from "../data/fleet_names.ts";
 // game/monthly.ts — 月末与年末处理
-// 港口与海上共用; 与舰队 AI (fleetai.ts) 共用 战力、 去港 与运行期变量
+// 港口与海上共用; 与舰队 AI (fleetai.ts) 共用战力计算、去港逻辑与运行期变量
 import type { GameContext } from "../ports/context.ts";
 import { type FleetAI } from "./fleetai.ts";
-import { FleetFlag, GameConst, ShipSlotFlag, TreatyFlag } from "../model/flags.ts";
+import { FleetFlag, GameConst, ShipSlotFlag, TreatyFlag, PersonFleet, PersonFace, PortRegion, Weather, PersonTrait, Portrait, ItemId } from "../model/flags.ts";
 import type { CountryView, PortView, ShipSlotView, WorldModel } from "../model/schema_views.ts";
 import { getUI } from "../ports/protocol.ts";
 import {
@@ -17,14 +17,7 @@ import {
   setHeroMoney,
   pickCrewSpeaker,
 } from "../model/world_helpers.ts";
-
-const moWarned = new Set<string>();
-const moTodo = (n: string): void => {
-  if (!moWarned.has(n)) {
-    moWarned.add(n);
-    console.warn("尚未移植: " + n);
-  }
-};
+import { warnOnce } from "../platform/warn_once.ts";
 
 export class Monthly {
   ai: FleetAI;
@@ -75,7 +68,7 @@ export class Monthly {
     this.c.windSeason = m === 2 ? "summerWind" : "winterWind";
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
       const v = md.inventory(i);
-      if (v !== null && v >= 0x23 && v <= 0x28) md.setInventory(i, null);
+      if (v !== null && v >= ItemId.TAX_FREE_FIRST && v <= ItemId.TAX_FREE_LAST) md.setInventory(i, null);
     }
   }
 
@@ -118,9 +111,9 @@ export class Monthly {
     for (let p = 0; p < 100; p++) {
       const port = m.port(p);
       const eco = m.portEconomy(p);
-      const k = (((port.region & 7) << 3) + eco.regionGroup) & 63;
+      const k = (((port.region & PortRegion.OWNER_MASK) << 3) + eco.regionGroup) & 63;
       A[k] += eco.industry;
-      B[k] += (port.region & 8 ? 2 : 1) * eco.commerce;
+      B[k] += (port.region & PortRegion.IMPORTANT ? 2 : 1) * eco.commerce;
     }
     let total = 0;
     for (let n = 0; n < 6; n++) {
@@ -185,7 +178,7 @@ export class Monthly {
       const ce = getCountryExtra(ci);
       const cm = getCountryMonthlyExtra(ci);
       let t = ce.rival;
-      if (t >= 7) t = heroFace & 0x0f;
+      if (t >= 7) t = heroFace & PersonFace.NATION_MASK;
       const pt = m.country(t).power;
       const pi = ci.power;
       if (this.rnd(pt >= pi ? 120 : 90) < cm.aggressiveness) cm.policy = pt > pi ? 4 : 5;
@@ -199,17 +192,17 @@ export class Monthly {
   targets(): void {
     const m = this.m;
     const heroNat = (): number => m.heroPerson().face;
-    const nat = (port: PortView): number => port.region & 7;
+    const nat = (port: PortView): number => port.region & PortRegion.OWNER_MASK;
     const cap = (n: number): number => m.country(n).capitalPort;
     type TargetPred = (i: number, p: number, port: PortView, ci: CountryView) => boolean;
     const fns: TargetPred[] = [
       (_i, _p, port) => nat(port) === 6,                                             // 无所属
       (i, p, port, ci) => nat(port) === i && ci.capitalPort !== p,                   // 本国的非首都
-      (_i, p) => p >= 0x4b && p <= 0x5c,
-      (_i, p, port) => !((port.region ^ heroNat()) & 7) && cap(nat(port)) !== p,     // 主角国籍的非首都
+      (_i, p) => p >= 75 && p <= 92,
+      (_i, p, port) => !((port.region ^ heroNat()) & PortRegion.OWNER_MASK) && cap(nat(port)) !== p,     // 主角国籍的非首都
       (_i, p, port, ci) => {
         const r = getCountryExtra(ci).rival;
-        const t = r === 7 ? heroNat() & 0x0f : r;
+        const t = r === 7 ? heroNat() & PersonFace.NATION_MASK : r;
         return nat(port) === t && cap(nat(port)) !== p;
       },
     ];
@@ -225,7 +218,7 @@ export class Monthly {
       let guard = 0;
       while (pick === GameConst.EMPTY_SLOT) {
         if (act > 6 || ++guard > 10000) {
-          moTodo("17edb 找不到目标港 (原版无限回圈)");
+          warnOnce("国家方针找不到目标港，本月跳过（原版这里会死循环）");
           break;
         }
         for (let p = 0; pick === GameConst.EMPTY_SLOT && p < 100; p++) {
@@ -273,7 +266,7 @@ export class Monthly {
       case 9: v = this.rnd(20) + 30 <= rel ? 0 : 2; break;
       case 10: v = this.rnd(10) + 30 > rel ? 2 : 0; break;
     }
-    ci.setTreaties(j, (f & 0xf0) | v);
+    ci.setTreaties(j, (f & ~TreatyFlag.REL_MASK) | v);
   }
 
   // 关系 1 → 友好度上升 (双方相同); 4 → 依国力比 夺港
@@ -299,8 +292,8 @@ export class Monthly {
     const capJ = m.country(j).capitalPort;
     for (let p = 99; p >= 0; p--) {
       const port = m.port(p);
-      if ((port.region & 7) !== j || capJ === p) continue;
-      port.region = (port.region & 0xf8) | i;
+      if ((port.region & PortRegion.OWNER_MASK) !== j || capJ === p) continue;
+      port.region = (port.region & ~PortRegion.OWNER_MASK) | i;
       m.portEconomy(p).setInfluence(i, this.rnd(10) + 80);
       getCountryMonthlyExtra(m.country(i)).setCapturedPort(i, p);
       return;
@@ -311,7 +304,7 @@ export class Monthly {
   initSlot(k: number, slot: ShipSlotView): void {
     const m = this.m;
     const ship = m.ship(slot.ship);
-    const stype = m.shipType(ship.type);
+    const stype = m.shipType(ship.typeId);
     slot.maxDurability = stype.durability;
     slot.durability = stype.durability;
     slot.turn = stype.turn;
@@ -386,7 +379,7 @@ export class Monthly {
     const m = this.m;
     const nat = Math.trunc(k / 10);
     const free = (): number => {
-      for (let q = 6; q < 120; q++) if (!(m.person(q).face & 0x20)) return q;
+      for (let q = 6; q < 120; q++) if (!(m.person(q).face & PersonFace.ACTIVE)) return q;
       return GameConst.EMPTY_SLOT;
     };
     let p: number = GameConst.EMPTY_SLOT;
@@ -395,7 +388,7 @@ export class Monthly {
         for (let q = 6; q < 120; q++) {
           const pv = m.person(q);
           const f = pv.face;
-          if ((f & 0x0f) === nat && !(f & 0x10) && (f & 0x20) && pv.fleet === GameConst.EMPTY_SLOT) {
+          if ((f & PersonFace.NATION_MASK) === nat && !(f & PersonFace.FEMALE) && (f & PersonFace.ACTIVE) && pv.fleet === PersonFleet.NONE) {
             p = q;
             break;
           }
@@ -410,7 +403,7 @@ export class Monthly {
     } else if (this.rnd(2) === 0) {
       for (let q = 6; q < 120; q++) {
         const pv = m.person(q);
-        if (pv.fleet === GameConst.EMPTY_SLOT && (pv.flags & 3) >= 2 && (pv.face & 0x20)) {
+        if (pv.fleet === PersonFleet.NONE && (pv.flags & PersonTrait.TEMPER_MASK) >= 2 && (pv.face & PersonFace.ACTIVE)) {
           p = q;
           break;
         }
@@ -447,7 +440,7 @@ export class Monthly {
     for (let i = 0; i < 4; i++) setFleetOfficer(fl, i, null);
     fl.homePort = capital;
     fl.stayDays = this.rnd(10) + 5;
-    fl.flags = 0x31;
+    fl.flags = FleetFlag.AT_SEA | FleetFlag.IN_PORT | FleetFlag.ARRIVED;
     fl.admiral = p;
     this.ai.strength(fl);
   }
@@ -471,7 +464,7 @@ export class Monthly {
       if (!dup) break;
     }
     pv.age = this.rnd(16) + 20;
-    for (let i = 0; i < 8; i++) pv.setStats(i, this.rnd(0x23) + 0x3c);
+    for (let i = 0; i < 8; i++) pv.setStats(i, this.rnd(35) + 60);
     {
       const lo = this.rnd(5) + 8;
       const v = this.rnd(4) + pv.navLevel + 2;
@@ -486,8 +479,8 @@ export class Monthly {
     pv.navExp = 0;
     pv.flags = (this.rnd(16) << 4) + kind;
     pv.skills = this.rnd(16);
-    pv.face = nat | 0x20;
-    pv.portrait = this.rnd(0x3fff) | 0xc000;
+    pv.face = nat | PersonFace.ACTIVE;
+    pv.portrait = this.rnd(Portrait.PARTS_MASK) | Portrait.COMPOSED;
   }
 
   // 主角对各国声望 → 援助 (N +5..+8)
@@ -498,14 +491,14 @@ export class Monthly {
       const ci = m.country(n);
       const cm = getCountryMonthlyExtra(ci);
       const s = hd.getCountryStanding(n);
-      if (s >= 0x82) {
+      if (s >= 130) {
         const pw = hd.rank * ci.power;
         ci.aidMoneyK = Math.min(ci.aidMoneyK + Math.trunc(pw / 3000), 100);
         cm.aidExtra = Math.min(cm.aidExtra + Math.trunc(pw / 1000), 100);
         const t = Math.trunc(pw / 4000);
         ci.aidShipType = Math.min(t, 7);
         ci.aidShipCount = ci.aidShipCount + Math.min(t, 10);
-      } else if (s < 0x46) {
+      } else if (s < 70) {
         ci.aidMoneyK = 0;
         cm.aidExtra = 0;
         ci.aidShipType = GameConst.EMPTY_SLOT;
@@ -520,17 +513,17 @@ export class Monthly {
     for (let p = 6; p < 120; p++) {
       const pv = m.person(p);
       const f = pv.face;
-      if (f & 0x20) {
-        if (!(f & 0x40) && pv.fleet === GameConst.EMPTY_SLOT && pv.stayPort !== null && this.rnd(3) === 0) {
+      if (f & PersonFace.ACTIVE) {
+        if (!(f & PersonFace.FIXED_PORT) && pv.fleet === PersonFleet.NONE && pv.stayPort !== null && this.rnd(3) === 0) {
           const v = this.rnd(5) + pv.stayPort - 2;
-          pv.stayPort = v < 0 ? 0 : v > 0x60 ? 0x60 : v;
+          pv.stayPort = v < 0 ? 0 : v > 96 ? 96 : v;
         }
       } else if (this.rnd(3) === 0) {
         const kind = this.rnd(3);
         const nat = this.rnd(6);
         this.newPerson(p, nat, kind);
-        pv.stayPort = this.rnd(0x2a);
-        pv.fleet = GameConst.EMPTY_SLOT;
+        pv.stayPort = this.rnd(42);
+        pv.fleet = PersonFleet.NONE;
       }
     }
   }
@@ -542,7 +535,7 @@ export class Monthly {
     const hero = m.globals.hero;
     for (let i = 0; i < 7; i++) {
       const rec = m.person(i);
-      const personId = i === 6 ? 0x3c : i;
+      const personId = i === 6 ? 60 : i;
       if (personId === hero) continue;
       if (hr.navLevel > rec.navLevel) {
         const r = this.rnd(2);
@@ -590,7 +583,7 @@ export class Monthly {
       const fk = pv.fleet;
       if (p === hero) continue;
       if (p >= 6) {
-        if (!(pv.flags & 4) || !(pv.face & 0x20) || pv.role !== 1) continue;
+        if (!(pv.flags & 4) || !(pv.face & PersonFace.ACTIVE) || pv.role !== 1) continue;
         if (fk < 60 && fk % 10 < 5) continue;
       }
       if (fk >= 70) continue;
@@ -634,7 +627,7 @@ export class Monthly {
         const n = m.partyCrew(i);
         if (n !== null) {
           const pv = m.person(n);
-          pv.face = pv.face | 0x80;
+          pv.face = pv.face | PersonFace.UNPAID;
         }
       }
       msg = 0x23c;
@@ -653,7 +646,7 @@ export class Monthly {
       const v = pv.loyalty + getPartySalaryUnit(m, i) * 2 - mx + h1c;   // 负数时 的无号 max 变成大数 → min 成 100
       pv.loyalty = Math.min(Math.max(0, v), 100);
     }
-    if (!(m.globals.weather & 0x0f) && total !== 0 && m.globals.port === null) {
+    if (!(m.globals.weather & Weather.KIND_MASK) && total !== 0 && m.globals.port === null) {
       const speakerIdx = pickCrewSpeaker(m, [4, 3, 5, 2, 6]);
       await getUI(this.c).stage.notifySeaSalary({
         speakerIdx,

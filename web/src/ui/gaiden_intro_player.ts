@@ -1,12 +1,10 @@
 // ui/gaiden_intro_player.ts — 外传独立开场视频 (open.webm) 与米兰达/萨尔瓦多全屏实机序章演出
-// 拆分说明：部分函数已移到 ui/gaiden_intro_player/*.ts，这里重新导出原有的对外名字。
 import { introHeadingDir, type GaidenIntroData, type IntroDialogLine, type IntroSeaLegStep } from "../game/gaiden_intro.ts";
 import { hideDomWorldHud } from "./world_hud.ts";
 import { createDialogCard, setDialogCardVisible, updateDialogCard } from "./dialog_card.ts";
-import { loadPortAssets } from "../scenes/port.ts";
+import { loadPortAssets } from "../scenes/port/util.ts";
 import { LivePortCutsceneStage, LiveSeaCutsceneStage, type CutsceneShip, type CutscenePortActor, DIR8_DX, DIR8_DY } from "./gaiden_intro_player/stages.ts";
-export { playGaidenOpenVideo } from "./gaiden_intro_player/video.ts";
-export { playGaidenAlgiersVoyage } from "./gaiden_intro_player/voyage.ts";
+import { PortRegion } from "../model/flags.ts";
 
 export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void> {
   const introData: GaidenIntroData | undefined = ctx.gaidenAssets?.introData;
@@ -46,8 +44,8 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
 
   // 确保热那亚(8)与阿尔及尔(4)在海面上以已发现港口绘制
   try {
-    ctx.state.model.port(8).region |= 0x10;
-    ctx.state.model.port(4).region |= 0x10;
+    ctx.state.model.port(8).region |= PortRegion.DISCOVERED;
+    ctx.state.model.port(4).region |= PortRegion.DISCOVERED;
   } catch { /* ignore */ }
 
   const host = document.body;

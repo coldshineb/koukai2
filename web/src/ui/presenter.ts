@@ -1,25 +1,22 @@
 // ui/presenter.ts — 16:9 DOM/CSS + WebGL2 渲染管线的 IGameUI 实现
-// 拆分说明：部分函数已移到 ui/presenter/*.ts，这里重新导出原有的对外名字。
 import type { IGameUI, IGameUIPrimitives, IGameUIStage, IGameUIWorkbenches } from "../ports/protocol.ts";
-import { GameConst } from "../model/flags.ts";
-import { loadGaidenAssets } from "../game/gaiden_assets.ts";
 import type { GameContext } from "../ports/context.ts";
-import { VIEW_H, VIEW_W } from "../platform/view.ts";
-import { syncDomDialog } from "./modal_base.ts";
-import { setWorldHudSync } from "../renderer/world.ts";
+import { syncDomDialog } from "./modal_base/dialog.ts";
+import { setWorldHudSync } from "../renderer/world/stage.ts";
 import { getSharedStageRenderer } from "../renderer/stage_gl.ts";
 import { hideDomWorldHud, syncDomWorldHud } from "./world_hud.ts";
-import { setDomTitleEntryLocked, setDomTitleWarmupStatus } from "./title_screen.ts";
-import { hideDomBattleHud } from "./battle_hud.ts";
+import { setDomTitleEntryLocked, setDomTitleWarmupStatus } from "./title_screen/menu.ts";
+import { hideDomBattleHud } from "./battle_hud/root.ts";
 import { hideDomDuelHud } from "./duel_hud.ts";
-import { type ListSelectContext, type CellSelectContext, CellSelect, ListSelect, MenuSystem, NumPad, type NameDialogResult } from "./controls.ts";
+import { type ListSelectContext, ListSelect, NumPad } from "./controls/list_num.ts";
+import { type CellSelectContext, CellSelect } from "./controls/cell_select.ts";
+import { MenuSystem } from "./controls/menu.ts";
+import type { NameDialogResult } from "./controls.ts";
 import type { ActiveWideTalk, BuildingTalkContext } from "./presenter/shared.ts";
 import { createStageApi } from "./presenter/stage.ts";
 import { createPrimitivesApi } from "./presenter/primitives.ts";
 import { createWorkbenches } from "./presenter/workbenches.ts";
 import { singleLine } from "../text/text_util.ts";
-export { createStageApi } from "./presenter/stage.ts";
-export { createPrimitivesApi } from "./presenter/primitives.ts";
 
 export class GameUI implements IGameUI {
   readonly root: HTMLElement;
@@ -56,17 +53,6 @@ export class GameUI implements IGameUI {
     this.primitives = createPrimitivesApi(this);
 
     this.workbenches = createWorkbenches(this);
-  }
-
-  resolveDefaultTitleTarget(): { portId: number; campaign: "uw2" | "gaiden" } {
-    const bundle = this.c.saveStore?.bundle;
-    const slot = bundle?.autoSave ?? bundle?.slots?.find(Boolean) ?? null;
-    if (slot) {
-      const portId = typeof slot.summary?.portId === "number" ? slot.summary.portId : 0;
-      const campaign = (slot.summary?.campaign ?? slot.state?.campaign) === "gaiden" ? "gaiden" : "uw2";
-      return { portId, campaign };
-    }
-    return { portId: 0, campaign: "uw2" };
   }
 
   /** 确保 WebGL2 全部着色器编译链接完成（在进游戏黑屏幕布下调用，支持并行编译时轮询进度） */
@@ -174,161 +160,6 @@ export class GameUI implements IGameUI {
     return true;
   }
 
-  async runPortTextureWarmup(
-    target: { portId: number; campaign?: "uw2" | "gaiden" },
-    opts?: { progressStart?: number; progressEnd?: number; finalizePipeline?: boolean; silentIfReady?: boolean },
-  ): Promise<boolean> {
-    if (this.c.scr?.wideRenderer || !this.c.art) {
-      return false;
-    }
-    const gen = ++this._warmupGen;
-    const art = this.c.art;
-    const campaign = target.campaign === "gaiden" ? "gaiden" : "uw2";
-    const portId = target.portId;
-    if (campaign === "gaiden") {
-      void loadGaidenAssets(this.c).catch(() => null);
-    }
-
-    const pa = this.c.portAssets ?? (await this.c.portAssetsPromise);
-    if (!pa || gen !== this._warmupGen || this.c.scr?.wideRenderer) return false;
-    const gl = getSharedStageRenderer();
-    if (!gl?.isReady?.()) return false;
-
-    const entries: Array<{ key: string; url: string | null | undefined }> = [];
-    if (portId === GameConst.EMPTY_SLOT) {
-      entries.push(
-        { key: "sea_alb", url: art.sheetUrl?.("seachip") },
-        { key: "sea_nrm", url: art.sheetNormalUrl?.("seachip") },
-        { key: "sea_mat", url: art.sheetMatUrl?.("seachip") },
-        { key: "sea_chAlb", url: art.sheetUrl?.("sea_ships") },
-        { key: "sea_chNrm", url: art.sheetNormalUrl?.("sea_ships") },
-      );
-    } else {
-      const p = Math.max(0, portId);
-      const m = p < 100 ? p : 100;
-      const layoutRec = pa.portLayouts?.ports?.[m];
-      const stIdx = layoutRec && pa.portLayouts?.styles[layoutRec.styleId] ? layoutRec.styleId : undefined;
-      const skipChars = campaign === "gaiden" && !art.hasOverlay;
-      entries.push(
-        ...(!skipChars
-          ? [
-              { key: "chAlb", url: art.sheetUrl?.("chars") },
-              { key: "chNrm", url: art.sheetNormalUrl?.("chars") },
-            ]
-          : []),
-        { key: "ground_alb", url: art.groundAtlasUrl?.() },
-        { key: "ground_nrm", url: art.groundNormalUrl?.() },
-        { key: "door_arrow_alb", url: art.doorArrowsUrl?.() },
-        { key: "door_arrow_nrm", url: art.doorArrowsNormalUrl?.() },
-        { key: "port_props_alb", url: art.portPropsUrl?.() },
-        { key: "port_props_nrm", url: art.portPropsNormalUrl?.() },
-        { key: "port_ships_alb", url: art.sheetUrl?.("sea_ships") },
-        { key: "port_ships_nrm", url: art.sheetNormalUrl?.("sea_ships") },
-        ...(typeof stIdx === "number"
-          ? [
-              { key: "bld_alb", url: art.buildingAtlasUrl?.(stIdx) },
-              { key: "bld_nrm", url: art.buildingAtlasNormalUrl?.(stIdx) },
-              { key: "bld_mat", url: art.buildingAtlasMatUrl?.(stIdx) },
-            ]
-          : []),
-      );
-    }
-
-    const missing = entries.filter(
-      (e): e is { key: string; url: string } => Boolean(e.url && !gl.hasImageTex(e.key, e.url)),
-    );
-    const needPipeline = Boolean(opts?.finalizePipeline && !gl.isPipelineWarmed());
-    if (missing.length === 0 && !needPipeline) {
-      if (!opts?.silentIfReady) {
-        setDomTitleWarmupStatus({ active: true, done: true, progress: 1, label: "着色器与材质已就绪" });
-      }
-      return true;
-    }
-
-    const nextFrame = () =>
-      new Promise<void>(r => {
-        if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => r());
-        else setTimeout(r, 0);
-      });
-
-    const pStart = opts?.progressStart ?? 0.05;
-    const pEnd = opts?.progressEnd ?? 0.94;
-    const targetLabel = portId === GameConst.EMPTY_SLOT ? "海域高清材质" : "港口高清材质";
-
-    if (missing.length > 0 && typeof art.loadGlBitmap === "function") {
-      const total = missing.length;
-      let uploaded = 0;
-      setDomTitleWarmupStatus({
-        active: true,
-        progress: pStart,
-        label: `正在预热${targetLabel} (0/${total})`,
-      });
-
-      // 限并发 4 解码，并通过帧队列串行上传，避免主标题掉帧
-      let uploadChain = Promise.resolve();
-      let cursor = 0;
-      const worker = async () => {
-        while (cursor < missing.length) {
-          if (gen !== this._warmupGen || this.c.scr?.wideRenderer) return;
-          const item = missing[cursor++];
-          const bm = await art.loadGlBitmap(item.url);
-          if (!bm) continue;
-          uploadChain = uploadChain.then(async () => {
-            if (gen !== this._warmupGen || this.c.scr?.wideRenderer || !gl.isReady()) {
-              return;
-            }
-            await nextFrame();
-            if (gen !== this._warmupGen || this.c.scr?.wideRenderer || !gl.isReady()) {
-              return;
-            }
-            if (gl.warmUpImageTex(item.key, bm, true, item.url)) {
-              art.evictGlBitmap?.(item.url, bm);
-            }
-            uploaded++;
-            const frac = uploaded / total;
-            setDomTitleWarmupStatus({
-              active: true,
-              progress: pStart + (pEnd - pStart) * frac,
-              label: `正在预热${targetLabel} (${uploaded}/${total})`,
-            });
-          });
-        }
-      };
-      const workerCount = Math.min(4, missing.length);
-      await Promise.all(Array.from({ length: workerCount }, () => worker()));
-      await uploadChain;
-    }
-
-    if (gen !== this._warmupGen || this.c.scr?.wideRenderer || !gl.isReady()) {
-      return false;
-    }
-
-    if (needPipeline) {
-      setDomTitleWarmupStatus({
-        active: true,
-        progress: Math.max(pEnd, 0.94),
-        label: "正在预热渲染管线...",
-      });
-      await nextFrame();
-      if (gen !== this._warmupGen || this.c.scr?.wideRenderer || !gl.isReady()) {
-        return false;
-      }
-      gl.warmUpPipeline(VIEW_W, VIEW_H);
-    } else {
-      gl.flush();
-    }
-
-    if (gen === this._warmupGen && !this.c.scr?.wideRenderer) {
-      setDomTitleWarmupStatus({
-        active: true,
-        done: true,
-        progress: 1,
-        label: opts?.finalizePipeline ? "着色器与材质已就绪" : `${targetLabel}已就绪`,
-      });
-    }
-    return true;
-  }
-
   installControls(): void {
     this.c.menu = new MenuSystem({
       sys: this.c.sys,
@@ -338,7 +169,6 @@ export class GameUI implements IGameUI {
     this.c.listSel = new ListSelect(this.c as ListSelectContext);
     this.c.cellSel = new CellSelect(this.c as CellSelectContext);
   }
-
 
   inputName(opts: { title: string; defaultValue?: string }): Promise<NameDialogResult> {
     return new Promise(resolve => {

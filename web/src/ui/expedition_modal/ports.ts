@@ -2,6 +2,7 @@
 import { WorldConst, heroFleet } from "../../model/world_helpers.ts";
 import { state, type PortFilter, decText, formatLatLon, COUNTRY_NAMES, syncGameVisuals } from "./shared.ts";
 import { makeChipRow, renderContents } from "./window.ts";
+import { PortRegion } from "../../model/flags.ts";
 
 export function renderPortsTab(root: HTMLElement, ctx: any): void {
   const m = ctx.state.model;
@@ -43,8 +44,8 @@ export function renderPortsTab(root: HTMLElement, ctx: any): void {
       const pv = m.port(i);
       const name = decText(ctx, pv.name);
       const supply = i >= WorldConst.NORMAL_PORTS;
-      const found = (pv.region & 0x30) !== 0;
-      const nation = pv.region & 7;
+      const found = (pv.region & (PortRegion.DISCOVERED | PortRegion.HIDDEN)) !== 0;
+      const nation = pv.region & PortRegion.OWNER_MASK;
       if (state.portFilter === "normal" && supply) continue;
       if (state.portFilter === "supply" && !supply) continue;
       if (state.portFilter === "found" && !found) continue;

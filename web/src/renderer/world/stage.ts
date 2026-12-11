@@ -127,8 +127,6 @@ interface PortSmoothState {
 export const portSmoothBox: { v: PortSmoothState | null } = { v: null };
 
 // 全球 24×24 海域图块无缝缓存（90×45 格 = 2160×1080 全球经度环绕，彻底消除跨 72×72 / 720 格边界的相机卡顿与跳变）
-export const SEA_WORLD_W = 0x870; // 2160
-export const SEA_WORLD_H = 0x438; // 1080
 export const seaChunkCache = new Map<number, Uint8Array>();
 export const seaChunkTmpBox: { v: Uint8Array | null } = { v: null };
 export const seaChunkWmRefBox: { v: WorldMap | null } = { v: null };

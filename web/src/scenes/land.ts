@@ -1,10 +1,10 @@
 import { MessageId } from "../text/message_ids.ts";
-// scenes/land.ts — 上陆探索 (上陆、 发现物、 修理、 搜索)
+// scenes/land.ts — 上陆探索 (上陆、发现物、修理、搜索)
 // 由 SeaScene.landExplore() 创建 (选好位置之后, 或 seaFlags2 & LANDED_MASK 时直接调用)。
-// 原版运行期变量 (不在存盘内): .landFlag (设置, 地图格 0x59 时 0)、 补水可行、 雇用的向导 → ctx.landRT
+// 原版运行期变量 (不在存盘内): .landFlag (地图格 0x59 时为 0)、补水可行、雇用的向导 → ctx.landRT
 import type { GameContext } from "../ports/context.ts";
 import type { GameState } from "../model/state.ts";
-import { DiscoveryFlag, GameConst, MenuId, SeaFlag2, ShipSlotFlag } from "../model/flags.ts";
+import { DiscoveryFlag, GameConst, MenuId, SeaFlag2, ShipSlotFlag, Supply } from "../model/flags.ts";
 import type { DiscoveryView, ShipSlotView, ShipTypeView, WorldModel } from "../model/schema_views.ts";
 import { heroShipSlot } from "../model/world_helpers.ts";
 import { getUI } from "../ports/protocol.ts";
@@ -118,7 +118,7 @@ export class Land {
     } else {
       // Native and remake saves encode coast / desert / village as 08 / 10 / 18.
       // Both fresh and reused scenes must use the saved site, not the last visit.
-      this.sea.landFlag = landed === 0x10 ? 0 : 1;
+      this.sea.landFlag = landed === SeaFlag2.LANDED_SHORE ? 0 : 1;
     }
     const r = sys.rng.random(100);
     this.rt.waterFound = (m.heroPerson().getStats(7) * this.flag) > r ? 1 : 0;
@@ -130,7 +130,7 @@ export class Land {
 
   stay(discovery: boolean): void {
     const g = this.m.globals;
-    g.seaFlags2 = (g.seaFlags2 & ~(0x80 | SeaFlag2.LANDED_MASK)) | (discovery ? 0x38 : this.flag ? 0x28 : 0x30);
+    g.seaFlags2 = (g.seaFlags2 & ~(SeaFlag2.DELEGATED | SeaFlag2.LANDED_MASK)) | SeaFlag2.STOPPED | (discovery ? SeaFlag2.LANDED_DISCOVERY : this.flag ? SeaFlag2.LANDED_COAST : SeaFlag2.LANDED_SHORE);
   }
 
   landTitle(): string {
@@ -376,14 +376,14 @@ export class Land {
   async giveFood(n: number): Promise<void> {
     const goods: (number | null)[] = Array(9).fill(null);
     const amt = new Uint16Array(9);
-    goods[0] = 0x81;
+    goods[0] = Supply.FOOD;
     amt[0] = n;
     await this.b.distribute(goods, amt);
   }
 
   shipTypeOf(S: ShipSlotView): ShipTypeView {
     const m = this.m;
-    return m.shipType(m.ship(S.ship).type);
+    return m.shipType(m.ship(S.ship).typeId);
   }
 
   repairRows(S: ShipSlotView): LandRepairRow[] {
@@ -460,9 +460,9 @@ export class Land {
     const g = this.m.globals;
     if (g.discoveryId !== null) {
       const d = this.disc();
-      if ((d.flags & 0xf0) === 0xa0) {
+      if ((d.flags & DiscoveryFlag.STATE_MASK) === (DiscoveryFlag.KNOWN | DiscoveryFlag.FOUND)) {
         await this.treasure(d);
-        d.flags |= 0x10;
+        d.flags |= DiscoveryFlag.REPORTED;
         return;
       }
     }
@@ -514,7 +514,7 @@ export class Land {
         slot,
         name: cleanText(ship.name),
         captain: cleanText(m.person(cs.captain).givenName),
-        shipImgUrl: art?.shipUrl?.(ship.type) ?? null,
+        shipImgUrl: art?.shipUrl?.(ship.typeId) ?? null,
         crew: Math.max(0, slotView.crew),
         waterRaw: Math.max(0, cs.water),
         foodRaw: Math.max(0, cs.food),

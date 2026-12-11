@@ -1,6 +1,5 @@
-// scenes/sea.ts — 海上场景 (出海、海上画面 /、时间主循环的海上部分
-//   每日、天候)
-// 与港口共用同一个场景对象 (SeaScene 继承 PortScene): 原版的地图窗口、图块缓存、地图缓冲、罗盘指针 都是同一份
+// scenes/sea.ts — 海上场景 (出海、海上画面、时间主循环的海上部分、每日、天候)
+// 与港口共用同一个场景对象 (SeaScene 继承 PortScene): 原版的地图窗口、图块缓存、地图缓冲、罗盘指针都是同一份
 // 类壳（字段 / 构造）在这里，方法按主题分在 scenes/sea/*.ts，由文件末尾的 mixinMethods 挂回 SeaScene.prototype。
 import type { GameContext, PortAssets, WindClock } from "../ports/context.ts";
 import { PortScene } from "./port.ts";
@@ -23,7 +22,7 @@ import { discoveryMethods, type DiscoveryMethods } from "./sea/discovery.ts";
 import { weatherMethods, type WeatherMethods } from "./sea/weather.ts";
 import { dockingMethods, type DockingMethods } from "./sea/docking.ts";
 import { actionsMethods, type ActionsMethods } from "./sea/actions.ts";
-export type { LandSite, SeaPointRef, SeaInterpState, SeaStatsSummary, SeaLandInfo } from "./sea/types.ts";
+import { SEA_BUF_SIZE } from "../data/sea_map.ts";
 
 export class SeaScene extends PortScene {
   get SS(): Record<string, string> { return SEA_TEXT; }
@@ -67,7 +66,7 @@ export class SeaScene extends PortScene {
     this.directionX = NAVIGATION_STEPS.map(step => step.dx);
     this.directionY = NAVIGATION_STEPS.map(step => step.dy);
     this.wm = new WorldMap(P.worldmap as Uint8Array);
-    this.seaBuf = new Uint8Array(0x2400);
+    this.seaBuf = new Uint8Array(SEA_BUF_SIZE);
     this.region = 0xffff; this.item = 0xff; this.bufOriginX = 0; this.bufOriginY = 0;  // DS 初值
     this.speed = 0; this.sight = 0; this.seaPaused = false; this.seaItemFlags = 0;
     this._delegatedPortId = undefined;

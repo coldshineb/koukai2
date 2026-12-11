@@ -61,7 +61,7 @@ export class FleetStaging {
       }
       const hold = cargo ?? readCargo(cs);
       const used = calcCargoUsed(hold.water, hold.food, hold.material, hold.ammo, hold.kinds, hold.amounts);
-      cs.loadTotal = calcShipLoadTotal(used, this.gunWeight(s.flags & 7), s.guns, s.crew);
+      cs.loadTotal = calcShipLoadTotal(used, this.gunWeight(s.flags & ShipSlotFlag.CANNON_MASK), s.guns, s.crew);
     }
   }
 }

@@ -1,8 +1,10 @@
 // ui/map_modal.ts — 世界航海图（支持端口点选委任 + 局部海域缩放漫游）
 import { WorldConst, heroFleet, isWorldCellExplored } from "../model/world_helpers.ts";
-import { createDomModal, createSegGroup } from "./modal_base.ts";
+import { createDomModal, createSegGroup } from "./modal_base/modal.ts";
 import { findEditableTarget } from "./edit_context_menu.ts";
 import { UI_FONT, cleanText } from "../text/text_util.ts";
+import { SEA_BUF_SIZE, SeaTile } from "../data/sea_map.ts";
+import { PortRegion } from "../model/flags.ts";
 
 export interface ChartPortMarker {
   id: number;
@@ -39,7 +41,7 @@ export function paintSeaDetailOverlay(
   const isLandTile = (gx: number, gy: number): boolean => {
     if (gx < 0 || gx >= cols || gy < 0 || gy >= rows) return false;
     const v = tiles[gy * cols + gx];
-    return v !== 0xff && v >= 0x34;
+    return v !== 0xff && v >= SeaTile.LAND_MIN;
   };
   for (let gy = 0; gy < rows; gy++) {
     const wy = baseWY + gy;
@@ -50,7 +52,7 @@ export function paintSeaDetailOverlay(
       const px = gx * tilePx;
       const py = gy * tilePx;
       const h = hash2d(wx, wy);
-      if (t < 0x34) {
+      if (t < SeaTile.LAND_MIN) {
         const dist1 =
           isLandTile(gx - 1, gy) ||
           isLandTile(gx + 1, gy) ||
@@ -83,7 +85,7 @@ export function paintSeaDetailOverlay(
           ctx.fillStyle = "rgba(182, 228, 255, 0.14)";
           ctx.fillRect(px + 1, py + ((h & 3) + 1), Math.max(2, tilePx - 2), 1);
         }
-      } else if (t < 0x74) {
+      } else if (t < SeaTile.PORT_MIN) {
         if (h < 85) {
           ctx.fillStyle = "rgba(14, 38, 20, 0.10)";
           ctx.fillRect(px, py, tilePx, tilePx);
@@ -221,7 +223,7 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
   const ports: PortPoint[] = [];
   for (let p = 0; p < WorldConst.TOTAL_PORTS; p++) {
     const pv = st.model.port(p);
-    if (!(pv.region & WorldConst.PORT_DISCOVERED_BIT)) continue;
+    if (!(pv.region & PortRegion.DISCOVERED)) continue;
     const wx = pv.x, wy = pv.y;
     ports.push({ id: p, wx, wy, x: toX(wx), y: toY(wy), name: dec(pv.name), supply: p >= WorldConst.NORMAL_PORTS });
   }
@@ -442,7 +444,7 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
         const key = `${item}_${r0}_${c0}`;
         let buf = decodedItems.get(key);
         if (!buf) {
-          buf = new Uint8Array(0x2400);
+          buf = new Uint8Array(SEA_BUF_SIZE);
           wm.decode(st, item, r0 * 30 + c0, buf);
           decodedItems.set(key, buf);
         }

@@ -1,10 +1,12 @@
 // app/endgame.ts — 的结局分支: code 0..5 = 剧本结局 (剧本命令 F4), 0x0f = 爵位 9 (王宫)
 // 流程：对话 0x2ea → 保存通关存档 → 淡黑 → 把结局参数装进 MainExit (game/main_exit.ts) 抛给主循环，由 ui/ending_player.ts 播放结局。
 import { MessageId } from "../text/message_ids.ts";
-import { Commands, type CommandsSceneHost } from "../scenes/commands.ts";
-import { OptionFlag } from "../model/flags.ts";
+import { Commands } from "../scenes/commands.ts";
+import type { CommandsSceneHost } from "../scenes/commands/types.ts";
+import { EndingCode, OptionFlag, PersonFace } from "../model/flags.ts";
 import { getUI } from "../ports/protocol.ts";
 import { MainExit, type Uw2EndingPresentation } from "../game/main_exit.ts";
+import { WorldConst } from "../model/world_helpers.ts";
 
 export type EndgameSceneHost = CommandsSceneHost;
 
@@ -48,9 +50,9 @@ export async function mainEnding(scene: EndgameSceneHost, code: number): Promise
     }),
     { forceWhenDom: true },
   );
-  if (g.port !== null) g.lastPort = 0x82;
+  if (g.port !== null) g.lastPort = WorldConst.TOTAL_PORTS;
   g.options &= ~OptionFlag.ENDING_READY;
-  if (code !== 0x0f) {
+  if (code !== EndingCode.RANK9) {
     g.options &= ~OptionFlag.SCENARIO;
   } else if ((g.options & OptionFlag.SCENARIO) && (g.commonChap === 0 || g.commonChap > 5)) {
     // story0 chapters 1..5 are independent guild jobs. Only retire the royal
@@ -58,7 +60,7 @@ export async function mainEnding(scene: EndgameSceneHost, code: number): Promise
     g.commonChap = 0;
     g.commonSec = 0;
   }
-  await (scene.commands ??= new Commands(scene)).save(code === 0x0f ? 3 : 2);   // (取消也照样继续)
+  await (scene.commands ??= new Commands(scene)).save(code === EndingCode.RANK9 ? 3 : 2);   // (取消也照样继续)
   await palette.fadeBlack();
   // 音乐淡出, 清画面, 调色盘循环停止, 收尾
   c.bgm?.fadeOut?.();
@@ -66,11 +68,11 @@ export async function mainEnding(scene: EndgameSceneHost, code: number): Promise
   palette.ending = 0;
   // 本篇结局：code 0..5 = 六位主角的剧本结局，0x0f = 爵位 9
   const hero = m.heroPerson();
-  const isRank9 = code === 0x0f;
+  const isRank9 = code === EndingCode.RANK9;
   const ending: Uw2EndingPresentation = {
     hero: isRank9 ? g.hero : code,
     isRank9,
-    nation: hero.face & 7,
+    nation: hero.face & PersonFace.NATION_MASK,
     givenName: hero.givenName || undefined,
     familyName: hero.familyName || undefined,
   };

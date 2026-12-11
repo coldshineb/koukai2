@@ -1,4 +1,5 @@
 // renderer/battle_view/terrain.ts — 海战类型、六角几何、海面、地形与战术标记
+import { BattleCell, ROUTE_MARK, BATTLE_WIDTH, BATTLE_HEIGHT } from "../../model/battle_state.ts";
 
 
 export interface BattleViewport {
@@ -110,9 +111,9 @@ export function visibleGridBounds(ox: number, oy: number, vp: BattleViewport) {
   const visRows = vp.visRows ?? 12.5;
   return {
     minGx: Math.max(0, Math.floor(camX) - 1),
-    maxGx: Math.min(0x33, Math.ceil(camX + visCols) + 1),
+    maxGx: Math.min(BATTLE_WIDTH - 1, Math.ceil(camX + visCols) + 1),
     minGy: Math.max(0, Math.floor(camY) - 1),
-    maxGy: Math.min(0x2f, Math.ceil(camY + visRows) + 1),
+    maxGy: Math.min(BATTLE_HEIGHT - 1, Math.ceil(camY + visRows) + 1),
   };
 }
 
@@ -311,7 +312,7 @@ export function drawTerrainAndHexGrid(
   const unmanned: Set<string> | undefined = battle._unmanned;
   const cellAt = (gx: number, gy: number): number => {
     const c = battle.combat.terrain[battle.mapAt(gx, gy)];
-    return unmanned?.has(`${gx},${gy}`) ? c & 0x7f : c;
+    return unmanned?.has(`${gx},${gy}`) ? c & ~BattleCell.BLOCKED : c;
   };
   // 1) 柔和六角战术底格（仅水格绘制，帮助玩家直观判读走位与炮击射程）
   ctx.save();
@@ -320,7 +321,7 @@ export function drawTerrainAndHexGrid(
   for (let gy = minGy; gy <= maxGy; gy++) {
     for (let gx = minGx; gx <= maxGx; gx++) {
       const cell = cellAt(gx, gy);
-      if (cell & 0x80) continue;
+      if (cell & BattleCell.BLOCKED) continue;
       const [sx, sy] = hexCenter(gx, gy, ox, oy, vp, scale);
       traceHex(ctx, sx, sy, scale, 0.99);
       ctx.stroke();
@@ -333,11 +334,11 @@ export function drawTerrainAndHexGrid(
   for (let gy = minGy; gy <= maxGy; gy++) {
     for (let gx = minGx; gx <= maxGx; gx++) {
       const cell = cellAt(gx, gy);
-      const t = cell & 0x1f;
-      const isLand = Boolean(cell & 0x80) || t >= 2;
+      const t = cell & BattleCell.TILE_MASK;
+      const isLand = Boolean(cell & BattleCell.BLOCKED) || t >= 2;
       if (!isLand) continue;
       const [sx, sy] = hexCenter(gx, gy, ox, oy, vp, scale);
-      if (t === 3 && !(cell & 0x80)) {
+      if (t === 3 && !(cell & BattleCell.BLOCKED)) {
         // 浅滩浪花区
         const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.4 + gx * 1.1 + gy * 1.7);
         const rad = 20 * scale;
@@ -424,7 +425,7 @@ export function drawTacticalMarks(
       const [sx, sy] = hexCenter(gx, gy, ox, oy, vp, scale);
 
       ctx.save();
-      if (t & 0x80) {
+      if (t & ROUTE_MARK) {
         // 已规划航线节点 + 方向箭头
         const dir = t & 7;
         const [dx, dy] = DIR_VEC[dir % 6] || [0, -1];

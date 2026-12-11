@@ -3,10 +3,10 @@ import { DIRECTIONS, type ClimateCell, type CurrentCell, WeatherHazard, WeatherR
 // 时间: 年 月 (0..11) 日 时刻 (0..71, 每格 20 分钟); 存盘内的起点
 // 每个时刻: 风向/天候 → (港口: 调色盘 + 港口行动, 返回消耗的时刻) → 舰队 AI (每格处理一支舰队)
 // 舰队 AI → game/fleetai.ts、月末 / 年末 → game/monthly.ts
-// 海上部分 (出海、海上时刻 /、海上移动 /、每日、天候 /、剧本) → scenes/sea.js
+// 海上部分（出海、海上时刻、海上移动、每日、天候、剧本）在 scenes/sea.ts
 import type { GameClockRuntime, GameContext } from "../ports/context.ts";
 import { Palette } from "./palette.ts";
-import { loadPortAssets } from "../scenes/port.ts";
+import { loadPortAssets } from "../scenes/port/util.ts";
 import { SeaScene } from "../scenes/sea.ts";
 import { StorySession, ENV_HERO } from "../game/story/session.ts";
 import { Title } from "./title.ts";
@@ -19,14 +19,11 @@ import type { FleetView, WorldModel } from "../model/schema_views.ts";
 import { getPortEcoExtra } from "../model/world_helpers.ts";
 import { getUI } from "../ports/protocol.ts";
 import type { GameState } from "../model/state.ts";
+import { warnOnce } from "../platform/warn_once.ts";
+import { EndingCode, Weather, DailyFlag, PortRegion, SeaWind, GameConst } from "../model/flags.ts";
 
-const clockWarned = new Set<string>();
-const clockTodo = (name: string): void => {
-  if (!clockWarned.has(name)) {
-    clockWarned.add(name);
-    console.warn("尚未移植: " + name);
-  }
-};
+/** 一天 72 刻（每刻 20 分钟） */
+const DAY_TICKS = 72;
 
 export class GameClock {
   c: GameContext;
@@ -56,12 +53,12 @@ export class GameClock {
   // 中止标志 (月/日/时刻 >= F0)
   abort(): boolean {
     const r = this.rt;
-    return r.month >= 0xf0 || r.day >= 0xf0 || r.time >= 0xf0;
+    return r.month >= GameConst.TIME_ABORT || r.day >= GameConst.TIME_ABORT || r.time >= GameConst.TIME_ABORT;
   }
 
   // 闰年: 原版只在 (1500+年) 同时被 4 与 100 整除且 %400==0 时才算闰年 (照搬)
   leap(): number {
-    const y = this.rt.year + 0x5dc;
+    const y = this.rt.year + 1500;
     return y % 4 === 0 && y % 100 === 0 ? (y % 400 === 0 ? 1 : 0) : 0;
   }
 
@@ -90,8 +87,8 @@ export class GameClock {
     const fl = m.fleet(m.heroPerson().fleet);
     const [w0, w2] = this.windAt(fl);
     let v: number;
-    if (g.weather & 15) {
-      v = (g.portFlags & 63) | (w0.risk << 6);
+    if (g.weather & Weather.KIND_MASK) {
+      v = (g.portFlags & (SeaWind.STRENGTH_MASK | SeaWind.DIR_MASK)) | (w0.risk << 6);
     } else {
       const sum = rng.random(2) + w0.strength;
       const mn = sum > 7 ? 7 : sum;                                                   // 无号最小值
@@ -106,14 +103,14 @@ export class GameClock {
     // 只做计算, 不改状态
     if (g.port === null) {
       const sea = this.portScene;
-      if (g.weather & 15) {
+      if (g.weather & Weather.KIND_MASK) {
         this.c.palette!.selectTimePalette(this.rt.time, true, g.weather);
         this.c.palette!.fadeState = 1;
       }
-      if (g.weather & 15) await sea.weatherOngoing();
-      if (!(g.weather & 15)) await sea.weatherStart();
+      if (g.weather & Weather.KIND_MASK) await sea.weatherOngoing();
+      if (!(g.weather & Weather.KIND_MASK)) await sea.weatherStart();
     } else {
-      g.weather &= 0xf0;
+      g.weather &= ~Weather.KIND_MASK;
     }
   }
 
@@ -124,7 +121,7 @@ export class GameClock {
     const g = this.m.globals;
     switch (palette.fadeState) {
       case 0:
-        if (!(g.weather & 15)) palette.fadeState = palette.timeTransition(this.rt.time);
+        if (!(g.weather & Weather.KIND_MASK)) palette.fadeState = palette.timeTransition(this.rt.time);
         break;
       case 1:
         palette.fadeState = g.port === null
@@ -166,10 +163,10 @@ export class GameClock {
       return;
     }
     if (g.port !== null) this.portScene.redraw();
-    if (g.dailyFlags & 0x80) {
-      this.rt.time = 0x48;
+    if (g.dailyFlags & DailyFlag.SLEPT_AT_INN) {
+      this.rt.time = DAY_TICKS;
     } else {
-      const name = this.rt.time < 0x48 ? (["night", "dawn", "day", "dusk", "overcast"] as const)[Palette.timeSlot(this.rt.time)] : "night";
+      const name = this.rt.time < DAY_TICKS ? (["night", "dawn", "day", "dusk", "overcast"] as const)[Palette.timeSlot(this.rt.time)] : "night";
       palette.setTarget(palette.T[name]);
     }
     palette.fadeState = 1;
@@ -191,11 +188,11 @@ export class GameClock {
     let t = g.time;
     while (!palette.ending) {
       this.rt.time = t;
-      if (t >= 0x48) break;
+      if (t >= DAY_TICKS) break;
       if (g.time !== 0 || t % 12 === 0) await this.weather();
       await this.slot();
       if (this.abort()) return;
-      for (; t < this.rt.time; t++) if (t < 0x46) await this.fleetDaily(t);
+      for (; t < this.rt.time; t++) if (t < DAY_TICKS - 2) await this.fleetDaily(t);
       if (!palette.ending && g.port === null) {
         await this.portScene.seaTick();
         await this.portScene.discover();
@@ -203,16 +200,16 @@ export class GameClock {
     }
     if (palette.ending) return;
     await this.dayEnd();
-    for (t = 0; t < g.time; t++) if (t < 0x46) await this.fleetDaily(t);
+    for (t = 0; t < g.time; t++) if (t < DAY_TICKS - 2) await this.fleetDaily(t);
   }
 
   // 一天结束
   async dayEnd(): Promise<void> {
     const m = this.m;
     const g = m.globals;
-    g.time = g.dailyFlags & 0x80 ? (this.c.innWakeSlot ?? 0x18) : 0;
+    g.time = g.dailyFlags & DailyFlag.SLEPT_AT_INN ? (this.c.innWakeSlot ?? 24) : 0;
     this.c.innWakeSlot = undefined;
-    g.weather &= 0x7f;
+    g.weather &= ~Weather.PROTECTED;
     g.dailyFlags = 0;
     m.globals.daysAtSea++;
     await this.portScene.seaDaily();                                                  // (只在海上)
@@ -235,18 +232,18 @@ export class GameClock {
       const port = m.port(p);
       const eco = m.portEconomy(p);
       for (let i = 0; i < 6; i++) {
-        const nat = port.region & 7;
+        const nat = port.region & PortRegion.OWNER_MASK;
         if (eco.getInfluence(i) >= 75) {
           if (nat !== i) {
-            port.region = (port.region & 0xf8) | i;
-            if (eco.commerce < 150 && p > 41) port.region |= 8;
+            port.region = (port.region & ~PortRegion.OWNER_MASK) | i;
+            if (eco.commerce < 150 && p > 41) port.region |= PortRegion.IMPORTANT;
           }
         } else if (nat === i) {
-          port.region = (port.region & 0xf6) | 6;
+          port.region = (port.region & ~(PortRegion.OWNER_MASK | PortRegion.IMPORTANT)) | 6;
         }
       }
-      if ((port.region & 8) && eco.commerce >= 150) {
-        port.region &= 0xf7;
+      if ((port.region & PortRegion.IMPORTANT) && eco.commerce >= 150) {
+        port.region &= ~PortRegion.IMPORTANT;
         for (let k = 0; k < 10; k++) {
           const v = eco.getPrices(k);
           eco.setPrices(k, v + Math.min(rng.random(5) + 10, 100 - v));
@@ -319,10 +316,10 @@ export class GameClock {
     const scr = this.c.scr!;
     const palette = this.c.palette!;
     const bgm = this.c.bgm!;
-    const hi = code & 0xf0;
+    const hi = code & EndingCode.CATEGORY_MASK;
     if (hi === 0) await mainEnding(this.portScene, code);
-    if (code !== 0x88 && hi !== 0x10) {
-      clockTodo("结束处理 1764f(" + code.toString(16) + ")");
+    if (code !== EndingCode.QUIT_TO_TITLE && hi !== EndingCode.BAD_CATEGORY) {
+      warnOnce("未知的结束代码 0x" + code.toString(16));
       return false;
     }
     this.c.sfx?.off();
@@ -331,9 +328,9 @@ export class GameClock {
     ui.stage.clearStage();
     ui.stage.hideAllHuds();
     scr.clear();
-    const badKey = ({ 0: "journal", 8: "storm", 9: "noCrew", 0x0a: "defeat" } as const)[code & 0x0f] ?? "defeat";
+    const badKey = ({ 0: "journal", 8: "storm", 9: "noCrew", 10: "defeat" } as const)[code & EndingCode.BAD_DETAIL_MASK] ?? "defeat";
     if (
-      hi === 0x10 &&
+      hi === EndingCode.BAD_CATEGORY &&
       this.m.isGaiden &&
       (await ui.workbenches.runGaidenBadEnding(badKey, this.m.globals.hero, () =>
         runGaidenEnding(this.c, badKey, this.m.globals.hero),
@@ -344,9 +341,9 @@ export class GameClock {
       return true;
     }
     let m = 0;
-    if (hi === 0x10) {
+    if (hi === EndingCode.BAD_CATEGORY) {
       bgm.playSong(0x14);
-      m = ({ 0: 0x83f8, 8: 0x3f6, 9: 0x3f7, 0x0a: 0x3f5 } as Record<number, number>)[code & 0x0f] ?? 0;
+      m = ({ 0: 0x83f8, 8: 0x3f6, 9: 0x3f7, 10: 0x3f5 } as Record<number, number>)[code & EndingCode.BAD_DETAIL_MASK] ?? 0;
     }
     palette.ending = 0;
     if (m) {

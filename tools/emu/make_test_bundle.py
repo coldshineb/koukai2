@@ -22,7 +22,7 @@ export * from "./web/src/ui/sea_modal.ts";
 export * from "./web/src/ui/map_modal.ts";
 export * from "./web/src/ui/belongings_modal.ts";
 export * from "./web/src/ui/info_modal.ts";
-export { splitLordHeader } from "./web/src/ui/modal_base.ts";
+export { splitLordHeader } from "./web/src/ui/modal_base/cards.ts";
 export * from "./web/src/ui/buildings/shipyard_parts.ts";
 export * from "./web/src/ui/buildings/shipyard.ts";
 export * from "./web/src/platform/prefs.ts";
@@ -38,6 +38,7 @@ export * from "./web/src/game/story/adapter.ts";
 export * from "./web/src/game/story/session.ts";
 export * from "./web/src/game/newgame.ts";
 export * from "./web/src/game/sea_physics.ts";
+export * from "./web/src/data/sea_map.ts";
 export * from "./web/src/game/fleetai.ts";
 export * from "./web/src/game/monthly.ts";
 export * from "./web/src/app/clock.ts";
@@ -62,6 +63,13 @@ export * from "./web/src/scenes/negotiate.ts";
 export * from "./web/src/scenes/battle.ts";
 export * from "./web/src/scenes/land.ts";
 export * from "./web/src/scenes/sea.ts";
+export { getWorkState, setWorkCurParam } from "./web/src/model/story/business.ts";
+export { NAME_CATALOG } from "./web/src/text/name_catalog.ts";
+export { createSegGroup } from "./web/src/ui/modal_base/modal.ts";
+export { runDomLordModal } from "./web/src/ui/info_modal/lord.ts";
+export { REGION_INCOME_DIVISORS } from "./web/src/data/fleet_tables.ts";
+export { loadPortAssets } from "./web/src/scenes/port/util.ts";
+export { BattleEndReason } from "./web/src/scenes/battle/types.ts";
 """
 
 

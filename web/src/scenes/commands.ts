@@ -15,14 +15,13 @@ import { windowsMethods, type WindowsMethods } from "./commands/windows.ts";
 import { fleetMethods, type FleetMethods } from "./commands/fleet.ts";
 import { itemsMethods, type ItemsMethods } from "./commands/items.ts";
 import { systemMethods, type SystemMethods } from "./commands/system.ts";
-export type { CommandsSceneHost, CommandsTables } from "./commands/types.ts";
 
 export class Commands {
   p: CommandsSceneHost;
   c: GameContext;
   S: Record<string, string>;
   T: CommandsTables;
-  posts: number[] = [0xff, 0xff, 0xff];
+  posts: (number | null)[] = [null, null, null];
 
   constructor(scene: CommandsSceneHost) {
     this.p = scene;

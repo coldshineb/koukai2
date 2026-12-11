@@ -1,5 +1,5 @@
 // ui/settings_modal.ts — 独立现代环境设置弹窗（左侧分类导航 + 右侧分区卡片工作台，标题画面与游戏内共用）
-import { createDomModal } from "./modal_base.ts";
+import { createDomModal } from "./modal_base/modal.ts";
 
 export interface DomSettingsToggle {
   label: string;

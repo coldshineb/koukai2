@@ -1,8 +1,10 @@
-// ui/sea_modal.ts — 海上与上陆探索专用 DOM 弹窗（从 scenes/land.js、scenes/sea.js 抽出）
-import { createDomModal, createSegGroup } from "./modal_base.ts";
+// ui/sea_modal.ts — 海上与上陆探索专用 DOM 弹窗（从 scenes/land.ts、scenes/sea.ts 抽出）
+import { createDomModal, createSegGroup } from "./modal_base/modal.ts";
 import { WorldConst, heroFleet } from "../model/world_helpers.ts";
 import { cleanText } from "../text/text_util.ts";
 import { ChartPortMarker, drawChartPortLabels, paintSeaDetailOverlay } from "./map_modal.ts";
+import { SEA_CELL, SEA_CELL_COLS, SEA_CELL_ROWS, SEA_PAGE_COLS, SEA_BUF_W, SEA_BUF_SIZE, SEA_BUF_MAX_COL, SEA_BUF_MAX_ROW } from "../data/sea_map.ts";
+import { PortRegion } from "../model/flags.ts";
 
 export interface LandRepairRow {
   label: string;
@@ -346,10 +348,10 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
   const { title, x, y, art, wm, st, c } = opts;
   const normX = ((Math.round(x) % 2160) + 2160) % 2160;
   const normY = Math.round(y);
-  let cellX = Math.trunc(normX / 0x18);
-  let cellY = Math.trunc(normY / 0x18);
-  if (normX % 0x18 < 0x0c) cellX = (cellX + 0x59) % 0x5a;
-  if (normY % 0x18 < 0x0c && cellY) cellY--;
+  let cellX = Math.trunc(normX / SEA_CELL);
+  let cellY = Math.trunc(normY / SEA_CELL);
+  if (normX % SEA_CELL < SEA_CELL / 2) cellX = (cellX + (SEA_CELL_COLS - 1)) % SEA_CELL_COLS;
+  if (normY % SEA_CELL < SEA_CELL / 2 && cellY) cellY--;
 
   const baseWX = cellX * 24;
   const baseWY = cellY * 24;
@@ -361,7 +363,7 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
   if (m) {
     for (let p = 0; p < WorldConst.TOTAL_PORTS; p++) {
       const pv = m.port(p);
-      if (!(pv.region & WorldConst.PORT_DISCOVERED_BIT)) continue;
+      if (!(pv.region & PortRegion.DISCOVERED)) continue;
       const px = (pv.x % 2160 + 2160) % 2160;
       const py = pv.y;
       const dx = wrapWorldDeltaX(px - baseWX);
@@ -387,23 +389,23 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
     fry = fleetY - baseWY;
   }
 
-  const tileBuf = new Uint8Array(0x60 * 0x60);
+  const tileBuf = new Uint8Array(SEA_BUF_SIZE);
   const tiles48 = new Uint8Array(48 * 48).fill(0xff);
   if (wm && st) {
     const loadQuad = (qx: number, qy: number, bc: number, br: number) => {
-      bc = ((bc % 0x5a) + 0x5a) % 0x5a;
-      if (br < 0 || br >= 0x2d) return;
-      const itIdx = 3 * Math.trunc(br / 0x2d) + Math.trunc(bc / 0x1e);
-      let ox = 0x18;
-      let oy = 0x18;
-      let r = (br % 0x2d) - 1;
-      let cIdx = (bc % 0x1e) - 1;
-      if (cIdx < 0) { cIdx = 0; ox = 0; } else if (cIdx > 0x1b) { ox = 0x30; cIdx = 0x1b; }
-      if (r < 0) { r = 0; oy = 0; } else if (r > 0x2a) { oy = 0x30; r = 0x2a; }
-      wm.decodeChart(st, itIdx, 0x1e * r + cIdx, tileBuf);
+      bc = ((bc % SEA_CELL_COLS) + SEA_CELL_COLS) % SEA_CELL_COLS;
+      if (br < 0 || br >= SEA_CELL_ROWS) return;
+      const itIdx = 3 * Math.trunc(br / SEA_CELL_ROWS) + Math.trunc(bc / SEA_PAGE_COLS);
+      let ox = SEA_CELL;
+      let oy = SEA_CELL;
+      let r = (br % SEA_CELL_ROWS) - 1;
+      let cIdx = (bc % SEA_PAGE_COLS) - 1;
+      if (cIdx < 0) { cIdx = 0; ox = 0; } else if (cIdx > SEA_BUF_MAX_COL) { ox = 2 * SEA_CELL; cIdx = SEA_BUF_MAX_COL; }
+      if (r < 0) { r = 0; oy = 0; } else if (r > SEA_BUF_MAX_ROW) { oy = 2 * SEA_CELL; r = SEA_BUF_MAX_ROW; }
+      wm.decodeChart(st, itIdx, SEA_PAGE_COLS * r + cIdx, tileBuf);
       for (let rr = 0; rr < 24; rr++) {
         for (let cc = 0; cc < 24; cc++) {
-          tiles48[(qy + rr) * 48 + (qx + cc)] = tileBuf[0x60 * (oy + rr) + ox + cc];
+          tiles48[(qy + rr) * 48 + (qx + cc)] = tileBuf[SEA_BUF_W * (oy + rr) + ox + cc];
         }
       }
     };

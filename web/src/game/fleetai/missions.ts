@@ -2,7 +2,7 @@
 // 这组方法由 fleetai.ts 的 mixinMethods 挂到 FleetAI.prototype 上； 方法里的 this 即 FleetAI（ThisType）。
 import type { FleetAI } from "../fleetai.ts";
 import { FLEET_MISSIONS_BY_POLICY } from "../../data/fleet_tables.ts";
-import { FleetFlag, GameConst } from "../../model/flags.ts";
+import { FleetFlag, GameConst, PersonFleet, PersonFace, PersonTrait } from "../../model/flags.ts";
 import type { FleetView } from "../../model/schema_views.ts";
 import { fleetByRef, fleetShipSlot, getCountryExtra, getCountryMonthlyExtra, getFleetOfficer, setFleetOfficer } from "../../model/world_helpers.ts";
 
@@ -28,7 +28,7 @@ export const missionsMethods = {
     }
     for (let i = 0; i < 4; i++) {
       if (this.rnd((i + 1) * 2)) break;
-      if (getFleetOfficer(fl, i) === null) setFleetOfficer(fl, i, this.rnd(20) + 0x32);
+      if (getFleetOfficer(fl, i) === null) setFleetOfficer(fl, i, this.rnd(20) + 50);
     }
     this.strength(fl);
     fl.funds = this.rnd(3) + Math.trunc(m.country(this.v.missionNation).power / 10) + 1;
@@ -56,7 +56,7 @@ export const missionsMethods = {
     const ce = getCountryExtra(ci);
     const cm = getCountryMonthlyExtra(ci);
     const fl = fleetByRef(m, this.v.missionFleet);
-    const t = ce.rival === 7 ? m.heroPerson().face & 0x0f : ce.rival;
+    const t = ce.rival === 7 ? m.heroPerson().face & PersonFace.NATION_MASK : ce.rival;
     const chase = (k: number): void => this.chaseFleet(GameConst.EMPTY_SLOT, k, fl);
     switch (fl.mission) {
       case 0:
@@ -79,7 +79,7 @@ export const missionsMethods = {
           case 5:
             return chase(this.rnd(2) + 10 * t + 5);
           case 6:
-            return chase(this.rnd(9) + 0x3d);
+            return chase(this.rnd(9) + 61);
         }
         return;
       case 8: {
@@ -168,7 +168,7 @@ export const missionsMethods = {
       if (!this.sea.inRegion(fl.x, fl.y) && this.rnd(4) === 0) return this.sendFleetHome(fl);
     }
     const cp = m.person(fl.target);
-    if ((cp.face & 0x20) && cp.fleet !== GameConst.EMPTY_SLOT) {
+    if ((cp.face & PersonFace.ACTIVE) && cp.fleet !== PersonFleet.NONE) {
       if (!this.sea.inRegion(fl.x, fl.y) && this.rnd(4)) return;
       this.followTarget(fl, false);
     } else {
@@ -194,7 +194,7 @@ export const missionsMethods = {
           else if (!home && !this.sea.inRegion(fl.x, fl.y)) home = this.rnd(3) === 0;
         }
         if (!home) {
-          const bit = pa.flags & 0x20;
+          const bit = pa.flags & PersonTrait.STAYS_OUT;
           home = this.rnd(sub <= 6 ? (bit ? 30 : 15) : (bit ? 60 : 30)) === 0;
         }
         if (home) this.goPort(0, fl.homePort, fl);
@@ -204,14 +204,14 @@ export const missionsMethods = {
             const gFl = m.fleet(i);
             if (!(gFl.flags & FleetFlag.AT_SEA) || gFl.ref === fl.ref || gFl.mission < 5 || gFl.mission >= 8) continue;
             if (Math.trunc(m.person(gFl.target).fleet / 10) !== nat) continue;
-            if (this.rnd(pa.flags & 0x80 ? 2 : 1)) continue;
+            if (this.rnd(pa.flags & PersonTrait.CAUTIOUS ? 2 : 1)) continue;
             this.chaseFleet(sub > 6 ? 6 : 5, i, fl);
           }
         }
       }
     }
     // 海盗 (k > 60) 猎捕中、在区域内 → 改追随机一支商船 (或主角舰队)
-    if (k > 60 && fl.mission === 4 && this.sea.inRegion(fl.x, fl.y) && this.rnd(m.person(fl.admiral!).flags & 0x80 ? 3 : 2) === 0) {
+    if (k > 60 && fl.mission === 4 && this.sea.inRegion(fl.x, fl.y) && this.rnd(m.person(fl.admiral!).flags & PersonTrait.CAUTIOUS ? 3 : 2) === 0) {
       const L: number[] = [];
       for (let i = 0; i < 60; i++) {
         const gFl = m.fleet(i);

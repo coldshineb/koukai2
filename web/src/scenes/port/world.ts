@@ -1,14 +1,14 @@
 // scenes/port/world.ts — PortScene: 场景绘制、碰撞与 NPC 移动
 // 这组方法由 port.ts 的 mixinMethods 挂到 PortScene.prototype 上； 方法里的 this 即 PortScene（ThisType）。
 import type { PortScene } from "../port.ts";
-import { P_MAP_W, P_VIEW } from "./util.ts";
+import { P_VIEW, P_MAP_W } from "./util.ts";
 
 export const worldMethods = {
 
   // 夜间 (时刻 < 12 或 >= 60)
   night(): boolean {
     const t = this.time;
-    return t < 12 || t >= 0x3c;
+    return t < 12 || t >= 60;
   },
 
   // 依地区播放港口音乐
@@ -64,7 +64,7 @@ export const worldMethods = {
 
   // ================= 行人 =================
   outOfView(x: number, y: number): boolean {
-    return !(this.vx <= x && this.vx + 0x17 > x && this.vy <= y && this.vy + 0x17 > y);
+    return !(this.vx <= x && this.vx + P_VIEW - 1 > x && this.vy <= y && this.vy + P_VIEW - 1 > y);
   },
 
   blockedAt(i: number): number {
@@ -126,7 +126,7 @@ export const worldMethods = {
       const set = (i & 1) * 4 + dir + 4;
       let nd: number;
       const stayOnRoad = !this.groundMap || this.npcSafeSpot(x, y);
-      if (!this.collide(i, x, y) && x >= 0 && y >= 0 && x < 0x5e && y < 0x5e && !this.blockedAt((y + 1) * P_MAP_W + x) && stayOnRoad) {
+      if (!this.collide(i, x, y) && x >= 0 && y >= 0 && x < P_MAP_W - 2 && y < P_MAP_W - 2 && !this.blockedAt((y + 1) * P_MAP_W + x) && stayOnRoad) {
         if (!this.outOfView(x, y)) this.drawFigure(x - this.vx, y - this.vy, set * 0x500 + (((x + y) & 1) === 0 ? 0x280 : 0));
         this.setNpc(i, 0, x);
         this.setNpc(i, 1, y);

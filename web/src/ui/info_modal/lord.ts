@@ -1,11 +1,12 @@
 // ui/info_modal/lord.ts — 领主窗口与雇佣工资表单
-import { MenuId } from "../../model/flags.ts";
+import { MenuId, GameConst } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
-import { GameConst } from "../../model/flags.ts";
 import { WorldConst, personPortrait } from "../../model/world_helpers.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { renderTalkCardHead } from "../buildings/shared.ts";
-import { createDomModal, createSegGroup, getPersonPortraitSrc, splitLordHeader } from "../modal_base.ts";
+import { createDomModal, createSegGroup } from "../modal_base/modal.ts";
+import { getPersonPortraitSrc } from "../modal_base/stack.ts";
+import { splitLordHeader } from "../modal_base/cards.ts";
 import { getGaidenActiveMissions, getGaidenContracts } from "../../game/gaiden_info.ts";
 
 export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {

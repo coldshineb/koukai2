@@ -1,5 +1,7 @@
 // ui/tutorial_modal.ts — 独立游戏内「航海教程」页面（完整收录《大航海时代外传》42 篇建筑老人/醉汉/船爱好者教程 + 60 条航海小贴士）
-import { createDomModal, createScrollMemory, syncTabButtons } from "./modal_base.ts";
+import { createDomModal } from "./modal_base/modal.ts";
+import { createScrollMemory } from "./modal_base/stack.ts";
+import { syncTabButtons } from "./modal_base/navigation.ts";
 
 const TAB_SHORT: Record<string, string> = {
   market: "交易所",

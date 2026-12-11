@@ -1,9 +1,11 @@
-import { MenuId } from "../../model/flags.ts";
+import { MenuId, DailyFlag, BarmaidQuest } from "../../model/flags.ts";
 // ui/buildings/tavern.ts — 酒馆一体化工作台
 import { barmaidByRef, heroOrDockSlot, personPortrait } from "../../model/world_helpers.ts";
 import { colonyEntry } from "../../game/list_rows.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { createScrollMemory, createSegGroup, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
+import { createScrollMemory } from "../modal_base/stack.ts";
+import { createSegGroup } from "../modal_base/modal.ts";
+import { getBuildingArtUrl, syncTabButtons } from "../modal_base/navigation.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import type { PrintfArg } from "../../text/printf.ts";
 import { capMsg, createTalkSplit, createWorkbenchShell, fmtMoneyPill, renderTalkCard, renderTalkCardHead, renderTalkSplit, talkCardData } from "./shared.ts";
@@ -22,7 +24,7 @@ export async function runDomTavernWorkbench(b: Buildings, drink: string, onGambl
   const initGreet = capMsg(c, 0x12, drink);
 
   let tab = 2;
-  if (b.fleetSlots().length && !(m.globals.dailyFlags & 1)) tab = 0;
+  if (b.fleetSlots().length && !(m.globals.dailyFlags & DailyFlag.HIRED_SAILORS)) tab = 0;
   let rounds = 1;
   let notice = initGreet;
   let chatPid = -1;
@@ -58,7 +60,7 @@ export async function runDomTavernWorkbench(b: Buildings, drink: string, onGambl
           const slotView = heroOrDockSlot(m, slot);
           const cs = m.crewSlot(slot);
           const ship = m.ship(slotView.ship);
-          const stype = m.shipType(ship.type);
+          const stype = m.shipType(ship.typeId);
           const cap = cleanText(m.person(cs.captain).givenName);
           return { slot, slotView, cs, ship, stype, cap, cur: slotView.crew, room: Math.max(0, ship.maxCrew - slotView.crew) };
         });
@@ -96,7 +98,7 @@ export async function runDomTavernWorkbench(b: Buildings, drink: string, onGambl
           else if (b.money < 10) msgEl.textContent = capMsg(c, 0x1e);
           else {
             const countLine = capMsg(c, hireLimit >= 0x14 ? 0x79 : hireLimit > 0 ? 0x7a : 0x7b, hireLimit);
-            const warn = A < 0x1e ? `${capMsg(c, 0x1f)} ` : "";
+            const warn = A < 30 ? `${capMsg(c, 0x1f)} ` : "";
             msgEl.textContent = `${warn}${countLine} ${capMsg(c, 0x7c, wage)} ${capMsg(c, 0x7d, lim)}`.trim();
           }
           headBox.appendChild(msgEl);
@@ -148,7 +150,7 @@ export async function runDomTavernWorkbench(b: Buildings, drink: string, onGambl
 
           const leftInfo = document.createElement("div");
           leftInfo.style.cssText = "display:flex;align-items:center;gap:10px;min-width:240px;flex:1;";
-          const shipImgUrl = art?.shipUrl?.(s.ship.type);
+          const shipImgUrl = art?.shipUrl?.(s.ship.typeId);
           if (shipImgUrl) {
             const img = document.createElement("img");
             img.src = shipImgUrl;
@@ -207,7 +209,7 @@ export async function runDomTavernWorkbench(b: Buildings, drink: string, onGambl
             const v = draftMap.get(s.slot) || 0;
             const nextCrew = isHire ? s.cur + v : s.cur - v;
             const nextMorale = isHire
-              ? (v > 0 && nextCrew > 0 ? Math.trunc((v * 0x3c + s.cs.morale * s.cur) / nextCrew) : s.cs.morale)
+              ? (v > 0 && nextCrew > 0 ? Math.trunc((v * 60 + s.cs.morale * s.cur) / nextCrew) : s.cs.morale)
               : (nextCrew === 0 ? 0 : s.cs.morale);
             metaLine.textContent = v > 0
               ? `水手 ${s.cur} → ${nextCrew}/${s.ship.maxCrew} (必要 ${s.stype.minCrew}) · 士气 ${s.cs.morale} → ${nextMorale}`
@@ -264,9 +266,9 @@ export async function runDomTavernWorkbench(b: Buildings, drink: string, onGambl
               const old = s.cur;
               s.slotView.crew = old + add;
               const now = s.slotView.crew;
-              if (old < now) s.cs.morale = Math.trunc(((now - old) * 0x3c + s.cs.morale * old) / now);
+              if (old < now) s.cs.morale = Math.trunc(((now - old) * 60 + s.cs.morale * old) / now);
             }
-            m.globals.dailyFlags |= 1;
+            m.globals.dailyFlags |= DailyFlag.HIRED_SAILORS;
             hireAdds.clear();
             b.p.panels();
             notice = `+${total}（${(total * wage).toLocaleString()} 金币）`;
@@ -294,7 +296,7 @@ export async function runDomTavernWorkbench(b: Buildings, drink: string, onGambl
         shell.toastEl.textContent = notice;
 
         const hasFleet = b.fleetSlots().length > 0;
-        const hiredToday = !!(m.globals.dailyFlags & 1);
+        const hiredToday = !!(m.globals.dailyFlags & DailyFlag.HIRED_SAILORS);
         const hasGirl = !!b.girl;
 
         syncTabButtons(
@@ -367,7 +369,7 @@ export async function runDomTavernWorkbench(b: Buildings, drink: string, onGambl
         } else if (tab === 3) {
           const pids = b.tavernTalkers().talkers;
           if (!pids.includes(chatPid)) chatPid = pids[0] ?? -1;
-          const emptyText = b.tvA >= 0x32 ? capMsg(c, 0x26) : capMsg(c, 0x27);
+          const emptyText = b.tvA >= 50 ? capMsg(c, 0x26) : capMsg(c, 0x27);
           const chatLabels = c.menuItems!(MenuId.TAVERN_CHAT).slice(0, 3).map((it: string) => cleanText(it));
 
           const people = pids.map(pid => {
@@ -491,7 +493,7 @@ function createBarmaidWorkbench(b: Buildings) {
     const girl = barmaidByRef(m, b.girl);
     const labels: string[] = c.menuItems!(MenuId.BARMAID).map(decode);
     if (body.firstElementChild !== wrap) body.replaceChildren(wrap);
-    const country = (girl.quest ?? 0) & 0x0f;
+    const country = (girl.quest ?? 0) & BarmaidQuest.NATION_MASK;
     const kind = (girl.quest ?? 0) >> 4;
     const hasQuest = girl.quest !== null;
     const quest = hasQuest

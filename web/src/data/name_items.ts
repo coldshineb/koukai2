@@ -1,5 +1,4 @@
 import { NAME_CATALOG } from "../text/name_catalog.ts";
-export { NAME_CATALOG } from "../text/name_catalog.ts";
 type NameGroup = "countries" | "goods" | "goodsCategories" | "liquors" | "cannons" | "crewRoles"
   | "skills" | "stats" | "shipSlots" | "hullMaterials" | "figureheads" | "discoveryCategories"
   | "itemCategories" | "titles" | "ottomanTitles";

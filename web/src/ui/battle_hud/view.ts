@@ -2,8 +2,10 @@
 import { getWebUiScale } from "../../platform/ui_scale.ts";
 import type { Screen } from "../../renderer/screen.ts";
 import type { NavalBattle } from "../../scenes/battle.ts";
-import { type BattleViewport, renderBattle } from "../../renderer/battle_view.ts";
+import type { BattleViewport } from "../../renderer/battle_view/terrain.ts";
+import { renderBattle } from "../../renderer/battle_view.ts";
 import { BATTLE_VIEWPORT, battleRoot, syncDomBattleHud } from "./root.ts";
+import { BATTLE_WIDTH, BATTLE_HEIGHT } from "../../model/battle_state.ts";
 
 /** 计算铺满左侧可用区域的自适应海战视口（保持六角格等比不拉伸，并在设置界面缩放或矮屏/移动端下同步放大） */
 export function computeBattleViewport(
@@ -61,8 +63,8 @@ export function computeBattleViewport(
     : scale > baseScale * 1.01 && opts?.focusPos
       ? opts.focusPos[1] + 0.5
       : oy + 6.25;
-  const camX = Math.max(0, Math.min(Math.max(0, 0x34 - visCols), targetCx - visCols / 2));
-  const camY = Math.max(0, Math.min(Math.max(0, 0x30 - visRows), targetCy - visRows / 2));
+  const camX = Math.max(0, Math.min(Math.max(0, BATTLE_WIDTH - visCols), targetCx - visCols / 2));
+  const camY = Math.max(0, Math.min(Math.max(0, BATTLE_HEIGHT - visRows), targetCy - visRows / 2));
   const coreX = leftPad + (ox - camX) * 32 * scale;
   const coreY = topPad + (oy - camY) * 32 * scale;
   return {

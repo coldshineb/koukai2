@@ -1,8 +1,7 @@
 // game/sea_physics.ts — 海上连续无极航行物理引擎（单一真值浮点坐标 + 圆形连续滑动碰撞 + 合法 2x2 整数格投影）
 import type { FleetView } from "../model/schema_views.ts";
+import { SEA_WORLD_W, SEA_WORLD_H } from "../data/sea_map.ts";
 
-export const SEA_WORLD_W = 0x870; // 2160
-export const SEA_WORLD_H = 0x438; // 1080
 export const SHIP_COLLISION_RADIUS = 0.96;
 export const HERO_TURN_RATE_RAD = 10.5;
 export const NPC_TURN_RATE_RAD = 8.0;

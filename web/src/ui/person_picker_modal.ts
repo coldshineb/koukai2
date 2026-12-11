@@ -1,10 +1,10 @@
-import type { PersonPortraitData } from "../model/world_helpers.ts";
+import { type PersonPortraitData, heroShipSlot, personPortrait } from "../model/world_helpers.ts";
 // ui/person_picker_modal.ts — 轻量人物选择器（人事变更 / 船长变更 / 酬金 / 测量任命共用）
 import { crewRoleItems, nameItems } from "../data/name_items.ts";
 import { GameConst, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
-import { heroShipSlot, personPortrait } from "../model/world_helpers.ts";
 import { cleanText } from "../text/text_util.ts";
-import { createDomModal, createScrollMemory, getPersonPortraitSrc } from "./modal_base.ts";
+import { createDomModal } from "./modal_base/modal.ts";
+import { createScrollMemory, getPersonPortraitSrc } from "./modal_base/stack.ts";
 import { renderPersonStatGrid } from "./info_cards.ts";
 import { UI_STR } from "./strings.ts";
 
@@ -118,7 +118,7 @@ function buildPersonEntries(c: any, ids: readonly number[]): PersonEntry[] {
     }));
     const totalStats = stats.reduce((acc, s) => acc + s.val, 0);
 
-    const skillsMask = pv.skills & 0x1f;
+    const skillsMask = pv.skills & SkillFlag.ALL;
     const defaultSk = ["测量", "地图制作", "炮术", "会计", "交涉"];
     const shortSk = ["测量", "制图", "炮术", "会计", "交涉"];
     const skills = defaultSk.map((fb, idx) => ({

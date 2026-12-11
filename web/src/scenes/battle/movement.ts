@@ -3,14 +3,14 @@
 import type { NavalBattle } from "../battle.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { personByRef, shipSlotByRef } from "../../model/world_helpers.ts";
-import { MAX_BATTLE_STEPS } from "../../model/battle_state.ts";
+import { MAX_BATTLE_STEPS, ShipOrder, BattleCell, MoveCell, ROUTE_MARK, DirPick, NO_DIRECTION, BATTLE_WIDTH, BATTLE_VIEW_COLS, BATTLE_VIEW_ROWS, MAX_MOMENTUM, TURN_MOMENTUM } from "../../model/battle_state.ts";
 import { HEX_NEIGHBORS } from "../../data/battle_data.ts";
 
 export const movementMethods = {
 
   // 方向表 (6 × 3 word: dx、偶数栏 dy、奇数栏 dy): 位置 p 往方向 d 的邻格 (栏, 列)
   nb(p: number, d: number): [number, number] {
-    p = p; const x = p % 0x34, y = Math.trunc(p / 0x34);
+    p = p; const x = p % BATTLE_WIDTH, y = Math.trunc(p / BATTLE_WIDTH);
     const neighbor = HEX_NEIGHBORS[d];
     return [x + neighbor.dx, y + (x % 2 === 0 ? neighbor.evenColumnDy : neighbor.oddColumnDy)];
   },
@@ -21,45 +21,45 @@ export const movementMethods = {
   inertia(B: number): number {
     const m = this.m, S = shipSlotByRef(m, this.combat.ship(B).slotRef), P = personByRef(m, this.combat.ship(B).captainRef);
     const turnPower = Math.trunc((S.turn * this.abil(B, 1)) / 200);
-    return Math.min(0x64, Math.floor((P.navLevel * turnPower) / 15) + turnPower);
+    return Math.min(MAX_MOMENTUM, Math.floor((P.navLevel * turnPower) / 15) + turnPower);
   },
 
   // 移动力
   movePts(B: number): number {
     const m = this.m, S = shipSlotByRef(m, this.combat.ship(B).slotRef), P = personByRef(m, this.combat.ship(B).captainRef);
-    let power = Math.floor(((S.propulsion * this.combat.wind.strength) << 3) / 0x96) + 0x14;
-    power = Math.floor((power * this.abil(B, 1)) / 0x64);
-    const a = Math.min(0x19, Math.floor((P.navLevel * power) / 15) + power);
-    return a >= 0x0a ? a : 0x0a;
+    let power = Math.floor(((S.propulsion * this.combat.wind.strength) << 3) / 150) + 20;
+    power = Math.floor((power * this.abil(B, 1)) / 100);
+    const a = Math.min(25, Math.floor((P.navLevel * power) / 15) + power);
+    return a >= 10 ? a : 10;
   },
 
   // 一步的消耗 (新方向 nd, 原方向 dir)
   stepCost(B: number, nd: number, dir: number): number {
     const S = shipSlotByRef(this.m, this.combat.ship(B).slotRef), w = this.combat.wind.directionCosts[nd];
-    if (nd === dir) return Math.floor((S.propulsion * w) / 0x64) + 5;
+    if (nd === dir) return Math.floor((S.propulsion * w) / 100) + 5;
     if (w < 3) return 5;
-    return 0x0a - Math.floor((5 * S.turn) / 0x64);
+    return 10 - Math.floor((5 * S.turn) / 100);
   },
 
   // 可到达范围
   reach(B: number, p: number, dir: number, pts: number, mom: number): void {
-    this.mvFill(0x0f);
-    this.mv[this.mvAt(p)] |= 0x10;
+    this.mvFill(NO_DIRECTION);
+    this.mv[this.mvAt(p)] |= MoveCell.REACHABLE;
     this.reachRec(B, p, dir, pts, mom);
     for (let d = 5; d < 8; d++) {
-      const [nx, ny] = this.nb(p, (d + dir) % 6), q = this.mvAt(ny * 0x34 + nx);
-      if (this.mv[q] & 0x10) this.mv[q] |= 0x80;
+      const [nx, ny] = this.nb(p, (d + dir) % 6), q = this.mvAt(ny * BATTLE_WIDTH + nx);
+      if (this.mv[q] & MoveCell.REACHABLE) this.mv[q] |= MoveCell.MARKED;
     }
   },
 
   // 递归: 惯性' < 50 时只看正前 (方向 + 6)
   reachRec(B: number, p: number, dir: number, pts: number, mom: number): void {
-    const m = Math.min(0x64, this.inertia(B) + mom);
+    const m = Math.min(MAX_MOMENTUM, this.inertia(B) + mom);
     for (let d = 5; d < 8; d++) {
-      if (m < 0x32 && d !== 6) continue;
-      const nd = (d + dir) % 6, [nx, ny] = this.nb(p, nd), cost = this.stepCost(B, nd, dir), q = ny * 0x34 + nx;
-      if (!this.inMap(nx, ny) || (this.combat.terrain[this.mapAt(nx, ny)] & 0xe0) || cost > pts) continue;
-      this.mv[this.mvAt(q)] |= 0x10;
+      if (m < TURN_MOMENTUM && d !== 6) continue;
+      const nd = (d + dir) % 6, [nx, ny] = this.nb(p, nd), cost = this.stepCost(B, nd, dir), q = ny * BATTLE_WIDTH + nx;
+      if (!this.inMap(nx, ny) || (this.combat.terrain[this.mapAt(nx, ny)] & BattleCell.OCCUPIED) || cost > pts) continue;
+      this.mv[this.mvAt(q)] |= MoveCell.REACHABLE;
       this.reachRec(B, q, nd, pts - cost, d === 6 ? m : 0);
     }
   },
@@ -70,30 +70,30 @@ export const movementMethods = {
   },
 
   showReach(): number {
-    const idx = this.combat.routeStep, p = this.combat.routeCells[idx], cx = p % 0x34, cy = Math.trunc(p / 0x34);
+    const idx = this.combat.routeStep, p = this.combat.routeCells[idx], cx = p % BATTLE_WIDTH, cy = Math.trunc(p / BATTLE_WIDTH);
     let any = 0;
-    for (let y = this.combat.camera.y; this.combat.camera.y + 0x0c > y; y++) for (let x = this.combat.camera.x; this.combat.camera.x + 0x0d > x; x++) {
-      const d = this.dist(cx, cy, x, y), v = this.mv[this.mvAt(y * 0x34 + x)];
-      if (!(v & 0x10) || !d) continue;
-      if (v & 0x80) { this.mark(x, y, 1); any = 1; } else this.mark(x, y, 2);
+    for (let y = this.combat.camera.y; this.combat.camera.y + BATTLE_VIEW_ROWS > y; y++) for (let x = this.combat.camera.x; this.combat.camera.x + BATTLE_VIEW_COLS > x; x++) {
+      const d = this.dist(cx, cy, x, y), v = this.mv[this.mvAt(y * BATTLE_WIDTH + x)];
+      if (!(v & MoveCell.REACHABLE) || !d) continue;
+      if (v & MoveCell.MARKED) { this.mark(x, y, 1); any = 1; } else this.mark(x, y, 2);
     }
     for (let i = 1; i <= this.combat.routeStep; i++) {
       const q = this.combat.routeCells[i];
-      this.mark(q % 0x34, Math.trunc(q / 0x34), this.combat.routeDirections[i] | 0x80);
+      this.mark(q % BATTLE_WIDTH, Math.trunc(q / BATTLE_WIDTH), this.combat.routeDirections[i] | ROUTE_MARK);
     }
     this.markTargets();
     return any;
   },
 
   markTargets(): number {
-    const idx = this.combat.routeStep, p = this.combat.routeCells[idx], x = p % 0x34, y = Math.trunc(p / 0x34), dir = this.combat.routeDirections[idx];
+    const idx = this.combat.routeStep, p = this.combat.routeCells[idx], x = p % BATTLE_WIDTH, y = Math.trunc(p / BATTLE_WIDTH), dir = this.combat.routeDirections[idx];
     const cur = this.activeShipId;
     let E = this.enemySide(cur), r = 0;
     for (let k = 0; k < 2; k++, E += 2) for (let ship = this.combat.fleet(E).flagshipId; ship; ship = this.combat.ship(ship).nextShipId) {
-      if (!this.alive(ship) || (this.combat.ship(ship).orders & 0x40)) continue;
+      if (!this.alive(ship) || (this.combat.ship(ship).orders & ShipOrder.OUT)) continue;
       const [ex, ey] = this.pos(ship), q = this.mvAt(this.combat.ship(ship).cell);
-      if (this.inRange(cur, x, y, ex, ey, dir)) { if (this.inView(ex, ey)) this.mark(ex, ey, 3); this.mv[q] |= 0x42; r = 1; }
-      if (this.dist(x, y, ex, ey) === 1) { if (this.inView(ex, ey)) this.mark(ex, ey, 4); this.mv[q] |= 0x41; r = 1; }
+      if (this.inRange(cur, x, y, ex, ey, dir)) { if (this.inView(ex, ey)) this.mark(ex, ey, 3); this.mv[q] |= (MoveCell.TARGET | MoveCell.CAN_SHOOT); r = 1; }
+      if (this.dist(x, y, ex, ey) === 1) { if (this.inView(ex, ey)) this.mark(ex, ey, 4); this.mv[q] |= (MoveCell.TARGET | MoveCell.CAN_BOARD); r = 1; }
     }
     return r;
   },
@@ -105,7 +105,7 @@ export const movementMethods = {
       this.c.scr.dirty = true;
     }
     const cam = this.combat.camera, p = this.combat.routeCells[this.combat.routeStep];
-    const init = (p % 0x34) + (Math.trunc(p / 0x34) - cam.y) * 0x0d - cam.x;
+    const init = (p % BATTLE_WIDTH) + (Math.trunc(p / BATTLE_WIDTH) - cam.y) * BATTLE_VIEW_COLS - cam.x;
     this._pickActive = true;
     let r: number;
     try {
@@ -114,7 +114,7 @@ export const movementMethods = {
       this._pickActive = false;
     }
     if (r < 0) return -1;
-    return (Math.floor(r / 0x0d) + cam.y) * 0x34 + r % 0x0d + cam.x;
+    return (Math.floor(r / BATTLE_VIEW_COLS) + cam.y) * BATTLE_WIDTH + r % BATTLE_VIEW_COLS + cam.x;
   },
 
   // 选方向
@@ -122,11 +122,11 @@ export const movementMethods = {
     const idx = this.combat.routeStep, p = this.combat.routeCells[idx], dir = this.combat.routeDirections[idx];
     for (;;) {
       const c = await this.pickCell();
-      if (c === -1) return 0xff;
-      if (this.combat.routeCells[this.combat.routeStep] === c) return 0x80;
+      if (c === -1) return DirPick.CANCEL;
+      if (this.combat.routeCells[this.combat.routeStep] === c) return DirPick.BACK;
       for (let d = 5; d < 8; d++) {
-        const nd = (dir + d) % 6, [nx, ny] = this.nb(p, nd), q = ny * 0x34 + nx;
-        if (q === c && (this.mv[this.mvAt(q)] & 0x80)) return nd;
+        const nd = (dir + d) % 6, [nx, ny] = this.nb(p, nd), q = ny * BATTLE_WIDTH + nx;
+        if (q === c && (this.mv[this.mvAt(q)] & MoveCell.MARKED)) return nd;
       }
     }
   },
@@ -150,7 +150,7 @@ export const movementMethods = {
     const setPts = (i: number, v: number) => { points[i] = v; };
     let pickedDirection = 0;
     for (;;) {
-      for (let i = 0; i < 0x0a; i++) this.combat.route[i] = 0x0f;
+      for (let i = 0; i < MAX_BATTLE_STEPS; i++) this.combat.route[i] = NO_DIRECTION;
       this.combat.routeStep = 0;
       let B = this.activeShipId;
       this.combat.routeCells[0] = this.combat.ship(B).cell; this.combat.routeDirections[0] = this.combat.ship(B).direction;
@@ -162,19 +162,19 @@ export const movementMethods = {
         if (!this.showReach()) break;
         this.msgArea(); this.c.message!(MessageId.BattleSelectMovement);
         pickedDirection = await this.pickDir();
-        if (pickedDirection === 0xff) { this.msgArea(); this.redraw(); break; }
+        if (pickedDirection === DirPick.CANCEL) { this.msgArea(); this.redraw(); break; }
         this.msgArea(); this.redraw();
-        if (pickedDirection === 0x80) {
-          this.combat.route[this.combat.routeStep] = 0x0f;
+        if (pickedDirection === DirPick.BACK) {
+          this.combat.route[this.combat.routeStep] = NO_DIRECTION;
           this.combat.routeStep = this.combat.routeStep - Math.min(1, this.combat.routeStep);
           continue;
         }
         idx = this.combat.routeStep;
         const r = pickedDirection, [nx, ny] = this.nb(this.combat.routeCells[idx], r);
-        this.combat.routeCells[1 + idx] = ny * 0x34 + nx;
+        this.combat.routeCells[1 + idx] = ny * BATTLE_WIDTH + nx;
         this.combat.routeDirections[1 + idx] = pickedDirection;
         if (this.combat.routeDirections[idx] !== pickedDirection) setMom(this.combat.routeStep + 1, 0);
-        else { const s = this.combat.routeStep; B = this.activeShipId; setMom(s + 1, Math.min(0x64, this.inertia(B) + mom(s))); }
+        else { const s = this.combat.routeStep; B = this.activeShipId; setMom(s + 1, Math.min(MAX_MOMENTUM, this.inertia(B) + mom(s))); }
         const s = this.combat.routeStep;
         setPts(s + 1, pts(s) - this.stepCost(this.activeShipId, pickedDirection, this.combat.routeDirections[s]));
         this.combat.route[this.combat.routeStep] = pickedDirection;
@@ -201,21 +201,21 @@ export const movementMethods = {
       const B = this.activeShipId, old = this.combat.ship(B).direction;
       this.combat.ship(B).direction = this.combat.route[step];
       if (old !== this.combat.route[step] && moved) this.combat.ship(B).momentum = 0;
-      else this.combat.ship(B).momentum = Math.min(0x64, this.inertia(B) + this.combat.ship(B).momentum);
+      else this.combat.ship(B).momentum = Math.min(MAX_MOMENTUM, this.inertia(B) + this.combat.ship(B).momentum);
       await this.stepShip(moved);
     }
   },
 
   async stepShip(moved: number): Promise<void> {
-    const B = this.activeShipId, p = this.combat.ship(B).cell, x = p % 0x34, y = Math.trunc(p / 0x34);
+    const B = this.activeShipId, p = this.combat.ship(B).cell, x = p % BATTLE_WIDTH, y = Math.trunc(p / BATTLE_WIDTH);
     const [nx, ny] = moved ? this.nb(p, this.combat.ship(B).direction) : [x, y];
-    this.combat.ship(B).cell = 0x34 * ny + nx;
+    this.combat.ship(B).cell = BATTLE_WIDTH * ny + nx;
     this.drawShip(this.activeShipId);
     await this.c.sys.waitTicks(8);
-    const o = this.mapAt(x, y), a = this.combat.terrain[o] & 0xe0;
-    this.combat.terrain[o] &= 0x1f;
+    const o = this.mapAt(x, y), a = this.combat.terrain[o] & BattleCell.OCCUPIED;
+    this.combat.terrain[o] &= BattleCell.TILE_MASK;
     const n = this.mapAt(nx, ny);
-    this.combat.terrain[n] &= 0x1f; this.combat.terrain[n] |= a;
+    this.combat.terrain[n] &= BattleCell.TILE_MASK; this.combat.terrain[n] |= a;
   },
 
   async scrollTo(): Promise<void> {
@@ -240,12 +240,12 @@ export const movementMethods = {
     const p = this.combat.ship(B).cell, dir = this.combat.ship(B).direction;
     for (let d = 5; d < 8; d += 2) {
       const [nx, ny] = this.nb(p, (dir + d) % 6);
-      if (this.inMap(nx, ny)) this.mv[this.mvAt(ny * 0x34 + nx)] |= 0x90;
+      if (this.inMap(nx, ny)) this.mv[this.mvAt(ny * BATTLE_WIDTH + nx)] |= (MoveCell.REACHABLE | MoveCell.MARKED);
     }
     this.showReach();
     this.msgArea(); this.c.message!(MessageId.BattleChooseDirection);
     const r = await this.pickDir();
-    if (r & 0x80) { this.msgArea(); this.redraw(); return 0; }
+    if (r === DirPick.BACK || r === DirPick.CANCEL) { this.msgArea(); this.redraw(); return 0; }
     B = this.activeShipId; this.combat.ship(B).direction = r; this.combat.ship(B).momentum = 0;
     this.msgArea(); this.redraw();
     await this.stepShip(0);

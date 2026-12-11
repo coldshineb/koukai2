@@ -1,6 +1,7 @@
 // ui/battle_hud/turn.ts — 回合面板、指令菜单与是否确认
 import type { NavalBattle } from "../../scenes/battle.ts";
 import { ensureBattleRoot, actionCard, msgCard, bindBattleCanvasPick } from "./root.ts";
+import { ShipOrder } from "../../model/battle_state.ts";
 
 /** 右侧海战 HUD 主回合指令面板：内联「全舰信号」切换 + 6 项主指令 + 战场直点友船/情报 */
 export function runDomBattleTurnPanel(
@@ -46,9 +47,9 @@ export function runDomBattleTurnPanel(
       sigPills.className = "uw2-battle-signal-pills";
 
       const sigDefs: { bit: number; onText: string; offText: string; onTone: "is-danger" | "is-on" }[] = [
-        { bit: 8, onText: "撤离", offText: "作战", onTone: "is-danger" },
-        { bit: 4, onText: "集结", offText: "分散", onTone: "is-on" },
-        { bit: 1, onText: "攻势", offText: "守势", onTone: "is-danger" },
+        { bit: ShipOrder.RETREAT, onText: "撤离", offText: "作战", onTone: "is-danger" },
+        { bit: ShipOrder.CONCENTRATE, onText: "集结", offText: "分散", onTone: "is-on" },
+        { bit: ShipOrder.OFFENSIVE, onText: "攻势", offText: "守势", onTone: "is-danger" },
       ];
       const syncSignalBtns = () => {
         const f = battle.combat.ship(cur).orders;
@@ -63,7 +64,7 @@ export function runDomBattleTurnPanel(
             const nf = battle.combat.ship(cur).orders ^ def.bit;
             battle.combat.ship(cur).orders = nf;
             for (let B = battle.combat.ship(cur).nextShipId; B; B = battle.combat.ship(B).nextShipId) {
-              battle.combat.ship(B).orders = (battle.combat.ship(B).orders & 0xf0) | (nf & 0x0d) | ((nf & 1) << 1);
+              battle.combat.ship(B).orders = (battle.combat.ship(B).orders & ~ShipOrder.MOVE_MASK) | (nf & ShipOrder.SIGNALS) | (nf & ShipOrder.OFFENSIVE ? ShipOrder.ATTACK : 0);
             }
             if (scr) scr.dirty = true;
             syncSignalBtns();

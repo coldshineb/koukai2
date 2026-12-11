@@ -3,6 +3,7 @@ import type { CellPicker } from "../../ports/controls_api.ts";
 import { clientPosToView, createWidePromptBar } from "./list_num.ts";
 import type { MenuInput } from "./menu.ts";
 import { Key, isCancelKey } from "../../platform/keys.ts";
+import { SEA_WORLD_W, SEA_WORLD_H } from "../../data/sea_map.ts";
 
 function attachWideCanvasPicker(
   canvas: HTMLCanvasElement | null,
@@ -160,12 +161,12 @@ export class CellSelect implements CellPicker {
       if (x < 0 || y < 0) return -1;
       const col = x >> 5;
       if (col >= C) return -1;
-      const top = ((col + (oddCamera ? 1 : 0)) & 1) ? 0x10 : 0;
+      const top = ((col + (oddCamera ? 1 : 0)) & 1) ? 16 : 0;
       if (y < top) return -1;
       const row = (y - top) >> 5;
       return row < ROWS ? row * C + col : -1;
     };
-    const inField = (x: number, y: number): boolean => x >= 0 && x < C * 32 && y >= 0 && y < 0x190;
+    const inField = (x: number, y: number): boolean => x >= 0 && x < C * 32 && y >= 0 && y < 400;
 
     // 读一个输入：在格子上松开左键 = 确定，刚按下就在战场外 = 取消
     const readKey = async (): Promise<number> => {
@@ -245,8 +246,8 @@ export class CellSelect implements CellPicker {
     await m.waitRelease();
     const viewCols = cam.viewCols ?? 40;
     const viewRows = cam.viewRows ?? 23;
-    const worldW = cam.worldW ?? 0x870;
-    const worldH = cam.worldH ?? 0x438;
+    const worldW = cam.worldW ?? SEA_WORLD_W;
+    const worldH = cam.worldH ?? SEA_WORLD_H;
     const maxCol = viewCols - 2;
     const maxRow = viewRows - 2;
 

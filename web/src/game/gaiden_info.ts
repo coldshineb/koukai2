@@ -7,7 +7,18 @@ import { getHeroProgress, getCommonProgress, getHeroFlag, getCommonFlag } from "
 //   0x448380 行会/总督委托任务 (commonChap != 0, kind 1..12)
 //   0x449df0 航海日志 (米兰达 37 条 / 萨尔瓦多 45 条 / 委托与王命)
 //   0x429c60 占卜馆人生运声望门槛提示
-import { GameConst, ShipSlotFlag } from "../model/flags.ts";
+import { DiscoveryFlag, GameConst, NobleFlag, ShipSlotFlag } from "../model/flags.ts";
+
+/** 外传主线涉及的关键发现物编号 */
+const GaidenDiscovery = {
+  SPHINX: 2,
+  PHANTOM_FISH: 0x14,
+  SHIVA_STATUE: 0x18,
+  JADE_SUIT: 0x21,
+  NAZCA_LINES: 0x3c,
+  PLATYPUS: 0x4d,
+  HOLY_GRAIL: 0x57,
+} as const;
 import { fleetShipSlot, heroFleet } from "../model/world_helpers.ts";
 import { colonyEntry } from "./list_rows.ts";
 import { cleanText } from "../text/text_util.ts";
@@ -140,7 +151,7 @@ function hasMapContract(m: any): boolean {
   const count = m.isGaiden ? 22 : 20;
   for (let i = 0; i < count; i++) {
     const nb = m.noble(i);
-    if ((nb.flags & 0x10) !== 0 && nb.kind === 1) return true;
+    if ((nb.flags & NobleFlag.CONTRACTED) !== 0 && nb.kind === 1) return true;
   }
   return false;
 }
@@ -212,7 +223,7 @@ function decodeDeadlineYmd(serial: number): { year: number; month: number; day: 
 export function getMirandaCurrentTask(ctx: any, m: any): string | null {
   const chap = m.globals.heroChap;
   const sec = m.globals.heroSec;
-  const disc = (id: number) => (m.discovery(id).flags & 0x20) !== 0;
+  const disc = (id: number) => (m.discovery(id).flags & DiscoveryFlag.KNOWN) !== 0;
 
   switch (chap) {
     case 1: {
@@ -223,24 +234,24 @@ export function getMirandaCurrentTask(ctx: any, m: any): string | null {
       return null;
     }
     case 2:
-      return disc(2) ? "向朱亚诺教授报告狮身人面像。" : "调查埃及的狮身人面像。";
+      return disc(GaidenDiscovery.SPHINX) ? "向朱亚诺教授报告狮身人面像。" : "调查埃及的狮身人面像。";
     case 3:
       if (sec !== 2) return null;
-      return disc(0x57) ? "向朱亚诺教授报告圣杯。" : "去寻找亚瑟王的圣杯。";
+      return disc(GaidenDiscovery.HOLY_GRAIL) ? "向朱亚诺教授报告圣杯。" : "去寻找亚瑟王的圣杯。";
     case 4:
       if (sec !== 1) return null;
-      if (!disc(0x14)) return "去寻找非洲的幻鱼。";
+      if (!disc(GaidenDiscovery.PHANTOM_FISH)) return "去寻找非洲的幻鱼。";
       return getHeroFlag(m, "chapter.miranda.phantomFishReported") ? null : "向朱亚诺教授报告幻鱼。";
     case 5:
       if (sec < 1) return null;
-      return disc(0x3c) ? "向朱亚诺教授报告纳斯卡地画。" : "寻找新大陆的遗迹。";
+      return disc(GaidenDiscovery.NAZCA_LINES) ? "向朱亚诺教授报告纳斯卡地画。" : "寻找新大陆的遗迹。";
     case 6:
       if (sec === 1) return "去确认地理学者恩斯特·洛佩斯是否安然无恙。";
       if (sec === 2) return "向梅尔卡特报告恩斯特平安无事。";
       return null;
     case 7:
       if (sec < 2) return null;
-      return disc(0x18) ? "向朱亚诺教授报告湿婆神像。" : "去印度寻找艺术品。";
+      return disc(GaidenDiscovery.SHIVA_STATUE) ? "向朱亚诺教授报告湿婆神像。" : "去印度寻找艺术品。";
     case 8: {
       if (sec < 2 || getHeroProgress(m, "miranda.purchaseStage") !== 2) return null;
       const gid = getHeroProgress(m, "miranda.requestedGoods");
@@ -250,10 +261,10 @@ export function getMirandaCurrentTask(ctx: any, m: any): string | null {
     }
     case 10:
       if (sec < 2) return null;
-      return disc(0x21) ? "向朱亚诺教授报告金缕玉衣。" : "探索金缕玉衣。";
+      return disc(GaidenDiscovery.JADE_SUIT) ? "向朱亚诺教授报告金缕玉衣。" : "探索金缕玉衣。";
     case 11:
       if (sec < 2) return null;
-      return disc(0x4d) ? "向朱亚诺教授报告鸭嘴兽。" : "寻找珍兽。";
+      return disc(GaidenDiscovery.PLATYPUS) ? "向朱亚诺教授报告鸭嘴兽。" : "寻找珍兽。";
     default:
       return null;
   }
@@ -396,7 +407,7 @@ export function getGaidenContracts(m: any): { scholar: string; mapmaker: string 
   const count = m.isGaiden ? 22 : 20;
   for (let i = 0; i < count; i++) {
     const nb = m.noble(i);
-    if ((nb.flags & 0x10) === 0) continue;
+    if ((nb.flags & NobleFlag.CONTRACTED) === 0) continue;
     const label = GAIDEN_CONTRACT_NAMES[i] || cleanText(nb.name);
     if (!label) continue;
     if (nb.kind === 0 || (m.isGaiden && i === 18)) scholar = label;

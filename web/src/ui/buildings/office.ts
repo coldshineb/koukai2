@@ -1,9 +1,11 @@
 import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/office.ts — 事务所一体化工作台
-import { GameConst, TreatyFlag } from "../../model/flags.ts";
-import { getCountryExtra, getWorkState, setWorkCurParam, WorldConst } from "../../model/world_helpers.ts";
+import { GameConst, TreatyFlag, PersonFleet, PersonFace, WorkFlag, WorkKind } from "../../model/flags.ts";
+import { getCountryExtra, WorldConst } from "../../model/world_helpers.ts";
+import { getWorkState, setWorkCurParam } from "../../model/story/business.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
+import { createScrollMemory } from "../modal_base/stack.ts";
+import { getBuildingArtUrl, syncTabButtons } from "../modal_base/navigation.ts";
 import type { Office } from "../../scenes/office.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 
@@ -15,31 +17,31 @@ function resolveJobHint(office: Office): QuestHint {
   const b = office.b, c = office.c, m = office.m, sys = c.sys;
   const wk = getWorkState(m);
   let dx = 1;
-  if (wk.curKind === 0x0b) {
+  if (wk.curKind === WorkKind.TREASURE_MAP) {
     const t = wk.targetItem;
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
       const v = m.inventory(i);
       if (v === t - 10 || v === t) { dx = 0; break; }
     }
   }
-  if (!dx || wk.curKind !== 0x0b) return { text: capMsg(c, 0x253) };
-  if (wk.targetPort === 0xff) wk.targetPort = sys.rng.random(0x2a);
+  if (!dx || wk.curKind !== WorkKind.TREASURE_MAP) return { text: capMsg(c, 0x253) };
+  if (wk.targetPort === 0xff) wk.targetPort = sys.rng.random(42);
   const item = m.item(wk.targetItem).name;
   if (wk.targetPort === b.port) {
     const heroFleet = m.heroPerson().fleet;
-    const joined = (who: number) => heroFleet !== GameConst.EMPTY_SLOT && m.person(who).fleet === heroFleet;
+    const joined = (who: number) => heroFleet !== PersonFleet.NONE && m.person(who).fleet === heroFleet;
     const who = wk.targetPerson & 0xff;
     const current = who < WorldConst.TOTAL_PERSONS ? m.person(who) : null;
     // A known contact can change ports or sail in another fleet (rumors still track
     // them). Replace only a missing/unreachable contact or a member of our own fleet.
-    if (!current || !(current.face & 0x20) || joined(who)
+    if (!current || !(current.face & PersonFace.ACTIVE) || joined(who)
         || ((current.stayPort === null || current.stayPort >= WorldConst.NORMAL_PORTS) && current.fleet >= WorldConst.TOTAL_FLEETS)) {
       const far = sys.rng.random(wk.randRange + 1) !== 0;
       const preferred: number[] = [], alternate: number[] = [];
-      for (let id = 0x4f; id < 0x78; id++) {
+      for (let id = 79; id < 120; id++) {
         const p = m.person(id);
-        if (p.stayPort === null || p.stayPort >= WorldConst.NORMAL_PORTS || !(p.face & 0x20) || joined(id)) continue;
-        ((p.stayPort >= 0x2a) === far ? preferred : alternate).push(id);
+        if (p.stayPort === null || p.stayPort >= WorldConst.NORMAL_PORTS || !(p.face & PersonFace.ACTIVE) || joined(id)) continue;
+        ((p.stayPort >= 42) === far ? preferred : alternate).push(id);
       }
       const pool = preferred.length ? preferred : alternate;
       if (!pool.length) {
@@ -153,7 +155,7 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
           right.appendChild(rt);
 
           const wk = getWorkState(m);
-          const locked = Boolean(g.commonChap || (wk.flags & 3) === 3);
+          const locked = Boolean(g.commonChap || (wk.flags & (WorkFlag.CARGO_DELIVERED | WorkFlag.ON_TIME)) === (WorkFlag.CARGO_DELIVERED | WorkFlag.ON_TIME));
 
           const list = document.createElement("div");
           list.className = "uw2-list-col";
@@ -182,9 +184,9 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
               cachedHint ??= resolveJobHint(office);
               p.textContent = cachedHint.text;
             }
-          } else if ((wk.flags & 3) === 3) {
+          } else if ((wk.flags & (WorkFlag.CARGO_DELIVERED | WorkFlag.ON_TIME)) === (WorkFlag.CARGO_DELIVERED | WorkFlag.ON_TIME)) {
             p.textContent = c.composeText!(t => {
-              t.message(MessageId.KingManuel + (m.heroPerson().face & 0x0f));
+              t.message(MessageId.KingManuel + (m.heroPerson().face & PersonFace.NATION_MASK));
               t.message(MessageId.SomeoneSeekingHero);
             }).trim();
           } else {
@@ -292,7 +294,7 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
             for (let i = 0; i < 6; i++) {
               if (i === selNation) continue;
               const rel = country.getRelations(i);
-              const diff = 0x1e - rel;
+              const diff = 30 - rel;
               const treaty = country.getTreaties(i);
               const tags: string[] = [];
               if (treaty & TreatyFlag.ALLY) tags.push("同盟");
@@ -301,7 +303,7 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
               row.className = "uw2-slot-card";
               row.innerHTML =
                 `<span style="font-weight:700;min-width:90px;">${nationNames[i]}</span>` +
-                `<span style="font-size:13px;color:${rel < 0x1e ? "#b83d3d" : "#247544"};">友好度 ${rel < 0x1e ? "-" : ""}${Math.abs(diff)}</span>` +
+                `<span style="font-size:13px;color:${rel < 30 ? "#b83d3d" : "#247544"};">友好度 ${rel < 30 ? "-" : ""}${Math.abs(diff)}</span>` +
                 `<span style="font-size:12px;color:#7c5216;font-weight:700;">${tags.join(" · ") || "—"}</span>`;
               relList.appendChild(row);
             }

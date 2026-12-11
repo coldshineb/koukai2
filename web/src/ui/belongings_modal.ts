@@ -1,14 +1,12 @@
-import { MenuId } from "../model/flags.ts";
+import { MenuId, GameConst, ItemFlag, ItemId, ItemKind } from "../model/flags.ts";
 import { MessageId } from "../text/message_ids.ts";
 // ui/belongings_modal.ts — 随身物一体化工作台与队形变更面板（从 ui/info_modal.ts 拆分）
-import { GameConst, ItemFlag } from "../model/flags.ts";
 import { heroOrDockSlot, inventoryItems } from "../model/world_helpers.ts";
-import { createDomModal, createSegGroup, preserveScroll } from "./modal_base.ts";
+import { createDomModal, createSegGroup } from "./modal_base/modal.ts";
+import { preserveScroll } from "./modal_base/stack.ts";
 
 const BELONGINGS_TITLE = "随身物";
 const BELONGINGS_ACTIONS = ["佩戴", "使用"] as const;
-export { createSegGroup } from "./modal_base.ts";
-export type { SegBtnSpec } from "./modal_base.ts";
 import { cleanText } from "../text/text_util.ts";
 
 /** 随身物一体化工作台：顶部已装备总览 + 左侧道具清单 + 右侧详情（装备/卸下就地生效，按类别智能显示按钮） */
@@ -112,10 +110,10 @@ export async function runDomBelongings(cmd: any): Promise<void> {
           const lvItems = c.menuItems(MenuId.ITEM_GRADES);
           let powerBadge = "";
           if (itemType <= 3) {
-            const gIdx = itemVal >= 0x23 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 5) / 6)));
+            const gIdx = itemVal >= 35 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 5) / 6)));
             powerBadge = `攻击力 · ${dec(lvItems[gIdx] ?? "")}`;
           } else if (itemType === 6) {
-            const gIdx = itemVal > 0x28 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 10) / 10)));
+            const gIdx = itemVal > 40 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 10) / 10)));
             powerBadge = `防御力 · ${dec(lvItems[gIdx] ?? "")}`;
           }
           const rawDesc = c.portAssets?.itemMes?.[it];
@@ -172,14 +170,14 @@ export async function runDomBelongings(cmd: any): Promise<void> {
             right.appendChild(speech);
           }
 
-          const isEquipable = itemType < 7;
+          const isEquipable = itemType < ItemKind.SURVEY;
           const isUsable =
-            itemType === 7 ||
-            (itemType === 8 && it >= 0x17 && it <= 0x1c) ||
-            (itemType === 9 && (it === 0x29 || it === 0x2a || it === 0x2b)) ||
-            itemType === 0x0c;
+            itemType === ItemKind.SURVEY ||
+            (itemType === ItemKind.SUNDRY && it >= ItemId.NAV_TOOL_FIRST && it <= ItemId.NAV_TOOL_LAST) ||
+            (itemType === ItemKind.CONSUMABLE && (it === ItemId.RAT_POISON || it === ItemId.STORM_CHARM || it === ItemId.LIME_JUICE)) ||
+            itemType === ItemKind.TREASURE_MAP;
           const inPort = m.globals.port !== null;
-          const surveyInPort = itemType === 7 && inPort;
+          const surveyInPort = itemType === ItemKind.SURVEY && inPort;
 
           if (surveyInPort) {
             const warn = document.createElement("div");
@@ -298,7 +296,7 @@ export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElem
         const ship = m.ship(slotView.ship);
         const typeId = ship.type;
         const capId = cs.captain;
-        const capName = (capId & 0x80) ? "----" : dec(m.person(capId).givenName);
+        const capName = (capId & GameConst.DOCKED_CAPTAIN) ? "----" : dec(m.person(capId).givenName);
         const dur = slotView.durability, maxDur = slotView.maxDurability;
         const crew = slotView.crew, spd = (b.shipSpeed(slot) + 1) >> 1;
 

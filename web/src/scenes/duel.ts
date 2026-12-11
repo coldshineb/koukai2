@@ -3,12 +3,13 @@ import type { BattleState } from "../model/battle_state.ts";
 import type { GameContext, PortAssets } from "../ports/context.ts";
 import type { GameState } from "../model/state.ts";
 import { withCombatSession } from "../game/combat_lifecycle.ts";
-import { GameConst, ItemFlag } from "../model/flags.ts";
+import { GameConst, ItemFlag, Portrait } from "../model/flags.ts";
 import type { PersonView, WorldModel } from "../model/schema_views.ts";
 import { personByRef, shipSlotByRef } from "../model/world_helpers.ts";
 import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
 import type { PortScene } from "./port.ts";
+import { Affiliation } from "../model/battle_state.ts";
 
 export enum DuelMove { First = 0, Second = 1, Third = 2 }
 export enum DuelSide { Player = 0, Computer = 1 }
@@ -141,7 +142,7 @@ export class Duel {
     for (const f of this.fighters) { f.previousMove = DuelMove.First; f.move = DuelMove.Second; }
     await this.screen();
     let turn = 0;
-    for (; turn < 0x14; turn++) {
+    for (; turn < 20; turn++) {
       this.attackingIndex = turn % 2;
       this.roundNum = Math.trunc(turn / 2) + 1;
       this.phase = this.side === 0 ? "attack" : "defend";
@@ -154,7 +155,7 @@ export class Duel {
       await this.anim(d);
       if (await this.result(d)) break;
     }
-    if (turn === 0x14) {
+    if (turn === 20) {
       this.phase = "result";
       this.lastEvent = {
         seq: ++this._evSeq,
@@ -184,7 +185,7 @@ export class Duel {
     if (g.port !== null) return "port";
     if (this.c.state?.campaign === "gaiden") {
       const opp = this.fighters[1].person;
-      if (opp && (opp.portrait & 0xff) === 0x87) return "cliff";
+      if (opp && (opp.portrait & Portrait.ID_MASK) === 0x87) return "cliff";
     }
     return "sea";
   }
@@ -241,7 +242,7 @@ export class Duel {
   // 位置 = (h 为偶数 ? 200 − 体力差 : 体力差) / 20
   pos(): void {
     const v = this.healthBalance;
-    this.position = this.h % 2 === 0 ? Math.trunc((0xc8 - v) / 0x14) : Math.floor(v / 0x14);
+    this.position = this.h % 2 === 0 ? Math.trunc((200 - v) / 20) : Math.floor(v / 20);
   }
 
   // 入场
@@ -263,9 +264,9 @@ export class Duel {
     let lo: number, hi: number;
     switch (kind) { case 1: lo = 6; hi = 7; break; case 2: lo = 2; hi = 7; break; case 3: lo = 2; hi = 3; break; default: lo = 3; hi = 6; }
     let dlo: number, dhi: number;
-    if (armor >= 0x3c) { dlo = 6; dhi = 7; } else if (armor >= 0x14) { dlo = 2; dhi = 7; } else { dlo = 2; dhi = 3; }
+    if (armor >= 60) { dlo = 6; dhi = 7; } else if (armor >= 20) { dlo = 2; dhi = 7; } else { dlo = 2; dhi = 3; }
     let r = 1;
-    const v = this.rnd(0x0a);
+    const v = this.rnd(10);
     if (this.side) { if (v < lo) r = 0; if (v > hi) r = 2; }
     else { if (v < dlo) r = 0; if (v > dhi) r = 2; }
     this.chooseMove(this.enemy, r);
@@ -306,17 +307,17 @@ export class Duel {
     const strength = this.power(att), attackPrev = 4 - aPrev;
     const weapon = attacker.equipment;
     let rate = weapon.weaponPower >= 1 ? 50 : 0;
-    rate = rate + aCur * 0x19;
+    rate = rate + aCur * 25;
     if ((weapon.weaponKind - aCur) - 1 === 0) rate = rate + weapon.weaponPower;
     const t = (weapon.weaponPower + strength) * attackPrev;
     const attack = Math.floor(((t >> 2) * rate) / 100);
     const defendPrev = (4 - dPrev) << 1;
     const defendMove = dCur * 2 + 5;
     const armor = defender.equipment.armorPower, halfArmor = armor >>> 1;
-    const defense = (2 - dCur) * 5 + armor + Math.min(def.battleLevel, 0x14);
+    const defense = (2 - dCur) * 5 + armor + Math.min(def.battleLevel, 20);
     const bonus = this.rnd(att.battleLevel >> 1);
     const q = Math.trunc(((100 - defense) * attack) / 100);
-    let dmg = bonus + Math.min(q, 0x32);
+    let dmg = bonus + Math.min(q, 50);
     const roll = this.rnd(100);
     if ((defendMove * defendPrev - halfArmor) >= roll) dmg = 0;        // jb: 门槛 < random(100) 才打中
     return dmg;
@@ -346,10 +347,10 @@ export class Duel {
   // 扣血 → 分出胜负
   async hit(dmg: number): Promise<0 | 1> {
     const v = this.healthBalance;
-    if (this.attackingIndex === 0) this.healthBalance = Math.min(v + dmg, 0xc8);
+    if (this.attackingIndex === 0) this.healthBalance = Math.min(v + dmg, 200);
     else this.healthBalance = v - Math.min(dmg, v);
     this.pos();
-    if (this.healthBalance === 0 || this.healthBalance === 0xc8) { await this.knock(dmg); return 1; }
+    if (this.healthBalance === 0 || this.healthBalance === 200) { await this.knock(dmg); return 1; }
     this.ui.stage.syncDuelHud(this);
     await this.wait(8);
     return 0;
@@ -375,7 +376,7 @@ export class Duel {
     const opp = this.fighters[playerChallenged ? 1 : 0].person!;
     const H = m.heroPerson();
     let n: number;
-    if ((playerChallenged === 0 && this.healthBalance === 0) || (playerChallenged !== 0 && this.healthBalance === 0xc8)) {
+    if ((playerChallenged === 0 && this.healthBalance === 0) || (playerChallenged !== 0 && this.healthBalance === 200)) {
       await this.ui.primitives.showStoryCard(() => ({
         picId: null,
         text: "击败对手。",
@@ -394,9 +395,9 @@ export class Duel {
     let n = 0;
     p.battleExp = p.battleExp + g;
     for (;;) {
-      const lv = p.battleLevel, m = Math.min(lv, 0x12), need = m * m * 0x1e;
+      const lv = p.battleLevel, m = Math.min(lv, 18), need = m * m * 30;
       if (need > p.battleExp) break;
-      if (lv === 0x64) { p.battleExp = 0; break; }
+      if (lv === 100) { p.battleExp = 0; break; }
       n++; p.battleExp = p.battleExp - need; p.battleLevel = lv + 1;
     }
     if (n) for (let i = 0; i < 4; i++) p.setStats(i, p.getStats(i) + Math.min(this.rnd(3), 100 - p.getStats(i)));
@@ -420,10 +421,10 @@ async function resolveBattleDuel(b: DuelBattleHost, playerChallenged: number, T:
       text: "敌舰队船长要与我们船长决斗。",
     }));
     const B = b.combat.activeShipId;
-    if (b.combat.ship(B).captainRef !== b.combat.duelOpponentRef) b.combat.duelHealth = 0x64;
+    if (b.combat.ship(B).captainRef !== b.combat.duelOpponentRef) b.combat.duelHealth = 100;
     b.combat.duelOpponentRef = b.combat.ship(B).captainRef;
   } else {
-    if (b.combat.duelOpponentRef !== b.combat.ship(T).captainRef) b.combat.duelHealth = 0x64;
+    if (b.combat.duelOpponentRef !== b.combat.ship(T).captainRef) b.combat.duelHealth = 100;
     b.combat.duelOpponentRef = b.combat.ship(T).captainRef;
   }
   const prevStage = ui.stage.pushStage();
@@ -433,9 +434,9 @@ async function resolveBattleDuel(b: DuelBattleHost, playerChallenged: number, T:
   await d.exp(playerChallenged);
   const v = d.healthBalance;
   b.combat.duelHealth = v;
-  if (v === 0 || v === 0xc8) {
+  if (v === 0 || v === 200) {
     if (playerChallenged) {
-      if (!(b.combat.ship(T).affiliation & 0xc0)) b.combat.endReason = v < 1 ? 7 : 6;
+      if (!(b.combat.ship(T).affiliation & (Affiliation.REINFORCEMENT | Affiliation.PLAYER_SIDE))) b.combat.endReason = v < 1 ? 7 : 6;
       else shipSlotByRef(b.c.state.model, b.combat.ship(T).slotRef).crew = 0;       // 原版 写真实船位，不是海战工作区
     } else b.combat.endReason = v < 1 ? 6 : 7;
   }
@@ -463,7 +464,7 @@ async function resolveStoryDuel(sc: DuelStoryHost, person: number, duelVar?: num
   const d = new Duel(c, P);
   d.scene = scene;
   await c.palette!.fadeBlack();
-  const initHp = isGaiden && typeof duelVar === "number" && duelVar > 0 && duelVar < 200 ? duelVar : 0x64;
+  const initHp = isGaiden && typeof duelVar === "number" && duelVar > 0 && duelVar < 200 ? duelVar : 100;
   d.configure(m.heroPerson(), opp, DuelSide.Player, initHp);
   await d.body();
   // 外传剧本通过 sys#6 读取真实体力：0 是败北结局，1 是尚可再战。

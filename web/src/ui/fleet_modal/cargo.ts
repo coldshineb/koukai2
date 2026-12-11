@@ -1,9 +1,9 @@
 // ui/fleet_modal/cargo.ts — 口粮、水量与货物编辑器
-import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
+import { GameConst, ShipSlotFlag, Supply } from "../../model/flags.ts";
 import { heroOrDockSlot, heroShipSlot } from "../../model/world_helpers.ts";
 import { inspectCommodity, setCommodityQuantity } from "../../model/commodity_cargo.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { createSegGroup } from "../belongings_modal.ts";
+import { createSegGroup } from "../modal_base/modal.ts";
 
 export function makeEl<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
   const el = document.createElement(tag);
@@ -139,7 +139,7 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
   const goodsNames: string[] = b.LO?.goods ?? [];
 
   const itemName = (code: number): string =>
-    (code & 0x80) ? (supNames[code & 0x7f] || "补给") : (goodsNames[code] ? dec(goodsNames[code]) : `货物#${code}`);
+    (code & Supply.FLAG) ? (supNames[code & Supply.INDEX_MASK] || "补给") : (goodsNames[code] ? dec(goodsNames[code]) : `货物#${code}`);
 
   const getLefts = () => {
     const out: { idx: number; code: number; name: string; amt: number }[] = [];
@@ -191,7 +191,7 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
     const inPool = poolAmt(code);
     const canUnload = findPoolWriteSlot(code) >= 0;
 
-    const cargo = (code & 0x80) ? null : inspectCommodity(M, code);
+    const cargo = (code & Supply.FLAG) ? null : inspectCommodity(M, code);
 
     const minVal = canUnload ? 0 : cur;
     const blockedNewKind = cargo && cargo.matches.length === 0 && cargo.empty < 0;
@@ -247,7 +247,7 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
     return movedTotal;
   };
 
-  const codes: number[] = [0x80, 0x81, 0x82, 0x83];
+  const codes: number[] = [Supply.WATER, Supply.FOOD, Supply.MATERIAL, Supply.AMMO];
   const curM = m.crewSlot(shipSlot);
   for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
     const g = curM.getCargoGoods(k);
@@ -324,7 +324,7 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
       const cur = getShipItemQty(shipSlot, rs.code);
       const inPool = poolAmt(rs.code);
       const canUnload = findPoolWriteSlot(rs.code) >= 0;
-      const isNewCargoBlocked = !(rs.code & 0x80) && cur === 0 && cargoKinds >= GameConst.CARGO_SLOTS;
+      const isNewCargoBlocked = !(rs.code & Supply.FLAG) && cur === 0 && cargoKinds >= GameConst.CARGO_SLOTS;
       const minVal = canUnload ? 0 : cur;
       const maxVal = isNewCargoBlocked ? cur : Math.min(cur + shipFree, cur + inPool);
 
@@ -358,7 +358,7 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
 
     const nameCol = makeEl("div", "uw2-fleet-cargo-name-col");
     const nameEl = makeEl("span", "uw2-fleet-cargo-name", itemName(code));
-    const kindTag = makeEl("span", "uw2-fleet-cargo-tag", (code & 0x80) ? "补给" : "货物");
+    const kindTag = makeEl("span", "uw2-fleet-cargo-tag", (code & Supply.FLAG) ? "补给" : "货物");
     const poolTagEl = makeEl("span", "uw2-fleet-cargo-pool");
     nameCol.append(nameEl, kindTag, poolTagEl);
 

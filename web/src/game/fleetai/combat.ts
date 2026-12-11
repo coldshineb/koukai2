@@ -1,10 +1,10 @@
 // game/fleetai/combat.ts — FleetAI: 遭遇战、到达与每日处理
 // 这组方法由 fleetai.ts 的 mixinMethods 挂到 FleetAI.prototype 上； 方法里的 this 即 FleetAI（ThisType）。
 import type { FleetAI } from "../fleetai.ts";
-import { FleetFlag, GameConst, ShipSlotFlag } from "../../model/flags.ts";
+import { FleetFlag, GameConst, ShipSlotFlag, RouteFlag } from "../../model/flags.ts";
 import type { FleetView } from "../../model/schema_views.ts";
 import { fleetShipSlot } from "../../model/world_helpers.ts";
-import { faTodo } from "./util.ts";
+import { SEA_WORLD_W, SEA_WORLD_H, SEA_BUF_INNER } from "../../data/sea_map.ts";
 
 export const combatMethods = {
 
@@ -16,14 +16,13 @@ export const combatMethods = {
     let a = Math.trunc(fl.strength / 10);
     const b = Math.trunc(gFl.strength / 10);
     const t = this.c.rt!.time;
-    if (t < 0x12 || t >= 0x36) return;
+    if (t < 18 || t >= 54) return;
     const home = (): void => this.sendFleetHome(fl);
     if (this.sea.inRegion(fl.x, fl.y)) {
       if (target === this.hero) {
         if (this.hasHeroEncounterCooldown(fl)) return;
         if (!(fl.flags & FleetFlag.SCENARIO) && !this.heroRank) return home();
-        if (this.sea.navalBattle) await this.sea.navalBattle(fl.admiral!, target, GameConst.EMPTY_SLOT, GameConst.EMPTY_SLOT);
-        else faTodo("海战 (10f7e)");
+        await this.sea.navalBattle(fl.admiral!, target, null, null);
         if (this.fixPirateChaseEnabled && (fl.flags & FleetFlag.AT_SEA) && !(fl.flags & FleetFlag.SCENARIO)) {
           this.grantEscapeGrace(fl, 72, 18);
           return home();
@@ -100,13 +99,13 @@ export const combatMethods = {
   // 下一个点
   nextPoint(fl: FleetView): { x: number; y: number } {
     const sea = this.sea;
-    if ((fl.routeFlags & 0x4000) && this.sameDest(fl) && !sea.route(fl.ref)) {
+    if ((fl.routeFlags & RouteFlag.NEEDS_ROUTE) && this.sameDest(fl) && !sea.route(fl.ref)) {
       if (!(fl.flags & FleetFlag.SCENARIO)) this.goPort(0, fl.homePort, fl);
       return { x: fl.x, y: fl.y };
     }
-    if (fl.routeFlags & 0x8000) return { x: fl.midX, y: fl.midY };
-    if (fl.routeFlags & 0x2000) return { x: fl.destX, y: fl.destY };
-    const n = fl.getRoutePts(fl.routeFlags & 7);
+    if (fl.routeFlags & RouteFlag.TO_MIDPOINT) return { x: fl.midX, y: fl.midY };
+    if (fl.routeFlags & RouteFlag.TO_DESTINATION) return { x: fl.destX, y: fl.destY };
+    const n = fl.getRoutePts(fl.routeFlags & RouteFlag.NODE_MASK);
     return sea.nodePosition(n);
   },
 
@@ -136,20 +135,20 @@ export const combatMethods = {
     if (sea.inRegion(T.x, T.y)) {
       let curX = fl.x;
       y2 = fl.y;
-      if (Math.abs(fl.x - T.x) >= 0x438) curX = tx > curX ? curX + 0x870 : curX - 0x870;
+      if (Math.abs(fl.x - T.x) >= SEA_WORLD_W / 2) curX = tx > curX ? curX + SEA_WORLD_W : curX - SEA_WORLD_W;
       if (left > curX) {
         y2 = y2 + q(ty - y2, left - curX, tx - curX);
         curX = left;
         if (land(curX, y2)) {
           y2 = top;
-          while ((top + 0x47) > y2 && land(curX, y2)) y2 = y2 + 1;
+          while ((top + SEA_BUF_INNER - 1) > y2 && land(curX, y2)) y2 = y2 + 1;
         }
-      } else if (!((left + 0x48) > curX)) {
-        y2 = y2 + q(ty - y2, left - curX + 0x46, tx - curX);
-        curX = left + 0x46;
+      } else if (!((left + SEA_BUF_INNER) > curX)) {
+        y2 = y2 + q(ty - y2, left - curX + SEA_BUF_INNER - 2, tx - curX);
+        curX = left + SEA_BUF_INNER - 2;
         if (land(curX, y2)) {
           y2 = top;
-          while ((top + 0x47) > y2 && land(curX, y2)) y2 = y2 + 1;
+          while ((top + SEA_BUF_INNER - 1) > y2 && land(curX, y2)) y2 = y2 + 1;
         }
       }
       if (y2 < top) {
@@ -158,28 +157,28 @@ export const combatMethods = {
         if (!land(curX, y2)) newX = curX;
         else {
           newX = left;
-          while ((left + 0x47) > newX && land(newX, y2)) newX = newX + 1;
+          while ((left + SEA_BUF_INNER - 1) > newX && land(newX, y2)) newX = newX + 1;
         }
-      } else if ((top + 0x48) > y2) {
+      } else if ((top + SEA_BUF_INNER) > y2) {
         newX = curX;
       } else {
-        curX = curX + q(tx - curX, top - y2 + 0x46, ty - y2);
-        y2 = top + 0x46;
+        curX = curX + q(tx - curX, top - y2 + SEA_BUF_INNER - 2, ty - y2);
+        y2 = top + SEA_BUF_INNER - 2;
         if (!land(curX, y2)) newX = curX;
         else if (sea.navFixEnabled?.()) {
           newX = left;
-          while ((left + 0x47) > newX && land(newX, y2)) newX = newX + 1;
+          while ((left + SEA_BUF_INNER - 1) > newX && land(newX, y2)) newX = newX + 1;
         } else {
           newX = left;
-          while ((left + 0x47) > y2 && land(newX, y2)) newX = newX + 1;   // 原版这里比较的是 y, 不是 si
+          while ((left + SEA_BUF_INNER - 1) > y2 && land(newX, y2)) newX = newX + 1;   // 原版这里比较的是 y, 不是 si
         }
       }
     } else {
       newX = tx;
       y2 = ty;
     }
-    fl.x = (newX + 0x870) % 0x870;
-    fl.y = (y2 + 0x438) % 0x438;
+    fl.x = (newX + SEA_WORLD_W) % SEA_WORLD_W;
+    fl.y = (y2 + SEA_WORLD_H) % SEA_WORLD_H;
     if (this.sameDest(fl)) this.atDest(fl, true);
     if (this.sea.inRegion(fl.x, fl.y)) sea.route(fl.ref);
   },
@@ -206,7 +205,7 @@ export const combatMethods = {
     const fl = this._fv(F);
     if (!(fl.flags & FleetFlag.AT_SEA)) return;
     if (m.globals.port === null && this.sea.inRegion(fl.x, fl.y)) {
-      fl.routeFlags = fl.routeFlags | 0x8000;
+      fl.routeFlags = fl.routeFlags | RouteFlag.TO_MIDPOINT;
       return;
     }
     if (fl.ref === this.heroFleet) return;

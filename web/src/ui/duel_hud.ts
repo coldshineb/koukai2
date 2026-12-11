@@ -1,7 +1,7 @@
 // ui/duel_hud.ts — 简化版现代单挑舞台 + 对峙双牌 + 精简出招栏 (一骑打 HUD)
-import { getPersonPortraitSrc } from "./modal_base.ts";
+import { getPersonPortraitSrc } from "./modal_base/stack.ts";
 import { hideDomWorldHud } from "./world_hud.ts";
-import { hideDomBattleHud } from "./battle_hud.ts";
+import { hideDomBattleHud } from "./battle_hud/root.ts";
 import { cleanText } from "../text/text_util.ts";
 import { GameConst } from "../model/flags.ts";
 import { personPortrait } from "../model/world_helpers.ts";

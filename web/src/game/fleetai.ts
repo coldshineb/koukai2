@@ -1,7 +1,6 @@
 // game/fleetai.ts — 其他舰队 AI (每天一支、海上每个时刻、区域改变、任务)
-// 。路线、自动航行方向、中途点、舰队速度、陆地、区域 沿用 scenes/sea.js 已移植的函数。
-// 运行期变量 (DS, 不在存盘): 目前处理的舰队、 任务的国家 (只在 写入)、 任务中的舰队 → ctx.aiVars
-// 尚未移植 (主控台警告): 海战本体 (第 30 节, 经 SeaScene.navalBattle 调用)
+// 路线、自动航行方向、中途点、舰队速度、陆地、区域判断沿用 scenes/sea 里的函数。
+// 运行期变量（不进存档）: 目前处理的舰队、任务的国家、任务中的舰队 → ctx.aiVars
 // 类壳（字段 / 构造 / getter）在这里，方法按主题分在 game/fleetai/*.ts，由文件末尾的 mixinMethods 挂回 FleetAI.prototype。
 import type { GameContext } from "../ports/context.ts";
 import type { FleetView, WorldModel } from "../model/schema_views.ts";
@@ -14,7 +13,6 @@ import { controlMethods, type ControlMethods } from "./fleetai/control.ts";
 import { missionsMethods, type MissionsMethods } from "./fleetai/missions.ts";
 import { combatMethods, type CombatMethods } from "./fleetai/combat.ts";
 import { movementMethods, type MovementMethods } from "./fleetai/movement.ts";
-export type { AiVars } from "./fleetai/types.ts";
 
 export class FleetAI {
   sea: SeaScene;

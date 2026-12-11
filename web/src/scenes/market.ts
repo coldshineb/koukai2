@@ -13,7 +13,7 @@ import type { IGameUI } from "../ports/protocol.ts";
 import type { PrintfArg } from "../text/printf.ts";
 import type { Buildings } from "./buildings.ts";
 
-// 交易记录: 缓冲 48 笔 × 16 bytes (DS.TRADE_LOGS); 满了就整体前移、写在最后一笔
+// 交易记录: 缓冲 48 笔 × 16 bytes; 满了就整体前移、写在最后一笔
 export function marketTradeLog(st: GameState, rt: GameClockRuntime, kind: number, g: number, price: number, amount: number, a6 = 0): void {
   appendTradeLog(st.model, rt, kind, g, price, amount, a6);
 }
@@ -56,7 +56,7 @@ export class Market {
   cat(g: number): number { return goodsCategory(g, this.T.catEnd); }
   sup(g: number): number { return this.eco.getPrices(this.cat(g)); }
 
-  // 通商许可: 港口所属国 n < 6 且随身物 (DS.INVENTORY) 中有 n + 0x23
+  // 通商许可: 港口所属国 n < 6 且随身物中有 n + 0x23
   license(): number {
     const m = this.m;
     return hasTradeLicense(this.port.region, inventoryItems(m)) ? 1 : 0;

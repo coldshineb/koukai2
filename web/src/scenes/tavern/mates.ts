@@ -1,8 +1,9 @@
 // scenes/tavern/mates.ts — 酒馆: 水手雇用、解雇与任务物品
 // 这组方法由 buildings.ts 的 mixinMethods 挂到 Buildings.prototype 上；方法里的 this 即 Buildings（ThisType）。
 import { MessageId } from "../../text/message_ids.ts";
-import { DiscoveryFlag, GameConst } from "../../model/flags.ts";
-import { WorldConst, getWorkState, personByRef, setPartySalaryUnit } from "../../model/world_helpers.ts";
+import { DiscoveryFlag, GameConst, PersonTrait, PersonFace } from "../../model/flags.ts";
+import { WorldConst, personByRef, setPartySalaryUnit } from "../../model/world_helpers.ts";
+import { getWorkState } from "../../model/story/business.ts";
 import type { Buildings } from "../buildings.ts";
 
 export const matesMethods = {
@@ -26,7 +27,7 @@ export const matesMethods = {
     if (sc !== null) return sc;
     this.talkClear();
     let mul: number;
-    if (!((H.flags ^ M.flags) & 3)) {
+    if (!((H.flags ^ M.flags) & PersonTrait.TEMPER_MASK)) {
       message!(MessageId.BattlePirateDemand * this.aef0 + 0x2c);
       mul = 3;
     } else {
@@ -34,7 +35,7 @@ export const matesMethods = {
       mul = 1;
     }
     await this.wait();
-    M.loyalty = Math.min((M.flags & 0x40 ? 2 : 1) * 6 * mul + M.loyalty, 100);
+    M.loyalty = Math.min((M.flags & PersonTrait.WARM ? 2 : 1) * 6 * mul + M.loyalty, 100);
     let mx = 0;
     let best = 0;
     for (let i = 0; i < 5; i++) {
@@ -43,7 +44,7 @@ export const matesMethods = {
         mx = M.getStats(i);
       }
     }
-    if (M.loyalty > 0x1e && mx > 0x4b) {
+    if (M.loyalty > 30 && mx > 75) {
       this.talkClear();
       message!(MessageId.FormerOccupation);
       message!(MessageId.ConfidentInSkill, this.T.stats[best]);
@@ -58,13 +59,13 @@ export const matesMethods = {
     const { message, sys } = this.c;
     const sc = await this.mateStory(false);
     if (sc !== null) return sc;
-    let q = Math.min(0x63, sys.rng.random(8) + this.port);
+    let q = Math.min(99, sys.rng.random(8) + this.port);
     q = q - Math.min(sys.rng.random(4), q);
     let i = 0;
     let rec = null;
     for (; i < WorldConst.TOTAL_PERSONS; i++) {
       const p = m.person(i);
-      if (p.stayPort === q && (p.face & 0x20)) {
+      if (p.stayPort === q && (p.face & PersonFace.ACTIVE)) {
         rec = p;
         break;
       }
@@ -116,7 +117,7 @@ export const matesMethods = {
     const worth = M.getStats(best) * (M.navLevel + M.battleLevel);
     let need = H.getStats(best) * (H.navLevel + H.battleLevel);
     need = need + Math.trunc((need * m.heroInfo().rank) / 10);
-    if ((sys.rng.random(0x14) + worth) < need) return this.mateFee(worth);
+    if ((sys.rng.random(20) + worth) < need) return this.mateFee(worth);
     this.talkClear();
     message!(MessageId.RecruitmentExperienceTooLow);
     await this.wait();
@@ -137,7 +138,7 @@ export const matesMethods = {
     let free = false;
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) if (m.partyCrew(i) === null) free = true;
     if (!free) return no(0x8c);
-    if (strict && M.loyalty <= 0x1e) return no(0x8d);
+    if (strict && M.loyalty <= 30) return no(0x8d);
     return 1;
   },
 
@@ -147,7 +148,7 @@ export const matesMethods = {
     const { message, menu, sys } = this.c;
     const M = personByRef(m, this.mate);
     const r = sys.rng.random(3);
-    const fee = Math.min(Math.trunc(worth / 400) + r + 1, 0x14) * 10;
+    const fee = Math.min(Math.trunc(worth / 400) + r + 1, 20) * 10;
     this.talkClear();
     message!(MessageId.AskRecruitmentSalary, fee);
     if (!(await menu!.yesNo())) {
@@ -232,7 +233,7 @@ export const matesMethods = {
     message!(escaped ? 0x265 : 0x266);
     await this.wait();
     if (escaped) {
-      M.stayPort = M.stayPort === null || M.stayPort >= 0x2a ? sys.rng.random(0x3a) + 0x2a : sys.rng.random(0x2a);
+      M.stayPort = M.stayPort === null || M.stayPort >= 42 ? sys.rng.random(58) + 42 : sys.rng.random(42);
       return 0;
     }
     this.money += 50000 * n;

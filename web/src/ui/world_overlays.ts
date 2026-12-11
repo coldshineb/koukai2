@@ -1,6 +1,7 @@
 // ui/world_overlays.ts — 海面登陆点选框覆盖层
 import type { LandingCell } from "../ports/protocol.ts";
 import { Key, isCancelKey } from "../platform/keys.ts";
+import { SEA_WORLD_W } from "../data/sea_map.ts";
 
 /** 在海面上从候选格里选一个登陆点，返回 cells 的下标，取消返回 null */
 export async function runWideLandingRectPicker(ctx: any, seaScene: any, cells: LandingCell[], promptText: string): Promise<number | null> {
@@ -14,7 +15,7 @@ export async function runWideLandingRectPicker(ctx: any, seaScene: any, cells: L
     const vh = scr.viewH || 760;
     const tile = 48;
     const F = seaScene.fleet;
-    const baseWX = (((seaScene.wx(F) - Math.floor(vw / tile / 2 - 1)) % 0x870) + 0x870) % 0x870;
+    const baseWX = (((seaScene.wx(F) - Math.floor(vw / tile / 2 - 1)) % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
     const baseWY = Math.max(0, Math.min(1080 - vh / tile, seaScene.wy(F) - Math.floor(vh / tile / 2 - 1)));
     return {
       camX: 0,
@@ -26,7 +27,7 @@ export async function runWideLandingRectPicker(ctx: any, seaScene: any, cells: L
       viewH: vh,
       worldViewX: seaScene.worldViewX,
       worldViewY: seaScene.worldViewY,
-      worldW: 0x870,
+      worldW: SEA_WORLD_W,
     };
   };
 

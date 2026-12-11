@@ -1,11 +1,12 @@
 // scenes/battle/talk.ts — NavalBattle: 对话窗、交涉与逃走
 // 这组方法由 battle.ts 的 mixinMethods 挂到 NavalBattle.prototype 上； 方法里的 this 即 NavalBattle（ThisType）。
 import type { NavalBattle } from "../battle.ts";
-import { MenuId } from "../../model/flags.ts";
+import { MenuId, PersonFleet, ShipSlotFlag, PersonFace } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import type { PersonView } from "../../model/schema_views.ts";
 import { heroShipSlot, personByRef } from "../../model/world_helpers.ts";
 import { BattleEndReason } from "./types.ts";
+import { BattleCell } from "../../model/battle_state.ts";
 
 export const talkMethods = {
 
@@ -37,7 +38,7 @@ export const talkMethods = {
     let result = 0;
     const enemy = wm.person(this.combat.fleet(2).admiralId);
     let f = enemy.fleet;
-    if ((enemy.face & 0x0f) === 6) f = 0x3c;
+    if ((enemy.face & PersonFace.NATION_MASK) === 6) f = 60;
     await this.talkWin(2, H);
     let m: number;
     if (Math.floor(f / 10) === 6) {
@@ -70,11 +71,11 @@ export const talkMethods = {
     let fled = 0;
     const enemy = wm.person(this.combat.fleet(1).admiralId);
     let f = enemy.fleet;
-    if ((enemy.face & 0x0f) === 6) f = 0x3c;
+    if ((enemy.face & PersonFace.NATION_MASK) === 6) f = 60;
     await this.talkWin(1, enemy);
     if (Math.floor(f / 10) === 6) message(MessageId.BattlePirateDemand);
     else if (wm.fleet(f).mission === 3) message(MessageId.BattleTreasonArrest, H.familyName, nations[Math.floor(enemy.fleet / 10)]);
-    else message(MessageId.BattleEnemyNationThreat, nations[H.face & 0x0f]);
+    else message(MessageId.BattleEnemyNationThreat, nations[H.face & PersonFace.NATION_MASK]);
     await menu.waitPrompt();
     b.crewSpeaks();
     message((this.combat.friendlyStrength * 3) >>> 1 >= this.combat.enemyStrength ? 0x335 : 0x334);
@@ -84,7 +85,7 @@ export const talkMethods = {
     await b.closeTalk();
     if (r === 1) {
       b.crewSpeaks();
-      const x = this.rnd(0x96);
+      const x = this.rnd(150);
       if (H.navLevel + H.getStats(7) > x) { message(MessageId.BattleEscapeSuccess); this.endReason = BattleEndReason.PlayerRetreated; fled = 1; }
       else message(MessageId.BattleEscapeFailed);
       await menu.waitPrompt(); await b.closeTalk();
@@ -106,7 +107,7 @@ export const talkMethods = {
       }
       await menu.waitPrompt();
       for (let i = 0; i < 10; i++) {
-        if ((heroShipSlot(wm, i).flags & 0x30) !== 0x10) continue;
+        if ((heroShipSlot(wm, i).flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
         const M = wm.crewSlot(i);
         for (let k = 0; k < 5; k++) {
           const v = Math.trunc((M.getCargoAmts(k) * keep) / 3);
@@ -122,30 +123,30 @@ export const talkMethods = {
 
   // 双方战力差距大时, 主角方旗舰之后忠诚 (+2b) < 40 的船长带船离队
   async desert(): Promise<void> {
-    if ((this.combat.friendlyStrength + 0x14) > this.combat.enemyStrength) return;
+    if ((this.combat.friendlyStrength + 20) > this.combat.enemyStrength) return;
     const m = this.m, message = this.c.message!, menu = this.c.menu!;
     let E = 1;
     for (let i = 0; i < 4; i++, E++) if (this.combat.fleet(E).fleetRef === this.heroFleet) break;
     let prev = this.combat.fleet(E).flagshipId;
     for (let ship = this.combat.ship(prev).nextShipId; ship; ship = this.combat.ship(prev).nextShipId) {
       const P = personByRef(m, this.combat.ship(ship).captainRef);
-      if (P.loyalty >= 0x28) { prev = ship; continue; }
+      if (P.loyalty >= 40) { prev = ship; continue; }
       const sc = await this.talkWin(2, P);
       message(MessageId.CrewRequestsEscapeTime + (P.flags >> 6), P.familyName);
       await menu.waitPrompt();
       await sc.op_win_close();
       this.leave(this.heroSlotIndex(ship));
       this.combat.ship(prev).nextShipId = this.combat.ship(ship).nextShipId;
-      this.combat.terrain[this.combat.ship(ship).cell] &= 0x1f;
+      this.combat.terrain[this.combat.ship(ship).cell] &= BattleCell.TILE_MASK;
     }
   },
 
   // 主角舰队第 i 艘的船长离队
   leave(i: number): void {
     const m = this.m, M = m.crewSlot(i), cap = M.captain, P = m.person(cap);
-    for (let k = 0; k < 0x1e; k++) if (m.partyCrew(k) === cap) m.setPartyCrew(k, null);
+    for (let k = 0; k < 30; k++) if (m.partyCrew(k) === cap) m.setPartyCrew(k, null);
     this.sea.b.removeShip(i);
-    P.role = 0; P.fleet = 0xff; P.stayPort = this.rnd(0x36) + 3;
+    P.role = 0; P.fleet = PersonFleet.NONE; P.stayPort = this.rnd(54) + 3;
   },
 } satisfies ThisType<NavalBattle>;
 

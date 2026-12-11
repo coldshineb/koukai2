@@ -1,7 +1,9 @@
 import type { Land } from "../scenes/land.ts";
 import { personPortrait } from "../model/world_helpers.ts";
 import { renderTalkCardHead } from "./buildings/shared.ts";
-import { createDomModal, createSegGroup, getPersonPortraitSrc, syncTabButtons } from "./modal_base.ts";
+import { createDomModal, createSegGroup } from "./modal_base/modal.ts";
+import { getPersonPortraitSrc } from "./modal_base/stack.ts";
+import { syncTabButtons } from "./modal_base/navigation.ts";
 import { mountDomLandRepairRows, mountDomLandWater } from "./sea_modal.ts";
 
 export interface LandWorkbench {

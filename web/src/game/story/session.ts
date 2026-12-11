@@ -9,20 +9,15 @@ import { StoryRunner } from "./runner.ts";
 import type { StoryDoc } from "./schema.ts";
 import { parseStoryDoc } from "./resource.ts";
 import type { GameState } from "../../model/state.ts";
+import { warnOnce } from "../../platform/warn_once.ts";
+
+const storyWarn = (n: string): void => warnOnce("剧本: " + n);
 
 export { ENV_COMMON, ENV_HERO };
 
 export interface StorySceneRef {
   P?: Partial<import("../../ports/context.ts").PortAssets>;
 }
-
-const scWarned = new Set<string>();
-const scTodo = (n: string): void => {
-  if (!scWarned.has(n)) {
-    scWarned.add(n);
-    console.warn("尚未移植: " + n);
-  }
-};
 
 export class StorySession {
   c: GameContext;
@@ -38,10 +33,10 @@ export class StorySession {
 
   constructor(ctx: GameContext) {
     this.c = ctx;
-    this.mem = (ctx.storyMemory as StoryStateAccess | undefined) ?? new StoryStateAccess(ctx, scTodo);
+    this.mem = (ctx.storyMemory as StoryStateAccess | undefined) ?? new StoryStateAccess(ctx, storyWarn);
     if (!ctx.storyHost) throw new Error("StorySession: ctx.storyHost 未设置");
     this.host = ctx.storyHost as IStoryHost;
-    this.runner = new StoryRunner(ctx, this.mem, this.host, scTodo, () => this.duelHp(), this);
+    this.runner = new StoryRunner(ctx, this.mem, this.host, storyWarn, () => this.duelHp(), this);
     this.files = {};
     this._filePromises = {};
     this.F = null;
@@ -113,7 +108,7 @@ export class StorySession {
     return Promise.all(tasks).then(() => undefined, () => undefined);
   }
 
-  // (共用) / (主角): 返回 1 = 有事件 (命中触发器并已选定 handler)
+  // 共用剧本 / 主角剧本: 返回 1 = 有事件 (命中触发器并已选定 handler)
   async check(env: StoryEnv, port: number, building: number): Promise<0 | 1> {
     await this.init();
     this.mem.clearEvent(env);

@@ -1,7 +1,7 @@
 // game/story/adapter.ts — 剧本读写游戏数据的入口。字段定义见 model/story/fields.ts。
 import { nameItems } from "../../data/name_items.ts";
 import { colonyEntry } from "../list_rows.ts";
-import { heroFleet } from "../../model/world_helpers.ts";
+import { heroFleet, WorldConst } from "../../model/world_helpers.ts";
 import { storyField, storyReference, type StoryReference, STORY_NONE } from "../../model/story/fields.ts";
 import { writeStoryValue, type StoryProgress } from "../../model/story/progress.ts";
 
@@ -11,8 +11,8 @@ export interface StoryEnv {
   readonly addTime: boolean;
 }
 /** 公共剧本 story0（行会委托等）与主角剧本 story1..6 / 外传 story1..2 */
-export const ENV_COMMON: StoryEnv = { scope:"common", portMax:0x82, addTime:false };
-export const ENV_HERO: StoryEnv = { scope:"hero", portMax:0x64, addTime:true };
+export const ENV_COMMON: StoryEnv = { scope:"common", portMax:WorldConst.TOTAL_PORTS, addTime:false };
+export const ENV_HERO: StoryEnv = { scope:"hero", portMax:WorldConst.NORMAL_PORTS, addTime:true };
 
 type Row = Record<string, any>;
 export class StoryStateAccess {

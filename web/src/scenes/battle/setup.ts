@@ -4,18 +4,22 @@ import type { NavalBattle } from "../battle.ts";
 import { StorySession, ENV_COMMON, ENV_HERO } from "../../game/story/session.ts";
 import { withCombatSession } from "../../game/combat_lifecycle.ts";
 import { SEA_FORTRESS_HEX_OFFSETS, isSeaFortressType } from "../../domain/gaiden_fortress.ts";
-import { fleetByRef, fleetShipSlot, getWorkState, heroShipSlot, personByRef, shipSlotByRef } from "../../model/world_helpers.ts";
+import { fleetByRef, fleetShipSlot, heroShipSlot, personByRef, shipSlotByRef } from "../../model/world_helpers.ts";
+import { getWorkState } from "../../model/story/business.ts";
 import { CANNON_GUNNERY } from "../../data/battle_data.ts";
 import { BattleEndReason } from "./types.ts";
+import { ShipOrder, BattleCell, Affiliation, BATTLE_WIDTH, BATTLE_HEIGHT, BATTLE_VIEW_COLS, BATTLE_VIEW_ROWS } from "../../model/battle_state.ts";
+import { ShipSlotFlag, PersonFace, FleetFlag, ShipFlag, GameConst } from "../../model/flags.ts";
+import { SEA_BUF_W, SeaTile } from "../../data/sea_map.ts";
 
 export const setupMethods = {
 
   // 海战
-  run(attacker: number, defender: number, attackerAlly: number, defenderAlly: number): Promise<void> {
+  run(attacker: number, defender: number, attackerAlly: number | null, defenderAlly: number | null): Promise<void> {
     return withCombatSession(this.c, () => this.runEngagement(attacker, defender, attackerAlly, defenderAlly));
   },
 
-  async runEngagement(attacker: number, defender: number, attackerAlly: number, defenderAlly: number): Promise<void> {
+  async runEngagement(attacker: number, defender: number, attackerAlly: number | null, defenderAlly: number | null): Promise<void> {
     const m = this.m, ws = getWorkState(m), hero = m.globals.hero;
     const enemy = hero === attacker ? defender : attacker;
     ws.commonBattleTarget = enemy; ws.heroBattleTarget = enemy;
@@ -23,7 +27,7 @@ export const setupMethods = {
     this.endReason = BattleEndReason.Ongoing;
     const ally = { a: attackerAlly, d: defenderAlly };
     await this.allies(attacker, defender, ally);
-    const totalDurability = await this.open(attacker, defender, ally.a, ally.d);
+    const totalDurability = (await this.open(attacker, defender, ally.a, ally.d)) ?? 0;
     if (this.endReason === 0) await this.mainLoop();
     const other = hero === attacker ? defender : attacker;
     await this.after(totalDurability, other);
@@ -31,17 +35,17 @@ export const setupMethods = {
   },
 
   // 援军: 主角不是海盗 (+31 & 0f ≠ 6) 时, 附近的舰队中, 不是双方指挥者、+2c % 10 ≥ 5 (护卫舰队) 且与某方同国的加入
-  async allies(attacker: number, defender: number, ally: { a: number; d: number }): Promise<void> {
+  async allies(attacker: number, defender: number, ally: { a: number | null; d: number | null }): Promise<void> {
     const wm = this.m, near = this.sea.nearAdmirals(2);
     const nA = Math.floor(wm.person(attacker).fleet / 10), nD = Math.floor(wm.person(defender).fleet / 10);
-    if ((wm.heroPerson().face & 0x0f) === 6) return;
+    if ((wm.heroPerson().face & PersonFace.NATION_MASK) === 6) return;
     for (const p of near) {
       if (p === defender || p === attacker) continue;
       const R = wm.person(p), f = R.fleet;
       if (f % 10 < 5) continue;
       let m: number;
-      if (ally.d === 0xff && Math.floor(f / 10) === nD) { ally.d = p; m = 0x30b; }
-      else if (ally.a === 0xff && Math.floor(f / 10) === nA) { ally.a = p; m = 0x30c; }
+      if (ally.d === null && Math.floor(f / 10) === nD) { ally.d = p; m = 0x30b; }
+      else if (ally.a === null && Math.floor(f / 10) === nA) { ally.a = p; m = 0x30c; }
       else continue;
       this.sea.b.beginWideTalk(null);
       this.c.message!(m, R.givenName, R.familyName);
@@ -51,7 +55,7 @@ export const setupMethods = {
   },
 
   // 开战
-  async open(attacker: number, defender: number, attackerAlly: number, defenderAlly: number): Promise<number> {
+  async open(attacker: number, defender: number, attackerAlly: number | null, defenderAlly: number | null): Promise<number | null> {
     const palette = this.c.palette!;
     const bgm = this.c.bgm;
     const scr = this.c.scr;
@@ -68,18 +72,18 @@ export const setupMethods = {
     this._marks.clear();
     this.ui.stage.activateBattleStage(this);
     await this.fadeIn();
-    // 剧本: /、 / — 剧本要求时, 不打
+    // 剧本: 先跑共用剧本和主角剧本的开战事件; 剧本要求时不打
     let commonEvent = 0;
     if (!this.c.noEvents) {
       const sc = (this.c.events ??= new StorySession(this.c));
       sc.scene = this.sea;
-      const no = (): number => { this.endReason = BattleEndReason.Cancelled; return 0xffff; };
+      const no = (): null => { this.endReason = BattleEndReason.Cancelled; return null; };
       if ((await sc.check(ENV_HERO, 0xa1, ws.heroBattleTarget)) && !(await sc.run(ENV_HERO))) return no();
       commonEvent = await sc.check(ENV_COMMON, 0xa1, ws.commonBattleTarget);
       if (commonEvent && !(await sc.run(ENV_COMMON))) return no();
     }
     if (ws.commonEvent === 0 && ws.heroEvent === 0) {
-      if (await this.parley(commonEvent)) return 0xffff;
+      if (await this.parley(commonEvent)) return null;
     }
     await this.desert();
     this.drawShips();
@@ -88,9 +92,11 @@ export const setupMethods = {
   },
 
   // 编成
-  setup(attacker: number, defender: number, attackerAlly: number, defenderAlly: number): number {
+  setup(attacker: number, defender: number, attackerAlly: number | null, defenderAlly: number | null): number {
     const hero = this.m.globals.hero;
-    this.combat.fleet(1).admiralId = attacker; this.combat.fleet(2).admiralId = defender; this.combat.fleet(3).admiralId = attackerAlly; this.combat.fleet(4).admiralId = defenderAlly;
+    this.combat.fleet(1).admiralId = attacker; this.combat.fleet(2).admiralId = defender;
+    this.combat.fleet(3).admiralId = attackerAlly ?? GameConst.EMPTY_SLOT;
+    this.combat.fleet(4).admiralId = defenderAlly ?? GameConst.EMPTY_SLOT;
     this.combat.playerAttacks = hero === attacker || hero === attackerAlly ? 1 : 0;
     const totalDurability = this.sides();
     this.makeMap();
@@ -99,14 +105,14 @@ export const setupMethods = {
     return totalDurability;
   },
 
-  // 4 方的舰队: / = 主角方 / 对方 的战力 (舰队 +28) 总和; 返回 非主角方的 Σ 船位 +3
+  // 4 方的舰队: 分别累计主角方与对方的战力 (舰队 +28) 总和; 返回非主角方的 Σ 船位 +3
   sides(): number {
     const m = this.m;
     let total = 0; this.combat.enemyStrength = 0; this.combat.friendlyStrength = 0;
     const A = this.combat.playerAttacks;
     for (let k = 0; k < 4; k++) {
       const E = k + 1;
-      if (this.combat.fleet(E).admiralId !== 0xff) {
+      if (this.combat.fleet(E).admiralId !== GameConst.EMPTY_SLOT) {
         const F = m.fleet(m.person(this.combat.fleet(E).admiralId).fleet);
         this.combat.fleet(E).fleetRef = F.ref;
         this.fleetPower(F.ref);
@@ -127,16 +133,16 @@ export const setupMethods = {
   fleetPower(fRef: number): void {
     const F = fleetByRef(this.m, fRef);
     let sum = 0;
-    for (let i = 0; i < 10; i++) { const S = fleetShipSlot(F, i); if ((S.flags & 0x30) === 0x10) sum += S.durability; }
+    for (let i = 0; i < 10; i++) { const S = fleetShipSlot(F, i); if ((S.flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE) sum += S.durability; }
     F.strength = Math.trunc((sum + 4) / 5);
-    if (!sum) F.flags &= 0xfe;
+    if (!sum) F.flags &= ~FleetFlag.AT_SEA;
   },
 
   // 船链的 Σ 船位 +3 (开头的船 +0d bit7 = 主角方时 0)
   crewSum(E: number): number {
     const m = this.m;
     let total = 0, ship = this.combat.fleet(E).flagshipId;
-    if (this.combat.ship(ship).affiliation & 0x80) return 0;
+    if (this.combat.ship(ship).affiliation & Affiliation.PLAYER_SIDE) return 0;
     for (; ship; ship = this.combat.ship(ship).nextShipId) total += shipSlotByRef(m, this.combat.ship(ship).slotRef).maxDurability;
     return total;
   },
@@ -146,10 +152,10 @@ export const setupMethods = {
     const m = this.m, F = fleetByRef(m, this.combat.fleet(E).fleetRef), A = this.combat.playerAttacks, hf = this.heroFleet;
     let ship = 1 + 10 * k, first = 1, cnt = 0;
     const mine = (A && !(k & 1)) || (!A && (k & 1));
-    const fl = mine ? (F.ref === hf ? 0x80 : 0xc0) : k >= 2 ? 0x40 : 0;
+    const fl = mine ? (F.ref === hf ? Affiliation.PLAYER_SIDE : Affiliation.PLAYER_SIDE | Affiliation.REINFORCEMENT) : k >= 2 ? Affiliation.REINFORCEMENT : 0;
     for (let i = 0; i < 10; i++, ship++) {
       const S = fleetShipSlot(F, i);
-      if ((S.flags & 0x30) === 0x10) {
+      if ((S.flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE) {
         const cap = F.ref === hf ? m.crewSlot(i).captain : this.combat.fleet(E).admiralId;
         this.combat.ship(ship).affiliation = (k << 4) | fl | i;
         this.combat.ship(ship).captainRef = m.person(cap).ref; this.combat.ship(ship).slotRef = S.ref; this.combat.ship(ship).cell = 0; this.combat.ship(ship).targetId = 0; this.combat.ship(ship).nextShipId = 0;
@@ -157,7 +163,7 @@ export const setupMethods = {
         let mo: number;
         // 同一船位的剩余水手比例，不能将比例误作船位编号。
         if (F.ref === hf) { const crew = m.crewSlot(i); mo = Math.max(0, 100 - crew.navRatio - crew.lookRatio); }
-        else mo = m.ship(S.ship).flags & 0x10 ? 0x19 : 0x32;
+        else mo = m.ship(S.ship).flags & ShipFlag.LARGE ? 25 : 50;
         this.combat.ship(ship).morale = mo;
         this.shipStats(ship, E, first);
         this.combat.ship(ship).orders = this.shipFlags(ship);
@@ -183,20 +189,20 @@ export const setupMethods = {
   // 炮数 / 射程 / 命中率 / 战力
   shipStats(ship: number, E: number, first: number): void {
     const m = this.m, slot = shipSlotByRef(m, this.combat.ship(ship).slotRef);
-    const T = [0, 0, 0, 0, 0, 0, 0x0a, 0, 0, 0, 0, 0x0a, 9, 0, 0, 0, 0x0a, 9, 8, 0, 0, 0x0a, 9, 8, 7];
+    const T = [0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 9, 0, 0, 0, 10, 9, 8, 0, 0, 10, 9, 8, 7];
     let mul: number;
     if (this.combat.fleet(E).fleetRef === this.heroFleet) {
       this.combat.ship(ship).ammo = m.crewSlot(this.heroSlotIndex(ship)).ammo;
       mul = 3;
     } else {
       const R = m.ship(slot.ship);
-      const b1 = Math.floor(m.shipType(R.type).maxGuns / 5);
+      const b1 = Math.floor(m.shipType(R.typeId).maxGuns / 5);
       const f = personByRef(m, this.combat.ship(ship).captainRef).fleet;
-      if ((f % 10 === 0 || f % 10 >= 5) && (R.flags & 0x10)) this.combat.ship(ship).ammo = b1; else this.combat.ship(ship).ammo = 0;
+      if ((f % 10 === 0 || f % 10 >= 5) && (R.flags & ShipFlag.LARGE)) this.combat.ship(ship).ammo = b1; else this.combat.ship(ship).ammo = 0;
       this.combat.ship(ship).ammo = this.combat.ship(ship).ammo + this.rnd(b1);
       mul = first ? 3 : 2;
     }
-    const { range, hitScale } = CANNON_GUNNERY[slot.flags & 7];
+    const { range, hitScale } = CANNON_GUNNERY[slot.flags & ShipSlotFlag.CANNON_MASK];
     this.combat.ship(ship).range = range;
     const row = Math.max(range - 1, 0);
     for (let i = 0; i < 5; i++) this.combat.ship(ship).hitByDistance[i] = T[5 * row + i] * hitScale;
@@ -207,10 +213,10 @@ export const setupMethods = {
   // 0c: random(50) > 船长 +20 → 2, 否则 3; 有炮且船 +10 bit4 → |0x10; 舰队 % 10 在 1..4 且国籍 ≠ 6 → |8
   shipFlags(ship: number): number {
     const m = this.m, P = personByRef(m, this.combat.ship(ship).captainRef);
-    let v = this.rnd(0x32) > P.getStats(4) ? 2 : 3;
-    if (this.combat.ship(ship).ammo && (m.ship(shipSlotByRef(m, this.combat.ship(ship).slotRef).ship).flags & 0x10)) v |= 0x10;
+    let v = this.rnd(50) > P.getStats(4) ? ShipOrder.ATTACK : ShipOrder.ATTACK | ShipOrder.OFFENSIVE;
+    if (this.combat.ship(ship).ammo && (m.ship(shipSlotByRef(m, this.combat.ship(ship).slotRef).ship).flags & ShipFlag.LARGE)) v |= ShipOrder.GUNNERY;
     const f = P.fleet;
-    if (f % 10 !== 0 && Math.floor(f / 10) !== 6 && f % 10 < 5) v |= 8;
+    if (f % 10 !== 0 && Math.floor(f / 10) !== 6 && f % 10 < 5) v |= ShipOrder.RETREAT;
     return v;
   },
 
@@ -222,7 +228,7 @@ export const setupMethods = {
       const S = this.combat.ship(ship).slotRef;
       if (!S) continue;
       const slot = shipSlotByRef(m, S);
-      if ((slot.flags & 0x30) !== 0x10) continue;
+      if ((slot.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
       list.push(i);
       if (this.combat.fleet(E).fleetRef === this.heroFleet) { if (m.crewSlot(i).captain === hero) flag = i; }
       else if (slot.maxDurability > best) { flag = i; best = slot.maxDurability; }
@@ -231,7 +237,7 @@ export const setupMethods = {
     if (!list.includes(flag)) flag = list[0];
     const head = base + flag;
     this.combat.fleet(E).flagshipId = head;
-    this.combat.ship(head).orders = 2; this.combat.ship(head).orders |= 0x20;
+    this.combat.ship(head).orders = ShipOrder.ATTACK; this.combat.ship(head).orders |= ShipOrder.FLAGSHIP;
     let ship = head, j = 0;
     while (list.length > j) {
       if (list[j] === flag) j++;
@@ -239,30 +245,30 @@ export const setupMethods = {
       else { this.combat.ship(ship).nextShipId = 0; break; }
     }
     let n = 0;
-    for (ship = this.combat.fleet(E).flagshipId; ship; ship = this.combat.ship(ship).nextShipId) { this.combat.ship(ship).affiliation &= 0xf0; this.combat.ship(ship).affiliation |= n; n++; }
+    for (ship = this.combat.fleet(E).flagshipId; ship; ship = this.combat.ship(ship).nextShipId) { this.combat.ship(ship).affiliation &= ~Affiliation.INDEX_MASK; this.combat.ship(ship).affiliation |= n; n++; }
   },
 
   // 战场地图: 方 1 舰队周围 6 × 6 的海图格 (陆地 = 图块 ≥ 0x34) 放大 8 倍, 陆地边缘随机; 海岸; 风
   makeMap(): void {
     const sea = this.sea, F1 = fleetByRef(this.m, this.combat.fleet(2).fleetRef);
-    const gridX = (F1.x % 0x2d0) - sea.bufOriginX - 2, gridY = (F1.y % 0x438) - sea.bufOriginY - 2;
+    const gridX = (F1.x % 720) - sea.bufOriginX - 2, gridY = (F1.y % 1080) - sea.bufOriginY - 2;
     const g = new Uint8Array(36);
-    for (let row = 0; row < 6; row++) for (let col = 0; col < 6; col++) g[row * 6 + col] = sea.seaBuf[(gridY + row) * 0x60 + gridX + col] >= 0x34 ? 0x84 : 1;
+    for (let row = 0; row < 6; row++) for (let col = 0; col < 6; col++) g[row * 6 + col] = sea.seaBuf[(gridY + row) * SEA_BUF_W + gridX + col] >= SeaTile.LAND_MIN ? BattleCell.LAND : 1;
     for (let dy = 0; dy < 6; dy++) for (let dx = 0; dx < 6; dx++)
-      for (let r = dy * 8; r < (dy + 1) * 8; r++) for (let c = dx * 8 + 2; c < dx * 8 + 0x0a; c++) this.combat.terrain[r * 0x34 + c] = g[dy * 6 + dx];
+      for (let r = dy * 8; r < (dy + 1) * 8; r++) for (let c = dx * 8 + 2; c < dx * 8 + 10; c++) this.combat.terrain[r * BATTLE_WIDTH + c] = g[dy * 6 + dx];
     for (let row = 0; row < 6; row++) for (let col = 0; col < 6; col++) {
-      if (g[row * 6 + col] & 0x80) continue;
-      const x0 = Math.max(0, col * 8 - 4) + 2, x1 = Math.min(0x30, col * 8 + 0x0c) + 2;
-      const y0 = Math.max(0, row * 8 - 4), y1 = Math.min(0x30, row * 8 + 0x0c);
+      if (g[row * 6 + col] & BattleCell.BLOCKED) continue;
+      const x0 = Math.max(0, col * 8 - 4) + 2, x1 = Math.min(48, col * 8 + 12) + 2;
+      const y0 = Math.max(0, row * 8 - 4), y1 = Math.min(48, row * 8 + 12);
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         const cell = g[Math.trunc(y / 8) * 6 + Math.trunc(x / 8)];
-        this.combat.terrain[y * 0x34 + x] = (cell & 0x80) && this.rnd(2) ? 0 : 1;
+        this.combat.terrain[y * BATTLE_WIDTH + x] = (cell & BattleCell.BLOCKED) && this.rnd(2) ? 0 : 1;
       }
     }
-    for (let y = 0; y < 0x30; y++) {
-      const r = y * 52;
+    for (let y = 0; y < BATTLE_HEIGHT; y++) {
+      const r = y * BATTLE_WIDTH;
       this.combat.terrain[r + 1] = this.combat.terrain[r + 2]; this.combat.terrain[r] = this.combat.terrain[r + 2];
-      this.combat.terrain[r + 0x32] = this.combat.terrain[r + 0x31]; this.combat.terrain[r + 0x33] = this.combat.terrain[r + 0x31];
+      this.combat.terrain[r + BATTLE_WIDTH - 2] = this.combat.terrain[r + BATTLE_WIDTH - 3]; this.combat.terrain[r + BATTLE_WIDTH - 1] = this.combat.terrain[r + BATTLE_WIDTH - 3];
     }
     this.coastTiles();
     this.wind();
@@ -270,15 +276,15 @@ export const setupMethods = {
 
   // 陆地格依 8 邻格 (bit7 = 左上 … bit0 = 右下, 该邻格不是陆地时置位; 超出地图以边缘代替) 换成海岸图块
   coastTiles(): void {
-    for (let y = 0; y < 0x30; y++) for (let x = 0; x < 0x34; x++) {
-      if (!(this.combat.terrain[this.mapAt(x, y)] & 0x80)) continue;
+    for (let y = 0; y < BATTLE_HEIGHT; y++) for (let x = 0; x < BATTLE_WIDTH; x++) {
+      if (!(this.combat.terrain[this.mapAt(x, y)] & BattleCell.BLOCKED)) continue;
       let m = 0, bit = 0x80;
       for (let ny = y - 1; ny <= y + 1; ny++) {
-        const yy = Math.min(Math.max(ny, 0), 0x2f);
+        const yy = Math.min(Math.max(ny, 0), BATTLE_HEIGHT - 1);
         for (let nx = x - 1; nx <= x + 1; nx++) {
-          const xx = Math.min(Math.max(nx, 0), 0x33);
+          const xx = Math.min(Math.max(nx, 0), BATTLE_WIDTH - 1);
           if (ny === y && nx === x) continue;
-          if (!(this.combat.terrain[yy * 0x34 + xx] & 0x80)) m |= bit;
+          if (!(this.combat.terrain[yy * BATTLE_WIDTH + xx] & BattleCell.BLOCKED)) m |= bit;
           bit >>= 1;
         }
       }
@@ -311,7 +317,7 @@ export const setupMethods = {
       if (gx > 4) gx = 4;
       let gy = cy < 0 ? 0 : cy;                                         // 原版: cy ≥ 0 时 di = cy (再夹到 4), 否则 di = 0
       if (gy > 4) gy = 4;
-      this.placeSide(E, gx * 8 + 0x0a, (gy + 1) * 8);
+      this.placeSide(E, gx * 8 + 10, (gy + 1) * 8);
     }
   },
 
@@ -321,7 +327,7 @@ export const setupMethods = {
     for (let ship = this.combat.fleet(E).flagshipId; ship; ship = this.combat.ship(ship).nextShipId) this.combat.ship(ship).direction = d;
   },
 
-  inMap(x: number, y: number): boolean { return x >= 0 && x < 0x34 && y >= 0 && y < 0x30; },
+  inMap(x: number, y: number): boolean { return x >= 0 && x < BATTLE_WIDTH && y >= 0 && y < BATTLE_HEIGHT; },
   side(B: number): number { return this.combat.ship(B).affiliation >> 4; },
 
   // 旗舰放在 (x, y) 附近 (±8 的空海格), 其余的船在旗舰 ±4 内 (找到空海格为止, 同一艘一直重抽); 地图格 |= 0x20 << (方 & 1)
@@ -330,32 +336,32 @@ export const setupMethods = {
     let ship = this.combat.fleet(E).flagshipId;
     if (!ship) return;
     const flagSlot = shipSlotByRef(this.m, this.combat.ship(ship).slotRef);
-    const isFortress = Boolean(this.m.isGaiden && flagSlot && isSeaFortressType(this.m.ship(flagSlot.ship).type));
+    const isFortress = Boolean(this.m.isGaiden && flagSlot && isSeaFortressType(this.m.ship(flagSlot.ship).typeId));
     if (isFortress) {
-      x = Math.max(4, Math.min(0x2f, cx));
-      y = Math.max(4, Math.min(0x2b, cy));
-      const bit = 0x20 << (this.side(ship) & 1);
+      x = Math.max(4, Math.min(47, cx));
+      y = Math.max(4, Math.min(43, cy));
+      const bit = BattleCell.SIDE_A << (this.side(ship) & 1);
       let partIdx = 0;
       for (; ship; ship = this.combat.ship(ship).nextShipId, partIdx++) {
         const [ox, oy] = SEA_FORTRESS_HEX_OFFSETS[partIdx] ?? [0, 0];
-        const sx = Math.max(1, Math.min(0x32, x + ox));
-        const sy = Math.max(1, Math.min(0x2e, y + oy));
-        const q = 0x34 * sy + sx;
-        this.combat.terrain[q] &= 0x1f; // 确保要塞占用格为海面
+        const sx = Math.max(1, Math.min(50, x + ox));
+        const sy = Math.max(1, Math.min(46, y + oy));
+        const q = BATTLE_WIDTH * sy + sx;
+        this.combat.terrain[q] &= BattleCell.TILE_MASK; // 确保要塞占用格为海面
         this.combat.ship(ship).cell = q;
         this.combat.terrain[q] |= bit;
       }
       return;
     }
-    while (!this.inMap(x, y) || (this.combat.terrain[this.mapAt(x, y)] & 0xe0)) { x = this.rnd(0x10) + cx - 8; y = this.rnd(0x10) + cy - 8; }
-    const p = 0x34 * y + x;
+    while (!this.inMap(x, y) || (this.combat.terrain[this.mapAt(x, y)] & BattleCell.OCCUPIED)) { x = this.rnd(16) + cx - 8; y = this.rnd(16) + cy - 8; }
+    const p = BATTLE_WIDTH * y + x;
     this.combat.ship(ship).cell = p;
-    const bit = 0x20 << (this.side(ship) & 1);
+    const bit = BattleCell.SIDE_A << (this.side(ship) & 1);
     this.combat.terrain[p] |= bit;
     for (ship = this.combat.ship(ship).nextShipId; ship;) {
       const sx = this.rnd(8) + x - 4, sy = this.rnd(8) + y - 4;
-      if (!this.inMap(sx, sy) || (this.combat.terrain[this.mapAt(sx, sy)] & 0xe0)) continue;
-      const q = 0x34 * sy + sx;
+      if (!this.inMap(sx, sy) || (this.combat.terrain[this.mapAt(sx, sy)] & BattleCell.OCCUPIED)) continue;
+      const q = BATTLE_WIDTH * sy + sx;
       this.combat.ship(ship).cell = q; this.combat.terrain[q] |= bit;
       ship = this.combat.ship(ship).nextShipId;
     }
@@ -374,12 +380,12 @@ export const setupMethods = {
     this._camOverride = null;
     const [x, y] = this.pos(B);
     this.combat.camera.y = 0; this.combat.camera.x = 0;
-    if (x > 6) { this.combat.camera.x = x - 6; if (this.combat.camera.x > 0x27) this.combat.camera.x = 0x27; }
-    if (y > 6) { this.combat.camera.y = y - 6; if (this.combat.camera.y > 0x24) this.combat.camera.y = 0x24; }
+    if (x > 6) { this.combat.camera.x = x - 6; if (this.combat.camera.x > BATTLE_WIDTH - BATTLE_VIEW_COLS) this.combat.camera.x = BATTLE_WIDTH - BATTLE_VIEW_COLS; }
+    if (y > 6) { this.combat.camera.y = y - 6; if (this.combat.camera.y > BATTLE_HEIGHT - BATTLE_VIEW_ROWS) this.combat.camera.y = BATTLE_HEIGHT - BATTLE_VIEW_ROWS; }
   },
 
   // ================= 画面 =================
-  // 战场、船、右侧面板与状态栏由宽屏渲染器（ui/battle_hud.ts renderWideBattle）按状态直接绘制；
+  // 战场、船、右侧面板与状态栏由宽屏渲染器（ui/battle_hud/view.ts renderWideBattle）按状态直接绘制；
   // 这里只保留原版绘制例程对讯息栏收字（msgBarOn）与战术标记（_marks）的影响。
   // 右侧面板: 状态 + 消息区
   drawPanel(): void {
@@ -403,7 +409,7 @@ export const setupMethods = {
   // (栏, 列) 在窗口内 (13 × 12)
   inView(x: number, y: number): boolean {
     const ox = this.combat.camera.x, oy = this.combat.camera.y;
-    return ox <= x && ox + 0x0d > x && oy <= y && oy + 0x0c > y;
+    return ox <= x && ox + BATTLE_VIEW_COLS > x && oy <= y && oy + BATTLE_VIEW_ROWS > y;
   },
 
   // 所有的船
@@ -417,7 +423,7 @@ export const setupMethods = {
     const [x, y] = this.pos(B);
     if (!this.inView(x, y)) return;
     const S = shipSlotByRef(this.m, this.combat.ship(B).slotRef);
-    if (!S.durability || (this.combat.ship(B).orders & 0x40) || !S.crew) return;
+    if (!S.durability || (this.combat.ship(B).orders & ShipOrder.OUT) || !S.crew) return;
     this.msgBarOn = false;
   },
 } satisfies ThisType<NavalBattle>;

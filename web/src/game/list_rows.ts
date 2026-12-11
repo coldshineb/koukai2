@@ -3,6 +3,7 @@
 import type { WorldModel } from "../model/schema_views.ts";
 import type { MainColony } from "../text/main_text.ts";
 import { cleanText, singleLine as oneLine } from "../text/text_util.ts";
+import { warnOnce } from "../platform/warn_once.ts";
 
 export interface ColonyContext {
   portAssets?: { colony?: MainColony[] };
@@ -28,7 +29,7 @@ export class ListRowFormatter {
       const p = this.c.state.model.person(v);
       return cleanText(`${p.givenName}·${p.familyName}`);
     }
-    console.warn("尚未移植: 清单列格式 " + kind);
+    warnOnce("未知的清单列格式 " + kind);
     return "";
   }
 }

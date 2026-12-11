@@ -12,7 +12,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 
 export async function testShipyardTrades(M, withFakeDom, test, names) {
   const { ACTIVE, CANNON_MASK } = M.ShipSlotFlag;
-  const EMPTY = M.GameConst.EMPTY_SLOT;
+  const EMPTY = null;   // 没用到的船记录
   const inYard = scenario => withFakeDom(async ({ fakeBody, findAll }) => {
     const st = new M.GameState(), m = st.model, slot = i => M.heroOrDockSlot(m, i);
     const c = {

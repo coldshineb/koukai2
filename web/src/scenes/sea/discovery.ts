@@ -3,7 +3,8 @@
 import type { SeaScene } from "../sea.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { SEA_ENCOUNTERS } from "../../data/bin_json.ts";
-import { appendTradeLog, heroFleet, heroShipSlot } from "../../model/world_helpers.ts";
+import { appendTradeLog, heroFleet, heroShipSlot, WorldConst } from "../../model/world_helpers.ts";
+import { PortRegion, DiscoveryFlag, ShipSlotFlag, Weather, GameConst } from "../../model/flags.ts";
 
 export const discoveryMethods = {
 
@@ -21,29 +22,29 @@ export const discoveryMethods = {
       return;
     }
     let skill = m.heroPerson().getStats(3);
-    for (let i = 0; i < 0x1e; i++) { const n = m.partyCrew(i); if (n !== null && m.person(n).getStats(3) > skill) skill = m.person(n).getStats(3); }
-    for (let portId = 0; portId < 0x82; portId++) {
+    for (let i = 0; i < GameConst.PARTY_SLOTS; i++) { const n = m.partyCrew(i); if (n !== null && m.person(n).getStats(3) > skill) skill = m.person(n).getStats(3); }
+    for (let portId = 0; portId < WorldConst.TOTAL_PORTS; portId++) {
       const R = m.port(portId);
-      if (R.region & 0x30) continue;
+      if (R.region & (PortRegion.DISCOVERED | PortRegion.HIDDEN)) continue;
       const x = R.x, y = R.y;
       if (!this.near(2, x, y)) {
         if (!this.inSight(sight, x, y)) continue;
-        if (rng.random(0xc8) >= skill) return;
+        if (rng.random(200) >= skill) return;
       }
       appendTradeLog(m, this.c.rt!, 9, portId, 0, 0);
-      R.region |= 0x10;
+      R.region |= PortRegion.DISCOVERED;
       await this.found(0, portId);
       return;
     }
-    for (let discId = 0; discId < 0x64; discId++) {
+    for (let discId = 0; discId < WorldConst.TOTAL_DISCOVERIES; discId++) {
       const R = m.discovery(discId);
-      if (R.flags & 0xc0) continue;
+      if (R.flags & (DiscoveryFlag.SEEN_AT_SEA | DiscoveryFlag.FOUND)) continue;
       const x = R.x, y = R.y;
       if (!this.near(2, x, y)) {
         if (!this.inSight(sight, x, y)) continue;
-        if (rng.random(0xc8) >= skill) return;
+        if (rng.random(200) >= skill) return;
       }
-      R.flags |= 0x40;
+      R.flags |= DiscoveryFlag.SEEN_AT_SEA;
       await this.found(1, 0);
       return;
     }
@@ -55,20 +56,20 @@ export const discoveryMethods = {
   },
 
   inSight(r: number, x: number, y: number): boolean {
-    if ((this.m.globals.weather & 15) === 3) return false;
+    if ((this.m.globals.weather & Weather.KIND_MASK) === 3) return false;
     if (!this.near(r, x, y)) return false;
-    return x >= this.worldViewX && x < this.worldViewX + 0x18 && y >= this.worldViewY && y < this.worldViewY + 0x18;
+    return x >= this.worldViewX && x < this.worldViewX + 24 && y >= this.worldViewY && y < this.worldViewY + 24;
   },
 
   async found(kind: number, id: number): Promise<void> {
     const textOut = this.c.textOut!, printf = this.c.printf!, message = this.c.message!, menu = this.c.menu!, m = this.m;
-    let fame = 0x32;
+    let fame = 50;
     this.decodeRegion(this.region);
     this.b.beginWideTalk(null);
     textOut.puts(this.SS.captain);
     if (kind === 0) {
       printf(this.SS.foundPort, m.port(id).name);
-      fame = id >= 0x64 ? 0x32 : 0x19 * m.portEconomy(id).regionGroup;
+      fame = id >= WorldConst.NORMAL_PORTS ? 50 : 25 * m.portEconomy(id).regionGroup;
     } else textOut.puts(this.SS.foundVillage);
     if (fame) {
       const H = m.heroInfo();
@@ -90,13 +91,13 @@ export const discoveryMethods = {
   async seaEvent(n: number): Promise<void> {
     const sys = this.c.sys, textOut = this.c.textOut!, message = this.c.message!, menu = this.c.menu!, sfx = this.c.sfx;
     if (this.seaEventFn(n)) {
-      sfx?.voice(0x0c44); sfx?.note(0x30); await sys.waitTicks(0x1e); sfx?.off(); await sys.waitTicks(0x14);
-      sfx?.voice(0x0c44); sfx?.note(0x30); await sys.waitTicks(0x1e); sfx?.off();
+      sfx?.voice(0x0c44); sfx?.note(0x30); await sys.waitTicks(30); sfx?.off(); await sys.waitTicks(20);
+      sfx?.voice(0x0c44); sfx?.note(0x30); await sys.waitTicks(30); sfx?.off();
       this.b.beginWideTalk(null);
       textOut.puts(this.SS.seaEvent); await menu.waitPrompt(); this.ui.primitives.endTalk();
       for (let i = 0; i < 2; i++) {
         this.b.beginWideTalk(null);
-        message((n + 0xff) * 2 + i); await menu.waitPrompt(); this.ui.primitives.endTalk();
+        message((n + 255) * 2 + i); await menu.waitPrompt(); this.ui.primitives.endTalk();
       }
       this.seaPanel();
       sfx?.off();
@@ -105,12 +106,12 @@ export const discoveryMethods = {
 
   seaEventFn(n: number): 0 | 1 {
     const m = this.m, H = m.globals.hero;
-    const other = (): number => { for (let i = 9; i >= 0; i--) if ((heroShipSlot(m, i).flags & 0x30) === 0x10 && m.crewSlot(i).captain !== H) return i; return -1; };
-    const has = (i: number): boolean => (heroShipSlot(m, i).flags & 0x30) === 0x10;
+    const other = (): number => { for (let i = 9; i >= 0; i--) if ((heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE && m.crewSlot(i).captain !== H) return i; return -1; };
+    const has = (i: number): boolean => (heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE;
     switch (n) {
       case 0:
         for (let i = 0; i < 10; i++) if (has(i)) {
-          const S = heroShipSlot(m, i), p = 0x19 * S.crew;
+          const S = heroShipSlot(m, i), p = 25 * S.crew;
           S.crew = S.crew + Math.trunc(p / -100);
         }
         return 1;
@@ -121,7 +122,7 @@ export const discoveryMethods = {
       case 2: {
         const i = other(); if (i < 0) return 0;
         const S = heroShipSlot(m, i), M = m.crewSlot(i);
-        S.flags &= 0xef; m.person(M.captain).role = 6; M.captain = 0xff;
+        S.flags &= ~ShipSlotFlag.ACTIVE; m.person(M.captain).role = 6; M.captain = GameConst.EMPTY_SLOT;
         return 1;
       }
       case 3: return 1;
@@ -144,7 +145,7 @@ export const discoveryMethods = {
         const S = heroShipSlot(m, i); S.durability >>= 1; this.fleetDurability(heroFleet(m));
         return 1;
       }
-      case 9: { const P = m.heroPerson(), v = P.getStats(7); P.setStats(7, v - Math.min(v, 0x1e)); return 1; }
+      case 9: { const P = m.heroPerson(), v = P.getStats(7); P.setStats(7, v - Math.min(v, 30)); return 1; }
     }
     return 0;
   },

@@ -1,9 +1,12 @@
 // ui/delegate_port_modal.ts — 海上「委任航行」结构化港口选择器（搜索 / 海域筛选 / 距离排序 / 航向缩略图）
 import { nameItems } from "../data/name_items.ts";
 import { WorldConst, heroFleet, isWorldCellExplored } from "../model/world_helpers.ts";
-import { createDomModal, createScrollMemory } from "./modal_base.ts";
+import { createDomModal } from "./modal_base/modal.ts";
+import { createScrollMemory } from "./modal_base/stack.ts";
 import { UI_STR } from "./strings.ts";
 import { cleanText } from "../text/text_util.ts";
+import { SeaFlag2, PortRegion } from "../model/flags.ts";
+import { SEA_WORLD_W, GREENWICH_X, EQUATOR_Y } from "../data/sea_map.ts";
 
 type SortKey = "dist" | "region" | "name" | "orig";
 
@@ -42,18 +45,18 @@ function makeEl<K extends keyof HTMLElementTagNameMap>(tag: K, className: string
 }
 
 function formatLatLon(x: number, y: number): string {
-  const sx = ((Math.round(x) % 0x870) + 0x870) % 0x870;
+  const sx = ((Math.round(x) % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
   const sy = Math.round(y);
-  let lonOffset = (sx + 0x7bd) % 0x870;
+  let lonOffset = (sx + (SEA_WORLD_W - GREENWICH_X)) % SEA_WORLD_W;
   let ew = "东经";
-  if (lonOffset > 0x438) {
+  if (lonOffset > SEA_WORLD_W / 2) {
     ew = "西经";
-    lonOffset = 0x870 - lonOffset;
+    lonOffset = SEA_WORLD_W - lonOffset;
   }
   const lonDeg = Math.round(lonOffset / 6);
-  const dLat = 0x280 - sy;
+  const dLat = EQUATOR_Y - sy;
   const ns = dLat >= 0 ? "北纬" : "南纬";
-  const latDeg = Math.round((Math.abs(dLat) * 8) / 0x39);
+  const latDeg = Math.round((Math.abs(dLat) * 8) / 57);
   return `${ns}${latDeg}° ${ew}${lonDeg}°`;
 }
 
@@ -77,7 +80,7 @@ function buildPortEntries(c: any, ports: readonly number[]): { entries: Delegate
   const fy = fl.y;
   const destX = fl.destX;
   const destY = fl.destY;
-  const isDelegating = Boolean(g.seaFlags2 & 0x80);
+  const isDelegating = Boolean(g.seaFlags2 & SeaFlag2.DELEGATED);
   const goods = nameItems(c, "goods");
   const getGoodName = (gid: number): string => (goods[gid] ?? "");
 
@@ -87,9 +90,9 @@ function buildPortEntries(c: any, ports: readonly number[]): { entries: Delegate
     const pv = m.port(portId);
     const name = cleanText(pv.name) || `#${portId}`;
     const supply = portId >= WorldConst.NORMAL_PORTS;
-    const nationId = pv.region & 7;
+    const nationId = pv.region & PortRegion.OWNER_MASK;
     const nationLabel = supply ? "补给港" : (COUNTRY_NAMES[nationId] ?? "无所属");
-    const ally = !supply && Boolean(pv.region & 8);
+    const ally = !supply && Boolean(pv.region & PortRegion.IMPORTANT);
     const eco = !supply ? m.portEconomy(portId) : null;
     const regionNum = eco ? eco.priceRegion : 999;
     const regionLabel = supply

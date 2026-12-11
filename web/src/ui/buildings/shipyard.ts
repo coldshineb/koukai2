@@ -1,20 +1,14 @@
 // ui/buildings/shipyard.ts — 造船厂一体化工作台与剩余货物分配弹窗
 import { figureheadItems, hullMaterialItems } from "../../data/name_items.ts";
-import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
-import { findShipRecord, getPortEcoExtra, heroOrDockSlot } from "../../model/world_helpers.ts";
+import { GameConst, ShipSlotFlag, ShipFlag, DailyFlag } from "../../model/flags.ts";
+import { findShipRecord, getPortEcoExtra, heroOrDockSlot, WorldConst } from "../../model/world_helpers.ts";
 import { cleanText, singleLine } from "../../text/text_util.ts";
-import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
+import { createScrollMemory } from "../modal_base/stack.ts";
+import { getBuildingArtUrl, syncTabButtons } from "../modal_base/navigation.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import type { ShipTypeView, ShipView } from "../../model/schema_views.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, renderUnifiedInvestPane } from "./shared.ts";
-import {
-  mountNegotiateAndNameBox,
-  mountShipDesignControls,
-  renderShipHeader,
-  runDomLeftoversModal,
-  type ShipyardDesignState,
-  type ShipyardHaggleState,
-} from "./shipyard_parts.ts";
+import { mountNegotiateAndNameBox, mountShipDesignControls, renderShipHeader, runDomLeftoversModal, type ShipyardDesignState, type ShipyardHaggleState } from "./shipyard_parts.ts";
 
 const SHIPYARD_TABS = ["造新船", "买旧船", "修理", "卖船", "改造", "工业投资"] as const;
 const SHIPYARD_DOCK_FULL = "所属舰队以外的船只，最多三十艘。";
@@ -194,7 +188,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
         if (!isTrade) S.flags = ShipSlotFlag.ACTIVE;
         else if (!S.guns) S.flags &= ~ShipSlotFlag.CANNON_MASK;
         M.water = 0; M.food = 0; M.material = 0; M.ammo = 0;
-        M.navRatio = 0x19; M.lookRatio = 0x32; M.captain = captainId;
+        M.navRatio = 25; M.lookRatio = 50; M.captain = captainId;
         M.loadTotal = 0; M.figurehead = 0;
         for (let k = 0; k < GameConst.CARGO_SLOTS; k++) { M.setCargoGoods(k, null); M.setCargoAmts(k, 0); }
         ship.name = name;
@@ -419,7 +413,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
               box.appendChild(buyG);
             }
           } else if (rmSub === 2) {
-            const stype = m.shipType(ship.type);
+            const stype = m.shipType(ship.typeId);
             const cost = stype.price;
             const p = document.createElement("div");
             p.style.fontSize = "14px";
@@ -546,8 +540,8 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
               delBtn.textContent = "领取新船";
               delBtn.addEventListener("click", () => {
                 let buildSlot = -1;
-                for (let i = 0; i < 0x28; i++) {
-                  if (m.crewSlot(i).captain === (b.port | 0x80) && b.slotState(i) === ShipSlotFlag.BUILDING) { buildSlot = i; break; }
+                for (let i = 0; i < WorldConst.TOTAL_SHIPS; i++) {
+                  if (m.crewSlot(i).captain === (b.port | GameConst.DOCKED_CAPTAIN) && b.slotState(i) === ShipSlotFlag.BUILDING) { buildSlot = i; break; }
                 }
                 if (buildSlot < 0) return;
                 let targetSlot = getFreeFleetSlot();
@@ -563,7 +557,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 if (targetSlot < 0) return;
                 const S = heroOrDockSlot(m, buildSlot), M = m.crewSlot(buildSlot);
                 const newShipRec = m.ship(S.ship);
-                S.flags = (S.flags & 0xdf) | ShipSlotFlag.ACTIVE;
+                S.flags = (S.flags & ~ShipSlotFlag.BUILDING) | ShipSlotFlag.ACTIVE;
                 M.captain = capId;
                 if (capId !== m.globals.hero) m.person(capId).role = 2;
                 eco.data.buildDays = null;
@@ -606,7 +600,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 if (targetSlot !== buildSlot) b.swapSlots(buildSlot, targetSlot);
                 if (tradeIn >= 0) {
                   b.tradeSlot = buildSlot;
-                  b.captainSwapSlot = GameConst.EMPTY_SLOT;
+                  b.captainSwapSlot = null;
                   b.sellDone();
                 }
                 b.compactSlots();
@@ -683,10 +677,10 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                   b.money = (avail - offer) | 0;
                   b.tradeSlot = GameConst.EMPTY_SLOT;
                   b.deliverySlot = buildSlot;
-                  b.deliveryCaptain = b.port | 0x80;
-                  const { S, M, ship: rec } = allocShipRecord(record, buildSlot, t, tmpl, stype, false, b.port | 0x80, shipNameOr(nameTxt, tmpl.name));
+                  b.deliveryCaptain = b.port | GameConst.DOCKED_CAPTAIN;
+                  const { S, M, ship: rec } = allocShipRecord(record, buildSlot, t, tmpl, stype, false, b.port | GameConst.DOCKED_CAPTAIN, shipNameOr(nameTxt, tmpl.name));
                   S.flags = ShipSlotFlag.BUILDING;
-                  rec.flags = (rec.flags & 0xf8) | newMat;
+                  rec.flags = (rec.flags & ~ShipFlag.MATERIAL_MASK) | newMat;
                   S.maxDurability = durVal;
                   S.durability = durVal;
                   rec.maxCrew = designState.crew;
@@ -694,7 +688,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                   rec.maxCargo = Math.max(0, stype.capacity - designState.crew - designState.guns);
                   S.crew = Math.min(S.crew, rec.maxCrew);
                   S.guns = Math.min(S.guns, rec.maxGuns);
-                  M.captain = b.port | 0x80;
+                  M.captain = b.port | GameConst.DOCKED_CAPTAIN;
                   eco.data.buildDays = buildTime;
                   b.p.panels();
                   notice = capMsg(c, 0x106, getPortEcoExtra(eco).buildDays);
@@ -821,7 +815,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
           const list = document.createElement("div");
           list.className = "uw2-list-col";
           fleetSlots.forEach((slot, idx) => {
-            const slotView = heroOrDockSlot(m, slot), ship = m.ship(slotView.ship), stype = m.shipType(ship.type);
+            const slotView = heroOrDockSlot(m, slot), ship = m.ship(slotView.ship), stype = m.shipType(ship.typeId);
             const dmg = slotView.maxDurability - slotView.durability - slotView.turn - slotView.propulsion + stype.turn + stype.propulsion;
             const cost = dmg > 0 ? dmg * 20 : 0;
             const row = document.createElement("button");
@@ -844,12 +838,12 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
           box.className = "uw2-action-box";
           if (fleetSlots.length) {
             const slot = fleetSlots[selIdx];
-            const slotView = heroOrDockSlot(m, slot), ship = m.ship(slotView.ship), stype = m.shipType(ship.type);
+            const slotView = heroOrDockSlot(m, slot), ship = m.ship(slotView.ship), stype = m.shipType(ship.typeId);
             const dur = slotView.durability, maxDur = slotView.maxDurability;
             const turn = slotView.turn, prop = slotView.propulsion;
             const dmg = maxDur - dur - turn - prop + stype.turn + stype.propulsion;
             const cost = dmg > 0 ? dmg * 20 : 0;
-            renderShipHeader(art, box, ship.type, cleanText(ship.name), `耐久 ${dur}/${maxDur} · 转向 ${turn}/${stype.turn} · 推进 ${prop}/${stype.propulsion}`);
+            renderShipHeader(art, box, ship.typeId, cleanText(ship.name), `耐久 ${dur}/${maxDur} · 转向 ${turn}/${stype.turn} · 推进 ${prop}/${stype.propulsion}`);
 
             const p = document.createElement("div");
             p.style.cssText = "font-size:14px;color:var(--uw2-ink);";
@@ -910,7 +904,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const slotView = heroOrDockSlot(m, slot), cs = m.crewSlot(slot), ship = m.ship(slotView.ship);
             const val = Math.trunc(b.shipPrice(slot) / 2);
             const isHeroShip = cs.captain === m.globals.hero;
-            renderShipHeader(art, box, ship.type, cleanText(ship.name), `载货 ${b.cargoUsed(slot)} · 水手 ${slotView.crew}/${ship.maxCrew}`);
+            renderShipHeader(art, box, ship.typeId, cleanText(ship.name), `载货 ${b.cargoUsed(slot)} · 水手 ${slotView.crew}/${ship.maxCrew}`);
 
             const p = document.createElement("div");
             p.style.cssText = "font-size:14px;color:var(--uw2-ink);";
@@ -943,7 +937,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             sellBtn.textContent = `${tabLabels[3]}（${val.toLocaleString()} 金币）`;
             sellBtn.addEventListener("click", () => {
               b.tradeSlot = slot;
-              b.captainSwapSlot = isHeroShip ? replaceSlot : GameConst.EMPTY_SLOT;
+              b.captainSwapSlot = isHeroShip ? replaceSlot : null;
               b.sellDone();
               b.compactSlots();
               b.fleetRecalc();
@@ -1007,6 +1001,6 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
     if (!pendingLeftovers) break;
     await b.leftovers(pendingLeftovers);
     b.after();
-    if (m.globals.dailyFlags & 2) break;
+    if (m.globals.dailyFlags & DailyFlag.SHIPYARD_ANGRY) break;
   }
 }

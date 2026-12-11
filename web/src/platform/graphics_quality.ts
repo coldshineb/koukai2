@@ -198,10 +198,6 @@ function buildProfile(prefs?: Partial<UserPrefs> | null): Readonly<GraphicsQuali
 
 let currentProfile: Readonly<GraphicsQualityProfile> = buildProfile({ graphicsQuality: "high" });
 
-export function getGraphicsQuality(): GraphicsQualityPref {
-  return currentProfile.quality;
-}
-
 export function getGraphicsQualityProfile(quality?: GraphicsQualityPref): Readonly<GraphicsQualityProfile> {
   if (!quality) return currentProfile;
   return buildProfile({ graphicsQuality: quality });

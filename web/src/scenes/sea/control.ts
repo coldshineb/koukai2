@@ -7,6 +7,7 @@ import { DIR8_ANGLES } from "../../game/sea_physics.ts";
 import { heroFleet, heroShipSlot } from "../../model/world_helpers.ts";
 import { SEA_BUTTONS } from "../sea_buttons.ts";
 import { Key, MouseCode, KeyDir, isCancelKey, keyDir } from "../../platform/keys.ts";
+import { SeaWind, ShipSlotFlag, SeaFlag2, SeaItemFlag, RouteFlag } from "../../model/flags.ts";
 
 export const controlMethods = {
 
@@ -16,11 +17,11 @@ export const controlMethods = {
     const F = heroFleet(m);
     let minSpd = 10000, slowSlot = heroShipSlot(m, 0), slowIdx = 0, minDur = 100, maxLook = 0, crewSum = 0, maxCrewSum = 0, morale = 0;
     const sums = [0, 0, 0, 0];
-    const relativeHeading = Math.abs(((g.portFlags & 0x38) >> 3) - F.dir);
+    const relativeHeading = Math.abs(((g.portFlags & SeaWind.DIR_MASK) >> 3) - F.dir);
     for (let i = 0; i < 10; i++) {
       const S = heroShipSlot(m, i);
-      if ((S.flags & 0x30) !== 0x10) continue;
-      const ship = m.ship(S.ship), t = ship.type, Ty = m.shipType(t), t5 = Ty.minCrew;
+      if ((S.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
+      const ship = m.ship(S.ship), t = ship.typeId, Ty = m.shipType(t), t5 = Ty.minCrew;
       const crew = S.crew;
       crewSum = crewSum + S.crew; maxCrewSum = maxCrewSum + ship.maxCrew;
       const M = m.crewSlot(i), drv = M.lookRatio;
@@ -30,7 +31,7 @@ export const controlMethods = {
       morale += crew * M.morale;
       const w2 = this.windFactor(relativeHeading, Ty.buildLevel) * S.propulsion;
       const q = Math.min(100, Math.trunc((drv * crew) / t5));
-      const c = Math.min(0x96, 0xb4 - Math.min(0xb4, Math.trunc((100 * load) / cap)));
+      const c = Math.min(150, 180 - Math.min(180, Math.trunc((100 * load) / cap)));
       let u = Math.trunc((q * w2) / 100);
       u = Math.floor((u * c) / 100);
       const v1 = Math.min(30, Math.trunc((u * nav) / 10) + u);
@@ -43,11 +44,11 @@ export const controlMethods = {
       sums[2] = sums[2] + M.material;
       sums[3] = sums[3] + M.ammo;
     }
-    const sT = m.ship(slowSlot.ship).type;
+    const sT = m.ship(slowSlot.ship).typeId;
     const sLoad = m.crewSlot(slowIdx).loadTotal, sCap = m.shipType(sT).capacity;
     const loadPct = Math.trunc((sLoad * 100) / sCap);
     const avgMorale = crewSum ? Math.trunc(morale / crewSum) : 0;
-    this.sight = (this.seaItemFlags & 0x80 ? 2 : 1) * Math.min(12, Math.floor(maxLook / 100));
+    this.sight = (this.seaItemFlags & SeaItemFlag.TELESCOPE ? 2 : 1) * Math.min(12, Math.floor(maxLook / 100));
     this._seaStats = {
       turn: slowSlot.turn,
       prop: slowSlot.propulsion,
@@ -159,11 +160,11 @@ export const controlMethods = {
         if (key === B[i].key) { button = i; break; }
       }
     }
-    if (button < 13 && !((g.seaFlags2 & 0x18) && button < 9)) {
+    if (button < 13 && !((g.seaFlags2 & SeaFlag2.LANDED_MASK) && button < 9)) {
       let needPanel = button >= 8;
       if (button < 8) {
         const F = heroFleet(this.m);
-        needPanel = F.dir !== button || Boolean(g.seaFlags2 & 0xa0);
+        needPanel = F.dir !== button || Boolean(g.seaFlags2 & (SeaFlag2.STOPPED | SeaFlag2.DELEGATED));
         this.steer(button);
       } else if (button === 8) await this.chooseDest();
       else {
@@ -179,7 +180,7 @@ export const controlMethods = {
 
   steer(d: number): void {
     const m = this.m;
-    m.globals.seaFlags2 &= 0x5f;
+    m.globals.seaFlags2 &= ~(SeaFlag2.STOPPED | SeaFlag2.DELEGATED);
     this.resetDelegateRouteState(null);
     const F = heroFleet(m);
     F.dir = d;
@@ -197,8 +198,8 @@ export const controlMethods = {
 
   async chooseDest(): Promise<0 | 1> {
     const m = this.m, g = m.globals, sys = this.c.sys, F = heroFleet(m);
-    g.seaFlags2 |= 0x20;
-    const deleg = g.seaFlags2 & 0x80;
+    g.seaFlags2 |= SeaFlag2.STOPPED;
+    const deleg = g.seaFlags2 & SeaFlag2.DELEGATED;
     await this.c.menu!.waitRelease();
     const picked = await this.ui.primitives.selectSeaWorldTarget(F.x, F.y, deleg ? "" : "请指定目的地");
     if (sys.mouse) sys.mouse.lastClick = null;
@@ -206,10 +207,10 @@ export const controlMethods = {
     const x = picked.wx, y = picked.wy;
     F.destX = x; F.destY = y;
     const pickedPid = this.portIdAt(x, y);
-    this.resetDelegateRouteState(pickedPid !== 0xffff ? pickedPid : null);
-    if (pickedPid !== 0xffff) { const W = this.ptLocal(x, y); this.nearSea(F, W); F.destX = W.x; F.destY = W.y; }
-    F.routeFlags = 0x6000;
-    g.seaFlags2 = (g.seaFlags2 & 0xdf) | 0x80;
+    this.resetDelegateRouteState(pickedPid);
+    if (pickedPid !== null) { const W = this.ptLocal(x, y); this.nearSea(F, W); F.destX = W.x; F.destY = W.y; }
+    F.routeFlags = RouteFlag.NEEDS_ROUTE | RouteFlag.TO_DESTINATION;
+    g.seaFlags2 = (g.seaFlags2 & ~SeaFlag2.STOPPED) | SeaFlag2.DELEGATED;
     return 1;
   },
 
@@ -217,12 +218,12 @@ export const controlMethods = {
 
   async heading(): Promise<number> {
     const m = this.m, g = m.globals, F = heroFleet(m), f = g.seaFlags2;
-    if (!(f & 0xc0)) return f & 0x20 ? 8 : F.dir;
+    if (!(f & SeaFlag2.AUTO_MASK)) return f & SeaFlag2.STOPPED ? 8 : F.dir;
     const fix = this.heroFixDelegate(F);
     const targetPid = fix ? this.resolveDelegatedPortId(F) : null;
     if ((fix && this.isAtTargetDockRing(F, targetPid)) || (F.x === F.destX && F.y === F.destY)) {
       await this.dock(targetPid); 
-      g.seaFlags2 &= 0x7f;
+      g.seaFlags2 &= ~SeaFlag2.DELEGATED;
       this.resetDelegateRouteState(null);
       if (g.port !== null) return 0;
       await this.chooseDest();
@@ -232,7 +233,7 @@ export const controlMethods = {
       this.recoverDelegateRoute(F);
       dir = this.autoSteer(F);
     }
-    if (dir > 7) { g.seaFlags2 &= 0x7f; this.resetDelegateRouteState(null); return 8; }
+    if (dir > 7) { g.seaFlags2 &= ~SeaFlag2.DELEGATED; this.resetDelegateRouteState(null); return 8; }
     F.dir = dir;
     return F.dir;
   },

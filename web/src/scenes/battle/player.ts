@@ -4,7 +4,7 @@ import type { NavalBattle } from "../battle.ts";
 import { MenuId } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { fleetByRef, shipSlotByRef } from "../../model/world_helpers.ts";
-import { BATTLE_CELLS } from "../../model/battle_state.ts";
+import { BATTLE_CELLS, ShipOrder, MoveCell } from "../../model/battle_state.ts";
 import { nameItems } from "../../data/name_items.ts";
 import type { BattleInfoTab, BattleInfoFleet, BattleInfoTarget } from "./types.ts";
 
@@ -86,10 +86,10 @@ export const playerMethods = {
     const currentSide = this.activeFleetId;
     const ownShips: number[] = [];
     for (let B = this.combat.fleet(currentSide).flagshipId; B; B = this.combat.ship(B).nextShipId) {
-      if (!(this.combat.ship(B).orders & 0x40) && shipSlotByRef(m, this.combat.ship(B).slotRef).durability > 0) ownShips.push(B);
+      if (!(this.combat.ship(B).orders & ShipOrder.OUT) && shipSlotByRef(m, this.combat.ship(B).slotRef).durability > 0) ownShips.push(B);
     }
     const otherShips = Array.from(this.infoOtherShips()).filter(
-      B => !(this.combat.ship(B).orders & 0x40) && shipSlotByRef(m, this.combat.ship(B).slotRef).durability > 0,
+      B => !(this.combat.ship(B).orders & ShipOrder.OUT) && shipSlotByRef(m, this.combat.ship(B).slotRef).durability > 0,
     );
 
     let subCount = 0;
@@ -134,7 +134,7 @@ export const playerMethods = {
     await this.ui.workbenches.runBattleSignal?.(this, cur);
     for (let B = this.combat.ship(cur).nextShipId; B; B = this.combat.ship(B).nextShipId) {
       const f = this.combat.ship(cur).orders;
-      this.combat.ship(B).orders = (this.combat.ship(B).orders & 0xf0) | (f & 0x0d) | ((f & 1) << 1);
+      this.combat.ship(B).orders = (this.combat.ship(B).orders & ~ShipOrder.MOVE_MASK) | (f & ShipOrder.SIGNALS) | (f & ShipOrder.OFFENSIVE ? ShipOrder.ATTACK : 0);
     }
     this.msgArea();
     return 0;
@@ -162,7 +162,7 @@ export const playerMethods = {
       if (!this.alive(B)) continue;
       const [x, y] = this.pos(B);
       if (!this.inView(x, y)) continue;
-      this.mark(x, y, 1); this.mv[this.mvAt(this.combat.ship(B).cell)] |= 0x80; any = 1;
+      this.mark(x, y, 1); this.mv[this.mvAt(this.combat.ship(B).cell)] |= MoveCell.MARKED; any = 1;
     }
     return any;
   },
@@ -172,7 +172,7 @@ export const playerMethods = {
     for (;;) {
       const c = await this.pickCell();
       if (c === -1) return 0;
-      if (!(this.mv[this.mvAt(c)] & 0x80)) continue;
+      if (!(this.mv[this.mvAt(c)] & MoveCell.MARKED)) continue;
       for (let B = this.combat.ship(this.activeShipId).nextShipId; B; B = this.combat.ship(B).nextShipId) if (this.alive(B) && this.combat.ship(B).cell === c) return B;
     }
   },
@@ -201,7 +201,7 @@ export const playerMethods = {
         if (!this.alive(B)) continue;
         const [x, y] = this.pos(B);
         if (!this.inView(x, y)) continue;
-        this.mark(x, y, 2); this.mv[this.mvAt(this.combat.ship(B).cell)] |= 0x80; any = 1;
+        this.mark(x, y, 2); this.mv[this.mvAt(this.combat.ship(B).cell)] |= MoveCell.MARKED; any = 1;
       }
     return any;
   },
@@ -211,7 +211,7 @@ export const playerMethods = {
     for (;;) {
       const c = await this.pickCell();
       if (c === -1) return 0;
-      if (!(this.mv[this.mvAt(c)] & 0x80)) continue;
+      if (!(this.mv[this.mvAt(c)] & MoveCell.MARKED)) continue;
       let E = this.enemySide(this.activeShipId);
       for (let k = 0; k < 2; k++, E += 2) for (let B = this.combat.fleet(E).flagshipId; B; B = this.combat.ship(B).nextShipId) if (this.combat.ship(B).cell === c) return B;
     }

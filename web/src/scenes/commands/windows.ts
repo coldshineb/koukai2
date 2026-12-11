@@ -1,9 +1,8 @@
 // scenes/commands/windows.ts — Commands: 按钮、弹出菜单与情报窗
 // 这组方法由 commands.ts 的 mixinMethods 挂到 Commands.prototype 上； 方法里的 this 即 Commands（ThisType）。
 import type { Commands } from "../commands.ts";
-import { MenuId } from "../../model/flags.ts";
+import { MenuId, DiscoveryFlag, PersonFace, Portrait, GameConst, ShipSlotFlag, SkillFlag } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
-import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
 import { WorldConst, getPartySalaryUnit, heroShipSlot, personPortrait } from "../../model/world_helpers.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { sailingWindFactor } from "../../data/fleet_tables.ts";
@@ -61,7 +60,7 @@ export const windowsMethods = {
   // 时间循环中止标志
   abort(): boolean {
     const r = this.rt;
-    return r.month >= 0xf0 || r.day >= 0xf0 || r.time >= 0xf0;
+    return r.month >= GameConst.TIME_ABORT || r.day >= GameConst.TIME_ABORT || r.time >= GameConst.TIME_ABORT;
   },
 
   smallWin(): void {
@@ -87,7 +86,7 @@ export const windowsMethods = {
     const m = this.m, L: number[] = [];
     for (let i = 0; i < WorldConst.TOTAL_DISCOVERIES; i++) {
       const f = m.discovery(i).flags;
-      if (!(f & 0x80) && (f & 0x40) && (f & 0x20)) L.push(i);
+      if (!(f & DiscoveryFlag.FOUND) && (f & DiscoveryFlag.SEEN_AT_SEA) && (f & DiscoveryFlag.KNOWN)) L.push(i);
     }
     return L;
   },
@@ -103,8 +102,8 @@ export const windowsMethods = {
     const M = m.crewSlot(slot);
     const cap = m.person(M.captain);
     const ship = m.ship(S.ship);
-    const TR = m.shipType(ship.type);
-    const tmpl = m.ship(ship.type + 0x28);
+    const TR = m.shipType(ship.typeId);
+    const tmpl = m.ship(ship.typeId + WorldConst.TOTAL_SHIPS);
     const sup = [Math.trunc(M.water / 10), Math.trunc(M.food / 10), M.material, M.ammo];
     const cur = [S.durability, S.turn, S.propulsion, S.crew, M.morale, this.c.cargoUsed!(slot), this.c.cargoUsed!(slot) + S.guns + S.crew];
     const max = [S.maxDurability, TR.turn, TR.propulsion, ship.maxCrew, 100, ship.maxCargo, TR.capacity];
@@ -115,7 +114,7 @@ export const windowsMethods = {
     const pct = Math.trunc((100 * cur[6]) / (max[6] || 1));
     if (this.c.art && scr.canvas) {
       const dec = (bts: string): string => this.dec(bts);
-      const cannonIdx = S.flags & 7;
+      const cannonIdx = S.flags & ShipSlotFlag.CANNON_MASK;
       const gunWeight = cannonIdx ? T.cannonWeight[cannonIdx] * S.guns : 0;
       const deckCrew = s0 - a - bb;
       const speedKt = (b.shipSpeed(slot) + 1) >> 1;
@@ -141,7 +140,7 @@ export const windowsMethods = {
         this.c.messageString!(MessageId.ShipInfoSpeed, speedKt),
       );
       const data = {
-        typeId: ship.type,
+        typeId: ship.typeId,
         figureheadId: fh,
         supplies: sup,
         leftLines: leftLines.filter(Boolean),
@@ -181,10 +180,10 @@ export const windowsMethods = {
     const P = m.person(n);
     const H = m.heroInfo();
     const isHero = n === g.hero;
-    let si7 = 0;
+    let si7: number | null = 0;
     let shipR = null;
     if (mode) {
-      si7 = 0xff;
+      si7 = null;
       let found = 0;
       for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
         if ((heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
@@ -195,7 +194,7 @@ export const windowsMethods = {
         }
         if (!found && c === g.hero) si7 = i;
       }
-      if (si7 !== 0xff) shipR = m.ship(heroShipSlot(m, si7).ship);
+      if (si7 !== null) shipR = m.ship(heroShipSlot(m, si7).ship);
     }
     if (this.c.art && scr.canvas) {
       const dec = (bts: string): string => this.dec(bts);
@@ -205,10 +204,10 @@ export const windowsMethods = {
         fullName,
         this.c.messageString!(MessageId.PersonInfoAge, P.age),
       ];
-      const shipLabel = mode && si7 !== 0xff ? this.c.messageString!(MessageId.ShipInfoName, shipR!.name) : "";
+      const shipLabel = mode && si7 !== null ? this.c.messageString!(MessageId.ShipInfoName, shipR!.name) : "";
       const roleLabel = mode ? dec(b.T.crewRoles[P.role]) : "";
       if (mode) {
-        const shipTxt = si7 !== 0xff ? this.c.messageString!(MessageId.ShipNameWithSuffix, shipR!.name) : "";
+        const shipTxt = si7 !== null ? this.c.messageString!(MessageId.ShipNameWithSuffix, shipR!.name) : "";
         const roleTxt = this.c.messageString!(MessageId.PersonInfoName, b.T.crewRoles[P.role]);
         headerLines.push([shipTxt, roleTxt].filter(Boolean).join("  "));
       }
@@ -248,11 +247,11 @@ export const windowsMethods = {
       detailLines.push(
         this.c.messageString!(MessageId.PersonInfoNavigationLevel, P.navLevel) + "  " + this.c.messageString!(MessageId.PersonInfoNavigationExperience, P.navExp),
         this.c.messageString!(MessageId.PersonInfoBattleLevel, P.battleLevel) + "  " + this.c.messageString!(MessageId.PersonInfoBattleExperience, P.battleExp),
-        this.c.messageString!(MessageId.PersonInfoNationality, this.p.nations[P.face & 0x0f]),
+        this.c.messageString!(MessageId.PersonInfoNationality, this.p.nations[P.face & PersonFace.NATION_MASK]),
         this.c.messageString!(MessageId.PersonInfoSkills),
-        T.skills.map((sk, i) => ((P.skills & (0x10 >> i)) ? "○ " : "· ") + dec(sk)).join("   "),
+        T.skills.map((sk, i) => ((P.skills & (SkillFlag.SURVEY >> i)) ? "○ " : "· ") + dec(sk)).join("   "),
       );
-      const faceId = (P.portrait & 0xc000) ? 0 : (P.portrait & 0xff);
+      const faceId = (P.portrait & Portrait.COMPOSED) ? 0 : (P.portrait & Portrait.ID_MASK);
       void this.c.art.loadImage(this.c.art.portraitUrl(faceId));
       return {
         faceId,
@@ -275,8 +274,8 @@ export const windowsMethods = {
           navExp: P.navExp,
           battleLevel: P.battleLevel,
           battleExp: P.battleExp,
-          nation: dec(this.p.nations[P.face & 0x0f]),
-          skills: T.skills.map((sk, i) => ({ label: dec(sk), owned: Boolean(P.skills & (0x10 >> i)) })),
+          nation: dec(this.p.nations[P.face & PersonFace.NATION_MASK]),
+          skills: T.skills.map((sk, i) => ({ label: dec(sk), owned: Boolean(P.skills & (SkillFlag.SURVEY >> i)) })),
         },
       };
     }

@@ -1,7 +1,8 @@
 // scenes/commands/system.ts — Commands: 功能、设置、存读档与退出
 // 这组方法由 commands.ts 的 mixinMethods 挂到 Commands.prototype 上； 方法里的 this 即 Commands（ThisType）。
 import type { Commands } from "../commands.ts";
-import { MenuId } from "../../model/flags.ts";
+import { MenuId, OptionFlag, GameConst, EndingCode } from "../../model/flags.ts";
+import { WorldConst } from "../../model/world_helpers.ts";
 
 export const systemMethods = {
 
@@ -17,18 +18,18 @@ export const systemMethods = {
         case 0: {
           const o = g.options;
           await this.settings();
-          if ((g.options ^ o) & 0x80) {
+          if ((g.options ^ o) & OptionFlag.FRAME_16) {
             await this.reenter();
           }   // 环境设置不会改 bit7 (死码, 照搬)
           break;
         }
         case 1:
-          if (g.port !== null) g.lastPort = 0x82;                // 读档后重新读入入口表但保留位置
+          if (g.port !== null) g.lastPort = WorldConst.TOTAL_PORTS;                // 读档后重新读入入口表但保留位置
           await this.saveLoad(0);
           break;
         case 2:
           if (await this.saveLoad(1)) {
-            this.rt.time = this.rt.day = this.rt.month = 0xf0;
+            this.rt.time = this.rt.day = this.rt.month = GameConst.TIME_ABORT;
             return 1;
           }
           break;
@@ -82,7 +83,7 @@ export const systemMethods = {
     );
     if (!yes) return;
     await palette!.fadeBlack();
-    palette!.ending = 0x88;
+    palette!.ending = EndingCode.QUIT_TO_TITLE;
   },
 } satisfies ThisType<Commands>;
 

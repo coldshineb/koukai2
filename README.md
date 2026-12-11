@@ -52,7 +52,7 @@ npm run pack:android  # release_android/（正式签名见 android/keystore.prop
 npm run test:ui          # 现代 UI 弹窗与全建筑工作台
 npm run test:domain      # 经济、舰队与海上规则
 npm run test:battle      # 海战结算与单挑回归
-npm run test:story       # 本篇剧本与委托回归
+npm run test:story       # 本篇剧本与委托回归，含全部剧情入口的回放比对（有意改剧情后用 node tools/emu/story_replay_tests.mjs --update 重写基准）
 npm run test:gaiden      # 外传战役、剧本、舰队布局、决斗与要塞
 npm run test:save        # 存档兼容、跨端存储与平台桥接
 npm run test:keepalive   # 标签页防休眠与紧急自动存档

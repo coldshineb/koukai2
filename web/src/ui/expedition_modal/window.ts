@@ -1,10 +1,13 @@
 // ui/expedition_modal/window.ts — 窗口开关、拖动、内容分发与筛选条
 import { heroFleet } from "../../model/world_helpers.ts";
 import { getWebUiScale } from "../../platform/ui_scale.ts";
-import { createScrollMemory, getSafeInsets, handleModalTabArrowKey, syncTabButtons } from "../modal_base.ts";
+import { createScrollMemory } from "../modal_base/stack.ts";
+import { getSafeInsets } from "../modal_base/safe_area.ts";
+import { handleModalTabArrowKey, syncTabButtons } from "../modal_base/navigation.ts";
 import { renderItemsTab } from "../expedition/items_tab.ts";
 import { renderEconomyTab } from "../expedition/economy_tab.ts";
-import { renderDiplomacyTab, renderWorldDebugTab } from "../expedition/diplomacy_and_debug_tabs.ts";
+import { renderDiplomacyTab } from "../expedition/diplomacy_and_debug_tabs/diplomacy.ts";
+import { renderWorldDebugTab } from "../expedition/diplomacy_and_debug_tabs/debug_time.ts";
 import { state, ensureColonyData, decText, formatLatLon, type TabId } from "./shared.ts";
 import { renderPortsTab } from "./ports.ts";
 import { renderVillagesTab } from "./villages.ts";

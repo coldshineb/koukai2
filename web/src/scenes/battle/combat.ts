@@ -6,6 +6,8 @@ import type { PersonView } from "../../model/schema_views.ts";
 import { duelInBattle } from "../duel.ts";
 import { isFortressCoreProtected } from "../../domain/gaiden_fortress.ts";
 import { personByRef, shipSlotByRef } from "../../model/world_helpers.ts";
+import { BattleCell, MoveCell } from "../../model/battle_state.ts";
+import { SkillFlag } from "../../model/flags.ts";
 
 export const combatMethods = {
 
@@ -20,7 +22,7 @@ export const combatMethods = {
     const T = await this.pickTarget();
     if (!T) { this.msgArea(); this.redraw(); return 0; }
     this.msgArea(); this.redraw();
-    if (this.mv[this.mvAt(this.combat.ship(T).cell)] & 2) await this.gunnery(T);
+    if (this.mv[this.mvAt(this.combat.ship(T).cell)] & MoveCell.CAN_SHOOT) await this.gunnery(T);
     else if (!(await this.duelOffer(T))) await this.board(T);
     return 1;
   },
@@ -30,7 +32,7 @@ export const combatMethods = {
     for (;;) {
       const c = await this.pickCell();
       if (c === -1) return 0;
-      if (!(this.mv[this.mvAt(c)] & 0x43)) continue;
+      if (!(this.mv[this.mvAt(c)] & (MoveCell.TARGET | MoveCell.CAN_SHOOT | MoveCell.CAN_BOARD))) continue;
       let E = this.enemySide(this.activeShipId);
       for (let k = 0; k < 2; k++, E += 2) for (let ship = this.combat.fleet(E).flagshipId; ship; ship = this.combat.ship(ship).nextShipId) if (this.alive(ship) && this.combat.ship(ship).cell === c) return ship;
     }
@@ -60,7 +62,7 @@ export const combatMethods = {
     const S = shipSlotByRef(this.m, this.combat.ship(T).slotRef);
     if (!S.durability) this.sink(T);
     else if (!S.crew) this.unmanned(T);
-    else if (this.combat.fleet(this.activeFleetId).fleetRef === this.heroFleet) this.gainExp(this.combat.ship(this.activeShipId).captainRef, 0x0a);
+    else if (this.combat.fleet(this.activeFleetId).fleetRef === this.heroFleet) this.gainExp(this.combat.ship(this.activeShipId).captainRef, 10);
     const B = this.activeShipId;
     this.combat.ship(B).ammo = this.combat.ship(B).ammo - 1;
     this.c.probe?.("e8cc");                                             // 差分测试的快照点 (原版); 游戏中不做任何事
@@ -77,7 +79,7 @@ export const combatMethods = {
     let v = P.getStats(k);
     if (P.ref === m.heroPerson().ref) for (const role of [3, 5]) {
       const n = this.sea.b.roleMember(role);
-      if (n !== 0xff) { const w = m.person(n).getStats(k); if (w > v) v = w; }
+      if (n !== null) { const w = m.person(n).getStats(k); if (w > v) v = w; }
     }
     return v;
   },
@@ -88,7 +90,7 @@ export const combatMethods = {
     let v = P.battleLevel;
     if (P.ref === m.heroPerson().ref) for (const role of [3, 5]) {
       const n = this.sea.b.roleMember(role);
-      if (n !== 0xff) { const w = m.person(n).battleLevel; if (w > v) v = w; }
+      if (n !== null) { const w = m.person(n).battleLevel; if (w > v) v = w; }
     }
     return v;
   },
@@ -96,9 +98,9 @@ export const combatMethods = {
   // 30 bit2 (炮术)
   gunSkill(B: number): 0 | 1 {
     const m = this.m, P = personByRef(m, this.combat.ship(B).captainRef);
-    if (P.skills & 4) return 1;
+    if (P.skills & SkillFlag.GUNNERY) return 1;
     if (P.ref !== m.heroPerson().ref) return 0;
-    for (const role of [3, 5]) { const n = this.sea.b.roleMember(role); if (n !== 0xff && (m.person(n).skills & 4)) return 1; }
+    for (const role of [3, 5]) { const n = this.sea.b.roleMember(role); if (n !== null && (m.person(n).skills & SkillFlag.GUNNERY)) return 1; }
     return 0;
   },
 
@@ -106,14 +108,14 @@ export const combatMethods = {
   power(B: number, d: number): number {
     const m = this.m, S = shipSlotByRef(m, this.combat.ship(B).slotRef), P = personByRef(m, this.combat.ship(B).captainRef);
     const a10 = this.bestAbil(B, 0), lv = this.bestLevel(B);
-    const v8 = Math.trunc((this.bestAbil(B, 0) * lv) / 0x64) + (a10 >> 1);
-    const m1 = Math.floor((this.combat.ship(B).morale * S.crew) / 0x64);
+    const v8 = Math.trunc((this.bestAbil(B, 0) * lv) / 100) + (a10 >> 1);
+    const m1 = Math.floor((this.combat.ship(B).morale * S.crew) / 100);
     const guns = Math.min(S.guns >> 1, m1 >>> 1);
-    const q = Math.floor(((this.combat.ship(B).hitByDistance[d - 1] ?? 0) * guns) / 0x0a);
-    const r = this.gunSkill(B) ? Math.floor((q + 0x13) / 0x14) : Math.floor((q + 0x27) / 0x28);
-    let v = Math.floor(r * v8 / 0x64);
-    v = Math.floor(v * (this.rnd(this.bestAbil(B, 5) >> 1) + 0x32) / 0x64);
-    v = Math.min(v, this.rnd(P.battleLevel >> 1) + 0x32);
+    const q = Math.floor(((this.combat.ship(B).hitByDistance[d - 1] ?? 0) * guns) / 10);
+    const r = this.gunSkill(B) ? Math.floor((q + 19) / 20) : Math.floor((q + 39) / 40);
+    let v = Math.floor(r * v8 / 100);
+    v = Math.floor(v * (this.rnd(this.bestAbil(B, 5) >> 1) + 50) / 100);
+    v = Math.min(v, this.rnd(P.battleLevel >> 1) + 50);
     return Math.max(v, 1);
   },
 
@@ -124,9 +126,9 @@ export const combatMethods = {
     const d = this.shipDist(cur, T);
     const dmg = this.power(cur, d);
     let k = 0;
-    if (dmg >= 0x0a || !this.rnd(5)) k = [1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 3, 3, 5, 5, 6, 6, 7][this.rnd(0x13)];
-    if (dmg >= 0x14) k = [3, 3, 5, 5, 6, 6, 7][this.rnd(7)];
-    if (dmg >= 0x28) k = 7;
+    if (dmg >= 10 || !this.rnd(5)) k = [1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 3, 3, 5, 5, 6, 6, 7][this.rnd(19)];
+    if (dmg >= 20) k = [3, 3, 5, 5, 6, 6, 7][this.rnd(7)];
+    if (dmg >= 40) k = 7;
     S.durability = S.durability - Math.min(S.durability, dmg);
     S.durability = Math.min(S.durability, S.maxDurability);
     { const v = this.rnd(3) + (dmg >>> 1); S.crew = S.crew - Math.min(S.crew, v); }
@@ -136,7 +138,7 @@ export const combatMethods = {
       if (S.crew < 1) S.crew = 1;
     }
     if (k & 1) {
-      const t = m.shipType(m.ship(S.ship).type).durability >> 2;
+      const t = m.shipType(m.ship(S.ship).typeId).durability >> 2;
       S.maxDurability = Math.max(t, S.maxDurability - 1);
     }
     if (k & 2) { const v = this.rnd(3) + (dmg >>> 1); S.propulsion = S.propulsion - Math.min(S.propulsion, v); }
@@ -185,8 +187,8 @@ export const combatMethods = {
   async trajectory(T: number): Promise<void> {
     const B = this.activeShipId, sys = this.c.sys;
     const [cx, cy] = this.pos(B), [tx, ty] = this.pos(T);
-    const X0 = cx << 5, Y0 = (cy << 5) + ((cx % 2) >= 1 ? 0x10 : 0);
-    const X1 = tx << 5, Y1 = (ty << 5) + ((tx % 2) >= 1 ? 0x10 : 0);
+    const X0 = cx << 5, Y0 = (cy << 5) + ((cx % 2) >= 1 ? 16 : 0);
+    const X1 = tx << 5, Y1 = (ty << 5) + ((tx % 2) >= 1 ? 16 : 0);
     const DX = X0 > X1 ? X0 - X1 : X1 - X0, DY = Y1 >= Y0 ? Y1 - Y0 : Y0 - Y1;
     let drawn = 0, pc = 0, pr = 0;
     const shotTrail: Array<[number, number]> = [];
@@ -195,7 +197,7 @@ export const combatMethods = {
       const c = x >> 3, r = y >> 3;
       const vx = x - (this.combat.camera.x << 5) + 12;
       const vy = y - (this.combat.camera.y << 5) + 12;
-      const inSrcPx = !(x + 8 < X0) && !(x + 8 >= X0 + 0x20) && !(y + 8 < Y0) && Y0 + 0x20 > y + 8;
+      const inSrcPx = !(x + 8 < X0) && !(x + 8 >= X0 + 32) && !(y + 8 < Y0) && Y0 + 32 > y + 8;
       if (!inSrcPx) {
         shotTrail.push([vx, vy]);
         if (shotTrail.length > 14) shotTrail.shift();
@@ -208,30 +210,30 @@ export const combatMethods = {
     };
     try {
       if (DY <= DX) {
-        const Bq = Math.floor(0xe100 / (DX * DX));
-        let A = Math.floor(0x7080 / DX), acc = Y0 * 0x258;
-        const slope = Math.trunc((Y1 >= Y0 ? 0x258 : -0x258) * DY / DX);
+        const Bq = Math.floor(57600 / (DX * DX));
+        let A = Math.floor(28800 / DX), acc = Y0 * 600;
+        const slope = Math.trunc((Y1 >= Y0 ? 600 : -600) * DY / DX);
         const step = X0 > X1 ? -1 : 1;
         let x = X0, y = Y0; pc = x >> 3; pr = y >> 3;
         for (;;) {
           body(x, y);
           if (x === X1) break;
           A -= Bq; acc += slope - A;
-          y = Math.floor(acc / 0x258);
+          y = Math.floor(acc / 600);
           await sys.waitTicks(1);
           x = x + step;
         }
       } else {
-        const Bq = Math.floor(0xe100 / (DY * DY));
-        let A = Math.floor(0x7080 / DY), acc = 0x258 * X0;
-        const slope = Math.trunc((X0 > X1 ? -0x258 : 0x258) * DX / DY);
+        const Bq = Math.floor(57600 / (DY * DY));
+        let A = Math.floor(28800 / DY), acc = 600 * X0;
+        const slope = Math.trunc((X0 > X1 ? -600 : 600) * DX / DY);
         const step = Y0 > Y1 ? -1 : 1;
         let x = X0, y = Y0; pc = x >> 3; pr = y >> 3;
         for (;;) {
           body(x, y);
           if (y === Y1) break;
           A -= Bq; acc += slope - A;
-          x = Math.floor(acc / 0x258);
+          x = Math.floor(acc / 600);
           await sys.waitTicks(1);
           y = y + step;
         }
@@ -246,8 +248,8 @@ export const combatMethods = {
   gainExp(pRef: number, n: number): void {
     const P = personByRef(this.m, pRef), c = this.levelUp(P, n);
     for (let i = 0; i < c; i++) {
-      P.setStats(4, Math.min(0x64, this.rnd(3) + P.getStats(4)));
-      P.setStats(5, Math.min(0x64, this.rnd(2) + P.getStats(5)));
+      P.setStats(4, Math.min(100, this.rnd(3) + P.getStats(4)));
+      P.setStats(5, Math.min(100, this.rnd(2) + P.getStats(5)));
     }
   },
 
@@ -255,19 +257,19 @@ export const combatMethods = {
     let n = 0;
     P.battleExp = P.battleExp + g;
     for (;;) {
-      const lv = P.battleLevel, m = Math.min(lv, 0x12), need = m * m * 0x1e;
+      const lv = P.battleLevel, m = Math.min(lv, 18), need = m * m * 30;
       if (need > P.battleExp) break;
-      if (lv === 0x64) { P.battleExp = 0; break; }
+      if (lv === 100) { P.battleExp = 0; break; }
       n++; P.battleExp = P.battleExp - need; P.battleLevel = lv + 1;
     }
-    if (n) for (let i = 0; i < 4; i++) { const cur = P.getStats(i); P.setStats(i, cur + Math.min(this.rnd(3), 0x64 - cur)); }
+    if (n) for (let i = 0; i < 4; i++) { const cur = P.getStats(i); P.setStats(i, cur + Math.min(this.rnd(3), 100 - cur)); }
     return n;
   },
 
   // 击沉
   sink(T: number): void {
     const S = shipSlotByRef(this.m, this.combat.ship(T).slotRef);
-    if (this.combat.fleet(this.activeFleetId).fleetRef === this.heroFleet) this.gainExp(this.combat.ship(this.activeShipId).captainRef, 0x0a * S.maxDurability);
+    if (this.combat.fleet(this.activeFleetId).fleetRef === this.heroFleet) this.gainExp(this.combat.ship(this.activeShipId).captainRef, 10 * S.maxDurability);
     this.erase(T);
     this.untarget(T);
     S.flags = 0;
@@ -277,8 +279,8 @@ export const combatMethods = {
   unmanned(T: number): void {
     const p = this.mapAt(...this.pos(T));
     this._unmanned.add(this.pos(T).join(","));
-    this.combat.terrain[p] &= 0x1f; this.combat.terrain[p] |= 0x80;
-    if (this.combat.fleet(this.activeFleetId).fleetRef === this.heroFleet) this.gainExp(this.combat.ship(this.activeShipId).captainRef, 0x0a * shipSlotByRef(this.m, this.combat.ship(T).slotRef).maxDurability);
+    this.combat.terrain[p] &= BattleCell.TILE_MASK; this.combat.terrain[p] |= BattleCell.BLOCKED;
+    if (this.combat.fleet(this.activeFleetId).fleetRef === this.heroFleet) this.gainExp(this.combat.ship(this.activeShipId).captainRef, 10 * shipSlotByRef(this.m, this.combat.ship(T).slotRef).maxDurability);
     this.untarget(T);
     this.drawShips();
   },
@@ -295,13 +297,13 @@ export const combatMethods = {
     if (this.combat.fleet(this.activeFleetId).flagshipId === cur && !isFortressCoreProtected(this, cur)) {
       const side = this.enemySide(cur), d2 = side + 2;
       if ((this.combat.fleet(side).fleetRef === this.heroFleet && this.combat.fleet(side).flagshipId === T) || (this.combat.fleet(d2).fleetRef === this.heroFleet && this.combat.fleet(d2).flagshipId === T)) {
-        const a = this.rnd(0x0f) + this.abil(cur, 5);
+        const a = this.rnd(15) + this.abil(cur, 5);
         if (a >= m.heroPerson().getStats(5)) {
           const r = this.rnd(shipSlotByRef(m, this.combat.ship(T).slotRef).crew);
           if (this.abil(cur, 7) >= r) {
-            this.combat.duelHealth = 0xc8 - this.combat.duelHealth;
+            this.combat.duelHealth = 200 - this.combat.duelHealth;
             await this.duel(0, T);
-            this.combat.duelHealth = 0xc8 - this.combat.duelHealth;
+            this.combat.duelHealth = 200 - this.combat.duelHealth;
             this.c.probe?.("e95e");
             return;
           }
@@ -311,7 +313,7 @@ export const combatMethods = {
     this.melee(T);
     await this.boardAnim(T);
     if (!shipSlotByRef(m, this.combat.ship(T).slotRef).crew) this.unmanned(T);
-    else if (this.combat.fleet(this.activeFleetId).fleetRef === this.heroFleet) this.gainExp(this.combat.ship(cur).captainRef, 0x0a);
+    else if (this.combat.fleet(this.activeFleetId).fleetRef === this.heroFleet) this.gainExp(this.combat.ship(cur).captainRef, 10);
     this.c.probe?.("e95e");                                             // 差分测试的快照点 (原版)
   },
 
@@ -329,11 +331,11 @@ export const combatMethods = {
   // 白刃战威力
   meleePower(B: number): number {
     const S = shipSlotByRef(this.m, this.combat.ship(B).slotRef);
-    const crewPower = Math.floor(((this.rnd(0x0a) + S.crew) * this.combat.ship(B).morale) / 0x64);
-    const skill = this.rnd(this.bestAbil(B, 5) >> 1) + 0x32;
-    const a = Math.floor((this.combat.ship(B).power * crewPower) / 0x64);
-    const v = Math.floor((a * skill) / 0x64);
-    return Math.max(Math.min(0x32, v), 1);
+    const crewPower = Math.floor(((this.rnd(10) + S.crew) * this.combat.ship(B).morale) / 100);
+    const skill = this.rnd(this.bestAbil(B, 5) >> 1) + 50;
+    const a = Math.floor((this.combat.ship(B).power * crewPower) / 100);
+    const v = Math.floor((a * skill) / 100);
+    return Math.max(Math.min(50, v), 1);
   },
 
   // 接舷动画 (_fx.board 由宽屏渲染器绘制)

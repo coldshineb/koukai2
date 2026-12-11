@@ -1,7 +1,6 @@
-import { MenuId } from "../model/flags.ts";
+import { MenuId, DailyFlag, GameConst, PersonFace } from "../model/flags.ts";
 import { MessageId } from "../text/message_ids.ts";
 // scenes/church_inn_fortune.ts — 旅馆 (4) / 教会 (10) / 占卜师 (11) 状态与文本桥接
-import { GameConst } from "../model/flags.ts";
 import type { Buildings } from "./buildings.ts";
 
 /** 由 buildings.ts 的 mixinMethods 挂到 Buildings.prototype 上 */
@@ -18,7 +17,7 @@ export class ChurchInnFortuneMethods {
     const mate = m.person(n);
     const f = mate.fleet;
     if (hero.fleet === f) return this.captureMessage(MessageId.CrewGladToBeAshore + sys.rng.random(3));
-    if (f < 0x46 && f >= 0x3c) return this.captureMessage(MessageId.HostileCaptainWarning + sys.rng.random(2));
+    if (f < 70 && f >= 60) return this.captureMessage(MessageId.HostileCaptainWarning + sys.rng.random(2));
     const lead = this.captureMessage(MessageId.AskCrewBusiness);
     if (f === GameConst.EMPTY_SLOT) return `${lead}\n${this.captureMessage(MessageId.IntroduceDrifter)}`;
     const kinds = this.c.menuItems!(MenuId.FLEET_KINDS);
@@ -47,7 +46,7 @@ export class ChurchInnFortuneMethods {
   async innSleep(this: Buildings, wakeHour = 8): Promise<void> {
     const hr = Math.max(0, Math.min(23, Math.trunc(wakeHour) || 0));
     this.c.innWakeSlot = hr * 3;
-    this.m.globals.dailyFlags |= 0x80;
+    this.m.globals.dailyFlags |= DailyFlag.SLEPT_AT_INN;
     await this.c.palette!.fadeBlack();
     await this.c.bgm?.playJingleAndWait?.("gaiden/gd_inn_sleep.wav");
   }
@@ -55,7 +54,7 @@ export class ChurchInnFortuneMethods {
   async church(this: Buildings): Promise<unknown> {
     const m = this.m;
     this.worship = 1;
-    const nation = m.heroPerson().face & 15;
+    const nation = m.heroPerson().face & PersonFace.NATION_MASK;
     this.mosque = this.p.colonyChurch() ? 1 : 0;
     if (!this.mosque && nation === 2) {
       this.greet(0x5a);
@@ -67,7 +66,7 @@ export class ChurchInnFortuneMethods {
       await this.wait();
       return;
     }
-    const base = this.mosque * 0x2c8;
+    const base = this.mosque * 712;
     return this.ui.workbenches.runChurch?.(this, base);
   }
 

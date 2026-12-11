@@ -34,7 +34,7 @@ export { Bank } from "../../web/src/scenes/bank.ts";
 export { ItemShop } from "../../web/src/scenes/itemshop.ts";
 export { Gamble } from "../../web/src/scenes/gamble.ts";
 export { GameUI } from "../../web/src/ui/presenter.ts";
-export { decodeUw2EndingParams } from "../../web/src/ui/ending_player.ts";
+export { decodeUw2EndingParams } from "../../web/src/ui/ending_player/script.ts";
 export { GameConst, ShipSlotFlag, SkillFlag, NobleFlag, ItemFlag, OptionFlag } from "../../web/src/model/flags.ts";
 export { heroFleet, fleetShipSlot } from "../../web/src/model/world_helpers.ts";
 export { writeStoryValue } from "../../web/src/model/story/progress.ts";

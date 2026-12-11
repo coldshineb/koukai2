@@ -1,13 +1,14 @@
 // ui/fleet_modal/hub.ts — 舰队总览窗口
-import { MenuId } from "../../model/flags.ts";
+import { MenuId, GameConst, ShipSlotFlag } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
-import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
 import { heroOrDockSlot, personPortrait, partyMembers } from "../../model/world_helpers.ts";
 import { FleetStaging } from "../../game/fleet_staging.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { createDomModal, createScrollMemory, getPersonPortraitSrc, runDomYesNo, syncTabButtons } from "../modal_base.ts";
+import { createDomModal, runDomYesNo, createSegGroup } from "../modal_base/modal.ts";
+import { createScrollMemory, getPersonPortraitSrc } from "../modal_base/stack.ts";
+import { syncTabButtons } from "../modal_base/navigation.ts";
 import { findEditableTarget } from "../edit_context_menu.ts";
-import { createSegGroup, mountDomFormation } from "../belongings_modal.ts";
+import { mountDomFormation } from "../belongings_modal.ts";
 import { makeEl, mountDomRations, makeBtn, mountFleetCargoEditor } from "./cargo.ts";
 
 const FLEET_HUB_TABS = ["舰船整备", "舰队统筹"] as const;
@@ -139,7 +140,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
       for (let i = 0; i < n; i++) {
         const slot = fleet[i], slotView = heroOrDockSlot(m, slot), cs = m.crewSlot(slot);
         const capId = cs.captain;
-        if (capId & 0x80) continue;
+        if (capId & GameConst.DOCKED_CAPTAIN) continue;
         const ship = m.ship(slotView.ship);
         out.push({
           slot, name: dec(ship.name), typeId: ship.type, capId,

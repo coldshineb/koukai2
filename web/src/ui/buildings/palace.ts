@@ -1,10 +1,12 @@
 import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/palace.ts — 王宫一体化工作台
-import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
-import { getCountryExtra, getWorkState } from "../../model/world_helpers.ts";
+import { GameConst, ShipSlotFlag, Portrait, PersonFace, PortRegion, WorkFlag, ItemId } from "../../model/flags.ts";
+import { getCountryExtra } from "../../model/world_helpers.ts";
+import { getWorkState } from "../../model/story/business.ts";
 import { mainEnding } from "../../app/endgame.ts";
 import { cleanText } from "../../text/text_util.ts";
-import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
+import { createScrollMemory } from "../modal_base/stack.ts";
+import { getBuildingArtUrl, syncTabButtons } from "../modal_base/navigation.ts";
 import type { Palace } from "../../scenes/palace.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 
@@ -27,7 +29,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
   const portName = cleanText(m.port(b.port).name);
   const K = palace.kingRec;
   const kingName = cleanText(K.name);
-  const kingPortraitUrl = art?.portraitUrl?.(K.portrait & 0xff) ?? null;
+  const kingPortraitUrl = art?.portraitUrl?.(K.portrait & Portrait.ID_MASK) ?? null;
 
   const t = hd.rank;
   const initGreet = t
@@ -36,20 +38,20 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
 
   const regionNames = Array.from({ length: 8 }, (_, i) => capMsg(c, 0x1d1 + i));
 
-  // 先计算某地区的本国港口清单与收益评估（与 palace.js regionPorts / regionEval 完全一致）
+  // 先计算某地区的本国港口清单与收益评估（与 scenes/palace.ts 的 regionPorts / regionEval 完全一致）
   const evalRegion = (sel: number) => {
     const n = palace.nation;
     const ports: { name: string; inf: number; ind: number; com: number }[] = [];
     const A: number[] = Array(64).fill(0), B: number[] = Array(64).fill(0);
     for (let q = 0; q < 100; q++) {
       const P = m.port(q), E = m.portEconomy(q);
-      const k = ((P.region & 7) * 8 + E.regionGroup) & 63;
+      const k = ((P.region & PortRegion.OWNER_MASK) * 8 + E.regionGroup) & 63;
       A[k] += E.industry;
-      B[k] += (P.region & 8 ? 2 : 1) * E.commerce;
-      if (E.regionGroup === sel && (P.region & 7) === n) {
+      B[k] += (P.region & PortRegion.IMPORTANT ? 2 : 1) * E.commerce;
+      if (E.regionGroup === sel && (P.region & PortRegion.OWNER_MASK) === n) {
         ports.push({
           name: cleanText(P.name),
-          inf: E.getInfluence(P.region & 7),
+          inf: E.getInfluence(P.region & PortRegion.OWNER_MASK),
           ind: E.industry,
           com: E.commerce,
         });
@@ -98,7 +100,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
         const same = palace.same(7);
         const chap = g.commonChap;
         const wk = getWorkState(m);
-        const canNaturalize = !(same || (chap !== 0 && chap !== GameConst.EMPTY_SLOT && wk.curKind >= 6) || (wk.flags & 6));
+        const canNaturalize = !(same || (chap !== 0 && chap !== GameConst.EMPTY_SLOT && wk.curKind >= 6) || (wk.flags & WorkFlag.DONE_MASK));
         const tabs = PALACE_TABS.map((label, idx) => ({
           label,
           disabled: idx === 3 && !same,
@@ -156,7 +158,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
             head.appendChild(img);
           }
           let portCount = 0;
-          for (let q = 0; q < 100; q++) if ((m.port(q).region & 7) === palace.nation) portCount++;
+          for (let q = 0; q < 100; q++) if ((m.port(q).region & PortRegion.OWNER_MASK) === palace.nation) portCount++;
           const titleStr = hd.rank ? cleanText(g.hero === 5 ? b.T.ottomanTitles[hd.rank] : b.T.titles[hd.rank]) : "平民";
           const standing = hd.getCountryStanding(palace.nation);
           const meta = document.createElement("div");
@@ -259,7 +261,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
           });
 
           // 2. 免税证
-          const tfTarget = palace.nation + 0x23;
+          const tfTarget = ItemId.TAX_FREE_FIRST + palace.nation;
           let tfCostW = 0;
           if (!palace.same()) tfCostW = 11 - hd.rank;
           else if (hd.rank < 6) tfCostW = 7 - hd.rank;
@@ -335,7 +337,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
               }
               const hero = m.heroPerson();
               const oldNat = hero.face & 7, newNat = palace.nation;
-              hero.face = (hero.face & 0xf0) | newNat;
+              hero.face = (hero.face & ~PersonFace.NATION_MASK) | newNat;
               m.fleet(hero.fleet).homePort = b.port;
               const country = m.country(newNat);
               const ce = getCountryExtra(country);
@@ -395,7 +397,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
               render();
               return;
             }
-            const tag = b.port | 0x80;
+            const tag = b.port | GameConst.DOCKED_CAPTAIN;
             for (let i = 0; i < 40; i++) {
               if (m.crewSlot(i).captain === tag && b.slotState(i) === ShipSlotFlag.BUILDING) {
                 notice = capMsg(c, 0x1cd);

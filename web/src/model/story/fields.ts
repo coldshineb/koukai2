@@ -31,7 +31,7 @@ export const STORY_FIELDS: Readonly<Record<string, StoryRecord>> = {
   crewSlots: { water: 65535, food: 65535, material: 65535, ammo: 65535, navRatio: 255, lookRatio: 255, loadTotal: 65535,
     cargoAmts: list(5, 65535), cargoGoods: list(5, ID), captain: 255, morale: 255, figurehead: 255 },
   dockSlots: SHIP_SLOT,
-  ships: { name: TEXT, type: 255, flags: 255, maxGuns: 255, maxCrew: 65535, maxCargo: 65535 },
+  ships: { name: TEXT, type: ID, flags: 255, maxGuns: 255, maxCrew: 65535, maxCargo: 65535 },
   shipTypes: { shipClass: 255, durability: 255, turn: 255, propulsion: 255, maxCrewDiv10: 255, minCrew: 255, capacity: 65535, maxGuns: 255, buildLevel: 255, price: 65535 },
   ports: { x: 65535, y: 65535, name: TEXT, region: 255 },
   portEconomy: { commerce: 65535, commerceInvest: 65535, industry: 65535, industryInvest: 65535, influence: list(6, 255), prices: list(10, 255),

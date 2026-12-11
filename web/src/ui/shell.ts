@@ -1,11 +1,11 @@
 // ui/shell.ts — DOM/CSS 壳层 (倍速 / 暂停 / 独立音量 / 存盘管理 / 全屏幕)
 import type { GameRuntime, GameSpeed } from "../platform/runtime.ts";
-import { SaveModal } from "./save_modal.ts";
-import type { SaveModalBridge } from "./save_modal.ts";
+import { SaveModal, type SaveModalBridge } from "./save_modal.ts";
 import { openTutorialModal } from "./tutorial_modal.ts";
-import { closeExpeditionWindow } from "./expedition_modal.ts";
+import { closeExpeditionWindow } from "./expedition_modal/window.ts";
 import { getNativePlatform } from "../platform/storage_bridge.ts";
-import { initSafeAreaSync, isWorldInputLocked } from "./modal_base.ts";
+import { initSafeAreaSync } from "./modal_base/safe_area.ts";
+import { isWorldInputLocked } from "./modal_base/stack.ts";
 import { Key } from "../platform/keys.ts";
 
 export interface HudNoticeOptions {

@@ -1,11 +1,8 @@
 // renderer/battle_view.ts — 海战实时海面/岛屿/战船/炮火渲染器
 // 直接读取 NavalBattle 状态 (六角格地图、舰船、风向风力、时段、战术标记与炮击/接舷动画)，
 // 以原生宽屏高分辨率绘制动态海浪、手绘礁石岛屿、6 方向高清战舰与实时光影特效。
-// 拆分说明：部分函数已移到 renderer/battle_view/*.ts，这里重新导出原有的对外名字。
 import { type BattleViewport, readyImg, smoothStateBox, battleModeFromTime, drawAnimatedOcean, drawTerrainAndHexGrid, drawTacticalMarks } from "./battle_view/terrain.ts";
 import { drawBattleShips, drawCombatFx, drawAtmosphereFinish } from "./battle_view/units.ts";
-export { battleHexCenter } from "./battle_view/terrain.ts";
-export type { BattleViewport } from "./battle_view/terrain.ts";
 
 /** 渲染海战主视口 */
 export function renderBattle(

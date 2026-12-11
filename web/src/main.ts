@@ -16,38 +16,35 @@ import { createTextSystem } from "./ui/text_system.ts";
 import { GameState } from "./model/state.ts";
 import { expandInitialWorld, type InitialWorldSeed } from "./model/world_seed.ts";
 import { SaveStore } from "./save/store.ts";
-import {
-  getNativePlatform,
-  getNativeSaveDir,
-  openNativeSaveDir,
-  exportViaNativeDialog,
-} from "./platform/storage_bridge.ts";
+import { getNativePlatform, getNativeSaveDir, openNativeSaveDir, exportViaNativeDialog } from "./platform/storage_bridge.ts";
 import { Title } from "./app/title.ts";
-import { initSafeAreaSync, onSafeInsetsChange } from "./ui/modal_base.ts";
+import { initSafeAreaSync, onSafeInsetsChange } from "./ui/modal_base/safe_area.ts";
 import { initEditContextMenu } from "./ui/edit_context_menu.ts";
 import { GameClock } from "./app/clock.ts";
 import { isCombatInProgress } from "./game/combat_lifecycle.ts";
 import { playOpening } from "./ui/opening_player.ts";
-import { playGaidenEnding, playUw2Ending } from "./ui/ending_player.ts";
+import { playGaidenEnding } from "./ui/ending_player.ts";
+import { playUw2Ending } from "./ui/ending_player/uw2.ts";
 import { mainEnding } from "./app/endgame.ts";
 import { MainExit } from "./game/main_exit.ts";
 import { duelFromStory } from "./scenes/duel.ts";
-import { loadPortAssets } from "./scenes/port.ts";
+import { loadPortAssets } from "./scenes/port/util.ts";
 import { launchSeaFortressBattle } from "./scenes/battle.ts";
 import { activateCampaign } from "./game/campaign_switch.ts";
 import { GameRuntime } from "./platform/runtime.ts";
 import { Shell } from "./ui/shell.ts";
 import { openDomSettings } from "./scenes/commands.ts";
 import { requestLoadSlot, requestReturnToTitle } from "./ui/world_hud.ts";
-import { hasActiveDomTitleScreen, isDomTitleEntryLocked, wakeDomTitleMenu } from "./ui/title_screen.ts";
-import { toggleExpeditionWindow } from "./ui/expedition_modal.ts";
+import { hasActiveDomTitleScreen, isDomTitleEntryLocked, wakeDomTitleMenu } from "./ui/title_screen/menu.ts";
+import { toggleExpeditionWindow } from "./ui/expedition_modal/window.ts";
 import { GameUI } from "./ui/presenter.ts";
 import { StoryHost } from "./ui/story_host.ts";
 import { ArtRegistry } from "./data/art_registry.ts";
 import { getSharedStageRenderer, recoverSharedStageOnForeground } from "./renderer/stage_gl.ts";
-import { releaseWorldRendererCaches } from "./renderer/world.ts";
+import { releaseWorldRendererCaches } from "./renderer/world/stage.ts";
 import { maybeRunStartupUpdateCheck } from "./platform/updater.ts";
 import { createTabKeepAlive, saveEmergencyAutoSnapshot } from "./app/keep_alive.ts";
+import { GameConst } from "./model/flags.ts";
 
 const ASSETS = "./assets";
 const canvas = document.getElementById("screen") as HTMLCanvasElement;
@@ -148,9 +145,9 @@ const canSaveLiveGame = (): boolean => Boolean(
   !ctx.palette?.ending &&
   ctx.clock &&
   ctx.rt &&
-  ctx.rt.month < 0xf0 &&
-  ctx.rt.day < 0xf0 &&
-  ctx.rt.time < 0xf0 &&
+  ctx.rt.month < GameConst.TIME_ABORT &&
+  ctx.rt.day < GameConst.TIME_ABORT &&
+  ctx.rt.time < GameConst.TIME_ABORT &&
   !isCombatInProgress(ctx) &&
   !ctx.scr?._battleHudActive &&
   !ctx.scr?._duelHudActive &&

@@ -1,8 +1,9 @@
 // ui/buildings/shipyard_parts.ts — 造船厂工作台共用子组件与剩余货物分配弹窗（从 shipyard.ts 拆分）
-import { GameConst, ShipSlotFlag, SkillFlag } from "../../model/flags.ts";
+import { GameConst, ShipSlotFlag, SkillFlag, Supply, DailyFlag } from "../../model/flags.ts";
 import { heroOrDockSlot, heroShipSlot } from "../../model/world_helpers.ts";
 import { inspectCommodity, setCommodityQuantity } from "../../model/commodity_cargo.ts";
-import { createDomModal, createSegGroup, preserveScroll, runDomYesNo } from "../modal_base.ts";
+import { createDomModal, createSegGroup, runDomYesNo } from "../modal_base/modal.ts";
+import { preserveScroll } from "../modal_base/stack.ts";
 import { cleanText } from "../../text/text_util.ts";
 import type { ArtRegistry } from "../../data/art_registry.ts";
 import type { ShipTypeView } from "../../model/schema_views.ts";
@@ -185,7 +186,7 @@ export function mountNegotiateAndNameBox(opts: {
   const tryCommit = (offer: number) => {
     if (offer < floor) {
       if (!rng.random(5)) {
-        m.globals.dailyFlags |= 2;
+        m.globals.dailyFlags |= DailyFlag.SHIPYARD_ANGRY;
         opts.onKickout();
         return;
       }
@@ -226,8 +227,8 @@ export function mountNegotiateAndNameBox(opts: {
   }
 
   const acc = b.roleMember(4);
-  const accK = acc !== GameConst.EMPTY_SLOT && (m.person(acc).skills & SkillFlag.ACCOUNTING) ? 5 : state.haggleAccRand;
-  const accHint = acc !== GameConst.EMPTY_SLOT ? (Math.trunc(((accK + 95) * floor) / 100) | 0) : -1;
+  const accK = acc !== null && (m.person(acc).skills & SkillFlag.ACCOUNTING) ? 5 : state.haggleAccRand;
+  const accHint = acc !== null ? (Math.trunc(((accK + 95) * floor) / 100) | 0) : -1;
   pInfo.textContent = accHint >= 0 ? `${capMsg(c, 0xc3)} ${capMsg(c, 0xc4, accHint)}` : capMsg(c, 0xc3);
   const offerReadout = document.createElement("span");
   offerReadout.style.color = "#7c5216";
@@ -290,7 +291,7 @@ export interface CargoEditorOptions {
   onMutate?: () => void;
 }
 
-/** 共用舰船货舱/补给双向调配编辑器（遵循原版 规则，供掠夺余货与「经营→积载分配」共用） */
+/** 共用舰船货舱/补给双向调配编辑器（遵循原版规则，供掠夺余货与「经营→积载分配」共用） */
 export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: () => void } {
   const { b, lg, la, shipSlot, shipName, container } = opts;
   const m = b.m;
@@ -299,7 +300,7 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
   const goodsNames: string[] = b.LO?.goods ?? [];
 
   const itemName = (code: number): string =>
-    (code & 0x80) ? (supNames[code & 0x7f] || "补给") : (goodsNames[code] ? dec(goodsNames[code]) : `货物#${code}`);
+    (code & Supply.FLAG) ? (supNames[code & Supply.INDEX_MASK] || "补给") : (goodsNames[code] ? dec(goodsNames[code]) : `货物#${code}`);
 
   const getLefts = () => {
     const out: { idx: number; code: number; name: string; amt: number }[] = [];
@@ -351,7 +352,7 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
     const inPool = poolAmt(code);
     const canUnload = findPoolWriteSlot(code) >= 0;
 
-    const cargo = (code & 0x80) ? null : inspectCommodity(M, code);
+    const cargo = (code & Supply.FLAG) ? null : inspectCommodity(M, code);
 
     const minVal = canUnload ? 0 : cur;
     const blockedNewKind = cargo && cargo.matches.length === 0 && cargo.empty < 0;
@@ -405,7 +406,7 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
     return movedTotal;
   };
 
-  const codes: number[] = [0x80, 0x81, 0x82, 0x83];
+  const codes: number[] = [Supply.WATER, Supply.FOOD, Supply.MATERIAL, Supply.AMMO];
   const curM = m.crewSlot(shipSlot);
   for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
     const g = curM.getCargoGoods(k);
@@ -488,7 +489,7 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
       const cur = getShipItemQty(shipSlot, rs.code);
       const inPool = poolAmt(rs.code);
       const canUnload = findPoolWriteSlot(rs.code) >= 0;
-      const isNewCargoBlocked = !(rs.code & 0x80) && cur === 0 && cargoKinds >= GameConst.CARGO_SLOTS;
+      const isNewCargoBlocked = !(rs.code & Supply.FLAG) && cur === 0 && cargoKinds >= GameConst.CARGO_SLOTS;
       const minVal = canUnload ? 0 : cur;
       const maxVal = isNewCargoBlocked ? cur : Math.min(cur + shipFree, cur + inPool);
 
@@ -531,7 +532,7 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
     nameEl.textContent = itemName(code);
     const kindTag = document.createElement("span");
     kindTag.style.cssText = "font-size:11px;color:var(--uw2-ink-muted);padding:1px 6px;border-radius:4px;background:rgba(61,40,23,0.08);";
-    kindTag.textContent = (code & 0x80) ? "补给" : "货物";
+    kindTag.textContent = (code & Supply.FLAG) ? "补给" : "货物";
     const poolTagEl = document.createElement("span");
     poolTagEl.style.cssText = "font-size:11px;font-weight:700;color:#6e4308;background:rgba(200,162,88,0.32);padding:1px 6px;border-radius:4px;";
     leftGrp.append(nameEl, kindTag, poolTagEl);
