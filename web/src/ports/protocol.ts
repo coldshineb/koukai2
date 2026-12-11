@@ -223,6 +223,7 @@ export interface IGameUIWorkbenches {
   runBelongings?: WorkbenchHandler<Commands, void>;
   runPersonInfo: (data: unknown, confirmLabels?: [string, string]) => Promise<boolean>;
   runSettings?: (ctx: GameContext) => Promise<void>;
+  runPresetScenarios?: (ctx: GameContext) => Promise<import("../save/format.ts").SaveSlot | null>;
   runTitleMenu: () => Promise<number>;
   runNewGame: (
     opts: {

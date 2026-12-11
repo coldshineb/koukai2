@@ -1,6 +1,7 @@
 // app/title.ts — 开机流程与标题菜单 (MAIN.EXE main 0FEA:6304, 160f1, 17546, 171a2, 170dc, 1706a, 16f68, 16b3f, 16a03)
 // 与原版的差异: 依需求移除说明书密码确认 (main 中的 2e09:7cec)；标题菜单没有「结束游戏」(17004)。
 import type { GameContext } from "../ports/context.ts";
+import { namedWorldFromSave, type SaveSlot } from "../save/format.ts";
 import { SaveStore } from "../save/store.ts";
 import { NewGame } from "../game/newgame.ts";
 import { loadPortAssets } from "../scenes/port.ts";
@@ -56,6 +57,7 @@ export class Title {
     const handlers: Array<() => Promise<number>> = [
       () => this.cont(),
       () => this.newVoyage(),
+      () => this.presets(),
       () => this.settings(),
     ];
     for (;;) {
@@ -92,6 +94,12 @@ export class Title {
     return new NewGame(this.c, this.c.mapNodePositions ?? []).run();
   }
 
+  async presets(): Promise<number> {
+    const slot = await this.ui.workbenches.runPresetScenarios?.(this.c);
+    if (!slot) return 0;
+    return (await this.applySaveSlot(slot)) ? 1 : 0;
+  }
+
   async settings(): Promise<number> {
     await this.ui.workbenches.runSettings?.(this.c);
     return 0;
@@ -109,13 +117,29 @@ export class Title {
       return false;
     }
     if (!snapshot) return false;
+    await this.applySnapshot(snapshot, pick === "auto" ? f.loadAutoExtraTradeLogs() : f.loadSlotExtraTradeLogs(pick));
+    return true;
+  }
+
+  async applySaveSlot(slot: SaveSlot): Promise<boolean> {
+    try {
+      const snapshot = namedWorldFromSave(slot.state);
+      await this.applySnapshot(snapshot, slot.state.extraTradeLogs ?? []);
+      return true;
+    } catch (error) {
+      console.error("载入预制剧本失败", error);
+      this.c.shell?.showToast?.("载入预制剧本失败：" + (error instanceof Error ? error.message : String(error)));
+      return false;
+    }
+  }
+
+  private async applySnapshot(snapshot: NamedWorldState, extraTradeLogs?: ExtraTradeLogRecord[]): Promise<void> {
     if (this.c.campaign !== snapshot.campaign) {
       await activateCampaign(this.c, snapshot.campaign, { skipStateReset: true, heroId: snapshot.globals.hero });
     }
     this.c.state.restoreCurrentState(snapshot);
-    this.finishLoad(pick === "auto" ? f.loadAutoExtraTradeLogs() : f.loadSlotExtraTradeLogs(pick));
+    this.finishLoad(extraTradeLogs);
     await this.afterLoad();
-    return true;
   }
 
   async loadMenu(): Promise<number> {
