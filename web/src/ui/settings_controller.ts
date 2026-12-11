@@ -1,12 +1,17 @@
 // ui/settings_controller.ts — 环境设置弹窗控制器
-import { createDefaultPrefs, DEFAULT_PREFS, RULE_TOGGLES, savePrefs } from "../platform/prefs.ts";
-import type { UiScalePref } from "../platform/prefs.ts";
+import { createDefaultPrefs, DEFAULT_PREFS, RULE_TOGGLE_KEYS, savePrefs } from "../platform/prefs.ts";
+import type { RuleToggleKey, UiScalePref } from "../platform/prefs.ts";
 import { applyUiScale, UI_SCALE_OPTIONS } from "../platform/ui_scale.ts";
 import { formatBuildTimestamp, getBuildBadgeLabel, getBuildInfo } from "../platform/build_info.ts";
-import { UI_STR } from "./strings.ts";
 import { runDomSettingsModal } from "./settings_modal.ts";
 import { openDomUpdateModal } from "./update_modal.ts";
 import { getNativePlatform } from "../platform/storage_bridge.ts";
+
+const RULE_TOGGLE_TEXT: Record<RuleToggleKey, { label: string; hint: string }> = {
+  fixPirateChase: { label: "优化海盗追踪与脱战机制", hint: "防止海盗堵港，撤离后解除追踪并获免战缓冲" },
+  fixDelegateRoute: { label: "优化委任起航与靠港路线", hint: "修正起航绕远，进入目的海域后就近靠港" },
+  fixSupplyMorale: { label: "修复借补给士气错算与水手清零", hint: "按本船统率结算士气，消除士气 ≥ 20 下溢清零" },
+};
 
 export async function runDomSettings(ctx: any): Promise<void> {
   const prefs = (ctx.prefs ??= createDefaultPrefs());
@@ -15,20 +20,18 @@ export async function runDomSettings(ctx: any): Promise<void> {
     savePrefs(prefs);
     await ctx.bgm?.setPack?.(prefs.bgmPack);
   };
-  const mapRuleToggles = (list: typeof RULE_TOGGLES) =>
-    list.map(item => ({
-      label: item.label,
-      hint: item.hint,
-      onText: "开",
-      offText: "关",
-      get: () => Boolean(prefs[item.key]),
-      toggle: () => {
-        prefs[item.key] = !prefs[item.key];
-        savePrefs(prefs);
-      },
-    }));
+  const ruleToggles = RULE_TOGGLE_KEYS.map(key => ({
+    ...RULE_TOGGLE_TEXT[key],
+    onText: "开",
+    offText: "关",
+    get: () => Boolean(prefs[key]),
+    toggle: () => {
+      prefs[key] = !prefs[key];
+      savePrefs(prefs);
+    },
+  }));
   await runDomSettingsModal({
-    title: UI_STR.settingsTitle,
+    title: "设置",
     toggles: [
       {
         label: "音乐版本",
@@ -66,11 +69,9 @@ export async function runDomSettings(ctx: any): Promise<void> {
         },
       },
     ],
-    ruleToggles: mapRuleToggles(RULE_TOGGLES),
+    ruleToggles,
     onResetRules: () => {
-      for (const item of RULE_TOGGLES) {
-        prefs[item.key] = DEFAULT_PREFS[item.key];
-      }
+      for (const key of RULE_TOGGLE_KEYS) prefs[key] = DEFAULT_PREFS[key];
       savePrefs(prefs);
     },
     assistToggles: [

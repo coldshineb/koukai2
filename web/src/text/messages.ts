@@ -31,6 +31,6 @@ export function createMessageApi(messages: readonly string[], textOut?: TextOut 
       });
       return cleanText(out);
     },
-    menuItems: (n: number): string[] => [...MAIN_MENUS[n].items],
+    menuItems: (n: number): string[] => [...(MAIN_MENUS[n] ?? [])],
   };
 }

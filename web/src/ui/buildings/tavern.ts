@@ -8,18 +8,19 @@ import { cleanText } from "../../text/text_util.ts";
 import { createScrollMemory, createSegGroup, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import type { PrintfArg } from "../../text/printf.ts";
-import { UI_STR } from "../strings.ts";
 import {
   capMsg, createTalkSplit, createWorkbenchShell, fmtMoneyPill, plUmin,
   renderTalkCard, renderTalkCardHead, renderTalkSplit, talkCardData,
 } from "./shared.ts";
+
+const TAVERN_TABS = ["水手雇用", "水手解雇", "饮酒叙话", "与航海者闲聊", "酒吧女郎", "赌博"] as const;
 // ============================================================================
 // 7. 酒馆面板 (Tavern)
 // ============================================================================
 export async function runDomTavernWorkbench(b: Buildings, drink: string, onGamble: () => Promise<unknown>): Promise<void> {
   const c = b.c, m = b.st.model, art = c.art;
   const portName = cleanText(m.port(b.port).name);
-  const tabLabels = [...UI_STR.tavernTabs];
+  const tabLabels = [...TAVERN_TABS];
   const drinkName = cleanText(drink);
   const k = m.portEconomy(b.port).liquor;
   const drinkPrice = b.T.liquorPrice[k];

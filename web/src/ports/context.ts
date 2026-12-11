@@ -103,7 +103,6 @@ export interface GameContext {
   clock?: GameClock;
   events?: StorySession | null;
   persons?: number[];
-  halted?: boolean;
   noEvents?: boolean;
   noFleetAI?: boolean;
   noFleets?: boolean;

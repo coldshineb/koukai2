@@ -5,8 +5,11 @@ import { getGaidenFortuneFameHint } from "../../game/gaiden_info.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
-import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, renderTalkCard, renderTalkSplit, talkCardData } from "./shared.ts";
+
+const INN_TABS = ["与航海者闲聊", "海港支持度", "就寝"] as const;
+const CHURCH_TABS = ["礼拜", "赠献"] as const;
+const FORTUNE_TABS = ["人生运", "事业运", "爱情运", "朋友运"] as const;
 
 // 原版 MAIN.EXE DS:b49a：占卜结果显示的逐级声望门槛。
 const TITLE_FAME = [500, 2000, 4500, 8000, 12500, 18000, 24500, 32000, 40000, 54400] as const;
@@ -16,7 +19,7 @@ const TITLE_FAME = [500, 2000, 4500, 8000, 12500, 18000, 24500, 32000, 40000, 54
 export async function runDomInnWorkbench(b: Buildings): Promise<void> {
   const c = b.c, m = b.st.model, art = c.art;
   const portName = cleanText(m.port(b.port).name);
-  const tabLabels = [...UI_STR.innTabs];
+  const tabLabels = [...INN_TABS];
   let isCapital = false;
   for (let i = 0; i < WorldConst.TOTAL_COUNTRIES; i++) if (m.country(i).capitalPort === b.port) isCapital = true;
   const initGreet = capMsg(c, 0x42);
@@ -288,7 +291,7 @@ export async function runDomInnWorkbench(b: Buildings): Promise<void> {
 export function runDomChurchWorkbench(b: Buildings, base: number): Promise<void> {
   const c = b.c, m = b.st.model;
   const portName = cleanText(m.port(b.port).name);
-  const tabLabels = [...UI_STR.churchTabs];
+  const tabLabels = [...CHURCH_TABS];
   const initGreet = capMsg(c, base + 0x5b);
 
   return new Promise(resolve => {
@@ -417,7 +420,7 @@ export function runDomChurchWorkbench(b: Buildings, base: number): Promise<void>
 export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
   const c = b.c, m = b.st.model;
   const portName = cleanText(m.port(b.port).name);
-  const tabLabels = [...UI_STR.fortuneTabs];
+  const tabLabels = [...FORTUNE_TABS];
   const initGreet = capMsg(c, 0x12a);
 
   const expNeed = (lv: number) => { const m = Math.min(lv, 0x12); return (m * m * 30) & 0xffff; };

@@ -37,7 +37,6 @@ export {
   prepareSeaFortressEnemyFleet,
   mapFortressBattleResult,
 } from "../../web/src/domain/gaiden_fortress.ts";
-export { selectGaidenDuelFighter } from "../../web/src/ui/duel_hud.ts";
 export { introHeadingDir } from "../../web/src/game/gaiden_intro.ts";
 export { buildGaidenBadEndingCardSpec, formatGaidenEndingText, runGaidenEnding } from "../../web/src/game/gaiden_ending.ts";
 export { decodeUw2EndingParams } from "../../web/src/ui/ending_player.ts";
@@ -179,7 +178,7 @@ await test("SaveStore dual-campaign roundtrip preserves Gaiden campaign & named 
   assert.equal(st2.model.shipType(25).durability, 100);
 });
 
-await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, duelists, and chars cleanly", () => {
+await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, and chars cleanly", () => {
   const uwManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/manifest.json"), "utf8"));
   const gdManifest = JSON.parse(fs.readFileSync(path.join(assets, "art/gaiden/manifest.json"), "utf8"));
   const art = new M.ArtRegistry("./assets");
@@ -199,8 +198,6 @@ await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, dueli
   assert.equal(art.sheetNormalUrl("chars"), "./assets/art/gaiden/sheets/chars_nrm.png");
   assert.ok(fs.existsSync(path.join(assets, "art/gaiden/sheets/chars.png")), "Missing gaiden chars.png");
   assert.ok(fs.existsSync(path.join(assets, "art/gaiden/sheets/chars_nrm.png")), "Missing gaiden chars_nrm.png");
-  assert.equal(art.duelFighter("iae4")?.url, "./assets/art/gaiden/duel/iae4.png");
-  assert.equal(art.duelFighter("iae1")?.url, "./assets/art/duel/iae1.png"); // fallback to UW2 IAE1
   // Clear overlay restores pure UW2
   art.setCampaignOverlay(null);
   assert.equal(art.portraitUrl(128), null);
@@ -499,20 +496,6 @@ await test("Phase 4: Sea Fortress 7-part fleet, core immunity until all 6 turret
   assert.equal(M.mapFortressBattleResult(2), 2);
 });
 
-await test("Phase 4: Gaiden duelist fighter mapping (iap1/2, iae2..6) preserves UW2 defaults", () => {
-  assert.equal(M.selectGaidenDuelFighter(0, 0, 0, true), "iap1");
-  assert.equal(M.selectGaidenDuelFighter(0, 1, 0, true), "iap2");
-  assert.equal(M.selectGaidenDuelFighter(1, 0, 0x58, true), "iae2");
-  assert.equal(M.selectGaidenDuelFighter(1, 0, 0x59, true), "iae3");
-  assert.equal(M.selectGaidenDuelFighter(1, 0, 0x88, true), "iae4");
-  assert.equal(M.selectGaidenDuelFighter(1, 0, 0x87, true), "iae5");
-  assert.equal(M.selectGaidenDuelFighter(1, 0, 0x89, true), "iae6");
-  assert.equal(M.selectGaidenDuelFighter(1, 0, 0x04, true), "iae1");
-  // UW2 unchanged
-  assert.equal(M.selectGaidenDuelFighter(0, 4, 0x58, false), "iap5");
-  assert.equal(M.selectGaidenDuelFighter(1, 4, 0x58, false), "iae1");
-});
-
 await test("Phase 4: Miranda auto-sailing waypoints arrive at Genoa (~230,322) & ending formatter works", () => {
   const intro = JSON.parse(fs.readFileSync(path.join(assets, "gaiden/data/intro_data.json"), "utf8"));
   // 与序章播放器相同：具名航向，每步 1/8 格
@@ -799,8 +782,9 @@ await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles
   const reg = new M.ArtRegistry("assets");
   reg.manifest = baseArt;
   reg.setCampaignOverlay(gaidenArt, "gaiden");
-  assert.deepEqual(Object.keys(baseArt.duel), ["fighters"]);
-  assert.deepEqual(Object.keys(gaidenArt.duel), ["fighters"]);
+  // 单挑改为立绘对峙后，美术清单里不再有单挑精灵图
+  assert.equal(baseArt.duel, undefined);
+  assert.equal(gaidenArt.duel, undefined);
   assert.equal(reg.backgroundUrl("ending_cliff"), "assets/art/gaiden/backgrounds/ending_cliff.png");
   assert.equal(reg.portraitUrl(152), "assets/art/gaiden/portraits/portrait_152.png");
   assert.equal(reg.portraitUrl(152, false), "assets/art/gaiden/portraits/portrait_152.png");

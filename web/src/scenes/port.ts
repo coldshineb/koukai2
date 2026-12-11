@@ -61,10 +61,10 @@ export class PortScene {
   constructor(ctx: GameContext, P: PortAssets) {
     this.c = ctx;
     this.P = P;
-    this.F = Object.fromEntries(Object.entries(PORT_TEXT).map(([key, value]) => [key, value]));
+    this.F = PORT_TEXT;
     this.months = monthLabels();
-    this.nations = nameItems(ctx, "countries").map(s => s);
-    this.goods = nameItems(ctx, "goods").map(s => s);
+    this.nations = [...nameItems(ctx, "countries")];
+    this.goods = [...nameItems(ctx, "goods")];
     this.cache = new Int16Array(P_VIEW * P_VIEW).fill(-1);
     this.entrances = Object.fromEntries(ENTRANCES.map(key => [key, [255, 255]])) as PortEntrances;
     this.phase = 0;                        // [8b0a]

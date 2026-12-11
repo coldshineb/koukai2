@@ -5,9 +5,10 @@ import { GameConst, ItemFlag } from "../../model/flags.ts";
 import { calcItemBuyPrice, calcItemHaggleSellPrice, calcItemSellBasePrice } from "../../domain/economy.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
-import { UI_STR } from "../strings.ts";
 import type { ItemShop } from "../../scenes/itemshop.ts";
 import { capMsg, fmtMoneyPill } from "./shared.ts";
+
+const ITEM_SHOP_TABS = ["买进", "卖出"] as const;
 
 const ITEM_PRICE_FORMAT = "%ld";
 
@@ -15,7 +16,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
   const b = shop.b, m = shop.m, c = shop.c;
   const { art, sys } = c;
   const initGreet = capMsg(c, shop.isNightMarket ? 0x2fc : 0xeb);
-  const tabLabels = [...UI_STR.itemShopTabs];
+  const tabLabels = [...ITEM_SHOP_TABS];
   const portName = cleanText(m.port(b.port).name);
 
   return new Promise(resolve => {

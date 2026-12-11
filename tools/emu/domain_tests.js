@@ -169,10 +169,10 @@
     eq("default prefs uiScale == auto", prefs.uiScale, "auto");
     const removed = ["unlock1552", "unlockCashCap", "fixItemShopNight", "fixPalaceHeroCaptain", "fixScoutSpeedArgs", "unlockTradeLogCap"];
     check("retired overrides are absent from defaults and settings", removed.every(key =>
-      !(key in prefs) && !U.RULE_TOGGLES.some(t => t.key === key)));
+      !(key in prefs) && !U.RULE_TOGGLE_KEYS.includes(key)));
     eq("default prefs fixPirateChase & fixDelegateRoute on", prefs.fixPirateChase && prefs.fixDelegateRoute, true);
-    check("RULE_TOGGLES exposes fixPirateChase", U.RULE_TOGGLES.some(t => t.key === "fixPirateChase"), true);
-    check("RULE_TOGGLES exposes fixDelegateRoute", U.RULE_TOGGLES.some(t => t.key === "fixDelegateRoute"), true);
+    check("RULE_TOGGLE_KEYS has fixPirateChase", U.RULE_TOGGLE_KEYS.includes("fixPirateChase"), true);
+    check("RULE_TOGGLE_KEYS has fixDelegateRoute", U.RULE_TOGGLE_KEYS.includes("fixDelegateRoute"), true);
     {
       const origLS = globalThis.localStorage;
       let stored = JSON.stringify({ bgmPack: "ps1", ...Object.fromEntries(removed.map(key => [key, false])) });
@@ -981,7 +981,7 @@
 
             // 12j: fixSupplyMorale toggle prevents cross-ship supply morale over-penalty and unsigned desert() crew wipeout
             {
-              check("DEFAULT_PREFS enables fixSupplyMorale by default", U.DEFAULT_PREFS.fixSupplyMorale === true && U.RULE_TOGGLES.some(t => t.key === "fixSupplyMorale"));
+              check("DEFAULT_PREFS enables fixSupplyMorale by default", U.DEFAULT_PREFS.fixSupplyMorale === true && U.RULE_TOGGLE_KEYS.includes("fixSupplyMorale"));
               const runSupplyCase = (fixOn) => {
                 const stS = newWorldState();
                 stS.session.runtime.exploration.locationNodes.fill(true);

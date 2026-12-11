@@ -9,6 +9,7 @@ import { colonyEntry } from "../../game/list_rows.ts";
 import type { House } from "../../scenes/house.ts";
 import type { DiscoveryView } from "../../model/schema_views.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
+import { UI_STR } from "../strings.ts";
 // =========================================================================
 // 9. 住宅一体化工作台 (House — 发现物收购 / 地图制作 / 测量技术 / 炮术)
 // =========================================================================
@@ -492,7 +493,6 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
   }
 }
 
-const PIRATE_RANK_NAMES = ["见习海盗", "战士", "猛士", "英雄"] as const;
 const PIRATE_RANK_THRESHOLDS = [30, 80, 200, 200] as const;
 
 /** 外传特殊住宅工作台: 阿尔及尔海盗总部 (port=4) / 热那亚贝尔蒂家 (port=8) / 沃尔夫实验室 */
@@ -577,7 +577,7 @@ export async function runDomGaidenSpecialHouse(
         const kv = document.createElement("div");
         kv.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-top:10px;";
         kv.innerHTML =
-          `<div class="uw2-kv-row"><span class="uw2-kv-label">海盗等级</span><span class="uw2-kv-val">${PIRATE_RANK_NAMES[rank]} (${rank}/3)</span></div>` +
+          `<div class="uw2-kv-row"><span class="uw2-kv-label">海盗等级</span><span class="uw2-kv-val">${UI_STR.pirateRanks[rank]} (${rank}/3)</span></div>` +
           `<div class="uw2-kv-row"><span class="uw2-kv-label">累计上缴金块</span><span class="uw2-kv-val">${total} 金块</span></div>` +
           `<div class="uw2-kv-row"><span class="uw2-kv-label">距下一等级</span><span class="uw2-kv-val">${rank >= 3 ? "已达最高等级（免缴贡金）" : `${nextNeed} 金块`}</span></div>`;
         left.appendChild(kv);
@@ -612,7 +612,7 @@ export async function runDomGaidenSpecialHouse(
               ext.pirateRank = newRank;
             }
             speechText = newRank > rank
-              ? `希尔顿·雷斯：「干得好！你现在已经晋升为「${PIRATE_RANK_NAMES[newRank]}」等级的海盗了！」`
+              ? `希尔顿·雷斯：「干得好！你现在已经晋升为「${UI_STR.pirateRanks[newRank]}」等级的海盗了！」`
               : `希尔顿·雷斯：「收下了这 10 个金块，累计已上缴 ${newTotal} 金块。继续努力！」`;
             notice = speechText;
             b.p.panels();

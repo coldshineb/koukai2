@@ -81,26 +81,6 @@ export function savePrefs(prefs: UserPrefs): void {
   }
 }
 
-export interface RuleToggleMeta {
-  key: Exclude<keyof UserPrefs, "bgmPack" | "uiScale" | "expeditionConsole" | "autoCheckUpdate" | "keepTabAlive" | "ignoredNightlySha">;
-  label: string;
-  hint: string;
-}
-
-export const RULE_TOGGLES: readonly RuleToggleMeta[] = [
-  {
-    key: "fixPirateChase",
-    label: "优化海盗追踪与脱战机制",
-    hint: "防止海盗堵港，撤离后解除追踪并获免战缓冲",
-  },
-  {
-    key: "fixDelegateRoute",
-    label: "优化委任起航与靠港路线",
-    hint: "修正起航绕远，进入目的海域后就近靠港",
-  },
-  {
-    key: "fixSupplyMorale",
-    label: "修复借补给士气错算与水手清零",
-    hint: "按本船统率结算士气，消除士气 ≥ 20 下溢清零",
-  },
-];
+/** 设置里可以开关的规则修正（文字在 ui/settings_controller.ts） */
+export type RuleToggleKey = "fixPirateChase" | "fixDelegateRoute" | "fixSupplyMorale";
+export const RULE_TOGGLE_KEYS: readonly RuleToggleKey[] = ["fixPirateChase", "fixDelegateRoute", "fixSupplyMorale"];

@@ -1,57 +1,12 @@
-// ui/strings.ts — 全部不影响存盘的固定 UI 标签、标题、属性名与表头（标准简体中文，忠实原版名词）
+// ui/strings.ts — 多个界面文件共用的固定标签。只在一个文件里用的文字写在那个文件里。
 export const UI_STR = {
   cmdButtons: ["情报", "经营", "命令", "航海术"] as const,
 
-  heroStats: ["统御力", "航海术", "知识", "直觉", "勇气", "剑术", "魅力"] as const,
-
-  infoTabs: [
-    "舰队与积载",
-    "人物",
-    "发现物",
-    "航海日志",
-  ] as const,
-
-  marketTabs: ["买进", "卖出", "投资", "物价"] as const,
-
-  wharfTitle: "码头",
-  wharfTabs: ["补给", "船坞"] as const,
-  wharfDepart: "出航",
   supplies: ["水", "粮食", "物资", "炮弹"] as const,
-  dockActions: ["保管", "配备", "交换"] as const,
 
-  fleetHubTitle: "经营",
-  fleetHubTabs: ["舰船整备", "舰队统筹"] as const,
-  crewPosts: ["助手", "会计", "水手长"] as const,
-  crewRatios: ["驾驶", "瞭望", "甲板"] as const,
-
-  belongingsTitle: "随身物",
-  belongingsActions: ["佩戴", "使用"] as const,
-  formationTitle: "队形变更",
-  newGameTitle: "开始新航海",
-  titleMenu: ["继续航海进度", "开始新航海", "设置"] as const,
-
-  palaceTabs: ["晋见国王", "势力状况", "许可与归化", "王室援助"] as const,
-  palaceActions: {
-    audience: "晋见国王",
-    situation: "势力状况",
-    letterOfMarque: "私掠许可证",
-    taxFree: "免税证",
-    naturalize: "申请国籍",
-    funds: "资金援助",
-    shipAid: "船舶援助",
-  } as const,
-  bankTabs: ["存款", "提款", "贷款", "还款"] as const,
-  officeTabs: ["工作介绍", "各国情报"] as const,
-  innTabs: ["与航海者闲聊", "海港支持度", "就寝"] as const,
-  churchTabs: ["礼拜", "赠献"] as const,
-  fortuneTabs: ["人生运", "事业运", "爱情运", "朋友运"] as const,
-  tavernTabs: ["水手雇用", "水手解雇", "饮酒叙话", "与航海者闲聊", "酒吧女郎", "赌博"] as const,
-  shipyardTabs: ["造新船", "买旧船", "修理", "卖船", "改造", "工业投资"] as const,
-  shipyardDockFull: "所属舰队以外的船只，最多三十艘。",
-  remodelTabs: ["船首像", "武装", "积载比例变更", "船名变更"] as const,
-  itemShopTabs: ["买进", "卖出"] as const,
-  settingsTitle: "设置",
-  settingsLabels: ["动画效果", "背景音乐", "鼠标灵敏度", "海上移动值", "海上速度"] as const,
+  /** 航海统筹面板用的国家名（序号 = 国家编号，6 = 无所属） */
+  countryNames: ["葡萄牙", "西班牙", "奥斯曼帝国", "英国", "意大利", "荷兰", "无所属/海盗"] as const,
+  pirateRanks: ["见习海盗", "战士", "猛士", "英雄"] as const,
 
   listTitles: {
     0: "选择舰船",

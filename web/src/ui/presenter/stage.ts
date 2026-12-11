@@ -37,19 +37,6 @@ export function createStageApi(ui: GameUI): IGameUIStage {
         if (ui.c.sys) ui.c.sys._battleViewport = null;
         scr.dirty = true;
       },
-      showExitLogo: () => {
-        if (typeof document === "undefined" || !document.body) return () => {};
-        const el = document.createElement("div");
-        el.className = "uw2-exit-logo";
-        el.style.cssText = "position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:#000;";
-        const img = document.createElement("img");
-        img.src = `${String(ui.c.ASSETS || "./assets").replace(/\/+$/, "")}/art/opening/s00_koei.svg`;
-        img.alt = "KOEI";
-        img.style.cssText = "width:min(33vw,416px);height:auto;";
-        el.appendChild(img);
-        document.body.appendChild(el);
-        return () => el.remove();
-      },
       enterTitle: () => {
         if (!ui._titleWarmupActive) ui._titleWarmupScheduled = false;
         ui.c.shell?.syncInGame?.(false);
@@ -197,7 +184,7 @@ export function createStageApi(ui: GameUI): IGameUIStage {
         let glWarmupDone = false;
         let defaultWarmupStarted = false;
         const canReportTitle = () =>
-          !ui.c.halted && !ui.c.scr?.wideRenderer && ui._warmupGen === 0;
+          !ui.c.scr?.wideRenderer && ui._warmupGen === 0;
 
         const maybeStartDefaultPortWarmup = () => {
           if (defaultWarmupStarted || !glWarmupDone || !portAssetsReady) return;
@@ -246,7 +233,7 @@ export function createStageApi(ui: GameUI): IGameUIStage {
         }
 
         setTimeout(() => {
-          if (ui.c.halted || ui.c.scr?.wideRenderer) {
+          if (ui.c.scr?.wideRenderer) {
             ui._titleWarmupActive = false;
             ui.unlockTitleEntry();
             return;
@@ -267,7 +254,7 @@ export function createStageApi(ui: GameUI): IGameUIStage {
           }
           let tries = 0;
           const stepWarmup = () => {
-            if (ui.c.halted || ui.c.scr?.wideRenderer || !gl.isReady()) {
+            if (ui.c.scr?.wideRenderer || !gl.isReady()) {
               ui._titleWarmupActive = false;
               ui.unlockTitleEntry();
               return;
@@ -418,7 +405,7 @@ export function createStageApi(ui: GameUI): IGameUIStage {
           }
           if (bannerUrls.length > 0) {
             setTimeout(() => {
-              if (!ui.c.halted && portScene?.port !== GameConst.EMPTY_SLOT) {
+              if (portScene?.port !== GameConst.EMPTY_SLOT) {
                 void art.preloadUrls(bannerUrls).catch(() => {});
               }
             }, 500);

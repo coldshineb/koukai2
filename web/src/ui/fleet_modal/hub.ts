@@ -9,8 +9,11 @@ import { cleanText } from "../../text/text_util.ts";
 import { createDomModal, createScrollMemory, getPersonPortraitSrc, runDomYesNo, syncTabButtons } from "../modal_base.ts";
 import { findEditableTarget } from "../edit_context_menu.ts";
 import { createSegGroup, mountDomFormation } from "../belongings_modal.ts";
-import { UI_STR } from "../strings.ts";
 import { makeEl, mountDomRations, makeBtn, mountFleetCargoEditor } from "./cargo.ts";
+
+const FLEET_HUB_TABS = ["舰船整备", "舰队统筹"] as const;
+const CREW_POSTS = ["助手", "会计", "水手长"] as const;
+const FORMATION_TITLE = "队形变更";
 
 // ============================================================================
 // 3. 舰队经营面板（舰船整备：船长/水手比例/积载分配；舰队统筹：队形/粮食分配/人事变更）
@@ -24,9 +27,9 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, { art } = c;
   const dec = (bts: string) => cleanText(bts);
   const m1b = c.menuItems(MenuId.FLEET_MANAGEMENT).slice(0, 6).map(dec);
-  const tabLabels = [...UI_STR.fleetHubTabs];
+  const tabLabels = [...FLEET_HUB_TABS];
   const statLabels = c.menuItems(MenuId.SHIP_STAT_LABELS).slice(0, 7).map(dec);
-  const roleLabels = [...UI_STR.crewPosts];
+  const roleLabels = [...CREW_POSTS];
 
   return new Promise(resolve => {
     const hasShips = () => b.fleetShips() > 0;
@@ -227,7 +230,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
           const formCard = makeEl("div", "uw2-action-box uw2-fleet-section-box uw2-formation-card");
           const formHead = makeEl("div", "uw2-info-head-row");
           formHead.append(
-            makeEl("div", "uw2-pane-title", UI_STR.formationTitle || "队形变更"),
+            makeEl("div", "uw2-pane-title", FORMATION_TITLE),
             makeEl("span", "uw2-pill", ships.length ? `${ships.length} 艘` : "0 艘"),
           );
           formCard.append(formHead);

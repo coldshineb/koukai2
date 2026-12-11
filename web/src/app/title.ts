@@ -1,18 +1,16 @@
-import { MessageId } from "../text/message_ids.ts";
-// app/title.ts — 开机流程与标题菜单 (MAIN.EXE main 0FEA:6304, 160f1, 17546, 171a2, 170dc, 1706a, 16f68, 16b3f, 16a03, 17004, 175ca)
-// 与原版的差异: 依需求移除说明书密码确认 (main 中的 2e09:7cec)。
+// app/title.ts — 开机流程与标题菜单 (MAIN.EXE main 0FEA:6304, 160f1, 17546, 171a2, 170dc, 1706a, 16f68, 16b3f, 16a03)
+// 与原版的差异: 依需求移除说明书密码确认 (main 中的 2e09:7cec)；标题菜单没有「结束游戏」(17004)。
 import type { GameContext } from "../ports/context.ts";
 import { SaveStore } from "../save/store.ts";
 import { NewGame } from "../game/newgame.ts";
 import { loadPortAssets } from "../scenes/port.ts";
-import { GameConst, MenuId, OptionFlag } from "../model/flags.ts";
+import { GameConst, OptionFlag } from "../model/flags.ts";
 import { completePendingStoryCrew } from "../model/story/crew.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import type { NamedWorldState } from "../model/named_state.ts";
 import { activateCampaign } from "../game/campaign_switch.ts";
 import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
-import { cleanText } from "../text/text_util.ts";
 
 export const SONG_TITLE = 3;                                                  // 171a2: 9670(3)
 
@@ -55,12 +53,10 @@ export class Title {
 
   // 1706a: 标题菜单循环, 处理函数表 DS:a3a2
   async titleMenu(): Promise<number> {
-    const items = this.c.menuItems!(MenuId.TITLE);
     const handlers: Array<() => Promise<number>> = [
       () => this.cont(),
       () => this.newVoyage(),
       () => this.settings(),
-      () => this.quit(items),
     ];
     for (;;) {
       if (this.c._pendingLoadSlot !== undefined) {
@@ -71,7 +67,7 @@ export class Title {
           return 1;
         }
       }
-      const sel = await this.ui.workbenches.runTitleMenu(items);
+      const sel = await this.ui.workbenches.runTitleMenu();
       if (this.c._pendingLoadSlot !== undefined) {
         const pick = this.c._pendingLoadSlot;
         this.c._pendingLoadSlot = undefined;
@@ -99,33 +95,6 @@ export class Title {
   async settings(): Promise<number> {
     await this.ui.workbenches.runSettings?.(this.c);
     return 0;
-  }
-
-  // 17004 结束游戏
-  async quit(items: string[]): Promise<number> {
-    const yes = await this.ui.primitives.confirmDialog(
-      () => `${cleanText(items[3])}\n${this.c.messageString!(MessageId.GameOver)}`,
-    );
-    if (!yes) return 0;
-    this.ui.stage.clearStage();
-    await this.exitGame();
-    return 0x80;
-  }
-
-  // 1764f(0x80) → 175ca: KOEI 标志画面, 等按键后结束程序
-  async exitGame(): Promise<void> {
-    const { scr, palette, sys, menu } = this.c;
-    this.c.bgm!.fadeOut();                                     // 9712(0x14)
-    this.c.sfx?.off();                                         // 9888
-    await palette!.fadeBlack();
-    scr!.clear();
-    palette!.ending = 0;                                       // [03ea] = 0
-    const hideLogo = this.ui.stage.showExitLogo();
-    sys!.flush();
-    await menu!.waitRelease();
-    await menu!.waitPress();                                   // 131f9
-    hideLogo();
-    this.c.halted = true;                                      // 原版此时回到 DOS
   }
 
   async loadSlot(pick: number | "auto"): Promise<boolean> {

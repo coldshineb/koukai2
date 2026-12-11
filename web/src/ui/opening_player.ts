@@ -617,7 +617,7 @@ export async function playOpening(ctx: any): Promise<void> {
 
   let prevNowMs = 0;
   const tick = (nowMs: number) => {
-    if (finished || ctx.halted) {
+    if (finished) {
       finish();
       return;
     }

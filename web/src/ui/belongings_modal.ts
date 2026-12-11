@@ -4,17 +4,19 @@ import { MessageId } from "../text/message_ids.ts";
 import { GameConst, ItemFlag } from "../model/flags.ts";
 import { heroOrDockSlot } from "../model/world_helpers.ts";
 import { createDomModal, createSegGroup, preserveScroll } from "./modal_base.ts";
+
+const BELONGINGS_TITLE = "随身物";
+const BELONGINGS_ACTIONS = ["佩戴", "使用"] as const;
 export { createSegGroup } from "./modal_base.ts";
 export type { SegBtnSpec } from "./modal_base.ts";
-import { UI_STR } from "./strings.ts";
 import { cleanText } from "../text/text_util.ts";
 
 /** 随身物一体化工作台：顶部已装备总览 + 左侧道具清单 + 右侧详情（装备/卸下就地生效，按类别智能显示按钮） */
 export async function runDomBelongings(cmd: any): Promise<void> {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, art = c.art;
   const dec = (bts: string) => cleanText(bts);
-  const title = UI_STR.belongingsTitle;
-  const actLabels = [...UI_STR.belongingsActions];
+  const title = BELONGINGS_TITLE;
+  const actLabels = [...BELONGINGS_ACTIONS];
 
   let selIdx = 0;
   let statusNotice = "";
@@ -232,7 +234,6 @@ export async function runDomBelongings(cmd: any): Promise<void> {
     }
   }
 }
-
 
 export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElement, onFinish?: () => void): void {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, art = c.art;

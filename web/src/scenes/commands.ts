@@ -27,8 +27,8 @@ export class Commands {
   constructor(scene: CommandsSceneHost) {
     this.p = scene;
     this.c = scene.c;
-    this.S = Object.fromEntries(Object.entries(COMMAND_TEXT).map(([k, s]) => [k, s]));
-    const labels = (group: "cannons" | "skills"): string[] => nameItems(this.c, group).map(s => s);
+    this.S = COMMAND_TEXT;
+    const labels = (group: "cannons" | "skills"): string[] => [...nameItems(this.c, group)];
     this.T = { cannonWeight: [...CANNON_WEIGHTS], cannons: labels("cannons"), skills: labels("skills") };
     this.c.persons ??= new Array(0x50).fill(0);
   }

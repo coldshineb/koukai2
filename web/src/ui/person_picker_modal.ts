@@ -81,7 +81,7 @@ function buildPersonEntries(c: any, count: number): PersonEntry[] {
   const crewRoles = crewRoleItems(c).slice();
   const statLabels = nameItems(c, "stats").slice();
   const skillLabels = nameItems(c, "skills").slice();
-  const statName = (i: number) => statLabels[i] || UI_STR.heroStats[i] || "";
+  const statName = (i: number) => statLabels[i] || "";
   const skillName = (i: number, fb: string) => skillLabels[i] || fb;
 
   const entries: PersonEntry[] = [];

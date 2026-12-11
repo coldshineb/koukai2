@@ -4,15 +4,16 @@ import { domS16, calcDepositLimit, canTakeLoan, calcLoanLimit } from "../../doma
 import { cleanText } from "../../text/text_util.ts";
 import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import type { Bank } from "../../scenes/bank.ts";
-import { UI_STR } from "../strings.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
+
+const BANK_TABS = ["存款", "提款", "贷款", "还款"] as const;
 // ============================================================================
 // 2. 银行一体化工作台 (Bank)
 // ============================================================================
 export function runDomBankWorkbench(bank: Bank): Promise<void> {
   const b = bank.b, c = bank.c, m = bank.m, g = m.globals;
   const portName = cleanText(m.port(b.port).name);
-  const tabLabels = [...UI_STR.bankTabs];
+  const tabLabels = [...BANK_TABS];
   const initGreet = b.port === GameConst.VENICE_PORT_ID
     ? capMsg(c, 0x61)
     : capMsg(c, 0x62, m.port(b.port).name);

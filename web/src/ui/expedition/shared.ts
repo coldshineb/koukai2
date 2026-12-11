@@ -3,9 +3,10 @@ import { nameItems } from "../../data/name_items.ts";
 import { GameConst } from "../../model/flags.ts";
 import { WorldConst } from "../../model/world_helpers.ts";
 import { cleanText } from "../../text/text_util.ts";
+import { UI_STR } from "../strings.ts";
 
-export const COUNTRY_NAMES = ["葡萄牙", "西班牙", "奥斯曼帝国", "英国", "意大利", "荷兰", "无所属/海盗"];
-export const PIRATE_RANK_NAMES = ["见习海盗", "战士", "猛士", "英雄"];
+export const COUNTRY_NAMES: readonly string[] = UI_STR.countryNames;
+export const PIRATE_RANK_NAMES: readonly string[] = UI_STR.pirateRanks;
 
 export const GOOD_CATEGORY_NAMES = [
   "食料品", "调味料", "嗜好品", "香料", "医药品",

@@ -73,7 +73,7 @@ export class GameUI implements IGameUI {
     target: { portId: number; campaign?: "uw2" | "gaiden" },
     opts?: { progressStart?: number; progressEnd?: number; finalizePipeline?: boolean; silentIfReady?: boolean },
   ): Promise<boolean> {
-    if (this.c.halted || this.c.scr?.wideRenderer || !this.c.art) {
+    if (this.c.scr?.wideRenderer || !this.c.art) {
       return false;
     }
     const gen = ++this._warmupGen;
@@ -85,7 +85,7 @@ export class GameUI implements IGameUI {
     }
 
     const pa = this.c.portAssets ?? (await this.c.portAssetsPromise);
-    if (!pa || gen !== this._warmupGen || this.c.halted || this.c.scr?.wideRenderer) return false;
+    if (!pa || gen !== this._warmupGen || this.c.scr?.wideRenderer) return false;
     const gl = getSharedStageRenderer();
     if (!gl?.isReady?.()) return false;
 
@@ -164,16 +164,16 @@ export class GameUI implements IGameUI {
       let cursor = 0;
       const worker = async () => {
         while (cursor < missing.length) {
-          if (gen !== this._warmupGen || this.c.halted || this.c.scr?.wideRenderer) return;
+          if (gen !== this._warmupGen || this.c.scr?.wideRenderer) return;
           const item = missing[cursor++];
           const bm = await art.loadGlBitmap(item.url);
           if (!bm) continue;
           uploadChain = uploadChain.then(async () => {
-            if (gen !== this._warmupGen || this.c.halted || this.c.scr?.wideRenderer || !gl.isReady()) {
+            if (gen !== this._warmupGen || this.c.scr?.wideRenderer || !gl.isReady()) {
               return;
             }
             await nextFrame();
-            if (gen !== this._warmupGen || this.c.halted || this.c.scr?.wideRenderer || !gl.isReady()) {
+            if (gen !== this._warmupGen || this.c.scr?.wideRenderer || !gl.isReady()) {
               return;
             }
             if (gl.warmUpImageTex(item.key, bm, true, item.url)) {
@@ -194,7 +194,7 @@ export class GameUI implements IGameUI {
       await uploadChain;
     }
 
-    if (gen !== this._warmupGen || this.c.halted || this.c.scr?.wideRenderer || !gl.isReady()) {
+    if (gen !== this._warmupGen || this.c.scr?.wideRenderer || !gl.isReady()) {
       return false;
     }
 
@@ -205,7 +205,7 @@ export class GameUI implements IGameUI {
         label: "正在预热渲染管线...",
       });
       await nextFrame();
-      if (gen !== this._warmupGen || this.c.halted || this.c.scr?.wideRenderer || !gl.isReady()) {
+      if (gen !== this._warmupGen || this.c.scr?.wideRenderer || !gl.isReady()) {
         return false;
       }
       gl.warmUpPipeline(VIEW_W, VIEW_H);
@@ -213,7 +213,7 @@ export class GameUI implements IGameUI {
       gl.flush();
     }
 
-    if (gen === this._warmupGen && !this.c.halted && !this.c.scr?.wideRenderer) {
+    if (gen === this._warmupGen && !this.c.scr?.wideRenderer) {
       setDomTitleWarmupStatus({
         active: true,
         done: true,

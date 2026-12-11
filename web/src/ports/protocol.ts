@@ -52,8 +52,6 @@ export interface IGameUIStage {
   syncBattleAfterSubscene(redraw: () => void): void;
   /** 关掉当前的渲染器、对话框与叠加层，回到黑屏（结局 / 游戏结束 / 单挑后 / 离开标题时使用） */
   clearStage(): void;
-  /** 「结束游戏」的 KOEI 标志画面；返回关闭函数 */
-  showExitLogo(): () => void;
   enterTitle(): void;
   enterPort(portScene: PortScene): void;
   enterSea(seaScene: SeaScene): void;
@@ -225,7 +223,7 @@ export interface IGameUIWorkbenches {
   runBelongings?: WorkbenchHandler<Commands, void>;
   runPersonInfo: (data: unknown, confirmLabels?: [string, string]) => Promise<boolean>;
   runSettings?: (ctx: GameContext) => Promise<void>;
-  runTitleMenu: (items: string[]) => Promise<number>;
+  runTitleMenu: () => Promise<number>;
   runNewGame: (
     opts: {
       di: number;

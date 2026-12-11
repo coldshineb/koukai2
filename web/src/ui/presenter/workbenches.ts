@@ -14,7 +14,6 @@ import { runDomOrderHub } from "../order_modal.ts";
 import { runDomMapModal } from "../map_modal.ts";
 import { runDomBelongings } from "../belongings_modal.ts";
 import { openDomUpdateModal } from "../update_modal.ts";
-import { UI_STR } from "../strings.ts";
 import { showGaidenBadEndingCard } from "../../game/gaiden_ending.ts";
 import { playGaidenAlgiersVoyage, playGaidenOpenVideo, runGaidenHeroIntro } from "../gaiden_intro_player.ts";
 import { playGaidenEnding } from "../ending_player.ts";
@@ -32,6 +31,9 @@ import { runDomWharfWorkbench } from "../buildings/wharf.ts";
 import { runDomTavernWorkbench } from "../buildings/tavern.ts";
 import type { GameUI } from "../presenter.ts";
 import { GAIDEN_START_PORTS, UW2_START_PORTS } from "./shared.ts";
+import { NAME_CATALOG } from "../../text/name_catalog.ts";
+
+const TITLE_MENU = ["继续航海进度", "开始新航海", "设置"] as const;
 
 export function createWorkbenches(ui: GameUI): IGameUIWorkbenches {
   const c = () => ui.c;
@@ -146,12 +148,12 @@ export function createWorkbenches(ui: GameUI): IGameUIWorkbenches {
     runSettings: async (ctx) => {
       await runDomSettings(ctx);
     },
-    runTitleMenu: async _items => {
+    runTitleMenu: async () => {
       if (c().scr) {
         c().scr.wideRenderer = null;
         c().scr.dirty = true;
       }
-      return await runDomTitleMenu([...UI_STR.titleMenu], true, {
+      return await runDomTitleMenu([...TITLE_MENU], true, {
         prefs: c().prefs,
         onOpenUpdate: () => openDomUpdateModal(c()),
       });
@@ -171,7 +173,7 @@ export function createWorkbenches(ui: GameUI): IGameUIWorkbenches {
       }
       const res = await runDomNewGameSelect(
         heroes as NewGameHeroOption[],
-        [...UI_STR.heroStats],
+        [...NAME_CATALOG.stats],
         opts.di < 1,
         gaidenOpts,
         (campaign, heroId) => {

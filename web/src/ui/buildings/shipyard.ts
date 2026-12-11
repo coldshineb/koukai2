@@ -5,7 +5,6 @@ import { findShipRecord, getPortEcoExtra, heroOrDockSlot, setPortBuildDays } fro
 import { domS16 } from "../../domain/economy.ts";
 import { cleanText, singleLine } from "../../text/text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
-import { UI_STR } from "../strings.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import type { ShipTypeView, ShipView } from "../../model/schema_views.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plUmin, renderUnifiedInvestPane } from "./shared.ts";
@@ -18,6 +17,10 @@ import {
   type ShipyardHaggleState,
 } from "./shipyard_parts.ts";
 
+const SHIPYARD_TABS = ["造新船", "买旧船", "修理", "卖船", "改造", "工业投资"] as const;
+const SHIPYARD_DOCK_FULL = "所属舰队以外的船只，最多三十艘。";
+const REMODEL_TABS = ["船首像", "武装", "积载比例变更", "船名变更"] as const;
+
 export { runDomLeftoversModal };
 // ============================================================================
 // 8. 造船厂面板 (Shipyard)
@@ -25,8 +28,8 @@ export { runDomLeftoversModal };
 export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
   const c = b.c, m = b.st.model, art = c.art;
   const portName = cleanText(m.port(b.port).name);
-  const tabLabels = [...UI_STR.shipyardTabs];
-  const remodelLabels = [...UI_STR.remodelTabs];
+  const tabLabels = [...SHIPYARD_TABS];
+  const remodelLabels = [...REMODEL_TABS];
   const initGreet = capMsg(c, 0x4d);
   // MAIN.EXE DS:b2c0: the 25 base ship descriptions are contiguous (MESSAGE 0xa8..0xc0).
   const shipTypeDescription = (id: number) => id >= 0 && id < 25 ? capMsg(c, 0xa8 + id) : "";
@@ -641,7 +644,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             if (!hasDockSlot) {
               const full = document.createElement("div");
               full.style.cssText = "font-size:13px;font-weight:700;color:#a13626;";
-              full.textContent = UI_STR.shipyardDockFull;
+              full.textContent = SHIPYARD_DOCK_FULL;
               box.appendChild(full);
             } else {
               const buildSlot = c.persons![0];

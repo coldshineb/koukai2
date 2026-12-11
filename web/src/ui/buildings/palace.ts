@@ -5,9 +5,19 @@ import { getCountryExtra, getWorkState } from "../../model/world_helpers.ts";
 import { mainEnding } from "../../app/endgame.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
-import { UI_STR } from "../strings.ts";
 import type { Palace } from "../../scenes/palace.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16, plUmax, plUmin } from "./shared.ts";
+
+const PALACE_TABS = ["晋见国王", "势力状况", "许可与归化", "王室援助"] as const;
+const PALACE_ACTIONS = {
+  audience: "晋见国王",
+  situation: "势力状况",
+  letterOfMarque: "私掠许可证",
+  taxFree: "免税证",
+  naturalize: "申请国籍",
+  funds: "资金援助",
+  shipAid: "船舶援助",
+} as const;
 // ============================================================================
 // 1. 王宫一体化工作台 (Palace)
 // ============================================================================
@@ -89,7 +99,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
         const chap = g.commonChap;
         const wk = getWorkState(m);
         const canNaturalize = !(same || (chap !== 0 && chap !== GameConst.EMPTY_SLOT && plS16(wk.curKind) >= 6) || (wk.flags & 6));
-        const tabs = UI_STR.palaceTabs.map((label, idx) => ({
+        const tabs = PALACE_TABS.map((label, idx) => ({
           label,
           disabled: idx === 3 && !same,
         }));
@@ -181,13 +191,13 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
           const btnAud = document.createElement("button");
           btnAud.className = "uw2-btn uw2-btn-primary";
           btnAud.style.alignSelf = "flex-start";
-          btnAud.textContent = UI_STR.palaceActions.audience;
+          btnAud.textContent = PALACE_ACTIONS.audience;
           btnAud.addEventListener("click", () => { void visit(); });
 
           const btnSit = document.createElement("button");
           btnSit.className = "uw2-btn";
           btnSit.style.alignSelf = "flex-start";
-          btnSit.textContent = UI_STR.palaceActions.situation;
+          btnSit.textContent = PALACE_ACTIONS.situation;
           btnSit.addEventListener("click", () => { tab = 1; render(); });
 
           box.append(btnAud, btnSit);
@@ -234,7 +244,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
           const lomBtn = document.createElement("button");
           lomBtn.className = "uw2-row-card";
           lomBtn.disabled = !palace.same();
-          lomBtn.textContent = UI_STR.palaceActions.letterOfMarque;
+          lomBtn.textContent = PALACE_ACTIONS.letterOfMarque;
           lomBtn.addEventListener("click", () => {
             permConfirm = null;
             const target = (palace.nation + 0x1d) & 0xff;
@@ -257,7 +267,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
 
           const tfBtn = document.createElement("button");
           tfBtn.className = "uw2-row-card";
-          tfBtn.textContent = UI_STR.palaceActions.taxFree;
+          tfBtn.textContent = PALACE_ACTIONS.taxFree;
           tfBtn.addEventListener("click", () => {
             permConfirm = null;
             const slot = palace.invSlot(tfTarget);
@@ -275,7 +285,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
           const natBtn = document.createElement("button");
           natBtn.className = "uw2-row-card";
           natBtn.disabled = !canNaturalize;
-          natBtn.textContent = UI_STR.palaceActions.naturalize;
+          natBtn.textContent = PALACE_ACTIONS.naturalize;
           natBtn.addEventListener("click", () => {
             permConfirm = "naturalize";
             notice = capMsg(c, 0x1ca, palace.heroName());
@@ -357,7 +367,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
 
           const fundsBtn = document.createElement("button");
           fundsBtn.className = "uw2-row-card";
-          fundsBtn.textContent = UI_STR.palaceActions.funds;
+          fundsBtn.textContent = PALACE_ACTIONS.funds;
           fundsBtn.addEventListener("click", () => {
             aidNamingOpen = false;
             if (!country.aidMoneyK) { notice = capMsg(c, 0x1cd); render(); return; }
@@ -372,7 +382,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
 
           const shipBtn = document.createElement("button");
           shipBtn.className = "uw2-row-card";
-          shipBtn.textContent = UI_STR.palaceActions.shipAid;
+          shipBtn.textContent = PALACE_ACTIONS.shipAid;
           shipBtn.addEventListener("click", () => {
             if (!country.aidShipCount) { notice = capMsg(c, 0x1cd); render(); return; }
             b.freeSlots();

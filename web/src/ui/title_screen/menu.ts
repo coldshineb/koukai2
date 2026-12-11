@@ -7,13 +7,11 @@ import { getCachedUpdateResult, isUpdateAvailableForUser, subscribeUpdateResult,
 const SVG_ANCHOR = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><path d="M12 7.2V21"/><path d="M7.5 10.5h9"/><path d="M5 14.5a7 7 0 0 0 14 0"/><path d="M3.5 15.5 5 14.5l1.5 1.5"/><path d="M17.5 16 19 14.5l1.5 1.5"/></svg>`;
 const SVG_COMPASS = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="15.8 8.2 13.7 13.7 8.2 15.8 10.3 10.3 15.8 8.2"/></svg>`;
 const SVG_HELM = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M4.9 4.9l2.9 2.9m8.4 8.4 2.9 2.9M19.1 4.9l-2.9 2.9M7.8 16.2l-2.9 2.9"/></svg>`;
-const SVG_QUIT = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
 
 const TITLE_MENU_META: Record<string, { ico: string; sub: string }> = {
   继续航海进度: { ico: SVG_ANCHOR, sub: "CONTINUE VOYAGE" },
   开始新航海: { ico: SVG_COMPASS, sub: "NEW EXPEDITION" },
   设置: { ico: SVG_HELM, sub: "PREFERENCES" },
-  结束游戏: { ico: SVG_QUIT, sub: "QUIT TO PORT" },
 };
 
 export interface TitleWarmupStatus {

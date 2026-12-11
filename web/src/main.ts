@@ -144,7 +144,6 @@ let shell: Shell | null = null;
 const canSaveLiveGame = (): boolean => Boolean(
   shell?.isInGame &&
   document.body?.dataset.uw2TitleActive !== "1" &&
-  !ctx.halted &&
   !ctx.palette?.ending &&
   ctx.clock &&
   ctx.rt &&
@@ -194,12 +193,12 @@ shell = new Shell({
       f.saveNamed(slotIndex, snap, ctx.state.extraTradeLogs);
     },
     canLoadCurrent: () => {
-      if (ctx.halted || ctx.palette?.ending) return false;
+      if (ctx.palette?.ending) return false;
       if (document.body?.dataset.uw2TitleActive === "1") return hasActiveDomTitleScreen() && !isDomTitleEntryLocked();
       return canSaveLiveGame() && !ctx.scr?.wideDialog && document.querySelectorAll(".uw2-modal-backdrop").length <= 1;
     },
     loadFromSlot: async (slotIndex) => {
-      if (ctx.halted || ctx.palette?.ending) return false;
+      if (ctx.palette?.ending) return false;
       const f = await ensureSaveStore();
       const hasSlot = slotIndex === "auto" ? Boolean(f.bundle.autoSave) : Boolean(f.bundle.slots[slotIndex]);
       if (!hasSlot) {
@@ -249,11 +248,11 @@ ctx.shell = shell;
 const lastAutoSnap = { bytes: null, extraLen: -1, extBytes: null, campaign: "" };
 ctx.keepAlive = createTabKeepAlive({
   enabled: prefs.keepTabAlive !== false,
-  isInGame: () => Boolean(shell.isInGame) && document.body?.dataset.uw2TitleActive !== "1" && !ctx.halted && !ctx.palette?.ending,
+  isInGame: () => Boolean(shell.isInGame) && document.body?.dataset.uw2TitleActive !== "1" && !ctx.palette?.ending,
   canAutoSave: () => Boolean(canSaveLiveGame() && ctx.saveStore),
   performAutoSave: () => saveEmergencyAutoSnapshot(ctx, lastAutoSnap),
   onFrameBoundary: () => sys.resetFrameTime(),
-  onHiddenFrame: () => { if (!ctx.halted && sys.timeScale > 0) sys.advanceFrame(performance.now()); },
+  onHiddenFrame: () => { if (sys.timeScale > 0) sys.advanceFrame(performance.now()); },
 });
 if (typeof document !== "undefined" && (document as Document & { wasDiscarded?: boolean }).wasDiscarded) {
   void ensureSaveStore()
@@ -318,11 +317,11 @@ const uw2Save = {
 sys._frameDriverActive = true;
 function presentFrame(): void {
   if (ctx.keepAlive?.canPresentFrame && document.body.dataset.uw2TitleActive !== "1") scr.present();
-  if (!ctx.halted) requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
 }
 function frame(ts: number): void {
   if (!ctx.keepAlive?.canPresentFrame) {
-    if (!ctx.halted) requestAnimationFrame(frame);
+    requestAnimationFrame(frame);
     return;
   }
   const now = typeof ts === "number" && Number.isFinite(ts) ? ts : performance.now();
@@ -352,16 +351,15 @@ function frame(ts: number): void {
     requestAnimationFrame(frame);
     await playOpening(ctx);
     ctx.art?.evictPrefix?.("/opening/");
-    if (ctx.halted) return;
   } else {
     requestAnimationFrame(frame);
   }
   // 标题画面出现后，后台把头像、剧情插图、建筑内景等对话用图一次性载入并解码，避免每次出现新角色都现加载而白一下
   void ctx.art?.preloadUiArt?.().catch(() => {});
   void maybeRunStartupUpdateCheck(ctx.prefs);
-  while (!ctx.halted) {
+  for (;;) {
     const r = await new Title(ctx).run();
-    if (ctx.halted || r !== 1) break;
+    if (r !== 1) break;
     try {
       await new GameClock(ctx).run();
       break;

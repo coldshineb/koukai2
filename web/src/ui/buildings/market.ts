@@ -9,14 +9,15 @@ import { createDomModal, createScrollMemory, createSegGroup, getBuildingArtUrl, 
 import { renderUnifiedInvestPane } from "./shared.ts";
 import type { Market } from "../../scenes/market.ts";
 import type { PrintfArg } from "../../text/printf.ts";
-import { UI_STR } from "../strings.ts";
+
+const MARKET_TABS = ["买进", "卖出", "投资", "物价"] as const;
 // ============================================================================
 // 1. 交易所一体化工作台（买进 / 卖出 / 投资 / 物价）
 // ============================================================================
 export function runDomMarketWorkbench(market: Market): Promise<void> {
   const c = market.c, b = market.b;
   const dec = (bts: string) => cleanText(bts);
-  const tabLabels = [...UI_STR.marketTabs];
+  const tabLabels = [...MARKET_TABS];
   const marketTitle = "交易所";
   const portName = dec(market.port.name);
 

@@ -1,32 +1,14 @@
 // 港口、酒馆、交易所及命令文案，直接维护简体中文。
 export const PORT_TEXT = {
-  color: "",
-  year: "15%2d",
-  date: "%s.%2d",
-  clock: "%2d:%02d %c.M",
-  fame: "%5u",
-  money: "%5d\n%5u",
-  empty: "",
-  supply: "补给港",
-  portName: "\n%s港",
-  economy: "%5d\n%5u\n%5d\n%5u\n%4d",
   colony: "殖民地",
   ally: "同盟港",
 } as const;
 
 export const TAVERN_TEXT = {
   girlName: "〔%s〕\n",
-  talk2: "",
-  talk3: "",
-  shipName: "%s号\n",
-  captain: "船长:%s\n",
-  crewHdr: "驾驶/瞭望/甲板\n",
-  crew: "%3d%名%3d名%3d名\n",
-  need: "需要水手数:%3d名",
 } as const;
 
 export const BARMAID_TEXT = {
-  discHdr: "",
   s: "%s",
   cat: " (%s) ",
   imp: "重要度%s",
@@ -34,12 +16,10 @@ export const BARMAID_TEXT = {
   equip: "  装备",
   atk: "攻击力 %s",
   def: "防御力 %s",
-  color0: "",
 } as const;
 
 export const MARKET_TEXT = {
   none: " ----",
-  listCap: "%15s %5d",
 } as const;
 
 export const COMMAND_TEXT = {
@@ -63,27 +43,11 @@ export const COMMAND_TEXT = {
   noTrouble2: "看来不会有什么意外了。",
   scurvyCured: "坏血病治好了。",
   good: "太好了。",
-  move: "移动。",
-  stop: "停船。",
-  on: "ON",
-  off: "OFF",
   quitAsk: "可以结束吗？",
-  saveYear: "/15",
-  water: "水",
-  food: "粮食",
-  pct: "%3d%%",
   slRest: "剩余水手",
   rDrive: "驾驶",
   rWatch: "瞭望",
   rDeck: "甲板",
-  siColor: "",
-  n4: "%4d",
-  siClass: "%s级\n",
-  siHi: "",
-  siMid: "",
-  piColor: "",
-  piStat: "%-6s%3d",
   piTitle: "%s\n",
-  n3: "%3d",
   logDate: "%4d/%2d/%2d ",
 } as const;

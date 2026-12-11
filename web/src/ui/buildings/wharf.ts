@@ -15,17 +15,22 @@ import { cleanText, singleLine } from "../../text/text_util.ts";
 import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import { UI_STR } from "../strings.ts";
+
+const WHARF_TITLE = "码头";
+const WHARF_TABS = ["补给", "船坞"] as const;
+const WHARF_DEPART = "出航";
+const DOCK_ACTIONS = ["保管", "配备", "交换"] as const;
 // ============================================================================
 // 2. 码头面板（补给 / 船坞 / 出航）
 // ============================================================================
 export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
   const c = b.c, st = b.st, m = st.model;
   const dec = (bts: string) => cleanText(bts);
-  const wharfTitle = UI_STR.wharfTitle;
+  const wharfTitle = WHARF_TITLE;
   const isSupplyPort = b.port >= 0x64 && b.port < 0x82;
   let portName = dec(m.port(b.port).name);
-  const wharfMenu = [UI_STR.wharfDepart, ...UI_STR.wharfTabs];
-  const dockMenu = [...UI_STR.dockActions];
+  const wharfMenu = [WHARF_DEPART, ...WHARF_TABS];
+  const dockMenu = [...DOCK_ACTIONS];
   const supNames = [...UI_STR.supplies];
   const renameTabLabel = isSupplyPort ? dec(c.menuItems!(MenuId.SUPPLY_PORT)?.[2] ?? "").replace(/\s+/g, "") || "命名" : "";
 

@@ -318,7 +318,7 @@ export class GameClock {
       if (!await this.ending(palette.ending)) return;
       // 1757d: 171a2(0) 标题 (重新加载初始状态) → 1721f 进港
       const r = await new Title(this.c).run(true);
-      if (r !== 1 || this.c.halted) return;
+      if (r !== 1) return;
       this.portScene = new SeaScene(this.c, this.c.portAssets);
       this.portScene.clock = this;
       this.c.seaScene = this.portScene;

@@ -99,7 +99,7 @@ export const ItemFlag = {
   EQUIPPED: 0x10,       // bit4: 已装备
 } as const;
 
-/** 常用 MENU.DAT 编号 */
+/** 固定菜单编号（原版 MENU.DAT 的序号；文案见 text/main_text.ts） */
 export const MenuId = {
   FLEET_KINDS: 2,
   NAVIGATOR_CHAT: 3,
@@ -126,20 +126,10 @@ export const MenuId = {
   BATTLE_OUTCOMES: 53,
   BATTLE_PARLEY: 54,
   SUPPLY_PORT: 57,
-  PORT_BUILDINGS: 58,
-  BANK: 0,              // 存款 / 提款 / 贷款 / 还款
-  INN: 4,               // 海港支持度 / 就寝 / 与航海者闲聊
-  ITEM_SHOP: 5,         // 买进 / 卖出
-  MARKET: 6,            // 买进 / 卖出 / 投资 / 物价
-  DOCK: 8,              // 保管 / 配备 / 交换
   BARMAID_INFO: 13,     // 工作的情报 / 她的喜好 / 她的芳龄
   BARMAID: 14,          // 航海见闻 / 送她礼物 / 调查结果 / 探听情报
-  PALACE: 16,           // 晋见国王 / 入籍 / 资金援助 / 船舶援助 / (密会)
   FUNCTIONS: 20,        // 环境设置 / 保存文件 / 取出存盘 / 结束游戏
-  SHIPYARD: 22,         // 造新船 / 买旧船 / 修理 / 卖船 / 改造 / 工业投资
   SEA_NAV: 29,          // 委任 / 停船 / 靠港 / 登陆 / 随身物 / 功能
   DISCOVERY_ACT: 35,    // 调查 / 雇向导 / 狩猎 / 离开
   LAND_ACT: 36,         // 修理 / 搜索 / 留在岸上
-  PALACE_AUDIENCE: 55,  // 势力状况 / 私掠许可证 / 免税证
-  TITLE: 56,            // 继续航海进度 / 开始新航海 / 环境设置 / 结束游戏
 } as const;

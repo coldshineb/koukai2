@@ -71,7 +71,7 @@ export const loadingMethods = {
       sc.scene = this;
       if (immediate) {
         setTimeout(() => {
-          if (this.c.events === sc && !this.c.halted) void sc.preload();
+          if (this.c.events === sc) void sc.preload();
         }, 180);
       } else {
         void sc.preload();

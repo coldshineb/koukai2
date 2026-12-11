@@ -5,6 +5,8 @@ import { colonyEntry } from "../../game/list_rows.ts";
 import type { MainColony } from "../../text/main_text.ts";
 import type { ScrollMemory } from "../modal_base.ts";
 import { cleanText } from "../../text/text_util.ts";
+import { NAME_CATALOG } from "../../text/name_catalog.ts";
+import { UI_STR } from "../strings.ts";
 import { refreshExpeditionWindow } from "./window.ts";
 
 export type TabId = "ports" | "economy" | "villages" | "hero" | "items" | "diplomacy" | "navigators" | "ships" | "world_debug";
@@ -67,7 +69,7 @@ export const state: WinState = {
   scrollMem: null,
 };
 
-export const STAT_LABELS = ["统御力", "航海术", "知识", "直觉", "勇气", "剑术", "魅力", "运气"];
+export const STAT_LABELS = [...NAME_CATALOG.stats, "运气"];
 export const SKILL_ITEMS: Array<[number, string]> = [
   [SkillFlag.SURVEY, "测量"],
   [SkillFlag.CARTOGRAPHY, "地图制作"],
@@ -75,10 +77,10 @@ export const SKILL_ITEMS: Array<[number, string]> = [
   [SkillFlag.ACCOUNTING, "会计"],
   [SkillFlag.NEGOTIATE, "交涉"],
 ];
-export const COUNTRY_NAMES = ["葡萄牙", "西班牙", "奥斯曼帝国", "英国", "意大利", "荷兰", "无所属/海盗"];
+export const COUNTRY_NAMES: readonly string[] = UI_STR.countryNames;
 export const ROLE_NAMES = ["提督", "船长", "助手", "会计", "水手长", "水手"];
 export const RANK_NAMES = ["无爵位", "士爵", "准爵士", "爵士", "准男爵", "男爵", "子爵", "伯爵", "侯爵", "公爵"];
-export const PIRATE_RANK_NAMES = ["见习海盗", "战士", "猛士", "英雄"];
+export const PIRATE_RANK_NAMES: readonly string[] = UI_STR.pirateRanks;
 export const DISC_KIND_NAMES = ["遗迹/历史", "村落/部族", "生物", "植物", "地质奇观", "海兽/传闻", "珍宝", "秘境"];
 
 export function formatLatLon(x: number, y: number): { lat: string; lon: string; full: string } {

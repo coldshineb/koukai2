@@ -26,10 +26,7 @@ import { actionsMethods, type ActionsMethods } from "./sea/actions.ts";
 export type { LandSite, SeaPointRef, SeaInterpState, SeaStatsSummary, SeaLandInfo } from "./sea/types.ts";
 
 export class SeaScene extends PortScene {
-  seaText?: Record<string, string>;
-  get SS(): Record<string, string> {
-    return this.seaText ??= Object.fromEntries(Object.entries(SEA_TEXT).map(([k, s]) => [k, s]));
-  }
+  get SS(): Record<string, string> { return SEA_TEXT; }
   wm: WorldMap;
   seaBuf: Uint8Array;
   region: number;

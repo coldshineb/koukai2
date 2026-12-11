@@ -209,7 +209,7 @@ export class Buildings {
       ottomanTitles: h(nameItems(this.c, "ottomanTitles")),
       stats: h(nameItems(this.c, "stats")),
       crewRoles: h(crewRoleItems(this.c)),
-      fmt: Object.fromEntries(Object.entries(TAVERN_TEXT).map(([k, v]) => [k, v])),
+      fmt: TAVERN_TEXT,
     };
     {
       this.BG = {
@@ -218,7 +218,7 @@ export class Buildings {
         survey: [...FLEET_SURVEY_BOUNDARIES],
         nations: h(nameItems(this.c, "countries")),
         goods: h(nameItems(this.c, "goods")),
-        ...Object.fromEntries(Object.entries(BARMAID_TEXT).map(([k, v]) => [k, v])),
+        ...BARMAID_TEXT,
       };
     }
   }

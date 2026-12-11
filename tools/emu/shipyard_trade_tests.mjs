@@ -51,7 +51,7 @@ export async function testShipyardTrades(M, withFakeDom, test, names) {
     const buy = (replace = true) => {
       tab(1);
       if (replace) click(el => el.textContent.startsWith("替换 "), 1);
-      click(el => el.textContent.startsWith(M.UI_STR.shipyardTabs[1] + "（"));
+      click(el => el.textContent.startsWith("买旧船（"));
     };
     const opened = M.runDomShipyardWorkbench(b);
     try { await scenario({ m, b, slot, buy, tab, click }); }
@@ -127,7 +127,7 @@ export async function testShipyardTrades(M, withFakeDom, test, names) {
       slot(1).ship = slot(0).ship;
       const before = recordBytes(m, 0), money = b.money;
       tab(3); click(el => el.classList.contains("uw2-row-card"), 1);
-      click(el => el.textContent.startsWith(M.UI_STR.shipyardTabs[3] + "（"));
+      click(el => el.textContent.startsWith("卖船（"));
       assert.equal(b.slotState(1), 0); assert.ok(b.money > money);
       assert.deepEqual(recordBytes(m, 0), before);
     }));

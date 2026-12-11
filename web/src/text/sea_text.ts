@@ -17,9 +17,5 @@ export const SEA_TEXT = {
   scShip: "%-14s",
   nl: "\n",
   scPort: "船长，那是%s港。",
-  destPrompt: " 请指定目的地 ",
   seaEvent: "船长！不得了啦！快看海面上！\n",
-  lsShip: "%s号",
-  lsPad: " ",
-  lsWater: "%4d/%4d",
 } as const;

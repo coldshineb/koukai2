@@ -25,7 +25,7 @@ export async function testSeaExploration({ M, test, withFakeDom, createHubHarnes
     const entries = []; s.enterSea = opts => { entries.push(opts); m.globals.port = 255; };
     s.foodDaily = s.waterDaily = () => {};
     const open = M.runDomWharfWorkbench(s.b);
-    const button = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === M.UI_STR.wharfDepart)[0];
+    const button = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "出航")[0];
     assert.ok(button && !button.disabled);
     button.dispatch("click", {});
     await open;

@@ -4,9 +4,10 @@ import { GameConst, TreatyFlag } from "../../model/flags.ts";
 import { getCountryExtra, getWorkState, setWorkCurParam, WorldConst } from "../../model/world_helpers.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
-import { UI_STR } from "../strings.ts";
 import type { Office } from "../../scenes/office.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16 } from "./shared.ts";
+
+const OFFICE_TABS = ["工作介绍", "各国情报"] as const;
 
 type QuestHint = { text: string; officeMap?: true };
 
@@ -65,7 +66,7 @@ function resolveJobHint(office: Office): QuestHint {
 export async function runDomOfficeWorkbench(office: Office): Promise<void> {
   const b = office.b, c = office.c, m = office.m, g = m.globals;
   const portName = cleanText(m.port(b.port).name);
-  const tabLabels = [...UI_STR.officeTabs];
+  const tabLabels = [...OFFICE_TABS];
   const nationNames = office.nations.slice(0, 6).map((raw: string) => cleanText(raw).replace(/\s+/g, ""));
   const initGreet = capMsg(c, 0x55);
 

@@ -12,6 +12,8 @@ import { UI_STR } from "./strings.ts";
 import { formatGaidenLogEntry } from "../game/gaiden_info.ts";
 import { renderPersonDetailsCard, renderPersonIdentityHead, renderPersonListItem, renderPersonStatGrid, renderShipDetailsCard } from "./info_cards.ts";
 import { s16, umin, element, mountMateWageForm } from "./info_modal/lord.ts";
+
+const INFO_TABS = ["舰队与积载", "人物", "发现物", "航海日志"] as const;
 export { runDomLordModal } from "./info_modal/lord.ts";
 
 export const INFO_HUB_TAB = {
@@ -26,7 +28,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, p = cmd.p, art = c.art;
   const dec = (bts: string) => cleanText(bts);
 
-  const tabLabels = [...UI_STR.infoTabs];
+  const tabLabels = [...INFO_TABS];
   const infoTitle = UI_STR.cmdButtons[0];
 
   const hasShips = () => b.fleetShips() > 0;
