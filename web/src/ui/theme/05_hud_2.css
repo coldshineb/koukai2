@@ -498,6 +498,114 @@ body[data-uw2-battle="1"] .uw2-dialog-floating {
   padding: 10px 14px;
   min-width: 132px;
 }
+.uw2-duel-stage {
+  position: absolute;
+  left: 50%;
+  top: 49%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  grid-template-columns: auto minmax(120px, 180px) auto;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  pointer-events: none;
+}
+.uw2-duel-fighter-box {
+  pointer-events: auto;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px;
+  border-radius: 14px;
+  box-shadow: 0 18px 42px rgba(4, 9, 18, 0.55);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.uw2-duel-fighter-box.enemy {
+  border-color: rgba(196, 72, 62, 0.52);
+}
+.uw2-duel-fighter-box.hero {
+  border-color: rgba(56, 158, 106, 0.52);
+}
+.uw2-duel-lunge-r {
+  transform: translateX(18px) scale(1.03);
+}
+.uw2-duel-lunge-l {
+  transform: translateX(-18px) scale(1.03);
+}
+.uw2-duel-stage-port {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.uw2-duel-stage-port-img {
+  width: 144px;
+  height: 176px;
+  border-radius: 10px;
+}
+.uw2-duel-stage-move {
+  position: absolute;
+  bottom: -14px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #fff8ea;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+  white-space: nowrap;
+}
+.uw2-duel-stage-move.atk {
+  background: linear-gradient(180deg, #c94638, #94261c);
+  border: 1px solid rgba(255, 206, 178, 0.45);
+}
+.uw2-duel-stage-move.def {
+  background: linear-gradient(180deg, #2d6fa3, #1d4a70);
+  border: 1px solid rgba(186, 224, 255, 0.45);
+}
+.uw2-duel-stage-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+}
+.uw2-duel-stage-vs {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #f6dfad;
+  background: rgba(12, 20, 34, 0.72);
+  border: 1px solid rgba(226, 186, 112, 0.42);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.uw2-duel-stage-result {
+  font-size: 28px;
+  font-weight: 900;
+  padding: 8px 22px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+.uw2-duel-stage-result.hit {
+  color: #fff6e8;
+  background: linear-gradient(180deg, #d64538, #9b2319);
+  border: 1px solid rgba(255, 212, 168, 0.5);
+}
+.uw2-duel-stage-result.block {
+  color: #e6f2ff;
+  background: linear-gradient(180deg, #2f6999, #1c4466);
+  border: 1px solid rgba(178, 218, 255, 0.45);
+}
+.uw2-duel-stage-result.ko {
+  color: #ffe89e;
+  background: linear-gradient(180deg, #a6221a, #64110c);
+  border: 1px solid rgba(255, 218, 130, 0.65);
+}
 .uw2-duel-crest-head {
   display: inline-flex;
   align-items: center;

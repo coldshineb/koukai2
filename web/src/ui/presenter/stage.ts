@@ -15,7 +15,7 @@ import { getSharedStageRenderer } from "../../renderer/stage_gl.ts";
 import { hideDomWorldHud } from "../world_hud.ts";
 import { fadeOutDomTitleScreen, hasActiveDomTitleScreen, setDomTitleEntryLocked, setDomTitleWarmupStatus } from "../title_screen.ts";
 import { BATTLE_VIEWPORT, hideDomBattleHud, renderWideBattle } from "../battle_hud.ts";
-import { hideDomDuelHud, renderWideDuel, selectGaidenDuelFighter, syncDomDuelHud } from "../duel_hud.ts";
+import { hideDomDuelHud, renderWideDuel, syncDomDuelHud } from "../duel_hud.ts";
 import type { GameUI } from "../presenter.ts";
 import type { UiStageSnapshot } from "./shared.ts";
 import { cleanText } from "../../text/text_util.ts";
@@ -444,30 +444,6 @@ export function createStageApi(ui: GameUI): IGameUIStage {
           art.preloadUrls(urls).catch(() => {}),
           new Promise<void>(r => setTimeout(r, 2000)),
         ]);
-      },
-      preloadDuelAssets: async ({ bgMode, hero, oppPortrait, isGaiden }) => {
-        if (!ui.c.art) return;
-        const art = ui.c.art;
-        const dm = art.manifest?.duel;
-        const bgEntry = bgMode === "port" ? art.graphEntry?.("GRAPH.DAT", 0x18) : null;
-        const bgUrl =
-          bgMode === "cliff"
-            ? art.backgroundUrl?.("ending_cliff")
-            : bgMode === "port"
-              ? bgEntry
-                ? `${art.baseUrl}/${bgEntry.path}`
-                : null
-              : art.backgroundUrl?.("duel_bg");
-        const fHero = selectGaidenDuelFighter(0, hero, 0, isGaiden);
-        const fOpp = selectGaidenDuelFighter(1, hero, oppPortrait, isGaiden);
-        const fighterUrl = (key: string) =>
-          art.duelFighter?.(key)?.url ?? (dm?.fighters?.[key] ? `${art.baseUrl}/${dm.fighters[key].path}` : null);
-        const urls = [
-          bgUrl,
-          fighterUrl(fHero),
-          fighterUrl(fOpp),
-        ].filter(Boolean) as string[];
-        if (urls.length) await art.preloadUrls(urls).catch(() => {});
       },
       prepareBattleStage: () => {
         if (ui.c.scr) {

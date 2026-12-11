@@ -87,7 +87,6 @@ export interface IGameUIStage {
   warmupPortByTarget?(target: { portId: number; campaign?: "uw2" | "gaiden" }): void;
   releasePortStageCaches(): void;
   preloadBattleAssets(battleScene: NavalBattle): Promise<void>;
-  preloadDuelAssets(opts: { bgMode: string; hero: number; oppPortrait: number; isGaiden: boolean }): Promise<void>;
   prepareBattleStage(): void;
   activateBattleStage(battleScene: NavalBattle): void;
   deactivateBattleStage(): void;

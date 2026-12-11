@@ -16,20 +16,6 @@ export interface ArtSheetEntry extends ArtEntry {
   count: number;
 }
 
-export interface DuelSpriteFrame {
-  drawOrigin: { column8px: number; pixelY: number };
-  atlasRect: { x: number; y: number; width: number; height: number };
-}
-
-export interface DuelFighterSheet extends ArtEntry {
-  texScale?: number;
-  actions: { body: DuelSpriteFrame[]; weaponLayers: DuelSpriteFrame[][] }[];
-}
-
-export interface DuelManifest {
-  fighters: Record<string, DuelFighterSheet>;
-}
-
 type GraphPicture = ArtEntry | { buildingId: number } | { shipTypeId: number } | { backgroundKey: string };
 
 export interface ArtManifest {
@@ -45,7 +31,6 @@ export interface ArtManifest {
   backgrounds: Record<string, ArtEntry>;
   sheets?: Record<string, ArtSheetEntry>;
   ending?: Record<string, ArtEntry>;
-  duel?: DuelManifest;
   graph?: Record<string, Record<string, GraphPicture>>;
   kaoParts?: Record<string, ArtSheetEntry>;
 }
@@ -452,15 +437,6 @@ export class ArtRegistry {
     if (ov) return this.resolve(ov, true);
     const key = name === "duel_bg" ? "duel_sea" : name;
     return this.resolve(this.manifest?.backgrounds[key]);
-  }
-
-  duelFighter(key: string): { sheet: DuelFighterSheet; url: string } | null {
-    const k = key.toLowerCase();
-    const ov = this.overlayManifest?.duel?.fighters?.[k];
-    if (ov) return { sheet: ov, url: this.resolve(ov, true)! };
-    const base = this.manifest?.duel?.fighters?.[k];
-    if (base) return { sheet: base, url: this.resolve(base, false)! };
-    return null;
   }
 
   sheet(name: string): ArtSheetEntry | null {

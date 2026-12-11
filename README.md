@@ -54,7 +54,6 @@ npm run test:domain      # 经济、舰队与海上规则
 npm run test:battle      # 海战结算与单挑回归
 npm run test:story       # 本篇剧本与委托回归
 npm run test:gaiden      # 外传战役、剧本、舰队布局、决斗与要塞
-npm run test:story:sweep # 双战役剧本入口读档一致性扫描
 npm run test:save        # 存档兼容、跨端存储与平台桥接
 npm run test:keepalive   # 标签页防休眠与紧急自动存档
 npm run test:prep && npm run test:data   # 世界初值编解码校验
@@ -73,7 +72,7 @@ uw2_remake/
 ├── web/
 │   ├── index.html       页面入口
 │   ├── bgm/             PS1 / CD30 / 外传音轨与 WAV 音效
-│   ├── assets/          美术图集（art/）、数据 JSON、外传与剧本
+│   ├── assets/          美术图集（art/）、数据 JSON、外传与剧本（scenario/storyN.json 直接手改）
 │   └── src/             引擎核心、渲染器、存档、游戏流程、场景与现代 UI
-└── tools/               静态校验、美术生成、剧情编译、打包与回归测试脚本（原版资源已一次性提取完毕，提取脚本已移除，需要时见 git 历史）
+└── tools/               静态校验、美术生成、打包与回归测试脚本（原版资源提取和剧本编译工具已移除，需要时见 git 历史）
 ```
