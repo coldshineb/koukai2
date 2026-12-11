@@ -1022,6 +1022,33 @@
           }
         }
       }
+      {
+        const m = new U.GameState().model;
+        m.globals.hero = 0;
+        const heroFleet = m.fleet(0);
+        m.person(0).fleet = 0;
+        m.person(1).fleet = 0; // 卡特琳娜大结局加入主角舰队
+        m.person(1).face |= U.PersonFace.ACTIVE;
+        for (let j = 0; j < U.GameConst.FLEET_SHIPS; j++) {
+          const sv = U.fleetShipSlot(heroFleet, j);
+          sv.flags = j === 0 ? U.ShipSlotFlag.ACTIVE : 0;
+          sv.ship = j === 0 ? 0 : 0xff;
+        }
+        const mon = new U.Monthly({
+          c: { sys: { rng: { random: () => 0 } }, prefs: U.createDefaultPrefs() },
+          m,
+          heroFleet: heroFleet.ref,
+          rnd: () => 0,
+          present: (sv) => (sv.flags & U.ShipSlotFlag.STATE_MASK) === U.ShipSlotFlag.ACTIVE,
+          strength(fl) { fl.strength = 100; },
+        });
+        for (let t = 0; t < 12; t++) mon.upgrade();
+        let activeCount = 0;
+        for (let j = 0; j < U.GameConst.FLEET_SHIPS; j++) {
+          if (U.fleetShipSlot(heroFleet, j).flags & U.ShipSlotFlag.ACTIVE) activeCount++;
+        }
+        eq("monthly.upgrade does not add ghost ships to hero fleet after recruiting rival hero", activeCount, 1);
+      }
     }
 
     console.log(`[domain_tests] passed=${passed} failed=${failed}`);

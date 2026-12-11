@@ -581,13 +581,14 @@ export class Monthly {
     for (let p = 0; p < 120; p++) {
       const pv = m.person(p);
       const fk = pv.fleet;
-      if (p === hero) continue;
+      if (p === hero || !(pv.face & PersonFace.ACTIVE)) continue;
       if (p >= 6) {
-        if (!(pv.flags & 4) || !(pv.face & PersonFace.ACTIVE) || pv.role !== 1) continue;
+        if (!(pv.flags & 4) || pv.role !== 1) continue;
         if (fk < 60 && fk % 10 < 5) continue;
       }
       if (fk >= 70) continue;
       const fl = m.fleet(fk);
+      if (fl.ref === this.ai.heroFleet) continue;
       this.ai.strength(fl);
       if (fl.strength >= hf.strength && this.rnd(3) === 0) continue;
       const c = p < 6 ? [0, 1, 2, 0, 0, 3][p] : fk % 10 >= 7 ? 2 : 1;
