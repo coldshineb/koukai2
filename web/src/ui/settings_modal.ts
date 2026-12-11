@@ -30,6 +30,11 @@ export interface DomSettingsChoice {
   get: () => string;
   set: (v: string) => void | Promise<void>;
 }
+export interface DomSettingsChoiceSection {
+  heading: string;
+  badge?: () => string;
+  choices: DomSettingsChoice[];
+}
 
 type SettingsTabId = "general" | "rules" | "assist" | "about";
 
@@ -55,6 +60,7 @@ export function runDomSettingsModal(opts: {
   title: string;
   toggles: DomSettingsToggle[];
   choices?: DomSettingsChoice[];
+  choiceSections?: DomSettingsChoiceSection[];
   sliders?: DomSettingsSlider[];
   ruleToggles?: DomSettingsToggle[];
   assistToggles?: DomSettingsToggle[];
@@ -300,7 +306,7 @@ export function runDomSettingsModal(opts: {
     const tabs: TabDef[] = [];
 
     // 1. 显示与音频
-    if (opts.toggles.length || opts.choices?.length || opts.sliders?.length) {
+    if (opts.toggles.length || opts.choices?.length || opts.choiceSections?.length || opts.sliders?.length) {
       const pane = document.createElement("section");
       pane.className = "uw2-settings-pane";
       pane.dataset.tab = "general";
@@ -311,6 +317,14 @@ export function runDomSettingsModal(opts: {
         opts.toggles.forEach(item => appendToggleRow(sec, item, true));
         opts.choices?.forEach(item => appendChoiceRow(sec, item));
         pane.appendChild(sec);
+      }
+      if (opts.choiceSections?.length) {
+        for (const group of opts.choiceSections) {
+          if (!group.choices.length) continue;
+          const sec = createSection(group.heading, group.badge);
+          group.choices.forEach(item => appendChoiceRow(sec, item));
+          pane.appendChild(sec);
+        }
       }
       if (opts.sliders?.length) {
         const sec = createSection("操作与速度");

@@ -446,7 +446,8 @@ uniform float uStormMix;
 uniform vec2 uHeroUv;
 uniform vec2 uHeroMoveDir;
 uniform float uLitDither;
-
+uniform float uShadowLevel;
+uniform float uAtmosphereLevel;
 out vec4 fragColor;
 
 const float TAU = 6.28318530718;
@@ -587,15 +588,19 @@ void main() {
 
   vec2 texel = 1.0 / uViewSize;
 
-  // 1. 连续细腻太阳斜向阴影光线步进（港口 22 步约 34px 利落单层投影；海上短步长表现山林浮雕）
+  // 1. 连续细腻太阳斜向阴影光线步进（高：22步利落投影；简：8步轻量投影；关：跳过）
   float sunShadow = 1.0;
-  if (elev < 0.36 && uOvercastMix < 0.85) {
+  if (uShadowLevel > 0.5 && elev < 0.36 && uOvercastMix < 0.85) {
     float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    vec2 rayStep = vec2(sunDir.x, sunDir.y) * texel * mix(1.55, 0.62, uIsSea);
+    bool highShadow = uShadowLevel > 1.5;
+    float stepMul = highShadow ? 1.0 : 2.6;
+    vec2 rayStep = vec2(sunDir.x, sunDir.y) * texel * mix(1.55, 0.62, uIsSea) * stepMul;
     float maxHit = 0.0;
+    int maxSteps = highShadow ? 22 : 8;
     for (int s = 1; s <= 22; s++) {
-      float fs = float(s) - 0.5 + ign * 0.85;
-      vec2 suv = clamp(vUV + rayStep * fs, vec2(0.002), vec2(0.998));
+      if (s > maxSteps) break;
+      float fs = (float(s) - 0.5 + ign * 0.85) * stepMul;
+      vec2 suv = clamp(vUV + rayStep * (float(s) - 0.5 + ign * 0.85), vec2(0.002), vec2(0.998));
       float sh = texture(uNrmTex, suv).a;
       float needed = elev + fs * mix(0.020, 0.036, uIsSea);
       float occ = smoothstep(needed, needed + 0.13, sh);
@@ -607,9 +612,9 @@ void main() {
     sunShadow = clamp(1.0 - maxHit * mix(1.0, 0.40, uOvercastMix), shadowFloor, 1.0);
   }
 
-  // 2. 接触环境光遮蔽 (Contact AO)
+  // 2. 接触环境光遮蔽 (Contact AO，仅高阴影档开启)
   float ao = 1.0;
-  if (elev < 0.30) {
+  if (uShadowLevel > 1.5 && elev < 0.30) {
     float occ = 0.0;
     for (int k = 0; k < 8; k++) {
       float ang = float(k) * 0.785398;
@@ -628,8 +633,8 @@ void main() {
   vec2 screenPx = vec2(vUV.x * uViewSize.x, (1.0 - vUV.y) * uViewSize.y);
   vec2 worldPx = screenPx + screenWorldOffset;
 
-  // 飘浮积云淡影（让昼间广阔洋面与大陆拥有鲜活天气层次）
-  if (uIsSea > 0.5 && uOvercastMix < 0.78 && uNightMix < 0.85) {
+  // 飘浮积云淡影（大气与光效：轻/全开启用）
+  if (uAtmosphereLevel > 0.5 && uIsSea > 0.5 && uOvercastMix < 0.78 && uNightMix < 0.85) {
     float cNoise = worldFbm2(worldPx / 240.0 + vec2(uTimeSec * 0.022, uTimeSec * 0.009), 288.0);
     float cloudShadow = smoothstep(0.54, 0.82, cNoise) * 0.28 * (1.0 - uOvercastMix) * (1.0 - uNightMix);
     sunShadow *= (1.0 - cloudShadow);
@@ -853,23 +858,24 @@ void main() {
     float flicker = 0.95 + 0.05 * sin(uTimeSec * 4.5 + vUV.x * 40.0 + vUV.y * 30.0);
     vec3 emTint = mix(vec3(1.18, 0.78, 0.36), albedo * 1.15 + vec3(0.10, 0.08, 0.04), 0.62);
     lit += emTint * emissive * lanternPhase * 0.78 * flicker;
-
-    // 12-tap 黄金角旋转高斯近距溢光（半径 2..8.5px，零离散拓印影）
-    float spillIgn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    float baseAng = spillIgn * TAU;
-    float spillSum = 0.0;
-    float spillW = 0.0;
-    for (int i = 0; i < 12; i++) {
-      float fi = float(i) + 0.5;
-      float r = sqrt(fi / 12.0) * 8.5;
-      float ang = baseAng + fi * 2.39996323;
-      vec2 suv = clamp(vUV + vec2(cos(ang), sin(ang)) * texel * r, vec2(0.002), vec2(0.998));
-      float w = exp(-(r * r) / 22.0);
-      spillSum += texture(uMatTex, suv).g * w;
-      spillW += w;
+    // 12-tap 黄金角旋转高斯近距溢光（大气与光效：轻/全开启用）
+    if (uAtmosphereLevel > 0.5) {
+      float spillIgn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      float baseAng = spillIgn * TAU;
+      float spillSum = 0.0;
+      float spillW = 0.0;
+      for (int i = 0; i < 12; i++) {
+        float fi = float(i) + 0.5;
+        float r = sqrt(fi / 12.0) * 8.5;
+        float ang = baseAng + fi * 2.39996323;
+        vec2 suv = clamp(vUV + vec2(cos(ang), sin(ang)) * texel * r, vec2(0.002), vec2(0.998));
+        float w = exp(-(r * r) / 22.0);
+        spillSum += texture(uMatTex, suv).g * w;
+        spillW += w;
+      }
+      float spillDamp = 1.0 - smoothstep(0.08, 0.42, emissive);
+      lit += albedo * vec3(1.05, 0.66, 0.30) * (spillSum / max(spillW, 0.001)) * lanternPhase * 0.42 * flicker * spillDamp;
     }
-    float spillDamp = 1.0 - smoothstep(0.08, 0.42, emissive);
-    lit += albedo * vec3(1.05, 0.66, 0.30) * (spillSum / max(spillW, 0.001)) * lanternPhase * 0.42 * flicker * spillDamp;
 
     // 玩家身边提灯暖光圈（海上仅微弱照亮船身附近避免深海刺眼探照光斑）
     vec2 dHero = (vUV - uHeroUv) * vec2(uViewSize.x / uViewSize.y, 1.0);
@@ -878,9 +884,8 @@ void main() {
     float heroGlow = exp(-dot(dHero, dHero) * glowRadius) * glowAmt;
     lit += albedo * vec3(1.25, 0.84, 0.44) * heroGlow;
   }
-
-  // 6. 大气斜向体积阳光束 (God Rays) & 稀疏柔光浮尘粒子
-  if (uNightMix < 0.85 && uOvercastMix < 0.8) {
+  // 6. 大气斜向体积阳光束 (God Rays，大气与光效：全开启用)
+  if (uAtmosphereLevel > 1.5 && uNightMix < 0.85 && uOvercastMix < 0.8) {
     float rayCoord = (vUV.x * 0.72 + (1.0 - vUV.y) * 0.55) * 9.0 - uTimeSec * 0.14;
     float shafts = pow(max(0.0, sin(rayCoord) * 0.5 + 0.5), 3.0) * vnoise(vec2(rayCoord * 1.3, uTimeSec * 0.18));
     float cornerMask = smoothstep(0.0, 0.85, vUV.y) * smoothstep(1.0, 0.1, vUV.x);
@@ -888,8 +893,8 @@ void main() {
     lit += rayCol * shafts * cornerMask * (0.06 - 0.04 * uNightMix);
   }
 
-  // 稀疏微光浮尘 / 夜晚萤火 (仅港内近景开启，远海大地图保持清晰视野)
-  if (uIsSea < 0.5) {
+  // 稀疏微光浮尘 / 夜晚萤火 (大气与光效：全开启用)
+  if (uAtmosphereLevel > 1.5 && uIsSea < 0.5) {
     vec2 pCoord = vUV * vec2(12.0, 7.0) + vec2(uTimeSec * 0.10, -uTimeSec * 0.06);
     vec2 cell = floor(pCoord);
     vec2 fcell = fract(pCoord);
@@ -954,7 +959,8 @@ uniform sampler2D uBloomTex;
 uniform vec2 uViewSize;
 uniform float uFade;
 uniform float uDofStrength;
-
+uniform float uBloomStrength;
+uniform float uVignetteStrength;
 out vec4 fragColor;
 
 vec3 acesFilm(vec3 x) {
@@ -984,16 +990,17 @@ void main() {
     hdr = texture(uLitTex, vUV).rgb * 2.0;
   }
 
-  vec3 bloom = texture(uBloomTex, vUV).rgb * 2.0;
-  hdr += bloom * 0.38;
+  if (uBloomStrength > 0.001) {
+    vec3 bloom = texture(uBloomTex, vUV).rgb * 2.0;
+    hdr += bloom * uBloomStrength;
+  }
 
   // ACES Filmic 色调映射 + 电影级微暗角
   vec3 mapped = acesFilm(hdr * 0.95);
   // 微弱 S 型质感对比与暖高光微润色
   mapped = mix(mapped, mapped * mapped * (3.0 - 2.0 * mapped), 0.18);
-
   vec2 vig = vUV - 0.5;
-  float vigMul = 1.0 - dot(vig, vig) * 0.42;
+  float vigMul = 1.0 - dot(vig, vig) * uVignetteStrength;
   mapped *= clamp(vigMul, 0.65, 1.0) * uFade;
 
   float finalIgn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));

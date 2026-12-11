@@ -6,6 +6,7 @@ import { bindInput } from "./app/input.ts";
 import { BGM } from "./platform/audio.ts";
 import { loadPrefs } from "./platform/prefs.ts";
 import { initUiScaleSync } from "./platform/ui_scale.ts";
+import { applyGraphicsQuality } from "./platform/graphics_quality.ts";
 import { SfxPort } from "./platform/sfx.ts";
 import { loadJSON } from "./platform/assets.ts";
 import { Palette, paletteTables } from "./app/palette.ts";
@@ -75,6 +76,7 @@ const state = GameState.fromCurrentState(world);
 
 const prefs = loadPrefs();
 state._prefs = prefs;
+applyGraphicsQuality(prefs);
 initUiScaleSync(() => state._prefs || prefs);
 initEditContextMenu();
 syncStageSize();

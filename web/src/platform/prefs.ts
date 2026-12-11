@@ -3,10 +3,20 @@ import { readNativePrefsSync, writeNativePrefs } from "./storage_bridge.ts";
 
 export type BgmPackId = "ps1" | "cd30";
 export type UiScalePref = "auto" | "1" | "1.25" | "1.5" | "1.75" | "2";
+export type GraphicsQualityPref = "low" | "medium" | "high" | "custom";
+export type GraphicsResolutionPref = "1" | "1.5" | "2";
+export type GraphicsShadowPref = "off" | "low" | "high";
+export type GraphicsAtmospherePref = "off" | "low" | "high";
+export type GraphicsPostFxPref = "off" | "low" | "high";
 
 export interface UserPrefs {
   bgmPack: BgmPackId;
   uiScale: UiScalePref;
+  graphicsQuality: GraphicsQualityPref;
+  graphicsResolution: GraphicsResolutionPref;
+  graphicsShadow: GraphicsShadowPref;
+  graphicsAtmosphere: GraphicsAtmospherePref;
+  graphicsPostFx: GraphicsPostFxPref;
   fixPirateChase: boolean;
   fixDelegateRoute: boolean;
   fixSupplyMorale: boolean;
@@ -17,10 +27,14 @@ export interface UserPrefs {
 }
 
 export const PREFS_STORAGE_KEY = "uw2.prefs.v1";
-
 export const DEFAULT_PREFS: Readonly<UserPrefs> = Object.freeze({
   bgmPack: "ps1",
   uiScale: "auto",
+  graphicsQuality: "high",
+  graphicsResolution: "2",
+  graphicsShadow: "high",
+  graphicsAtmosphere: "high",
+  graphicsPostFx: "high",
   fixPirateChase: true,
   fixDelegateRoute: true,
   fixSupplyMorale: true,
@@ -55,6 +69,53 @@ export function loadPrefs(): UserPrefs {
       parsed.uiScale === "2"
     ) {
       out.uiScale = parsed.uiScale;
+    }
+    if (
+      parsed.graphicsQuality === "low" ||
+      parsed.graphicsQuality === "medium" ||
+      parsed.graphicsQuality === "high" ||
+      parsed.graphicsQuality === "custom"
+    ) {
+      out.graphicsQuality = parsed.graphicsQuality;
+      if (parsed.graphicsQuality === "low") {
+        out.graphicsResolution = "1";
+        out.graphicsShadow = "off";
+        out.graphicsAtmosphere = "off";
+        out.graphicsPostFx = "off";
+      } else if (parsed.graphicsQuality === "medium") {
+        out.graphicsResolution = "1.5";
+        out.graphicsShadow = "low";
+        out.graphicsAtmosphere = "low";
+        out.graphicsPostFx = "low";
+      }
+    }
+    if (
+      parsed.graphicsResolution === "1" ||
+      parsed.graphicsResolution === "1.5" ||
+      parsed.graphicsResolution === "2"
+    ) {
+      out.graphicsResolution = parsed.graphicsResolution;
+    }
+    if (
+      parsed.graphicsShadow === "off" ||
+      parsed.graphicsShadow === "low" ||
+      parsed.graphicsShadow === "high"
+    ) {
+      out.graphicsShadow = parsed.graphicsShadow;
+    }
+    if (
+      parsed.graphicsAtmosphere === "off" ||
+      parsed.graphicsAtmosphere === "low" ||
+      parsed.graphicsAtmosphere === "high"
+    ) {
+      out.graphicsAtmosphere = parsed.graphicsAtmosphere;
+    }
+    if (
+      parsed.graphicsPostFx === "off" ||
+      parsed.graphicsPostFx === "low" ||
+      parsed.graphicsPostFx === "high"
+    ) {
+      out.graphicsPostFx = parsed.graphicsPostFx;
     }
     if (parsed.fixPirateChase !== undefined) out.fixPirateChase = Boolean(parsed.fixPirateChase);
     if (parsed.fixDelegateRoute !== undefined) out.fixDelegateRoute = Boolean(parsed.fixDelegateRoute);

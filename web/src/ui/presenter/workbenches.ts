@@ -188,6 +188,7 @@ export function createWorkbenches(ui: GameUI): IGameUIWorkbenches {
         },
       );
       if (!res) return -1;
+      await ui.stage.fadeTitleScreenToBlack?.();
       return await opts.applySelection(res);
     },
     runGaidenHeroIntro: (heroId: number) => runGaidenHeroIntro(c(), heroId),

@@ -166,7 +166,7 @@ export const voyageMethods = {
     const immediate = !!opts.immediate;
     if (!immediate) await palette.fadeBlack();
     this.ui.stage.releasePortStageCaches();
-    if (this.map && this.map !== this.seaBuf) this.seaBuf.set(this.map.subarray(0, 0x2400));
+    if (immediate) await this.ui.stage.preloadSeaAssets?.();
     this.map = this.seaBuf; this.chipSetName = "seachip"; this.tileCache.clear();
     if (opts.fromPort) {
       this.resetDelegateRouteState(null);

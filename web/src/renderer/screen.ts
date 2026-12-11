@@ -4,6 +4,7 @@
 import type { WideDialogState } from "../ports/protocol.ts";
 import type { ArtRegistry } from "../data/art_registry.ts";
 import { VIEW_W, VIEW_H } from "../platform/view.ts";
+import { getGraphicsQualityProfile } from "../platform/graphics_quality.ts";
 
 export const SCREEN_W = 640;
 export const SCREEN_H = 400;
@@ -75,6 +76,8 @@ export class Screen {
   layerRect: LayerRect = fitLayerRect(VIEW_W, VIEW_H);
   canvas: HTMLCanvasElement | null = null;
   dpr = 1;
+  private lastCssW = 0;
+  private lastCssH = 0;
   ctx: CanvasRenderingContext2D | null = null;
   _battleHudActive?: boolean;
   _duelHudActive?: boolean;
@@ -84,7 +87,8 @@ export class Screen {
     this.raw = new Uint8Array(48);
     if (canvas) {
       this.canvas = canvas;
-      this.dpr = typeof window !== "undefined" ? Math.min(2, Math.max(1, window.devicePixelRatio || 1)) : 1;
+      const maxDpr = getGraphicsQualityProfile().maxCanvasDpr;
+      this.dpr = typeof window !== "undefined" ? Math.min(maxDpr, Math.max(1, window.devicePixelRatio || 1)) : 1;
       canvas.width = Math.round(VIEW_W * this.dpr);
       canvas.height = Math.round(VIEW_H * this.dpr);
       this.ctx = canvas.getContext("2d", { alpha: false });
@@ -116,7 +120,10 @@ export class Screen {
   /** 根据舞台容器实际 CSS 宽高自适应调整逻辑视口，保持 1:1 正方形像素与零黑边铺满 */
   resize(cssW: number, cssH: number): void {
     if (!this.canvas || !this.ctx || !(cssW >= 64) || !(cssH >= 64)) return;
-    this.dpr = typeof window !== "undefined" ? Math.min(2, Math.max(1, window.devicePixelRatio || 1)) : 1;
+    this.lastCssW = cssW;
+    this.lastCssH = cssH;
+    const maxDpr = getGraphicsQualityProfile().maxCanvasDpr;
+    this.dpr = typeof window !== "undefined" ? Math.min(maxDpr, Math.max(1, window.devicePixelRatio || 1)) : 1;
     const vh = cssH <= 540
       ? 540
       : cssH <= 760
@@ -131,6 +138,20 @@ export class Screen {
     if (this.canvas.width !== pw || this.canvas.height !== ph) {
       this.canvas.width = pw;
       this.canvas.height = ph;
+    }
+    this.dirty = true;
+  }
+
+  /** 画质或缩放变更后按最近一次容器尺寸重新计算画布物理分辨率 */
+  refreshSize(): void {
+    if (this.lastCssW >= 64 && this.lastCssH >= 64) {
+      this.resize(this.lastCssW, this.lastCssH);
+      return;
+    }
+    const rect = this.canvas?.getBoundingClientRect?.();
+    if (rect && rect.width >= 64 && rect.height >= 64) {
+      this.resize(rect.width, rect.height);
+      return;
     }
     this.dirty = true;
   }

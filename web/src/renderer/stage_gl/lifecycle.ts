@@ -2,7 +2,6 @@
 // 这组方法由 stage_gl.ts 的 mixinMethods 挂到 StagePortRenderer.prototype 上； 方法里的 this 即 StagePortRenderer（ThisType）。
 import type { StagePortRenderer } from "../stage_gl.ts";
 import { VS_QUAD, FS_TERRAIN_GBUF, VS_SPRITE, FS_SPRITE, VS_BLD, FS_BLD, FS_SCENE_LIGHT, FS_BLOOM_EXTRACT, FS_BLOOM_BLUR, FS_FINAL } from "../stage_gl/shaders.ts";
-import { startProgram } from "./util.ts";
 
 export const lifecycleMethods = {
 
@@ -41,24 +40,18 @@ export const lifecycleMethods = {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
 
-    this.pendingPrograms = [
-      startProgram(gl, VS_QUAD, FS_TERRAIN_GBUF),
-      startProgram(gl, VS_SPRITE, FS_SPRITE),
-      startProgram(gl, VS_BLD, FS_BLD),
-      startProgram(gl, VS_QUAD, FS_SCENE_LIGHT),
-      startProgram(gl, VS_QUAD, FS_BLOOM_EXTRACT),
-      startProgram(gl, VS_QUAD, FS_BLOOM_BLUR),
-      startProgram(gl, VS_QUAD, FS_FINAL),
+    // 按需分帧错峰启动 7 套着色器编译，避免标题界面首帧同步编译导致掉帧卡顿
+    this.pendingPrograms = [];
+    this.programQueue = [
+      { field: "progTerrain", vs: VS_QUAD, fs: FS_TERRAIN_GBUF },
+      { field: "progSprite", vs: VS_SPRITE, fs: FS_SPRITE },
+      { field: "progBld", vs: VS_BLD, fs: FS_BLD },
+      { field: "progLight", vs: VS_QUAD, fs: FS_SCENE_LIGHT },
+      { field: "progBloomExt", vs: VS_QUAD, fs: FS_BLOOM_EXTRACT },
+      { field: "progBloomBlur", vs: VS_QUAD, fs: FS_BLOOM_BLUR },
+      { field: "progFinal", vs: VS_QUAD, fs: FS_FINAL },
     ];
-    this.totalPrograms = this.pendingPrograms.length;
-    this.progTerrain = this.pendingPrograms[0].prog;
-    this.progSprite = this.pendingPrograms[1].prog;
-    this.progBld = this.pendingPrograms[2].prog;
-    this.progLight = this.pendingPrograms[3].prog;
-    this.progBloomExt = this.pendingPrograms[4].prog;
-    this.progBloomBlur = this.pendingPrograms[5].prog;
-    this.progFinal = this.pendingPrograms[6].prog;
-
+    this.totalPrograms = this.programQueue.length;
     const texMap = gl.createTexture();
     const texGroundMap = gl.createTexture();
     if (!texMap || !texGroundMap) throw new Error("WebGL2 map texture allocation failed");
@@ -75,17 +68,15 @@ export const lifecycleMethods = {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    // 立即派发着色器编译命令到 GPU 进程，真正触发 KHR_parallel_shader_compile 后台并行编译
-    gl.flush();
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   },
 
   handleContextLost(): void {
     this.contextLost = true;
     this.lostSinceForegroundMs = (typeof document === "undefined" || !document.hidden) ? performance.now() : 0;
     this.pendingPrograms = [];
-    this.imgTexCache.clear();
-    this.uCache.clear();
-    this.fboGbuf = null;
+    this.programQueue = [];
     this.texGCol = null;
     this.texGNrm = null;
     this.texGMat = null;

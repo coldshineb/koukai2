@@ -1,7 +1,25 @@
 // ui/settings_controller.ts — 环境设置弹窗控制器
 import { createDefaultPrefs, DEFAULT_PREFS, RULE_TOGGLE_KEYS, savePrefs } from "../platform/prefs.ts";
-import type { RuleToggleKey, UiScalePref } from "../platform/prefs.ts";
+import type {
+  GraphicsAtmospherePref,
+  GraphicsPostFxPref,
+  GraphicsQualityPref,
+  GraphicsResolutionPref,
+  GraphicsShadowPref,
+  RuleToggleKey,
+  UiScalePref,
+} from "../platform/prefs.ts";
 import { applyUiScale, UI_SCALE_OPTIONS } from "../platform/ui_scale.ts";
+import {
+  applyGraphicsPresetToPrefs,
+  applyGraphicsQuality,
+  detectGraphicsPreset,
+  GRAPHICS_ATMOSPHERE_OPTIONS,
+  GRAPHICS_POSTFX_OPTIONS,
+  GRAPHICS_QUALITY_OPTIONS,
+  GRAPHICS_RESOLUTION_OPTIONS,
+  GRAPHICS_SHADOW_OPTIONS,
+} from "../platform/graphics_quality.ts";
 import { formatBuildTimestamp, getBuildBadgeLabel, getBuildInfo } from "../platform/build_info.ts";
 import { runDomSettingsModal } from "./settings_modal.ts";
 import { openDomUpdateModal } from "./update_modal.ts";
@@ -30,6 +48,16 @@ export async function runDomSettings(ctx: any): Promise<void> {
       savePrefs(prefs);
     },
   }));
+  const syncGraphics = () => {
+    savePrefs(prefs);
+    applyGraphicsQuality(prefs);
+    ctx?.scr?.refreshSize?.();
+    if (ctx?.scr) ctx.scr.dirty = true;
+  };
+  const presetLabel = () => {
+    const cur = detectGraphicsPreset(prefs);
+    return GRAPHICS_QUALITY_OPTIONS.find(o => o.value === cur)?.label ?? "高";
+  };
   await runDomSettingsModal({
     title: "设置",
     toggles: [
@@ -67,6 +95,67 @@ export async function runDomSettings(ctx: any): Promise<void> {
           applyUiScale(prefs);
           if (ctx?.scr) ctx.scr.dirty = true;
         },
+      },
+    ],
+    choiceSections: [
+      {
+        heading: "画面与特效",
+        badge: presetLabel,
+        choices: [
+          {
+            label: "画质预设",
+            options: GRAPHICS_QUALITY_OPTIONS,
+            get: () => detectGraphicsPreset(prefs),
+            set: (v: string) => {
+              applyGraphicsPresetToPrefs(prefs, v as GraphicsQualityPref);
+              syncGraphics();
+            },
+          },
+          {
+            label: "渲染清晰度",
+            hint: "画布与 WebGL 物理像素上限，2x 最锐利，1x 最省 GPU",
+            options: GRAPHICS_RESOLUTION_OPTIONS,
+            get: () => prefs.graphicsResolution ?? "2",
+            set: (v: string) => {
+              prefs.graphicsResolution = v as GraphicsResolutionPref;
+              prefs.graphicsQuality = detectGraphicsPreset(prefs);
+              syncGraphics();
+            },
+          },
+          {
+            label: "阴影与遮蔽",
+            hint: "控制建筑与地形太阳投影步进及接触环境光遮蔽",
+            options: GRAPHICS_SHADOW_OPTIONS,
+            get: () => prefs.graphicsShadow ?? "high",
+            set: (v: string) => {
+              prefs.graphicsShadow = v as GraphicsShadowPref;
+              prefs.graphicsQuality = detectGraphicsPreset(prefs);
+              syncGraphics();
+            },
+          },
+          {
+            label: "大气与光效",
+            hint: "控制窗灯溢光、海面云影、斜向阳光束与浮尘萤火",
+            options: GRAPHICS_ATMOSPHERE_OPTIONS,
+            get: () => prefs.graphicsAtmosphere ?? "high",
+            set: (v: string) => {
+              prefs.graphicsAtmosphere = v as GraphicsAtmospherePref;
+              prefs.graphicsQuality = detectGraphicsPreset(prefs);
+              syncGraphics();
+            },
+          },
+          {
+            label: "后期特效",
+            hint: "控制 HDR 泛光、移轴微距景深与画面四周暗角",
+            options: GRAPHICS_POSTFX_OPTIONS,
+            get: () => prefs.graphicsPostFx ?? "high",
+            set: (v: string) => {
+              prefs.graphicsPostFx = v as GraphicsPostFxPref;
+              prefs.graphicsQuality = detectGraphicsPreset(prefs);
+              syncGraphics();
+            },
+          },
+        ],
       },
     ],
     ruleToggles,

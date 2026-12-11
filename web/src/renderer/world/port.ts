@@ -1,6 +1,7 @@
 // renderer/world/port.ts — 港口宽屏渲染
 import { ItemFlag } from "../../model/flags.ts";
 import { VIEW_W, VIEW_H } from "../../platform/view.ts";
+import { getGraphicsQualityProfile } from "../../platform/graphics_quality.ts";
 import type { Screen } from "../screen.ts";
 import type { PortScene } from "../../scenes/port.ts";
 import { getSharedStageRenderer, type StageBuilding, type StageSprite } from "../stage_gl.ts";
@@ -238,11 +239,14 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
       chNrmS.ready
     ) {
       const { mode, fade } = calcFadeFactor(scr, portMode);
+      const q = getGraphicsQualityProfile();
+      const baseRw = scr?.canvas?.width || vw;
+      const baseRh = scr?.canvas?.height || vh;
       const glOut = glLive.render({
         vw,
         vh,
-        rw: scr?.canvas?.width || vw,
-        rh: scr?.canvas?.height || vh,
+        rw: Math.max(1, Math.round(baseRw * q.stageScale)),
+        rh: Math.max(1, Math.round(baseRh * q.stageScale)),
         mapBytes,
         mapW: P_MAP_W,
         mapH: P_MAP_W,
@@ -309,7 +313,7 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
           ...(useGlPortShips ? [portShipsAlbS, portShipsNrmS] : []),
           ...(useGlPortProps ? [propsAlbS, propsNrmS] : []),
         ]);
-        ctx.imageSmoothingEnabled = glOut.width !== (scr?.canvas?.width || vw);
+        ctx.imageSmoothingEnabled = glOut.width !== baseRw || glOut.height !== baseRh;
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(glOut, 0, 0, glOut.width, glOut.height, 0, 0, vw, vh);
         if (!scr?._skipHud) drawFloatingHud(portScene, false);

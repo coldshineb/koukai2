@@ -1,11 +1,30 @@
 // renderer/stage_gl/warmup.ts — StagePortRenderer: 着色器编译进度与管线预热
 // 这组方法由 stage_gl.ts 的 mixinMethods 挂到 StagePortRenderer.prototype 上； 方法里的 this 即 StagePortRenderer（ThisType）。
 import type { StagePortRenderer } from "../stage_gl.ts";
-import { finalizeProgram } from "./util.ts";
+import { finalizeProgram, startProgram } from "./util.ts";
 
 export const warmupMethods = {
 
+  /** 增量启动 1 套着色器编译与链接（用于主标题后台错峰预热，避免单帧主线程卡顿） */
+  startNextProgram(): boolean {
+    if (!this.isReady() || this.programQueue.length === 0) return false;
+    const spec = this.programQueue.shift()!;
+    const item = startProgram(this.gl, spec.vs, spec.fs);
+    this[spec.field] = item.prog;
+    this.pendingPrograms.push(item);
+    this.gl.flush();
+    return true;
+  },
+
+  /** 确保全部 7 套着色器均已提交到 GPU 队列 */
+  ensureAllProgramsStarted(): void {
+    while (this.programQueue.length > 0) {
+      if (!this.startNextProgram()) break;
+    }
+  },
+
   finalizePendingPrograms(): void {
+    this.ensureAllProgramsStarted();
     if (this.pendingPrograms.length === 0) return;
     for (const item of this.pendingPrograms) {
       finalizeProgram(this.gl, item);
@@ -13,7 +32,33 @@ export const warmupMethods = {
     this.pendingPrograms = [];
   },
 
+  /**
+   * 标题界面后台无阻塞单步编译：
+   * 1. 每次最多启动 1 套着色器；
+   * 2. 若支持 KHR_parallel_shader_compile，每次最多回收 1 套已编译完成的着色器；
+   * 3. 若浏览器不支持并行编译扩展，不在主标题同步阻塞查询 LINK_STATUS，留到进游戏黑屏阶段统一收尾。
+   */
+  stepBackgroundCompile(): boolean {
+    if (!this.isReady()) return true;
+    if (this.programQueue.length > 0) {
+      this.startNextProgram();
+      return false;
+    }
+    if (this.pendingPrograms.length === 0) return true;
+    if (!this.parallelCompileExt) return true;
+    for (let i = 0; i < this.pendingPrograms.length; i++) {
+      const item = this.pendingPrograms[i];
+      if (this.gl.getProgramParameter(item.prog, this.parallelCompileExt.COMPLETION_STATUS_KHR)) {
+        this.pendingPrograms.splice(i, 1);
+        finalizeProgram(this.gl, item);
+        break;
+      }
+    }
+    return this.pendingPrograms.length === 0;
+  },
+
   areProgramsCompiled(): boolean {
+    if (this.programQueue.length > 0) return false;
     if (this.pendingPrograms.length === 0) return true;
     if (this.parallelCompileExt) {
       for (const item of this.pendingPrograms) {
@@ -29,26 +74,25 @@ export const warmupMethods = {
   /** 非阻塞读取当前 7 套着色器的并行编译完成进度 */
   getCompileProgress(): { done: number; total: number } {
     const total = this.totalPrograms || 7;
-    if (this.pendingPrograms.length === 0) return { done: total, total };
+    const started = total - this.programQueue.length;
+    const finalized = Math.max(0, started - this.pendingPrograms.length);
+    if (this.pendingPrograms.length === 0) return { done: finalized, total };
     if (this.parallelCompileExt) {
-      let done = 0;
+      let readyPending = 0;
       for (const item of this.pendingPrograms) {
         if (this.gl.getProgramParameter(item.prog, this.parallelCompileExt.COMPLETION_STATUS_KHR)) {
-          done++;
+          readyPending++;
         }
       }
-      return { done, total };
+      return { done: finalized + readyPending, total };
     }
-    return { done: 0, total };
+    return { done: finalized, total };
   },
 
-  /** 在主标题空闲期分步完成着色器链接与渲染目标 FBO 预分配，避免首次进港时卡顿 */
-  pollWarmup(vw = 1280, vh = 720): boolean {
+  /** 在主标题空闲期无阻塞分步推进着色器编译，不提前分配大尺寸 FBO 避免卡顿 */
+  pollWarmup(_vw = 1280, _vh = 720): boolean {
     if (!this.isReady()) return true;
-    if (!this.areProgramsCompiled()) return false;
-    this.ensureTargets(vw, vh);
-    this.gl.flush();
-    return true;
+    return this.stepBackgroundCompile();
   },
 
   flush(): void {
@@ -195,9 +239,10 @@ export const warmupMethods = {
       gl.uniform2f(this.uLoc(this.progLight, "uHeroUv"), 0.5, 0.5);
       gl.uniform2f(this.uLoc(this.progLight, "uHeroMoveDir"), 0, 0);
       gl.uniform1f(this.uLoc(this.progLight, "uLitDither"), this.litIsFloat ? 0.0 : 1.0 / 255.0);
+      gl.uniform1f(this.uLoc(this.progLight, "uLitDither"), this.litIsFloat ? 0.0 : 1.0 / 255.0);
+      gl.uniform1f(this.uLoc(this.progLight, "uShadowLevel"), 2.0);
+      gl.uniform1f(this.uLoc(this.progLight, "uAtmosphereLevel"), 2.0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-      // 4. Pass 3 Bloom Extract + Blur
       const bw = Math.max(64, Math.floor(vw / 4));
       const bh = Math.max(64, Math.floor(vh / 4));
       gl.viewport(0, 0, bw, bh);
@@ -233,8 +278,9 @@ export const warmupMethods = {
       gl.uniform2f(this.uLoc(this.progFinal, "uViewSize"), vw, vh);
       gl.uniform1f(this.uLoc(this.progFinal, "uFade"), 1.0);
       gl.uniform1f(this.uLoc(this.progFinal, "uDofStrength"), 0.45);
+      gl.uniform1f(this.uLoc(this.progFinal, "uBloomStrength"), 0.38);
+      gl.uniform1f(this.uLoc(this.progFinal, "uVignetteStrength"), 0.42);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-
       gl.flush();
       if (gl.isContextLost()) {
         this.handleContextLost();

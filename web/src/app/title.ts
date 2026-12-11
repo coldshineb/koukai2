@@ -134,6 +134,9 @@ export class Title {
   }
 
   private async applySnapshot(snapshot: NamedWorldState, extraTradeLogs?: ExtraTradeLogRecord[]): Promise<void> {
+    if (this.ui.stage.hasActiveTitleScreen()) {
+      await this.ui.stage.fadeTitleScreenToBlack?.();
+    }
     if (this.c.campaign !== snapshot.campaign) {
       await activateCampaign(this.c, snapshot.campaign, { skipStateReset: true, heroId: snapshot.globals.hero });
     }

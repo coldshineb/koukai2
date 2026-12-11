@@ -5,7 +5,7 @@
 //   Pass 3 & 4 (Bloom + Tilt-Shift): 1/4 分辨率 HDR 泛光提取与双向高斯模糊 + 上下移轴景深微距虚化 + ACES 电影级色调映射
 // 类壳（字段 / 构造）在这里，方法按主题分在 renderer/stage_gl/*.ts，GLSL 源码在 stage_gl/shaders.ts。
 import { mixinMethods,  } from "./stage_gl/util.ts";
-import type { TexEntry, PendingProgram } from "./stage_gl/types.ts";
+import type { TexEntry, PendingProgram, ProgramSpec } from "./stage_gl/types.ts";
 import { lifecycleMethods, type LifecycleMethods } from "./stage_gl/lifecycle.ts";
 import { texturesMethods, type TexturesMethods } from "./stage_gl/textures.ts";
 import { warmupMethods, type WarmupMethods } from "./stage_gl/warmup.ts";
@@ -51,6 +51,7 @@ export class StagePortRenderer {
   imgTexCache = new Map<string, TexEntry>();
   uCache = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   pendingPrograms: PendingProgram[] = [];
+  programQueue: ProgramSpec[] = [];
   totalPrograms = 0;
   parallelCompileExt: { COMPLETION_STATUS_KHR: number } | null = null;
   contextLost = false;

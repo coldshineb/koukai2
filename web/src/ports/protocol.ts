@@ -82,6 +82,7 @@ export interface IGameUIStage {
   fadeTitleIn(): Promise<void>;
   preloadTitleAssets(loadPortAssets: () => Promise<PortAssets>): void;
   preloadPortAssets(portScene: PortScene, opts?: { background?: boolean }): Promise<void>;
+  preloadSeaAssets?(): Promise<void>;
   warmupPortByTarget?(target: { portId: number; campaign?: "uw2" | "gaiden" }): void;
   releasePortStageCaches(): void;
   preloadBattleAssets(battleScene: NavalBattle): Promise<void>;
@@ -90,6 +91,7 @@ export interface IGameUIStage {
   deactivateBattleStage(): void;
   releaseAllStageCaches(): void;
   hasActiveTitleScreen(): boolean;
+  fadeTitleScreenToBlack?(): Promise<void>;
   fadeOutTitleScreen(): Promise<void>;
   toggleSeaAnchor(opts: {
     stopped: boolean;

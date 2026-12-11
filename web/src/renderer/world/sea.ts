@@ -3,12 +3,14 @@ import { NAVIGATION_STEPS } from "../../data/sea_rules.ts";
 import { FleetFlag, GameConst } from "../../model/flags.ts";
 import { WorldConst, fleetByRef, fleetShipSlot } from "../../model/world_helpers.ts";
 import { VIEW_W, VIEW_H } from "../../platform/view.ts";
+import { getGraphicsQualityProfile } from "../../platform/graphics_quality.ts";
 import type { Screen } from "../screen.ts";
 import type { FleetView, WorldModel } from "../../model/schema_views.ts";
 import type { SeaScene } from "../../scenes/sea.ts";
 import { getSharedStageRenderer, type StageSprite } from "../stage_gl.ts";
 import { SEA_WORLD_H, SEA_WORLD_W, seaChunkWmRefBox, seaChunkCache, seaChunkTmpBox, seaVisBiasSceneBox, seaVisClampBias, seaChunkDiscSigBox, seaBufKeyBox, seaBufCacheBox, lastSeaReadyBox, seaWaitStartMsBox, drawFloatingHud, getWideStageCtx, wideStageCanvasBox } from "./stage.ts";
 import { P_MAP_W, wrapMod, clamp, wrapSignedDelta, nowMs, TILE, resolveGlTex, portModeFromTime, calcFadeFactor, evictUploadedGlImages, drawSheetTileDirect, applyAtmosphereTint } from "./tiles.ts";
+
 
 function calcSeaDiscoverySig(m: WorldModel): number {
   let sig = 0;
@@ -462,11 +464,14 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
           heroMoveDir = [Math.sin(ang), -Math.cos(ang)];
         }
       }
+      const q = getGraphicsQualityProfile();
+      const baseRw = scr?.canvas?.width || vw;
+      const baseRh = scr?.canvas?.height || vh;
       const glOut = glLive.render({
         vw,
         vh,
-        rw: scr?.canvas?.width || vw,
-        rh: scr?.canvas?.height || vh,
+        rw: Math.max(1, Math.round(baseRw * q.stageScale)),
+        rh: Math.max(1, Math.round(baseRh * q.stageScale)),
         mapBytes: seaBuf,
         mapW: padW,
         mapH: padH,
@@ -505,7 +510,7 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
         lastSeaReadyBox.v = true;
         seaWaitStartMsBox.v = 0;
         evictUploadedGlImages(art, [albS, nrmS, matS, shipsAlbS, shipsNrmS]);
-        ctx.imageSmoothingEnabled = glOut.width !== (scr?.canvas?.width || vw);
+        ctx.imageSmoothingEnabled = glOut.width !== baseRw || glOut.height !== baseRh;
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(glOut, 0, 0, glOut.width, glOut.height, 0, 0, vw, vh);
         drawFloatingHud(seaScene, true);

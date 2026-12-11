@@ -33,6 +33,8 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
       ctx.art.groundNormalUrl?.(),
       ctx.art.doorArrowsUrl?.(),
       ctx.art.doorArrowsNormalUrl?.(),
+      ctx.art.portPropsUrl?.(),
+      ctx.art.portPropsNormalUrl?.(),
       ctx.art.buildingAtlasUrl?.(styleIdx),
       ctx.art.buildingAtlasNormalUrl?.(styleIdx),
       ctx.art.buildingAtlasMatUrl?.(styleIdx),

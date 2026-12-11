@@ -13,7 +13,8 @@ import { resolvePersonSpeakerName } from "../../game/speaker_names.ts";
 import { releaseWorldRendererCaches, renderWidePort, renderWideSea } from "../../renderer/world.ts";
 import { getSharedStageRenderer } from "../../renderer/stage_gl.ts";
 import { hideDomWorldHud } from "../world_hud.ts";
-import { fadeOutDomTitleScreen, hasActiveDomTitleScreen, setDomTitleEntryLocked, setDomTitleWarmupStatus } from "../title_screen.ts";
+import { fadeDomTitleScreenToBlack, fadeOutDomTitleScreen, hasActiveDomTitleScreen, setDomTitleWarmupStatus } from "../title_screen.ts";
+import { loadGaidenAssets } from "../../game/gaiden_assets.ts";
 import { BATTLE_VIEWPORT, hideDomBattleHud, renderWideBattle } from "../battle_hud.ts";
 import { hideDomDuelHud, renderWideDuel, syncDomDuelHud } from "../duel_hud.ts";
 import type { GameUI } from "../presenter.ts";
@@ -158,135 +159,102 @@ export function createStageApi(ui: GameUI): IGameUIStage {
         ui.c.palette.writeDAC();
       },
       preloadTitleAssets: loadPortAssets => {
-        if (!ui.c.art) {
-          ui.unlockTitleEntry();
-          return;
-        }
-        if (ui._titleWarmupActive) {
-          if (!ui._initialWarmupDone) setDomTitleEntryLocked(true);
-          return;
-        }
-        if (ui._titleWarmupScheduled && ui._initialWarmupDone && getSharedStageRenderer()?.isPipelineWarmed?.()) {
-          ui.unlockTitleEntry();
-          return;
-        }
-        if (!ui._initialWarmupDone) {
-          setDomTitleEntryLocked(true);
-          setTimeout(() => {
-            if (!ui._initialWarmupDone) ui.unlockTitleEntry();
-          }, 8000);
-        }
+        // 绝不锁定主标题入口：允许玩家随时立即点击「继续进度 / 开始新航海 / 预制剧本 / 存档管理」
+        ui.unlockTitleEntry();
+        if (!ui.c.art) return;
+        if (ui._titleWarmupActive || ui._titleWarmupScheduled) return;
+        ui._titleWarmupScheduled = true;
+        ui._titleWarmupActive = true;
+
         for (let i = 0; i < 6; i++) {
           const u = ui.c.art.portraitUrl?.(i);
           if (u) ui.c.art.loadImage?.(u).catch(() => {});
         }
-        let portAssetsReady = Boolean(ui.c.portAssets);
-        let glWarmupDone = false;
-        let defaultWarmupStarted = false;
-        const canReportTitle = () =>
-          !ui.c.scr?.wideRenderer && ui._warmupGen === 0;
-
-        const maybeStartDefaultPortWarmup = () => {
-          if (defaultWarmupStarted || !glWarmupDone || !portAssetsReady) return;
-          defaultWarmupStarted = true;
-          if (!canReportTitle()) {
-            ui._titleWarmupActive = false;
-            ui.unlockTitleEntry();
-            return;
-          }
-          void ui.runPortTextureWarmup(ui.resolveDefaultTitleTarget(), {
-            progressStart: 0.3,
-            progressEnd: 0.92,
-            finalizePipeline: true,
-            silentIfReady: true,
-          }).finally(() => {
-            ui._titleWarmupActive = false;
-            ui.unlockTitleEntry();
-          });
-        };
 
         if (!ui.c.portAssets && !ui.c.portAssetsPromise) {
           ui.c.portAssetsPromise = loadPortAssets()
             .then(pa => {
               ui.c.portAssets = pa;
-              portAssetsReady = true;
-              maybeStartDefaultPortWarmup();
               return pa;
             })
-            .catch(() => {
-              portAssetsReady = true;
-              maybeStartDefaultPortWarmup();
-              return null;
-            });
-        } else if (ui.c.portAssetsPromise && !portAssetsReady) {
-          void ui.c.portAssetsPromise.then(() => {
-            portAssetsReady = true;
-            maybeStartDefaultPortWarmup();
-          });
+            .catch(() => null);
         }
 
-        if (ui._titleWarmupScheduled) return;
-        ui._titleWarmupScheduled = true;
-        ui._titleWarmupActive = true;
-        if (!portAssetsReady && canReportTitle()) {
-          setDomTitleWarmupStatus({ active: true, progress: 0.06, label: "正在准备航海基础数据..." });
-        }
+        const scheduleIdle = (fn: () => void, delayMs = 90) => {
+          const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+          if (typeof ric === "function") {
+            setTimeout(() => ric(fn, { timeout: 160 }), delayMs);
+          } else {
+            setTimeout(fn, delayMs);
+          }
+        };
 
-        setTimeout(() => {
-          if (ui.c.scr?.wideRenderer) {
+        const startGen = ui._warmupGen;
+        const canReportTitle = () => !ui.c.scr?.wideRenderer && ui._warmupGen === startGen;
+
+        // 主标题后台仅做错峰着色器编译与小型共享贴图预热，绝不在标题动画期间上传 4K 建筑图集或同步预热管线
+        scheduleIdle(() => {
+          if (!canReportTitle()) {
             ui._titleWarmupActive = false;
-            ui.unlockTitleEntry();
             return;
           }
           const gl = getSharedStageRenderer();
           if (!gl?.isReady?.()) {
-            glWarmupDone = true;
-            maybeStartDefaultPortWarmup();
+            ui._titleWarmupActive = false;
             return;
           }
-          if (canReportTitle()) {
-            const cp0 = gl.getCompileProgress();
+          const cp0 = gl.getCompileProgress();
+          const neededCompile = cp0.done < cp0.total;
+          if (neededCompile) {
             setDomTitleWarmupStatus({
               active: true,
-              progress: portAssetsReady ? 0.12 : 0.08,
-              label: `正在编译着色器 (${cp0.done}/${cp0.total})`,
+              progress: 0.08,
+              label: `正在后台编译着色器 (${cp0.done}/${cp0.total})`,
             });
           }
           let tries = 0;
-          const stepWarmup = () => {
-            if (ui.c.scr?.wideRenderer || !gl.isReady()) {
+          const stepCompile = () => {
+            if (!canReportTitle() || !gl.isReady()) {
               ui._titleWarmupActive = false;
-              ui.unlockTitleEntry();
               return;
             }
+            const doneNow = gl.stepBackgroundCompile() || ++tries >= 40;
             const cp = gl.getCompileProgress();
-            const doneNow = gl.pollWarmup(VIEW_W, VIEW_H) || ++tries >= 30;
             if (doneNow) {
-              glWarmupDone = true;
-              maybeStartDefaultPortWarmup();
+              if (neededCompile && canReportTitle()) {
+                setDomTitleWarmupStatus({
+                  active: true,
+                  progress: 0.5,
+                  label: `正在后台编译着色器 (${cp.total}/${cp.total})`,
+                });
+              }
+              void ui.runSharedTextureWarmup({
+                progressStart: neededCompile ? 0.5 : 0.1,
+                progressEnd: 1,
+                silent: !neededCompile,
+              }).finally(() => {
+                ui._titleWarmupActive = false;
+              });
               return;
             }
             if (canReportTitle()) {
               const frac = cp.total > 0 ? cp.done / cp.total : 1;
-              const pct = Math.min(0.28, 0.08 + frac * 0.2);
               setDomTitleWarmupStatus({
                 active: true,
-                progress: pct,
-                label: `正在编译着色器 (${cp.done}/${cp.total})`,
+                progress: Math.min(0.48, 0.08 + frac * 0.4),
+                label: `正在后台编译着色器 (${cp.done}/${cp.total})`,
               });
             }
-            setTimeout(stepWarmup, 120);
+            scheduleIdle(stepCompile, 75);
           };
-          setTimeout(stepWarmup, 120);
-        }, 60);
+          stepCompile();
+        }, 120);
       },
       warmupPortByTarget: target => {
-        void ui.runPortTextureWarmup(target, {
-          progressStart: 0.05,
-          progressEnd: 0.94,
-          finalizePipeline: true,
-          silentIfReady: true,
-        });
+        // 选角切换时不阻塞主线程上传 4K 贴图，仅对未加载的外传数据包做纯网络异步预取
+        if (target.campaign === "gaiden") {
+          void loadGaidenAssets(ui.c).catch(() => null);
+        }
       },
       preloadPortAssets: async (portScene: PortScene, opts?: { background?: boolean }) => {
         ui._warmupGen++;
@@ -295,6 +263,17 @@ export function createStageApi(ui: GameUI): IGameUIStage {
         const art = ui.c.art;
         const stIdx = portScene?.portLayout?.style;
         const gl = getSharedStageRenderer();
+        const glLive = gl?.isReady?.() ? gl : null;
+        const showPortProgress = !background && hasActiveDomTitleScreen();
+
+        if (!background && glLive) {
+          await ui.ensureGlProgramsReady({
+            showProgress: showPortProgress,
+            progressStart: 0.05,
+            progressEnd: 0.28,
+          });
+        }
+
         gl?.releaseSeaTextures?.();
         art.retainPortStyle?.(typeof stIdx === "number" ? stIdx : null);
         const entries: Array<{ key: string; url: string | null | undefined }> = [
@@ -324,14 +303,12 @@ export function createStageApi(ui: GameUI): IGameUIStage {
           (e): e is { key: string; url: string } => Boolean(e.url && !gl?.hasImageTex?.(e.key, e.url)),
         );
         if (missing.length > 0) {
-          const glLive = gl?.isReady?.() ? gl : null;
-          const showPortProgress = !background && hasActiveDomTitleScreen();
           const total = missing.length;
           let loaded = 0;
           if (showPortProgress) {
             setDomTitleWarmupStatus({
               active: true,
-              progress: 0.08,
+              progress: 0.3,
               label: `正在载入港口高清材质 (0/${total})`,
             });
           }
@@ -347,7 +324,7 @@ export function createStageApi(ui: GameUI): IGameUIStage {
                     loaded++;
                     setDomTitleWarmupStatus({
                       active: true,
-                      progress: loaded / total,
+                      progress: 0.3 + (loaded / total) * 0.62,
                       label: `正在载入港口高清材质 (${loaded}/${total})`,
                     });
                   }
@@ -361,20 +338,12 @@ export function createStageApi(ui: GameUI): IGameUIStage {
                     loaded++;
                     setDomTitleWarmupStatus({
                       active: true,
-                      progress: loaded / total,
+                      progress: 0.3 + (loaded / total) * 0.62,
                       label: `正在载入港口高清材质 (${loaded}/${total})`,
                     });
                   }
                 }),
               );
-            }
-            if (showPortProgress) {
-              setDomTitleWarmupStatus({
-                active: true,
-                done: true,
-                progress: 1,
-                label: "港口材质载入完成",
-              });
             }
           };
           if (background) {
@@ -386,9 +355,32 @@ export function createStageApi(ui: GameUI): IGameUIStage {
           } else {
             await Promise.race([
               runPreload().catch(() => {}),
-              new Promise<void>(r => setTimeout(r, 2500)),
+              new Promise<void>(r => setTimeout(r, 3500)),
             ]);
           }
+        }
+        if (!background && glLive && glLive.isReady() && !glLive.isPipelineWarmed()) {
+          if (showPortProgress) {
+            setDomTitleWarmupStatus({
+              active: true,
+              progress: 0.95,
+              label: "正在预热渲染管线...",
+            });
+            await new Promise<void>(r => requestAnimationFrame(() => r()));
+          }
+          if (glLive.isReady()) {
+            const rw = ui.c.scr?.canvas?.width || VIEW_W;
+            const rh = ui.c.scr?.canvas?.height || VIEW_H;
+            glLive.warmUpPipeline(rw, rh);
+          }
+        }
+        if (showPortProgress) {
+          setDomTitleWarmupStatus({
+            active: true,
+            done: true,
+            progress: 1,
+            label: "港口材质载入完成",
+          });
         }
         if (!background && portScene?.entrances) {
           const seen = new Set<string>();
@@ -410,6 +402,105 @@ export function createStageApi(ui: GameUI): IGameUIStage {
               }
             }, 500);
           }
+        }
+      },
+      preloadSeaAssets: async () => {
+        ui._warmupGen++;
+        if (!ui.c.art) return;
+        const art = ui.c.art;
+        const gl = getSharedStageRenderer();
+        const glLive = gl?.isReady?.() ? gl : null;
+        const showProgress = hasActiveDomTitleScreen();
+
+        if (glLive) {
+          await ui.ensureGlProgramsReady({
+            showProgress,
+            progressStart: 0.05,
+            progressEnd: 0.3,
+          });
+        }
+
+        const entries: Array<{ key: string; url: string | null | undefined }> = [
+          { key: "sea_alb", url: art.sheetUrl?.("seachip") },
+          { key: "sea_nrm", url: art.sheetNormalUrl?.("seachip") },
+          { key: "sea_mat", url: art.sheetMatUrl?.("seachip") },
+          { key: "sea_chAlb", url: art.sheetUrl?.("sea_ships") },
+          { key: "sea_chNrm", url: art.sheetNormalUrl?.("sea_ships") },
+        ];
+        const missing = entries.filter(
+          (e): e is { key: string; url: string } => Boolean(e.url && !gl?.hasImageTex?.(e.key, e.url)),
+        );
+        if (missing.length > 0) {
+          const total = missing.length;
+          let loaded = 0;
+          if (showProgress) {
+            setDomTitleWarmupStatus({
+              active: true,
+              progress: 0.32,
+              label: `正在载入海域高清材质 (0/${total})`,
+            });
+          }
+          const runPreload = async () => {
+            if (glLive && typeof art.loadGlBitmap === "function") {
+              await Promise.all(
+                missing.map(async e => {
+                  const bm = await art.loadGlBitmap(e.url);
+                  if (bm && glLive.isReady() && glLive.warmUpImageTex(e.key, bm, true, e.url)) {
+                    art.evictGlBitmap?.(e.url, bm);
+                  }
+                  if (showProgress) {
+                    loaded++;
+                    setDomTitleWarmupStatus({
+                      active: true,
+                      progress: 0.32 + (loaded / total) * 0.6,
+                      label: `正在载入海域高清材质 (${loaded}/${total})`,
+                    });
+                  }
+                }),
+              );
+            } else {
+              await Promise.all(
+                missing.map(async e => {
+                  await art.loadImage?.(e.url);
+                  if (showProgress) {
+                    loaded++;
+                    setDomTitleWarmupStatus({
+                      active: true,
+                      progress: 0.32 + (loaded / total) * 0.6,
+                      label: `正在载入海域高清材质 (${loaded}/${total})`,
+                    });
+                  }
+                }),
+              );
+            }
+          };
+          await Promise.race([
+            runPreload().catch(() => {}),
+            new Promise<void>(r => setTimeout(r, 3500)),
+          ]);
+        }
+        if (glLive && glLive.isReady() && !glLive.isPipelineWarmed()) {
+          if (showProgress) {
+            setDomTitleWarmupStatus({
+              active: true,
+              progress: 0.95,
+              label: "正在预热渲染管线...",
+            });
+            await new Promise<void>(r => requestAnimationFrame(() => r()));
+          }
+          if (glLive.isReady()) {
+            const rw = ui.c.scr?.canvas?.width || VIEW_W;
+            const rh = ui.c.scr?.canvas?.height || VIEW_H;
+            glLive.warmUpPipeline(rw, rh);
+          }
+        }
+        if (showProgress) {
+          setDomTitleWarmupStatus({
+            active: true,
+            done: true,
+            progress: 1,
+            label: "海域材质载入完成",
+          });
         }
       },
       releasePortStageCaches: () => {
@@ -470,6 +561,9 @@ export function createStageApi(ui: GameUI): IGameUIStage {
         ui.c.art?.retainPortStyle?.(null);
       },
       hasActiveTitleScreen: () => hasActiveDomTitleScreen(),
+      fadeTitleScreenToBlack: async () => {
+        await fadeDomTitleScreenToBlack();
+      },
       fadeOutTitleScreen: async () => {
         if (typeof document !== "undefined") delete document.body.dataset.uw2TitleActive;
         ui.c.scr?.present?.();

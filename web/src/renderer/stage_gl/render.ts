@@ -2,6 +2,7 @@
 // 这组方法由 stage_gl.ts 的 mixinMethods 挂到 StagePortRenderer.prototype 上； 方法里的 this 即 StagePortRenderer（ThisType）。
 import type { StagePortRenderer } from "../stage_gl.ts";
 import type { StageSprite, StageBuilding, StageRenderParams } from "./types.ts";
+import { getGraphicsQualityProfile } from "../../platform/graphics_quality.ts";
 
 export const renderMethods = {
 
@@ -377,35 +378,40 @@ export const renderMethods = {
     gl.uniform2f(this.uLoc(this.progLight, "uHeroUv"), p.heroScreenX / p.vw, 1.0 - p.heroScreenY / p.vh);
     const md = p.heroMoveDir ?? [0, 0];
     gl.uniform2f(this.uLoc(this.progLight, "uHeroMoveDir"), md[0], md[1]);
+    const q = getGraphicsQualityProfile();
     gl.uniform1f(this.uLoc(this.progLight, "uLitDither"), this.litIsFloat ? 0.0 : 1.0 / 255.0);
+    gl.uniform1f(this.uLoc(this.progLight, "uShadowLevel"), q.shadowLevel);
+    gl.uniform1f(this.uLoc(this.progLight, "uAtmosphereLevel"), q.atmosphereLevel);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // ---- Pass 3: 1/4 分辨率 HDR Bloom ----
-    const bw = Math.max(64, Math.floor(rw / 4));
-    const bh = Math.max(64, Math.floor(rh / 4));
-    gl.viewport(0, 0, bw, bh);
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboBloomA);
-    gl.useProgram(this.progBloomExt);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texLit);
-    gl.uniform1i(this.uLoc(this.progBloomExt, "uLitTex"), 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-    gl.useProgram(this.progBloomBlur);
-    const uTexLoc = this.uLoc(this.progBloomBlur, "uTex");
-    const uDirLoc = this.uLoc(this.progBloomBlur, "uDir");
-    for (let pass = 0; pass < 2; pass++) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboBloomB);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texBloomA);
-      gl.uniform1i(uTexLoc, 0);
-      gl.uniform2f(uDirLoc, (1.4 + pass * 1.1) / bw, 0);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (q.bloomPasses > 0 && q.bloomStrength > 0.001) {
+      const bw = Math.max(64, Math.floor(rw / 4));
+      const bh = Math.max(64, Math.floor(rh / 4));
+      gl.viewport(0, 0, bw, bh);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboBloomA);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texBloomB);
-      gl.uniform1i(uTexLoc, 0);
-      gl.uniform2f(uDirLoc, 0, (1.4 + pass * 1.1) / bh);
+      gl.useProgram(this.progBloomExt);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texLit);
+      gl.uniform1i(this.uLoc(this.progBloomExt, "uLitTex"), 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      gl.useProgram(this.progBloomBlur);
+      const uTexLoc = this.uLoc(this.progBloomBlur, "uTex");
+      const uDirLoc = this.uLoc(this.progBloomBlur, "uDir");
+      for (let pass = 0; pass < q.bloomPasses; pass++) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboBloomB);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texBloomA);
+        gl.uniform1i(uTexLoc, 0);
+        gl.uniform2f(uDirLoc, (1.4 + pass * 1.1) / bw, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboBloomA);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texBloomB);
+        gl.uniform1i(uTexLoc, 0);
+        gl.uniform2f(uDirLoc, 0, (1.4 + pass * 1.1) / bh);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
     }
 
     // ---- Pass 4: Tilt-Shift 微距景深 + Bloom + ACES 输出 ----
@@ -418,9 +424,10 @@ export const renderMethods = {
     gl.uniform1i(this.uLoc(this.progFinal, "uBloomTex"), 1);
     gl.uniform2f(this.uLoc(this.progFinal, "uViewSize"), p.vw, p.vh);
     gl.uniform1f(this.uLoc(this.progFinal, "uFade"), p.fade);
-    gl.uniform1f(this.uLoc(this.progFinal, "uDofStrength"), isSea ? 0.08 : 0.45);
+    gl.uniform1f(this.uLoc(this.progFinal, "uDofStrength"), (isSea ? 0.08 : 0.45) * q.dofScale);
+    gl.uniform1f(this.uLoc(this.progFinal, "uBloomStrength"), q.bloomStrength);
+    gl.uniform1f(this.uLoc(this.progFinal, "uVignetteStrength"), q.vignetteStrength);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-
     if (gl.isContextLost()) {
       this.handleContextLost();
       return null;

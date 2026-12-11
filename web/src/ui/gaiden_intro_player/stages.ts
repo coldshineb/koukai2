@@ -5,6 +5,8 @@ import { PortScene } from "../../scenes/port.ts";
 import { WorldMap } from "../../data/worldmap.ts";
 import { renderWidePort } from "../../renderer/world.ts";
 import { getSharedStageRenderer, type StageSprite } from "../../renderer/stage_gl.ts";
+import { resolveGlTex, evictUploadedGlImages } from "../../renderer/world/tiles.ts";
+import { getGraphicsQualityProfile } from "../../platform/graphics_quality.ts";
 
 export const DIR8_DX = [0, 1, 1, 1, 0, -1, -1, -1] as const;
 export const DIR8_DY = [-1, -1, 0, 1, 1, 1, 0, -1] as const;
@@ -31,6 +33,32 @@ export interface CutscenePortActor {
 const readyImg = (im: HTMLImageElement | null | undefined): boolean =>
   Boolean(im && im.complete && (im.naturalWidth || im.width) > 0);
 
+function syncCutsceneCanvas(
+  canvas: HTMLCanvasElement,
+  g2d: CanvasRenderingContext2D,
+): { vw: number; vh: number; pw: number; ph: number } {
+  const winW = typeof window !== "undefined" ? (window.innerWidth || 1280) : 1280;
+  const winH = typeof window !== "undefined" ? (window.innerHeight || 720) : 720;
+  const cssW = Math.max(64, Math.round(canvas.clientWidth || winW));
+  const cssH = Math.max(64, Math.round(canvas.clientHeight || winH));
+  const maxDpr = getGraphicsQualityProfile().maxCanvasDpr;
+  const dpr = typeof window !== "undefined" ? Math.min(maxDpr, Math.max(1, window.devicePixelRatio || 1)) : 1;
+  const vh = cssH <= 540
+    ? 540
+    : cssH <= 760
+      ? Math.round(cssH)
+      : Math.round(760 + (cssH - 760) * 0.25);
+  const vw = Math.max(360, Math.round((cssW * vh) / cssH));
+  const pw = Math.max(1, Math.round(cssW * dpr));
+  const ph = Math.max(1, Math.round(cssH * dpr));
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
+  }
+  g2d.setTransform?.(pw / vw, 0, 0, ph / vh, 0, 0);
+  return { vw, vh, pw, ph };
+}
+
 export class LivePortCutsceneStage {
   readonly canvas: HTMLCanvasElement;
   readonly g2d: CanvasRenderingContext2D;
@@ -47,8 +75,8 @@ export class LivePortCutsceneStage {
     this.canvas = document.createElement("canvas");
     this.canvas.width = 1280;
     this.canvas.height = 720;
-    this.canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;";
-    this.g2d = this.canvas.getContext("2d")!;
+    this.canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;";
+    this.g2d = this.canvas.getContext("2d", { alpha: false })!;
 
     const basePort = new PortScene(ctx, ctx.portAssets);
     const self = this;
@@ -74,6 +102,7 @@ export class LivePortCutsceneStage {
     const palRawSrc = ctx.palette?.table?.(mode);
     const palRaw = palRawSrc && palRawSrc.length >= 48 ? Uint8Array.from(palRawSrc) : undefined;
     this.fakeScr = {
+      canvas: this.canvas,
       viewW: 1280,
       viewH: 720,
       _skipHud: true,
@@ -83,6 +112,9 @@ export class LivePortCutsceneStage {
   }
 
   render(): void {
+    const { vw, vh } = syncCutsceneCanvas(this.canvas, this.g2d);
+    this.fakeScr.viewW = vw;
+    this.fakeScr.viewH = vh;
     this.proxy._extraCutsceneSprites = this.actors
       .filter(a => !a.hidden)
       .map(a => ({
@@ -130,8 +162,8 @@ export class LiveSeaCutsceneStage {
     this.canvas = document.createElement("canvas");
     this.canvas.width = 1280;
     this.canvas.height = 720;
-    this.canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;";
-    this.g2d = this.canvas.getContext("2d")!;
+    this.canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;";
+    this.g2d = this.canvas.getContext("2d", { alpha: false })!;
 
     const pa = ctx.portAssets as PortAssets | undefined;
     this.wm = pa?.worldmap instanceof Uint8Array ? new WorldMap(pa.worldmap) : null;
@@ -200,11 +232,9 @@ export class LiveSeaCutsceneStage {
     this.curMoving = moving;
 
     const g = this.g2d;
-    const vw = this.canvas.width;
-    const vh = this.canvas.height;
+    const { vw, vh, pw, ph } = syncCutsceneCanvas(this.canvas, g);
     const T = SEA_TILE_PX;
     const art = this.ctx.art;
-
     const viewColsF = vw / T;
     const viewRowsF = vh / T;
     const maxCamWY = Math.max(0, SEA_WORLD_H - viewRowsF);
@@ -255,65 +285,74 @@ export class LiveSeaCutsceneStage {
     if (art) {
       const seaMeta = art.sheet?.("seachip");
       const shipsMeta = art.sheet?.("sea_ships");
-      const albSheet = art.getImage(art.sheetUrl?.("seachip"));
-      const nrmSheet = art.getImage(art.sheetNormalUrl?.("seachip"));
-      const matSheet = art.getImage(art.sheetMatUrl?.("seachip"));
-      const shipsAlb = art.getImage(art.sheetUrl?.("sea_ships"));
-      const shipsNrm = art.getImage(art.sheetNormalUrl?.("sea_ships"));
-      if (seaMeta && shipsMeta && readyImg(albSheet) && readyImg(nrmSheet) && readyImg(matSheet) && readyImg(shipsAlb) && readyImg(shipsNrm)) {
-        const glRenderer = getSharedStageRenderer();
-        if (glRenderer && glRenderer.isReady()) {
-          const padW = viewCols + 4;
-          const padH = viewRows + 4;
-          const seaBuf = new Uint8Array(padW * padH);
-          for (let r = 0; r < padH; r++) {
-            const wy = baseWY - 2 + r;
-            if (wy < 0 || wy >= SEA_WORLD_H) continue;
-            const rowOff = r * padW;
-            for (let c = 0; c < padW; c++) {
-              seaBuf[rowOff + c] = this.getGlobalSeaTile(baseWX - 2 + c, wy);
-            }
+      const glCandidate = getSharedStageRenderer();
+      const glRenderer = glCandidate && glCandidate.isReady() ? glCandidate : null;
+      const albS = resolveGlTex(glRenderer, art, "sea_alb", art.sheetUrl?.("seachip"));
+      const nrmS = resolveGlTex(glRenderer, art, "sea_nrm", art.sheetNormalUrl?.("seachip"));
+      const matS = resolveGlTex(glRenderer, art, "sea_mat", art.sheetMatUrl?.("seachip"));
+      const shipsAlbS = resolveGlTex(glRenderer, art, "sea_chAlb", art.sheetUrl?.("sea_ships"));
+      const shipsNrmS = resolveGlTex(glRenderer, art, "sea_chNrm", art.sheetNormalUrl?.("sea_ships"));
+      if (glRenderer && seaMeta && shipsMeta && albS.ready && nrmS.ready && matS.ready && shipsAlbS.ready && shipsNrmS.ready) {
+        const padW = viewCols + 4;
+        const padH = viewRows + 4;
+        const seaBuf = new Uint8Array(padW * padH);
+        for (let r = 0; r < padH; r++) {
+          const wy = baseWY - 2 + r;
+          if (wy < 0 || wy >= SEA_WORLD_H) continue;
+          const rowOff = r * padW;
+          for (let c = 0; c < padW; c++) {
+            seaBuf[rowOff + c] = this.getGlobalSeaTile(baseWX - 2 + c, wy);
           }
-          const glOut = glRenderer.render({
-            vw,
-            vh,
-            mapBytes: seaBuf,
-            mapW: padW,
-            mapH: padH,
-            camPxX: offPxX + 2 * T,
-            camPxY: offPxY + 2 * T,
-            tilePx: T,
-            timeSec: tSec,
-            gameTime: 32,
-            mode: "day",
-            fade: 1.0,
-            heroScreenX,
-            heroScreenY,
-            albSheet: albSheet!,
-            nrmSheet: nrmSheet!,
-            matSheet: matSheet!,
-            charsAlb: shipsAlb!,
-            charsNrm: shipsNrm!,
-            sheetCols: seaMeta.cols,
-            sheetRows: seaMeta.rows,
-            charsCols: shipsMeta.cols,
-            charsRows: shipsMeta.rows,
-            sprites: visibleSprites,
-            sceneKind: "sea",
-            worldOriginPx: [camWX * T, camWY * T],
-            stormMix: 0.0,
-            heroMoveDir,
-          });
-          if (glOut) {
-            g.imageSmoothingEnabled = true;
-            g.imageSmoothingQuality = "high";
-            g.drawImage(glOut, 0, 0, vw, vh, 0, 0, vw, vh);
-            return;
-          }
+        }
+        const q = getGraphicsQualityProfile();
+        const glOut = glRenderer.render({
+          vw,
+          vh,
+          rw: Math.max(1, Math.round(pw * q.stageScale)),
+          rh: Math.max(1, Math.round(ph * q.stageScale)),
+          mapBytes: seaBuf,
+          mapW: padW,
+          mapH: padH,
+          camPxX: offPxX + 2 * T,
+          camPxY: offPxY + 2 * T,
+          tilePx: T,
+          timeSec: tSec,
+          gameTime: 32,
+          mode: "day",
+          fade: 1.0,
+          heroScreenX,
+          heroScreenY,
+          albSheet: albS.img,
+          nrmSheet: nrmS.img,
+          matSheet: matS.img,
+          charsAlb: shipsAlbS.img,
+          charsNrm: shipsNrmS.img,
+          sheetCols: seaMeta.cols,
+          sheetRows: seaMeta.rows,
+          charsCols: shipsMeta.cols,
+          charsRows: shipsMeta.rows,
+          sprites: visibleSprites,
+          sceneKind: "sea",
+          worldOriginPx: [camWX * T, camWY * T],
+          stormMix: 0.0,
+          heroMoveDir,
+          imgUrls: {
+            alb: albS.url,
+            nrm: nrmS.url,
+            mat: matS.url,
+            chAlb: shipsAlbS.url,
+            chNrm: shipsNrmS.url,
+          },
+        });
+        if (glOut && glRenderer.isReady()) {
+          evictUploadedGlImages(art, [albS, nrmS, matS, shipsAlbS, shipsNrmS]);
+          g.imageSmoothingEnabled = glOut.width !== pw || glOut.height !== ph;
+          g.imageSmoothingQuality = "high";
+          g.drawImage(glOut, 0, 0, glOut.width, glOut.height, 0, 0, vw, vh);
+          return;
         }
       }
     }
-
     g.fillStyle = "#082850";
     g.fillRect(0, 0, vw, vh);
     const seaMeta = art?.sheet?.("seachip");

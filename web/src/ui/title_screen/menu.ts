@@ -114,7 +114,17 @@ function disposeDomTitleScreen(): void {
   delete document.body.dataset.uw2TitleActive;
 }
 
-/** 在首帧港口/海域就绪后，将保留的主标题画面平滑交叉淡出（无黑屏闪烁，不阻塞进港交互） */
+/** 进入游戏（新航海 / 读档 / 预制剧本）前先将主标题平滑淡入纯黑幕布，避免加载期间停在冻结标题或闪现进港 */
+export async function fadeDomTitleScreenToBlack(durationMs = 220): Promise<void> {
+  if (!activeTitleScreen || !activeTitleScreen.backdrop.isConnected) return;
+  const bd = activeTitleScreen.backdrop;
+  if (bd.classList.contains("to-black")) return;
+  activeTitleScreen.stop();
+  bd.classList.add("to-black");
+  await new Promise<void>(r => window.setTimeout(r, durationMs));
+}
+
+/** 在首帧港口/海域就绪后，将保留的主标题画面（或黑幕）平滑淡出（无闪现，不阻塞进港交互） */
 export async function fadeOutDomTitleScreen(): Promise<void> {
   if (warmupHideTimer !== null) {
     window.clearTimeout(warmupHideTimer);
@@ -132,14 +142,13 @@ export async function fadeOutDomTitleScreen(): Promise<void> {
   ref.stop();
   ref.backdrop.style.pointerEvents = "none";
   delete document.body.dataset.uw2TitleActive;
-  // 等浏览器实际合成出底层港口/海面首帧后，立刻启动交叉淡出并异步卸载遮罩节点
-  await new Promise<void>(r => requestAnimationFrame(() => r()));
+  // 等浏览器实际合成出底层港口/海面首帧与 HUD 后，再平滑淡出黑幕并异步卸载节点
+  await new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r())));
   ref.backdrop.classList.add("fade-out");
   window.setTimeout(() => {
     ref.backdrop.remove();
-  }, 210);
+  }, 360);
 }
-
 /** 主标题界面：全屏动态海景 Canvas、旋转星盘与菜单面板 */
 export function runDomTitleMenu(
   labels: string[],
@@ -296,6 +305,10 @@ export function runDomTitleMenu(
   stage.appendChild(card);
   backdrop.appendChild(stage);
 
+  const blackout = document.createElement("div");
+  blackout.className = "uw2-title-blackout";
+  backdrop.appendChild(blackout);
+
   const warmupEl = document.createElement("div");
   warmupEl.className = "uw2-title-warmup";
   warmupEl.setAttribute("aria-live", "polite");
@@ -345,7 +358,7 @@ export function runDomTitleMenu(
       rearm: () => new Promise(res => {
         settled = false;
         resolveCurrent = res;
-        backdrop.classList.remove("dimmed");
+        backdrop.classList.remove("dimmed", "to-black");
         document.body.dataset.uw2Modal = "open";
         sync();
         window.addEventListener("keydown", onKey, true);

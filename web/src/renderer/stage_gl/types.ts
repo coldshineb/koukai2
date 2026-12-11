@@ -88,6 +88,20 @@ export interface TexEntry {
   h?: number;
   ver?: number;
 }
+export type ProgramField =
+  | "progTerrain"
+  | "progSprite"
+  | "progBld"
+  | "progLight"
+  | "progBloomExt"
+  | "progBloomBlur"
+  | "progFinal";
+
+export interface ProgramSpec {
+  field: ProgramField;
+  vs: string;
+  fs: string;
+}
 
 export interface PendingProgram {
   prog: WebGLProgram;

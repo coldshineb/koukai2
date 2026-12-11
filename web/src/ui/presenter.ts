@@ -69,6 +69,111 @@ export class GameUI implements IGameUI {
     return { portId: 0, campaign: "uw2" };
   }
 
+  /** 确保 WebGL2 全部着色器编译链接完成（在进游戏黑屏幕布下调用，支持并行编译时轮询进度） */
+  async ensureGlProgramsReady(opts?: {
+    showProgress?: boolean;
+    progressStart?: number;
+    progressEnd?: number;
+  }): Promise<boolean> {
+    const gl = getSharedStageRenderer();
+    if (!gl?.isReady?.()) return false;
+    gl.ensureAllProgramsStarted();
+    const show = Boolean(opts?.showProgress);
+    const pStart = opts?.progressStart ?? 0.05;
+    const pEnd = opts?.progressEnd ?? 0.28;
+    const deadline = performance.now() + 3000;
+    while (!gl.areProgramsCompiled()) {
+      if (show) {
+        const cp = gl.getCompileProgress();
+        const frac = cp.total > 0 ? cp.done / cp.total : 1;
+        setDomTitleWarmupStatus({
+          active: true,
+          progress: pStart + (pEnd - pStart) * frac,
+          label: `正在编译着色器 (${cp.done}/${cp.total})`,
+        });
+      }
+      if (performance.now() >= deadline) break;
+      await new Promise<void>(r => setTimeout(r, 32));
+      if (!gl.isReady()) return false;
+    }
+    if (gl.isReady()) {
+      gl.finalizePendingPrograms();
+      return true;
+    }
+    return false;
+  }
+
+  /** 主标题空闲期轻量预热：仅在浏览器空闲帧逐张上传小型共享贴图，绝不上传 4K 建筑图集或同步预热管线 */
+  async runSharedTextureWarmup(opts?: { progressStart?: number; progressEnd?: number; silent?: boolean }): Promise<boolean> {
+    if (this.c.scr?.wideRenderer || !this.c.art) return false;
+    const gen = ++this._warmupGen;
+    const art = this.c.art;
+    const gl = getSharedStageRenderer();
+    if (!gl?.isReady?.() || typeof art.loadGlBitmap !== "function") return false;
+
+    const pStart = opts?.progressStart ?? 0.5;
+    const pEnd = opts?.progressEnd ?? 1;
+    const silent = Boolean(opts?.silent);
+    const report = (progress: number, label: string, done = false) => {
+      if (silent || gen !== this._warmupGen || this.c.scr?.wideRenderer) return;
+      setDomTitleWarmupStatus({ active: true, done, progress, label });
+    };
+
+    const entries: Array<{ key: string; url: string | null | undefined }> = [
+      { key: "ground_alb", url: art.groundAtlasUrl?.() },
+      { key: "ground_nrm", url: art.groundNormalUrl?.() },
+      { key: "door_arrow_alb", url: art.doorArrowsUrl?.() },
+      { key: "door_arrow_nrm", url: art.doorArrowsNormalUrl?.() },
+      ...(!art.hasOverlay
+        ? [
+            { key: "chAlb", url: art.sheetUrl?.("chars") },
+            { key: "chNrm", url: art.sheetNormalUrl?.("chars") },
+          ]
+        : []),
+    ];
+    const missing = entries.filter(
+      (e): e is { key: string; url: string } => Boolean(e.url && !gl.hasImageTex(e.key, e.url)),
+    );
+    if (missing.length === 0) {
+      report(1, "基础着色器与共享材质已就绪", true);
+      return true;
+    }
+
+    const total = missing.length;
+    let uploaded = 0;
+    report(pStart, `正在后台预热共享材质 (0/${total})`);
+
+    const waitIdle = () =>
+      new Promise<void>(r => {
+        const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+        if (typeof ric === "function") ric(() => r(), { timeout: 140 });
+        else setTimeout(r, 80);
+      });
+
+    for (const item of missing) {
+      if (gen !== this._warmupGen || this.c.scr?.wideRenderer || !gl.isReady()) return false;
+      await waitIdle();
+      if (gen !== this._warmupGen || this.c.scr?.wideRenderer || !gl.isReady()) return false;
+      const bm = await art.loadGlBitmap(item.url);
+      if (!bm) continue;
+      await waitIdle();
+      if (gen !== this._warmupGen || this.c.scr?.wideRenderer || !gl.isReady()) {
+        art.evictGlBitmap?.(item.url, bm);
+        return false;
+      }
+      if (gl.warmUpImageTex(item.key, bm, true, item.url)) {
+        art.evictGlBitmap?.(item.url, bm);
+      }
+      uploaded++;
+      report(
+        pStart + (pEnd - pStart) * (uploaded / total),
+        `正在后台预热共享材质 (${uploaded}/${total})`,
+      );
+    }
+    report(1, "基础着色器与共享材质已就绪", true);
+    return true;
+  }
+
   async runPortTextureWarmup(
     target: { portId: number; campaign?: "uw2" | "gaiden" },
     opts?: { progressStart?: number; progressEnd?: number; finalizePipeline?: boolean; silentIfReady?: boolean },
