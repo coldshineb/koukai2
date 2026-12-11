@@ -78,6 +78,8 @@ export interface StageRenderParams {
   worldOriginPx?: [number, number];
   stormMix?: number;
   heroMoveDir?: [number, number];
+  oceanCurrent?: [number, number];
+  oceanDrift?: [number, number];
 }
 
 export interface TexEntry {

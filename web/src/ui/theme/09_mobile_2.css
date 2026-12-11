@@ -444,3 +444,114 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* 手机竖屏 / 窄屏主标题适配 */
+@media (max-width: 559px) {
+  .uw2-title-screen {
+    justify-content: center;
+    padding: 12px max(16px, var(--uw2-safe-right)) calc(12px + var(--uw2-safe-bottom)) max(16px, var(--uw2-safe-left));
+  }
+  .uw2-title-stage {
+    width: 100%;
+    max-width: 344px;
+    gap: 16px;
+  }
+  .uw2-title-main {
+    font-size: clamp(30px, 9vw, 42px);
+    letter-spacing: 4px;
+  }
+  .uw2-title-rule {
+    width: min(240px, 72vw);
+  }
+  .uw2-title-menu {
+    width: 100%;
+    padding: 10px;
+    gap: 6px;
+  }
+  .uw2-title-btn {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .uw2-title-btn-ico {
+    width: 28px;
+    height: 28px;
+  }
+  .uw2-title-btn-main {
+    font-size: 14px;
+    letter-spacing: 2px;
+  }
+}
+
+/* 手机横屏 / 矮屏主标题适配：收紧标题并将四项菜单改为 2×2 网格，避免竖向溢出 */
+@media (max-height: 540px) and (min-width: 560px) {
+  .uw2-title-screen {
+    padding: 8px calc(clamp(16px, 4vw, 44px) + var(--uw2-safe-right)) calc(8px + var(--uw2-safe-bottom)) calc(clamp(18px, 4.5vw, 52px) + var(--uw2-safe-left));
+  }
+  .uw2-title-stage {
+    gap: 12px;
+    max-width: min(480px, 68vw);
+  }
+  .uw2-title-hero {
+    gap: 4px;
+  }
+  .uw2-title-sub {
+    margin-top: 0;
+    font-size: 10px;
+    letter-spacing: 4px;
+  }
+  .uw2-title-main {
+    font-size: clamp(26px, 4.2vw, 38px);
+    letter-spacing: 5px;
+    line-height: 1.08;
+  }
+  .uw2-title-rule {
+    width: min(240px, 44vw);
+    margin-top: 2px;
+  }
+  .uw2-title-menu {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(440px, 64vw);
+    padding: 8px;
+    gap: 6px;
+  }
+  .uw2-title-btn {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .uw2-title-btn::before {
+    top: 6px;
+    bottom: 6px;
+  }
+  .uw2-title-btn-ico {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+  }
+  .uw2-title-btn-ico svg {
+    width: 14px;
+    height: 14px;
+  }
+  .uw2-title-btn-main {
+    font-size: 13.5px;
+    letter-spacing: 1.2px;
+    white-space: nowrap;
+  }
+  .uw2-title-btn-arr {
+    display: none;
+  }
+  .uw2-title-btn:hover,
+  .uw2-title-btn.selected {
+    transform: translateX(2px);
+  }
+  .uw2-title-update-btn {
+    top: calc(8px + var(--uw2-safe-top));
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+  .uw2-title-warmup {
+    bottom: calc(10px + var(--uw2-safe-bottom));
+    width: clamp(200px, 28vw, 250px);
+    padding: 7px 10px;
+  }
+}

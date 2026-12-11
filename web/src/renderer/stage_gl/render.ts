@@ -378,7 +378,11 @@ export const renderMethods = {
     gl.uniform2f(this.uLoc(this.progLight, "uHeroUv"), p.heroScreenX / p.vw, 1.0 - p.heroScreenY / p.vh);
     const md = p.heroMoveDir ?? [0, 0];
     gl.uniform2f(this.uLoc(this.progLight, "uHeroMoveDir"), md[0], md[1]);
+    const oc = p.oceanCurrent ?? [0, 0];
+    const od = p.oceanDrift ?? [0, 0];
     const q = getGraphicsQualityProfile();
+    gl.uniform2f(this.uLoc(this.progLight, "uOceanCurrent"), oc[0], oc[1]);
+    gl.uniform2f(this.uLoc(this.progLight, "uOceanDrift"), od[0], od[1]);
     gl.uniform1f(this.uLoc(this.progLight, "uLitDither"), this.litIsFloat ? 0.0 : 1.0 / 255.0);
     gl.uniform1f(this.uLoc(this.progLight, "uShadowLevel"), q.shadowLevel);
     gl.uniform1f(this.uLoc(this.progLight, "uAtmosphereLevel"), q.atmosphereLevel);

@@ -1,7 +1,7 @@
 // renderer/world/sea.ts — 海上宽屏渲染与舰队平滑插值
 import { NAVIGATION_STEPS } from "../../data/sea_rules.ts";
 import { FleetFlag, GameConst } from "../../model/flags.ts";
-import { WorldConst, fleetByRef, fleetShipSlot } from "../../model/world_helpers.ts";
+import { WorldConst, fleetByRef, fleetShipSlot, getSeaEnv } from "../../model/world_helpers.ts";
 import { VIEW_W, VIEW_H } from "../../platform/view.ts";
 import { getGraphicsQualityProfile } from "../../platform/graphics_quality.ts";
 import type { Screen } from "../screen.ts";
@@ -10,6 +10,26 @@ import type { SeaScene } from "../../scenes/sea.ts";
 import { getSharedStageRenderer, type StageSprite } from "../stage_gl.ts";
 import { SEA_WORLD_H, SEA_WORLD_W, seaChunkWmRefBox, seaChunkCache, seaChunkTmpBox, seaVisBiasSceneBox, seaVisClampBias, seaChunkDiscSigBox, seaBufKeyBox, seaBufCacheBox, lastSeaReadyBox, seaWaitStartMsBox, drawFloatingHud, getWideStageCtx, wideStageCanvasBox } from "./stage.ts";
 import { P_MAP_W, wrapMod, clamp, wrapSignedDelta, nowMs, TILE, resolveGlTex, portModeFromTime, calcFadeFactor, evictUploadedGlImages, drawSheetTileDirect, applyAtmosphereTint } from "./tiles.ts";
+
+const curDriftBox = { x: 0, y: 0, vx: 0, vy: 0, lastMs: 0 };
+
+function evalSmoothOceanCurrent(m: WorldModel, tNow: number, paused: boolean): { cur: [number, number]; drift: [number, number] } {
+  const { curDir, curStr } = getSeaEnv(m);
+  const mag = curStr > 0 && curDir < 8 ? Math.min(1, curStr / 5) : 0;
+  const ang = ((curDir & 7) * Math.PI) / 4;
+  const tvx = Math.sin(ang) * mag;
+  const tvy = -Math.cos(ang) * mag;
+  const dt = curDriftBox.lastMs > 0 ? Math.min(0.1, Math.max(0, (tNow - curDriftBox.lastMs) * 0.001)) : 0;
+  curDriftBox.lastMs = tNow;
+  if (!paused && dt > 0) {
+    const a = Math.min(1, dt * 1.6);
+    curDriftBox.vx += (tvx - curDriftBox.vx) * a;
+    curDriftBox.vy += (tvy - curDriftBox.vy) * a;
+    curDriftBox.x = (curDriftBox.x + curDriftBox.vx * dt * 42) % 69120;
+    curDriftBox.y = (curDriftBox.y + curDriftBox.vy * dt * 42) % 69120;
+  }
+  return { cur: [curDriftBox.vx, curDriftBox.vy], drift: [curDriftBox.x, curDriftBox.y] };
+}
 
 function calcSeaDiscoverySig(m: WorldModel): number {
   let sig = 0;
@@ -462,6 +482,7 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
           heroMoveDir = [Math.sin(ang), -Math.cos(ang)];
         }
       }
+      const { cur: oceanCurrent, drift: oceanDrift } = evalSmoothOceanCurrent(m, tNow, paused);
       const q = getGraphicsQualityProfile();
       const baseRw = scr?.canvas?.width || vw;
       const baseRh = scr?.canvas?.height || vh;
@@ -496,6 +517,8 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
         worldOriginPx: [camWX * TILE, camWY * TILE],
         stormMix: w === 1 ? 1.0 : w === 2 ? 0.35 : 0.0,
         heroMoveDir,
+        oceanCurrent,
+        oceanDrift,
         imgUrls: {
           alb: albS.url,
           nrm: nrmS.url,

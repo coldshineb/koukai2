@@ -445,6 +445,8 @@ uniform float uIsSea;
 uniform float uStormMix;
 uniform vec2 uHeroUv;
 uniform vec2 uHeroMoveDir;
+uniform vec2 uOceanCurrent;
+uniform vec2 uOceanDrift;
 uniform float uLitDither;
 uniform float uShadowLevel;
 uniform float uAtmosphereLevel;
@@ -532,23 +534,24 @@ vec3 evalWaveNormal(vec2 worldPx, float t) {
 }
 
 // 大航海全球洋面连续周期涌浪：全角度各向同性域扭曲，相位严格归约至 [0, 2π) 防止移动端 GPU 精度拍频，并与 69120px 周长严格整数周期无缝对齐
-float seaWaveHeight(vec2 worldPx, float t, float amp) {
-  float ux = fract(worldPx.x / 69120.0);
-  float n1 = worldNoise(worldPx / 45.0 + vec2(t * 0.14, t * 0.08), 1536.0);
-  float n2 = worldNoise(worldPx / 20.0 + vec2(-t * 0.19, t * 0.23), 3456.0);
-  float s = wrapSin(ux * 310.0 + worldPx.y * (0.011 * INV_TAU) + fract(t * 0.13) + n1 * 0.35) * 0.32
-          + wrapCos(ux * 190.0 + worldPx.y * (0.030 * INV_TAU) - fract(t * 0.16) - n1 * 0.30) * 0.28
-          + wrapSin(ux * -230.0 + worldPx.y * (0.033 * INV_TAU) + fract(t * 0.18) + n1 * 0.25) * 0.26
-          + wrapCos(ux * -480.0 + worldPx.y * (0.018 * INV_TAU) - fract(t * 0.21)) * 0.24
-          + wrapSin(ux * 720.0 - worldPx.y * (0.042 * INV_TAU) + fract(t * 0.26)) * 0.16;
+float seaWaveHeight(vec2 worldPx, float t, float amp, vec2 drift) {
+  vec2 p = worldPx - drift;
+  float ux = fract(p.x / 69120.0);
+  float n1 = worldNoise(p / 45.0 + vec2(t * 0.14, t * 0.08), 1536.0);
+  float n2 = worldNoise(p / 20.0 + vec2(-t * 0.19, t * 0.23), 3456.0);
+  float s = wrapSin(ux * 310.0 + p.y * (0.011 * INV_TAU) + fract(t * 0.13) + n1 * 0.35) * 0.32
+          + wrapCos(ux * 190.0 + p.y * (0.030 * INV_TAU) - fract(t * 0.16) - n1 * 0.30) * 0.28
+          + wrapSin(ux * -230.0 + p.y * (0.033 * INV_TAU) + fract(t * 0.18) + n1 * 0.25) * 0.26
+          + wrapCos(ux * -480.0 + p.y * (0.018 * INV_TAU) - fract(t * 0.21)) * 0.24
+          + wrapSin(ux * 720.0 - p.y * (0.042 * INV_TAU) + fract(t * 0.26)) * 0.16;
   return (n1 * 0.85 + n2 * 0.45 + s * 0.72) * amp;
 }
 
-vec3 evalSeaWaveNormal(vec2 worldPx, float t, float amp) {
+vec3 evalSeaWaveNormal(vec2 worldPx, float t, float amp, vec2 drift) {
   float eps = 1.5;
-  float h0 = seaWaveHeight(worldPx, t, amp);
-  float hx = seaWaveHeight(worldPx + vec2(eps, 0.0), t, amp);
-  float hy = seaWaveHeight(worldPx + vec2(0.0, eps), t, amp);
+  float h0 = seaWaveHeight(worldPx, t, amp, drift);
+  float hx = seaWaveHeight(worldPx + vec2(eps, 0.0), t, amp, drift);
+  float hy = seaWaveHeight(worldPx + vec2(0.0, eps), t, amp, drift);
   vec2 grad = vec2(hx - h0, hy - h0) / eps;
   return normalize(vec3(-grad.x * 0.95, -grad.y * 0.95, 1.0));
 }
@@ -757,7 +760,7 @@ void main() {
   if (isWater > 0.04) {
     // 3. 动态高清海水：港口微波 vs 远海长涌 + 动态岸浪 + 船只V字白浪尾迹 (与陆地海岸平滑混溶，绝无硬切线)
     vec3 wN = uIsSea > 0.5
-      ? evalSeaWaveNormal(worldPx, uTimeSec * (1.0 + uStormMix * 0.9), 1.0 + uStormMix * 0.85)
+      ? evalSeaWaveNormal(worldPx, uTimeSec * (1.0 + uStormMix * 0.9), 1.0 + uStormMix * 0.85, uOceanDrift)
       : evalWaveNormal(worldPx, uTimeSec);
     vec3 surfN = normalize(mix(N, wN, uIsSea > 0.5 ? 0.88 : 0.92));
 
@@ -771,7 +774,7 @@ void main() {
     vec3 oceanAlbedo = mix(albedo, pureOcean, deepMask * mix(0.62, 0.85, uIsSea));
     float surfFoam = 0.0;
     if (uIsSea > 0.5) {
-      float crestShade = clamp((wN.x + wN.y) * 0.30, -0.14, 0.24);
+      float crestShade = clamp((wN.x + wN.y) * 0.42, -0.18, 0.34);
       oceanAlbedo *= 1.0 + crestShade * deepMask;
 
       // 近岸呼吸式动态拍岸白浪动画 + 透亮翡翠浅滩
