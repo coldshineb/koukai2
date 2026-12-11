@@ -382,11 +382,11 @@ html.uw2-web-scaled .uw2-opening-skip-btn {
 }
 
 html.uw2-web-scaled #uw2-overlay > .uw2-dialog-floating,
+html.uw2-web-scaled #uw2-overlay > .uw2-story-talk-stack,
 html.uw2-web-scaled #uw2-overlay > .uw2-theater-caption {
   zoom: var(--uw2-web-ui-scale);
   max-width: calc(94vw / var(--uw2-web-ui-scale));
 }
-
 /* 结局 / 外传序章的对话卡不在 #uw2-overlay 里，同样套用网页端整体缩放，保证与普通对话框同大小 */
 html.uw2-web-scaled .uw2-ending-overlay .uw2-dialog-floating,
 html.uw2-web-scaled .uw2-gaiden-intro-overlay .uw2-dialog-floating {

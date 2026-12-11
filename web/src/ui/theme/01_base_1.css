@@ -470,6 +470,7 @@ input[type="range"]:disabled {
 }
 #uw2-overlay > .uw2-world-hud,
 #uw2-overlay > .uw2-dialog-floating,
+#uw2-overlay > .uw2-story-talk-stack,
 #uw2-overlay > .uw2-theater-fade,
 #uw2-overlay > .uw2-theater-bg,
 #uw2-overlay > .uw2-event-cg-overlay,
@@ -553,7 +554,8 @@ input[type="range"]:disabled {
   color: #f8f5ec;
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
 }
-#uw2-overlay > .uw2-dialog-floating.has-actions {
+#uw2-overlay > .uw2-dialog-floating.has-actions,
+#uw2-overlay > .uw2-story-talk-stack > .uw2-dialog-floating.has-actions {
   pointer-events: auto;
   align-items: center;
 }

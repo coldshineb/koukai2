@@ -397,6 +397,15 @@
     gap: 10px;
     margin-bottom: 42px;
   }
+  .uw2-story-talk-stack {
+    width: min(94%, 640px);
+    margin-bottom: 42px;
+    gap: 6px;
+  }
+  .uw2-story-talk-stack > .uw2-dialog-floating.uw2-story-talk-card {
+    width: 100%;
+    margin-bottom: 0;
+  }
   .uw2-dialog-floating .uw2-portrait-img,
   .uw2-modal-prompt-row .uw2-portrait-img {
     width: 52px;

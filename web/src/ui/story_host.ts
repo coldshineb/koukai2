@@ -1,5 +1,6 @@
 // ui/story_host.ts — 剧情对话宿主 (实现 IStoryHost)
 // 保留原版事件插图 (EVENT*.DAT)、一骑打、音乐与结局，将剧情对话窗口、头像、菜单与是/否改以现代高清羊皮纸卡片呈现。
+// 支持原版上下双对话窗：win 0/1 为上方槽位，win 2 为下方槽位，win 3 为事件插图大框。
 import type { IStoryHost } from "../ports/protocol.ts";
 import { GameConst, ItemFlag } from "../model/flags.ts";
 import { WorldConst } from "../model/world_helpers.ts";
@@ -28,26 +29,56 @@ export interface StoryHostDeps {
   triggerEnding: (scene: any, code: number) => Promise<void>;
 }
 
+type TalkSlot = "top" | "bottom";
+
+interface StoryTalkPane {
+  slot: TalkSlot;
+  win: number;
+  cardEl: HTMLElement;
+  speakerEl: HTMLElement;
+  textEl: HTMLElement;
+  portraitImg: HTMLImageElement;
+  faceId: number | null;
+  speaker: string | null;
+  buffer: string;
+  pendingClear: boolean;
+}
+
+function preferredSlotForWindow(w: number): TalkSlot {
+  return w === 2 ? "bottom" : "top";
+}
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+}
+
+function animateVerticalShift(el: HTMLElement, dy: number): void {
+  if (Math.abs(dy) < 1 || prefersReducedMotion() || typeof el.animate !== "function") return;
+  el.animate(
+    [
+      { transform: `translateY(${dy}px)` },
+      { transform: "translateY(0)" },
+    ],
+    {
+      duration: 220,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+    },
+  );
+}
 export class StoryHost implements IStoryHost {
   readonly c: any;
   readonly root: HTMLElement;
   readonly getScene: () => any;
   readonly deps: StoryHostDeps;
 
-  private cardEl: HTMLElement | null = null;
-  private speakerEl: HTMLElement | null = null;
-  private textEl: HTMLElement | null = null;
-  private portraitImg: HTMLImageElement | null = null;
+  private stackEl: HTMLElement | null = null;
+  private readonly panes: Partial<Record<TalkSlot, StoryTalkPane>> = {};
   private cgEl: HTMLElement | null = null;
   private fadeEl: HTMLElement | null = null;
   private stageBgEl: HTMLElement | null = null;
   private captionEl: HTMLElement | null = null;
-  private activeFaceId: number | null = null;
   private curWin: number | null = null;
-  private buffer = "";
-  private pictureDialog: { parent: number | null; text: string } | null = null;
-  private readonly windowFaces = new Map<number, number | null>();
-  private readonly windowSpeakers = new Map<number, string | null>();
+  private pictureDialog: { parent: number | null } | null = null;
   private readonly composedStyleCache = new Map<number, number>();
 
   constructor(ctx: any, root: HTMLElement, getScene: () => any, deps: StoryHostDeps) {
@@ -57,11 +88,48 @@ export class StoryHost implements IStoryHost {
     this.deps = deps;
   }
 
-  private ensureCard(): void {
-    if (this.cardEl) return;
-    // 与普通对话框 / 结局 / 序章同一个对话卡 (ui/dialog_card.ts)；▼ 只在等待按键时临时挂上
-    const card = createDialogCard("", { withNext: false });
+  private ensureStack(): HTMLElement {
+    if (this.stackEl && this.stackEl.isConnected) return this.stackEl;
+    const stack = document.createElement("div");
+    stack.className = "uw2-story-talk-stack";
+    this.root.appendChild(stack);
+    this.stackEl = stack;
+    return stack;
+  }
 
+  private ensurePane(w: number): StoryTalkPane {
+    const matched = this.paneByWin(w);
+    if (matched && matched.cardEl.isConnected) return matched;
+
+    const preferred = preferredSlotForWindow(w);
+    const alt: TalkSlot = preferred === "top" ? "bottom" : "top";
+    const slot: TalkSlot = !this.panes[preferred]?.cardEl.isConnected
+      ? preferred
+      : !this.panes[alt]?.cardEl.isConnected
+        ? alt
+        : preferred;
+
+    const existing = this.panes[slot];
+    if (existing && existing.cardEl.isConnected) {
+      existing.win = w;
+      existing.faceId = null;
+      existing.speaker = null;
+      existing.buffer = "";
+      existing.pendingClear = false;
+      existing.textEl.textContent = "";
+      return existing;
+    }
+
+    const otherSlot: TalkSlot = slot === "top" ? "bottom" : "top";
+    const sibling = this.panes[otherSlot]?.cardEl.isConnected ? this.panes[otherSlot] : null;
+    const siblingBeforeTop = sibling ? sibling.cardEl.getBoundingClientRect().top : null;
+
+    const stack = this.ensureStack();
+    // 与普通对话框 / 结局 / 序章同一个对话卡 (ui/dialog_card.ts)；▼ 只在等待按键时临时挂上
+    const card = createDialogCard(
+      `uw2-story-talk-card is-${slot}${sibling ? " is-entering" : ""}`,
+      { withNext: false },
+    );
     const img = document.createElement("img");
     img.className = "uw2-portrait-img";
     img.alt = "";
@@ -76,12 +144,64 @@ export class StoryHost implements IStoryHost {
     speaker.style.display = "none";
     body.insertBefore(speaker, text);
 
-    this.root.appendChild(card);
+    if (slot === "top" && this.panes.bottom?.cardEl.isConnected) {
+      stack.insertBefore(card, this.panes.bottom.cardEl);
+    } else {
+      stack.appendChild(card);
+    }
 
-    this.cardEl = card;
-    this.speakerEl = speaker;
-    this.textEl = text;
-    this.portraitImg = img;
+    if (sibling && siblingBeforeTop !== null) {
+      const siblingAfterTop = sibling.cardEl.getBoundingClientRect().top;
+      animateVerticalShift(sibling.cardEl, siblingBeforeTop - siblingAfterTop);
+    }
+
+    const pane: StoryTalkPane = {
+      slot,
+      win: w,
+      cardEl: card,
+      speakerEl: speaker,
+      textEl: text,
+      portraitImg: img,
+      faceId: null,
+      speaker: null,
+      buffer: "",
+      pendingClear: false,
+    };
+    this.panes[slot] = pane;
+    return pane;
+  }
+
+  private paneByWin(w: number): StoryTalkPane | null {
+    if (w === 3) return null;
+    for (const pane of [this.panes.top, this.panes.bottom]) {
+      if (pane && pane.win === w) return pane;
+    }
+    return null;
+  }
+
+  private activePane(): StoryTalkPane {
+    const w = this.curWin !== null && this.curWin !== 3 ? this.curWin : 0;
+    return this.ensurePane(w);
+  }
+
+  private syncActiveVisuals(): void {
+    const top = this.panes.top;
+    const bottom = this.panes.bottom;
+    const activeSlot =
+      this.curWin !== null && this.curWin !== 3
+        ? (this.paneByWin(this.curWin)?.slot ?? preferredSlotForWindow(this.curWin))
+        : bottom
+          ? "bottom"
+          : top
+            ? "top"
+            : null;
+    const dual = Boolean(top && bottom);
+    for (const pane of [top, bottom]) {
+      if (!pane) continue;
+      const isActive = !dual || pane.slot === activeSlot;
+      pane.cardEl.classList.toggle("is-active", isActive);
+      pane.cardEl.classList.toggle("is-dim", dual && !isActive);
+    }
   }
 
   private destroyCg(): void {
@@ -142,17 +262,14 @@ export class StoryHost implements IStoryHost {
     this.destroyFade();
   }
 
-  private destroyCard(): void {
-    this.cardEl?.remove();
-    this.cardEl = null;
-    this.speakerEl = null;
-    this.textEl = null;
-    this.portraitImg = null;
-    this.activeFaceId = null;
+  private destroyAllCards(): void {
+    this.panes.top?.cardEl.remove();
+    this.panes.bottom?.cardEl.remove();
+    delete this.panes.top;
+    delete this.panes.bottom;
+    this.stackEl?.remove();
+    this.stackEl = null;
     this.curWin = null;
-    this.buffer = "";
-    this.windowFaces.clear();
-    this.windowSpeakers.clear();
   }
 
   private ensureFade(): void {
@@ -211,33 +328,29 @@ export class StoryHost implements IStoryHost {
     return style;
   }
 
-  private syncSpeaker(name: string | null): void {
-    const el = this.speakerEl;
-    if (!el) return;
+  private syncSpeaker(pane: StoryTalkPane, name: string | null): void {
     const clean = (name ?? "").trim();
-    el.textContent = clean;
-    el.style.display = clean ? "" : "none";
+    pane.speakerEl.textContent = clean;
+    pane.speakerEl.style.display = clean ? "" : "none";
   }
 
-  private refreshCurrentSpeaker(extractedTag: string | null = null): void {
-    const sticky = this.curWin ? (this.windowSpeakers.get(this.curWin) ?? null) : null;
+  private refreshPaneSpeaker(pane: StoryTalkPane, extractedTag: string | null = null): void {
     const speaker = resolveUnifiedSpeaker({
       ctx: this.c,
-      faceId: this.activeFaceId,
+      faceId: pane.faceId,
       extractedTag,
-      stickySpeaker: sticky,
+      stickySpeaker: pane.speaker,
       fallbackSpeaker: this.c?.storyFallbackSpeaker ?? null,
     });
-    if (extractedTag && this.curWin) {
-      this.windowSpeakers.set(this.curWin, speaker);
+    if (extractedTag) {
+      pane.speaker = speaker;
     }
-    this.syncSpeaker(speaker);
+    this.syncSpeaker(pane, speaker);
   }
 
-  private syncPortrait(faceId: number | null): void {
-    this.activeFaceId = faceId;
-    const img = this.portraitImg;
-    if (!img) return;
+  private syncPortrait(pane: StoryTalkPane, faceId: number | null): void {
+    pane.faceId = faceId;
+    const img = pane.portraitImg;
     if (faceId !== null && faceId !== 0xff && faceId !== 0xffff && (faceId & 0xc000) !== 0) {
       img.classList.remove("is-building");
       const style = this.resolveComposedStyle(faceId);
@@ -251,7 +364,7 @@ export class StoryHost implements IStoryHost {
       img.style.display = "none";
       void getComposedPortraitSrc(this.c?.art, style, faceId)
         .then(src => {
-          if (!src || this.portraitImg !== img || this.activeFaceId !== faceId) return;
+          if (!src || pane.portraitImg !== img || pane.faceId !== faceId || !img.isConnected) return;
           img.classList.remove("is-building");
           img.src = src;
           img.style.display = "block";
@@ -283,54 +396,63 @@ export class StoryHost implements IStoryHost {
   openWindow(w: number): void {
     // 窗口 3 为剧情插图大框 (EVENT*.DAT / 外传事件 CG)
     if (w === 3) {
-      this.pictureDialog = { parent: this.curWin, text: this.buffer };
+      this.pictureDialog = { parent: this.curWin };
       this.curWin = w;
-      this.windowFaces.set(w, null);
-      this.windowSpeakers.set(w, null);
-      this.clearWindowText(w);
-      this.syncPortrait(null);
-      this.refreshCurrentSpeaker();
       if (this.c.state?.campaign !== "gaiden") {
         this.c.win.open();
       }
       return;
     }
-    this.ensureCard();
+    const pane = this.ensurePane(w);
+    pane.faceId = null;
+    pane.speaker = null;
+    pane.buffer = "";
+    pane.pendingClear = false;
+    pane.textEl.textContent = "";
     this.curWin = w;
-    this.windowFaces.set(w, null);
-    this.windowSpeakers.set(w, null);
-    this.syncPortrait(null);
-    this.refreshCurrentSpeaker();
+    this.syncPortrait(pane, null);
+    this.refreshPaneSpeaker(pane);
+    this.syncActiveVisuals();
   }
 
   async closeWindow(w: number): Promise<void> {
     if (w === 3 && this.pictureDialog) {
-      const { parent, text } = this.pictureDialog;
+      const { parent } = this.pictureDialog;
       this.pictureDialog = null;
       this.destroyCg();
-      this.windowFaces.delete(w);
-      this.windowSpeakers.delete(w);
-      if (parent && this.windowFaces.has(parent)) {
+      if (parent !== null && parent !== 3 && this.paneByWin(parent)) {
         this.curWin = parent;
-        this.buffer = text;
-        if (this.textEl) this.textEl.textContent = text;
-        this.syncPortrait(this.windowFaces.get(parent) ?? null);
-        this.refreshCurrentSpeaker();
+        this.syncActiveVisuals();
+      } else if (!this.panes.top && !this.panes.bottom) {
+        this.destroyAllCards();
       } else {
-        this.destroyCard();
+        this.curWin = this.panes.bottom?.win ?? this.panes.top?.win ?? null;
+        this.syncActiveVisuals();
       }
       if (this.c.state?.campaign !== "gaiden") {
         await this.c.win.close();
       }
       return;
     }
-    this.windowFaces.delete(w);
-    this.windowSpeakers.delete(w);
-    if (this.curWin === w) this.curWin = null;
-    if (this.windowFaces.size === 0) {
-      this.destroyCard();
+    const pane = this.paneByWin(w);
+    if (pane) {
+      const otherSlot: TalkSlot = pane.slot === "top" ? "bottom" : "top";
+      const survivor = this.panes[otherSlot]?.cardEl.isConnected ? this.panes[otherSlot] : null;
+      const survivorBeforeTop = survivor ? survivor.cardEl.getBoundingClientRect().top : null;
+      pane.cardEl.remove();
+      delete this.panes[pane.slot];
+      if (survivor && survivorBeforeTop !== null) {
+        const survivorAfterTop = survivor.cardEl.getBoundingClientRect().top;
+        animateVerticalShift(survivor.cardEl, survivorBeforeTop - survivorAfterTop);
+      }
+    }
+    if (this.curWin === w) {
+      this.curWin = this.panes.bottom?.win ?? this.panes.top?.win ?? null;
+    }
+    if (!this.panes.top && !this.panes.bottom) {
+      this.destroyAllCards();
     } else {
-      this.clearWindowText(w);
+      this.syncActiveVisuals();
     }
   }
 
@@ -338,48 +460,61 @@ export class StoryHost implements IStoryHost {
     this.destroyCg();
   }
 
-  clearWindowText(_w: number): void {
-    this.buffer = "";
-    if (this.textEl) this.textEl.textContent = "";
+  clearWindowText(w: number): void {
+    // 延迟清空：切换说话人时保留上一句卡片内容供玩家对照，待该窗口再次输出新台词时再替换
+    const pane = this.paneByWin(w);
+    if (pane) pane.pendingClear = true;
   }
 
   selectWindow(w: number): void {
-    this.ensureCard();
+    if (w === 3) return;
+    const pane = this.ensurePane(w);
+    pane.pendingClear = true;
     this.curWin = w;
-    this.clearWindowText(w);
-    this.syncPortrait(this.windowFaces.get(w) ?? null);
-    this.refreshCurrentSpeaker();
+    this.syncPortrait(pane, pane.faceId);
+    this.refreshPaneSpeaker(pane);
+    this.syncActiveVisuals();
   }
 
   drawFace(faceId: number, w: number): void {
-    this.ensureCard();
+    if (w === 3) return;
+    const pane = this.ensurePane(w);
     this.curWin = w;
-    const prevFid = this.windowFaces.get(w) ?? null;
+    const prevFid = pane.faceId;
     const fid = faceId & 0xffff;
-    this.windowFaces.set(w, fid);
-    if (prevFid !== fid) this.windowSpeakers.set(w, null);
-    this.syncPortrait(fid);
-    this.refreshCurrentSpeaker();
+    if (prevFid !== fid) pane.speaker = null;
+    this.syncPortrait(pane, fid);
+    this.refreshPaneSpeaker(pane);
+    this.syncActiveVisuals();
   }
 
   private appendDialogText(raw: string): void {
-    this.ensureCard();
+    const pane = this.activePane();
     const s = (raw ?? "").trim();
     if (!s) return;
-    if (!this.buffer) {
+    if (pane.pendingClear) {
+      pane.buffer = "";
+      pane.pendingClear = false;
+    }
+    if (!pane.buffer) {
       const { speaker, body } = extractLeadingSpeakerTag(s);
       if (speaker) {
-        this.refreshCurrentSpeaker(speaker);
+        this.refreshPaneSpeaker(pane, speaker);
       } else {
-        this.refreshCurrentSpeaker();
+        this.refreshPaneSpeaker(pane);
       }
       const cleanBody = body.trim();
-      if (!cleanBody) return;
-      this.buffer = cleanBody;
+      if (!cleanBody) {
+        pane.textEl.textContent = "";
+        this.syncActiveVisuals();
+        return;
+      }
+      pane.buffer = cleanBody;
     } else {
-      this.buffer = this.buffer + "\n" + s;
+      pane.buffer = pane.buffer + "\n" + s;
     }
-    if (this.textEl) this.textEl.textContent = this.buffer;
+    pane.textEl.textContent = pane.buffer;
+    this.syncActiveVisuals();
   }
 
   showText(text: string): void {
@@ -387,11 +522,12 @@ export class StoryHost implements IStoryHost {
   }
 
   async waitKey(): Promise<void> {
-    this.ensureCard();
+    const pane = this.activePane();
+    this.syncActiveVisuals();
     const next = document.createElement("div");
     next.className = "uw2-dialog-next";
     next.textContent = "▼";
-    this.cardEl?.appendChild(next);
+    pane.cardEl.appendChild(next);
     try {
       await waitDomContinue();
     } finally {
@@ -401,8 +537,8 @@ export class StoryHost implements IStoryHost {
 
   async selectMenu(labels: string[]): Promise<number> {
     if (labels.length === 0) return 0;
-    this.ensureCard();
-    const body = this.textEl?.parentElement;
+    const pane = this.activePane();
+    const body = pane.textEl.parentElement;
     if (!body) return 0;
     return await new Promise<number>(resolve => {
       let settled = false;
@@ -410,14 +546,14 @@ export class StoryHost implements IStoryHost {
       const row = document.createElement("div");
       row.className = "uw2-scenario-menu";
       const btns: HTMLButtonElement[] = [];
-      const card = this.cardEl;
-      card?.classList.add("has-actions");
+      const card = pane.cardEl;
+      card.classList.add("has-actions");
       const finish = (idx: number) => {
         if (settled) return;
         settled = true;
         window.removeEventListener("keydown", onKey, true);
         row.remove();
-        card?.classList.remove("has-actions");
+        card.classList.remove("has-actions");
         resolve(idx);
       };
       labels.forEach((lbl, i) => {
@@ -453,9 +589,8 @@ export class StoryHost implements IStoryHost {
   }
 
   async confirmYesNo(): Promise<boolean> {
-    this.ensureCard();
-    const card = this.cardEl;
-    if (!card) return false;
+    const pane = this.activePane();
+    const card = pane.cardEl;
     return await new Promise<boolean>(resolve => {
       let settled = false;
       const row = document.createElement("div");
@@ -638,13 +773,13 @@ export class StoryHost implements IStoryHost {
   }
 
   async runDuel(scenario: any, person: number, duelVar?: number): Promise<void> {
-    this.destroyCard();
+    this.destroyAllCards();
     this.destroyTheaterLayers();
     await this.deps.runDuel(scenario, person, duelVar);
   }
 
   async triggerEnding(code: number): Promise<void> {
-    this.destroyCard();
+    this.destroyAllCards();
     this.destroyTheaterLayers();
     await this.deps.triggerEnding(this.getScene(), code & 0xff);
   }

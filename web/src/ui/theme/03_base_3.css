@@ -748,6 +748,47 @@
   position: relative;
   z-index: 45;
 }
+.uw2-story-talk-stack {
+  width: min(92%, clamp(720px, 50vw, 1280px));
+  margin-bottom: 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+  z-index: 45;
+  pointer-events: none;
+}
+.uw2-story-talk-stack > .uw2-dialog-floating.uw2-story-talk-card {
+  width: 100%;
+  margin-bottom: 0;
+  --uw2-standalone-mb: 0px;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+.uw2-story-talk-stack > .uw2-dialog-floating.uw2-story-talk-card.is-entering {
+  animation: uw2StoryCardIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes uw2StoryCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .uw2-story-talk-stack > .uw2-dialog-floating.uw2-story-talk-card.is-entering {
+    animation: none;
+  }
+}
+.uw2-story-talk-stack > .uw2-dialog-floating.uw2-story-talk-card.is-dim {
+  opacity: 0.72;
+  filter: saturate(0.82);
+}
+.uw2-story-talk-stack > .uw2-dialog-floating.uw2-story-talk-card.is-active {
+  opacity: 1;
+}
 .uw2-dialog-event-art {
   position: absolute;
   bottom: calc(100% + 12px);

@@ -4,8 +4,12 @@
   width: min(94vw, calc(100vw - 24px - var(--uw2-safe-left) - var(--uw2-safe-right)), clamp(820px, 54vw, 1140px));
 }
 @media (min-width: 981px) and (max-width: 1660px) and (pointer: fine) {
-  body:has(.uw2-world-hud.at-sea):not([data-uw2-battle="1"]) .uw2-dialog-floating {
+  body:has(.uw2-world-hud.at-sea):not([data-uw2-battle="1"]) .uw2-dialog-floating,
+  body:has(.uw2-world-hud.at-sea):not([data-uw2-battle="1"]) .uw2-story-talk-stack {
     margin-bottom: 108px;
+  }
+  body:has(.uw2-world-hud.at-sea):not([data-uw2-battle="1"]) .uw2-story-talk-stack > .uw2-dialog-floating.uw2-story-talk-card {
+    margin-bottom: 0;
   }
 }
 .uw2-ship-cargo-grid {
