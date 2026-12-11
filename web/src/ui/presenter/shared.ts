@@ -21,7 +21,6 @@ export interface ActiveWideTalk {
   speaker: string | null;
   prefix: string;
   sync: () => void;
-  marker: { wideTalk: true; onClose: () => void };
 }
 
 export type UiStageSnapshot = {

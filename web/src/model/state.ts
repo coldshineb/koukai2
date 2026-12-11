@@ -6,6 +6,7 @@ import { createSessionState, type SessionState } from "./session_state.ts";
 import { createWorldRecords, type WorldRecords } from "../data/world_records.ts";
 import { copyNamedFields, type NamedWorldState } from "./named_state.ts";
 
+
 export class GameState {
   readonly session: SessionState = createSessionState();
   readonly records: WorldRecords = createWorldRecords();
@@ -63,7 +64,7 @@ export class GameState {
   get month(): number { return this.model.globals.month; }
   get day(): number { return this.model.globals.day; }
   get time(): number { return this.model.globals.time; }
-  get port(): number { return this.model.globals.port; }
+  get port(): number | null { return this.model.globals.port; }
   get weather(): number { return this.model.globals.weather; }
   get hero(): number { return this.model.globals.hero; }
 

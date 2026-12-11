@@ -321,7 +321,7 @@ export class StoryHost implements IStoryHost {
     const m = this.c?.state?.model;
     const portId = m?.globals?.port;
     const style =
-      m && portId !== undefined && portId !== GameConst.EMPTY_SLOT
+      m && portId !== undefined && portId !== null
         ? (m.port(portId).region & 7) % 7
         : ((faceId & 0x3f) + ((faceId >> 8) & 0x3f)) % 7;
     this.composedStyleCache.set(faceId, style);
@@ -398,9 +398,6 @@ export class StoryHost implements IStoryHost {
     if (w === 3) {
       this.pictureDialog = { parent: this.curWin };
       this.curWin = w;
-      if (this.c.state?.campaign !== "gaiden") {
-        this.c.win.open();
-      }
       return;
     }
     const pane = this.ensurePane(w);
@@ -428,9 +425,6 @@ export class StoryHost implements IStoryHost {
       } else {
         this.curWin = this.panes.bottom?.win ?? this.panes.top?.win ?? null;
         this.syncActiveVisuals();
-      }
-      if (this.c.state?.campaign !== "gaiden") {
-        await this.c.win.close();
       }
       return;
     }
@@ -481,7 +475,7 @@ export class StoryHost implements IStoryHost {
     const pane = this.ensurePane(w);
     this.curWin = w;
     const prevFid = pane.faceId;
-    const fid = faceId & 0xffff;
+    const fid = faceId;
     if (prevFid !== fid) pane.speaker = null;
     this.syncPortrait(pane, fid);
     this.refreshPaneSpeaker(pane);
@@ -720,7 +714,7 @@ export class StoryHost implements IStoryHost {
     const slots: { slot: number; id: number; label: string }[] = [];
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
       const id = m.inventory(i);
-      if (id === GameConst.EMPTY_SLOT) return;
+      if (id === null) return;
       const item = id < WorldConst.TOTAL_ITEMS ? m.item(id) : null;
       const name = (item && cleanText(item.name)) || `道具 #${id}`;
       slots.push({ slot: i, id, label: item && (item.kindFlags & ItemFlag.EQUIPPED) ? `${name}（已装备）` : name });
@@ -751,7 +745,7 @@ export class StoryHost implements IStoryHost {
   }
 
   refreshPanels(): void {
-    if (this.c.state.model.globals.port !== GameConst.EMPTY_SLOT) this.getScene()?.panels?.();
+    if (this.c.state.model.globals.port !== null) this.getScene()?.panels?.();
   }
 
   recalcFleetStrength(fleetRef: number): boolean {
@@ -781,6 +775,6 @@ export class StoryHost implements IStoryHost {
   async triggerEnding(code: number): Promise<void> {
     this.destroyAllCards();
     this.destroyTheaterLayers();
-    await this.deps.triggerEnding(this.getScene(), code & 0xff);
+    await this.deps.triggerEnding(this.getScene(), code);
   }
 }

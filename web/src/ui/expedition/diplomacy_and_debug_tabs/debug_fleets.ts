@@ -10,7 +10,7 @@ export function renderNpcFleetsSub(root: HTMLElement, ctx: any, m: any, refresh:
   for (let f = 1; f <= 69; f++) {
     const fl = m.fleet(f);
     const activeCount = countActiveShips(fl);
-    const isActive = (fl.flags & 0x01) !== 0 || activeCount > 0 || fl.admiral !== GameConst.EMPTY_SLOT;
+    const isActive = (fl.flags & 0x01) !== 0 || activeCount > 0 || fl.admiral !== null;
     if (isActive) activeFleetIds.push(f);
     if (!tabState.fleetOnlyActive || isActive) fleetIds.push(f);
   }
@@ -118,7 +118,7 @@ export function renderNpcFleetsSub(root: HTMLElement, ctx: any, m: any, refresh:
     ],
     fl.mission,
     v => {
-      fl.mission = v & 0xff;
+      fl.mission = v;
       syncGameVisuals(ctx, `已更新舰队 #${selId} 任务`);
       refresh();
     },

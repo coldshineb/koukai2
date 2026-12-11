@@ -1,5 +1,4 @@
 // Current save format. Only complete named snapshots are accepted.
-import { GameConst } from "../model/flags.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import type { CampaignId } from "../model/campaign.ts";
 import { GameState } from "../model/state.ts";
@@ -18,7 +17,7 @@ export interface SaveSlotSummary {
   month: number;
   day: number;
   time: number;
-  portId: number;
+  portId: number | null;
   portName: string;
   money: number;
   savedAt: string;
@@ -46,9 +45,9 @@ export interface SaveBundle {
 }
 
 function saveDate(g: SaveState["globals"]) {
-  const year = 1501 + ((g.year ?? 0) & 0xff);
-  const month = ((g.month ?? 0) & 0xff) + 1;
-  const day = ((g.day ?? 0) & 0xff) + 1;
+  const year = 1501 + (g.year ?? 0);
+  const month = (g.month ?? 0) + 1;
+  const day = (g.day ?? 0) + 1;
   const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   return { year, month, day, dateStr };
 }
@@ -58,7 +57,7 @@ export function buildSaveSummary(
   savedAt: string = new Date().toISOString(),
 ): SaveSlotSummary {
   const g = state.globals;
-  const heroId = (g.hero ?? 0) & 0xff;
+  const heroId = g.hero ?? 0;
   const persons = state.tables.persons ?? [];
   const heroRec = persons[heroId];
   const given = typeof heroRec?.givenName === "string" ? heroRec.givenName : "";
@@ -66,11 +65,11 @@ export function buildSaveSummary(
   const heroName = (given && family ? `${given} ${family}` : given || family).trim();
 
   const { year, month, day, dateStr } = saveDate(g);
-  const time = (g.time ?? 0) & 0xff;
-  const portId = (g.port ?? GameConst.EMPTY_SLOT) & 0xff;
+  const time = g.time ?? 0;
+  const portId = g.port;
 
   let portName = "海上";
-  if (portId !== GameConst.EMPTY_SLOT) {
+  if (portId !== null) {
     const ports = state.tables.ports ?? [];
     const pRec = ports[portId];
     portName = typeof pRec?.name === "string" && pRec.name ? pRec.name : `Port #${portId}`;
@@ -87,7 +86,7 @@ export function buildSaveSummary(
     time,
     portId,
     portName,
-    money: (g.money ?? 0) | 0,
+    money: g.money ?? 0,
     savedAt,
   };
 }

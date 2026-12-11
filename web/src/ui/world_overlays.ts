@@ -1,10 +1,12 @@
 // ui/world_overlays.ts — 海面登陆点选框覆盖层
+import type { LandingCell } from "../ports/protocol.ts";
+import { Key, isCancelKey } from "../platform/keys.ts";
 
-export async function runWideLandingRectPicker(ctx: any, seaScene: any, promptText: string): Promise<number> {
+/** 在海面上从候选格里选一个登陆点，返回 cells 的下标，取消返回 null */
+export async function runWideLandingRectPicker(ctx: any, seaScene: any, cells: LandingCell[], promptText: string): Promise<number | null> {
   const { sys, menu, scr } = ctx;
   await menu.waitRelease();
   if (sys.mouse) sys.mouse.lastClick = null;
-  if (menu.count <= menu.cur) menu.cur = 0;
 
   const getCam = () => {
     if (scr._wideSeaCam) return scr._wideSeaCam;
@@ -30,29 +32,25 @@ export async function runWideLandingRectPicker(ctx: any, seaScene: any, promptTe
 
   const toBox = (i: number) => {
     const cam = getCam();
-    const r = menu.rects[i];
-    const col = Math.trunc((r.x0 - 0x60) / 16);
-    const row = Math.trunc((r.y0 - 8) / 16);
+    const { col, row } = cells[i];
     let dx = cam.worldViewX + col - cam.baseWX;
     if (dx < -cam.worldW / 2) dx += cam.worldW;
     else if (dx > cam.worldW / 2) dx -= cam.worldW;
     const dy = cam.worldViewY + row - cam.baseWY;
     const x0 = (dx - cam.camX) * cam.tile;
     const y0 = (dy - cam.camY) * cam.tile;
-    const scale = cam.tile / 16;
-    return { x0, y0, x1: x0 + (r.x1 - r.x0) * scale, y1: y0 + (r.y1 - r.y0) * scale };
+    return { x0, y0, x1: x0 + cam.tile, y1: y0 + cam.tile };
   };
 
-  const valid: number[] = Array.isArray(seaScene?._validLandIndices) ? seaScene._validLandIndices : [];
-  const validSet = valid.length ? new Set(valid) : null;
-  if (validSet && !validSet.has(menu.cur)) menu.cur = valid[0];
+  const firstValid = cells.findIndex(c => c.valid);
+  let cur = firstValid >= 0 ? firstValid : 0;
 
   const drawFn = (c2d: CanvasRenderingContext2D) => {
     c2d.save();
-    for (let i = 0; i < menu.count; i++) {
-      if (i === menu.cur) continue;
+    for (let i = 0; i < cells.length; i++) {
+      if (i === cur) continue;
       const { x0, y0, x1, y1 } = toBox(i);
-      const isValid = !validSet || validSet.has(i);
+      const isValid = cells[i].valid;
       c2d.fillStyle = isValid ? "rgba(245, 200, 92, 0.14)" : "rgba(180, 195, 215, 0.04)";
       c2d.fillRect(x0, y0, x1 - x0, y1 - y0);
       c2d.strokeStyle = isValid ? "rgba(255, 224, 130, 0.82)" : "rgba(200, 210, 225, 0.24)";
@@ -61,7 +59,7 @@ export async function runWideLandingRectPicker(ctx: any, seaScene: any, promptTe
       c2d.strokeRect(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2);
       c2d.setLineDash([]);
     }
-    const { x0, y0, x1, y1 } = toBox(menu.cur);
+    const { x0, y0, x1, y1 } = toBox(cur);
     const pulse = 0.72 + 0.28 * Math.sin(performance.now() * 0.008);
     c2d.fillStyle = `rgba(245, 200, 92, ${(0.24 * pulse).toFixed(3)})`;
     c2d.fillRect(x0, y0, x1 - x0, y1 - y0);
@@ -90,16 +88,15 @@ export async function runWideLandingRectPicker(ctx: any, seaScene: any, promptTe
 
   const pointer = (mouse = sys.mouse) => ({ x: mouse?.vx ?? -1, y: mouse?.vy ?? -1 });
   const hitIdx = ({ x, y }: { x: number; y: number }) => {
-    for (let i = 0; i < menu.count; i++) {
+    for (let i = 0; i < cells.length; i++) {
       const r = toBox(i);
       if (x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1) return i;
     }
     return -1;
   };
   const select = (i: number) => {
-    if (i === menu.cur) return;
-    menu.prev = menu.cur;
-    menu.cur = i;
+    if (i === cur) return;
+    cur = i;
     scr.dirty = true;
   };
 
@@ -113,10 +110,11 @@ export async function runWideLandingRectPicker(ctx: any, seaScene: any, promptTe
   scr.wideOverlays.push(drawFn);
   scr.dirty = true;
 
+  const n = cells.length;
   let last = pointer();
   try {
     for (;;) {
-      if (rightCancelled) return 0xff;
+      if (rightCancelled) return null;
       const pos = pointer();
       const hov = hitIdx(pos);
       if (pos.x !== last.x || pos.y !== last.y) {
@@ -130,20 +128,20 @@ export async function runWideLandingRectPicker(ctx: any, seaScene: any, promptTe
           select(hit);
           return hit;
         }
-        return 0xff;
+        return null;
       }
       const k = menu.readEvent();
-      if (k === 0x1b || k === 0x30) return 0xff;
-      if (k === 0x0d) {
-        if (!menu.mouseFlag) return menu.cur;
+      if (isCancelKey(k)) return null;
+      if (k === Key.ENTER) {
+        if (!menu.mouseFlag) return cur;
         if (hov >= 0) {
           select(hov);
           return hov;
         }
-        return 0xff;
+        return null;
       }
-      if (k === 0x34 || k === 0x1d || k === 0x1e || k === 0x38) select((menu.cur + menu.count - 1) % menu.count);
-      else if (k === 0x36 || k === 0x1c || k === 0x1f || k === 0x32) select((menu.cur + 1) % menu.count);
+      if (k === Key.NUM4 || k === Key.LEFT || k === Key.UP || k === Key.NUM8) select((cur + n - 1) % n);
+      else if (k === Key.NUM6 || k === Key.RIGHT || k === Key.DOWN || k === Key.NUM2) select((cur + 1) % n);
       await sys.poll();
     }
   } finally {

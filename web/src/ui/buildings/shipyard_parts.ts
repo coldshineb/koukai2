@@ -158,7 +158,7 @@ export function mountNegotiateAndNameBox(opts: {
   } else if (state.offerPrice < 0 || state.offerPrice > maxOffer) {
     state.offerPrice = maxOffer;
   }
-  const floor = Math.trunc(Math.imul(500 - hero.getStats(6), opts.listPrice) / 500) | 0;
+  const floor = Math.trunc(((500 - hero.getStats(6)) * opts.listPrice) / 500) | 0;
 
   const nameRow = document.createElement("div");
   nameRow.style.cssText = "display:flex;align-items:center;gap:8px;";
@@ -227,7 +227,7 @@ export function mountNegotiateAndNameBox(opts: {
 
   const acc = b.roleMember(4);
   const accK = acc !== GameConst.EMPTY_SLOT && (m.person(acc).skills & SkillFlag.ACCOUNTING) ? 5 : state.haggleAccRand;
-  const accHint = acc !== GameConst.EMPTY_SLOT ? (Math.trunc(Math.imul(accK + 95, floor) / 100) | 0) : -1;
+  const accHint = acc !== GameConst.EMPTY_SLOT ? (Math.trunc(((accK + 95) * floor) / 100) | 0) : -1;
   pInfo.textContent = accHint >= 0 ? `${capMsg(c, 0xc3)} ${capMsg(c, 0xc4, accHint)}` : capMsg(c, 0xc3);
   const offerReadout = document.createElement("span");
   offerReadout.style.color = "#7c5216";
@@ -278,7 +278,7 @@ export function mountNegotiateAndNameBox(opts: {
 
 export interface CargoEditorOptions {
   b: Buildings;
-  lg: Uint8Array | number[];
+  lg: (number | null)[];
   la: Uint16Array | number[];
   shipSlot: number;
   shipName: string;
@@ -290,7 +290,7 @@ export interface CargoEditorOptions {
   onMutate?: () => void;
 }
 
-/** 共用舰船货舱/补给双向调配编辑器（遵循原版 0fea:fe57 规则，供掠夺余货与「经营→积载分配」共用） */
+/** 共用舰船货舱/补给双向调配编辑器（遵循原版 规则，供掠夺余货与「经营→积载分配」共用） */
 export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: () => void } {
   const { b, lg, la, shipSlot, shipName, container } = opts;
   const m = b.m;
@@ -304,8 +304,9 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
   const getLefts = () => {
     const out: { idx: number; code: number; name: string; amt: number }[] = [];
     for (let i = 0; i < lg.length; i++) {
-      if (lg[i] === 0xff || la[i] <= 0) continue;
-      out.push({ idx: i, code: lg[i], name: itemName(lg[i]), amt: la[i] });
+      const code = lg[i];
+      if (code === null || la[i] <= 0) continue;
+      out.push({ idx: i, code, name: itemName(code), amt: la[i] });
     }
     return out;
   };
@@ -318,7 +319,7 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
 
   const findPoolWriteSlot = (code: number): number => {
     for (let i = 0; i < lg.length; i++) if (lg[i] === code) return i;
-    for (let i = 0; i < lg.length; i++) if (lg[i] === 0xff || la[i] <= 0) return i;
+    for (let i = 0; i < lg.length; i++) if (lg[i] === null || la[i] <= 0) return i;
     return -1;
   };
 
@@ -336,10 +337,10 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
 
   const getShipItemQty = (slot: number, code: number): number => {
     const M = m.crewSlot(slot);
-    if (code === 0x80) return Math.trunc(((M.water << 16) >> 16) / 10);
-    if (code === 0x81) return Math.trunc(((M.food << 16) >> 16) / 10);
-    if (code === 0x82) return (M.material << 16) >> 16;
-    if (code === 0x83) return (M.ammo << 16) >> 16;
+    if (code === 0x80) return Math.trunc(M.water / 10);
+    if (code === 0x81) return Math.trunc(M.food / 10);
+    if (code === 0x82) return M.material;
+    if (code === 0x83) return M.ammo;
     return inspectCommodity(M, code).quantity;
   };
 
@@ -367,7 +368,7 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
         const take = Math.min(rem, la[i]);
         la[i] -= take;
         rem -= take;
-        if (la[i] <= 0) { la[i] = 0; lg[i] = 0xff; }
+        if (la[i] <= 0) { la[i] = 0; lg[i] = null; }
       }
       if (rem === delta) return false;
     } else {
@@ -408,7 +409,7 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
   const curM = m.crewSlot(shipSlot);
   for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
     const g = curM.getCargoGoods(k);
-    if (g !== GameConst.EMPTY_SLOT && curM.getCargoAmts(k) > 0 && !codes.includes(g)) codes.push(g);
+    if (g !== null && curM.getCargoAmts(k) > 0 && !codes.includes(g)) codes.push(g);
   }
   for (const it of getLefts()) {
     if (!codes.includes(it.code)) codes.push(it.code);
@@ -480,7 +481,7 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
 
     let cargoKinds = 0;
     for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-      if (M.getCargoGoods(k) !== GameConst.EMPTY_SLOT && M.getCargoAmts(k) > 0) cargoKinds++;
+      if (M.getCargoGoods(k) !== null && M.getCargoAmts(k) > 0) cargoKinds++;
     }
 
     for (const rs of rowSyncs) {
@@ -594,14 +595,14 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
 /** 将待分配的补给或货物按原版双向调配规则装入舰队各船只（供粮食掠夺、战利品分配及折抵余货共用） */
 export async function runDomLeftoversModal(
   b: Buildings,
-  lg: Uint8Array | number[],
+  lg: (number | null)[],
   la: Uint16Array | number[],
 ): Promise<void> {
   const m = b.m;
   const dec = (bts: string) => cleanText(bts);
   let selShipIdx = 0;
 
-  const hasLefts = () => lg.some((g, i) => g !== 0xff && la[i] > 0);
+  const hasLefts = () => lg.some((g, i) => g !== null && la[i] > 0);
   const getShips = () => {
     const out: { slot: number; name: string; used: number; max: number; free: number }[] = [];
     for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {

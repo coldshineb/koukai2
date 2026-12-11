@@ -8,11 +8,11 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
     flag.ship = 0; flag.crew = 10; m.ship(0).maxCargo = 420; m.ship(0).maxCrew = 100;
     const cs = m.crewSlot(0);
     cs.water = cs.food = cs.material = cs.ammo = 0;
-    for (let i = 0; i < 5; i++) { cs.setCargoGoods(i, 255); cs.setCargoAmts(i, 0); }
+    for (let i = 0; i < 5; i++) { cs.setCargoGoods(i, null); cs.setCargoAmts(i, 0); }
     const cls = (c, root = dom.fakeBody) => dom.findAll(root, e => e.classList?.contains(c));
     const tab = name => cls("uw2-tab-btn").find(btn => btn.textContent === name).click();
     const button = name => dom.findAll(dom.fakeBody, el => el.tagName === "BUTTON" && el.textContent === name)[0];
-    const read = () => Array.from({ length: 5 }, (_, i) => [cs.getCargoGoods(i), cs.getCargoAmts(i)]).filter(([g]) => g !== 255);
+    const read = () => Array.from({ length: 5 }, (_, i) => [cs.getCargoGoods(i), cs.getCargoAmts(i)]).filter(([g]) => g !== null);
     const visit = async id => { const closed = b.enter(id); await new Promise(r => setImmediate(r)); return { closed }; };
     const close = async v => { button("关闭").click(); await v.closed; };
     const reload = () => loadTestSnapshot(h, h.st.captureNamedState());
@@ -73,7 +73,7 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
   ]) {
     await bench("indivisible item: " + label, async ({ m, b, cls, tab, visit, close, reload }) => {
       const cap = M.GameConst.MAX_CASH;
-      for (let i = 0; i < M.GameConst.INV_SLOTS; i++) m.setInventory(i, 255);
+      for (let i = 0; i < M.GameConst.INV_SLOTS; i++) m.setInventory(i, null);
       const id = 24; m.setInventory(0, id); m.item(id).kindFlags &= ~0x10;
       m.item(id).priceDiv100 = 50; m.item(id).power = 1;
       b.money = cap - room; const before = b.money, v = await visit(9); tab("卖出");
@@ -82,7 +82,7 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
       // Programmatic clicks in this fake DOM also exercise the guard at commit time.
       sell.click();
       if (succeeds) assert.ok(cls("uw2-modal-footer")[0].children.some(el => el.textContent.includes("+2,500")));
-      await reload(); assert.deepEqual([m.inventory(0), b.money - before], [succeeds ? 255 : id, succeeds ? 2500 : 0]);
+      await reload(); assert.deepEqual([m.inventory(0), b.money - before], [succeeds ? null : id, succeeds ? 2500 : 0]);
       await close(v);
     });
   }
@@ -115,7 +115,7 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
   });
   await bench("a stale item quote or zero-price item cannot consume inventory", async ({ b, m, cls, tab, visit, close }) => {
     const id = 24;
-    for (let i = 0; i < M.GameConst.INV_SLOTS; i++) m.setInventory(i, 255);
+    for (let i = 0; i < M.GameConst.INV_SLOTS; i++) m.setInventory(i, null);
     m.setInventory(0, id); m.item(id).kindFlags &= ~0x10; m.item(id).power = 1; m.item(id).priceDiv100 = 50;
     const v = await visit(9); tab("卖出");
     const old = cls("uw2-btn-primary").at(-1); b.money = M.GameConst.MAX_CASH - 1; old.click();
@@ -126,13 +126,13 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
     assert.deepEqual([m.inventory(0), b.money], [id, M.GameConst.MAX_CASH - 1]); await close(v);
   });
   await bench("trade-in / prize cargo can auto-stow into an old split stack", async ({ b, cs, button, read, reload }) => {
-    const code = 12, goods = new Uint8Array(9).fill(255), amt = new Uint16Array(9);
+    const code = 12, goods = new Array(9).fill(null), amt = new Uint16Array(9);
     goods[0] = code; amt[0] = 1;
     cs.setCargoGoods(0, code); cs.setCargoAmts(0, 3); cs.setCargoGoods(1, code); cs.setCargoAmts(1, 20);
     await reload();
     const closed = b.leftovers({ goods, amt });
     button("一键装入舰队").click(); await closed;
     await reload();
-    assert.deepEqual([read(), goods[0], amt[0]], [[[code, 24]], 255, 0]);
+    assert.deepEqual([read(), goods[0], amt[0]], [[[code, 24]], null, 0]);
   });
 }

@@ -3,15 +3,9 @@ import { encodeStoryJournal } from "./journal.ts";
 import { storyWorldChangeField } from "./world_changes.ts";
 import { assessCommissionBattleTarget } from "../../model/story/business.ts";
 import { clearChapterFlags, readStoryValue, writeStoryValue, readStoryFlag, writeStoryFlag } from "../../model/story/progress.ts";
-import { storyReference, type StoryValue, type StoryReference } from "../../model/story/fields.ts";
+import { STORY_NONE, storyReference, type StoryValue, type StoryReference } from "../../model/story/fields.ts";
 import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
-import {
-  appendTradeLog,
-  fleetShipSlot,
-  heroFleet,
-  setHeroMoney,
-  setPortBuildDays,
-} from "../../model/world_helpers.ts";
+import { appendTradeLog, fleetShipSlot, heroFleet, setHeroMoney, collectAvailableCaptains } from "../../model/world_helpers.ts";
 import { calcCargoUsed } from "../../domain/fleet.ts";
 import { discardInventorySlot } from "../../domain/inventory.ts";
 import { requestStoryCrew } from "../../model/story/crew.ts";
@@ -20,9 +14,6 @@ import { ENV_COMMON, StoryStateAccess, type StoryEnv } from "./adapter.ts";
 import { runGaidenAction } from "./gaiden_callbacks.ts";
 import { getBuildingLabel } from "../speaker_names.ts";
 import type { StoryAluFn, StoryExpression, StoryPredicate, StorySelection, StoryAssignment, StoryDoc, StoryHandler, StoryStep } from "./schema.ts";
-
-const srS16 = (v: number): number => (v << 16) >> 16;
-const srUmin = (a: number, b: number): number => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);
 
 type ExecSignal =
   | { readonly type: "none" }
@@ -92,7 +83,6 @@ export class StoryRunner {
   readValue(name:string):StoryValue{return name.startsWith("local.")?this.locals.get(name)??0:readStoryValue(this.progress,name);}
   readNumber(name:string):number{return this.scalar(this.readValue(name));}
   writeValue(name:string,value:StoryValue):void{
-    if(typeof value==="number")value=this.isGaiden?value|0:value&65535;
     if(name.startsWith("local.")){this.locals.set(name,value);return;}
     writeStoryValue(this.progress,name,value);
   }
@@ -126,11 +116,11 @@ export class StoryRunner {
     if("system" in expr){
       const r=this.c.rt;
       switch(expr.system){
-        case "worldCell":{const fl=heroFleet(this.m);return Math.trunc(srS16(fl.x)/24)+Math.trunc(srS16(fl.y)/24)*90;}
+        case "worldCell":{const fl=heroFleet(this.m);return Math.trunc(fl.x/24)+Math.trunc(fl.y/24)*90;}
         case "year":return r.year;
         case "month":return r.month;
         case "day":return r.day;
-        case "currentPort":return this.m.globals.port;
+        case "currentPort":return this.m.globals.port??STORY_NONE;
         case "duelHealth":return this.duelHpFn?this.duelHpFn():0;
         case "hour":return r.time;
       }
@@ -157,7 +147,7 @@ export class StoryRunner {
     if("arithmetic" in expr){
       const a=this.numberExpression(expr.left),b=this.numberExpression(expr.right);
       const n=this.applyArithmetic(expr.arithmetic,a,b);
-      return expr.wrap?(this.isGaiden?n|0:n&65535):n;
+      return n;
     }
     throw Error("Unknown story expression "+JSON.stringify(expr));
   }
@@ -184,11 +174,11 @@ export class StoryRunner {
     switch(fn){
       case "add":return a+b;
       case "sub":return a-b;
-      case "mul":return Math.imul(a,b);
-      case "div":if(b)return this.isGaiden?Math.trunc(a/b):Math.trunc((a&65535)/b);console.error("Story division by zero");return 65535;
+      case "mul":return a * b;
+      case "div":if(b)return this.isGaiden?Math.trunc(a/b):Math.trunc(a/b);console.error("Story division by zero");return 65535;
       case "or":return a|b;
       case "and":return a&b;
-      case "shr":return this.isGaiden?a>>(b&7):(a&65535)>>>(b&7);
+      case "shr":return this.isGaiden?a>>(b&7):a>>>(b&7);
       case "shl":return a<<(b&7);
     }
   }
@@ -281,7 +271,7 @@ export class StoryRunner {
       for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
         const kind = cs.getCargoGoods(k);
         if (kind === goods) { row = k; break; }
-        if (kind === GameConst.EMPTY_SLOT && row < 0) row = k;
+        if (kind === null && row < 0) row = k;
       }
       if (row < 0) continue;
       const held = cs.getCargoGoods(row) === goods ? cs.getCargoAmts(row) : 0;
@@ -289,19 +279,6 @@ export class StoryRunner {
       if (space > 0) targets.push({ ship, row, held, space });
     }
     return targets;
-  }
-  captainCandidate(): number {
-    const m = this.m, L: number[] = [];
-    let k = 0;
-    for (; k < GameConst.FLEET_SHIPS; k++) if (m.crewSlot(k).captain === m.globals.hero) break;
-    if (k === GameConst.FLEET_SHIPS) L.push(m.globals.hero);
-    for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
-      const n = m.partyCrew(i);
-      if (n !== GameConst.EMPTY_SLOT && m.person(n).role > 2) L.push(n);
-    }
-    this.c.persons ??= [];
-    for (let i = 0; i < L.length; i++) this.c.persons[i] = L[i];
-    return this.c.persons[0] & 0xff;
   }
   panels(): void { this.host.refreshPanels(); }
 
@@ -331,7 +308,7 @@ export class StoryRunner {
 
   advanceSectionOrChapter(doc: StoryDoc): void {
     if (this.nextSec) {
-      this.sec = (this.sec + 1) & 0xff;
+      this.sec = this.sec + 1;
       if (this.chap !== 0xff) {
         const ch = doc.chapters[this.chap];
         if (!ch) this.chap = 0xff;
@@ -341,7 +318,7 @@ export class StoryRunner {
       }
     }
     if (this.nextChap) {
-      this.chap = (this.chap + 1) & 0xff;
+      this.chap = this.chap + 1;
       this.sec = 0;
       clearChapterFlags(this.progress);
       if (this.chap !== 0xff) {
@@ -359,7 +336,7 @@ export class StoryRunner {
     this.doc = doc;
     this.locals.clear();
     const hero = this.m.heroPerson(), r = this.c.rt, old = this.mem.getChapter(env).chap;
-    let v = Math.imul(Math.imul(srS16(hero.navExp) + hero.navLevel, r.month), r.year) + r.day;
+    let v = (hero.navExp + hero.navLevel) * r.month * r.year + r.day;
     if (env.addTime) v += r.time;
     this.seed = (v << 8) >>> 0;
 
@@ -462,14 +439,14 @@ export class StoryRunner {
         // These three source observations can retain a prior numeric context.
         // Do not discard it: the original later comparisons used that context.
         const previous=this.numberExpression(step.contextBefore);
-        const entity=this.numberExpression(step.entity)&255;
+        const entity=this.numberExpression(step.entity);
         const observed=step.observation==="tradeRegion"?this.m.portEconomy(entity).priceRegion:
           step.observation==="opponentFleet"?this.m.person(entity).fleet:this.m.barmaid(entity).affection;
-        this.writeValue(step.contextResult,(previous&0xff00)|(observed&255));
+        this.writeValue(step.contextResult,(previous&0xff00)|observed);
         return SIG_NONE;
       }
       case "assign_ship_record_for_type":
-        this.writeValue(step.result,40+(this.numberExpression(step.shipType)&255));
+        this.writeValue(step.result,40+this.numberExpression(step.shipType));
         return SIG_NONE;
       case "apply_world_change": {
         const spec=storyWorldChangeField(step.change);
@@ -485,8 +462,8 @@ export class StoryRunner {
         return SIG_NONE;
       }
       case "set_person_portrait_id": {
-        const person=this.m.person(this.numberExpression(step.person)&255);
-        person.portrait=(person.portrait&0xff00)|(this.numberExpression(step.portraitId)&255);
+        const person=this.m.person(this.numberExpression(step.person));
+        person.portrait=(person.portrait&0xff00)|this.numberExpression(step.portraitId);
         return SIG_NONE;
       }
       case "rename":this.mem.writeString(this.reference(this.readExpression(step.selection)),this.lastText);return SIG_NONE;
@@ -519,7 +496,7 @@ export class StoryRunner {
         await this.host.waitKey();
         return SIG_NONE;
       case "menu":
-        this.writeValue(step.result, (await this.host.selectMenu([...step.options])) & 0xff);
+        this.writeValue(step.result, await this.host.selectMenu([...step.options]));
         return SIG_NONE;
       case "music":
         if (this.isGaiden && this.host.playGaidenMusic) this.host.playGaidenMusic(step.song);
@@ -528,25 +505,23 @@ export class StoryRunner {
       case "picture": await this.host.showPicture(step.pic); return SIG_NONE;
       case "yes_no": this.writeFlag(step.result, await this.host.confirmYesNo()); return SIG_NONE;
 
-
       case "random":
         this.writeValue(step.result, this.nextRand(step.range));
         return SIG_NONE;
-      case "seed_set": this.seed = (srS16(this.numberExpression(step.expression)) << 8) >>> 0; return SIG_NONE;
+      case "seed_set": this.seed = (this.numberExpression(step.expression) << 8) >>> 0; return SIG_NONE;
       case "seed_get": this.writeValue(step.result, (this.seed >>> 8) & 0xffff); return SIG_NONE;
 
       case "money_set":
-        this.money = this.isGaiden ? this.numberExpression(step.amount) : srS16(this.numberExpression(step.amount));
+        this.money = this.isGaiden ? this.numberExpression(step.amount) : this.numberExpression(step.amount);
         this.panels();
         return SIG_NONE;
       case "money_add":
-        this.money = this.money + (this.isGaiden ? this.numberExpression(step.amount) : srS16(this.numberExpression(step.amount)));
+        this.money = this.money + this.numberExpression(step.amount);
         this.panels();
         return SIG_NONE;
       case "money_sub": {
-        const x = this.isGaiden ? Math.max(0, this.numberExpression(step.amount)) : (srS16(this.numberExpression(step.amount)) >>> 0);
-        const cur = this.money >>> 0;
-        this.money = x >= cur ? 0 : (cur - x) | 0;
+        const x = Math.max(0, this.numberExpression(step.amount));
+        this.money = x >= this.money ? 0 : this.money - x;
         this.panels();
         return SIG_NONE;
       }
@@ -556,7 +531,7 @@ export class StoryRunner {
         if (this.isFreightOffer()) {
           // story0 1/0 (both campaigns) chooses the offered goods in v18 before EE.
           // Count only places where the following cargo_load can place that kind.
-          for (const target of this.cargoTargets(this.readNumber("contractSubject") & 0xff)) space += target.space;
+          for (const target of this.cargoTargets(this.readNumber("contractSubject"))) space += target.space;
           // UW2 scales this result by 8/10 in a 16-bit register before capping its offer at 140.
           if (!this.isGaiden) space = Math.min(space, 0xffff >>> 3);
         } else {
@@ -566,7 +541,7 @@ export class StoryRunner {
         return SIG_NONE;
       }
       case "cargo_load": {
-        const goods = this.numberExpression(step.goods) & 0xff;
+        const goods = this.numberExpression(step.goods);
         let remaining = this.numberExpression(step.amount);
         const targets = this.cargoTargets(goods);
         if (remaining < 0 || remaining > targets.reduce((sum, t) => sum + t.space, 0)) {
@@ -591,7 +566,7 @@ export class StoryRunner {
         return SIG_NONE;
       }
       case "cargo_unload": {
-        const m = this.m, g = this.numberExpression(step.goods) & 0xff;
+        const m = this.m, g = this.numberExpression(step.goods);
         let want = this.readNumber(step.amount);
         this.writeValue(step.amount, 0);
         for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
@@ -599,10 +574,10 @@ export class StoryRunner {
           const cs = m.crewSlot(i);
           for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
             if (cs.getCargoGoods(k) !== g) continue;
-            const have = cs.getCargoAmts(k), take = srUmin(want, have), nextAmt = (have - take) & 0xffff;
+            const have = cs.getCargoAmts(k), take = Math.min(want, have), nextAmt = have - take;
             cs.setCargoAmts(k, nextAmt);
-            want = (want - take) & 0xffff;
-            if (!nextAmt) cs.setCargoGoods(k, GameConst.EMPTY_SLOT);
+            want = want - take;
+            if (!nextAmt) cs.setCargoGoods(k, null);
             this.writeValue(step.amount, this.readNumber(step.amount) + nextAmt);
           }
         }
@@ -628,16 +603,16 @@ export class StoryRunner {
         if (cs) {
           cs.water = 0; cs.food = 0; cs.material = 0; cs.ammo = 0;
           cs.navRatio = 0x19; cs.lookRatio = 0x32; cs.captain = m.globals.port | 0x80; cs.loadTotal = 0;
-          for (let k = 0; k < GameConst.CARGO_SLOTS; k++) { cs.setCargoGoods(k, GameConst.EMPTY_SLOT); cs.setCargoAmts(k, 0); }
+          for (let k = 0; k < GameConst.CARGO_SLOTS; k++) { cs.setCargoGoods(k, null); cs.setCargoAmts(k, 0); }
         }
         ship.maxGuns = tmpl.maxGuns; ship.type = step.type; ship.flags = tmpl.flags; ship.maxCrew = tmpl.maxCrew;
         ship.maxCargo = stype.capacity - ship.maxGuns - ship.maxCrew;
-        setPortBuildDays(m.portEconomy(m.globals.port), 0);
+        m.portEconomy(m.globals.port).data.buildDays = 0;
         return SIG_NONE;
       }
       case "ship_name": {
         const m = this.m, name = this.expandText(step.text);
-        const cap = this.captainCandidate();
+        const cap = collectAvailableCaptains(m)[0] ?? m.globals.hero;
         let slot = 0;
         for (; slot < GameConst.FLEET_SHIPS; slot++) if ((this.slotView(slot).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.BUILDING) break;
         const sv = this.slotView(slot), cs = slot < GameConst.FLEET_SHIPS ? m.crewSlot(slot) : null, ship = m.ship(sv.ship);
@@ -646,7 +621,7 @@ export class StoryRunner {
           cs.captain = cap;
           m.person(cap).role = cap === m.globals.hero ? 1 : 2;
         }
-        setPortBuildDays(m.portEconomy(m.globals.port), GameConst.EMPTY_SLOT);
+        m.portEconomy(m.globals.port).data.buildDays = null;
         ship.name = name;
         const fl = heroFleet(m);
         if (!this.host.recalcFleetStrength(fl.ref)) this.onWarn("剧本新船命名后的 0fea:83f9 (舰队重算)");
@@ -666,11 +641,11 @@ export class StoryRunner {
       }
       case "barmaid_love": {
         const bm = this.m.barmaid(step.girl);
-        bm.affection = srUmin(bm.affection + step.amount, 100);
+        bm.affection = Math.min(bm.affection + step.amount, 100);
         return SIG_NONE;
       }
       case "resume_fleet": {
-        const k = this.numberExpression(step.fleet) & 0xff;
+        const k = this.numberExpression(step.fleet);
         if (!this.host.resumeFleet(k < 70 ? k + 1 : 0)) this.onWarn("剧本命令 D1 (舰队移动 33aaf)");
         return SIG_NONE;
       }
@@ -692,7 +667,7 @@ export class StoryRunner {
           // 无 UI 测试宿主回退: 若背包满则清空最后一格
           let full = true;
           for (let i = 0; i < GameConst.INV_SLOTS; i++) {
-            if (this.m.inventory(i) === GameConst.EMPTY_SLOT) { full = false; break; }
+            if (this.m.inventory(i) === null) { full = false; break; }
           }
           if (full) discardInventorySlot(this.m, GameConst.INV_SLOTS - 1);
         }
@@ -712,7 +687,7 @@ export class StoryRunner {
           await this.closeAll();
           await this.host.screenOp?.(1);
         }
-        await this.host.triggerEnding(step.code & 0xff);
+        await this.host.triggerEnding(step.code);
         return SIG_STOP;
     }
   }

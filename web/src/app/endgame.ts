@@ -1,8 +1,8 @@
-// app/endgame.ts — MAIN.EXE 1764f (0fea:77af) 的结局分支: code 0..5 = 剧本结局 (剧本命令 F4), 0x0f = 爵位 9 (王宫 2ac50) (RE_NOTES 34.1 / 34.8)
+// app/endgame.ts — 的结局分支: code 0..5 = 剧本结局 (剧本命令 F4), 0x0f = 爵位 9 (王宫)
 // 流程：对话 0x2ea → 保存通关存档 → 淡黑 → 把结局参数装进 MainExit (game/main_exit.ts) 抛给主循环，由 ui/ending_player.ts 播放结局。
 import { MessageId } from "../text/message_ids.ts";
 import { Commands, type CommandsSceneHost } from "../scenes/commands.ts";
-import { GameConst, OptionFlag } from "../model/flags.ts";
+import { OptionFlag } from "../model/flags.ts";
 import { getUI } from "../ports/protocol.ts";
 import { MainExit, type Uw2EndingPresentation } from "../game/main_exit.ts";
 
@@ -11,21 +11,21 @@ export type EndgameSceneHost = CommandsSceneHost;
 // scene: 目前的 PortScene / SeaScene (存盘画面用它的 Commands)
 export async function mainEnding(scene: EndgameSceneHost, code: number): Promise<never> {
   const c = scene.c;
-  const { scr, palette, win } = c;
-  if (!scr || !palette || !win || !c.state) {
+  const { scr, palette } = c;
+  if (!scr || !palette || !c.state) {
     throw new Error("mainEnding: missing required context fields");
   }
   const m = c.state.model;
   const g = m.globals;
-  // 1764f 共同开头: 9888 效果音放键, 99f2 淡黑 ([03ea] ≠ 0 时不动作), 07f7 清画面（原版接着 443c(0, 0) + DS:a3d0 设文字颜色，现代界面不需要）
+  // 共同开头: 效果音放键, 淡黑, 清画面（原版接着设文字颜色，现代界面不需要）
   c.sfx?.off();
   await palette.fadeBlack();
   scr.clear();
-  while (win.stack.length) await win.close();                       // 796d 直到 [0536] = 0
   const ui = getUI(c);
+  ui.primitives.endTalk();                                         // 关掉剩下的对话
   ui.stage.clearStage();
   ui.stage.hideAllHuds();
-  scr.clear();                                                     // 07f7
+  scr.clear();
   const isGaiden = c.state?.campaign === "gaiden";
   if (isGaiden) {
     // 原版 koukaigd.exe 0x404343..0x404358: 外传通关结局 (code 1/2) 与战败结局 (code 27) 均不弹「保存通关存档」弹窗，清屏后直接进入结局演出
@@ -38,7 +38,7 @@ export async function mainEnding(scene: EndgameSceneHost, code: number): Promise
       code: code === 27 ? "duelDefeat" : code,
     });
   }
-  // 原版 74f7 窗口 + 消息 0x2ea + 147ab 等待 → 现代故事卡
+  // 原版 窗口 + 消息 0x2ea + 等待 → 现代故事卡
   await ui.primitives.showStoryCard(
     () => ({
       picId: null,
@@ -48,7 +48,7 @@ export async function mainEnding(scene: EndgameSceneHost, code: number): Promise
     }),
     { forceWhenDom: true },
   );
-  if (g.port !== GameConst.EMPTY_SLOT) g.lastPort = 0x82;
+  if (g.port !== null) g.lastPort = 0x82;
   g.options &= ~OptionFlag.ENDING_READY;
   if (code !== 0x0f) {
     g.options &= ~OptionFlag.SCENARIO;
@@ -58,9 +58,9 @@ export async function mainEnding(scene: EndgameSceneHost, code: number): Promise
     g.commonChap = 0;
     g.commonSec = 0;
   }
-  await (scene.commands ??= new Commands(scene)).save(code === 0x0f ? 3 : 2);   // 16ee2 → 16cf0 (取消也照样继续)
-  await palette.fadeBlack();                                        // 99f2
-  // 175ca(code): 9712(0x14) 音乐淡出, 07f7 清画面, [03ea] = 0, 174b5 / 1743 (调色盘循环停止) / 168a 收尾
+  await (scene.commands ??= new Commands(scene)).save(code === 0x0f ? 3 : 2);   // (取消也照样继续)
+  await palette.fadeBlack();
+  // 音乐淡出, 清画面, 调色盘循环停止, 收尾
   c.bgm?.fadeOut?.();
   scr.clear();
   palette.ending = 0;

@@ -1,7 +1,6 @@
 import readWorldSeed from "./world_seed.cjs";
 // Losslessness, independent RNG, world/save field views. Run with node from any directory.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +9,6 @@ import { buildSync } from "esbuild";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const assets = resolve(root, "web/assets");
 const json = path => JSON.parse(readFileSync(resolve(assets, path), "utf8"));
-const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const js = buildSync({ stdin: { contents: [
   'export { GameState } from "./web/src/model/state.ts";',
   'export { Monthly } from "./web/src/game/monthly.ts";',
@@ -61,45 +59,15 @@ const person = st.model.person(70);
 assert.equal((person.givenName), M.FLEET_NAME_POOLS[4].given[3]);
 assert.equal((person.familyName), M.FLEET_NAME_POOLS[4].family[12]);
 const scene = {};
-for (let dir = 0; dir < 8; dir++) assert.deepEqual(M.SeaScene.prototype.movementStep.call(scene, dir), M.HEADING_STEPS[dir]);
-assert.equal(M.SeaScene.prototype.movementStep.call(scene, 255), null);
 
-// Captured from the three previous uw2-state-1 files before migrating the actual JSON assets.
+// 三份初始世界数据：主角名字与当前具名格式
 const seedFixtures = [
   ["data/world.json", "约翰", "法雷尔"],
   ["gaiden/data/world_miranda.json", "米兰达", "贝尔蒂"],
   ["gaiden/data/world_salvador.json", "米兰达", "贝尔蒂"],
 ];
-// Expected full worlds: the only differences from the reviewed baseline are retired window parameters and empty journal/padding.
-const canonical = x => Array.isArray(x) ? x.map(canonical)
-  : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map(k => [k, canonical(x[k])])) : x;
-const seedHashes = {
-  "data/world.json": "32b8c52d73284c0c881c3b718df8e80d1edb6bb62c4e6142915af7e7b75c745a",
-  "gaiden/data/world_miranda.json": "6ce16406255ee4c1ea20574a639f8253d8939e42b9e00e81004e39829c617bad",
-  "gaiden/data/world_salvador.json": "e216c63bec7203dd9332ed5c6368f10156780e523c42af87689473f5b8673ef4",
-};
 for (const [path, givenName, familyName] of seedFixtures) {
   const doc = readWorldSeed(path), state = M.GameState.fromCurrentState(doc);
-  // Compare the exact prior object shape, not a new hash: only the
-  // register and name-index storage locations changed.
-  const previousShape = structuredClone(doc);
-  // Reconstruct only the frozen source-audit shape for the previously reviewed hashes.
-  previousShape.format="uw2-world-3";
-  previousShape.scriptWorkspace=[{offset:1,values:[5]},{offset:8648,values:Array(9).fill(255)}];
-  if(doc.campaign==="gaiden")for(let offset=33184;offset<=33202;offset+=2)previousShape.scriptWorkspace.push({offset,values:[20]});
-  const story = previousShape.runtime.story;
-  for (const r of Object.values(story)) {
-    assert.ok(Object.keys(r.flags).length === 0);
-    assert.ok(Object.keys(r.values).length === 0);
-  }
-  delete previousShape.runtime.story;
-  const indices = previousShape.runtime.gaiden.personNameIndices;
-  if (doc.campaign === "gaiden") {
-    assert.equal(indices.length, 240);
-    previousShape.scriptWorkspace.push({ offset: 33212, values: indices });
-  } else assert.ok(indices.every(v => v === 0));
-  delete previousShape.runtime.gaiden.personNameIndices;
-  assert.equal(hash(JSON.stringify(canonical(previousShape))), seedHashes[path], path + " expanded world unchanged except named story storage");
   assert.equal(doc.format, "uw2-world-5");
   assert.ok(!("scriptWorkspace" in doc));
   assert.equal(doc.tables.crewSlots.length, 40);

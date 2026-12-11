@@ -75,7 +75,7 @@ const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
   { key: "batLv", label: "战斗等级" },
 ];
 
-function buildPersonEntries(c: any, count: number): PersonEntry[] {
+function buildPersonEntries(c: any, ids: readonly number[]): PersonEntry[] {
   const m = c.state?.model;
 
   const crewRoles = crewRoleItems(c).slice();
@@ -88,8 +88,8 @@ function buildPersonEntries(c: any, count: number): PersonEntry[] {
   if (!m) return entries;
 
   const heroId = m.globals.hero;
-  for (let i = 0; i < count; i++) {
-    const pid = (c.persons?.[i] ?? 0) & 0xff;
+  for (let i = 0; i < ids.length; i++) {
+    const pid = ids[i];
     const pv = m.person(pid);
     const isHero = pid === heroId;
     const given = cleanText(pv.givenName) || String(pid);
@@ -107,7 +107,7 @@ function buildPersonEntries(c: any, count: number): PersonEntry[] {
     }
 
     // 职务（非提督/水手）标记
-    const role = pv.role & 0xff;
+    const role = pv.role;
     const roleLabel =
       crewRoles[role] ||
       (role === 1 ? "提督" : role === 2 ? "船长" : role === 3 ? "助手" : role === 4 ? "会计" : role === 5 ? "水手长" : "水手");
@@ -170,12 +170,12 @@ function statBadgeForSort(e: PersonEntry, sortKey: SortKey): string {
 
 export function runDomPersonPicker(
   c: any,
-  count: number,
+  ids: readonly number[],
   baseTitle = UI_STR.listTitles[9] || "选择船员",
   promptText = "",
 ): Promise<number> {
   const art = c.art;
-  const entries = buildPersonEntries(c, count);
+  const entries = buildPersonEntries(c, ids);
   const isPostAssign = /助手|会计|水手长/.test(promptText);
 
   let freeOnly = false;
@@ -193,8 +193,8 @@ export function runDomPersonPicker(
     else if (sortKey === "navLv") list.sort((a, b) => b.navLevel - a.navLevel || b.stats[1].val - a.stats[1].val || a.index - b.index);
     else if (sortKey === "batLv") list.sort((a, b) => b.battleLevel - a.battleLevel || b.stats[5].val - a.stats[5].val || a.index - b.index);
     else if (sortKey.startsWith("stat")) {
-      const si = Number(sortKey.slice(4));
-      list.sort((a, b) => (b.stats[si]?.val ?? 0) - (a.stats[si]?.val ?? 0) || b.totalStats - a.totalStats || a.index - b.index);
+      const statIdx = Number(sortKey.slice(4));
+      list.sort((a, b) => (b.stats[statIdx]?.val ?? 0) - (a.stats[statIdx]?.val ?? 0) || b.totalStats - a.totalStats || a.index - b.index);
     } else {
       list.sort((a, b) => a.index - b.index);
     }

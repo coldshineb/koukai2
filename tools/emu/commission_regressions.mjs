@@ -81,8 +81,8 @@ for (const [code, chap, expectedChap, mode] of [[15, 11, 0, 3], [15, 3, 3, 3], [
     Object.assign(h.g, { commonChap: chap, commonSec: 1, heroChap: 2, heroSec: 1 });
     h.g.options |= M.OptionFlag.SCENARIO | M.OptionFlag.ENDING_READY;
     Object.assign(h.c, { scr: { clear: noop }, textOut: { setCursor: noop, puts: noop }, palette: { fadeBlack: noop },
-      win: { stack: [] }, message: noop, messageString: () => "", printfString: () => "", composeText: () => "", menu: {}, ui: { stage: { clearStage: noop, hideAllHuds: noop },
-        primitives: { showStoryCard: () => true } } });
+      message: noop, messageString: () => "", printfString: () => "", composeText: () => "", menu: {}, ui: { stage: { clearStage: noop, hideAllHuds: noop },
+        primitives: { showStoryCard: async () => {}, endTalk: noop } } });
     let writes = 0;
     const scene = { c: h.c, commands: { save: m => { writes++; assert.equal(m, mode); assert.equal(h.g.commonChap, expectedChap); } } };
     await assert.rejects(M.mainEnding(scene, code), e => e instanceof M.MainExit && e.code === code);
@@ -113,7 +113,7 @@ for (const campaign of ["uw2", "gaiden"]) {
         Object.assign(cs, { water: 10, food: 10, ammo: 0, material: 0 });
         for (let k = 0; k < 5; k++) {
           const empty = (mode === "open" || mode === "stale" || mode === "overloaded") && k === 4;
-          cs.setCargoGoods(k, mode === "mixed" && i === 0 && k === 1 ? offered : empty ? 0xff : blockers[k]);
+          cs.setCargoGoods(k, mode === "mixed" && i === 0 && k === 1 ? offered : empty ? null : blockers[k]);
           cs.setCargoAmts(k, empty ? 0 : 1);
         }
       }

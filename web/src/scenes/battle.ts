@@ -8,7 +8,7 @@ import type { IGameUI } from "../ports/protocol.ts";
 import type { SeaScene } from "./sea.ts";
 import { BattleState } from "../model/battle_state.ts";
 import { battleCoastByMask } from "../data/battle_data.ts";
-import { mixinMethods } from "./battle/util.ts";
+import { mixinMethods } from "../platform/mixin.ts";
 import type { BattleFx } from "./battle/types.ts";
 import { setupMethods, type SetupMethods } from "./battle/setup.ts";
 import { talkMethods, type TalkMethods } from "./battle/talk.ts";
@@ -29,13 +29,15 @@ export class NavalBattle {
   _marks: Map<string, number>;
   _unmanned: Set<string>;                                           // 无人船所在格 "x,y"：原版把该格标成不可通行 (bit7)，渲染按水格绘制，不画海岸贴图
   _pickActive: boolean;
+  /** 选格时视口内的光标格（行 × 13 + 列） */
+  _pickCursor = 0;
   _camOverride: { cx: number; cy: number } | null = null;
   _hoverShip = 0;
   _selectedShip = 0;
   _fx: BattleFx;
   _msgRaw = "";
   _wideMsg = "";
-  /** 消息区 (c2ee) 打开后为 true：之后的 message / printf 文字同时进宽屏讯息栏；状态栏 / 船号 / 是否确认改写文字区时关闭 */
+  /** 消息区 打开后为 true：之后的 message / printf 文字同时进宽屏讯息栏；状态栏 / 船号 / 是否确认改写文字区时关闭 */
   msgBarOn = false;
 
   constructor(sea: SeaScene) {
@@ -55,19 +57,19 @@ export class NavalBattle {
   get m(): WorldModel { return this.c.state.model; }
   get ui(): IGameUI { return getUI(this.c); }
 
-  rnd(n: number): number { n &= 0xffff; return n ? this.c.sys.rng.random(n) & 0xffff : 0; }                // seg0:4dc4 (n = 0 时不取随机数)
-  get heroFleet(): number { return this.sea.fleet; }                                                       // [c2d4]
+  rnd(n: number): number { return n > 0 ? this.c.sys.rng.random(n) : 0; }                // (n ≤ 0 时不取随机数)
+  get heroFleet(): number { return this.sea.fleet; }
   pos(B: number): [number, number] { const p = this.combat.ship(B).cell; return [p % 0x34, Math.trunc(p / 0x34)]; } // 位置 → (栏, 列)
   mapAt(x: number, y: number): number { return y * 52 + x; }
 
-  // ================= a3ce 电脑行动 (RE_NOTES 30.10) =================
+  // 电脑行动
   get mv2(): Uint8Array { return this.combat.threat; }
   get mv3(): Uint8Array { return this.combat.attackValue; }
 
-  // ================= ad20 移动 (RE_NOTES 30.6) =================
+  // 移动
   get mv(): Uint8Array { return this.combat.movement; }
 
-  // 国名 DS:08de (7 项)
+  // 国名 (7 项)
   get nations(): string[] {
     return this.sea.nations;
   }

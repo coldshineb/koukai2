@@ -120,7 +120,7 @@ try {
   console.log("OK   Salvador ch15: real duel handoff preserves 0 HP and takes defeat ending 27");
 
   const finals = mode => {
-    const h = fixture(20, 5, 255);
+    const h = fixture(20, 5, null);
     h.m.fleet(10).x = 1970;
     h.m.fleet(10).y = 680;
     if (mode !== "no launcher") {
@@ -144,7 +144,7 @@ try {
     assert.equal(h.scenario.runner.readNumber("local.salvadorFortressBattleOutcome"), unavailable);
     assert.equal(h.m.runtime.story.hero.values["salvador.fortressBattleOutcome"],undefined,"battle result must not enter the save");
     assert.deepEqual(h.log.endings, []);
-    assert.deepEqual([h.g.heroChap, h.g.heroSec, h.g.port], [20, 5, 255]);
+    assert.deepEqual([h.g.heroChap, h.g.heroSec, h.g.port], [20, 5, null]);
     assert.ok(h.log.text.some(line => line.includes("请稍后再试")));
     h.ctx.launchSeaFortressBattle = runner => launchSeaFortressBattle(runner);
     h.ctx.seaScene = { c: h.ctx, P: portAssets };

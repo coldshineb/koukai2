@@ -75,11 +75,9 @@ export function createWorkbenches(ui: GameUI): IGameUIWorkbenches {
       const menu = c().menu!;
       for (;;) {
         menu.disabled |= cmd.orderDisabledMask();
-        menu.count = items.length;
         await menu.waitRelease();
         const action = await runDomOrderHub(cmd, items, menu.disabled);
         menu.disabled = 0;
-        menu.lineH = 0x10;
         await menu.waitRelease();
         if (action === null || !(await cmd.orderSeaAction(action))) return;
       }
@@ -108,7 +106,6 @@ export function createWorkbenches(ui: GameUI): IGameUIWorkbenches {
       const labels = items.map(s => cleanText(s));
       const res = await runDomBattleTurnPanel(battle, labels, disabledMask);
       menu.disabled = 0;
-      menu.lineH = 0x10;
       await menu.waitRelease();
       return res;
     },
@@ -178,7 +175,7 @@ export function createWorkbenches(ui: GameUI): IGameUIWorkbenches {
       const res = await runDomNewGameSelect(
         heroes as NewGameHeroOption[],
         [...NAME_CATALOG.stats],
-        opts.di < 1,
+        opts.attempt < 1,
         gaidenOpts,
         (campaign, heroId) => {
           const portId = campaign === "gaiden"

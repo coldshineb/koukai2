@@ -1,6 +1,5 @@
 // ui/presenter/stage.ts — 舞台接口：场景切换、HUD、渲染器与预热
 import type { IGameUIStage, StageSnapshot } from "../../ports/protocol.ts";
-import { GameConst } from "../../model/flags.ts";
 import { personPortrait, WorldConst } from "../../model/world_helpers.ts";
 import type { PortScene } from "../../scenes/port.ts";
 import type { SeaScene } from "../../scenes/sea.ts";
@@ -20,6 +19,7 @@ import { hideDomDuelHud, renderWideDuel, syncDomDuelHud } from "../duel_hud.ts";
 import type { GameUI } from "../presenter.ts";
 import type { UiStageSnapshot } from "./shared.ts";
 import { cleanText } from "../../text/text_util.ts";
+import { Key, KeyDir, keyDir } from "../../platform/keys.ts";
 
 export function createStageApi(ui: GameUI): IGameUIStage {
   return {
@@ -120,24 +120,18 @@ export function createStageApi(ui: GameUI): IGameUIStage {
         }
       },
       resolvePortDirection: async ({ key }) => {
-        if (!key || key === 0xff) return 0xff;
-        switch (key) {
-          case 0x1e: case 0x38: case 0x77: case 0x57: return 1;
-          case 0x1c: case 0x36: case 0x64: case 0x44: return 2;
-          case 0x1f: case 0x32: case 0x73: case 0x53: return 3;
-          case 0x1d: case 0x34: case 0x61: case 0x41: return 4;
-          default: return 0xff;
-        }
+        if (!key || key === Key.UNKNOWN) return 0xff;
+        const d = keyDir(key);
+        return d === KeyDir.NONE ? 0xff : d;
       },
       stepPortWalk: async ({ key, sys, resolveButton }) => {
-        const dirKeys = [0x1e, 0x38, 0x77, 0x57, 0x1c, 0x36, 0x64, 0x44, 0x1f, 0x32, 0x73, 0x53, 0x1d, 0x34, 0x61, 0x41];
         const heldKey = sys.heldDirKey?.() ?? 0;
-        const effKey = (key && key !== 0xff && !dirKeys.includes(key)) ? key : (heldKey || key);
+        const effKey = (key && key !== Key.CLICK && keyDir(key) === KeyDir.NONE) ? key : (heldKey || key);
         const b = await resolveButton(effKey);
-        return { effKey, di: b >= 1 && b <= 4 ? b : 0, shouldWakeIdle: () => Boolean(sys.heldDirKey?.()) };
+        return { effKey, dir: b >= 1 && b <= 4 ? b : 0, shouldWakeIdle: () => Boolean(sys.heldDirKey?.()) };
       },
       translateSeaInput: ({ key, sys, steerFromViewPos }) => {
-        if (key === 0xff && sys.mouse?.vx !== undefined && sys.mouse?.vy !== undefined) {
+        if (key === Key.CLICK && sys.mouse?.vx !== undefined && sys.mouse?.vy !== undefined) {
           sys.mouse.lastClick = null;
           return steerFromViewPos(sys.mouse.vx, sys.mouse.vy);
         }
@@ -397,7 +391,7 @@ export function createStageApi(ui: GameUI): IGameUIStage {
           }
           if (bannerUrls.length > 0) {
             setTimeout(() => {
-              if (portScene?.port !== GameConst.EMPTY_SLOT) {
+              if (portScene?.port !== null) {
                 void art.preloadUrls(bannerUrls).catch(() => {});
               }
             }, 500);
@@ -600,9 +594,6 @@ export function createStageApi(ui: GameUI): IGameUIStage {
             : undefined,
           durationMs: paid ? 4600 : 6800,
         });
-      },
-      autoPickSingleLanding: (validIndices: number[]) => {
-        return validIndices.length === 1 ? validIndices[0] : null;
       },
     };
 }

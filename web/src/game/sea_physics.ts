@@ -357,8 +357,8 @@ export function projectToLegal2x2(
 
   // Against a coast the nearest legal anchor can be ahead of the circle.
   // Its residual is a signed byte (as in the renderer), not zero.
-  const subX = Math.max(-59, Math.min(59, Math.round(wrapDeltaX(bestX, nwx) * 60))) & 0xff;
-  const subY = Math.max(-59, Math.min(59, Math.round((nwy - bestY) * 60))) & 0xff;
+  const subX = Math.max(-59, Math.min(59, Math.round(wrapDeltaX(bestX, nwx) * 60)));
+  const subY = Math.max(-59, Math.min(59, Math.round((nwy - bestY) * 60)));
   return { x: bestX, y: bestY, subX, subY };
 }
 
@@ -375,10 +375,10 @@ export class SeaPhysicsWorld {
 
   isExternallyModified(body: SeaContBody, fl: FleetView): boolean {
     return (
-      (fl.x & 0xffff) !== body.lastAnchorX
-      || (fl.y & 0xffff) !== body.lastAnchorY
-      || (fl.subX & 0xff) !== body.lastAnchorSubX
-      || (fl.subY & 0xff) !== body.lastAnchorSubY
+      fl.x !== body.lastAnchorX
+      || fl.y !== body.lastAnchorY
+      || fl.subX !== body.lastAnchorSubX
+      || fl.subY !== body.lastAnchorSubY
     );
   }
 
@@ -401,10 +401,10 @@ export class SeaPhysicsWorld {
       targetHeadingRad: initAngle,
       vx: 0,
       vy: 0,
-      lastAnchorX: fl.x & 0xffff,
-      lastAnchorY: fl.y & 0xffff,
-      lastAnchorSubX: fl.subX & 0xff,
-      lastAnchorSubY: fl.subY & 0xff,
+      lastAnchorX: fl.x,
+      lastAnchorY: fl.y,
+      lastAnchorSubX: fl.subX,
+      lastAnchorSubY: fl.subY,
       npcSpeed: 0,
       npcActive: false,
       stallAnchorX: wx,
@@ -481,10 +481,10 @@ export class SeaPhysicsWorld {
     fl.subY = proj.subY;
     fl.dir = angleToDir8(body.headingRad, fl.dir);
 
-    body.lastAnchorX = fl.x & 0xffff;
-    body.lastAnchorY = fl.y & 0xffff;
-    body.lastAnchorSubX = fl.subX & 0xff;
-    body.lastAnchorSubY = fl.subY & 0xff;
+    body.lastAnchorX = fl.x;
+    body.lastAnchorY = fl.y;
+    body.lastAnchorSubX = fl.subX;
+    body.lastAnchorSubY = fl.subY;
 
     return { movedDist, hitCoast: moved.hitCoast };
   }

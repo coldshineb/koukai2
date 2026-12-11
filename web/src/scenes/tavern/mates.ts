@@ -1,15 +1,13 @@
-// scenes/tavern/mates.ts — TavernMixin: 水手雇用、解雇与任务物品
-// 这组方法由 tavern.ts 的 mixinMethods 挂到 TavernMixin.prototype 上； 方法里的 this 即 TavernMixin（ThisType）。
-import type { TavernMixin } from "../tavern.ts";
+// scenes/tavern/mates.ts — 酒馆: 水手雇用、解雇与任务物品
+// 这组方法由 buildings.ts 的 mixinMethods 挂到 Buildings.prototype 上；方法里的 this 即 Buildings（ThisType）。
 import { MessageId } from "../../text/message_ids.ts";
 import { DiscoveryFlag, GameConst } from "../../model/flags.ts";
 import { WorldConst, getWorkState, personByRef, setPartySalaryUnit } from "../../model/world_helpers.ts";
-import { domS16, domUmin16 } from "../../domain/economy.ts";
 import type { Buildings } from "../buildings.ts";
 
 export const matesMethods = {
 
-  // 2633b 请客喝酒
+  // 请客喝酒
   async treat(this: Buildings): Promise<number> {
     const m = this.m;
     const { message } = this.c;
@@ -36,32 +34,32 @@ export const matesMethods = {
       mul = 1;
     }
     await this.wait();
-    M.loyalty = domUmin16(((M.flags & 0x40 ? 2 : 1) * 6 * mul + M.loyalty) & 0xffff, 100);
+    M.loyalty = Math.min((M.flags & 0x40 ? 2 : 1) * 6 * mul + M.loyalty, 100);
     let mx = 0;
-    let di = 0;
+    let best = 0;
     for (let i = 0; i < 5; i++) {
       if (M.getStats(i) > mx) {
-        di = i;
+        best = i;
         mx = M.getStats(i);
       }
     }
     if (M.loyalty > 0x1e && mx > 0x4b) {
       this.talkClear();
       message!(MessageId.FormerOccupation);
-      message!(MessageId.ConfidentInSkill, this.T.stats[di]);
+      message!(MessageId.ConfidentInSkill, this.T.stats[best]);
       await this.wait();
     }
     return 1;
   },
 
-  // 264a0 航海者情报: 附近港口 (本港 + random(8) − random(4)) 停留的人物
+  // 航海者情报: 附近港口 (本港 + random(8) − random(4)) 停留的人物
   async mateInfo(this: Buildings): Promise<number> {
     const m = this.m;
     const { message, sys } = this.c;
     const sc = await this.mateStory(false);
     if (sc !== null) return sc;
-    let q = domUmin16(0x63, sys.rng.random(8) + this.port);
-    q = (q - domUmin16(sys.rng.random(4), q)) & 0xff;
+    let q = Math.min(0x63, sys.rng.random(8) + this.port);
+    q = q - Math.min(sys.rng.random(4), q);
     let i = 0;
     let rec = null;
     for (; i < WorldConst.TOTAL_PERSONS; i++) {
@@ -81,22 +79,19 @@ export const matesMethods = {
   },
 
   async mateStats(this: Buildings): Promise<number> {
-    const { win } = this.c;
-    const cm = this.p.commandsObj?.();
+        const cm = this.p.commandsObj?.();
     if (!cm) return 1;
     await this.ui.primitives.suspendTalkDuring(
       async () => {
-        win!.open();
         const data = cm.personInfo(this.mateNo, 0);
         await this.ui.workbenches.runPersonInfo(data);
-        await win!.close();
       },
       () => this.talkPerson(this.mateNo),
     );
     return 1;
   },
 
-  // 26708 雇用 (strict: 需要好感 > 30)
+  // 雇用 (strict: 需要好感 > 30)
   async mateHire(this: Buildings, strict: number): Promise<number> {
     const m = this.m;
     const { message, sys } = this.c;
@@ -108,27 +103,26 @@ export const matesMethods = {
     message!(MessageId.InviteNextVoyage);
     await this.wait();
     await this.closeTalk();
-    this.ui.primitives.reopenTalk(() => this.talkPerson(this.mateNo));
+    this.talkPerson(this.mateNo);
     if (!(await this.mateHireCheck(strict))) return 1;
     let mx = 0;
-    let di = 0;
+    let best = 0;
     for (let i = 0; i < 7; i++) {
       if (M.getStats(i) > mx) {
-        di = i;
+        best = i;
         mx = M.getStats(i);
       }
     }
-    const worth = domS16(M.getStats(di) * (M.navLevel + M.battleLevel));
-    let need = domS16(H.getStats(di) * (H.navLevel + H.battleLevel));
-    need = (need + Math.trunc(domS16(need * m.heroInfo().rank) / 10)) & 0xffff;
-    if (((sys.rng.random(0x14) + worth) & 0xffff) < need) return this.mateFee(worth);
+    const worth = M.getStats(best) * (M.navLevel + M.battleLevel);
+    let need = H.getStats(best) * (H.navLevel + H.battleLevel);
+    need = need + Math.trunc((need * m.heroInfo().rank) / 10);
+    if ((sys.rng.random(0x14) + worth) < need) return this.mateFee(worth);
     this.talkClear();
     message!(MessageId.RecruitmentExperienceTooLow);
     await this.wait();
     return 1;
   },
 
-  // 265bd
   async mateHireCheck(this: Buildings, strict: number): Promise<0 | 1> {
     const m = this.m;
     const { message } = this.c;
@@ -141,19 +135,19 @@ export const matesMethods = {
     };
     if (M.role) return no(0x31);
     let free = false;
-    for (let i = 0; i < GameConst.PARTY_SLOTS; i++) if (m.partyCrew(i) === GameConst.EMPTY_SLOT) free = true;
+    for (let i = 0; i < GameConst.PARTY_SLOTS; i++) if (m.partyCrew(i) === null) free = true;
     if (!free) return no(0x8c);
     if (strict && M.loyalty <= 0x1e) return no(0x8d);
     return 1;
   },
 
-  // 26628 谈薪水; 返回 0 = 已雇用 (结束菜单)
+  // 谈薪水; 返回 0 = 已雇用 (结束菜单)
   async mateFee(this: Buildings, worth: number): Promise<number> {
     const m = this.m;
     const { message, menu, sys } = this.c;
     const M = personByRef(m, this.mate);
     const r = sys.rng.random(3);
-    const fee = (domUmin16(Math.trunc(worth / 400) + r + 1, 0x14) * 10) & 0xff;
+    const fee = Math.min(Math.trunc(worth / 400) + r + 1, 0x14) * 10;
     this.talkClear();
     message!(MessageId.AskRecruitmentSalary, fee);
     if (!(await menu!.yesNo())) {
@@ -165,12 +159,12 @@ export const matesMethods = {
     this.talkClear();
     message!(MessageId.RecruitmentAccepted);
     await this.wait();
-    M.stayPort = GameConst.EMPTY_SLOT;
+    M.stayPort = null;
     M.fleet = m.heroPerson().fleet;
     M.role = 6;
-    M.loyalty = domUmin16(M.loyalty + 10, 100);
+    M.loyalty = Math.min(M.loyalty + 10, 100);
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
-      if (m.partyCrew(i) === GameConst.EMPTY_SLOT) {
+      if (m.partyCrew(i) === null) {
         m.setPartyCrew(i, this.mateNo);
         setPartySalaryUnit(m, i, Math.trunc(fee / 10));
         break;
@@ -179,7 +173,7 @@ export const matesMethods = {
     return 0;
   },
 
-  // 2614f 剧本: 向对象买剧本道具 [0d8c] (1000 金)
+  // 剧本: 向对象买剧本道具 (1000 金)
   async questItem(this: Buildings): Promise<void> {
     const m = this.m;
     const { message, menu } = this.c;
@@ -189,7 +183,7 @@ export const matesMethods = {
       await this.wait();
     };
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
-      if (((m.inventory(i) - item) & 0xff) === 0xf6) return end(MessageId.MapAlreadyPurchased);
+      if (m.inventory(i) === item - 10) return end(MessageId.MapAlreadyPurchased);
     }
     message!(MessageId.MapSellerIntroduction, m.item(item).name);
     await this.wait();
@@ -204,11 +198,11 @@ export const matesMethods = {
     message!(MessageId.MapSaleAccepted);
     await this.wait();
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
-      if (m.inventory(i) === GameConst.EMPTY_SLOT) {
-        const v = (item - 10) & 0xff;
+      if (m.inventory(i) === null) {
+        const v = item - 10;
         m.setInventory(i, v);
         m.discovery(m.item(v).power).flags |= DiscoveryFlag.KNOWN;
-        this.money = (this.money - 1000) | 0;
+        this.money = this.money - 1000;
         this.p.panels();
         return;
       }
@@ -217,7 +211,7 @@ export const matesMethods = {
     return end(MessageId.InventoryFull);
   },
 
-  // 26246 剧本: 交付后的报酬 (或被骗)
+  // 剧本: 交付后的报酬 (或被骗)
   async questReward(this: Buildings): Promise<number> {
     const m = this.m;
     const w = getWorkState(m);
@@ -229,16 +223,16 @@ export const matesMethods = {
     message!(MessageId.DebtCollectionIntroduction, M.givenName, M.familyName);
     await this.wait();
     const escaped = sys.rng.random(100) > H.getStats(7) && !sys.rng.random(3);
-    const n = escaped ? 0 : domS16(w.rewardScale);
-    this.ui.primitives.switchTalkSpeaker(() => this.talkPerson(this.mateNo));
+    const n = escaped ? 0 : w.rewardScale;
+    this.talkPerson(this.mateNo);
     if (escaped) message!(MessageId.DebtorEscapes);
-    else message!(MessageId.DebtPaid, domS16(5 * n));
+    else message!(MessageId.DebtPaid, 5 * n);
     await this.wait();
-    this.ui.primitives.switchTalkSpeaker(() => this.talkTop(hero));
+    this.talkTop(hero);
     message!(escaped ? 0x265 : 0x266);
     await this.wait();
     if (escaped) {
-      M.stayPort = M.stayPort >= 0x2a ? sys.rng.random(0x3a) + 0x2a : sys.rng.random(0x2a);
+      M.stayPort = M.stayPort === null || M.stayPort >= 0x2a ? sys.rng.random(0x3a) + 0x2a : sys.rng.random(0x2a);
       return 0;
     }
     this.money += 50000 * n;
@@ -246,6 +240,6 @@ export const matesMethods = {
     this.p.panels();
     return 1;
   },
-} satisfies ThisType<TavernMixin>;
+} satisfies ThisType<Buildings>;
 
 export type MatesMethods = typeof matesMethods;

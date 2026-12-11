@@ -29,6 +29,13 @@ export interface TalkPortraitSpec {
   eventArtUrl?: string | null;
 }
 
+/** 登陆候选格：相对海面视口左上角的格子（列、行），valid = 可以登陆 */
+export interface LandingCell {
+  col: number;
+  row: number;
+  valid: boolean;
+}
+
 export type TalkPortraitInput =
   | number
   | TalkPortraitSpec
@@ -70,9 +77,9 @@ export interface IGameUIStage {
   stepPortWalk(opts: {
     key: number;
     sys: Sys;
-    prevDi: number;
+    prevDir: number;
     resolveButton: (effKey: number) => Promise<number>;
-  }): Promise<{ effKey: number; di: number; shouldWakeIdle: () => boolean }>;
+  }): Promise<{ effKey: number; dir: number; shouldWakeIdle: () => boolean }>;
   translateSeaInput(opts: {
     key: number;
     sys: Sys;
@@ -105,16 +112,14 @@ export interface IGameUIStage {
     amount: number;
     msgId: number;
   }): Promise<void>;
-  autoPickSingleLanding(validIndices: number[]): number | null;
 }
 
 export interface IGameUIPrimitives {
   pushBuildingContext(kind: number, scene: PortScene, name: string): () => void;
   getBuildingArtUrl(kind: number, scene: PortScene): string | null;
-  beginTalk(portrait?: TalkPortraitInput, prefix?: string): boolean;
+  beginTalk(portrait?: TalkPortraitInput, prefix?: string): void;
   endTalk(): boolean;
   clearTalk(): boolean;
-  hasActiveTalk(): boolean;
   getActiveTalkState(): unknown;
   setDialog(dialog: WideDialogState | null): void;
   getDialogText(): string;
@@ -131,29 +136,21 @@ export interface IGameUIPrimitives {
   confirmDialog(buildText: () => string): Promise<boolean>;
   openSpeakerBanner(spec: { portraitId: number; speaker: string | null }): boolean;
   saySpeakerBanner(spec: { portraitId: number | null; speaker: string | null; buildText: () => string }): boolean;
-  promptCellTarget(promptText: string): void;
-  expandCellProbes(c: number): number[];
-  closeTalkOrFallback(): Promise<void>;
   suspendTalkDuring<T>(fn: () => Promise<T>, reopen: () => void): Promise<T>;
-  reopenTalk(fn: () => void): void;
-  switchTalkSpeaker(switchSpeaker: () => void): void;
-  notice(textOrThunk: string | (() => string), opts?: TalkPortraitSpec): Promise<boolean>;
-  selectSeaWorldTarget(
-    initWX: number,
-    initWY: number,
-    promptText?: string,
-  ): Promise<{ handled: boolean; target: { wx: number; wy: number } | null }>;
-  pickLandingRect(seaScene: SeaScene, promptText: string): Promise<number | null>;
-  setCellPrompt(promptText: string): void;
+  notice(textOrThunk: string | (() => string), opts?: TalkPortraitSpec): Promise<void>;
+  /** 在海面上点选一个世界坐标，取消返回 null */
+  selectSeaWorldTarget(initWX: number, initWY: number, promptText?: string): Promise<{ wx: number; wy: number } | null>;
+  /** 选登陆点，返回 cells 的下标，取消返回 null */
+  pickLandingCell(seaScene: SeaScene, cells: LandingCell[], promptText: string): Promise<number | null>;
   createNameInput(): NameEditor;
   preloadPortrait(faceId: number): void;
   saveTalkRaw(): string | null;
   restoreTalkRaw(raw: string | null): void;
-  showInfoLines(buildSpec: () => { title: string; lines: string[]; buttons?: string[]; imageUrl?: string | null }): Promise<number | null>;
+  showInfoLines(buildSpec: () => { title: string; lines: string[]; buttons?: string[]; imageUrl?: string | null }): Promise<number>;
   showStoryCard(
     buildSpec: () => { picId: number | null; text: string; title?: string; buttonLabel?: string },
     opts?: { forceWhenDom?: boolean },
-  ): Promise<boolean>;
+  ): Promise<void>;
   resolveEventArtUrl(graphFile: string, picId: number): string | null;
   setDialogEventArtUrl(url: string | null): void;
   pickDuelMove(isAttack: boolean): Promise<number | null>;
@@ -184,7 +181,7 @@ export interface IGameUIWorkbenches {
   runShipyard?: WorkbenchHandler<Buildings, void>;
   runLeftovers?: (
     target: Buildings,
-    goods: Uint8Array | number[],
+    goods: (number | null)[],
     amt: Uint16Array | number[],
   ) => Promise<void>;
   runWharf?: WorkbenchHandler<Buildings, unknown>;
@@ -229,7 +226,7 @@ export interface IGameUIWorkbenches {
   runTitleMenu: () => Promise<number>;
   runNewGame: (
     opts: {
-      di: number;
+      attempt: number;
       prepareData: () => Promise<{ heroes: unknown[]; gaidenHeroes?: unknown[] }>;
       applySelection: (res: unknown) => Promise<number>;
     },

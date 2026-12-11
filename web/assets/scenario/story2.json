@@ -530,7 +530,7 @@
                     {"op": "assign", "to": {"property": {"collection": "crewSlots", "index": 0, "property": "ammo"}}, "expression": 50},
                     {"op": "assign", "to": {"property": {"collection": "crewSlots", "index": 0, "property": "cargoGoods[0]"}}, "expression": 31},
                     {"op": "assign", "to": {"property": {"collection": "crewSlots", "index": 0, "property": "cargoAmts[0]"}}, "expression": 10},
-                    {"op": "assign", "to": {"variable": "local.catarinaPersonFace"}, "expression": {"arithmetic": "or", "left": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 240, "wrap": true}, "right": 6, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.catarinaPersonFace"}, "expression": {"arithmetic": "or", "left": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 240}, "right": 6}},
                     {"op": "assign", "to": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "expression": {"variableValue": "local.catarinaPersonFace"}},
                     {"op": "next_section"}
                   ]
@@ -652,7 +652,7 @@
                   "op": "block",
                   "label": "L_260",
                   "body": [
-                    {"op": "assign", "to": {"variable": "local.catarinaPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 15, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.catarinaPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 15}},
                     {"op": "assign", "to": {"variable": "local.catarinaPirateFame2"}, "expression": {"property": {"collection": "heroData", "index": 1, "property": "pirateFame"}}},
                     {"op": "assign", "to": {"variable": "local.catarinaCurrentCurrentPort"}, "expression": {"system": "currentPort"}},
                     {
@@ -700,7 +700,7 @@
                                         }
                                       ]
                                     },
-                                    {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1, "wrap": true}},
+                                    {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1}},
                                     {
                                       "op": "if",
                                       "predicate": {"compare": "le", "left": {"variableValue": "local.catarinaPersonId"}, "right": 119},
@@ -902,7 +902,7 @@
                         }
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "le", "left": {"variableValue": "local.catarinaPersonId"}, "right": 119},
@@ -957,7 +957,7 @@
             },
             "h_56": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.catarinaPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.catarinaPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 15}},
                 {"op": "assign", "to": {"variable": "local.catarinaPirateFame2"}, "expression": {"property": {"collection": "heroData", "index": 1, "property": "pirateFame"}}},
                 {"op": "assign", "to": {"variable": "local.catarinaCurrentCurrentPort"}, "expression": {"system": "currentPort"}},
                 {
@@ -1075,7 +1075,7 @@
             },
             "h_50": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.catarinaPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.catarinaPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 15}},
                 {"op": "assign", "to": {"variable": "local.catarinaPirateFame2"}, "expression": {"property": {"collection": "heroData", "index": 1, "property": "pirateFame"}}},
                 {
                   "op": "if",
@@ -1378,7 +1378,7 @@
                   "predicate": {"compare": "eq", "left": {"variableValue": "catarina.currentDay"}, "right": {"variableValue": "local.catarinaCurrentDay2"}},
                   "then": [
                     {"op": "assign", "to": {"variable": "local.catarinaCurrentHour3"}, "expression": {"system": "hour"}},
-                    {"op": "assign", "to": {"variable": "local.catarinaEventConditionValue"}, "expression": {"arithmetic": "add", "left": {"variableValue": "catarina.currentHour"}, "right": 6, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.catarinaEventConditionValue"}, "expression": {"arithmetic": "add", "left": {"variableValue": "catarina.currentHour"}, "right": 6}},
                     {
                       "op": "if",
                       "predicate": {"compare": "ge", "left": {"variableValue": "local.catarinaEventConditionValue"}, "right": {"variableValue": "local.catarinaCurrentHour3"}},
@@ -1386,13 +1386,13 @@
                         {"op": "say", "win": 2, "face": 1, "text": "喂，你有没有听见刚才的惨叫声呀？", "wait": true},
                         {"op": "say", "win": 1, "face": 34, "text": "听见了，是从造船厂那边传来的。", "wait": true},
                         {"op": "say", "win": 2, "face": 1, "text": "去看看吧。", "wait": true},
-                        {"op": "assign", "to": {"variable": "local.catarinaCurrentHour4"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.catarinaEventConditionValue"}, "right": 6, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.catarinaCurrentHour4"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.catarinaEventConditionValue"}, "right": 6}},
                         {"op": "assign", "to": {"variable": "catarina.currentHour"}, "expression": {"variableValue": "local.catarinaCurrentHour4"}},
                         {"op": "return0"}
                       ],
                       "else": [
                         {"op": "say", "win": 1, "face": 34, "text": "船长，这儿不是造船厂，是港口。", "wait": true},
-                        {"op": "assign", "to": {"variable": "local.catarinaCurrentHourValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.catarinaEventConditionValue"}, "right": 6, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.catarinaCurrentHourValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.catarinaEventConditionValue"}, "right": 6}},
                         {"op": "assign", "to": {"variable": "catarina.currentHour"}, "expression": {"variableValue": "local.catarinaCurrentHourValue"}},
                         {"op": "return0"}
                       ]
@@ -1434,7 +1434,7 @@
                   "predicate": {"compare": "eq", "left": {"variableValue": "catarina.currentDay"}, "right": {"variableValue": "local.catarinaCurrentDay2"}},
                   "then": [
                     {"op": "assign", "to": {"variable": "local.catarinaCurrentHour3"}, "expression": {"system": "hour"}},
-                    {"op": "assign", "to": {"variable": "local.catarinaEventConditionValue"}, "expression": {"arithmetic": "add", "left": {"variableValue": "catarina.currentHour"}, "right": 6, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.catarinaEventConditionValue"}, "expression": {"arithmetic": "add", "left": {"variableValue": "catarina.currentHour"}, "right": 6}},
                     {
                       "op": "if",
                       "predicate": {"compare": "ge", "left": {"variableValue": "local.catarinaEventConditionValue"}, "right": {"variableValue": "local.catarinaCurrentHour3"}},
@@ -1442,12 +1442,12 @@
                         {"op": "say", "win": 2, "face": 1, "text": "喂，你有没有听见刚才的惨叫声呀？", "wait": true},
                         {"op": "say", "win": 1, "face": 34, "text": "听见了，是从造船厂那边传来的。", "wait": true},
                         {"op": "say", "win": 2, "face": 1, "text": "去看看吧。", "wait": true},
-                        {"op": "assign", "to": {"variable": "local.catarinaCurrentHour4"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.catarinaEventConditionValue"}, "right": 6, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.catarinaCurrentHour4"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.catarinaEventConditionValue"}, "right": 6}},
                         {"op": "assign", "to": {"variable": "catarina.currentHour"}, "expression": {"variableValue": "local.catarinaCurrentHour4"}}
                       ],
                       "else": [
                         {"op": "say", "win": 1, "face": 34, "text": "船长，您不是要去造船厂吗？", "wait": true},
-                        {"op": "assign", "to": {"variable": "local.catarinaCurrentHourValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.catarinaEventConditionValue"}, "right": 6, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.catarinaCurrentHourValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.catarinaEventConditionValue"}, "right": 6}},
                         {"op": "assign", "to": {"variable": "catarina.currentHour"}, "expression": {"variableValue": "local.catarinaCurrentHourValue"}}
                       ]
                     }
@@ -1504,7 +1504,7 @@
             },
             "h_66": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.catarinaPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.catarinaPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 15}},
                 {"op": "assign", "to": {"variable": "local.catarinaPirateFame2"}, "expression": {"property": {"collection": "heroData", "index": 1, "property": "pirateFame"}}},
                 {
                   "op": "if",
@@ -1569,7 +1569,7 @@
                 {"op": "say", "win": 1, "face": 96, "text": "我问他们去哪里。", "wait": true},
                 {"op": "say", "win": 1, "face": 96, "text": "他们出面的是个叫洛克的老头，是约翰的随从。", "wait": true},
                 {"op": "random", "range": 20, "result": "local.catarinaRandomChoice3"},
-                {"op": "assign", "to": {"variable": "local.catarinaPortId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaRandomChoice3"}, "right": 3, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.catarinaPortId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaRandomChoice3"}, "right": 3}},
                 {"op": "assign", "to": {"variable": "catarina.johnSearchPort"}, "expression": {"variableValue": "local.catarinaPortId"}},
                 {"op": "assign", "to": {"variable": "local.catarinaPortName"}, "expression": {"selection": {"collection": "ports", "index": {"variableValue": "local.catarinaPortId"}, "property": "name"}}},
                 {"op": "assign", "to": {"variable": "catarina.pursuitPortName"}, "expression": {"variableValue": "local.catarinaPortName"}},
@@ -2137,7 +2137,7 @@
                         {"op": "say", "win": 1, "face": 97, "text": "怎么，又是你们呀！路琪亚已经去旅馆了。", "wait": true}
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.catarinaLuciaPreparationProgress"}, "expression": {"arithmetic": "add", "left": {"variableValue": "catarina.luciaPreparationProgress"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.catarinaLuciaPreparationProgress"}, "expression": {"arithmetic": "add", "left": {"variableValue": "catarina.luciaPreparationProgress"}, "right": 1}},
                     {"op": "assign", "to": {"variable": "catarina.luciaPreparationProgress"}, "expression": {"variableValue": "local.catarinaLuciaPreparationProgress"}}
                   ]
                 },
@@ -2204,7 +2204,7 @@
                         {"op": "say", "win": 2, "face": 1, "text": "是的。", "wait": true}
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.catarinaLuciaPreparationProgress"}, "expression": {"arithmetic": "add", "left": {"variableValue": "catarina.luciaPreparationProgress"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.catarinaLuciaPreparationProgress"}, "expression": {"arithmetic": "add", "left": {"variableValue": "catarina.luciaPreparationProgress"}, "right": 1}},
                     {"op": "assign", "to": {"variable": "catarina.luciaPreparationProgress"}, "expression": {"variableValue": "local.catarinaLuciaPreparationProgress"}}
                   ]
                 },
@@ -2265,7 +2265,7 @@
                         {"op": "assign", "to": {"variable": "local.catarinaLuciaPreparationProgressValue"}, "expression": 3}
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.catarinaLuciaPreparationProgress"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaLuciaPreparationProgressValue"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.catarinaLuciaPreparationProgress"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaLuciaPreparationProgressValue"}, "right": 1}},
                     {"op": "assign", "to": {"variable": "catarina.luciaPreparationProgress"}, "expression": {"variableValue": "local.catarinaLuciaPreparationProgress"}}
                   ]
                 },
@@ -2409,7 +2409,7 @@
                 {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "stats[7]"}}, "expression": 100},
                 {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "navLevel"}}, "expression": 14},
                 {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "battleLevel"}}, "expression": 18},
-                {"op": "assign", "to": {"variable": "local.catarinaPersonFace2"}, "expression": {"arithmetic": "or", "left": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 60, "property": "face"}}, "right": 240, "wrap": true}, "right": 38, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.catarinaPersonFace2"}, "expression": {"arithmetic": "or", "left": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 60, "property": "face"}}, "right": 240}, "right": 38}},
                 {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "face"}}, "expression": {"variableValue": "local.catarinaPersonFace2"}},
                 {"op": "assign", "to": {"property": {"collection": "fleets", "index": 60, "property": "x"}}, "expression": 352},
                 {"op": "assign", "to": {"property": {"collection": "fleets", "index": 60, "property": "y"}}, "expression": 342},
@@ -2525,7 +2525,7 @@
             },
             "h_38": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.catarinaPersonFace22"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.catarinaPersonFace22"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 15}},
                 {"op": "assign", "to": {"variable": "local.catarinaPirateFame2"}, "expression": {"property": {"collection": "heroData", "index": 1, "property": "pirateFame"}}},
                 {
                   "op": "if",
@@ -2806,7 +2806,7 @@
                         }
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "le", "left": {"variableValue": "local.catarinaPersonId"}, "right": 119},
@@ -2897,7 +2897,7 @@
                         }
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "le", "left": {"variableValue": "local.catarinaPersonId"}, "right": 119},
@@ -3020,7 +3020,7 @@
             "h_23": {
               "steps": [
                 {"op": "next_section"},
-                {"op": "assign", "to": {"variable": "local.catarinaPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.catarinaPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 1, "property": "face"}}, "right": 15}},
                 {"op": "assign", "to": {"variable": "local.catarinaPirateFame2"}, "expression": {"property": {"collection": "heroData", "index": 1, "property": "pirateFame"}}},
                 {
                   "op": "if",
@@ -3182,7 +3182,7 @@
                         }
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "le", "left": {"variableValue": "local.catarinaPersonId"}, "right": 119},
@@ -3437,7 +3437,7 @@
                                     }
                                   ]
                                 },
-                                {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1}},
                                 {
                                   "op": "if",
                                   "predicate": {"compare": "le", "left": {"variableValue": "local.catarinaPersonId"}, "right": 119},
@@ -3558,7 +3558,7 @@
                                     }
                                   ]
                                 },
-                                {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1}},
                                 {
                                   "op": "if",
                                   "predicate": {"compare": "le", "left": {"variableValue": "local.catarinaPersonId"}, "right": 119},
@@ -3659,7 +3659,7 @@
                                     }
                                   ]
                                 },
-                                {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1}},
                                 {
                                   "op": "if",
                                   "predicate": {"compare": "le", "left": {"variableValue": "local.catarinaPersonId"}, "right": 119},
@@ -3766,7 +3766,7 @@
                                         }
                                       ]
                                     },
-                                    {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1, "wrap": true}},
+                                    {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1}},
                                     {
                                       "op": "if",
                                       "predicate": {"compare": "le", "left": {"variableValue": "local.catarinaPersonId"}, "right": 119},
@@ -3946,7 +3946,7 @@
                                     }
                                   ]
                                 },
-                                {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.catarinaPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.catarinaPersonId"}, "right": 1}},
                                 {
                                   "op": "if",
                                   "predicate": {"compare": "le", "left": {"variableValue": "local.catarinaPersonId"}, "right": 119},

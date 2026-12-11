@@ -475,8 +475,8 @@ export function syncDomBattleHud(battle: NavalBattle) {
     if (battle.combat.fleet(E).fleetRef === battle.heroFleet) {
       B = battle.combat.fleet(E).flagshipId;
       if (B) {
-        const di = battle.combat.ship(B).slotRef;
-        flagSlot = shipSlotByRef(m, di);
+        const slotRef = battle.combat.ship(B).slotRef;
+        flagSlot = shipSlotByRef(m, slotRef);
         flagShip = m.ship(flagSlot.ship);
         flagType = m.shipType(flagShip.type);
       }
@@ -491,7 +491,7 @@ export function syncDomBattleHud(battle: NavalBattle) {
   }
 
   const shipName = flagShip ? dec(flagShip.name) : "旗舰";
-  const t = (battle.c.rt?.time ?? 0) & 0xff;
+  const t = battle.c.rt?.time ?? 0;
   const hh = String(Math.floor(t / 3)).padStart(2, "0");
   const mm = String((t % 3) * 20).padStart(2, "0");
   const windDir = battle.combat.wind.direction % 6;

@@ -1,31 +1,31 @@
 // scenes/sea/motion.ts — SeaScene: 舰队坐标、步进插值、连续物理与转向
 // 这组方法由 sea.ts 的 mixinMethods 挂到 SeaScene.prototype 上； 方法里的 this 即 SeaScene（ThisType）。
 import type { SeaScene } from "../sea.ts";
-import { FleetFlag, GameConst } from "../../model/flags.ts";
+import { FleetFlag } from "../../model/flags.ts";
 import type { FleetView } from "../../model/schema_views.ts";
 import { TICK_MS } from "../../platform/sys.ts";
 import { HERO_TURN_RATE_RAD, NPC_TURN_RATE_RAD, angleToDir8, interpSpeedForAngle, normalizeAngle, wrapDeltaX } from "../../game/sea_physics.ts";
 import { WorldConst, fleetByRef, getFleetRouteExtra, heroFleet } from "../../model/world_helpers.ts";
-import { seaS16, seaS8, seaNowMs } from "./util.ts";
+import { seaNowMs } from "./util.ts";
 import type { SeaInterpState } from "./types.ts";
 
 export const motionMethods = {
 
   _rawFleetCoord(fl: FleetView): [number, number] {
-    const rawSubX = Math.max(-0.99, Math.min(0.99, seaS8(fl.subX) / 60));
-    const rawSubY = Math.max(-0.99, Math.min(0.99, seaS8(fl.subY) / 60));
-    const bx = ((seaS16(this.wx(fl.ref)) % 0x870) + 0x870) % 0x870;
-    const by = Math.max(0, Math.min(0x438 - 1, seaS16(this.wy(fl.ref))));
-    const wx = (((bx + rawSubX) % 0x870) + 0x870) % 0x870;
-    const wy = Math.max(0, Math.min(0x438 - 1, by + rawSubY));
+    const rawSubX = Math.max(-0.99, Math.min(0.99, fl.subX / 60));
+    const rawSubY = Math.max(-0.99, Math.min(0.99, fl.subY / 60));
+    const baseX = ((this.wx(fl.ref) % 0x870) + 0x870) % 0x870;
+    const baseY = Math.max(0, Math.min(0x438 - 1, this.wy(fl.ref)));
+    const wx = (((baseX + rawSubX) % 0x870) + 0x870) % 0x870;
+    const wy = Math.max(0, Math.min(0x438 - 1, baseY + rawSubY));
     return [wx, wy];
   },
 
   _exactFleetCoord(fl: FleetView): [number, number] {
-    const rawSubX = Math.max(-0.99, Math.min(0.99, seaS8(fl.subX) / 60));
-    const rawSubY = Math.max(-0.99, Math.min(0.99, seaS8(fl.subY) / 60));
-    const bx = ((seaS16(this.wx(fl.ref)) % 0x870) + 0x870) % 0x870;
-    const by = Math.max(0, Math.min(0x438 - 1, seaS16(this.wy(fl.ref))));
+    const rawSubX = Math.max(-0.99, Math.min(0.99, fl.subX / 60));
+    const rawSubY = Math.max(-0.99, Math.min(0.99, fl.subY / 60));
+    const baseX = ((this.wx(fl.ref) % 0x870) + 0x870) % 0x870;
+    const baseY = Math.max(0, Math.min(0x438 - 1, this.wy(fl.ref)));
     let subX = rawSubX;
     let subY = rawSubY;
     const isLand = (gx: number, gy: number): boolean => {
@@ -34,25 +34,25 @@ export const motionMethods = {
       const item = Math.trunc(wx / 0x2d0);
       const lx = (wx % 0x2d0) - this.bufOriginX;
       const ly = gy - this.bufOriginY;
-      if (item === (this.item & 0xff) && lx >= 0 && lx < 0x60 && ly >= 0 && ly < 0x60) {
+      if (item === this.item && lx >= 0 && lx < 0x60 && ly >= 0 && ly < 0x60) {
         return (this.mapBuf[ly * 0x60 + lx] ?? 0) >= 0x34;
       }
       return this._worldCellTileLand(wx, gy) !== 0;
     };
-    if (subX > 0 && (isLand(bx + 2, by) || isLand(bx + 2, by + 1))) subX = 0;
-    else if (subX < 0 && (isLand(bx - 1, by) || isLand(bx - 1, by + 1))) subX = 0;
-    if (subY > 0 && (isLand(bx, by + 2) || isLand(bx + 1, by + 2))) subY = 0;
-    else if (subY < 0 && (isLand(bx, by - 1) || isLand(bx + 1, by - 1))) subY = 0;
+    if (subX > 0 && (isLand(baseX + 2, baseY) || isLand(baseX + 2, baseY + 1))) subX = 0;
+    else if (subX < 0 && (isLand(baseX - 1, baseY) || isLand(baseX - 1, baseY + 1))) subX = 0;
+    if (subY > 0 && (isLand(baseX, baseY + 2) || isLand(baseX + 1, baseY + 2))) subY = 0;
+    else if (subY < 0 && (isLand(baseX, baseY - 1) || isLand(baseX + 1, baseY - 1))) subY = 0;
     if (subX !== 0 && subY !== 0) {
-      const diagX = subX > 0 ? bx + 2 : bx - 1;
-      const diagY = subY > 0 ? by + 2 : by - 1;
+      const diagX = subX > 0 ? baseX + 2 : baseX - 1;
+      const diagY = subY > 0 ? baseY + 2 : baseY - 1;
       if (isLand(diagX, diagY)) {
         if (Math.abs(subX) >= Math.abs(subY)) subY = 0;
         else subX = 0;
       }
     }
-    const wx = (((bx + subX) % 0x870) + 0x870) % 0x870;
-    const wy = Math.max(0, Math.min(0x438 - 1, by + subY));
+    const wx = (((baseX + subX) % 0x870) + 0x870) % 0x870;
+    const wy = Math.max(0, Math.min(0x438 - 1, baseY + subY));
     return [wx, wy];
   },
 
@@ -85,7 +85,7 @@ export const motionMethods = {
     return this._seaInterp!;
   },
 
-  /** 计算海上单逻辑步基准时长（ms）：现代模式已弃用存档内 seaSpeed，固定采用原版 0 对应基准节奏并统一由 sys.timeScale 控制倍速 */
+  /** 海上单个逻辑步的基准时长（ms），倍速由 sys.timeScale 控制 */
   calcSeaStepMs(): number {
     const DEFAULT_SEA_STEP_MS = TICK_MS * 2;
     return DEFAULT_SEA_STEP_MS;
@@ -93,7 +93,7 @@ export const motionMethods = {
 
   resetSeaInterp(): void {
     this.physics.clear();
-    if (this.port === 0xff) {
+    if (this.port === null) {
       this.physics.ensureBody(heroFleet(this.m), (tx, ty) => this.isSeaTileLand(tx, ty));
     }
     const now = this._seaClockNow();
@@ -203,7 +203,7 @@ export const motionMethods = {
       this.region !== 0xffff
       && this.map === this.seaBuf
       && this._decodedItem === item
-      && item === (this.item & 0xff)
+      && item === this.item
       && lx >= 0 && lx < 0x48 && ly >= 0 && ly < 0x48
     ) {
       return (this.mapBuf[ly * 0x60 + lx] ?? 0) >= 0x34;
@@ -280,10 +280,10 @@ export const motionMethods = {
 
   syncRegionAfterContinuousMove(): void {
     const F = heroFleet(this.m);
-    const fx = seaS16(F.x);
-    const fy = seaS16(F.y);
-    const nextItem = Math.trunc(fx / 0x2d0) & 0xff;
-    if (nextItem !== (this.item & 0xff)) {
+    const fx = F.x;
+    const fy = F.y;
+    const nextItem = Math.trunc(fx / 0x2d0);
+    if (nextItem !== this.item) {
       this.item = nextItem;
       this.region = 0xffff;
       this.worldViewX = Math.max(nextItem * 0x2d0, Math.min(nextItem * 0x2d0 + 0x2b8, fx - 11));
@@ -303,7 +303,7 @@ export const motionMethods = {
   },
 
   stepContinuousFrame(dtSec: number): void {
-    if (!Number.isFinite(dtSec) || dtSec <= 0 || this.port !== 0xff) return;
+    if (!Number.isFinite(dtSec) || dtSec <= 0 || this.port !== null) return;
     // Bound each collision/steering step, not the scaled simulation time itself.
     const steps = Math.max(1, Math.ceil(dtSec * 1000 / TICK_MS - 1e-9));
     const dt = dtSec / steps;
@@ -322,13 +322,13 @@ export const motionMethods = {
 
     const F = heroFleet(m);
     const heroBody = this.physics.ensureBody(F, isLand);
-    if (!(g.seaFlags2 & 0x20) && (F.dir & 0xff) !== 8) {
+    if (!(g.seaFlags2 & 0x20) && F.dir !== 8) {
       if (g.seaFlags2 & 0x80) {
         const routeAng = this.computeContinuousRouteHeading(F, heroBody.wx, heroBody.wy);
         if (routeAng !== null) heroBody.targetHeadingRad = routeAng;
       }
       const sp = this.continuousHeroSpeed(heroBody.headingRad);
-      this.speed = Math.round(sp) & 0xff;
+      this.speed = Math.round(sp);
       this.physics.stepBody(F, dt, sp, curDir, curStr, stepMs, dirX, dirY, isLand, HERO_TURN_RATE_RAD);
       this.syncRegionAfterContinuousMove();
       if (g.seaFlags2 & 0x80) {
@@ -392,7 +392,7 @@ export const motionMethods = {
     advanceFrame(dt);
 
     while (st.accumMs < st.stepMs || (this._seaSubStepsThisFrame || 0) >= maxStepsPerFrame) {
-      if (this.timeAbort() || g.port !== GameConst.EMPTY_SLOT || this._pendingTeleportPort !== undefined) return;
+      if (this.timeAbort() || g.port !== null || this._pendingTeleportPort !== undefined) return;
       const dragOnly = Boolean(sys.mouse?.dragActive) && !this.seaPaused
         && !sys.kbhit?.() && !sys.mouseRight?.() && !sys.mouse?.lastClick;
       const hasInput = this.pendingCmd !== undefined
@@ -405,7 +405,7 @@ export const motionMethods = {
         await this.seaInput();
         const modalDelay = seaNowMs() - tBefore > 60;
         st.stepMs = this.calcSeaStepMs();
-        if (this.timeAbort() || g.port !== GameConst.EMPTY_SLOT || this._pendingTeleportPort !== undefined) return;
+        if (this.timeAbort() || g.port !== null || this._pendingTeleportPort !== undefined) return;
         const nowStopped = Boolean(g.seaFlags2 & 0x20);
         if (!nowStopped && (prevStopped || F.dir !== prevDir)) {
           const alpha = Math.max(0, Math.min(1, st.stepMs > 0 ? st.accumMs / st.stepMs : 1));

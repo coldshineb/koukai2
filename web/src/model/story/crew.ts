@@ -5,7 +5,7 @@ import { setPartySalaryUnit } from "../world_helpers.ts";
 
 const QUEUE_LENGTH = 8;
 
-function rosterSlot(m: WorldModel, personId: number): number {
+function rosterSlot(m: WorldModel, personId: number | null): number {
   for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
     if (m.partyCrew(i) === personId) return i;
   }
@@ -25,13 +25,13 @@ function addStoryCrew(m: WorldModel, personId: number, slot: number, fromQueue: 
 function readQueue(m: WorldModel): number[] {
   const pending: number[] = [];
   for (const id of m.runtime.pendingStoryCrew) {
-    if (id >= 0 && id < 120 && id !== m.globals.hero && !pending.includes(id)) pending.push(id);
+    if (id !== null && id >= 0 && id < 120 && id !== m.globals.hero && !pending.includes(id)) pending.push(id);
   }
   return pending;
 }
 
 function writeQueue(m: WorldModel, pending: readonly number[]): void {
-  for (let i = 0; i < QUEUE_LENGTH; i++) m.runtime.pendingStoryCrew[i] = pending[i] ?? GameConst.EMPTY_SLOT;
+  for (let i = 0; i < QUEUE_LENGTH; i++) m.runtime.pendingStoryCrew[i] = pending[i] ?? null;
 }
 
 /** 优先补齐已承诺入队的同伴；港内和海上共用，不依赖界面。 */
@@ -41,7 +41,7 @@ export function completePendingStoryCrew(m: WorldModel): void {
   let consumed = 0;
   for (const id of pending) {
     if (rosterSlot(m, id) < 0) {
-      const slot = rosterSlot(m, GameConst.EMPTY_SLOT);
+      const slot = rosterSlot(m, null);
       if (slot < 0) break;
       addStoryCrew(m, id, slot, true);
     }
@@ -55,7 +55,7 @@ export function requestStoryCrew(m: WorldModel, personId: number): "joined" | "p
   if (!Number.isInteger(personId) || personId < 0 || personId >= 120 || personId === m.globals.hero) return "unavailable";
   completePendingStoryCrew(m);
   if (rosterSlot(m, personId) >= 0) return "joined";
-  const slot = rosterSlot(m, GameConst.EMPTY_SLOT);
+  const slot = rosterSlot(m, null);
   if (slot >= 0) {
     addStoryCrew(m, personId, slot, false);
     return "joined";

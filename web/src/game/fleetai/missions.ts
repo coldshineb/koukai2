@@ -5,23 +5,21 @@ import { FLEET_MISSIONS_BY_POLICY } from "../../data/fleet_tables.ts";
 import { FleetFlag, GameConst } from "../../model/flags.ts";
 import type { FleetView } from "../../model/schema_views.ts";
 import { fleetByRef, fleetShipSlot, getCountryExtra, getCountryMonthlyExtra, getFleetOfficer, setFleetOfficer } from "../../model/world_helpers.ts";
-import { faS16, faUmin, faLdiv, faLmul, faIdiv } from "./util.ts";
 
 export const missionsMethods = {
-   // 33c9d
 
-  // 33cb4 任务 0 (母港): 卖货、补水手、补 +1d..+20、资金、下一个任务
+  // 任务 0 (母港): 卖货、补水手、补 +1d..+20、资金、下一个任务
   m0(): void {
     if (this.countdown()) return;
     const m = this.m;
     const fl = fleetByRef(m, this.v.missionFleet);
-    if (fl.cargoGood !== GameConst.EMPTY_SLOT) {
+    if (fl.cargoGood !== null) {
       const eco = m.portEconomy(fl.target);
       const k = this.goodsCat(fl.cargoGood);
       for (let i = 0; i < 10; i++) {
         const d = this.rnd(3) + (k === i ? 2 : 0);
         const p = eco.getPrices(i);
-        eco.setPrices(i, p - faUmin(p, d));
+        eco.setPrices(i, p - Math.min(p, d));
       }
     }
     for (let j = 0; j < GameConst.FLEET_SHIPS; j++) {
@@ -30,28 +28,28 @@ export const missionsMethods = {
     }
     for (let i = 0; i < 4; i++) {
       if (this.rnd((i + 1) * 2)) break;
-      if (getFleetOfficer(fl, i) === GameConst.EMPTY_SLOT) setFleetOfficer(fl, i, this.rnd(20) + 0x32);
+      if (getFleetOfficer(fl, i) === null) setFleetOfficer(fl, i, this.rnd(20) + 0x32);
     }
     this.strength(fl);
-    fl.funds = this.rnd(3) + faIdiv(m.country(this.v.missionNation).power, 10) + 1;
-    fl.cargoGood = GameConst.EMPTY_SLOT;
+    fl.funds = this.rnd(3) + Math.trunc(m.country(this.v.missionNation).power / 10) + 1;
+    fl.cargoGood = null;
     fl.cargoAmt = 0;
     fl.mission = this.nextMission();
     this.dispatch();
   },
 
-  // 33c2d 在首都时依国家方针取新任务 (DS:b89c), 否则 0
+  // 在首都时依国家方针取新任务, 否则 0
   nextMission(): number {
     const m = this.m;
     const ci = m.country(this.v.missionNation);
     const fl = fleetByRef(m, this.v.missionFleet);
     if (fl.target !== ci.capitalPort) return 0;
-    const sub = (this.v.curFleet & 0xff) % 10;
+    const sub = this.v.curFleet % 10;
     const group = sub >= 1 && sub < 5 ? 0 : sub < 7 ? 1 : 2;
     return FLEET_MISSIONS_BY_POLICY[getCountryMonthlyExtra(ci).policy]?.[group] ?? 0;
   },
 
-  // 33b0b 依任务设置目的地
+  // 依任务设置目的地
   dispatch(): void {
     const m = this.m;
     const ci = m.country(this.v.missionNation);
@@ -91,7 +89,7 @@ export const missionsMethods = {
     }
   },
 
-  // 33dbf 任务 1 投资 (不在首都、资金 ≥ 2)
+  // 任务 1 投资 (不在首都、资金 ≥ 2)
   m1(): void {
     if (this.countdown()) return;
     const m = this.m;
@@ -117,14 +115,14 @@ export const missionsMethods = {
       let s = 0;
       for (let n = 0; n < 6; n++) if (n !== bd && eco.getInfluence(n)) s += eco.getInfluence(n);
       const own = eco.getInfluence(bd);
-      const v = faUmin(Math.trunc(((6 * fl.funds) & 0xffff) / 10), 100 - own);
+      const v = Math.min(Math.trunc((6 * fl.funds) / 10), 100 - own);
       eco.setInfluence(bd, own + v);
-      let si = faUmin(v, s);
-      while (si) {
-        for (let n = 0; n < 6 && si; n++) {
+      let remaining = Math.min(v, s);
+      while (remaining) {
+        for (let n = 0; n < 6 && remaining; n++) {
           if (n !== bd && eco.getInfluence(n)) {
             eco.setInfluence(n, eco.getInfluence(n) - 1);
-            si--;
+            remaining--;
           }
         }
       }
@@ -133,7 +131,7 @@ export const missionsMethods = {
     this.dispatch();
   },
 
-  // 33f48 任务 2 买货 (不在首都)
+  // 任务 2 买货 (不在首都)
   m2(): void {
     if (this.countdown()) return;
     const m = this.m;
@@ -143,14 +141,14 @@ export const missionsMethods = {
     if (fl.target !== ci.capitalPort) {
       const g = this.rnd(16) + 10;
       const k = this.goodsCat(g);
-      const base = faS16(m.regionPrice(eco.priceRegion).getSellBase(g));
-      const price = faLdiv(faLmul(base, eco.getPrices(k) + 50), 100);
+      const base = m.regionPrice(eco.priceRegion).getSellBase(g);
+      const price = Math.trunc(base * (eco.getPrices(k) + 50) / 100);
       const cap = 100 * fl.funds;
       if (cap >= price) {
-        const q = faUmin(faLdiv(cap, price), 1000);
+        const q = Math.min(Math.trunc(cap / price), 1000);
         const p = eco.getPrices(k);
-        eco.setPrices(k, p + faUmin(this.rnd(3) + 3, 100 - p));
-        fl.funds = fl.funds + faLdiv(faLmul(q, price), -100);
+        eco.setPrices(k, p + Math.min(this.rnd(3) + 3, 100 - p));
+        fl.funds = fl.funds + Math.trunc(q * price / (-100));
         fl.cargoGood = g;
         fl.cargoAmt = q;
       }
@@ -159,8 +157,8 @@ export const missionsMethods = {
     this.dispatch();
   },
 
-  // ================= 每天一支 1ac19 =================
-  // 1a6d8 任务 5..8 / 10: 对象的舰队位置 → 目的地 (不在区域内时 3/4 概率不更新); 对象不在 → 回母港
+  // 每天一支
+  // 任务 5..8 / 10: 对象的舰队位置 → 目的地 (不在区域内时 3/4 概率不更新); 对象不在 → 回母港
   retarget(fl: FleetView): void {
     const m = this.m;
     const b = fl.mission;
@@ -178,17 +176,17 @@ export const missionsMethods = {
     }
   },
 
-  // 1a4a5 任务判断 (+29 bit6 时不做)
+  // 任务判断 (+29 bit6 时不做)
   decide(fl: FleetView): void {
     const m = this.m;
-    const k = this.v.curFleet & 0xff;
+    const k = this.v.curFleet;
     const nat = Math.trunc(k / 10);
     const sub = k % 10;
     if (fl.flags & FleetFlag.SCENARIO) return;
     if (k > 60 || sub >= 5) {
-      const pa = m.person(fl.admiral);
+      const pa = m.person(fl.admiral!);
       const b = fl.mission;
-      if (b >= 4 && b <= 6) {                                                     // 1a550
+      if (b >= 4 && b <= 6) {
         const gFl = m.fleet(m.person(fl.target).fleet);
         let home = gFl.stayDays !== 0;
         if (this.fixPirateChaseEnabled && fl.target === this.hero) {
@@ -200,7 +198,7 @@ export const missionsMethods = {
           home = this.rnd(sub <= 6 ? (bit ? 30 : 15) : (bit ? 60 : 30)) === 0;
         }
         if (home) this.goPort(0, fl.homePort, fl);
-      } else if (b === 8 || b === 9) {                                            // 1a5cb
+      } else if (b === 8 || b === 9) {
         if (this.c.rt!.time % 12 === 0) {
           for (let i = 0; i < 70; i++) {
             const gFl = m.fleet(i);
@@ -212,10 +210,9 @@ export const missionsMethods = {
         }
       }
     }
-    // 1a502 海盗 (k > 60) 猎捕中、在区域内 → 改追随机一支商船 (或主角舰队)
-    if (k > 60 && fl.mission === 4 && this.sea.inRegion(fl.x, fl.y) && this.rnd(m.person(fl.admiral).flags & 0x80 ? 3 : 2) === 0) {
-      const L = (this.c.persons ??= []);
-      let n = 0;
+    // 海盗 (k > 60) 猎捕中、在区域内 → 改追随机一支商船 (或主角舰队)
+    if (k > 60 && fl.mission === 4 && this.sea.inRegion(fl.x, fl.y) && this.rnd(m.person(fl.admiral!).flags & 0x80 ? 3 : 2) === 0) {
+      const L: number[] = [];
       for (let i = 0; i < 60; i++) {
         const gFl = m.fleet(i);
         if (gFl.admiral === this.hero && !this.heroRank) continue;
@@ -224,17 +221,17 @@ export const missionsMethods = {
         }
         const s = i % 10;
         if (!((s >= 1 && s < 5) || gFl.ref === this.heroFleet)) continue;
-        if ((gFl.flags & FleetFlag.AT_SEA) && gFl.ref !== fl.ref) L[n++] = i; // DS:0538 (字)
+        if ((gFl.flags & FleetFlag.AT_SEA) && gFl.ref !== fl.ref) L.push(i);
       }
-      if (this.fixPirateChaseEnabled && n === 0) return;
-      this.chaseFleet(5, (L[this.rnd(n)] ?? 0) & 0xffff, fl);
+      if (this.fixPirateChaseEnabled && L.length === 0) return;
+      this.chaseFleet(5, L[this.rnd(L.length)] ?? 0, fl);
     }
   },
 
-  // 1aa79 同一个 24 格内的对象人物 (FF = 没有)
+  // 同一个 24 格内的对象人物 (FF = 没有)
   cellTarget(fl: FleetView): number {
     const m = this.m;
-    const cell = (faIdiv(fl.x, 24) + Math.imul(faIdiv(fl.y, 24), 90)) & 0xffff;
+    const cell = Math.trunc(fl.x / 24) + Math.trunc(fl.y / 24) * 90;
     const b = fl.mission;
     if (b < 4 || b > 7) return GameConst.EMPTY_SLOT;
     if (b === 4) {
@@ -242,11 +239,11 @@ export const missionsMethods = {
         const gFl = m.fleet(i);
         if (!(gFl.flags & FleetFlag.AT_SEA)) continue;
         if (this.fixPirateChaseEnabled && gFl.ref === this.heroFleet && this.hasHeroEncounterCooldown(fl)) continue;
-        if (((Math.imul(faIdiv(gFl.y, 24), 90) - cell) & 0xffff) !== (faIdiv(gFl.x, -24) & 0xffff)) continue;
+        if ((Math.trunc(gFl.y / 24) * 90 - cell) !== Math.trunc(gFl.x / (-24))) continue;
         if (gFl.flags & (FleetFlag.IN_PORT | FleetFlag.SCENARIO)) continue;       // 原版的「k % 10 在 1..4」判断恒真
         if (fl.strength > gFl.strength) {
           fl.mission = 5;
-          return gFl.admiral;
+          return gFl.admiral!;
         }
       }
       return GameConst.EMPTY_SLOT;
@@ -261,10 +258,10 @@ export const missionsMethods = {
       return GameConst.EMPTY_SLOT;
     }
     if (gFl.flags & (FleetFlag.IN_PORT | FleetFlag.SCENARIO)) return GameConst.EMPTY_SLOT;
-    return ((faIdiv(gFl.x, 24) + Math.imul(faIdiv(gFl.y, 24), 90)) & 0xffff) === cell ? fl.target : GameConst.EMPTY_SLOT;
+    return (Math.trunc(gFl.x / 24) + Math.trunc(gFl.y / 24) * 90) === cell ? fl.target : GameConst.EMPTY_SLOT;
   },
 
-  // 1ab8b 海上同一格的对象 (FF = 没有)
+  // 海上同一格的对象 (FF = 没有)
   contact(fl: FleetView): number {
     const m = this.m;
     const b = fl.mission;
@@ -274,7 +271,7 @@ export const missionsMethods = {
       const hFl = fleetByRef(m, this.heroFleet);
       if (this.sameXY(hFl, fl)) {
         fl.mission = 5;
-        return hFl.admiral;
+        return hFl.admiral!;
       }
       return GameConst.EMPTY_SLOT;
     }

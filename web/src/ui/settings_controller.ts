@@ -28,7 +28,7 @@ import { getNativePlatform } from "../platform/storage_bridge.ts";
 const RULE_TOGGLE_TEXT: Record<RuleToggleKey, { label: string; hint: string }> = {
   fixPirateChase: { label: "优化海盗追踪与脱战机制", hint: "防止海盗堵港，撤离后解除追踪并获免战缓冲" },
   fixDelegateRoute: { label: "优化委任起航与靠港路线", hint: "修正起航绕远，进入目的海域后就近靠港" },
-  fixSupplyMorale: { label: "修复借补给士气错算与水手清零", hint: "按本船统率结算士气，消除士气 ≥ 20 下溢清零" },
+  fixSupplyMorale: { label: "修复借补给士气错算", hint: "按本船统率结算士气" },
 };
 
 export async function runDomSettings(ctx: any): Promise<void> {

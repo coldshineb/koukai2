@@ -24,7 +24,7 @@ export async function testBrowserInteractions(M, test, withFakeDom) {
       fakeDoc.activeElement.click(); await tick();
       assert.deepEqual(Array.from({ length: 20 }, (_, i) => m.inventory(i)), Array.from({ length: 20 }, (_, i) => i + 1));
       rows()[19].click(); await tick(); fakeBody.querySelector(".uw2-btn-danger").click(); await closed;
-      assert.deepEqual(Array.from({ length: 20 }, (_, i) => m.inventory(i)), [...Array.from({ length: 19 }, (_, i) => i + 1), 255]);
+      assert.deepEqual(Array.from({ length: 20 }, (_, i) => m.inventory(i)), [...Array.from({ length: 19 }, (_, i) => i + 1), null]);
       assert.equal(m.item(20).kindFlags, oldFlags & ~0x10);
       await host.discardItem(); assert.equal(rows().length, 0, "not full: no discard menu");
       m.setInventory(19, 1); m.item(1).kindFlags |= 0x10;

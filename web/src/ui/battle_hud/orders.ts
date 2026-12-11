@@ -60,7 +60,7 @@ export function runDomBattleSignal(battle: NavalBattle, cur: number): Promise<vo
         btn.style.cssText = "display:flex;justify-content:space-between;align-items:center;";
         btn.innerHTML = `<span style="color:var(--uw2-ink-muted);font-weight:600;">${label}</span><strong>${val}</strong>`;
         btn.addEventListener("click", () => {
-          battle.combat.ship(cur).orders = (battle.combat.ship(cur).orders ^ bit) & 255;
+          battle.combat.ship(cur).orders = battle.combat.ship(cur).orders ^ bit;
           render();
         });
         grid.appendChild(btn);
@@ -220,7 +220,7 @@ export async function runDomBattleShipOrders(battle: NavalBattle, B: number): Pr
           rowsWrap.appendChild(
             makeSegRow("策略", "攻击", "退避", Boolean(f & 2), isAttack => {
               const curF = battle.combat.ship(curB).orders;
-              battle.combat.ship(curB).orders = (isAttack ? (curF | 3) : (curF & ~3)) & 255;
+              battle.combat.ship(curB).orders = isAttack ? (curF | 3) : (curF & ~3);
               if (scr) scr.dirty = true;
               renderCard();
             }),
@@ -228,7 +228,7 @@ export async function runDomBattleShipOrders(battle: NavalBattle, B: number): Pr
           rowsWrap.appendChild(
             makeSegRow("战术", "炮击", "肉搏", Boolean(f & 0x10), isGun => {
               const curF = battle.combat.ship(curB).orders;
-              battle.combat.ship(curB).orders = (isGun ? (curF | 0x10) : (curF & ~0x10)) & 255;
+              battle.combat.ship(curB).orders = isGun ? (curF | 0x10) : (curF & ~0x10);
               if (scr) scr.dirty = true;
               renderCard();
             }),
@@ -294,7 +294,7 @@ export async function runDomBattleShipOrders(battle: NavalBattle, B: number): Pr
       }
       if (action.type === "pickTarget") {
         battle.combat.ship(curB).orders |= 0x80;
-        battle.combat.ship(curB).targetId = (await battle.pickTargetFor()) & 65535;
+        battle.combat.ship(curB).targetId = await battle.pickTargetFor();
         if (!battle.combat.ship(curB).targetId) battle.combat.ship(curB).orders &= 0x7f;
       }
     }

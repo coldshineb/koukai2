@@ -3,7 +3,7 @@ import { MessageId } from "../../text/message_ids.ts";
 import { GameConst, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot } from "../../model/world_helpers.ts";
 import { inspectCommodity, setCommodityQuantity } from "../../model/commodity_cargo.ts";
-import { domS16, domUmin16, domUmax16, calcHaggleBounds, calcBuyPriceShift, calcSellPriceShift, clampPriceIndexUp, clampPriceIndexDown } from "../../domain/economy.ts";
+import { calcHaggleBounds, calcBuyPriceShift, calcSellPriceShift, clampPriceIndexUp, clampPriceIndexDown } from "../../domain/economy.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { createDomModal, createScrollMemory, createSegGroup, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import { renderUnifiedInvestPane } from "./shared.ts";
@@ -67,12 +67,12 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
       let g = 0;
       for (; g < 9; g++) {
         const code = R.getBuyGoods(g);
-        if (code === GameConst.EMPTY_SLOT) break;
+        if (code === null) break;
         if (10 * R.getBuyLevels(g) <= E.commerce) {
           list.push({ v: g, code, name: dec(market.goodsName(code)), price: market.price(g), idx: market.sup(code) + 50, isSpec: false });
         }
       }
-      if (E.specialtyGood !== GameConst.EMPTY_SLOT && 10 * E.specialtyLevel <= E.commerce && market.sup(E.specialtyGood) < 0x5a) {
+      if (E.specialtyGood !== null && 10 * E.specialtyLevel <= E.commerce && market.sup(E.specialtyGood) < 0x5a) {
         const code = E.specialtyGood;
         list.push({ v: g, code, name: dec(market.goodsName(code)), price: market.price(g), idx: market.sup(code) + 50, isSpec: true });
       }
@@ -81,19 +81,19 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
 
     type SaleGood = { g: number; name: string; amt: number; sellPrice: number };
     const getShips = () => {
-      const n = b.fleetShips();
+      const fleet = b.fleetSlots(), n = fleet.length;
       const out: { slot: number; name: string; used: number; max: number; free: number; cargoSlots: SaleGood[] }[] = [];
       for (let i = 0; i < n; i++) {
-        const slot = c.persons![i] & 0xff;
+        const slot = fleet[i];
         const shipId = heroOrDockSlot(market.m, slot).ship;
         const ship = market.m.ship(shipId);
-        const max = domS16(ship.maxCargo);
-        const used = domS16(b.cargoUsed(slot));
+        const max = ship.maxCargo;
+        const used = b.cargoUsed(slot);
         const cs = market.m.crewSlot(slot);
         const cargoSlots: SaleGood[] = [];
         for (let j = 0; j < GameConst.CARGO_SLOTS; j++) {
           const g = cs.getCargoGoods(j);
-          if (g >= 46 || cargoSlots.some(row => row.g === g)) continue;
+          if (g === null || g >= 46 || cargoSlots.some(row => row.g === g)) continue;
           cargoSlots.push({ g, name: dec(market.goodsName(g)), amt: inspectCommodity(cs, g).quantity, sellPrice: market.sellPrice(g) });
         }
         out.push({ slot, name: dec(ship.name), used, max, free: Math.max(0, max - used), cargoSlots });
@@ -319,12 +319,12 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
                 render();
                 return;
               }
-              if (!(((mid - lo) & 0xffff) & 0xfffe)) {
+              if (!((mid - lo) & 0xfffe)) {
                 toastMsg = capMsg(0x0b);
                 render();
                 return;
               }
-              toastMsg = capMsg(0x0c, domUmax16(lo, (selGood.price - (((mid - lo) & 0xffff) >>> 1)) & 0xffff));
+              toastMsg = capMsg(0x0c, Math.max(lo, selGood.price - ((mid - lo) >>> 1)));
               render();
             });
             hRow.append(hSl, hVal, bidBtn);
@@ -343,7 +343,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
             if (!selGood || !selShip) return;
             const E = market.eco, cs = market.m.crewSlot(selShip.slot);
             const held = inspectCommodity(cs, selGood.code).quantity;
-            const free = selShip.max - domS16(b.cargoUsed(selShip.slot));
+            const free = selShip.max - b.cargoUsed(selShip.slot);
             if (committedQty > free || committedQty * unitPrice > market.money ||
                 !setCommodityQuantity(cs, selGood.code, held + committedQty)) { render(); return; }
             market.tradeLog(0x0c, selGood.code, unitPrice, committedQty);
@@ -465,8 +465,8 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
       } else if (activeTab === 2) {
         toastEl.textContent = "";
         const E = market.eco;
-        const di = market.money >= GameConst.MAX_INVEST ? GameConst.MAX_INVEST : market.money & 0xffff;
-        const maxInv = b.isCapital() ? 0 : domUmin16(di, Math.max(0, GameConst.MAX_INVEST - E.commerceInvest));
+        const maxInvest = market.money >= GameConst.MAX_INVEST ? GameConst.MAX_INVEST : market.money;
+        const maxInv = b.isCapital() ? 0 : Math.min(maxInvest, Math.max(0, GameConst.MAX_INVEST - E.commerceInvest));
         if (investAmt > maxInv) investAmt = maxInv;
         const blockMsg = b.isCapital() ? b.captureMessage(MessageId.InvestmentNotAllowed) : E.commerceInvest >= GameConst.MAX_INVEST ? (investReply || b.captureMessage(MessageId.InvestmentAtLimit)) : "";
         renderUnifiedInvestPane({
@@ -474,7 +474,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
           leftTitle: "港口商业",
           rightTitle: tabLabels[2],
           statLabel: "商业价值",
-          statValue: domS16(E.commerce),
+          statValue: E.commerce,
           investLabel: "本月商业投资",
           curInvest: E.commerceInvest,
           maxInvest: maxInv,
@@ -523,9 +523,9 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
         const rightList = document.createElement("div");
         rightList.className = "uw2-slot-list";
         rightList.style.padding = "0";
-        const di = selPriceCat ? T.catEnd[selPriceCat - 1] : 0;
-        for (let si = 0; si < T.catEnd[selPriceCat] - di; si++) {
-          const g = (di + si) & 0xff;
+        const start = selPriceCat ? T.catEnd[selPriceCat - 1] : 0;
+        for (let i = 0; i < T.catEnd[selPriceCat] - start; i++) {
+          const g = start + i;
           const rb = market.regionBuy(g);
           const buyStr = rb ? String(rb) : g === E.specialtyGood ? String(market.price(9)) : dec(T.none);
           const card = document.createElement("div");

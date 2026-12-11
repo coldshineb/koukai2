@@ -4,13 +4,12 @@ import type { Commands } from "../commands.ts";
 import { MenuId } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { GameConst, SeaFlag2, ShipSlotFlag } from "../../model/flags.ts";
-import { WorldConst, getFoodRationPct, getPartySalaryUnit, getWaterRationPct, heroFleet, heroOrDockSlot, heroShipSlot, setFoodRationPct, setPartySalaryUnit, setWaterRationPct } from "../../model/world_helpers.ts";
+import { WorldConst, getPartySalaryUnit, heroFleet, heroOrDockSlot, heroShipSlot, setPartySalaryUnit, partyMembers, inventoryItems } from "../../model/world_helpers.ts";
 import { GOODS_CATEGORY_ENDS } from "../../data/fleet_tables.ts";
-import { cmUmin } from "./util.ts";
 
 export const fleetMethods = {
 
-  // ---- 3 主公情报 1cc11 ----
+  // 3 主公情报 ----
   bestPort(g: number): number {
     const m = this.m;
     const cats = GOODS_CATEGORY_ENDS;
@@ -18,15 +17,14 @@ export const fleetMethods = {
     let port = 0;
     let cat = 0;
     while (cat < 10 && !(cats[cat] > g)) cat++;
-    if (cat >= 10) cat = 0;                                            // 1fd9:468e = 2441e
+    if (cat >= 10) cat = 0;
     for (let p = 0; p < WorldConst.NORMAL_PORTS; p++) {
       const R = m.port(p);
       const E = m.portEconomy(p);
       const pr = E.getPrices(cat) + 0x32;
-      const s16 = (v: number): number => (v << 16) >> 16;
       const v = E.specialtyGood === g
-        ? s16(Math.trunc(pr * s16(E.specialtyBase) / 200))                        // seg0:3722
-        : s16(Math.trunc(pr * s16(m.regionPrice(E.priceRegion).getSellBase(g)) / 100));                        // seg0:5cba 地区价
+        ? Math.trunc(pr * E.specialtyBase / 200)
+        : Math.trunc(pr * m.regionPrice(E.priceRegion).getSellBase(g) / 100);                        // 地区价
       if (v > best && (R.region & 0x40)) {
         best = v;
         port = p;
@@ -35,7 +33,7 @@ export const fleetMethods = {
     return port;
   },
 
-  // ================= 经营 1fd9:0fdc (20d6c) =================
+  // 经营
   async manage(initialTab = 0): Promise<void> {
     await this.ui.workbenches.runFleetHub?.(this, initialTab);
   },
@@ -62,67 +60,52 @@ export const fleetMethods = {
     M.captain = p;
   },
 
-  winE2(): void { this.c.win!.open(); },
-       // 1e89e
-
-  // 1ed2d 人事变更
+  // 人事变更
   async setPost(k: number): Promise<void> {
     const m = this.m;
-    const { message } = this.c;
     const b = this.b;
     const roles = b.T.crewRoles;
     const roleName = k < 3 ? this.dec(roles[3 + k]) : "";
-    const s = await b.listSel().select(0x89, b.crewCount(), roleName ? `任命${roleName}` : "人事变更");
+    const crew = partyMembers(this.m);
+    const s = await b.listSel().select(0x89, crew, roleName ? `任命${roleName}` : "人事变更");
     if (s === -1) return;
     const cur = k < 3 ? this.posts[k] : 0;
-    const p = this.c.persons![s];
+    const p = crew[s];
     const P = m.person(p);
     const r = P.role;
     if (r === 2) {
-      if (await this.ui.primitives.notice(() => this.c.messageString!(MessageId.CaptainCannotChangeRole, P.givenName, roles[3 + k]))) return;
-      this.winE2();
-      message!(MessageId.CaptainCannotChangeRole, P.givenName, roles[3 + k]);
-      await this.waitClose();
+      await this.ui.primitives.notice(() => this.c.messageString!(MessageId.CaptainCannotChangeRole, P.givenName, roles[3 + k]));
       return;
     }
     if (r >= 3 && r <= 5) this.posts[r - 3] = 0xff;
     if (cur < 0x78) m.person(cur).role = 6;
     P.role = k + 3;
     if (k < 3) this.posts[k] = p;
-    if (await this.ui.primitives.notice(() => this.c.messageString!(MessageId.AssignCrewRole, P.givenName, roles[P.role]))) return;
-    this.winE2();
-    message!(MessageId.AssignCrewRole, P.givenName, roles[P.role]);
-    await this.waitClose();
+    await this.ui.primitives.notice(() => this.c.messageString!(MessageId.AssignCrewRole, P.givenName, roles[P.role]));
   },
 
-  // 1ef45 水手编组
+  // 水手编组
   ratioStep(r: number, t: number[]): void {
     if (r & 1) {
       if (t[0] < 100) {
         t[0]++;
         if (t[1]) t[1]--;
-        else t[2] = (t[2] - 1) & 0xff;
+        else t[2] = t[2] - 1;
       }
     } else if (t[0]) {
       t[0]--;
-      t[1] = (t[1] + 1) & 0xff;
+      t[1] = t[1] + 1;
     }
   },
 
-  // 1f036
   async scrapShip(slot: number): Promise<void> {
     const m = this.m;
-    const { message, menu } = this.c;
     const b = this.b;
     const M = m.crewSlot(slot);
     const S = heroShipSlot(m, slot);
     const ship = m.ship(S.ship);
     if (M.captain === m.globals.hero) {
-      if (await this.ui.primitives.notice(() => this.c.messageString!(MessageId.CannotDiscardFlagship))) return;
-      this.c.win!.open();
-      message!(MessageId.CannotDiscardFlagship);
-      await menu!.waitPrompt();
-      await this.c.win!.close();
+      await this.ui.primitives.notice(() => this.c.messageString!(MessageId.CannotDiscardFlagship));
       return;
     }
     const yes = await this.ui.primitives.confirmDialog(
@@ -134,35 +117,35 @@ export const fleetMethods = {
     }
   },
 
-  // ================= 命令 1fd9:10a8 (20e38) =================
+  // 命令
   orderDisabledMask(): number {
-    let disabled = this.m.globals.port !== GameConst.EMPTY_SLOT ? 7 : 0;
-    if (!this.b.fleetShips()) disabled |= 0x18;
-    if (!this.b.crewCount()) disabled |= 0x20;
+    let disabled = this.m.globals.port !== null ? 7 : 0;
+    if (!this.b.fleetSlots().length) disabled |= 0x18;
+    if (!partyMembers(this.m).length) disabled |= 0x20;
     return disabled;
   },
 
   orderSummary() {
     const m = this.m;
     const g = m.globals;
-    const atSea = g.port === GameConst.EMPTY_SLOT;
+    const atSea = g.port === null;
     const isNight = atSea && (this.c.rt!.time < 0x0f || this.c.rt!.time >= 0x3c);
     let nearFleets = 0;
     if (atSea) {
       const HF = heroFleet(m);
-      const hx = (HF.x << 16) >> 16;
-      const hy = (HF.y << 16) >> 16;
+      const hx = HF.x;
+      const hy = HF.y;
       const hero = g.hero;
       for (let k = 0; k < 0x46; k++) {
         const F = m.fleet(k);
         if (!(F.flags & 1) || (F.flags & 0x10) || F.admiral === hero) continue;
-        const fx = (F.x << 16) >> 16;
-        const fy = (F.y << 16) >> 16;
+        const fx = F.x;
+        const fy = F.y;
         if (Math.abs(fx - hx) <= 2 && Math.abs(fy - hy) <= 2) nearFleets++;
       }
     }
-    const waterPct = getWaterRationPct(m);
-    const foodPct = getFoodRationPct(m);
+    const waterPct = m.party.waterRation;
+    const foodPct = m.party.foodRation;
     const div = (g.seaFlags2 & 0x18) ? 200 : 100;
     let shipCount = 0;
     let totalCrew = 0;
@@ -178,12 +161,12 @@ export const fleetMethods = {
       const cs = m.crewSlot(i);
       waterRaw += cs.water;
       foodRaw += cs.food;
-      dailyWater += Math.floor(((waterPct * S.crew) & 0xffff) / div) + 1;
-      dailyFood += Math.floor(((foodPct * S.crew) & 0xffff) / div) + 1;
+      dailyWater += Math.floor((waterPct * S.crew) / div) + 1;
+      dailyFood += Math.floor((foodPct * S.crew) / div) + 1;
     }
     let crewCount = 0;
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
-      if (m.partyCrew(i) !== GameConst.EMPTY_SLOT) crewCount++;
+      if (m.partyCrew(i) !== null) crewCount++;
     }
     return {
       atSea,
@@ -205,9 +188,9 @@ export const fleetMethods = {
     if (action === 0) {
       await this.p.scout?.();
       return true;
-    }            // 1feae
-    if (action === 1) return !!(await this.p.negotiate?.());             // 20a6d
-    await this.p.battle?.();                                            // 0fea:1181
+    }
+    if (action === 1) return !!(await this.p.negotiate?.());
+    await this.p.battle?.();
     return false;
   },
 
@@ -234,15 +217,15 @@ export const fleetMethods = {
 
   setWaterRation(pct: number): void {
     const v = Math.max(0, Math.min(100, Math.trunc(pct) || 0));
-    setWaterRationPct(this.m, v);
+    this.m.party.waterRation = v;
   },
 
   setFoodRation(pct: number): void {
     const v = Math.max(0, Math.min(100, Math.trunc(pct) || 0));
-    setFoodRationPct(this.m, v);
+    this.m.party.foodRation = v;
   },
 
-  // 208af 粮食分配: 水 [2e19] / 粮食 [2e1a] 0..100%
+  // 粮食分配: 水 / 粮食 0..100%
   wageTerms(p: number) {
     const m = this.m;
     let idx = 0;
@@ -257,7 +240,7 @@ export const fleetMethods = {
   },
 
   applyWage({ idx, person, current }: { idx: number; person: { loyalty: number }; current: number }, value: number): void {
-    person.loyalty = cmUmin(Math.trunc(((value - current) & 0xffff) / 5) + person.loyalty, 100);
+    person.loyalty = Math.min(Math.trunc((value - current) / 5) + person.loyalty, 100);
     setPartySalaryUnit(this.m, idx, Math.trunc(value / 10));
   },
 
@@ -269,7 +252,7 @@ export const fleetMethods = {
       let found = false;
       for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
         const n = m.partyCrew(i);
-        if (n === GameConst.EMPTY_SLOT) continue;
+        if (n === null) continue;
         who = n;
         if (m.person(n).role === order[k]) {
           found = true;
@@ -291,21 +274,21 @@ export const fleetMethods = {
     const g = this.m.globals;
     const { menu, palette } = this.c;
     const items = this.c.menuItems!(g.seaFlags2 & SeaFlag2.STOPPED ? MenuId.SEA_NAV_STOPPED : MenuId.SEA_NAV).slice(0, 6);
-    let si = 0;
-    while (!palette!.ending) {                                         // 20fd9: [03ea] == 0
-      if (si) break;
+    let done = 0;
+    while (!palette!.ending) {
+      if (done) break;
       if (g.seaFlags2 & SeaFlag2.LANDED_MASK) menu!.disabled |= 7;
-      if (g.port !== GameConst.EMPTY_SLOT) menu!.disabled |= 0x0f;
-      if (!this.itemList()) menu!.disabled |= 0x10;
+      if (g.port !== null) menu!.disabled |= 0x0f;
+      if (!inventoryItems(this.m).length) menu!.disabled |= 0x10;
       const r = await this.popMenu(0xe0, items, "航海术");
       switch (r) {
-        case 0: await this.p.delegate?.(); si = 1; break;              // 2e09:3223 委任 (以下 4 项在港时禁用; scenes/sea.js)
-        case 1: await this.p.stopToggle?.(); si = 1; break;            // 20ee3 停船 / 出航
-        case 2: await this.p.dock?.(); si = 1; break;                  // 0fea:c0d9 = 1bf79 靠港
-        case 3: await this.p.land?.(); si = 1; break;                  // 2e09:6e37 = 34ec7 登陆
-        case 4: await this.belongings(); break;                        // 29a4c (不结束)
-        case 5: si = await this.functions(); break;                    // 215bd
-        default: si = 1;
+        case 0: await this.p.delegate?.(); done = 1; break;              // 委任 (以下 4 项在港时禁用; scenes/sea.js)
+        case 1: await this.p.stopToggle?.(); done = 1; break;            // 停船 / 出航
+        case 2: await this.p.dock?.(); done = 1; break;                  // 靠港
+        case 3: await this.p.land?.(); done = 1; break;                  // 登陆
+        case 4: await this.belongings(); break;                        // (不结束)
+        case 5: done = await this.functions(); break;
+        default: done = 1;
       }
     }
   },

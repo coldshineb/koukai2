@@ -1,13 +1,12 @@
 import { LIQUOR_PRICES, CANNON_PRICES, CANNON_WEIGHTS, SHIP_TYPES_BY_REGION, FLEET_SURVEY_BOUNDARIES, SHIP_TYPE_SPEED_RATES, SUPPLY_NAMES } from "../data/port_rules.ts";
-import { TAVERN_TEXT, BARMAID_TEXT } from "../text/port_text.ts";
-// scenes/buildings.ts — 港口建筑共用框架与分派器 (MAIN.EXE 1fd9 段, 处理函数表 DS:a612)
+import { BARMAID_TEXT } from "../text/port_text.ts";
+// scenes/buildings.ts — 港口建筑共用框架与分派器 (处理函数表)
 // 各建筑实现已拆分为独立模块:
 //   0 交易所 (market.ts) / 1 酒馆 (tavern.ts + gamble.ts) / 2 造船厂 (shipyard.ts) / 3 码头 (wharf.ts)
 //   4 旅馆 + 10 教会 + 11 占卜师 (church_inn_fortune.ts) / 5 王宫 (palace.ts) / 6 事务所 (office.ts)
 //   7 住宅 (house.ts) / 8 银行 (bank.ts) / 9 道具店 (itemshop.ts)
 import { crewRoleItems, itemCategoryItems, nameItems } from "../data/name_items.ts";
-import type { GameContext, TextSink } from "../ports/context.ts";
-import { domS16, domUmin16 } from "../domain/economy.ts";
+import type { GameContext } from "../ports/context.ts";
 import { calcCargoUsed, calcShipLoadTotal, calcShipSpeed } from "../domain/fleet.ts";
 import type { GameState } from "../model/state.ts";
 import { FleetFlag, GameConst, ShipSlotFlag } from "../model/flags.ts";
@@ -24,6 +23,7 @@ import {
   setHeroMoney,
   swapShipAndCrewSlots,
   pickCrewSpeaker,
+  partyMembers,
 } from "../model/world_helpers.ts";
 import type { ListPicker, NameEditor, NumberInput } from "../ports/controls_api.ts";
 import { getUI } from "../ports/protocol.ts";
@@ -32,7 +32,7 @@ import type { PrintfArg } from "../text/printf.ts";
 import { cleanText } from "../text/text_util.ts";
 import { getBuildingLabel, resolvePersonSpeakerName } from "../game/speaker_names.ts";
 import { Bank } from "./bank.ts";
-import { installChurchInnFortune } from "./church_inn_fortune.ts";
+import { ChurchInnFortuneMethods } from "./church_inn_fortune.ts";
 import type { Gamble } from "./gamble.ts";
 import { House } from "./house.ts";
 import { ItemShop } from "./itemshop.ts";
@@ -41,9 +41,12 @@ import { Office } from "./office.ts";
 import { Palace } from "./palace.ts";
 import type { PortScene } from "./port.ts";
 import type { SeaScene } from "./sea.ts";
-import { installShipyard, type ShipyardLeftovers } from "./shipyard.ts";
-import { installTavern, type GirlDialogue } from "./tavern.ts";
-import { installWharf } from "./wharf.ts";
+import { ShipyardMethods } from "./shipyard.ts";
+import { talkMethods, type TalkMethods } from "./tavern/talk.ts";
+import { matesMethods, type MatesMethods } from "./tavern/mates.ts";
+import { girlsMethods, type GirlsMethods } from "./tavern/girls.ts";
+import { WharfMethods } from "./wharf.ts";
+import { mixinMethods } from "../platform/mixin.ts";
 
 const bWarned = new Set<string>();
 const bTodo = (n: string): void => {
@@ -60,7 +63,6 @@ export interface TavernTables {
   ottomanTitles: string[];
   stats: string[];
   crewRoles: string[];
-  fmt: Record<string, string>;
 }
 
 export interface BargirlTables {
@@ -85,77 +87,6 @@ export interface LeftoverTables {
   speedRate: number[];
   gunWeight: number[];
   supplies: string[];
-}
-
-// Mixin 方法声明合并（由 installTavern / installWharf / installShipyard / installChurchInnFortune 注入原型）
-export interface Buildings {
-  tavernGirlA(): number;
-  tavernGirl(): number;
-  tavern(): Promise<unknown>;
-  rumor(heat: number): Promise<void>;
-  rumorNation(): Promise<void>;
-  rumorPort(): Promise<void>;
-  portInfo(q: number): Promise<void>;
-  latLong(x: number, y: number, t?: Pick<TextSink, "message">): void;
-  rumorTrade(): Promise<void>;
-  rumorGoods(g: number): Promise<void>;
-  rumorStory(): Promise<boolean>;
-  tavernPersons(): number;
-  chatIntroText(who: number): string;
-  chatAction(who: number, action: string, strict?: number): Promise<number>;
-  mateStory(needItem: boolean): Promise<number | null>;
-  treat(): Promise<number>;
-  mateInfo(): Promise<number>;
-  mateStats(): Promise<number>;
-  mateHire(strict: number): Promise<number>;
-  mateHireCheck(strict: number): Promise<0 | 1>;
-  mateFee(worth: number): Promise<number>;
-  questItem(): Promise<void>;
-  questReward(): Promise<number>;
-  girlHello(): Promise<void>;
-  girlFace(): number;
-  girlOffersVoyageGift(): boolean;
-  payGirlAdmission(): boolean;
-  girlVoyageChoices(): number[];
-  shareGirlVoyage(n: number, dialogue: GirlDialogue, lvl?: number): Promise<void>;
-  discoveryDetails(n: number): { title: string; category: string; importance: string; description: string; imageUrl: string | null };
-  discInfo(n: number): Promise<void>;
-  girlGiftChoices(): number[];
-  girlGiftEffect(it: number, lvl?: number): { add: number; msg: number };
-  giveGirlGift(it: number, dialogue?: GirlDialogue, lvl?: number): Promise<void>;
-  itemInfoLines(it: number, flag?: number): string[];
-  itemInfo(it: number, flag: number, t: TextSink): void;
-  girlDialogue(): GirlDialogue;
-  girlSurveyMinimum(): number;
-  surveyFleetKinds(n: number): string[];
-  surveyAsk(menuOptions?: { keepWideTalkOnCancel?: boolean }): Promise<number | undefined>;
-  startGirlSurvey(n: number, k: number): void;
-  surveyReport(dialogue?: GirlDialogue): Promise<void>;
-  girlWorkAvailable(): boolean;
-  girlLikes(dialogue?: GirlDialogue): Promise<void>;
-  girlAge(dialogue?: GirlDialogue): Promise<void>;
-  girlWork(dialogue?: GirlDialogue, askSurvey?: () => Promise<number | undefined> | void): Promise<number | undefined>;
-
-  wharf(): Promise<unknown>;
-  guards(): void;
-  crewDemands(): Promise<void>;
-  dismissMate(n: number): void;
-  dockScan(): void;
-
-  shipyard(): Promise<void>;
-  leftovers(left: ShipyardLeftovers): Promise<unknown>;
-  distribute(lg: Uint8Array, la: Uint16Array): Promise<unknown>;
-  transfer(flag: boolean | number, left: ShipyardLeftovers): void;
-  findMate(): 0 | 1;
-  sellDone(): void;
-
-  inn(): Promise<unknown>;
-  innGreetText(n: number): string;
-  innTalkAction(who: number, action: "info" | "hire" | "stats" | string): Promise<number>;
-  innSleep(wakeHour?: number): Promise<void>;
-  church(): Promise<unknown>;
-  fortune(): Promise<unknown>;
-  crewCount(): number;
 }
 
 export class Buildings {
@@ -199,7 +130,6 @@ export class Buildings {
     this.p = scene;
     this.c = scene.c;
     this.c.cargoUsed = (s: number) => this.cargoUsed(s);
-    this.c.persons ??= new Array(0x50).fill(0);
     const encode = (s: string) => s;
     const h = (items: readonly string[]) => items.map(encode);
     this.T = {
@@ -209,7 +139,6 @@ export class Buildings {
       ottomanTitles: h(nameItems(this.c, "ottomanTitles")),
       stats: h(nameItems(this.c, "stats")),
       crewRoles: h(crewRoleItems(this.c)),
-      fmt: TAVERN_TEXT,
     };
     {
       this.BG = {
@@ -227,7 +156,8 @@ export class Buildings {
   get ui(): IGameUI { return getUI(this.c); }
   get _wideTalk(): unknown { return this.ui.primitives.getActiveTalkState(); }
   get m(): WorldModel { return this.c.state.model; }
-  get port(): number { return this.m.globals.port; }
+  /** 所在港口（建筑只在港内使用） */
+  get port(): number { return this.m.globals.port!; }
   get money(): number { return this.m.globals.money; }
   set money(v: number) { setHeroMoney(this.m, v); }
   noEvent(): boolean {
@@ -260,27 +190,23 @@ export class Buildings {
     if (parts & 0xc000) {
       return { portraitId: null, portraitComposed: { type: p.face & 15, parts }, speaker };
     }
-    return { portraitId: parts & 0xff, portraitComposed: null, speaker };
+    return { portraitId: parts, portraitComposed: null, speaker };
   }
 
   // ---------------- 共用 ----------------
-  beginWideTalk(portrait: TalkPortraitInput = null, prefix = ""): boolean {
-    return this.ui.primitives.beginTalk(portrait, prefix);
+  beginWideTalk(portrait: TalkPortraitInput = null, prefix = ""): void {
+    this.ui.primitives.beginTalk(portrait, prefix);
   }
   endWideTalk(): boolean {
     return this.ui.primitives.endTalk();
   }
 
-  greet(n: number, ...args: PrintfArg[]): void {                                                    // seg0:8f03
-    const { message } = this.c;
-    if (this.beginWideTalk(null)) {
-      message!(n, ...args);
-      return;
-    }
-    message!(n, ...args);
+  greet(n: number, ...args: PrintfArg[]): void {
+    this.beginWideTalk(null);
+    this.c.message!(n, ...args);
   }
 
-  async menu(items: string[], { keepWideTalkOnCancel = false } = {}): Promise<number> {              // 1b46e
+  async menu(items: string[], { keepWideTalkOnCancel = false } = {}): Promise<number> {
     this.p.panels();
     const mnu = this.c.menu! as unknown as {
       wideAnchorCmd: number;
@@ -304,51 +230,30 @@ export class Buildings {
     }
   }
 
-  after(): void {                                                              // 1b580 → 1b496
+  after(): void {
   }
 
-  async wait(): Promise<void> { await this.c.menu!.waitPrompt(); }                       // 0fea:490b
+  async wait(): Promise<void> { await this.c.menu!.waitPrompt(); }
 
-  // 人物对话窗口 seg0:7dac（现代界面只占一层窗口栈）
-  talkWindow(): void {
-    this.c.win!.open();
-  }
-
-  // seg0:7f06 人物 n 发言 (>= 0x78 为随机无名人物)
+  // 人物 n 发言 (>= 0x78 为随机无名人物)
   talkPerson(n: number): void {
-    const { sys } = this.c;
-    if (this.beginWideTalk(() => this.resolvePersonPortrait(n))) return;
-    if (n >= 0x78) {
-      this.talkWindow();
-      sys.rng.random(0x3fff); sys.rng.random(7);                       // 原版画随机头像消耗的两次随机数
-      return;
-    }
-    this.talkWindow();
+    this.beginWideTalk(() => this.resolvePersonPortrait(n));
   }
 
-
-  // seg0:909b → 9010: 依职位优先序 [3,4,5,2,6] 找舰队中的船员发言
+  // 依职位优先序 [3,4,5,2,6] 找舰队中的船员发言
   crewSpeaks(order: number[] = [3, 4, 5, 2, 6]): number {
     const who = pickCrewSpeaker(this.m, order);
     this.talkPerson(who);
     return who;
   }
 
-  // 0fea:30a2 = 12f42: 本港可交谈的人物 → [0538]; 都被排除时 [0538] = FF 并返回原数量
-  portPersons(): number {
-    const m = this.m;
-    const L = this.portPersonsAll();
-    const keep = L.filter(n => !(m.person(n).flags & 0x10));
-    if (!keep.length) {
-      this.setPersons(L);
-      this.c.persons![0] = 0xff;
-      return L.length;
-    }
-    this.setPersons(keep);
-    return keep.length;
+  // 本港可在旅馆交谈的人物（不在酒馆的）；total 是本港人物总数
+  portTalkers(): { talkers: number[]; total: number } {
+    const all = this.portPersonsAll();
+    return { talkers: all.filter(n => !(this.m.person(n).flags & 0x10)), total: all.length };
   }
 
-  // 12e5a: 在本港的人物 (主角除外, +31 bit5): 停留港 = 本港, 或在主角舰队, 或所属舰队停泊在本港
+  // 在本港的人物 (主角除外, +31 bit5): 停留港 = 本港, 或在主角舰队, 或所属舰队停泊在本港
   portPersonsAll(): number[] {
     const m = this.m;
     const g = m.globals;
@@ -401,43 +306,30 @@ export class Buildings {
     }
   }
 
-  // ================= 1 酒馆 1fd9:78f5 =================
-  // [0538] 是固定的字数组: 只覆写前 L.length 项, 后面保留旧值 (原版如此)
-  setPersons(L: number[]): void {
-    const P = (this.c.persons ??= new Array(0x50).fill(0));
-    for (let i = 0; i < L.length; i++) P[i] = L[i];
-  }
-
-  // 0fea:2dea = 12c8a: 主角舰队有船的位置 → [0538]
-  fleetShips(): number {
+  // 主角舰队里有船的船位
+  fleetSlots(): number[] {
     const m = this.m;
     const L: number[] = [];
     for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
       if ((heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE) L.push(i);
     }
-    this.setPersons(L);
-    return L.length;
+    return L;
   }
 
   payMoney(v: number): 0 | 1 {
-    if ((v >>> 0) > (this.money >>> 0)) return 0;
-    this.money = (this.money - v) | 0;
+    if (v > this.money) return 0;
+    this.money = this.money - v;
     this.p.panels();
     return 1;
-  }   // 25515
-
-  // seg0:7eac 酒吧女郎头像 (具名头像 face) 与姓名
-  talkGirl(face: number, rec: number): void {
-    const { printf } = this.c;
-    const name = rec ? barmaidByRef(this.m, rec).name : "";
-    if (this.beginWideTalk(() => ({ portraitId: face, speaker: cleanText(name) || null }))) {
-      return;
-    }
-    this.talkWindow();
-    printf!(this.T.fmt.girlName, name);
   }
 
-  // seg0:7ffc 对话窗口下半的消息
+  // 酒吧女郎头像 (具名头像 face) 与姓名
+  talkGirl(face: number, rec: number): void {
+    const name = rec ? barmaidByRef(this.m, rec).name : "";
+    this.beginWideTalk(() => ({ portraitId: face, speaker: cleanText(name) || null }));
+  }
+
+  // 对话窗口下半的消息
   talkMessage2(n: number, ...args: PrintfArg[]): void {
     if (this.ui.primitives.clearTalk()) {
       this.c.message!(n, ...args);
@@ -446,54 +338,43 @@ export class Buildings {
     this.c.message!(n, ...args);
   }
 
-  // seg0:7f6e 清除对话窗口文字区 (发言者不变)
+  // 清除对话窗口文字区 (发言者不变)
   talkClear(): void {
     this.ui.primitives.clearTalk();
   }
 
   async closeTalk(): Promise<void> {
-    if (this.endWideTalk()) return;
-    await this.c.win!.close();
-  }                           // seg0:796d
-
-
-  // ---------- 对话窗口 (上方 = 主角/对象, 下方 = 店家/路人) ----------
-  // seg0:7ed8 上方窗口 (0x0d, 0x10) 人物 n 发言; n >= 0x78 为随机无名人物 (7df5)
-  talkTop(n: number): void {
-    const { sys } = this.c;
-    if (this.beginWideTalk(() => this.resolvePersonPortrait(n))) return;
-    this.talkWindow();
-    if (n >= 0x78) { sys.rng.random(0x3fff); sys.rng.random(7); }   // 原版画随机头像消耗的两次随机数
+    this.endWideTalk();
   }
 
-  // seg0:7e15 下方窗口, 随机无名人物
+  // ---------- 对话窗口 (上方 = 主角/对象, 下方 = 店家/路人) ----------
+  // 上方窗口 (0x0d, 0x10) 人物 n 发言; n >= 0x78 为随机无名人物
+  talkTop(n: number): void {
+    this.beginWideTalk(() => this.resolvePersonPortrait(n));
+  }
+
+  // 下方窗口, 随机无名人物
   randomTalk(): void {
     const { sys } = this.c;
-    if (this.beginWideTalk(() => ({
+    this.beginWideTalk(() => ({
       portraitId: null,
       portraitComposed: { type: sys.rng.random(7), parts: sys.rng.random(0x3fff) | 0xc000 },
       speaker: this._curBuildingKind === 1 ? "酒馆客人" : (this._curBuildingName || "路人"),
-    }))) return;
-    this.talkWindow();
-    sys.rng.random(0x3fff); sys.rng.random(7);                         // 原版画随机头像消耗的两次随机数
+    }));
   }
 
-  // ================= 3 码头 1fd9:8993 =================
+  // 3 码头
   isCapital(): 0 | 1 {
     for (let i = 0; i < WorldConst.TOTAL_COUNTRIES; i++) {
       if (this.m.country(i).capitalPort === this.port) return 1;
     }
     return 0;
-  }   // 0fea:b578
-
-  // 0fea:2f43 = 12de3: 主角没有担任任何船的船长时列入主角, 再列入职务 > 2 的船员 → [0538]
-  crewList(): number {
-    const L = collectAvailableCaptains(this.m);
-    this.setPersons(L);
-    return L.length;
   }
 
-  // seg0:5d36 船上已用的载货量
+  // 能当船长的人：主角没有担任任何船的船长时列入主角, 再列入职务 > 2 的船员
+  captainCandidates(): number[] { return collectAvailableCaptains(this.m); }
+
+  // 船上已用的载货量
   cargoUsed(slot: number): number {
     const M = this.m.crewSlot(slot);
     const goods = [0, 1, 2, 3, 4].map(k => M.getCargoGoods(k));
@@ -503,12 +384,11 @@ export class Buildings {
 
   listSel(): ListPicker { return this.c.listSel!; }
 
-
-  // 203e9 交换船位 a / b (9 bytes 船位 + 0x1e bytes 船员配置)
+  // 交换船位 a / b (9 bytes 船位 + 0x1e bytes 船员配置)
   swapSlots(a: number, b: number): void { swapShipAndCrewSlots(this.m, a, b); }
   slotState(i: number): number { return heroOrDockSlot(this.m, i).flags & ShipSlotFlag.STATE_MASK; }   // 0x10 有船, 0x20 建造中
 
-  // 20468 整理船位
+  // 整理船位
   compactSlots(): void {
     for (let i = 0; i < 9; i++) {
       if (this.slotState(i) === ShipSlotFlag.ACTIVE) continue;
@@ -531,9 +411,8 @@ export class Buildings {
     }
   }
 
-
-  // 0fea:2e6e = 12d0e: 空的船坞位 (10..39), 再加空的舰队位 (0..9) → [0538]
-  freeSlots(): number {
+  // 空的船坞位 (10..39), 再加空的舰队位 (0..9)
+  freeSlotList(): number[] {
     const L: number[] = [];
     for (let i = 10; i < 40; i++) {
       const f = this.slotState(i);
@@ -543,23 +422,15 @@ export class Buildings {
       const f = this.slotState(i);
       if (f !== ShipSlotFlag.ACTIVE && f !== ShipSlotFlag.BUILDING) L.push(i);
     }
-    for (let i = 0; i < L.length; i++) this.c.persons![i] = L[i];
-    return L.length;
+    return L;
   }
 
-  // 0fea:2eec = 12d8c: 主角 + 船员栏 → [0538]
-  captainPool(): number {
-    const m = this.m;
-    let n = 1;
-    this.c.persons![0] = m.globals.hero;
-    for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
-      const v = m.partyCrew(i);
-      if (v !== GameConst.EMPTY_SLOT) this.c.persons![n++] = v;
-    }
-    return n;
+  // 主角 + 船员栏
+  heroAndCrew(): number[] {
+    return [this.m.globals.hero, ...partyMembers(this.m)];
   }
 
-  // 0fea:83f9 舰队 +28 = (Σ 有船船位耐久 + 4) / 5; 为 0 时 +29 bit0 清除
+  // 舰队 +28 = (Σ 有船船位耐久 + 4) / 5; 为 0 时 +29 bit0 清除
   fleetRecalc(): void {
     const m = this.m;
     const fl = heroFleet(m);
@@ -571,7 +442,7 @@ export class Buildings {
     if (!sum) fl.flags &= ~FleetFlag.AT_SEA;
   }
 
-  // 0fea:b5aa = 1b44a 本港物价指数 = Σ 经济 +0e..+17 / 10
+  // 本港物价指数 = Σ 经济 +0e..+17 / 10
   priceIndex(): number {
     const E = this.m.portEconomy(this.port);
     let v = 0;
@@ -579,17 +450,17 @@ export class Buildings {
     return Math.trunc(v / 10);
   }
 
-  // 2ac68 船价 = ((船型基价×4/5 + 基价×(船 +10 & 7)/10) × (物价指数+50) / 100) × 10
+  // 船价 = ((船型基价×4/5 + 基价×(船 +10 & 7)/10) × (物价指数+50) / 100) × 10
   shipPrice(slot: number): number {
     const m = this.m;
     const ship = m.ship(heroOrDockSlot(m, slot).ship);
-    const T = domS16(m.shipType(ship.type).price);
+    const T = m.shipType(ship.type).price;
     const q = Math.trunc(T * 4 / 5);
     const r = Math.trunc(T * (ship.flags & 7) / 10);
-    return (Math.trunc(Math.imul(q + r, this.priceIndex() + 50) / 100) * 10) | 0;
+    return Math.trunc(((q + r) * (this.priceIndex() + 50)) / 100) * 10;
   }
 
-  // seg0:5deb 移除船位 slot 的船
+  // 移除船位 slot 的船
   removeShip(slot: number): void {
     const m = this.m;
     const M = m.crewSlot(slot);
@@ -614,7 +485,7 @@ export class Buildings {
     M.food = 0;
     M.water = 0;
     for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-      M.setCargoGoods(k, GameConst.EMPTY_SLOT);
+      M.setCargoGoods(k, null);
       M.setCargoAmts(k, 0);
     }
     M.loadTotal = 0;
@@ -626,7 +497,7 @@ export class Buildings {
     M.navRatio = 0x32;                                    // 原版连写两次 navRatio (lookRatio 不变)
   }
 
-  // ---------- 造新船 / 买旧船 / 改造 (RE_NOTES 20.6..20.8) ----------
+  // 造新船 / 买旧船 / 改造 ----------
   get BT(): BuildTables {                                 // 造船规则
     if (!this._bt) {
       this._bt = {
@@ -640,18 +511,17 @@ export class Buildings {
 
   nameInput(): NameEditor { return (this.c.nameInput ??= this.ui.primitives.createNameInput()); }
 
-  // seg0:5cee 担任职务 role 的船员 (船员栏 DS:2e1b), 没有 = FF
+  // 担任职务 role 的船员 (船员栏), 没有 = FF
   roleMember(role: number): number {
     const m = this.m;
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
       const n = m.partyCrew(i);
-      if (n !== GameConst.EMPTY_SLOT && m.person(n).role === role) return n;
+      if (n !== null && m.person(n).role === role) return n;
     }
     return GameConst.EMPTY_SLOT;
   }
 
-
-  // ---------- 折抵旧船剩余货物重新分配 (RE_NOTES 20.9) ----------
+  // 折抵旧船剩余货物重新分配 ----------
   get LO(): LeftoverTables {                              // 船舶载重与航速规则
     if (!this._lo) {
       this._lo = {
@@ -664,13 +534,13 @@ export class Buildings {
     return this._lo;
   }
 
-  // seg0:5db1 船位 slot 的总载重 = 已用载货 + 炮重 + 水手 (写到船员配置 +0a)
+  // 船位 slot 的总载重 = 已用载货 + 炮重 + 水手 (写到船员配置 +0a)
   loadTotal(slot: number): number {
     const S = heroOrDockSlot(this.m, slot);
     return calcShipLoadTotal(this.cargoUsed(slot), this.LO.gunWeight[S.flags & 7], S.guns, S.crew);
   }
 
-  // 1c0a8 船速
+  // 船速
   shipSpeed(slot: number): number {
     const m = this.m;
     const S = heroOrDockSlot(m, slot);
@@ -692,33 +562,33 @@ export class Buildings {
     });
   }
 
-  // 2c6c6 投资转移各国支持度 (经济 +8..+0d)
-  investSupport(amount: number, ind = this.m.portEconomy(this.port).industry): void {      // 交易所 24f92 以商业值 (+0) 为基准
+  // 投资转移各国支持度 (经济 +8..+0d)
+  investSupport(amount: number, ind = this.m.portEconomy(this.port).industry): void {      // 交易所: 以商业值 (+0) 为基准
     const m = this.m;
     const E = m.portEconomy(this.port);
     const nat = m.heroPerson().face & 15;
     const q = Math.trunc(amount / ind);
     let v: number;
     if (nat !== 6) {
-      v = domUmin16(q, 100 - E.getInfluence(nat)) & 0xff;
+      v = Math.min(q, 100 - E.getInfluence(nat));
       E.setInfluence(nat, E.getInfluence(nat) + v);
     } else {
-      v = domUmin16(q, 100) & 0xff;
+      v = Math.min(q, 100);
     }
     let others = 0;
     for (let i = 0; i < 6; i++) if (E.getInfluence(i) && i !== nat) others++;
     let each = 0;
     let rest = 0;
     if (others) {
-      each = Math.trunc(v / others) & 0xff;
-      rest = (v % others) & 0xff;
+      each = Math.trunc(v / others);
+      rest = v % others;
     }
     for (let i = 0; i < 6; i++) {
       const x = E.getInfluence(i);
       if (!x || i === nat) continue;
       if (each <= x) E.setInfluence(i, x - each);
       else {
-        rest = (rest + each - x) & 0xff;
+        rest = rest + each - x;
         E.setInfluence(i, 0);
       }
     }
@@ -728,13 +598,13 @@ export class Buildings {
       for (let i = 0; i < 6 && rest; i++) {
         if (E.getInfluence(i) && i !== nat) {
           E.setInfluence(i, E.getInfluence(i) - 1);
-          rest = (rest - 1) & 0xff;
+          rest = rest - 1;
         }
       }
     } while (rest !== start);
   }
 
-  // 2c7ec 支持度 ≥ 75 的国家取得本港; 主角国家新取得时加声望
+  // 支持度 ≥ 75 的国家取得本港; 主角国家新取得时加声望
   investOwner(): void {
     const m = this.m;
     const E = m.portEconomy(this.port);
@@ -746,16 +616,15 @@ export class Buildings {
     for (let i = 0; i < 6; i++) if (E.getInfluence(i) >= 0x4b) owner = i;
     P.region = (P.region & 0xf8) | owner;
     if (old !== 6 && owner !== old && old !== nat) {
-      D.setCountryStanding(old, D.getCountryStanding(old) - domUmin16(5, D.getCountryStanding(old)));
+      D.setCountryStanding(old, D.getCountryStanding(old) - Math.min(5, D.getCountryStanding(old)));
     }
     if (old !== nat && owner === nat) {
-      D.tradeFame = (D.tradeFame + domUmin16(GameConst.MAX_FAME - D.tradeFame, E.industry + E.commerce)) & 0xffff;
-      D.setCountryStanding(nat, domUmin16(D.getCountryStanding(nat) + 5, 200));
+      D.tradeFame = D.tradeFame + Math.min(GameConst.MAX_FAME - D.tradeFame, E.industry + E.commerce);
+      D.setCountryStanding(nat, Math.min(D.getCountryStanding(nat) + 5, 200));
     }
   }
 }
 
-installTavern(Buildings.prototype);
-installWharf(Buildings.prototype);
-installShipyard(Buildings.prototype);
-installChurchInnFortune(Buildings.prototype);
+// 酒馆、码头、造船厂、旅馆 / 教会 / 占卜师的方法分在各自的文件里
+export interface Buildings extends TalkMethods, MatesMethods, GirlsMethods, WharfMethods, ShipyardMethods, ChurchInnFortuneMethods {}
+mixinMethods(Buildings, talkMethods, matesMethods, girlsMethods, WharfMethods.prototype, ShipyardMethods.prototype, ChurchInnFortuneMethods.prototype);

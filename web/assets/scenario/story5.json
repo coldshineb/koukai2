@@ -322,7 +322,7 @@
           "handlers": {
             "h_12": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroPatronFlags2"}, "right": 0},
@@ -334,13 +334,13 @@
                     {"op": "say", "win": 1, "face": 6, "text": "今后，请不要做这样的事，否则我们就不再相信你了。", "wait": true},
                     {"op": "say", "win": 2, "face": 4, "text": "哼，这点小事也值得一提。", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 0}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPortDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPortDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "expression": {"variableValue": "local.pietroPortDiscoveryFlags"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "right": 2}},
@@ -376,7 +376,7 @@
                                   "op": "if",
                                   "predicate": {"compare": "ne", "left": {"variableValue": "local.pietroInventoryItemId"}, "right": 255},
                                   "then": [
-                                    {"op": "assign", "to": {"variable": "local.pietroFlags"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroFlags"}, "right": 1, "wrap": true}},
+                                    {"op": "assign", "to": {"variable": "local.pietroFlags"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroFlags"}, "right": 1}},
                                     {"op": "assign", "to": {"variable": "local.pietroInventorySlot2"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot2"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                                     {
                                       "op": "if",
@@ -437,7 +437,7 @@
                                             {
                                               "op": "loop",
                                               "body": [
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240, "wrap": true}},
+                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240}},
                                                 {"op": "assign", "to": {"variable": "local.pietroDiscoveryItem"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "item"}}},
                                                 {
                                                   "op": "if",
@@ -450,13 +450,13 @@
                                                         {"op": "break"}
                                                       ],
                                                       "else": [
-                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                         {"op": "continue"}
                                                       ]
                                                     }
                                                   ],
                                                   "else": [
-                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                     {"op": "continue"}
                                                   ]
                                                 }
@@ -472,7 +472,7 @@
                                             {
                                               "op": "loop",
                                               "body": [
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240, "wrap": true}},
+                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240}},
                                                 {"op": "assign", "to": {"variable": "local.pietroDiscoveryItem"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "item"}}},
                                                 {
                                                   "op": "if",
@@ -485,13 +485,13 @@
                                                         {"op": "break"}
                                                       ],
                                                       "else": [
-                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                         {"op": "continue"}
                                                       ]
                                                     }
                                                   ],
                                                   "else": [
-                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                     {"op": "continue"}
                                                   ]
                                                 }
@@ -523,7 +523,7 @@
                                             {
                                               "op": "loop",
                                               "body": [
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240, "wrap": true}},
+                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240}},
                                                 {"op": "assign", "to": {"variable": "local.pietroDiscoveryItem"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "item"}}},
                                                 {
                                                   "op": "if",
@@ -536,13 +536,13 @@
                                                         {"op": "break"}
                                                       ],
                                                       "else": [
-                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                         {"op": "continue"}
                                                       ]
                                                     }
                                                   ],
                                                   "else": [
-                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                     {"op": "continue"}
                                                   ]
                                                 }
@@ -558,7 +558,7 @@
                                             {
                                               "op": "loop",
                                               "body": [
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240, "wrap": true}},
+                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240}},
                                                 {"op": "assign", "to": {"variable": "local.pietroDiscoveryItem"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "item"}}},
                                                 {
                                                   "op": "if",
@@ -571,13 +571,13 @@
                                                         {"op": "break"}
                                                       ],
                                                       "else": [
-                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                         {"op": "continue"}
                                                       ]
                                                     }
                                                   ],
                                                   "else": [
-                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                     {"op": "continue"}
                                                   ]
                                                 }
@@ -616,7 +616,7 @@
           "handlers": {
             "h_12": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroPatronFlags2"}, "right": 0},
@@ -628,13 +628,13 @@
                     {"op": "say", "win": 1, "face": 6, "text": "今后请不要再做这样的事情，否则的话，我们就不再相信你了。", "wait": true},
                     {"op": "say", "win": 2, "face": 4, "text": "唭，这么点儿小事还值得一提。", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 0}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPortDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPortDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "expression": {"variableValue": "local.pietroPortDiscoveryFlags"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "right": 2}},
@@ -656,7 +656,7 @@
                       "op": "if",
                       "predicate": {"compare": "ne", "left": {"variableValue": "local.pietroPortDiscoveryFlags"}, "right": 97},
                       "then": [
-                        {"op": "assign", "to": {"variable": "local.pietroTradeFameSelection"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroTradeFameSelection"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.pietroTradeFameSelection"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroTradeFameSelection"}, "right": 1}},
                         {"op": "assign", "to": {"variable": "local.pietroInventorySlot"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                         {
                           "op": "if",
@@ -681,7 +681,7 @@
                         {"op": "say", "win": 2, "face": 4, "text": "我们绝对能找到点儿什么，我们去追寻一下传说中的黄金之国，这才是冒险！", "wait": true},
                         {"op": "win_close_all"},
                         {"op": "assign", "to": {"variable": "local.pietroAdventureFame"}, "expression": {"property": {"collection": "heroData", "index": 4, "property": "adventureFame"}}},
-                        {"op": "assign", "to": {"variable": "local.pietroAdventureFame2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroAdventureFame"}, "right": 1000, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.pietroAdventureFame2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroAdventureFame"}, "right": 1000}},
                         {
                           "op": "if",
                           "predicate": {"compare": "ge", "left": {"variableValue": "local.pietroAdventureFame2"}, "right": 50000},
@@ -717,7 +717,7 @@
           "handlers": {
             "h_12": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroPatronFlags2"}, "right": 0},
@@ -729,13 +729,13 @@
                     {"op": "say", "win": 1, "face": 6, "text": "今后请不要再做这样的事情，否则的话，我们将不再相信你。", "wait": true},
                     {"op": "say", "win": 2, "face": 4, "text": "唭，这么点儿小事还值得一提。", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 0}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags4"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags4"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags4"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "right": 2}},
@@ -812,7 +812,7 @@
           "handlers": {
             "h_20": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroPatronFlags2"}, "right": 0},
@@ -822,13 +822,13 @@
                     {"op": "say", "win": 1, "face": 6, "text": "那么，你和夫人的约定你打算怎么办？\n请你和我家主人再签一次合约。", "wait": true},
                     {"op": "say", "win": 1, "face": 6, "text": "今后请不要再做这样的事，否则的话，我们将不再相信你！", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 0}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags4"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags4"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags4"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "right": 2}},
@@ -857,7 +857,7 @@
                               "op": "loop",
                               "body": [
                                 {"op": "random", "range": 6, "result": "local.pietroRandomChoice3"},
-                                {"op": "assign", "to": {"variable": "local.pietroPietroPortName"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroRandomChoice3"}, "right": 75, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.pietroPietroPortName"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroRandomChoice3"}, "right": 75}},
                                 {"op": "assign", "to": {"variable": "pietro.clueAlternatePort"}, "expression": {"variableValue": "local.pietroPietroPortName"}},
                                 {
                                   "op": "if",
@@ -950,7 +950,7 @@
                                                             {"op": "break"}
                                                           ],
                                                           "else": [
-                                                            {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                            {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                             {"op": "assign", "to": {"variable": "local.pietroInventorySlot"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                                                             {
                                                               "op": "if",
@@ -973,7 +973,7 @@
                                                     {
                                                       "op": "loop",
                                                       "body": [
-                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240, "wrap": true}},
+                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240}},
                                                         {"op": "assign", "to": {"variable": "local.pietroDiscoveryItem"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "item"}}},
                                                         {
                                                           "op": "if",
@@ -986,13 +986,13 @@
                                                                 {"op": "break"}
                                                               ],
                                                               "else": [
-                                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                                 {"op": "continue"}
                                                               ]
                                                             }
                                                           ],
                                                           "else": [
-                                                            {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                            {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                             {"op": "continue"}
                                                           ]
                                                         }
@@ -1054,7 +1054,7 @@
                                           "predicate": {"compare": "eq", "left": {"flag": "chapter.pietro.staffQuestOrDivinerClue"}, "right": 0},
                                           "then": [
                                             {"op": "random", "range": 3, "result": "local.pietroRandomChoice2"},
-                                            {"op": "assign", "to": {"variable": "local.pietroPietroPortName2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroRandomChoice2"}, "right": 18, "wrap": true}},
+                                            {"op": "assign", "to": {"variable": "local.pietroPietroPortName2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroRandomChoice2"}, "right": 18}},
                                             {"op": "assign", "to": {"variable": "pietro.clueDestination"}, "expression": {"variableValue": "local.pietroPietroPortName2"}},
                                             {"op": "assign", "to": {"variable": "local.pietroPortName"}, "expression": {"selection": {"collection": "ports", "index": {"variableValue": "local.pietroPietroPortName2"}, "property": "name"}}},
                                             {"op": "say", "win": 0, "text": "我不知道，但是{{name:local.pietroPortName}}港的占卜师可能知道。", "wait": true},
@@ -1107,7 +1107,7 @@
                                                 {"op": "break"}
                                               ],
                                               "else": [
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                 {"op": "assign", "to": {"variable": "local.pietroInventorySlot"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                                                 {
                                                   "op": "if",
@@ -1129,7 +1129,7 @@
                                         {
                                           "op": "loop",
                                           "body": [
-                                            {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240, "wrap": true}},
+                                            {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240}},
                                             {"op": "assign", "to": {"variable": "local.pietroDiscoveryItem"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "item"}}},
                                             {
                                               "op": "if",
@@ -1142,13 +1142,13 @@
                                                     {"op": "break"}
                                                   ],
                                                   "else": [
-                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                     {"op": "continue"}
                                                   ]
                                                 }
                                               ],
                                               "else": [
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1, "wrap": true}},
+                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
                                                 {"op": "continue"}
                                               ]
                                             }
@@ -1330,7 +1330,7 @@
           "handlers": {
             "h_32": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroPatronFlags2"}, "right": 0},
@@ -1340,13 +1340,13 @@
                     {"op": "say", "win": 1, "face": 6, "text": "那么，你和夫人的约定怎么办？\n请你和我家主人再签一次合约。", "wait": true},
                     {"op": "say", "win": 1, "face": 6, "text": "今后，请不要再做出类似的事情，否则的话，我们将不再相信你。", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 0}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags4"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags4"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags4"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "right": 2}},
@@ -1368,7 +1368,7 @@
                       "op": "if",
                       "predicate": {"compare": "ne", "left": {"variableValue": "local.pietroInventoryItemId2"}, "right": 98},
                       "then": [
-                        {"op": "assign", "to": {"variable": "local.pietroTradeFameSelection"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroTradeFameSelection"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.pietroTradeFameSelection"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroTradeFameSelection"}, "right": 1}},
                         {"op": "assign", "to": {"variable": "local.pietroInventorySlot"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                         {
                           "op": "if",
@@ -1392,7 +1392,7 @@
                         {"op": "say", "win": 2, "face": 4, "text": "那就拜托了。", "wait": true},
                         {"op": "win_close_all"},
                         {"op": "assign", "to": {"variable": "local.pietroAdventureFame"}, "expression": {"property": {"collection": "heroData", "index": 4, "property": "adventureFame"}}},
-                        {"op": "assign", "to": {"variable": "local.pietroPatronFlags3"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroAdventureFame"}, "right": 5000, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.pietroPatronFlags3"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroAdventureFame"}, "right": 5000}},
                         {
                           "op": "if",
                           "predicate": {"compare": "ge", "left": {"variableValue": "local.pietroPatronFlags3"}, "right": 50000},
@@ -1426,7 +1426,7 @@
                       "op": "if",
                       "predicate": {"compare": "ne", "left": {"variableValue": "local.pietroInventoryItemId2"}, "right": 98},
                       "then": [
-                        {"op": "assign", "to": {"variable": "local.pietroSlotIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroSlotIndex"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.pietroSlotIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroSlotIndex"}, "right": 1}},
                         {"op": "assign", "to": {"variable": "local.pietroInventorySlot"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                         {
                           "op": "if",
@@ -1465,7 +1465,7 @@
                       "op": "if",
                       "predicate": {"compare": "ne", "left": {"variableValue": "local.pietroInventoryItemId2"}, "right": 98},
                       "then": [
-                        {"op": "assign", "to": {"variable": "local.pietroSlotIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroSlotIndex"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.pietroSlotIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroSlotIndex"}, "right": 1}},
                         {"op": "assign", "to": {"variable": "local.pietroInventorySlot"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                         {
                           "op": "if",
@@ -1516,7 +1516,7 @@
                                 {"op": "break"}
                               ],
                               "else": [
-                                {"op": "assign", "to": {"variable": "local.pietroCurrentPort"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroCurrentPort"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.pietroCurrentPort"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroCurrentPort"}, "right": 1}},
                                 {"op": "assign", "to": {"variable": "local.pietroInventorySlot"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                                 {
                                   "op": "if",
@@ -1572,7 +1572,7 @@
                                 {"op": "break"}
                               ],
                               "else": [
-                                {"op": "assign", "to": {"variable": "local.pietroCurrentPort"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroCurrentPort"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.pietroCurrentPort"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroCurrentPort"}, "right": 1}},
                                 {"op": "assign", "to": {"variable": "local.pietroInventorySlot"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                                 {
                                   "op": "if",
@@ -1614,7 +1614,7 @@
                       "op": "if",
                       "predicate": {"compare": "ne", "left": {"variableValue": "local.pietroInventoryItemId2"}, "right": 98},
                       "then": [
-                        {"op": "assign", "to": {"variable": "local.pietroSlotIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroSlotIndex"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.pietroSlotIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroSlotIndex"}, "right": 1}},
                         {"op": "assign", "to": {"variable": "local.pietroInventorySlot"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                         {
                           "op": "if",
@@ -1651,7 +1651,7 @@
           "handlers": {
             "h_12": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroPatronFlags2"}, "right": 0},
@@ -1663,13 +1663,13 @@
                     {"op": "say", "win": 1, "face": 6, "text": "今后，请不要做这样的事，否则我们就不再相信你了！", "wait": true},
                     {"op": "say", "win": 2, "face": 4, "text": "呵！这么点儿小事不值得一提！", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 0}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags3"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "right": 2}},
@@ -1709,7 +1709,7 @@
           "handlers": {
             "h_12": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroPatronFlags2"}, "right": 0},
@@ -1719,13 +1719,13 @@
                     {"op": "say", "win": 1, "face": 6, "text": "那么，你和夫人的约定呢，你打算怎么办？\n请和我家主人再签一次合约。", "wait": true},
                     {"op": "say", "win": 1, "face": 6, "text": "今后，请不要再做这样的事，否则我们就不再相信你了！", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 0}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags3"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "right": 2}},
@@ -1857,7 +1857,7 @@
                   "op": "loop",
                   "body": [
                     {"op": "random", "range": 15, "result": "local.pietroRandomChoice2"},
-                    {"op": "assign", "to": {"variable": "local.pietroEldoradoSearchPort"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroRandomChoice2"}, "right": 42, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroEldoradoSearchPort"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroRandomChoice2"}, "right": 42}},
                     {"op": "assign", "to": {"variable": "pietro.eldoradoSearchPort"}, "expression": {"variableValue": "local.pietroEldoradoSearchPort"}},
                     {
                       "op": "if",
@@ -1883,7 +1883,7 @@
           "handlers": {
             "h_32": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.pietroPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 0, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroPatronFlags2"}, "right": 0},
@@ -1893,13 +1893,13 @@
                     {"op": "say", "win": 1, "face": 6, "text": "那么，你和夫人签的合约，怎么办？\n请你再和我家主人签一次合约。", "wait": true},
                     {"op": "say", "win": 1, "face": 6, "text": "今后，请不要再做这样的事，否则的话，我们将不再相信你！", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 0}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 1, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 2, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 3, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.pietroPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 4, "property": "flags"}}, "expression": {"variableValue": "local.pietroPatronFlags3"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 4, "property": "pirateFame"}}, "right": 2}},

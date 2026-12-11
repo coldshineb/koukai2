@@ -1,9 +1,10 @@
 // app/input.ts — 把浏览器键盘/鼠标事件送进游戏输入模型 (platform/sys.ts)
 import { keyToBios } from "../platform/keymap.ts";
-import { SCREEN_W, SCREEN_H, fitLayerRect, type Screen } from "../renderer/screen.ts";
+import type { Screen } from "../renderer/screen.ts";
 import { VIEW_W, VIEW_H } from "../platform/view.ts";
 import type { Sys } from "../platform/sys.ts";
 import { isWidePromptInputLocked, isWorldInputLocked } from "../ui/modal_base.ts";
+import { Key } from "../platform/keys.ts";
 
 // 浏览器保留键 (刷新 / 强制刷新 / 开发者工具): 不送进游戏、不 preventDefault。
 // 原版只看单独的 F5 (numpad.js 0x3f = 填入最大值) 等; DOS 下 Ctrl+F5 是另一个扫描码 (0x62), 原版本来就不当作 F5, 所以放行不影响原版操作。
@@ -16,10 +17,10 @@ function browserReserved(e: KeyboardEvent): boolean {
 }
 
 const MOVE_CODE_TO_KEY: Record<string, number> = {
-  ArrowUp: 0x1e, Numpad8: 0x1e, KeyW: 0x1e,
-  ArrowRight: 0x1c, Numpad6: 0x1c, KeyD: 0x1c,
-  ArrowDown: 0x1f, Numpad2: 0x1f, KeyS: 0x1f,
-  ArrowLeft: 0x1d, Numpad4: 0x1d, KeyA: 0x1d,
+  ArrowUp: Key.UP, Numpad8: Key.UP, KeyW: Key.UP,
+  ArrowRight: Key.RIGHT, Numpad6: Key.RIGHT, KeyD: Key.RIGHT,
+  ArrowDown: Key.DOWN, Numpad2: Key.DOWN, KeyS: Key.DOWN,
+  ArrowLeft: Key.LEFT, Numpad4: Key.LEFT, KeyA: Key.LEFT,
 };
 
 export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | null = null): void {
@@ -72,14 +73,12 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
         sys.mouse.x = -1;
         sys.mouse.y = -1;
       } else {
-        sys.mouse.x = Math.max(0, Math.min(SCREEN_W - 1, Math.floor(((vx - bx) * bv.srcW) / bw)));
-        sys.mouse.y = Math.max(0, Math.min(SCREEN_H - 1, Math.floor(((vy - by) * bv.srcH) / bh)));
+        sys.mouse.x = Math.max(0, Math.min(bv.srcW - 1, Math.floor(((vx - bx) * bv.srcW) / bw)));
+        sys.mouse.y = Math.max(0, Math.min(bv.srcH - 1, Math.floor(((vy - by) * bv.srcH) / bh)));
       }
     } else {
-      // 图层画面外的行夹到 -1 / SCREEN_H（都在菜单格子之外）
-      const lr = scr?.layerRect ?? fitLayerRect(VIEW_W, VIEW_H);
-      sys.mouse.x = Math.max(0, Math.min(SCREEN_W - 1, Math.floor((vx - lr.x) / lr.scale)));
-      sys.mouse.y = Math.max(-1, Math.min(SCREEN_H, Math.floor((vy - lr.y) / lr.scale)));
+      sys.mouse.x = -1;
+      sys.mouse.y = -1;
     }
   };
   const pos = (e: MouseEvent) => updatePosFromClient(e.clientX, e.clientY);
@@ -248,7 +247,7 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
       return true;
     }
     if (document.body?.dataset.uw2TitleActive === "1") return false;
-    sys.pushKey(0x01, 0x1b);
+    sys.pushKey(0x01, Key.ESC);   // Esc 的扫描码 / ASCII
     triggerRightClick();
     return true;
   };

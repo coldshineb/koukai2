@@ -2,7 +2,7 @@
 import { nameItems } from "../../data/name_items.ts";
 import { colonyEntry } from "../list_rows.ts";
 import { heroFleet } from "../../model/world_helpers.ts";
-import { storyField, storyReference, type StoryReference } from "../../model/story/fields.ts";
+import { storyField, storyReference, type StoryReference, STORY_NONE } from "../../model/story/fields.ts";
 import { writeStoryValue, type StoryProgress } from "../../model/story/progress.ts";
 
 export interface StoryEnv {
@@ -27,9 +27,8 @@ export class StoryStateAccess {
   progress(env:StoryEnv):StoryProgress{return this.st.session.runtime.story[env.scope];}
   clearEvent(env:StoryEnv):void{writeStoryValue(this.progress(env),"eventHandled",0);}
   getChapter(env:StoryEnv):{chap:number;sec:number}{const g=this.st.session.globals;return env.scope==="hero"?{chap:g.heroChap,sec:g.heroSec}:{chap:g.commonChap,sec:g.commonSec};}
-  setChapter(env:StoryEnv,chap:number,sec:number):void{const g=this.st.session.globals;if(env.scope==="hero"){g.heroChap=chap&255;g.heroSec=sec&255;}else{g.commonChap=chap&255;g.commonSec=sec&255;}}
+  setChapter(env:StoryEnv,chap:number,sec:number):void{const g=this.st.session.globals;if(env.scope==="hero"){g.heroChap=chap;g.heroSec=sec;}else{g.commonChap=chap;g.commonSec=sec;}}
   select(table:string,index:number,field:string):StoryReference{
-    index &= 255;
     if(table==="globals"||table==="party")index=0;
     // heroShip 0..9 是主角舰队的船位，10 起是船坞
     if(table==="heroShip"){
@@ -51,29 +50,30 @@ export class StoryStateAccess {
     for(const token of tokens.slice(0,-1)){row=row?.[token];}
     return row?{row,key:tokens[tokens.length-1]}:undefined;
   }
-  private numberCell(ref: StoryReference): { cell: {row: Row; key: string}; max: number } {
-    const max = storyField(ref.table, ref.field);
-    if (typeof max !== "number") throw Error("Not a numeric story field: " + JSON.stringify(ref));
-    const cell = this.cell(ref);
-    if (!cell || typeof cell.row[cell.key] !== "number") {
+  private numberCell(ref: StoryReference): { cell: {row: Row; key: string}; max: number; id: boolean } {
+    const leaf = storyField(ref.table, ref.field), id = leaf === "id";
+    if (typeof leaf !== "number" && !id) throw Error("Not a numeric story field: " + JSON.stringify(ref));
+    const max = id ? STORY_NONE : leaf as number;
+    const cell = this.cell(ref), v = cell?.row[cell.key];
+    if (!cell || !(typeof v === "number" || (id && v === null))) {
       this.onTodo("Invalid named story field " + JSON.stringify(ref));
-      return {cell: {row: {value: 0}, key: "value"}, max};
+      return {cell: {row: {value: 0}, key: "value"}, max, id: false};
     }
-    return {cell, max};
+    return {cell, max, id};
   }
   readProperty(ref: StoryReference): number {
     if (ref.table === "gaidenNames") {
       const part = ref.field === "familyNameIdx" ? 1 : 0;
       return this.st.session.runtime.gaiden.personNameIndices[ref.index * 2 + part] ?? 0;
     }
-    const {cell, max} = this.numberCell(ref);
-    return Number(cell.row[cell.key]) & max;
+    const {cell, max, id} = this.numberCell(ref);
+    const v = cell.row[cell.key];
+    return id && v === null ? STORY_NONE : Number(v) & max;
   }
   writeProperty(ref: StoryReference, value: number): void {
     if (ref.table === "gaidenNames") {
       // 改姓名编号时同步人物的姓名
       const family=ref.field==="familyNameIdx",part=family?1:0;
-      value&=255;
       this.st.session.runtime.gaiden.personNameIndices[ref.index*2+part]=value;
       const person=this.st.records.persons[ref.index],names=this.c.gaidenAssets?.scriptNames?.persons;
       if(person&&names){
@@ -82,8 +82,9 @@ export class StoryStateAccess {
       }
       return;
     }
-    const {cell, max} = this.numberCell(ref);
-    cell.row[cell.key] = value & max;
+    const {cell, max, id} = this.numberCell(ref);
+    const v = value & max;
+    cell.row[cell.key] = id && v === STORY_NONE ? null : v;
   }
   readGoodsNameReference(ref: StoryReference): StoryReference {
     if (ref.table !== "goodsPointer" || ref.field !== "name") throw Error("Invalid goods name selector");

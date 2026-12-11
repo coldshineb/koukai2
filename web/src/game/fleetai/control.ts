@@ -5,7 +5,7 @@ import { GOODS_CATEGORY_ENDS } from "../../data/fleet_tables.ts";
 import { FleetFlag, GameConst, ShipSlotFlag } from "../../model/flags.ts";
 import type { FleetView, ShipSlotView } from "../../model/schema_views.ts";
 import { WorldConst, fleetByRef, fleetShipSlot, isComposedPortrait, shipSlotByRef } from "../../model/world_helpers.ts";
-import { faS16, faIdiv, faSpot12 } from "./util.ts";
+import { faSpot12 } from "./util.ts";
 
 export const controlMethods = {
 
@@ -50,15 +50,15 @@ export const controlMethods = {
     if (!this.fixPirateChaseEnabled) return;
     const m = this.m;
     const heroFl = fleetByRef(m, this.heroFleet);
-    const hx = faS16(heroFl.x);
-    const hy = faS16(heroFl.y);
+    const hx = heroFl.x;
+    const hy = heroFl.y;
     this.v.heroAmbushGrace = Math.max(this.v.heroAmbushGrace || 0, 24);
     for (let k = 0; k < 70; k++) {
       const fl = m.fleet(k);
       if (fl.ref === this.heroFleet || !(fl.flags & FleetFlag.AT_SEA)) continue;
       if (fl.flags & FleetFlag.SCENARIO) continue;
-      const fx = faS16(fl.x);
-      const fy = faS16(fl.y);
+      const fx = fl.x;
+      const fy = fl.y;
       const dx = ((((fx - hx) % 2160) + 3240) % 2160) - 1080;
       const dy = fy - hy;
       const nearHarbor = !(fl.flags & FleetFlag.IN_PORT) && Math.abs(dx) <= 6 && Math.abs(dy) <= 6;
@@ -85,15 +85,13 @@ export const controlMethods = {
   sameDest(fl: FleetView): number { return fl.destX === fl.x && fl.destY === fl.y ? 1 : 0; },
 
   land(x: number, y: number): number { return this.sea.landAt(x, y); },
-                             // 2e09:32cc = 3135c
   goodsCat(g: number): number {
     const L = GOODS_CATEGORY_ENDS;
-    for (let i = 0; i < 10; i++) if (L[i] > (g & 0xff)) return i;
+    for (let i = 0; i < 10; i++) if (L[i] > g) return i;
     return 0;
   },
-   // 1fd9:468e = 2441e
 
-  // 0fea:83f9 = 18299 战力: +28 = (Σ 在的船 +2 + 4) / 5; 总和 0 → +29 &= FE
+  // 战力: +28 = (Σ 在的船 +2 + 4) / 5; 总和 0 → +29 &= FE
   strength(F: number | FleetView): void {
     const fl = this._fv(F);
     let s = 0;
@@ -101,28 +99,28 @@ export const controlMethods = {
       const sv = fleetShipSlot(fl, i);
       if ((sv.flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE) s += sv.durability;
     }
-    fl.strength = faIdiv(s + 4, 5) & 0xff;
+    fl.strength = Math.trunc((s + 4) / 5);
     if (!s) fl.flags = fl.flags & ~FleetFlag.AT_SEA;
   },
 
-  // 1a75a 舰队解散: 提督离开 (具名人物 9/10 概率到港 random(42), 其他记录释放)
+  // 舰队解散: 提督离开 (具名人物 9/10 概率到港 random(42), 其他记录释放)
   release(fl: FleetView): void {
     fl.flags = fl.flags & ~FleetFlag.AT_SEA;
-    const pv = this.m.person(fl.admiral);
+    const pv = this.m.person(fl.admiral!);
     pv.role = 0;
     pv.fleet = GameConst.EMPTY_SLOT;
     if (!isComposedPortrait(pv) && this.rnd(10)) pv.stayPort = this.rnd(0x2a);
     else {
-      pv.stayPort = GameConst.EMPTY_SLOT;
+      pv.stayPort = null;
       pv.face = pv.face & 0xdf;
     }
-    fl.admiral = GameConst.EMPTY_SLOT;
+    fl.admiral = null;
   },
 
-  // 3384e 同组在海上 (非 +29 bit4) 的舰队够多: 商船 (k%10 = 1..4) ≥ 2 支、0 / 5..6 组 (5, 6 号) ≥ 1、7..9 组 ≥ 1
+  // 同组在海上 (非 +29 bit4) 的舰队够多: 商船 (k%10 = 1..4) ≥ 2 支、0 / 5..6 组 (5, 6 号) ≥ 1、7..9 组 ≥ 1
   groupBusy(): number {
     const m = this.m;
-    const k = this.v.curFleet & 0xff;
+    const k = this.v.curFleet;
     const sub = k % 10;
     const base = k - sub;
     const cnt = (a: number, b: number): number => {
@@ -136,12 +134,11 @@ export const controlMethods = {
   },
 
   idle(fl: FleetView): void { fl.mission = 0; fl.target = fl.homePort; fl.stayDays = 5; },
-   // 33962
 
-  // 1fd9:3feb = 23d7b 舰队周围第 i 个位置在区域内且不是陆地 → 该位置
+  // 舰队周围第 i 个位置在区域内且不是陆地 → 该位置
   seaSpot(i: number, fl: FleetView): { x: number; y: number } | null {
-    const x = (fl.x + faSpot12[2 * i]) & 0xffff;
-    const y = (fl.y + faSpot12[2 * i + 1]) & 0xffff;
+    const x = fl.x + faSpot12[2 * i];
+    const y = fl.y + faSpot12[2 * i + 1];
     return this.sea.inRegion(x, y) && !this.land(x, y) ? { x, y } : null;
   },
 
@@ -159,17 +156,17 @@ export const controlMethods = {
     return 0;
   },
 
-  // 2e09:5891 = 33921 去港 (a = 任务, FF = 不改)
+  // 去港 (a = 任务, FF = 不改)
   goPort(a: number, portId: number, F: number | FleetView): void {
     const fl = this._fv(F);
     const port = this.m.port(portId);
-    if (!(a & 0xffff)) {
+    if (!a) {
       fl.destX = port.x;
       fl.destY = port.y;
     }
-    if (!(fl.flags & FleetFlag.SCENARIO) && this.groupBusy() && (a & 0xffff)) return this.idle(fl);
+    if (!(fl.flags & FleetFlag.SCENARIO) && this.groupBusy() && a) return this.idle(fl);
     if (!this.leavePort(fl)) return this.idle(fl);
-    if ((a & 0xff) !== GameConst.EMPTY_SLOT) fl.mission = a;
+    if (a !== GameConst.EMPTY_SLOT) fl.mission = a;
     fl.target = portId;
     fl.destX = port.x;
     fl.destY = port.y;
@@ -177,7 +174,7 @@ export const controlMethods = {
     fl.flags = fl.flags & ~(FleetFlag.IN_PORT | FleetFlag.ARRIVED);
   },
 
-  // 2e09:5959 = 339e9 追踪舰队 t
+  // 追踪舰队 t
   chaseFleet(a: number, t: number, fl: FleetView): void {
     const targetFl = this.m.fleet(t);
     if (this.fixPirateChaseEnabled && !(fl.flags & FleetFlag.SCENARIO) && targetFl.admiral === this.hero && this.isHeroDocked()) {
@@ -186,15 +183,15 @@ export const controlMethods = {
     if (!(fl.flags & FleetFlag.SCENARIO) && this.groupBusy()) return this.idle(fl);
     if (!(targetFl.flags & FleetFlag.AT_SEA)) return this.goPort(0, fl.homePort, fl);
     if (!this.leavePort(fl)) return this.idle(fl);
-    if ((a & 0xff) !== GameConst.EMPTY_SLOT) fl.mission = a;
-    fl.target = targetFl.admiral;
+    if (a !== GameConst.EMPTY_SLOT) fl.mission = a;
+    fl.target = targetFl.admiral!;
     fl.destX = targetFl.x;
     fl.destY = targetFl.y;
     fl.routeFlags = 0x4000;
     fl.flags = fl.flags & ~(FleetFlag.IN_PORT | FleetFlag.ARRIVED);
   },
 
-  // 33aaf 剧本 D1: 依任务恢复目的地
+  // 剧本 D1: 依任务恢复目的地
   resume(F: number | FleetView): void {
     const m = this.m;
     const fl = this._fv(F);
@@ -217,12 +214,12 @@ export const controlMethods = {
     if (clear) fl.flags = fl.flags & ~(FleetFlag.IN_PORT | FleetFlag.ARRIVED);
   },
 
-  // ================= 任务 3407f (DS:b8ae) =================
+  // 任务
   mission(fl: FleetView): void {
     const b = fl.mission;
     this.v.missionFleet = fl.ref;
     if (b < 3 || b === 9) {
-      this.v.missionNation = Math.trunc((this.v.curFleet & 0xff) / 10);
+      this.v.missionNation = Math.trunc(this.v.curFleet / 10);
       if (b === 0) this.m0();
       else if (b === 1) this.m1();
       else if (b === 2) this.m2();     // 3..10 = 空函数

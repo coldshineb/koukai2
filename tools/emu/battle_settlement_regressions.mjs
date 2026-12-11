@@ -29,8 +29,7 @@ function make() {
     sys: { rng: { random: () => 0 } }, palette: { fadeBlack: done }, scr: { clear: noop },
     ui: { stage: { pushStage: () => ({}), popStage: noop, hideDuelHud: noop,
       deactivateBattleStage: noop, syncBattleAfterSubscene: noop }, primitives: {}, workbenches: {} },
-    textOut: {}, message: noop, messageString: () => "", printfString: () => "", composeText: () => "", menuItems: () => [], menu: { waitPrompt: done, popupMenu: async () => 2 },
-    persons: new Uint16Array(256) };
+    textOut: {}, message: noop, messageString: () => "", printfString: () => "", composeText: () => "", menuItems: () => [], menu: { waitPrompt: done, popupMenu: async () => 2 } };
   const b = Object.assign(Object.create(U.Buildings.prototype), { c, p: { panels: noop }, crewSpeaks: noop, closeTalk: done, distribute: done });
   const sea = { c, b, P: { worldmap: new Uint8Array(0) }, nations: Array.from({ length: 7 }, () => Uint8Array.of(65,0)), fleet: U.heroFleet(m).ref };
   const nb = new U.NavalBattle(sea);
@@ -47,12 +46,12 @@ function prizes(count = 1) {
     const s = U.heroOrDockSlot(m, i);
     s.flags = 0; s.ship = 0xff; m.ship(i).type = 0xff; m.crewSlot(i).captain = 0xff;
   }
-  for (let i = 0; i < U.GameConst.PARTY_SLOTS; i++) m.setPartyCrew(i, 0xff);
+  for (let i = 0; i < U.GameConst.PARTY_SLOTS; i++) m.setPartyCrew(i, null);
   const owned = U.heroShipSlot(m, 0);
   owned.ship = 0; owned.flags = 16; owned.crew = 44; m.crewSlot(0).captain = 0;
   m.ship(0).type = 3; m.ship(0).maxCrew = 82;
   for (let i = 0; i < 2; i++) { m.setPartyCrew(i, 3 + i); m.person(3 + i).role = 6; }
-  const F = m.fleet(1); F.cargoGood = 0xff; F.cargoAmt = 0; m.person(10).fleet = 1;
+  const F = m.fleet(1); F.cargoGood = null; F.cargoAmt = 0; m.person(10).fleet = 1;
   nb.combat.fleet(E).flagshipId = B; nb.combat.fleet(E).fleetRef = F.ref; nb.combat.fleet(E).admiralId = 10;
   for (let i = 0; i < count; i++) {
     const T = B + i * stride, S = U.fleetShipSlot(F, i), R = m.ship(41 + i);

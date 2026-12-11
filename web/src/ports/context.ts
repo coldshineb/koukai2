@@ -21,7 +21,6 @@ import type { StorySession } from "../game/story/session.ts";
 import type { GameState } from "../model/state.ts";
 import type { NamedWorldState } from "../model/named_state.ts";
 import type { TextOut } from "../text/text_out.ts";
-import type { WindowStack } from "../text/window_stack.ts";
 import type { CellPicker, ListPicker, MenuControl, NumberInput } from "./controls_api.ts";
 import type { MainColony } from "../text/main_text.ts";
 import type { PrintfArg } from "../text/printf.ts";
@@ -78,7 +77,6 @@ export interface GameContext {
   /** message / printf / puts 的输出口（对话框 sink / 海战讯息栏 tap） */
   textOut?: TextOut;
   /** 原版窗口栈的现代残留（只记层数；对话框标记关闭时结束对话） */
-  win?: WindowStack;
   printf?: (fmt: string, ...args: PrintfArg[]) => void;
   message?: (id: number, ...args: PrintfArg[]) => void;
   /** 第 id 条消息的原文（不展开参数） */
@@ -102,7 +100,6 @@ export interface GameContext {
   rt?: GameClockRuntime;
   clock?: GameClock;
   events?: StorySession | null;
-  persons?: number[];
   noEvents?: boolean;
   noFleetAI?: boolean;
   noFleets?: boolean;

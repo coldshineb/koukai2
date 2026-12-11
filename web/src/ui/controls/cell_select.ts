@@ -2,6 +2,7 @@
 import type { CellPicker } from "../../ports/controls_api.ts";
 import { clientPosToView, createWidePromptBar } from "./list_num.ts";
 import type { MenuInput } from "./menu.ts";
+import { Key, isCancelKey } from "../../platform/keys.ts";
 
 function attachWideCanvasPicker(
   canvas: HTMLCanvasElement | null,
@@ -138,142 +139,105 @@ export interface CellSelectContext {
   menu: MenuInput;
 }
 
-/** 海面选格：只支持 24×24 海面窗口（侦察 / 指定目的地），在海面镜头上点选 */
+/** 海面选点与海战选格 */
 export class CellSelect implements CellPicker {
-  widePrompt = "";
-
   constructor(readonly c: CellSelectContext) {}
   get m(): MenuInput { return this.c.menu; }
 
-  async select(_x0: number, _y0: number, cols: number, _w: number, _h: number, rows: number, init: number): Promise<number> {
-    const { scr } = this.c;
-    if (cols === 0x18 && rows === 0x18 && scr._wideSeaCam) {
-      return this.selectWideSea(init);
-    }
-    // 原版其余的选格窗口（航海图等原版画面）没有现代界面，按取消处理
-    console.warn(`选格: 不支持的窗口 ${cols}×${rows}${scr._wideSeaCam ? "" : "（海面镜头未就绪）"}`);
-    this.widePrompt = "";
-    return -1;
-  }
-
-  // 16:9 宽屏幕海面目标格选择 (侦察 / 指定目的地等 24×24 窗口)
-  async selectWideSea(init: number): Promise<number> {
-    const { sys, scr } = this.c;
+  /**
+   * 海战选格：视口里 13 列 × 12 行的六角格（每格 32×32，和视口左列奇偶不同的列下移半格）。
+   * 鼠标坐标用 sys.mouse.x / y（海战视口内的逻辑像素）；方向键和 1 3 7 9 斜向键移动光标。
+   * 返回格子序号（行 × 13 + 列），取消返回 -1。
+   */
+  async selectBattleCell(init: number, oddCamera: boolean, onCursor: (cur: number) => void): Promise<number> {
+    const { sys } = this.c;
     const m = this.m;
-    const cols = 0x18, rows = 0x18, span = 2;
-    await m.waitRelease();
-    let cur = Math.max(0, Math.min((rows - 2) * cols + (cols - span), init | 0));
-    const promptText = this.widePrompt || "";
-    this.widePrompt = "";
-
-    const cellToScreen = (idx: number) => {
-      const cam = scr._wideSeaCam;
-      if (!cam) return null;
-      const col = idx % cols, row = Math.trunc(idx / cols);
-      let dx = (cam.worldViewX + col) - cam.baseWX;
-      if (dx < -cam.worldW / 2) dx += cam.worldW;
-      else if (dx > cam.worldW / 2) dx -= cam.worldW;
-      const dy = (cam.worldViewY + row) - cam.baseWY;
-      return {
-        x: (dx - cam.camX) * cam.tile,
-        y: (dy - cam.camY) * cam.tile,
-        size: cam.tile * 2,
-      };
+    const C = 13, ROWS = 12, N = C * ROWS;
+    const mod = (a: number, b: number): number => a - Math.trunc(a / b) * b;
+    let cur = init < N ? init : 0;
+    const set = (c: number): void => { cur = c; onCursor(cur); };
+    const cellAt = (x: number, y: number): number => {
+      if (x < 0 || y < 0) return -1;
+      const col = x >> 5;
+      if (col >= C) return -1;
+      const top = ((col + (oddCamera ? 1 : 0)) & 1) ? 0x10 : 0;
+      if (y < top) return -1;
+      const row = (y - top) >> 5;
+      return row < ROWS ? row * C + col : -1;
     };
+    const inField = (x: number, y: number): boolean => x >= 0 && x < C * 32 && y >= 0 && y < 0x190;
 
-    const screenToCell = (vx: number, vy: number, clampToRange = false) => {
-      const cam = scr._wideSeaCam;
-      if (!cam || vx < 0 || vy < 0 || vx >= (cam.viewW || 1280) || vy >= (cam.viewH || 720)) return -1;
-      const mx = Math.floor(cam.camX + (vx - cam.tile * 0.5) / cam.tile);
-      const my = Math.floor(cam.camY + (vy - cam.tile * 0.5) / cam.tile);
-      const wx = cam.baseWX + mx;
-      const wy = cam.baseWY + my;
-      let col = wx - cam.worldViewX;
-      if (col < -cam.worldW / 2) col += cam.worldW;
-      else if (col > cam.worldW / 2) col -= cam.worldW;
-      let row = wy - cam.worldViewY;
-      if (clampToRange) {
-        col = Math.max(0, Math.min(cols - span, col));
-        row = Math.max(0, Math.min(rows - span, row));
-        return row * cols + col;
-      }
-      if (col < 0 || col > cols - span || row < 0 || row > rows - span) return -1;
-      return row * cols + col;
-    };
-
-    const drawFn = (ctx: CanvasRenderingContext2D) => {
-      const box = cellToScreen(cur);
-      ctx.save();
-      const tl = cellToScreen(0);
-      if (tl && scr._wideSeaCam) {
-        const rangePx = cols * scr._wideSeaCam.tile;
-        ctx.strokeStyle = "rgba(230, 198, 124, 0.35)";
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([8, 6]);
-        ctx.strokeRect(tl.x, tl.y, rangePx, rangePx);
-        ctx.setLineDash([]);
-      }
-      if (box) drawWideTargetBox(ctx, box.x, box.y, box.size);
-      ctx.restore();
-    };
-
-    let clickStatus: "ok" | "cancel" | null = null;
-    const setStatus = (s: "ok" | "cancel") => {
-      if (clickStatus === null) clickStatus = s;
-    };
-    const promptEl = createWidePromptBar(promptText, () => setStatus("cancel"));
-    const applyPos = (vx: number, vy: number) => {
-      const hov = screenToCell(vx, vy, true);
-      if (hov >= 0 && hov !== cur) {
-        cur = hov;
-        scr.dirty = true;
-      }
-    };
-    const detachPicker = attachWideCanvasPicker(scr.canvas, scr, sys, applyPos, setStatus);
-
-    scr.wideOverlays.push(drawFn);
-    scr.dirty = true;
-    let result = -1;
-    let lastVx = -1, lastVy = -1;
-    try {
+    // 读一个输入：在格子上松开左键 = 确定，刚按下就在战场外 = 取消
+    const readKey = async (): Promise<number> => {
+      let lastX = -1, lastY = -1, hit = false;
       for (;;) {
-        if (clickStatus === "cancel") { result = -1; break; }
-        if (clickStatus === "ok") { result = cur; break; }
-        const vx = sys.mouse?.vx ?? -1;
-        const vy = sys.mouse?.vy ?? -1;
-        if (vx !== lastVx || vy !== lastVy) {
-          lastVx = vx; lastVy = vy;
-          applyPos(vx, vy);
+        sys.rng.random(100);
+        let k = m.readEvent();
+        if (m.mouseFlag && k === Key.ENTER) {
+          let first = true;
+          for (;;) {
+            const { x, y } = sys.mousePos();
+            if (x !== lastX || y !== lastY) {
+              lastX = x; lastY = y;
+              const c = cellAt(x, y);
+              hit = c >= 0;
+              if (hit) set(c);
+            }
+            k = hit ? Key.ENTER : first && !inField(lastX, lastY) ? Key.ESC : 0;
+            first = false;
+            if (!sys.mouseAny()) break;
+            await sys.poll();
+          }
         }
-        const k = m.readEvent();
-        if (k === 0x1b || k === 0x30) { result = -1; break; }
-        if (k === 0x0d) {
-          if (m.mouseFlag) applyPos(vx, vy);
-          result = cur; break;
-        }
-        const c = cur % cols;
-        if (k === 0x1c || k === 0x36) cur += cols - span > c ? 1 : span - cols;
-        else if (k === 0x1d || k === 0x34) cur += c > 0 ? -1 : cols - span;
-        else if (k === 0x1e || k === 0x38) cur += cur >= cols ? -cols : (rows - 2) * cols;
-        else if (k === 0x1f || k === 0x32) cur += (rows - 2) * cols > cur ? cols : (2 - rows) * cols;
-        scr.dirty = true;
+        if (k) return k;
         await sys.poll();
       }
-    } finally {
-      promptEl?.remove();
-      detachPicker();
-      const idx = scr.wideOverlays.indexOf(drawFn);
-      if (idx >= 0) scr.wideOverlays.splice(idx, 1);
-      scr.dirty = true;
-      await m.waitRelease();
-      if (sys.mouse) sys.mouse.lastClick = null;
+    };
+
+    const ev = !oddCamera, col = (c: number): number => mod(mod(c, C), 2);
+    const move = (k: number): void => {
+      let c = cur;
+      switch (k) {
+        case Key.RIGHT: case Key.NUM6: if (mod(c + 1, C) !== 0 && c + 1 < N) c += 1; else c -= C - 1; break;
+        case Key.LEFT: case Key.NUM4: if (mod(c, C) !== 0) c -= 1; else if (c - N + 1 !== 0) c += C - 1; else c -= 1; break;
+        case Key.UP: case Key.NUM8: if (C <= c) c -= C; else c += N - C; break;
+        case Key.DOWN: case Key.NUM2: if (C + c < N) c += C; else c += C - N; break;
+        case Key.NUM1:
+          if (mod(c, C) === 0 || (c < N && c >= N - C && mod(c, 2) === (ev ? 0 : 1))) c = N - C;
+          else c += (col(c) !== 0) === ev ? C - 1 : -1;
+          break;
+        case Key.NUM3:
+          if (mod(Math.abs(c - (C - 1)), C) === 0 || (c < N && c >= N - C && mod(c, 2) === (ev ? 0 : 1))) c = N - 1;
+          else c += (col(c) === 0) === ev ? 1 : C + 1;
+          break;
+        case Key.NUM7:
+          if (mod(c, C) === 0 || (c < C && mod(c, 2) === (ev ? 0 : 1))) c = 0;
+          else c -= (col(c) === 0) === ev ? C + 1 : 1;
+          break;
+        case Key.NUM9:
+          if (mod(Math.abs(c - (C - 1)), C) === 0 || (c < C && mod(c, 2) === (ev ? 0 : 1))) c = C - 1;
+          else c += (col(c) === 0) === ev ? -(C - 1) : 1;
+          break;
+      }
+      set(c);
       sys.flush();
+    };
+
+    await m.waitRelease();
+    set(cur);
+    let k: number;
+    for (;;) {
+      k = await readKey();
+      move(k);
+      if (k === Key.ENTER || isCancelKey(k)) break;
     }
-    return result;
+    await m.waitRelease();
+    await m.waitRelease();
+    return k === Key.ENTER ? cur : -1;
   }
 
   // 16:9 全视口海面目标格选择（无 24×24 正方形框限制，全屏幕任意可见海面/港口/舰队皆可点击）
-  async selectWideSeaWorld(initWX: number, initWY: number): Promise<{ wx: number; wy: number } | null> {
+  async selectWideSeaWorld(initWX: number, initWY: number, promptText = ""): Promise<{ wx: number; wy: number } | null> {
     const { sys, scr } = this.c;
     const m = this.m;
     const cam = scr._wideSeaCam;
@@ -291,9 +255,6 @@ export class CellSelect implements CellPicker {
     else if (initCol > worldW / 2) initCol -= worldW;
     let curCol = Math.max(0, Math.min(maxCol, initCol | 0));
     let curRow = Math.max(0, Math.min(maxRow, (initWY - cam.baseWY) | 0));
-
-    const promptText = this.widePrompt || "";
-    this.widePrompt = "";
 
     const drawFn = (ctx: CanvasRenderingContext2D) => {
       const x = (curCol - (cam.camX ?? 0)) * cam.tile;
@@ -332,15 +293,15 @@ export class CellSelect implements CellPicker {
           updateFromView(vx, vy);
         }
         const k = m.readEvent();
-        if (k === 0x1b || k === 0x30) { ok = false; break; }
-        if (k === 0x0d) {
+        if (isCancelKey(k)) { ok = false; break; }
+        if (k === Key.ENTER) {
           if (m.mouseFlag) updateFromView(vx, vy);
           ok = true; break;
         }
-        if (k === 0x1c || k === 0x36) curCol = curCol < maxCol ? curCol + 1 : 0;
-        else if (k === 0x1d || k === 0x34) curCol = curCol > 0 ? curCol - 1 : maxCol;
-        else if (k === 0x1e || k === 0x38) curRow = curRow > 0 ? curRow - 1 : maxRow;
-        else if (k === 0x1f || k === 0x32) curRow = curRow < maxRow ? curRow + 1 : 0;
+        if (k === Key.RIGHT || k === Key.NUM6) curCol = curCol < maxCol ? curCol + 1 : 0;
+        else if (k === Key.LEFT || k === Key.NUM4) curCol = curCol > 0 ? curCol - 1 : maxCol;
+        else if (k === Key.UP || k === Key.NUM8) curRow = curRow > 0 ? curRow - 1 : maxRow;
+        else if (k === Key.DOWN || k === Key.NUM2) curRow = curRow < maxRow ? curRow + 1 : 0;
         scr.dirty = true;
         await sys.poll();
       }

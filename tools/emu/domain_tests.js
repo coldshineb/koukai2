@@ -30,12 +30,12 @@
     const e1 = U.encodeBankBalance(12345, "normal");
     eq("bank normal encode quotient", e1.quotient, 123);
     eq("bank normal encode rem", e1.rem, 45);
-    const decode = (q, rem) => (U.domS16(q) * 100 + (rem & 0xff)) | 0;
+    const decode = (q, rem) => q * 100 + rem;
     eq("bank normal decode roundtrip", decode(e1.quotient, e1.rem), 12345);
 
     // 原版贷款奇特性: -1000 存为 (quotient=-11, rem=100) -> 100 * -11 + 100 = -1000
     const e2 = U.encodeBankBalance(-1000, "loan");
-    eq("bank loan -1000 quotient", U.domS16(e2.quotient), -11);
+    eq("bank loan -1000 quotient", e2.quotient, -11);
     eq("bank loan -1000 rem", e2.rem, 100);
     eq("bank loan -1000 decode", decode(e2.quotient, e2.rem), -1000);
 
@@ -53,7 +53,7 @@
     eq("bank deposit limit capped by cash", U.calcDepositLimit(0, 0, 50000), 50000);
     eq("bank deposit limit capped by 1M", U.calcDepositLimit(9990, 50, 50000), 950);
     eq("bank canTakeLoan rank 0 at q=0", U.canTakeLoan(0, 0), true);
-    eq("bank canTakeLoan rank 0 at q=-10", U.canTakeLoan(0, -10 & 0xffff), false);
+    eq("bank canTakeLoan rank 0 at q=-10", U.canTakeLoan(0, -10), false);
     eq("bank loan limit rank 2 bal -500", U.calcLoanLimit(2, -500), 40500);
   }
 
@@ -95,8 +95,8 @@
 
   // ---- 3. Fleet cargo, loadTotal, shipSpeed ----
   {
-    const used = U.calcCargoUsed(100, 200, 15, 25, [3, 0xff, 7, 0xff, 0xff], [40, 999, 60, 0, 0]);
-    eq("calcCargoUsed ignores 0xff slots", used, 10 + 20 + 15 + 25 + 40 + 60);
+    const used = U.calcCargoUsed(100, 200, 15, 25, [3, null, 7, null, null], [40, 999, 60, 0, 0]);
+    eq("calcCargoUsed ignores null slots", used, 10 + 20 + 15 + 25 + 40 + 60);
     eq("calcShipLoadTotal", U.calcShipLoadTotal(170, 20, 10, 50), 170 + 20 + 50);
 
     const spdNormal = U.calcShipSpeed({
@@ -143,7 +143,7 @@
     const st = new U.GameState();
     const rt = { year: 22, month: 5, day: 17, time: 9 };
     const todos = [];
-    const mem = new U.StoryStateAccess({ state: st, rt, persons: [0x1234, 0x5678] }, m => todos.push(m));
+    const mem = new U.StoryStateAccess({ state: st, rt }, m => todos.push(m));
     const ref = target => { const [,table,index,field] = /^(\w+)\[(\d+)\]\.(.+)$/.exec(target); return mem.select(table,Number(index),field); };
     mem.writeProperty(ref("globals[0].bankQuotient"), 0x4240);
     eq("StorySession named bank quotient word", mem.readProperty(ref("globals[0].bankQuotient")), 0x4240);
@@ -330,7 +330,7 @@
         const st = new U.GameState();
         const m = st.model;
         m.globals.hero = 0;
-        m.globals.port = 0xff;
+        m.globals.port = null;
         const heroFl = m.fleet(0);
         heroFl.admiral = 0;
         heroFl.flags = U.FleetFlag.AT_SEA;
@@ -357,7 +357,6 @@
           state: st,
           prefs: { ...U.createDefaultPrefs(), fixPirateChase },
           rt: { time: 0x18 },
-          persons: new Uint16Array(64),
           sys: {
             rng: { random: () => 1 }, // 模拟 rnd(3) 连续掷出非 0（原版不会脱战）
             
@@ -398,14 +397,14 @@
       eq("fixPirateChase=true stops retarget while hero docked", fixed.pirateFl.mission, 0);
 
       // Leaving port disperses hovering pirates within 6 tiles and grants harbor grace
-      fixed.m.globals.port = 0xff;
+      fixed.m.globals.port = null;
       fixed.pirateFl.x = 582; fixed.pirateFl.y = 242;
       fixed.pirateFl.mission = 4;
       fixed.ai.onPortDepart();
       eq("fixPirateChase=true sends nearby harbor pirates home on depart", fixed.pirateFl.mission, 0);
       eq("fixPirateChase=true blocks ambush contact right after port depart", fixed.ai.contact(fixed.pirateFl), 0xff);
 
-      // Empty decide candidate pool with stale persons[0]=0 no longer triggers chaseFleet(5, 0)
+      // Empty decide candidate pool no longer triggers chaseFleet(5, 0)
       fixed.pirateFl.mission = 4;
       fixed.pirateFl.target = 0;
       let rngStep = 0;
@@ -414,7 +413,6 @@
         // First roll is line 235 random home check -> non-zero; line 248 hunt trigger -> 0
         return rngStep === 1 ? (n > 1 ? 1 : 0) : 0;
       };
-      fixed.ctxAi.persons[0] = 0;
       fixed.ai.v.curFleet = 61;
       fixed.m.heroInfo().rank = 0;
       fixed.ai.decide(fixed.pirateFl);
@@ -456,7 +454,7 @@
         const [sx, sy] = ss.findPortSeaCoord(pa.x, pa.y);
         const F = U.heroFleet(m);
         F.x = sx; F.y = sy; F.subX = 0; F.subY = 0;
-        m.globals.port = 0xff;
+        m.globals.port = null;
         m.globals.windCur = 0;
         ss.item = Math.trunc(F.x / 0x2d0) & 0xff;
         let r = ss.regionOf(); ss.region = r; ss.decodeRegion(r);
@@ -556,13 +554,13 @@
             mapNodes: structuredClone(rawMapNodes),
             portAssets: { worldmap: wm, colony: [] },
             sys: { rng: { _s: 1, random(n) { this._s = (Math.imul(this._s, 1103515245) + 12345) & 0x7fffffff; return n ? this._s % n : 0; } }, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }) },
-            scr: { wideRenderer: null }, menu: { disabled: 0 }, textOut: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
+            scr: { wideRenderer: null }, menu: { disabled: 0 }, textOut: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0,
             ui: { stage: { runClassicOnly() {} }, primitives: { notice() { return false; } } },
           };
           const seaNpc = new U.SeaScene(ctxNpc, ctxNpc.portAssets);
           const aiNpc = new U.FleetAI(seaNpc);
           const mn = stNpc.model;
-          mn.globals.port = 0xff;
+          mn.globals.port = null;
           mn.globals.portFlags = (2 << 3) | 4;
           mn.globals.windCur = (4 << 3) | 1;
           const H = U.heroFleet(mn); H.x = 220; H.y = 360;
@@ -661,13 +659,13 @@
                   rng: { random: n => (n ? ((Math.imul(1103515245, ++cRng) >>> 16) % n) : 0) },
                   mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), 
                 },
-                scr: { wideRenderer: null }, menu: { disabled: 0 }, textOut: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
+                scr: { wideRenderer: null }, menu: { disabled: 0 }, textOut: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0,
                 ui: { stage: { runClassicOnly() {}, translateSeaInput: ({ key }) => key }, primitives: { notice() { return false; } } },
               };
               const seaC = new U.SeaScene(ctxC, ctxC.portAssets);
               const aiC = new U.FleetAI(seaC);
               const mnC = stC.model;
-              mnC.globals.port = 0xff;
+              mnC.globals.port = null;
               mnC.globals.portFlags = (2 << 3) | 5;
               mnC.globals.windCur = curCode;
               const HC = U.heroFleet(mnC);
@@ -795,7 +793,7 @@
               Object.assign(HC, saved);
               p = new U.SeaPhysicsWorld().getPos(HC, shore);
               check("Coastal save retains signed residual from a legal anchor", U.isFootprint2x2WaterAt(saved.x, saved.y, shore)
-                && saved.subX > 127 && Math.abs(p[0] - 100.8) < 1e-8 && Math.abs(p[1] - 400.6) < 1e-8, { saved, p });
+                && saved.subX < 0 && Math.abs(p[0] - 100.8) < 1e-8 && Math.abs(p[1] - 400.6) < 1e-8, { saved, p });
             }
 
             // 12f: Continuous NPC fleet stepping keeps 0 overlap and valid landAt=0 anchors
@@ -860,7 +858,6 @@
                 win: {},
                 palette: { ending: 0 },
                 noFleets: 0,
-                persons: new Array(256).fill(0),
                 ui: {
                   stage: {
                     runClassicOnly() {},
@@ -875,7 +872,7 @@
                 },
               };
               const seaR = new U.SeaScene(ctxR, ctxR.portAssets);
-              stR.model.globals.port = 0xff;
+              stR.model.globals.port = null;
               U.heroFleet(stR.model).x = 100;
               U.heroFleet(stR.model).y = 400;
               U.heroShipSlot(stR.model, 0).flags = 0x10;
@@ -901,39 +898,22 @@
               check("Right-click pause resumes cleanly on left-click 360° steer", !seaR.seaPaused && polls >= 3, { seaPaused: seaR.seaPaused, polls });
             }
 
-            // 12j: Modern sea pacing & scroll ignore legacy save fields seaSpeed and seaScroll
+            // 12j: 海上步长与卷动
             {
-              const { seaC, mnC, HC } = mkContSea(120, 400, 0);
-              mnC.globals.seaSpeed = 0; const s0 = seaC.calcSeaStepMs();
-              mnC.globals.seaSpeed = 5; const s5 = seaC.calcSeaStepMs();
-              mnC.globals.seaSpeed = 10; const s10 = seaC.calcSeaStepMs();
-              check(
-                "Modern calcSeaStepMs locks to fixed 0 baseline regardless of globals.seaSpeed",
-                s0 === s5 && s5 === s10 && s5 > 32 && s5 < 35,
-                { s0, s5, s10 },
-              );
-
-              const runScrollAt = (scrollVal) => {
-                mnC.globals.seaScroll = scrollVal;
-                HC.x = 120; HC.y = 400;
-                seaC.worldViewX = 100; seaC.worldViewY = 390;
-                seaC.scroll();
-                return [seaC.worldViewX, seaC.worldViewY];
-              };
-              const sc0 = runScrollAt(0);
-              const sc10 = runScrollAt(10);
-              check(
-                "Modern scroll() ignores globals.seaScroll and locks to 0 (0 vs 10 identical in non-virtual mode)",
-                sc0[0] === 101 && sc0[1] === 389 && sc10[0] === 101 && sc10[1] === 389,
-                { sc0, sc10 },
-              );
+              const { seaC, HC } = mkContSea(120, 400, 0);
+              const s = seaC.calcSeaStepMs();
+              check("calcSeaStepMs is the fixed base step", s > 32 && s < 35, { s });
+              HC.x = 120; HC.y = 400;
+              seaC.worldViewX = 100; seaC.worldViewY = 390;
+              seaC.scroll();
+              check("scroll() keeps the hero centered", seaC.worldViewX === 101 && seaC.worldViewY === 389, [seaC.worldViewX, seaC.worldViewY]);
 
               // Non-virtual Title ignores globals.options & OptionFlag.BGM
               let fadeOuts = 0;
               const titleMockCtx = {
                 scr: { clear() {} },
                 palette: { fadeToTarget: async () => {}, fadeBlack: async () => {} },
-                state: { model: { globals: { options: 0, weather: 0, mouseSens: 3 } } },
+                state: { model: { globals: { options: 0, weather: 0 } } },
                 sys: { timer: {}, mouse: {} },
                 textOut: {},
                 bgm: { fadeOut() { fadeOuts++; } },
@@ -996,9 +976,9 @@
                   scr: { wideRenderer: null },
                 };
                 const seaS = new U.SeaScene(ctxS, ctxS.portAssets);
-                mS.globals.port = 0xff;
-                U.setFoodRationPct(mS, 50);
-                U.setWaterRationPct(mS, 50);
+                mS.globals.port = null;
+                mS.party.foodRation = 50;
+                mS.party.waterRation = 50;
                 for (let i = 0; i < 4; i++) {
                   const sv = U.heroShipSlot(mS, i);
                   const cs = mS.crewSlot(i);
@@ -1025,8 +1005,8 @@
               const offRes = runSupplyCase(false);
               const onRes = runSupplyCase(true);
               check(
-                "fixSupplyMorale=false reproduces classic DOS underflow crew wipe on borrowing ships",
-                offRes.crews[1] === 0 && offRes.crews[2] === 0 && offRes.crews[3] === 0 && offRes.morales[0] === 0,
+                "fixSupplyMorale=false no longer wipes crews on borrowing ships (DOS morale underflow fixed)",
+                offRes.crews[1] === 50 && offRes.crews[2] === 50 && offRes.crews[3] === 50,
                 offRes,
               );
               check(

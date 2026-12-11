@@ -1,6 +1,6 @@
 import { MenuId } from "../../model/flags.ts";
 // ui/buildings/church_inn_fortune.ts — 旅馆 / 教会 / 占卜师一体化工作台
-import { WorldConst, personPortrait } from "../../model/world_helpers.ts";
+import { WorldConst, personPortrait, partyMembers } from "../../model/world_helpers.ts";
 import { getGaidenFortuneFameHint } from "../../game/gaiden_info.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
@@ -11,7 +11,7 @@ const INN_TABS = ["与航海者闲聊", "海港支持度", "就寝"] as const;
 const CHURCH_TABS = ["礼拜", "赠献"] as const;
 const FORTUNE_TABS = ["人生运", "事业运", "爱情运", "朋友运"] as const;
 
-// 原版 MAIN.EXE DS:b49a：占卜结果显示的逐级声望门槛。
+// 原版 ：占卜结果显示的逐级声望门槛。
 const TITLE_FAME = [500, 2000, 4500, 8000, 12500, 18000, 24500, 32000, 40000, 54400] as const;
 // ============================================================================
 // 4. 旅馆面板 (Inn)
@@ -76,9 +76,7 @@ export async function runDomInnWorkbench(b: Buildings): Promise<void> {
         shell.h.body.innerHTML = "";
 
         if (tab === 0) {
-          const n = b.portPersons();
-          const hasPeople = n > 0 && c.persons![0] !== 0xff;
-          const pids = hasPeople ? Array.from({ length: n }, (_, i) => c.persons![i] & 0xff) : [];
+          const { talkers: pids, total: n } = b.portTalkers();
           if (!pids.includes(chatPid)) chatPid = pids[0] ?? -1;
           const emptyText = n === 0 ? capMsg(c, 0x43) : capMsg(c, 0x44);
           const chatLabels = c.menuItems!(MenuId.NAVIGATOR_CHAT).slice(0, 2).map((it: string) => cleanText(it));
@@ -393,10 +391,10 @@ export function runDomChurchWorkbench(b: Buildings, base: number): Promise<void>
             notice = capMsg(c, base + 0x5e);
           } else {
             notice = capMsg(c, base + 0x5f);
-            const r = ((c.sys.rng.random(5) + 1) * 100) & 0xffff;
+            const r = (c.sys.rng.random(5) + 1) * 100;
             if (amt >= r) {
               const hero = m.heroPerson();
-              hero.setStats(7, Math.min(100, (hero.getStats(7) - ratio + 11) & 0xffff));
+              hero.setStats(7, Math.min(100, hero.getStats(7) - ratio + 11));
             }
           }
           b.money = (b.money - amt) | 0;
@@ -423,7 +421,7 @@ export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
   const tabLabels = [...FORTUNE_TABS];
   const initGreet = capMsg(c, 0x12a);
 
-  const expNeed = (lv: number) => { const m = Math.min(lv, 0x12); return (m * m * 30) & 0xffff; };
+  const expNeed = (lv: number) => { const m = Math.min(lv, 0x12); return m * m * 30; };
 
   return new Promise(resolve => {
     let settled = false;
@@ -448,8 +446,7 @@ export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
       shell.moneyPill.textContent = fmtMoneyPill(b.money);
       shell.toastEl.textContent = notice;
 
-      const crewN = b.crewCount();
-      const crewIds = Array.from({ length: crewN }, (_, i) => c.persons![i] & 0xff);
+      const crewIds = partyMembers(b.m);
       if (selCrew >= crewIds.length) selCrew = 0;
 
       syncTabButtons(
@@ -458,7 +455,7 @@ export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
           key: idx,
           label: lbl,
           active: tab === idx,
-          disabled: (idx === 3 && crewN === 0) || (idx === 2 && m.globals.hero === 1),
+          disabled: (idx === 3 && crewIds.length === 0) || (idx === 2 && m.globals.hero === 1),
           onClick: () => { tab = idx; reading = ""; render(); },
         })),
       );
@@ -509,7 +506,7 @@ export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
           if ((hero.face & 15) !== 6) {
             const fame = Math.max(hd.tradeFame, hd.pirateFame, hd.adventureFame);
             const need = TITLE_FAME[hd.rank];
-            lines.push(need > fame ? capMsg(c, 0x223, (need - fame) & 0xffff) : capMsg(c, 0x2f2));
+            lines.push(need > fame ? capMsg(c, 0x223, need - fame) : capMsg(c, 0x2f2));
           }
           reading = lines.join("\n");
         } else if (tab === 2) {

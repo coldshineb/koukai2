@@ -1,13 +1,9 @@
 // renderer/screen.ts — Canvas 显示模型：宽屏渲染器 (港口 / 海上 / 海战 / 决斗 / 建筑) 直接画到主画布；
 // 没有渲染器时 (场景切换、标题前后) 画黑底。全屏淡入淡出由调色盘亮度 (raw) 叠黑实现。
-// layerRect 是原版 640×400 坐标按比例居中后在画布上的区域，鼠标的 640×400 坐标由它换算。
 import type { WideDialogState } from "../ports/protocol.ts";
 import type { ArtRegistry } from "../data/art_registry.ts";
 import { VIEW_W, VIEW_H } from "../platform/view.ts";
 import { getGraphicsQualityProfile } from "../platform/graphics_quality.ts";
-
-export const SCREEN_W = 640;
-export const SCREEN_H = 400;
 
 /** 界面层注册：画布每帧刷新时，把底部对话栏与各类 HUD 同步到 DOM（渲染层本身不依赖界面层） */
 export interface ScreenSurfaceHooks {
@@ -20,24 +16,6 @@ export interface SafeInsets {
   right: number;
   bottom: number;
   left: number;
-}
-
-/** 640×400 图层画在画布上的区域 */
-export interface LayerRect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  scale: number;
-}
-
-/** 把 640×400 图层按原比例居中放进视口（扣除安全边距） */
-export function fitLayerRect(vw: number, vh: number, safe: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 }): LayerRect {
-  const areaW = Math.max(240, vw - safe.left - safe.right);
-  const areaH = Math.max(180, vh - safe.top - safe.bottom);
-  const scale = Math.min(areaW / SCREEN_W, areaH / SCREEN_H);
-  const w = Math.round(SCREEN_W * scale), h = Math.round(SCREEN_H * scale);
-  return { x: safe.left + Math.round((areaW - w) / 2), y: safe.top + Math.round((areaH - h) / 2), w, h, scale };
 }
 
 export type WideRenderFn = (ctx: CanvasRenderingContext2D, scr: Screen) => void;
@@ -73,7 +51,6 @@ export class Screen {
   viewW = VIEW_W;
   viewH = VIEW_H;
   safeInsets: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
-  layerRect: LayerRect = fitLayerRect(VIEW_W, VIEW_H);
   canvas: HTMLCanvasElement | null = null;
   dpr = 1;
   private lastCssW = 0;
@@ -101,7 +78,7 @@ export class Screen {
     }
   }
 
-  // raw: 48 bytes, 每色 (B,R,G) 0..15 — 与 MAIN.EXE seg0:159b set_palette 相同
+  // raw: 48 bytes, 每色 (B,R,G) 0..15 — 与 set_palette 相同
   setPaletteRaw(raw: ArrayLike<number>, start = 0, count = 16): void {
     for (let i = 0; i < count * 3; i++) this.raw[start * 3 + i] = raw[i];
     this.dirty = true;
@@ -216,17 +193,9 @@ export class Screen {
       return;
     }
 
-    // 没有宽屏渲染器：原版画面区为黑底，周围为深蓝。
-    this.ctx.fillStyle = "#081222";
-    this.ctx.fillRect(0, 0, vw, vh);
-    this.layerRect = fitLayerRect(vw, vh, this.getSafeViewInsets());
-    const { x: dx, y: dy, w: dw, h: dh } = this.layerRect;
+    // 没有宽屏渲染器：黑底
     this.ctx.fillStyle = "#000000";
-    this.ctx.fillRect(dx, dy, dw, dh);
-    if (maxPal < 15) {
-      this.ctx.fillStyle = `rgba(0,0,0,${(1 - maxPal / 15).toFixed(3)})`;
-      this.ctx.fillRect(dx, dy, dw, dh);
-    }
+    this.ctx.fillRect(0, 0, vw, vh);
     this.dirty = false;
   }
 }

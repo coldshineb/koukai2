@@ -1,14 +1,14 @@
 import { MessageId } from "../text/message_ids.ts";
-// game/newgame.ts — 开始新航海 (MAIN.EXE 0FEA 段)
-//   16f96 标题菜单「开始新航海」处理
-//   16564 主角选择 (6 位主角头像, 调色盘循环, 框选高亮)   1637a 主角数据窗口   1630f 确认框
-//   164b7 改名 (2e09:2a38 键盘)   164e0 / 16506 姓名备份/还原
-//   16949 新游戏初始化: 162e4, 16854 (发现物/宝物), 168ea (地图窗口), 1681a, 167bd + 1fd9:333a (已探索范围)
+// game/newgame.ts — 开始新航海
+//   标题菜单「开始新航海」处理
+//   主角选择 (6 位主角头像, 调色盘循环, 框选高亮) 主角数据窗口 确认框
+//   改名 (键盘) / 姓名备份/还原
+//   新游戏初始化: 发现物/宝物、地图窗口、已探索范围
 import type { GameContext } from "../ports/context.ts";
 import type { Rng } from "../platform/sys.ts";
 import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
-import { DiscoveryFlag, FleetFlag, GameConst, SkillId } from "../model/flags.ts";
+import { DiscoveryFlag, FleetFlag, SkillId } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";
 import {
   clearExploreMap,
@@ -57,7 +57,7 @@ export class NewGame {
   get st(): GameState { return this.c.state as GameState; }
   get m(): WorldModel { return this.st.model; }
 
-  // 16f96: 先选主角；取消返回 0。
+  // 先选主角；取消返回 0。
   async run(): Promise<number> {
     this.c._pendingGaidenIntro = null;
     if (await this.select(0) === -1) return 0;
@@ -74,14 +74,14 @@ export class NewGame {
     return this.c.messageString!(n, ...args);
   }
 
-  // 16564 主角选择; 返回主角编号, 取消返回 -1
-  async select(di: number): Promise<number> {
+  // 主角选择; 返回主角编号, 取消返回 -1
+  async select(attempt: number): Promise<number> {
     const { art } = this.c;
     let cachedHeroes: HeroCardInfo[] = [];
     let cachedGaidenHeroes: HeroCardInfo[] = [];
     return await this.ui.workbenches.runNewGame(
       {
-        di,
+        attempt,
         prepareData: async () => {
           // 若当前仍停留在外传战役态, 先切回本篇快照以便读取 6 位本篇主角初始档案
           if (this.c.campaign === "gaiden") {
@@ -203,27 +203,27 @@ export class NewGame {
     if (m.isGaiden) {
       // 外传保留 world_miranda / world_salvador 指定的初始港口 (热那亚=8 / 阿尔及尔=4)
       // 并将 lastPort 重置为 EMPTY_SLOT，确保首次进港执行 initNpcs() 与码头定位
-      fl.homePort = g.port;
-      g.lastPort = GameConst.EMPTY_SLOT;
+      fl.homePort = g.port!;
+      g.lastPort = null;
     } else {
       g.port = fl.homePort;                                               // 出发港
     }
-    m.port(g.port).region |= 0x50;
-    this.shuffleDiscoveries(rng);                                         // 16854
-    this.mapView();                                                       // 168ea
-    this.c.rt = { year: g.year, month: g.month, day: g.day, time: g.time };   // 1681a: [0532..0535]
+    m.port(g.port!).region |= 0x50;
+    this.shuffleDiscoveries(rng);
+    this.mapView();
+    this.c.rt = { year: g.year, month: g.month, day: g.day, time: g.time };
     this.c.windSeason = g.month >= 3 && g.month < 9 ? "summerWind" : "winterWind";
-    this.exploreStart();                                                  // 167bd
+    this.exploreStart();
     clearTradeLogsBuffer(m);
   }
 
-  // 16854: 98 个发现物先全部标成「未发现」(+6 bit7), 再随机取消 50 个;
+  // 98 个发现物先全部标成「未发现」(+6 bit7), 再随机取消 50 个
   //   然后替宝物 #80..89 各随机指定一个仍未发现、且 +4 < 0x5a 的发现物 (+4 = 0x5a + 序号, 宝物 +0x12 = 发现物编号)
   shuffleDiscoveries(rng: Rng): void {
     const m = this.m;
     for (let i = 0; i < 98; i++) m.discovery(i).flags |= DiscoveryFlag.FOUND;
     for (let n = 0; n < 50;) {
-      const k = rng.random(98) & 0xff;
+      const k = rng.random(98);
       const d = m.discovery(k);
       if (d.flags & DiscoveryFlag.FOUND) {
         d.flags &= ~DiscoveryFlag.FOUND;
@@ -231,7 +231,7 @@ export class NewGame {
       }
     }
     for (let n = 0; n < 10;) {
-      const k = rng.random(98) & 0xff;
+      const k = rng.random(98);
       const d = m.discovery(k);
       if ((d.flags & DiscoveryFlag.FOUND) && d.item < 0x5a) {
         d.item = n + 0x5a;
@@ -241,25 +241,24 @@ export class NewGame {
     }
   }
 
-  // 168ea: 世界地图窗口左上角 seaViewX / seaViewY = 舰队座标 - 11, 限制在范围内
+  // 世界地图窗口左上角 seaViewX / seaViewY = 舰队座标 - 11, 限制在范围内
   mapView(): void {
     const m = this.m;
     const g = m.globals;
     const fl = m.fleet(m.heroPerson().fleet);
-    const s16 = (v: number): number => (v << 16) >> 16;
-    const x = s16(fl.x);
+    const x = fl.x;
     const base = Math.trunc(x / 0x2d0) * 0x2d0;
-    let vx = s16(x - 11);
+    let vx = x - 11;
     if (vx < base) vx = base;
     else if (base + 0x2b8 <= vx) vx = base + 0x2b8;
-    let vy = s16(fl.y - 11);
+    let vy = fl.y - 11;
     if (vy < 0) vy = 0;
     else if (0x420 <= vy) vy = 0x420;
     g.seaViewX = vx;
     g.seaViewY = vy;
   }
 
-  // 167bd: 清除已探索点阵 EXPLORE_MAP (每列 12 bytes = 96 格), 标记第 8..17 列 x 第 4..16 栏
+  // 清除已探索点阵 EXPLORE_MAP (每列 12 bytes = 96 格), 标记第 8..17 列 x 第 4..16 栏
   exploreStart(): void {
     const m = this.m;
     clearExploreMap(m);
@@ -271,7 +270,6 @@ export class NewGame {
     this.markExplored();
   }
 
-  // 1fd9:333a
   markExplored(): void {
     const m = this.m;
     this.nodes.forEach(({ x, y }, i) => {

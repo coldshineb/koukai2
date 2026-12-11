@@ -6,7 +6,7 @@ import { mainEnding } from "../../app/endgame.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import type { Palace } from "../../scenes/palace.ts";
-import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16, plUmax, plUmin } from "./shared.ts";
+import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 
 const PALACE_TABS = ["晋见国王", "势力状况", "许可与归化", "王室援助"] as const;
 const PALACE_ACTIONS = {
@@ -40,12 +40,12 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
   const evalRegion = (sel: number) => {
     const n = palace.nation;
     const ports: { name: string; inf: number; ind: number; com: number }[] = [];
-    const A = new Uint16Array(64), B = new Uint16Array(64);
+    const A: number[] = Array(64).fill(0), B: number[] = Array(64).fill(0);
     for (let q = 0; q < 100; q++) {
       const P = m.port(q), E = m.portEconomy(q);
       const k = ((P.region & 7) * 8 + E.regionGroup) & 63;
       A[k] += E.industry;
-      B[k] += Math.imul(P.region & 8 ? 2 : 1, E.commerce);
+      B[k] += (P.region & 8 ? 2 : 1) * E.commerce;
       if (E.regionGroup === sel && (P.region & 7) === n) {
         ports.push({
           name: cleanText(P.name),
@@ -98,7 +98,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
         const same = palace.same(7);
         const chap = g.commonChap;
         const wk = getWorkState(m);
-        const canNaturalize = !(same || (chap !== 0 && chap !== GameConst.EMPTY_SLOT && plS16(wk.curKind) >= 6) || (wk.flags & 6));
+        const canNaturalize = !(same || (chap !== 0 && chap !== GameConst.EMPTY_SLOT && wk.curKind >= 6) || (wk.flags & 6));
         const tabs = PALACE_TABS.map((label, idx) => ({
           label,
           disabled: idx === 3 && !same,
@@ -247,7 +247,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
           lomBtn.textContent = PALACE_ACTIONS.letterOfMarque;
           lomBtn.addEventListener("click", () => {
             permConfirm = null;
-            const target = (palace.nation + 0x1d) & 0xff;
+            const target = palace.nation + 0x1d;
             const slot = palace.invSlot(target);
             if (slot === -1) { notice = capMsg(c, 0x360); render(); return; }
             if (slot === -2) { notice = capMsg(c, 0x361); render(); return; }
@@ -259,11 +259,11 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
           });
 
           // 2. 免税证
-          const tfTarget = (palace.nation + 0x23) & 0xff;
+          const tfTarget = palace.nation + 0x23;
           let tfCostW = 0;
           if (!palace.same()) tfCostW = 11 - hd.rank;
           else if (hd.rank < 6) tfCostW = 7 - hd.rank;
-          tfCostW = plS16(tfCostW);
+          tfCostW = tfCostW;
 
           const tfBtn = document.createElement("button");
           tfBtn.className = "uw2-row-card";
@@ -325,7 +325,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
                 if (slot === -2) { notice = capMsg(c, 0x361); render(); return; }
                 if (tfCostW > 0) {
                   if (Math.trunc(palace.money / 10000) < tfCostW) { notice = capMsg(c, 0x36e); render(); return; }
-                  palace.money = (palace.money + Math.imul(tfCostW, -10000)) | 0;
+                  palace.money = (palace.money + tfCostW * (-10000)) | 0;
                 }
                 m.setInventory(slot, tfTarget);
                 b.p.panels();
@@ -342,8 +342,8 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
               if (ce.rival === 7) ce.rival = 6;
               country.aidMoneyK = 0; ce.clearAidExtra(); country.aidShipType = 0;
               const oldVal = hd.getCountryStanding(oldNat);
-              if (oldVal >= 30) hd.setCountryStanding(oldNat, (oldVal - 30) & 0xff);
-              hd.setCountryStanding(newNat, plUmax(100, plUmin(hd.getCountryStanding(newNat) + 10, 200)));
+              if (oldVal >= 30) hd.setCountryStanding(oldNat, oldVal - 30);
+              hd.setCountryStanding(newNat, Math.max(100, Math.min(hd.getCountryStanding(newNat) + 10, 200)));
               b.p.panels();
               notice = capMsg(c, 0x1cc);
               render();
@@ -385,13 +385,12 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
           shipBtn.textContent = PALACE_ACTIONS.shipAid;
           shipBtn.addEventListener("click", () => {
             if (!country.aidShipCount) { notice = capMsg(c, 0x1cd); render(); return; }
-            b.freeSlots();
-            if (plS16(c.persons![0]) < 10 || b.fleetShips() >= GameConst.FLEET_SHIPS) {
+            if (!((b.freeSlotList()[0] ?? -1) >= 10) || b.fleetSlots().length >= GameConst.FLEET_SHIPS) {
               notice = capMsg(c, 0x213);
               render();
               return;
             }
-            if (!palace.mates()) {
+            if (!b.captainCandidates().length) {
               notice = capMsg(c, 0x214);
               render();
               return;

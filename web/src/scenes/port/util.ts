@@ -8,10 +8,6 @@ export const P_MAP_W = 96;
 
 export const P_VIEW = 24;
 
-
-        // 1b966: 无 / ↑ / → / ↓ / ←
-export const pS16 = (v: number): number => (v << 16) >> 16;
-
 // 外传在阿尔及尔(4)与热那亚(8)新增了建筑 7 (海盗总部 / 贝尔蒂家)，动态叠加入港口布局 (仅外传态生效，不修改本篇 port_layouts.json)
 export const GAIDEN_EXTRA_HOUSES: Record<number, GaidenExtraHouseDef> = {
   4: {
@@ -60,13 +56,4 @@ export async function loadPortAssets(ctx: GameContext): Promise<PortAssets> {
     result.itemMes = ctx.gaidenAssets.itemMes as PortAssets["itemMes"];
   }
   return result;
-}
-
-/** 把方法组挂到类的 prototype（与 class 语法定义的方法一样不可枚举，getter / setter 描述符原样保留） */
-export function mixinMethods(target: { prototype: object }, ...groups: object[]): void {
-  for (const g of groups) {
-    for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(g))) {
-      Object.defineProperty(target.prototype, k, { ...d, enumerable: false });
-    }
-  }
 }

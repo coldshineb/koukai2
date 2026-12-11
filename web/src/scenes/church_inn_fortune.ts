@@ -4,7 +4,8 @@ import { MessageId } from "../text/message_ids.ts";
 import { GameConst } from "../model/flags.ts";
 import type { Buildings } from "./buildings.ts";
 
-class ChurchInnFortuneMixin {
+/** 由 buildings.ts 的 mixinMethods 挂到 Buildings.prototype 上 */
+export class ChurchInnFortuneMethods {
   async inn(this: Buildings): Promise<unknown> {
     this.c.sys.rng.random(0x3fff); // Keep the original inn-entry RNG advance.
     return this.ui.workbenches.runInn?.(this);
@@ -74,20 +75,4 @@ class ChurchInnFortuneMixin {
     return this.ui.workbenches.runFortune?.(this);
   }
 
-  crewCount(this: Buildings): number {
-    const m = this.m;
-    const L: number[] = [];
-    for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
-      const v = m.partyCrew(i);
-      if (v !== GameConst.EMPTY_SLOT) L.push(v);
-    }
-    this.setPersons(L);
-    return L.length;
-  }
-
-}
-
-export function installChurchInnFortune(proto: Buildings): void {
-  const { constructor: _ctor, ...desc } = Object.getOwnPropertyDescriptors(ChurchInnFortuneMixin.prototype);
-  Object.defineProperties(proto, desc);
 }

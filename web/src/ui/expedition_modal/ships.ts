@@ -27,12 +27,12 @@ function spawnShipIntoSlot(ctx: any, targetSlot: number, shipTypeId: number, gun
   (rec).name = tmpl.name;
 
   const d0 = Math.trunc((9 * stype.durability) / 10);
-  const dur = Math.max(10, d0 - Math.trunc((d0 & 0xff) / 15));
+  const dur = Math.max(10, d0 - Math.trunc(d0 / 15));
   const slot = heroOrDockSlot(m, targetSlot);
   slot.ship = shipRecIdx;
   slot.flags = targetSlot < 10 ? ShipSlotFlag.ACTIVE : ShipSlotFlag.BUILDING;
-  slot.maxDurability = dur & 0xff;
-  slot.durability = dur & 0xff;
+  slot.maxDurability = dur;
+  slot.durability = dur;
   slot.turn = stype.turn;
   slot.propulsion = stype.propulsion;
   slot.guns = 0;
@@ -49,7 +49,7 @@ function spawnShipIntoSlot(ctx: any, targetSlot: number, shipTypeId: number, gun
     if (usedCaps.has(capId)) {
       for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
         const p = m.partyCrew(i);
-        if (p !== GameConst.EMPTY_SLOT && !usedCaps.has(p)) {
+        if (p !== null && !usedCaps.has(p)) {
           capId = p;
           break;
         }
@@ -70,7 +70,7 @@ function spawnShipIntoSlot(ctx: any, targetSlot: number, shipTypeId: number, gun
   cs.figurehead = 0;
   cs.captain = capId;
   for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-    cs.setCargoGoods(k, GameConst.EMPTY_SLOT);
+    cs.setCargoGoods(k, null);
     cs.setCargoAmts(k, 0);
   }
   recalcShipSlotLoad(m, targetSlot, gunWeight);
@@ -293,9 +293,9 @@ export function renderShipsTab(root: HTMLElement, ctx: any): void {
       rec.maxCrew = tmpl.maxCrew;
       rec.maxCargo = Math.max(0, stype.capacity - rec.maxGuns - rec.maxCrew);
       const d0 = Math.trunc((9 * stype.durability) / 10);
-      const dur = Math.max(10, d0 - Math.trunc((d0 & 0xff) / 15));
-      slotView.maxDurability = dur & 0xff;
-      slotView.durability = dur & 0xff;
+      const dur = Math.max(10, d0 - Math.trunc(d0 / 15));
+      slotView.maxDurability = dur;
+      slotView.durability = dur;
       slotView.turn = stype.turn;
       slotView.propulsion = stype.propulsion;
       recalcShipSlotLoad(m, sIdx, gunWeight);
@@ -343,7 +343,7 @@ export function renderShipsTab(root: HTMLElement, ctx: any): void {
       stSel.appendChild(o);
     }
     stSel.addEventListener("change", () => {
-      rec.type = Number(stSel.value) & 0xff;
+      rec.type = Number(stSel.value);
       syncGameVisuals(ctx);
       renderContents();
     });
@@ -353,7 +353,7 @@ export function renderShipsTab(root: HTMLElement, ctx: any): void {
     const capCandidates = new Set<number>([g.hero]);
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
       const pid = m.partyCrew(i);
-      if (pid !== GameConst.EMPTY_SLOT) capCandidates.add(pid);
+      if (pid !== null) capCandidates.add(pid);
     }
     if (cs.captain < WorldConst.TOTAL_PERSONS) capCandidates.add(cs.captain);
     const capField = document.createElement("div");
@@ -376,7 +376,7 @@ export function renderShipsTab(root: HTMLElement, ctx: any): void {
       capSel.appendChild(o);
     }
     capSel.addEventListener("change", () => {
-      cs.captain = Number(capSel.value) & 0xff;
+      cs.captain = Number(capSel.value);
       syncGameVisuals(ctx);
     });
     capField.append(capLbl, capSel);
@@ -412,7 +412,7 @@ export function renderShipsTab(root: HTMLElement, ctx: any): void {
       figSel.appendChild(o);
     });
     figSel.addEventListener("change", () => {
-      cs.figurehead = Number(figSel.value) & 0xff;
+      cs.figurehead = Number(figSel.value);
       syncGameVisuals(ctx);
     });
     figField.append(figLbl, figSel);
@@ -480,9 +480,9 @@ export function renderShipsTab(root: HTMLElement, ctx: any): void {
       const gSel = document.createElement("select");
       gSel.className = "uw2-input";
       const emptyOpt = document.createElement("option");
-      emptyOpt.value = String(GameConst.EMPTY_SLOT);
+      emptyOpt.value = "";
       emptyOpt.textContent = "（空）";
-      if (cs.getCargoGoods(k) === GameConst.EMPTY_SLOT) emptyOpt.selected = true;
+      if (cs.getCargoGoods(k) === null) emptyOpt.selected = true;
       gSel.appendChild(emptyOpt);
       goods.forEach((gn, gi) => {
         const o = document.createElement("option");
@@ -499,9 +499,9 @@ export function renderShipsTab(root: HTMLElement, ctx: any): void {
       amtInp.value = String(cs.getCargoAmts(k));
 
       gSel.addEventListener("change", () => {
-        const gv = Number(gSel.value) & 0xff;
+        const gv = gSel.value === "" ? null : Number(gSel.value);
         cs.setCargoGoods(k, gv);
-        if (gv === GameConst.EMPTY_SLOT) cs.setCargoAmts(k, 0);
+        if (gv === null) cs.setCargoAmts(k, 0);
         else if (cs.getCargoAmts(k) <= 0) cs.setCargoAmts(k, 10);
         recalcShipSlotLoad(m, sIdx, gunWeight);
         syncGameVisuals(ctx);
@@ -510,7 +510,7 @@ export function renderShipsTab(root: HTMLElement, ctx: any): void {
       amtInp.addEventListener("change", () => {
         const av = Math.max(0, Math.min(9999, Math.round(Number(amtInp.value) || 0)));
         cs.setCargoAmts(k, av);
-        if (av === 0) cs.setCargoGoods(k, GameConst.EMPTY_SLOT);
+        if (av === 0) cs.setCargoGoods(k, null);
         recalcShipSlotLoad(m, sIdx, gunWeight);
         syncGameVisuals(ctx);
         renderContents();

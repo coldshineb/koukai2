@@ -7,6 +7,7 @@ import { cleanText } from "../../text/text_util.ts";
 import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import type { ItemShop } from "../../scenes/itemshop.ts";
 import { capMsg, fmtMoneyPill } from "./shared.ts";
+import { inventoryItems } from "../../model/world_helpers.ts";
 
 const ITEM_SHOP_TABS = ["买进", "卖出"] as const;
 
@@ -56,12 +57,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
     h.modal.appendChild(footer);
 
     const getList = () => {
-      if (tab === 0) {
-        const n = shop.shopList();
-        return Array.from({ length: n }, (_, i) => c.persons![i] & 0xff);
-      }
-      const n = shop.invList();
-      return Array.from({ length: n }, (_, i) => c.persons![i] & 0xff);
+      return tab === 0 ? shop.shopItems() : inventoryItems(shop.m);
     };
 
     const isOwnedNonTool = (it: number) => {
@@ -267,7 +263,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
 
         if (tab === 0) {
           const price = calcItemBuyPrice(item.priceDiv100);
-          const full = shop.invList() >= GameConst.INV_SLOTS;
+          const full = inventoryItems(shop.m).length >= GameConst.INV_SLOTS;
           addPriceRow("买价", `${price.toLocaleString()} 金币`, "is-gold");
           detail.appendChild(priceList);
 
@@ -288,7 +284,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
             if (price > shop.money) { notice = capMsg(c, 0xef); render(); return; }
             shop.money = (shop.money - price) | 0;
             for (let i = 0; i < GameConst.INV_SLOTS; i++) {
-              if (m.inventory(i) === GameConst.EMPTY_SLOT) { m.setInventory(i, it); break; }
+              if (m.inventory(i) === null) { m.setInventory(i, it); break; }
             }
             b.p.panels();
             notice = capMsg(c, 0xf2);
@@ -337,7 +333,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
             let index = 0;
             while (index < GameConst.INV_SLOTS && m.inventory(index) !== it) index++;
             if (index === GameConst.INV_SLOTS) { render(); return; }
-            m.setInventory(index, GameConst.EMPTY_SLOT);
+            m.setInventory(index, null);
             shop.money += activePrice;
             haggleState = null;
             b.p.panels();

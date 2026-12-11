@@ -27,7 +27,7 @@ export type StoryExpression =
   | { readonly goodsName: StorySelection }
   | { readonly entityIndex: { readonly entity: StoryExpression; readonly collection: string } }
   | { readonly arrayMember: { readonly entity: StoryExpression; readonly collection: string; readonly property: string } }
-  | { readonly arithmetic: StoryAluFn; readonly left: StoryExpression; readonly right: StoryExpression; readonly wrap?: true };
+  | { readonly arithmetic: StoryAluFn; readonly left: StoryExpression; readonly right: StoryExpression };
 export type StoryPredicate =
   | { readonly compare: "eq"|"ne"|"ge"|"le"|"gt"|"lt"; readonly left: StoryExpression; readonly right: StoryExpression }
   | { readonly all: readonly StoryPredicate[] }

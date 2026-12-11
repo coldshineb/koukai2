@@ -61,9 +61,9 @@ export function runDomBattleTurnPanel(
           btn.textContent = isOn ? def.onText : def.offText;
           btn.addEventListener("click", () => {
             const nf = battle.combat.ship(cur).orders ^ def.bit;
-            battle.combat.ship(cur).orders = (nf) & 255;
+            battle.combat.ship(cur).orders = nf;
             for (let B = battle.combat.ship(cur).nextShipId; B; B = battle.combat.ship(B).nextShipId) {
-              battle.combat.ship(B).orders = ((battle.combat.ship(B).orders & 0xf0) | (nf & 0x0d) | ((nf & 1) << 1)) & 255;
+              battle.combat.ship(B).orders = (battle.combat.ship(B).orders & 0xf0) | (nf & 0x0d) | ((nf & 1) << 1);
             }
             if (scr) scr.dirty = true;
             syncSignalBtns();

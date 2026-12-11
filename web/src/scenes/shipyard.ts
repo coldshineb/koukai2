@@ -1,15 +1,15 @@
 // scenes/shipyard.ts — 造船厂状态与折抵/余货桥接 (现代工作台逻辑见 ui/buildings/shipyard.ts)
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { addCashClamped, heroOrDockSlot } from "../model/world_helpers.ts";
-import { domS16, domUmin16 } from "../domain/economy.ts";
 import type { Buildings } from "./buildings.ts";
 
 export interface ShipyardLeftovers {
-  goods: Uint8Array | number[];
+  goods: (number | null)[];
   amt: Uint16Array | number[];
 }
 
-class ShipyardMixin {
+/** 由 buildings.ts 的 mixinMethods 挂到 Buildings.prototype 上 */
+export class ShipyardMethods {
   async shipyard(this: Buildings): Promise<void> {
     const m = this.m;
     const g = m.globals;
@@ -22,16 +22,15 @@ class ShipyardMixin {
     this.fleetRecalc();
   }
 
-  // 0fea:e788 + 0fea:fe57
   async leftovers(this: Buildings, left: ShipyardLeftovers): Promise<unknown> {
     return this.ui.workbenches.runLeftovers?.(this, left.goods, left.amt);
   }
 
-  async distribute(this: Buildings, lg: Uint8Array, la: Uint16Array): Promise<unknown> {
+  async distribute(this: Buildings, lg: (number | null)[], la: Uint16Array | number[]): Promise<unknown> {
     return this.ui.workbenches.runLeftovers?.(this, lg, la);
   }
 
-  // 2b326 折抵船 (tradeSlot) 的炮、水手、补给与货物
+  // 折抵船 (tradeSlot) 的炮、水手、补给与货物
   transfer(this: Buildings, flag: boolean | number, left: ShipyardLeftovers): void {
     const m = this.m;
     const src = this.tradeSlot;
@@ -41,12 +40,12 @@ class ShipyardMixin {
     const Sd = heroOrDockSlot(m, dst);
     const Ss = heroOrDockSlot(m, src);
     const shipD = m.ship(Sd.ship);
-    left.goods.fill(0xff);
+    left.goods.fill(null);
     const cannonType = Ss.flags & ShipSlotFlag.CANNON_MASK; // in-place trades share the same slot
-    Sd.guns = domUmin16(Ss.guns, shipD.maxGuns);
+    Sd.guns = Math.min(Ss.guns, shipD.maxGuns);
     Sd.flags = (Sd.flags & ~ShipSlotFlag.CANNON_MASK) | (Sd.guns ? cannonType : 0);
-    Sd.crew = domUmin16(Ss.crew, shipD.maxCrew);
-    if (flag && domS16(this.cargoUsed(src)) <= domS16(shipD.maxCargo)) {
+    Sd.crew = Math.min(Ss.crew, shipD.maxCrew);
+    if (flag && this.cargoUsed(src) <= shipD.maxCargo) {
       Md.water = Ms.water;
       Md.food = Ms.food;
       Md.material = Ms.material;
@@ -57,31 +56,31 @@ class ShipyardMixin {
       }
       return;
     }
-    left.goods.fill(0xff);
+    left.goods.fill(null);
     let c = 0;
     const add = (g: number, a: number): void => {
       left.goods[c] = g;
-      left.amt[c] = a & 0xffff;
+      left.amt[c] = a;
       c++;
     };
-    const w = Math.trunc(domS16(Ms.water) / 10);
+    const w = Math.trunc(Ms.water / 10);
     if (w) add(0x80, w);
-    const f = Math.trunc(domS16(Ms.food) / 10);
+    const f = Math.trunc(Ms.food / 10);
     if (f) add(0x81, f);
     if (Ms.material) add(0x82, Ms.material);
     if (Ms.ammo) add(0x83, Ms.ammo);
     for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
       const g = Ms.getCargoGoods(k);
-      if (g !== GameConst.EMPTY_SLOT) add(g, Ms.getCargoAmts(k));
+      if (g !== null) add(g, Ms.getCargoAmts(k));
     }
   }
 
-  // 2b2f2 船员栏第一个职务 ≥ 3 的人 → deliveryCaptain
+  // 船员栏第一个职务 ≥ 3 的人 → deliveryCaptain
   findMate(this: Buildings): 0 | 1 {
     const m = this.m;
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
       const n = m.partyCrew(i);
-      if (n !== GameConst.EMPTY_SLOT && m.person(n).role >= 3) {
+      if (n !== null && m.person(n).role >= 3) {
         this.deliveryCaptain = n;
         return 1;
       }
@@ -89,7 +88,6 @@ class ShipyardMixin {
     return 0;
   }
 
-  // 2b4f2
   sellDone(this: Buildings): void {
     const m = this.m;
     const M = m.crewSlot(this.tradeSlot);
@@ -103,9 +101,4 @@ class ShipyardMixin {
     this.removeShip(this.tradeSlot);
     this.p.panels();
   }
-}
-
-export function installShipyard(proto: Buildings): void {
-  const { constructor: _ctor, ...desc } = Object.getOwnPropertyDescriptors(ShipyardMixin.prototype);
-  Object.defineProperties(proto, desc);
 }

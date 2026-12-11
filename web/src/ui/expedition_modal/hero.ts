@@ -96,7 +96,7 @@ export function renderHeroTab(root: HTMLElement, ctx: any): void {
     rankSel.appendChild(opt);
   });
   rankSel.addEventListener("change", () => {
-    const nextRank = Number(rankSel.value) & 0xff;
+    const nextRank = Number(rankSel.value);
     hd.rank = nextRank;
     if (isSalvador && m.gaidenExt) m.gaidenExt.pirateRank = nextRank;
     syncGameVisuals(ctx, `${isSalvador ? "海盗等级" : "爵位"}已改为 ${rankList[nextRank] ?? nextRank}`);
@@ -125,7 +125,7 @@ export function renderHeroTab(root: HTMLElement, ctx: any): void {
   for (let i = 0; i < 6; i++) {
     standGrid.appendChild(
       makeNumEditor(COUNTRY_NAMES[i], hd.getCountryStanding(i), 0, 200, v => {
-        hd.setCountryStanding(i, v & 0xff);
+        hd.setCountryStanding(i, v);
         syncGameVisuals(ctx);
       }),
     );
@@ -148,7 +148,7 @@ export function renderHeroTab(root: HTMLElement, ctx: any): void {
   );
   for (let i = 0; i < 8; i++) {
     hGrid.appendChild(
-      makeNumEditor(STAT_LABELS[i], hero.getStats(i), 1, 100, v => { hero.setStats(i, v & 0xff); syncGameVisuals(ctx); }),
+      makeNumEditor(STAT_LABELS[i], hero.getStats(i), 1, 100, v => { hero.setStats(i, v); syncGameVisuals(ctx); }),
     );
   }
   const hSkills = document.createElement("div");

@@ -1,4 +1,4 @@
-// MAIN.EXE DS:a59e. Legacy rectangles are inclusive; order matters where hitboxes overlap.
+// . Legacy rectangles are inclusive; order matters where hitboxes overlap.
 export const PORT_COMMANDS = [
   { name: "info",       key: 0x2f, left: 618, top: 72,  right: 639, bottom: 152 },
   { name: "management", key: 0x2a, left: 618, top: 152, right: 639, bottom: 232 },

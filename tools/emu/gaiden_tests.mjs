@@ -111,8 +111,8 @@ await test("Miranda & Salvador worlds start at 1525-04-08 with clean partyCrew/i
   assert.equal(stS.model.crewSlot(0).captain, 1);
   // 校验 barmaids[30..33] 承载的 DS:PARTY_CREW (0..29) 与 DS:INVENTORY (0..19) 全为空槽 0xFF
   for (const st of [stM, stS]) {
-    for (let i = 0; i < 30; i++) assert.equal(st.model.partyCrew(i), 0xff, `partyCrew[${i}] must be 0xff`);
-    for (let i = 0; i < 20; i++) assert.equal(st.model.inventory(i), 0xff, `inventory[${i}] must be 0xff`);
+    for (let i = 0; i < 30; i++) assert.equal(st.model.partyCrew(i), null, `partyCrew[${i}] must be null`);
+    for (let i = 0; i < 20; i++) assert.equal(st.model.inventory(i), null, `inventory[${i}] must be null`);
     // 校验 7 国舰队母港与资金未因 KOUKAIGD +0x22..+0x26 5 字节顺序差异错位
     assert.equal(st.model.fleet(0).homePort, 8);   // 米兰达: 热那亚
     assert.equal(st.model.fleet(10).homePort, 4);  // 萨尔瓦多: 阿尔及尔
@@ -455,7 +455,7 @@ await test("Phase 3: SNR0 d9(0,2/3/4), d9(2,2) Sea Fortress v49, d9(4,0) harbor 
   assert.ok(log.texts.some(t => t.includes("2个月以内") && t.includes("50箱")), `d9(0,4) formatted prompt: ${log.texts}`);
   assert.equal(runner.readNumber("local.fortressOutcome"), 2, "d9(2,2) wrote Sea Fortress outcome into v49");
   assert.equal(ctx.gaidenForceHarborCheck, true, "d9(4,0) set harbor departure check flag");
-  assert.equal(st.model.inventory(19), 0xff, "discard_item freed full inventory slot");
+  assert.equal(st.model.inventory(19), null, "discard_item freed full inventory slot");
 });
 
 // ---- Phase 4: Sea Fortress, Duelists, Waypoints, Endings & Prefs ----
@@ -526,7 +526,7 @@ await test("Phase 4: Gaiden uses fixed cash, full logs and captain eligibility w
 
 });
 
-await test("Phase 5: GlobalsView daysAtSea/windCur/cooldown10a6 & ship_name '南风'/'胜利者' encoding", async () => {
+await test("Phase 5: GlobalsView daysAtSea/windCur/stormCooldown & ship_name '南风'/'胜利者' encoding", async () => {
   const { ctx, st, runner } = makeGaidenRunner(worldMiranda);
   const g = st.model.globals;
   g.daysAtSea = 0;
@@ -756,14 +756,12 @@ await test("Phase 7: Gaiden ItemShop (Genoa [9,21,58]), UTF-8 item descriptions 
     printf,
     composeText,
     portAssets: { itemMes: itemMesGaiden },
-    persons: new Array(0x50).fill(0),
   };
   const b = new M.Buildings({ c, P: {} });
   const shop = new M.ItemShop(b);
 
   // Miranda opens at Genoa (port=8, time=32 -> 3 items: 9 短弯刀, 21 六分仪, 58 天鹅绒大氅)
-  assert.equal(shop.shopList(), 3);
-  assert.deepEqual(c.persons.slice(0, 3), [9, 21, 58]);
+  assert.deepEqual(shop.shopItems(), [9, 21, 58]);
 
   // All 100 Gaiden items render cleanly through itemInfo & itemInfoLines (no "unmapped 长" / "unmapped ～" throw!)
   for (let it = 0; it < 100; it++) {
@@ -796,7 +794,7 @@ await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles
   assert.equal(gil.portrait & 0xff, 0x87);
   d.configure(st.model.heroPerson(), gil, 0, 100);
 
-  st.model.globals.port = 0xff;
+  st.model.globals.port = null;
   assert.equal(d.duelBgMode(), "cliff");
   assert.equal(d.isAtSea(), false);
 
@@ -804,7 +802,7 @@ await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles
   assert.equal(d.duelBgMode(), "port");
   assert.equal(d.isAtSea(), false);
 
-  st.model.globals.port = 0xff;
+  st.model.globals.port = null;
   d.configure(st.model.heroPerson(), st.model.person(1), 0, 100);
   assert.equal(d.duelBgMode(), "sea");
   assert.equal(d.isAtSea(), true);
@@ -839,8 +837,8 @@ await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles
   const warns = [];
   const mem2 = new M.StoryStateAccess(runner.c, m => warns.push(m));
   const r2 = new M.StoryRunner(runner.c, mem2, customHost, m => warns.push(m));
-  st2.model.globals.port = 0xff;
-  st2.model.globals.lastPort = 0xff;
+  st2.model.globals.port = null;
+  st2.model.globals.lastPort = null;
   const mockDoc = {
     id: "test",
     campaign: "gaiden",
@@ -862,7 +860,7 @@ await test("Phase 8: Duel bg modes (sea/port/cliff), Gaiden blackout intertitles
   assert.ok(events.some(e => e[0] === "face" && e[1] === 53925), `Expected full 16-bit portrait 53925, got ${JSON.stringify(events)}`);
   assert.ok(events.some(e => e[0] === "blackoutText" && e[1] === "在山崖上"), `Expected blackoutText 在山崖上, got ${JSON.stringify(events)}`);
   assert.ok(events.some(e => e[0] === "refreshBuilding" && e[1] === 1), `Expected gd_call(3,1) refreshBuilding(1), got ${JSON.stringify(events)}`);
-  assert.equal(st2.model.globals.port, 49, "Expected gd_call(3,1) to restore g.port=49 when g.port=0xFF & lastPort=0xFF");
+  assert.equal(st2.model.globals.port, 49, "Expected gd_call(3,1) to restore g.port=49 when g.port=null & lastPort=null");
   assert.equal(warns.length, 0, `Unexpected warnings: ${warns}`);
 });
 
@@ -989,7 +987,6 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), itemEntry d
     art,
     menuItems,
     portAssets: { itemMes: itemMesGaiden },
-    persons: new Array(0x50).fill(0),
     scr: { wideRenderer: () => {}, dirty: true },
     textOut: { puts() {} },
     printf() {},
@@ -1001,11 +998,6 @@ await test("Gaiden & UW2 item/belongings art mapping (0x68 vs 0x55), itemEntry d
     c: cmdCtx,
     st,
     b: bld,
-    itemList() {
-      let n = 0;
-      for (let i = 0; i < 20; i++) { const v = st.model.inventory(i); if (v !== 0xff) cmdCtx.persons[n++] = v; }
-      return n;
-    },
     cap(fn) { fn(); return ""; },
     toggleEquipDirect() { return { changed: false, text: "" }; },
     abort() { return false; },

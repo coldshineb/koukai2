@@ -1,23 +1,21 @@
 // scenes/sea/position.ts — SeaScene: 海上时刻、陆地判定、就近海面与传送
 // 这组方法由 sea.ts 的 mixinMethods 挂到 SeaScene.prototype 上； 方法里的 this 即 SeaScene（ThisType）。
 import type { SeaScene } from "../sea.ts";
-import { FleetFlag, GameConst, SeaFlag2 } from "../../model/flags.ts";
+import { FleetFlag, SeaFlag2 } from "../../model/flags.ts";
 import { WorldConst, heroFleet } from "../../model/world_helpers.ts";
-import { seaS16 } from "./util.ts";
 
 export const positionMethods = {
 
-  // 6cfc
   async seaTick(): Promise<void> {
-    const si = this.regionOf();
-    if (this.region !== si) { this.region = si; this.decodeRegion(si); this.fleetsRegion(); this.explore(); }
+    const region = this.regionOf();
+    if (this.region !== region) { this.region = region; this.decodeRegion(region); this.fleetsRegion(); this.explore(); }
     this.toggle ^= 1;
     this.viewOffset();
     await this.waitSeaStepPace();
   },
 
   landAt(x: number, y: number): 0 | 1 {
-    const o = ((seaS16(y) - this.bufOriginY) * 0x60 + (seaS16(x) % 0x2d0) - this.bufOriginX) & 0xffff, B = this.mapBuf, g = (i: number): number => B[i & 0xffff] ?? 0;
+    const o = (y - this.bufOriginY) * 0x60 + (x % 0x2d0) - this.bufOriginX, B = this.mapBuf, g = (i: number): number => B[i] ?? 0;
     return g(o) >= 0x34 || g(o + 1) >= 0x34 || g(o + 0x60) >= 0x34 || g(o + 0x61) >= 0x34 ? 1 : 0;
   },
 
@@ -29,7 +27,7 @@ export const positionMethods = {
     const subC = Math.trunc((x % 24) / 2), subR = Math.trunc((wy % 24) / 2);
     const codes = this.wm?.codes;
     if (!codes) return 0;
-    const v = codes[((item * 1350 + cellY * 30 + col) * 144 + subR * 12 + subC) | 0] ?? 0;
+    const v = codes[(item * 1350 + cellY * 30 + col) * 144 + subR * 12 + subC] ?? 0;
     const quad = ((wy & 1) << 1) | (x & 1);
     if (v < 0x10) return (v & (8 >> quad)) ? 1 : 0;
     if (v === 0x10 || v === 0x11 || v === 0x12) return 1;
@@ -37,13 +35,13 @@ export const positionMethods = {
   },
 
   safeWorldLandAt(x: number, y: number): 0 | 1 {
-    const wx = ((seaS16(x) % 0x870) + 0x870) % 0x870;
-    const wy = seaS16(y);
+    const wx = ((x % 0x870) + 0x870) % 0x870;
+    const wy = y;
     if (wy < 0 || wy >= 0x438) return 1;
     const item = Math.trunc(wx / 0x2d0);
     const lx = (wx % 0x2d0) - this.bufOriginX;
     const ly = wy - this.bufOriginY;
-    if (item === (this.item & 0xff) && lx >= 0 && lx <= 94 && ly >= 0 && ly <= 94) {
+    if (item === this.item && lx >= 0 && lx <= 94 && ly >= 0 && ly <= 94) {
       return this.landAt(wx, wy);
     }
     return (this._worldCellTileLand(wx, wy) || this._worldCellTileLand(wx + 1, wy)
@@ -108,14 +106,14 @@ export const positionMethods = {
     this.landVisitId++;
     const g = this.m.globals;
     g.seaFlags2 &= ~SeaFlag2.LANDED_MASK;
-    g.discoveryId = GameConst.EMPTY_SLOT;
+    g.discoveryId = null;
     this.landSite = undefined;
     this.landFlag = 1;
     if (this.c.landRT) { this.c.landRT.waterFound = 0; this.c.landRT.guideCount = 0; }
   },
 
   teleportToPort(portId: number): boolean {
-    const pid = portId & 0xff;
+    const pid = portId;
     if (pid >= WorldConst.TOTAL_PORTS) return false;
     const m = this.m, g = m.globals, pv = m.port(pid), fl = heroFleet(m);
     const [sx, sy] = this.findPortSeaCoord(pv.x, pv.y);
@@ -128,9 +126,9 @@ export const positionMethods = {
     const base = Math.trunc(sx / 0x2d0) * 0x2d0;
     g.seaViewX = Math.max(base, Math.min(base + 0x2b8, sx - 11));
     g.seaViewY = Math.max(0, Math.min(0x420, sy - 11));
-    if (g.port !== GameConst.EMPTY_SLOT) {
+    if (g.port !== null) {
       g.port = pid;
-      g.lastPort = GameConst.EMPTY_SLOT;
+      g.lastPort = null;
       this.region = 0xffff;
       this.loadEntrances();
       this.loadPort();
@@ -177,7 +175,7 @@ export const positionMethods = {
   teleportToSeaNear(tx: number, ty: number): [number, number] {
     const [sx, sy] = this.findNearestSeaCoord(tx, ty);
     const m = this.m, g = m.globals, fl = heroFleet(m);
-    if (g.port !== GameConst.EMPTY_SLOT || fl.x !== sx || fl.y !== sy) {
+    if (g.port !== null || fl.x !== sx || fl.y !== sy) {
       this.leaveLandForMapTravel();
       fl.subX = 0; fl.subY = 0;
     }
@@ -189,15 +187,15 @@ export const positionMethods = {
     const base = Math.trunc(sx / 0x2d0) * 0x2d0;
     g.seaViewX = Math.max(base, Math.min(base + 0x2b8, sx - 11));
     g.seaViewY = Math.max(0, Math.min(0x420, sy - 11));
-    if (g.port === GameConst.EMPTY_SLOT) {
+    if (g.port === null) {
       this.region = 0xffff;
-      this.item = Math.trunc(this.worldViewX / 0x2d0) & 0xff;
+      this.item = Math.trunc(this.worldViewX / 0x2d0);
       this.seaView();
       this.c.scr.dirty = true;
     } else {
       this._pendingTeleportSea = { x: sx, y: sy };
-      g.port = GameConst.EMPTY_SLOT;
-      g.lastPort = GameConst.EMPTY_SLOT;
+      g.port = null;
+      g.lastPort = null;
     }
     return [sx, sy];
   },

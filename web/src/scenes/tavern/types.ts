@@ -1,4 +1,4 @@
-// TavernMixin 各方法组共用的类型
+// 酒馆各方法组共用的类型
 import type { PrintfArg } from "../../text/printf.ts";
 
 export interface GirlDialogue {

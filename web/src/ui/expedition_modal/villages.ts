@@ -1,6 +1,6 @@
 // ui/expedition_modal/villages.ts — 发现物 / 村落页
 import { DiscoveryFlag } from "../../model/flags.ts";
-import { WorldConst, heroFleet, toS16 } from "../../model/world_helpers.ts";
+import { WorldConst, heroFleet } from "../../model/world_helpers.ts";
 import { state, type VillageFilter, decText, formatLatLon, getColonyEntry, DISC_KIND_NAMES, syncGameVisuals } from "./shared.ts";
 import { makeChipRow, renderContents } from "./window.ts";
 import { drawWorldPins } from "./ports.ts";
@@ -8,7 +8,7 @@ import { drawWorldPins } from "./ports.ts";
 export function renderVillagesTab(root: HTMLElement, ctx: any): void {
   const m = ctx.state.model;
   const fl = heroFleet(m);
-  const fx = toS16(fl.x), fy = toS16(fl.y);
+  const fx = fl.x, fy = fl.y;
   const scene = ctx.clock?.portScene;
 
   let unfoundActive = 0, seaFound = 0, knownUnrep = 0, supplyUnfound = 0;
@@ -62,7 +62,7 @@ export function renderVillagesTab(root: HTMLElement, ctx: any): void {
         if (pv.region & 0x30) continue;
         const name = decText(ctx, pv.name);
         if (q && !name.toLowerCase().includes(q) && !String(i).includes(q)) continue;
-        const wx = toS16(pv.x), wy = toS16(pv.y);
+        const wx = pv.x, wy = pv.y;
         const dx = Math.min(Math.abs(wx - fx), 0x870 - Math.abs(wx - fx));
         const dist = Math.round(Math.hypot(dx, wy - fy));
         entries.push({
@@ -84,7 +84,7 @@ export function renderVillagesTab(root: HTMLElement, ctx: any): void {
 
         const { name, desc } = getColonyEntry(ctx, i);
         if (q && !name.toLowerCase().includes(q) && !desc.toLowerCase().includes(q) && !String(i).includes(q)) continue;
-        const wx = toS16(d.x), wy = toS16(d.y);
+        const wx = d.x, wy = d.y;
         const dx = Math.min(Math.abs(wx - fx), 0x870 - Math.abs(wx - fx));
         const dist = Math.round(Math.hypot(dx, wy - fy));
         let statusText = "未发现";

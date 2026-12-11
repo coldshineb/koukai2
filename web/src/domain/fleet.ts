@@ -1,6 +1,5 @@
 // domain/fleet.ts — 纯 TypeScript 舰队与船只领域公式 (载货量 / 总载重 / 船速)
 // 无任何 DOM / Canvas / 帧缓冲依赖，完整保留原版 16/32 比特整数语意。
-import { domS16, domUmin16 } from "./economy.ts";
 
 export interface ShipSpeedParams {
   speedRate: number;
@@ -14,36 +13,36 @@ export interface ShipSpeedParams {
   captainSailing: number;
 }
 
-/** seg0:5d36 船上已用的载货量 (水/食物除以 10 + 资材 + 炮弹 + 5 格商品) */
+/** 船上已用的载货量 (水/食物除以 10 + 资材 + 炮弹 + 5 格商品) */
 export function calcCargoUsed(
   water: number,
   food: number,
   lumber: number,
   ammo: number,
-  cargoGoods: ReadonlyArray<number>,
+  cargoGoods: ReadonlyArray<number | null>,
   cargoAmts: ReadonlyArray<number>,
 ): number {
-  let v = Math.trunc(domS16(food) / 10) + (lumber & 0xffff) + (ammo & 0xffff) + Math.trunc(domS16(water) / 10);
+  let v = Math.trunc(food / 10) + lumber + ammo + Math.trunc(water / 10);
   for (let k = 0; k < 5; k++) {
-    if (cargoGoods[k] !== 0xff) v += cargoAmts[k] & 0xffff;
+    if (cargoGoods[k] !== null) v += cargoAmts[k];
   }
-  return v & 0xffff;
+  return v;
 }
 
-/** seg0:5db1 船只总载重 = 已用载货 + 炮重 + 水手数 */
+/** 船只总载重 = 已用载货 + 炮重 + 水手数 */
 export function calcShipLoadTotal(cargoUsed: number, gunWeight: number, guns: number, crew: number): number {
-  const g = Math.trunc(Math.imul(domS16(gunWeight & 0xffff), guns & 0xff) / 10);
-  return ((cargoUsed & 0xffff) + g + (crew & 0xffff)) & 0xffff;
+  const g = Math.trunc((gunWeight * guns) / 10);
+  return cargoUsed + g + crew;
 }
 
-/** 1c0a8 船只航速计算 */
+/** 船只航速计算 */
 export function calcShipSpeed(p: ShipSpeedParams): number {
-  let di = Math.trunc(domS16((p.speedRate * p.propulsion * 4) & 0xffff) / 150);
-  const q = Math.trunc(Math.imul(p.sailRatio, domS16(p.crew)) / (p.minCrew || 1));
-  const a = domUmin16(100, q & 0xffff);
-  const c = domUmin16(150, (180 - Math.trunc(domS16(Math.imul(100, domS16(p.loadTotal)) & 0xffff) / domS16(p.capacity))) & 0xffff);
-  const x = Math.trunc(domS16(Math.imul(a, di) & 0xffff) / 100) & 0xffff;
-  di = Math.floor(((x * c) & 0xffff) / 100);
-  const v = domUmin16(30, (Math.trunc(domS16((p.captainNavLevel * di) & 0xffff) / 10) + di) & 0xffff);
-  return domUmin16(40, Math.trunc(domS16((p.captainSailing * v) & 0xffff) / 75) & 0xffff);
+  let speed = Math.trunc((p.speedRate * p.propulsion * 4) / 150);
+  const q = Math.trunc((p.sailRatio * p.crew) / (p.minCrew || 1));
+  const a = Math.min(100, q);
+  const c = Math.min(150, 180 - Math.trunc((100 * p.loadTotal) / p.capacity));
+  const x = Math.trunc((a * speed) / 100);
+  speed = Math.floor((x * c) / 100);
+  const v = Math.min(30, Math.trunc((p.captainNavLevel * speed) / 10) + speed);
+  return Math.min(40, Math.trunc((p.captainSailing * v) / 75));
 }

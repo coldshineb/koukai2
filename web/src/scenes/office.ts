@@ -24,13 +24,13 @@ export class Office {
   get ui(): IGameUI { return getUI(this.c); }
   get st(): GameState { return this.b.st; }
   get m(): WorldModel { return this.b.st.model; }
-  portName(q: number): string { return this.m.port(q & 0xff).name; }
+  portName(q: number): string { return this.m.port(q).name; }
 
   async run(): Promise<unknown> {
     return this.ui.workbenches.runOffice?.(this);
   }
 
-  // 剧本 2e09:5481 / 53f0 (共用 story0)
+  // 剧本 / (共用 story0)
   async event(building: number): Promise<0 | 1> {
     if (this.c.noEvents) return 0;
     const sc = (this.c.events ??= new StorySession(this.c));

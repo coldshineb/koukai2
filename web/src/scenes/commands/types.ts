@@ -2,8 +2,6 @@
 import type { PortScene } from "../port.ts";
 import type { SeaScene } from "../sea.ts";
 
-     // seg0:4d7c (无号)
-
 export type CommandsSceneHost = PortScene & Partial<SeaScene> & { tile?: (t: number) => Uint8Array };
 
 export interface CommandsTables {

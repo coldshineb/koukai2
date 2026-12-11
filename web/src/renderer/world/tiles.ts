@@ -195,7 +195,7 @@ const MODE_TINTS: Record<string, readonly [number, number, number]> = {
 };
 
 export function portModeFromTime(time: number): string {
-  const t = time & 0xff;
+  const t = time;
   if (t >= 24 && t < 48) return "day";
   if (t >= 12 && t < 24) return "dawn";
   if (t >= 48 && t < 60) return "dusk";

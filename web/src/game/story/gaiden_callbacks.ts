@@ -1,6 +1,5 @@
 // Native Gaiden business actions. Inputs and outputs are explicit in each
 // compiled story action; the source dispatch table exists only in the compiler.
-import { GameConst } from "../../model/flags.ts";
 import { GAIDEN_FORTRESS_BATTLE_UNAVAILABLE } from "../../domain/gaiden_fortress.ts";
 import type { StoryRunner } from "./runner.ts";
 import type { StoryStep } from "./schema.ts";
@@ -23,11 +22,11 @@ export function settleGaidenPirateTribute(m:WorldModel,previousTotal:number):{pa
 
 type GaidenAction=Extract<StoryStep,{op:"choose_regional_trade_good"|"read_regional_sell_price"|"guild_job_prompt"|"settle_pirate_tribute"|"voyage_to_algiers"|"sea_fortress_battle"|"refresh_port_building"|"check_harbor_on_exit"}>;
 async function showGuildJobPrompt(runner:StoryRunner,step:Extract<GaidenAction,{op:"guild_job_prompt"}>):Promise<void>{
-  const goodsId=runner.numberExpression(step.goods)&255,qty=runner.numberExpression(step.quantity),months=runner.numberExpression(step.months);
+  const goodsId=runner.numberExpression(step.goods),qty=runner.numberExpression(step.quantity),months=runner.numberExpression(step.months);
   const goods=runner.c.gaidenAssets?.scriptNames?.goods?.[goodsId]??"商品#"+goodsId;
   const destination=step.destination===undefined?"":runner.nameExpression(step.destination);
   if(step.portrait===undefined){runner.winOpen(0);runner.showText("§交易所老板§\n");}
-  else{runner.winOpen(1);if(runner.cur>=0)runner.host.drawFace(runner.numberExpression(step.portrait)&255,runner.cur);}
+  else{runner.winOpen(1);if(runner.cur>=0)runner.host.drawFace(runner.numberExpression(step.portrait),runner.cur);}
   let msg="";
   switch(step.prompt){
     case "transportOffer":msg="在"+months+"个月以内，将"+qty+"箱"+goods+"运到"+destination+"港。";break;
@@ -43,13 +42,13 @@ async function showGuildJobPrompt(runner:StoryRunner,step:Extract<GaidenAction,{
 export async function runGaidenAction(runner:StoryRunner,step:GaidenAction):Promise<void>{
   switch(step.op){
     case "choose_regional_trade_good":{
-      const region=Math.max(0,Math.min(12,runner.numberExpression(step.region)&255)),index=runner.nextRand(6);
+      const region=Math.max(0,Math.min(12,runner.numberExpression(step.region))),index=runner.nextRand(6);
       runner.writeValue(step.selectionResult,index);
       runner.writeValue(step.goodsResult,runner.m.regionPrice(region).getBuyGoods(index));return;
     }
     case "read_regional_sell_price":{
-      const region=Math.max(0,Math.min(12,runner.numberExpression(step.region)&255));
-      const goods=Math.max(0,Math.min(45,runner.numberExpression(step.goods)&255));
+      const region=Math.max(0,Math.min(12,runner.numberExpression(step.region)));
+      const goods=Math.max(0,Math.min(45,runner.numberExpression(step.goods)));
       runner.writeValue(step.result,runner.m.regionPrice(region).getSellBase(goods));return;
     }
     case "guild_job_prompt":await showGuildJobPrompt(runner,step);return;
@@ -73,7 +72,7 @@ export async function runGaidenAction(runner:StoryRunner,step:GaidenAction):Prom
     }
     case "refresh_port_building":{
       const g=runner.m.globals;
-      if(g.port===GameConst.EMPTY_SLOT)g.port=g.lastPort<0x82?g.lastPort:49;
+      if(g.port===null)g.port=g.lastPort!==null&&g.lastPort<0x82?g.lastPort:49;
       await runner.closeAll();runner.blackout=false;
       if(runner.host.refreshBuilding)await runner.host.refreshBuilding(step.building);else runner.panels();
       return;

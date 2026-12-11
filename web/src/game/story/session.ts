@@ -80,7 +80,7 @@ export class StorySession {
     // 仅保留公用剧本 (0) 与当前激活主角剧本，避免把 7 份大体积剧情 AST 全量滞留在 V8 堆内
     const g = this.m?.globals;
     const keepCommon = `${camp}:0`;
-    const keepHero = g ? `${camp}:${(g.hero & 0xff) + 1}` : null;
+    const keepHero = g ? `${camp}:${g.hero + 1}` : null;
     for (const oldKey of Object.keys(this.files)) {
       if (oldKey !== keepCommon && oldKey !== keepHero && oldKey !== key) delete this.files[oldKey];
     }
@@ -108,12 +108,12 @@ export class StorySession {
     const tasks: Array<Promise<unknown>> = [this.init(), this.file(0)];
     const g = this.m?.globals;
     if (g && g.heroChap !== GameConst.EMPTY_SLOT && (g.options & OptionFlag.SCENARIO)) {
-      tasks.push(this.file((g.hero & 0xff) + 1));
+      tasks.push(this.file(g.hero + 1));
     }
     return Promise.all(tasks).then(() => undefined, () => undefined);
   }
 
-  // 2e09:5481 (共用) / 55c2 (主角): 返回 1 = 有事件 (命中触发器并已选定 handler)
+  // (共用) / (主角): 返回 1 = 有事件 (命中触发器并已选定 handler)
   async check(env: StoryEnv, port: number, building: number): Promise<0 | 1> {
     await this.init();
     this.mem.clearEvent(env);
@@ -130,7 +130,6 @@ export class StorySession {
     return this.runner.matchTrigger(this.F, env, port, building) ? 1 : 0;
   }
 
-  // 2e09:53f0 / 5546
   async run(env: StoryEnv): Promise<unknown> {
     this.env = env;
     this.runner.env = env;

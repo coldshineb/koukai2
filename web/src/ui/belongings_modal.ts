@@ -2,7 +2,7 @@ import { MenuId } from "../model/flags.ts";
 import { MessageId } from "../text/message_ids.ts";
 // ui/belongings_modal.ts — 随身物一体化工作台与队形变更面板（从 ui/info_modal.ts 拆分）
 import { GameConst, ItemFlag } from "../model/flags.ts";
-import { heroOrDockSlot } from "../model/world_helpers.ts";
+import { heroOrDockSlot, inventoryItems } from "../model/world_helpers.ts";
 import { createDomModal, createSegGroup, preserveScroll } from "./modal_base.ts";
 
 const BELONGINGS_TITLE = "随身物";
@@ -22,9 +22,7 @@ export async function runDomBelongings(cmd: any): Promise<void> {
   let statusNotice = "";
 
   for (;;) {
-    const n = cmd.itemList();
-    const itemIds: number[] = [];
-    for (let i = 0; i < n; i++) itemIds.push(c.persons[i] & 0xff);
+    const itemIds = inventoryItems(c.state.model);
     if (selIdx >= itemIds.length) selIdx = Math.max(0, itemIds.length - 1);
 
     const action = await new Promise<{ type: "close" | "use"; it?: number }>(resolve => {
@@ -180,7 +178,7 @@ export async function runDomBelongings(cmd: any): Promise<void> {
             (itemType === 8 && it >= 0x17 && it <= 0x1c) ||
             (itemType === 9 && (it === 0x29 || it === 0x2a || it === 0x2b)) ||
             itemType === 0x0c;
-          const inPort = m.globals.port !== GameConst.EMPTY_SLOT;
+          const inPort = m.globals.port !== null;
           const surveyInPort = itemType === 7 && inPort;
 
           if (surveyInPort) {
@@ -238,7 +236,7 @@ export async function runDomBelongings(cmd: any): Promise<void> {
 export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElement, onFinish?: () => void): void {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, art = c.art;
   const dec = (bts: string) => cleanText(bts);
-  const readSlots = (): number[] => c.persons.slice(0, b.fleetShips());
+  const readSlots = (): number[] => b.fleetSlots();
   let oldSlots = readSlots();
   let order = [...oldSlots];
   const roster = document.createElement("div");

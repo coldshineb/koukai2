@@ -1,4 +1,4 @@
-// platform/sfx.ts — 效果音：本篇 FM 效果音与外传音效都播放预先渲染好的 WAV（voice / note / off 对应 MAIN.EXE 的 9768 / 9804 / 9888）
+// platform/sfx.ts — 效果音：本篇 FM 效果音与外传音效都播放预先渲染好的 WAV（voice / note / off 对应原版的三个效果音函数）
 
 export interface SfxPortOptions {
   gain?: number;

@@ -2,8 +2,7 @@
 import { MenuId } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
-import { heroOrDockSlot, personPortrait } from "../../model/world_helpers.ts";
-import { domS16 } from "../../domain/economy.ts";
+import { heroOrDockSlot, personPortrait, partyMembers } from "../../model/world_helpers.ts";
 import { FleetStaging } from "../../game/fleet_staging.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { createDomModal, createScrollMemory, getPersonPortraitSrc, runDomYesNo, syncTabButtons } from "../modal_base.ts";
@@ -32,7 +31,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
   const roleLabels = [...CREW_POSTS];
 
   return new Promise(resolve => {
-    const hasShips = () => b.fleetShips() > 0;
+    const hasShips = () => b.fleetSlots().length > 0;
     const isTabDisabled = (idx: number) => idx !== FLEET_HUB_TAB.FLEET && !hasShips();
     let activeTab = typeof initialTab === "number" && initialTab >= 0 && initialTab < tabLabels.length
       ? initialTab
@@ -41,16 +40,16 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
     let pool = 0;
     let poolMorale = 0;
     let toastMsg = "";
-    const tempLg = new Array<number>(9).fill(0xff);
+    const tempLg = new Array<number | null>(9).fill(null);
     const tempLa = new Array<number>(9).fill(0);
     let closing = false;
-    const hasTempLeft = () => tempLg.some((g, i) => g !== 0xff && tempLa[i] > 0);
+    const hasTempLeft = () => tempLg.some((g, i) => g !== null && tempLa[i] > 0);
     const staging = new FleetStaging(cmd.st, kind => b.LO?.gunWeight?.[kind] ?? 0);
     const afterTransfer = () => staging.settle(pool > 0, hasTempLeft());
 
     const tryClose = async () => {
       if (closing) return;
-      if (b.fleetShips() > 0) {
+      if (b.fleetSlots().length > 0) {
         let heroCap = false;
         for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
           if ((heroOrDockSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE && m.crewSlot(i).captain === m.globals.hero) { heroCap = true; break; }
@@ -128,7 +127,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
       const posts = [GameConst.EMPTY_SLOT, GameConst.EMPTY_SLOT, GameConst.EMPTY_SLOT];
       for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
         const n = m.partyCrew(i);
-        if (n === GameConst.EMPTY_SLOT) continue;
+        if (n === null) continue;
         const r = m.person(n).role;
         if (r >= 3 && r <= 5) posts[r - 3] = n;
       }
@@ -136,9 +135,9 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
     };
 
     const getShips = () => {
-      const n = b.fleetShips(), out = [];
+      const fleet = b.fleetSlots(), n = fleet.length, out = [];
       for (let i = 0; i < n; i++) {
-        const slot = c.persons[i] & 0xff, slotView = heroOrDockSlot(m, slot), cs = m.crewSlot(slot);
+        const slot = fleet[i], slotView = heroOrDockSlot(m, slot), cs = m.crewSlot(slot);
         const capId = cs.captain;
         if (capId & 0x80) continue;
         const ship = m.ship(slotView.ship);
@@ -148,7 +147,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
           crew: slotView.crew, maxCrew: ship.maxCrew,
           dur: slotView.durability, maxDur: slotView.maxDurability,
           turn: slotView.turn, prop: slotView.propulsion,
-          used: domS16(b.cargoUsed(slot)), maxCargo: domS16(ship.maxCargo),
+          used: b.cargoUsed(slot), maxCargo: ship.maxCargo,
           speed: (b.shipSpeed(slot) + 1) >> 1,
           navR: cs.navRatio, lookR: cs.lookRatio,
         });
@@ -184,7 +183,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
     const stepRatio = (slot: number, r: number, times = 1) => {
       const cs = m.crewSlot(slot);
       for (let k = 0; k < times; k++) {
-        const a = cs.navRatio, b9 = cs.lookRatio, rest = (100 - a - b9) & 0xff;
+        const a = cs.navRatio, b9 = cs.lookRatio, rest = 100 - a - b9;
         if (r <= 1) { const t = [b9, a, rest]; cmd.ratioStep(r, t); cs.navRatio = t[1]; cs.lookRatio = t[0]; }
         else if (r <= 3) { const t = [a, rest, b9]; cmd.ratioStep(r, t); cs.navRatio = t[0]; cs.lookRatio = t[2]; }
         else { const t = [rest, b9, a]; cmd.ratioStep(r, t); cs.navRatio = t[2]; cs.lookRatio = t[1]; }
@@ -249,7 +248,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
           const postsHead = makeEl("div", "uw2-info-head-row");
           postsHead.append(
             makeEl("div", "uw2-pane-title", "人事变更"),
-            makeEl("span", "uw2-pill", `在籍 ${b.crewCount()} 人`),
+            makeEl("span", "uw2-pill", `在籍 ${partyMembers(m).length} 人`),
           );
           postsCard.append(postsHead);
 
@@ -276,7 +275,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
             const chev = makeEl("span", "uw2-fleet-post-chev", "更换 ›");
             card.append(img, metaBox, chev);
             card.addEventListener("click", async () => {
-              if (!b.crewCount()) { toastMsg = c.messageString!(MessageId.NoCompanions); render(); return; }
+              if (!partyMembers(m).length) { toastMsg = c.messageString!(MessageId.NoCompanions); render(); return; }
               toastMsg = "";
               cmd.posts = scanPosts();
               await cmd.setPost(k);
@@ -371,14 +370,14 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
         const syncLeftSummary = () => {
           let totFree = 0, totMax = 0;
           for (const s of ships) {
-            const used = domS16(b.cargoUsed(s.slot));
+            const used = b.cargoUsed(s.slot);
             totMax += s.maxCargo;
             totFree += Math.max(0, s.maxCargo - used);
           }
           totalFreeValEl.textContent = `${totFree} / ${totMax}`;
           let stagingKinds = 0, stagingUnits = 0;
           for (let i = 0; i < tempLg.length; i++) {
-            if (tempLg[i] !== 0xff && tempLa[i] > 0) {
+            if (tempLg[i] !== null && tempLa[i] > 0) {
               stagingKinds++;
               stagingUnits += tempLa[i];
             }
@@ -417,8 +416,9 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
           const btns = makeEl("div", "uw2-fleet-ship-actions");
           const capBtn = makeBtn(m1b[0] || "变更船长", async () => {
             toastMsg = "";
-            const s = await b.listSel().select(0x89, b.captainPool(), `选派「${curShip.name}」船长`);
-            if (s !== -1) { cmd.setCaptain(curShip.slot, c.persons[s]); render(); }
+            const pool = b.heroAndCrew();
+            const s = await b.listSel().select(0x89, pool, `选派「${curShip.name}」船长`);
+            if (s !== -1) { cmd.setCaptain(curShip.slot, pool[s]); render(); }
           }, "uw2-btn uw2-btn-sm");
           const scrapBtn = makeBtn(m1b[4] || "报废", async () => {
             if (staging.pinsSlots || staging.holds(curShip.slot)) return;
@@ -536,13 +536,13 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
             onMutate: () => {
               syncScrap();
               for (const lc of leftCardMeta) {
-                const used = domS16(b.cargoUsed(lc.slot));
+                const used = b.cargoUsed(lc.slot);
                 const free = Math.max(0, lc.maxCargo - used);
                 lc.cargoEl.textContent = `空余 ${free} (${used}/${lc.maxCargo})`;
               }
               syncLeftSummary();
               const curMax = curShip.maxCargo || 1;
-              const curUsed = domS16(b.cargoUsed(curShip.slot));
+              const curUsed = b.cargoUsed(curShip.slot);
               if (cargoValEl) cargoValEl.textContent = `${curUsed}/${curShip.maxCargo}`;
               if (cargoFillEl) cargoFillEl.style.width = `${Math.min(100, Math.round((curUsed / curMax) * 100))}%`;
             },

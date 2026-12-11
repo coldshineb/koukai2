@@ -2,7 +2,7 @@ import { MenuId } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/house.ts — 住宅一体化工作台
 import { DiscoveryFlag, GameConst, NobleFlag, SkillFlag } from "../../model/flags.ts";
-import { addCashClamped, getWorkState, revealEntireWorldMap, setExploreUnrep } from "../../model/world_helpers.ts";
+import { addCashClamped, getWorkState, revealEntireWorldMap } from "../../model/world_helpers.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, preserveScroll, runDomStoryCard, syncTabButtons } from "../modal_base.ts";
 import { colonyEntry } from "../../game/list_rows.ts";
@@ -20,9 +20,6 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
   const portName = cleanText(m.port(b.port).name);
   const nobleName = cleanText(noble.name);
   const hero = m.heroPerson();
-
-  const hsS16 = (v: number) => (v << 16) >> 16;
-  const hsUmin = (a: number, bv: number) => ((a & 0xffff) > (bv & 0xffff) ? bv & 0xffff : a & 0xffff);
 
   const tabLabels = kind === 0
     ? c.menuItems!(MenuId.DISCOVERY_PATRON).slice(0, 3).map((x: string) => cleanText(x))
@@ -60,7 +57,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
       const hasTreasureMap = () => {
         for (let i = 0; i < GameConst.INV_SLOTS; i++) {
           const v = m.inventory(i);
-          if (v >= 0x50 && v <= 0x59) return true;
+          if (v !== null && v >= 0x50 && v <= 0x59) return true;
         }
         return false;
       };
@@ -136,8 +133,8 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
             if (selDiscIdx >= discs.length) selDiscIdx = 0;
             discs.forEach((n, idx) => {
               const d = m.discovery(n), v = d.importance;
-              const kMul = hsS16(Math.imul(5 - (noble.flags & NobleFlag.REWARD_MASK), v === 100 ? 4 : 1));
-              const pay = Math.imul(Math.imul(kMul, v), 50);
+              const kMul = (5 - (noble.flags & NobleFlag.REWARD_MASK)) * (v === 100 ? 4 : 1);
+              const pay = kMul * v * 50;
               const name = colonyEntry(c, n).name;
               const row = document.createElement("button");
               row.className = `uw2-row-card ${idx === selDiscIdx ? "selected" : ""}`;
@@ -220,8 +217,8 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
             } else {
               const n = discs[selDiscIdx] ?? discs[0];
               const d = m.discovery(n), v = d.importance;
-              const kMul = hsS16(Math.imul(5 - (noble.flags & NobleFlag.REWARD_MASK), v === 100 ? 4 : 1));
-              const pay = Math.imul(Math.imul(kMul, v), 50);
+              const kMul = (5 - (noble.flags & NobleFlag.REWARD_MASK)) * (v === 100 ? 4 : 1);
+              const pay = kMul * v * 50;
               const name = colonyEntry(c, n).name;
               const box = document.createElement("div");
               box.className = "uw2-speech-box";
@@ -236,8 +233,8 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
                 speechText = capMsg(c, 0x1e6 + Math.trunc(v / 25), colonyEntry(c, n).name, pay);
                 notice = speechText;
                 house.money = addCashClamped(house.money, pay);
-                const hd = m.heroInfo(), add = ((v === 100 ? 15 : 8) * v) & 0xffff;
-                hd.adventureFame = (hd.adventureFame + hsUmin((GameConst.MAX_FAME - hd.adventureFame) & 0xffff, add)) & 0xffff;
+                const hd = m.heroInfo(), add = (v === 100 ? 15 : 8) * v;
+                hd.adventureFame = hd.adventureFame + Math.min(GameConst.MAX_FAME - hd.adventureFame, add);
                 d.flags |= 0x10;
                 b.p.panels();
                 render();
@@ -260,21 +257,21 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
                 for (let i = 0; i < 50; i++) { const dc = m.discovery(i); if (!(dc.flags & DiscoveryFlag.FOUND) && !(dc.flags & 0x40)) { d = dc; break; } }
                 if (!d) { speechText = capMsg(c, 0x1eb); notice = speechText; render(); return; }
                 let ew, lon, ns, lat;
-                if ((sys.rng.random(0x50) & 0xff) > hero.getStats(7)) {
-                  const di = sys.rng.random(0x48);
-                  ew = di >= 0x24 ? 1 : 0;
-                  lon = hsS16(Math.imul(Math.abs(hsS16(di - 0x24)), 5));
+                if (sys.rng.random(0x50) > hero.getStats(7)) {
+                  const roll = sys.rng.random(0x48);
+                  ew = roll >= 0x24 ? 1 : 0;
+                  lon = Math.abs(roll - 0x24) * 5;
                   const r = sys.rng.random(0x1b);
                   ns = r >= 0x32 ? 2 : 3;
-                  lat = hsS16(Math.imul(Math.abs(hsS16(r - 10)), 5));
+                  lat = Math.abs(r - 10) * 5;
                 } else {
                   ew = 0;
-                  let di = (hsS16(d.x) + 0x7bd) % 0x870;
-                  if (di > 0x438) { ew = 1; di = 0x870 - di; }
-                  lon = Math.trunc(Math.trunc(di / 6) / 5) * 5;
-                  const v = hsS16(0x280 - d.y);
+                  let lonOffset = (d.x + 0x7bd) % 0x870;
+                  if (lonOffset > 0x438) { ew = 1; lonOffset = 0x870 - lonOffset; }
+                  lon = Math.trunc(Math.trunc(lonOffset / 6) / 5) * 5;
+                  const v = 0x280 - d.y;
                   ns = v >= 0 ? 2 : 3;
-                  lat = hsS16(Math.imul(Math.trunc(Math.trunc(hsS16(Math.abs(v) << 3) / 0x39) / 5), 5));
+                  lat = Math.trunc(Math.trunc((Math.abs(v) << 3) / 0x39) / 5) * 5;
                 }
                 speechText = capMsg(c, 0x1ec, dir[ew], lon, dir[ns], lat);
                 notice = speechText;
@@ -299,7 +296,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
                 const maxNobles = m.isGaiden ? 22 : 20;
                 for (let i = 0; i < maxNobles; i++) { const n = m.noble(i); if (n.kind === 1) n.flags &= ~NobleFlag.CONTRACTED; }
                 noble.flags |= NobleFlag.CONTRACTED;
-                setExploreUnrep(m, 0);
+                m.runtime.exploration.unreported = 0;
                 speechText = capMsg(c, 0x1f4);
                 notice = speechText;
                 render();
@@ -351,7 +348,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
             }
           } else if (activeTab === 2) {
             const unrep = getWorkState(m).exploreUnrep;
-            const pay = Math.imul(Math.imul(hsS16(5 - (noble.flags & NobleFlag.REWARD_MASK)), unrep), 20);
+            const pay = (5 - (noble.flags & NobleFlag.REWARD_MASK)) * unrep * 20;
             const box = document.createElement("div");
             box.className = "uw2-speech-box";
             box.textContent = speechText || (unrep ? capMsg(c, 0x1fc, pay) : capMsg(c, 0x1fa));
@@ -365,10 +362,10 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
                 reportedGeo = true;
                 const total = getWorkState(m).exploreTotal;
                 const hd = m.heroInfo();
-                hd.adventureFame = (hd.adventureFame + hsUmin((GameConst.MAX_FAME - hd.adventureFame) & 0xffff, Math.imul(5, unrep))) & 0xffff;
+                hd.adventureFame = hd.adventureFame + Math.min(GameConst.MAX_FAME - hd.adventureFame, 5 * unrep);
                 const room = GameConst.MAX_CASH - house.money;
                 house.money = (house.money + (room > pay ? pay : room)) | 0;
-                setExploreUnrep(m, 0);
+                m.runtime.exploration.unreported = 0;
                 b.p.panels();
                 if (total >= 3300) {
                   revealEntireWorldMap(m);
@@ -398,17 +395,17 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               btn.addEventListener("click", () => {
                 if (house.money <= 20000) { speechText = capMsg(c, 0xef); notice = speechText; render(); return; }
                 let idx = 0;
-                for (; idx < GameConst.INV_SLOTS; idx++) { const v = m.inventory(idx); if (v >= 0x50 && v <= 0x59) break; }
-                const d = m.discovery(m.item(m.inventory(idx)).power);
-                let si = (hsS16(d.x) + 0x7bd) % 0x870, di = hsS16(0x280 - d.y), ew = 0x80;
-                if (si > 0x438) { ew = 0x81; si = 0x870 - si; }
-                const ns = di >= 0 ? 0x7e : 0x7f;
-                di = Math.trunc(hsS16(Math.abs(di) << 3) / 0x39);
-                si = hsS16(Math.imul(Math.trunc(Math.trunc(si / 6) / 5) + sys.rng.random(2), 5));
-                di = hsS16(Math.imul(Math.trunc(di / 5) + sys.rng.random(2), 5));
+                for (; idx < GameConst.INV_SLOTS; idx++) { const v = m.inventory(idx); if (v !== null && v >= 0x50 && v <= 0x59) break; }
+                const d = m.discovery(m.item(m.inventory(idx) ?? 0).power);
+                let lonOffset = (d.x + 0x7bd) % 0x870, latOffset = 0x280 - d.y, ew = 0x80;
+                if (lonOffset > 0x438) { ew = 0x81; lonOffset = 0x870 - lonOffset; }
+                const ns = latOffset >= 0 ? 0x7e : 0x7f;
+                latOffset = Math.trunc((Math.abs(latOffset) << 3) / 0x39);
+                lonOffset = (Math.trunc(Math.trunc(lonOffset / 6) / 5) + sys.rng.random(2)) * 5;
+                latOffset = (Math.trunc(latOffset / 5) + sys.rng.random(2)) * 5;
                 house.money = (house.money - 20000) | 0;
                 speechText = c.composeText!(t => {
-                  t.message(MessageId.TreasureMapLocationPrefix); t.message(ns, di); t.message(ew, si); t.message(MessageId.TreasureMapLocationSuffix);
+                  t.message(MessageId.TreasureMapLocationPrefix); t.message(ns, latOffset); t.message(ew, lonOffset); t.message(MessageId.TreasureMapLocationSuffix);
                 }).trim();
                 notice = speechText;
                 render();

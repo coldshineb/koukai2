@@ -7,7 +7,7 @@ const out = [];
 const st = U.GameState.fromCurrentState(world);
 const snap = st.captureNamedState();
 out.push(["named world snapshot round-trips", JSON.stringify(U.GameState.fromCurrentState(snap).captureNamedState()) === JSON.stringify(snap)]);
-out.push(["party runtime is named data", st.session.party.crewIds.every(x => x === 255) && st.session.party.waterRation === 100]);
+out.push(["party runtime is named data", st.session.party.crewIds.every(x => x === null) && st.session.party.waterRation === 100]);
 console.log(out.map(([n, ok]) => (ok ? "OK  " : "FAIL") + " " + n).join("\n"));
 if (out.some(([, ok]) => !ok)) throw new Error("Game data roundtrip test failed");
 })();

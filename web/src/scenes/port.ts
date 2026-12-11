@@ -1,4 +1,4 @@
-// scenes/port.ts — 港口场景 (MAIN.EXE seg0:5f0c..6a65, 869f..8c53, 8dfd..8f03, 9453..95f2 与 0FEA 段 1b1a3..1bb49)
+// scenes/port.ts — 港口场景
 // 类壳（字段 / 构造 / getter）在这里，方法按主题分在 scenes/port/*.ts，由文件末尾的 mixinMethods 挂回 PortScene.prototype。
 import { PORT_TEXT } from "../text/port_text.ts";
 import { nameItems } from "../data/name_items.ts";
@@ -12,7 +12,8 @@ import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
 import { Buildings } from "./buildings.ts";
 import { Commands } from "./commands.ts";
-import { mixinMethods, P_VIEW, pS16 } from "./port/util.ts";
+import { P_VIEW } from "./port/util.ts";
+import { mixinMethods } from "../platform/mixin.ts";
 import type { PortLayout } from "./port/types.ts";
 import { loadingMethods, type LoadingMethods } from "./port/loading.ts";
 import { worldMethods, type WorldMethods } from "./port/world.ts";
@@ -67,10 +68,10 @@ export class PortScene {
     this.goods = [...nameItems(ctx, "goods")];
     this.cache = new Int16Array(P_VIEW * P_VIEW).fill(-1);
     this.entrances = Object.fromEntries(ENTRANCES.map(key => [key, [255, 255]])) as PortEntrances;
-    this.phase = 0;                        // [8b0a]
-    this.toggle = 0;                       // [8b1e]
-    this.talkCool = 10;                    // [8b08]
-    this.needle = 0xff;                    // [8c1d]
+    this.phase = 0;
+    this.toggle = 0;
+    this.talkCool = 10;
+    this.needle = 0xff;
     this.viewBufOffset = 0;
     this.tileCache = new Map();
   }
@@ -78,16 +79,17 @@ export class PortScene {
   get st(): GameState { return this.c.state; }
   get m(): WorldModel { return this.c.state.model; }
   commandsObj(): Commands { return (this.commands ??= new Commands(this)); }
-  get port(): number { return this.m.globals.port; }
+  /** 所在港口，海上为 null（海上场景继承这个类） */
+  get port(): number | null { return this.m.globals.port; }
 
   // ---- 状态字段 (具名访问) ----
-  get vx(): number { return pS16(this.m.globals.portViewX); }
+  get vx(): number { return this.m.globals.portViewX; }
   set vx(v: number) { this.m.globals.portViewX = v; }
-  get vy(): number { return pS16(this.m.globals.portViewY); }
+  get vy(): number { return this.m.globals.portViewY; }
   set vy(v: number) { this.m.globals.portViewY = v; }
-  get hx(): number { return pS16(this.m.globals.heroWinX); }
+  get hx(): number { return this.m.globals.heroWinX; }
   set hx(v: number) { this.m.globals.heroWinX = v; }
-  get hy(): number { return pS16(this.m.globals.heroWinY); }
+  get hy(): number { return this.m.globals.heroWinY; }
   set hy(v: number) { this.m.globals.heroWinY = v; }
   npc(i: number) { return getPortNpc(this.m, i); }
   setNpc(i: number, k: number, v: number): void { setPortNpc(this.m, i, k, v); }

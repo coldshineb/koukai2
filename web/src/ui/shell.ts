@@ -6,6 +6,7 @@ import { openTutorialModal } from "./tutorial_modal.ts";
 import { closeExpeditionWindow } from "./expedition_modal.ts";
 import { getNativePlatform } from "../platform/storage_bridge.ts";
 import { initSafeAreaSync, isWorldInputLocked } from "./modal_base.ts";
+import { Key } from "../platform/keys.ts";
 
 export interface HudNoticeOptions {
   tone?: "info" | "warn" | "danger";
@@ -237,10 +238,10 @@ export class Shell {
     dpad.className = "uw2-touch-dpad";
     dpad.hidden = true;
     const dirSpecs: Array<[string, number, string]> = [
-      ["up", 0x1e, "▲"],
-      ["left", 0x1d, "◀"],
-      ["right", 0x1c, "▶"],
-      ["down", 0x1f, "▼"],
+      ["up", Key.UP, "▲"],
+      ["left", Key.LEFT, "◀"],
+      ["right", Key.RIGHT, "▶"],
+      ["down", Key.DOWN, "▼"],
     ];
     const dirBtns: HTMLButtonElement[] = [];
     const clearDpadButtons = () => {

@@ -9,17 +9,16 @@ import { colonyEntry } from "../../game/list_rows.ts";
 import { WorldConst, appendTradeLog, getPortEcoExtra, heroFleet, isWorldCellExplored, markExploreLocationNode, promoteUsedShipCache, shiftUsedShipCache } from "../../model/world_helpers.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { nameItems } from "../../data/name_items.ts";
-import { seaS16, seaUmin } from "./util.ts";
 import type { SeaLandInfo } from "./types.ts";
 
 export const dockingMethods = {
 
-  // ================= 靠港 0fea:c0d9 = 1bf79 =================
+  // 靠港
   async dock(preferPortId: number | null = null): Promise<void> {
     const m = this.m, g = m.globals, F = this.fleet, T = DOCK_OFFSETS;
     let cx = (Math.trunc(this.wx(F) / 24) % 30) - 1, cy = (Math.trunc(this.wy(F) / 24) % 45) - 1;
     cx = cx < 0 ? 0 : cx > 0x1b ? 0x1b : cx; cy = cy < 0 ? 0 : cy > 0x2a ? 0x2a : cy;
-    const rx = seaS16((this.wx(F) % 0x2d0) - 24 * cx), ry = seaS16(this.wy(F) - 24 * cy);
+    const rx = (this.wx(F) % 0x2d0) - 24 * cx, ry = this.wy(F) - 24 * cy;
     const passes = preferPortId !== null ? [preferPortId, null] : [null];
     for (const targetId of passes) {
       for (const { dx, dy } of T) {
@@ -27,10 +26,10 @@ export const dockingMethods = {
         if (x < 0 || x >= 0x60 || y < 0 || y >= 0x60) continue;
         const t = this.map[y * 0x60 + x];
         if (t !== 0x74 && t !== 0x78) continue;
-        const pid = this.portIdAt(this.wx(F) + dx, this.wy(F) + dy) & 0xff;
+        const pid = this.portIdAt(this.wx(F) + dx, this.wy(F) + dy);
         if (targetId !== null && pid !== targetId) continue;
         g.port = pid;
-        if (!(await this.askDock())) { g.port = 0xff; return; }
+        if (!(await this.askDock())) { g.port = null; return; }
         g.seaFlags2 |= 0x20;
         this.resetDelegateRouteState(null);
         appendTradeLog(m, this.c.rt!, 0, g.daysAtSea, 0, 0, g.port);
@@ -43,75 +42,75 @@ export const dockingMethods = {
 
   portIdAt(x: number, y: number): number {
     const m = this.m;
-    for (let i = 0; i < 0x82; i++) { const R = m.port(i); if (R.x === (x & 0xffff) && R.y === (y & 0xffff)) return i; }
+    for (let i = 0; i < 0x82; i++) { const R = m.port(i); if (R.x === x && R.y === y) return i; }
     return 0xffff;
   },
 
   async askDock(): Promise<number> {
-    const message = this.c.message!, menu = this.c.menu!, win = this.c.win!;
+    const message = this.c.message!, menu = this.c.menu!;
     this.b.crewSpeaks();
     message(MessageId.ConfirmDockAtPort, this.m.currentPort().name);
     const r = await menu.yesNo();
-    await win.close();
+    this.ui.primitives.endTalk();
     return r;
   },
 
   async arrival(): Promise<void> {
-    const m = this.m, g = m.globals, rng = this.c.sys.rng, port = g.port;
+    const m = this.m, g = m.globals, rng = this.c.sys.rng, port = g.port!;
     const R0 = m.port(port);
     R0.region |= 0x50;
     g.seaFlags2 |= 0x20;
     g.weather &= 0xc0;
     this.c.sfx?.off();
-    const a = seaUmin(g.daysAtSea, 0x46), b2 = seaUmin(g.daysAtSea, 0x64);
-    const g2 = Math.imul(b2, b2) & 0xffff, g1 = (Math.imul(a, a) << 1) & 0xffff;
+    const a = Math.min(g.daysAtSea, 0x46), b2 = Math.min(g.daysAtSea, 0x64);
+    const g2 = b2 * b2, g1 = (a * a) << 1;
     const H = m.heroPerson();
     if (this.levelUp(H, g1)) await this.levelMsg(H, 0);
     for (let k = 0; k < 0x1e; k++) {
-      const n = m.partyCrew(k); if (n === 0xff) continue;
+      const n = m.partyCrew(k); if (n === null) continue;
       const P = m.person(n), j = P.role;
       if (j === 2 || j === 3) { if (this.levelUp(P, g1)) await this.levelMsg(P, 1); }
       else if (this.levelUp(P, g2)) await this.levelMsg(P, 2);
     }
     this.locationBits();
     if (port >= 0x64) return;
-    let si = 0; while (si < 3 && m.usedShipCache(si).port !== port) si++;
-    if (si < 3) { promoteUsedShipCache(m, si); return; }
+    let cacheIdx = 0; while (cacheIdx < 3 && m.usedShipCache(cacheIdx).port !== port) cacheIdx++;
+    if (cacheIdx < 3) { promoteUsedShipCache(m, cacheIdx); return; }
     shiftUsedShipCache(m);
     const c0 = m.usedShipCache(0);
     c0.port = port;
-    for (let i = 0; i < 5; i++) c0.setShipTypes(i, 0xff);
+    for (let i = 0; i < 5; i++) c0.setShipTypes(i, null);
     const E = m.portEconomy(port), yard = USED_SHIPYARD;
     const types = yard.typeIdsByRegion[getPortEcoExtra(E).shipRegion] ?? [];
-    let di = 8;
-    for (let i = 0; i < 8; i++) { const t = types[i]; if (t == null || ((10 * m.shipType(t).shipClass) & 0xffff) > E.industry) di--; }
+    let typeCount = 8;
+    for (let i = 0; i < 8; i++) { const t = types[i]; if (t == null || (10 * m.shipType(t).shipClass) > E.industry) typeCount--; }
     let k = 0;
-    if (di) for (let n = 0; n < 3; n++) c0.setShipTypes(k++, types[rng.random(di) & 0xff] ?? 0xff);
-    for (let n = 0; n < 2; n++) c0.setShipTypes(k++, yard.typeIdsByCommerce[rng.random(Math.floor(seaUmin(E.commerce, 0x2a8) / 0x28) + 1) & 0xff]);
+    if (typeCount) for (let n = 0; n < 3; n++) c0.setShipTypes(k++, types[rng.random(typeCount)] ?? null);
+    for (let n = 0; n < 2; n++) c0.setShipTypes(k++, yard.typeIdsByCommerce[rng.random(Math.floor(Math.min(E.commerce, 0x2a8) / 0x28) + 1)]);
   },
 
   levelUp(P: PersonView, g: number): number {
     const rng = this.c.sys.rng;
     let n = 0;
-    P.navExp = (P.navExp + g) & 0xffff;
+    P.navExp = P.navExp + g;
     for (;;) {
-      const lv = P.navLevel, need = seaS16(Math.imul(seaUmin(lv, 0x12) * seaUmin(lv, 0x12), 0x1e));
-      if (need > seaS16(P.navExp)) break;
+      const lv = P.navLevel, need = Math.min(lv, 0x12) * Math.min(lv, 0x12) * 0x1e;
+      if (need > P.navExp) break;
       if (lv === 0x64) { P.navExp = 0; break; }
-      n++; P.navExp = (P.navExp - need) & 0xffff; P.navLevel = lv + 1;
+      n++; P.navExp = P.navExp - need; P.navLevel = lv + 1;
     }
-    if (n) for (let i = 0; i < 4; i++) { const v = P.getStats(i); P.setStats(i, v + seaUmin(rng.random(3), (100 - v) & 0xffff)); }
+    if (n) for (let i = 0; i < 4; i++) { const v = P.getStats(i); P.setStats(i, v + Math.min(rng.random(3), 100 - v)); }
     return n;
   },
 
   async levelMsg(P: PersonView, kind: number): Promise<void> {
-    const m = this.m, sys = this.c.sys, textOut = this.c.textOut!, printf = this.c.printf!, menu = this.c.menu!, win = this.c.win!, rng = sys.rng;
+    const m = this.m, sys = this.c.sys, textOut = this.c.textOut!, printf = this.c.printf!, menu = this.c.menu!, rng = sys.rng;
     const p = this.b.crewSpeaks();
     textOut.puts(p !== 0xff && m.person(p).ref === P.ref ? this.SS.assistant : kind === 0 ? this.SS.captainT : P.givenName);
     textOut.puts(this.SS.levelUp);
     let up = 0;
     for (let i = 0; i < 3; i++) {
-      const cur = P.getStats(i), v = seaUmin(rng.random(3), (100 - cur) & 0xffff) & 0xff;
+      const cur = P.getStats(i), v = Math.min(rng.random(3), 100 - cur);
       if (!v) continue;
       printf(this.SS.listSep, nameItems(this.c, "stats")[i] ?? "");
       P.setStats(i, cur + v); up = 1;
@@ -120,7 +119,7 @@ export const dockingMethods = {
     this.c.sfx?.voice(0x0c2e); this.c.sfx?.note(0x3c);
     await sys.waitTicks(0x14);
     this.c.sfx?.off();
-    await menu.waitPrompt(); await win.close();
+    await menu.waitPrompt(); this.ui.primitives.endTalk();
   },
 
   locationBits(): void {
@@ -135,13 +134,14 @@ export const dockingMethods = {
     const m = this.m;
     let ok = 0;
     for (let i = 0; i < 0x1e; i++) {
-      const n = m.partyCrew(i); if (n === 0xff) continue;
+      const n = m.partyCrew(i); if (n === null) continue;
       if (m.person(n).role === 3) { if (m.person(n).skills & 0x10) ok = 1; break; }
     }
     if (!ok) { await this.crewSay(0x358, 0x357); return 0; }
-    const si = await this.b.listSel().select(0x85, this.knownPorts());
-    if (si < 0) return 0;
-    const pid = this.c.persons![si] & 0xff, R = m.port(pid), F = heroFleet(m);
+    const ports = this.knownPorts();
+    const pick = await this.b.listSel().select(0x85, ports);
+    if (pick < 0) return 0;
+    const pid = ports[pick], R = m.port(pid), F = heroFleet(m);
     this.resetDelegateRouteState(pid);
     F.destX = R.x; F.destY = R.y;
     F.routeFlags = 0x4000; F.mission = 0;
@@ -149,10 +149,11 @@ export const dockingMethods = {
     return 1;
   },
 
-  knownPorts(): number {
-    const m = this.m, P = this.c.persons!; let n = 0;
-    for (let i = 0; i < 0x82; i++) if (m.port(i).region & 0x10) P[n++] = i;
-    return n;
+  // 去过的港口
+  knownPorts(): number[] {
+    const m = this.m, L: number[] = [];
+    for (let i = 0; i < 0x82; i++) if (m.port(i).region & 0x10) L.push(i);
+    return L;
   },
 
   // ================= 现代 HUD 情境探测与一键行动辅助 =================
@@ -161,13 +162,13 @@ export const dockingMethods = {
     if (!this.map || (g.seaFlags2 & SeaFlag2.LANDED_MASK)) return null;
     let cx = (Math.trunc(this.wx(F) / 24) % 30) - 1, cy = (Math.trunc(this.wy(F) / 24) % 45) - 1;
     cx = cx < 0 ? 0 : cx > 0x1b ? 0x1b : cx; cy = cy < 0 ? 0 : cy > 0x2a ? 0x2a : cy;
-    const rx = seaS16((this.wx(F) % 0x2d0) - 24 * cx), ry = seaS16(this.wy(F) - 24 * cy);
+    const rx = (this.wx(F) % 0x2d0) - 24 * cx, ry = this.wy(F) - 24 * cy;
     for (const { dx, dy } of T) {
       const x = dx + rx, y = dy + ry;
       if (x < 0 || x >= 0x60 || y < 0 || y >= 0x60) continue;
       const t = this.map[y * 0x60 + x];
       if (t !== 0x74 && t !== 0x78) continue;
-      const pid = this.portIdAt(this.wx(F) + dx, this.wy(F) + dy) & 0xff;
+      const pid = this.portIdAt(this.wx(F) + dx, this.wy(F) + dy);
       if (pid < WorldConst.TOTAL_PORTS) return pid;
     }
     return null;
@@ -183,14 +184,14 @@ export const dockingMethods = {
     const offsets = LANDING_OFFSETS;
     let cx = (Math.trunc(this.wx(F) / 24) % 30) - 1, cy = (Math.trunc(this.wy(F) / 24) % 45) - 1;
     cx = cx < 0 ? 0 : cx > 0x1b ? 0x1b : cx; cy = cy < 0 ? 0 : cy > 0x2a ? 0x2a : cy;
-    const bx = seaS16((this.wx(F) % 0x2d0) - 24 * cx), by = seaS16(this.wy(F) - 24 * cy);
+    const offsetX = (this.wx(F) % 0x2d0) - 24 * cx, offsetY = this.wy(F) - 24 * cy;
     const validIndices: number[] = [];
     let discoveryName = "";
     let idx = 0;
     for (let d = 0; d < 8; d++) {
       if (d < 2 ? !(ry > 0) : d < 4 ? !(rx < 0x16) : d < 6 ? !(ry < 0x16) : !(rx > 0)) continue;
       const x = rx + offsets[d].dx, y = ry + offsets[d].dy;
-      const t = this.map[((y - ry + by) * 0x60 + (x - rx + bx)) & 0xffff] ?? 0;
+      const t = this.map[(y - ry + offsetY) * 0x60 + (x - rx + offsetX)] ?? 0;
       if (t === 0x41 || t === 0x49 || t === 0x51 || t === 0x59 || (t >= 0x7c && t < 0x80)) {
         validIndices.push(idx);
         if (!discoveryName) {
@@ -212,7 +213,7 @@ export const dockingMethods = {
     const m = this.m;
     if (m.globals.seaFlags2 & SeaFlag2.LANDED_MASK) return false;
     for (let i = 0; i < 0x1e; i++) {
-      const n = m.partyCrew(i); if (n === 0xff) continue;
+      const n = m.partyCrew(i); if (n === null) continue;
       if (m.person(n).role === 3) return Boolean(m.person(n).skills & SkillFlag.SURVEY);
     }
     return false;
@@ -231,7 +232,7 @@ export const dockingMethods = {
     for (let i = 0; i < WorldConst.TOTAL_PORTS; i++) {
       const P = m.port(i);
       if (!(P.region & WorldConst.PORT_DISCOVERED_BIT)) continue;
-      if (Math.abs(seaS16(P.x) - seaS16(F.destX)) <= 2 && Math.abs(seaS16(P.y) - seaS16(F.destY)) <= 2) {
+      if (Math.abs(P.x - F.destX) <= 2 && Math.abs(P.y - F.destY) <= 2) {
         return cleanText(P.name);
       }
     }
@@ -245,7 +246,7 @@ export const dockingMethods = {
     const R = m.port(portId);
     if (!(R.region & WorldConst.PORT_DISCOVERED_BIT)) return 0;
     const F = heroFleet(m);
-    this.resetDelegateRouteState(portId & 0xff);
+    this.resetDelegateRouteState(portId);
     F.destX = R.x; F.destY = R.y;
     F.routeFlags = 0x4000; F.mission = 0;
     m.globals.seaFlags2 = (m.globals.seaFlags2 & 0xdf) | 0x80;
@@ -258,7 +259,7 @@ export const dockingMethods = {
     this.seaPanel();
   },
 
-  // ================= 停船 / 出航 20ee3 =================
+  // 停船 / 出航
   async stopToggle(): Promise<void> {
     const g = this.m.globals;
     const stopped = Boolean(g.seaFlags2 & 0x20);

@@ -31,7 +31,7 @@ export class PortMove {
     return g;
   }
 
-  // 能否从主角目前位置走到入口 k (4 方向 BFS; 主角每步只走上下左右一格, 66be 被挡住时也只横移一格)
+  // 能否从主角目前位置走到入口 k (4 方向 BFS; 主角每步只走上下左右一格, 被挡住时也只横移一格)
   static reachable(p: PortScene, k: number): boolean {
     const G = PortMove.guards(p);
     const tx = p.entrance(k)[0];
@@ -54,7 +54,7 @@ export class PortMove {
     seen[q[0]] = 1;
     for (let h = 0; h < q.length; h++) {
       const x = q[h] % PM_W;
-      const y = (q[h] / PM_W) | 0;
+      const y = Math.trunc(q[h] / PM_W);
       for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
         const nx = x + dx;
         const ny = y + dy;
@@ -69,7 +69,7 @@ export class PortMove {
     return false;
   }
 
-  // 瞬移到入口 k: 主角座标 = 入口, 窗口照 8c53 的规则, [bdba]; 然后 1b1a3 (清缓存、画地图、主角朝下)。之后由调用端照原版进门 (1b6ba)
+  // 瞬移到入口 k: 主角座标 = 入口, 窗口照进港的规则; 然后清缓存、画地图、主角朝下。之后由调用端照原版进门
   static teleport(p: PortScene, k: number): void {
     const ex = p.entrance(k)[0];
     const rawEy = p.entrance(k)[1];
@@ -82,7 +82,7 @@ export class PortMove {
     p.hx = ex - vx;
     p.hy = ey - vy;
     p.viewBufOffset = vy * PM_W + vx;
-    p.redraw();                                                        // 0fea:b303 = 1b1a3
+    p.redraw();
   }
 
   // 门口那一格的行人挪到最近的空格 (4 方向 BFS, 上/右/下/左; 地形可走、x,y < 0x5e、离主角 ≥ 3 格 (切比雪夫距离)、不在其他行人 ±1)
@@ -105,7 +105,7 @@ export class PortMove {
       seen[q[0]] = 1;
       for (let h = 0; h < q.length; h++) {
         const x = q[h] % PM_W;
-        const y = (q[h] / PM_W) | 0;
+        const y = Math.trunc(q[h] / PM_W);
         if (h && free(x, y)) {
           p.setNpc(b, 0, x);
           p.setNpc(b, 1, y);

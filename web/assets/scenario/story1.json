@@ -943,7 +943,7 @@
             },
             "h_97": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 0, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 0, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.johnPersonFace"}, "right": 0},
@@ -1365,7 +1365,7 @@
                                                 {"op": "break"}
                                               ],
                                               "else": [
-                                                {"op": "assign", "to": {"variable": "local.johnBattleLevelSelection"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnBattleLevelSelection"}, "right": 1, "wrap": true}},
+                                                {"op": "assign", "to": {"variable": "local.johnBattleLevelSelection"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnBattleLevelSelection"}, "right": 1}},
                                                 {"op": "assign", "to": {"variable": "local.johnInventorySlot"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.johnInventorySlot"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                                                 {
                                                   "op": "if",
@@ -1409,7 +1409,7 @@
                               ]
                             },
                             {"op": "assign", "to": {"variable": "local.johnPirateFame"}, "expression": {"property": {"collection": "heroData", "index": 0, "property": "pirateFame"}}},
-                            {"op": "assign", "to": {"variable": "local.johnPirateFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPirateFame"}, "right": 1000, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.johnPirateFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPirateFame"}, "right": 1000}},
                             {
                               "op": "if",
                               "predicate": {"compare": "ge", "left": {"variableValue": "local.johnPirateFame"}, "right": 50000},
@@ -1421,7 +1421,7 @@
                             {"op": "assign", "to": {"variable": "local.johnAdventureFameField"}, "expression": {"selection": {"collection": "heroData", "index": 0, "property": "adventureFame"}}},
                             {"op": "assign", "to": {"variable": "john.lockeSearchPort"}, "expression": {"variableValue": "local.johnAdventureFameField"}},
                             {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"property": {"collection": "heroData", "index": 0, "property": "adventureFame"}}},
-                            {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnAdventureFame"}, "right": 1000, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnAdventureFame"}, "right": 1000}},
                             {
                               "op": "if",
                               "predicate": {"compare": "ge", "left": {"variableValue": "local.johnAdventureFame"}, "right": 50000},
@@ -1458,7 +1458,7 @@
                         {"op": "say", "win": 2, "face": 33, "text": "姊姊和外甥都没认出我，可见我的改装技术很高明。", "wait": true},
                         {"op": "say", "win": 2, "face": 0, "text": "别管别的事，去皇宫要紧，快换衣服。", "wait": true},
                         {"op": "music", "song": 16},
-                        {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 60, "property": "face"}}, "right": 32, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 60, "property": "face"}}, "right": 32}},
                         {
                           "op": "if",
                           "predicate": {"compare": "ne", "left": {"variableValue": "local.johnPersonFace"}, "right": 0},
@@ -1495,7 +1495,7 @@
                                     {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "fleet"}}, "expression": 60},
                                     {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "stayPort"}}, "expression": 255},
                                     {"op": "assign", "to": {"variable": "local.johnPersonBattleLevel"}, "expression": {"property": {"collection": "persons", "index": 0, "property": "battleLevel"}}},
-                                    {"op": "assign", "to": {"variable": "local.johnPersonBattleLevel"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonBattleLevel"}, "right": 1, "wrap": true}},
+                                    {"op": "assign", "to": {"variable": "local.johnPersonBattleLevel"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonBattleLevel"}, "right": 1}},
                                     {
                                       "op": "if",
                                       "predicate": {"compare": "ge", "left": {"variableValue": "local.johnPersonBattleLevel"}, "right": 101},
@@ -1590,7 +1590,7 @@
                                       "op": "if",
                                       "predicate": {"compare": "ne", "left": {"variableValue": "local.johnCrewMemberId"}, "right": 71},
                                       "then": [
-                                        {"op": "assign", "to": {"variable": "local.johnLockeSearchPort"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnLockeSearchPort"}, "right": 1, "wrap": true}},
+                                        {"op": "assign", "to": {"variable": "local.johnLockeSearchPort"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnLockeSearchPort"}, "right": 1}},
                                         {"op": "assign", "to": {"variable": "john.lockeSearchPort"}, "expression": {"variableValue": "local.johnLockeSearchPort"}},
                                         {"op": "assign", "to": {"variable": "local.johnCrewRosterSlot"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "crewIds[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.johnCrewRosterSlot"}, "collection": "party", "property": "crewIds[0]"}}, "right": 1}}}},
                                         {
@@ -1861,7 +1861,7 @@
             },
             "h_151": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 0, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 0, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.johnPersonFace"}, "right": 0},
@@ -2573,9 +2573,9 @@
                           "then": [
                             {"op": "assign", "to": {"variable": "local.johnCurrentCurrentPort4"}, "expression": {"variableValue": "local.johnCurrentCurrentPort3"}},
                             {"op": "assign", "to": {"variable": "local.johnVoyageDateYear"}, "expression": {"variableValue": "local.johnCurrentCurrentPort3"}},
-                            {"op": "assign", "to": {"variable": "local.johnVoyageDateYear"}, "expression": {"arithmetic": "div", "left": {"variableValue": "local.johnVoyageDateYear"}, "right": 5, "wrap": true}},
-                            {"op": "assign", "to": {"variable": "local.johnVoyageDateYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.johnVoyageDateYear"}, "right": 5, "wrap": true}},
-                            {"op": "assign", "to": {"variable": "local.johnEventConditionValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.johnCurrentCurrentPort4"}, "right": {"variableValue": "local.johnVoyageDateYear"}, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.johnVoyageDateYear"}, "expression": {"arithmetic": "div", "left": {"variableValue": "local.johnVoyageDateYear"}, "right": 5}},
+                            {"op": "assign", "to": {"variable": "local.johnVoyageDateYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.johnVoyageDateYear"}, "right": 5}},
+                            {"op": "assign", "to": {"variable": "local.johnEventConditionValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.johnCurrentCurrentPort4"}, "right": {"variableValue": "local.johnVoyageDateYear"}}},
                             {"op": "say", "win": 2, "face": 31, "text": "喂，老板，你有没有见过叫卡特琳娜的女海盗。", "wait": true},
                             {"op": "say", "win": 0, "text": "是那个把葡萄牙人视做眼中钉的女海盗吗？最近没有听到她的任何消息。", "wait": true},
                             {"op": "say", "win": 2, "face": 32, "text": "那么，你知道萨莎姑娘的事吗？", "wait": true},
@@ -2634,9 +2634,9 @@
                       "then": [
                         {"op": "assign", "to": {"variable": "local.johnCurrentCurrentPortValue"}, "expression": {"variableValue": "local.johnCurrentCurrentPort3"}},
                         {"op": "assign", "to": {"variable": "local.johnVoyageDateYear"}, "expression": {"variableValue": "local.johnCurrentCurrentPort3"}},
-                        {"op": "assign", "to": {"variable": "local.johnVoyageDateYear"}, "expression": {"arithmetic": "div", "left": {"variableValue": "local.johnVoyageDateYear"}, "right": 5, "wrap": true}},
-                        {"op": "assign", "to": {"variable": "local.johnVoyageDateYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.johnVoyageDateYear"}, "right": 5, "wrap": true}},
-                        {"op": "assign", "to": {"variable": "local.johnEventConditionValueValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.johnCurrentCurrentPortValue"}, "right": {"variableValue": "local.johnVoyageDateYear"}, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.johnVoyageDateYear"}, "expression": {"arithmetic": "div", "left": {"variableValue": "local.johnVoyageDateYear"}, "right": 5}},
+                        {"op": "assign", "to": {"variable": "local.johnVoyageDateYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.johnVoyageDateYear"}, "right": 5}},
+                        {"op": "assign", "to": {"variable": "local.johnEventConditionValueValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.johnCurrentCurrentPortValue"}, "right": {"variableValue": "local.johnVoyageDateYear"}}},
                         {"op": "say", "win": 2, "face": 31, "text": "喂，老板，你有没有见过叫卡特琳娜的女海盗。", "wait": true},
                         {"op": "say", "win": 0, "text": "是那个把葡萄牙人视做眼中钉的女海盗吗？最近没有听到她的任何消息。", "wait": true},
                         {"op": "say", "win": 2, "face": 32, "text": "那么，你知道萨莎姑娘的事吗？", "wait": true},
@@ -2802,7 +2802,7 @@
             },
             "h_81": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 0, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 0, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.johnPersonFace"}, "right": 0},
@@ -2858,7 +2858,7 @@
             },
             "h_91": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 0, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 0, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.johnPersonFace"}, "right": 0},
@@ -3168,18 +3168,18 @@
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.john.massawaDefenseRequest"}, "right": 0},
                   "then": [
                     {"op": "assign", "to": {"variable": "local.johnCurrentYear"}, "expression": {"system": "year"}},
-                    {"op": "assign", "to": {"variable": "local.johnYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.johnCurrentYear"}, "right": 12, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.johnYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.johnCurrentYear"}, "right": 12}},
                     {"op": "assign", "to": {"variable": "local.johnCurrentMonth"}, "expression": {"system": "month"}},
-                    {"op": "assign", "to": {"variable": "local.johnYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnYear"}, "right": {"variableValue": "local.johnCurrentMonth"}, "wrap": true}},
-                    {"op": "assign", "to": {"variable": "local.johnStaffWaitUntilMonth"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnYear"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.johnYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnYear"}, "right": {"variableValue": "local.johnCurrentMonth"}}},
+                    {"op": "assign", "to": {"variable": "local.johnStaffWaitUntilMonth"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnYear"}, "right": 1}},
                     {"op": "assign", "to": {"variable": "john.staffWaitUntilMonth"}, "expression": {"variableValue": "local.johnStaffWaitUntilMonth"}},
                     {"op": "assign", "to": {"flag": "chapter.john.massawaDefenseRequest"}, "expression": 1}
                   ]
                 },
                 {"op": "assign", "to": {"variable": "local.johnCurrentYear2"}, "expression": {"system": "year"}},
-                {"op": "assign", "to": {"variable": "local.johnDay"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.johnCurrentYear2"}, "right": 12, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.johnDay"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.johnCurrentYear2"}, "right": 12}},
                 {"op": "assign", "to": {"variable": "local.johnCurrentMonth2"}, "expression": {"system": "month"}},
-                {"op": "assign", "to": {"variable": "local.johnStaffWaitLastCheck"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnDay"}, "right": {"variableValue": "local.johnCurrentMonth2"}, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.johnStaffWaitLastCheck"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnDay"}, "right": {"variableValue": "local.johnCurrentMonth2"}}},
                 {"op": "assign", "to": {"variable": "john.staffWaitLastCheck"}, "expression": {"variableValue": "local.johnStaffWaitLastCheck"}},
                 {"op": "assign", "to": {"variable": "local.johnCurrentDay2"}, "expression": {"system": "day"}},
                 {
@@ -3208,10 +3208,10 @@
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.john.massawaDefenseRequest"}, "right": 0},
                   "then": [
                     {"op": "assign", "to": {"variable": "local.johnCurrentYear"}, "expression": {"system": "year"}},
-                    {"op": "assign", "to": {"variable": "local.johnYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.johnCurrentYear"}, "right": 12, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.johnYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.johnCurrentYear"}, "right": 12}},
                     {"op": "assign", "to": {"variable": "local.johnCurrentMonth"}, "expression": {"system": "month"}},
-                    {"op": "assign", "to": {"variable": "local.johnYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnYear"}, "right": {"variableValue": "local.johnCurrentMonth"}, "wrap": true}},
-                    {"op": "assign", "to": {"variable": "local.johnStaffWaitUntilMonth"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnYear"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.johnYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnYear"}, "right": {"variableValue": "local.johnCurrentMonth"}}},
+                    {"op": "assign", "to": {"variable": "local.johnStaffWaitUntilMonth"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnYear"}, "right": 1}},
                     {"op": "assign", "to": {"variable": "john.staffWaitUntilMonth"}, "expression": {"variableValue": "local.johnStaffWaitUntilMonth"}},
                     {"op": "assign", "to": {"variable": "local.johnCurrentDay5"}, "expression": {"system": "day"}},
                     {"op": "assign", "to": {"variable": "john.staffWaitLastCheck"}, "expression": {"variableValue": "local.johnCurrentDay5"}},
@@ -3305,7 +3305,7 @@
                         }
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "le", "left": {"variableValue": "local.johnPersonId"}, "right": 119},
@@ -3532,7 +3532,7 @@
                         }
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "le", "left": {"variableValue": "local.johnPersonId"}, "right": 119},
@@ -3604,7 +3604,7 @@
                       "op": "if",
                       "predicate": {"compare": "ne", "left": {"variableValue": "local.johnInventoryItemId"}, "right": 255},
                       "then": [
-                        {"op": "assign", "to": {"variable": "local.johnSlotIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnSlotIndex"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.johnSlotIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnSlotIndex"}, "right": 1}},
                         {
                           "op": "if",
                           "predicate": {"compare": "ge", "left": {"variableValue": "local.johnSlotIndex"}, "right": 20},
@@ -3722,7 +3722,7 @@
                         {"op": "break"}
                       ],
                       "else": [
-                        {"op": "assign", "to": {"variable": "local.johnNameSelection"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnNameSelection"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.johnNameSelection"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnNameSelection"}, "right": 1}},
                         {"op": "assign", "to": {"variable": "local.johnInventorySlot"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.johnInventorySlot"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                         {
                           "op": "if",
@@ -3734,7 +3734,7 @@
                             {"op": "msg_expand", "text": "艾克斯"},
                             {"op": "rename", "selection": {"selection": {"collection": "ports", "index": 74, "property": "name"}}},
                             {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"property": {"collection": "heroData", "index": 0, "property": "adventureFame"}}},
-                            {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnAdventureFame"}, "right": 5000, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnAdventureFame"}, "right": 5000}},
                             {
                               "op": "if",
                               "predicate": {"compare": "ge", "left": {"variableValue": "local.johnAdventureFame"}, "right": 50000},
@@ -3761,7 +3761,7 @@
                 {"op": "msg_expand", "text": "艾克斯"},
                 {"op": "rename", "selection": {"selection": {"collection": "ports", "index": 74, "property": "name"}}},
                 {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"property": {"collection": "heroData", "index": 0, "property": "adventureFame"}}},
-                {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnAdventureFame"}, "right": 5000, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnAdventureFame"}, "right": 5000}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ge", "left": {"variableValue": "local.johnAdventureFame"}, "right": 50000},
@@ -3853,7 +3853,7 @@
                   "op": "if",
                   "predicate": {"compare": "le", "left": {"variableValue": "local.johnCurrentCurrentPort"}, "right": 93},
                   "then": [
-                    {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 0, "property": "face"}}, "right": 15, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 0, "property": "face"}}, "right": 15}},
                     {
                       "op": "if",
                       "predicate": {"compare": "eq", "left": {"variableValue": "local.johnPersonFace"}, "right": 0},
@@ -3874,9 +3874,9 @@
                             {"op": "say", "win": 2, "face": 0, "text": "原来如此，那是我们约定的事嘛。跟你离别我觉得很难过，但没有办法！", "wait": true},
                             {"op": "say", "win": 1, "face": 31, "text": "日本有个叫长崎的港口，我送你到那里吧！", "wait": true},
                             {"op": "say", "win": 1, "face": 32, "text": "请原谅。", "wait": true},
-                            {"op": "assign", "to": {"variable": "local.johnPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": 98, "property": "region"}}, "right": 208, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.johnPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": 98, "property": "region"}}, "right": 208}},
                             {"op": "assign", "to": {"property": {"collection": "ports", "index": 98, "property": "region"}}, "expression": {"variableValue": "local.johnPortRegion"}},
-                            {"op": "assign", "to": {"variable": "local.johnPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": 99, "property": "region"}}, "right": 208, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.johnPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": 99, "property": "region"}}, "right": 208}},
                             {"op": "assign", "to": {"property": {"collection": "ports", "index": 99, "property": "region"}}, "expression": {"variableValue": "local.johnPortRegion"}},
                             {"op": "next_section"}
                           ]
@@ -3959,7 +3959,7 @@
                               "op": "if",
                               "predicate": {"compare": "ne", "left": {"variableValue": "local.johnCrewMemberId"}, "right": 70},
                               "then": [
-                                {"op": "assign", "to": {"variable": "local.johnTradeFameSelection"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnTradeFameSelection"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.johnTradeFameSelection"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnTradeFameSelection"}, "right": 1}},
                                 {"op": "assign", "to": {"variable": "local.johnCrewRosterSlot"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "crewIds[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.johnCrewRosterSlot"}, "collection": "party", "property": "crewIds[0]"}}, "right": 1}}}},
                                 {
                                   "op": "if",
@@ -3977,7 +3977,7 @@
                                 {"op": "assign", "to": {"property": {"collection": "persons", "index": 70, "property": "fleet"}}, "expression": 254},
                                 {"op": "assign", "to": {"property": {"collection": "persons", "index": 70, "property": "stayPort"}}, "expression": 254},
                                 {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"property": {"collection": "heroData", "index": 0, "property": "adventureFame"}}},
-                                {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnAdventureFame"}, "right": 1000, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnAdventureFame"}, "right": 1000}},
                                 {
                                   "op": "if",
                                   "predicate": {"compare": "ge", "left": {"variableValue": "local.johnAdventureFame"}, "right": 50000},
@@ -3999,7 +3999,7 @@
                         {"op": "assign", "to": {"property": {"collection": "persons", "index": 70, "property": "fleet"}}, "expression": 254},
                         {"op": "assign", "to": {"property": {"collection": "persons", "index": 70, "property": "stayPort"}}, "expression": 254},
                         {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"property": {"collection": "heroData", "index": 0, "property": "adventureFame"}}},
-                        {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnAdventureFame"}, "right": 1000, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.johnAdventureFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnAdventureFame"}, "right": 1000}},
                         {
                           "op": "if",
                           "predicate": {"compare": "ge", "left": {"variableValue": "local.johnAdventureFame"}, "right": 50000},
@@ -4060,7 +4060,7 @@
             },
             "h_90": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 0, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.johnPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 0, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.johnPersonFace"}, "right": 0},
@@ -4482,7 +4482,7 @@
                         }
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "le", "left": {"variableValue": "local.johnPersonId"}, "right": 119},
@@ -4688,7 +4688,7 @@
                                     }
                                   ]
                                 },
-                                {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1}},
                                 {
                                   "op": "if",
                                   "predicate": {"compare": "le", "left": {"variableValue": "local.johnPersonId"}, "right": 119},
@@ -4820,7 +4820,7 @@
                               "body": [
                                 {"op": "assign", "to": {"property": {"collection": "persons", "index": {"entityIndex": {"entity": {"variableValue": "local.johnPersonStatField"}, "collection": "persons"}}, "property": "stats[0]", "memberIndex": {"arrayMember": {"entity": {"variableValue": "local.johnPersonStatField"}, "collection": "persons", "property": "stats[0]"}}}}, "expression": 10},
                                 {"op": "assign", "to": {"variable": "local.johnPersonStatField"}, "expression": {"selection": {"collection": "persons", "index": {"entityIndex": {"entity": {"variableValue": "local.johnPersonStatField"}, "collection": "persons"}}, "property": "stats[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.johnPersonStatField"}, "collection": "persons", "property": "stats[0]"}}, "right": 1}}}},
-                                {"op": "assign", "to": {"variable": "local.johnFleetId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnFleetId"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.johnFleetId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnFleetId"}, "right": 1}},
                                 {
                                   "op": "if",
                                   "predicate": {"compare": "le", "left": {"variableValue": "local.johnFleetId"}, "right": 5},
@@ -4876,7 +4876,7 @@
                                     }
                                   ]
                                 },
-                                {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1}},
                                 {
                                   "op": "if",
                                   "predicate": {"compare": "le", "left": {"variableValue": "local.johnPersonId"}, "right": 119},
@@ -4937,7 +4937,7 @@
                                   "body": [
                                     {"op": "assign", "to": {"property": {"collection": "persons", "index": {"entityIndex": {"entity": {"variableValue": "local.johnPersonStatField"}, "collection": "persons"}}, "property": "stats[0]", "memberIndex": {"arrayMember": {"entity": {"variableValue": "local.johnPersonStatField"}, "collection": "persons", "property": "stats[0]"}}}}, "expression": 10},
                                     {"op": "assign", "to": {"variable": "local.johnPersonStatField"}, "expression": {"selection": {"collection": "persons", "index": {"entityIndex": {"entity": {"variableValue": "local.johnPersonStatField"}, "collection": "persons"}}, "property": "stats[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.johnPersonStatField"}, "collection": "persons", "property": "stats[0]"}}, "right": 1}}}},
-                                    {"op": "assign", "to": {"variable": "local.johnFleetId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnFleetId"}, "right": 1, "wrap": true}},
+                                    {"op": "assign", "to": {"variable": "local.johnFleetId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnFleetId"}, "right": 1}},
                                     {
                                       "op": "if",
                                       "predicate": {"compare": "le", "left": {"variableValue": "local.johnFleetId"}, "right": 5},
@@ -4993,7 +4993,7 @@
                                         }
                                       ]
                                     },
-                                    {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1, "wrap": true}},
+                                    {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1}},
                                     {
                                       "op": "if",
                                       "predicate": {"compare": "le", "left": {"variableValue": "local.johnPersonId"}, "right": 119},
@@ -5111,7 +5111,7 @@
                                     }
                                   ]
                                 },
-                                {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.johnPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.johnPersonId"}, "right": 1}},
                                 {
                                   "op": "if",
                                   "predicate": {"compare": "le", "left": {"variableValue": "local.johnPersonId"}, "right": 119},

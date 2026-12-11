@@ -35,12 +35,12 @@ export class Gamble {
     return this.ui.workbenches.runGamble?.(this);
   }
 
-  // 2e0b6 洗牌: 0..51 以 random(52) 交换 0xd0 次, 取前 24 张
+  // 洗牌: 0..51 以 random(52) 交换 0xd0 次, 取前 24 张
   shuffle(): number[] {
     const d = Array.from({ length: 0x34 }, (_, i) => i);
-    for (let n = 0, si = 0; n < 0xd0; si = ++n % 0x34) {
-      const di = this.rng.random(0x34);
-      if (di !== si) [d[si], d[di]] = [d[di], d[si]];
+    for (let n = 0, i = 0; n < 0xd0; i = ++n % 0x34) {
+      const j = this.rng.random(0x34);
+      if (j !== i) [d[i], d[j]] = [d[j], d[i]];
     }
     return d.slice(0, 0x18);
   }

@@ -1,13 +1,12 @@
 // ui/buildings/shipyard.ts — 造船厂一体化工作台与剩余货物分配弹窗
 import { figureheadItems, hullMaterialItems } from "../../data/name_items.ts";
 import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
-import { findShipRecord, getPortEcoExtra, heroOrDockSlot, setPortBuildDays } from "../../model/world_helpers.ts";
-import { domS16 } from "../../domain/economy.ts";
+import { findShipRecord, getPortEcoExtra, heroOrDockSlot } from "../../model/world_helpers.ts";
 import { cleanText, singleLine } from "../../text/text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import type { ShipTypeView, ShipView } from "../../model/schema_views.ts";
-import { capMsg, createWorkbenchShell, fmtMoneyPill, plUmin, renderUnifiedInvestPane } from "./shared.ts";
+import { capMsg, createWorkbenchShell, fmtMoneyPill, renderUnifiedInvestPane } from "./shared.ts";
 import {
   mountNegotiateAndNameBox,
   mountShipDesignControls,
@@ -31,7 +30,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
   const tabLabels = [...SHIPYARD_TABS];
   const remodelLabels = [...REMODEL_TABS];
   const initGreet = capMsg(c, 0x4d);
-  // MAIN.EXE DS:b2c0: the 25 base ship descriptions are contiguous (MESSAGE 0xa8..0xc0).
+  // the 25 base ship descriptions are contiguous (MESSAGE 0xa8..0xc0).
   const shipTypeDescription = (id: number) => id >= 0 && id < 25 ? capMsg(c, 0xa8 + id) : "";
 
   const matTab = hullMaterialItems(c).slice();
@@ -41,7 +40,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
   // 同一次进造船厂内保留已刷出的最高稀有档位（不因误点页签丢失，未达最高档仍可继续刷升级），且切到无稀有品的子页时清掉旧提示
   const eco = m.portEconomy(b.port), ecoEx = getPortEcoExtra(eco), hero = m.heroPerson(), rng = c.sys.rng;
   const baseFigCount = () => Math.min(8, Math.trunc(eco.commerce / 100) + 1);
-  const baseGunCount = () => Math.min(6, Math.trunc(((eco.industry + eco.commerce) & 0xffff) / 200) + 1);
+  const baseGunCount = () => Math.min(6, Math.trunc((eco.industry + eco.commerce) / 200) + 1);
   let figCount = baseFigCount();
   let gunCount = baseGunCount();
   const specialMsgText = capMsg(c, 0x10a);
@@ -66,14 +65,14 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
   };
 
   const calcQuotedPrice = (rawBasePrice: number, mat?: number): number => {
-    const base = domS16(rawBasePrice);
+    const base = rawBasePrice;
     const effective = mat === undefined
       ? base
-      : ((Math.trunc((base * 4) / 5) + Math.trunc((base * mat) / 10)) & 0xffff);
-    return Math.imul(Math.trunc(Math.imul(b.priceIndex() + 50, effective) / 100), 10) | 0;
+      : Math.trunc((base * 4) / 5) + Math.trunc((base * mat) / 10);
+    return (Math.trunc(((b.priceIndex() + 50) * effective) / 100) * 10) | 0;
   };
   const clampMat = (shipTypeId: number): number => {
-    const matCount = shipTypeId === 0x18 ? 6 : Math.trunc((eco.industry - plUmin(500, eco.industry)) / 200) + 3;
+    const matCount = shipTypeId === 0x18 ? 6 : Math.trunc((eco.industry - Math.min(500, eco.industry)) / 200) + 3;
     return Math.max(0, Math.min(newMat, matCount - 1));
   };
 
@@ -129,7 +128,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
   const scrollMem = createScrollMemory();
 
   for (;;) {
-    let pendingLeftovers: null | { goods: number[]; amt: number[] } = null;
+    let pendingLeftovers: null | { goods: (number | null)[]; amt: number[] } = null;
     let kickedOut = false;
 
     await new Promise<void>(resolve => {
@@ -148,14 +147,13 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
       const selByTab = new Map<number, number>();
 
       const getFleetSlots = () => {
-        const n = b.fleetShips();
-        return Array.from({ length: n }, (_, i) => c.persons![i] & 0xff);
+        return b.fleetSlots();
       };
 
       const getBuildableTypes = () => {
         const ind = eco.industry;
         const row = b.BT.availableShipTypeIds[ecoEx.shipRegion] ?? [];
-        return row.filter(t => ((10 * m.shipType(t).shipClass) & 0xffff) <= ind);
+        return row.filter(t => (10 * m.shipType(t).shipClass) <= ind);
       };
 
       const getUsedShips = () => {
@@ -163,7 +161,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
         const out: { cacheIdx: number; type: number }[] = [];
         for (let i = 0; i < 5; i++) {
           const t = cache.getShipTypes(i);
-          if (t !== GameConst.EMPTY_SLOT) out.push({ cacheIdx: i, type: t });
+          if (t !== null) out.push({ cacheIdx: i, type: t });
         }
         return out;
       };
@@ -178,19 +176,19 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
 
       const allocShipRecord = (n: number, slotIdx: number, typeId: number, tmpl: ShipView, stype: ShipTypeView, isTrade: boolean, captainId: number, name: string) => {
         const S = heroOrDockSlot(m, slotIdx), M = m.crewSlot(slotIdx);
-        const si = m.ship(n);
-        si.maxGuns = stype.maxGuns;
-        si.type = typeId;
-        si.flags = tmpl.flags;
-        si.maxCrew = tmpl.maxCrew;
-        si.maxCargo = (stype.capacity - si.maxGuns - si.maxCrew) & 0xffff;
-        const d = Math.trunc(9 * stype.durability / 10) & 0xffff;
-        S.maxDurability = (d - Math.trunc((d & 0xff) / 15)) & 0xff;
+        const ship = m.ship(n);
+        ship.maxGuns = stype.maxGuns;
+        ship.type = typeId;
+        ship.flags = tmpl.flags;
+        ship.maxCrew = tmpl.maxCrew;
+        ship.maxCargo = stype.capacity - ship.maxGuns - ship.maxCrew;
+        const d = Math.trunc(9 * stype.durability / 10);
+        S.maxDurability = d - Math.trunc(d / 15);
         S.durability = S.maxDurability;
         S.turn = stype.turn;
         S.propulsion = stype.propulsion;
-        S.guns = plUmin(S.guns, isTrade ? si.maxGuns : 0);
-        S.crew = plUmin(S.crew, isTrade ? si.maxCrew : 0);
+        S.guns = Math.min(S.guns, isTrade ? ship.maxGuns : 0);
+        S.crew = Math.min(S.crew, isTrade ? ship.maxCrew : 0);
         if (!S.crew) M.morale = 0;
         S.ship = n;
         if (!isTrade) S.flags = ShipSlotFlag.ACTIVE;
@@ -198,9 +196,9 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
         M.water = 0; M.food = 0; M.material = 0; M.ammo = 0;
         M.navRatio = 0x19; M.lookRatio = 0x32; M.captain = captainId;
         M.loadTotal = 0; M.figurehead = 0;
-        for (let k = 0; k < GameConst.CARGO_SLOTS; k++) { M.setCargoGoods(k, GameConst.EMPTY_SLOT); M.setCargoAmts(k, 0); }
-        si.name = name;
-        return { S, M, si };
+        for (let k = 0; k < GameConst.CARGO_SLOTS; k++) { M.setCargoGoods(k, null); M.setCargoAmts(k, 0); }
+        ship.name = name;
+        return { S, M, ship };
       };
 
       const remodelSplit = document.createElement("div");
@@ -359,7 +357,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             gGrid.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:6px;";
             for (let v = 1; v <= gunCount; v++) {
               const nm = cleanText(b.BT.cannons[v]);
-              const unitP = domS16(b.BT.cannonPrice[v]);
+              const unitP = b.BT.cannonPrice[v];
               const isRare = v > baseG;
               const gb = document.createElement("button");
               gb.className = `uw2-row-card ${selGun === v ? "selected" : ""}`;
@@ -385,7 +383,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
               emp.textContent = maxG === 0 ? capMsg(c, 0x3fd) : capMsg(c, 0x3fc);
               box.appendChild(emp);
             } else {
-              const unitP = domS16(b.BT.cannonPrice[selGun]);
+              const unitP = b.BT.cannonPrice[selGun];
               const sRow = document.createElement("div");
               sRow.style.cssText = "display:flex;align-items:center;gap:10px;";
               const sl = document.createElement("input");
@@ -408,12 +406,12 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
               buyG.style.alignSelf = "flex-start";
               buyG.textContent = remodelLabels[1];
               buyG.addEventListener("click", () => {
-                const total = Math.imul(gunQty, unitP) | 0;
+                const total = (gunQty * unitP) | 0;
                 if (total > b.money) { notice = capMsg(c, 0xcf); render(); return; }
                 b.money = (b.money - total) | 0;
-                const nextQ = same ? (curG + gunQty) & 0xff : gunQty & 0xff;
+                const nextQ = same ? curG + gunQty : gunQty;
                 slotView.guns = nextQ;
-                slotView.flags = (slotView.flags & ~ShipSlotFlag.CANNON_MASK) | (selGun & 0xff);
+                slotView.flags = (slotView.flags & ~ShipSlotFlag.CANNON_MASK) | selGun;
                 b.p.panels();
                 notice = `${cleanText(b.BT.cannons[selGun])} × ${nextQ}`;
                 render();
@@ -422,7 +420,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             }
           } else if (rmSub === 2) {
             const stype = m.shipType(ship.type);
-            const cost = domS16(stype.price);
+            const cost = stype.price;
             const p = document.createElement("div");
             p.style.fontSize = "14px";
             p.textContent = `${capMsg(c, 0x112, cost)}（当前载货 ${b.cargoUsed(slot)}/${ship.maxCargo}）`;
@@ -435,13 +433,13 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             btn.addEventListener("click", () => {
               if (cost > b.money) { notice = capMsg(c, 0xcf); render(); return; }
               const nextCargo = Math.max(0, stype.capacity - designState.crew - designState.guns);
-              if (domS16(b.cargoUsed(slot)) > domS16(nextCargo)) { notice = capMsg(c, 0x14); render(); return; }
+              if (b.cargoUsed(slot) > nextCargo) { notice = capMsg(c, 0x14); render(); return; }
               b.money = (b.money - cost) | 0;
               ship.maxCargo = nextCargo;
               ship.maxCrew = designState.crew;
               ship.maxGuns = designState.guns;
-              slotView.crew = plUmin(slotView.crew, ship.maxCrew);
-              slotView.guns = plUmin(slotView.guns, ship.maxGuns);
+              slotView.crew = Math.min(slotView.crew, ship.maxCrew);
+              slotView.guns = Math.min(slotView.guns, ship.maxGuns);
               b.p.panels();
               notice = `${cleanText(ship.name)}：载货 ${nextCargo} · 水手 ${designState.crew} · 火炮 ${designState.guns}`;
               render();
@@ -490,7 +488,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
 
           const lt = document.createElement("div");
           lt.className = "uw2-pane-title";
-          lt.textContent = buildDays !== GameConst.EMPTY_SLOT ? `建造中（剩余 ${buildDays} 天）` : `可建造船型（工业 ${eco.industry}）`;
+          lt.textContent = buildDays !== null ? `建造中（剩余 ${buildDays} 天）` : `可建造船型（工业 ${eco.industry}）`;
           left.appendChild(lt);
 
           const list = document.createElement("div");
@@ -515,7 +513,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
 
           const box = document.createElement("div");
           box.className = "uw2-action-box";
-          if (buildDays !== GameConst.EMPTY_SLOT) {
+          if (buildDays !== null) {
             const p = document.createElement("div");
             p.style.cssText = "font-size:14px;color:var(--uw2-ink);";
             p.textContent = buildDays > 0 ? capMsg(c, 0x105, buildDays) : capMsg(c, 0x106, 0);
@@ -554,7 +552,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 if (buildSlot < 0) return;
                 let targetSlot = getFreeFleetSlot();
                 let tradeIn = -1;
-                const freeMateId = b.findMate() ? (b.deliveryCaptain & 0xff) : m.globals.hero;
+                const freeMateId = b.findMate() ? b.deliveryCaptain : m.globals.hero;
                 let capId = freeMateId;
                 if (needPickReplace) {
                   if (replaceSlot < 0) return;
@@ -568,19 +566,19 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 S.flags = (S.flags & 0xdf) | ShipSlotFlag.ACTIVE;
                 M.captain = capId;
                 if (capId !== m.globals.hero) m.person(capId).role = 2;
-                setPortBuildDays(eco, GameConst.EMPTY_SLOT);
+                eco.data.buildDays = null;
 
                 let hasLeftovers = false;
-                const leftData = { goods: new Array(9).fill(0xff), amt: new Array(9).fill(0) };
+                const leftData = { goods: new Array<number | null>(9).fill(null), amt: new Array<number>(9).fill(0) };
                 if (tradeIn >= 0) {
                   // Swap 后 buildSlot 会变成被折抵旧船、targetSlot 为新船；先按原版 transfer(1) 把旧船炮/水手/物资转至新船
                   const oldSlotView = heroOrDockSlot(m, tradeIn), oldCrewSlot = m.crewSlot(tradeIn);
-                  S.guns = plUmin(oldSlotView.guns, newShipRec.maxGuns);
+                  S.guns = Math.min(oldSlotView.guns, newShipRec.maxGuns);
                   S.flags &= ~ShipSlotFlag.CANNON_MASK;
                   if (S.guns) S.flags |= oldSlotView.flags & ShipSlotFlag.CANNON_MASK;
-                  S.crew = plUmin(oldSlotView.crew, newShipRec.maxCrew);
+                  S.crew = Math.min(oldSlotView.crew, newShipRec.maxCrew);
                   M.morale = S.crew ? oldCrewSlot.morale : 0;
-                  if (domS16(b.cargoUsed(tradeIn)) <= domS16(newShipRec.maxCargo)) {
+                  if (b.cargoUsed(tradeIn) <= newShipRec.maxCargo) {
                     M.water = oldCrewSlot.water;
                     M.food = oldCrewSlot.food;
                     M.material = oldCrewSlot.material;
@@ -592,14 +590,14 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                     M.loadTotal = b.loadTotal(buildSlot);
                   } else {
                     let lc = 0;
-                    const pushLeft = (g: number, a: number) => { leftData.goods[lc] = g; leftData.amt[lc] = a & 0xffff; lc++; };
-                    const w = Math.trunc(domS16(oldCrewSlot.water) / 10); if (w) pushLeft(0x80, w);
-                    const f = Math.trunc(domS16(oldCrewSlot.food) / 10); if (f) pushLeft(0x81, f);
+                    const pushLeft = (g: number, a: number) => { leftData.goods[lc] = g; leftData.amt[lc] = a; lc++; };
+                    const w = Math.trunc(oldCrewSlot.water / 10); if (w) pushLeft(0x80, w);
+                    const f = Math.trunc(oldCrewSlot.food / 10); if (f) pushLeft(0x81, f);
                     if (oldCrewSlot.material) pushLeft(0x82, oldCrewSlot.material);
                     if (oldCrewSlot.ammo) pushLeft(0x83, oldCrewSlot.ammo);
                     for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
                       const g = oldCrewSlot.getCargoGoods(k);
-                      if (g !== GameConst.EMPTY_SLOT) pushLeft(g, oldCrewSlot.getCargoAmts(k));
+                      if (g !== null) pushLeft(g, oldCrewSlot.getCargoAmts(k));
                     }
                     hasLeftovers = lc > 0;
                   }
@@ -626,12 +624,12 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const t = types[selIdx];
             const tmpl = m.ship(t + 40);
             const stype = m.shipType(t);
-            const matCount = t === 0x18 ? 6 : Math.trunc((eco.industry - plUmin(500, eco.industry)) / 200) + 3;
+            const matCount = t === 0x18 ? 6 : Math.trunc((eco.industry - Math.min(500, eco.industry)) / 200) + 3;
             if (newMat >= matCount) newMat = matCount - 1;
             if (newMat < 0) newMat = 0;
 
-            const durVal = plUmin(Math.trunc((newMat + 8) * stype.durability / 10), 100);
-            const buildTime = Math.trunc((((100 - Math.trunc(eco.industry / 50)) & 0xffff) * stype.durability) / 100) & 0xff;
+            const durVal = Math.min(Math.trunc((newMat + 8) * stype.durability / 10), 100);
+            const buildTime = Math.trunc(((100 - Math.trunc(eco.industry / 50)) * stype.durability) / 100);
             const listPrice = calcQuotedPrice(stype.price, newMat);
 
             renderShipHeader(art, box, t, cleanText(tmpl.name), `耐久 ${durVal} · 转向 ${stype.turn} · 推进 ${stype.propulsion} · 工期 ${buildTime} 天`);
@@ -640,14 +638,15 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             desc.textContent = shipTypeDescription(t);
             box.appendChild(desc);
 
-            const hasDockSlot = b.freeSlots() > 0 && domS16(c.persons![0]) >= 10;
+            const freeSlot = b.freeSlotList()[0] ?? -1;
+            const hasDockSlot = freeSlot >= 10;
             if (!hasDockSlot) {
               const full = document.createElement("div");
               full.style.cssText = "font-size:13px;font-weight:700;color:#a13626;";
               full.textContent = SHIPYARD_DOCK_FULL;
               box.appendChild(full);
             } else {
-              const buildSlot = c.persons![0];
+              const buildSlot = freeSlot;
               const matRow = document.createElement("div");
               matRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center;";
               const mLbl = document.createElement("span");
@@ -685,18 +684,18 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                   b.tradeSlot = GameConst.EMPTY_SLOT;
                   b.deliverySlot = buildSlot;
                   b.deliveryCaptain = b.port | 0x80;
-                  const { S, M, si } = allocShipRecord(record, buildSlot, t, tmpl, stype, false, b.port | 0x80, shipNameOr(nameTxt, tmpl.name));
+                  const { S, M, ship: rec } = allocShipRecord(record, buildSlot, t, tmpl, stype, false, b.port | 0x80, shipNameOr(nameTxt, tmpl.name));
                   S.flags = ShipSlotFlag.BUILDING;
-                  si.flags = (si.flags & 0xf8) | newMat;
+                  rec.flags = (rec.flags & 0xf8) | newMat;
                   S.maxDurability = durVal;
                   S.durability = durVal;
-                  si.maxCrew = designState.crew;
-                  si.maxGuns = designState.guns;
-                  si.maxCargo = Math.max(0, stype.capacity - designState.crew - designState.guns);
-                  S.crew = plUmin(S.crew, si.maxCrew);
-                  S.guns = plUmin(S.guns, si.maxGuns);
+                  rec.maxCrew = designState.crew;
+                  rec.maxGuns = designState.guns;
+                  rec.maxCargo = Math.max(0, stype.capacity - designState.crew - designState.guns);
+                  S.crew = Math.min(S.crew, rec.maxCrew);
+                  S.guns = Math.min(S.guns, rec.maxGuns);
                   M.captain = b.port | 0x80;
-                  setPortBuildDays(eco, buildTime);
+                  eco.data.buildDays = buildTime;
                   b.p.panels();
                   notice = capMsg(c, 0x106, getPortEcoExtra(eco).buildDays);
                   render();
@@ -740,15 +739,15 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const u = usedList[selIdx];
             const tmpl = m.ship(u.type + 40);
             const stype = m.shipType(u.type);
-            const d0 = Math.trunc(9 * stype.durability / 10) & 0xffff;
-            const usedDur = (d0 - Math.trunc((d0 & 0xff) / 15)) & 0xff;
+            const d0 = Math.trunc(9 * stype.durability / 10);
+            const usedDur = d0 - Math.trunc(d0 / 15);
             renderShipHeader(art, box, u.type, cleanText(tmpl.name), `耐久 ${usedDur} · 转向 ${stype.turn} · 推进 ${stype.propulsion} · 容量 ${stype.capacity}`);
             const desc = document.createElement("div");
             desc.className = "uw2-speech-box";
             desc.textContent = shipTypeDescription(u.type);
             box.appendChild(desc);
 
-            const freeMateCap = b.findMate() ? (b.deliveryCaptain & 0xff) : -1;
+            const freeMateCap = b.findMate() ? b.deliveryCaptain : -1;
             const hasMate = freeMateCap >= 0;
             const needReplace = !hasMate || fleetSlots.length >= 10;
             if (needReplace) {
@@ -796,14 +795,14 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 b.tradeSlot = needReplace ? replaceSlot : GameConst.EMPTY_SLOT;
                 b.deliverySlot = targetSlot;
                 b.deliveryCaptain = capId;
-                const leftData = { goods: new Array(9).fill(0xff), amt: new Array(9).fill(0) };
+                const leftData = { goods: new Array<number | null>(9).fill(null), amt: new Array<number>(9).fill(0) };
                 if (b.tradeSlot !== GameConst.EMPTY_SLOT) b.transfer(0, leftData);
                 allocShipRecord(record, targetSlot, u.type, tmpl, stype, b.tradeSlot !== GameConst.EMPTY_SLOT, capId, shipNameOr(nameTxt, tmpl.name));
                 if (capId !== m.globals.hero) m.person(capId).role = 2;
-                m.usedShipCache(0).setShipTypes(u.cacheIdx, GameConst.EMPTY_SLOT);
+                m.usedShipCache(0).setShipTypes(u.cacheIdx, null);
                 b.fleetRecalc();
                 b.p.panels();
-                if (leftData.goods[0] !== 0xff) { pendingLeftovers = leftData; done(); return; }
+                if (leftData.goods[0] !== null) { pendingLeftovers = leftData; done(); return; }
                 notice = cleanText(tmpl.name);
                 replaceSlot = -1;
                 render();
@@ -823,8 +822,8 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
           list.className = "uw2-list-col";
           fleetSlots.forEach((slot, idx) => {
             const slotView = heroOrDockSlot(m, slot), ship = m.ship(slotView.ship), stype = m.shipType(ship.type);
-            const dmg = domS16(slotView.maxDurability - slotView.durability - slotView.turn - slotView.propulsion + stype.turn + stype.propulsion);
-            const cost = dmg > 0 ? domS16(dmg * 20) : 0;
+            const dmg = slotView.maxDurability - slotView.durability - slotView.turn - slotView.propulsion + stype.turn + stype.propulsion;
+            const cost = dmg > 0 ? dmg * 20 : 0;
             const row = document.createElement("button");
             row.className = `uw2-row-card ${idx === selIdx ? "selected" : ""}`;
             row.style.cssText = "display:flex;justify-content:space-between;align-items:center;";
@@ -848,8 +847,8 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const slotView = heroOrDockSlot(m, slot), ship = m.ship(slotView.ship), stype = m.shipType(ship.type);
             const dur = slotView.durability, maxDur = slotView.maxDurability;
             const turn = slotView.turn, prop = slotView.propulsion;
-            const dmg = domS16(maxDur - dur - turn - prop + stype.turn + stype.propulsion);
-            const cost = dmg > 0 ? domS16(dmg * 20) : 0;
+            const dmg = maxDur - dur - turn - prop + stype.turn + stype.propulsion;
+            const cost = dmg > 0 ? dmg * 20 : 0;
             renderShipHeader(art, box, ship.type, cleanText(ship.name), `耐久 ${dur}/${maxDur} · 转向 ${turn}/${stype.turn} · 推进 ${prop}/${stype.propulsion}`);
 
             const p = document.createElement("div");
@@ -959,7 +958,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
           // ---- 5. 工业投资（与交易所商业投资 1:1 统一面板） ----
           shell.toastEl.textContent = "";
           const curInv = eco.industryInvest;
-          const capAmt = b.money >= GameConst.MAX_INVEST ? GameConst.MAX_INVEST : b.money & 0xffff;
+          const capAmt = b.money >= GameConst.MAX_INVEST ? GameConst.MAX_INVEST : b.money;
           const maxInv = b.isCapital() ? 0 : Math.min(capAmt, Math.max(0, GameConst.MAX_INVEST - curInv));
           if (investAmt > maxInv) investAmt = maxInv;
           const blockMsg = b.isCapital() ? capMsg(c, 2) : curInv >= GameConst.MAX_INVEST ? (investReply || capMsg(c, 7)) : "";

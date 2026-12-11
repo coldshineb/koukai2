@@ -14,7 +14,7 @@ export const windowsMethods = {
     return sailingWindFactor(relativeHeading, buildLevel);
   },
 
-  // ================= 1b8c8 后半: 指令按钮 n (0..3) =================
+  // 后半: 指令按钮 n (0..3)
   async button(n: number): Promise<void> {
     const { menu } = this.c;
     const mnu = menu! as unknown as { wideAnchorCmd: number };
@@ -31,18 +31,18 @@ export const windowsMethods = {
     }
   },
 
-  // seg0:9396 按钮凹下
+  // 按钮凹下
 
-  // seg0:937e 还原 (2997)
+  // 还原
 
-  // 20b0c 右侧菜单 (y, 项目)
+  // 右侧菜单 (y, 项目)
   async popMenu(y: number, items: string[], title = ""): Promise<number> {
     const m = this.c.menu! as unknown as {
       count: number;
       wideMenuTitle: string;
       listMenu(col: number, y: number, items: string[], dir?: number): Promise<number>;
     };
-    m.count = items.length;                                            // [a158]
+    m.count = items.length;
     const prevTitle = m.wideMenuTitle;
     m.wideMenuTitle = title;
     try {
@@ -52,57 +52,47 @@ export const windowsMethods = {
     }
   },
 
-  // 1721f 依目前位置重新进入港口 (8c53) 或海上 (851f)
+  // 依目前位置重新进入港口 或海上
   async reenter(): Promise<void> {
-    if (this.m.globals.port !== GameConst.EMPTY_SLOT) await this.p.enter();
+    if (this.m.globals.port !== null) await this.p.enter();
     else await this.p.enterSea?.();
   },
 
-  // 1b39a 时间循环中止标志
+  // 时间循环中止标志
   abort(): boolean {
     const r = this.rt;
     return r.month >= 0xf0 || r.day >= 0xf0 || r.time >= 0xf0;
   },
 
-  // 294bf
   smallWin(): void {
-    if (this.b.beginWideTalk(null)) return;
-    this.c.win!.open();
+    this.b.beginWideTalk(null);
   },
 
   async waitClose(): Promise<void> {
     await this.c.menu!.waitPrompt();
-    if (this.ui.primitives.hasActiveTalk()) {
-      this.b.endWideTalk();
-      return;
-    }
-    await this.c.win!.close();
+    this.b.endWideTalk();
   },
 
   dec(bts: string): string {
     return cleanText(bts);
   },
 
-  // ================= 情报 1fd9:0e33 (20bc3) =================
+  // 情报
   async info(initialTab = 0): Promise<void> {
     await this.ui.workbenches.runInfoHub?.(this, initialTab);
   },
 
-  discList(first?: boolean): number {
-    const m = this.m;
-    const P = this.c.persons!;
-    let n = 0;
+  // 已发现并已报告的发现物
+  knownDiscoveries(): number[] {
+    const m = this.m, L: number[] = [];
     for (let i = 0; i < WorldConst.TOTAL_DISCOVERIES; i++) {
       const f = m.discovery(i).flags;
-      if (!(f & 0x80) && (f & 0x40) && (f & 0x20)) {
-        if (first) return 1;
-        P[n++] = i;
-      }
+      if (!(f & 0x80) && (f & 0x40) && (f & 0x20)) L.push(i);
     }
-    return n;
+    return L;
   },
 
-  // ---- 0 自舰队情报 1d65e → 1d0e8(主角舰队) ----
+  // 0 自舰队情报 → ----
   shipInfo(slot: number) {
     const m = this.m;
     const { scr } = this.c;
@@ -115,20 +105,19 @@ export const windowsMethods = {
     const ship = m.ship(S.ship);
     const TR = m.shipType(ship.type);
     const tmpl = m.ship(ship.type + 0x28);
-    const s16 = (v: number): number => (v << 16) >> 16;
-    const sup = [Math.trunc(s16(M.water) / 10), Math.trunc(s16(M.food) / 10), s16(M.material), s16(M.ammo)];
-    const cur = [S.durability, S.turn, S.propulsion, S.crew, M.morale, this.c.cargoUsed!(slot), (this.c.cargoUsed!(slot) + S.guns + S.crew) & 0xffff];   // 5d36 / 5d8b
+    const sup = [Math.trunc(M.water / 10), Math.trunc(M.food / 10), M.material, M.ammo];
+    const cur = [S.durability, S.turn, S.propulsion, S.crew, M.morale, this.c.cargoUsed!(slot), this.c.cargoUsed!(slot) + S.guns + S.crew];
     const max = [S.maxDurability, TR.turn, TR.propulsion, ship.maxCrew, 100, ship.maxCargo, TR.capacity];
     const fh = M.figurehead;
     const s0 = S.crew;
-    const a = Math.trunc(((M.lookRatio * s0) >>> 0) / 100) & 0xffff;
-    const bb = Math.trunc(((M.navRatio * s0) >>> 0) / 100) & 0xffff;
-    const pct = Math.trunc((100 * cur[6]) / (s16(max[6]) || 1)) & 0xffff;
+    const a = Math.trunc((M.lookRatio * s0) / 100);
+    const bb = Math.trunc((M.navRatio * s0) / 100);
+    const pct = Math.trunc((100 * cur[6]) / (max[6] || 1));
     if (this.c.art && scr.canvas) {
       const dec = (bts: string): string => this.dec(bts);
       const cannonIdx = S.flags & 7;
-      const gunWeight = cannonIdx ? s16(T.cannonWeight[cannonIdx] * S.guns) : 0;
-      const deckCrew = (s0 - a - bb) & 0xffff;
+      const gunWeight = cannonIdx ? T.cannonWeight[cannonIdx] * S.guns : 0;
+      const deckCrew = s0 - a - bb;
       const speedKt = (b.shipSpeed(slot) + 1) >> 1;
       const leftLines = [
         dec(tmpl.name),
@@ -173,7 +162,7 @@ export const windowsMethods = {
           loadPct: pct,
           speedKt,
         },
-        bars: lab.slice(0, 7).map((l, i) => ({ label: dec(l), cur: cur[i], max: s16(max[i]) })),
+        bars: lab.slice(0, 7).map((l, i) => ({ label: dec(l), cur: cur[i], max: max[i] })),
       };
       void this.c.art.preloadUrls([this.c.art.shipUrl(data.typeId), fh ? this.c.art.figureheadUrl(fh) : null]);
       return data;
@@ -181,7 +170,7 @@ export const windowsMethods = {
     return undefined;
   },
 
-  // ---- 2 人物情报 1d6bf ----
+  // 2 人物情报 ----
   personInfo(n: number, mode: number) {
     const m = this.m;
     const g = m.globals;

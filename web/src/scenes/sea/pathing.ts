@@ -5,24 +5,23 @@ import { NAVIGATION_STEPS } from "../../data/sea_rules.ts";
 import type { FleetView } from "../../model/schema_views.ts";
 import { wrapDeltaX } from "../../game/sea_physics.ts";
 import { heroFleet } from "../../model/world_helpers.ts";
-import { seaS16, seaSgn } from "./util.ts";
 import type { SeaPointRef } from "./types.ts";
 
 export const pathingMethods = {
 
   async heroMove(): Promise<void> {
     const m = this.m, F = heroFleet(m);
-    let si = await this.heading();
-    if (this.port !== 0xff) return;
+    let dir = await this.heading();
+    if (this.port !== null) return;
     {
       const isLand = (tx: number, ty: number): boolean => this.isSeaTileLand(tx, ty);
       const body = this.physics.ensureBody(F, isLand);
-      if (si !== 8) {
+      if (dir !== 8) {
         const routeAng = (m.globals.seaFlags2 & 0x80)
           ? this.computeContinuousRouteHeading(F, body.wx, body.wy)
           : null;
         if (routeAng !== null) body.targetHeadingRad = routeAng;
-        this.speed = Math.round(this.continuousHeroSpeed(body.headingRad)) & 0xff;
+        this.speed = Math.round(this.continuousHeroSpeed(body.headingRad));
         if (this.navFixEnabled() && (m.globals.seaFlags2 & 0x80)) {
           const moved = Math.hypot(wrapDeltaX(body.stallAnchorX, body.wx), body.wy - body.stallAnchorY);
           if (moved >= 0.25) {
@@ -49,8 +48,8 @@ export const pathingMethods = {
   _runPathFieldPass(F: FleetView, T: SeaPointRef, allowNarrow1x1: boolean): 0 | 1 {
     const D = NAVIGATION_STEPS, N = 72 * 72, Q = new Int32Array(N);
     const buf = (this.pathBuf ??= new Uint16Array(0x8000)); buf.fill(0);
-    const left = (this.item * 0x2d0 + this.bufOriginX) & 0xffff, top = this.bufOriginY & 0xffff;
-    const sx = (F.x - left) & 0xff, sy = (F.y - top) & 0xff, tx = (T.x - left) & 0xff, ty = (T.y - top) & 0xff;
+    const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+    const sx = F.x - left, sy = F.y - top, tx = T.x - left, ty = T.y - top;
     if (sx >= 72 || sy >= 72 || tx >= 72 || ty >= 72) return 0;
     for (let y = 0; y < 72; y++) for (let x = 0; x < 72; x++) buf[y * 72 + x] = this.mapBuf[y * 0x60 + x] >= 0x34 ? 0x801 : 0x800;
     const ti = ty * 72 + tx;
@@ -63,10 +62,10 @@ export const pathingMethods = {
     while (head !== tail) {
       const cur = Q[head], x = cur % 72, y = Math.floor(cur / 72), d = buf[cur];
       for (let k = 0; k < 8; k++) {
-        const nx = (x + D[k].dx) & 0xff, ny = (y + D[k].dy) & 0xff;
-        if (nx >= 72 || ny >= 72) continue;
+        const nx = x + D[k].dx, ny = y + D[k].dy;
+        if (nx < 0 || ny < 0 || nx >= 72 || ny >= 72) continue;
         if (nx === sx && ny === sy) {
-          this._lastPathCost = (d + D[k].cost) & 0xffff;
+          this._lastPathCost = d + D[k].cost;
           this._lastPathEntryCell = cur;
           return 1;
         }
@@ -79,13 +78,13 @@ export const pathingMethods = {
             if (buf[n + 1] === 0x801 || buf[n + 72] === 0x801 || buf[n + 73] === 0x801) continue;
           }
         }
-        buf[n] = (d + D[k].cost) & 0xffff;
-        let slot = tail, bx = tail - 1;
+        buf[n] = d + D[k].cost;
+        let slot = tail, prev = tail - 1;
         for (;;) {
-          if (bx < 0) bx = N - 1;
-          Q[slot] = Q[bx];
-          if (buf[Q[bx]] <= buf[n]) break;
-          slot = bx; bx--;
+          if (prev < 0) prev = N - 1;
+          Q[slot] = Q[prev];
+          if (buf[Q[prev]] <= buf[n]) break;
+          slot = prev; prev--;
         }
         Q[slot] = n;
         if (++tail >= N) tail = 0;
@@ -104,18 +103,18 @@ export const pathingMethods = {
   lineClearInRegion(fx: number, fy: number, x0: number, y0: number): boolean {
     const buf = this.pathBuf!;
     let cx = fx, cy = fy;
-    const di = Math.abs(x0 - fx), dy = Math.abs(y0 - fy);
-    let err = -Math.trunc((dy >= di ? dy : di) / 2);
+    const distX = Math.abs(x0 - fx), distY = Math.abs(y0 - fy);
+    let err = -Math.trunc((distY >= distX ? distY : distX) / 2);
     for (let s = 0; s < 144 && (cx !== x0 || cy !== y0); s++) {
       let ex: number, ey: number;
-      if (dy < di) {
-        ex = seaSgn(x0 - cx);
-        err += dy;
-        if (err < 0) ey = 0; else { err -= di; ey = seaSgn(y0 - cy); }
+      if (distY < distX) {
+        ex = Math.sign(x0 - cx);
+        err += distY;
+        if (err < 0) ey = 0; else { err -= distX; ey = Math.sign(y0 - cy); }
       } else {
-        ey = seaSgn(y0 - cy);
-        err += di;
-        if (err < 0) ex = 0; else { err -= dy; ex = seaSgn(x0 - cx); }
+        ey = Math.sign(y0 - cy);
+        err += distX;
+        if (err < 0) ex = 0; else { err -= distY; ex = Math.sign(x0 - cx); }
       }
       cx += ex; cy += ey;
       if (cx < 0 || cx >= 72 || cy < 0 || cy >= 72) return false;
@@ -128,9 +127,9 @@ export const pathingMethods = {
     const F = this.asFleet(f), D = NAVIGATION_STEPS, navFix = this.navFixEnabled();
     if (!this.pathField(F, T)) return 0;
     const buf = this.pathBuf!;
-    const left = (this.item * 0x2d0 + this.bufOriginX) & 0xffff, top = this.bufOriginY & 0xffff;
-    const fx = seaS16(F.x - left), fy = seaS16(F.y - top), tx = seaS16(T.x - left), ty = seaS16(T.y - top);
-    const ti = seaS16(ty * 72 + tx); let cur = seaS16(fy * 72 + fx);
+    const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+    const fx = F.x - left, fy = F.y - top, tx = T.x - left, ty = T.y - top;
+    const ti = ty * 72 + tx; let cur = fy * 72 + fx;
     if (cur === ti) {
       if (navFix) return 0;
       T.x = left; T.y = top; return 1;
@@ -145,25 +144,25 @@ export const pathingMethods = {
         if (w < best) { best = w; bd = k; foundStep = true; }
       }
       if (navFix && !foundStep) break;
-      cur = seaS16(cur + D[bd].dx + 72 * D[bd].dy); path.push(cur); x += D[bd].dx; y += D[bd].dy;
+      cur = cur + D[bd].dx + 72 * D[bd].dy; path.push(cur); x += D[bd].dx; y += D[bd].dy;
     }
     if (!path.length) return 0;
-    let y0 = Math.trunc(path[0] / 72), x0 = path[0] % 72, run = 0, si = 1;
+    let y0 = Math.trunc(path[0] / 72), x0 = path[0] % 72, run = 0, step = 1;
     let d = this.headingFromDelta(x0 - fx, y0 - fy);
     const X = this.directionX, Y = this.directionY, next = (k: number): number => (x0 + X[k]) + (y0 + Y[k]) * 72;
-    for (; si < path.length; si++, run++) {
-      if (path[si] !== next(d)) break;
+    for (; step < path.length; step++, run++) {
+      if (path[step] !== next(d)) break;
       x0 += X[d]; y0 += Y[d];
     }
     const straightX = x0, straightY = y0;
-    if (mode && path.length > si) {
+    if (mode && path.length > step) {
       d = (d + 1) & 7;
-      let ok = path[si] === next(d);
-      if (!ok) { d = (d - 2) & 7; ok = path[si] === next(d); }
+      let ok = path[step] === next(d);
+      if (!ok) { d = (d - 2) & 7; ok = path[step] === next(d); }
       if (!ok) run = 0;
       else for (;;) {
-        x0 += X[d]; y0 += Y[d]; si++;
-        if (!run || path.length <= si || path[si] !== next(d)) break;
+        x0 += X[d]; y0 += Y[d]; step++;
+        if (!run || path.length <= step || path[step] !== next(d)) break;
       }
     }
     if (navFix && !this.lineClearInRegion(fx, fy, x0, y0)) {
@@ -179,10 +178,10 @@ export const pathingMethods = {
 
   scroll(): void {
     const gm = this.m, F = heroFleet(gm), m = 0;
-    const rx = seaS16(F.x) - this.worldViewX, si = this.worldViewX % 0x2d0;
-    if (11 - m > rx) { if (si > 0) this.worldViewX = this.worldViewX - 1; }
-    else if (m + 11 < rx) { if (si < 0x2b8) this.worldViewX = this.worldViewX + 1; }
-    const ry = seaS16(F.y) - this.worldViewY, dy = this.worldViewY;
+    const rx = F.x - this.worldViewX, localX = this.worldViewX % 0x2d0;
+    if (11 - m > rx) { if (localX > 0) this.worldViewX = this.worldViewX - 1; }
+    else if (m + 11 < rx) { if (localX < 0x2b8) this.worldViewX = this.worldViewX + 1; }
+    const ry = F.y - this.worldViewY, dy = this.worldViewY;
     if (11 - m > ry) { if (dy > 0) this.worldViewY = dy - 1; }
     else if (m + 11 < ry) { if (dy < 0x420) this.worldViewY = dy + 1; }
   },

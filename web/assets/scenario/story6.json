@@ -630,7 +630,7 @@
                             {"op": "say", "win": 2, "face": 5, "text": "拜托你了！", "wait": true},
                             {"op": "assign", "to": {"property": {"collection": "barmaids", "index": 2, "property": "affection"}}, "expression": 100},
                             {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"property": {"collection": "heroData", "index": 5, "property": "tradeFame"}}},
-                            {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 500, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 500}},
                             {
                               "op": "if",
                               "predicate": {"compare": "ge", "left": {"variableValue": "local.aliTradeFame"}, "right": 50000},
@@ -745,7 +745,7 @@
                             {"op": "win_close_all"},
                             {"op": "money_sub", "amount": 10000},
                             {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"property": {"collection": "heroData", "index": 5, "property": "tradeFame"}}},
-                            {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 500, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 500}},
                             {
                               "op": "if",
                               "predicate": {"compare": "ge", "left": {"variableValue": "local.aliTradeFame"}, "right": 50000},
@@ -795,7 +795,7 @@
                                 {"op": "say", "win": 1, "face": 4, "text": "你做事可真够严谨的啊！啊、算了，是里斯本的法雷尔公爵夫人。", "wait": true},
                                 {"op": "say", "win": 2, "face": 5, "text": "知道了，我会记着来还给你的。", "wait": true},
                                 {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"property": {"collection": "heroData", "index": 5, "property": "tradeFame"}}},
-                                {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 500, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 500}},
                                 {
                                   "op": "if",
                                   "predicate": {"compare": "ge", "left": {"variableValue": "local.aliTradeFame"}, "right": 50000},
@@ -918,7 +918,7 @@
                             {"op": "say", "win": 2, "face": 5, "text": "？！", "wait": true},
                             {"op": "say", "win": 1, "face": 93, "text": "现在的你还不理解是吧？啊，好啦，努力干吧！", "wait": true},
                             {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"property": {"collection": "heroData", "index": 5, "property": "tradeFame"}}},
-                            {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 500, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 500}},
                             {
                               "op": "if",
                               "predicate": {"compare": "ge", "left": {"variableValue": "local.aliTradeFame"}, "right": 50000},
@@ -1057,7 +1057,7 @@
                             {"op": "say", "win": 0, "text": "但是，在其他国家的同盟港投资的时候，还是小心点儿好，不然得罪了人，人家找你算帐，你得躲他们。", "wait": true},
                             {"op": "say", "win": 2, "face": 5, "text": "你能告诉我实话，真是谢谢了！", "wait": true},
                             {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"property": {"collection": "heroData", "index": 5, "property": "tradeFame"}}},
-                            {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 500, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 500}},
                             {
                               "op": "if",
                               "predicate": {"compare": "ge", "left": {"variableValue": "local.aliTradeFame"}, "right": 50000},
@@ -1137,7 +1137,7 @@
             },
             "h_1556": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.aliPersonFace"}, "right": 2},
@@ -1202,7 +1202,7 @@
             },
             "h_1673": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.aliPersonFace"}, "right": 2},
@@ -1457,15 +1457,15 @@
                 {
                   "op": "loop",
                   "body": [
-                    {"op": "assign", "to": {"variable": "local.aliPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": {"variableValue": "local.aliPortId"}, "property": "region"}}, "right": 7, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.aliPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": {"variableValue": "local.aliPortId"}, "property": "region"}}, "right": 7}},
                     {
                       "op": "if",
                       "predicate": {"compare": "eq", "left": {"variableValue": "local.aliPortRegion"}, "right": 2},
                       "then": [
-                        {"op": "assign", "to": {"variable": "local.aliAliEventValue2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliAliEventValue2"}, "right": 1, "wrap": true}}
+                        {"op": "assign", "to": {"variable": "local.aliAliEventValue2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliAliEventValue2"}, "right": 1}}
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.aliPortId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliPortId"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.aliPortId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliPortId"}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "le", "left": {"variableValue": "local.aliPortId"}, "right": 99},
@@ -1501,7 +1501,7 @@
                   "op": "loop",
                   "body": [
                     {"op": "money_add", "amount": 20000},
-                    {"op": "assign", "to": {"variable": "local.aliIterationIndexValue2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndexValue2"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.aliIterationIndexValue2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndexValue2"}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "le", "left": {"variableValue": "local.aliIterationIndexValue2"}, "right": 24},
@@ -1538,7 +1538,7 @@
                               "predicate": {"compare": "eq", "left": {"variableValue": "local.aliInventorySlot"}, "right": 255},
                               "then": [
                                 {"op": "assign", "to": {"variable": "local.aliInventorySlot"}, "expression": {"variableValue": "local.aliInventorySlot2"}},
-                                {"op": "assign", "to": {"variable": "local.aliIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.aliIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex"}, "right": 1}},
                                 {"op": "assign", "to": {"variable": "local.aliInventorySlot2"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.aliInventorySlot2"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                                 {"op": "assign", "to": {"variable": "ali.pietroDebtFameReward"}, "expression": {"variableValue": "local.aliInventorySlot2"}},
                                 {
@@ -1572,7 +1572,7 @@
                                 }
                               ],
                               "else": [
-                                {"op": "assign", "to": {"variable": "local.aliIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.aliIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex"}, "right": 1}},
                                 {"op": "assign", "to": {"variable": "local.aliInventorySlot2"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.aliInventorySlot2"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                                 {"op": "assign", "to": {"variable": "ali.pietroDebtFameReward"}, "expression": {"variableValue": "local.aliInventorySlot2"}},
                                 {
@@ -1608,7 +1608,7 @@
                             }
                           ],
                           "else": [
-                            {"op": "assign", "to": {"variable": "local.aliIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex"}, "right": 1, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.aliIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex"}, "right": 1}},
                             {"op": "assign", "to": {"variable": "local.aliInventorySlot2"}, "expression": {"selection": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.aliInventorySlot2"}, "collection": "party", "property": "inventory[0]"}}, "right": 1}}}},
                             {"op": "assign", "to": {"variable": "ali.pietroDebtFameReward"}, "expression": {"variableValue": "local.aliInventorySlot2"}},
                             {
@@ -2224,7 +2224,7 @@
             },
             "h_345": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.aliIterationIndex4"}, "expression": {"arithmetic": "add", "left": {"variableValue": "ali.elapsedVoyageDays"}, "right": 1, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.aliIterationIndex4"}, "expression": {"arithmetic": "add", "left": {"variableValue": "ali.elapsedVoyageDays"}, "right": 1}},
                 {"op": "assign", "to": {"variable": "ali.elapsedVoyageDays"}, "expression": {"variableValue": "local.aliIterationIndex4"}},
                 {
                   "op": "if",
@@ -2417,7 +2417,7 @@
                     {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"property": {"collection": "heroData", "index": 5, "property": "tradeFame"}}},
                     {"op": "assign", "to": {"variable": "local.aliPietroDebtFameReward"}, "expression": 1000},
                     {"op": "assign", "to": {"variable": "ali.pietroDebtFameReward"}, "expression": {"variableValue": "local.aliPietroDebtFameReward"}},
-                    {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 1000, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 1000}},
                     {
                       "op": "if",
                       "predicate": {"compare": "ge", "left": {"variableValue": "local.aliTradeFame"}, "right": 50000},
@@ -2647,7 +2647,7 @@
             },
             "h_399": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.aliPersonFace"}, "right": 2},
@@ -2657,16 +2657,16 @@
                     {
                       "op": "loop",
                       "body": [
-                        {"op": "assign", "to": {"variable": "local.aliPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": {"variableValue": "local.aliPortId"}, "property": "region"}}, "right": 7, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.aliPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": {"variableValue": "local.aliPortId"}, "property": "region"}}, "right": 7}},
                         {"op": "assign", "to": {"variable": "ali.pietroDebtFameReward"}, "expression": {"variableValue": "local.aliPortRegion"}},
                         {
                           "op": "if",
                           "predicate": {"compare": "eq", "left": {"variableValue": "local.aliPortRegion"}, "right": 2},
                           "then": [
-                            {"op": "assign", "to": {"variable": "local.aliIterationIndex5"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex5"}, "right": 1, "wrap": true}}
+                            {"op": "assign", "to": {"variable": "local.aliIterationIndex5"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex5"}, "right": 1}}
                           ]
                         },
-                        {"op": "assign", "to": {"variable": "local.aliPortId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliPortId"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.aliPortId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliPortId"}, "right": 1}},
                         {"op": "assign", "to": {"variable": "ali.pietroDebtPaymentAmount"}, "expression": {"variableValue": "local.aliPortId"}},
                         {
                           "op": "if",
@@ -3010,7 +3010,7 @@
                       "op": "loop",
                       "body": [
                         {"op": "money_add", "amount": 20000},
-                        {"op": "assign", "to": {"variable": "local.aliIterationIndex2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex2"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.aliIterationIndex2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex2"}, "right": 1}},
                         {
                           "op": "if",
                           "predicate": {"compare": "le", "left": {"variableValue": "local.aliIterationIndex2"}, "right": 4},
@@ -3195,7 +3195,7 @@
                               "op": "loop",
                               "body": [
                                 {"op": "money_sub", "amount": 20000},
-                                {"op": "assign", "to": {"variable": "local.aliDebtInstallmentsRemaining"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.aliDebtInstallmentsRemaining"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.aliDebtInstallmentsRemaining"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.aliDebtInstallmentsRemaining"}, "right": 1}},
                                 {
                                   "op": "if",
                                   "predicate": {"compare": "ne", "left": {"variableValue": "local.aliDebtInstallmentsRemaining"}, "right": 0},
@@ -3209,7 +3209,7 @@
                               ]
                             },
                             {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"property": {"collection": "heroData", "index": 5, "property": "tradeFame"}}},
-                            {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": {"variableValue": "ali.pietroDebtFameReward"}, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": {"variableValue": "ali.pietroDebtFameReward"}}},
                             {
                               "op": "if",
                               "predicate": {"compare": "ge", "left": {"variableValue": "local.aliTradeFame"}, "right": 50000},
@@ -3305,7 +3305,7 @@
                           "op": "loop",
                           "body": [
                             {"op": "money_add", "amount": 20000},
-                            {"op": "assign", "to": {"variable": "local.aliDebtInstallmentsRemainingValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.aliDebtInstallmentsRemainingValue"}, "right": 1, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.aliDebtInstallmentsRemainingValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.aliDebtInstallmentsRemainingValue"}, "right": 1}},
                             {
                               "op": "if",
                               "predicate": {"compare": "ne", "left": {"variableValue": "local.aliDebtInstallmentsRemainingValue"}, "right": 0},
@@ -3349,7 +3349,7 @@
                           "op": "loop",
                           "body": [
                             {"op": "money_add", "amount": {"variableValue": "local.aliGoldAmount"}},
-                            {"op": "assign", "to": {"variable": "local.aliDebtInstallmentsRemaining"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.aliDebtInstallmentsRemaining"}, "right": 1, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.aliDebtInstallmentsRemaining"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.aliDebtInstallmentsRemaining"}, "right": 1}},
                             {
                               "op": "if",
                               "predicate": {"compare": "ne", "left": {"variableValue": "local.aliDebtInstallmentsRemaining"}, "right": 0},
@@ -3371,7 +3371,7 @@
                     {"op": "assign", "to": {"variable": "local.aliTradeFameField"}, "expression": {"selection": {"collection": "heroData", "index": 5, "property": "tradeFame"}}},
                     {"op": "assign", "to": {"variable": "ali.pietroDebtPaymentAmount"}, "expression": {"variableValue": "local.aliTradeFameField"}},
                     {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"property": {"collection": "heroData", "index": 5, "property": "tradeFame"}}},
-                    {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": {"variableValue": "local.aliAliTradeFame"}, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": {"variableValue": "local.aliAliTradeFame"}}},
                     {
                       "op": "if",
                       "predicate": {"compare": "ge", "left": {"variableValue": "local.aliTradeFame"}, "right": 50000},
@@ -3510,7 +3510,7 @@
             "h_86": {
               "steps": [
                 {"op": "assign", "to": {"variable": "eventHandled"}, "expression": 1},
-                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ne", "left": {"variableValue": "local.aliPersonFace"}, "right": 2},
@@ -3545,7 +3545,7 @@
             "h_167": {
               "steps": [
                 {"op": "assign", "to": {"variable": "eventHandled"}, "expression": 1},
-                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ne", "left": {"variableValue": "local.aliPersonFace"}, "right": 2},
@@ -3581,15 +3581,15 @@
                 {
                   "op": "loop",
                   "body": [
-                    {"op": "assign", "to": {"variable": "local.aliPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": {"variableValue": "local.aliPortId"}, "property": "region"}}, "right": 7, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.aliPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": {"variableValue": "local.aliPortId"}, "property": "region"}}, "right": 7}},
                     {
                       "op": "if",
                       "predicate": {"compare": "eq", "left": {"variableValue": "local.aliPortRegion"}, "right": 2},
                       "then": [
-                        {"op": "assign", "to": {"variable": "local.aliIterationIndexValue3"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndexValue3"}, "right": 1, "wrap": true}}
+                        {"op": "assign", "to": {"variable": "local.aliIterationIndexValue3"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndexValue3"}, "right": 1}}
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.aliPortId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliPortId"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.aliPortId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliPortId"}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "le", "left": {"variableValue": "local.aliPortId"}, "right": 99},
@@ -3614,7 +3614,7 @@
                   "op": "loop",
                   "body": [
                     {"op": "money_add", "amount": 20000},
-                    {"op": "assign", "to": {"variable": "local.aliIterationIndex2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex2"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.aliIterationIndex2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex2"}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "le", "left": {"variableValue": "local.aliIterationIndex2"}, "right": 49},
@@ -3631,7 +3631,7 @@
                 {"op": "say", "win": 2, "face": 29, "text": "同盟港是增加了，但这还不能统御全世界，今后还要继续努力。", "wait": true},
                 {"op": "say", "win": 2, "face": 5, "text": "是！", "wait": true},
                 {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"property": {"collection": "heroData", "index": 5, "property": "tradeFame"}}},
-                {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 1000, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.aliTradeFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliTradeFame"}, "right": 1000}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ge", "left": {"variableValue": "local.aliTradeFame"}, "right": 50000},
@@ -3696,7 +3696,7 @@
             },
             "h_504": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.aliPersonFace"}, "right": 2},
@@ -3706,15 +3706,15 @@
                     {
                       "op": "loop",
                       "body": [
-                        {"op": "assign", "to": {"variable": "local.aliPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": {"variableValue": "local.aliPortId"}, "property": "region"}}, "right": 7, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.aliPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": {"variableValue": "local.aliPortId"}, "property": "region"}}, "right": 7}},
                         {
                           "op": "if",
                           "predicate": {"compare": "eq", "left": {"variableValue": "local.aliPortRegion"}, "right": 2},
                           "then": [
-                            {"op": "assign", "to": {"variable": "local.aliIterationIndex5"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex5"}, "right": 1, "wrap": true}}
+                            {"op": "assign", "to": {"variable": "local.aliIterationIndex5"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliIterationIndex5"}, "right": 1}}
                           ]
                         },
-                        {"op": "assign", "to": {"variable": "local.aliPortId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliPortId"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.aliPortId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliPortId"}, "right": 1}},
                         {
                           "op": "if",
                           "predicate": {"compare": "le", "left": {"variableValue": "local.aliPortId"}, "right": 99},
@@ -3837,7 +3837,7 @@
             },
             "h_246": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.aliPersonFace"}, "right": 2},
@@ -3848,7 +3848,7 @@
                       "predicate": {"compare": "ge", "left": {"variableValue": "local.aliTradeFame"}, "right": 40000},
                       "then": [
                         {"op": "assign", "to": {"variable": "local.aliCurrentCurrentPort"}, "expression": {"system": "currentPort"}},
-                        {"op": "assign", "to": {"variable": "local.aliPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": {"variableValue": "local.aliCurrentCurrentPort"}, "property": "region"}}, "right": 7, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.aliPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": {"variableValue": "local.aliCurrentCurrentPort"}, "property": "region"}}, "right": 7}},
                         {
                           "op": "if",
                           "predicate": {"compare": "eq", "left": {"variableValue": "local.aliPortRegion"}, "right": 2},
@@ -3880,7 +3880,7 @@
             },
             "h_369": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.aliPersonFace"}, "right": 2},
@@ -3993,7 +3993,7 @@
             "h_178": {
               "steps": [
                 {"op": "assign", "to": {"variable": "eventHandled"}, "expression": 1},
-                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.aliPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 5, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ne", "left": {"variableValue": "local.aliPersonFace"}, "right": 2},
@@ -4256,7 +4256,7 @@
                       "predicate": {"compare": "eq", "left": {"flag": "chapter.ali.orphanagePriceDiscussed"}, "right": 0},
                       "then": [
                         {"op": "assign", "to": {"variable": "local.aliDialogueValue"}, "expression": {"variableValue": "local.aliGoldBars"}},
-                        {"op": "assign", "to": {"variable": "local.aliMeetingDate"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliDialogueValue"}, "right": 500, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.aliMeetingDate"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.aliDialogueValue"}, "right": 500}},
                         {"op": "assign", "to": {"variable": "ali.meetingDate"}, "expression": {"variableValue": "local.aliMeetingDate"}},
                         {
                           "op": "if",

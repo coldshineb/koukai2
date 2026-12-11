@@ -71,7 +71,7 @@ export async function runDomGamble(gamble: Gamble): Promise<void> {
 
   const genRandomFace = () => ({
     type: gamble.rng.random(7),
-    parts: (gamble.rng.random(0x3fff) | 0xc000) & 0xffff,
+    parts: gamble.rng.random(0x3fff) | 0xc000,
   });
   const dealerFace = genRandomFace();
   const opp1Face = genRandomFace();

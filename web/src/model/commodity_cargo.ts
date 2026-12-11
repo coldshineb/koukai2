@@ -10,7 +10,7 @@ export function inspectCommodity(cargo: CrewSlotView, code: number) {
     if (kind === code) {
       matches.push(i);
       quantity += cargo.getCargoAmts(i);
-    } else if (kind === GameConst.EMPTY_SLOT && empty < 0) empty = i;
+    } else if (kind === null && empty < 0) empty = i;
   }
   return { quantity, matches, empty };
 }
@@ -25,7 +25,7 @@ export function setCommodityQuantity(cargo: CrewSlotView, code: number, quantity
   let left = quantity;
   for (const i of matches) {
     const n = Math.min(left, 0xffff);
-    cargo.setCargoGoods(i, n ? code : GameConst.EMPTY_SLOT);
+    cargo.setCargoGoods(i, n ? code : null);
     cargo.setCargoAmts(i, n);
     left -= n;
   }

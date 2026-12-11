@@ -9,12 +9,12 @@ export async function testFleetStaging({ M, test, withFakeDom, createHubHarness 
     const { cmd, m } = createHubHarness(M);
     if (fixture) {
       cmd.st.restoreCurrentState(M.namedWorldFromSave(M.validateSaveSlot(json(fixture)).state));
-      cmd.b.fleetShips = () => {
-        let n = 0;
+      cmd.b.fleetSlots = () => {
+        const L = [];
         for (let i = 0; i < M.GameConst.FLEET_SHIPS; i++) {
-          if ((M.heroOrDockSlot(m, i).flags & M.ShipSlotFlag.STATE_MASK) === M.ShipSlotFlag.ACTIVE) cmd.c.persons[n++] = i;
+          if ((M.heroOrDockSlot(m, i).flags & M.ShipSlotFlag.STATE_MASK) === M.ShipSlotFlag.ACTIVE) L.push(i);
         }
-        return n;
+        return L;
       };
     } else {
       m.crewSlot(0).water = 833; m.crewSlot(0).food = 1018;
@@ -63,7 +63,7 @@ export async function testFleetStaging({ M, test, withFakeDom, createHubHarness 
       select(0); crew("-10"); cargo("水", 0); cargo("粮食", 0);
       const cash = m.globals.money + 77; m.globals.money = cash;
       const ration = cmd.setWaterRation;
-      cmd.setWaterRation = n => { ration(n); M.setWaterRationPct(m, n); };
+      cmd.setWaterRation = n => { ration(n); m.party.waterRation = n; };
       click("舰队统筹");
       const waterCard = dom.findAll(fakeBody, el => el.classList?.contains("uw2-order-ration-card"))[0];
       dom.findAll(waterCard, el => el.tagName === "BUTTON" && el.textContent === "50%")[0].click();
@@ -118,7 +118,7 @@ export async function testFleetStaging({ M, test, withFakeDom, createHubHarness 
   await test("Fleet staging: move one unit from a loaded legacy split commodity without losing its other stack", () => withFakeDom(async dom => {
     const { cmd, m } = harness(), { click, select } = controls(dom);
     const src = m.crewSlot(0), dst = m.crewSlot(1), code = 12;
-    for (const s of [src, dst]) for (let i = 0; i < 5; i++) { s.setCargoGoods(i, 255); s.setCargoAmts(i, 0); }
+    for (const s of [src, dst]) for (let i = 0; i < 5; i++) { s.setCargoGoods(i, null); s.setCargoAmts(i, 0); }
     src.setCargoGoods(0, code); src.setCargoAmts(0, 3);
     src.setCargoGoods(1, code); src.setCargoAmts(1, 20);
     cmd.st.restoreCurrentState(cmd.st.captureNamedState());

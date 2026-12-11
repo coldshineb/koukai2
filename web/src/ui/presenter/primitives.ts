@@ -1,5 +1,5 @@
 // ui/presenter/primitives.ts — 基础交互接口：对话、菜单、数值输入、选格与通知
-import type { IGameUIPrimitives, TalkPortraitInput, TalkPortraitSpec, WideDialogState } from "../../ports/protocol.ts";
+import type { IGameUIPrimitives, LandingCell, TalkPortraitInput, TalkPortraitSpec, WideDialogState } from "../../ports/protocol.ts";
 import type { PortScene } from "../../scenes/port.ts";
 import type { SeaScene } from "../../scenes/sea.ts";
 import { cleanText } from "../../text/text_util.ts";
@@ -25,8 +25,7 @@ export function createPrimitivesApi(ui: GameUI): IGameUIPrimitives {
         return getBuildingArtUrl(ui.c, kind, scene);
       },
       beginTalk: (portraitOrThunk: TalkPortraitInput = null, prefix = "") => {
-        const { textOut, scr, win } = ui.c;
-        if (!scr) return false;
+        const { textOut, scr } = ui.c;
         const portrait = typeof portraitOrThunk === "function" ? portraitOrThunk() : portraitOrThunk;
         if (ui._wideTalk) ui.primitives.endTalk();
         const spec = portrait && typeof portrait === "object" ? portrait : null;
@@ -43,28 +42,20 @@ export function createPrimitivesApi(ui: GameUI): IGameUIPrimitives {
         }
         const talk = { raw: "" };
         const sync = () => {
+          if (!scr) return;
           const body = cleanText(talk.raw);
           const text = prefix ? (body ? `${prefix}\n${body}` : prefix) : body;
           scr.wideDialog = { text, portraitId, portraitComposed, portraitUrl, portraitKind, speaker, waiting: false };
           scr.dirty = true;
         };
-        const marker = { wideTalk: true as const, onClose: () => { ui.primitives.endTalk(); } };
-        win?.stack?.push(marker);
         if (textOut) textOut.sink = text => { talk.raw += text; sync(); };
-        ui._wideTalk = { talk, portraitId, portraitComposed, portraitUrl, portraitKind, speaker, prefix, sync, marker };
+        ui._wideTalk = { talk, portraitId, portraitComposed, portraitUrl, portraitKind, speaker, prefix, sync };
         sync();
-        return true;
       },
       endTalk: () => {
         if (!ui._wideTalk) return false;
-        const wt = ui._wideTalk;
         ui._wideTalk = null;
         if (ui.c.textOut) ui.c.textOut.sink = null;
-        const stack = ui.c.win?.stack;
-        if (stack && wt.marker) {
-          const idx = stack.lastIndexOf(wt.marker);
-          if (idx >= 0) stack.splice(idx, 1);
-        }
         if (ui.c.scr) {
           ui.c.scr.wideDialog = null;
           ui.c.scr.dirty = true;
@@ -77,7 +68,6 @@ export function createPrimitivesApi(ui: GameUI): IGameUIPrimitives {
         ui._wideTalk.sync();
         return true;
       },
-      hasActiveTalk: () => Boolean(ui._wideTalk),
       getActiveTalkState: () => ui._wideTalk,
       setDialog: (dialog: WideDialogState | null) => {
         if (!ui.c.scr) return;
@@ -113,13 +103,6 @@ export function createPrimitivesApi(ui: GameUI): IGameUIPrimitives {
         ui.primitives.setDialog({ text: spec.buildText(), portraitId: spec.portraitId, speaker: spec.speaker, waiting: false });
         return true;
       },
-      promptCellTarget: (promptText) => {
-        ui.primitives.setCellPrompt(promptText);
-      },
-      expandCellProbes: (c: number) => [c, c - 1, c - 0x18, c - 0x19, c + 1, c + 0x18],
-      closeTalkOrFallback: async () => {
-        ui.primitives.endTalk();
-      },
       suspendTalkDuring: async (fn, reopen) => {
         const keep = ui.primitives.saveTalkRaw();
         ui.primitives.endTalk();
@@ -129,12 +112,6 @@ export function createPrimitivesApi(ui: GameUI): IGameUIPrimitives {
           reopen();
           ui.primitives.restoreTalkRaw(keep);
         }
-      },
-      reopenTalk: fn => {
-        fn();
-      },
-      switchTalkSpeaker: switchSpeaker => {
-        switchSpeaker();
       },
       notice: async (textOrThunk: string | (() => string), opts?: TalkPortraitSpec) => {
         const text = typeof textOrThunk === "function" ? textOrThunk() : textOrThunk;
@@ -148,23 +125,13 @@ export function createPrimitivesApi(ui: GameUI): IGameUIPrimitives {
             }
           : null;
         await showWideNotice(ui.c, text, noticeOpts);
-        return true;
       },
       selectSeaWorldTarget: async (initWX: number, initWY: number, promptText = "") => {
-        const scr = ui.c.scr;
-        if (!(scr?._wideSeaCam && ui.c.cellSel?.selectWideSeaWorld)) {
-          return { handled: false, target: null };
-        }
-        if (promptText) ui.c.cellSel.widePrompt = promptText;
-        return { handled: true, target: await ui.c.cellSel.selectWideSeaWorld(initWX, initWY) };
+        if (!ui.c.cellSel) return null;
+        return await ui.c.cellSel.selectWideSeaWorld(initWX, initWY, promptText);
       },
-      pickLandingRect: async (seaScene: SeaScene, promptText: string) => {
-        return await runWideLandingRectPicker(ui.c, seaScene, promptText);
-      },
-      setCellPrompt: (promptText: string) => {
-        if (ui.c.cellSel) {
-          ui.c.cellSel.widePrompt = promptText;
-        }
+      pickLandingCell: async (seaScene: SeaScene, cells: LandingCell[], promptText: string) => {
+        return await runWideLandingRectPicker(ui.c, seaScene, cells, promptText);
       },
       createNameInput: () => new NameInput(opts => ui.inputName(opts)),
       preloadPortrait: (faceId: number) => {
@@ -186,7 +153,6 @@ export function createPrimitivesApi(ui: GameUI): IGameUIPrimitives {
       showStoryCard: async buildSpec => {
         const spec = buildSpec();
         await runDomStoryCard(ui.c.art, spec.picId, spec.text, spec.title, spec.buttonLabel);
-        return true;
       },
       resolveEventArtUrl: (graphFile: string, picId: number) => {
         return ui.c.art?.graphUrl?.(graphFile, picId) ?? null;

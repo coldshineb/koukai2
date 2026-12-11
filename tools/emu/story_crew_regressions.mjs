@@ -29,7 +29,7 @@ function makeState(full) {
   const st = M.GameState.fromCurrentState(structuredClone(base)), m = st.model;
   Object.assign(m.globals, { hero: 1, heroChap: 1, heroSec: 4, options: 0x42, port: EMPTY });
   m.heroPerson().fleet = HERO_FLEET;
-  for (let i = 0; i < 30; i++) m.setPartyCrew(i, full ? 6 + i : EMPTY);
+  for (let i = 0; i < 30; i++) m.setPartyCrew(i, full ? 6 + i : null);
   return st;
 }
 
@@ -85,9 +85,9 @@ async function tickInPort(st) {
 {
   const st = makeState(false), m = st.model;
   await playBattleAftermath(st, false);
-  assert.deepEqual(roster(m), [GIDEON, ...Array(29).fill(EMPTY)]);
+  assert.deepEqual(roster(m), [GIDEON, ...Array(29).fill(null)]);
   assert.deepEqual(gideon(m), { role: 6, fleet: HERO_FLEET, stayPort: m.heroPerson().stayPort });
-  assert.ok(st.session.runtime.pendingStoryCrew.every(id=>id===255));
+  assert.ok(st.session.runtime.pendingStoryCrew.every(id=>id===null));
   m.person(GIDEON).role = 4;
   M.setPartySalaryUnit(m, 0, 5);
   Object.assign(m.globals, { heroChap: 1, heroSec: 4 });
@@ -107,14 +107,14 @@ for (const modern of [false, true]) {
   const loaded = roundTrip(st), m = loaded.model;
   assert.deepEqual(roster(m), before);
   assert.deepEqual(gideon(m), reserved);
-  m.setPartyCrew(11, EMPTY);
+  m.setPartyCrew(11, null);
   M.setPartySalaryUnit(m, 11, 19);
   await tickInPort(loaded);
   before[11] = GIDEON;
   assert.deepEqual(roster(m), before, "the vacancy goes to Gideon without replacing anyone else");
   assert.deepEqual(gideon(m), { role: 6, fleet: HERO_FLEET, stayPort: m.heroPerson().stayPort });
   assert.equal(M.getPartySalaryUnit(m, 11), 0, "do not inherit stale salary");
-  assert.ok(loaded.session.runtime.pendingStoryCrew.every(id=>id===255));
+  assert.ok(loaded.session.runtime.pendingStoryCrew.every(id=>id===null));
 }
 
 console.log("OK: actual SNR2 recruitment, roster-full notice, named queue, retry, and no duplicate/demotion.");

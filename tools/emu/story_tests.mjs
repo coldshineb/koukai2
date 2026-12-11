@@ -91,7 +91,7 @@ for (let n = 0; n < 7; n++) {
   st.model.globals.hero = 0; st.model.globals.port = 0; st.model.globals.options |= OptionFlag.SCENARIO;
   st.model.globals.heroChap = 1; st.model.globals.heroSec = 1;
   const sc = new StorySession({
-    state: st, rt: { year: 22, month: 4, day: 10, time: 18 }, persons: [],
+    state: st, rt: { year: 22, month: 4, day: 10, time: 18 },
     storyHost: hostSpy, storyData: { story: { 1: storyDocs[1] } },
   });
   const chk = await sc.check(ENV_HERO, 0, 7);
@@ -103,7 +103,7 @@ for (let n = 0; n < 7; n++) {
 {
   const st = freshState();
   const context = state => ({
-    state, rt: { year: 22, month: 4, day: 10, time: 18 }, persons: [], storyHost: makeSpyHost(),
+    state, rt: { year: 22, month: 4, day: 10, time: 18 }, storyHost: makeSpyHost(),
   });
   const sc = new StorySession(context(st));
   sc.runner.env = ENV_COMMON;

@@ -2,14 +2,8 @@ import { MenuId } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/wharf.ts — 码头面板
 import { GameConst, SeaFlag2, ShipSlotFlag } from "../../model/flags.ts";
-import {
-  WorldConst,
-  collectAvailableCaptains,
-  fleetByRef,
-  heroOrDockSlot,
-  setDaysAtSea,
-} from "../../model/world_helpers.ts";
-import { calcWharfSupplyUnitPrice, domS16, domUmin16, getWharfSupplyPriceCategory } from "../../domain/economy.ts";
+import { WorldConst, collectAvailableCaptains, fleetByRef, heroOrDockSlot } from "../../model/world_helpers.ts";
+import { calcWharfSupplyUnitPrice, getWharfSupplyPriceCategory } from "../../domain/economy.ts";
 import { marketTradeLog } from "../../scenes/market.ts";
 import { cleanText, singleLine } from "../../text/text_util.ts";
 import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
@@ -43,10 +37,10 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
   const readShipVals = (slot: number): [number, number, number, number] => {
     const cs = m.crewSlot(slot);
     return [
-      Math.trunc(domS16(cs.water) / 10),
-      Math.trunc(domS16(cs.food) / 10),
-      domS16(cs.material),
-      domS16(cs.ammo),
+      Math.trunc(cs.water / 10),
+      Math.trunc(cs.food / 10),
+      cs.material,
+      cs.ammo,
     ];
   };
 
@@ -55,7 +49,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
     const cs = m.crewSlot(slot);
     let sum = 0;
     for (let j = 0; j < GameConst.CARGO_SLOTS; j++) {
-      if (cs.getCargoGoods(j) !== GameConst.EMPTY_SLOT) sum += domS16(cs.getCargoAmts(j));
+      if (cs.getCargoGoods(j) !== null) sum += cs.getCargoAmts(j);
     }
     return sum;
   };
@@ -64,7 +58,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
 
   for (;;) {
     const action = await new Promise<{ type: "close" | "depart"; days?: number }>(resolve => {
-      let activeTab: 0 | 1 = (isSupplyPort && b.fleetShips() === 0) ? 1 : 0; // 0 = 补给, 1 = 船坞 / 命名
+      let activeTab: 0 | 1 = (isSupplyPort && b.fleetSlots().length === 0) ? 1 : 0; // 0 = 补给, 1 = 船坞 / 命名
       let toastMsg = b.captureMessage(MessageId.AskDeparture);
       let toastOk = true;
       let selFleetDockIdx = 0;
@@ -75,9 +69,9 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
       const draft = new Map<number, [number, number, number, number]>();
       const resetDraft = () => {
         draft.clear();
-        const n = b.fleetShips();
+        const fleet = b.fleetSlots(), n = fleet.length;
         for (let i = 0; i < n; i++) {
-          const slot = c.persons![i] & 0xff;
+          const slot = fleet[i];
           draft.set(slot, readShipVals(slot));
         }
       };
@@ -90,15 +84,15 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
       };
 
       const calcDraftCostAndDirty = () => {
-        const n = b.fleetShips();
+        const fleet = b.fleetSlots(), n = fleet.length;
         let cost = 0, dirty = false;
         for (let i = 0; i < n; i++) {
-          const slot = c.persons![i] & 0xff;
+          const slot = fleet[i];
           const orig = readShipVals(slot);
           const cur = getDraft(slot);
           for (let k = 0; k < 4; k++) {
             if (cur[k] !== orig[k]) dirty = true;
-            if (cur[k] > orig[k]) cost += Math.imul(cur[k] - orig[k], unitPrice(k));
+            if (cur[k] > orig[k]) cost += (cur[k] - orig[k]) * unitPrice(k);
           }
         }
         return { cost, dirty };
@@ -113,9 +107,9 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
           render();
           return false;
         }
-        const n = b.fleetShips();
+        const fleet = b.fleetSlots(), n = fleet.length;
         for (let i = 0; i < n; i++) {
-          const slot = c.persons![i] & 0xff;
+          const slot = fleet[i];
           const cs = m.crewSlot(slot);
           const cur = getDraft(slot);
           cs.water = cur[0] * 10;
@@ -134,16 +128,16 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
 
       // 全补给：仅按水 1:1 食物均衡补满各船剩余载重（不补资材、不补炮弹），受现有金币上限约束
       const autoFillWaterFood = () => {
-        const n = b.fleetShips();
+        const fleet = b.fleetSlots(), n = fleet.length;
         if (!n) return;
         let budget = b.money >>> 0;
         resetDraft();
         const pFood = unitPrice(1);
 
         for (let i = 0; i < n; i++) {
-          const slot = c.persons![i] & 0xff;
+          const slot = fleet[i];
           const ship = m.ship(heroOrDockSlot(m, slot).ship);
-          const maxCargo = domS16(ship.maxCargo);
+          const maxCargo = ship.maxCargo;
           const orig = readShipVals(slot);
           const cur: [number, number, number, number] = [...orig];
           const usedGoods = goodsUsed(slot);
@@ -246,29 +240,29 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
     toolbar.append(toolbarSpacer, btnFull, btnReset);
 
     const render = (keepScroll = true) => {
-        const n = b.fleetShips();
+        const fleet = b.fleetSlots(), n = fleet.length;
         curShips = n;
         let noDriver = false, crewT = 0, waterT = 0, foodT = 0;
         const ships: any[] = [];
         for (let i = 0; i < n; i++) {
-          const slot = c.persons![i] & 0xff;
+          const slot = fleet[i];
           const cs = m.crewSlot(slot), slotView = heroOrDockSlot(m, slot), ship = m.ship(slotView.ship);
-          const crew = domS16(slotView.crew);
+          const crew = slotView.crew;
           const drv = Math.trunc(crew * cs.lookRatio / 100), look = Math.trunc(crew * cs.navRatio / 100);
           if (!drv) noDriver = true;
           const vals = getDraft(slot);
-          waterT = (waterT + vals[0] * 10) & 0xffff;
-          foodT = (foodT + vals[1] * 10) & 0xffff;
-          crewT = (crewT + slotView.crew) & 0xffff;
+          waterT = waterT + vals[0] * 10;
+          foodT = foodT + vals[1] * 10;
+          crewT = crewT + slotView.crew;
           const used = goodsUsed(slot) + vals[0] + vals[1] + vals[2] + vals[3];
-          const max = domS16(ship.maxCargo);
+          const max = ship.maxCargo;
           ships.push({
             slot, name: dec(ship.name), drv, look, deck: Math.max(0, crew - drv - look),
             used, max, free: Math.max(0, max - used), vals,
           });
         }
         curNoDriver = noDriver;
-        curDays = crewT > 0 ? Math.trunc(domUmin16(waterT, foodT) / crewT) : 0;
+        curDays = crewT > 0 ? Math.trunc(Math.min(waterT, foodT) / crewT) : 0;
         const { cost, dirty } = calcDraftCostAndDirty();
 
         daysPill.textContent = `${curDays} 天`;
@@ -427,9 +421,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
             h.body.appendChild(box);
           } else {
             // ---- 船坞标签页（保管 / 配备 / 交换） ----
-            // 先保存舰队槽位再呼 dockScan()（因 dockScan() 内部的 dockList() 会覆写 c.persons）
-            const fleetSlots: number[] = [];
-            for (let i = 0; i < n; i++) fleetSlots.push(c.persons![i] & 0xff);
+            const fleetSlots = fleet;
             b.dockScan();
             const fleetList: { slot: number; name: string; capName: string; crew: number; isHero: boolean }[] = [];
             for (const slot of fleetSlots) {
@@ -450,7 +442,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
               dockList.push({
                 slot: dSlot,
                 name: dec(dShip.name),
-                maxCrew: domS16(dShip.maxCrew),
+                maxCrew: dShip.maxCrew,
               });
             }
             if (selFleetDockIdx >= fleetList.length) selFleetDockIdx = Math.max(0, fleetList.length - 1);
@@ -531,9 +523,8 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
             takeBtn.disabled = !selD || !hasFreeFleetSlot || availCaptains.length === 0 || b.captainLimit <= b.fleetShipCount;
             takeBtn.addEventListener("click", () => {
               if (!selD || !hasFreeFleetSlot || b.captainLimit <= b.fleetShipCount) return;
-              if (!b.crewList()) return;
-              const capId = c.persons![0] & 0xff;
-              if (capId >= WorldConst.TOTAL_PERSONS) return;
+              const capId = b.captainCandidates()[0];
+              if (capId === undefined || capId >= WorldConst.TOTAL_PERSONS) return;
               let f = -1;
               for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
                 const stFlag = b.slotState(i);
@@ -560,12 +551,12 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
             swapBtn.disabled = !selF || !selD;
             swapBtn.addEventListener("click", () => {
               if (!selF || !selD) return;
-              const cap = domS16(m.ship(heroOrDockSlot(m, selD.slot).ship).maxCrew);
+              const cap = m.ship(heroOrDockSlot(m, selD.slot).ship).maxCrew;
               b.swapSlots(selF.slot, selD.slot);
               const mf = m.crewSlot(selF.slot), md = m.crewSlot(selD.slot);
               mf.morale = md.morale; md.morale = 0;
               const sfSlot = heroOrDockSlot(m, selF.slot), sdSlot = heroOrDockSlot(m, selD.slot);
-              sfSlot.crew = domUmin16(sdSlot.crew, cap);
+              sfSlot.crew = Math.min(sdSlot.crew, cap);
               sdSlot.crew = 0;
               mf.captain = md.captain;
               md.captain = b.port | 0x80;
@@ -588,7 +579,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
 
     if (action.type === "depart" && action.days) {
       marketTradeLog(st, c.rt!, 1, action.days, 0, 0, b.port);
-      setDaysAtSea(m, 0);
+      m.globals.daysAtSea = 0;
       const sea = b.p;
       const heroFl = fleetByRef(m, sea.fleet!);
       const pv = m.port(b.port);
@@ -605,7 +596,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
       sea.foodDaily!();
       sea.waterDaily!();
       await sea.enterSea!({ fromPort: true });
-      m.globals.lastPort = GameConst.EMPTY_SLOT;
+      m.globals.lastPort = null;
       return 1;
     }
     return 0;

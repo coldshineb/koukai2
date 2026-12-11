@@ -209,10 +209,10 @@ function renderBarmaidsSub(root: HTMLElement, ctx: any, m: any, refresh: () => v
       nameEl.textContent = `#${i} ${name}`;
       const portBadge = makeBadge(`${portName} (${bm.port})`);
       const questText =
-        bm.quest === 255
+        bm.quest === null
           ? "无委托"
           : `国家: ${COUNTRY_NAMES[bm.quest & 0x0f] ?? `势力#${bm.quest & 0x0f}`} · 类型: ${bm.quest >> 4} (剩${bm.questDays}天)`;
-      const questBadge = makeBadge(questText, bm.quest === 255 ? "muted" : "ok");
+      const questBadge = makeBadge(questText, bm.quest === null ? "muted" : "ok");
       title.append(nameEl, portBadge, questBadge);
       head.appendChild(title);
 
@@ -263,8 +263,8 @@ function renderBarmaidsSub(root: HTMLElement, ctx: any, m: any, refresh: () => v
           renderBarmaidList();
         }),
         makeBtn("清除当前委托", () => {
-          bm.quest = 255;
-          bm.questDays = 255;
+          bm.quest = null;
+          bm.questDays = null;
           syncGameVisuals(ctx, `已清除 ${name} 当前委托`);
           renderBarmaidList();
         }),

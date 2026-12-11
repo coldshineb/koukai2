@@ -1,6 +1,6 @@
 // ui/expedition/diplomacy_and_debug_tabs/debug_time.ts — 调试页：世界与时间 / 探索
 import { OptionFlag } from "../../../model/flags.ts";
-import { clearExploreMap, getSeaEnv, isWorldCellExplored, revealEntireWorldMap, setDaysAtSea, setExploreUnrep, setSeaCooldown, setWindCurrent } from "../../../model/world_helpers.ts";
+import { clearExploreMap, getSeaEnv, isWorldCellExplored, revealEntireWorldMap } from "../../../model/world_helpers.ts";
 import { DIR_LABELS, PIRATE_RANK_NAMES, WEATHER_NAMES, formatGameClock, makeChipRow, makeNumEditor, syncGameVisuals } from "../shared.ts";
 import { type DebugSubTab, tabState, makeSectionCard, makeSelectField, makeBadge, makeCheckbox, makeBtn, makeSummaryBox } from "./widgets.ts";
 import { renderNpcFleetsSub, renderReadonlyDebugSub } from "./debug_fleets.ts";
@@ -92,7 +92,7 @@ function renderTimeExploreSub(root: HTMLElement, ctx: any, m: any, refresh: () =
   });
   const curDirRow = makeSelectField("海流方向", dirOpts, seaEnv.curDir, dir => {
     const cur = getSeaEnv(m);
-    setWindCurrent(m, ((dir & 7) << 3) | (cur.curStr & 7));
+    m.globals.windCur = ((dir & 7) << 3) | (cur.curStr & 7);
     syncGameVisuals(ctx, `已更新海流方向为 ${DIR_LABELS[dir] ?? dir}`);
     refresh();
   });
@@ -103,17 +103,17 @@ function renderTimeExploreSub(root: HTMLElement, ctx: any, m: any, refresh: () =
     curDirRow,
     makeNumEditor("海流强度 (0..7)", seaEnv.curStr, 0, 7, str => {
       const cur = getSeaEnv(m);
-      setWindCurrent(m, ((cur.curDir & 7) << 3) | (str & 7));
+      m.globals.windCur = ((cur.curDir & 7) << 3) | (str & 7);
       syncGameVisuals(ctx, `已更新海流强度为 ${str}`);
       refresh();
     }),
     makeNumEditor("出航天数", g.daysAtSea, 0, 255, v => {
-      setDaysAtSea(m, v);
+      m.globals.daysAtSea = v;
       syncGameVisuals(ctx, "已更新出航天数");
       refresh();
     }),
     makeNumEditor("暴风雨冷却天数", g.stormCooldown, 0, 255, v => {
-      setSeaCooldown(m, v);
+      m.globals.stormCooldown = v;
       syncGameVisuals(ctx, "已更新暴风雨冷却天数");
       refresh();
     }),
@@ -256,7 +256,7 @@ function renderTimeExploreSub(root: HTMLElement, ctx: any, m: any, refresh: () =
       refresh();
     }, "primary"),
     makeBtn("清零未报告格数", () => {
-      setExploreUnrep(m, 0);
+      m.runtime.exploration.unreported = 0;
       syncGameVisuals(ctx, "已清零未报告探索格数");
       refresh();
     }),
@@ -266,7 +266,7 @@ function renderTimeExploreSub(root: HTMLElement, ctx: any, m: any, refresh: () =
       refresh();
     }, "danger"),
     makeNumEditor("未报告格数 (EXPLORE_UNREP)", exploreUnrep, 0, 4000, v => {
-      setExploreUnrep(m, v);
+      m.runtime.exploration.unreported = v;
       syncGameVisuals(ctx, "已更新未报告探索格数");
       refresh();
     }),

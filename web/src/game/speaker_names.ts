@@ -153,7 +153,7 @@ export function resolvePersonSpeakerName(ctx: any, personId: number): string | n
 /** 根据头像 ID（具名 0..255 或拼合 0xC000..0xFFFF）解析发言者姓名 */
 export function resolveFaceSpeakerName(ctx: any, faceId: number | null | undefined): string | null {
   if (faceId === null || faceId === undefined) return null;
-  const fid = faceId & 0xffff;
+  const fid = faceId;
   if (fid === 0xff || fid === 0xffff) return null;
 
   const m = ctx?.state?.model;

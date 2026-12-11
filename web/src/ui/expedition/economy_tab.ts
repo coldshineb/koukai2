@@ -1,6 +1,6 @@
 // ui/expedition/economy_tab.ts — 航海统筹面板「港口经济」标签页
 import { GameConst } from "../../model/flags.ts";
-import { getPortEcoExtra, setPortBuildDays, WorldConst } from "../../model/world_helpers.ts";
+import { getPortEcoExtra, WorldConst } from "../../model/world_helpers.ts";
 import {
   COUNTRY_NAMES,
   GOOD_CATEGORY_NAMES,
@@ -32,12 +32,13 @@ function getItemLabel(ctx: any, m: any, itemId: number): string {
   return `#${itemId} ${name}`;
 }
 
-function makeInlineSelect(
+function makeInlineSelect<T extends number | null>(
   label: string,
-  value: number,
-  options: Array<{ value: number; text: string }>,
-  onChange: (val: number) => void,
+  value: T,
+  options: Array<{ value: T; text: string }>,
+  onChange: (val: T) => void,
 ): HTMLElement {
+  const str = (v: number | null): string => (v === null ? "" : String(v));
   const row = document.createElement("div");
   row.className = "uw2-exp-inline";
   const lbl = document.createElement("span");
@@ -48,7 +49,7 @@ function makeInlineSelect(
   let hasValue = false;
   for (const opt of options) {
     const o = document.createElement("option");
-    o.value = String(opt.value);
+    o.value = str(opt.value);
     o.textContent = opt.text;
     if (opt.value === value) {
       o.selected = true;
@@ -58,12 +59,12 @@ function makeInlineSelect(
   }
   if (!hasValue) {
     const o = document.createElement("option");
-    o.value = String(value);
+    o.value = str(value);
     o.textContent = `#${value}`;
     o.selected = true;
     sel.appendChild(o);
   }
-  sel.addEventListener("change", () => onChange(Number(sel.value)));
+  sel.addEventListener("change", () => onChange((sel.value === "" ? null : Number(sel.value)) as T));
   row.append(lbl, sel);
   return row;
 }
@@ -295,8 +296,8 @@ export function renderEconomyTab(root: HTMLElement, ctx: any, refresh: () => voi
       eco.industryInvest = v;
       commit(`${portName} 工业投资已设为 ${v}`);
     }),
-    makeNumEditor("造船剩余天数", ecoExtra.buildDays, 0, 255, v => {
-      setPortBuildDays(eco, v);
+    makeNumEditor("造船剩余天数（255 = 没有在造）", ecoExtra.buildDays ?? 255, 0, 255, v => {
+      eco.data.buildDays = v === 255 ? null : v;
       commit(`${portName} 造船剩余天数已设为 ${v}`);
     }),
     makeInlineSelect(
@@ -339,12 +340,12 @@ export function renderEconomyTab(root: HTMLElement, ctx: any, refresh: () => voi
   specHead.textContent = "特产配置";
 
   const specOpts = [
-    { value: GameConst.EMPTY_SLOT, text: "255 - 无特产" },
+    { value: null, text: "（无特产）" },
     ...goodsNames.map((name, idx) => ({ value: idx, text: `#${idx} ${name}` })),
   ];
   const specGoodRow = makeInlineSelect("特产商品", eco.specialtyGood, specOpts, v => {
     eco.specialtyGood = v;
-    const gLabel = v === GameConst.EMPTY_SLOT ? "无" : (goodsNames[v] ?? `#${v}`);
+    const gLabel = v === null ? "无" : (goodsNames[v] ?? `#${v}`);
     commit(`${portName} 特产商品已设为 ${gLabel}`);
   });
 
@@ -490,7 +491,7 @@ export function renderEconomyTab(root: HTMLElement, ctx: any, refresh: () => voi
   shopHead.textContent = "道具店 4 格货架 (含夜市第 4 格)";
 
   const itemOpts = [
-    { value: GameConst.EMPTY_SLOT, text: "255 - 空" },
+    { value: null, text: "（空）" },
     ...Array.from({ length: WorldConst.TOTAL_ITEMS }, (_, i) => ({
       value: i,
       text: getItemLabel(ctx, m, i),
@@ -504,7 +505,7 @@ export function renderEconomyTab(root: HTMLElement, ctx: any, refresh: () => voi
     shopList.appendChild(
       makeInlineSelect(slotLabels[s], eco.getShopItems(s), itemOpts, v => {
         eco.setShopItems(s, v);
-        commit(`${portName} ${slotLabels[s]} 已设为 ${getItemLabel(ctx, m, v)}`);
+        commit(`${portName} ${slotLabels[s]} 已设为 ${v === null ? "空" : getItemLabel(ctx, m, v)}`);
       }),
     );
   }
@@ -523,11 +524,11 @@ export function renderEconomyTab(root: HTMLElement, ctx: any, refresh: () => voi
   for (let c = 0; c < 3; c++) {
     const cache = m.usedShipCache(c);
     const cachePort = cache.port;
-    const portLabel = cachePort === GameConst.EMPTY_SLOT ? "空" : `#${cachePort} ${getPortName(ctx, m, cachePort)}`;
+    const portLabel = cachePort === null ? "空" : `#${cachePort} ${getPortName(ctx, m, cachePort)}`;
     const ships: string[] = [];
     for (let k = 0; k < 5; k++) {
       const st = cache.getShipTypes(k);
-      if (st !== GameConst.EMPTY_SLOT) ships.push(getShipTypeName(ctx, m, st));
+      if (st !== null) ships.push(getShipTypeName(ctx, m, st));
     }
     const row = document.createElement("div");
     row.className = "uw2-kv-row";
@@ -565,7 +566,7 @@ export function renderEconomyTab(root: HTMLElement, ctx: any, refresh: () => voi
     rpList.className = "uw2-exp-ctrl";
 
     const buyGoodOpts = [
-      { value: GameConst.EMPTY_SLOT, text: "255 - 无" },
+      { value: null, text: "（无）" },
       ...goodsNames.map((name, idx) => ({ value: idx, text: `#${idx} ${name}` })),
     ];
 

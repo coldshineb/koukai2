@@ -320,14 +320,14 @@ export class ArtRegistry {
   }
 
   portraitEntry(faceId: number): ArtEntry | null {
-    const k = String(faceId & 0xff);
+    const k = String(faceId);
     const ov = this.overlayManifest?.portraits?.[k];
     if (ov) return this.markOverlay(ov);
     return this.manifest?.portraits[k] ?? null;
   }
 
   discoveryEntry(id: number): ArtEntry | null {
-    const k = String(id & 0xff);
+    const k = String(id);
     const ov = this.overlayManifest?.discoveries?.[k];
     if (ov) return this.markOverlay(ov);
     return this.manifest?.discoveries[k] ?? null;
@@ -343,13 +343,13 @@ export class ArtRegistry {
   }
 
   itemEntry(iconId: number): ArtEntry | null {
-    const idx = (iconId & 0xff) + this.itemIconOffset();
+    const idx = iconId + this.itemIconOffset();
     if (idx < 0 || idx > 0xff) return null;
     return this.discoveryEntry(idx);
   }
 
   figureheadEntry(id: number): ArtEntry | null {
-    const k = String(id & 0xff);
+    const k = String(id);
     const ov = this.overlayManifest?.figureheads?.[k];
     if (ov) return this.markOverlay(ov);
     return this.manifest?.figureheads[k] ?? null;
@@ -388,7 +388,7 @@ export class ArtRegistry {
 
   /** 外传角色预览头像路径（新游戏角色选择卡片在激活外传 overlay 前调用） */
   gaidenPortraitUrl(faceId: number): string {
-    const idStr = String(faceId & 0xff).padStart(3, "0");
+    const idStr = String(faceId).padStart(3, "0");
     return `${this.baseUrl}/gaiden/portraits/portrait_${idStr}.png`;
   }
 
@@ -401,7 +401,7 @@ export class ArtRegistry {
   }
 
   buildingUrl(id: number): string | null {
-    const idx = id & 0xff;
+    const idx = id;
     const k = String(idx);
     const hasEntry = Boolean(this.overlayManifest?.buildings?.[k] || this.manifest?.buildings[k]);
     if (!hasEntry) return null;
@@ -411,7 +411,7 @@ export class ArtRegistry {
   }
 
   shipUrl(typeId: number): string | null {
-    const k = String(typeId & 0xff);
+    const k = String(typeId);
     const ov = this.overlayManifest?.ships?.[k];
     if (ov) return this.resolve(ov, true);
     return this.resolve(this.manifest?.ships[k]);

@@ -1,7 +1,7 @@
 import { MessageId } from "../text/message_ids.ts";
-// scenes/land.ts — 上陆探索 (MAIN.EXE 2e09 段: 34d54 上陆、34ccc 发现物、3453b 修理、34734 搜索) — docs/RE_NOTES.md 第 36 节
-// 由 SeaScene.landExplore() 创建 (34ec7 选好位置之后, 或 seaFlags2 & LANDED_MASK 时直接调用)。
-// 原版运行期变量 (不在存盘内): [b8de] = sea.landFlag (34ec7 设置, 地图格 0x59 时 0)、[b8e0] 补水可行、[bc18] 雇用的向导 → ctx.landRT
+// scenes/land.ts — 上陆探索 (上陆、 发现物、 修理、 搜索)
+// 由 SeaScene.landExplore() 创建 (选好位置之后, 或 seaFlags2 & LANDED_MASK 时直接调用)。
+// 原版运行期变量 (不在存盘内): .landFlag (设置, 地图格 0x59 时 0)、 补水可行、 雇用的向导 → ctx.landRT
 import type { GameContext } from "../ports/context.ts";
 import type { GameState } from "../model/state.ts";
 import { DiscoveryFlag, GameConst, MenuId, SeaFlag2, ShipSlotFlag } from "../model/flags.ts";
@@ -14,9 +14,6 @@ import type { IGameUI } from "../ports/protocol.ts";
 import { cleanText } from "../text/text_util.ts";
 import type { Buildings } from "./buildings.ts";
 import type { SeaScene } from "./sea.ts";
-
-const ldS16 = (v: number): number => (v << 16) >> 16;
-const ldUmin = (a: number, b: number): number => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);   // seg0:4d7c (无号)
 
 export interface LandWorkbench {
   report(text: string): void;
@@ -60,11 +57,11 @@ export class Land {
 
   get m(): WorldModel { return this.c.state.model; }
   get ui(): IGameUI { return getUI(this.c); }
-  get flag(): number { return this.sea.landFlag; }                              // DOS [b8de] starts at 1 (ordinary coast)
-  disc(): DiscoveryView { return this.m.discovery(this.m.globals.discoveryId); }       // seg0:5cce
+  get flag(): number { return this.sea.landFlag; }                              // DOS starts at 1 (ordinary coast)
+  disc(): DiscoveryView { return this.m.discovery(this.m.globals.discoveryId ?? -1); }
   present(i: number): boolean { return (heroShipSlot(this.m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE; }
 
-  // 909b + 消息 + 490b + 796d
+  // 消息
   async talk(n: number, ...a: PrintfArg[]): Promise<void> {
     this.b.crewSpeaks();
     this.c.message!(n, ...a);
@@ -72,50 +69,50 @@ export class Land {
   }
 
   async finishTalk(): Promise<void> {
-    const { menu, win } = this.c;
+    const { menu } = this.c;
     try {
       const text = this.ui.primitives.getDialogText();
       if (this.workbench && text) this.workbench.report(text);
       else if (this.workbench) await this.workbench.play(() => menu!.waitPrompt());
       else await menu!.waitPrompt();
     } finally {
-      await win!.close();
+      this.ui.primitives.endTalk();
     }
   }
 
-  // 909b + 消息 + 0fea:47fc + 796d
+  // 消息
   async ask(n: number, ...a: PrintfArg[]): Promise<boolean> {
-    const { menu, win } = this.c;
+    const { menu } = this.c;
     this.b.crewSpeaks();
     this.c.message!(n, ...a);
     const text = this.ui.primitives.getDialogText();
     if (this.workbench && text) {
-      await win!.close();
+      this.ui.primitives.endTalk();
       return !this.mustLeave() && await this.workbench.confirm(text) && !this.mustLeave();
     }
     try {
       const r = this.workbench ? await this.workbench.play(() => menu!.yesNo()) : await menu!.yesNo();
       return !!r && (!this.workbench || !this.mustLeave());
     } finally {
-      await win!.close();
+      this.ui.primitives.endTalk();
     }
   }
 
-  // ================= 34d54 上陆 =================
+  // 上陆
   async run(): Promise<void> {
     const m = this.m;
     const g = m.globals;
-    const { menu, message, win, sys } = this.c;
-    const has = (): boolean => g.discoveryId !== GameConst.EMPTY_SLOT && !(this.disc().flags & DiscoveryFlag.FOUND);
+    const { menu, message, sys } = this.c;
+    const has = (): boolean => g.discoveryId !== null && !(this.disc().flags & DiscoveryFlag.FOUND);
     const landed = g.seaFlags2 & SeaFlag2.LANDED_MASK;
     if (!landed) {
       this.b.crewSpeaks();
       if (has()) message!(MessageId.LandFromVillagePrefix);
       message!(MessageId.ConfirmLanding);
       const ok = await menu!.yesNo();
-      await win!.close();
+      this.ui.primitives.endTalk();
       if (!ok) {
-        g.discoveryId = GameConst.EMPTY_SLOT;
+        g.discoveryId = null;
         return;
       }
     } else {
@@ -123,12 +120,12 @@ export class Land {
       // Both fresh and reused scenes must use the saved site, not the last visit.
       this.sea.landFlag = landed === 0x10 ? 0 : 1;
     }
-    const r = sys.rng.random(100);                                      // 4dc4
-    this.rt.waterFound = ((m.heroPerson().getStats(7) * this.flag) & 0xffff) > r ? 1 : 0;
+    const r = sys.rng.random(100);
+    this.rt.waterFound = (m.heroPerson().getStats(7) * this.flag) > r ? 1 : 0;
     await this.ui.workbenches.runLandHub?.(this, has);
   }
 
-  // 340c0 离开: 0x1a1 是 → 0 (离开), 否 → 1
+  // 离开: 0x1a1 是 → 0 (离开), 否 → 1
   async leave(): Promise<0 | 1> { return (await this.ask(0x1a1)) ? 0 : 1; }
 
   stay(discovery: boolean): void {
@@ -159,9 +156,9 @@ export class Land {
   overview() {
     const m = this.m;
     const id = m.globals.discoveryId;
-    const d = id === GameConst.EMPTY_SLOT ? null : this.disc();
+    const d = id === null ? null : this.disc();
     const discovered = !!(d && (d.flags & (DiscoveryFlag.KNOWN | DiscoveryFlag.FOUND)));
-    const name = discovered ? colonyEntry(this.c, id).name : "";
+    const name = discovered && id !== null ? colonyEntry(this.c, id).name : "";
     const terrain = (d && !(d.flags & DiscoveryFlag.FOUND)) ? "村落" : this.flag ? "海岸" : "沙漠岸边";
     const displayName = name || terrain;
     const state = {
@@ -169,8 +166,8 @@ export class Land {
       location: displayName,
       discovered,
       discovery: d ? (discovered ? "已发现" : "尚未发现") : "",
-      discoveryDetails: discovered && id !== GameConst.EMPTY_SLOT && this.b?.discoveryDetails ? this.b.discoveryDetails(id) : null,
-      guides: ldS16(this.rt.guideCount),
+      discoveryDetails: discovered && id !== null && this.b?.discoveryDetails ? this.b.discoveryDetails(id) : null,
+      guides: this.rt.guideCount,
       food: 0,
       water: 0,
       material: 0,
@@ -196,7 +193,7 @@ export class Land {
       let found = false;
       for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
         const n = m.partyCrew(i);
-        if (n === GameConst.EMPTY_SLOT) continue;
+        if (n === null) continue;
         who = n;
         if (m.person(n).role === order[k]) {
           found = true;
@@ -217,7 +214,7 @@ export class Land {
   }
 
   explorationInterrupted(): boolean {
-    return this.visitId !== this.sea.landVisitId || Boolean(this.c.palette!.ending) || this.sea.timeAbort() || this.m.globals.port !== GameConst.EMPTY_SLOT;
+    return this.visitId !== this.sea.landVisitId || Boolean(this.c.palette!.ending) || this.sea.timeAbort() || this.m.globals.port !== null;
   }
 
   mustLeave(): boolean {
@@ -232,85 +229,85 @@ export class Land {
     return slots;
   }
 
-  // ================= 34ccc 发现物 =================
+  // 发现物
   initDiscovery(): void {
-    this.sea.locationBits();                                            // 1fd9:333a
+    this.sea.locationBits();
     this.rt.guideCount = 0;
   }
 
   async discovery(): Promise<void> {
     const g = this.m.globals;
     const { menu } = this.c;
-    let si = 1;
+    let stay = 1;
     this.initDiscovery();
     const items = this.c.menuItems!(MenuId.DISCOVERY_ACT).slice(0, 5);
     g.seaFlags2 &= ~SeaFlag2.LANDED_MASK;
-    while (si) {
+    while (stay) {
       const sel = await menu!.listMenu(0x40, 0xf0, items, 0);
-      if (sel === 0) await this.investigate();                          // 34966
-      else if (sel === 1) await this.guides();                          // 34aa5
-      else if (sel === 2) await this.hunt();                            // 34b74
-      else if (sel === 3) si = await this.leave();                      // 340c0
+      if (sel === 0) await this.investigate();
+      else if (sel === 1) await this.guides();
+      else if (sel === 2) await this.hunt();
+      else if (sel === 3) stay = await this.leave();
       else if (sel === 4) {
         this.stay(true);
-        si = 0;
+        stay = 0;
       }
     }
-    await this.c.palette!.fadeToTarget();                                // 99e8
+    await this.c.palette!.fadeToTarget();
   }
 
-  // 348b4: 有一艘「在」的船船员配置 food ≠ 0
+  // 有一艘「在」的船船员配置 food ≠ 0
   anyFood(): 0 | 1 {
     const m = this.m;
     for (let i = 0; i < GameConst.FLEET_SHIPS; i++) if (this.present(i) && m.crewSlot(i).food) return 1;
     return 0;
   }
 
-  // 34a5e / 34bd1: (100 − min(主角 +21 / 2 × +25 / 25 + +21 / 2, 100)) >> 1
+  // (100 − min(主角 +21 / 2 × +25 / 25 + +21 / 2, 100)) >> 1
   attackPct(): number {
     const hero = this.m.heroPerson();
     const a = hero.getStats(5) >> 1;
-    const v = ldUmin((Math.trunc(ldS16((a * hero.battleLevel) & 0xffff) / 25) + a) & 0xffff, 100);
-    return ((100 - v) & 0xffff) >> 1;
+    const v = Math.min(Math.trunc((a * hero.battleLevel) / 25) + a, 100);
+    return (100 - v) >> 1;
   }
 
-  // 348ff: 各「在」的船 水手 += (水手 × p 的低 16 比特) / −100; show 时在目前的窗口印 0x1ab (损失合计)
+  // 各「在」的船 水手 += (水手 × p 的低 16 比特) / −100; show 时在目前的窗口印 0x1ab (损失合计)
   crewLoss(p: number, show: number): void {
     const m = this.m;
     let sum = 0;
     for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
       if (!this.present(i)) continue;
       const S = heroShipSlot(m, i);
-      const q = ldS16(Math.imul(p, ldS16(S.crew)) & 0xffff);
-      sum = (sum + Math.trunc(q / 100)) & 0xffff;
-      S.crew = (S.crew + Math.trunc(q / -100)) & 0xffff;
+      const q = p * S.crew;
+      sum = sum + Math.trunc(q / 100);
+      S.crew = S.crew + Math.trunc(q / -100);
     }
-    if (show) this.c.message!(MessageId.CrewCasualties, ldS16(sum));
+    if (show) this.c.message!(MessageId.CrewCasualties, sum);
   }
 
-  // 34966 调查
+  // 调查
   async investigate(): Promise<void> {
     const hero = this.m.heroPerson();
     const d = this.disc();
     if (!this.anyFood()) return this.talk(0x1ac);
     if (d.flags & DiscoveryFlag.KNOWN) return this.talk(0x1b0);
-    const v = (Math.trunc((7 * hero.getStats(3)) / 20) + Math.trunc((3 * hero.getStats(7)) / 20) + this.rt.guideCount) & 0xff;
+    const v = Math.trunc((7 * hero.getStats(3)) / 20) + Math.trunc((3 * hero.getStats(7)) / 20) + this.rt.guideCount;
     if (v <= d.importance) return this.talk(0x1ad);
     if (this.workbench) return this.workbench.play(() => this.revealDiscovery(d));
     await this.revealDiscovery(d);
   }
 
   async revealDiscovery(d: DiscoveryView): Promise<void> {
-    const { message, menu, win } = this.c;
+    const { message, menu } = this.c;
     const type = d.flags & DiscoveryFlag.KIND_MASK;
     const eventArtUrl = !type ? this.ui.primitives.resolveEventArtUrl("GRAPH.DAT", 0x40) : null;
-    if (!type) {                                                        // 2103 + 5b5d(GRAPH #0x40, 0xa0, 0x10) + 9768(0c18) / 9804(3c), 不放键
+    if (!type) {                                                        // 不放键
       this.sea.clearCache();
       this.c.sfx?.voice(0x0c18);
       this.c.sfx?.note(0x3c);
     }
     this.b.crewSpeaks();
-    const cat = this.b.BG.discCats[type];                               // DS:0952[种类]
+    const cat = this.b.BG.discCats[type];                               // [种类]
     if (type === 1 || type === 5) {
       message!(MessageId.AttackedBy, cat);
       this.crewLoss(this.attackPct(), 1);
@@ -324,19 +321,19 @@ export class Land {
       this.workbench?.report(this.ui.primitives.getDialogText());
       await menu!.waitPrompt();
     } finally {
-      await win!.close();
+      this.ui.primitives.endTalk();
     }
-    if (!this.workbench || !this.mustLeave()) await this.b.discInfo(this.m.globals.discoveryId); // 347a0
+    if (!this.workbench || !this.mustLeave()) await this.b.discInfo(this.m.globals.discoveryId!);
   }
 
-  // 34aa5 雇用向导
+  // 雇用向导
   async guides(): Promise<void> {
     const m = this.m;
     const sea = this.sea;
     if (!(await this.ask(0x1b1))) return;
     let found = -1;
     for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
-      if (this.present(i) && ldS16(m.crewSlot(i).food) >= 20) {
+      if (this.present(i) && m.crewSlot(i).food >= 20) {
         found = i;
         break;
       }
@@ -344,43 +341,43 @@ export class Land {
     if (found >= 0) {
       const cs = m.crewSlot(found);
       cs.food -= 20;
-      sea.seaPanel();                                                   // 8067
-      this.rt.guideCount = (this.rt.guideCount + 5) & 0xffff;
-      await this.talk(0x1b2, ldS16(this.rt.guideCount));
+      sea.seaPanel();
+      this.rt.guideCount = this.rt.guideCount + 5;
+      await this.talk(0x1b2, this.rt.guideCount);
     } else {
       await this.talk(0x1b3);
     }
   }
 
-  // 34b74 狩猎
+  // 狩猎
   async hunt(): Promise<void> {
     const hero = this.m.heroPerson();
-    const { message, win, sys } = this.c;
+    const { message, sys } = this.c;
     if (!(await this.ask(0x1b4))) return;
-    const si = ((sys.rng.random(5) + 2) * 10) & 0xffff;
+    const food = (sys.rng.random(5) + 2) * 10;
     this.b.crewSpeaks();
-    message!(MessageId.FoodLooted, si);
+    message!(MessageId.FoodLooted, food);
     if (sys.rng.random(4) === 0) {
       message!(MessageId.LocalsCounterattack);
       this.crewLoss(this.attackPct(), 1);
     }
-    if (this.workbench && this.mustLeave()) await win!.close();
+    if (this.workbench && this.mustLeave()) this.ui.primitives.endTalk();
     else await this.finishTalk();
     const s6 = hero.getStats(6);
     const s7 = hero.getStats(7);
-    hero.setStats(6, s6 - ldUmin(2, (s6 - 50) & 0xffff));               // +22 < 50 时也减 2 (原版)
-    hero.setStats(7, s7 - ldUmin(2, s7));
+    hero.setStats(6, s6 - Math.min(2, s6 - 50));               // +22 < 50 时也减 2 (原版)
+    hero.setStats(7, s7 - Math.min(2, s7));
     this.rt.guideCount = 0;
-    if (!this.workbench || !this.mustLeave()) await this.giveFood(si);  // 34b42
-    this.sea.seaPanel();                                                // 8067
+    if (!this.workbench || !this.mustLeave()) await this.giveFood(food);
+    this.sea.seaPanel();
   }
 
-  // 34b42: 未装载货物 [粮食 0x81] × n → 0fea:e788 舰队表 + 0fea:fe57 分配
+  // 未装载货物 [粮食 0x81] × n → 舰队表 + 分配
   async giveFood(n: number): Promise<void> {
-    const goods = new Uint8Array(9).fill(0xff);
+    const goods: (number | null)[] = Array(9).fill(null);
     const amt = new Uint16Array(9);
     goods[0] = 0x81;
-    amt[0] = n & 0xffff;
+    amt[0] = n;
     await this.b.distribute(goods, amt);
   }
 
@@ -405,56 +402,55 @@ export class Land {
     });
   }
 
-  // 343a6: 以资材修理 (每 1 单位 +5)
+  // 以资材修理 (每 1 单位 +5)
   async repairDo(slot: number, sel: number): Promise<void> {
     const m = this.m;
     const sea = this.sea;
-    const k = sel & 0xff;
+    const k = sel;
     let total = 0;
-    for (let i = 0; i < GameConst.FLEET_SHIPS; i++) if (this.present(i)) total = (total + m.crewSlot(i).material) & 0xffff;
+    for (let i = 0; i < GameConst.FLEET_SHIPS; i++) if (this.present(i)) total = total + m.crewSlot(i).material;
     if (!total) return this.talk(0x1a3);
     const S = heroShipSlot(m, slot);
     const T = this.shipTypeOf(S);
     const d = [S.maxDurability - S.durability, T.turn - S.turn, T.propulsion - S.propulsion];
     if (!d[k]) return this.talk(0x1a4);
-    const max = ldUmin(total, Math.trunc(ldS16(d[k] + 4) / 5));
-    const { win } = this.c;
-    this.b.crewSpeaks();
-    this.c.message!(MessageId.AskRepairMaterials, ldS16(max));
+    const max = Math.min(total, Math.trunc((d[k] + 4) / 5));
+        this.b.crewSpeaks();
+    this.c.message!(MessageId.AskRepairMaterials, max);
     let amount: number;
     if (this.workbench) {
       const text = this.ui.primitives.getDialogText();
-      await win!.close();
+      this.ui.primitives.endTalk();
       if (this.mustLeave()) return;
       amount = (await this.workbench.repairAmount(text, max)) ?? 0;
       if (!amount || this.mustLeave()) return;
     } else {
-      amount = (await this.b.numpad.input(0, ldS16(max))) ?? 0;                // 592a
-      await win!.close();
+      amount = (await this.b.numpad.input(0, max)) ?? 0;
+      this.ui.primitives.endTalk();
     }
-    const n = amount & 0xffff;
-    this.takeMaterials(n);                                              // 3434d
-    if (!this.workbench) sea.seaPanel();                                // 8067
-    const add = Math.imul(5, n) & 0xffff;
-    if (k === 0) S.durability = ldUmin(S.maxDurability, S.durability + add);
-    else if (k === 1) S.turn = ldUmin(T.turn, S.turn + add);
-    else if (k === 2) S.propulsion = ldUmin(T.propulsion, S.propulsion + add);
+    const n = amount;
+    this.takeMaterials(n);
+    if (!this.workbench) sea.seaPanel();
+    const add = 5 * n;
+    if (k === 0) S.durability = Math.min(S.maxDurability, S.durability + add);
+    else if (k === 1) S.turn = Math.min(T.turn, S.turn + add);
+    else if (k === 2) S.propulsion = Math.min(T.propulsion, S.propulsion + add);
     if (this.workbench) {
       sea.fleetDurability(sea.fleet);
       sea.seaPanel();
     }
   }
 
-  // 3434d: 依船位顺序从「在」的船扣资材
+  // 依船位顺序从「在」的船扣资材
   takeMaterials(n: number): void {
     const m = this.m;
-    let rem = n & 0xffff;
+    let rem = n;
     for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
       if (!this.present(i)) continue;
       const cs = m.crewSlot(i);
       const old = cs.material;
-      cs.material = old - ldUmin(old, rem);
-      rem = (rem + cs.material - old) & 0xffff;
+      cs.material = old - Math.min(old, rem);
+      rem = rem + cs.material - old;
       if (!rem) break;
     }
   }
@@ -462,31 +458,31 @@ export class Land {
   // ================= 34734 搜索 =================
   async search(): Promise<void> {
     const g = this.m.globals;
-    if (g.discoveryId !== GameConst.EMPTY_SLOT) {
+    if (g.discoveryId !== null) {
       const d = this.disc();
       if ((d.flags & 0xf0) === 0xa0) {
         await this.treasure(d);
         d.flags |= 0x10;
         return;
-      }   // 346d8
+      }
     }
-    await this.water();                                                 // 3466c
+    await this.water();
   }
 
-  // 346d8: 0x1af (道具名); 随身物第一格「值 − 道具 = 0xF6」时放进该道具 (原版的条件)
+  // 0x1af (道具名); 随身物第一格「值 − 道具 = 0xF6」时放进该道具 (原版的条件)
   async treasure(d: DiscoveryView): Promise<void> {
     const m = this.m;
     const it = d.item;
     await this.talk(0x1af, m.item(it).name);
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
-      if (((m.inventory(i) - it) & 0xff) === 0xf6) {
+      if (m.inventory(i) === it - 10) {
         m.setInventory(i, it);
         break;
       }
     }
   }
 
-  // 3466c 补水
+  // 补水
   async water(): Promise<void> {
     if (!this.flag && !(await this.ask(0x1a8))) return;
     if (!this.rt.waterFound) return this.talk(0x1a9);
@@ -506,24 +502,22 @@ export class Land {
   waterOptions() {
     const m = this.m;
     const art = this.c.art;
-    const nShips = this.b.fleetShips();
     const ships = [];
-    for (let i = 0; i < nShips; i++) {
-      const slot = this.c.persons![i] & 0xff;
+    for (const slot of this.b.fleetSlots()) {
       const slotView = heroShipSlot(m, slot);
       const cs = m.crewSlot(slot);
       const ship = m.ship(slotView.ship);
       const usedCargo = this.b.cargoUsed(slot);
-      const maxCargo = ldS16(ship.maxCargo);
+      const maxCargo = ship.maxCargo;
       const free = this.waterRoom(maxCargo, usedCargo, cs.water);
       ships.push({
         slot,
         name: cleanText(ship.name),
         captain: cleanText(m.person(cs.captain).givenName),
         shipImgUrl: art?.shipUrl?.(ship.type) ?? null,
-        crew: Math.max(0, ldS16(slotView.crew)),
-        waterRaw: Math.max(0, ldS16(cs.water)),
-        foodRaw: Math.max(0, ldS16(cs.food)),
+        crew: Math.max(0, slotView.crew),
+        waterRaw: Math.max(0, cs.water),
+        foodRaw: Math.max(0, cs.food),
         usedCargo,
         maxCargo,
         free,
@@ -541,9 +535,9 @@ export class Land {
         || !Number.isFinite(add) || add < 1) continue;
       const cs = m.crewSlot(slot);
       const ship = m.ship(heroShipSlot(m, slot).ship);
-      const room = this.waterRoom(ldS16(ship.maxCargo), this.b.cargoUsed(slot), cs.water);
+      const room = this.waterRoom(ship.maxCargo, this.b.cargoUsed(slot), cs.water);
       cs.water += Math.min(room, Math.trunc(add)) * 10;
     }
-    this.sea.seaPanel();                                                // 8067
+    this.sea.seaPanel();
   }
 }

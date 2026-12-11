@@ -2,11 +2,10 @@
 // 这组方法由 commands.ts 的 mixinMethods 挂到 Commands.prototype 上； 方法里的 this 即 Commands（ThisType）。
 import type { Commands } from "../commands.ts";
 import { MenuId } from "../../model/flags.ts";
-import { GameConst } from "../../model/flags.ts";
 
 export const systemMethods = {
 
-  // 215bd 功能
+  // 功能
   async functions(): Promise<0 | 1> {
     const g = this.m.globals;
     const { menu, palette } = this.c;
@@ -24,7 +23,7 @@ export const systemMethods = {
           break;
         }
         case 1:
-          if (g.port !== GameConst.EMPTY_SLOT) g.lastPort = 0x82;                // 读档后重新读入入口表但保留位置
+          if (g.port !== null) g.lastPort = 0x82;                // 读档后重新读入入口表但保留位置
           await this.saveLoad(0);
           break;
         case 2:
@@ -40,12 +39,11 @@ export const systemMethods = {
     return 0;
   },
 
-  // 214cf 环境设置
+  // 环境设置
   async settings(): Promise<void> {
     await this.ui.workbenches.runSettings?.(this.c);
   },
 
-  // 0fea:7042 = 16ee2(mode)
   async saveLoad(mode: number): Promise<0 | 1> {
     if (mode === 1) {
       const ok = await this.c.openSaveMenu?.();
@@ -59,7 +57,7 @@ export const systemMethods = {
     return 0;
   },
 
-  // 16cf0 存盘
+  // 存盘
   async save(_mode: number): Promise<0 | 1> {
     if (!this.c.shell?.saveModal) return 0;
     const m = this.m;

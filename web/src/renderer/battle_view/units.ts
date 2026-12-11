@@ -110,8 +110,8 @@ export function drawBattleShips(
       const isPlayerSide = Boolean(fl & 0x80);
       const isAllyReinforce = isPlayerSide && Boolean(fl & 0x40);
       const dir = battle.combat.ship(B).direction % 6;
-      let di = isPlayerSide ? 0 : 1;
-      if (!(shipRec.flags & 0x10)) di += 2;
+      let spriteRow = isPlayerSide ? 0 : 1;
+      if (!(shipRec.flags & 0x10)) spriteRow += 2;
 
       list.push({
         B,
@@ -127,7 +127,7 @@ export function drawBattleShips(
         crew: S.crew,
         dur: S.durability,
         maxDur: S.maxDurability,
-        spriteIdx: di * 6 + dir,
+        spriteIdx: spriteRow * 6 + dir,
         isFortress: isFort,
         fortressIdx: isFort ? fortressSpriteIndex(shipType, destroyed) : 0,
         destroyed,

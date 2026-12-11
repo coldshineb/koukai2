@@ -98,11 +98,6 @@ export function findShipRecord(m: WorldModel, tradeSlot = -1): number {
   return unclaimedShipRecords(m, reserved)[0] ?? -1;
 }
 
-/** 写入出航天数 */
-export function setDaysAtSea(m: WorldModel, days: number): void {
-  m.globals.daysAtSea = days;
-}
-
 /** 头像渲染只接收实际需要的业务字段。 */
 export interface PersonPortraitData { portrait: number; face: number; hasName: boolean }
 export function personPortrait(p: PersonView): PersonPortraitData {
@@ -147,13 +142,13 @@ export interface TradeLogEntryView {
 function makeExtraTradeLogAccessor(rec: ExtraTradeLogRecord): TradeLogEntryView {
   const words = [rec.arg4, rec.arg6, rec.arg8, rec.arg10];
   return {
-    dateWord: rec.dateWord & 0xffff,
-    type: rec.type & 0xffff,
+    dateWord: rec.dateWord,
+    type: rec.type,
     argU8: (off: number) => {
       const w = words[off >> 1] ?? 0;
-      return (off & 1 ? w >> 8 : w) & 0xff;
+      return off & 1 ? w >> 8 : w;
     },
-    argU16: (off: number) => (words[off >> 1] ?? 0) & 0xffff,
+    argU16: (off: number) => words[off >> 1] ?? 0,
     argI32HiLo: (off: number) => {
       const hi = words[off >> 1] ?? 0;
       const lo = words[(off >> 1) + 1] ?? 0;
@@ -186,17 +181,13 @@ export function hasTradeLogEntries(m: WorldModel): boolean {
 }
 
 /** 有符号 16 位转换 */
-export function toS16(v: number): number {
-  return (v << 16) >> 16;
-}
-
 /** 国家记录补充字段（敌对国、重点港、援助清零） */
 export function getCountryExtra(country: CountryView) {
   return {
     get rival(): number { return country.data.rival; },
-    set rival(v: number) { country.data.rival = v & 255; },
+    set rival(v: number) { country.data.rival = v; },
     get keyPort(): number { return country.data.keyPort; },
-    set keyPort(v: number) { country.data.keyPort = v & 255; },
+    set keyPort(v: number) { country.data.keyPort = v; },
     clearAidExtra(): void { country.data.aidExtra = 0; },
   };
 }
@@ -207,37 +198,9 @@ export function getPortEcoExtra(eco: PortEconomyView) { return eco.data;
 
 /** 写入当前工作参数 */
 
-/** 写入未报告探索格数 */
-export function setExploreUnrep(m: WorldModel, v: number): void {
-  m.runtime.exploration.unreported = v & 65535;
-}
-
 /** 完成世界地图后全量点亮 90×45 探索位图 */
 export function revealEntireWorldMap(m: WorldModel): void {
   for (const row of m.runtime.exploration.cells) { row.fill(true, 0, 90); row.fill(false, 90); }
-}
-
-/** 写入海流字节 */
-export function setWindCurrent(m: WorldModel, v: number): void {
-  m.globals.windCur = v;
-}
-
-/** 读取/写入出航天数 */
-export function getDaysAtSea(m: WorldModel): number {
-  return m.globals.daysAtSea;
-}
-
-/** 读取/写入每日冷却计数器 (DS:0x10a6) */
-export function getSeaCooldown(m: WorldModel): number {
-  return m.globals.stormCooldown;
-}
-export function setSeaCooldown(m: WorldModel, v: number): void {
-  m.globals.stormCooldown = v;
-}
-
-/** 港口经济造船倒数天数写入 */
-export function setPortBuildDays(eco: PortEconomyView, days: number): void {
-  eco.data.buildDays = days & 255;
 }
 
 /** 读取/写入 32 位金钱（与 GlobalsView.money 同步） */
@@ -247,7 +210,27 @@ export function setHeroMoney(m: WorldModel, v: number): void {
 
 /** 先加再限制上限，避免位运算提前将 32 位现金溢出为负值。 */
 export function addCashClamped(cash: number, delta: number): number {
-  return Math.min(cash + delta, GameConst.MAX_CASH) | 0;
+  return Math.min(cash + delta, GameConst.MAX_CASH);
+}
+
+/** 船员栏里的同伴（不含主角） */
+export function partyMembers(m: WorldModel): number[] {
+  const L: number[] = [];
+  for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
+    const v = m.partyCrew(i);
+    if (v !== null) L.push(v);
+  }
+  return L;
+}
+
+/** 随身物（去掉空格） */
+export function inventoryItems(m: WorldModel): number[] {
+  const L: number[] = [];
+  for (let i = 0; i < GameConst.INV_SLOTS; i++) {
+    const v = m.inventory(i);
+    if (v !== null) L.push(v);
+  }
+  return L;
 }
 
 /** 收集可用作新船船长的人选：主角未任船长时列入主角，再加职务 > 2 的随行同伴 */
@@ -262,7 +245,7 @@ export function collectAvailableCaptains(m: WorldModel): number[] {
   if (i === GameConst.FLEET_SHIPS) list.push(heroId);
   for (let k = 0; k < GameConst.PARTY_SLOTS; k++) {
     const n = m.partyCrew(k);
-    if (n !== GameConst.EMPTY_SLOT && m.person(n).role > 2) list.push(n);
+    if (n !== null && m.person(n).role > 2) list.push(n);
   }
   return list;
 }
@@ -282,7 +265,7 @@ export function markWorldCellExplored(m: WorldModel, col: number, row: number): 
   const cells = m.runtime.exploration.cells[row];
   if (!cells || col < 0 || col >= 90) return;
   cells[col] = true;
-  m.runtime.exploration.total = (m.runtime.exploration.total + 1) & 65535;
+  m.runtime.exploration.total = m.runtime.exploration.total + 1;
 }
 
 export function markExploreLocationNode(m: WorldModel, nodeIdx: number): void {
@@ -295,41 +278,27 @@ export function getPartySalaryUnit(m: WorldModel, slot: number): number {
 }
 
 export function setPartySalaryUnit(m: WorldModel, slot: number, v: number): void {
-  if (slot >= 0 && slot < m.party.salaryUnits.length) m.party.salaryUnits[slot] = v & 255;
-}
-
-/** 海上补给配给比例 (DS:0x2e19 水 %, DS:0x2e1a 食物 %) */
-export function getWaterRationPct(m: WorldModel): number {
-  return m.party.waterRation;
-}
-export function setWaterRationPct(m: WorldModel, v: number): void {
-  m.party.waterRation = v & 255;
-}
-export function getFoodRationPct(m: WorldModel): number {
-  return m.party.foodRation;
-}
-export function setFoodRationPct(m: WorldModel, v: number): void {
-  m.party.foodRation = v & 255;
+  if (slot >= 0 && slot < m.party.salaryUnits.length) m.party.salaryUnits[slot] = v;
 }
 
 /** 舰队补充视图 (舰员特长槽 +0x1d..+0x20 等) */
-export function getFleetOfficer(fleet: FleetView, i: number): number {
-  return fleet.data.officers[i] ?? GameConst.EMPTY_SLOT;
+export function getFleetOfficer(fleet: FleetView, i: number): number | null {
+  return fleet.data.officers[i] ?? null;
 }
-export function setFleetOfficer(fleet: FleetView, i: number, v: number): void {
-  if (i >= 0 && i < fleet.data.officers.length) fleet.data.officers[i] = v & 255;
+export function setFleetOfficer(fleet: FleetView, i: number, v: number | null): void {
+  if (i >= 0 && i < fleet.data.officers.length) fleet.data.officers[i] = v;
 }
 
 /** 国家记录额外扩展 (方针 +3, 资金援助附加 +6, 活跃度 +9, 占领港 +0x19+i) */
 export function getCountryMonthlyExtra(country: CountryView) {
   return {
     get policy(): number { return country.data.policy; },
-    set policy(v: number) { country.data.policy = v & 255; },
+    set policy(v: number) { country.data.policy = v; },
     get aggressiveness(): number { return country.data.aggressiveness; },
     get aidExtra(): number { return country.data.aidExtra; },
-    set aidExtra(v: number) { country.data.aidExtra = v & 255; },
-    setCapturedPort(i: number, portId: number): void {
-      if (i >= 0 && i < country.data.capturedPorts.length) country.data.capturedPorts[i] = portId & 255;
+    set aidExtra(v: number) { country.data.aidExtra = v; },
+    setCapturedPort(i: number, portId: number | null): void {
+      if (i >= 0 && i < country.data.capturedPorts.length) country.data.capturedPorts[i] = portId;
     },
   };
 }
@@ -359,8 +328,8 @@ export function appendTradeLog(
     i = journal.length - 1;
   }
   Object.assign(journal[i], {
-    dateWord: ((12 * rt.year + rt.month) * 31 + rt.day) & 65535,
-    type: kind & 65535, arg4: g & 65535, arg6: a6 & 65535, arg8: price & 65535, arg10: amount & 65535,
+    dateWord: (12 * rt.year + rt.month) * 31 + rt.day,
+    type: kind, arg4: g, arg6: a6, arg8: price, arg10: amount,
   });
 }
 
@@ -371,7 +340,7 @@ export function getPortNpc(m: WorldModel, i: number) {
 
 export function setPortNpc(m: WorldModel, i: number, field: number, v: number): void {
   const npc = m.runtime.portNpcs[i], key = (["x", "y", "d"] as const)[field];
-  if (npc && key) npc[key] = v & 255;
+  if (npc && key) npc[key] = v;
 }
 
 /** 交换两个船位 (0..39) 的船位记录 (9B) 与船员配置记录 (30B) */
@@ -389,9 +358,9 @@ export function swapShipAndCrewSlots(m: WorldModel, a: number, b: number): void 
 export function getFleetRouteExtra(fleet: FleetView) {
   return {
     get routeMode(): number { return fleet.routeFlags >>> 8; },
-    set routeMode(v: number) { fleet.routeFlags = (fleet.routeFlags & 255) | ((v & 255) << 8); },
+    set routeMode(v: number) { fleet.routeFlags = (fleet.routeFlags & 255) | (v << 8); },
     get routeErr(): number { return fleet.data.routeErr; },
-    set routeErr(v: number) { fleet.data.routeErr = v & 65535; },
+    set routeErr(v: number) { fleet.data.routeErr = v; },
   };
 }
 
@@ -402,8 +371,8 @@ export function discoverWorldCellIfUnseen(m: WorldModel, col: number, row: numbe
   if (!cells) return;
   const c = ((col % 90) + 90) % 90;
   if (!cells[c]) {
-    exploration.total = (exploration.total + 1) & 65535;
-    exploration.unreported = (exploration.unreported + 1) & 65535;
+    exploration.total = exploration.total + 1;
+    exploration.unreported = exploration.unreported + 1;
     cells[c] = true;
   }
 }
@@ -414,18 +383,6 @@ export function isExploreLocationNodeMarked(m: WorldModel, nodeIdx: number): boo
 }
 
 /** 海上特殊事件/海怪触发点 (DS:0x1012 + 4*i, 事件编号 0x103a + i, 当前序号 0x1044) */
-export function getSeaEncounter(m: WorldModel, i: number) {
-  return m.runtime.seaEncounters[i];
-}
-
-export function getSeaEncounterIndex(m: WorldModel): number {
-  return m.runtime.seaEncounterIndex;
-}
-
-export function setSeaEncounterIndex(m: WorldModel, v: number): void {
-  m.runtime.seaEncounterIndex = v & 255;
-}
-
 /** 将中古船缓存第 slotIdx 项（8B）提升至第 0 格 */
 export function promoteUsedShipCache(m: WorldModel, slotIdx: number): void {
   const cache = m.records.usedShipCache, selected = structuredClone(cache[slotIdx]);
@@ -441,13 +398,13 @@ export function shiftUsedShipCache(m: WorldModel): void {
 
 /** 读写指定地址的 0 结尾字符串（供 NameInput 等通用编辑框使用） */
 
-/** 依职务优先序在随行同伴中择一发言者（未命中则保留最后一个有效同伴或返回 EMPTY_SLOT，对应 seg0:9076 / 909b） */
+/** 依职务优先序在随行同伴中择一发言者（未命中则保留最后一个有效同伴或返回 EMPTY_SLOT，对应） */
 export function pickCrewSpeaker(m: WorldModel, order: readonly number[] = [3, 4, 5, 2, 6]): number {
   let who: number = GameConst.EMPTY_SLOT;
   for (let k = 0; k < order.length; k++) {
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
       const n = m.partyCrew(i);
-      if (n === GameConst.EMPTY_SLOT) continue;
+      if (n === null) continue;
       who = n;
       if (m.person(n).role === order[k]) return who;
     }

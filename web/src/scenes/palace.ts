@@ -6,7 +6,7 @@ import type { StoryEnv } from "../game/story/adapter.ts";
 import type { GameState } from "../model/state.ts";
 import { GameConst, OptionFlag, ShipSlotFlag } from "../model/flags.ts";
 import type { NobleView, WorldModel } from "../model/schema_views.ts";
-import { collectAvailableCaptains, getWorkState, heroShipSlot, setPortBuildDays } from "../model/world_helpers.ts";
+import { getWorkState, heroShipSlot } from "../model/world_helpers.ts";
 import { cleanText } from "../text/text_util.ts";
 import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
@@ -44,7 +44,7 @@ export class Palace {
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
       const v = m.inventory(i);
       if (v === target) return -1;
-      if (v === GameConst.EMPTY_SLOT) slot = i;
+      if (v === null) slot = i;
     }
     return slot;
   }
@@ -54,7 +54,7 @@ export class Palace {
     await this.b.wait();
   }
 
-  // seg0:7e60 国王窗口
+  // 国王窗口
   king(): void {
     const K = this.kingRec;
     const fid = K.portrait & 0xff;
@@ -65,7 +65,7 @@ export class Palace {
     );
   }
 
-  // seg0:7fa8 国王说话
+  // 国王说话
   kingSay(n: number, ...a: PrintfArg[]): void {
     this.ui.primitives.saySpeakerBanner(
       {
@@ -81,7 +81,7 @@ export class Palace {
     await this.b.wait();
   }
 
-  // 2e09:5525 (共用) / 2e09:5678 (主角): 有事件就运行并返回结果, 没有返回 1
+  // (共用) / (主角): 有事件就运行并返回结果, 没有返回 1
   async event(env: StoryEnv, building: number, beforeRun?: () => void): Promise<unknown> {
     if (this.c.noEvents) return 1;
     const sc = (this.c.events ??= new StorySession(this.c));
@@ -95,7 +95,7 @@ export class Palace {
     const m = this.m;
     const hd = m.heroInfo();
     const { sys } = this.c;
-    this.kingRec = m.noble((this.nation + 10) & 0xff);
+    this.kingRec = m.noble(this.nation + 10);
     const standing = hd.getCountryStanding(this.nation);
     if (standing <= 80 && sys.rng.random(100) > standing) {
       await this.gw(0x1bb, this.heroName());
@@ -114,9 +114,9 @@ export class Palace {
     const hero = m.heroPerson();
     const { sys, palette } = this.c;
     const bal = g.bankBalance;
-    const r = sys.rng.random(150) & 0xff;
+    const r = sys.rng.random(150);
     const stat5 = hero.getStats(5);
-    const a = (Math.trunc((hero.battleLevel * stat5) / 100) + stat5) & 0xff;
+    const a = Math.trunc((hero.battleLevel * stat5) / 100) + stat5;
     if (a >= r) {
       b.talkPerson(g.hero);
       this.c.message!(MessageId.CaptureRefusal);
@@ -145,10 +145,10 @@ export class Palace {
     await this.kingSayWait(0x1c3);
     await this.kingSayWait(0x1c4);
     this.money = Math.trunc(this.money / 5);
-    const nb = (bal + Math.trunc((bal << 2) / -5)) | 0;
+    const nb = bal + Math.trunc((bal * 4) / -5);
     const q = Math.trunc(nb / 100);
-    g.bankQuotient = q & 0xffff;
-    g.bankRem = ((q & 0xff) * 0x9c + (nb & 0xff)) & 0xff;
+    g.bankQuotient = q;
+    g.bankRem = nb - 100 * q;
     m.heroInfo().setCountryStanding(this.nation, 100);
     b.p.panels();
   }
@@ -172,14 +172,7 @@ export class Palace {
       && Boolean(this.m.globals.options & OptionFlag.ENDING_READY);
   }
 
-  // 0fea:2f43 = 12de3 可当船长的人: 主角 (没有担任舰队船长时) + 船员栏中职务 > 2 的人
-  mates(): number {
-    const L = collectAvailableCaptains(this.m);
-    this.b.setPersons(L);
-    return L.length;
-  }
-
-  // 2e09:44bc = 3254c 援助船 (船型 t): 放在第一个空的舰队位, 状态 0x20 (在造船所保管), 船员配置 captain = 本港 | 0x80
+  // 援助船 (船型 t): 放在第一个空的舰队位, 状态 0x20 (在造船所保管), 船员配置 captain = 本港 | 0x80
   makeShip(t: number): number {
     const m = this.m;
     const b = this.b;
@@ -198,7 +191,7 @@ export class Palace {
         break;
       }
     }
-    const d = Math.trunc((9 * T.durability) / 10) & 0xff;
+    const d = Math.trunc((9 * T.durability) / 10);
     S.maxDurability = d;
     S.durability = d;
     S.turn = T.turn;
@@ -220,7 +213,7 @@ export class Palace {
       cs.captain = b.port | 0x80;
       cs.loadTotal = 0;
       for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-        cs.setCargoGoods(k, GameConst.EMPTY_SLOT);
+        cs.setCargoGoods(k, null);
         cs.setCargoAmts(k, 0);
       }
     }
@@ -229,9 +222,9 @@ export class Palace {
     R.type = t;
     R.flags = tmpl.flags;
     R.maxCrew = tmpl.maxCrew;
-    R.maxCargo = (T.capacity - R.maxGuns - R.maxCrew) & 0xffff;
+    R.maxCargo = T.capacity - R.maxGuns - R.maxCrew;
     (R).name = tmpl.name;
-    setPortBuildDays(m.currentPortEconomy(), 0);
+    m.currentPortEconomy().data.buildDays = 0;
     return n;
   }
 }

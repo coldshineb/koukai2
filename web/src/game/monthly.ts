@@ -1,9 +1,9 @@
 import { REGION_INCOME_DIVISORS, DIPLOMACY_OUTCOMES, ReinforcementGroup, REINFORCEMENT_RULES, RIVAL_SHIP_UPGRADES } from "../data/fleet_tables.ts";
 import { FLEET_NAME_POOLS } from "../data/fleet_names.ts";
-// game/monthly.ts — 月末 18ff5 / 年末 16126 (MAIN.EXE 0fea 段 178a8..18ff5、16126), 依 docs/RE_NOTES.md 第 29.2–29.3 节
-// 港口与海上共用; 与舰队 AI (fleetai.ts) 共用 18299 战力、33921 去港 与运行期变量 [c2ea]
+// game/monthly.ts — 月末与年末处理
+// 港口与海上共用; 与舰队 AI (fleetai.ts) 共用 战力、 去港 与运行期变量
 import type { GameContext } from "../ports/context.ts";
-import { faUmin, faUmax, faLdiv, faLmul, type FleetAI } from "./fleetai.ts";
+import { type FleetAI } from "./fleetai.ts";
 import { FleetFlag, GameConst, ShipSlotFlag, TreatyFlag } from "../model/flags.ts";
 import type { CountryView, PortView, ShipSlotView, WorldModel } from "../model/schema_views.ts";
 import { getUI } from "../ports/protocol.ts";
@@ -18,7 +18,6 @@ import {
   pickCrewSpeaker,
 } from "../model/world_helpers.ts";
 
-const moS16 = (v: number): number => (v << 16) >> 16;
 const moWarned = new Set<string>();
 const moTodo = (n: string): void => {
   if (!moWarned.has(n)) {
@@ -39,25 +38,25 @@ export class Monthly {
   rnd(n: number): number { return this.ai.rnd(n); }
   present(slot: ShipSlotView): boolean { return this.ai.present(slot); }
 
-  // 18ff5 月末
+  // 月末
   async monthEnd(): Promise<void> {
-    if (this.c.palette!.ending) return;                                           // [03ea] ≠ 0
-    this.season();                                                                // 178a8
-    this.interest();                                                              // 17929
-    this.economy();                                                               // 179e8
-    this.power(); this.enemies(); this.policy(); this.targets();                  // 18add: 17a80, 17fbc (17c19 / 17d82 / 17edb)
-    this.diplomacy();                                                             //        181ed
-    this.reinforce(ReinforcementGroup.First); this.reinforce(ReinforcementGroup.Second); this.reinforce(ReinforcementGroup.Third); this.launch(); this.aid();   // 18ac8
-    this.persons(); this.rivals(); this.upgrade(); await this.salary();           // 18fe4: 18aee, 18c58, 18cfb, 18e7f
+    if (this.c.palette!.ending) return;
+    this.season();
+    this.interest();
+    this.economy();
+    this.power(); this.enemies(); this.policy(); this.targets();
+    this.diplomacy();
+    this.reinforce(ReinforcementGroup.First); this.reinforce(ReinforcementGroup.Second); this.reinforce(ReinforcementGroup.Third); this.launch(); this.aid();
+    this.persons(); this.rivals(); this.upgrade(); await this.salary();
     this.m.globals.day = 0;                                                       // 下个月从 1 号开始
   }
 
-  // 16126 年末
+  // 年末
   yearEnd(): void {
     const m = this.m;
     const rt = this.c.rt!;
-    m.globals.month = 0;                                                          // [0caa] (存盘的年) 不更新
-    rt.year = (rt.year + 1) & 0xff;
+    m.globals.month = 0;                                                          // (存盘的年) 不更新
+    rt.year = rt.year + 1;
     for (let p = 0; p < 120; p++) {
       const pv = m.person(p);
       pv.age = pv.age + 1;
@@ -68,7 +67,7 @@ export class Monthly {
     }
   }
 
-  // 178a8 3 月底 / 9 月底换季: 重读风向表 (夏 / 冬), 随身物 0x23..0x28 消失
+  // 3 月底 / 9 月底换季: 重读风向表 (夏 / 冬), 随身物 0x23..0x28 消失
   season(): void {
     const md = this.m;
     const m = this.c.rt!.month;
@@ -76,30 +75,30 @@ export class Monthly {
     this.c.windSeason = m === 2 ? "summerWind" : "winterWind";
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
       const v = md.inventory(i);
-      if (v >= 0x23 && v <= 0x28) md.setInventory(i, GameConst.EMPTY_SLOT);
+      if (v !== null && v >= 0x23 && v <= 0x28) md.setInventory(i, null);
     }
   }
 
-  // 17929 银行利息 (存款 3%、借款 10%)
+  // 银行利息 (存款 3%、借款 10%)
   interest(): void {
     const g = this.m.globals;
-    const q0 = moS16(g.bankQuotient);
-    const bal = (Math.imul(100, q0) + g.bankRem) | 0;
-    let nb = (bal + faLdiv(faLmul(bal, q0 >= 0 ? 3 : 10), 100)) | 0;
+    const q0 = g.bankQuotient;
+    const bal = 100 * q0 + g.bankRem;
+    let nb = bal + Math.trunc(bal * (q0 >= 0 ? 3 : 10) / 100);
     if (nb > 1000000) nb = 1000000;
     else if (nb < -1000000) nb = -1000000;
-    const q = nb >= 0 ? faLdiv(nb, 100) : faLdiv(nb - 99, 100);
-    g.bankQuotient = q & 0xffff;
-    g.bankRem = ((q & 0xff) * 0x9c + (nb & 0xff)) & 0xff;
+    const q = nb >= 0 ? Math.trunc(nb / 100) : Math.trunc((nb - 99) / 100);
+    g.bankQuotient = q;
+    g.bankRem = nb - 100 * q;
   }
 
-  // 179e8 本月投资 → 商业 / 工业值, 物价指数向 50 回归
+  // 本月投资 → 商业 / 工业值, 物价指数向 50 回归
   economy(): void {
     const m = this.m;
     for (let p = 0; p < 100; p++) {
       const eco = m.portEconomy(p);
-      eco.commerce = faUmin(1000, eco.commerce + Math.trunc(eco.commerceInvest / 300));
-      eco.industry = faUmin(1000, eco.industry + Math.trunc(eco.industryInvest / 300));
+      eco.commerce = Math.min(1000, eco.commerce + Math.trunc(eco.commerceInvest / 300));
+      eco.industry = Math.min(1000, eco.industry + Math.trunc(eco.industryInvest / 300));
       eco.industryInvest = 0;
       eco.commerceInvest = 0;
       for (let i = 0; i < 10; i++) {
@@ -110,18 +109,18 @@ export class Monthly {
     }
   }
 
-  // 17a80 国力 N +0
+  // 国力 N +0
   power(): void {
     const m = this.m;
-    const A = new Uint16Array(64);
-    const B = new Uint16Array(64);
+    const A: number[] = Array(64).fill(0);
+    const B: number[] = Array(64).fill(0);
     const D = REGION_INCOME_DIVISORS;
     for (let p = 0; p < 100; p++) {
       const port = m.port(p);
       const eco = m.portEconomy(p);
       const k = (((port.region & 7) << 3) + eco.regionGroup) & 63;
       A[k] += eco.industry;
-      B[k] += Math.imul(port.region & 8 ? 2 : 1, eco.commerce);
+      B[k] += (port.region & 8 ? 2 : 1) * eco.commerce;
     }
     let total = 0;
     for (let n = 0; n < 6; n++) {
@@ -134,13 +133,13 @@ export class Monthly {
       }
       for (let k = 1; k < 3; k++) if (a(k) >= 300) v += b(k);
       if ((a(2) >= 300 || a(4) >= 300) && a(3) >= 300) v += b(3);
-      m.country(n).power = v & 0xffff;
-      total += moS16(v);
+      m.country(n).power = v;
+      total += v;
     }
-    m.country(6).power = faLdiv(total, 6) & 0xffff;
+    m.country(6).power = Math.trunc(total / 6);
   }
 
-  // 17c19 敌对国 N +2 (7 = 主角)
+  // 敌对国 N +2 (7 = 主角)
   enemies(): void {
     const m = this.m;
     const hd = m.heroInfo();
@@ -152,32 +151,32 @@ export class Monthly {
       let min = 0xffff;
       for (let j = 0; j < 7; j++) {
         if (j === i) continue;
-        const v = faLdiv(faLmul(ci.getRelations(j), moS16(m.country(j).power)), 100) & 0xffff;
+        const v = Math.trunc(ci.getRelations(j) * m.country(j).power / 100);
         if (v < min) {
           min = v;
           best = j;
         }
       }
-      const cx = Math.abs(moS16(200 - hd.getCountryStanding(i)));
-      const r = (this.rnd(180 - cm.aggressiveness) + 100) & 0xffff;
-      ce.rival = r < cx ? 7 : best;
+      const standingGap = Math.abs(200 - hd.getCountryStanding(i));
+      const r = this.rnd(180 - cm.aggressiveness) + 100;
+      ce.rival = r < standingGap ? 7 : best;
     }
     const c6 = m.country(6);
     const ce6 = getCountryExtra(c6);
     let best = 0;
     let max = 0;
     for (let d = 0; d < 6; d++) {
-      const v = Math.imul((100 - c6.getRelations(d)) & 0xffff, m.country(d).power) & 0xffff;
+      const v = (100 - c6.getRelations(d)) * m.country(d).power;
       if (v > max) {
         max = v;
         best = d;
       }
     }
-    const cx = Math.abs(moS16(200 - hd.getCountryStanding(6)));
-    ce6.rival = this.rnd(50) + 100 < cx ? 7 : best;
+    const standingGap = Math.abs(200 - hd.getCountryStanding(6));
+    ce6.rival = this.rnd(50) + 100 < standingGap ? 7 : best;
   }
 
-  // 17d82 方针 N +3
+  // 方针 N +3
   policy(): void {
     const m = this.m;
     const heroFace = m.heroPerson().face;
@@ -187,8 +186,8 @@ export class Monthly {
       const cm = getCountryMonthlyExtra(ci);
       let t = ce.rival;
       if (t >= 7) t = heroFace & 0x0f;
-      const pt = moS16(m.country(t).power);
-      const pi = moS16(ci.power);
+      const pt = m.country(t).power;
+      const pi = ci.power;
       if (this.rnd(pt >= pi ? 120 : 90) < cm.aggressiveness) cm.policy = pt > pi ? 4 : 5;
       else cm.policy = this.rnd(3);
     }
@@ -196,7 +195,7 @@ export class Monthly {
     getCountryMonthlyExtra(c6).policy = getCountryExtra(c6).rival === 7 ? 7 : 8;
   }
 
-  // 17edb 目标港 N +4
+  // 目标港 N +4
   targets(): void {
     const m = this.m;
     const heroNat = (): number => m.heroPerson().face;
@@ -204,15 +203,15 @@ export class Monthly {
     const cap = (n: number): number => m.country(n).capitalPort;
     type TargetPred = (i: number, p: number, port: PortView, ci: CountryView) => boolean;
     const fns: TargetPred[] = [
-      (_i, _p, port) => nat(port) === 6,                                             // 17e06 无所属
-      (i, p, port, ci) => nat(port) === i && ci.capitalPort !== p,                   // 17e20 本国的非首都
-      (_i, p) => p >= 0x4b && p <= 0x5c,                                             // 17e46
-      (_i, p, port) => !((port.region ^ heroNat()) & 7) && cap(nat(port)) !== p,     // 17e5b 主角国籍的非首都
+      (_i, _p, port) => nat(port) === 6,                                             // 无所属
+      (i, p, port, ci) => nat(port) === i && ci.capitalPort !== p,                   // 本国的非首都
+      (_i, p) => p >= 0x4b && p <= 0x5c,
+      (_i, p, port) => !((port.region ^ heroNat()) & 7) && cap(nat(port)) !== p,     // 主角国籍的非首都
       (_i, p, port, ci) => {
         const r = getCountryExtra(ci).rival;
         const t = r === 7 ? heroNat() & 0x0f : r;
         return nat(port) === t && cap(nat(port)) !== p;
-      },                                                                             // 17e94
+      },
     ];
     const FN = [fns[0], fns[1], fns[2], fns[3], fns[4], fns[4], fns[0]];
     const NEXT = [1, 2, 2, 0, 0, 0, 1];
@@ -241,7 +240,7 @@ export class Monthly {
     }
   }
 
-  // 181ed 外交 (6 × 6)
+  // 外交 (6 × 6)
   diplomacy(): void {
     const m = this.m;
     for (let i = 0; i < 6; i++) {
@@ -256,13 +255,13 @@ export class Monthly {
     }
   }
 
-  // 17fc9 i 对 j 的关系
+  // i 对 j 的关系
   relState(i: number, j: number): void {
     const m = this.m;
     const ci = m.country(i);
     const cj = m.country(j);
-    const pi = moS16(ci.power);
-    const pj = moS16(cj.power);
+    const pi = ci.power;
+    const pj = cj.power;
     const cls = Math.trunc(pi / 2) > pj ? 0 : Math.trunc(pj / 2) > pi ? 1 : pj < pi ? 2 : 3;
     const f = ci.getTreaties(j);
     const fc = f & TreatyFlag.ALLY ? 0 : f & TreatyFlag.BLOCKADE ? 1 : 2;
@@ -277,24 +276,24 @@ export class Monthly {
     ci.setTreaties(j, (f & 0xf0) | v);
   }
 
-  // 18162 关系 1 → 友好度上升 (双方相同); 4 → 依国力比 夺港 180d0
+  // 关系 1 → 友好度上升 (双方相同); 4 → 依国力比 夺港
   relAct(i: number, j: number): void {
     const m = this.m;
     const ci = m.country(i);
     const cj = m.country(j);
     const f = ci.getTreaties(j);
     if (f === 1) {
-      const v = (cj.getRelations(i) + this.rnd(5) + 3) & 0xff;
+      const v = cj.getRelations(i) + this.rnd(5) + 3;
       cj.setRelations(i, v);
       ci.setRelations(j, v);
     } else if (f === 4) {
-      const pj = moS16(cj.power);
-      const lim = pj ? faUmin(faLdiv(faLmul(10, moS16(ci.power)), pj), 50) : 50;
+      const pj = cj.power;
+      const lim = pj ? Math.min(Math.trunc(10 * ci.power / pj), 50) : 50;
       if (this.rnd(50) < lim) this.capture(i, j);
     }
   }
 
-  // 180d0 由港 99 往下第一个 j 国、非 j 首都的港归 i
+  // 由港 99 往下第一个 j 国、非 j 首都的港归 i
   capture(i: number, j: number): void {
     const m = this.m;
     const capJ = m.country(j).capitalPort;
@@ -308,7 +307,7 @@ export class Monthly {
     }
   }
 
-  // 18238 船位 slot 依范本船初始化 (k: +8 的耐久等级)
+  // 船位 slot 依范本船初始化 (k: +8 的耐久等级)
   initSlot(k: number, slot: ShipSlotView): void {
     const m = this.m;
     const ship = m.ship(slot.ship);
@@ -319,24 +318,24 @@ export class Monthly {
     slot.propulsion = stype.propulsion;
     slot.guns = ship.maxGuns;
     const r = this.rnd(3);
-    slot.flags = ((r - 3 * k + 4) & 0xff) | ShipSlotFlag.ACTIVE;
+    slot.flags = (r - 3 * k + 4) | ShipSlotFlag.ACTIVE;
     slot.crew = ship.maxCrew;
   }
 
-  // 182df / 183d3 / 184c8 各国舰队补船
+  // 各国舰队补船
   reinforce(which: ReinforcementGroup): void {
     const m = this.m;
     const { powerDivisor: div, firstFleet: k0, endFleet: k1, shipsByCountryAndPower: choices, durabilityTier: kk } = REINFORCEMENT_RULES[which];
     for (let n = 0; n < 7; n++) {
-      const pw = moS16(m.country(n).power);
-      let cnt = (Math.trunc(pw / div) + 5) | 0;
+      const pw = m.country(n).power;
+      let cnt = Math.trunc(pw / div) + 5;
       let tier = Math.trunc(pw / 500);
       if (tier >= 3) tier = 2;
       const ship = (): number => choices[n]?.[tier]?.[this.rnd(3)] ?? (which === ReinforcementGroup.Second ? 48 : 40);
       let k = k0;
-      let flIdx = (10 * n + k0) & 0xff;
+      let flIdx = 10 * n + k0;
       if (which === ReinforcementGroup.Third) {                                                   // 循环 (数量 − 1) 次, 每支补满空位
-        while ((cnt = (cnt - 1) & 0xffff) !== 0 && k < k1) {
+        while ((cnt = cnt - 1) !== 0 && k < k1) {
           const fl = m.fleet(flIdx);
           for (let j = 0; j < GameConst.FLEET_SHIPS; j++) {
             const sv = fleetShipSlot(fl, j);
@@ -352,14 +351,14 @@ export class Monthly {
         }
         continue;
       }
-      while (cnt !== 0 && k < k1) {                                              // 182df / 183d3: 总共补 数量 艘
+      while (cnt !== 0 && k < k1) {                                              // 总共补 数量 艘
         const fl = m.fleet(flIdx);
         for (let j = 0; cnt !== 0 && j < GameConst.FLEET_SHIPS; j++) {
           const sv = fleetShipSlot(fl, j);
           if (!this.present(sv)) {
             sv.ship = ship();
             this.initSlot(kk, sv);
-            cnt = (cnt - 1) | 0;
+            cnt--;
           }
           if (fl.flags & FleetFlag.AT_SEA) break;
         }
@@ -370,7 +369,7 @@ export class Monthly {
     }
   }
 
-  // 1897e 船够多 (≥ random(2) + 4) 的港内舰队派提督出港
+  // 船够多 (≥ random(2) + 4) 的港内舰队派提督出港
   launch(): void {
     const m = this.m;
     for (let k = 0; k < 70; k++) {
@@ -382,7 +381,7 @@ export class Monthly {
     }
   }
 
-  // 18824 选提督 (或产生新人物) → 18772 出港
+  // 选提督 (或产生新人物) → 出港
   assign(k: number): void {
     const m = this.m;
     const nat = Math.trunc(k / 10);
@@ -426,12 +425,12 @@ export class Monthly {
     if (p === GameConst.EMPTY_SLOT) return;
     const pv = m.person(p);
     pv.fleet = k;
-    pv.stayPort = GameConst.EMPTY_SLOT;
+    pv.stayPort = null;
     pv.role = 1;
     this.launchFleet(nat, k, p);
   }
 
-  // 18772 舰队 k 由首都出港 (任务 0)
+  // 舰队 k 由首都出港 (任务 0)
   launchFleet(n: number, k: number, p: number): void {
     const m = this.m;
     const ci = m.country(n);
@@ -442,10 +441,10 @@ export class Monthly {
     fl.x = port.x;
     fl.y = port.y;
     this.ai.goPort(0, capital, fl);
-    fl.funds = this.rnd(3) + Math.trunc(moS16(ci.power) / 10) + 1;
-    fl.cargoGood = GameConst.EMPTY_SLOT;
+    fl.funds = this.rnd(3) + Math.trunc(ci.power / 10) + 1;
+    fl.cargoGood = null;
     fl.cargoAmt = 0;
-    for (let i = 0; i < 4; i++) setFleetOfficer(fl, i, GameConst.EMPTY_SLOT);
+    for (let i = 0; i < 4; i++) setFleetOfficer(fl, i, null);
     fl.homePort = capital;
     fl.stayDays = this.rnd(10) + 5;
     fl.flags = 0x31;
@@ -453,7 +452,7 @@ export class Monthly {
     this.ai.strength(fl);
   }
 
-  // 185a7 新人物 (NAME.TBL 6 国 × 16 笔 × 26 bytes: 名 13 + 姓 13)
+  // 新人物 (NAME.TBL 6 国 × 16 笔 × 26 bytes: 名 13 + 姓 13)
   newPerson(p: number, nat: number, kind: number): void {
     const m = this.m;
     const pv = m.person(p);
@@ -476,12 +475,12 @@ export class Monthly {
     {
       const lo = this.rnd(5) + 8;
       const v = this.rnd(4) + pv.navLevel + 2;
-      pv.navLevel = faUmin(faUmax(v, lo), 100);
+      pv.navLevel = Math.min(Math.max(v, lo), 100);
     }
     {
       const lo = this.rnd(5) + 8;
       const v = this.rnd(4) + pv.battleLevel + 2;
-      pv.battleLevel = faUmin(faUmax(v, lo), 100);
+      pv.battleLevel = Math.min(Math.max(v, lo), 100);
     }
     pv.battleExp = 0;
     pv.navExp = 0;
@@ -491,7 +490,7 @@ export class Monthly {
     pv.portrait = this.rnd(0x3fff) | 0xc000;
   }
 
-  // 189f6 主角对各国声望 → 援助 (N +5..+8)
+  // 主角对各国声望 → 援助 (N +5..+8)
   aid(): void {
     const m = this.m;
     const hd = m.heroInfo();
@@ -500,12 +499,12 @@ export class Monthly {
       const cm = getCountryMonthlyExtra(ci);
       const s = hd.getCountryStanding(n);
       if (s >= 0x82) {
-        const pw = faLmul(hd.rank, moS16(ci.power));
-        ci.aidMoneyK = faUmin((ci.aidMoneyK + faLdiv(pw, 3000)) & 0xff, 100);
-        cm.aidExtra = faUmin((cm.aidExtra + faLdiv(pw, 1000)) & 0xff, 100);
-        const t = faLdiv(pw, 4000);
-        ci.aidShipType = faUmin(t, 7);
-        ci.aidShipCount = ci.aidShipCount + faUmin(t, 10);
+        const pw = hd.rank * ci.power;
+        ci.aidMoneyK = Math.min(ci.aidMoneyK + Math.trunc(pw / 3000), 100);
+        cm.aidExtra = Math.min(cm.aidExtra + Math.trunc(pw / 1000), 100);
+        const t = Math.trunc(pw / 4000);
+        ci.aidShipType = Math.min(t, 7);
+        ci.aidShipCount = ci.aidShipCount + Math.min(t, 10);
       } else if (s < 0x46) {
         ci.aidMoneyK = 0;
         cm.aidExtra = 0;
@@ -515,14 +514,14 @@ export class Monthly {
     }
   }
 
-  // 18aee 人物 6..119: 流浪、空记录产生新人物
+  // 人物 6..119: 流浪、空记录产生新人物
   persons(): void {
     const m = this.m;
     for (let p = 6; p < 120; p++) {
       const pv = m.person(p);
       const f = pv.face;
       if (f & 0x20) {
-        if (!(f & 0x40) && pv.fleet === GameConst.EMPTY_SLOT && pv.stayPort !== GameConst.EMPTY_SLOT && this.rnd(3) === 0) {
+        if (!(f & 0x40) && pv.fleet === GameConst.EMPTY_SLOT && pv.stayPort !== null && this.rnd(3) === 0) {
           const v = this.rnd(5) + pv.stayPort - 2;
           pv.stayPort = v < 0 ? 0 : v > 0x60 ? 0x60 : v;
         }
@@ -536,35 +535,35 @@ export class Monthly {
     }
   }
 
-  // 18c58 对手 (主角 0..5 与人物 60) 追上主角的等级 (循环变量到 6 时改成 60, 但记录指针已指到第 6 号人物, 原版如此)
+  // 对手 (主角 0..5 与人物 60) 追上主角的等级 (循环变量到 6 时改成 60, 但记录指针已指到第 6 号人物, 原版如此)
   rivals(): void {
     const m = this.m;
     const hr = m.heroPerson();
     const hero = m.globals.hero;
     for (let i = 0; i < 7; i++) {
       const rec = m.person(i);
-      const di = i === 6 ? 0x3c : i;
-      if (di === hero) continue;
+      const personId = i === 6 ? 0x3c : i;
+      if (personId === hero) continue;
       if (hr.navLevel > rec.navLevel) {
         const r = this.rnd(2);
-        const d = (hr.navLevel - rec.navLevel + r + 1) & 0xffff;
+        const d = hr.navLevel - rec.navLevel + r + 1;
         rec.navLevel = rec.navLevel + d;
-        this.grow(di, d, 0);
+        this.grow(personId, d, 0);
       }
       if (hr.battleLevel > rec.battleLevel) {
         const r = this.rnd(2);
-        const d = (Math.trunc((hr.battleLevel - rec.battleLevel) / 2) + r + 1) & 0xffff;
+        const d = Math.trunc((hr.battleLevel - rec.battleLevel) / 2) + r + 1;
         rec.battleLevel = rec.battleLevel + d;
-        this.grow(di, d, 1);
+        this.grow(personId, d, 1);
       }
     }
   }
 
-  // 18b97 能力成长 d 次 (do-while)
+  // 能力成长 d 次 (do-while)
   grow(p: number, d: number, kind: number): void {
     const pv = this.m.person(p);
-    const up = (idx: number, n: number): void => pv.setStats(idx, faUmin(this.rnd(n) + pv.getStats(idx), 100));
-    let n = d & 0xffff;
+    const up = (idx: number, n: number): void => pv.setStats(idx, Math.min(this.rnd(n) + pv.getStats(idx), 100));
+    let n = d;
     do {
       up(0, 3);
       if (kind) {
@@ -575,11 +574,11 @@ export class Monthly {
         up(2, 5);
         up(3, 5);
       }
-      n = (n - 1) & 0xffff;
+      n = n - 1;
     } while (n);
   }
 
-  // 18cfb 对手与提督换船
+  // 对手与提督换船
   upgrade(): void {
     const m = this.m;
     const hf = fleetByRef(m, this.ai.heroFleet);
@@ -600,61 +599,61 @@ export class Monthly {
       if (fl.strength >= hf.strength && this.rnd(3) === 0) continue;
       const c = p < 6 ? [0, 1, 2, 0, 0, 3][p] : fk % 10 >= 7 ? 2 : 1;
       let min: number = GameConst.EMPTY_SLOT;
-      let di: number = GameConst.EMPTY_SLOT;
+      let slot: number = GameConst.EMPTY_SLOT;
       for (let j = 0; j < GameConst.FLEET_SHIPS; j++) {
         const sv = fleetShipSlot(fl, j);
         if (!this.present(sv)) {
-          di = j;
+          slot = j;
           break;
         }
         if (sv.ship < min) {
           min = sv.ship;
-          di = j;
+          slot = j;
         }
       }
-      if (di === GameConst.EMPTY_SLOT) return;                                   // 原版直接结束整个函数
-      const sv = fleetShipSlot(fl, di);
+      if (slot === GameConst.EMPTY_SLOT) return;                                   // 原版直接结束整个函数
+      const sv = fleetShipSlot(fl, slot);
       sv.ship = RIVAL_SHIP_UPGRADES[c]?.[tier & 7] ?? 49;
       this.initSlot(1, sv);
       this.ai.strength(fl);
     }
   }
 
-  // 18e7f 薪水与忠诚
+  // 薪水与忠诚
   async salary(): Promise<void> {
     const m = this.m;
     let total = 0;
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
-      if (m.partyCrew(i) !== GameConst.EMPTY_SLOT) total += getPartySalaryUnit(m, i);
+      if (m.partyCrew(i) !== null) total += getPartySalaryUnit(m, i);
     }
-    total = faLmul(total, 10);
+    total = total * 10;
     const gold = m.globals.money;
     let msg: number;
     if (total !== 0 && total > gold) {
       for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
         const n = m.partyCrew(i);
-        if (n !== GameConst.EMPTY_SLOT) {
+        if (n !== null) {
           const pv = m.person(n);
           pv.face = pv.face | 0x80;
         }
       }
       msg = 0x23c;
     } else {
-      setHeroMoney(m, (gold - total) | 0);
+      setHeroMoney(m, gold - total);
       msg = 0x23e;
     }
     const h1c = m.heroPerson().getStats(0);
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
       const n = m.partyCrew(i);
-      if (n === GameConst.EMPTY_SLOT) continue;
+      if (n === null) continue;
       const pv = m.person(n);
       let mx = 0;
       for (let j = 0; j < 8; j++) if (pv.getStats(j) > mx) mx = pv.getStats(j);
       if (pv.loyalty === 100) continue;
-      const v = (pv.loyalty + getPartySalaryUnit(m, i) * 2 - mx + h1c) & 0xffff;   // 负数时 4d87 的无号 max 变成大数 → min 成 100
-      pv.loyalty = faUmin(faUmax(0, v), 100);
+      const v = pv.loyalty + getPartySalaryUnit(m, i) * 2 - mx + h1c;   // 负数时 的无号 max 变成大数 → min 成 100
+      pv.loyalty = Math.min(Math.max(0, v), 100);
     }
-    if (!(m.globals.weather & 0x0f) && total !== 0 && m.globals.port === GameConst.EMPTY_SLOT) {
+    if (!(m.globals.weather & 0x0f) && total !== 0 && m.globals.port === null) {
       const speakerIdx = pickCrewSpeaker(m, [4, 3, 5, 2, 6]);
       await getUI(this.c).stage.notifySeaSalary({
         speakerIdx,

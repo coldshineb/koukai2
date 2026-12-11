@@ -186,10 +186,10 @@ export function renderPersonDetailsCard(
 ): { salaryValEl: HTMLElement | null } {
   if (!meta) {
     let salaryValEl: HTMLElement | null = null;
-    fallbackDetailLines.forEach((dl, idx) => {
+    fallbackDetailLines.forEach((line, idx) => {
       const d = document.createElement("div");
       d.style.cssText = "font-size:13.5px;line-height:1.65;color:var(--uw2-ink);";
-      d.textContent = dl;
+      d.textContent = line;
       if (idx === 0) salaryValEl = d;
       container.appendChild(d);
     });

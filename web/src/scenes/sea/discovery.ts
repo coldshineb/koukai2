@@ -3,44 +3,42 @@
 import type { SeaScene } from "../sea.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { SEA_ENCOUNTERS } from "../../data/bin_json.ts";
-import { appendTradeLog, getSeaEncounter, getSeaEncounterIndex, heroFleet, heroShipSlot, setSeaEncounterIndex } from "../../model/world_helpers.ts";
-import { seaS16, seaUmin, seaUmax } from "./util.ts";
+import { appendTradeLog, heroFleet, heroShipSlot } from "../../model/world_helpers.ts";
 
 export const discoveryMethods = {
 
-  // ================= 2e09:2f3d = 30fcd =================
   async discover(): Promise<void> {
     const m = this.m, F = heroFleet(m), rng = this.c.sys.rng;
-    if (this.port !== 0xff) return;
-    const sight = seaUmax(this.sight, 2);
+    if (this.port !== null) return;
+    const sight = Math.max(this.sight, 2);
     for (let i = 0; i < 10; i++) {
-      const enc = getSeaEncounter(m, i);
+      const enc = m.runtime.seaEncounters[i];
       if (enc.x !== F.x || enc.y !== F.y) continue;
       enc.x = 0; enc.y = 0;
       await this.seaEvent(enc.eventId);
       this.monsterRead(i);
-      setSeaEncounterIndex(m, (getSeaEncounterIndex(m) + 1) & 0xff);
+      m.runtime.seaEncounterIndex++;
       return;
     }
     let skill = m.heroPerson().getStats(3);
-    for (let i = 0; i < 0x1e; i++) { const n = m.partyCrew(i); if (n !== 0xff && m.person(n).getStats(3) > skill) skill = m.person(n).getStats(3); }
-    for (let di = 0; di < 0x82; di++) {
-      const R = m.port(di);
+    for (let i = 0; i < 0x1e; i++) { const n = m.partyCrew(i); if (n !== null && m.person(n).getStats(3) > skill) skill = m.person(n).getStats(3); }
+    for (let portId = 0; portId < 0x82; portId++) {
+      const R = m.port(portId);
       if (R.region & 0x30) continue;
-      const x = seaS16(R.x), y = seaS16(R.y);
+      const x = R.x, y = R.y;
       if (!this.near(2, x, y)) {
         if (!this.inSight(sight, x, y)) continue;
         if (rng.random(0xc8) >= skill) return;
       }
-      appendTradeLog(m, this.c.rt!, 9, di, 0, 0);
+      appendTradeLog(m, this.c.rt!, 9, portId, 0, 0);
       R.region |= 0x10;
-      await this.found(0, di);
+      await this.found(0, portId);
       return;
     }
-    for (let di = 0; di < 0x64; di++) {
-      const R = m.discovery(di);
+    for (let discId = 0; discId < 0x64; discId++) {
+      const R = m.discovery(discId);
       if (R.flags & 0xc0) continue;
-      const x = seaS16(R.x), y = seaS16(R.y);
+      const x = R.x, y = R.y;
       if (!this.near(2, x, y)) {
         if (!this.inSight(sight, x, y)) continue;
         if (rng.random(0xc8) >= skill) return;
@@ -63,42 +61,42 @@ export const discoveryMethods = {
   },
 
   async found(kind: number, id: number): Promise<void> {
-    const textOut = this.c.textOut!, printf = this.c.printf!, message = this.c.message!, win = this.c.win!, menu = this.c.menu!, m = this.m;
+    const textOut = this.c.textOut!, printf = this.c.printf!, message = this.c.message!, menu = this.c.menu!, m = this.m;
     let fame = 0x32;
     this.decodeRegion(this.region);
-    if (!this.b.beginWideTalk(null)) win.open();
+    this.b.beginWideTalk(null);
     textOut.puts(this.SS.captain);
     if (kind === 0) {
       printf(this.SS.foundPort, m.port(id).name);
-      fame = id >= 0x64 ? 0x32 : (0x19 * m.portEconomy(id).regionGroup) & 0xffff;
+      fame = id >= 0x64 ? 0x32 : 0x19 * m.portEconomy(id).regionGroup;
     } else textOut.puts(this.SS.foundVillage);
     if (fame) {
       const H = m.heroInfo();
-      H.adventureFame = H.adventureFame + seaUmin(50000 - H.adventureFame, fame);
+      H.adventureFame = H.adventureFame + Math.min(50000 - H.adventureFame, fame);
       message(MessageId.AdventureFameIncreased, fame);
     }
-    await menu.waitPrompt(); await win.close();
+    await menu.waitPrompt(); this.ui.primitives.endTalk();
   },
 
   monsterRead(i: number): void {
-    const m = this.m, encounter = this.P.monster?.[getSeaEncounterIndex(m)];
+    const m = this.m, encounter = this.P.monster?.[m.runtime.seaEncounterIndex];
     if (encounter === undefined) return;
-    const enc = getSeaEncounter(m, i);
+    const enc = m.runtime.seaEncounters[i];
     Object.assign(enc, encounter === null
       ? { x: 0, y: 0, eventId: 0 }
       : { x: encounter.x, y: encounter.y, eventId: SEA_ENCOUNTERS[encounter.event] });
   },
 
   async seaEvent(n: number): Promise<void> {
-    const sys = this.c.sys, textOut = this.c.textOut!, message = this.c.message!, win = this.c.win!, menu = this.c.menu!, sfx = this.c.sfx;
-    if (this.seaEventFn(n & 0xff)) {
+    const sys = this.c.sys, textOut = this.c.textOut!, message = this.c.message!, menu = this.c.menu!, sfx = this.c.sfx;
+    if (this.seaEventFn(n)) {
       sfx?.voice(0x0c44); sfx?.note(0x30); await sys.waitTicks(0x1e); sfx?.off(); await sys.waitTicks(0x14);
       sfx?.voice(0x0c44); sfx?.note(0x30); await sys.waitTicks(0x1e); sfx?.off();
-      if (!this.b.beginWideTalk(null)) win.open();
-      textOut.puts(this.SS.seaEvent); await menu.waitPrompt(); await win.close();
+      this.b.beginWideTalk(null);
+      textOut.puts(this.SS.seaEvent); await menu.waitPrompt(); this.ui.primitives.endTalk();
       for (let i = 0; i < 2; i++) {
-        if (!this.b.beginWideTalk(null)) win.open();
-        message((((n & 0xff) + 0xff) * 2 + i) & 0xffff); await menu.waitPrompt(); await win.close();
+        this.b.beginWideTalk(null);
+        message((n + 0xff) * 2 + i); await menu.waitPrompt(); this.ui.primitives.endTalk();
       }
       this.seaPanel();
       sfx?.off();
@@ -112,13 +110,12 @@ export const discoveryMethods = {
     switch (n) {
       case 0:
         for (let i = 0; i < 10; i++) if (has(i)) {
-          const S = heroShipSlot(m, i), p = seaS16(Math.imul(0x19, seaS16(S.crew)) & 0xffff);
+          const S = heroShipSlot(m, i), p = 0x19 * S.crew;
           S.crew = S.crew + Math.trunc(p / -100);
         }
         return 1;
       case 1: {
-        const cnt = this.b.captainPool(), L = this.c.persons!;
-        for (let i = 0; i < cnt; i++) { const P = m.person(L[i] & 0xff), cur = P.getStats(4); P.setStats(4, cur - seaUmin(cur, 10)); }
+        for (const id of this.b.heroAndCrew()) { const P = m.person(id), cur = P.getStats(4); P.setStats(4, cur - Math.min(cur, 10)); }
         return 1;
       }
       case 2: {
@@ -129,26 +126,25 @@ export const discoveryMethods = {
       }
       case 3: return 1;
       case 4: {
-        const cnt = this.b.fleetShips(), L = this.c.persons!;
-        for (let i = 0; i < cnt; i++) { const M = m.crewSlot(L[i] & 0xff); M.morale = M.morale + seaUmin(10, 100 - M.morale); }
+        for (const slot of this.b.fleetSlots()) { const M = m.crewSlot(slot); M.morale = M.morale + Math.min(10, 100 - M.morale); }
         return 1;
       }
       case 5: { const i = other(); if (i < 0) return 0; const S = heroShipSlot(m, i); S.propulsion >>= 1; return 1; }
       case 6:
         for (let i = 0; i < 10; i++) if (has(i)) {
           const M = m.crewSlot(i);
-          for (let k = 0; k < 5; k++) { M.setCargoGoods(k, 0xff); M.setCargoAmts(k, 0); }
+          for (let k = 0; k < 5; k++) { M.setCargoGoods(k, null); M.setCargoAmts(k, 0); }
         }
         return 1;
       case 7:
-        for (let i = 0; i < 10; i++) if (has(i)) { const M = m.crewSlot(i); M.morale = M.morale - seaUmin(M.morale, 10); }
+        for (let i = 0; i < 10; i++) if (has(i)) { const M = m.crewSlot(i); M.morale = M.morale - Math.min(M.morale, 10); }
         return 1;
       case 8: {
         const i = other(); if (i < 0) return 0;
         const S = heroShipSlot(m, i); S.durability >>= 1; this.fleetDurability(heroFleet(m));
         return 1;
       }
-      case 9: { const P = m.heroPerson(), v = P.getStats(7); P.setStats(7, v - seaUmin(v, 0x1e)); return 1; }
+      case 9: { const P = m.heroPerson(), v = P.getStats(7); P.setStats(7, v - Math.min(v, 0x1e)); return 1; }
     }
     return 0;
   },

@@ -49,9 +49,9 @@ const DEFAULT_BAD_ENDINGS: Readonly<Record<string, string>> = {
 function getGaidenEndingDate(ctx: any): { year: number; month: number; day: number } {
   const rt = ctx?.rt ?? { year: 24, month: 3, day: 7 };
   return {
-    year: 1501 + (rt.year & 0xff),
-    month: (rt.month & 0xff) + 1,
-    day: (rt.day & 0xff) + 1,
+    year: 1501 + rt.year,
+    month: rt.month + 1,
+    day: rt.day + 1,
   };
 }
 
@@ -122,11 +122,10 @@ export async function showGaidenBadEndingCard(
   ui.stage.hideAllHuds();
   ctx.scr.clear?.(0);
   ctx.bgm?.playGaidenSong?.(12);
-  const shown = await ui.primitives.showStoryCard(
+  await ui.primitives.showStoryCard(
     () => buildGaidenBadEndingCardSpec(ctx, code, heroId),
     { forceWhenDom: true },
   );
-  if (!shown) return false;
   ctx.bgm?.fadeOut?.();
   ctx.scr.clear?.(0);
   return true;

@@ -9,8 +9,6 @@ import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
 import type { Buildings } from "./buildings.ts";
 
-const hsUmin = (a: number, b: number): number => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);
-
 export interface HouseSkillStats {
   navigation: readonly PersonStat[];
   gunnery: readonly PersonStat[];
@@ -69,6 +67,6 @@ export class House {
 
   // 学费 = min((5000 / (主角 +22 / 5 + 1) + 200) × 100 (16 比特), 60000)
   fee(): number {
-    return hsUmin(Math.imul(Math.trunc(5000 / (Math.trunc(this.m.heroPerson().getStats(PersonStat.Charm) / 5) + 1)) + 200, 100), 60000);
+    return Math.min((Math.trunc(5000 / (Math.trunc(this.m.heroPerson().getStats(PersonStat.Charm) / 5) + 1)) + 200) * 100, 60000);
   }
 }

@@ -116,10 +116,9 @@ if (errors.length > 0) {
 // so dead-code cleanups cannot delete methods still called elsewhere.
 const BLD_MIXIN_CLASSES = new Set([
   "Buildings",
-  "TavernMixin",
-  "WharfMixin",
-  "ShipyardMixin",
-  "ChurchInnFortuneMixin",
+  "WharfMethods",
+  "ShipyardMethods",
+  "ChurchInnFortuneMethods",
 ]);
 
 function checkJsClassAndMixinCalls(prog) {

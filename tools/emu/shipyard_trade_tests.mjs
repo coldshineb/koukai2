@@ -16,21 +16,21 @@ export async function testShipyardTrades(M, withFakeDom, test, names) {
   const inYard = scenario => withFakeDom(async ({ fakeBody, findAll }) => {
     const st = new M.GameState(), m = st.model, slot = i => M.heroOrDockSlot(m, i);
     const c = {
-      state: st, persons: new Array(80).fill(0), art: null,
+      state: st, art: null,
       names,
       textOut: { putc() {} }, message() {}, messageString: () => "", printfString: () => "", composeText: () => "", sys: { rng: { random: () => 0 } }, portAssets: {},
     };
     const b = new M.Buildings({ c, P: c.portAssets, panels() {} });
     m.globals.hero = 0; m.globals.port = 0; m.globals.money = 100000;
     m.portEconomy(0).industry = 900;
-    M.setPortBuildDays(m.portEconomy(0), EMPTY);
-    for (let i = 0; i < M.GameConst.PARTY_SLOTS; i++) m.setPartyCrew(i, EMPTY);
+    m.portEconomy(0).data.buildDays = null;
+    for (let i = 0; i < M.GameConst.PARTY_SLOTS; i++) m.setPartyCrew(i, null);
     // Repeated old trades could leave otherwise unused records marked occupied.
     for (let i = 0; i < 40; i++) m.ship(i).type = i === 39 ? EMPTY : 0;
     for (let i = 0; i < 2; i++) {
       slot(i).ship = i; slot(i).flags = ACTIVE | 3; slot(i).guns = 5; slot(i).crew = 12;
       m.crewSlot(i).captain = i; m.crewSlot(i).morale = 67; m.person(i).role = i ? 2 : 1;
-      for (let k = 0; k < M.GameConst.CARGO_SLOTS; k++) m.crewSlot(i).setCargoGoods(k, EMPTY);
+      for (let k = 0; k < M.GameConst.CARGO_SLOTS; k++) m.crewSlot(i).setCargoGoods(k, null);
       m.ship(i).maxGuns = 8; m.ship(i).maxCrew = 20;
     }
     m.ship(0).name = "Flagship";
@@ -40,7 +40,7 @@ export async function testShipyardTrades(M, withFakeDom, test, names) {
     for (let i = 0; i < 25; i++) m.shipType(i).price = 100;
     const type = m.shipType(1);
     type.capacity = 80; type.maxGuns = 3;
-    for (let k = 0; k < 5; k++) m.usedShipCache(0).setShipTypes(k, k < 3 ? 1 : EMPTY);
+    for (let k = 0; k < 5; k++) m.usedShipCache(0).setShipTypes(k, k < 3 ? 1 : null);
     const buttons = pred => findAll(fakeBody, el => el.tagName === "BUTTON" && pred(el));
     const click = (pred, i = 0) => {
       const el = buttons(pred)[i];
@@ -67,10 +67,10 @@ export async function testShipyardTrades(M, withFakeDom, test, names) {
       assert.notEqual(slot(1).ship, slot(0).ship);
       assert.equal(m.ship(slot(1).ship).type, 1);
       assert.equal(used(), usedBefore, "a replacement must not leak a ship record");
-      assert.equal(m.usedShipCache(0).getShipTypes(1), EMPTY, "second purchase committed");
+      assert.equal(m.usedShipCache(0).getShipTypes(1), null, "second purchase committed");
       m.ship(39).type = 0; // a completed trade still works when the table is entirely full
       buy();
-      assert.equal(m.usedShipCache(0).getShipTypes(2), EMPTY);
+      assert.equal(m.usedShipCache(0).getShipTypes(2), null);
       assert.equal(used(), 40);
       assert.deepEqual(Array.from(m.ship(0).name), name);
     }));
@@ -139,7 +139,7 @@ export async function testShipyardTrades(M, withFakeDom, test, names) {
       slot(10).ship = 5; slot(10).flags = M.ShipSlotFlag.BUILDING;
       m.crewSlot(10).captain = m.globals.port | 0x80;
       m.ship(5).type = 1; m.ship(5).maxGuns = 6; m.ship(5).maxCrew = 25; m.ship(5).maxCargo = 60;
-      M.setPortBuildDays(m.portEconomy(0), 0);
+      m.portEconomy(0).data.buildDays = 0;
       tab(0); click(el => el.textContent.startsWith("替换 "), 1);
       click(el => el.textContent === "领取新船");
       assert.equal(slot(1).ship, 5); assert.equal(slot(1).crew, 12);

@@ -182,8 +182,8 @@ export function runDomBattleInfoModal(
     if (isHeroShip) {
       const cs = m.crewSlot(heroSlotIdx);
       const total = slot.crew;
-      const watch = Math.trunc(((cs.lookRatio * total) >>> 0) / 100) & 0xffff;
-      const drive = Math.trunc(((cs.navRatio * total) >>> 0) / 100) & 0xffff;
+      const watch = Math.trunc(((cs.lookRatio * total) >>> 0) / 100);
+      const drive = Math.trunc(((cs.navRatio * total) >>> 0) / 100);
       const deck = Math.max(0, total - watch - drive);
       kvList.appendChild(makeKvRow("水手分工", `驾驶 ${drive} · 瞭望 ${watch} · 甲板 ${deck}`));
     }

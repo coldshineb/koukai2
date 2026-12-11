@@ -45,9 +45,9 @@
                     {"op": "assign", "to": {"property": {"collection": "party", "index": 0, "property": "inventory[0]"}}, "expression": 1},
                     {"op": "assign", "to": {"property": {"collection": "party", "index": 0, "property": "inventory[1]"}}, "expression": 16},
                     {"op": "assign", "to": {"property": {"collection": "party", "index": 0, "property": "inventory[2]"}}, "expression": 32},
-                    {"op": "assign", "to": {"variable": "local.ottoItemKindFlags"}, "expression": {"arithmetic": "or", "left": {"property": {"collection": "items", "index": 1, "property": "kindFlags"}}, "right": 16, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoItemKindFlags"}, "expression": {"arithmetic": "or", "left": {"property": {"collection": "items", "index": 1, "property": "kindFlags"}}, "right": 16}},
                     {"op": "assign", "to": {"property": {"collection": "items", "index": 1, "property": "kindFlags"}}, "expression": {"variableValue": "local.ottoItemKindFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ottoItemKindFlags2"}, "expression": {"arithmetic": "or", "left": {"property": {"collection": "items", "index": 16, "property": "kindFlags"}}, "right": 16, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoItemKindFlags2"}, "expression": {"arithmetic": "or", "left": {"property": {"collection": "items", "index": 16, "property": "kindFlags"}}, "right": 16}},
                     {"op": "assign", "to": {"property": {"collection": "items", "index": 16, "property": "kindFlags"}}, "expression": {"variableValue": "local.ottoItemKindFlags2"}},
                     {"op": "say", "win": 1, "face": 27, "text": "你想要多少资金申请好了，剩下的事交给吉尔巴特就行了。", "wait": true},
                     {"op": "say", "win": 1, "face": 27, "text": "陛下对你寄予厚望啊！", "wait": true},
@@ -703,7 +703,7 @@
                     {"op": "say", "win": 2, "face": 2, "text": "好，马上离港！", "wait": true},
                     {"op": "win_close_all"},
                     {"op": "music", "song": 10},
-                    {"op": "assign", "to": {"variable": "local.ottoFlagshipFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "heroShip", "index": 0, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoFlagshipFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "heroShip", "index": 0, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "heroShip", "index": 0, "property": "flags"}}, "expression": {"variableValue": "local.ottoFlagshipFlags"}},
                     {"op": "assign", "to": {"property": {"collection": "ships", "index": 0, "property": "type"}}, "expression": 255},
                     {"op": "ship_new", "type": 10},
@@ -712,7 +712,7 @@
                     {"op": "assign", "to": {"property": {"collection": "heroShip", "index": 0, "property": "guns"}}, "expression": 70},
                     {"op": "assign", "to": {"property": {"collection": "heroShip", "index": 0, "property": "durability"}}, "expression": 100},
                     {"op": "assign", "to": {"property": {"collection": "heroShip", "index": 0, "property": "maxDurability"}}, "expression": 100},
-                    {"op": "assign", "to": {"variable": "local.ottoFlagshipFlags2"}, "expression": {"arithmetic": "or", "left": {"property": {"collection": "heroShip", "index": 0, "property": "flags"}}, "right": 4, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoFlagshipFlags2"}, "expression": {"arithmetic": "or", "left": {"property": {"collection": "heroShip", "index": 0, "property": "flags"}}, "right": 4}},
                     {"op": "assign", "to": {"variable": "otto.spanishPursuitFleetQualifier"}, "expression": {"variableValue": "local.ottoFlagshipFlags2"}},
                     {"op": "assign", "to": {"property": {"collection": "heroShip", "index": 0, "property": "flags"}}, "expression": {"variableValue": "local.ottoFlagshipFlags2"}},
                     {"op": "assign", "to": {"property": {"collection": "crewSlots", "index": 0, "property": "water"}}, "expression": 2000},
@@ -839,7 +839,7 @@
                     {"op": "apply_world_change", "change": {"event": "blockadeNation", "entity": 1, "rival": 3}},
                     {"op": "apply_world_change", "change": {"event": "blockadeNation", "entity": 3, "rival": 1}},
                     {"op": "assign", "to": {"variable": "local.ottoPirateFame"}, "expression": {"property": {"collection": "heroData", "index": 2, "property": "pirateFame"}}},
-                    {"op": "assign", "to": {"variable": "local.ottoPirateFame2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPirateFame"}, "right": 300, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoPirateFame2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPirateFame"}, "right": 300}},
                     {"op": "assign", "to": {"variable": "otto.spanishPursuitFleetQualifier"}, "expression": {"variableValue": "local.ottoPirateFame2"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 2, "property": "pirateFame"}}, "expression": {"variableValue": "local.ottoPirateFame2"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 2, "property": "countryStanding[1]"}}, "expression": 20},
@@ -959,7 +959,7 @@
                   "then": [
                     {"op": "assign", "to": {"property": {"collection": "fleets", "index": 18, "property": "flags"}}, "expression": 0},
                     {"op": "assign", "to": {"variable": "local.ottoPirateFame"}, "expression": {"property": {"collection": "heroData", "index": 2, "property": "pirateFame"}}},
-                    {"op": "assign", "to": {"variable": "local.ottoPirateFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPirateFame"}, "right": 500, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoPirateFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPirateFame"}, "right": 500}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 2, "property": "pirateFame"}}, "expression": {"variableValue": "local.ottoPirateFame"}}
                   ]
                 },
@@ -1055,11 +1055,11 @@
                       "then": [
                         {"op": "assign", "to": {"variable": "local.ottoCurrentHour3"}, "expression": {"system": "hour"}},
                         {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"variableValue": "otto.rendezvousHour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue8"}, "right": 6, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue8"}, "right": 6}},
                         {"op": "assign", "to": {"variable": "local.ottoRendezvousHour2"}, "expression": {"variableValue": "otto.rendezvousHour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoRendezvousHour2"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoRendezvousHour2"}, "right": 1}},
                         {"op": "assign", "to": {"variable": "local.ottoEventValue9"}, "expression": {"variableValue": "otto.rendezvousHour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoEventValue9"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue9"}, "right": 2, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoEventValue9"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue9"}, "right": 2}},
                         {
                           "op": "if",
                           "predicate": {"compare": "le", "left": {"variableValue": "local.ottoCurrentHour3"}, "right": {"variableValue": "otto.rendezvousHour"}},
@@ -1142,7 +1142,7 @@
                                                 {"op": "say", "win": 1, "face": 1, "text": "嗯……明白了，那你两个小时以后到酒馆来吧。", "wait": true},
                                                 {"op": "win_close_all"},
                                                 {"op": "assign", "to": {"variable": "local.ottoCurrentHour2"}, "expression": {"system": "hour"}},
-                                                {"op": "assign", "to": {"variable": "local.ottoRendezvousHour"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoCurrentHour2"}, "right": 5, "wrap": true}},
+                                                {"op": "assign", "to": {"variable": "local.ottoRendezvousHour"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoCurrentHour2"}, "right": 5}},
                                                 {"op": "assign", "to": {"variable": "otto.rendezvousHour"}, "expression": {"variableValue": "local.ottoRendezvousHour"}},
                                                 {"op": "assign", "to": {"flag": "chapter.otto.catarinaRendezvousArranged"}, "expression": 1},
                                                 {"op": "return0"}
@@ -1217,7 +1217,7 @@
                                             {"op": "say", "win": 1, "face": 1, "text": "嗯……明白了，那你两个小时以后到酒馆来吧。", "wait": true},
                                             {"op": "win_close_all"},
                                             {"op": "assign", "to": {"variable": "local.ottoCurrentHour2"}, "expression": {"system": "hour"}},
-                                            {"op": "assign", "to": {"variable": "local.ottoRendezvousHourValue"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoCurrentHour2"}, "right": 5, "wrap": true}},
+                                            {"op": "assign", "to": {"variable": "local.ottoRendezvousHourValue"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoCurrentHour2"}, "right": 5}},
                                             {"op": "assign", "to": {"variable": "otto.rendezvousHour"}, "expression": {"variableValue": "local.ottoRendezvousHourValue"}},
                                             {"op": "assign", "to": {"flag": "chapter.otto.catarinaRendezvousArranged"}, "expression": 1},
                                             {"op": "return0"}
@@ -1278,7 +1278,7 @@
                             {"op": "say", "win": 1, "face": 1, "text": "嗯……明白了，那你两个小时以后到酒馆来吧。", "wait": true},
                             {"op": "win_close_all"},
                             {"op": "assign", "to": {"variable": "local.ottoCurrentHour2"}, "expression": {"system": "hour"}},
-                            {"op": "assign", "to": {"variable": "local.ottoRendezvousHourValueValue"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoCurrentHour2"}, "right": 5, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.ottoRendezvousHourValueValue"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoCurrentHour2"}, "right": 5}},
                             {"op": "assign", "to": {"variable": "otto.rendezvousHour"}, "expression": {"variableValue": "local.ottoRendezvousHourValueValue"}},
                             {"op": "assign", "to": {"flag": "chapter.otto.catarinaRendezvousArranged"}, "expression": 1},
                             {"op": "return0"}
@@ -1333,7 +1333,7 @@
                         {"op": "say", "win": 1, "face": 1, "text": "嗯……明白了，那你两个小时以后到酒馆来吧。", "wait": true},
                         {"op": "win_close_all"},
                         {"op": "assign", "to": {"variable": "local.ottoCurrentHour2"}, "expression": {"system": "hour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoRendezvousHourValueValueValue"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoCurrentHour2"}, "right": 5, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoRendezvousHourValueValueValue"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoCurrentHour2"}, "right": 5}},
                         {"op": "assign", "to": {"variable": "otto.rendezvousHour"}, "expression": {"variableValue": "local.ottoRendezvousHourValueValueValue"}},
                         {"op": "assign", "to": {"flag": "chapter.otto.catarinaRendezvousArranged"}, "expression": 1},
                         {"op": "return0"}
@@ -1356,7 +1356,7 @@
                       "then": [
                         {"op": "assign", "to": {"variable": "local.ottoCurrentHour3"}, "expression": {"system": "hour"}},
                         {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"variableValue": "otto.rendezvousHour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue8"}, "right": 7, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue8"}, "right": 7}},
                         {
                           "op": "if",
                           "predicate": {"compare": "le", "left": {"variableValue": "local.ottoCurrentHour3"}, "right": {"variableValue": "otto.rendezvousHour"}},
@@ -1419,7 +1419,7 @@
                                         {"op": "say", "win": 2, "face": 2, "text": "那女人如果知道对方是你，她就会先拒绝的。", "wait": true},
                                         {"op": "assign", "to": {"flag": "chapter.otto.catarinaConversationCompleted"}, "expression": 1},
                                         {"op": "assign", "to": {"variable": "local.ottoPirateFame"}, "expression": {"property": {"collection": "heroData", "index": 2, "property": "pirateFame"}}},
-                                        {"op": "assign", "to": {"variable": "local.ottoPirateFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPirateFame"}, "right": 500, "wrap": true}},
+                                        {"op": "assign", "to": {"variable": "local.ottoPirateFame"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPirateFame"}, "right": 500}},
                                         {"op": "assign", "to": {"property": {"collection": "heroData", "index": 2, "property": "pirateFame"}}, "expression": {"variableValue": "local.ottoPirateFame"}},
                                         {"op": "next_chapter"}
                                       ]
@@ -1458,11 +1458,11 @@
                       "then": [
                         {"op": "assign", "to": {"variable": "local.ottoCurrentHour3"}, "expression": {"system": "hour"}},
                         {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"variableValue": "otto.rendezvousHour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue8"}, "right": 7, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue8"}, "right": 7}},
                         {"op": "assign", "to": {"variable": "local.ottoRendezvousHour2"}, "expression": {"variableValue": "otto.rendezvousHour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoRendezvousHour2"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoRendezvousHour2"}, "right": 1}},
                         {"op": "assign", "to": {"variable": "local.ottoEventValue9"}, "expression": {"variableValue": "otto.rendezvousHour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoEventValue9"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue9"}, "right": 2, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoEventValue9"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue9"}, "right": 2}},
                         {
                           "op": "if",
                           "predicate": {"compare": "le", "left": {"variableValue": "local.ottoCurrentHour3"}, "right": {"variableValue": "otto.rendezvousHour"}},
@@ -1547,11 +1547,11 @@
                       "then": [
                         {"op": "assign", "to": {"variable": "local.ottoCurrentHour3"}, "expression": {"system": "hour"}},
                         {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"variableValue": "otto.rendezvousHour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue8"}, "right": 7, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue8"}, "right": 7}},
                         {"op": "assign", "to": {"variable": "local.ottoRendezvousHour2"}, "expression": {"variableValue": "otto.rendezvousHour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoRendezvousHour2"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoRendezvousHour2"}, "right": 1}},
                         {"op": "assign", "to": {"variable": "local.ottoEventValue9"}, "expression": {"variableValue": "otto.rendezvousHour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoEventValue9"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue9"}, "right": 2, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoEventValue9"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue9"}, "right": 2}},
                         {
                           "op": "if",
                           "predicate": {"compare": "le", "left": {"variableValue": "local.ottoCurrentHour3"}, "right": {"variableValue": "otto.rendezvousHour"}},
@@ -1635,11 +1635,11 @@
                       "then": [
                         {"op": "assign", "to": {"variable": "local.ottoCurrentHour3"}, "expression": {"system": "hour"}},
                         {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"variableValue": "otto.rendezvousHour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue8"}, "right": 7, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoEventValue8"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue8"}, "right": 7}},
                         {"op": "assign", "to": {"variable": "local.ottoRendezvousHour2"}, "expression": {"variableValue": "otto.rendezvousHour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoRendezvousHour2"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoIterationIndex"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoRendezvousHour2"}, "right": 1}},
                         {"op": "assign", "to": {"variable": "local.ottoEventValue9"}, "expression": {"variableValue": "otto.rendezvousHour"}},
-                        {"op": "assign", "to": {"variable": "local.ottoEventValue9"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue9"}, "right": 2, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoEventValue9"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoEventValue9"}, "right": 2}},
                         {
                           "op": "if",
                           "predicate": {"compare": "le", "left": {"variableValue": "local.ottoCurrentHour3"}, "right": {"variableValue": "otto.rendezvousHour"}},
@@ -1725,13 +1725,13 @@
           "handlers": {
             "h_12": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.ottoPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 2, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ottoPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 2, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.ottoPersonFace"}, "right": 3},
                   "then": [
                     {"op": "assign", "to": {"variable": "local.ottoPirateFame"}, "expression": {"property": {"collection": "heroData", "index": 2, "property": "pirateFame"}}},
-                    {"op": "assign", "to": {"variable": "local.ottoFleetFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "fleets", "index": 11, "property": "flags"}}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoFleetFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "fleets", "index": 11, "property": "flags"}}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "eq", "left": {"variableValue": "local.ottoFleetFlags2"}, "right": 1},
@@ -1784,13 +1784,13 @@
                                       "predicate": {"compare": "eq", "left": {"flag": "chapter.otto.buyPietroIntelAnswer"}, "right": 1},
                                       "then": [
                                         {"op": "assign", "to": {"variable": "local.ottoCurrentYear"}, "expression": {"system": "year"}},
-                                        {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear"}, "right": 12, "wrap": true}},
+                                        {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear"}, "right": 12}},
                                         {"op": "assign", "to": {"variable": "local.ottoCurrentMonth"}, "expression": {"system": "month"}},
-                                        {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": {"variableValue": "local.ottoCurrentMonth"}, "wrap": true}},
-                                        {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": 1, "wrap": true}},
-                                        {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear"}, "right": 30, "wrap": true}},
+                                        {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": {"variableValue": "local.ottoCurrentMonth"}}},
+                                        {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": 1}},
+                                        {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear"}, "right": 30}},
                                         {"op": "assign", "to": {"variable": "local.ottoCurrentDay"}, "expression": {"system": "day"}},
-                                        {"op": "assign", "to": {"variable": "local.ottoMissionDeadline"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": {"variableValue": "local.ottoCurrentDay"}, "wrap": true}},
+                                        {"op": "assign", "to": {"variable": "local.ottoMissionDeadline"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": {"variableValue": "local.ottoCurrentDay"}}},
                                         {"op": "assign", "to": {"variable": "otto.missionDeadline"}, "expression": {"variableValue": "local.ottoMissionDeadline"}},
                                         {"op": "assign", "to": {"property": {"collection": "fleets", "index": 11, "property": "x"}}, "expression": 1736},
                                         {"op": "assign", "to": {"property": {"collection": "fleets", "index": 11, "property": "y"}}, "expression": 529},
@@ -1859,7 +1859,7 @@
             },
             "h_576": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.ottoPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 2, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ottoPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 2, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.ottoPersonFace"}, "right": 3},
@@ -1886,12 +1886,12 @@
             "h_8": {
               "steps": [
                 {"op": "assign", "to": {"variable": "local.ottoCurrentYear2"}, "expression": {"system": "year"}},
-                {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear2"}, "right": 12, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear2"}, "right": 12}},
                 {"op": "assign", "to": {"variable": "local.ottoCurrentMonth"}, "expression": {"system": "month"}},
-                {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentMonth"}, "wrap": true}},
-                {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear2"}, "right": 30, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentMonth"}}},
+                {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear2"}, "right": 30}},
                 {"op": "assign", "to": {"variable": "local.ottoCurrentDay"}, "expression": {"system": "day"}},
-                {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentDay"}, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentDay"}}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ge", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "otto.missionDeadline"}},
@@ -1916,7 +1916,7 @@
           "handlers": {
             "h_8": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.ottoPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 2, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ottoPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 2, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.ottoPersonFace"}, "right": 3},
@@ -2067,7 +2067,7 @@
                             }
                           ]
                         },
-                        {"op": "assign", "to": {"variable": "local.ottoPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPersonId"}, "right": 1, "wrap": true}},
+                        {"op": "assign", "to": {"variable": "local.ottoPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPersonId"}, "right": 1}},
                         {
                           "op": "if",
                           "predicate": {"compare": "le", "left": {"variableValue": "local.ottoPersonId"}, "right": 119},
@@ -2175,7 +2175,7 @@
                         }
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.ottoPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPersonId"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPersonId"}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "le", "left": {"variableValue": "local.ottoPersonId"}, "right": 119},
@@ -2189,7 +2189,7 @@
                   ]
                 },
                 {"op": "assign", "to": {"variable": "local.ottoPirateFame"}, "expression": {"property": {"collection": "heroData", "index": 2, "property": "pirateFame"}}},
-                {"op": "assign", "to": {"variable": "local.ottoPirateFame3"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPirateFame"}, "right": 1000, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ottoPirateFame3"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPirateFame"}, "right": 1000}},
                 {"op": "assign", "to": {"variable": "otto.opponentFleetId"}, "expression": {"variableValue": "local.ottoPirateFame3"}},
                 {
                   "op": "if",
@@ -2306,7 +2306,7 @@
                         }
                       ]
                     },
-                    {"op": "assign", "to": {"variable": "local.ottoPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPersonId"}, "right": 1, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPersonId"}, "right": 1}},
                     {
                       "op": "if",
                       "predicate": {"compare": "le", "left": {"variableValue": "local.ottoPersonId"}, "right": 119},
@@ -2320,7 +2320,7 @@
                   ]
                 },
                 {"op": "assign", "to": {"variable": "local.ottoPirateFame"}, "expression": {"property": {"collection": "heroData", "index": 2, "property": "pirateFame"}}},
-                {"op": "assign", "to": {"variable": "local.ottoPirateFame4"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPirateFame"}, "right": 1000, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ottoPirateFame4"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPirateFame"}, "right": 1000}},
                 {"op": "assign", "to": {"variable": "otto.opponentFleetId2"}, "expression": {"variableValue": "local.ottoPirateFame4"}},
                 {
                   "op": "if",
@@ -2407,7 +2407,7 @@
                                     }
                                   ]
                                 },
-                                {"op": "assign", "to": {"variable": "local.ottoPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPersonId"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.ottoPersonId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoPersonId"}, "right": 1}},
                                 {
                                   "op": "if",
                                   "predicate": {"compare": "le", "left": {"variableValue": "local.ottoPersonId"}, "right": 119},
@@ -2479,7 +2479,7 @@
                                   "body": [
                                     {"op": "assign", "to": {"property": {"collection": "persons", "index": {"entityIndex": {"entity": {"variableValue": "local.ottoPersonStatField"}, "collection": "persons"}}, "property": "stats[0]", "memberIndex": {"arrayMember": {"entity": {"variableValue": "local.ottoPersonStatField"}, "collection": "persons", "property": "stats[0]"}}}}, "expression": 10},
                                     {"op": "assign", "to": {"variable": "local.ottoPersonStatField"}, "expression": {"selection": {"collection": "persons", "index": {"entityIndex": {"entity": {"variableValue": "local.ottoPersonStatField"}, "collection": "persons"}}, "property": "stats[0]", "memberIndex": {"arithmetic": "add", "left": {"arrayMember": {"entity": {"variableValue": "local.ottoPersonStatField"}, "collection": "persons", "property": "stats[0]"}}, "right": 1}}}},
-                                    {"op": "assign", "to": {"variable": "local.ottoIterationIndex3"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoIterationIndex3"}, "right": 1, "wrap": true}},
+                                    {"op": "assign", "to": {"variable": "local.ottoIterationIndex3"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoIterationIndex3"}, "right": 1}},
                                     {"op": "assign", "to": {"variable": "otto.personFleetId"}, "expression": {"variableValue": "local.ottoIterationIndex3"}},
                                     {
                                       "op": "if",
@@ -2500,7 +2500,7 @@
                               "predicate": {"compare": "le", "left": {"variableValue": "otto.battleProgress"}, "right": 3},
                               "then": [
                                 {"op": "say", "win": 1, "face": 1, "text": "{{hero.givenName}}，我求你了，千万别毁约！", "wait": true},
-                                {"op": "assign", "to": {"variable": "local.ottoIterationIndex2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "otto.battleProgress"}, "right": 1, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.ottoIterationIndex2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "otto.battleProgress"}, "right": 1}},
                                 {"op": "assign", "to": {"variable": "otto.battleProgress"}, "expression": {"variableValue": "local.ottoIterationIndex2"}},
                                 {"op": "return0"}
                               ]
@@ -2531,7 +2531,7 @@
           "handlers": {
             "h_8": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.ottoPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 2, "property": "face"}}, "right": 15, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ottoPersonFace"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 2, "property": "face"}}, "right": 15}},
                 {
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "local.ottoPersonFace"}, "right": 3},
@@ -2658,13 +2658,13 @@
                                                     {"op": "say", "win": 1, "face": 36, "text": "船长，不要紧吧。", "wait": true},
                                                     {"op": "say", "win": 2, "face": 2, "text": "胜败也要看运气，但是能和艾泽格司令作战是很幸运的，是件值得高兴的事。", "wait": true},
                                                     {"op": "assign", "to": {"variable": "local.ottoCurrentYear"}, "expression": {"system": "year"}},
-                                                    {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear"}, "right": 12, "wrap": true}},
+                                                    {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear"}, "right": 12}},
                                                     {"op": "assign", "to": {"variable": "local.ottoCurrentMonth"}, "expression": {"system": "month"}},
-                                                    {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": {"variableValue": "local.ottoCurrentMonth"}, "wrap": true}},
-                                                    {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": 1, "wrap": true}},
-                                                    {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear"}, "right": 30, "wrap": true}},
+                                                    {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": {"variableValue": "local.ottoCurrentMonth"}}},
+                                                    {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": 1}},
+                                                    {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear"}, "right": 30}},
                                                     {"op": "assign", "to": {"variable": "local.ottoCurrentDay"}, "expression": {"system": "day"}},
-                                                    {"op": "assign", "to": {"variable": "local.ottoMissionDeadline"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": {"variableValue": "local.ottoCurrentDay"}, "wrap": true}},
+                                                    {"op": "assign", "to": {"variable": "local.ottoMissionDeadline"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": {"variableValue": "local.ottoCurrentDay"}}},
                                                     {"op": "assign", "to": {"variable": "otto.missionDeadline"}, "expression": {"variableValue": "local.ottoMissionDeadline"}},
                                                     {"op": "msg_expand", "text": "艾泽格"},
                                                     {"op": "rename", "selection": {"selection": {"collection": "persons", "index": 60, "property": "familyName"}}},
@@ -2681,7 +2681,7 @@
                                                     {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "stats[7]"}}, "expression": 100},
                                                     {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "navLevel"}}, "expression": 42},
                                                     {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "battleLevel"}}, "expression": 44},
-                                                    {"op": "assign", "to": {"variable": "local.ottoPersonFace"}, "expression": {"arithmetic": "or", "left": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 60, "property": "face"}}, "right": 240, "wrap": true}, "right": 1, "wrap": true}},
+                                                    {"op": "assign", "to": {"variable": "local.ottoPersonFace"}, "expression": {"arithmetic": "or", "left": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 60, "property": "face"}}, "right": 240}, "right": 1}},
                                                     {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "face"}}, "expression": {"variableValue": "local.ottoPersonFace"}}
                                                   ]
                                                 },
@@ -2844,13 +2844,13 @@
                 {"op": "say", "win": 1, "face": 25, "text": "从现在起一个月以后，地点在上次提到的波尔多海面。", "wait": true},
                 {"op": "say", "win": 1, "face": 25, "text": "我们舰队从那儿往赛维尔移动，在此期间，你可以随时向我舰队提出挑战。", "wait": true},
                 {"op": "assign", "to": {"variable": "local.ottoCurrentYear"}, "expression": {"system": "year"}},
-                {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear"}, "right": 12, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear"}, "right": 12}},
                 {"op": "assign", "to": {"variable": "local.ottoCurrentMonth"}, "expression": {"system": "month"}},
-                {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": {"variableValue": "local.ottoCurrentMonth"}, "wrap": true}},
-                {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": 1, "wrap": true}},
-                {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear"}, "right": 30, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": {"variableValue": "local.ottoCurrentMonth"}}},
+                {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": 1}},
+                {"op": "assign", "to": {"variable": "local.ottoYear"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear"}, "right": 30}},
                 {"op": "assign", "to": {"variable": "local.ottoCurrentDay"}, "expression": {"system": "day"}},
-                {"op": "assign", "to": {"variable": "local.ottoMissionDeadline"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": {"variableValue": "local.ottoCurrentDay"}, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ottoMissionDeadline"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear"}, "right": {"variableValue": "local.ottoCurrentDay"}}},
                 {"op": "assign", "to": {"variable": "otto.missionDeadline"}, "expression": {"variableValue": "local.ottoMissionDeadline"}},
                 {"op": "assign", "to": {"flag": "chapter.otto.challengeAppointmentAccepted"}, "expression": 1},
                 {"op": "msg_expand", "text": "罗伯托乌斯"},
@@ -2868,7 +2868,7 @@
                 {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "stats[7]"}}, "expression": 100},
                 {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "navLevel"}}, "expression": 42},
                 {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "battleLevel"}}, "expression": 44},
-                {"op": "assign", "to": {"variable": "local.ottoPersonFace"}, "expression": {"arithmetic": "or", "left": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 60, "property": "face"}}, "right": 240, "wrap": true}, "right": 1, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ottoPersonFace"}, "expression": {"arithmetic": "or", "left": {"arithmetic": "and", "left": {"property": {"collection": "persons", "index": 60, "property": "face"}}, "right": 240}, "right": 1}},
                 {"op": "assign", "to": {"property": {"collection": "persons", "index": 60, "property": "face"}}, "expression": {"variableValue": "local.ottoPersonFace"}},
                 {"op": "next_section"},
                 {"op": "return0"},
@@ -2929,12 +2929,12 @@
                   "then": [
                     {"op": "next_section"},
                     {"op": "assign", "to": {"variable": "local.ottoCurrentYear2"}, "expression": {"system": "year"}},
-                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear2"}, "right": 12, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear2"}, "right": 12}},
                     {"op": "assign", "to": {"variable": "local.ottoCurrentMonth"}, "expression": {"system": "month"}},
-                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentMonth"}, "wrap": true}},
-                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear2"}, "right": 30, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentMonth"}}},
+                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear2"}, "right": 30}},
                     {"op": "assign", "to": {"variable": "local.ottoCurrentDay"}, "expression": {"system": "day"}},
-                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentDay"}, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentDay"}}},
                     {
                       "op": "if",
                       "predicate": {"compare": "eq", "left": {"variableValue": "otto.missionDeadline"}, "right": {"variableValue": "local.ottoYear2"}},
@@ -2948,7 +2948,7 @@
                           "predicate": {"compare": "ge", "left": {"variableValue": "otto.missionDeadline"}, "right": {"variableValue": "local.ottoYear2"}},
                           "then": [
                             {"op": "assign", "to": {"variable": "local.ottoDialogueValue"}, "expression": {"variableValue": "otto.missionDeadline"}},
-                            {"op": "assign", "to": {"variable": "local.ottoDialogueValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.ottoDialogueValue"}, "right": {"variableValue": "local.ottoYear2"}, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.ottoDialogueValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.ottoDialogueValue"}, "right": {"variableValue": "local.ottoYear2"}}},
                             {"op": "say", "win": 1, "face": 36, "text": "离和艾泽格的约定还有最后{{value:local.ottoDialogueValue}}天。", "wait": true},
                             {"op": "say", "win": 2, "face": 2, "text": "啊，这可能会成为最后的决战。", "wait": true}
                           ],
@@ -2995,12 +2995,12 @@
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.otto.challengeFleetDeployed"}, "right": 0},
                   "then": [
                     {"op": "assign", "to": {"variable": "local.ottoCurrentYear2"}, "expression": {"system": "year"}},
-                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear2"}, "right": 12, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear2"}, "right": 12}},
                     {"op": "assign", "to": {"variable": "local.ottoCurrentMonth"}, "expression": {"system": "month"}},
-                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentMonth"}, "wrap": true}},
-                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear2"}, "right": 30, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentMonth"}}},
+                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear2"}, "right": 30}},
                     {"op": "assign", "to": {"variable": "local.ottoCurrentDay"}, "expression": {"system": "day"}},
-                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentDay"}, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentDay"}}},
                     {
                       "op": "if",
                       "predicate": {"compare": "eq", "left": {"variableValue": "otto.missionDeadline"}, "right": {"variableValue": "local.ottoYear2"}},
@@ -3059,12 +3059,12 @@
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.otto.challengePortVisit"}, "right": 0},
                   "then": [
                     {"op": "assign", "to": {"variable": "local.ottoCurrentYear2"}, "expression": {"system": "year"}},
-                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear2"}, "right": 12, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoCurrentYear2"}, "right": 12}},
                     {"op": "assign", "to": {"variable": "local.ottoCurrentMonth"}, "expression": {"system": "month"}},
-                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentMonth"}, "wrap": true}},
-                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear2"}, "right": 30, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentMonth"}}},
+                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "mul", "left": {"variableValue": "local.ottoYear2"}, "right": 30}},
                     {"op": "assign", "to": {"variable": "local.ottoCurrentDay"}, "expression": {"system": "day"}},
-                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentDay"}, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ottoYear2"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoYear2"}, "right": {"variableValue": "local.ottoCurrentDay"}}},
                     {
                       "op": "if",
                       "predicate": {"compare": "eq", "left": {"variableValue": "otto.missionDeadline"}, "right": {"variableValue": "local.ottoYear2"}},
@@ -3080,7 +3080,7 @@
                             {"op": "say", "win": 1, "face": 36, "text": "和艾泽格约定的日子已经过去啦。", "wait": true},
                             {"op": "say", "win": 2, "face": 2, "text": "嗯，知道。", "wait": true},
                             {"op": "assign", "to": {"variable": "local.ottoDialogueValue"}, "expression": {"variableValue": "otto.missionDeadline"}},
-                            {"op": "assign", "to": {"variable": "local.ottoDialogueValue"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoDialogueValue"}, "right": 30, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.ottoDialogueValue"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.ottoDialogueValue"}, "right": 30}},
                             {
                               "op": "if",
                               "predicate": {"compare": "le", "left": {"variableValue": "local.ottoDialogueValue"}, "right": {"variableValue": "local.ottoYear2"}},
@@ -3094,7 +3094,7 @@
                           ],
                           "else": [
                             {"op": "assign", "to": {"variable": "local.ottoDialogueValue"}, "expression": {"variableValue": "otto.missionDeadline"}},
-                            {"op": "assign", "to": {"variable": "local.ottoDialogueValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.ottoDialogueValue"}, "right": {"variableValue": "local.ottoYear2"}, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.ottoDialogueValue"}, "expression": {"arithmetic": "sub", "left": {"variableValue": "local.ottoDialogueValue"}, "right": {"variableValue": "local.ottoYear2"}}},
                             {"op": "say", "win": 1, "face": 36, "text": "离和艾泽格的约定还有最后{{value:local.ottoDialogueValue}}天。", "wait": true}
                           ]
                         }

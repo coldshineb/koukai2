@@ -136,7 +136,7 @@
           "handlers": {
             "h_12": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ne", "left": {"variableValue": "local.ernstPatronFlags2"}, "right": 0},
@@ -155,13 +155,13 @@
                     {"op": "say", "win": 1, "face": 15, "text": "我们再重签一次合约。", "wait": true},
                     {"op": "say", "win": 1, "face": 15, "text": "但是以后请不要背弃我，那样你会失去朋友和信用的。", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 9}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags3"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "right": 2}},
@@ -225,7 +225,7 @@
           "handlers": {
             "h_12": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ne", "left": {"variableValue": "local.ernstPatronFlags2"}, "right": 0},
@@ -263,13 +263,13 @@
                     {"op": "say", "win": 1, "face": 15, "text": "那么我们再重新签一次合约。", "wait": true},
                     {"op": "say", "win": 1, "face": 15, "text": "今后，请不要背弃我。不然的话，你会失去朋友和信用的。", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 9}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags3"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "right": 2}},
@@ -342,7 +342,7 @@
           "handlers": {
             "h_12": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ne", "left": {"variableValue": "local.ernstPatronFlags2"}, "right": 0},
@@ -361,13 +361,13 @@
                     {"op": "say", "win": 1, "face": 15, "text": "那我们再重签一次合约。", "wait": true},
                     {"op": "say", "win": 1, "face": 15, "text": "今后请不要背弃我，不然你就会失去朋友和信用的。", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 9}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags3"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "right": 2}},
@@ -446,7 +446,7 @@
           "handlers": {
             "h_12": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ne", "left": {"variableValue": "local.ernstPatronFlags2"}, "right": 0},
@@ -465,13 +465,13 @@
                     {"op": "say", "win": 1, "face": 15, "text": "那么，我们再重新签一次合约。", "wait": true},
                     {"op": "say", "win": 1, "face": 15, "text": "今后请不要背弃我，不然你就要失去朋友和信用。", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 9}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags3"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "right": 2}},
@@ -570,7 +570,7 @@
           "handlers": {
             "h_12": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ne", "left": {"variableValue": "local.ernstPatronFlags2"}, "right": 0},
@@ -590,13 +590,13 @@
                     {"op": "say", "win": 1, "face": 15, "text": "那么我们再重新签一次合约。", "wait": true},
                     {"op": "say", "win": 1, "face": 15, "text": "今后请不要再背弃我，不然的话，你会失去朋友和信用的。", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 9}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags3"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "right": 2}},
@@ -636,9 +636,9 @@
                               "then": [
                                 {"op": "say", "win": 0, "text": "不，不是。日本要再往东北方向走一点。", "wait": true},
                                 {"op": "say", "win": 2, "face": 39, "text": "什么？日本就在这附近吗？船长，去看看。", "wait": true},
-                                {"op": "assign", "to": {"variable": "local.ernstPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": 98, "property": "region"}}, "right": 223, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.ernstPortRegion"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": 98, "property": "region"}}, "right": 223}},
                                 {"op": "assign", "to": {"property": {"collection": "ports", "index": 98, "property": "region"}}, "expression": {"variableValue": "local.ernstPortRegion"}},
-                                {"op": "assign", "to": {"variable": "local.ernstPortRegion2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": 99, "property": "region"}}, "right": 223, "wrap": true}},
+                                {"op": "assign", "to": {"variable": "local.ernstPortRegion2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": 99, "property": "region"}}, "right": 223}},
                                 {"op": "assign", "to": {"property": {"collection": "ports", "index": 99, "property": "region"}}, "expression": {"variableValue": "local.ernstPortRegion2"}},
                                 {"op": "assign", "to": {"flag": "chapter.ernst.eastAsiaHarborConversation"}, "expression": 0},
                                 {"op": "next_section"}
@@ -661,7 +661,7 @@
           "handlers": {
             "h_16": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ne", "left": {"variableValue": "local.ernstPatronFlags2"}, "right": 0},
@@ -681,13 +681,13 @@
                     {"op": "say", "win": 1, "face": 15, "text": "那么我们再重新签一次合约。", "wait": true},
                     {"op": "say", "win": 1, "face": 15, "text": "今后请不要再背弃我。不然的话，你会失去朋友和信用的。", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 9}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPortRegion2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPortRegion2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "expression": {"variableValue": "local.ernstPortRegion2"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "right": 2}},
@@ -729,7 +729,7 @@
                             {"op": "picture", "pic": 4},
                             {"op": "say", "win": 2, "face": 3, "text": "这里真是黄金之国吗？", "wait": true},
                             {"op": "say", "win": 2, "face": 39, "text": "怎么也感觉不到这是黄金之国呀？再稍微往港口里边去转转看看。", "wait": true},
-                            {"op": "assign", "to": {"variable": "local.ernstPortRegion2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": 97, "property": "region"}}, "right": 223, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.ernstPortRegion2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": 97, "property": "region"}}, "right": 223}},
                             {"op": "assign", "to": {"property": {"collection": "ports", "index": 97, "property": "region"}}, "expression": {"variableValue": "local.ernstPortRegion2"}},
                             {"op": "assign", "to": {"flag": "chapter.ernst.eastAsiaHarborConversation"}, "expression": 1},
                             {"op": "return0"}
@@ -797,7 +797,7 @@
           "handlers": {
             "h_16": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ne", "left": {"variableValue": "local.ernstPatronFlags2"}, "right": 0},
@@ -817,13 +817,13 @@
                     {"op": "say", "win": 1, "face": 15, "text": "那么我们再重新签一次合约。", "wait": true},
                     {"op": "say", "win": 1, "face": 15, "text": "今后请不要再背弃我，不然的话，你要失去朋友和信用的。", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 9}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPortRegion2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPortRegion2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "expression": {"variableValue": "local.ernstPortRegion2"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "right": 2}},
@@ -883,7 +883,7 @@
                             {"op": "picture", "pic": 1},
                             {"op": "say", "win": 2, "face": 3, "text": "那么，或许是河，而且那河像海那样宽阔。", "wait": true},
                             {"op": "say", "win": 2, "face": 39, "text": "那么，我们到黄河那儿去看看。", "wait": true},
-                            {"op": "assign", "to": {"variable": "local.ernstPortRegion22"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": 97, "property": "region"}}, "right": 208, "wrap": true}},
+                            {"op": "assign", "to": {"variable": "local.ernstPortRegion22"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "ports", "index": 97, "property": "region"}}, "right": 208}},
                             {"op": "assign", "to": {"property": {"collection": "ports", "index": 97, "property": "region"}}, "expression": {"variableValue": "local.ernstPortRegion22"}},
                             {"op": "assign", "to": {"flag": "chapter.ernst.eastAsiaHarborConversation"}, "expression": 0},
                             {"op": "next_section"}
@@ -938,7 +938,7 @@
           "handlers": {
             "h_20": {
               "steps": [
-                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16, "wrap": true}},
+                {"op": "assign", "to": {"variable": "local.ernstPatronFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 9, "property": "flags"}}, "right": 16}},
                 {
                   "op": "if",
                   "predicate": {"compare": "ne", "left": {"variableValue": "local.ernstPatronFlags2"}, "right": 0},
@@ -958,13 +958,13 @@
                     {"op": "say", "win": 1, "face": 15, "text": "那么我们再重签一次合约。", "wait": true},
                     {"op": "say", "win": 1, "face": 15, "text": "今后请不要背弃我，那样你会失去朋友和信用的。", "wait": true},
                     {"op": "apply_world_change", "change": {"event": "signPatronContract", "entity": 9}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 5, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 6, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPatronFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 7, "property": "flags"}}, "expression": {"variableValue": "local.ernstPatronFlags"}},
-                    {"op": "assign", "to": {"variable": "local.ernstPortRegion22"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239, "wrap": true}},
+                    {"op": "assign", "to": {"variable": "local.ernstPortRegion22"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "right": 239}},
                     {"op": "assign", "to": {"property": {"collection": "nobles", "index": 8, "property": "flags"}}, "expression": {"variableValue": "local.ernstPortRegion22"}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "tradeFame"}}, "right": 2}},
                     {"op": "assign", "to": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "expression": {"arithmetic": "div", "left": {"property": {"collection": "heroData", "index": 3, "property": "pirateFame"}}, "right": 2}},

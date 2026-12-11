@@ -2,7 +2,6 @@
 import { MenuId } from "../model/flags.ts";
 import { MessageId } from "../text/message_ids.ts";
 import { DiscoveryFlag, GameConst, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
-import { domS16 } from "../domain/economy.ts";
 import { CANNON_GUNNERY } from "../data/battle_data.ts";
 import { collectTradeLogEntries, fleetShipSlot, getPartySalaryUnit, hasTradeLogEntries, heroFleet, heroOrDockSlot, personPortrait } from "../model/world_helpers.ts";
 import { colonyEntry } from "../game/list_rows.ts";
@@ -11,7 +10,7 @@ import { createDomModal, createScrollMemory, getPersonPortraitSrc, syncTabButton
 import { UI_STR } from "./strings.ts";
 import { formatGaidenLogEntry } from "../game/gaiden_info.ts";
 import { renderPersonDetailsCard, renderPersonIdentityHead, renderPersonListItem, renderPersonStatGrid, renderShipDetailsCard } from "./info_cards.ts";
-import { s16, umin, element, mountMateWageForm } from "./info_modal/lord.ts";
+import { element, mountMateWageForm } from "./info_modal/lord.ts";
 
 const INFO_TABS = ["舰队与积载", "人物", "发现物", "航海日志"] as const;
 export { runDomLordModal } from "./info_modal/lord.ts";
@@ -31,8 +30,8 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
   const tabLabels = [...INFO_TABS];
   const infoTitle = UI_STR.cmdButtons[0];
 
-  const hasShips = () => b.fleetShips() > 0;
-  const hasDisc = () => !!cmd.discList(1);
+  const hasShips = () => b.fleetSlots().length > 0;
+  const hasDisc = () => cmd.knownDiscoveries().length > 0;
   const hasLog = () => hasTradeLogEntries(m);
 
   const isDisabled = (idx: number): boolean => {
@@ -96,7 +95,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
       const renderFleetAndCargoTab = (root: HTMLElement) => {
         const fl = heroFleet(m);
         const admiral = m.person(fl.admiral);
-        const wind = Math.abs(((m.globals.portFlags & 0x38) >> 3) - fl.dir) & 0xff;
+        const wind = Math.abs(((m.globals.portFlags & 0x38) >> 3) - fl.dir);
         let best = 10000, slow = fleetShipSlot(fl, 0), sumSail = 0, sumGuns = 0, sumX = 0, minDur = 100;
 
         for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
@@ -104,26 +103,26 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
           if ((slot.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
           const ship = m.ship(slot.ship);
           const t = ship.type, shipType = m.shipType(t);
-          const minS = shipType.minCrew, sail = s16(slot.crew);
-          sumSail = (sumSail + slot.crew) & 0xffff;
+          const minS = shipType.minCrew, sail = slot.crew;
+          sumSail = sumSail + slot.crew;
           const cs = m.crewSlot(i);
           const r8 = cs.navRatio;
           const r9 = cs.lookRatio;
-          const w = s16(cs.loadTotal);
-          const maxw = s16(shipType.capacity), s5 = slot.propulsion;
+          const w = cs.loadTotal;
+          const maxw = shipType.capacity, s5 = slot.propulsion;
           const capP = m.person(cs.captain), pc = capP.navLevel, pd = capP.getStats(1);
-          sumGuns = (sumGuns + slot.guns) & 0xffff;
-          const deck = umin(300, Math.trunc(s16((100 - r9 - r8) * sail) / 100) & 0xffff);
+          sumGuns = sumGuns + slot.guns;
+          const deck = Math.min(300, Math.trunc(((100 - r9 - r8) * sail) / 100));
           const { range, hitScale } = CANNON_GUNNERY[slot.flags & ShipSlotFlag.CANNON_MASK];
-          const g = Math.trunc((umin(slot.guns, deck) * ((2 * range + hitScale) & 0xffff)) / 10) & 0xffff;
-          sumX = (sumX + 2 * slot.durability + g + deck) & 0xffff;
-          const di2 = s16(cmd.windFactor(wind, shipType.buildLevel) * s5);
-          const q = umin(100, Math.trunc((r9 * sail) / (minS || 1)) & 0xffff);
-          const cc = umin(150, (180 - umin(180, Math.trunc(s16(100 * w) / (maxw || 1)) & 0xffff)) & 0xffff);
-          const x = Math.trunc(s16(q * di2) / 100) & 0xffff;
-          const di3 = Math.trunc(((x * cc) >>> 0) / 100) & 0xffff;
-          const v = umin(30, (Math.trunc(s16(di3 * pc) / 10) + di3) & 0xffff);
-          const sp = umin(40, Math.trunc(s16(v * pd) / 75) & 0xffff);
+          const g = Math.trunc((Math.min(slot.guns, deck) * (2 * range + hitScale)) / 10);
+          sumX = sumX + 2 * slot.durability + g + deck;
+          const di2 = cmd.windFactor(wind, shipType.buildLevel) * s5;
+          const q = Math.min(100, Math.trunc((r9 * sail) / (minS || 1)));
+          const cc = Math.min(150, 180 - Math.min(180, Math.trunc((100 * w) / (maxw || 1))));
+          const x = Math.trunc((q * di2) / 100);
+          const di3 = Math.trunc(((x * cc) >>> 0) / 100);
+          const v = Math.min(30, Math.trunc((di3 * pc) / 10) + di3);
+          const sp = Math.min(40, Math.trunc((v * pd) / 75));
           if (sp < best) { best = sp; slow = slot; }
           if (slot.durability < minDur) minDur = slot.durability;
         }
@@ -163,9 +162,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
         root.append(summary);
 
         // 统计全舰队在役船只与交易品汇总
-        const n = b.fleetShips();
-        const slots: number[] = [];
-        for (let i = 0; i < n; i++) slots.push(c.persons[i] & 0xff);
+        const slots: number[] = b.fleetSlots();
         if (selShipIdx >= slots.length) selShipIdx = Math.max(0, slots.length - 1);
 
         const totals = new Map<number, number>();
@@ -178,13 +175,13 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
           const cs = m.crewSlot(i);
           for (let j = 0; j < GameConst.CARGO_SLOTS; j++) {
             const g = cs.getCargoGoods(j);
-            if (g === GameConst.EMPTY_SLOT) continue;
+            if (g === null) continue;
             const amt = cs.getCargoAmts(j);
-            totalGoodsCount = (totalGoodsCount + amt) & 0xffff;
-            totals.set(g, ((totals.get(g) ?? 0) + amt) & 0xffff);
+            totalGoodsCount = totalGoodsCount + amt;
+            totals.set(g, (totals.get(g) ?? 0) + amt);
             const list = perShip.get(g) ?? [];
             const prev = list.find(x => x.shipName === shipName);
-            if (prev) prev.amt = (prev.amt + amt) & 0xffff;
+            if (prev) prev.amt = prev.amt + amt;
             else list.push({ shipName, amt });
             perShip.set(g, list);
           }
@@ -200,8 +197,8 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
         slots.forEach((slot, i) => {
           const sv = heroOrDockSlot(m, slot);
           const ship = m.ship(sv.ship);
-          const used = domS16(b.cargoUsed(slot));
-          const maxCargo = domS16(ship.maxCargo);
+          const used = b.cargoUsed(slot);
+          const maxCargo = ship.maxCargo;
           const free = Math.max(0, maxCargo - used);
           const itemBtn = document.createElement("button");
           itemBtn.type = "button";
@@ -282,10 +279,10 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
             let shipCargoTotal = 0;
             for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
               const g = cs.getCargoGoods(k);
-              if (g === GameConst.EMPTY_SLOT) continue;
+              if (g === null) continue;
               const amt = cs.getCargoAmts(k);
               shipCargoItems.push({ goodId: g, amt });
-              shipCargoTotal = (shipCargoTotal + amt) & 0xffff;
+              shipCargoTotal = shipCargoTotal + amt;
             }
             const cargoHead = element("div", "uw2-info-head-row");
             cargoHead.append(
@@ -369,7 +366,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
             } else {
               for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
                 const cid = m.partyCrew(i);
-                if (cid === GameConst.EMPTY_SLOT) continue;
+                if (cid === null) continue;
                 const cp = m.person(cid);
                 if (cp.role !== 4) continue;
                 const txt = (cp.skills & SkillFlag.ACCOUNTING)
@@ -401,9 +398,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
 
       // ---- Tab 1: 人物（左侧带头像列表 + 右侧统一双栏人物卡与酬金设置） ----
       const renderPersonTab = (root: HTMLElement) => {
-        const n = b.captainPool();
-        const pids: number[] = [];
-        for (let i = 0; i < n; i++) pids.push(c.persons[i] & 0xff);
+        const pids: number[] = b.heroAndCrew();
         if (selPersonIdx >= pids.length) selPersonIdx = Math.max(0, pids.length - 1);
 
         const split = document.createElement("div");
@@ -504,9 +499,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
 
       // ---- Tab 2: 发现物 ----
       const renderDiscoveryTab = (root: HTMLElement) => {
-        const n = cmd.discList(0);
-        const ids: number[] = [];
-        for (let i = 0; i < n; i++) ids.push(c.persons[i] & 0xff);
+        const ids: number[] = cmd.knownDiscoveries();
         if (selDiscIdx >= ids.length) selDiscIdx = Math.max(0, ids.length - 1);
 
         const split = document.createElement("div");

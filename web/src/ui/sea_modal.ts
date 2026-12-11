@@ -301,7 +301,6 @@ export function mountDomLandRepairRows(
   });
 }
 
-
 export interface TreasureChartOptions {
   title: string;
   x: number;
@@ -347,13 +346,13 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
   const { title, x, y, art, wm, st, c } = opts;
   const normX = ((Math.round(x) % 2160) + 2160) % 2160;
   const normY = Math.round(y);
-  let di = Math.trunc(normX / 0x18);
-  let si = Math.trunc(normY / 0x18);
-  if (normX % 0x18 < 0x0c) di = (di + 0x59) % 0x5a;
-  if (normY % 0x18 < 0x0c && si) si--;
+  let cellX = Math.trunc(normX / 0x18);
+  let cellY = Math.trunc(normY / 0x18);
+  if (normX % 0x18 < 0x0c) cellX = (cellX + 0x59) % 0x5a;
+  if (normY % 0x18 < 0x0c && cellY) cellY--;
 
-  const baseWX = di * 24;
-  const baseWY = si * 24;
+  const baseWX = cellX * 24;
+  const baseWY = cellY * 24;
 
   const m = c?.state?.model ?? null;
   const dec = (text: string) => cleanText(text);
@@ -363,8 +362,8 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
     for (let p = 0; p < WorldConst.TOTAL_PORTS; p++) {
       const pv = m.port(p);
       if (!(pv.region & WorldConst.PORT_DISCOVERED_BIT)) continue;
-      const px = (((pv.x << 16) >> 16) % 2160 + 2160) % 2160;
-      const py = (pv.y << 16) >> 16;
+      const px = (pv.x % 2160 + 2160) % 2160;
+      const py = pv.y;
       const dx = wrapWorldDeltaX(px - baseWX);
       const dy = py - baseWY;
       if (dx < 0 || dx >= 48 || dy < 0 || dy >= 48) continue;
@@ -382,8 +381,8 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
   let fry = -1;
   if (m) {
     const fl = heroFleet(m);
-    const fleetX = (((fl.x << 16) >> 16) % 2160 + 2160) % 2160;
-    const fleetY = (fl.y << 16) >> 16;
+    const fleetX = (fl.x % 2160 + 2160) % 2160;
+    const fleetY = fl.y;
     frx = wrapWorldDeltaX(fleetX - baseWX);
     fry = fleetY - baseWY;
   }
@@ -394,7 +393,7 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
     const loadQuad = (qx: number, qy: number, bc: number, br: number) => {
       bc = ((bc % 0x5a) + 0x5a) % 0x5a;
       if (br < 0 || br >= 0x2d) return;
-      const itIdx = (3 * Math.trunc(br / 0x2d) + Math.trunc(bc / 0x1e)) & 0xff;
+      const itIdx = 3 * Math.trunc(br / 0x2d) + Math.trunc(bc / 0x1e);
       let ox = 0x18;
       let oy = 0x18;
       let r = (br % 0x2d) - 1;
@@ -408,10 +407,10 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
         }
       }
     };
-    loadQuad(0, 0, di, si);
-    loadQuad(24, 0, di + 1, si);
-    loadQuad(0, 24, di, si + 1);
-    loadQuad(24, 24, di + 1, si + 1);
+    loadQuad(0, 0, cellX, cellY);
+    loadQuad(24, 0, cellX + 1, cellY);
+    loadQuad(0, 24, cellX, cellY + 1);
+    loadQuad(24, 24, cellX + 1, cellY + 1);
   }
 
   const sheetMeta = art?.sheet?.("seachip") ?? null;

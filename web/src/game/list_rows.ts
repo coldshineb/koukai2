@@ -12,7 +12,7 @@ export interface ColonyContext {
 export function colonyEntry(c: ColonyContext, n: number): MainColony {
   const e = c.portAssets?.colony?.[n];
   if (!e) return { name: "", icon: 0, description: "" };
-  return { name: oneLine(e.name), icon: e.icon & 0xff, description: oneLine(e.description) };
+  return { name: oneLine(e.name), icon: e.icon, description: oneLine(e.description) };
 }
 
 export interface ListRowContext {
@@ -25,7 +25,7 @@ export class ListRowFormatter {
   /** 清单种类 kind 中值 v 的一行文字 */
   text(kind: number, v: number): string {
     if (kind === 3 || kind === 6 || kind === 12) {
-      const p = this.c.state.model.person(v & 0xff);
+      const p = this.c.state.model.person(v);
       return cleanText(`${p.givenName}·${p.familyName}`);
     }
     console.warn("尚未移植: 清单列格式 " + kind);

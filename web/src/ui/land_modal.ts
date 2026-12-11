@@ -230,7 +230,7 @@ export async function runDomLandHub(land: Land, discovery: boolean): Promise<voi
             report(`+${total} 桶`);
           }));
         } else {
-          const material = s.material & 0xffff;
+          const material = s.material;
           if (!material) pane.append(element("div", "uw2-speech-box", land.msg(0x1a3) || "没有资材。"));
           const ships = element("div", "uw2-land-repair-grid");
           for (const { slot, name, rows } of land.repairShips()) {

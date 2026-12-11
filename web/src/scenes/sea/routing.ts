@@ -5,7 +5,7 @@ import { NAVIGATION_STEPS, HEADING_BY_DELTA } from "../../data/sea_rules.ts";
 import { sailingWindFactor } from "../../data/fleet_tables.ts";
 import type { FleetView } from "../../model/schema_views.ts";
 import { getFleetRouteExtra, heroShipSlot, isExploreLocationNodeMarked } from "../../model/world_helpers.ts";
-import { seaS16, seaUmin, seaSgn, seaTodo } from "./util.ts";
+import { seaTodo } from "./util.ts";
 import type { SeaPointRef } from "./types.ts";
 
 export const routingMethods = {
@@ -16,7 +16,7 @@ export const routingMethods = {
   },
 
   ptLocal(x: number, y: number): SeaPointRef {
-    const o = { _x: x & 0xffff, _y: y & 0xffff, get x() { return this._x; }, set x(v) { this._x = v & 0xffff; }, get y() { return this._y; }, set y(v) { this._y = v & 0xffff; } };
+    const o = { _x: x, _y: y, get x() { return this._x; }, set x(v) { this._x = v; }, get y() { return this._y; }, set y(v) { this._y = v; } };
     return o;
   },
 
@@ -29,11 +29,10 @@ export const routingMethods = {
     return HEADING_BY_DELTA[dy + 1]?.[dx + 1] ?? 8;
   },
 
-  // 313b1
   autoSteer(f: number | FleetView): number {
     const F = this.asFleet(f), exR = getFleetRouteExtra(F);
     if (F.x === F.destX && F.y === F.destY) return 8;
-    if (!this.route(F)) return 0xffff;
+    if (!this.route(F)) return 0xff;                                       // 失败
     let tx: number, ty: number;
     if (exR.routeMode & 0x80) { tx = F.midX; ty = F.midY; }
     else if (exR.routeMode & 0x20) { tx = F.destX; ty = F.destY; }
@@ -45,21 +44,21 @@ export const routingMethods = {
     if (fixHero && !(exR.routeMode & 2) && this._heroAutoCellKey === cellKey && this._heroAutoDir >= 0 && this._heroAutoDir <= 7) {
       return this._heroAutoDir;
     }
-    const di = Math.abs(seaS16(fx - tx)) & 0xffff, dy = Math.abs(seaS16(fy - ty)) & 0xffff;
+    const distX = Math.abs(fx - tx), distY = Math.abs(fy - ty);
     let ex: number, ey: number;
     if (exR.routeMode & 2) {
-      const span = fixHero && seaS16(dy) >= seaS16(di) ? seaS16(dy) : seaS16(di);
+      const span = fixHero && distY >= distX ? distY : distX;
       exR.routeErr = -Math.trunc(span / 2);
       exR.routeMode &= 0xfd;
     }
-    if (seaS16(dy) < seaS16(di)) {
-      ex = seaSgn(seaS16(tx - fx));
-      const e = seaS16(exR.routeErr + dy); exR.routeErr = e;
-      if (e < 0) ey = 0; else { exR.routeErr = e - di; ey = seaSgn(seaS16(ty - fy)); }
+    if (distY < distX) {
+      ex = Math.sign(tx - fx);
+      const e = exR.routeErr + distY; exR.routeErr = e;
+      if (e < 0) ey = 0; else { exR.routeErr = e - distX; ey = Math.sign(ty - fy); }
     } else {
-      ey = seaSgn(seaS16(ty - fy));
-      const e = seaS16(exR.routeErr + di); exR.routeErr = e;
-      if (e < 0) ex = 0; else { exR.routeErr = e - dy; ex = seaSgn(seaS16(tx - fx)); }
+      ey = Math.sign(ty - fy);
+      const e = exR.routeErr + distX; exR.routeErr = e;
+      if (e < 0) ex = 0; else { exR.routeErr = e - distY; ex = Math.sign(tx - fx); }
     }
     const dir = this.headingFromDelta(ex, ey);
     if (fixHero) {
@@ -69,17 +68,16 @@ export const routingMethods = {
     return dir;
   },
 
-  // 241c2
   route(f: number | FleetView): number {
     const F = this.asFleet(f), exR = getFleetRouteExtra(F);
-    const di = F.routeFlags & 7, n = F.getRoutePts(di);
+    const node = F.routeFlags & 7, n = F.getRoutePts(node);
     const nx = this.nodePosition(n).x, ny = this.nodePosition(n).y;
-    if (nx === F.x && ny === F.y) this.nextNode(F, di);
+    if (nx === F.x && ny === F.y) this.nextNode(F, node);
     else if (this.navFixEnabled() && !(exR.routeMode & 0x20) && (F.routeFlags & 0xf0)) {
       const multiLeft = ((F.routeFlags & 0xf0) & ((F.routeFlags & 0xf0) - 0x10)) !== 0;
-      if ((multiLeft || !(exR.routeMode & 8)) && Math.abs(this.wrapDeltaX(F.x, nx)) <= 2 && Math.abs(seaS16(ny - F.y)) <= 2) {
+      if ((multiLeft || !(exR.routeMode & 8)) && Math.abs(this.wrapDeltaX(F.x, nx)) <= 2 && Math.abs(ny - F.y) <= 2) {
         if (!this.inRegion(nx, ny) || this.pathField(F, { x: nx, y: ny })) {
-          this.nextNode(F, di);
+          this.nextNode(F, node);
           exR.routeMode &= 0x7f;
         }
       }
@@ -91,17 +89,17 @@ export const routingMethods = {
     return this.routeSearch(F);
   },
 
-  nextNode(F: FleetView, di: number): void {
+  nextNode(F: FleetView, node: number): void {
     const AE = [0x80, 0x40, 0x20, 0x10], exR = getFleetRouteExtra(F);
-    let c = F.routeFlags & ~AE[di] & 0xffff;
-    c = (c & 0xfff8) | ((di + 1) & 3) | 0x200;
+    let c = F.routeFlags & ~AE[node] & 0xffff;
+    c = (c & 0xfff8) | ((node + 1) & 3) | 0x200;
     F.routeFlags = c;
     if (!(c & 0xf0)) exR.routeMode |= 0x40;
   },
 
   inRegion(x: number, y: number): 0 | 1 {
-    const left = (this.item * 0x2d0 + this.bufOriginX) & 0xffff;
-    return ((x - left) & 0xffff) < 0x48 && ((y - this.bufOriginY) & 0xffff) < 0x48 ? 1 : 0;
+    const dx = x - (this.item * 0x2d0 + this.bufOriginX), dy = y - this.bufOriginY;
+    return dx >= 0 && dx < 0x48 && dy >= 0 && dy < 0x48 ? 1 : 0;
   },
 
   advanceRegionStep(F: FleetView, W: SeaPointRef): 0 | 1 {
@@ -115,8 +113,8 @@ export const routingMethods = {
   regionRoute(F: FleetView): 0 | 1 {
     const exR = getFleetRouteExtra(F), W = this.midPt(F), fix = this.heroFixDelegate(F), navFix = this.navFixEnabled();
     if (fix && !(exR.routeMode & 0x20) && !this._delegateDirectFallback) {
-      const close = Math.abs(this.wrapDeltaX(F.x, F.destX)) <= 22 && Math.abs(seaS16(F.destY - F.y)) <= 22 ? 1 : 0;
-      const regKey = ((this.item << 16) | (this.region & 0xffff) | (close << 24)) >>> 0;
+      const close = Math.abs(this.wrapDeltaX(F.x, F.destX)) <= 22 && Math.abs(F.destY - F.y) <= 22 ? 1 : 0;
+      const regKey = ((this.item << 16) | this.region | (close << 24)) >>> 0;
       if (this._lastDirectCheckKey !== regKey) {
         this._lastDirectCheckKey = regKey;
         if (this.tryDirectInRegionDest(F)) exR.routeMode &= ~0x80;
@@ -124,18 +122,18 @@ export const routingMethods = {
     }
     if (navFix && (exR.routeMode & 0x80)) {
       const stale = (W.x === 0 && W.y === 0) || this.safeWorldLandAt(W.x, W.y)
-        || Math.abs(this.wrapDeltaX(F.x, W.x)) > 74 || Math.abs(seaS16(W.y) - seaS16(F.y)) > 74;
+        || Math.abs(this.wrapDeltaX(F.x, W.x)) > 74 || Math.abs(W.y - F.y) > 74;
       if (stale) exR.routeMode &= ~0x80;
     }
     if (!(exR.routeMode & 0x80)) exR.routeMode |= 0x82;
     else {
       const atMid = W.x === F.x && W.y === F.y;
-      const nearMid = navFix && (W.x !== F.destX || W.y !== F.destY) && Math.abs(this.wrapDeltaX(F.x, W.x)) <= 1 && Math.abs(seaS16(W.y - F.y)) <= 1;
+      const nearMid = navFix && (W.x !== F.destX || W.y !== F.destY) && Math.abs(this.wrapDeltaX(F.x, W.x)) <= 1 && Math.abs(W.y - F.y) <= 1;
       if (!atMid && !nearMid) return 1;
       const prevMidX = W.x, prevMidY = W.y;
       if (nearMid && !atMid) exR.routeMode &= ~0x80;
-      const di = F.routeFlags & 7, n = F.getRoutePts(di);
-      if ((this.nodePosition(n).x) === F.x && this.nodePosition(n).y === F.y) this.nextNode(F, di);
+      const node = F.routeFlags & 7, n = F.getRoutePts(node);
+      if ((this.nodePosition(n).x) === F.x && this.nodePosition(n).y === F.y) this.nextNode(F, node);
       if (exR.routeMode & 0x40) { if (exR.routeMode & 8) exR.routeMode |= 0x20; else this.routeSearch(F); }
       if (this.advanceRegionStep(F, W)) {
         if (navFix) {
@@ -189,53 +187,53 @@ export const routingMethods = {
     return this.inRegion(W.x, W.y);
   },
 
-  wrapX(fx: number, si: number): number {
-    if (fx < 0x2d0) { if (si >= 0x5a0) si -= 0x870; } else if (fx >= 0x5a0) { if (si < 0x2d0) si += 0x870; }
-    return si;
+  wrapX(fx: number, tx: number): number {
+    if (fx < 0x2d0) { if (tx >= 0x5a0) tx -= 0x870; } else if (fx >= 0x5a0) { if (tx < 0x2d0) tx += 0x870; }
+    return tx;
   },
 
   edgeTarget(F: FleetView, W: SeaPointRef): 0 | 1 {
-    const fx = seaS16(F.x), fy = seaS16(F.y), fm = fx % 0x2d0;
-    const si = this.wrapX(fx, seaS16(W.x));
+    const fx = F.x, fy = F.y, fm = fx % 0x2d0;
+    const targetX = this.wrapX(fx, W.x);
     if (this.navFixEnabled()) {
-      const wy = seaS16(W.y);
+      const wy = W.y;
       const tryEdge = (nx: number, ny: number): 0 | 1 => {
         if (ny < 0 || ny >= 0x438) return 0;
         const wx = ((nx % 0x870) + 0x870) % 0x870;
         if (this.safeWorldLandAt(wx, ny)) return 0;
         W.x = wx; W.y = ny; return 1;
       };
-      if (fm === 0 && fx > si) return tryEdge(fx - 2, fy);
-      if (fm === 0x2ce && si > fx) return tryEdge(fx + 2, fy);
+      if (fm === 0 && fx > targetX) return tryEdge(fx - 2, fy);
+      if (fm === 0x2ce && targetX > fx) return tryEdge(fx + 2, fy);
       if (fy === 0 && wy < fy) return tryEdge(fx, fy - 2);
       if (fy === 0x436 && wy > fy) return tryEdge(fx, fy + 2);
       if (F.ref !== this.fleet) {
-        const left = seaS16(this.item * 0x2d0 + this.bufOriginX), top = seaS16(this.bufOriginY);
-        const relX = seaS16(fx - left), relY = seaS16(fy - top);
-        if (relX <= 0 && si < left && tryEdge(left - 2, fy)) return 1;
-        if (relX >= 70 && si >= left + 72 && tryEdge(left + 72, fy)) return 1;
+        const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+        const relX = fx - left, relY = fy - top;
+        if (relX <= 0 && targetX < left && tryEdge(left - 2, fy)) return 1;
+        if (relX >= 70 && targetX >= left + 72 && tryEdge(left + 72, fy)) return 1;
         if (relY <= 0 && wy < top && tryEdge(fx, top - 2)) return 1;
         if (relY >= 70 && wy >= top + 72 && tryEdge(fx, top + 72)) return 1;
       }
       return 0;
     }
-    if (fm === 0 && fx > si) { W.x = fx - 2; return 1; }
-    if (fm === 0x2ce && si > fx) { W.x = fx + 2; return 1; }
-    if (fy === 0 && seaS16(W.y) < fy) { W.y = fy - 2; return 1; }
-    if (fy === 0x436 && seaS16(W.y) > fy) { W.y = fy + 2; return 1; }
+    if (fm === 0 && fx > targetX) { W.x = fx - 2; return 1; }
+    if (fm === 0x2ce && targetX > fx) { W.x = fx + 2; return 1; }
+    if (fy === 0 && W.y < fy) { W.y = fy - 2; return 1; }
+    if (fy === 0x436 && W.y > fy) { W.y = fy + 2; return 1; }
     return 0;
   },
 
   clipTarget(F: FleetView, W: SeaPointRef): 0 | 1 {
-    const left = seaS16(this.item * 0x2d0 + this.bufOriginX), top = seaS16(this.bufOriginY);
-    const fx = seaS16(F.x), fy = seaS16(F.y);
-    let si = this.wrapX(fx, seaS16(W.x)), di = seaS16(W.y);
-    const q = (a: number, b: number, c: number): number => Math.trunc(seaS16(Math.imul(a, b)) / seaS16(c));
-    if (left > si) { di = seaS16(di + q(fy - di, left - si, fx - si)); si = left; }
-    else if (left + 0x48 <= si) { di = seaS16(di + q(fy - di, left - si + 0x46, fx - si)); si = left + 0x46; }
-    if (top > di) { si = seaS16(si + q(fx - si, top - di, fy - di)); di = top; }
-    else if (top + 0x48 <= di) { si = seaS16(si + q(fx - si, top - di + 0x46, fy - di)); di = top + 0x46; }
-    W.x = si; W.y = di;
+    const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+    const fx = F.x, fy = F.y;
+    let x = this.wrapX(fx, W.x), y = W.y;
+    const q = (a: number, b: number, c: number): number => Math.trunc((a * b) / c);
+    if (left > x) { y = y + q(fy - y, left - x, fx - x); x = left; }
+    else if (left + 0x48 <= x) { y = y + q(fy - y, left - x + 0x46, fx - x); x = left + 0x46; }
+    if (top > y) { x = x + q(fx - x, top - y, fy - y); y = top; }
+    else if (top + 0x48 <= y) { x = x + q(fx - x, top - y + 0x46, fy - y); y = top + 0x46; }
+    W.x = x; W.y = y;
     return this.inRegion(W.x, W.y);
   },
 
@@ -252,8 +250,8 @@ export const routingMethods = {
     }
     let best: { x: number; y: number; pc: number; d2: number } | null = null;
     for (let i = 0; i < 12; i++) {
-      const wx = ((seaS16(F.destX) + D[2 * i]) % 0x870 + 0x870) % 0x870;
-      const wy = seaS16(F.destY) + D[2 * i + 1];
+      const wx = ((F.destX + D[2 * i]) % 0x870 + 0x870) % 0x870;
+      const wy = F.destY + D[2 * i + 1];
       if (!this.inRegion(wx, wy) || this.landAt(wx, wy)) continue;
       if (!this.pathField(F, { x: wx, y: wy })) continue;
       const pc = this._lastPathCost ?? 0;
@@ -266,8 +264,8 @@ export const routingMethods = {
       for (let dy = -r; dy <= r; dy++) {
         for (let dx = -r; dx <= r; dx++) {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-          const wx = ((seaS16(F.destX) + dx) % 0x870 + 0x870) % 0x870;
-          const wy = seaS16(F.destY) + dy;
+          const wx = ((F.destX + dx) % 0x870 + 0x870) % 0x870;
+          const wy = F.destY + dy;
           if (!this.inRegion(wx, wy) || this.landAt(wx, wy)) continue;
           if (!this.pathField(F, { x: wx, y: wy })) continue;
           const pc = this._lastPathCost ?? 0;
@@ -285,9 +283,9 @@ export const routingMethods = {
 
   pathStaysInsideRegion(F: FleetView, target: SeaPointRef): boolean {
     const buf = this.pathBuf!, D = NAVIGATION_STEPS;
-    const left = (this.item * 0x2d0 + this.bufOriginX) & 0xffff, top = this.bufOriginY & 0xffff;
-    const sx = (F.x - left) & 0xff, sy = (F.y - top) & 0xff;
-    const tx = (target.x - left) & 0xff, ty = (target.y - top) & 0xff;
+    const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+    const sx = F.x - left, sy = F.y - top;
+    const tx = target.x - left, ty = target.y - top;
     const marginOk = (px: number, py: number): boolean => {
       const wx = (this.bufOriginX + px) % 0x2d0, wy = this.bufOriginY + py;
       const cx = Math.max(0, Math.min(0x1b, (Math.trunc(wx / 24) % 30) - 1));
@@ -337,10 +335,10 @@ export const routingMethods = {
     const N = this.nodes.length;
     let best = 0xffffffff, bi = 0xffff;
     for (let i = N - 1; i >= 0 && best !== 0; i--) {
-      const dx = seaS16((this.nodePosition(i).x) - px), dy = seaS16(this.nodePosition(i).y - py);
-      let si = dx;
-      if (dx > 0x438) si = seaS16(si - 0x870); else if (si < -0x438) si = seaS16(si + 0x870);
-      const d = (dy * dy + si * si) >>> 0;
+      const dx = (this.nodePosition(i).x) - px, dy = this.nodePosition(i).y - py;
+      let wdx = dx;
+      if (dx > 0x438) wdx = wdx - 0x870; else if (wdx < -0x438) wdx = wdx + 0x870;
+      const d = dy * dy + wdx * wdx;
       if (d < best) { best = d; bi = i; }
     }
     return (best === 0 ? 0x8000 : 0) | bi;
@@ -398,7 +396,7 @@ export const routingMethods = {
           if (n1 >= 0 && !(s0 & 0x8000)) {
             const sx = this.nodePosition(start).x, sy = this.nodePosition(start).y;
             const nx1 = this.nodePosition(n1).x, ny1 = this.nodePosition(n1).y;
-            const dot = this.wrapDeltaX(F.x, sx) * this.wrapDeltaX(F.x, nx1) + (seaS16(sy) - seaS16(F.y)) * (seaS16(ny1) - seaS16(F.y));
+            const dot = this.wrapDeltaX(F.x, sx) * this.wrapDeltaX(F.x, nx1) + (sy - F.y) * (ny1 - F.y);
             if (dot <= 0 && this.wrapDist2(F.x, F.y, nx1, ny1) <= this.wrapDist2(sx, sy, nx1, ny1) * 1.2) entry = n1;
           }
         } else {
@@ -441,14 +439,14 @@ export const routingMethods = {
       for (let k = 0, mask = 8; k < 4; k++, mask >>= 1) {
         if (h.flags & mask) continue;
         const nb = link(h.node, k); if (nb === 0xffff) continue;
-        const c = (cost(h.node, k) + h.cost) & 0xffff;
+        const c = cost(h.node, k) + h.cost;
         if (hero && !isExploreLocationNodeMarked(this.m, nb)) continue;
         h.flags |= mask;
         let rm = 8; for (let j = 0; j < 64 && link(nb, j) !== h.node; j++) rm = (rm >> 1) & 0xff;
         if (vis[nb] < 0) {
           vis[nb] = E.length; E.push({ flags: rm, node: nb, cost: c });
           if (nb === start) { found = 1; break; }
-        } else { const e = E[vis[nb]]; e.flags |= rm; if (seaS16(e.cost) > seaS16(c)) e.cost = c; }
+        } else { const e = E[vis[nb]]; e.flags |= rm; if (e.cost > c) e.cost = c; }
       }
       head++;
     }
@@ -462,7 +460,7 @@ export const routingMethods = {
       for (let mask = 8; k < 4; k++, mask >>= 1) {
         if (!(e.flags & mask)) continue;
         const nb = link(e.node, k), v = vis[nb];
-        if (v >= 0 && ((cost(e.node, k) + E[v].cost) & 0xffff) === e.cost) break;
+        if (v >= 0 && (cost(e.node, k) + E[v].cost) === e.cost) break;
       }
       cur = link(e.node, k);
       path.push(cur);
@@ -483,10 +481,9 @@ export const routingMethods = {
     return sailingWindFactor(relativeHeading, buildLevel);
   },
 
-  // 314eb
   shipSpeedAt(h: number, wStr: number, wDir: number): number {
     const m = this.m;
-    const k = Math.abs(wDir - h) & 0xff, beat = k >= 3 && k <= 5;
+    const k = Math.abs(wDir - h), beat = k >= 3 && k <= 5;
     let best = 0xc8, fore = 0;
     for (let i = 0; i < 10; i++) {
       const S = heroShipSlot(m, i), M = m.crewSlot(i);
@@ -494,17 +491,17 @@ export const routingMethods = {
       const ship = m.ship(S.ship), Ty = m.shipType(ship.type);
       const P = m.person(M.captain);
       let ws: number;
-      if (!(ship.flags & 0x10)) { ws = wStr < 3 ? 3 : wStr; fore = (fore - 1) & 0xff; } else ws = wStr;
-      let v = Math.trunc(seaS16(Math.imul((this.windFactor(k, Ty.buildLevel) * S.propulsion) & 0xffff, ws)) / 150) & 0xff;
-      const q = Math.trunc(Math.imul(M.lookRatio, seaS16(S.crew)) / Ty.minCrew);
-      v = Math.trunc(((seaUmin(100, q & 0xffff) * v) & 0xffff) / 100) & 0xff;
-      const pct = Math.trunc(seaS16(Math.imul(100, seaS16(M.loadTotal))) / seaS16(Ty.capacity));
-      const c = seaUmin(0x96, (0xb4 - pct) & 0xffff);
-      v = Math.floor(((v * c) & 0xffff) / 100) & 0xff;
-      const a = seaS16(Math.imul(P.navLevel, v));
-      const b7 = seaUmin(30, (Math.trunc(a / 10) + v) & 0xffff) & 0xff;
-      let sp = seaUmin(40, Math.trunc(((P.getStats(1) * b7) & 0xffff) / 75) & 0xffff) & 0xff;
-      if (beat) sp = Math.trunc((S.turn * sp) / 100) & 0xff;
+      if (!(ship.flags & 0x10)) { ws = wStr < 3 ? 3 : wStr; fore++; } else ws = wStr;
+      let v = Math.trunc((this.windFactor(k, Ty.buildLevel) * S.propulsion * ws) / 150);
+      const q = Math.trunc((M.lookRatio * S.crew) / Ty.minCrew);
+      v = Math.trunc((Math.min(100, q) * v) / 100);
+      const pct = Math.trunc((100 * M.loadTotal) / Ty.capacity);
+      const c = Math.min(0x96, Math.max(0, 0xb4 - pct));
+      v = Math.floor((v * c) / 100);
+      const a = P.navLevel * v;
+      const b7 = Math.min(30, Math.trunc(a / 10) + v);
+      let sp = Math.min(40, Math.trunc((P.getStats(1) * b7) / 75));
+      if (beat) sp = Math.trunc((S.turn * sp) / 100);
       if (sp < best) best = sp;
     }
     if (best < 2) best = 2;
@@ -513,12 +510,12 @@ export const routingMethods = {
 
   findReachableRegionWaypoint(F: FleetView, W: SeaPointRef): 0 | 1 {
     const D = NAVIGATION_STEPS;
-    const left = (this.item * 0x2d0 + this.bufOriginX) & 0xffff, top = this.bufOriginY & 0xffff;
-    const sx = (F.x - left) & 0xff, sy = (F.y - top) & 0xff;
+    const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+    const sx = F.x - left, sy = F.y - top;
     if (sx >= 72 || sy >= 72) return 0;
     const tgt = this.ptLocal(W.x, W.y);
     this.wayTarget(F, tgt);
-    const tx = seaS16(tgt.x), ty = seaS16(tgt.y);
+    const tx = tgt.x, ty = tgt.y;
     const land = new Uint8Array(72 * 72);
     for (let y = 0; y < 72; y++) for (let x = 0; x < 72; x++) land[y * 72 + x] = this.mapBuf[y * 0x60 + x] >= 0x34 ? 1 : 0;
     const runBfs = (allowNarrow: boolean): { dist: Int16Array; q: number[] } => {
@@ -549,7 +546,7 @@ export const routingMethods = {
         const px = idx % 72, py = Math.floor(idx / 72);
         if (px === sx && py === sy) continue;
         const wx = (left + px) % 0x870, wy = top + py;
-        const score = Math.hypot(this.wrapDeltaX(wx, tx), ty - seaS16(wy)) + res.dist[idx] * 0.25;
+        const score = Math.hypot(this.wrapDeltaX(wx, tx), ty - wy) + res.dist[idx] * 0.25;
         if (score < bestScore) { bestScore = score; bestX = wx; bestY = wy; }
       }
       return bestX >= 0 ? { x: bestX, y: bestY, score: bestScore } : null;
@@ -593,8 +590,8 @@ export const routingMethods = {
       if (!this.findReachableRegionWaypoint(F, alt) || !this.pathField(F, alt)) return -1;
     }
     const buf = this.pathBuf!, D = NAVIGATION_STEPS;
-    const left = (this.item * 0x2d0 + this.bufOriginX) & 0xffff, top = this.bufOriginY & 0xffff;
-    const sx = seaS16(F.x - left), sy = seaS16(F.y - top);
+    const left = this.item * 0x2d0 + this.bufOriginX, top = this.bufOriginY;
+    const sx = F.x - left, sy = F.y - top;
     if (sx < 0 || sx >= 72 || sy < 0 || sy >= 72) return -1;
     let best = buf[sy * 72 + sx], bd = -1;
     for (let k = 0; k < 8; k++) {

@@ -2,7 +2,6 @@
 import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
 import { heroOrDockSlot, heroShipSlot } from "../../model/world_helpers.ts";
 import { inspectCommodity, setCommodityQuantity } from "../../model/commodity_cargo.ts";
-import { domS16 } from "../../domain/economy.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { createSegGroup } from "../belongings_modal.ts";
 
@@ -122,7 +121,7 @@ export function mountDomRations(cmd: any, root: HTMLElement, headExtra?: HTMLEle
 interface FleetCargoEditorOptions {
   b: any;
   m: any;
-  lg: number[];
+  lg: (number | null)[];
   la: number[];
   shipSlot: number;
   container: HTMLElement;
@@ -132,7 +131,7 @@ interface FleetCargoEditorOptions {
   onMutate?: () => void;
 }
 
-/** F2「舰船整备」专用紧凑单行积载编辑器（遵循原版 0fea:fe57 规则，不套娃无嵌套滚动） */
+/** F2「舰船整备」专用紧凑单行积载编辑器（遵循原版 规则，不套娃无嵌套滚动） */
 export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: HTMLElement; syncInPlace: () => void } {
   const { b, m, lg, la, shipSlot, container } = opts;
   const dec = (bts: string) => cleanText(bts);
@@ -145,8 +144,9 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
   const getLefts = () => {
     const out: { idx: number; code: number; name: string; amt: number }[] = [];
     for (let i = 0; i < lg.length; i++) {
-      if (lg[i] === 0xff || la[i] <= 0) continue;
-      out.push({ idx: i, code: lg[i], name: itemName(lg[i]), amt: la[i] });
+      const code = lg[i];
+      if (code === null || la[i] <= 0) continue;
+      out.push({ idx: i, code, name: itemName(code), amt: la[i] });
     }
     return out;
   };
@@ -159,7 +159,7 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
 
   const findPoolWriteSlot = (code: number): number => {
     for (let i = 0; i < lg.length; i++) if (lg[i] === code) return i;
-    for (let i = 0; i < lg.length; i++) if (lg[i] === 0xff || la[i] <= 0) return i;
+    for (let i = 0; i < lg.length; i++) if (lg[i] === null || la[i] <= 0) return i;
     return -1;
   };
 
@@ -169,7 +169,7 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
       const S = heroShipSlot(m, i);
       if ((S.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
       const ship = m.ship(S.ship);
-      const max = domS16(ship.maxCargo), used = domS16(b.cargoUsed(i));
+      const max = ship.maxCargo, used = b.cargoUsed(i);
       out.push({ slot: i, max, free: Math.max(0, max - used) });
     }
     return out;
@@ -177,17 +177,17 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
 
   const getShipItemQty = (slot: number, code: number): number => {
     const M = m.crewSlot(slot);
-    if (code === 0x80) return Math.trunc(domS16(M.water) / 10);
-    if (code === 0x81) return Math.trunc(domS16(M.food) / 10);
-    if (code === 0x82) return domS16(M.material);
-    if (code === 0x83) return domS16(M.ammo);
+    if (code === 0x80) return Math.trunc(M.water / 10);
+    if (code === 0x81) return Math.trunc(M.food / 10);
+    if (code === 0x82) return M.material;
+    if (code === 0x83) return M.ammo;
     return inspectCommodity(M, code).quantity;
   };
 
   const setShipItemQty = (slot: number, code: number, targetRaw: number): boolean => {
     const S = heroOrDockSlot(m, slot), ship = m.ship(S.ship), M = m.crewSlot(slot);
     const cur = getShipItemQty(slot, code);
-    const free = Math.max(0, domS16(ship.maxCargo) - domS16(b.cargoUsed(slot)));
+    const free = Math.max(0, ship.maxCargo - b.cargoUsed(slot));
     const inPool = poolAmt(code);
     const canUnload = findPoolWriteSlot(code) >= 0;
 
@@ -209,7 +209,7 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
         const take = Math.min(rem, la[i]);
         la[i] -= take;
         rem -= take;
-        if (la[i] <= 0) { la[i] = 0; lg[i] = 0xff; }
+        if (la[i] <= 0) { la[i] = 0; lg[i] = null; }
       }
       if (rem === delta) return false;
     } else {
@@ -222,8 +222,8 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
 
     if (code === 0x80) M.water += delta * 10;
     else if (code === 0x81) M.food += delta * 10;
-    else if (code === 0x82) M.material = Math.max(0, domS16(M.material) + delta);
-    else if (code === 0x83) M.ammo = Math.max(0, domS16(M.ammo) + delta);
+    else if (code === 0x82) M.material = Math.max(0, M.material + delta);
+    else if (code === 0x83) M.ammo = Math.max(0, M.ammo + delta);
 
     M.loadTotal = b.loadTotal(slot);
     opts.afterTransfer();
@@ -239,7 +239,7 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
         const rem = poolAmt(item.code);
         if (rem <= 0) break;
         const cur = getShipItemQty(sh.slot, item.code);
-        const free = Math.max(0, sh.max - domS16(b.cargoUsed(sh.slot)));
+        const free = Math.max(0, sh.max - b.cargoUsed(sh.slot));
         const next = cur + Math.min(rem, free);
         if (next > cur && setShipItemQty(sh.slot, item.code, next)) movedTotal += next - cur;
       }
@@ -251,7 +251,7 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
   const curM = m.crewSlot(shipSlot);
   for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
     const g = curM.getCargoGoods(k);
-    if (g !== GameConst.EMPTY_SLOT && domS16(curM.getCargoAmts(k)) > 0 && !codes.includes(g)) codes.push(g);
+    if (g !== null && curM.getCargoAmts(k) > 0 && !codes.includes(g)) codes.push(g);
   }
   for (const it of getLefts()) {
     if (!codes.includes(it.code)) codes.push(it.code);
@@ -309,15 +309,15 @@ export function mountFleetCargoEditor(opts: FleetCargoEditorOptions): { listEl: 
     const S = heroOrDockSlot(m, shipSlot);
     const shipObj = m.ship(S.ship);
     const M = m.crewSlot(shipSlot);
-    const shipMax = domS16(shipObj.maxCargo);
-    const shipUsed = domS16(b.cargoUsed(shipSlot));
+    const shipMax = shipObj.maxCargo;
+    const shipUsed = b.cargoUsed(shipSlot);
     const shipFree = Math.max(0, shipMax - shipUsed);
     capPill.textContent = `空余 ${shipFree} · ${shipUsed}/${shipMax}`;
     capPill.className = `uw2-pill ${shipFree === 0 ? "err" : ""}`;
 
     let cargoKinds = 0;
     for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-      if (M.getCargoGoods(k) !== GameConst.EMPTY_SLOT && domS16(M.getCargoAmts(k)) > 0) cargoKinds++;
+      if (M.getCargoGoods(k) !== null && M.getCargoAmts(k) > 0) cargoKinds++;
     }
 
     for (const rs of rowSyncs) {

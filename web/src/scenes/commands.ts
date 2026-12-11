@@ -1,4 +1,4 @@
-// scenes/commands.ts — 港口画面右侧 4 个指令按钮 (MAIN.EXE 0FEA:1b8c8 → DS:a642 远程函数表) 与其在港内可用的子功能
+// scenes/commands.ts — 港口画面右侧 4 个指令按钮 (远程函数表) 与其在港内可用的子功能
 // 类壳（字段 / 构造 / getter）在这里，方法按主题分在 scenes/commands/*.ts，由文件末尾的 mixinMethods 挂回 Commands.prototype。
 import { COMMAND_TEXT } from "../text/port_text.ts";
 import { CANNON_WEIGHTS } from "../data/port_rules.ts";
@@ -9,7 +9,7 @@ import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
 import { Buildings } from "./buildings.ts";
 import { nameItems } from "../data/name_items.ts";
-import { mixinMethods } from "./commands/util.ts";
+import { mixinMethods } from "../platform/mixin.ts";
 import type { CommandsSceneHost, CommandsTables } from "./commands/types.ts";
 import { windowsMethods, type WindowsMethods } from "./commands/windows.ts";
 import { fleetMethods, type FleetMethods } from "./commands/fleet.ts";
@@ -30,7 +30,6 @@ export class Commands {
     this.S = COMMAND_TEXT;
     const labels = (group: "cannons" | "skills"): string[] => [...nameItems(this.c, group)];
     this.T = { cannonWeight: [...CANNON_WEIGHTS], cannons: labels("cannons"), skills: labels("skills") };
-    this.c.persons ??= new Array(0x50).fill(0);
   }
 
   get st(): GameState { return this.c.state; }

@@ -1,7 +1,5 @@
 // ui/delegate_port_modal.ts — 海上「委任航行」结构化港口选择器（搜索 / 海域筛选 / 距离排序 / 航向缩略图）
 import { nameItems } from "../data/name_items.ts";
-import { GameConst } from "../model/flags.ts";
-import { domS16 } from "../domain/economy.ts";
 import { WorldConst, heroFleet, isWorldCellExplored } from "../model/world_helpers.ts";
 import { createDomModal, createScrollMemory } from "./modal_base.ts";
 import { UI_STR } from "./strings.ts";
@@ -36,8 +34,6 @@ const COUNTRY_NAMES = ["葡萄牙", "西班牙", "奥斯曼", "英国", "意大�
 const BEARING_ARROWS = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"] as const;
 const BEARING_LABELS = ["正北", "东北", "正东", "东南", "正南", "西南", "正西", "西北"] as const;
 
-const toS16 = (v: number) => (v << 16) >> 16;
-
 function makeEl<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
   const el = document.createElement(tag);
   el.className = className;
@@ -48,13 +44,13 @@ function makeEl<K extends keyof HTMLElementTagNameMap>(tag: K, className: string
 function formatLatLon(x: number, y: number): string {
   const sx = ((Math.round(x) % 0x870) + 0x870) % 0x870;
   const sy = Math.round(y);
-  let si = (sx + 0x7bd) % 0x870;
+  let lonOffset = (sx + 0x7bd) % 0x870;
   let ew = "东经";
-  if (si > 0x438) {
+  if (lonOffset > 0x438) {
     ew = "西经";
-    si = 0x870 - si;
+    lonOffset = 0x870 - lonOffset;
   }
-  const lonDeg = Math.round(si / 6);
+  const lonDeg = Math.round(lonOffset / 6);
   const dLat = 0x280 - sy;
   const ns = dLat >= 0 ? "北纬" : "南纬";
   const latDeg = Math.round((Math.abs(dLat) * 8) / 0x39);
@@ -73,21 +69,21 @@ function readCleanMsg(c: any, id: number): string {
   return "";
 }
 
-function buildPortEntries(c: any, count: number): { entries: DelegatePortEntry[]; fx: number; fy: number } {
+function buildPortEntries(c: any, ports: readonly number[]): { entries: DelegatePortEntry[]; fx: number; fy: number } {
   const m = c.state?.model;
   const fl = heroFleet(m);
   const g = m.globals;
-  const fx = toS16(fl.x);
-  const fy = toS16(fl.y);
-  const destX = toS16(fl.destX);
-  const destY = toS16(fl.destY);
+  const fx = fl.x;
+  const fy = fl.y;
+  const destX = fl.destX;
+  const destY = fl.destY;
   const isDelegating = Boolean(g.seaFlags2 & 0x80);
   const goods = nameItems(c, "goods");
   const getGoodName = (gid: number): string => (goods[gid] ?? "");
 
   const entries: DelegatePortEntry[] = [];
-  for (let i = 0; i < count; i++) {
-    const portId = c.persons[i] & 0xff;
+  for (let i = 0; i < ports.length; i++) {
+    const portId = ports[i];
     const pv = m.port(portId);
     const name = cleanText(pv.name) || `#${portId}`;
     const supply = portId >= WorldConst.NORMAL_PORTS;
@@ -100,8 +96,8 @@ function buildPortEntries(c: any, count: number): { entries: DelegatePortEntry[]
       ? "补给港"
       : (readCleanMsg(c, 0x181 + eco!.priceRegion) || readCleanMsg(c, 0x1d1 + eco!.regionGroup) || "普通港");
 
-    const commerce = eco ? domS16(eco.commerce) : 0;
-    const industry = eco ? domS16(eco.industry) : 0;
+    const commerce = eco ? eco.commerce : 0;
+    const industry = eco ? eco.industry : 0;
     let avgPrice = 100;
     if (eco) {
       let sum = 0;
@@ -110,12 +106,12 @@ function buildPortEntries(c: any, count: number): { entries: DelegatePortEntry[]
     }
 
     let specialtyName = "";
-    if (eco && eco.specialtyGood !== GameConst.EMPTY_SLOT && eco.specialtyLevel * 10 <= commerce) {
+    if (eco && eco.specialtyGood !== null && eco.specialtyLevel * 10 <= commerce) {
       specialtyName = getGoodName(eco.specialtyGood);
     }
 
-    const wx = toS16(pv.x);
-    const wy = toS16(pv.y);
+    const wx = pv.x;
+    const wy = pv.y;
     const dx = ((((wx - fx) % 2160) + 3240) % 2160) - 1080;
     const dy = wy - fy;
     const dist = Math.hypot(dx, dy);
@@ -155,13 +151,13 @@ function buildPortEntries(c: any, count: number): { entries: DelegatePortEntry[]
 
 export function runDomDelegatePortPicker(
   c: any,
-  count: number,
+  ports: readonly number[],
   baseTitle = UI_STR.listTitles[5] || "选择港口",
   promptText = "",
 ): Promise<number> {
   const m = c.state?.model;
   const art = c.art;
-  const { entries, fx, fy } = buildPortEntries(c, count);
+  const { entries, fx, fy } = buildPortEntries(c, ports);
 
   const normalCount = entries.filter(e => !e.supply).length;
   const supplyCount = entries.length - normalCount;

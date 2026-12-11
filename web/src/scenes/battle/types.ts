@@ -1,8 +1,6 @@
 // NavalBattle 各方法组共用的类型
 import type { NavalBattle } from "../battle.ts";
 
-            // seg0:37bc (32 比特乘法, 取低 32 比特)
-
 export interface BattleFx {
   ball: {
     vx: number;

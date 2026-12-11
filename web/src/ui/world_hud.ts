@@ -1,7 +1,7 @@
 import { MessageId } from "../text/message_ids.ts";
 // ui/world_hud.ts — 港口/海面主 HUD
 import { GameConst, ItemFlag, SeaFlag2, ShipSlotFlag } from "../model/flags.ts";
-import { fleetByRef, fleetShipSlot, getPortEcoExtra, getSeaEnv, getWorkState, personPortrait, toS16, WorldConst } from "../model/world_helpers.ts";
+import { fleetByRef, fleetShipSlot, getPortEcoExtra, getSeaEnv, getWorkState, personPortrait, WorldConst } from "../model/world_helpers.ts";
 import { cleanText } from "../text/text_util.ts";
 import { getPersonPortraitSrc, isWorldInputLocked } from "./modal_base.ts";
 import { hideDomBattleHud } from "./battle_hud.ts";
@@ -309,15 +309,15 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
       const slot = fleetShipSlot(fl, i);
       if ((slot.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
       const crew = m.crewSlot(i);
-      w = (w + crew.water) & 0xffff;
-      f = (f + crew.food) & 0xffff;
-      l = (l + crew.material) & 0xffff;
-      a = (a + crew.ammo) & 0xffff;
+      w = w + crew.water;
+      f = f + crew.food;
+      l = l + crew.material;
+      a = a + crew.ammo;
     }
     seaWater = Math.floor(w / 10);
     seaFood = Math.floor(f / 10);
-    seaLumber = toS16(l);
-    seaAmmo = toS16(a);
+    seaLumber = l;
+    seaAmmo = a;
   }
   const tlKey = atSea && ss
     ? `S|${heroId}|${dateText}|${seaWater}|${seaFood}|${seaLumber}|${seaAmmo}`
@@ -441,10 +441,10 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
         ? "is-alert"
         : "is-ally";
     const buildDays = E ? getPortEcoExtra(E).buildDays : GameConst.EMPTY_SLOT;
-    const hasShipBuild = buildDays !== GameConst.EMPTY_SLOT;
+    const hasShipBuild = buildDays !== null;
     let avgPrice = 100;
-    const com = E ? (E.commerce << 16) >> 16 : 0;
-    const ind = E ? (E.industry << 16) >> 16 : 0;
+    const com = E ? E.commerce : 0;
+    const ind = E ? E.industry : 0;
     const comInv = E ? E.commerceInvest : 0;
     const indInv = E ? E.industryInvest : 0;
     if (E) {

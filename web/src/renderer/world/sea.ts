@@ -11,7 +11,6 @@ import { getSharedStageRenderer, type StageSprite } from "../stage_gl.ts";
 import { SEA_WORLD_H, SEA_WORLD_W, seaChunkWmRefBox, seaChunkCache, seaChunkTmpBox, seaVisBiasSceneBox, seaVisClampBias, seaChunkDiscSigBox, seaBufKeyBox, seaBufCacheBox, lastSeaReadyBox, seaWaitStartMsBox, drawFloatingHud, getWideStageCtx, wideStageCanvasBox } from "./stage.ts";
 import { P_MAP_W, wrapMod, clamp, wrapSignedDelta, nowMs, TILE, resolveGlTex, portModeFromTime, calcFadeFactor, evictUploadedGlImages, drawSheetTileDirect, applyAtmosphereTint } from "./tiles.ts";
 
-
 function calcSeaDiscoverySig(m: WorldModel): number {
   let sig = 0;
   for (let p = 0; p < WorldConst.TOTAL_PORTS; p++) {
@@ -136,9 +135,8 @@ function clampVisualSeaFootprint(
 }
 
 function exactFleetPos(seaScene: SeaScene, fl: FleetView): [number, number] {
-  const s8 = (v: number) => (v << 24) >> 24;
-  const subX = clamp(s8(fl.subX) / 60, -0.99, 0.99);
-  const subY = clamp(s8(fl.subY) / 60, -0.99, 0.99);
+  const subX = clamp(fl.subX / 60, -0.99, 0.99);
+  const subY = clamp(fl.subY / 60, -0.99, 0.99);
   const bx = Math.trunc(seaScene.wx(fl.ref));
   const by = Math.trunc(seaScene.wy(fl.ref));
   let cx = subX;
@@ -311,7 +309,7 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
   const sys = seaScene.c?.sys;
   const tNow = sys?._frameDriverActive && typeof sys.lastFrameMs === "number" ? sys.lastFrameMs : nowMs();
   const paused = (seaScene.c?.sys?.timeScale ?? 1) === 0;
-  const heroStopped = paused || !!(m.globals.seaFlags2 & 0x20) || (heroFl.dir & 0xff) === 8;
+  const heroStopped = paused || !!(m.globals.seaFlags2 & 0x20) || heroFl.dir === 8;
   const stepAlpha = typeof seaScene.getSeaInterpAlpha === "function" ? seaScene.getSeaInterpAlpha(tNow) : 1;
 
   const speedScale = Math.max(0, sys?.timeScale ?? 1);
@@ -384,7 +382,7 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
       heroScreenY = sy + TILE * 1.3;
     } else {
       const shipId = fleetShipSlot(fl, 0).ship;
-      si = (((m.ship(shipId).flags & WorldConst.SHIP_LARGE_BIT) << 8) + 0x2000) & 0xffff;
+      si = ((m.ship(shipId).flags & WorldConst.SHIP_LARGE_BIT) << 8) + 0x2000;
     }
     const d = Tdir[fl.dir & 7].spriteDirection + 16;
     const sailPhase = Math.floor(tNow / 240);
@@ -392,8 +390,8 @@ export function renderWideSea(ctx: CanvasRenderingContext2D, scr: Screen, seaSce
       ? (heroStopped ? 0 : (sailPhase & 1))
       : (paused ? 0 : ((sailPhase + k) & 1));
     si = isHero
-      ? (si + (((d * 2 + animBit) << 9) & 0xffff)) & 0xffff
-      : (si + ((d << 10) & 0xffff) + (animBit << 9)) & 0xffff;
+      ? si + ((d * 2 + animBit) << 9)
+      : si + (d << 10) + (animBit << 9);
     const idx = (si - 0x4000) >> 9;
     const sw = Math.round(TILE * 2);
     const sh = Math.round(TILE * 2);

@@ -4,7 +4,7 @@
 //   Pass 2 (PBR 光照与水面): 切线空间凹凸法线、屏幕空间太阳方向投影、Contact AO、动态波纹/平面水面倒影/高光闪烁、黄昏/夜窗暖灯火溢光、体积光柱与飘浮微尘粒子
 //   Pass 3 & 4 (Bloom + Tilt-Shift): 1/4 分辨率 HDR 泛光提取与双向高斯模糊 + 上下移轴景深微距虚化 + ACES 电影级色调映射
 // 类壳（字段 / 构造）在这里，方法按主题分在 renderer/stage_gl/*.ts，GLSL 源码在 stage_gl/shaders.ts。
-import { mixinMethods,  } from "./stage_gl/util.ts";
+import { mixinMethods } from "../platform/mixin.ts";
 import type { TexEntry, PendingProgram, ProgramSpec } from "./stage_gl/types.ts";
 import { lifecycleMethods, type LifecycleMethods } from "./stage_gl/lifecycle.ts";
 import { texturesMethods, type TexturesMethods } from "./stage_gl/textures.ts";

@@ -1,13 +1,13 @@
-// app/palette.ts — 原版调色盘系统 (MAIN.EXE seg0:98fe..9a4c, 0FEA 段 1975a..197f6, 1b1d2)
+// app/palette.ts — 原版调色盘系统
 // 现代画面只用它的亮度做全屏淡入淡出 (Screen.present 叠黑) 与昼夜 / 天候光照 (lightingMode)；
-// 原版的调色盘循环 (seg0:16ee / 1743, 海战水面) 与反色 ([c2d6]) 只改 DOS 索引色, 已移除 (旧版见 legacy 分支)。
+// 原版的调色盘循环 (海战水面) 与反色 只改 DOS 索引色, 已移除 (旧版见 legacy 分支)。
 import type { Screen } from "../renderer/screen.ts";
 import type { Sys } from "../platform/sys.ts";
 import { PALETTE_RAW } from "../data/palette_data.ts";
 
-// DS:a4a4 时段表: index = 时刻 [0535] / 12
+// 时段表: index = 时刻 / 12
 export const TIME_TABLE = [0, 1, 2, 2, 3, 0] as const;
-const TIME_PALETTES = ["night", "dawn", "day", "dusk", "overcast"] as const;   // a4ac + 0x30*n
+const TIME_PALETTES = ["night", "dawn", "day", "dusk", "overcast"] as const;   // 0x30*n
 
 export type PaletteTables = Record<string, Uint8Array>;
 
@@ -17,8 +17,8 @@ export class Palette {
   T: PaletteTables;
   cur: Uint8Array;
   target: Uint8Array;
-  ending = 0;      // [03ea]
-  fadeState = 0;   // DS:a4aa
+  ending = 0;
+  fadeState = 0;
 
   // scr: Screen (有 setPaletteRaw), sys: Sys (waitTicks), tables: {name: raw[48]}
   constructor(scr: Screen, sys: Sys, tables: PaletteTables) {
@@ -34,14 +34,14 @@ export class Palette {
   setTarget(raw: Uint8Array | ArrayLike<number>): void {
     const slice = raw instanceof Uint8Array ? raw.subarray(0, 48) : Array.prototype.slice.call(raw, 0, 48);
     this.target.set(slice);
-  }   // 98fe
+  }
 
-  // 160a 写一色到 DAC (以 Screen 的 4bit 原始格式保存)
+  // 写一色到 DAC (以 Screen 的 4bit 原始格式保存)
   writeDAC(): void {
     this.scr.setPaletteRaw(this.cur);
   }
 
-  // 9918 一步; 返回是否有变化
+  // 一步; 返回是否有变化
   fadeStepSync(raw: Uint8Array): number {
     let changed = 0;
     for (let i = 0; i < 48; i++) {
@@ -60,15 +60,15 @@ export class Palette {
     return 1;
   }
 
-  async fadeStepTarget(): Promise<number> { return this.fadeStep(this.target); }                      // 99c5
-  async fadeTo(raw: Uint8Array): Promise<void> { if (this.ending) return; while (await this.fadeStep(raw)); }    // 99ce
-  async fadeToTarget(): Promise<void> { return this.fadeTo(this.target); }                           // 99e8
-  async fadeBlack(): Promise<void> { return this.fadeTo(new Uint8Array(48)); }                      // 99f2
+  async fadeStepTarget(): Promise<number> { return this.fadeStep(this.target); }
+  async fadeTo(raw: Uint8Array): Promise<void> { if (this.ending) return; while (await this.fadeStep(raw)); }
+  async fadeToTarget(): Promise<void> { return this.fadeTo(this.target); }
+  async fadeBlack(): Promise<void> { return this.fadeTo(new Uint8Array(48)); }
 
-  // ---------------- 时段 / 天候 (0FEA 段) ----------------
-  static timeSlot(time: number): number { return TIME_TABLE[Math.floor((time & 0xff) / 12)] ?? 0; }
+  // 时段 / 天候 ----------------
+  static timeSlot(time: number): number { return TIME_TABLE[Math.floor(time / 12)] ?? 0; }
 
-  // 1976e 依时刻/位置/天候选目标调色盘. atSea: [0cae]==ff; weather: [0cb3]&15
+  // 依时刻/位置/天候选目标调色盘. atSea:; weather
   selectTimePalette(time: number, atSea: boolean | number, weather: number): string {
     const w = atSea ? weather & 15 : 0;
     const name = w === 1 ? "night" : w === 3 ? "overcast" : TIME_PALETTES[Palette.timeSlot(time)];
@@ -77,10 +77,10 @@ export class Palette {
     return name;
   }
 
-  // 197b4 到了特定时刻就换目标调色盘并返回 1
+  // 到了特定时刻就换目标调色盘并返回 1
   timeTransition(time: number): number {
     const nameMap: Record<number, string> = { 12: "dawn", 24: "day", 48: "dusk", 60: "night" };
-    const name = nameMap[time & 0xff];
+    const name = nameMap[time];
     if (!name) return 0;
     this.setTarget(this.T[name]);
     this.scr.setLightingMode?.(name);

@@ -12,11 +12,10 @@ import type { MenuInput } from "./menu.ts";
 
 export interface ListSelectContext extends ListRowContext {
   menu: MenuInput;
-  persons: ArrayLike<number>;
   menuItems: (id: number) => string[];
 }
 
-/** 清单选择（条目是 ctx.persons[0..count)；kind 5 港口、kind 9 人物用专门的选择窗，其余用通用清单窗） */
+/** 清单选择（kind 5 港口、kind 9 人物用专门的选择窗，其余用通用清单窗） */
 export class ListSelect implements ListPicker {
   c: ListSelectContext;
   /** 最近一次 select 的清单种类与条目数 */
@@ -29,37 +28,18 @@ export class ListSelect implements ListPicker {
   get model(): WorldModel { return this.c.state.model; }
   get m(): MenuInput { return this.c.menu; }
 
-  async select(al: number, count: number, promptText?: string): Promise<number> {
-    return this.wideSelect(al, count, promptText);
-  }
-
-  captureRowText(val: number): string {
-    return this.rowFmt.text(this.k, val);
-  }
-
-  async wideSelect(al: number, count: number, promptText?: string): Promise<number> {
+  async select(kind: number, items: readonly number[], promptText?: string): Promise<number> {
     const m = this.m;
-    this.total = count;
-    this.k = al & 0x3f;
+    this.total = items.length;
+    this.k = kind & 0x3f;
     const title = UI_STR.listTitles[this.k] ?? cleanText((this.titles ??= this.c.menuItems(MenuId.LIST_TITLES))[this.k]);
-    if (this.k === 5) {
-      await m.waitRelease();
-      const sel = await runDomDelegatePortPicker(this.c, count, title, promptText || "");
-      await m.waitRelease();
-      return (al & 0x40) && sel !== -1 ? this.c.persons[sel] : sel;
-    }
-    if (this.k === 9) {
-      await m.waitRelease();
-      const sel = await runDomPersonPicker(this.c, count, title, promptText || "");
-      await m.waitRelease();
-      return (al & 0x40) && sel !== -1 ? this.c.persons[sel] : sel;
-    }
-    const rows: string[] = [];
-    for (let i = 0; i < count; i++) rows.push(this.captureRowText(this.c.persons[i]));
     await m.waitRelease();
-    const sel = await runDomList(title, rows, promptText);
+    let sel: number;
+    if (this.k === 5) sel = await runDomDelegatePortPicker(this.c, items, title, promptText || "");
+    else if (this.k === 9) sel = await runDomPersonPicker(this.c, items, title, promptText || "");
+    else sel = await runDomList(title, items.map(v => this.rowFmt.text(this.k, v)), promptText);
     await m.waitRelease();
-    return (al & 0x40) && sel !== -1 ? this.c.persons[sel] : sel;
+    return sel;
   }
 }
 

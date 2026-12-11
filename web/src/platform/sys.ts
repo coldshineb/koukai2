@@ -1,4 +1,5 @@
 // platform/sys.ts — 现代底层服务: 随机数 / 原生计时器 (支持倍速与暂停) / 键盘 / 鼠标
+import { Key, MouseCode, KeyDir, isCancelKey, keyDir } from "./keys.ts";
 export const PIT_HZ = 1193181.67;
 export const TICK_HZ = PIT_HZ / 4096 * 0x35 / 256;   // 60.309 Hz
 export const TICK_MS = 1000 / TICK_HZ;                 // 16.581 ms
@@ -35,7 +36,7 @@ export interface SysOptions {
   poll?: (() => Promise<void>) | null;
 }
 
-// seg0:4d92 rand(): 32 比特 LCG, state = state*0x41C64E6D + 0x3039, 返回 (state>>16)&0x7fff
+// rand(): 32 比特 LCG, state = state*0x41C64E6D + 0x3039, 返回 (state>>16)&0x7fff
 export class Rng {
   state: number;
 
@@ -50,8 +51,8 @@ export class Rng {
 
 // 功能键/方向键扫描码 -> 游戏内码
 const SCAN_MAP: Record<number, number> = {
-  0x3b: 0x16, 0x3c: 0x14, 0x3d: 0x02, 0x3e: 0x19,
-  0x48: 0x1e, 0x49: 0x3f, 0x4b: 0x1d, 0x4d: 0x1c, 0x50: 0x1f, 0x51: 0x3e, 0x53: 0x7f,
+  0x3b: Key.F1, 0x3c: Key.F2, 0x3d: Key.F3, 0x3e: Key.F4,
+  0x48: Key.UP, 0x49: Key.PAGE_UP, 0x4b: Key.LEFT, 0x4d: Key.RIGHT, 0x50: Key.DOWN, 0x51: Key.PAGE_DOWN, 0x53: Key.DELETE,
 };
 
 const nowMs = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -93,8 +94,8 @@ export class Sys {
   timer: Timer;
   keybuf: number[] = [];
   heldDirs: HeldDirEntry[] = [];
-  /** x / y 是 640×400 图层坐标（菜单选格、海战格子用），vx / vy 是画布视口坐标 */
-  mouse: SysMouseState = { x: 320, y: 200, buttons: 0 };
+  /** x / y 是海战视口内的逻辑坐标（视口外为 -1），vx / vy 是画布视口坐标 */
+  mouse: SysMouseState = { x: -1, y: -1, buttons: 0 };
   speed = 2;                      // 环境设置「显示速度」
   _frameWaiters: Array<() => void> = [];
   _frameDriverActive = false;
@@ -142,33 +143,34 @@ export class Sys {
     let dy = 0;
     for (const entry of this.heldDirs) {
       switch (entry.key) {
-        case 0x1e: case 0x38: case 0x77: case 0x57: dy -= 1; break;
-        case 0x1f: case 0x32: case 0x73: case 0x53: dy += 1; break;
-        case 0x1d: case 0x34: case 0x61: case 0x41: dx -= 1; break;
-        case 0x1c: case 0x36: case 0x64: case 0x44: dx += 1; break;
-        case 0x37: dx -= 1; dy -= 1; break;
-        case 0x39: dx += 1; dy -= 1; break;
-        case 0x31: dx -= 1; dy += 1; break;
-        case 0x33: dx += 1; dy += 1; break;
+        case Key.NUM7: dx -= 1; dy -= 1; break;
+        case Key.NUM9: dx += 1; dy -= 1; break;
+        case Key.NUM1: dx -= 1; dy += 1; break;
+        case Key.NUM3: dx += 1; dy += 1; break;
+        default: {
+          const d = keyDir(entry.key);
+          if (d === KeyDir.UP) dy -= 1; else if (d === KeyDir.DOWN) dy += 1;
+          else if (d === KeyDir.LEFT) dx -= 1; else if (d === KeyDir.RIGHT) dx += 1;
+        }
       }
     }
     return dx === 0 && dy === 0 ? null : { dx, dy };
   }
   // ---- 键盘 ----
   kbhit(): boolean { return this.keybuf.length > 0; }
-  readRaw(): number { const w = this.keybuf.shift() ?? 0; const al = w & 0xff; return al ? al : 0x100 | (w >> 8); }
+  readRaw(): number { const w = this.keybuf.shift() ?? 0; const ascii = w & 0xff; return ascii ? ascii : 0x100 | (w >> 8); }
   flush(): void { while (this.kbhit()) this.readRaw(); }
   translate(): number {
     const v = this.readRaw();
-    if (v >= 0x100) { const m = SCAN_MAP[v & 0xff]; return m ?? 0xff; }
-    return v === 0x20 ? 0x0d : v;
+    if (v >= 0x100) { const m = SCAN_MAP[v & 0xff]; return m ?? Key.UNKNOWN; }
+    return v === 0x20 ? Key.ENTER : v;   // 空格当回车
   }
   getKey(): number { const k = this.translate(); this.flush(); return k & 0xff; }
   // ---- 鼠标 ----
   mouseLeft(): number { return this.mouse.buttons & 1 ? 1 : 0; }
   mouseRight(): number { return this.mouse.buttons & 2 ? 1 : 0; }
   mouseAny(): number { return this.mouseLeft() || this.mouseRight() ? 1 : 0; }
-  mouseEvent(): number { return 0x80 | this.mouseLeft() | (this.mouseRight() << 1); }
+  mouseEvent(): number { return MouseCode.NONE | this.mouseLeft() | (this.mouseRight() << 1); }
   mousePos(): { x: number; y: number } {
     return { x: this.mouse.x, y: this.mouse.y };
   }
@@ -179,7 +181,7 @@ export class Sys {
     this.timer.set(n);
     for (;;) {
       if (!this.timer.get()) return 0;
-      if (this.kbhit()) { const k = this.getKey(); if (k === 0x0d || k === 0x1b || k === 0x30) return 1; }
+      if (this.kbhit()) { const k = this.getKey(); if (k === Key.ENTER || isCancelKey(k)) return 1; }
       if (this.mouseAny()) return 1;
       await this.poll();
     }

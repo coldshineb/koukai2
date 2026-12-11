@@ -284,7 +284,6 @@ function createBuildingHarness(fakeBody) {
     cellSel: null,
     art: null,
     rt: { year: 22, month: 4, day: 10, time: 0x20 },
-    persons: new Array(0x50).fill(0),
     noEvents: true,
     portAssets: { itemMes },
     message,
@@ -317,7 +316,7 @@ function createBuildingHarness(fakeBody) {
     foodDaily() { return 5; },
     waterDaily() { return 5; },
     commandsObj() { return { T: { skills: menuItems(0x28) } }; },
-    async enterSea() { m.globals.port = M.GameConst.EMPTY_SLOT; },
+    async enterSea() { m.globals.port = null; },
   };
   const b = new M.Buildings(scene);
   return { c, st, m, scene, b };
@@ -404,7 +403,7 @@ await test("Item shop greeting and inventory agree at both night market boundari
     h.c.rt.time = time;
     const port = h.m.portEconomy(0);
     for (let i = 0; i < 4; i++) port.setShopItems(i, i + 1);
-    assert.equal(new M.ItemShop(h.b).shopList(), night ? 4 : 3);
+    assert.equal(new M.ItemShop(h.b).shopItems().length, night ? 4 : 3);
     const calls = [], message = h.c.message, messageString = h.c.messageString;
     h.c.message = (id, ...args) => { calls.push(id); return message(id, ...args); };
     h.c.messageString = (id, ...args) => { calls.push(id); return messageString(id, ...args); };
@@ -535,7 +534,7 @@ await test("Inn 就寝 tab offers single-screen presets, slider, steppers, and d
   });
 });
 
-await test("Foreign palace enables 免税证 (disables 私掠许可证), grants permit without s16 cash overflow, and Market reflects tax-free status & price", async () => {
+await test("Foreign palace enables 免税证 (disables 私掠许可证), grants permit without cash overflow, and Market reflects tax-free status & price", async () => {
   await withFakeDom(async ({ fakeBody, findAll }) => {
     const h = createBuildingHarness(fakeBody);
     // Hero is Portugal (0), rank 2; Port 1 is Seville (Spain, region & 7 === 1)
@@ -544,7 +543,7 @@ await test("Foreign palace enables 免税证 (disables 私掠许可证), grants 
     h.m.heroInfo().setCountryStanding(1, 100);
     h.m.globals.port = 1;
     h.m.port(1).region = 0x51;
-    h.b.money = 400_000_000; // > 327,680,000 to verify no s16 gold-ingot overflow
+    h.b.money = 400_000_000; // > 327,680,000 to verify no gold-ingot overflow
 
     // 1) Market BEFORE permit: 20% tax active
     const pMkt1 = h.b.enter(0);
@@ -612,11 +611,11 @@ async function exerciseTreasureOffice({ fakeBody, findAll }, opts) {
   M.writeStoryValue(common, "contractSubject", targetItem); M.writeStoryValue(common, "contractDifficulty", 1);
   for (let id = 79; id <= 119; id++) {
     const p = m.person(id);
-    p.face |= 0x20; p.fleet = 0; p.stayPort = 0xff;
+    p.face |= 0x20; p.fleet = 0; p.stayPort = null;
   }
   for (const [id, port] of opts.people) { m.person(id).fleet = 0xff; m.person(id).stayPort = port; }
   if (opts.gone !== undefined) m.person(opts.gone).fleet = 0xff;
-  for (let k = 0; k < M.GameConst.INV_SLOTS; k++) m.setInventory(k, opts.full ? 1 : 0xff);
+  for (let k = 0; k < M.GameConst.INV_SLOTS; k++) m.setInventory(k, opts.full ? 1 : null);
   if (opts.owned) m.setInventory(1, opts.owned === "map" ? map : targetItem);
   const start = b.money = opts.gold ?? 1000;
   let calls = 0;

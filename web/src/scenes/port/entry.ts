@@ -3,12 +3,12 @@
 import type { PortScene } from "../port.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { PORT_COMMANDS } from "../../model/port_input.ts";
-import { GameConst } from "../../model/flags.ts";
 import type { HeroDataView } from "../../model/schema_views.ts";
 import { getBuildingLabel } from "../../game/speaker_names.ts";
 import { Buildings } from "../buildings.ts";
 import { Commands } from "../commands.ts";
 import { PortMove } from "../portmove.ts";
+import { Key, MouseCode } from "../../platform/keys.ts";
 
 export const entryMethods = {
 
@@ -32,17 +32,17 @@ export const entryMethods = {
       await b.closeTalk();
       b.greet(0x348, hero.familyName);
       await menu!.waitPrompt();
-      let si = hero.getStats(5);
+      let strength = hero.getStats(5);
       b.talkPerson(m.globals.hero);
       const r = sys.rng.random(150);
-      si = (si + Math.trunc((hero.battleLevel * si) / 100)) & 0xffff;
-      if (si < r) {
+      strength = strength + Math.trunc((hero.battleLevel * strength) / 100);
+      if (strength < r) {
         message!(MessageId.Surrounded);
         await menu!.waitPrompt();
         b.greet(0x34d);
         await menu!.waitPrompt();
         b.money -= Math.trunc(b.money * 3 / 4);
-        hd.setCountryStanding(nation, (hd.getCountryStanding(nation) + 20) & 0xff);
+        hd.setCountryStanding(nation, hd.getCountryStanding(nation) + 20);
       } else {
         message!(MessageId.RefuseCapture);
         await menu!.waitPrompt();
@@ -76,19 +76,20 @@ export const entryMethods = {
     );
   },
 
-  // ================= 走路循环 1b966 =================
+  // 走路循环
   readInput(): number {
     const { menu, sys } = this.c;
     const src = menu!.source();
-    if (src === 1) return sys.mouseEvent() === 0x81 ? 0xff : 0;
+    if (src === 1) return sys.mouseEvent() === MouseCode.LEFT ? Key.CLICK : 0;
     if (src !== 2) return 0;
     const k = sys.getKey();
-    if (k === 0xff) return 0;
+    if (k === Key.UNKNOWN) return 0;
+    // 功能键换成港口按钮的快捷键（PORT_COMMANDS 的 key）
     switch (k) {
-      case 0x2d: case 0x02: return 0x2b;
-      case 0x14: return 0x2a;
-      case 0x16: return 0x2f;
-      case 0x19: case 0x2b: return 0x3d;
+      case 0x2d /* - */: case Key.F3: return 0x2b;   // 命令 +
+      case Key.F2: return 0x2a;                      // 经营 *
+      case Key.F1: return 0x2f;                      // 情报 /
+      case Key.F4: case 0x2b: return 0x3d;           // 航海 =
     }
     return k;
   },
@@ -105,7 +106,7 @@ export const entryMethods = {
   async walk(): Promise<number> {
     const { sys, palette } = this.c;
     let face = 2;
-    let di = 0;
+    let dir = 0;
     for (;;) {
       if (palette!.ending) return 0;
       const key = this.readInput();
@@ -115,7 +116,7 @@ export const entryMethods = {
         const cmds = (this.commands ??= new Commands(this));
         if (typeof cmd === "number") await cmds.button(cmd);
         else await cmds.runAction(cmd);
-        if (this.port === 0xff || this.timeAbort()) return 0;
+        if (this.port === null || this.timeAbort()) return 0;
         if (this.pmTarget === undefined && !palette!.ending) this.panels();
         continue;
       }
@@ -130,17 +131,17 @@ export const entryMethods = {
       const step = await this.ui.stage.stepPortWalk({
         key,
         sys,
-        prevDi: di,
+        prevDir: dir,
         resolveButton: (k: number) => this.buttons(k),
       });
       const effKey = step.effKey;
-      di = step.di;
-      if (this.port === 0xff) return 0;
+      dir = step.dir;
+      if (this.port === null) return 0;
       if (this.timeAbort()) return 0;
       sys.timer.set(Math.round(8 / 1.5));
-      if (effKey && di) {
-        face = di - 1;
-        await this.move(di - 1);
+      if (effKey && dir) {
+        face = dir - 1;
+        await this.move(dir - 1);
         const r = await this.tryEnter();
         if (r) return r;
       } else {
@@ -152,7 +153,7 @@ export const entryMethods = {
       }
       await sys.poll();
       while (sys.timer.get()) {
-        if (this.pendingCmd !== undefined || this.pmTarget !== undefined || this.port === GameConst.EMPTY_SLOT || this.timeAbort()) break;
+        if (this.pendingCmd !== undefined || this.pmTarget !== undefined || this.port === null || this.timeAbort()) break;
         if (!effKey && sys.timeScale !== 0 && (this.c.menu!.source() || step.shouldWakeIdle())) break;
         await sys.poll();
       }
@@ -168,7 +169,7 @@ export const entryMethods = {
     const { palette, menu } = this.c;
     this.panels();
     for (;;) {
-      if (palette!.ending || this.port === 0xff || this.timeAbort()) return 0;
+      if (palette!.ending || this.port === null || this.timeAbort()) return 0;
       await menu!.waitRelease();
       const r = await this.walk();
       await menu!.waitRelease();

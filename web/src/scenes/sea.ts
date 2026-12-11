@@ -1,6 +1,6 @@
-// scenes/sea.ts — 海上场景 (MAIN.EXE: 出海 seg0:851f、海上画面 6b30 / 6cfc / 8067、时间主循环的海上部分 1fd9:13c1 / 1afe8 / 2e09:38ec / 2e09:2f3d、
-//   每日 195b6、天候 19a99 / 19f48)
-// 与港口共用同一个场景对象 (SeaScene 继承 PortScene): 原版的地图窗口 (1fac)、图块缓存 cs:1b2c、地图缓冲 [03f6]、罗盘指针 [8c1d] 都是同一份
+// scenes/sea.ts — 海上场景 (出海、海上画面 /、时间主循环的海上部分
+//   每日、天候)
+// 与港口共用同一个场景对象 (SeaScene 继承 PortScene): 原版的地图窗口、图块缓存、地图缓冲、罗盘指针 都是同一份
 // 类壳（字段 / 构造）在这里，方法按主题分在 scenes/sea/*.ts，由文件末尾的 mixinMethods 挂回 SeaScene.prototype。
 import type { GameContext, PortAssets, WindClock } from "../ports/context.ts";
 import { PortScene } from "./port.ts";
@@ -11,7 +11,7 @@ import { SEA_TEXT } from "../text/sea_text.ts";
 import { FleetAI } from "../game/fleetai.ts";
 import { SeaPhysicsWorld } from "../game/sea_physics.ts";
 import { heroFleet } from "../model/world_helpers.ts";
-import { mixinMethods, seaS16 } from "./sea/util.ts";
+import { mixinMethods } from "../platform/mixin.ts";
 import type { LandSite, SeaInterpState, SeaStatsSummary } from "./sea/types.ts";
 import { voyageMethods, type VoyageMethods } from "./sea/voyage.ts";
 import { motionMethods, type MotionMethods } from "./sea/motion.ts";
@@ -51,7 +51,6 @@ export class SeaScene extends PortScene {
   _decodedItem = -1;
   _seaStats?: SeaStatsSummary;
   _pendingTeleportPort?: number;
-  _validLandIndices: number[] | null = null;
   readonly directionX: number[];
   readonly directionY: number[];
   fleetAI?: FleetAI;
@@ -68,8 +67,8 @@ export class SeaScene extends PortScene {
     this.directionX = NAVIGATION_STEPS.map(step => step.dx);
     this.directionY = NAVIGATION_STEPS.map(step => step.dy);
     this.wm = new WorldMap(P.worldmap as Uint8Array);
-    this.seaBuf = new Uint8Array(0x2400);                                  // [03f4]:[03f6]
-    this.region = 0xffff; this.item = 0xff; this.bufOriginX = 0; this.bufOriginY = 0;  // DS 初值: [06c8] = FFFF、[06ca] = FF、[bda6] = [bdaa] = 0
+    this.seaBuf = new Uint8Array(0x2400);
+    this.region = 0xffff; this.item = 0xff; this.bufOriginX = 0; this.bufOriginY = 0;  // DS 初值
     this.speed = 0; this.sight = 0; this.seaPaused = false; this.seaItemFlags = 0;
     this._delegatedPortId = undefined;
     this._delegateDirectFallback = false;
@@ -84,9 +83,9 @@ export class SeaScene extends PortScene {
   get b(): Buildings { return (this.buildings ??= new Buildings(this)); }
   get ai(): FleetAI { return (this.fleetAI ??= new FleetAI(this)); }     // 舰队 AI (game/fleetai.ts)
   get mapBuf(): Uint8Array { return this.map || this.seaBuf; }
-  get worldViewX(): number { return seaS16(this.m.globals.seaViewX); }
+  get worldViewX(): number { return this.m.globals.seaViewX; }
   set worldViewX(v: number) { this.m.globals.seaViewX = v; }
-  get worldViewY(): number { return seaS16(this.m.globals.seaViewY); }
+  get worldViewY(): number { return this.m.globals.seaViewY; }
   set worldViewY(v: number) { this.m.globals.seaViewY = v; }
 
   get nodes(): readonly import("../data/bin_json.ts").MapNode[] {

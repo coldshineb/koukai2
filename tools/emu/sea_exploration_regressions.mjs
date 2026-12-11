@@ -12,7 +12,7 @@ export async function testSeaExploration({ M, test, withFakeDom, createHubHarnes
     if (fixture) cmd.st.restoreCurrentState(M.namedWorldFromSave(M.validateSaveSlot(json(fixture)).state));
     const c = Object.assign(cmd.c, { state: cmd.st, sys: { rng: { random: () => 0 } },
       prefs: { fixPirateChase: true }, rt: { time: 23, day: 2, month: 1, year: 30 },
-      palette: {}, scr: {}, portAssets: {}, persons: new Uint16Array(100) });
+      palette: {}, scr: {}, portAssets: {} });
     const s = Object.assign(Object.create(M.SeaScene.prototype), { c, P: c.portAssets,
       seaPanel() {}, seaView() {}, timeAbort: () => false, landFlag: 0, landVisitId: 0 });
     const f = M.heroFleet(m);
@@ -22,7 +22,7 @@ export async function testSeaExploration({ M, test, withFakeDom, createHubHarnes
   await test("Sea: the wharf departure button enters through the protected port departure path", () => withFakeDom(async ({ fakeBody, findAll }) => {
     const { s, m, f } = host();
     m.globals.port = 0; f.x = 118; f.y = 358;
-    const entries = []; s.enterSea = opts => { entries.push(opts); m.globals.port = 255; };
+    const entries = []; s.enterSea = opts => { entries.push(opts); m.globals.port = null; };
     s.foodDaily = s.waterDaily = () => {};
     const open = M.runDomWharfWorkbench(s.b);
     const button = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "出航")[0];
@@ -34,7 +34,7 @@ export async function testSeaExploration({ M, test, withFakeDom, createHubHarnes
 
   await test("Sea: native camp bits restore coast, desert and village on fresh and reused scenes", async () => {
     const { s, m, c } = host();
-    m.globals.port = 255; m.globals.discoveryId = 255; m.heroPerson().setStats(7,100);
+    m.globals.port = null; m.globals.discoveryId = null; m.heroPerson().setStats(7,100);
     c.ui = { workbenches: { runLandHub: () => {} } };
     for (const [bits, stale, expected] of [[8,0,1], [16,1,0], [8,1,1], [16,0,0], [24,0,1]]) {
       m.globals.seaFlags2 = 32 | bits;
@@ -49,7 +49,7 @@ export async function testSeaExploration({ M, test, withFakeDom, createHubHarnes
   await test("Sea: relocating from camp clears the old site but inspecting/targeting the current anchorage does not", () => {
     const { s, m, f, c } = host(), g = m.globals;
     c.ui = { stage: { runClassicOnly() {} } }; c.landRT = { waterFound: 1, guideCount: 10 };
-    g.port = 255; g.seaFlags2 = 0x28; g.discoveryId = 3;
+    g.port = null; g.seaFlags2 = 0x28; g.discoveryId = 3;
     f.x = 118; f.y = 357; f.subX = 11; f.subY = 0xff; s.landSite = { x: 120, y: 357 };
     s.findNearestSeaCoord = (x, y) => [x, y];
     const oldLand = new M.Land(s);
@@ -59,7 +59,7 @@ export async function testSeaExploration({ M, test, withFakeDom, createHubHarnes
     g.seaFlags2 |= 0x80;
     assert.deepEqual(s.teleportToSeaNear(228, 321), [228, 321]);
     assert.equal(g.seaFlags2 & (0x80 | 0x20 | 0x18), 0x20);
-    assert.equal(g.discoveryId, 255); assert.equal(s.landSite, undefined);
+    assert.equal(g.discoveryId, null); assert.equal(s.landSite, undefined);
     assert.deepEqual([f.x, f.y, f.subX, f.subY, f.dir, f.mission, f.routeFlags], [228,321,0,0,8,0,0]);
     assert.equal(oldLand.explorationInterrupted(), true, "previous shore UI cannot resume its old camp");
     assert.equal(s.nearbyLandInfo().landed, false);
@@ -67,7 +67,7 @@ export async function testSeaExploration({ M, test, withFakeDom, createHubHarnes
     s.findPortSeaCoord = () => [f.x, f.y];
     assert.equal(s.teleportToPort(8), true);
     assert.equal(g.seaFlags2 & 24, 0, "entering a port leaves camp even when anchored on its dock ring");
-    assert.equal(g.discoveryId, 255); assert.equal(s._pendingTeleportPort, 8);
+    assert.equal(g.discoveryId, null); assert.equal(s._pendingTeleportPort, 8);
   });
 
   await test("Sea: NPC negotiation crosses longitude zero in both directions but never wraps latitude", () => {
@@ -76,7 +76,7 @@ export async function testSeaExploration({ M, test, withFakeDom, createHubHarnes
     const npc = m.fleet(1); npc.flags = 1; npc.admiral = 6;
     for (const [x, y, tx, ty, n] of [[2159,168,0,168,1],[0,168,2159,168,1],[1,168,0,168,1],[2157,168,0,168,0],[0,2,0,1077,0]]) {
       f.x=x; f.y=y; npc.x=tx; npc.y=ty;
-      assert.equal(s.nearFleets(2), n, String([x,y,tx,ty])); if (n) assert.equal(c.persons[0],6);
+      assert.deepEqual(s.nearAdmirals(2), n ? [6] : [], String([x,y,tx,ty]));
     }
   });
 

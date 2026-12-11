@@ -1,6 +1,6 @@
 // ui/buildings/bank.ts — 银行一体化工作台
 import { GameConst } from "../../model/flags.ts";
-import { domS16, calcDepositLimit, canTakeLoan, calcLoanLimit } from "../../domain/economy.ts";
+import { calcDepositLimit, canTakeLoan, calcLoanLimit } from "../../domain/economy.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import type { Bank } from "../../scenes/bank.ts";
@@ -37,7 +37,7 @@ export function runDomBankWorkbench(bank: Bank): Promise<void> {
 
     const getLimitAndBlock = (): { max: number; blockMsg: string } => {
       const bal = bank.bal;
-      const q = domS16(g.bankQuotient);
+      const q = g.bankQuotient;
       if (tab === 0) {
         if (bank.money <= 1000) return { max: 0, blockMsg: capMsg(c, 0x64) };
         if (q >= 10000) return { max: 0, blockMsg: capMsg(c, 0x65) };

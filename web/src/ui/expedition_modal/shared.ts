@@ -1,6 +1,5 @@
 // ui/expedition_modal/shared.ts — 远征窗口的类型、共享状态、数据访问与数值编辑器
 import { GameConst, SkillFlag } from "../../model/flags.ts";
-import { toS16 } from "../../model/world_helpers.ts";
 import { colonyEntry } from "../../game/list_rows.ts";
 import type { MainColony } from "../../text/main_text.ts";
 import type { ScrollMemory } from "../modal_base.ts";
@@ -86,13 +85,13 @@ export const DISC_KIND_NAMES = ["遗迹/历史", "村落/部族", "生物", "植
 export function formatLatLon(x: number, y: number): { lat: string; lon: string; full: string } {
   const sx = ((Math.round(x) % 0x870) + 0x870) % 0x870;
   const sy = Math.round(y);
-  let si = (sx + 0x7bd) % 0x870;
+  let lonOffset = (sx + 0x7bd) % 0x870;
   let ew = "东经";
-  if (si > 0x438) {
+  if (lonOffset > 0x438) {
     ew = "西经";
-    si = 0x870 - si;
+    lonOffset = 0x870 - lonOffset;
   }
-  const lonDeg = Math.round(si / 6);
+  const lonDeg = Math.round(lonOffset / 6);
   const dLat = 0x280 - sy;
   const ns = dLat >= 0 ? "北纬" : "南纬";
   const latDeg = Math.round(Math.abs(dLat) * 8 / 0x39);
@@ -134,7 +133,7 @@ export function ensureColonyData(ctx: any): void {
 export function syncGameVisuals(ctx: any, msg?: string): void {
   const scene = ctx?.clock?.portScene;
   if (scene) {
-    if (scene.port !== GameConst.EMPTY_SLOT) scene.panels();
+    if (scene.port !== null) scene.panels();
     else scene.seaPanel();
     if (ctx.scr) ctx.scr.dirty = true;
   }
@@ -143,15 +142,15 @@ export function syncGameVisuals(ctx: any, msg?: string): void {
 
 export function getBankTotal(m: any): number {
   const g = m.globals;
-  return toS16(g.bankQuotient) * 10000 + toS16(g.bankRem);
+  return g.bankQuotient * 100 + g.bankRem;
 }
 
 export function setBankTotal(m: any, total: number): void {
   const clamped = Math.max(-10_000_000, Math.min(200_000_000, Math.trunc(total)));
-  const q = Math.trunc(clamped / 10000);
-  const r = clamped - q * 10000;
-  m.globals.bankQuotient = q & 0xffff;
-  m.globals.bankRem = r & 0xffff;
+  const q = Math.trunc(clamped / 100);
+  const r = clamped - q * 100;
+  m.globals.bankQuotient = q;
+  m.globals.bankRem = r;
 }
 
 function isPersonInParty(m: any, pid: number): boolean {
@@ -167,9 +166,9 @@ export function setPersonInParty(m: any, pid: number, wantInParty: boolean): boo
   if (wantInParty) {
     if (isPersonInParty(m, pid)) return true;
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
-      if (m.partyCrew(i) === GameConst.EMPTY_SLOT) {
+      if (m.partyCrew(i) === null) {
         m.setPartyCrew(i, pid);
-        p.stayPort = GameConst.EMPTY_SLOT;
+        p.stayPort = null;
         p.fleet = m.heroPerson().fleet;
         if (p.role > 5) p.role = 5;
         return true;
@@ -182,7 +181,7 @@ export function setPersonInParty(m: any, pid: number, wantInParty: boolean): boo
         for (let k = i; k < GameConst.PARTY_SLOTS - 1; k++) {
           m.setPartyCrew(k, m.partyCrew(k + 1));
         }
-        m.setPartyCrew(GameConst.PARTY_SLOTS - 1, GameConst.EMPTY_SLOT);
+        m.setPartyCrew(GameConst.PARTY_SLOTS - 1, null);
         p.fleet = 0xfe;
         return true;
       }

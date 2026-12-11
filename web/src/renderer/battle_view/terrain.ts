@@ -58,7 +58,7 @@ export function battleModeFromTime(time: number, weather: number): "day" | "dawn
   const w = weather & 15;
   if (w === 1) return "storm";
   if (w === 3) return "overcast";
-  const t = time & 0xff;
+  const t = time;
   if (t >= 24 && t < 48) return "day";
   if (t >= 12 && t < 24) return "dawn";
   if (t >= 48 && t < 60) return "dusk";
@@ -489,8 +489,8 @@ export function drawTacticalMarks(
   }
 
   // 当前正在选格 (pickCell) 的鼠标/键盘呼吸金框
-  if (battle._pickActive && battle.c?.menu) {
-    const cur = battle.c.menu.cur;
+  if (battle._pickActive) {
+    const cur = battle._pickCursor;
     if (cur >= 0 && cur < 156) {
       const gx = ox + (cur % 13);
       const gy = oy + Math.floor(cur / 13);

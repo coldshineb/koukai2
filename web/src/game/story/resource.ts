@@ -29,10 +29,10 @@ function checkSteps(steps: unknown, where: string): void {
 export function parseStoryDoc(raw: unknown): StoryDoc {
   const doc = raw as StoryDoc;
   if (doc?.format !== STORY_FORMAT_VERSION || !Array.isArray(doc.chapters)) throw new Error("无效的剧情文件格式");
-  doc.chapters.forEach((ch, ci) => ch?.sections.forEach((sec, si) => {
+  doc.chapters.forEach((ch, chapterIndex) => ch?.sections.forEach((sec, sectionIndex) => {
     if (!sec) return;
-    for (const [key, h] of Object.entries(sec.handlers)) checkSteps((h as { steps?: StoryStep[] }).steps, `${doc.id}/${ci}/${si}/${key}`);
-    for (const t of sec.triggers) if (!Object.hasOwn(sec.handlers, t.handler)) throw new Error(`触发器指向不存在的 handler：${doc.id}/${ci}/${si}/${t.handler}`);
+    for (const [key, h] of Object.entries(sec.handlers)) checkSteps((h as { steps?: StoryStep[] }).steps, `${doc.id}/${chapterIndex}/${sectionIndex}/${key}`);
+    for (const t of sec.triggers) if (!Object.hasOwn(sec.handlers, t.handler)) throw new Error(`触发器指向不存在的 handler：${doc.id}/${chapterIndex}/${sectionIndex}/${t.handler}`);
   }));
   return doc;
 }

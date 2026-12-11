@@ -4,12 +4,7 @@ export const PORT_TEXT = {
   ally: "同盟港",
 } as const;
 
-export const TAVERN_TEXT = {
-  girlName: "〔%s〕\n",
-} as const;
-
 export const BARMAID_TEXT = {
-  s: "%s",
   cat: " (%s) ",
   imp: "重要度%s",
   itemHdr: "%s (%s) ",

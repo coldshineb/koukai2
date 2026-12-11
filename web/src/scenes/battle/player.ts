@@ -10,15 +10,15 @@ import type { BattleInfoTab, BattleInfoFleet, BattleInfoTarget } from "./types.t
 
 export const playerMethods = {
 
-  // ================= b8b1 玩家指令 =================
+  // 玩家指令
   async playerTurn(): Promise<number> {
     const menu = this.c.menu!;
     for (;;) {
       this.combat.routeStep = 0;
       const B = this.activeShipId;
-      this.combat.routeCells[0] = (this.combat.ship(B).cell) & 65535; this.combat.routeDirections[0] = (this.combat.ship(B).direction) & 255;
+      this.combat.routeCells[0] = this.combat.ship(B).cell; this.combat.routeDirections[0] = this.combat.ship(B).direction;
       const items = this.c.menuItems!(MenuId.NAVAL_BATTLE_COMMANDS);
-      this.enable();                                                    // b751
+      this.enable();
       const res = await this.ui.workbenches.runBattleTurnMenu(
         this,
         items,
@@ -37,31 +37,31 @@ export const playerMethods = {
         this._camOverride = null;
         this.c.scr.dirty = true;
       }
-      const ax = await this.command(res.cmd);                           // DS:8df4 远程函数表
-      if (ax) break;
+      const done = await this.command(res.cmd);                           // 远程函数表
+      if (done) break;
     }
-    return this.endCheck();                                             // a35e
+    return this.endCheck();
   },
 
   async command(r: number): Promise<number> {
     switch (r) {
-      case 0: return this.cmdMove();                                    // ad20
-      case 1: return this.attack();                                     // ad38 = ac7d
-      case 2: return this.cmdInfo();                                    // b258
-      case 3: return this.cmdSignal();                                  // b30f
-      case 4: return this.cmdOrders();                                  // b6db
-      case 5: return this.cmdStop();                                    // b6f2
+      case 0: return this.cmdMove();
+      case 1: return this.attack();
+      case 2: return this.cmdInfo();
+      case 3: return this.cmdSignal();
+      case 4: return this.cmdOrders();
+      case 5: return this.cmdStop();
       case 6: await this.sea.commandsObj().belongings(); this.ui.stage.syncBattleAfterSubscene(() => this.redraw()); return 0;
-      case 7: return this.cmdRetreat();                                 // b723
+      case 7: return this.cmdRetreat();
     }
     return 0;
   },
 
-  // ================= b258 情报 / b30f 信号 / b6db 作战 (RE_NOTES 30.15) =================
+  // 情报 / 信号 / 作战
   shipName(k: number): string {
     return nameItems(this.c, "shipSlots")[k & 0x0f] ?? "";
   },
-   // DS:091c 船链名
+   // 船链名
 
   async cmdInfo(): Promise<number> {
     await this.openBattleInfo("fleets", {});
@@ -69,9 +69,8 @@ export const playerMethods = {
   },
 
   buildBattleInfoTarget(tab: BattleInfoTab, entry: { shipPtr?: number } = {}): BattleInfoTarget {
-    const persons = this.c.persons!;
     const m = this.m;
-    const crew = Array.from({ length: this.sea.b.captainPool() }, (_, i) => persons[i] & 0xff);
+    const crew = this.sea.b.heroAndCrew();
     const friendlySide = this.combat.playerAttacks ? 0 : 1;
     const fleets: BattleInfoFleet[] = [];
     for (let k = 0; k < 4; k++) {
@@ -81,7 +80,7 @@ export const playerMethods = {
       const role = own ? "本方" : (k & 1) === friendlySide ? "盟友" : k >= 2 ? "敌方援军" : "敌方";
       const ships: number[] = [];
       for (let B = this.combat.fleet(E).flagshipId; B; B = this.combat.ship(B).nextShipId) if (this.combat.ship(B).slotRef) ships.push(B);
-      fleets.push({ ref, admiral: fleetByRef(m, ref).admiral, own, role, ships });
+      fleets.push({ ref, admiral: fleetByRef(m, ref).admiral!, own, role, ships });
     }
 
     const currentSide = this.activeFleetId;
@@ -129,34 +128,34 @@ export const playerMethods = {
     }
   },
 
-  // b30f 信号: 目前这艘 (旗舰) +0c bit3 / bit2 / bit0 切换 → 结束时抄给本方之后的每艘
+  // 信号: 目前这艘 (旗舰) +0c bit3 / bit2 / bit0 切换 → 结束时抄给本方之后的每艘
   async cmdSignal(): Promise<number> {
     const cur = this.activeShipId;
     await this.ui.workbenches.runBattleSignal?.(this, cur);
     for (let B = this.combat.ship(cur).nextShipId; B; B = this.combat.ship(B).nextShipId) {
       const f = this.combat.ship(cur).orders;
-      this.combat.ship(B).orders = ((this.combat.ship(B).orders & 0xf0) | (f & 0x0d) | ((f & 1) << 1)) & 255;
+      this.combat.ship(B).orders = (this.combat.ship(B).orders & 0xf0) | (f & 0x0d) | ((f & 1) << 1);
     }
     this.msgArea();
     return 0;
   },
 
-  // b6db 作战: b44a 选本方的船 → b61f, 直到取消
+  // 作战: 选本方的船, 直到取消
   async cmdOrders(): Promise<number> {
     for (;;) { const B = await this.pickOwn(); if (!B) return 0; await this.shipOrders(B); }
   },
 
-  // b44a: 缓冲 0 → a541 标记 → 0x305 → bb80 选格 → c2ee / c608
+  // 缓冲 0 → 标记 → 0x305 → 选格
   async pickOwn(): Promise<number> {
     this.mvFill(0);
-    if (!this.markOwn()) return 0;                                      // a541
+    if (!this.markOwn()) return 0;
     this.msgArea(); this.c.message!(MessageId.BattleSelectShip);
-    const B = await this.pickOwnCell();                                 // bb80
+    const B = await this.pickOwnCell();
     this.msgArea(); this.redraw();
     return B;
   },
 
-  // a541 目前这艘之后、本方窗口内的活船 → bd3f 1、缓冲 |= 0x80
+  // 目前这艘之后、本方窗口内的活船 → 1、缓冲 |= 0x80
   markOwn(): number {
     let any = 0;
     for (let B = this.combat.ship(this.activeShipId).nextShipId; B; B = this.combat.ship(B).nextShipId) {
@@ -168,9 +167,8 @@ export const playerMethods = {
     return any;
   },
 
-  // bb80 标记的格上 d52c 的本方船 (目前这艘之后); 取消 → 0
+  // 标记的格上 的本方船 (目前这艘之后); 取消 → 0
   async pickOwnCell(): Promise<number> {
-    this.cellRects();
     for (;;) {
       const c = await this.pickCell();
       if (c === -1) return 0;
@@ -179,23 +177,23 @@ export const playerMethods = {
     }
   },
 
-  // b61f 一艘船的命令
+  // 一艘船的命令
   async shipOrders(B: number): Promise<void> {
     await this.ui.workbenches.runBattleShipOrders?.(this, B);
     this.msgArea();
   },
 
-  // b5c4 指定对象: 缓冲 0 → a5c2 → 0x306 → bbcd → c2ee / c608
+  // 指定对象: 缓冲 0 → 0x306
   async pickTargetFor(): Promise<number> {
     this.mvFill(0);
-    if (!this.markEnemyVis()) return 0;                                 // a5c2
+    if (!this.markEnemyVis()) return 0;
     this.msgArea(); this.c.message!(MessageId.BattleSelectTarget);
-    const T = await this.pickEnemyCell();                               // bbcd
+    const T = await this.pickEnemyCell();
     this.msgArea(); this.redraw();
     return T;
   },
 
-  // a5c2 对方两方、窗口内的活船 → bd3f 2、缓冲 |= 0x80
+  // 对方两方、窗口内的活船 → 2、缓冲 |= 0x80
   markEnemyVis(): number {
     let any = 0, E = this.enemySide(this.activeShipId);
     for (let k = 0; k < 2; k++, E += 2)
@@ -208,9 +206,8 @@ export const playerMethods = {
     return any;
   },
 
-  // bbcd 标记的格上任何对方的船 (不看死活); 取消 → 0
+  // 标记的格上任何对方的船 (不看死活); 取消 → 0
   async pickEnemyCell(): Promise<number> {
-    this.cellRects();
     for (;;) {
       const c = await this.pickCell();
       if (c === -1) return 0;

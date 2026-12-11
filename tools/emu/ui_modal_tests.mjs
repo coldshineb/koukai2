@@ -44,12 +44,11 @@ export { NAME_CATALOG } from "../../web/src/text/name_catalog.ts";
 export { createNamedSaveSlot, namedWorldFromSave, validateSaveSlot } from "../../web/src/save/format.ts";
 export { TabKeepAlive, saveEmergencyAutoSnapshot } from "../../web/src/app/keep_alive.ts";
 export { createDefaultPrefs } from "../../web/src/platform/prefs.ts";
-export { setFoodRationPct, setWaterRationPct } from "../../web/src/model/world_helpers.ts";
 export { GameClock } from "../../web/src/app/clock.ts";
 export { GameUI } from "../../web/src/ui/presenter.ts";
 export { PortScene } from "../../web/src/scenes/port.ts";
 export { SeaScene } from "../../web/src/scenes/sea.ts";
-export { ListSelect, MenuSystem } from "../../web/src/ui/controls.ts";
+export { CellSelect, ListSelect, MenuSystem } from "../../web/src/ui/controls.ts";
 export { runDomDelegatePortPicker } from "../../web/src/ui/delegate_port_modal.ts";
 export { runDomPersonPicker } from "../../web/src/ui/person_picker_modal.ts";
 export { INFO_HUB_TAB, runDomInfoHub } from "../../web/src/ui/info_modal.ts";
@@ -65,7 +64,7 @@ export { computeAutoUiScale, resolveUiScaleFactor, applyUiScale, UI_SCALE_OPTION
 export { runDomSettingsModal } from "../../web/src/ui/settings_modal.ts";
 export { runDomSettings } from "../../web/src/ui/settings_controller.ts";
 export { findEditableTarget, showEditContextMenu, closeEditContextMenu, initEditContextMenu } from "../../web/src/ui/edit_context_menu.ts";
-export { pickCrewSpeaker, setHeroMoney, setPartySalaryUnit, setPortBuildDays, fleetShipSlot, heroFleet, heroOrDockSlot } from "../../web/src/model/world_helpers.ts";
+export { pickCrewSpeaker, setHeroMoney, setPartySalaryUnit, fleetShipSlot, heroFleet, heroOrDockSlot } from "../../web/src/model/world_helpers.ts";
 export { GameConst, ShipSlotFlag, SkillFlag } from "../../web/src/model/flags.ts";
 export { playUw2Ending, playGaidenEnding } from "../../web/src/ui/ending_player.ts";
 `,
@@ -639,10 +638,10 @@ await test("Monthly.salary uses non-blocking Shell notification in modern mode a
     const st = new M.GameState();
     const m = st.model;
     m.globals.hero = 0;
-    m.globals.port = M.GameConst.EMPTY_SLOT;
+    m.globals.port = null;
     m.globals.weather = 0;
     M.setHeroMoney(m, 5000);
-    for (let i = 0; i < M.GameConst.PARTY_SLOTS; i++) m.setPartyCrew(i, M.GameConst.EMPTY_SLOT);
+    for (let i = 0; i < M.GameConst.PARTY_SLOTS; i++) m.setPartyCrew(i, null);
     m.setPartyCrew(0, 1);
     M.setPartySalaryUnit(m, 0, 12); // salary = 120
     m.person(1).role = 4;
@@ -651,7 +650,6 @@ await test("Monthly.salary uses non-blocking Shell notification in modern mode a
 
     let waitCalls = 0;
     let classicCrewCalls = 0;
-    let winCloseCalls = 0;
     let lastMsgArgs = null;
 
     const salaryText = (id, total) => {
@@ -664,7 +662,6 @@ await test("Monthly.salary uses non-blocking Shell notification in modern mode a
         textOut: { puts: () => {} },
         sys: {},
         menu: { waitPrompt: async () => { waitCalls++; } },
-        win: { close: async () => { winCloseCalls++; } },
         scr: { wideRenderer, wideDialog: null },
         shell,
         art: { portraitUrl: id => `/portraits/${id}.png` },
@@ -857,10 +854,6 @@ function createHubHarness(M, withShips = true) {
 
   let waterPct = 100;
   let foodPct = 80;
-  const personsArr = new Uint8Array(16);
-  personsArr[0] = 0;
-  personsArr[1] = 1;
-  personsArr[2] = 2;
 
   const msgCalls = [];
   const stubMessage = (id, args) => {
@@ -872,7 +865,6 @@ function createHubHarness(M, withShips = true) {
   };
   const c = {
     names: gameNames,
-    persons: personsArr,
     art: null,
     textOut: { puts() {} },
     menu: { disabled: 0, count: 0, lineH: 0x10, waitRelease: async () => {} },
@@ -893,15 +885,14 @@ function createHubHarness(M, withShips = true) {
     m,
     st,
     T,
-    fleetShips: () => shipsCount,
-    captainPool: () => 2,
-    crewCount: () => 3,
+    fleetSlots: () => [0, 1, 2].slice(0, shipsCount),
+    heroAndCrew: () => [0, 1],
     shipSpeed: () => 20,
     cargoUsed: slot => {
       const cs = m.crewSlot(slot);
       let used = Math.trunc(cs.water / 10) + Math.trunc(cs.food / 10) + cs.material + cs.ammo;
       for (let k = 0; k < M.GameConst.CARGO_SLOTS; k++) {
-        if (cs.getCargoGoods(k) !== M.GameConst.EMPTY_SLOT) used += cs.getCargoAmts(k);
+        if (cs.getCargoGoods(k) !== null) used += cs.getCargoAmts(k);
       }
       return used;
     },
@@ -932,7 +923,7 @@ function createHubHarness(M, withShips = true) {
       try { fn(); } finally { c.textOut.putc = orig; }
       return (Uint8Array.from(buf));
     },
-    discList: () => 0,
+    knownDiscoveries: () => [],
     bestPort: g => (g === 0 ? 1 : 0),
     shipInfo: slot => {
       const sv = m.crewSlot(slot);
@@ -1138,11 +1129,11 @@ await test("Gaiden: collect a fourth ship, reassign sailors in batches, then sai
     const assets = { worldmap: new Uint8Array(0) };
     const c = Object.assign(cmd.c, {
       state: cmd.st, portAssets: assets, prefs: M.createDefaultPrefs(),
-      sys: { rng: { random: () => 0 } }, persons: new Array(80).fill(0),
+      sys: { rng: { random: () => 0 } },
     });
     assert.equal(c.prefs.fixSupplyMorale, true);
     const yard = new M.Buildings({ c, P: assets, panels() {} });
-    cmd.b.fleetShips = () => yard.fleetShips();
+    cmd.b.fleetSlots = () => yard.fleetSlots();
     const slots = [0, 1, 2, 3];
     const crew = () => slots.map(i => M.heroOrDockSlot(m, i).crew);
     for (const i of slots) {
@@ -1157,7 +1148,7 @@ await test("Gaiden: collect a fourth ship, reassign sailors in batches, then sai
       m.ship(i).maxCrew = 100;
       cs.food = cs.water = i === 0 ? 4000 : 0;
     }
-    M.setPortBuildDays(m.portEconomy(m.globals.port), 0);
+    m.portEconomy(m.globals.port).data.buildDays = 0;
     const clickText = (root, label) => findAll(root, el => el.tagName === "BUTTON" && el.textContent === label)[0].dispatch("click", {});
     const delivery = M.runDomShipyardWorkbench(yard);
     clickText(fakeBody, "领取新船");
@@ -1179,8 +1170,8 @@ await test("Gaiden: collect a fourth ship, reassign sailors in batches, then sai
     await hub;
     assert.deepEqual(crew(), [30, 20, 12, 20]);
 
-    m.globals.port = 0xff; m.globals.weather = 0;
-    M.setFoodRationPct(m, 100); M.setWaterRationPct(m, 100);
+    m.globals.port = null; m.globals.weather = 0;
+    m.party.foodRation = 100; m.party.waterRation = 100;
     const sea = new M.SeaScene(c, assets);
     for (let day = 0; day < 3; day++) { sea.foodDaily(); sea.waterDaily(); }
     assert.deepEqual(crew(), [30, 20, 12, 20], "no desertion after a healthy crew transfers to the new ship");
@@ -1253,9 +1244,6 @@ await test("ListSelect kind 5 opens structured delegate port picker with distanc
     m.port(100).region = 0x10;
 
     // Input order intentionally scrambled: [10 (长崎), 0 (里斯本), 100 (休达补给站)]
-    cmd.c.persons[0] = 10;
-    cmd.c.persons[1] = 0;
-    cmd.c.persons[2] = 100;
     cmd.c.state = cmd.st;
     cmd.c.scr = { wideRenderer: true };
     cmd.c.menu.waitRelease = async () => {};
@@ -1265,7 +1253,7 @@ await test("ListSelect kind 5 opens structured delegate port picker with distanc
     const ls = new M.ListSelect(cmd.c);
 
     // 1. Default distance sort puts 里斯本 (dist 4) first, 休达补给站 (dist 41) second, 长崎 (dist 860) third
-    const selPromise = ls.select(0x85, 3);
+    const selPromise = ls.select(0x85, [10, 0, 100]);
     await new Promise(r => setTimeout(r, 10));
 
     const portRows = () => findAll(fakeBody, el => el.classList?.contains("uw2-delegate-row"));
@@ -1282,7 +1270,7 @@ await test("ListSelect kind 5 opens structured delegate port picker with distanc
     assert.equal(portRows().length, 1, "supply filter shows only 休达补给站");
     assert.ok(findAll(portRows()[0], n => n.textContent === "休达补给站").length === 1);
 
-    // 3. Switch back to 全部 + Search "长崎" + confirm -> returns ORIGINAL index 0 (c.persons[0] === 10)!
+    // 3. Switch back to 全部 + Search "长崎" + confirm -> returns ORIGINAL index 0 (即港口 10)!
     filterChips[0].dispatch("click", {});
     const searchInput = findAll(fakeBody, el => el.classList?.contains("uw2-delegate-search"))[0];
     searchInput.value = "长崎";
@@ -1294,7 +1282,7 @@ await test("ListSelect kind 5 opens structured delegate port picker with distanc
     goBtn.dispatch("click", {});
 
     const pickedOriginalIdx = await selPromise;
-    assert.equal(pickedOriginalIdx, 0, "returns original index in c.persons matching 长崎 despite sorted/filtered display");
+    assert.equal(pickedOriginalIdx, 0, "returns original index matching 长崎 despite sorted/filtered display");
   });
 });
 
@@ -1367,16 +1355,13 @@ await test("ListSelect kind 9 opens modern person picker with skill filter, stat
     m.person(2).givenName = "恩里克";
     m.person(2).role = 2; m.person(2).skills = M.SkillFlag.ACCOUNTING; m.person(2).setStats(0, 60);
 
-    cmd.c.persons[0] = 0;
-    cmd.c.persons[1] = 2;
-    cmd.c.persons[2] = 1;
     cmd.c.state = cmd.st;
     cmd.c.scr = { wideRenderer: true };
     cmd.c.portAssets = {};
     cmd.c.menuItems = () => ["", "", "", "", "", "", "", "", "", "选择船员"];
     const ls = new M.ListSelect(cmd.c);
 
-    const selPromise = ls.select(0x89, 3, "任命助手");
+    const selPromise = ls.select(0x89, [0, 2, 1], "任命助手");
     await new Promise(r => setTimeout(r, 10));
 
     const persRows = () => findAll(fakeBody, el => el.classList?.contains("uw2-pers-pick-row"));
@@ -1418,7 +1403,7 @@ await test("ListSelect kind 9 opens modern person picker with skill filter, stat
 
     okBtn.dispatch("click", {});
     const pickedOrigIdx = await selPromise;
-    assert.equal(pickedOrigIdx, 2, "returns original index 2 in c.persons matching 罗柯");
+    assert.equal(pickedOrigIdx, 2, "returns original index 2 matching 罗柯");
   });
 });
 
@@ -1478,27 +1463,26 @@ await test("Shipyard workbench left lists match real quoted prices (950 / 9,900)
     m.shipType(1).price = 1000; m.shipType(1).durability = 34; m.shipType(1).shipClass = 1;
     m.shipType(1).capacity = 180; m.shipType(1).minCrew = 10; m.shipType(1).maxGuns = 20; m.shipType(1).turn = 90; m.shipType(1).propulsion = 70;
     m.usedShipCache(0).setShipTypes(0, 1);
-    for (let i = 1; i < 5; i++) m.usedShipCache(0).setShipTypes(i, 0xff);
+    for (let i = 1; i < 5; i++) m.usedShipCache(0).setShipTypes(i, null);
     m.port(0).name = "里斯本";
     m.ship(40).name = "轻木帆船";
     m.ship(41).name = "多桅小型帆船";
-    const personsArr = new Uint8Array(32);
     const bMock = {
       port: 0,
       st,
       c: {
-        art: null, persons: personsArr,
+        art: null,
         menuItems: () => Array.from({ length: 10 }, () => "项"),
         sys: { rng: { random: () => 0 } },
         portAssets: { data: { shipyard: { shipNames: ["轻木帆船"] }, build: { materials: ["b2", "b3"], figureheads: ["b1"] } } },
         message: () => {}, messageString: () => "", printfString: () => "", composeText: () => "", textOut: { putc() {} },
       },
-      T: { crewRoles: [], fmt: {} },
+      T: { crewRoles: [] },
       SY: {},
       BT: { availableShipTypeIds: [[0]] },
       priceIndex: () => 49, // priceIndex + 50 === 99 => 120 base mat=0 -> 950, 1000 used -> 9900
-      fleetShips: () => 0,
-      freeSlots: () => { personsArr[0] = 10; return 1; },
+      fleetSlots: () => [],
+      freeSlotList: () => [10],
       findMate: () => 1,
       roleMember: () => 0xff,
       cargoUsed: () => 0,
@@ -1660,7 +1644,7 @@ await test("syncDomWorldHud shows port nation, build countdown, and gates suppor
     // 港口 0：西班牙同盟港，主角声望 40 (<80) -> 警戒港，不泄露支持度
     m.port(0).region = 1;
     m.portEconomy(0).setInfluence(1, 88);
-    M.setPortBuildDays(m.portEconomy(0), 12);
+    m.portEconomy(0).data.buildDays = 12;
     m.heroInfo().setCountryStanding(1, 40);
     m.globals.port = 0;
 
@@ -1823,7 +1807,7 @@ await test("Wharf dock disables equip without role>2 mate and Shipyard delivery 
     m.globals.hero = 0; m.globals.port = 0; m.globals.money = 100000;
     m.country(0).capitalPort = 0;
     m.person(0).role = 1; m.person(0).fleet = 0;
-    for (let k = 0; k < M.GameConst.PARTY_SLOTS; k++) m.setPartyCrew(k, 0xff);
+    for (let k = 0; k < M.GameConst.PARTY_SLOTS; k++) m.setPartyCrew(k, null);
     m.setPartyCrew(0, 10); m.person(10).role = 2;
 
     m.port(0).name = "里斯本";
@@ -1870,16 +1854,15 @@ await test("Wharf dock disables equip without role>2 mate and Shipyard delivery 
     await pWharf;
 
     // 2) Shipyard 领取新船 with trade-in (remove mate -> needPickReplace=true, buildSlot 11 -> trade in slot 0)
-    m.setPartyCrew(0, 0xff);
+    m.setPartyCrew(0, null);
     ds10.flags = 0; ds10.ship = 0xff; m.crewSlot(10).captain = 0xff;
-    b.freeSlots();
-    const bs = c.persons[0];
+    const bs = b.freeSlotList()[0];
     const sb = M.heroOrDockSlot(m, bs);
     sb.flags = M.ShipSlotFlag.BUILDING; sb.ship = 5; sb.maxDurability = 50; sb.durability = 50;
     m.ship(5).type = 1; m.ship(5).maxCrew = 40; m.ship(5).maxGuns = 20; m.ship(5).maxCargo = 100;
     m.shipType(0).price = 100; m.shipType(1).price = 200;
     m.crewSlot(bs).captain = 0 | 0x80;
-    M.setPortBuildDays(m.portEconomy(0), 0);
+    m.portEconomy(0).data.buildDays = 0;
 
     const pSy = M.runDomShipyardWorkbench(b);
     await new Promise(r => setTimeout(r, 10));
@@ -1994,7 +1977,7 @@ await test("4K UI scale calculation, Electron/Web applyUiScale, and settings cho
     };
     const pModern = M.runDomSettings({
       prefs: testPrefs,
-      state: { model: { globals: { options: 0, seaScroll: 5, seaSpeed: 5, weather: 0 } } },
+      state: { model: { globals: { options: 0, weather: 0 } } },
       bgm: { song: 0xff, setPack: async () => {} },
     });
     await new Promise(r => setTimeout(r, 10));
@@ -2473,12 +2456,8 @@ await test("Modern ship-name editor uses its dialog directly and preserves a can
   assert.equal(ship.name, "勝利號");
 }));
 
-await test("Building distribution forwards cargo and Commands.winE2 opens one window layer", async () => {
+await test("Building distribution forwards cargo", async () => {
   assert.equal(typeof M.Buildings.prototype.distribute, "function", "distribute is installed on Buildings.prototype");
-  assert.equal(typeof M.Commands.prototype.winE2, "function", "winE2 exists on Commands.prototype");
-  let winOpens = 0;
-  M.Commands.prototype.winE2.call({ c: { win: { open: () => { winOpens++; } } } });
-  assert.equal(winOpens, 1);
   let captured = null;
   const fakeB = {
     ui: {
@@ -2526,7 +2505,6 @@ await test("ItemShop renders Buy/Sell and formats prices without a legacy data f
       names: gameNames,
       art: null,
       sys: { rng: { random: () => 0 } },
-      persons: new Array(0x50).fill(0),
       menuItems: () => ["D", "C", "B", "A", "S"],
       message: (id) => { c.textOut.puts(`msg:${id}`); },
       printf: (fmt, val) => { assert.equal(fmt, "%ld"); c.textOut.puts(` ${val}`); },
@@ -2548,7 +2526,6 @@ await test("ItemShop renders Buy/Sell and formats prices without a legacy data f
       p: { P: { data: {} }, panels() {} },
       BG: { itemTypes: ["武器", "武器"] },
       itemInfoLines: () => ["西洋剑"],
-      setPersons: (L) => { for (let i = 0; i < L.length; i++) c.persons[i] = L[i]; },
       after: () => { afterCalls++; },
     };
 
@@ -2825,7 +2802,7 @@ await test("Duel HUD renders plaques/tug-of-war/ticker, cleans move cards with w
   });
 });
 
-await test("MenuSystem customMenu keeps original grid navigation, disabled items, cancel & waitPrompt key wait", async () => {
+await test("Battle cell picker keeps hex grid navigation, cancel, and waitPrompt key wait", async () => {
   const makeSys = keys => {
     let armed = false;
     return {
@@ -2838,26 +2815,26 @@ await test("MenuSystem customMenu keeps original grid navigation, disabled items
       poll: async () => { if (keys.length) armed = true; },
       waitOrKeyTenths: async () => { if (!keys.length) return true; keys.shift(); return true; },
       rng: { random() {} },
-      
-      
     };
   };
-  const run = async (keys, setup, count, C, flags) => {
-    const menu = new M.MenuSystem({ sys: makeSys(keys), scr: {} });
-    setup?.(menu);
-    const r = await menu.customMenu(count, C, flags);
-    return { r, menu };
+  const run = async (keys, init, odd = false) => {
+    const sys = makeSys(keys);
+    const menu = new M.MenuSystem({ sys, scr: {} });
+    const cursor = [];
+    const r = await new M.CellSelect({ sys, scr: {}, menu }).selectBattleCell(init, odd, c => cursor.push(c));
+    return { r, cursor };
   };
-  // 3 列 × 2 行：右 → 1，下 → 4，确定 → 4
-  assert.equal((await run([0x1c, 0x1f, 0x0d], null, 6, 3, 1)).r, 4);
-  // 右边界换行：从 2 向右回到本行开头 0
-  assert.equal((await run([0x1c, 0x0d], m => { m.cur = 2; }, 6, 3, 3)).r, 0);
-  // 停用项不能确定；可取消时 Esc → 0xff，返回后 disabled 清零
-  const dis = await run([0x1c, 0x0d, 0x1b], m => { m.disabled = 1 << 1; }, 6, 3, 1);
-  assert.equal(dis.r, 0xff);
-  assert.equal(dis.menu.disabled, 0);
-  // 不可取消时 Esc 被忽略，继续选择
-  assert.equal((await run([0x1b, 0x1f, 0x0d], null, 6, 3, 0)).r, 3);
+  // 13 列：右 → 1，下 → 14，确定 → 14
+  const a = await run([0x1c, 0x1f, 0x0d], 0);
+  assert.equal(a.r, 14);
+  assert.ok(a.cursor.includes(1) && a.cursor.at(-1) === 14, "cursor callback follows every move");
+  // 右边界换行：从 12 向右回到本行开头 0
+  assert.equal((await run([0x1c, 0x0d], 12)).r, 0);
+  // Esc 取消
+  assert.equal((await run([0x1c, 0x1b], 0)).r, -1);
+  // 斜向键 3：偶数视口列 0 → 1，奇数视口列 0 → 14
+  assert.equal((await run([0x33, 0x0d], 0)).r, 1);
+  assert.equal((await run([0x33, 0x0d], 0, true)).r, 14);
   // 没有对话框时 waitPrompt 只等一次按键
   const keys = [0x0d];
   const menu = new M.MenuSystem({ sys: makeSys(keys), scr: {} });

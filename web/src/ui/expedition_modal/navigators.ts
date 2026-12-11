@@ -15,7 +15,7 @@ export function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
   const partySet = new Set<number>([g.hero]);
   for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
     const pid = m.partyCrew(i);
-    if (pid !== GameConst.EMPTY_SLOT) partySet.add(pid);
+    if (pid !== null) partySet.add(pid);
   }
   const admiralSet = new Set<number>();
   for (let f = 0; f < WorldConst.TOTAL_FLEETS; f++) {
@@ -80,7 +80,7 @@ export function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
     btn.className = `uw2-row-card ${pid === state.selectedPersonId ? "selected" : ""}`;
     const stayStr = partySet.has(pid)
       ? "在队"
-      : pv.stayPort < WorldConst.NORMAL_PORTS
+      : pv.stayPort !== null && pv.stayPort < WorldConst.NORMAL_PORTS
         ? decText(ctx, m.port(pv.stayPort).name)
         : `舰队#${pv.fleet}`;
     btn.innerHTML = `<span style="font-weight:700;">#${pid} ${rawName || `(${emptyLabel})`}</span>`
@@ -186,7 +186,7 @@ export function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
       roleSel.appendChild(o);
     });
     roleSel.addEventListener("change", () => {
-      pv.role = Number(roleSel.value) & 0xff;
+      pv.role = Number(roleSel.value);
       syncGameVisuals(ctx);
     });
     roleField.append(roleLbl, roleSel);
@@ -210,7 +210,7 @@ export function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
     const statFields = document.createElement("div");
     statFields.className = "uw2-exp-fields";
     for (let i = 0; i < 8; i++) {
-      statFields.appendChild(makeNumEditor(STAT_LABELS[i], pv.getStats(i), 1, 100, v => { pv.setStats(i, v & 0xff); syncGameVisuals(ctx); }));
+      statFields.appendChild(makeNumEditor(STAT_LABELS[i], pv.getStats(i), 1, 100, v => { pv.setStats(i, v); syncGameVisuals(ctx); }));
     }
     const skillsRow = document.createElement("div");
     skillsRow.className = "uw2-chip-row";

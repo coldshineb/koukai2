@@ -20,10 +20,6 @@ export const capMsg = (c: GameContext, id: number, ...args: PrintfArg[]) =>
 
 export const fmtMoneyPill = (money: number) => `金块 ${Math.trunc(money / 10000)}  ·  金币 ${money % 10000}`;
 
-export const plS16 = (v: number) => (v << 16) >> 16;
-export const plUmin = (a: number, b: number) => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);
-export const plUmax = (a: number, b: number) => ((b & 0xffff) >= (a & 0xffff) ? b & 0xffff : a & 0xffff);
-
 export function createWorkbenchShell(
   title: string, money: number, onClose: () => void, artUrl: string | null = null, onBack?: () => boolean,
 ) {

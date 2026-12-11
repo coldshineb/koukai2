@@ -334,7 +334,7 @@ function assignFlagship(m, shipTypeId, heroId) {
   cs.morale = 90;
   cs.figurehead = 0;
   for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-    cs.setCargoGoods(k, GameConst.EMPTY_SLOT);
+    cs.setCargoGoods(k, null);
     cs.setCargoAmts(k, 0);
   }
 
@@ -370,7 +370,7 @@ function extractChapterSnippet(chapObj, heroDef) {
   return found;
 }
 function equipStageGear(m, heroDef, ratio) {
-  for (let i = 0; i < GameConst.INV_SLOTS; i++) m.setInventory(i, GameConst.EMPTY_SLOT);
+  for (let i = 0; i < GameConst.INV_SLOTS; i++) m.setInventory(i, null);
   for (let i = 0; i < 100; i++) m.item(i).kindFlags &= ~ItemFlag.EQUIPPED;
 
   const isGaiden = heroDef.campaign === "gaiden";

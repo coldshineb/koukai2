@@ -5,7 +5,7 @@ import { getCountryExtra, getWorkState, setWorkCurParam, WorldConst } from "../.
 import { cleanText } from "../../text/text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import type { Office } from "../../scenes/office.ts";
-import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16 } from "./shared.ts";
+import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 
 const OFFICE_TABS = ["工作介绍", "各国情报"] as const;
 
@@ -19,13 +19,13 @@ function resolveJobHint(office: Office): QuestHint {
     const t = wk.targetItem;
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
       const v = m.inventory(i);
-      if (((v - t) & 0xff) === 0xf6 || v === t) { dx = 0; break; }
+      if (v === t - 10 || v === t) { dx = 0; break; }
     }
   }
   if (!dx || wk.curKind !== 0x0b) return { text: capMsg(c, 0x253) };
   if (wk.targetPort === 0xff) wk.targetPort = sys.rng.random(0x2a);
   const item = m.item(wk.targetItem).name;
-  if ((wk.targetPort & 0xff) === b.port) {
+  if (wk.targetPort === b.port) {
     const heroFleet = m.heroPerson().fleet;
     const joined = (who: number) => heroFleet !== GameConst.EMPTY_SLOT && m.person(who).fleet === heroFleet;
     const who = wk.targetPerson & 0xff;
@@ -33,12 +33,12 @@ function resolveJobHint(office: Office): QuestHint {
     // A known contact can change ports or sail in another fleet (rumors still track
     // them). Replace only a missing/unreachable contact or a member of our own fleet.
     if (!current || !(current.face & 0x20) || joined(who)
-        || (current.stayPort >= WorldConst.NORMAL_PORTS && current.fleet >= WorldConst.TOTAL_FLEETS)) {
+        || ((current.stayPort === null || current.stayPort >= WorldConst.NORMAL_PORTS) && current.fleet >= WorldConst.TOTAL_FLEETS)) {
       const far = sys.rng.random(wk.randRange + 1) !== 0;
       const preferred: number[] = [], alternate: number[] = [];
       for (let id = 0x4f; id < 0x78; id++) {
         const p = m.person(id);
-        if (p.stayPort >= WorldConst.NORMAL_PORTS || !(p.face & 0x20) || joined(id)) continue;
+        if (p.stayPort === null || p.stayPort >= WorldConst.NORMAL_PORTS || !(p.face & 0x20) || joined(id)) continue;
         ((p.stayPort >= 0x2a) === far ? preferred : alternate).push(id);
       }
       const pool = preferred.length ? preferred : alternate;
@@ -51,7 +51,7 @@ function resolveJobHint(office: Office): QuestHint {
     const p = m.person(wk.targetPerson & 0xff);
     return { text: `${capMsg(c, 0x254, item, p.givenName, p.familyName)}\n${capMsg(c, 0x255)}` };
   }
-  const q = wk.targetPort & 0xff, port = m.port(q);
+  const q = wk.targetPort, port = m.port(q);
   const posMsg = c.composeText!(t => {
     t.message(MessageId.PortLocationPrefix, port.name);
     b.latLong(port.x, port.y, t);
@@ -158,7 +158,7 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
           const list = document.createElement("div");
           list.className = "uw2-list-col";
           for (let i = 0; i < 3; i++) {
-            const k = wk.kindAt(i) & 0xff;
+            const k = wk.kindAt(i);
             const btn = document.createElement("button");
             btn.className = "uw2-row-card";
             btn.disabled = locked;
@@ -175,8 +175,8 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
           p.style.cssText = "font-size:14px;color:var(--uw2-ink);line-height:1.6;white-space:pre-line;";
 
           if (g.commonChap) {
-            if (plS16(wk.curKind) < 6) {
-              const tp = wk.targetPort & 0xff;
+            if (wk.curKind < 6) {
+              const tp = wk.targetPort;
               p.textContent = tp === b.port ? capMsg(c, 0x3a3) : capMsg(c, 0x152, office.portName(tp));
             } else {
               cachedHint ??= resolveJobHint(office);
@@ -283,7 +283,7 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
             top.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;";
             top.innerHTML =
               `<div>国力收益：<strong>${country.power}</strong></div>` +
-              `<div>贡献度：<strong style="color:${standing < 100 ? "#b83d3d" : "#247544"};">${standing < 100 ? "-" : ""}${Math.abs(plS16(contrib))}</strong></div>` +
+              `<div>贡献度：<strong style="color:${standing < 100 ? "#b83d3d" : "#247544"};">${standing < 100 ? "-" : ""}${Math.abs(contrib)}</strong></div>` +
               `<div style="grid-column:1/-1;color:var(--uw2-ink-muted);">${rivalTxt} ${portTxt}</div>`;
             box.appendChild(top);
 
@@ -292,7 +292,7 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
             for (let i = 0; i < 6; i++) {
               if (i === selNation) continue;
               const rel = country.getRelations(i);
-              const diff = plS16(0x1e - rel);
+              const diff = 0x1e - rel;
               const treaty = country.getTreaties(i);
               const tags: string[] = [];
               if (treaty & TreatyFlag.ALLY) tags.push("同盟");
@@ -326,10 +326,10 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
     }
     if (pickJobIdx >= 0) {
       const wk = getWorkState(m);
-      const k = wk.kindAt(pickJobIdx) & 0xff;
-      g.commonSec = (k + 1) & 0xff;
+      const k = wk.kindAt(pickJobIdx);
+      g.commonSec = k + 1;
       setWorkCurParam(m, wk.paramAt(pickJobIdx));
-      if (await office.event(6)) g.commonChap = getWorkState(m).curKind & 0xff;
+      if (await office.event(6)) g.commonChap = getWorkState(m).curKind;
       g.commonSec = 0;
       b.after();
       continue;

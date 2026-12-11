@@ -12,6 +12,10 @@ export interface NamedWorldState {
   runtime: WorldRuntime;
 }
 
+// 数字字段可以是 null（表示“没有”），和数字视为同一类
+const kind = (v: unknown): string => (v === null ? "number" : typeof v);
+const badNumber = (v: unknown): boolean => typeof v === "number" && !Number.isFinite(v);
+
 /** 在独立副本上验证形状，再原位复制，保留模型、数组与适配层引用。 */
 export function copyNamedFields(target: unknown, source: unknown, path = "state"): void {
   const storyPath = /\.story\.(hero|common)\.(values|flags)$/.exec(path);
@@ -22,7 +26,7 @@ export function copyNamedFields(target: unknown, source: unknown, path = "state"
       const value = target[i];
       if (value !== null && typeof value === "object") copyNamedFields(value, source[i], path + "[" + i + "]");
       else {
-        if (typeof source[i] !== typeof value || (typeof value === "number" && !Number.isFinite(source[i]))) throw new Error("存档字段类型异常：" + path);
+        if (kind(source[i]) !== kind(value) || badNumber(source[i])) throw new Error("存档字段类型异常：" + path);
         target[i] = source[i];
       }
     }
@@ -35,7 +39,7 @@ export function copyNamedFields(target: unknown, source: unknown, path = "state"
     const value = dst[key], next = src[key];
     if (value !== null && typeof value === "object") copyNamedFields(value, next, path + "." + key);
     else {
-      if (typeof next !== typeof value || (typeof value === "number" && !Number.isFinite(next))) throw new Error("存档字段类型异常：" + path + "." + key);
+      if (kind(next) !== kind(value) || badNumber(next)) throw new Error("存档字段类型异常：" + path + "." + key);
       dst[key] = next;
     }
   }

@@ -1,21 +1,20 @@
 // scenes/port/world.ts — PortScene: 场景绘制、碰撞与 NPC 移动
 // 这组方法由 port.ts 的 mixinMethods 挂到 PortScene.prototype 上； 方法里的 this 即 PortScene（ThisType）。
 import type { PortScene } from "../port.ts";
-import { GameConst } from "../../model/flags.ts";
 import { P_MAP_W, P_VIEW } from "./util.ts";
 
 export const worldMethods = {
 
-  // 615d 夜间 (时刻 < 12 或 >= 60)
+  // 夜间 (时刻 < 12 或 >= 60)
   night(): boolean {
     const t = this.time;
     return t < 12 || t >= 0x3c;
   },
 
-  // 1b3b6 依地区播放港口音乐
+  // 依地区播放港口音乐
   portBgm(): void {
     const T = [0, 0, 0, 1, 2, 1, 1, 1, 1, 2, 3, 4, 4];
-    const song = this.port < 100 ? T[this.m.portEconomy(this.port).priceRegion] + 10 : 15;
+    const song = this.port! < 100 ? T[this.m.portEconomy(this.port!).priceRegion] + 10 : 15;
     this.c.bgm.playSong(song);
   },
 
@@ -43,7 +42,7 @@ export const worldMethods = {
     this.ui.stage.clearOverlays();
     this.clearCache();
     this.drawHero(this.hx, this.hy, 2);
-    if (this.port !== 0xff) this.ui.stage.enterPort(this);
+    if (this.port !== null) this.ui.stage.enterPort(this);
     this.c.scr.dirty = true;
   },
 
@@ -57,11 +56,11 @@ export const worldMethods = {
   },
 
   async interior(_k: number): Promise<void> {
-    if (this.port === GameConst.EMPTY_SLOT) return;
+    if (this.port === null) return;
     await this.ui.stage.enterPortInterior(this);
   },
 
-  colonyChurch(): boolean { return this.port < 100 && this.P.portLayouts.ports[this.port].styleId === 2; },
+  colonyChurch(): boolean { return this.port! < 100 && this.P.portLayouts.ports[this.port!].styleId === 2; },
 
   // ================= 行人 =================
   outOfView(x: number, y: number): boolean {
@@ -104,19 +103,19 @@ export const worldMethods = {
     }
     const rng = this.c.sys.rng;
     const frames = (this._npcFrames ??= [0, 0, 0, 0]);
-    for (let si = 4; si < 8; si++) {
-      const n = this.npc(si);
+    for (let i = 4; i < 8; i++) {
+      const n = this.npc(i);
       if (this.outOfView(n.x, n.y)) {
-        frames[si - 4] = (this.toggle ^ si) & 1;
+        frames[i - 4] = (this.toggle ^ i) & 1;
         continue;
       }
       const f = rng.random(2);
-      frames[si - 4] = f;
+      frames[i - 4] = f;
       const fr = f + (n.d + 12) * 2;
       this.drawFigure(n.x - this.vx, n.y - this.vy, fr * 0x280);
     }
-    for (let di = 0; di < 4; di++) {
-      const n = this.npc(di);
+    for (let i = 0; i < 4; i++) {
+      const n = this.npc(i);
       let x = n.x;
       let y = n.y;
       const dir = rng.random(10) === 0 ? rng.random(4) : n.d;
@@ -124,19 +123,19 @@ export const worldMethods = {
         if (dir & 1) x = dir === 1 ? n.x + 1 : n.x - 1;
         else y = dir === 0 ? n.y - 1 : n.y + 1;
       }
-      const set = (di & 1) * 4 + dir + 4;
+      const set = (i & 1) * 4 + dir + 4;
       let nd: number;
       const stayOnRoad = !this.groundMap || this.npcSafeSpot(x, y);
-      if (!this.collide(di, x, y) && (x & 0xffff) < 0x5e && (y & 0xffff) < 0x5e && !this.blockedAt((y + 1) * P_MAP_W + x) && stayOnRoad) {
+      if (!this.collide(i, x, y) && x >= 0 && y >= 0 && x < 0x5e && y < 0x5e && !this.blockedAt((y + 1) * P_MAP_W + x) && stayOnRoad) {
         if (!this.outOfView(x, y)) this.drawFigure(x - this.vx, y - this.vy, set * 0x500 + (((x + y) & 1) === 0 ? 0x280 : 0));
-        this.setNpc(di, 0, x);
-        this.setNpc(di, 1, y);
+        this.setNpc(i, 0, x);
+        this.setNpc(i, 1, y);
         nd = dir;
       } else {
         if (!this.outOfView(n.x, n.y)) this.drawFigure(n.x - this.vx, n.y - this.vy, set * 0x500 + (((n.x + n.y) % 2) === 0 ? 0x280 : 0));
         nd = (rng.random(3) + dir - 1) & 3;
       }
-      this.setNpc(di, 2, nd);
+      this.setNpc(i, 2, nd);
     }
   },
 } satisfies ThisType<PortScene>;

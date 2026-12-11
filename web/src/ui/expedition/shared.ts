@@ -107,13 +107,13 @@ export function getPersonName(ctx: any, m: any, pid: number): string {
 export function formatLatLon(x: number, y: number): { lat: string; lon: string; full: string } {
   const sx = ((Math.round(x) % 0x870) + 0x870) % 0x870;
   const sy = Math.round(y);
-  let si = (sx + 0x7bd) % 0x870;
+  let lonOffset = (sx + 0x7bd) % 0x870;
   let ew = "东经";
-  if (si > 0x438) {
+  if (lonOffset > 0x438) {
     ew = "西经";
-    si = 0x870 - si;
+    lonOffset = 0x870 - lonOffset;
   }
-  const lonDeg = Math.round(si / 6);
+  const lonDeg = Math.round(lonOffset / 6);
   const dLat = 0x280 - sy;
   const ns = dLat >= 0 ? "北纬" : "南纬";
   const latDeg = Math.round(Math.abs(dLat) * 8 / 0x39);
@@ -123,7 +123,7 @@ export function formatLatLon(x: number, y: number): { lat: string; lon: string; 
 export function syncGameVisuals(ctx: any, msg?: string): void {
   const scene = ctx?.clock?.portScene;
   if (scene) {
-    if (scene.port !== GameConst.EMPTY_SLOT) scene.panels();
+    if (scene.port !== null) scene.panels();
     else scene.seaPanel();
     if (ctx.scr) ctx.scr.dirty = true;
   }

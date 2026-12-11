@@ -60,7 +60,7 @@ export function renderItemsTab(root: HTMLElement, ctx: any, refresh: () => void)
     const emptySlots: number[] = [];
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
       const id = m.inventory(i);
-      if (id === GameConst.EMPTY_SLOT) emptySlots.push(i);
+      if (id === null) emptySlots.push(i);
       else owned.add(id);
     }
     let added = 0;
@@ -90,10 +90,10 @@ export function renderItemsTab(root: HTMLElement, ctx: any, refresh: () => void)
     const kept: number[] = [];
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
       const id = m.inventory(i);
-      if (id !== GameConst.EMPTY_SLOT) kept.push(id);
+      if (id !== null) kept.push(id);
     }
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
-      m.setInventory(i, i < kept.length ? kept[i] : GameConst.EMPTY_SLOT);
+      m.setInventory(i, i < kept.length ? kept[i] : null);
     }
     syncGameVisuals(ctx, `已整理随身宝物（共 ${kept.length} 件）`);
     refresh();
@@ -103,9 +103,9 @@ export function renderItemsTab(root: HTMLElement, ctx: any, refresh: () => void)
   clearSelectedBtn.type = "button";
   clearSelectedBtn.className = "uw2-btn";
   clearSelectedBtn.textContent = "清空选中槽";
-  clearSelectedBtn.disabled = m.inventory(selectedSlot) === GameConst.EMPTY_SLOT;
+  clearSelectedBtn.disabled = m.inventory(selectedSlot) === null;
   clearSelectedBtn.addEventListener("click", () => {
-    m.setInventory(selectedSlot, GameConst.EMPTY_SLOT);
+    m.setInventory(selectedSlot, null);
     syncGameVisuals(ctx, `已清空槽位 #${selectedSlot + 1}`);
     refresh();
   });
@@ -122,7 +122,7 @@ export function renderItemsTab(root: HTMLElement, ctx: any, refresh: () => void)
 
   for (let i = 0; i < GameConst.INV_SLOTS; i++) {
     const id = m.inventory(i);
-    const isEmpty = id === GameConst.EMPTY_SLOT;
+    const isEmpty = id === null;
     const card = document.createElement("button");
     card.type = "button";
     card.className = `uw2-row-card ${selectedSlot === i ? "selected" : ""}`;
@@ -165,7 +165,7 @@ export function renderItemsTab(root: HTMLElement, ctx: any, refresh: () => void)
   const editorTitle = document.createElement("div");
   editorTitle.className = "uw2-pane-title";
 
-  if (curId === GameConst.EMPTY_SLOT) {
+  if (curId === null) {
     editorTitle.textContent = `当前选中：槽位 ${selectedSlot + 1}（空位）`;
     const hint = document.createElement("div");
     hint.className = "uw2-slot-sub";
@@ -211,7 +211,7 @@ export function renderItemsTab(root: HTMLElement, ctx: any, refresh: () => void)
     clearBtn.className = "uw2-btn";
     clearBtn.textContent = "清空此槽";
     clearBtn.addEventListener("click", () => {
-      m.setInventory(selectedSlot, GameConst.EMPTY_SLOT);
+      m.setInventory(selectedSlot, null);
       syncGameVisuals(ctx, `已清空槽位 #${selectedSlot + 1}`);
       refresh();
     });
@@ -301,7 +301,7 @@ export function renderItemsTab(root: HTMLElement, ctx: any, refresh: () => void)
       putEmptyBtn.addEventListener("click", () => {
         let target = -1;
         for (let i = 0; i < GameConst.INV_SLOTS; i++) {
-          if (m.inventory(i) === GameConst.EMPTY_SLOT) {
+          if (m.inventory(i) === null) {
             target = i;
             break;
           }

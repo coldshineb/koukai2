@@ -40,13 +40,13 @@ function captureScrollSnapshot(root: HTMLElement): ScrollSnapshot {
 
 function restoreScrollSnapshot(root: HTMLElement, snap: ScrollSnapshot, resetSelectors?: readonly string[]): void {
   root.scrollTop = snap.rootTop;
-  SCROLL_SELECTORS.forEach((sel, si) => {
+  SCROLL_SELECTORS.forEach((sel, selIdx) => {
     const next = root.querySelectorAll<HTMLElement>(sel);
     if (resetSelectors?.includes(sel)) {
       next.forEach(el => { el.scrollTop = 0; });
       return;
     }
-    const arr = snap.lists[si] ?? [];
+    const arr = snap.lists[selIdx] ?? [];
     for (let i = 0; i < Math.min(arr.length, next.length); i++) {
       next[i].scrollTop = arr[i];
     }
@@ -125,14 +125,14 @@ const COMPOSED_CACHE_MAX = 64;
 
 /** 渲染 5 层拼合随机头像 (part_a..e.png)，缓存命中时同步返回 dataURL */
 export function getComposedPortraitCached(type: number, parts: number): string | null {
-  const s = Math.max(0, Math.min(6, type & 0xffff));
-  return composedCache.get(`${s}_${parts & 0xffff}`) ?? null;
+  const s = Math.max(0, Math.min(6, type));
+  return composedCache.get(`${s}_${parts}`) ?? null;
 }
 
 export async function getComposedPortraitSrc(art: any, type: number, parts: number): Promise<string | null> {
   if (!art) return null;
-  const s = Math.max(0, Math.min(6, type & 0xffff));
-  const p = parts & 0xffff;
+  const s = Math.max(0, Math.min(6, type));
+  const p = parts;
   const key = `${s}_${p}`;
   if (composedCache.has(key)) return composedCache.get(key)!;
 
@@ -207,7 +207,7 @@ export async function getPersonPortraitSrc(
   const parts = rec.portrait;
   if (!(parts & 49152)) {
     const isGaiden = opts?.isGaiden ?? Boolean(art.hasOverlay);
-    let faceId = parts & 0xff;
+    let faceId = parts;
     if (isGaiden && faceId === 0) {
       if (opts?.personId === 0) faceId = 130;
       else if (opts?.personId === 1) faceId = 131;

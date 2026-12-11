@@ -3,14 +3,14 @@
 import type { PortScene } from "../port.ts";
 import { decodeCollisionRuns, decodeTileRuns, ENTRANCES } from "../../data/bin_json.ts";
 import { StorySession } from "../../game/story/session.ts";
-import { GameConst, TreatyFlag } from "../../model/flags.ts";
+import { TreatyFlag } from "../../model/flags.ts";
 import { Buildings } from "../buildings.ts";
 import { P_MAP_W, GAIDEN_EXTRA_HOUSES } from "./util.ts";
 import type { PropPlacement } from "./types.ts";
 
 export const loadingMethods = {
 
-  // ================= 进港 seg0:8c53 =================
+  // 进港
   async enter(opts: { immediate?: boolean } = {}): Promise<void> {
     const { palette } = this.c;
     const g = this.m.globals;
@@ -21,14 +21,14 @@ export const loadingMethods = {
     const immediate = !!opts.immediate;
     if (!immediate) await palette!.fadeBlack();
     const changedPort = g.lastPort !== this.port;
-    const enteringFromSea = g.lastPort === GameConst.EMPTY_SLOT;
+    const enteringFromSea = g.lastPort === null;
     this.loadEntrances();
-    this.loadPort();                                                  // 88e9 (先淡黑再切换港图与高清碰撞表，避免进港闪错图块及用旧港地图做 NPC 寻路)
+    this.loadPort();                                                  // (先淡黑再切换港图与高清碰撞表，避免进港闪错图块及用旧港地图做 NPC 寻路)
     await this.ui.stage.preloadPortAssets(this);
     if (changedPort) {
       if (enteringFromSea) {
         const ex = this.entrances.wharf[0];
-        const ey = this.doorEntryY(this.entrances.wharf[1]);  // [090a]/[090b] = 第 3 个入口 (码头)
+        const ey = this.doorEntryY(this.entrances.wharf[1]);  // 第 3 个入口 (码头)
         this.vy = ey - 13;
         this.vx = ex - 12;
         if (this.vx < 0) this.vx = 0;
@@ -37,7 +37,7 @@ export const loadingMethods = {
         else if (this.vy >= 0x48) this.vy = 0x48;
         this.hx = ex - this.vx;
         this.hy = ey - this.vy + 1;
-        this.initNpcs();                                              // 8b3b
+        this.initNpcs();
       }
       g.lastPort = this.port;
       this.talkCool = 10;
@@ -56,13 +56,13 @@ export const loadingMethods = {
     this.toggle = 0;
     this.c.scr.clear();
     this.viewBufOffset = this.vy * P_MAP_W + this.vx;
-    palette!.selectTimePalette(this.time, false, g.weather);          // 0fea:98ce = 1976e (先设置目标调色盘供文字取色)
+    palette!.selectTimePalette(this.time, false, g.weather);          // (先设置目标调色盘供文字取色)
     if (immediate) {
       palette!.cur.set(palette!.target);
       palette!.writeDAC();
     }
-    this.redraw();                                                    // 0fea:b303 = 1b1a3
-    this.panels();                                                    // 8894
+    this.redraw();
+    this.panels();
     this.ui.primitives.setDialog(null);
     this.ui.stage.enterPort(this);
     this.buildings ??= new Buildings(this);
@@ -78,13 +78,13 @@ export const loadingMethods = {
       }
     }
     this.needle = 0xff;
-    this.portBgm();                                                   // 0fea:b516 = 1b3b6
+    this.portBgm();
     if (!immediate) await palette!.fadeToTarget();
   },
 
   /** 建筑入口与现代港口布局来自同一份资源。 */
   loadEntrances(): void {
-    const m = Math.min(this.port, 100);
+    const m = Math.min(this.port!, 100);
     this.entrances = structuredClone(this.P.portLayouts.ports[m].entrances);
     const extra = this.m.isGaiden ? GAIDEN_EXTRA_HOUSES[m] : null;
     if (extra && this.entrances.house[0] >= 95) this.entrances.house = [extra.doorX, extra.doorY];
@@ -96,7 +96,7 @@ export const loadingMethods = {
 
   /** 现代港口布局是地形、碰撞、建筑和贴图的唯一来源。 */
   loadPort(): void {
-    const m = Math.min(this.port, 100);
+    const m = Math.min(this.port!, 100);
     const layoutPack = this.P.portLayouts;
     const layoutRec = layoutPack.ports[m];
     if (!layoutRec || !layoutPack.styles[layoutRec.styleId]) throw new Error("港口布局缺失：" + m);
@@ -189,45 +189,45 @@ export const loadingMethods = {
     }
   },
 
-  // 8b3b: 行人初始位置
+  // 行人初始位置
   initNpcs(): void {
-    for (let si = 0, di = 0; si < 4; si++) {
-      if (si === 3) di++;
-      const [x, y] = this.entrance(di + si);
+    for (let i = 0, skip = 0; i < 4; i++) {
+      if (i === 3) skip++;
+      const [x, y] = this.entrance(skip + i);
       if (x >= 0xfe || y >= 0xfe) {
-        this.setNpc(si, 0, 0xff);
-        this.setNpc(si, 1, 0xff);
-        this.setNpc(si, 2, 2);
-        this.setNpc(si + 4, 0, 0xff);
-        this.setNpc(si + 4, 1, 0xff);
-        this.setNpc(si + 4, 2, si);
+        this.setNpc(i, 0, 0xff);
+        this.setNpc(i, 1, 0xff);
+        this.setNpc(i, 2, 2);
+        this.setNpc(i + 4, 0, 0xff);
+        this.setNpc(i + 4, 1, 0xff);
+        this.setNpc(i + 4, 2, i);
         continue;
       }
-      this.setNpc(si, 0, x - 2);
-      this.setNpc(si, 1, y + 1);
-      this.setNpc(si, 2, 2);
-      this.setNpc(si + 4, 0, x + 2);
-      this.setNpc(si + 4, 1, y + 1);
-      this.setNpc(si + 4, 2, si);
-      if (si === 2) {
-        this.setNpc(si, 0, x);
-        this.setNpc(si, 1, y);
-        this.setNpc(si + 4, 0, 0xff);
-        this.setNpc(si + 4, 1, 0xff);
+      this.setNpc(i, 0, x - 2);
+      this.setNpc(i, 1, y + 1);
+      this.setNpc(i, 2, 2);
+      this.setNpc(i + 4, 0, x + 2);
+      this.setNpc(i + 4, 1, y + 1);
+      this.setNpc(i + 4, 2, i);
+      if (i === 2) {
+        this.setNpc(i, 0, x);
+        this.setNpc(i, 1, y);
+        this.setNpc(i + 4, 0, 0xff);
+        this.setNpc(i + 4, 1, 0xff);
       }
     }
     const m = this.m;
-    const nation = m.port(this.port).region & 7;
+    const nation = m.port(this.port!).region & 7;
     if (!this.night() && nation < 6) {
-      const di = m.heroPerson().face & 15;
+      const heroNation = m.heroPerson().face & 15;
       const wy = this.doorEntryY(this.entrances.wharf[1]);
-      if ((m.country(nation).getTreaties(di) & TreatyFlag.BLOCKADE)
+      if ((m.country(nation).getTreaties(heroNation) & TreatyFlag.BLOCKADE)
         && this.entrances.wharf[0] - this.hx === this.vx
         && wy - this.hy - this.vy + 1 === 0) {
-        for (let si = 0; si < 3; si++) {
-          this.setNpc(si + 4, 0, (si - 1) * 2 + this.entrances.wharf[0]);
-          this.setNpc(si + 4, 1, (si % 2) + wy + 2);
-          this.setNpc(si + 4, 2, 2);
+        for (let i = 0; i < 3; i++) {
+          this.setNpc(i + 4, 0, (i - 1) * 2 + this.entrances.wharf[0]);
+          this.setNpc(i + 4, 1, (i % 2) + wy + 2);
+          this.setNpc(i + 4, 2, 2);
         }
       }
     }
@@ -268,7 +268,7 @@ export const loadingMethods = {
   /** 重整 NPC */
   placeNpcsCleanly(): void {
     if (!this.groundMap || !this.solidMap) return;
-    if (this.port >= 100) {
+    if (this.port! >= 100) {
       for (let idx = 0; idx < 8; idx++) {
         this.setNpc(idx, 0, 0xff);
         this.setNpc(idx, 1, 0xff);
@@ -327,7 +327,7 @@ export const loadingMethods = {
       while (head < tail) {
         const cur = q[head++];
         const cx = cur % P_MAP_W;
-        const cy = (cur / P_MAP_W) | 0;
+        const cy = Math.trunc(cur / P_MAP_W);
         if (cy > 0) {
           const idx = cur - P_MAP_W;
           if (!seen[idx] && !npcBlk[idx] && !this.blockedAt(cur)) { seen[idx] = 1; q[tail++] = idx; }
@@ -361,7 +361,7 @@ export const loadingMethods = {
       if (cur.x >= 0xfe || cur.y >= 0xfe) continue;
       const prefK = UW2_NPC_ANCHOR[idx];
       const k = this.entrance(prefK)[0] < 0x5f ? prefK : (fallbackAnchors[idx % Math.max(1, fallbackAnchors.length)] ?? 3);
-      const ax = this.entrance(k)[0];
+      const doorX = this.entrance(k)[0];
       const ay = this.entrance(k)[1];
       const isStanding = idx >= 4;
       let best: [number, number] | null = null;
@@ -370,7 +370,7 @@ export const loadingMethods = {
         for (const [ox, oy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
           const nx = tx + ox;
           const ny = ty + oy;
-          if ((nx & 0xffff) < 0x5e && (ny & 0xffff) < 0x5e && !this.blockedAt((ny + 1) * P_MAP_W + nx) && this.npcSafeSpot(nx, ny, false)) {
+          if (nx >= 0 && ny >= 0 && nx < 0x5e && ny < 0x5e && !this.blockedAt((ny + 1) * P_MAP_W + nx) && this.npcSafeSpot(nx, ny, false)) {
             dirs++;
           }
         }
@@ -386,7 +386,7 @@ export const loadingMethods = {
       for (const minDirs of isStanding ? [0] : [2, 1, 0]) {
         for (const dy of dyOrder) {
           for (const side of sideOrder) {
-            const tx = ax + side;
+            const tx = doorX + side;
             const ty = ay + dy;
             if (!canPlace(tx, ty, minDirs)) continue;
             best = [tx, ty];
@@ -399,7 +399,7 @@ export const loadingMethods = {
           for (let oy = -r; oy <= r && !best; oy++) {
             for (let ox = -r; ox <= r && !best; ox++) {
               if (Math.abs(ox) !== r && Math.abs(oy) !== r) continue;
-              const tx = ax + ox;
+              const tx = doorX + ox;
               const ty = ay + oy;
               if (canPlace(tx, ty, minDirs)) best = [tx, ty];
             }

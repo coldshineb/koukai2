@@ -48,7 +48,6 @@ import { getSharedStageRenderer, recoverSharedStageOnForeground } from "./render
 import { releaseWorldRendererCaches } from "./renderer/world.ts";
 import { maybeRunStartupUpdateCheck } from "./platform/updater.ts";
 import { createTabKeepAlive, saveEmergencyAutoSnapshot } from "./app/keep_alive.ts";
-import { GameConst } from "./model/flags.ts";
 
 const ASSETS = "./assets";
 const canvas = document.getElementById("screen") as HTMLCanvasElement;
@@ -189,7 +188,7 @@ shell = new Shell({
       if (!canSaveLiveGame()) throw new Error("当前界面暂不支持直接保存");
       const snap = ctx.state.captureNamedState();
       Object.assign(snap.globals, ctx.rt!);
-      if (snap.globals.port !== GameConst.EMPTY_SLOT && snap.globals.lastPort !== GameConst.EMPTY_SLOT) {
+      if (snap.globals.port !== null && snap.globals.lastPort !== null) {
         snap.globals.lastPort = 130; // 读档后的港口刷新标记
       }
       f.saveNamed(slotIndex, snap, ctx.state.extraTradeLogs);

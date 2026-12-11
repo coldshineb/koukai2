@@ -160,7 +160,7 @@ function hasFleetGoodsQty(m: any, goodsId: number, needQty: number): boolean {
 }
 
 function getGoodsName(ctx: any, goodsId: number): string {
-  const id = goodsId & 0xff;
+  const id = goodsId;
   const gn = ctx?.gaidenAssets?.scriptNames?.goods;
   if (gn?.[id]) return gn[id];
   const p = ctx?.seaScene ?? ctx?.portScene;
@@ -169,13 +169,13 @@ function getGoodsName(ctx: any, goodsId: number): string {
 }
 
 function getPortName(m: any, portId: number): string {
-  const id = portId & 0xff;
+  const id = portId;
   if (id >= 130) return "";
   return cleanText(m.port(id).name);
 }
 
 function getPersonFullName(m: any, personId: number): string {
-  const id = personId & 0xff;
+  const id = personId;
   if (id >= 120) return "";
   const pv = m.person(id);
   const g = cleanText(pv.givenName);
@@ -184,13 +184,13 @@ function getPersonFullName(m: any, personId: number): string {
 }
 
 function getItemName(m: any, itemId: number): string {
-  const id = itemId & 0xff;
+  const id = itemId;
   if (id >= 100) return `宝物#${id}`;
   return cleanText(m.item(id).name);
 }
 
 function getNationName(ctx: any, nationId: number): string {
-  const id = nationId & 0xff;
+  const id = nationId;
   if (id < GAIDEN_NATION_NAMES.length) return GAIDEN_NATION_NAMES[id];
   const p = ctx?.seaScene ?? ctx?.portScene;
   if (p?.nations?.[id]) return cleanText(p.nations[id]);
@@ -243,7 +243,7 @@ export function getMirandaCurrentTask(ctx: any, m: any): string | null {
       return disc(0x18) ? "向朱亚诺教授报告湿婆神像。" : "去印度寻找艺术品。";
     case 8: {
       if (sec < 2 || getHeroProgress(m, "miranda.purchaseStage") !== 2) return null;
-      const gid = getHeroProgress(m, "miranda.requestedGoods") & 0xff;
+      const gid = getHeroProgress(m, "miranda.requestedGoods");
       const qty = getHeroProgress(m, "miranda.remainingGoods");
       const gname = getGoodsName(ctx, gid);
       return hasFleetGoodsQty(m, gid, qty) ? `给朱亚诺教授送去${gname}。` : `购入${qty}箱${gname}。`;
@@ -321,8 +321,8 @@ export function getGaidenGuildWork(ctx: any, m: any): string | null {
   if (!m.globals.commonChap) return null;
   const sec = m.globals.commonSec;
   const kind = getCommonProgress(m, "contractKind");
-  const srcPort = getCommonProgress(m, "contractOriginPort") & 0xff;
-  const dstVal = getCommonProgress(m, "contractDestination") & 0xff;
+  const srcPort = getCommonProgress(m, "contractOriginPort");
+  const dstVal = getCommonProgress(m, "contractDestination");
   const param = getCommonProgress(m, "contractSubject");
   const qty = getCommonProgress(m, "contractQuantity");
   const reward = getCommonProgress(m, "contractReward");

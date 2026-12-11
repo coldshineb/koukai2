@@ -1,9 +1,9 @@
 import { DIRECTIONS, type ClimateCell, type CurrentCell, WeatherHazard, WeatherRisk } from "../data/bin_json.ts";
-// app/clock.ts — 游戏主循环与时间推进 (MAIN.EXE 0FEA 段 1623a..162e1, 1b2ba, 1b1d2, 1a011, 1603c/16003; 1fd9:32c4)
-// 时间: 年 [0532]  月 [0533] (0..11)  日 [0534]  时刻 [0535] (0..71, 每格 20 分钟); 存盘内的起点 [0caa..0cad]
-// 每个时刻: 1a011 风向/天候 → 1b1d2 (港口: 调色盘 + 港口行动, 返回消耗的时刻) → 舰队 AI (每格处理一支舰队, 1ac19)
-// 舰队 AI 1ac19 → game/fleetai.ts、月末 18ff5 / 年末 16126 → game/monthly.ts (docs/RE_NOTES.md 第 29 节)
-// 海上部分 (出海 851f、海上时刻 1fd9:13c1 / 1afe8 / 2e09:38ec、海上移动 6cfc / 2e09:2f3d、每日 195b6、天候 19a99 / 19f48、剧本 2e09:55c2) → scenes/sea.js
+// app/clock.ts — 游戏主循环与时间推进
+// 时间: 年 月 (0..11) 日 时刻 (0..71, 每格 20 分钟); 存盘内的起点
+// 每个时刻: 风向/天候 → (港口: 调色盘 + 港口行动, 返回消耗的时刻) → 舰队 AI (每格处理一支舰队)
+// 舰队 AI → game/fleetai.ts、月末 / 年末 → game/monthly.ts
+// 海上部分 (出海、海上时刻 /、海上移动 /、每日、天候 /、剧本) → scenes/sea.js
 import type { GameClockRuntime, GameContext } from "../ports/context.ts";
 import { Palette } from "./palette.ts";
 import { loadPortAssets } from "../scenes/port.ts";
@@ -14,18 +14,9 @@ import { Monthly } from "../game/monthly.ts";
 import { DAYS_IN_MONTH } from "../game/calendar.ts";
 import { mainEnding } from "./endgame.ts";
 import { runGaidenEnding } from "../game/gaiden_ending.ts";
-import { GameConst } from "../model/flags.ts";
 import { completePendingStoryCrew } from "../model/story/crew.ts";
 import type { FleetView, WorldModel } from "../model/schema_views.ts";
-import {
-  getDaysAtSea,
-  getPortEcoExtra,
-  getSeaCooldown,
-  setDaysAtSea,
-  setPortBuildDays,
-  setSeaCooldown,
-  setWindCurrent,
-} from "../model/world_helpers.ts";
+import { getPortEcoExtra } from "../model/world_helpers.ts";
 import { getUI } from "../ports/protocol.ts";
 import type { GameState } from "../model/state.ts";
 
@@ -54,7 +45,7 @@ export class GameClock {
     return this.mon?.ai === ai ? this.mon! : (this.mon = new Monthly(ai));
   }
 
-  // 1b2ba: [c2ea] = k、1ac19(舰队 k) — 测试时 ctx.noFleetAI (原版的 1ac19 改成直接返回) 两边都略过
+  // 测试时 ctx.noFleetAI (原版的 改成直接返回) 两边都略过
   async fleetDaily(k: number): Promise<void> {
     if (this.c.noFleetAI) return;
     const ai = this.portScene.ai;
@@ -62,25 +53,24 @@ export class GameClock {
     await ai.daily(this.m.fleet(k));
   }
 
-  // 1b39a 中止标志 (月/日/时刻 >= F0)
+  // 中止标志 (月/日/时刻 >= F0)
   abort(): boolean {
     const r = this.rt;
     return r.month >= 0xf0 || r.day >= 0xf0 || r.time >= 0xf0;
   }
 
-  // 16003 闰年: 原版只在 (1500+年) 同时被 4 与 100 整除且 %400==0 时才算闰年 (照搬)
+  // 闰年: 原版只在 (1500+年) 同时被 4 与 100 整除且 %400==0 时才算闰年 (照搬)
   leap(): number {
     const y = this.rt.year + 0x5dc;
     return y % 4 === 0 && y % 100 === 0 ? (y % 400 === 0 ? 1 : 0) : 0;
   }
 
-  // 1603c
   daysInMonth(): number {
     const d = DAYS_IN_MONTH[this.rt.month];
     return this.rt.month === 1 && this.leap() ? d + 1 : d;
   }
 
-  // 1fd9:32c4 舰队所在海域的风向 ([0400]) 与海流 ([0404]); 各 30×15 格 (每格 = 3×3 个 24 单位)
+  // 舰队所在海域的风向 与海流; 各 30×15 格 (每格 = 3×3 个 24 单位)
   windAt(fl: FleetView): [ClimateCell, CurrentCell] {
     const row = Math.floor(fl.y / 72), col = Math.floor(fl.x / 72);
     const grid = this.c.portAssets?.wind;
@@ -92,7 +82,7 @@ export class GameClock {
     ];
   }
 
-  // 1a011 风向与天候
+  // 风向与天候
   async weather(): Promise<void> {
     const m = this.m;
     const g = m.globals;
@@ -104,40 +94,40 @@ export class GameClock {
       v = (g.portFlags & 63) | (w0.risk << 6);
     } else {
       const sum = rng.random(2) + w0.strength;
-      const mn = sum > 7 ? 7 : sum;                                                   // seg0:4d7c 无号最小值
-      const si = rng.random(3);
+      const mn = sum > 7 ? 7 : sum;                                                   // 无号最小值
+      const turn = rng.random(3);
       const a = rng.random(5);
-      const direction = (w0.direction + (a >> 2) * (si - 1) + 8) % 8;
+      const direction = (w0.direction + (a >> 2) * (turn - 1) + 8) % 8;
       v = direction * 8 + mn;
     }
     g.portFlags = v;
     // 世界状态组合标志仍与剧本字段一致。
-    setWindCurrent(m, w2.strength | w2.direction << 3 | w2.hazard << 6);
-    // 19ba1: 只做计算, 不改状态
-    if (g.port === GameConst.EMPTY_SLOT) {
+    m.globals.windCur = w2.strength | w2.direction << 3 | w2.hazard << 6;
+    // 只做计算, 不改状态
+    if (g.port === null) {
       const sea = this.portScene;
       if (g.weather & 15) {
         this.c.palette!.selectTimePalette(this.rt.time, true, g.weather);
-        this.c.palette!.fadeState = 1;                                                // 1976e, [a4aa] = 1
+        this.c.palette!.fadeState = 1;
       }
-      if (g.weather & 15) await sea.weatherOngoing();                                 // 19f48
-      if (!(g.weather & 15)) await sea.weatherStart();                                // 19a99
+      if (g.weather & 15) await sea.weatherOngoing();
+      if (!(g.weather & 15)) await sea.weatherStart();
     } else {
       g.weather &= 0xf0;
     }
   }
 
-  // 1b1d2 一个时刻 (港口)
+  // 一个时刻 (港口)
   async slot(): Promise<void> {
     completePendingStoryCrew(this.m);
     const palette = this.c.palette!;
     const g = this.m.globals;
-    switch (palette.fadeState) {                                                      // [a4aa]
+    switch (palette.fadeState) {
       case 0:
         if (!(g.weather & 15)) palette.fadeState = palette.timeTransition(this.rt.time);
         break;
       case 1:
-        palette.fadeState = g.port === GameConst.EMPTY_SLOT
+        palette.fadeState = g.port === null
           ? palette.fadeStepSync(palette.target)
           : await palette.fadeStepTarget();
         break;
@@ -146,36 +136,36 @@ export class GameClock {
         await palette.fadeToTarget();
         break;
     }
-    if (g.port === GameConst.EMPTY_SLOT) {                                            // 1b284 海上
+    if (g.port === null) {                                            // 海上
       const sea = this.portScene;
-      await sea.seaInput();                                                           // 1fd9:13c1 = 21151
+      await sea.seaInput();
       if (this.abort()) return;
       if (sea._pendingTeleportPort !== undefined) {
         const pid = sea._pendingTeleportPort;
         sea._pendingTeleportPort = undefined;
-        g.port = pid & 0xff;
-        g.lastPort = GameConst.EMPTY_SLOT;
+        g.port = pid;
+        g.lastPort = null;
         await sea.enter();
         return;
       }
       sea.beginSeaStepSnapshot?.();
-      await sea.fleetsMove();                                                         // 1afe8
+      await sea.fleetsMove();
       if (palette.ending) return;
-      await sea.heroMove();                                                           // 2e09:38ec = 3197c
+      await sea.heroMove();
       sea.commitSeaStepSnapshot?.();
-      this.rt.time = (this.rt.time + 1) & 0xff;
+      this.rt.time = this.rt.time + 1;
       return;
     }
     palette.selectTimePalette(this.rt.time, false, g.weather);
     await palette.fadeToTarget();
-    this.rt.time = (this.rt.time + await this.portScene.action()) & 0xff;             // 1bb07
+    this.rt.time = this.rt.time + await this.portScene.action();
     if (this.abort()) return;
     if (this.portScene._pendingTeleportSea) {
       this.portScene._pendingTeleportSea = undefined;
       await this.portScene.enterSea({ fromPort: true });
       return;
     }
-    if (g.port !== GameConst.EMPTY_SLOT) this.portScene.redraw();                     // 1b1a3
+    if (g.port !== null) this.portScene.redraw();
     if (g.dailyFlags & 0x80) {
       this.rt.time = 0x48;
     } else {
@@ -185,15 +175,15 @@ export class GameClock {
     palette.fadeState = 1;
   }
 
-  // 1b2ba 一天
+  // 一天
   async day(): Promise<void> {
     const m = this.m;
     const g = m.globals;
     const palette = this.c.palette!;
-    if (g.port === GameConst.EMPTY_SLOT && !this.c.noEvents) {                        // 2e09:55c2(0xa0, 出港天数) → 2e09:5546
+    if (g.port === null && !this.c.noEvents) {
       const sc = (this.c.events ??= new StorySession(this.c));
       sc.scene = this.portScene;
-      if (await sc.check(ENV_HERO, 0xa0, getDaysAtSea(m))) {
+      if (await sc.check(ENV_HERO, 0xa0, m.globals.daysAtSea)) {
         await sc.run(ENV_HERO);
         await palette.fadeToTarget();
       }
@@ -206,17 +196,17 @@ export class GameClock {
       await this.slot();
       if (this.abort()) return;
       for (; t < this.rt.time; t++) if (t < 0x46) await this.fleetDaily(t);
-      if (!palette.ending && g.port === GameConst.EMPTY_SLOT) {
+      if (!palette.ending && g.port === null) {
         await this.portScene.seaTick();
-        await this.portScene.discover();                                              // 6cfc / 2e09:2f3d
+        await this.portScene.discover();
       }
     }
     if (palette.ending) return;
-    await this.dayEnd();                                                              // 19717
+    await this.dayEnd();
     for (t = 0; t < g.time; t++) if (t < 0x46) await this.fleetDaily(t);
   }
 
-  // 19717 一天结束
+  // 一天结束
   async dayEnd(): Promise<void> {
     const m = this.m;
     const g = m.globals;
@@ -224,20 +214,19 @@ export class GameClock {
     this.c.innWakeSlot = undefined;
     g.weather &= 0x7f;
     g.dailyFlags = 0;
-    setDaysAtSea(m, getDaysAtSea(m) + 1);
-    await this.portScene.seaDaily();                                                  // 195d2 → 195b6 (只在海上)
-    this.portsDaily();                                                                // 19648
-    for (let i = 0; i < 30; i++) {                                                    // 196ef 酒吧女郎
+    m.globals.daysAtSea++;
+    await this.portScene.seaDaily();                                                  // (只在海上)
+    this.portsDaily();
+    for (let i = 0; i < 30; i++) {                                                    // 酒吧女郎
       const bm = m.barmaid(i);
       const v = bm.questDays;
-      if (v !== GameConst.EMPTY_SLOT && v !== 0) bm.questDays = v - 1;
+      if (v !== null && v !== 0) bm.questDays = v - 1;
     }
-    const cd = getSeaCooldown(m);
-    if (cd) setSeaCooldown(m, cd - 1);
-    this.portScene.seaPanel();                                                        // 8067 (在港时不做任何事)
+    if (g.stormCooldown) g.stormCooldown--;
+    this.portScene.seaPanel();                                                        // (在港时不做任何事)
   }
 
-  // 19648 各港每日: 支持度 >= 75 的国家取得该港; 所属国支持度 < 75 时变成无所属 (6);
+  // 各港每日: 支持度 >= 75 的国家取得该港; 所属国支持度 < 75 时变成无所属 (6)
   //   bit3 (待开发) 的港在商业价值 >= 150 时清除 bit3 并使 10 项物价各增加 min(random(5)+10, 100-值); [港+23] 倒数
   portsDaily(): void {
     const m = this.m;
@@ -248,27 +237,27 @@ export class GameClock {
       for (let i = 0; i < 6; i++) {
         const nat = port.region & 7;
         if (eco.getInfluence(i) >= 75) {
-          if (nat !== i) {                                                            // 195d7
+          if (nat !== i) {
             port.region = (port.region & 0xf8) | i;
             if (eco.commerce < 150 && p > 41) port.region |= 8;
           }
         } else if (nat === i) {
-          port.region = (port.region & 0xf6) | 6;                                     // 19602
+          port.region = (port.region & 0xf6) | 6;
         }
       }
-      if ((port.region & 8) && eco.commerce >= 150) {                                 // 1960d
+      if ((port.region & 8) && eco.commerce >= 150) {
         port.region &= 0xf7;
         for (let k = 0; k < 10; k++) {
           const v = eco.getPrices(k);
-          eco.setPrices(k, v + Math.min(rng.random(5) + 10, (100 - v) & 0xffff));
+          eco.setPrices(k, v + Math.min(rng.random(5) + 10, 100 - v));
         }
       }
       const c = getPortEcoExtra(eco).buildDays;
-      if (c !== GameConst.EMPTY_SLOT) setPortBuildDays(eco, c - Math.min(1, c));
+      if (c !== null) eco.data.buildDays = c - Math.min(1, c);
     }
   }
 
-  // 17546 后半 (1721f) + 1623a 主循环
+  // 后半 + 主循环
   async run(): Promise<void> {
     this.c.clock = this;
     const palette = this.c.palette!;
@@ -280,8 +269,8 @@ export class GameClock {
     const ui = getUI(this.c);
     for (;;) {
       const fromTitle = ui.stage.hasActiveTitleScreen();
-      if (g.port !== GameConst.EMPTY_SLOT) await this.portScene.enter({ immediate: fromTitle });   // 1721f: 8c53 进港
-      else await this.portScene.enterSea({ immediate: fromTitle });                                //        851f 出海
+      if (g.port !== null) await this.portScene.enter({ immediate: fromTitle });   // 进港
+      else await this.portScene.enterSea({ immediate: fromTitle });                                //        出海
       if (fromTitle) {
         palette.cur.set(palette.target);
         palette.writeDAC();
@@ -313,10 +302,10 @@ export class GameClock {
         await palette.fadeToTarget();
         continue;
       }
-      // 162c8: [03ea] ≠ 0 → 隐藏光标、淡出 (此时 99f2 因 [03ea] ≠ 0 不动作) → 1764f 结束处理 → 1757d 回到标题
+      // 隐藏光标、淡出 (此时 因 不动作) → 结束处理 → 回到标题
       await palette.fadeBlack();
       if (!await this.ending(palette.ending)) return;
-      // 1757d: 171a2(0) 标题 (重新加载初始状态) → 1721f 进港
+      // 标题 (重新加载初始状态) → 进港
       const r = await new Title(this.c).run(true);
       if (r !== 1) return;
       this.portScene = new SeaScene(this.c, this.c.portAssets);
@@ -325,7 +314,7 @@ export class GameClock {
     }
   }
 
-  // 1764f 结束处理 (RE_NOTES 30.13)
+  // 结束处理
   async ending(code: number): Promise<boolean> {
     const scr = this.c.scr!;
     const palette = this.c.palette!;
@@ -336,7 +325,7 @@ export class GameClock {
       clockTodo("结束处理 1764f(" + code.toString(16) + ")");
       return false;
     }
-    this.c.sfx?.off();                                                  // 9888
+    this.c.sfx?.off();
     await palette.fadeBlack();
     const ui = getUI(this.c);
     ui.stage.clearStage();
@@ -363,11 +352,11 @@ export class GameClock {
     if (m) {
       const hero = this.m.heroPerson();
       const rt = this.rt;
-      // 原版 74f7 窗口（有图时先画 GRAPH 0x3d）+ 消息 + 147ab 等待 → 现代故事卡
+      // 原版 窗口（有图时先画 GRAPH 0x3d）+ 消息 + 等待 → 现代故事卡
       await ui.primitives.showStoryCard(
         () => ({
           picId: (m & 0x8000) ? null : 0x3d,
-          text: this.c.messageString!(m & 0x7fff, (rt.year & 0xff) + 1, rt.month & 0xff, rt.day & 0xff, hero.givenName, hero.familyName, hero.givenName, hero.familyName),
+          text: this.c.messageString!(m & 0x7fff, rt.year + 1, rt.month, rt.day, hero.givenName, hero.familyName, hero.givenName, hero.familyName),
           title: "航海终结",
           buttonLabel: "返回标题",
         }),
@@ -378,32 +367,31 @@ export class GameClock {
     return true;
   }
 
-  // 1623a 主循环
+  // 主循环
   async mainLoop(): Promise<void> {
     const palette = this.c.palette!;
     const g = this.m.globals;
     for (;;) {
-      // 16173
       if (this.abort()) Object.assign(this.rt, { year: g.year, month: g.month, day: g.day, time: g.time });
       if (palette.ending) break;
       this.rt.month = g.month;
       while (this.rt.month < 12 && !palette.ending) {
         const days = this.daysInMonth();
-        this.portScene.seaMonth();                                                    // 71c6
+        this.portScene.seaMonth();
         this.rt.day = !this.abort() && g.day >= days ? Math.max(0, days - 1) : g.day;
         while (!palette.ending && this.rt.day < days) {
           await this.day();
           if (palette.ending || this.abort() || this.rt.day + 1 >= days) break;
           this.rt.day++;
         }
-        if (!palette.ending && !this.abort()) await this.monthly.monthEnd();          // 18ff5
+        if (!palette.ending && !this.abort()) await this.monthly.monthEnd();
         if (palette.ending || this.abort()) break;
         this.rt.day = g.day;
         if (this.rt.month + 1 >= 12) break;
         this.rt.month++;
       }
       if (!palette.ending && !this.abort()) {
-        this.monthly.yearEnd();                                                       // 16126
+        this.monthly.yearEnd();
         this.rt.month = g.month;
         this.rt.day = g.day;
       }

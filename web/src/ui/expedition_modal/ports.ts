@@ -1,5 +1,5 @@
 // ui/expedition_modal/ports.ts — 港口页与世界地图标记
-import { WorldConst, heroFleet, toS16 } from "../../model/world_helpers.ts";
+import { WorldConst, heroFleet } from "../../model/world_helpers.ts";
 import { state, type PortFilter, decText, formatLatLon, COUNTRY_NAMES, syncGameVisuals } from "./shared.ts";
 import { makeChipRow, renderContents } from "./window.ts";
 
@@ -50,7 +50,7 @@ export function renderPortsTab(root: HTMLElement, ctx: any): void {
       if (state.portFilter === "found" && !found) continue;
       if (state.portFilter === "unfound" && found) continue;
       if (q && !name.toLowerCase().includes(q) && !String(i).includes(q)) continue;
-      const wx = toS16(pv.x), wy = toS16(pv.y);
+      const wx = pv.x, wy = pv.y;
       rows.push({
         id: i, name, supply, found, nation,
         x: wx, y: wy, latlon: formatLatLon(wx, wy).full,
@@ -147,7 +147,7 @@ export function drawWorldPins(
         c2d.stroke();
       }
     }
-    const [hx, hy] = toPx(toS16(fl.x), toS16(fl.y));
+    const [hx, hy] = toPx(fl.x, fl.y);
     c2d.fillStyle = "#ff4d4d";
     c2d.strokeStyle = "#ffffff";
     c2d.lineWidth = 1.5;

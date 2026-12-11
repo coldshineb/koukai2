@@ -1,7 +1,6 @@
 // scenes/itemshop.ts — 道具店状态桥接 (现代工作台逻辑见 ui/buildings/itemshop.ts)
 import type { GameContext } from "../ports/context.ts";
 import type { GameState } from "../model/state.ts";
-import { GameConst } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";
 import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
@@ -28,28 +27,15 @@ export class ItemShop {
     return this.ui.workbenches.runItemShop?.(this);
   }
 
-  // 130f7 本店商品 → [0538]
-  shopList(): number {
+  // 本店商品
+  shopItems(): number[] {
     const eco = this.m.portEconomy(this.b.port);
     const n = this.isNightMarket ? 4 : 3;
     const L: number[] = [];
     for (let i = 0; i < n; i++) {
       const v = eco.getShopItems(i);
-      if (v !== GameConst.EMPTY_SLOT) L.push(v);
+      if (v !== null) L.push(v);
     }
-    this.b.setPersons(L);
-    return L.length;
-  }
-
-  // 0fea:32a6 = 13146 随身物 → [0538]
-  invList(): number {
-    const m = this.m;
-    const L: number[] = [];
-    for (let i = 0; i < GameConst.INV_SLOTS; i++) {
-      const v = m.inventory(i);
-      if (v !== GameConst.EMPTY_SLOT) L.push(v);
-    }
-    this.b.setPersons(L);
-    return L.length;
+    return L;
   }
 }

@@ -8,9 +8,6 @@ import { renderTalkCardHead } from "../buildings/shared.ts";
 import { createDomModal, createSegGroup, getPersonPortraitSrc, splitLordHeader } from "../modal_base.ts";
 import { getGaidenActiveMissions, getGaidenContracts } from "../../game/gaiden_info.ts";
 
-export const s16 = (v: number) => (v << 16) >> 16;
-export const umin = (a: number, b: number) => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);
-
 export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
   const el = document.createElement(tag);
   el.className = className;
@@ -224,7 +221,7 @@ export function mountMateWageForm(
       const val = Number.isFinite(rawVal) ? Math.trunc(rawVal) : terms.current;
       if (val > terms.current) {
         const clamped = Math.min(terms.max, val);
-        const nextLoy = Math.min(100, Math.trunc(((clamped - terms.current) & 0xffff) / 5) + terms.person.loyalty);
+        const nextLoy = Math.min(100, Math.trunc((clamped - terms.current) / 5) + terms.person.loyalty);
         loyaltyVal.textContent = `${terms.person.loyalty} → ${nextLoy}`;
       } else {
         loyaltyVal.textContent = String(terms.person.loyalty);

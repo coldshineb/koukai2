@@ -10,12 +10,6 @@ export const SEA_TEXT = {
   rise: "上升。",
   move: "移动。",
   stop: "停船。",
-  scName: "%s·%s\n",
-  scNation: "%s%s\n",
-  scSpeed: "速度：%d节\n",
-  scHead: "航向：%s\n",
-  scShip: "%-14s",
-  nl: "\n",
   scPort: "船长，那是%s港。",
   seaEvent: "船长！不得了啦！快看海面上！\n",
 } as const;

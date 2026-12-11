@@ -317,6 +317,10 @@
 }
 
 .uw2-ending-epilogue-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
   will-change: transform;
   /* 滚动开始前先放在视窗下方，避免淡入期间整段文字先出现一下 (脚本在首帧接管 transform) */
   transform: translate3d(0, 100vh, 0);
@@ -426,6 +430,10 @@
 }
 
 .uw2-ending-letter-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
   will-change: transform;
   /* 同上：信文在滚动开始前不能整段显示在视窗里 */
   transform: translate3d(0, 100vh, 0);
@@ -540,6 +548,11 @@
   .uw2-ending-hero-frame.portrait-tall {
     width: min(210px, 30vw);
   }
+  .uw2-ending-finale-right {
+    width: auto;
+    height: 100%;
+    min-width: 0;
+  }
   .uw2-ending-vignette-frame {
     width: min(220px, 34vw);
   }
@@ -549,6 +562,12 @@
   }
   .uw2-ending-letter-art {
     width: min(280px, 40vw);
+  }
+  .uw2-ending-letter-viewport {
+    width: auto;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
   }
   .uw2-ending-salvador-layout {
     grid-template-columns: 1.2fr 0.8fr;

@@ -2,15 +2,12 @@
 import { createStoryProgress, type StoryProgress } from "./story/progress.ts";
 export interface GameGlobals {
   options: number;
-  seaSpeed: number;
-  mouseSens: number;
-  seaScroll: number;
   year: number;
   month: number;
   day: number;
   time: number;
-  port: number;
-  lastPort: number;
+  port: number | null;
+  lastPort: number | null;
   dailyFlags: number;
   portFlags: number;
   windCur: number;
@@ -27,11 +24,11 @@ export interface GameGlobals {
   seaFlags2: number;
   seaViewX: number;
   seaViewY: number;
-  cooldown10a6: number;
+  stormCooldown: number;
   bankQuotient: number;
   bankRem: number;
   hero: number;
-  discoveryId: number;
+  discoveryId: number | null;
   money: number;
 }
 
@@ -39,10 +36,10 @@ export interface PartyState {
   daysAtSea: number;
   waterRation: number;
   foodRation: number;
-  crewIds: number[];
+  crewIds: (number | null)[];
   salaryUnits: number[];
-  inventory: number[];
-  gaidenExtraCrewIds: number[];
+  inventory: (number | null)[];
+  gaidenExtraCrewIds: (number | null)[];
 }
 
 export interface JournalRecord {
@@ -56,7 +53,7 @@ export interface JournalRecord {
 
 export interface WorldRuntime {
   story: { hero: StoryProgress; common: StoryProgress };
-  pendingStoryCrew: number[];
+  pendingStoryCrew: (number | null)[];
   portNpcs: { x: number; y: number; d: number }[];
   exploration: {
     /** 每行 90 个有效地图格，末尾 6 个剧本保留位。 */
@@ -74,7 +71,7 @@ export interface WorldRuntime {
 export function createWorldRuntime(): WorldRuntime {
   return {
     story: { hero: createStoryProgress(), common: createStoryProgress() },
-    pendingStoryCrew: Array(8).fill(255),
+    pendingStoryCrew: Array(8).fill(null),
     portNpcs: Array.from({ length: 8 }, () => ({ x: 0, y: 0, d: 0 })),
     exploration: { cells: Array.from({ length: 45 }, () => Array(96).fill(false)), total: 0, unreported: 0, locationNodes: Array(768).fill(false) },
     seaEncounters: Array.from({ length: 10 }, () => ({ x: 0, y: 0, eventId: 0 })),
@@ -95,9 +92,6 @@ export function createSessionState(): SessionState {
     runtime: createWorldRuntime(),
     globals: {
       options: 0,
-      seaSpeed: 0,
-      mouseSens: 0,
-      seaScroll: 0,
       year: 0,
       month: 0,
       day: 0,
@@ -120,7 +114,7 @@ export function createSessionState(): SessionState {
       seaFlags2: 0,
       seaViewX: 0,
       seaViewY: 0,
-      cooldown10a6: 0,
+      stormCooldown: 0,
       bankQuotient: 0,
       bankRem: 0,
       hero: 0,
@@ -129,10 +123,10 @@ export function createSessionState(): SessionState {
     },
     party: {
       daysAtSea: 0, waterRation: 0, foodRation: 0,
-      crewIds: Array(30).fill(0),
+      crewIds: Array(30).fill(null),
       salaryUnits: Array(30).fill(0),
-      inventory: Array(20).fill(0),
-      gaidenExtraCrewIds: Array(10).fill(0),
+      inventory: Array(20).fill(null),
+      gaidenExtraCrewIds: Array(10).fill(null),
     },
   };
 }

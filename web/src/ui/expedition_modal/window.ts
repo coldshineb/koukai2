@@ -1,6 +1,5 @@
 // ui/expedition_modal/window.ts — 窗口开关、拖动、内容分发与筛选条
-import { GameConst } from "../../model/flags.ts";
-import { heroFleet, toS16 } from "../../model/world_helpers.ts";
+import { heroFleet } from "../../model/world_helpers.ts";
 import { getWebUiScale } from "../../platform/ui_scale.ts";
 import { createScrollMemory, getSafeInsets, handleModalTabArrowKey, syncTabButtons } from "../modal_base.ts";
 import { renderItemsTab } from "../expedition/items_tab.ts";
@@ -181,10 +180,10 @@ export function renderContents(): void {
   const prevFocus = document.activeElement instanceof HTMLInputElement ? document.activeElement.dataset.uw2Field : undefined;
   win.classList.toggle("collapsed", state.collapsed);
 
-  const portTxt = g.port !== GameConst.EMPTY_SLOT
+  const portTxt = g.port !== null
     ? `停泊：${decText(ctx, m.port(g.port).name)} (#${g.port})`
-    : `航行海域：${formatLatLon(toS16(fl.x), toS16(fl.y)).full}`;
-  statusEl.textContent = `${1500 + (rt.year & 0xff) + 1}年${(rt.month & 0xff) + 1}月${(rt.day & 0xff) + 1}日 · ${portTxt}`;
+    : `航行海域：${formatLatLon(fl.x, fl.y).full}`;
+  statusEl.textContent = `${1500 + rt.year + 1}年${rt.month + 1}月${rt.day + 1}日 · ${portTxt}`;
   minBtn.textContent = state.collapsed ? "展开" : "收起";
 
   tabsEl.style.display = state.collapsed ? "none" : "";
