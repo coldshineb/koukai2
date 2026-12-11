@@ -1,3 +1,4 @@
+import { getHeroProgress, getCommonProgress, getHeroFlag, getCommonFlag } from "../model/story/business.ts";
 // game/gaiden_info.ts — 外传 (Gaiden) 主公情报「工作/合同」、航海日志与占卜师声望提示
 // 严格对照 KOUKAIGD.EXE 反汇编：
 //   0x447b30 合同 (学者/地图)
@@ -6,11 +7,10 @@
 //   0x448380 行会/总督委托任务 (commonChap != 0, kind 1..12)
 //   0x449df0 航海日志 (米兰达 37 条 / 萨尔瓦多 45 条 / 委托与王命)
 //   0x429c60 占卜馆人生运声望门槛提示
-import { DS } from "../model/schema_views.ts";
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { fleetShipSlot, heroFleet } from "../model/world_helpers.ts";
-import { colonyRecord } from "./list_rows.ts";
-import { decodeCleanCstr } from "../text/text_util.ts";
+import { colonyEntry } from "./list_rows.ts";
+import { cleanText } from "../text/text_util.ts";
 
 /** KOUKAIGD.EXE 0x482d98 合同对象显示名 (0..19) */
 export const GAIDEN_CONTRACT_NAMES: readonly string[] = [
@@ -136,26 +136,6 @@ const GAIDEN_ROYAL_RECIPIENTS = [
   "荷兰总督府",
 ] as const;
 
-function rd32(st: any, ds: number): number {
-  return (st.u16(ds) | (st.u16(ds + 2) << 16)) | 0;
-}
-
-function getHeroVar(m: any, idx: number): number {
-  return rd32(m.st, DS.EXT_HERO_VARS + idx * 4);
-}
-
-function getCommonVar(m: any, idx: number): number {
-  return rd32(m.st, DS.EXT_COMMON_VARS + idx * 4);
-}
-
-function getHeroFlag(m: any, bit: number): boolean {
-  return ((m.st.u8(0x0cd6 + (bit >> 3)) >> (bit & 7)) & 1) !== 0;
-}
-
-function getCommonFlag(m: any, bit: number): boolean {
-  return ((m.st.u8(0x0d60 + (bit >> 3)) >> (bit & 7)) & 1) !== 0;
-}
-
 function hasMapContract(m: any): boolean {
   const count = m.isGaiden ? 22 : 20;
   for (let i = 0; i < count; i++) {
@@ -181,42 +161,39 @@ function hasFleetGoodsQty(m: any, goodsId: number, needQty: number): boolean {
 
 function getGoodsName(ctx: any, goodsId: number): string {
   const id = goodsId & 0xff;
-  const gn = ctx?.gaidenAssets?.goodsNames;
-  if (gn?.entries[id]?.name) return gn.entries[id].name;
+  const gn = ctx?.gaidenAssets?.scriptNames?.goods;
+  if (gn?.[id]) return gn[id];
   const p = ctx?.seaScene ?? ctx?.portScene;
-  if (p?.goods?.[id] && ctx?.codec) return decodeCleanCstr(ctx.codec, p.goods[id]);
+  if (p?.goods?.[id]) return cleanText(p.goods[id]);
   return `商品#${id}`;
 }
 
-function getPortName(ctx: any, m: any, portId: number): string {
+function getPortName(m: any, portId: number): string {
   const id = portId & 0xff;
   if (id >= 130) return "";
-  if (ctx?.codec) return decodeCleanCstr(ctx.codec, m.port(id).nameBytes);
-  return `港口#${id}`;
+  return cleanText(m.port(id).name);
 }
 
-function getPersonFullName(ctx: any, m: any, personId: number): string {
+function getPersonFullName(m: any, personId: number): string {
   const id = personId & 0xff;
   if (id >= 120) return "";
   const pv = m.person(id);
-  if (!ctx?.codec) return `人物#${id}`;
-  const g = decodeCleanCstr(ctx.codec, pv.givenNameBytes);
-  const f = decodeCleanCstr(ctx.codec, pv.familyNameBytes);
+  const g = cleanText(pv.givenName);
+  const f = cleanText(pv.familyName);
   return f ? `${g}·${f}` : g;
 }
 
-function getItemName(ctx: any, m: any, itemId: number): string {
+function getItemName(m: any, itemId: number): string {
   const id = itemId & 0xff;
   if (id >= 100) return `宝物#${id}`;
-  if (ctx?.codec) return decodeCleanCstr(ctx.codec, m.item(id).nameBytes);
-  return `宝物#${id}`;
+  return cleanText(m.item(id).name);
 }
 
 function getNationName(ctx: any, nationId: number): string {
   const id = nationId & 0xff;
   if (id < GAIDEN_NATION_NAMES.length) return GAIDEN_NATION_NAMES[id];
   const p = ctx?.seaScene ?? ctx?.portScene;
-  if (p?.nations?.[id] && ctx?.codec) return decodeCleanCstr(ctx.codec, p.nations[id]);
+  if (p?.nations?.[id]) return cleanText(p.nations[id]);
   return "";
 }
 
@@ -253,7 +230,7 @@ export function getMirandaCurrentTask(ctx: any, m: any): string | null {
     case 4:
       if (sec !== 1) return null;
       if (!disc(0x14)) return "去寻找非洲的幻鱼。";
-      return getHeroFlag(m, 2) ? null : "向朱亚诺教授报告幻鱼。";
+      return getHeroFlag(m, "chapter.miranda.phantomFishReported") ? null : "向朱亚诺教授报告幻鱼。";
     case 5:
       if (sec < 1) return null;
       return disc(0x3c) ? "向朱亚诺教授报告纳斯卡地画。" : "寻找新大陆的遗迹。";
@@ -265,9 +242,9 @@ export function getMirandaCurrentTask(ctx: any, m: any): string | null {
       if (sec < 2) return null;
       return disc(0x18) ? "向朱亚诺教授报告湿婆神像。" : "去印度寻找艺术品。";
     case 8: {
-      if (sec < 2 || getHeroVar(m, 11) !== 2) return null;
-      const gid = getHeroVar(m, 18) & 0xff;
-      const qty = getHeroVar(m, 19);
+      if (sec < 2 || getHeroProgress(m, "miranda.purchaseStage") !== 2) return null;
+      const gid = getHeroProgress(m, "miranda.requestedGoods") & 0xff;
+      const qty = getHeroProgress(m, "miranda.remainingGoods");
       const gname = getGoodsName(ctx, gid);
       return hasFleetGoodsQty(m, gid, qty) ? `给朱亚诺教授送去${gname}。` : `购入${qty}箱${gname}。`;
     }
@@ -291,23 +268,23 @@ export function getSalvadorCurrentTask(m: any): string | null {
     case 5:
       if (sec === 2) return "返回阿尔及尔的海盗总部。";
       if (sec === 3) {
-        if (!getHeroFlag(m, 5)) return "获得更多海盗声望（期限２个月）";
-        return getHeroVar(m, 33) === 0 ? "返回阿尔及尔的海盗总部。" : null;
+        if (!getHeroFlag(m, "chapter.salvador.pirateFameMissionReady")) return "获得更多海盗声望（期限2个月）";
+        return getHeroProgress(m, "salvador.rivalMissionResolved") === 0 ? "返回阿尔及尔的海盗总部。" : null;
       }
       return null;
     case 6:
       if (sec === 0) {
-        if (getHeroVar(m, 33) !== 0) return null;
-        const branch = getHeroVar(m, 34);
+        if (getHeroProgress(m, "salvador.rivalMissionResolved") !== 0) return null;
+        const branch = getHeroProgress(m, "salvador.rivalMissionBranch");
         if (branch === 0) return "消灭沃尔格·阿里舰队。";
         if (branch === 1) return "消灭奥斯曼援军舰队。";
         return null;
       }
-      if (sec === 1) return getHeroVar(m, 33) === 0 ? "消灭沃尔格·阿里舰队。" : null;
+      if (sec === 1) return getHeroProgress(m, "salvador.rivalMissionResolved") === 0 ? "消灭沃尔格·阿里舰队。" : null;
       return null;
     case 7:
-      if (sec === 0) return getHeroVar(m, 33) === 0 && getHeroVar(m, 34) === 1 ? "消灭奥斯曼援军舰队。" : null;
-      if (sec === 1) return getHeroVar(m, 33) === 0 ? "消灭奥斯曼援军舰队。" : null;
+      if (sec === 0) return getHeroProgress(m, "salvador.rivalMissionResolved") === 0 && getHeroProgress(m, "salvador.rivalMissionBranch") === 1 ? "消灭奥斯曼援军舰队。" : null;
+      if (sec === 1) return getHeroProgress(m, "salvador.rivalMissionResolved") === 0 ? "消灭奥斯曼援军舰队。" : null;
       return null;
     case 8:
       return sec === 2 ? "返回阿尔及尔的海盗总部。" : null;
@@ -318,14 +295,14 @@ export function getSalvadorCurrentTask(m: any): string | null {
       if (sec === 6) return "去休达的酒馆搜集情报。";
       return null;
     case 11:
-      if (sec === 0) return getHeroVar(m, 36) === 0 ? "得到优质火药。" : null;
+      if (sec === 0) return getHeroProgress(m, "salvador.gunpowderObtained") === 0 ? "得到优质火药。" : null;
       if (sec === 1) return "得到优质火药。";
-      if (sec === 5) return !getHeroFlag(m, 5) ? "带着火药去汉堡。" : null;
+      if (sec === 5) return !getHeroFlag(m, "chapter.salvador.gunpowderDeliveredToWolf") ? "带着火药去汉堡。" : null;
       return null;
     case 12:
       if (sec !== 1) return null;
-      if (getHeroVar(m, 30) !== 0) return "返回阿尔及尔。";
-      return getHeroFlag(m, 6) ? "给汉堡的沃尔夫博士送去火药。" : null;
+      if (getHeroProgress(m, "salvador.gunpowderMissionResolved") !== 0) return "返回阿尔及尔。";
+      return getHeroFlag(m, "chapter.salvador.gunpowderDeliveryOrders") ? "给汉堡的沃尔夫博士送去火药。" : null;
     case 13:
       return "袭击舰队。";
     case 14:
@@ -343,61 +320,61 @@ export function getSalvadorCurrentTask(m: any): string | null {
 export function getGaidenGuildWork(ctx: any, m: any): string | null {
   if (!m.globals.commonChap) return null;
   const sec = m.globals.commonSec;
-  const kind = getCommonVar(m, 6);
-  const srcPort = getCommonVar(m, 16) & 0xff;
-  const dstVal = getCommonVar(m, 17) & 0xff;
-  const param = getCommonVar(m, 18);
-  const qty = getCommonVar(m, 19);
-  const reward = getCommonVar(m, 21);
-  const { year, month, day } = decodeDeadlineYmd(getCommonVar(m, 24));
+  const kind = getCommonProgress(m, "contractKind");
+  const srcPort = getCommonProgress(m, "contractOriginPort") & 0xff;
+  const dstVal = getCommonProgress(m, "contractDestination") & 0xff;
+  const param = getCommonProgress(m, "contractSubject");
+  const qty = getCommonProgress(m, "contractQuantity");
+  const reward = getCommonProgress(m, "contractReward");
+  const { year, month, day } = decodeDeadlineYmd(getCommonProgress(m, "contractDeadline"));
   const dateStr = `${year}年${month}月${day}日`;
 
   switch (kind) {
     case 1:
-      if (sec === 0) return `去${getPortName(ctx, m, srcPort)}港接受运输商品的工作。`;
-      if (sec === 1 && !getCommonFlag(m, 0)) {
-        return `在${dateStr}之前，将${qty}箱${getGoodsName(ctx, param)}运到${getPortName(ctx, m, dstVal)}港。`;
+      if (sec === 0) return `去${getPortName(m, srcPort)}港接受运输商品的工作。`;
+      if (sec === 1 && !getCommonFlag(m, "chapter.cargoDelivered")) {
+        return `在${dateStr}之前，将${qty}箱${getGoodsName(ctx, param)}运到${getPortName(m, dstVal)}港。`;
       }
-      return `在${getPortName(ctx, m, srcPort)}港接受报酬${reward}枚金币。`;
+      return `在${getPortName(m, srcPort)}港接受报酬${reward}枚金币。`;
     case 2:
-      if (sec === 0) return `去${getPortName(ctx, m, srcPort)}港接受购买商品的工作。`;
-      return `在${dateStr}之前，将${qty}箱${getGoodsName(ctx, param)}运到${getPortName(ctx, m, srcPort)}港。`;
+      if (sec === 0) return `去${getPortName(m, srcPort)}港接受购买商品的工作。`;
+      return `在${dateStr}之前，将${qty}箱${getGoodsName(ctx, param)}运到${getPortName(m, srcPort)}港。`;
     case 3:
-      if (getCommonFlag(m, 1)) return `在${getPortName(ctx, m, srcPort)}港接受报酬${reward}枚金币。`;
-      if (getCommonFlag(m, 2)) return `在${getPortName(ctx, m, srcPort)}港接受一半报酬${reward >>> 1}枚金币。`;
-      return `在${dateStr}之前，将信送到${getPortName(ctx, m, dstVal)}港的行会。`;
+      if (getCommonFlag(m, "chapter.completedOnTime")) return `在${getPortName(m, srcPort)}港接受报酬${reward}枚金币。`;
+      if (getCommonFlag(m, "chapter.completedLate")) return `在${getPortName(m, srcPort)}港接受一半报酬${reward >>> 1}枚金币。`;
+      return `在${dateStr}之前，将信送到${getPortName(m, dstVal)}港的行会。`;
     case 4:
       if (qty === 0) {
-        if (getCommonFlag(m, 2)) return `在${getPortName(ctx, m, srcPort)}港接受一半报酬${reward >>> 1}枚金币。`;
-        return `在${getPortName(ctx, m, srcPort)}港接受报酬${reward}枚金币。`;
+        if (getCommonFlag(m, "chapter.completedLate")) return `在${getPortName(m, srcPort)}港接受一半报酬${reward >>> 1}枚金币。`;
+        return `在${getPortName(m, srcPort)}港接受报酬${reward}枚金币。`;
       }
       return `在${dateStr}之前，消灭${qty}名海盗。`;
     case 5:
-      if (sec === 0) return `去${getPortName(ctx, m, srcPort)}港接受讨债的工作。`;
+      if (sec === 0) return `去${getPortName(m, srcPort)}港接受讨债的工作。`;
       if (param === 0xff) {
-        return `在${dateStr}之前，从${getPersonFullName(ctx, m, dstVal)}那里讨回欠债。`;
+        return `在${dateStr}之前，从${getPersonFullName(m, dstVal)}那里讨回欠债。`;
       }
-      return `在${dateStr}之前，在${getPortName(ctx, m, srcPort)}港的银行接受报酬${reward}枚金币。`;
+      return `在${dateStr}之前，在${getPortName(m, srcPort)}港的银行接受报酬${reward}枚金币。`;
     case 6:
       if (sec !== 2) return null;
       return `购买${qty}箱${getGoodsName(ctx, param)}，送到热那亚总督府。`;
     case 7:
       if (sec !== 2) return null;
-      if (getCommonFlag(m, 1)) return "向佩特斯总督报告。";
+      if (getCommonFlag(m, "chapter.completedOnTime")) return "向佩特斯总督报告。";
       return `向${GAIDEN_ROYAL_RECIPIENTS[param] ?? getNationName(ctx, param)}递交亲笔信。`;
     case 8:
       if (sec !== 2) return null;
-      if (getCommonFlag(m, 1)) return "向佩特斯总督报告。";
+      if (getCommonFlag(m, "chapter.completedOnTime")) return "向佩特斯总督报告。";
       return `与${getNationName(ctx, param)}缔结条约。`;
     case 9:
       return sec === 2 ? `结成${qty}个同盟港。` : null;
     case 10:
       return sec === 2 ? "向佩特斯总督报告发现物。" : null;
     case 11:
-      return sec === 2 ? `找到${getItemName(ctx, m, param)}，并向佩特斯总督报告。` : null;
+      return sec === 2 ? `找到${getItemName(m, param)}，并向佩特斯总督报告。` : null;
     case 12:
       if (sec !== 2) return null;
-      if (getCommonFlag(m, 2)) return "向佩特斯总督报告梅尔卡特战胜的消息。";
+      if (getCommonFlag(m, "chapter.completedLate")) return "向佩特斯总督报告梅尔卡特战胜的消息。";
       if (param === 6) return "讨伐海盗，向佩特斯总督报告。";
       return `讨伐${getNationName(ctx, param)}的战舰队，向佩特斯总督报告。`;
     default:
@@ -413,14 +390,14 @@ export function getGaidenActiveMissions(ctx: any, m: any): { mainTask: string | 
 }
 
 /** 0x447b30: 取得外传「合同」（学者 / 地图工房）签约对象 */
-export function getGaidenContracts(ctx: any, m: any): { scholar: string; mapmaker: string } {
+export function getGaidenContracts(m: any): { scholar: string; mapmaker: string } {
   let scholar = "未签订合同";
   let mapmaker = "未签订合同";
   const count = m.isGaiden ? 22 : 20;
   for (let i = 0; i < count; i++) {
     const nb = m.noble(i);
     if ((nb.flags & 0x10) === 0) continue;
-    const label = GAIDEN_CONTRACT_NAMES[i] || (ctx?.codec ? decodeCleanCstr(ctx.codec, nb.nameBytes) : "");
+    const label = GAIDEN_CONTRACT_NAMES[i] || cleanText(nb.name);
     if (!label) continue;
     if (nb.kind === 0 || (m.isGaiden && i === 18)) scholar = label;
     else if (nb.kind === 1) mapmaker = label;
@@ -458,13 +435,13 @@ export function formatGaidenLogEntry(ctx: any, m: any, e: any): string | null {
     return GAIDEN_SALVADOR_LOGS[sub] ?? `萨尔瓦多航海纪事 (#${sub + 1})`;
   }
   if (t === 13) {
-    return `接受了把信件送到${getPortName(ctx, m, e.argU8(0))}的行会的工作。`;
+    return `接受了把信件送到${getPortName(m, e.argU8(0))}的行会的工作。`;
   }
   if (t === 14) {
     return `接受了在${e.argU16(2)}个月内剿灭${e.argU16(0)}名海盗的工作。`;
   }
   if (t === 15) {
-    return `接受了向${getPersonFullName(ctx, m, e.argU8(2))}讨债的工作。`;
+    return `接受了向${getPersonFullName(m, e.argU8(2))}讨债的工作。`;
   }
   if (t === 16) {
     const pId = e.argU16(0);
@@ -472,7 +449,7 @@ export function formatGaidenLogEntry(ctx: any, m: any, e: any): string | null {
     const qty = e.argU16(4);
     const mon = e.argU16(6);
     if (pId === 0x7f) return `接受了在${mon}个月内购入${qty}箱${getGoodsName(ctx, gid)}的工作。`;
-    return `接受了在${mon}个月内把${qty}箱${getGoodsName(ctx, gid)}运到${getPortName(ctx, m, pId)}港的工作。`;
+    return `接受了在${mon}个月内把${qty}箱${getGoodsName(ctx, gid)}运到${getPortName(m, pId)}港的工作。`;
   }
   if (t === 17) {
     const res = e.argU16(0);
@@ -498,7 +475,7 @@ export function formatGaidenLogEntry(ctx: any, m: any, e: any): string | null {
       case 4: return `受命作为使者，去与${getNationName(ctx, a1)}缔结条约。`;
       case 5: return `受命去发展${a1}个同盟港。`;
       case 6: return "受命去发现珍奇东西。";
-      case 7: return `受命去找${getItemName(ctx, m, a1)}。`;
+      case 7: return `受命去找${getItemName(m, a1)}。`;
       case 8: return a1 === 6 ? "受命去讨伐海盗。" : `受命去讨伐${getNationName(ctx, a1)}的战舰队。`;
       default: return "王命记录。";
     }
@@ -509,8 +486,8 @@ export function formatGaidenLogEntry(ctx: any, m: any, e: any): string | null {
     switch (sub) {
       case 0x20: return `被${getNationName(ctx, a1)}士兵捉住，现金的大半被没收。`;
       case 0x21: return `在${getNationName(ctx, a1)}的王宫被捉住，现金的大半被没收。`;
-      case 0x22: return `在${getPortName(ctx, m, a1)}港的造船厂建造新船。`;
-      case 0x23: return `在${getPortName(ctx, m, a1)}港的造船厂，取回新造好的船。`;
+      case 0x22: return `在${getPortName(m, a1)}港的造船厂建造新船。`;
+      case 0x23: return `在${getPortName(m, a1)}港的造船厂，取回新造好的船。`;
       case 0x24: return "与敌舰队交战，获得了胜利。";
       case 0x25: return "和敌舰队交战，未分出胜负。";
       case 0x26: return "与敌舰队遭遇，回避了战斗。";
@@ -522,10 +499,8 @@ export function formatGaidenLogEntry(ctx: any, m: any, e: any): string | null {
         const ew = (hemi & 1) ? "西经" : "东经";
         let discName = `发现物#${a1}`;
         try {
-          if (ctx?.portAssets?.colony && ctx?.codec) {
-            const rec = colonyRecord(ctx, a1);
-            if (rec) discName = decodeCleanCstr(ctx.codec, rec);
-          }
+          const name = colonyEntry(ctx ?? {}, a1).name;
+          if (name) discName = name;
         } catch { /* fallback */ }
         return `在${ns}${lat}度·${ew}${lon}度的村落发现了${discName}。`;
       }

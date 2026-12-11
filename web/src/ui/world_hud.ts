@@ -1,7 +1,8 @@
+import { MessageId } from "../text/message_ids.ts";
 // ui/world_hud.ts — 港口/海面主 HUD
 import { GameConst, ItemFlag, SeaFlag2, ShipSlotFlag } from "../model/flags.ts";
-import { fleetByAddr, fleetShipSlot, getPortEcoExtra, getSeaEnv, getWorkState, personRawBytes, toS16, WorldConst } from "../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
+import { fleetByRef, fleetShipSlot, getPortEcoExtra, getSeaEnv, getWorkState, personPortrait, toS16, WorldConst } from "../model/world_helpers.ts";
+import { cleanText } from "../text/text_util.ts";
 import { getPersonPortraitSrc, isWorldInputLocked } from "./modal_base.ts";
 import { hideDomBattleHud } from "./battle_hud.ts";
 import { PortMove } from "../scenes/portmove.ts";
@@ -275,7 +276,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
     if (atSea) pmToggleEl.textContent = seaStatsExpanded ? "收起船况 ▴" : "船况详情 ▾";
   }
 
-  const c = scene.c, st = c.state, m = st.model, rt = c.rt, art = c.art, codec = c.codec;
+  const c = scene.c, st = c.state, m = st.model, rt = c.rt, art = c.art;
   currentSys = c.sys;
   currentScene = scene;
   const cm = scene.commandsObj?.() ?? scene.commands;
@@ -283,7 +284,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
   // 1. 左上：头像 + 日期时刻 + 声望/金块/金币 + 点击直达主公情报
   const heroId = m.globals.hero;
   const months = scene.months ?? [];
-  const monthStr = months[rt.month] ? decodeCleanCstr(codec, months[rt.month]) : `${rt.month + 1}`;
+  const monthStr = months[rt.month] ? cleanText(months[rt.month]) : `${rt.month + 1}`;
   const t = rt.time;
   const hh = ((Math.floor(t / 3) + 11) % 12) + 1;
   const mm = String((t % 3) * 20).padStart(2, "0");
@@ -302,7 +303,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
   let seaLumber = ss?.lumber ?? 0;
   let seaAmmo = ss?.ammo ?? 0;
   if (atSea && scene.fleet) {
-    const fl = fleetByAddr(m, scene.fleet);
+    const fl = fleetByRef(m, scene.fleet);
     let w = 0, f = 0, l = 0, a = 0;
     for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
       const slot = fleetShipSlot(fl, i);
@@ -326,7 +327,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
     tlEl.innerHTML = "";
     const img = document.createElement("img");
     img.className = "uw2-portrait-img uw2-hud-portrait";
-    void getPersonPortraitSrc(art, personRawBytes(m.person(heroId)), { isGaiden: m.isGaiden, personId: heroId }).then(src => { if (src) img.src = src; });
+    void getPersonPortraitSrc(art, personPortrait(m.person(heroId)), { isGaiden: m.isGaiden, personId: heroId }).then(src => { if (src) img.src = src; });
 
     const info = document.createElement("div");
     info.className = "uw2-hud-tl-info";
@@ -417,12 +418,12 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
   if (!atSea) {
     const P = scene.port;
     if (P >= WorldConst.TOTAL_PORTS) return;
-    const portName = decodeCleanCstr(codec, m.port(P).nameBytes);
+    const portName = cleanText(m.port(P).name);
     const E = P < 100 ? m.portEconomy(P) : null;
-    const regionName = E ? toSimp(c.messageText(0x181 + E.priceRegion).trim()) : "补给港";
+    const regionName = E ? c.messageText(MessageId.IberiaRegion + E.priceRegion).trim() : "补给港";
     const ownerIdx = P < 100 ? (m.port(P).region & WorldConst.PORT_OWNER_MASK) : 6;
     const nationName = ownerIdx < WorldConst.TOTAL_COUNTRIES && scene.nations?.[ownerIdx]
-      ? decodeCleanCstr(codec, scene.nations[ownerIdx]).trim()
+      ? cleanText(scene.nations[ownerIdx]).trim()
       : "";
     const standing = ownerIdx < WorldConst.TOTAL_COUNTRIES ? hd.getCountryStanding(ownerIdx) : 100;
     const ottomanDisguised = Boolean(m.isGaiden && m.globals.hero === 0 && ownerIdx === 2 && (m.item(99).kindFlags & ItemFlag.EQUIPPED));
@@ -461,7 +462,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
       lastTrKey = trKey;
       const supRowsHtml = showSupportBody
         ? infVals.map((pct, i) => {
-            const nn = scene.nations?.[i] ? decodeCleanCstr(codec, scene.nations[i]).trim() : `国${i + 1}`;
+            const nn = scene.nations?.[i] ? cleanText(scene.nations[i]).trim() : `国${i + 1}`;
             const isOwner = ownerIdx === i;
             return `<div class="uw2-hud-sup-row">` +
               `<div class="uw2-hud-sup-head"><span>${nn}${isOwner ? " ★" : ""}</span><b>${pct}%</b></div>` +
@@ -517,7 +518,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
     }
 
     // 港内建筑一键直达（4×3 固定宫格占位 + 专属图标，保持肌肉记忆位置不变）
-    if (PortMove.enabled(c) && scene.door) {
+    if (PortMove.enabled(c) && scene.entrances) {
       const items: { k: number; present: boolean; open: boolean; ok: boolean }[] = [];
       let anyPresent = false;
       for (let k = 0; k < 12; k++) {
@@ -567,7 +568,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
     }
   } else {
     const { windDir, windStr, curDir, curStr, daysAtSea: days } = getSeaEnv(m);
-    const fl = fleetByAddr(m, scene.fleet);
+    const fl = fleetByRef(m, scene.fleet);
     const headDir = fl.dir;
     const spd = (scene.speed + 1) >> 1;
     const trKey = `S|${windDir}|${windStr}|${curDir}|${curStr}|${headDir}|${spd}|${days}`;
@@ -610,7 +611,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
       let turn = ss.turn;
       let prop = ss.prop;
       if ((turn === undefined || prop === undefined) && scene.fleet) {
-        const fl = fleetByAddr(m, scene.fleet);
+        const fl = fleetByRef(m, scene.fleet);
         let minT = 100, minP = 100, found = false;
         for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
           const slot = fleetShipSlot(fl, i);
@@ -740,7 +741,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
       }
     } else {
       const dockPid: number | null = scene.nearbyDockPort?.() ?? null;
-      const dockName = dockPid !== null ? toSimp(decodeCleanCstr(codec, m.port(dockPid).nameBytes)) : "";
+      const dockName = dockPid !== null ? cleanText(m.port(dockPid).name) : "";
       const landInfo = scene.nearbyLandInfo?.() ?? { landed: false, count: 0, discoveryName: "" };
       const isStopped = Boolean(m.globals.seaFlags2 & 0x20);
       const canDel = Boolean(scene.canDelegate?.());

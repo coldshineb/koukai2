@@ -22,8 +22,8 @@ export async function runWideLandingRectPicker(ctx: any, seaScene: any, promptTe
       tile,
       viewW: vw,
       viewH: vh,
-      vx1006: seaScene.vx1006,
-      vy1008: seaScene.vy1008,
+      worldViewX: seaScene.worldViewX,
+      worldViewY: seaScene.worldViewY,
       worldW: 0x870,
     };
   };
@@ -33,10 +33,10 @@ export async function runWideLandingRectPicker(ctx: any, seaScene: any, promptTe
     const r = menu.rects[i];
     const col = Math.trunc((r.x0 - 0x60) / 16);
     const row = Math.trunc((r.y0 - 8) / 16);
-    let dx = cam.vx1006 + col - cam.baseWX;
+    let dx = cam.worldViewX + col - cam.baseWX;
     if (dx < -cam.worldW / 2) dx += cam.worldW;
     else if (dx > cam.worldW / 2) dx -= cam.worldW;
-    const dy = cam.vy1008 + row - cam.baseWY;
+    const dy = cam.worldViewY + row - cam.baseWY;
     const x0 = (dx - cam.camX) * cam.tile;
     const y0 = (dy - cam.camY) * cam.tile;
     const scale = cam.tile / 16;
@@ -109,7 +109,6 @@ export async function runWideLandingRectPicker(ctx: any, seaScene: any, promptTe
     e.preventDefault();
     rightCancelled = true;
   };
-  sys.mouseShow();
   if (typeof window !== "undefined") window.addEventListener("contextmenu", onContext, true);
   scr.wideOverlays.push(drawFn);
   scr.dirty = true;
@@ -154,6 +153,5 @@ export async function runWideLandingRectPicker(ctx: any, seaScene: any, promptTe
     scr.dirty = true;
     if (sys.mouse) sys.mouse.lastClick = null;
     await menu.waitRelease();
-    sys.mouseHide();
   }
 }

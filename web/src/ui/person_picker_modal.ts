@@ -1,8 +1,9 @@
+import type { PersonPortraitData } from "../model/world_helpers.ts";
 // ui/person_picker_modal.ts — 轻量人物选择器（人事变更 / 船长变更 / 酬金 / 测量任命共用）
 import { crewRoleItems, nameItems } from "../data/name_items.ts";
 import { GameConst, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
-import { heroShipSlot, personRawBytes } from "../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
+import { heroShipSlot, personPortrait } from "../model/world_helpers.ts";
+import { cleanText } from "../text/text_util.ts";
 import { createDomModal, createScrollMemory, getPersonPortraitSrc } from "./modal_base.ts";
 import { renderPersonStatGrid } from "./info_cards.ts";
 import { UI_STR } from "./strings.ts";
@@ -41,7 +42,7 @@ interface PersonEntry {
   skillsMask: number;
   skills: Array<{ label: string; owned: boolean }>;
   shortSkills: string[];
-  personBytes: Uint8Array;
+  personPortraitData: PersonPortraitData;
 }
 
 function makeEl<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
@@ -76,11 +77,10 @@ const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
 
 function buildPersonEntries(c: any, count: number): PersonEntry[] {
   const m = c.state?.model;
-  const codec = c.codec;
 
-  const crewRoles = crewRoleItems(c).map(toSimp);
-  const statLabels = nameItems(c, "stats").map(toSimp);
-  const skillLabels = nameItems(c, "skills").map(toSimp);
+  const crewRoles = crewRoleItems(c).slice();
+  const statLabels = nameItems(c, "stats").slice();
+  const skillLabels = nameItems(c, "skills").slice();
   const statName = (i: number) => statLabels[i] || UI_STR.heroStats[i] || "";
   const skillName = (i: number, fb: string) => skillLabels[i] || fb;
 
@@ -92,8 +92,8 @@ function buildPersonEntries(c: any, count: number): PersonEntry[] {
     const pid = (c.persons?.[i] ?? 0) & 0xff;
     const pv = m.person(pid);
     const isHero = pid === heroId;
-    const given = codec ? toSimp(decodeCleanCstr(codec, pv.givenNameBytes)) : String(pid);
-    const family = codec ? toSimp(decodeCleanCstr(codec, pv.familyNameBytes)) : "";
+    const given = cleanText(pv.givenName) || String(pid);
+    const family = cleanText(pv.familyName);
     const fullName = family ? `${given}·${family}` : given;
 
     let shipName = "";
@@ -101,7 +101,7 @@ function buildPersonEntries(c: any, count: number): PersonEntry[] {
       const slot = heroShipSlot(m, s);
       if ((slot.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
       if (m.crewSlot(s).captain === pid) {
-        shipName = codec ? toSimp(decodeCleanCstr(codec, m.ship(slot.ship).nameBytes)) : `#${s + 1}`;
+        shipName = cleanText(m.ship(slot.ship).name) || `#${s + 1}`;
         break;
       }
     }
@@ -146,7 +146,7 @@ function buildPersonEntries(c: any, count: number): PersonEntry[] {
       skillsMask,
       skills,
       shortSkills,
-      personBytes: personRawBytes(pv),
+      personPortraitData: personPortrait(pv),
     });
   }
   return entries;
@@ -367,7 +367,7 @@ export function runDomPersonPicker(
 
       const card = makeEl("div", "uw2-action-box uw2-pers-preview-card");
       const head = makeEl("div", "uw2-pers-pick-head");
-      const portraitSrc = art ? getPersonPortraitSrc(art, active.personBytes, { personId: active.pid }) : null;
+      const portraitSrc = art ? getPersonPortraitSrc(art, active.personPortraitData, { personId: active.pid }) : null;
       if (portraitSrc) {
         const img = makeEl("img", "uw2-portrait-img uw2-pers-pick-preview-ava");
         img.alt = active.fullName;
@@ -467,7 +467,7 @@ export function runDomPersonPicker(
           img.className = "uw2-portrait-img uw2-pers-pick-ava";
           img.alt = "";
           if (art) {
-            const srcP = getPersonPortraitSrc(art, e.personBytes, { personId: e.pid });
+            const srcP = getPersonPortraitSrc(art, e.personPortraitData, { personId: e.pid });
             if (srcP) void srcP.then(src => { if (src) img.src = src; });
           }
 

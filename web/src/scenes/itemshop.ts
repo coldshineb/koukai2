@@ -1,4 +1,4 @@
-// itemshop.ts — 道具店状态桥接 (现代工作台逻辑见 ui/buildings/itemshop.ts)
+// scenes/itemshop.ts — 道具店状态桥接 (现代工作台逻辑见 ui/buildings/itemshop.ts)
 import type { GameContext } from "../ports/context.ts";
 import type { GameState } from "../model/state.ts";
 import { GameConst } from "../model/flags.ts";

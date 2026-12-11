@@ -1,10 +1,9 @@
 // ui/buildings/shipyard.ts — 造船厂一体化工作台与剩余货物分配弹窗
 import { figureheadItems, hullMaterialItems } from "../../data/name_items.ts";
 import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
-import { findShipRecord, getPortEcoExtra, heroOrDockSlot, setPortBuildDays, writeShipName } from "../../model/world_helpers.ts";
+import { findShipRecord, getPortEcoExtra, heroOrDockSlot, setPortBuildDays } from "../../model/world_helpers.ts";
 import { domS16 } from "../../domain/economy.ts";
-import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
-import { encodeUtf8FieldBytes } from "../../text/utf8_cstr.ts";
+import { cleanText, singleLine } from "../../text/text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
@@ -24,16 +23,16 @@ export { runDomLeftoversModal };
 // 8. 造船厂面板 (Shipyard)
 // ============================================================================
 export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
-  const c = b.c, m = b.st.model, codec = c.codec, art = c.art;
-  const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
+  const c = b.c, m = b.st.model, art = c.art;
+  const portName = cleanText(m.port(b.port).name);
   const tabLabels = [...UI_STR.shipyardTabs];
   const remodelLabels = [...UI_STR.remodelTabs];
   const initGreet = capMsg(c, 0x4d);
   // MAIN.EXE DS:b2c0: the 25 base ship descriptions are contiguous (MESSAGE 0xa8..0xc0).
   const shipTypeDescription = (id: number) => id >= 0 && id < 25 ? capMsg(c, 0xa8 + id) : "";
 
-  const matTab = hullMaterialItems(c).map(toSimp);
-  const figTab = figureheadItems(c).map(toSimp);
+  const matTab = hullMaterialItems(c).slice();
+  const figTab = figureheadItems(c).slice();
 
   // 依原版 rmFigure / rmGuns 规则：切入「船首像」或「武装」时进行 1/20 稀有品判定；
   // 同一次进造船厂内保留已刷出的最高稀有档位（不因误点页签丢失，未达最高档仍可继续刷升级），且切到无稀有品的子页时清掉旧提示
@@ -111,7 +110,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
       if (rollGuns()) {
         const rares: string[] = [];
         for (let v = baseGunCount() + 1; v <= gunCount; v++) {
-          rares.push(decodeCleanCstr(codec, b.BT.cannons[v]));
+          rares.push(cleanText(b.BT.cannons[v]));
         }
         notice = `${specialMsgText}（稀有武装：${rares.join(" / ")}）`;
       } else if (notice.startsWith(specialMsgText)) {
@@ -122,12 +121,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
     }
   };
 
-  const encodeShipNameSafe = (txt: string, fallback: Uint8Array): Uint8Array => {
-    const trimmed = txt.trim();
-    if (!trimmed) return fallback;
-    const utf8 = encodeUtf8FieldBytes(trimmed, 14);
-    return utf8.length ? utf8 : fallback;
-  };
+  const shipNameOr = (txt: string, fallback: string): string => singleLine(txt) || fallback;
 
   const scrollMem = createScrollMemory();
 
@@ -179,7 +173,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
         return -1;
       };
 
-      const allocShipRecord = (n: number, slotIdx: number, typeId: number, tmpl: ShipView, stype: ShipTypeView, isTrade: boolean, captainId: number, nameBytes: Uint8Array) => {
+      const allocShipRecord = (n: number, slotIdx: number, typeId: number, tmpl: ShipView, stype: ShipTypeView, isTrade: boolean, captainId: number, name: string) => {
         const S = heroOrDockSlot(m, slotIdx), M = m.crewSlot(slotIdx);
         const si = m.ship(n);
         si.maxGuns = stype.maxGuns;
@@ -202,7 +196,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
         M.navRatio = 0x19; M.lookRatio = 0x32; M.captain = captainId;
         M.loadTotal = 0; M.figurehead = 0;
         for (let k = 0; k < GameConst.CARGO_SLOTS; k++) { M.setCargoGoods(k, GameConst.EMPTY_SLOT); M.setCargoAmts(k, 0); }
-        writeShipName(si, nameBytes);
+        si.name = name;
         return { S, M, si };
       };
 
@@ -267,7 +261,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const row = document.createElement("button");
             row.className = `uw2-row-card ${idx === selIdx ? "selected" : ""}`;
             row.style.cssText = "display:flex;justify-content:space-between;align-items:center;";
-            row.innerHTML = `<span class="uw2-item-name">${decodeCleanCstr(codec, ship.nameBytes)}</span><span class="uw2-item-meta">火炮 ${slotView.guns}/${ship.maxGuns}</span>`;
+            row.innerHTML = `<span class="uw2-item-name">${cleanText(ship.name)}</span><span class="uw2-item-meta">火炮 ${slotView.guns}/${ship.maxGuns}</span>`;
             row.addEventListener("click", () => { selIdx = idx; render(); });
             list.appendChild(row);
           });
@@ -351,7 +345,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             if (gunCount > baseG) {
               const rares: string[] = [];
               for (let v = baseG + 1; v <= gunCount; v++) {
-                rares.push(decodeCleanCstr(codec, b.BT.cannons[v]));
+                rares.push(cleanText(b.BT.cannons[v]));
               }
               const rareBan = document.createElement("div");
               rareBan.style.cssText = "padding:6px 10px;border-radius:6px;background:rgba(218,165,32,0.16);border:1px solid rgba(184,134,11,0.55);color:#7c4d08;font-size:12.5px;font-weight:700;";
@@ -361,7 +355,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const gGrid = document.createElement("div");
             gGrid.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:6px;";
             for (let v = 1; v <= gunCount; v++) {
-              const nm = decodeCleanCstr(codec, b.BT.cannons[v]);
+              const nm = cleanText(b.BT.cannons[v]);
               const unitP = domS16(b.BT.cannonPrice[v]);
               const isRare = v > baseG;
               const gb = document.createElement("button");
@@ -418,7 +412,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 slotView.guns = nextQ;
                 slotView.flags = (slotView.flags & ~ShipSlotFlag.CANNON_MASK) | (selGun & 0xff);
                 b.p.panels();
-                notice = `${decodeCleanCstr(codec, b.BT.cannons[selGun])} × ${nextQ}`;
+                notice = `${cleanText(b.BT.cannons[selGun])} × ${nextQ}`;
                 render();
               });
               box.appendChild(buyG);
@@ -446,12 +440,12 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
               slotView.crew = plUmin(slotView.crew, ship.maxCrew);
               slotView.guns = plUmin(slotView.guns, ship.maxGuns);
               b.p.panels();
-              notice = `${decodeCleanCstr(codec, ship.nameBytes)}：载货 ${nextCargo} · 水手 ${designState.crew} · 火炮 ${designState.guns}`;
+              notice = `${cleanText(ship.name)}：载货 ${nextCargo} · 水手 ${designState.crew} · 火炮 ${designState.guns}`;
               render();
             });
             box.appendChild(btn);
           } else {
-            const curName = decodeCleanCstr(codec, ship.nameBytes);
+            const curName = cleanText(ship.name);
             const inp = document.createElement("input");
             inp.type = "text";
             inp.className = "uw2-input uw2-input-block";
@@ -462,11 +456,9 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             btn.style.alignSelf = "flex-start";
             btn.textContent = remodelLabels[3];
             btn.addEventListener("click", () => {
-              const nv = inp.value.trim();
+              const nv = singleLine(inp.value);
               if (!nv) return;
-              const encoded = encodeUtf8FieldBytes(nv, 14);
-              if (!encoded.length) return;
-              writeShipName(ship, encoded);
+              ship.name = nv;
               b.p.panels();
               notice = nv;
               render();
@@ -507,7 +499,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const row = document.createElement("button");
             row.className = `uw2-row-card ${idx === selIdx ? "selected" : ""}`;
             row.style.cssText = "display:flex;justify-content:space-between;align-items:center;";
-            row.innerHTML = `<span class="uw2-item-name">${decodeCleanCstr(codec, tmpl.nameBytes)}</span><span class="uw2-item-price">${listPrice.toLocaleString()} 金币</span>`;
+            row.innerHTML = `<span class="uw2-item-name">${cleanText(tmpl.name)}</span><span class="uw2-item-price">${listPrice.toLocaleString()} 金币</span>`;
             row.addEventListener("click", () => { selIdx = idx; designState.crew = -1; designState.guns = -1; render(); });
             list.appendChild(row);
           });
@@ -538,7 +530,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 const repRow = document.createElement("div");
                 repRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center;";
                 fleetSlots.forEach(fs => {
-                  const sNm = decodeCleanCstr(codec, m.ship(heroOrDockSlot(m, fs).ship).nameBytes);
+                  const sNm = cleanText(m.ship(heroOrDockSlot(m, fs).ship).name);
                   const rb = document.createElement("button");
                   rb.className = `uw2-btn ${replaceSlot === fs ? "active" : ""}`;
                   rb.textContent = `替换 ${sNm}`;
@@ -559,7 +551,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 if (buildSlot < 0) return;
                 let targetSlot = getFreeFleetSlot();
                 let tradeIn = -1;
-                const freeMateId = b.findMate() ? (b.b2f7 & 0xff) : m.globals.hero;
+                const freeMateId = b.findMate() ? (b.deliveryCaptain & 0xff) : m.globals.hero;
                 let capId = freeMateId;
                 if (needPickReplace) {
                   if (replaceSlot < 0) return;
@@ -578,7 +570,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 let hasLeftovers = false;
                 const leftData = { goods: new Array(9).fill(0xff), amt: new Array(9).fill(0) };
                 if (tradeIn >= 0) {
-                  // Swap 后 buildSlot 会变成被折抵旧船、targetSlot 为新船；先按原版 transfer(1) 把旧船砲/水手/物资转至新船
+                  // Swap 后 buildSlot 会变成被折抵旧船、targetSlot 为新船；先按原版 transfer(1) 把旧船炮/水手/物资转至新船
                   const oldSlotView = heroOrDockSlot(m, tradeIn), oldCrewSlot = m.crewSlot(tradeIn);
                   S.guns = plUmin(oldSlotView.guns, newShipRec.maxGuns);
                   S.flags &= ~ShipSlotFlag.CANNON_MASK;
@@ -612,8 +604,8 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
 
                 if (targetSlot !== buildSlot) b.swapSlots(buildSlot, targetSlot);
                 if (tradeIn >= 0) {
-                  b.b2f4 = buildSlot;
-                  b.b2f5 = GameConst.EMPTY_SLOT;
+                  b.tradeSlot = buildSlot;
+                  b.captainSwapSlot = GameConst.EMPTY_SLOT;
                   b.sellDone();
                 }
                 b.compactSlots();
@@ -639,7 +631,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const buildTime = Math.trunc((((100 - Math.trunc(eco.industry / 50)) & 0xffff) * stype.durability) / 100) & 0xff;
             const listPrice = calcQuotedPrice(stype.price, newMat);
 
-            renderShipHeader(art, box, t, decodeCleanCstr(codec, tmpl.nameBytes), `耐久 ${durVal} · 转向 ${stype.turn} · 推进 ${stype.propulsion} · 工期 ${buildTime} 天`);
+            renderShipHeader(art, box, t, cleanText(tmpl.name), `耐久 ${durVal} · 转向 ${stype.turn} · 推进 ${stype.propulsion} · 工期 ${buildTime} 天`);
             const desc = document.createElement("div");
             desc.className = "uw2-speech-box";
             desc.textContent = shipTypeDescription(t);
@@ -676,7 +668,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 state: haggleState,
                 box,
                 priceKey: `new_${t}_${newMat}`,
-                defaultName: decodeCleanCstr(codec, tmpl.nameBytes),
+                defaultName: cleanText(tmpl.name),
                 listPrice,
                 tradeInSlot: -1,
                 submitLabel: `签约造船 (${buildTime}天)`,
@@ -687,10 +679,10 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                   const record = findShipRecord(m);
                   if (record < 0) { notice = "没有空闲的船只记录，未签约或扣款。"; render(); return; }
                   b.money = (avail - offer) | 0;
-                  b.b2f4 = GameConst.EMPTY_SLOT;
-                  b.b2f6 = buildSlot;
-                  b.b2f7 = b.port | 0x80;
-                  const { S, M, si } = allocShipRecord(record, buildSlot, t, tmpl, stype, false, b.port | 0x80, encodeShipNameSafe(nameTxt, tmpl.nameBytes));
+                  b.tradeSlot = GameConst.EMPTY_SLOT;
+                  b.deliverySlot = buildSlot;
+                  b.deliveryCaptain = b.port | 0x80;
+                  const { S, M, si } = allocShipRecord(record, buildSlot, t, tmpl, stype, false, b.port | 0x80, shipNameOr(nameTxt, tmpl.name));
                   S.flags = ShipSlotFlag.BUILDING;
                   si.flags = (si.flags & 0xf8) | newMat;
                   S.maxDurability = durVal;
@@ -728,7 +720,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const row = document.createElement("button");
             row.className = `uw2-row-card ${idx === selIdx ? "selected" : ""}`;
             row.style.cssText = "display:flex;justify-content:space-between;align-items:center;";
-            row.innerHTML = `<span class="uw2-item-name">${decodeCleanCstr(codec, tmpl.nameBytes)}</span><span class="uw2-item-price">${price.toLocaleString()} 金币</span>`;
+            row.innerHTML = `<span class="uw2-item-name">${cleanText(tmpl.name)}</span><span class="uw2-item-price">${price.toLocaleString()} 金币</span>`;
             row.addEventListener("click", () => { selIdx = idx; render(); });
             list.appendChild(row);
           });
@@ -747,13 +739,13 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const stype = m.shipType(u.type);
             const d0 = Math.trunc(9 * stype.durability / 10) & 0xffff;
             const usedDur = (d0 - Math.trunc((d0 & 0xff) / 15)) & 0xff;
-            renderShipHeader(art, box, u.type, decodeCleanCstr(codec, tmpl.nameBytes), `耐久 ${usedDur} · 转向 ${stype.turn} · 推进 ${stype.propulsion} · 容量 ${stype.capacity}`);
+            renderShipHeader(art, box, u.type, cleanText(tmpl.name), `耐久 ${usedDur} · 转向 ${stype.turn} · 推进 ${stype.propulsion} · 容量 ${stype.capacity}`);
             const desc = document.createElement("div");
             desc.className = "uw2-speech-box";
             desc.textContent = shipTypeDescription(u.type);
             box.appendChild(desc);
 
-            const freeMateCap = b.findMate() ? (b.b2f7 & 0xff) : -1;
+            const freeMateCap = b.findMate() ? (b.deliveryCaptain & 0xff) : -1;
             const hasMate = freeMateCap >= 0;
             const needReplace = !hasMate || fleetSlots.length >= 10;
             if (needReplace) {
@@ -765,7 +757,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
               const repRow = document.createElement("div");
               repRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
               fleetSlots.forEach(fs => {
-                const sNm = decodeCleanCstr(codec, m.ship(heroOrDockSlot(m, fs).ship).nameBytes);
+                const sNm = cleanText(m.ship(heroOrDockSlot(m, fs).ship).name);
                 const rb = document.createElement("button");
                 rb.className = `uw2-btn ${replaceSlot === fs ? "active" : ""}`;
                 rb.textContent = `替换 ${sNm}`;
@@ -783,7 +775,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
               state: haggleState,
               box,
               priceKey: `used_${u.cacheIdx}_${u.type}_${tradeInSlot}`,
-              defaultName: decodeCleanCstr(codec, tmpl.nameBytes),
+              defaultName: cleanText(tmpl.name),
               listPrice,
               tradeInSlot,
               submitLabel: tabLabels[1],
@@ -798,18 +790,18 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 const record = findShipRecord(m, needReplace ? targetSlot : -1);
                 if (record < 0) { notice = "没有空闲的船只记录，未购船或扣款。"; render(); return; }
                 b.money = (avail - offer) | 0;
-                b.b2f4 = needReplace ? replaceSlot : GameConst.EMPTY_SLOT;
-                b.b2f6 = targetSlot;
-                b.b2f7 = capId;
+                b.tradeSlot = needReplace ? replaceSlot : GameConst.EMPTY_SLOT;
+                b.deliverySlot = targetSlot;
+                b.deliveryCaptain = capId;
                 const leftData = { goods: new Array(9).fill(0xff), amt: new Array(9).fill(0) };
-                if (b.b2f4 !== GameConst.EMPTY_SLOT) b.transfer(0, leftData);
-                allocShipRecord(record, targetSlot, u.type, tmpl, stype, b.b2f4 !== GameConst.EMPTY_SLOT, capId, encodeShipNameSafe(nameTxt, tmpl.nameBytes));
+                if (b.tradeSlot !== GameConst.EMPTY_SLOT) b.transfer(0, leftData);
+                allocShipRecord(record, targetSlot, u.type, tmpl, stype, b.tradeSlot !== GameConst.EMPTY_SLOT, capId, shipNameOr(nameTxt, tmpl.name));
                 if (capId !== m.globals.hero) m.person(capId).role = 2;
                 m.usedShipCache(0).setShipTypes(u.cacheIdx, GameConst.EMPTY_SLOT);
                 b.fleetRecalc();
                 b.p.panels();
                 if (leftData.goods[0] !== 0xff) { pendingLeftovers = leftData; done(); return; }
-                notice = decodeCleanCstr(codec, tmpl.nameBytes);
+                notice = cleanText(tmpl.name);
                 replaceSlot = -1;
                 render();
               },
@@ -834,7 +826,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             row.className = `uw2-row-card ${idx === selIdx ? "selected" : ""}`;
             row.style.cssText = "display:flex;justify-content:space-between;align-items:center;";
             row.innerHTML =
-              `<span class="uw2-item-name">${decodeCleanCstr(codec, ship.nameBytes)}</span>` +
+              `<span class="uw2-item-name">${cleanText(ship.name)}</span>` +
               `<span class="uw2-item-price ${cost ? "err" : "ok"}">${cost ? `${cost.toLocaleString()} 金币` : "完好"}</span>`;
             row.addEventListener("click", () => { selIdx = idx; render(); });
             list.appendChild(row);
@@ -855,7 +847,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const turn = slotView.turn, prop = slotView.propulsion;
             const dmg = domS16(maxDur - dur - turn - prop + stype.turn + stype.propulsion);
             const cost = dmg > 0 ? domS16(dmg * 20) : 0;
-            renderShipHeader(art, box, ship.type, decodeCleanCstr(codec, ship.nameBytes), `耐久 ${dur}/${maxDur} · 转向 ${turn}/${stype.turn} · 推进 ${prop}/${stype.propulsion}`);
+            renderShipHeader(art, box, ship.type, cleanText(ship.name), `耐久 ${dur}/${maxDur} · 转向 ${turn}/${stype.turn} · 推进 ${prop}/${stype.propulsion}`);
 
             const p = document.createElement("div");
             p.style.cssText = "font-size:14px;color:var(--uw2-ink);";
@@ -896,7 +888,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const row = document.createElement("button");
             row.className = `uw2-row-card ${idx === selIdx ? "selected" : ""}`;
             row.style.cssText = "display:flex;justify-content:space-between;align-items:center;";
-            row.innerHTML = `<span class="uw2-item-name">${decodeCleanCstr(codec, ship.nameBytes)}</span><span class="uw2-item-price">${val.toLocaleString()} 金币</span>`;
+            row.innerHTML = `<span class="uw2-item-name">${cleanText(ship.name)}</span><span class="uw2-item-price">${val.toLocaleString()} 金币</span>`;
             row.addEventListener("click", () => { selIdx = idx; replaceSlot = -1; render(); });
             list.appendChild(row);
           });
@@ -916,7 +908,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             const slotView = heroOrDockSlot(m, slot), cs = m.crewSlot(slot), ship = m.ship(slotView.ship);
             const val = Math.trunc(b.shipPrice(slot) / 2);
             const isHeroShip = cs.captain === m.globals.hero;
-            renderShipHeader(art, box, ship.type, decodeCleanCstr(codec, ship.nameBytes), `载货 ${b.cargoUsed(slot)} · 水手 ${slotView.crew}/${ship.maxCrew}`);
+            renderShipHeader(art, box, ship.type, cleanText(ship.name), `载货 ${b.cargoUsed(slot)} · 水手 ${slotView.crew}/${ship.maxCrew}`);
 
             const p = document.createElement("div");
             p.style.cssText = "font-size:14px;color:var(--uw2-ink);";
@@ -936,7 +928,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 const oShip = m.ship(heroOrDockSlot(m, os).ship);
                 const ob = document.createElement("button");
                 ob.className = `uw2-btn ${replaceSlot === os ? "active" : ""}`;
-                ob.textContent = decodeCleanCstr(codec, oShip.nameBytes);
+                ob.textContent = cleanText(oShip.name);
                 ob.addEventListener("click", () => { replaceSlot = os; render(); });
                 repRow.appendChild(ob);
               });
@@ -948,8 +940,8 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             sellBtn.style.alignSelf = "flex-start";
             sellBtn.textContent = `${tabLabels[3]}（${val.toLocaleString()} 金币）`;
             sellBtn.addEventListener("click", () => {
-              b.b2f4 = slot;
-              b.b2f5 = isHeroShip ? replaceSlot : GameConst.EMPTY_SLOT;
+              b.tradeSlot = slot;
+              b.captainSwapSlot = isHeroShip ? replaceSlot : GameConst.EMPTY_SLOT;
               b.sellDone();
               b.compactSlots();
               b.fleetRecalc();

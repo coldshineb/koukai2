@@ -1,0 +1,208 @@
+/* ui/theme/10_panels.css — 整合面板、弹窗附加组件与结构化情报卡（由 ui/theme.css 按编号顺序 @import；顺序即层叠顺序，不要调换） */
+/* ==================== 新版整合面板与弹窗附加组件 ==================== */
+.uw2-modal.uw2-lord-modal {
+  width: min(94vw, calc(100vw - 24px - var(--uw2-safe-left) - var(--uw2-safe-right)), clamp(820px, 54vw, 1140px));
+}
+@media (min-width: 981px) and (max-width: 1660px) and (pointer: fine) {
+  body:has(.uw2-world-hud.at-sea):not([data-uw2-battle="1"]) .uw2-dialog-floating {
+    margin-bottom: 108px;
+  }
+}
+.uw2-ship-cargo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+}
+.uw2-cargo-ship-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.uw2-person-wage-box {
+  gap: 8px;
+}
+.uw2-person-wage-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.uw2-belong-equip-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.uw2-belong-equip-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 7px;
+  border: 1px solid rgba(154, 119, 56, 0.35);
+  background: rgba(255, 252, 244, 0.72);
+}
+.uw2-belong-equip-slot.is-filled {
+  border-color: var(--uw2-gold);
+  background: rgba(247, 232, 194, 0.9);
+}
+.uw2-belong-equip-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--uw2-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uw2-map-sel-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(255, 250, 236, 0.95);
+  border: 1px solid rgba(179, 135, 58, 0.55);
+}
+
+/* ==================== 结构化现代情报卡排版 ==================== */
+.uw2-fleet-summary {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.uw2-fleet-admiral {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 140px;
+}
+.uw2-fleet-admiral-name {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--uw2-ink);
+}
+.uw2-fleet-kpi-grid {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.uw2-fleet-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: rgba(255, 253, 246, 0.78);
+  border: 1px solid rgba(154, 119, 56, 0.24);
+}
+.uw2-fleet-kpi-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--uw2-ink-muted);
+}
+.uw2-fleet-kpi-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--uw2-ink);
+  font-variant-numeric: tabular-nums;
+}
+.uw2-fleet-kpi-val.is-danger {
+  color: #b83d3d;
+}
+
+.uw2-info-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(154, 119, 56, 0.22);
+}
+.uw2-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.uw2-kv-list .uw2-kv-row {
+  font-size: 13.5px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed rgba(154, 119, 56, 0.16);
+}
+.uw2-kv-list .uw2-kv-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.uw2-kv-val.is-gold {
+  color: #7c5216;
+}
+.uw2-kv-val.is-warn {
+  color: #a66a16;
+}
+.uw2-kv-val.is-danger {
+  color: #b83d3d;
+}
+.uw2-kv-sub {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--uw2-ink-muted);
+  margin-left: 6px;
+}
+
+.uw2-meta-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.uw2-pill.is-gold {
+  color: #6e4308;
+  background: rgba(200, 162, 88, 0.24);
+  border-color: rgba(154, 119, 56, 0.45);
+}
+
+.uw2-skill-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(154, 119, 56, 0.2);
+}
+.uw2-skill-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.uw2-skill-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--uw2-ink-muted);
+  background: rgba(61, 40, 23, 0.06);
+  border: 1px solid rgba(61, 40, 23, 0.14);
+}
+.uw2-skill-pill.is-owned {
+  color: #1f6439;
+  font-weight: 700;
+  background: rgba(36, 117, 68, 0.12);
+  border-color: rgba(36, 117, 68, 0.42);
+}
+.uw2-skill-pill-check {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  display: block;
+}

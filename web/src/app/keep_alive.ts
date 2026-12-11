@@ -1,4 +1,4 @@
-// core/keep_alive.ts — 浏览器标签页防休眠保活 + 切页/卸载自动安全存档 + 防误关提示
+// app/keep_alive.ts — 浏览器标签页防休眠保活 + 切页/卸载自动安全存档 + 防误关提示
 // 多层浏览器保活策略（仅浏览器网页环境启用，Electron / Android 原生壳跳过音频与关闭拦截）：
 //   1. 12Hz 次声波极微弱音频流 (AudioContext, gain=0.0006 ≈ -67.5 dBFS > Chromium -72.2 dBFS 静音阈值)
 //      独立于游戏 BGM/SFX 开关与音量，人耳不可闻且避免被浏览器 Memory Saver 判定为可休眠/可回收页
@@ -6,7 +6,6 @@
 //   3. Screen Wake Lock (navigator.wakeLock.request("screen"))，尽量避免挂机航海时系统息屏休眠
 //   4. navigator.storage.persist()，申请 IndexedDB 持久化存储避免配额回收
 //   5. visibilitychange / freeze / pagehide / beforeunload / 定时自动写入非破坏性 autoSave，并在游戏中启用关闭确认
-import { DS } from "../model/schema_views.ts";
 import { getNativePlatform } from "../platform/storage_bridge.ts";
 import { isCombatInProgress } from "../game/combat_lifecycle.ts";
 
@@ -16,10 +15,8 @@ export const KEEP_ALIVE_GAIN = 0.0006;
 export type KeepAliveSaveReason = "hidden" | "freeze" | "pagehide" | "beforeunload" | "interval";
 
 export interface AutoSaveSnapshotRef {
-  bytes: Uint8Array | null;
+  namedJson?: string;
   extraLen: number;
-  extBytes?: Uint8Array | null;
-  extHexLen?: number;
   campaign: string;
 }
 
@@ -59,23 +56,6 @@ interface WindowKeepAliveLike extends Window {
   webkitAudioContext?: typeof AudioContext;
 }
 
-function bytesEqual(a: Uint8Array | null | undefined, b: Uint8Array | null | undefined): boolean {
-  if (a === b) return true;
-  if (!a || !b || a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
-}
-
-function nullableBytesEqual(a: Uint8Array | null | undefined, b: Uint8Array | null | undefined): boolean {
-  const emptyA = !a || a.length === 0;
-  const emptyB = !b || b.length === 0;
-  if (emptyA && emptyB) return true;
-  if (emptyA || emptyB) return false;
-  return bytesEqual(a, b);
-}
-
 function makeTabLockName(): string {
   try {
     const uuid = globalThis.crypto?.randomUUID?.();
@@ -103,73 +83,24 @@ function getNavigatorLike(): NavigatorKeepAliveLike | null {
 }
 
 /**
- * 复制游戏状态快照并将运行时钟 (`rt`) 写入副本头部，绝不修改内存中的实时 `state.b`。
- */
-export function buildAutoSaveSnapshot(
-  stateBytes: Uint8Array,
-  rt: { year: number; month: number; day: number; time: number },
-): Uint8Array {
-  const copy = stateBytes.slice();
-  const patch = [
-    [DS.YEAR - DS.STATE_BASE, rt.year & 0xff],
-    [DS.MONTH - DS.STATE_BASE, rt.month & 0xff],
-    [DS.DAY - DS.STATE_BASE, rt.day & 0xff],
-    [DS.TIME - DS.STATE_BASE, rt.time & 0xff],
-  ] as const;
-  for (const [offset, val] of patch) {
-    if (offset >= 0 && offset < copy.length) copy[offset] = val;
-  }
-  return copy;
-}
-
-/**
- * 在安全节点写入非破坏性自动存档 (`store.saveAuto`)，并对连续一致的状态快照去重跳过。
+ * 在安全节点写入非破坏性自动存档 (`store.saveNamed`)，并对连续一致的状态快照去重跳过。
  */
 export function saveEmergencyAutoSnapshot(ctx: any, prevStateRef?: AutoSaveSnapshotRef): boolean {
-  if (!ctx?.state || !ctx?.rt || !ctx?.saveFile?.store || isCombatInProgress(ctx)) return false;
-  let raw: Uint8Array | null = null;
+  if (!ctx?.state || !ctx?.rt || !ctx?.saveStore || isCombatInProgress(ctx)) return false;
   try {
-    raw = ctx.state.exportSaveBytes?.() ?? null;
-  } catch {
-    return false;
-  }
-  if (!raw || raw.length === 0) return false;
-
-  const snap = buildAutoSaveSnapshot(raw, ctx.rt);
-  const extraTradeLogs = Array.isArray(ctx.state.extraTradeLogs) ? ctx.state.extraTradeLogs : [];
-  const extBytes: Uint8Array | null = ctx.state.exportExtBytes?.() ?? null;
-  const campaign = typeof ctx.state.campaign === "string" ? ctx.state.campaign : "uw2";
-  const extLen = extBytes ? extBytes.length : 0;
-
-  if (prevStateRef && prevStateRef.bytes !== null) {
-    const prevExtSame = prevStateRef.extBytes !== undefined
-      ? nullableBytesEqual(prevStateRef.extBytes, extBytes)
-      : (prevStateRef.extHexLen ?? -1) === extLen;
-    if (
-      bytesEqual(prevStateRef.bytes, snap) &&
-      prevStateRef.extraLen === extraTradeLogs.length &&
-      prevStateRef.campaign === campaign &&
-      prevExtSame
-    ) {
-      return false;
+    const snapshot = ctx.state.captureNamedState();
+    Object.assign(snapshot.globals, ctx.rt);
+    const extraTradeLogs = Array.isArray(ctx.state.extraTradeLogs) ? ctx.state.extraTradeLogs : [];
+    const namedJson = JSON.stringify([snapshot, extraTradeLogs]);
+    if (prevStateRef?.namedJson === namedJson) return false;
+    ctx.saveStore.saveNamed("auto", snapshot, extraTradeLogs);
+    if (prevStateRef) {
+      prevStateRef.namedJson = namedJson;
+      prevStateRef.extraLen = extraTradeLogs.length;
+      prevStateRef.campaign = snapshot.campaign;
     }
-  }
-
-  try {
-    ctx.saveFile.store.saveAuto(snap, undefined, extraTradeLogs, {
-      campaign,
-      extBytes,
-    });
   } catch {
     return false;
-  }
-
-  if (prevStateRef) {
-    prevStateRef.bytes = snap;
-    prevStateRef.extraLen = extraTradeLogs.length;
-    prevStateRef.extBytes = extBytes ? extBytes.slice() : null;
-    prevStateRef.extHexLen = extLen;
-    prevStateRef.campaign = campaign;
   }
   return true;
 }

@@ -2,7 +2,7 @@
 import { WorldConst, heroFleet, isWorldCellExplored } from "../model/world_helpers.ts";
 import { createDomModal, createSegGroup } from "./modal_base.ts";
 import { findEditableTarget } from "./edit_context_menu.ts";
-import { decodeCleanCstr, UI_FONT } from "../text/text_util.ts";
+import { UI_FONT, cleanText } from "../text/text_util.ts";
 
 export interface ChartPortMarker {
   id: number;
@@ -178,7 +178,7 @@ export interface WorldChartOpts {
 /** 将世界航海图内嵌绘制到任意 DOM 容器中（支持悬停港名 + 点击港口委任 + 点击放大查看 72×72 局部海域图） */
 export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, opts?: WorldChartOpts) {
   const st = c.state, art = c.art;
-  const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
+  const dec = (bts: string) => cleanText(bts);
 
   const cw = 9, ch = 9; // 90×45 格 = 810×405
   const mapW = 90 * cw, mapH = 45 * ch;
@@ -223,7 +223,7 @@ export function mountDomWorldChart(container: HTMLElement, c: any, scene?: any, 
     const pv = st.model.port(p);
     if (!(pv.region & WorldConst.PORT_DISCOVERED_BIT)) continue;
     const wx = pv.x, wy = pv.y;
-    ports.push({ id: p, wx, wy, x: toX(wx), y: toY(wy), name: dec(pv.nameBytes), supply: p >= WorldConst.NORMAL_PORTS });
+    ports.push({ id: p, wx, wy, x: toX(wx), y: toY(wy), name: dec(pv.name), supply: p >= WorldConst.NORMAL_PORTS });
   }
 
   const mapEntry = art?.graphEntry?.("GRAPH.DAT", 0x19);

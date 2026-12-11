@@ -1,42 +1,43 @@
-/** Shared terms from data/names.json, in their original numeric ID order. */
+import { NAME_CATALOG } from "../text/name_catalog.ts";
+export { NAME_CATALOG } from "../text/name_catalog.ts";
 type NameGroup = "countries" | "goods" | "goodsCategories" | "liquors" | "cannons" | "crewRoles"
   | "skills" | "stats" | "shipSlots" | "hullMaterials" | "figureheads" | "discoveryCategories"
   | "itemCategories" | "titles" | "ottomanTitles";
 
 export function nameItems(ctx: { names?: unknown }, kind: NameGroup): readonly string[] {
   const catalog = ctx.names as Partial<Record<NameGroup, readonly string[]>> | undefined;
-  return catalog?.[kind] ?? [];
+  return catalog?.[kind] ?? NAME_CATALOG[kind];
 }
 
 // These original tables include a leading entry absent from the catalog.
 export const crewRoleItems = (ctx: { names?: unknown }): string[] => ["", ...nameItems(ctx, "crewRoles")];
 export const figureheadItems = (ctx: { names?: unknown }): string[] => ["", ...nameItems(ctx, "figureheads")];
-// DS:0930 runs directly into the figurehead table; the shipyard uses all 17 indices.
+// 船厂材料与船首像共享选择编号，保留现有编号顺序。
 export const hullMaterialItems = (ctx: { names?: unknown }): string[] => [...nameItems(ctx, "hullMaterials"), ...figureheadItems(ctx)];
-export const itemCategoryItems = (ctx: { names?: unknown }): string[] => ["劍", ...nameItems(ctx, "itemCategories")];
+export const itemCategoryItems = (ctx: { names?: unknown }): string[] => ["剑", ...nameItems(ctx, "itemCategories")];
 
-/** The entry position is the original save/script name-table index, not a person ID. */
-export interface GaidenPersonNameRow {
-  given: string;
-  family: string;
-  legacyGiven?: string;
-  legacyFamily?: string;
-}
-export interface GaidenPersonNameTable {
-  format: "gaiden-person-names-v2";
-  entries: readonly GaidenPersonNameRow[];
-}
-export interface GaidenGoodsNameRow {
-  name: string;
-  legacyName?: string;
-}
-export interface GaidenGoodsNameTable {
-  format: "gaiden-goods-names-v2";
-  entries: readonly GaidenGoodsNameRow[];
+/** 剧本按编号引用的专用名称库，不是人物实体编号。 */
+export interface GaidenScriptNameSource {
+  format: "gaiden-script-names-v2";
+  persons: readonly { given: string; family: string }[];
+  goodsOverrides: readonly { goodsId: number; name: string }[];
 }
 
-/** DOS text byte buffers use the font-compatible spelling when it differs from the GBK original. */
-export function legacyGaidenPersonName(table: GaidenPersonNameTable | undefined, index: number, part: "given" | "family"): string {
-  const entry = table?.entries[index];
-  return (part === "given" ? entry?.legacyGiven ?? entry?.given : entry?.legacyFamily ?? entry?.family) ?? "";
+export interface GaidenScriptNames {
+  persons: readonly { given: string; family: string }[];
+  goods: readonly string[];
+}
+
+export function expandGaidenScriptNames(source: GaidenScriptNameSource): GaidenScriptNames {
+  if (source.format !== "gaiden-script-names-v2") throw new Error("外传剧本名称格式错误");
+  const goods: string[] = [...NAME_CATALOG.goods];
+  const seen = new Set<number>();
+  for (const { goodsId, name } of source.goodsOverrides) {
+    if (!Number.isInteger(goodsId) || goodsId < 0 || goodsId >= goods.length || seen.has(goodsId)) {
+      throw new Error("外传商品编号无效");
+    }
+    seen.add(goodsId);
+    goods[goodsId] = name;
+  }
+  return { persons: source.persons, goods };
 }

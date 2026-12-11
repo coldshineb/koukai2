@@ -65,7 +65,7 @@ function buildScenes(): OpeningSceneSpec[] {
       capPos: "upper",
       align: "right",
       title: "奥托·斯宾诺拉",
-      body: "２５岁，英帝国皇家骑士，\n他将为国王亨利８世执行一项秘密行动，\n仅凭几支海盗船向所有西班牙舰队挑战，\n并将其击败。",
+      body: "25岁，英帝国皇家骑士，\n他将为国王亨利8世执行一项秘密行动，\n仅凭几支海盗船向所有西班牙舰队挑战，\n并将其击败。",
     },
     {
       id: "s4",
@@ -79,7 +79,7 @@ function buildScenes(): OpeningSceneSpec[] {
       capPos: "upper",
       align: "left",
       title: "卡特琳娜·艾兰茨",
-      body: "迷人的红发女郎，\n１８岁就被迫背离祖国西班牙，\n沦为女海盗，只为找出那个葡萄牙人，\n那个杀害她大哥和情郎的凶手。",
+      body: "迷人的红发女郎，\n18岁就被迫背离祖国西班牙，\n沦为女海盗，只为找出那个葡萄牙人，\n那个杀害她大哥和情郎的凶手。",
     },
     {
       id: "s5",
@@ -92,7 +92,7 @@ function buildScenes(): OpeningSceneSpec[] {
       capEnd: 9.75,
       align: "right",
       title: "恩斯特·洛佩斯",
-      body: "年仅２３岁的荷兰著名地理学者，\n应好友梅尔卡特邀请，环游世界，\n以求完成一幅精确周详的世界地图。",
+      body: "年仅23岁的荷兰著名地理学者，\n应好友梅尔卡特邀请，环游世界，\n以求完成一幅精确周详的世界地图。",
     },
     {
       id: "s6",
@@ -105,7 +105,7 @@ function buildScenes(): OpeningSceneSpec[] {
       capEnd: 11.0,
       align: "left",
       title: "皮耶德·康迪",
-      body: "康迪家族几年前破产，留给３３岁的皮耶德的\n只有一大堆债务，为了还债，他只好奔波各地，\n倒卖珍玩古董了。",
+      body: "康迪家族几年前破产，留给33岁的皮耶德的\n只有一大堆债务，为了还债，他只好奔波各地，\n倒卖珍玩古董了。",
     },
     {
       id: "s7",
@@ -118,7 +118,7 @@ function buildScenes(): OpeningSceneSpec[] {
       capEnd: 9.85,
       align: "right",
       title: "阿兰·维斯特",
-      body: "１９岁，出身贫寒，几年来，\n在土耳其一直致力经商，现在，终于有了自己的货船，\n可以开始国际间贸易，实现自己作亿万富翁的梦想了。",
+      body: "19岁，出身贫寒，几年来，\n在土耳其一直致力经商，现在，终于有了自己的货船，\n可以开始国际间贸易，实现自己作亿万富翁的梦想了。",
     },
     {
       id: "s8",
@@ -155,7 +155,7 @@ function buildScenes(): OpeningSceneSpec[] {
       capEnd: 12.6,
       align: "left",
       title: "约翰·法雷尔",
-      body: "１８岁，莱昂·法雷尔王子之子，\n为了葡萄牙的荣誉而远航，试图在环球之旅中\n能发现传说的普莱斯特·约翰王国。",
+      body: "18岁，莱昂·法雷尔王子之子，\n为了葡萄牙的荣誉而远航，试图在环球之旅中\n能发现传说的普莱斯特·约翰王国。",
     },
     {
       id: "s11",
@@ -331,7 +331,7 @@ export async function playOpening(ctx: any): Promise<void> {
     }
   };
 
-  // 原版 Scene 1 (12.90s): 矢量 SVG 《大航海時代》+ II + TM 蒙版与水波/白炽/夕阳/角标双星
+  // 原版 Scene 1 (12.90s): 矢量 SVG 《大航海时代》+ II + TM 蒙版与水波/白炽/夕阳/角标双星
   const renderScene1 = (lt: number) => {
     const waterImg = imgs["s01_water.webp"];
     const sunsetImg = imgs["s01_sunset.webp"];

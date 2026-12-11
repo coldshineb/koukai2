@@ -1,17 +1,17 @@
+import { MenuId } from "../../model/flags.ts";
+import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/wharf.ts — 码头面板
 import { GameConst, SeaFlag2, ShipSlotFlag } from "../../model/flags.ts";
 import {
   WorldConst,
   collectAvailableCaptains,
-  fleetByAddr,
+  fleetByRef,
   heroOrDockSlot,
   setDaysAtSea,
-  writePortName,
 } from "../../model/world_helpers.ts";
 import { calcWharfSupplyUnitPrice, domS16, domUmin16, getWharfSupplyPriceCategory } from "../../domain/economy.ts";
 import { marketTradeLog } from "../../scenes/market.ts";
-import { decodeCleanCstr } from "../../text/text_util.ts";
-import { encodeUtf8FieldBytes } from "../../text/utf8_cstr.ts";
+import { cleanText, singleLine } from "../../text/text_util.ts";
 import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import { UI_STR } from "../strings.ts";
@@ -19,15 +19,15 @@ import { UI_STR } from "../strings.ts";
 // 2. 码头面板（补给 / 船坞 / 出航）
 // ============================================================================
 export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
-  const c = b.c, st = b.st, m = st.model, codec = c.codec;
-  const dec = (bts: Uint8Array) => decodeCleanCstr(codec, bts);
+  const c = b.c, st = b.st, m = st.model;
+  const dec = (bts: string) => cleanText(bts);
   const wharfTitle = UI_STR.wharfTitle;
   const isSupplyPort = b.port >= 0x64 && b.port < 0x82;
-  let portName = dec(m.port(b.port).nameBytes);
+  let portName = dec(m.port(b.port).name);
   const wharfMenu = [UI_STR.wharfDepart, ...UI_STR.wharfTabs];
   const dockMenu = [...UI_STR.dockActions];
   const supNames = [...UI_STR.supplies];
-  const renameTabLabel = isSupplyPort ? dec(c.menuItems!(57)?.[2] ?? new Uint8Array()).replace(/\s+/g, "") || "命名" : "";
+  const renameTabLabel = isSupplyPort ? dec(c.menuItems!(MenuId.SUPPLY_PORT)?.[2] ?? "").replace(/\s+/g, "") || "命名" : "";
 
   const unitPrice = (item: number) => {
     const priceIdx = getWharfSupplyPriceCategory(item);
@@ -60,7 +60,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
   for (;;) {
     const action = await new Promise<{ type: "close" | "depart"; days?: number }>(resolve => {
       let activeTab: 0 | 1 = (isSupplyPort && b.fleetShips() === 0) ? 1 : 0; // 0 = 补给, 1 = 船坞 / 命名
-      let toastMsg = b.captureMessage(0x38);
+      let toastMsg = b.captureMessage(MessageId.AskDeparture);
       let toastOk = true;
       let selFleetDockIdx = 0;
       let selDockShipIdx = 0;
@@ -104,7 +104,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
         if (!dirty) return true;
         if (cost > (b.money >>> 0)) {
           toastOk = false;
-          toastMsg = b.captureMessage(0x4c) || "金币不足";
+          toastMsg = b.captureMessage(MessageId.InsufficientGold) || "金币不足";
           render();
           return false;
         }
@@ -127,7 +127,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
         return true;
       };
 
-      // 全补给：仅按水 1:1 食物均衡补满各船剩余载重（不补资材、不补砲弹），受现有金币上限约束
+      // 全补给：仅按水 1:1 食物均衡补满各船剩余载重（不补资材、不补炮弹），受现有金币上限约束
       const autoFillWaterFood = () => {
         const n = b.fleetShips();
         if (!n) return;
@@ -216,8 +216,8 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
         if (curShips === 0) return;
         const { dirty } = calcDraftCostAndDirty();
         if (dirty && !commitDraft()) return;
-        if (curNoDriver) { toastOk = false; toastMsg = b.captureMessage(0x39); render(); return; }
-        if (curDays <= 0) { toastOk = false; toastMsg = b.captureMessage(0x3b); render(); return; }
+        if (curNoDriver) { toastOk = false; toastMsg = b.captureMessage(MessageId.CannotDepart); render(); return; }
+        if (curDays <= 0) { toastOk = false; toastMsg = b.captureMessage(MessageId.DepartureCrewWillStarve); render(); return; }
         scrollMem.save();
         h.close();
         resolve({ type: "depart", days: curDays });
@@ -258,7 +258,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
           const used = goodsUsed(slot) + vals[0] + vals[1] + vals[2] + vals[3];
           const max = domS16(ship.maxCargo);
           ships.push({
-            slot, name: dec(ship.nameBytes), drv, look, deck: Math.max(0, crew - drv - look),
+            slot, name: dec(ship.name), drv, look, deck: Math.max(0, crew - drv - look),
             used, max, free: Math.max(0, max - used), vals,
           });
         }
@@ -389,34 +389,32 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
             saveBtn.addEventListener("click", () => {
               const trimmed = customPortName.trim();
               if (!trimmed) {
-                toastOk = false; toastMsg = b.captureMessage(0x39e) || "请输入名称"; render(false); return;
+                toastOk = false; toastMsg = b.captureMessage(MessageId.AskNewPortName) || "请输入名称"; render(false); return;
               }
-              const bytes = encodeUtf8FieldBytes(trimmed, 16);
-              if (!bytes.length) {
-                toastOk = false; toastMsg = b.captureMessage(0x39e) || "请输入名称"; render(false); return;
+              const newName = singleLine(trimmed);
+              if (!newName) {
+                toastOk = false; toastMsg = b.captureMessage(MessageId.AskNewPortName) || "请输入名称"; render(false); return;
               }
               const portRec = m.port(b.port);
-              const old = portRec.nameBytes.slice();
-              writePortName(portRec, bytes);
-              const cur = portRec.nameBytes;
-              const curName = dec(cur);
+              const old = portRec.name;
+              portRec.name = newName;
+              const curName = dec(portRec.name);
               let dup = false;
               for (let pn = 0; pn < WorldConst.TOTAL_PORTS && !dup; pn++) {
                 if (pn === b.port) continue;
-                const o = m.port(pn).nameBytes;
-                if ((o.length === cur.length && o.every((v: number, idx: number) => v === cur[idx])) || dec(o) === curName) dup = true;
+                if (dec(m.port(pn).name) === curName) dup = true;
               }
               if (dup) {
-                writePortName(portRec, old);
-                toastOk = false; toastMsg = b.captureMessage(0x39f);
+                portRec.name = old;
+                toastOk = false; toastMsg = b.captureMessage(MessageId.PortNameAlreadyUsed);
                 render(false);
                 return;
               }
-              portName = dec(portRec.nameBytes);
+              portName = dec(portRec.name);
               customPortName = portName;
               h.titleEl.textContent = `${portName} · ${wharfTitle}`;
               b.p.panels();
-              toastOk = true; toastMsg = b.captureMessage(0x3a0, portRec.nameBytes);
+              toastOk = true; toastMsg = b.captureMessage(MessageId.PortNameAccepted, portRec.name);
               render(false);
             });
             row.append(inp, saveBtn);
@@ -434,19 +432,19 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
               const capId = cs.captain;
               fleetList.push({
                 slot,
-                name: dec(m.ship(slotView.ship).nameBytes),
-                capName: capId < WorldConst.TOTAL_PERSONS ? dec(m.person(capId).givenNameBytes) : "----",
+                name: dec(m.ship(slotView.ship).name),
+                capName: capId < WorldConst.TOTAL_PERSONS ? dec(m.person(capId).givenName) : "----",
                 crew: slotView.crew,
                 isHero: capId === m.globals.hero,
               });
             }
             const dockList: { slot: number; name: string; maxCrew: number }[] = [];
-            for (let i = 0; i < b.b066; i++) {
-              const dSlot = b.b06a[i];
+            for (let i = 0; i < b.dockedCount; i++) {
+              const dSlot = b.dockList[i];
               const dShip = m.ship(heroOrDockSlot(m, dSlot).ship);
               dockList.push({
                 slot: dSlot,
-                name: dec(dShip.nameBytes),
+                name: dec(dShip.name),
                 maxCrew: domS16(dShip.maxCrew),
               });
             }
@@ -476,7 +474,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
             right.className = "uw2-pane";
             const rt = document.createElement("div");
             rt.className = "uw2-pane-title";
-            rt.textContent = `${wharfMenu[2] || "船坞"} (${dockList.length}/${b.b068})`;
+            rt.textContent = `${wharfMenu[2] || "船坞"} (${dockList.length}/${b.dockCapacity})`;
             const dkCol = document.createElement("div");
             dkCol.className = "uw2-list-col";
             if (!dockList.length) {
@@ -502,10 +500,10 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
             const keepBtn = document.createElement("button");
             keepBtn.className = "uw2-btn";
             keepBtn.textContent = dockMenu[0] || "保管";
-            keepBtn.disabled = !selF || selF.isHero || b.b066 >= b.b068;
+            keepBtn.disabled = !selF || selF.isHero || b.dockedCount >= b.dockCapacity;
             keepBtn.addEventListener("click", () => {
-              if (!selF || selF.isHero || b.b066 >= b.b068) return;
-              const d = b.b06a[b.b066];
+              if (!selF || selF.isHero || b.dockedCount >= b.dockCapacity) return;
+              const d = b.dockList[b.dockedCount];
               b.swapSlots(selF.slot, d);
               const mf = m.crewSlot(selF.slot), md = m.crewSlot(d);
               mf.morale = 0; md.morale = 0;
@@ -515,7 +513,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
               md.captain = b.port | 0x80;
               b.compactSlots();
               resetDraft();
-              toastOk = true; toastMsg = b.captureMessage(0x11a);
+              toastOk = true; toastMsg = b.captureMessage(MessageId.ShipStored);
               render();
             });
 
@@ -525,9 +523,9 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
             const takeBtn = document.createElement("button");
             takeBtn.className = "uw2-btn";
             takeBtn.textContent = dockMenu[1] || "配备";
-            takeBtn.disabled = !selD || !hasFreeFleetSlot || availCaptains.length === 0 || b.b064 <= b.b062;
+            takeBtn.disabled = !selD || !hasFreeFleetSlot || availCaptains.length === 0 || b.captainLimit <= b.fleetShipCount;
             takeBtn.addEventListener("click", () => {
-              if (!selD || !hasFreeFleetSlot || b.b064 <= b.b062) return;
+              if (!selD || !hasFreeFleetSlot || b.captainLimit <= b.fleetShipCount) return;
               if (!b.crewList()) return;
               const capId = c.persons![0] & 0xff;
               if (capId >= WorldConst.TOTAL_PERSONS) return;
@@ -546,7 +544,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
               md.captain = b.port | 0x80;
               b.compactSlots();
               resetDraft();
-              toastOk = true; toastMsg = b.captureMessage(0x11e);
+              toastOk = true; toastMsg = b.captureMessage(MessageId.ShipMovedToPort);
               render();
             });
 
@@ -568,7 +566,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
               md.captain = b.port | 0x80;
               b.compactSlots();
               resetDraft();
-              toastOk = true; toastMsg = b.captureMessage(0x11f);
+              toastOk = true; toastMsg = b.captureMessage(MessageId.ShipExchangeComplete);
               render();
             });
 
@@ -587,7 +585,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
       marketTradeLog(st, c.rt!, 1, action.days, 0, 0, b.port);
       setDaysAtSea(m, 0);
       const sea = b.p;
-      const heroFl = fleetByAddr(m, sea.fleet!);
+      const heroFl = fleetByRef(m, sea.fleet!);
       const pv = m.port(b.port);
       if (heroFl.x === pv.x && heroFl.y === pv.y && typeof sea.findPortSeaCoord === "function") {
         const [sx, sy] = sea.findPortSeaCoord(pv.x, pv.y);
@@ -598,7 +596,6 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
       }
       heroFl.dir = 8;
       heroFl.flags = (heroFl.flags & ~0x10) | 1;
-      c.sys.mickeys();
       m.globals.seaFlags2 &= ~SeaFlag2.STOPPED;
       sea.foodDaily!();
       sea.waterDaily!();

@@ -1,3 +1,5 @@
+import { readAssetJson } from "./assets.mjs";
+import readWorldSeed from "./world_seed.cjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildSync } from "esbuild";
@@ -6,11 +8,9 @@ const { outputFiles } = buildSync({
   stdin: {
     contents: `
       export { GameState } from "./web/src/model/state.ts";
-      export { TextCodec, encodeState } from "./web/src/data/state_data.ts";
-      export { encodeGaidenExtBuffer } from "./web/src/model/campaign.ts";
-      export { StoryRunner } from "./web/src/game/story_runner.ts";
-      export { SCENARIO_VM } from "./web/src/game/scenario_vm.ts";
-      export { ScenarioMemoryAdapter, ENV_HERO } from "./web/src/game/scenario_adapter.ts";
+      export { expandGaidenScriptNames } from "./web/src/data/name_items.ts";
+      export { StoryRunner } from "./web/src/game/story/runner.ts";
+      export { StoryStateAccess, ENV_HERO } from "./web/src/game/story/adapter.ts";
       export { decodeWorldMapJson } from "./web/src/data/bin_json.ts";
       export { GameUI } from "./web/src/ui/presenter.ts";
     `,
@@ -23,7 +23,7 @@ const { outputFiles } = buildSync({
   write: false,
 });
 const m = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].text).toString("base64"));
-const json = path => JSON.parse(readFileSync(new URL("../../web/assets/" + path, import.meta.url), "utf8"));
+const json = path => readAssetJson(new URL("../../web/assets/" + path, import.meta.url));
 const no = () => {};
 
 async function withCanvas(test) {
@@ -86,29 +86,23 @@ async function withCanvas(test) {
 }
 
 function setup() {
-  const schema = json("data/schema.json");
-  const codec = new m.TextCodec(json("font/charmap.json"));
-  const world = json("gaiden/data/world_salvador.json");
-  const state = new m.GameState(m.encodeState(world, schema, codec), schema);
+  const world = readWorldSeed("gaiden/data/world_salvador.json");
+  const state = m.GameState.fromCurrentState(world);
   state.setCampaign("gaiden");
-  state.loadExtBytes(m.encodeGaidenExtBuffer(world, codec));
   const images = Object.fromEntries(["seachip", "sea_ships"].map(kind => [kind, {
     kind, complete: true, naturalWidth: 1024, naturalHeight: 1024,
   }]));
   const preload = [];
   const ctx = {
     state,
-    codec,
-    font: { encode: s => codec.encode(s) },
     rt: { year: 24, month: 4, day: 8, time: 0 },
     portAssets: {
       worldmap: m.decodeWorldMapJson(json("data/worldmap.json")),
-      sea: json("data/sea.json"),
+
       colony: json("gaiden/text/colony.json"),
     },
     gaidenAssets: {
-      personNames: json("gaiden/data/person_names.json"),
-      goodsNames: json("gaiden/data/goods_names.json"),
+      scriptNames: m.expandGaidenScriptNames(json("gaiden/data/script_names.json")),
     },
     art: {
       sheetUrl: name => name,
@@ -135,8 +129,8 @@ await withCanvas(async ({ renders, frames }) => {
   const steps = [];
   const host = {
     openWindow: no, closeWindow: async () => {}, clearWindowText: no, selectWindow: no, drawFace: no,
-    showText: no, showTextUtf8: t => steps.push(t), waitKey: async () => {},
-    selectMenu: async () => 0, selectMenuUtf8: async () => 0, confirmYesNo: async () => true,
+    showText: t => steps.push(t), waitKey: async () => {},
+    selectMenu: async () => 0, confirmYesNo: async () => true,
     playMusic: no, playGaidenMusic: no, showPicture: async () => {}, sleep: async () => {},
     screenOp: async () => {}, refreshBuilding: async () => {}, refreshPanels: no,
     recalcFleetStrength: () => true, resumeFleet: () => true, runDuel: async () => {},
@@ -145,18 +139,15 @@ await withCanvas(async ({ renders, frames }) => {
   const actualVoyage = ctx.ui.workbenches.runGaidenAlgiersVoyage;
   ctx.ui.workbenches.runGaidenAlgiersVoyage = async () => {
     steps.push("航行开始");
-    const before = state.exportSaveBytes().slice();
-    const ext = state.exportExtBytes().slice();
+    const before = state.captureNamedState();
     await actualVoyage();
-    assert.deepEqual(state.exportSaveBytes(), before, "ferry does not reposition fleets or change saved state");
-    assert.deepEqual(state.exportExtBytes(), ext);
+    assert.deepEqual(state.captureNamedState(), before, "ferry does not reposition fleets or change saved state");
     steps.push("航行结束");
   };
-  const runner = new m.StoryRunner(ctx, new m.ScenarioMemoryAdapter(ctx, no), host, no, () => 200);
+  const runner = new m.StoryRunner(ctx, new m.StoryStateAccess(ctx, no), host, no, () => 200);
   runner.env = m.ENV_HERO;
   runner.chap = 15;
   runner.sec = 0;
-  runner.setVmConfig(m.SCENARIO_VM);
   const story = json("gaiden/scenario/story2.json");
   assert(runner.matchTrigger(story, m.ENV_HERO, 4, 7));
   await runner.runHandler(story, m.ENV_HERO);

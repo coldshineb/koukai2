@@ -1,4 +1,4 @@
-// save/storage_bridge.ts — 跨端统一持久化存储桥接（Electron 桌面文件 / Android 私有持久文件 / 浏览器回退）
+// platform/storage_bridge.ts — 跨端统一持久化存储桥接（Electron 桌面文件 / Android 私有持久文件 / 浏览器回退）
 export interface RawNativeStorage {
   platform?: string;
   getPlatform?: () => string;

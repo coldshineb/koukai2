@@ -1,32 +1,19 @@
-// decoders/worldmap.ts — 海上地图区域解码 (MAIN.EXE 1fd9:2fd2 = 线性 22d62, 及其调用的 22b19 / 22028 / 22a47 / 22a5d / 22aba)
+// data/worldmap.ts — 海上地图区域解码 (MAIN.EXE 1fd9:2fd2 = 线性 22d62, 及其调用的 22b19 / 22028 / 22a47 / 22a5d / 22aba)
 const WM_W = 0x60;
 
-export interface WorldMapStateReader {
-  u8(addr: number): number;
-  u16(addr: number): number;
-}
+import type { WorldRecords } from "./world_records.ts";
 
-type TileQuad = { northWest: number; northEast: number; southWest: number; southEast: number };
+export interface WorldMapStateReader { readonly records: Pick<WorldRecords, "ports" | "discoveries">; }
 
-export interface SeaTilesData {
-  mapTiles: {
-    coastByLandNeighbors: { landCenter: number[]; waterCenter: number[] };
-    coordinateHash: { ports: (number | null)[]; discoveries: (number | null)[] };
-    terrainTileQuads: TileQuad[];
-  };
-}
+import { COAST_TILES, TERRAIN_TILE_QUADS } from "./sea_tiles.ts";
 
 export class WorldMap {
   codes: Uint8Array;
-  private readonly coastTiles: SeaTilesData["mapTiles"]["coastByLandNeighbors"];
-  private readonly locations: SeaTilesData["mapTiles"]["coordinateHash"];
-  private readonly quads: TileQuad[];
+  private readonly coastTiles = COAST_TILES;
+  private readonly quads = TERRAIN_TILE_QUADS;
 
-  constructor(codes: Uint8Array, sea: SeaTilesData) {
+  constructor(codes: Uint8Array) {
     this.codes = codes;
-    this.coastTiles = sea.mapTiles.coastByLandNeighbors;
-    this.locations = sea.mapTiles.coordinateHash;
-    this.quads = sea.mapTiles.terrainTileQuads;
   }
 
   terrainTile(code: number, quadrant: number): number {
@@ -50,31 +37,15 @@ export class WorldMap {
     return out;
   }
 
-  // 22a47 座标哈希 (x + y) mod 255 (16 比特无号)
-  static hashXY(x: number, y: number): number { return ((x + y) & 0xffff) % 0xff; }
-
-  // 22a5d 由座标找港口编号 (表 [06d0]+0..0xfe, 每笔碰撞往后 0x13); 找不到返回 0xffff
+  // 查询当前实体坐标，不依赖旧版固定哈希槽。
   portAt(st: WorldMapStateReader, x: number, y: number): number {
-    let si = WorldMap.hashXY(x, y);
-    for (;;) {
-      const id = this.locations.ports[si];
-      if (id == null) return 0xffff;
-      const R = 0x5f54 + ((id * 0x16) & 0xffff);
-      if (st.u16(R) === (x & 0xffff) && st.u16(R + 2) === (y & 0xffff)) return id;
-      si = (si + 0x13) % 0xff;
-    }
+    const id = st.records.ports.findIndex(port => port.x === (x & 65535) && port.y === (y & 65535));
+    return id < 0 ? 65535 : id;
   }
 
-  // 22aba 由座标找发现物编号 (表 [06d0]+0x100.., 记录 DS:7f8c + 7×id)
   discAt(st: WorldMapStateReader, x: number, y: number): number {
-    let si = WorldMap.hashXY(x, y);
-    for (;;) {
-      const id = this.locations.discoveries[si];
-      if (id == null) return 0xffff;
-      const R = 0x7f8c + ((id * 7) & 0xffff);
-      if (st.u16(R) === (x & 0xffff) && st.u16(R + 2) === (y & 0xffff)) return id;
-      si = (si + 0x13) % 0xff;
-    }
+    const id = st.records.discoveries.findIndex(discovery => discovery.x === (x & 65535) && discovery.y === (y & 65535));
+    return id < 0 ? 65535 : id;
   }
 
   // 22d62: 解码区域 idx 到 buf (96×96)
@@ -102,11 +73,11 @@ export class WorldMap {
         let fill: number;
         if (v === 0x10 || v === 0x12) {
           const id = this.portAt(st, c * 2 + x0, r * 2 + y0) & 0xff;
-          if (st.u8(0x5f54 + id * 0x16 + 0x15) & 0x10) continue;
+          if ((st.records.ports[id]?.region ?? 0) & 16) continue;
           fill = sea;
         } else if (v === 0x11) {
           const id = this.discAt(st, c * 2 + x0, r * 2 + y0) & 0xff;
-          if (st.u8(0x7f8c + id * 7 + 6) & 0x40) continue;
+          if ((st.records.discoveries[id]?.flags ?? 0) & 64) continue;
           fill = buf[si - 1] === 0x59 ? 0x59 : sea;
         } else {
           const q = this.quads[v];

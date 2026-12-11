@@ -1,7 +1,8 @@
+import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/office.ts — 事务所一体化工作台
 import { GameConst, TreatyFlag } from "../../model/flags.ts";
 import { getCountryExtra, getWorkState, setWorkCurParam, WorldConst } from "../../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
+import { cleanText } from "../../text/text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import type { Office } from "../../scenes/office.ts";
@@ -22,7 +23,7 @@ function resolveJobHint(office: Office): QuestHint {
   }
   if (!dx || wk.curKind !== 0x0b) return { text: capMsg(c, 0x253) };
   if (wk.targetPort === 0xff) wk.targetPort = sys.rng.random(0x2a);
-  const item = m.item(wk.targetItem).nameBytes;
+  const item = m.item(wk.targetItem).name;
   if ((wk.targetPort & 0xff) === b.port) {
     const heroFleet = m.heroPerson().fleet;
     const joined = (who: number) => heroFleet !== GameConst.EMPTY_SLOT && m.person(who).fleet === heroFleet;
@@ -47,25 +48,25 @@ function resolveJobHint(office: Office): QuestHint {
       wk.targetPerson = pool[sys.rng.random(pool.length)];
     }
     const p = m.person(wk.targetPerson & 0xff);
-    return { text: `${capMsg(c, 0x254, item, p.givenNameBytes, p.familyNameBytes)}\n${capMsg(c, 0x255)}` };
+    return { text: `${capMsg(c, 0x254, item, p.givenName, p.familyName)}\n${capMsg(c, 0x255)}` };
   }
   const q = wk.targetPort & 0xff, port = m.port(q);
-  const posMsg = toSimp(c.composeText!(t => {
-    t.message(0x258, port.nameBytes);
+  const posMsg = c.composeText!(t => {
+    t.message(MessageId.PortLocationPrefix, port.name);
     b.latLong(port.x, port.y, t);
-    t.message(0x259);
-  }).trim());
-  return { text: `${capMsg(c, 0x256, item, port.nameBytes)}\n${posMsg}` };
+    t.message(MessageId.PortLocationSuffix);
+  }).trim();
+  return { text: `${capMsg(c, 0x256, item, port.name)}\n${posMsg}` };
 }
 
 // ============================================================================
 // 3. 事务所面板 (Office)
 // ============================================================================
 export async function runDomOfficeWorkbench(office: Office): Promise<void> {
-  const b = office.b, c = office.c, m = office.m, g = m.globals, codec = c.codec;
-  const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
+  const b = office.b, c = office.c, m = office.m, g = m.globals;
+  const portName = cleanText(m.port(b.port).name);
   const tabLabels = [...UI_STR.officeTabs];
-  const nationNames = office.nations.slice(0, 6).map((raw: Uint8Array) => decodeCleanCstr(codec, raw).replace(/\s+/g, ""));
+  const nationNames = office.nations.slice(0, 6).map((raw: string) => cleanText(raw).replace(/\s+/g, ""));
   const initGreet = capMsg(c, 0x55);
 
   const nationLines = (sel: number) => {
@@ -160,7 +161,7 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
             const btn = document.createElement("button");
             btn.className = "uw2-row-card";
             btn.disabled = locked;
-            btn.textContent = decodeCleanCstr(codec, office.jobs[k] ?? office.jobs[0]);
+            btn.textContent = office.jobs[k] ?? office.jobs[0];
             btn.addEventListener("click", () => { pickJobIdx = i; done(); });
             list.appendChild(btn);
           }
@@ -181,10 +182,10 @@ export async function runDomOfficeWorkbench(office: Office): Promise<void> {
               p.textContent = cachedHint.text;
             }
           } else if ((wk.flags & 3) === 3) {
-            p.textContent = toSimp(c.composeText!(t => {
-              t.message(0x19a + (m.heroPerson().face & 0x0f));
-              t.message(0x3a4);
-            }).trim());
+            p.textContent = c.composeText!(t => {
+              t.message(MessageId.KingManuel + (m.heroPerson().face & 0x0f));
+              t.message(MessageId.SomeoneSeekingHero);
+            }).trim();
           } else {
             p.style.color = "var(--uw2-ink-muted)";
             p.textContent = "—";

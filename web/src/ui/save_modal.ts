@@ -1,24 +1,23 @@
-// ui/save_modal.ts — 现代无限槽位存盘工作台（IndexedDB 本地保存 + 导出 JSON + 导入 JSON/原版 KOUKAI2.DAT 自由选槽）
-import type { SaveSlotV2 } from "../save/format.ts";
+// ui/save_modal.ts — 现代无限槽位存盘工作台（IndexedDB 本地保存 + JSON 备份导入导出）
+import type { SaveSlot } from "../save/format.ts";
 import { planSaveImport } from "../save/store.ts";
 import type { InspectedImport, SaveImportItem } from "../save/store.ts";
 import { createDomModal, createScrollMemory, runDomList, runDomYesNo, syncTabButtons } from "./modal_base.ts";
-import { toSimp } from "../text/text_util.ts";
 import { isDomTitleEntryLocked, subscribeTitleEntryLock } from "./title_screen.ts";
 
-function fmtSaveHeroName(s: SaveSlotV2["summary"]): string {
-  return s.heroName ? toSimp(s.heroName).trim().replace(/\s+/g, "·") : `主角 #${s.heroId + 1}`;
+function fmtSaveHeroName(s: SaveSlot["summary"]): string {
+  return s.heroName ? s.heroName.trim().replace(/\s+/g, "·") : `主角 #${s.heroId + 1}`;
 }
 
-function fmtSavePortName(s: SaveSlotV2["summary"]): string {
-  return toSimp(s.portName || "海上");
+function fmtSavePortName(s: SaveSlot["summary"]): string {
+  return (s.portName || "海上");
 }
 
-function slotLabel(key: SaveSlotV2["slotIndex"]): string {
+function slotLabel(key: SaveSlot["slotIndex"]): string {
   return key === "auto" ? "自动存档" : `槽位 ${key + 1}`;
 }
 
-function targetList(keys: SaveSlotV2["slotIndex"][]): string {
+function targetList(keys: SaveSlot["slotIndex"][]): string {
   const ranges: string[] = [];
   for (let i = 0; i < keys.length; i++) {
     const start = keys[i];
@@ -31,11 +30,11 @@ function targetList(keys: SaveSlotV2["slotIndex"][]): string {
 }
 
 export interface SaveModalBridge {
-  getSlots: () => Promise<Array<SaveSlotV2 | null>>;
-  getAutoSave: () => Promise<SaveSlotV2 | null>;
+  getSlots: () => Promise<Array<SaveSlot | null>>;
+  getAutoSave: () => Promise<SaveSlot | null>;
   deleteSlot: (slotIndex: number | "auto") => Promise<void>;
-  restoreAutoSave?: (slot: SaveSlotV2) => Promise<void>;
-  exportJson: (slotIndex?: number | "auto", stripCompat?: boolean) => Promise<string>;
+  restoreAutoSave?: (slot: SaveSlot) => Promise<void>;
+  exportJson: (slotIndex?: number | "auto") => Promise<string>;
   inspectImportBuffer: (buf: ArrayBuffer) => Promise<InspectedImport>;
   importSlots: (items: SaveImportItem[], heroId?: number) => Promise<number>;
   importBuffer: (buf: ArrayBuffer, targetSlot?: number) => Promise<{ kind: string; importedSlots: number }>;
@@ -46,7 +45,7 @@ export interface SaveModalBridge {
   getSaveLocation?: () => Promise<string | null>;
   openSaveFolder?: () => Promise<boolean>;
   exportSaveFile?: (filename: string, text: string) => Promise<"saved" | "canceled" | "unsupported">;
-  onPreviewSlot?: (slot: SaveSlotV2 | null) => void;
+  onPreviewSlot?: (slot: SaveSlot | null) => void;
   onToast: (msg: string) => void;
 }
 
@@ -105,9 +104,9 @@ export class SaveModal {
       let selKey: number | "auto" | "new" = "auto";
       let notice = "";
       let pendingImport: PendingImportState | null = null;
-      let cachedSlots: Array<SaveSlotV2 | null> = [];
-      let cachedAuto: SaveSlotV2 | null = null;
-      let lastDeleted: { key: number | "auto"; slot: SaveSlotV2; label: string } | null = null;
+      let cachedSlots: Array<SaveSlot | null> = [];
+      let cachedAuto: SaveSlot | null = null;
+      let lastDeleted: { key: number | "auto"; slot: SaveSlot; label: string } | null = null;
       let busy = false;
       let lastPreviewKey = "";
       let unsubEntryLock: (() => void) | null = null;
@@ -180,7 +179,7 @@ export class SaveModal {
       const pickImportFile = () => {
         const inp = document.createElement("input");
         inp.type = "file";
-        inp.accept = ".json,.dat,.DAT";
+        inp.accept = ".json,application/json";
         inp.onchange = async () => {
           const file = inp.files?.[0];
           if (!file) return;
@@ -196,7 +195,7 @@ export class SaveModal {
               fileName: file.name,
               inspected,
               selected: inspected.entries.map(() => true),
-              targetMode: inspected.kind === "json-bundle" || inspected.kind === "json-slot" ? "original" : "append",
+              targetMode: "original",
               targetStart: nextAppendIndex(),
             };
             notice = `${file.name}（${inspected.entries.length} 份）`;
@@ -307,9 +306,9 @@ export class SaveModal {
       exportAllBtn.textContent = "导出全部";
       exportAllBtn.addEventListener("click", async () => {
         try {
-          const text = await this.bridge.exportJson(undefined, true);
-          const status = await exportText(this.bridge, "uw2-saves-v2.json", text);
-          notice = status === "canceled" ? "已取消导出" : "已导出 uw2-saves-v2.json";
+          const text = await this.bridge.exportJson();
+          const status = await exportText(this.bridge, "uw2-saves-v4.json", text);
+          notice = status === "canceled" ? "已取消导出" : "已导出 uw2-saves-v4.json";
           this.bridge.onToast(notice);
           render();
         } catch (e: any) {
@@ -376,13 +375,7 @@ export class SaveModal {
         // ---- 导入槽位挑选模式 ----
         if (pendingImport) {
           const imp = pendingImport;
-          const kindLabel = imp.inspected.kind === "legacy-dat"
-            ? "KOUKAI2.DAT"
-            : imp.inspected.kind === "legacy-gaiden-dat"
-              ? "KOUKAIGD.DAT（外传）"
-              : imp.inspected.kind === "json-bundle"
-                ? "JSON 存档包"
-                : "JSON 存档";
+          const kindLabel = imp.inspected.kind === "json-bundle" ? "JSON 存档包" : "JSON 存档";
 
           if (h.body.firstElementChild !== importSplit) h.body.replaceChildren(importSplit);
           importLeftTitle.textContent = kindLabel;
@@ -558,7 +551,7 @@ export class SaveModal {
           list.appendChild(row);
         };
 
-        const badgeOf = (slot: SaveSlotV2) => {
+        const badgeOf = (slot: SaveSlot) => {
           const isGd = (slot.summary.campaign ?? slot.state.campaign) === "gaiden";
           return isGd
             ? `<span style="display:inline-block;padding:1px 6px;margin-right:6px;border-radius:4px;font-size:11px;font-weight:700;background:#7c3a14;color:#ffe7c2;vertical-align:1px;">外传</span>`
@@ -606,7 +599,7 @@ export class SaveModal {
         const box = document.createElement("div");
         box.className = "uw2-action-box";
 
-        const curSlot: SaveSlotV2 | null = selKey === "auto"
+        const curSlot: SaveSlot | null = selKey === "auto"
           ? cachedAuto
           : selKey === "new"
             ? null
@@ -726,7 +719,7 @@ export class SaveModal {
             expBtn.textContent = "导出 JSON";
             expBtn.addEventListener("click", async () => {
               try {
-                const text = await this.bridge.exportJson(key, true);
+                const text = await this.bridge.exportJson(key);
                 const fileName = key === "auto" ? "uw2-auto-save.json" : `uw2-slot-${key + 1}.json`;
                 const status = await exportText(this.bridge, fileName, text);
                 notice = status === "canceled" ? "已取消导出" : `已导出 ${fileName}`;
@@ -754,7 +747,7 @@ export class SaveModal {
                   { title: "删除确认", yesDanger: true },
                 );
                 if (!ok || settled) return;
-                const backup = JSON.parse(JSON.stringify(curSlot)) as SaveSlotV2;
+                const backup = JSON.parse(JSON.stringify(curSlot)) as SaveSlot;
                 await this.bridge.deleteSlot(key);
                 lastDeleted = { key, slot: backup, label: itemLabel };
                 notice = `已删除${itemLabel}`;

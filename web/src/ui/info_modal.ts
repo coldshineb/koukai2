@@ -1,309 +1,18 @@
+// 拆分说明：部分函数已移到 ui/info_modal/*.ts，这里重新导出原有的对外名字。
+import { MenuId } from "../model/flags.ts";
+import { MessageId } from "../text/message_ids.ts";
 import { DiscoveryFlag, GameConst, ShipSlotFlag, SkillFlag } from "../model/flags.ts";
 import { domS16 } from "../domain/economy.ts";
 import { CANNON_GUNNERY } from "../data/battle_data.ts";
-import {
-  WorldConst,
-  collectTradeLogEntries,
-  fleetShipSlot,
-  getPartySalaryUnit,
-  hasTradeLogEntries,
-  heroFleet,
-  heroOrDockSlot,
-  personRawBytes,
-} from "../model/world_helpers.ts";
-import { colonyRecord } from "../game/list_rows.ts";
-import { decodeCleanCstr } from "../text/text_util.ts";
-import { renderTalkCardHead } from "./buildings/shared.ts";
-import { createDomModal, createScrollMemory, createSegGroup, getPersonPortraitSrc, splitLordHeader, syncTabButtons } from "./modal_base.ts";
+import { collectTradeLogEntries, fleetShipSlot, getPartySalaryUnit, hasTradeLogEntries, heroFleet, heroOrDockSlot, personPortrait } from "../model/world_helpers.ts";
+import { colonyEntry } from "../game/list_rows.ts";
+import { cleanText } from "../text/text_util.ts";
+import { createDomModal, createScrollMemory, getPersonPortraitSrc, syncTabButtons } from "./modal_base.ts";
 import { UI_STR } from "./strings.ts";
-import { formatGaidenLogEntry, getGaidenActiveMissions, getGaidenContracts } from "../game/gaiden_info.ts";
-import {
-  renderPersonDetailsCard,
-  renderPersonIdentityHead,
-  renderPersonListItem,
-  renderPersonStatGrid,
-  renderShipDetailsCard,
-} from "./info_cards.ts";
-
-const s16 = (v: number) => (v << 16) >> 16;
-const umin = (a: number, b: number) => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);
-
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
-  const el = document.createElement(tag);
-  el.className = className;
-  if (text !== undefined) el.textContent = text;
-  return el;
-}
-
-function button(text: string, click: () => void, className = "uw2-btn") {
-  const btn = element("button", className, text);
-  btn.type = "button";
-  btn.addEventListener("click", click);
-  return btn;
-}
-
-/** 独立「主公情报」弹窗（由左上角主角卡片 / 快捷键 C 打开） */
-export async function runDomLordModal(cmd: any): Promise<void> {
-  const c = cmd.c, m = cmd.st.model, p = cmd.p, art = c.art;
-  const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
-
-  const lab = c.menuItems(0x2a), hd = m.heroInfo();
-  const money = m.globals.money;
-  const heroP = m.heroPerson();
-
-  return new Promise(resolve => {
-    const h = createDomModal({
-      title: "主公情报",
-      size: "md",
-      cancelable: true,
-      closeLabel: "关闭",
-      onCancel: () => resolve(),
-    });
-    h.modal.classList.add("uw2-lord-modal");
-
-    if (m.isGaiden) {
-      const { mainTask, guildTask } = getGaidenActiveMissions(c, m);
-      const contracts = getGaidenContracts(c, m);
-      const gdRow = element("div", "uw2-split");
-      gdRow.style.flex = "0 0 auto";
-      gdRow.style.marginBottom = "10px";
-
-      const workBox = element("div", "uw2-action-box");
-      workBox.append(element("div", "uw2-pane-title", "工作"));
-      if (!mainTask && !guildTask) {
-        const empty = element("div", "", "无");
-        empty.style.cssText = "font-size:14px;color:var(--uw2-ink-muted);";
-        workBox.append(empty);
-      } else {
-        if (mainTask) {
-          const mt = element("div", "", mainTask);
-          mt.style.cssText = "font-size:14px;font-weight:700;color:#7a4f12;line-height:1.6;";
-          workBox.append(mt);
-        }
-        if (guildTask) {
-          const gt = element("div", "", guildTask);
-          gt.style.cssText = "font-size:14px;color:var(--uw2-ink);line-height:1.6;";
-          workBox.append(gt);
-        }
-      }
-
-      const contractBox = element("div", "uw2-action-box");
-      contractBox.append(element("div", "uw2-pane-title", "合同"));
-      for (const [lbl, val] of [["学者", contracts.scholar], ["地图", contracts.mapmaker]] as const) {
-        const line = document.createElement("div");
-        line.style.cssText = "display:flex;justify-content:space-between;gap:8px;font-size:14px;line-height:1.6;";
-        line.innerHTML = `<span style="color:var(--uw2-ink-muted);font-weight:600;">${lbl}：</span><span style="color:var(--uw2-ink);font-weight:600;">${val}</span>`;
-        contractBox.append(line);
-      }
-      gdRow.append(workBox, contractBox);
-      h.body.append(gdRow);
-    }
-
-    const split = element("div", "uw2-split");
-    const left = element("div", "uw2-pane");
-    const topCard = element("div", "uw2-action-box");
-    topCard.style.cssText = "flex-direction:row;align-items:center;gap:14px;";
-    const img = document.createElement("img");
-    img.className = "uw2-portrait-img";
-    void getPersonPortraitSrc(art, personRawBytes(heroP), { isGaiden: m.isGaiden, personId: m.globals.hero }).then(src => { if (src) img.src = src; });
-    topCard.append(img);
-
-    const [moneyHdr, contribHdr] = splitLordHeader(c.messageString!(0x38e));
-    const heroName = c.messageString!(0x381, heroP.givenNameBytes, heroP.familyNameBytes);
-    const bars = Math.trunc(money / 10000);
-    const gold = money % 10000;
-    const mCol = document.createElement("div");
-    mCol.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;";
-    mCol.append(element("div", "uw2-pane-title", heroName || moneyHdr));
-    const moneyKv = element("div", "uw2-kv-list");
-    for (const [lb, v] of [["金块", bars.toLocaleString()], ["金币", gold.toLocaleString()]] as const) {
-      const row = element("div", "uw2-kv-row");
-      row.append(element("span", "uw2-kv-label", lb), element("span", "uw2-kv-val is-gold", v));
-      moneyKv.append(row);
-    }
-    mCol.append(moneyKv);
-    topCard.append(mCol);
-
-    const fameBox = element("div", "uw2-action-box");
-    fameBox.append(element("div", "uw2-pane-title", c.messageString!(0x391)));
-    const fameVals = [hd.tradeFame, hd.pirateFame, hd.adventureFame];
-    for (let i = 0; i < 3; i++) {
-      const val = fameVals[i];
-      const row = document.createElement("div");
-      const hdr = document.createElement("div");
-      hdr.style.cssText = "display:flex;justify-content:space-between;align-items:baseline;font-size:13.5px;margin-bottom:4px;";
-      hdr.append(element("span", "uw2-kv-label", dec(lab[i])), element("span", "uw2-kv-val", val.toLocaleString()));
-      const track = document.createElement("div");
-      track.className = "uw2-bar-track";
-      const fill = document.createElement("div");
-      fill.className = "uw2-bar-fill";
-      fill.style.width = `${Math.min(100, (val / GameConst.MAX_FAME) * 100)}%`;
-      track.append(fill);
-      row.append(hdr, track);
-      fameBox.append(row);
-    }
-    left.append(topCard, fameBox);
-
-    const right = element("div", "uw2-action-box");
-    right.append(element("div", "uw2-pane-title", contribHdr));
-    for (let i = 0; i < WorldConst.TOTAL_COUNTRIES; i++) {
-      const v = hd.getCountryStanding(i), diff = v - 100;
-      const diffTxt = diff > 0 ? `+${diff}` : String(diff);
-      const row = document.createElement("div");
-      const hdr = document.createElement("div");
-      hdr.style.cssText = "display:flex;justify-content:space-between;align-items:baseline;font-size:13.5px;margin-bottom:4px;";
-      const nLbl = element("span", "uw2-kv-label", dec(p.nations[i]));
-      const vEl = element("span", "uw2-kv-val", diffTxt);
-      vEl.style.color = v >= 100 ? "#247544" : "#b83d3d";
-      hdr.append(nLbl, vEl);
-      const track = document.createElement("div");
-      track.className = "uw2-bar-track";
-      const fill = document.createElement("div");
-      fill.className = `uw2-bar-fill ${v >= 100 ? "green" : "red"}`;
-      fill.style.width = `${Math.min(100, (v / 200) * 100)}%`;
-      track.append(fill);
-      row.append(hdr, track);
-      right.append(row);
-    }
-    split.append(left, right);
-    h.body.append(split);
-  });
-}
-
-/** 单个船员酬金设定表单（内嵌于「人物」情报页） */
-function mountMateWageForm(
-  cmd: any,
-  container: HTMLElement,
-  pid: number,
-  opts?: { onApplied?: (pid: number) => void; showHead?: boolean },
-): () => void {
-  const { c, m } = cmd;
-  const message = (id: number) => c.messageString!(id);
-  const name = () => cmd.dec(m.person(pid).givenNameBytes);
-
-  const renderForm = (notice = "", focusInput = false) => {
-    const terms = cmd.wageTerms(pid);
-    container.replaceChildren();
-    if (opts?.showHead !== false) {
-      const portraitSrc = c.art ? getPersonPortraitSrc(c.art, personRawBytes(m.person(pid)), { isGaiden: m.isGaiden, personId: pid }) : null;
-      const { head } = renderTalkCardHead(name(), cmd.crewRoleLabel(pid), portraitSrc);
-      container.append(head);
-    }
-
-    const loyaltyRow = element("div", "uw2-kv-row");
-    const loyaltyVal = element("span", "uw2-kv-val", String(terms.person.loyalty));
-    loyaltyRow.append(element("span", "uw2-kv-label", "忠诚"), loyaltyVal);
-
-    const wageRow = element("div", "uw2-kv-row");
-    wageRow.append(element("span", "uw2-kv-label", "当前酬金"), element("span", "uw2-kv-val", String(terms.current)));
-
-    const speech = element(
-      "div",
-      "uw2-speech-box",
-      terms.locked ? (notice || message(0xdc)) : (notice || cmd.wagePromptText(pid)),
-    );
-    speech.setAttribute("role", "status");
-
-    container.append(loyaltyRow, wageRow, speech);
-    if (terms.locked) return;
-
-    const form = element("form", "uw2-order-wage-form");
-    form.noValidate = true;
-    const slider = document.createElement("input");
-    slider.type = "range";
-    slider.className = "uw2-slider uw2-order-slider";
-    slider.min = String(terms.current);
-    slider.max = String(terms.max);
-    slider.step = "10";
-    slider.value = String(Math.min(terms.current, terms.max));
-    slider.setAttribute("aria-label", name());
-
-    const ctrlRow = element("div", "uw2-step-row");
-    const input = element("input", "uw2-amount-input");
-    input.type = "number";
-    input.min = "0";
-    input.max = String(terms.max);
-    input.step = "10";
-    input.required = true;
-    input.value = String(Math.min(terms.current, terms.max));
-    input.setAttribute("aria-label", name());
-
-    const actions = element("div", "uw2-dialog-actions");
-    const resetBtn = button("重置", () => {
-      speech.textContent = notice || cmd.wagePromptText(pid);
-      syncDraft(terms.current);
-    });
-    const confirmBtn = element("button", "uw2-btn uw2-btn-primary", "确定");
-    confirmBtn.type = "submit";
-    actions.append(resetBtn, confirmBtn);
-
-    const syncPreview = (rawVal: number) => {
-      const val = Number.isFinite(rawVal) ? Math.trunc(rawVal) : terms.current;
-      if (val > terms.current) {
-        const clamped = Math.min(terms.max, val);
-        const nextLoy = Math.min(100, Math.trunc(((clamped - terms.current) & 0xffff) / 5) + terms.person.loyalty);
-        loyaltyVal.textContent = `${terms.person.loyalty} → ${nextLoy}`;
-      } else {
-        loyaltyVal.textContent = String(terms.person.loyalty);
-      }
-      resetBtn.disabled = val === terms.current;
-    };
-
-    const syncDraft = (desired: number) => {
-      const clamped = Math.max(terms.current, Math.min(terms.max, Math.trunc(desired) || 0));
-      slider.value = String(clamped);
-      input.value = String(clamped);
-      syncPreview(clamped);
-    };
-
-    const maxLoyWage = Math.min(
-      terms.max,
-      terms.current + Math.ceil((Math.max(0, 100 - terms.person.loyalty) * 5) / 10) * 10,
-    );
-    const quickSeg = createSegGroup([
-      { label: "+10", onClick: () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(Number(input.value || terms.current) + 10); } },
-      { label: "+50", onClick: () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(Number(input.value || terms.current) + 50); } },
-      { label: "+100", onClick: () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(Number(input.value || terms.current) + 100); } },
-      { label: "满忠诚", onClick: () => { speech.textContent = notice || cmd.wagePromptText(pid); syncDraft(maxLoyWage); } },
-    ]);
-
-    ctrlRow.append(input, quickSeg.root);
-
-    slider.addEventListener("input", () => {
-      speech.textContent = notice || cmd.wagePromptText(pid);
-      syncDraft(Number(slider.value));
-    });
-    input.addEventListener("input", () => {
-      speech.textContent = notice || cmd.wagePromptText(pid);
-      const val = input.valueAsNumber;
-      if (Number.isFinite(val)) {
-        slider.value = String(Math.max(terms.current, Math.min(terms.max, Math.trunc(val))));
-      }
-      syncPreview(val);
-    });
-    form.addEventListener("submit", event => {
-      event.preventDefault();
-      const val = input.valueAsNumber;
-      if (!Number.isFinite(val) || val < terms.current) {
-        speech.textContent = message(0xe0);
-        input.focus();
-        return;
-      }
-      const finalVal = Math.min(terms.max, Math.trunc(val));
-      cmd.applyWage(terms, finalVal);
-      renderForm(message(0xdf), true);
-      opts?.onApplied?.(pid);
-    });
-
-    form.append(slider, ctrlRow, actions);
-    container.append(form);
-    syncPreview(terms.current);
-    if (focusInput) input.focus();
-  };
-
-  renderForm();
-  return () => renderForm();
-}
+import { formatGaidenLogEntry } from "../game/gaiden_info.ts";
+import { renderPersonDetailsCard, renderPersonIdentityHead, renderPersonListItem, renderPersonStatGrid, renderShipDetailsCard } from "./info_cards.ts";
+import { s16, umin, element, mountMateWageForm } from "./info_modal/lord.ts";
+export { runDomLordModal } from "./info_modal/lord.ts";
 
 export const INFO_HUB_TAB = {
   FLEET_CARGO: 0,
@@ -315,7 +24,7 @@ export const INFO_HUB_TAB = {
 /** F1 情报中心多标签页弹窗（精简 4 标签：舰队与积载 / 人物 / 发现物 / 航海日志） */
 export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, p = cmd.p, art = c.art;
-  const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
+  const dec = (bts: string) => cleanText(bts);
 
   const tabLabels = [...UI_STR.infoTabs];
   const infoTitle = UI_STR.cmdButtons[0];
@@ -386,7 +95,6 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
         const fl = heroFleet(m);
         const admiral = m.person(fl.admiral);
         const wind = Math.abs(((m.globals.portFlags & 0x38) >> 3) - fl.dir) & 0xff;
-        const wbase = wind << 3;
         let best = 10000, slow = fleetShipSlot(fl, 0), sumSail = 0, sumGuns = 0, sumX = 0, minDur = 100;
 
         for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
@@ -407,7 +115,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
           const { range, hitScale } = CANNON_GUNNERY[slot.flags & ShipSlotFlag.CANNON_MASK];
           const g = Math.trunc((umin(slot.guns, deck) * ((2 * range + hitScale) & 0xffff)) / 10) & 0xffff;
           sumX = (sumX + 2 * slot.durability + g + deck) & 0xffff;
-          const di2 = s16(cmd.windFactor(wbase + t) * s5);
+          const di2 = s16(cmd.windFactor(wind, shipType.buildLevel) * s5);
           const q = umin(100, Math.trunc((r9 * sail) / (minS || 1)) & 0xffff);
           const cc = umin(150, (180 - umin(180, Math.trunc(s16(100 * w) / (maxw || 1)) & 0xffff)) & 0xffff);
           const x = Math.trunc(s16(q * di2) / 100) & 0xffff;
@@ -421,10 +129,10 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
         const summary = element("div", "uw2-action-box uw2-fleet-summary");
         const pImg = document.createElement("img");
         pImg.className = "uw2-portrait-img";
-        void getPersonPortraitSrc(art, personRawBytes(admiral), { isGaiden: m.isGaiden, personId: m.globals.hero }).then(src => { if (src) pImg.src = src; });
+        void getPersonPortraitSrc(art, personPortrait(admiral), { isGaiden: m.isGaiden, personId: m.globals.hero }).then(src => { if (src) pImg.src = src; });
 
         const admBox = element("div", "uw2-fleet-admiral");
-        admBox.append(element("div", "uw2-fleet-admiral-name", dec(admiral.givenNameBytes)));
+        admBox.append(element("div", "uw2-fleet-admiral-name", dec(admiral.givenName)));
         const admTags = element("div", "uw2-meta-tags");
         admTags.append(
           element("span", "uw2-pill", `航海 Lv.${admiral.navLevel}`),
@@ -464,7 +172,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
         for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
           const slotView = heroOrDockSlot(m, i);
           if ((slotView.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
-          const shipName = dec(m.ship(slotView.ship).nameBytes);
+          const shipName = dec(m.ship(slotView.ship).name);
           const cs = m.crewSlot(i);
           for (let j = 0; j < GameConst.CARGO_SLOTS; j++) {
             const g = cs.getCargoGoods(j);
@@ -499,7 +207,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
 
           const textWrap = element("div", "uw2-row-card-text");
           const titleRow = element("div", "uw2-row-card-main");
-          titleRow.append(element("span", "uw2-slot-title", dec(ship.nameBytes)));
+          titleRow.append(element("span", "uw2-slot-title", dec(ship.name)));
           if (i === 0) titleRow.append(element("span", "uw2-pill is-gold", "旗舰"));
           const subLine = element(
             "div",
@@ -651,11 +359,11 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
               fleetCargoBox.append(distRow);
             }
 
-            const bestPortName = m.port(cmd.bestPort(activeGoodId)).nameBytes;
+            const bestPortName = m.port(cmd.bestPort(activeGoodId)).name;
             const hero = m.heroPerson();
             const remarks: { pid: number; text: string }[] = [];
             if (hero.skills & SkillFlag.ACCOUNTING) {
-              remarks.push({ pid: m.globals.hero, text: c.messageString!(0x350, p.goods[activeGoodId], bestPortName) });
+              remarks.push({ pid: m.globals.hero, text: c.messageString!(MessageId.GoodsBestPriceKnown, p.goods[activeGoodId], bestPortName) });
             } else {
               for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
                 const cid = m.partyCrew(i);
@@ -663,8 +371,8 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
                 const cp = m.person(cid);
                 if (cp.role !== 4) continue;
                 const txt = (cp.skills & SkillFlag.ACCOUNTING)
-                  ? c.messageString!(0x351, p.goods[activeGoodId], bestPortName)
-                  : c.messageString!(0x352, p.goods[activeGoodId]);
+                  ? c.messageString!(MessageId.GoodsBestPriceRemembered, p.goods[activeGoodId], bestPortName)
+                  : c.messageString!(MessageId.GoodsBestPriceUnknown, p.goods[activeGoodId]);
                 remarks.push({ pid: cid, text: txt });
               }
             }
@@ -673,7 +381,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
               box.className = "uw2-fleet-quote-row";
               const img = document.createElement("img");
               img.className = "uw2-portrait-img uw2-fleet-quote-ava";
-              void getPersonPortraitSrc(art, personRawBytes(m.person(rm.pid)), { isGaiden: m.isGaiden, personId: rm.pid }).then(src => { if (src) img.src = src; });
+              void getPersonPortraitSrc(art, personPortrait(m.person(rm.pid)), { isGaiden: m.isGaiden, personId: rm.pid }).then(src => { if (src) img.src = src; });
               const txt = element("div", "uw2-fleet-quote-text", rm.text);
               box.append(img, txt);
               fleetCargoBox.append(box);
@@ -711,11 +419,11 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
 
         pids.forEach((pid, i) => {
           const pv = m.person(pid);
-          const fullName = [dec(pv.givenNameBytes), dec(pv.familyNameBytes)].filter(Boolean).join("·");
+          const fullName = [dec(pv.givenName), dec(pv.familyName)].filter(Boolean).join("·");
           const { btn, subEl } = renderPersonListItem({
             name: fullName,
             sub: fmtSub(pid),
-            portrait: getPersonPortraitSrc(art, personRawBytes(pv), { isGaiden: m.isGaiden, personId: pid }),
+            portrait: getPersonPortraitSrc(art, personPortrait(pv), { isGaiden: m.isGaiden, personId: pid }),
             selected: i === selPersonIdx,
             onClick: () => { selPersonIdx = i; render(); },
           });
@@ -735,7 +443,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
 
             const leftCard = document.createElement("div");
             leftCard.className = "uw2-action-box";
-            leftCard.append(renderPersonIdentityHead(getPersonPortraitSrc(art, data.personBytes, { isGaiden: m.isGaiden, personId: pid }), data.meta, data.headerLines, 17));
+            leftCard.append(renderPersonIdentityHead(getPersonPortraitSrc(art, data.personPortraitData, { isGaiden: m.isGaiden, personId: pid }), data.meta, data.headerLines, 17));
 
             const rightCard = document.createElement("div");
             rightCard.className = "uw2-action-box";
@@ -758,7 +466,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
                         const unit = 10 * getPartySalaryUnit(m, i);
                         salaryValEl.textContent = data.meta
                           ? `${unit} 金币`
-                          : c.messageString!(0x385, unit);
+                          : c.messageString!(MessageId.PersonInfoSalary, unit);
                         break;
                       }
                     }
@@ -804,10 +512,10 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
         const left = document.createElement("div");
         left.className = "uw2-list-col";
         ids.forEach((id, i) => {
-          const rec = colonyRecord(c, id);
+          const rec = colonyEntry(c, id);
           const btn = document.createElement("button");
           btn.className = `uw2-row-card ${i === selDiscIdx ? "selected" : ""}`;
-          btn.textContent = dec(rec);
+          btn.textContent = rec.name;
           btn.addEventListener("click", () => { selDiscIdx = i; render(); });
           left.appendChild(btn);
         });
@@ -819,13 +527,13 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
         if (ids.length) {
           const id = ids[selDiscIdx];
           const disc = m.discovery(id);
-          const imp = c.menuItems(0x22);
-          const rec = colonyRecord(c, id);
+          const imp = c.menuItems(MenuId.ITEM_GRADES);
+          const rec = colonyEntry(c, id);
           const B = b.BG;
 
           const head = document.createElement("div");
           head.style.cssText = "display:flex;gap:16px;align-items:center;";
-          const imgUrl = art?.discoveryUrl?.(rec[0x0f]);
+          const imgUrl = art?.discoveryUrl?.(rec.icon);
           if (imgUrl) {
             const img = document.createElement("img");
             img.src = imgUrl;
@@ -836,18 +544,18 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
           meta.style.cssText = "display:flex;flex-direction:column;gap:8px;min-width:0;";
           const tEl = document.createElement("div");
           tEl.style.cssText = "font-size:20px;font-weight:700;color:var(--uw2-ink);";
-          tEl.textContent = dec(rec);
+          tEl.textContent = rec.name;
           const tags = element("div", "uw2-meta-tags");
           tags.append(
             element("span", "uw2-pill is-gold", dec(B.discCats[disc.flags & DiscoveryFlag.KIND_MASK])),
-            element("span", "uw2-pill", `重要度 · ${dec(imp[Math.trunc(disc.importance / 25)] ?? Uint8Array.of(0))}`),
+            element("span", "uw2-pill", `重要度 · ${dec(imp[Math.trunc(disc.importance / 25)] ?? "")}`),
           );
           meta.append(tEl, tags);
           head.appendChild(meta);
 
           const descEl = document.createElement("div");
           descEl.style.cssText = "font-size:15px;line-height:1.75;color:var(--uw2-ink);margin-top:8px;padding-top:10px;border-top:1px solid rgba(154,119,56,0.28);";
-          descEl.textContent = dec(rec.subarray(0x10));
+          descEl.textContent = rec.description;
 
           right.append(head, descEl);
         }
@@ -867,13 +575,13 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
           const date = c.printfString!(S.logDate, mon + 1501, d % 12 + 1, w % 31 + 1);
           const t = e.type;
           let text = c.composeText!((s: any) => {
-            if (t === 0 || t === 1) s.message(t ? 0x16f : 0x16e, e.argU16(0), m.port(e.argU8(2)).nameBytes);
+            if (t === 0 || t === 1) s.message(t ? 0x16f : 0x16e, e.argU16(0), m.port(e.argU8(2)).name);
             else if (t === 2) {
-              const m34 = c.menuItems(0x34), m35 = c.menuItems(0x35), v = e.argU16(0);
+              const m34 = c.menuItems(MenuId.BATTLE_FLEET_LABELS), m35 = c.menuItems(MenuId.BATTLE_OUTCOMES), v = e.argU16(0);
               const k = v >= 60 ? 0 : v % 10 === 0 ? 0 : v % 10 < 5 ? 1 : 2;
-              s.message(0x345, p.nations[Math.trunc(v / 10)], m34[k], m35[e.argU16(2)]);
-            } else if (t === 9) s.message(0x17d, m.port(e.argU8(0)).nameBytes);
-            else if (t === 12) s.message(0x180, p.goods[e.argU16(0)], e.argI32HiLo(2), e.argU16(6));
+              s.message(MessageId.BattleJournalResult, p.nations[Math.trunc(v / 10)], m34[k], m35[e.argU16(2)]);
+            } else if (t === 9) s.message(MessageId.PortDiscovered, m.port(e.argU8(0)).name);
+            else if (t === 12) s.message(MessageId.TradePurchaseJournal, p.goods[e.argU16(0)], e.argI32HiLo(2), e.argU16(6));
           });
           if (!text && m.isGaiden) {
             text = formatGaidenLogEntry(c, m, e) ?? "";

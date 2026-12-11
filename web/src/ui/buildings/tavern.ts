@@ -1,9 +1,10 @@
+import { MenuId } from "../../model/flags.ts";
 // ui/buildings/tavern.ts — 酒馆一体化工作台
 import { GameConst } from "../../model/flags.ts";
-import { barmaidByAddr, heroOrDockSlot, personRawBytes } from "../../model/world_helpers.ts";
+import { barmaidByRef, heroOrDockSlot, personPortrait } from "../../model/world_helpers.ts";
 import { domS16 } from "../../domain/economy.ts";
-import { colonyRecord } from "../../game/list_rows.ts";
-import { decodeCleanCstr } from "../../text/text_util.ts";
+import { colonyEntry } from "../../game/list_rows.ts";
+import { cleanText } from "../../text/text_util.ts";
 import { createScrollMemory, createSegGroup, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import type { PrintfArg } from "../../text/printf.ts";
@@ -15,14 +16,14 @@ import {
 // ============================================================================
 // 7. 酒馆面板 (Tavern)
 // ============================================================================
-export async function runDomTavernWorkbench(b: Buildings, drinkNameBytes: Uint8Array, onGamble: () => Promise<unknown>): Promise<void> {
-  const c = b.c, m = b.st.model, codec = c.codec, art = c.art;
-  const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
+export async function runDomTavernWorkbench(b: Buildings, drink: string, onGamble: () => Promise<unknown>): Promise<void> {
+  const c = b.c, m = b.st.model, art = c.art;
+  const portName = cleanText(m.port(b.port).name);
   const tabLabels = [...UI_STR.tavernTabs];
-  const drinkName = decodeCleanCstr(codec, drinkNameBytes);
+  const drinkName = cleanText(drink);
   const k = m.portEconomy(b.port).liquor;
   const drinkPrice = b.T.liquorPrice[k];
-  const initGreet = capMsg(c, 0x12, drinkNameBytes);
+  const initGreet = capMsg(c, 0x12, drink);
 
   let tab = 2;
   if (b.fleetShips() && !(m.globals.dailyFlags & 1)) tab = 0;
@@ -64,7 +65,7 @@ export async function runDomTavernWorkbench(b: Buildings, drinkNameBytes: Uint8A
           const cs = m.crewSlot(slot);
           const ship = m.ship(slotView.ship);
           const stype = m.shipType(ship.type);
-          const cap = decodeCleanCstr(codec, m.person(cs.captain).givenNameBytes);
+          const cap = cleanText(m.person(cs.captain).givenName);
           return { slot, slotView, cs, ship, stype, cap, cur: slotView.crew, room: Math.max(0, ship.maxCrew - slotView.crew) };
         });
 
@@ -164,7 +165,7 @@ export async function runDomTavernWorkbench(b: Buildings, drinkNameBytes: Uint8A
           txt.style.cssText = "display:flex;flex-direction:column;gap:2px;";
           const titleLine = document.createElement("div");
           titleLine.style.cssText = "font-weight:700;font-size:14px;color:var(--uw2-ink);";
-          titleLine.textContent = `${decodeCleanCstr(codec, s.ship.nameBytes)}（船长 ${s.cap}）`;
+          titleLine.textContent = `${cleanText(s.ship.name)}（船长 ${s.cap}）`;
           const metaLine = document.createElement("div");
           metaLine.style.cssText = "font-size:12px;color:var(--uw2-ink-muted);";
           txt.append(titleLine, metaLine);
@@ -375,13 +376,13 @@ export async function runDomTavernWorkbench(b: Buildings, drinkNameBytes: Uint8A
           const pids = hasPeople ? Array.from({ length: n }, (_, i) => c.persons![i] & 0xff) : [];
           if (!pids.includes(chatPid)) chatPid = pids[0] ?? -1;
           const emptyText = b.tvA >= 0x32 ? capMsg(c, 0x26) : capMsg(c, 0x27);
-          const chatLabels = c.menuItems!(12).slice(0, 3).map((it: Uint8Array) => decodeCleanCstr(codec, it));
+          const chatLabels = c.menuItems!(MenuId.TAVERN_CHAT).slice(0, 3).map((it: string) => cleanText(it));
 
           const people = pids.map(pid => {
             const pv = m.person(pid);
-            const nm = [decodeCleanCstr(codec, pv.givenNameBytes), decodeCleanCstr(codec, pv.familyNameBytes)].filter(Boolean).join("·");
-            const role = decodeCleanCstr(codec, b.T.crewRoles[pv.role] ?? b.T.crewRoles[0]);
-            return { pid, name: nm, role, portraitBytes: personRawBytes(pv) };
+            const nm = [cleanText(pv.givenName), cleanText(pv.familyName)].filter(Boolean).join("·");
+            const role = cleanText(b.T.crewRoles[pv.role] ?? b.T.crewRoles[0]);
+            return { pid, name: nm, role, portraitData: personPortrait(pv) };
           });
 
           if (chatGreetingPid !== chatPid) {
@@ -458,7 +459,7 @@ interface BarmaidDialogue {
 
 function createBarmaidWorkbench(b: Buildings) {
   const c = b.c, m = b.m;
-  const decode = (bytes: Uint8Array) => decodeCleanCstr(c.codec, bytes);
+  const decode = (text: string) => cleanText(text);
   const shared = new Set<number>();
   const response = ["", "", "", ""];
   let view = 0;
@@ -495,8 +496,8 @@ function createBarmaidWorkbench(b: Buildings) {
   let splitSlot: HTMLElement | null = null;
 
   const mount = (body: HTMLElement, refresh: () => void) => {
-    const girl = barmaidByAddr(m, b.girl);
-    const labels: string[] = c.menuItems!(14).map(decode);
+    const girl = barmaidByRef(m, b.girl);
+    const labels: string[] = c.menuItems!(MenuId.BARMAID).map(decode);
     if (body.firstElementChild !== wrap) body.replaceChildren(wrap);
     const country = girl.quest & 0x0f;
     const kind = girl.quest >> 4;
@@ -505,7 +506,7 @@ function createBarmaidWorkbench(b: Buildings) {
       ? `${decode(b.BG.nations[country])} · ${decode(b.surveyFleetKinds(country)[kind])} · ${
         girl.questDays ? `剩余 ${girl.questDays} 天` : "报告可领取"}`
       : "待命";
-    const { head, ident } = renderTalkCardHead(decode(girl.nameBytes), `好感 ${girl.affection} / 100`,
+    const { head, ident } = renderTalkCardHead(decode(girl.name), `好感 ${girl.affection} / 100`,
       c.art?.portraitUrl?.(b.girlFace()) ?? null);
     const status = document.createElement("div");
     status.className = "uw2-detail-sub";
@@ -518,7 +519,7 @@ function createBarmaidWorkbench(b: Buildings) {
       line.textContent = text;
       return line;
     };
-    ident.appendChild(speech(capMsg(c, 0x92, girl.nameBytes)));
+    ident.appendChild(speech(capMsg(c, 0x92, girl.name)));
     profileHeadSlot.replaceChildren(head);
     if (!admitted) {
       nav.style.display = "none";
@@ -602,11 +603,11 @@ function createBarmaidWorkbench(b: Buildings) {
 
     if (survey) {
       const nation = survey.nation;
-      const choices: Uint8Array[] = nation === null ? b.BG.nations : b.surveyFleetKinds(nation);
+      const choices: string[] = nation === null ? b.BG.nations : b.surveyFleetKinds(nation);
       detail.appendChild(speech(capMsg(c, nation === null ? 0x216 : 0x217)));
       if (nation !== null) addDetail(decode(b.BG.nations[nation]), []);
-      choices.forEach((bytes, idx) => {
-        list.appendChild(select(decode(bytes), () => {
+      choices.forEach((label, idx) => {
+        list.appendChild(select(decode(label), () => {
           if (nation === null) {
             survey = { nation: idx };
           } else {
@@ -622,7 +623,7 @@ function createBarmaidWorkbench(b: Buildings) {
       const choices: number[] = b.girlVoyageChoices();
       if (!choices.includes(discovery)) discovery = choices[0] ?? -1;
       choices.forEach(id => {
-        const name = decode(colonyRecord(c, id));
+        const name = colonyEntry(c, id).name;
         list.appendChild(select(shared.has(id) ? `${name} · 已分享` : name,
           () => {
             if (discovery === id) return;
@@ -647,7 +648,7 @@ function createBarmaidWorkbench(b: Buildings) {
       for (const id of b.girlGiftChoices() as number[]) stock.set(id, (stock.get(id) ?? 0) + 1);
       if (gift < 0) gift = stock.keys().next().value ?? -1;
       for (const [id, count] of stock) {
-        list.appendChild(select(`${decode(m.item(id).nameBytes)} × ${count}`,
+        list.appendChild(select(`${decode(m.item(id).name)} × ${count}`,
           () => {
             if (gift === id) return;
             gift = id;
@@ -659,7 +660,7 @@ function createBarmaidWorkbench(b: Buildings) {
       else {
         const id = gift, item = m.item(id), count = stock.get(id) ?? 0;
         const { add } = b.girlGiftEffect(id);
-        addDetail(decode(item.nameBytes), [
+        addDetail(decode(item.name), [
           ...b.itemInfoLines(id, 0), `持有 ${count} 件 · 赠送消耗 1 件`,
           `好感 +${Math.min(add, Math.max(0, 100 - girl.affection))}`,
         ], c.art?.itemUrl?.(item.icon) ?? null);
@@ -677,7 +678,7 @@ function createBarmaidWorkbench(b: Buildings) {
         list.appendChild(select("委托调查", () => { beginSurvey(); refresh(); }));
       }
     } else {
-      const items: Uint8Array[] = c.menuItems!(0x0d);
+      const items: string[] = c.menuItems!(MenuId.BARMAID_INFO);
       const work = select(decode(items[0]), () => run(dialogue => b.girlWork(dialogue, () => { beginSurvey(); })));
       work.disabled = !b.girlWorkAvailable();
       list.append(

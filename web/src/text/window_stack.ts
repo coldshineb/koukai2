@@ -1,4 +1,4 @@
-// core/window_stack.ts — 原版窗口栈（MAIN.EXE seg0:7358 开窗 / 773c 关窗）在现代界面下的残留：只记录开了几层窗口。
+// text/window_stack.ts — 原版窗口栈（MAIN.EXE seg0:7358 开窗 / 773c 关窗）在现代界面下的残留：只记录开了几层窗口。
 // 窗口内容由现代对话框 / 弹窗显示；beginTalk 把对话框标记（wideTalk）压栈，剧情 / 场景照原版顺序 close 时结束对话。
 // 帧缓冲保存 / 还原背景、边框与阴影绘制、开关窗动画已删除（旧版见 legacy 分支 ui/dos/window.ts）。
 export interface WindowStackEntry {

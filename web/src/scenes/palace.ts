@@ -1,34 +1,31 @@
-// palace.ts — 王宫状态与事件/造船桥接 (现代工作台逻辑见 ui/buildings/palace.ts)
-import { assetCstr } from "../platform/asset_text.ts";
+import { MessageId } from "../text/message_ids.ts";
+// scenes/palace.ts — 王宫状态与事件/造船桥接 (现代工作台逻辑见 ui/buildings/palace.ts)
 import type { GameContext } from "../ports/context.ts";
-import { Scenario, ENV_COMMON, ENV_HERO } from "../game/scenario.ts";
-import type { ScenarioEnv } from "../game/scenario_adapter.ts";
+import { StorySession, ENV_COMMON, ENV_HERO } from "../game/story/session.ts";
+import type { StoryEnv } from "../game/story/adapter.ts";
 import type { GameState } from "../model/state.ts";
 import { GameConst, OptionFlag, ShipSlotFlag } from "../model/flags.ts";
 import type { NobleView, WorldModel } from "../model/schema_views.ts";
-import { collectAvailableCaptains, getWorkState, heroShipSlot, setPortBuildDays, writeShipName } from "../model/world_helpers.ts";
-import { decodeCleanCstr } from "../text/text_util.ts";
+import { collectAvailableCaptains, getWorkState, heroShipSlot, setPortBuildDays } from "../model/world_helpers.ts";
+import { cleanText } from "../text/text_util.ts";
 import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
 import type { PrintfArg } from "../text/printf.ts";
 import type { Buildings } from "./buildings.ts";
 
+/** 各地区商业收入换算系数，按地区编号索引。 */
+export { REGION_INCOME_DIVISORS } from "../data/fleet_tables.ts";
+import { REGION_INCOME_DIVISORS } from "../data/fleet_tables.ts";
 
 export class Palace {
   b: Buildings;
-  F: Record<string, Uint8Array>;
-  div: number[];
+  readonly regionIncomeDivisors = REGION_INCOME_DIVISORS;
   kingRec!: NobleView;
   _kingPrefix = "";
   _kingPortrait: number | null = null;
 
   constructor(b: Buildings) {
     this.b = b;
-    const { audience, regionIncomeDivisor } = (b.p.P.data.bld2 as {
-      palace: { audience: Record<string, string>; regionIncomeDivisor: number[] };
-    }).palace;
-    this.F = Object.fromEntries(Object.entries(audience).map(([k, v]) => [k, assetCstr(b.c, v)]));
-    this.div = regionIncomeDivisor;
   }
 
   get c(): GameContext { return this.b.c; }
@@ -39,7 +36,7 @@ export class Palace {
   set money(v: number) { this.b.money = v; }
   get nation(): number { return this.m.port(this.b.port).region & 7; }
   same(mask = 0x0f): boolean { return ((this.nation ^ this.m.heroPerson().face) & mask) === 0; }   // 港口所属国 = 主角国籍
-  heroName(): Uint8Array { return this.m.heroPerson().familyNameBytes; }
+  heroName(): string { return this.m.heroPerson().familyName; }
 
   invSlot(target: number): number {
     const m = this.m;
@@ -59,10 +56,9 @@ export class Palace {
 
   // seg0:7e60 国王窗口
   king(): void {
-    const { codec } = this.c;
     const K = this.kingRec;
     const fid = K.portrait & 0xff;
-    this._kingPrefix = codec ? decodeCleanCstr(codec, K.nameBytes) : "";
+    this._kingPrefix = cleanText(K.name);
     this._kingPortrait = fid;
     this.ui.primitives.openSpeakerBanner(
       { portraitId: fid, speaker: this._kingPrefix || null },
@@ -86,9 +82,9 @@ export class Palace {
   }
 
   // 2e09:5525 (共用) / 2e09:5678 (主角): 有事件就运行并返回结果, 没有返回 1
-  async event(env: ScenarioEnv, building: number, beforeRun?: () => void): Promise<unknown> {
+  async event(env: StoryEnv, building: number, beforeRun?: () => void): Promise<unknown> {
     if (this.c.noEvents) return 1;
-    const sc = (this.c.events ??= new Scenario(this.c));
+    const sc = (this.c.events ??= new StorySession(this.c));
     sc.scene = this.b.p;
     if (!(await sc.check(env, this.b.port, building))) return 1;
     beforeRun?.();
@@ -123,20 +119,20 @@ export class Palace {
     const a = (Math.trunc((hero.battleLevel * stat5) / 100) + stat5) & 0xff;
     if (a >= r) {
       b.talkPerson(g.hero);
-      this.c.message!(0x1be);
+      this.c.message!(MessageId.CaptureRefusal);
       await b.wait();
       await b.closeTalk();
       await palette!.fadeBlack();
       await sys.waitTenths(0x14);
       await palette!.fadeToTarget();
       b.crewSpeaks();
-      this.c.message!(0x1c0);
+      this.c.message!(MessageId.CaptureEscape);
       await b.wait();
       await b.closeTalk();
       return;
     }
     b.talkPerson(g.hero);
-    this.c.message!(0x1bd);
+    this.c.message!(MessageId.CaptureDespair);
     await b.wait();
     await b.closeTalk();
     await palette!.fadeBlack();
@@ -169,7 +165,7 @@ export class Palace {
     return Boolean(await this.event(ENV_COMMON, 0x15, beforeRun));
   }
 
-  // 爵位结局属于本篇的本国君主；外国觐见不能消耗旧档待触发的结局，
+  // 爵位结局属于本篇的本国君主；外国觐见不能消耗待触发的结局，
   // 外传的结局则始终由其剧本决定（不是本篇的 0x0f）。
   hasDukeEnding(): boolean {
     return this.st.campaign === "uw2" && this.same() && this.m.heroInfo().rank === 9
@@ -212,7 +208,7 @@ export class Palace {
     S.ship = n;
     S.flags = ShipSlotFlag.BUILDING;
     if (i >= GameConst.FLEET_SHIPS) {
-      console.warn("援助船: 艦隊沒有空位 (原版會寫到 DS:0000)");
+      console.warn("援助船: 舰队没有空位 (原版会写到 DS:0000)");
     } else {
       const cs = m.crewSlot(i);
       cs.water = 0;
@@ -234,7 +230,7 @@ export class Palace {
     R.flags = tmpl.flags;
     R.maxCrew = tmpl.maxCrew;
     R.maxCargo = (T.capacity - R.maxGuns - R.maxCrew) & 0xffff;
-    writeShipName(R, tmpl.nameBytes);
+    (R).name = tmpl.name;
     setPortBuildDays(m.currentPortEconomy(), 0);
     return n;
   }

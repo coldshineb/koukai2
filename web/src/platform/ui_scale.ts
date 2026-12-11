@@ -1,4 +1,4 @@
-// core/ui_scale.ts — 高分屏 (2K/4K) 自适应与手动界面缩放控制
+// platform/ui_scale.ts — 高分屏 (2K/4K) 自适应与手动界面缩放控制
 import type { UiScalePref, UserPrefs } from "./prefs.ts";
 
 export interface UiScaleOption {

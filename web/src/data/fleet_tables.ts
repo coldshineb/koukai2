@@ -1,96 +1,106 @@
-// Lossless views of NAME.TBL and the DGROUP prefix used by the original fleet AI.
-import { nameItems } from "./name_items.ts";
+// 航行、舰队补给及国家 AI 固定规则。全部使用业务编号，不重建原版内存。
+export const REGION_INCOME_DIVISORS = [4,3,3,2,3,1,1,1] as const;
+export const GOODS_CATEGORY_ENDS = [6,10,17,21,26,31,33,36,40,46] as const;
 
-type NameGroup = Parameters<typeof nameItems>[1];
-type NamePlacement = { tableDs: number; textOffsets: number[] } | { tableDs: number; stride: number; count: number };
-export interface FleetNamePool {
-  countryId: number;
-  given: string[];
-  family: string[];
+/** 相对风向（0–7）与船舶建造等级（0–7）的航行效率。 */
+export const WIND_EFFICIENCY = [
+  [10,8,10,9,9,8,10,10],
+  [10,9,10,10,10,10,10,10],
+  [8,9,10,10,10,10,10,10],
+  [6,7,8,9,9,10,9,10],
+  [4,6,6,7,7,8,9,10],
+  [6,7,8,9,9,10,9,10],
+  [8,9,10,10,10,10,10,10],
+  [10,9,10,10,10,10,10,10],
+] as const;
+
+export const HEADING_STEPS = [
+  { x: 0, y: -1 },
+  { x: 1, y: -1 },
+  { x: 1, y: 0 },
+  { x: 1, y: 1 },
+  { x: 0, y: 1 },
+  { x: -1, y: 1 },
+  { x: -1, y: 0 },
+  { x: -1, y: -1 },
+] as const;
+
+export function sailingWindFactor(relativeHeading: number, buildLevel: number): number {
+  const heading = ((Math.trunc(relativeHeading) % 8) + 8) % 8;
+  const level = Math.max(0, Math.min(7, Math.trunc(buildLevel)));
+  return WIND_EFFICIENCY[heading]?.[level] ?? 0;
 }
 
-export interface FleetLowTables {
-  speedByRelativeDirection: number[][]; // DS:06d8, 8 relative directions × 8 sail/build-level entries
-  stepX: number[];                 // DS:0718, signed movement deltas
-  stepY: number[];                 // DS:0720
-  nameLayout: Record<NameGroup, NamePlacement>;
-  rawSegments: Array<{ ds: number; hex: string }>;
-}
+/** 关系等级 × 双方国力类别 × 条约类别；保留现有外交规则数值。 */
+export const DIPLOMACY_OUTCOMES = [
+  [[0,3,0],[1,3,5],[0,3,1],[1,3,5]],
+  [[6,4,9],[1,3,10],[6,7,9],[0,3,10]],
+  [[6,4,2],[6,3,1],[6,7,8],[6,7,8]],
+  [[120,5,137],[7,153,8],[120,7,137],[7,153,9]],
+  [[88,5,137],[8,155,9],[92,5,137],[5,137,8]],
+  [[67,4,51],[4,153,3],[88,1,137],[5,153,9]],
+  [[136,12,154],[8,154,9],[187,10,220],[11,204,12]],
+] as const;
 
-/** The original picks the given and family halves independently. Rebuild each 13-byte field, including padding. */
-export function encodeFleetNamePools(pools: FleetNamePool[], codec: { encode(s: string): Uint8Array }): Uint8Array {
-  if (pools.length !== 6) throw new Error("NAME.TBL: expected six nations");
-  const bytes = new Uint8Array(6 * 16 * 26);
-  pools.forEach(({ countryId, given, family }, n) => {
-    if (countryId !== n || given.length !== 16 || family.length !== 16) throw new Error("NAME.TBL: invalid nation pool");
-    for (let i = 0; i < 16; i++) {
-      const base = (n * 16 + i) * 26;
-      for (const [part, offset] of [[given[i], 0], [family[i], 13]] as const) {
-        const value = codec.encode(part);
-        if (value.length > 13) throw new Error("NAME.TBL: field exceeds 13 bytes");
-        bytes.set(value, base + offset);
-      }
-    }
-  });
-  return bytes;
-}
+/** 国家方针下的三组舰队任务编号，依次对应舰队 1–4、0/5/6、7–9。 */
+export const FLEET_MISSIONS_BY_POLICY = [
+  [1,9,8],
+  [1,9,8],
+  [2,9,8],
+  [1,6,6],
+  [1,5,6],
+  [1,5,6],
+  [1,5,6],
+  [6,9,6],
+  [6,4,6],
+] as const;
 
-function rawSpan(hex: string): Uint8Array {
-  if (hex.length % 2 || /[^\da-f]/i.test(hex)) throw new Error("fleet DS: invalid raw span");
-  return Uint8Array.from(hex.match(/../g) ?? [], h => parseInt(h, 16));
-}
+export enum ReinforcementGroup { First = "first", Second = "second", Third = "third" }
 
-/** DS:06d8..0757. The original UI reads into the step and goods pointer tables; no text bytes are in this window. */
-export function encodeFleetWindSpeedRegion(d: FleetLowTables): Uint8Array {
-  if (d.speedByRelativeDirection.length !== 8 || d.speedByRelativeDirection.some(row => row.length !== 8) ||
-      d.stepX.length !== 8 || d.stepY.length !== 8 || !("textOffsets" in d.nameLayout.goods) || d.nameLayout.goods.textOffsets.length !== 46)
-    throw new Error("fleet DS: invalid table dimensions");
-  const bytes = new Uint8Array(0x80);
-  d.speedByRelativeDirection.forEach((row, i) => bytes.set(row, 8 * i));
-  bytes.set(d.stepX, 0x40);
-  bytes.set(d.stepY, 0x48);
-  const view = new DataView(bytes.buffer);
-  d.nameLayout.goods.textOffsets.slice(0, 24).forEach((addr, i) => view.setUint16(0x50 + 2 * i, addr, true));
-  return bytes;
-}
+/** 每个国家、国力等级、随机选择对应实际船只模板编号。 */
+export const REINFORCEMENT_RULES = {
+  [ReinforcementGroup.First]: {
+    powerDivisor: 50, firstFleet: 1, endFleet: 5, durabilityTier: 0,
+    shipsByCountryAndPower: [
+      [[48,47,45],[49,48,47],[49,49,48]],
+      [[48,47,47],[49,48,47],[49,49,49]],
+      [[48,45,45],[49,48,48],[51,49,49]],
+      [[52,45,45],[49,48,45],[49,48,48]],
+      [[43,44,44],[43,43,44],[49,49,43]],
+      [[48,45,41],[49,48,45],[49,49,49]],
+      [[48,48,52],[50,49,48],[50,49,49]],
+    ],
+  },
+  [ReinforcementGroup.Second]: {
+    powerDivisor: 75, firstFleet: 5, endFleet: 7, durabilityTier: 1,
+    shipsByCountryAndPower: [
+      [[59,59,58],[60,61,59],[60,60,60]],
+      [[59,59,58],[60,61,59],[60,60,60]],
+      [[59,58,58],[60,59,59],[60,60,60]],
+      [[53,49,48],[50,50,49],[50,50,50]],
+      [[61,61,58],[60,60,61],[60,60,60]],
+      [[49,49,48],[50,50,49],[50,50,50]],
+      [[59,59,58],[60,60,59],[60,60,60]],
+    ],
+  },
+  [ReinforcementGroup.Third]: {
+    powerDivisor: 75, firstFleet: 7, endFleet: 10, durabilityTier: 1,
+    shipsByCountryAndPower: [
+      [[49,49,48],[50,50,49],[50,50,50]],
+      [[49,49,48],[50,50,49],[50,50,50]],
+      [[49,49,48],[51,51,49],[51,51,51]],
+      [[49,49,48],[50,50,49],[50,50,50]],
+      [[43,43,48],[49,43,48],[50,50,49]],
+      [[49,49,48],[50,50,49],[50,50,50]],
+      [[48,52,52],[50,50,48],[50,50,50]],
+    ],
+  },
+} as const;
 
-/** Rebuild the original contiguous prefix, even for the legacy out-of-range reads. */
-export function encodeFleetLowTables(
-  d: FleetLowTables, goodsCategories: number[], names: unknown, codec: { encode(s: string): Uint8Array },
-): Uint8Array {
-  if (goodsCategories.length !== 10) throw new Error("fleet DS: invalid goods categories");
-  const bytes = new Uint8Array(0x0ca4);
-  const occupied = new Uint8Array(bytes.length);
-  const put = (ds: number, data: ArrayLike<number>) => {
-    if (!Number.isInteger(ds) || ds < 0 || ds + data.length > bytes.length) throw new Error("fleet DS: address out of range");
-    for (let i = 0; i < data.length; i++) {
-      const pos = ds + i, v = data[i] & 0xff;
-      if (occupied[pos] && bytes[pos] !== v) throw new Error("fleet DS: overlapping values");
-      bytes[pos] = v;
-      occupied[pos] = 1;
-    }
-  };
-  for (const { ds, hex } of d.rawSegments) put(ds, rawSpan(hex));
-  put(0x06d8, encodeFleetWindSpeedRegion(d));
-  put(0x0784, goodsCategories);
-  for (const [kind, place] of Object.entries(d.nameLayout) as Array<[NameGroup, NamePlacement]>) {
-    const terms = nameItems({ names }, kind);
-    const count = "textOffsets" in place ? place.textOffsets.length : place.count;
-    if (terms.length !== count) throw new Error("fleet DS: invalid name group " + kind);
-    terms.forEach((term, i) => {
-      const encoded = codec.encode(term);
-      if ("textOffsets" in place) {
-        const ds = place.textOffsets[i];
-        put(place.tableDs + 2 * i, [ds, ds >>> 8]);
-        put(ds, encoded);
-        put(ds + encoded.length, [0]);
-      } else {
-        if (encoded.length > place.stride) throw new Error("fleet DS: name exceeds fixed slot");
-        const ds = place.tableDs + i * place.stride;
-        put(ds, encoded);
-        if (encoded.length < place.stride) put(ds + encoded.length, [0]);
-      }
-    });
-  }
-  return bytes;
-}
+/** 对手换船：对手类型 × 爵位等级，直接保存船只模板编号。 */
+export const RIVAL_SHIP_UPGRADES = [
+  [54,49,49,49,49,49,49,49],
+  [61,60,49,49,49,49,49,49],
+  [54,50,49,49,49,49,49,49],
+  [51,49,49,49,49,49,49,49],
+] as const;

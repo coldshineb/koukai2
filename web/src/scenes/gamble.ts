@@ -1,4 +1,5 @@
-// gamble.ts — 赌博状态与洗牌桥接 (现代工作台逻辑见 ui/buildings/gamble.ts)
+import { MessageId } from "../text/message_ids.ts";
+// scenes/gamble.ts — 赌博状态与洗牌桥接 (现代工作台逻辑见 ui/buildings/gamble.ts)
 import type { GameContext } from "../ports/context.ts";
 import type { Rng } from "../platform/sys.ts";
 import type { GameState } from "../model/state.ts";
@@ -26,7 +27,7 @@ export class Gamble {
     const { message } = this.c;
     if (this.money === 0) {
       this.b.randomTalk();
-      message!(0x3f2);
+      message!(MessageId.GamblingInsufficientFunds);
       await this.b.wait();
       await this.b.closeTalk();
       return;

@@ -1,4 +1,4 @@
-// audio.ts — BGM (支持 PS1 重制版 mp3 与 30 周年纪念 CD 重编版热切换)
+// platform/audio.ts — BGM (支持 PS1 重制版 mp3 与 30 周年纪念 CD 重编版热切换)
 import { MAIN_BGM, type BgmGaidenOverlay } from "./bgm_tracks.ts";
 
 const UW2_TO_GAIDEN_SONG: Record<number, number> = {
@@ -46,7 +46,6 @@ export class BGM {
   pack: "ps1" | "cd30" = "ps1";
   campaignMap: BgmGaidenOverlay | null = null;
   song = 0xff;
-  optionOff: (() => boolean) | null = null;
   looping = false;
   _nativeGen = 0;
   _nativePlaying = false;
@@ -72,7 +71,7 @@ export class BGM {
         this._retryCount = 0;
       });
       el.addEventListener?.("ended", () => {
-        if (this.looping && this.cur && !this.fading && !this.next && !this.optionOff?.()) {
+        if (this.looping && this.cur && !this.fading && !this.next) {
           el.currentTime = 0;
           el.play().catch(() => { this.pending = true; });
           return;
@@ -82,19 +81,19 @@ export class BGM {
         if (this.next) this.start();
       });
       const scheduleRetry = () => {
-        if (!this.looping || !this.cur || this.fading || this.next || this.optionOff?.()) return;
+        if (!this.looping || !this.cur || this.fading || this.next) return;
         if (this._retryCount >= 3 || this._retryTimer) return;
         this._retryCount++;
         const expectFile = this.cur;
         const pos = Number.isFinite(el.currentTime) ? el.currentTime : 0;
         this._retryTimer = setTimeout(() => {
           this._retryTimer = 0;
-          if (!this.looping || this.cur !== expectFile || this.fading || this.next || this.optionOff?.()) return;
+          if (!this.looping || this.cur !== expectFile || this.fading || this.next) return;
           this._clearMetaListener();
           el.src = this.base + "/../bgm/" + this.cur;
           const finishRetry = () => {
             this._pendingMetaCb = null;
-            if (!this.looping || this.cur !== expectFile || this.fading || this.next || this.optionOff?.()) return;
+            if (!this.looping || this.cur !== expectFile || this.fading || this.next) return;
             try {
               if (pos > 0 && Number.isFinite(el.duration) && pos < el.duration - 0.5) {
                 el.currentTime = pos;
@@ -164,7 +163,6 @@ export class BGM {
     const k = String(gdId);
     if (k in this.campaignMap.songs) {
       this.song = gdId;
-      if (this.optionOff?.()) return Promise.resolve();
       const f = this.campaignMap.songs[k];
       if (!f) { this.stop(); return Promise.resolve(); }
       return this.playFile(f, !(this.campaignMap.once || []).includes(gdId));
@@ -176,7 +174,7 @@ export class BGM {
     const nextPack: "ps1" | "cd30" = pack === "cd30" ? "cd30" : "ps1";
     if (this.pack === nextPack) return;
     this.pack = nextPack;
-    if (this.song <= 0x17 && !this.optionOff?.()) {
+    if (this.song <= 0x17) {
       await this.playSong(this.song);
     }
   }
@@ -244,7 +242,7 @@ export class BGM {
       if (mapped !== undefined) return this.playGaidenSong(mapped);
       if (String(id) in this.campaignMap.songs) return this.playGaidenSong(id);
     }
-    if (id <= 0x17) { this.song = id; if (this.optionOff?.()) return Promise.resolve(); }
+    if (id <= 0x17) this.song = id;
     const k = String(id);
     const packTrack = this.pack === "cd30" ? MAIN_BGM.packs.cd30[k] : undefined;
     const file = packTrack || MAIN_BGM.songs[k];
@@ -255,7 +253,7 @@ export class BGM {
 
   resume(): void {
     if (this.native) {
-      if (this.cur && this._nativePlaying && this._nativeGen > 0 && !this.fading && !this.optionOff?.()) {
+      if (this.cur && this._nativePlaying && this._nativeGen > 0 && !this.fading) {
         this.native.resume?.(this._nativeGen);
       }
       return;
@@ -266,7 +264,7 @@ export class BGM {
       this.el.play().catch(() => {});
       return;
     }
-    if (this.cur && this.el.paused && !this.fading && !this.optionOff?.()) {
+    if (this.cur && this.el.paused && !this.fading) {
       this.el.play().catch(() => {});
     }
   }
@@ -323,7 +321,7 @@ export class BGM {
   }
 
   async playJingleAndWait(f: string, maxMs = 7500): Promise<void> {
-    if ((!this.native && !this.el) || !this.enabled || !f || this.optionOff?.()) return;
+    if ((!this.native && !this.el) || !this.enabled || !f) return;
     const prevFile = this.cur;
     const prevLoop = this.looping;
     const prevPaused = this._isPaused();
@@ -399,7 +397,7 @@ export class BGM {
         el.play().catch(() => finish());
       });
     }
-    if (prevFile && !prevPaused && !this.optionOff?.()) {
+    if (prevFile && !prevPaused) {
       this.next = { f: prevFile, loop: prevLoop };
       this.start();
     }

@@ -1,20 +1,20 @@
+import { REGION_INCOME_DIVISORS, DIPLOMACY_OUTCOMES, ReinforcementGroup, REINFORCEMENT_RULES, RIVAL_SHIP_UPGRADES } from "../data/fleet_tables.ts";
+import { FLEET_NAME_POOLS } from "../data/fleet_names.ts";
 // game/monthly.ts — 月末 18ff5 / 年末 16126 (MAIN.EXE 0fea 段 178a8..18ff5、16126), 依 docs/RE_NOTES.md 第 29.2–29.3 节
 // 港口与海上共用; 与舰队 AI (fleetai.ts) 共用 18299 战力、33921 去港 与运行期变量 [c2ea]
 import type { GameContext } from "../ports/context.ts";
-import { encodeFleetNamePools } from "../data/fleet_tables.ts";
-import { faUmin, faUmax, faLdiv, faLmul, type FleetAI, type FleetAITable } from "./fleetai.ts";
+import { faUmin, faUmax, faLdiv, faLmul, type FleetAI } from "./fleetai.ts";
 import { FleetFlag, GameConst, ShipSlotFlag, TreatyFlag } from "../model/flags.ts";
 import type { CountryView, PortView, ShipSlotView, WorldModel } from "../model/schema_views.ts";
 import { getUI } from "../ports/protocol.ts";
 import {
-  fleetByAddr,
+  fleetByRef,
   fleetShipSlot,
   getCountryExtra,
   getCountryMonthlyExtra,
   getPartySalaryUnit,
   setFleetOfficer,
   setHeroMoney,
-  writePersonNamePart,
   pickCrewSpeaker,
 } from "../model/world_helpers.ts";
 
@@ -36,7 +36,6 @@ export class Monthly {
 
   get c(): GameContext { return this.ai.c; }
   get m(): WorldModel { return this.ai.m; }
-  get T(): FleetAITable { return this.ai.T; }
   rnd(n: number): number { return this.ai.rnd(n); }
   present(slot: ShipSlotView): boolean { return this.ai.present(slot); }
 
@@ -48,7 +47,7 @@ export class Monthly {
     this.economy();                                                               // 179e8
     this.power(); this.enemies(); this.policy(); this.targets();                  // 18add: 17a80, 17fbc (17c19 / 17d82 / 17edb)
     this.diplomacy();                                                             //        181ed
-    this.reinforce(0x182df); this.reinforce(0x183d3); this.reinforce(0x184c8); this.launch(); this.aid();   // 18ac8
+    this.reinforce(ReinforcementGroup.First); this.reinforce(ReinforcementGroup.Second); this.reinforce(ReinforcementGroup.Third); this.launch(); this.aid();   // 18ac8
     this.persons(); this.rivals(); this.upgrade(); await this.salary();           // 18fe4: 18aee, 18c58, 18cfb, 18e7f
     this.m.globals.day = 0;                                                       // 下个月从 1 号开始
   }
@@ -74,7 +73,7 @@ export class Monthly {
     const md = this.m;
     const m = this.c.rt!.month;
     if (m % 6 !== 2) return;
-    this.c.windOffset = m === 2 ? 0 : 0x1c2;
+    this.c.windSeason = m === 2 ? "summerWind" : "winterWind";
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
       const v = md.inventory(i);
       if (v >= 0x23 && v <= 0x28) md.setInventory(i, GameConst.EMPTY_SLOT);
@@ -116,7 +115,7 @@ export class Monthly {
     const m = this.m;
     const A = new Uint16Array(64);
     const B = new Uint16Array(64);
-    const D = this.T.powerDiv;
+    const D = REGION_INCOME_DIVISORS;
     for (let p = 0; p < 100; p++) {
       const port = m.port(p);
       const eco = m.portEconomy(p);
@@ -227,7 +226,7 @@ export class Monthly {
       let guard = 0;
       while (pick === GameConst.EMPTY_SLOT) {
         if (act > 6 || ++guard > 10000) {
-          moTodo("17edb 找不到目標港 (原版無限迴圈)");
+          moTodo("17edb 找不到目标港 (原版无限回圈)");
           break;
         }
         for (let p = 0; pick === GameConst.EMPTY_SLOT && p < 100; p++) {
@@ -268,7 +267,7 @@ export class Monthly {
     const f = ci.getTreaties(j);
     const fc = f & TreatyFlag.ALLY ? 0 : f & TreatyFlag.BLOCKADE ? 1 : 2;
     const rel = ci.getRelations(j);
-    let v = this.T.diplo[3 * (4 * Math.trunc((rel + 9) / 40) + cls) + fc] ?? 0;
+    let v: number = DIPLOMACY_OUTCOMES[Math.trunc((rel + 9) / 40)]?.[cls]?.[fc] ?? 0;
     switch (v) {
       case 7: v = this.rnd(100) < rel ? 3 : 0; break;
       case 8: v = this.rnd(100) <= rel ? 0 : 2; break;
@@ -325,29 +324,24 @@ export class Monthly {
   }
 
   // 182df / 183d3 / 184c8 各国舰队补船
-  reinforce(which: 0x182df | 0x183d3 | 0x184c8): void {
+  reinforce(which: ReinforcementGroup): void {
     const m = this.m;
-    const cfg: Record<0x182df | 0x183d3 | 0x184c8, [number, number, number, number[], number, number]> = {
-      0x182df: [50, 1, 5, this.T.fleetA, 0x28, 0],
-      0x183d3: [75, 5, 7, this.T.fleetB, 0x30, 1],
-      0x184c8: [75, 7, 10, this.T.fleetC, 0x28, 1],
-    };
-    const [div, k0, k1, tab, add, kk] = cfg[which];
+    const { powerDivisor: div, firstFleet: k0, endFleet: k1, shipsByCountryAndPower: choices, durabilityTier: kk } = REINFORCEMENT_RULES[which];
     for (let n = 0; n < 7; n++) {
       const pw = moS16(m.country(n).power);
       let cnt = (Math.trunc(pw / div) + 5) | 0;
       let tier = Math.trunc(pw / 500);
       if (tier >= 3) tier = 2;
-      const ship = (): number => ((tab[n * 3 + tier] ?? 0) >> (this.rnd(3) * 4)) & 0x0f;
+      const ship = (): number => choices[n]?.[tier]?.[this.rnd(3)] ?? (which === ReinforcementGroup.Second ? 48 : 40);
       let k = k0;
       let flIdx = (10 * n + k0) & 0xff;
-      if (which === 0x184c8) {                                                   // 循环 (数量 − 1) 次, 每支补满空位
+      if (which === ReinforcementGroup.Third) {                                                   // 循环 (数量 − 1) 次, 每支补满空位
         while ((cnt = (cnt - 1) & 0xffff) !== 0 && k < k1) {
           const fl = m.fleet(flIdx);
           for (let j = 0; j < GameConst.FLEET_SHIPS; j++) {
             const sv = fleetShipSlot(fl, j);
             if (!this.present(sv)) {
-              sv.ship = ship() + add;
+              sv.ship = ship();
               this.initSlot(kk, sv);
             }
             if (fl.flags & FleetFlag.AT_SEA) break;
@@ -363,7 +357,7 @@ export class Monthly {
         for (let j = 0; cnt !== 0 && j < GameConst.FLEET_SHIPS; j++) {
           const sv = fleetShipSlot(fl, j);
           if (!this.present(sv)) {
-            sv.ship = ship() + add;
+            sv.ship = ship();
             this.initSlot(kk, sv);
             cnt = (cnt - 1) | 0;
           }
@@ -444,7 +438,7 @@ export class Monthly {
     const capital = ci.capitalPort;
     const port = m.port(capital);
     const fl = m.fleet(k);
-    this.ai.v.c2ea = k;
+    this.ai.v.curFleet = k;
     fl.x = port.x;
     fl.y = port.y;
     this.ai.goPort(0, capital, fl);
@@ -463,25 +457,17 @@ export class Monthly {
   newPerson(p: number, nat: number, kind: number): void {
     const m = this.m;
     const pv = m.person(p);
-    const NT = (this.c.nameTbl ??= encodeFleetNamePools(this.c.portAssets!.fleet.names, this.c.codec ?? this.c.font));
-    const eq = (a: Uint8Array, b: Uint8Array): boolean => {
-      for (let i = 0; ; i++) {
-        const x = a[i] ?? 0;
-        const y = b[i] ?? 0;
-        if (x !== y) return false;
-        if (!x) return true;
-      }
-    };
+    const pool = FLEET_NAME_POOLS[nat];
     for (;;) {
-      const o1 = (this.rnd(16) + nat * 16) * 26;
-      writePersonNamePart(pv, false, NT, o1);
-      const o2 = (this.rnd(16) + nat * 16) * 26 + 13;
-      writePersonNamePart(pv, true, NT, o2);
+      const given = pool.given[this.rnd(pool.given.length)] ?? "";
+      const family = pool.family[this.rnd(pool.family.length)] ?? "";
+      pv.givenName = given;
+      pv.familyName = family;
       let dup = false;
       for (let q = 0; q < 120 && !dup; q++) {
         if (q === p) continue;
         const rv = m.person(q);
-        if (eq(rv.familyNameBytes, pv.familyNameBytes) && eq(rv.givenNameBytes, pv.givenNameBytes)) dup = true;
+        if (rv.familyName === pv.familyName && rv.givenName === pv.givenName) dup = true;
       }
       if (!dup) break;
     }
@@ -596,7 +582,7 @@ export class Monthly {
   // 18cfb 对手与提督换船
   upgrade(): void {
     const m = this.m;
-    const hf = fleetByAddr(m, this.ai.heroFleet);
+    const hf = fleetByRef(m, this.ai.heroFleet);
     const hero = m.globals.hero;
     this.ai.strength(hf);
     const tier = Math.trunc(m.heroInfo().rank / 5);
@@ -628,7 +614,7 @@ export class Monthly {
       }
       if (di === GameConst.EMPTY_SLOT) return;                                   // 原版直接结束整个函数
       const sv = fleetShipSlot(fl, di);
-      sv.ship = (((this.T.upgrade[c] ?? 0) >> ((tier * 4) & 31)) & 0x0f) + 0x31;
+      sv.ship = RIVAL_SHIP_UPGRADES[c]?.[tier & 7] ?? 49;
       this.initSlot(1, sv);
       this.ai.strength(fl);
     }

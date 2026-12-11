@@ -1,4 +1,4 @@
-// bank.ts — 银行状态桥接 (现代工作台逻辑见 ui/buildings/bank.ts)
+// scenes/bank.ts — 银行状态桥接 (现代工作台逻辑见 ui/buildings/bank.ts)
 import type { GameContext } from "../ports/context.ts";
 import { encodeBankBalance, type BankStoreMode } from "../domain/economy.ts";
 import type { GameState } from "../model/state.ts";

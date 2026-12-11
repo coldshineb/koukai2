@@ -1,11 +1,12 @@
+import type { PersonPortraitData } from "../../model/world_helpers.ts";
 // ui/buildings/shared.ts — 12 建筑一体化工作台共用壳体、数字/消息工具与统一双栏投资面板
 import type { ArtRegistry } from "../../data/art_registry.ts";
 import type { GameContext } from "../../ports/context.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import type { PrintfArg } from "../../text/printf.ts";
 import { GameConst } from "../../model/flags.ts";
-import { personRawBytes } from "../../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
+import { personPortrait } from "../../model/world_helpers.ts";
+import { cleanText } from "../../text/text_util.ts";
 import { bindNumericDraftPair, createDomModal, createSegGroup, getPersonPortraitSrc, mountBuildingBanner } from "../modal_base.ts";
 import {
   renderPersonDetailsCard,
@@ -15,7 +16,7 @@ import {
 } from "../info_cards.ts";
 
 export const capMsg = (c: GameContext, id: number, ...args: PrintfArg[]) =>
-  toSimp(c.messageString!(id, ...args).trim());
+  c.messageString!(id, ...args).trim();
 
 export const fmtMoneyPill = (money: number) => `金块 ${Math.trunc(money / 10000)}  ·  金币 ${money % 10000}`;
 
@@ -186,7 +187,7 @@ export interface TalkCardData {
   stats: { label: string; val: number }[];
   levels: string[];
   skills: string;
-  portraitBytes: Uint8Array;
+  portraitData: PersonPortraitData;
   sameFleet: boolean;
   meta: PersonInfoMeta;
 }
@@ -228,15 +229,15 @@ export function renderTalkCardHead(name: string, subtitle: string, portrait: str
 
 /** 直接从人物记录读取人物情报所需字段，避免工作台内再走一次 DOS 人物情报窗口 */
 export function talkCardData(b: Buildings, pid: number): TalkCardData {
-  const m = b.m, c = b.c, P = m.person(pid);
+  const m = b.m, P = m.person(pid);
   const cap = (n: number, ...args: PrintfArg[]) =>
     b.captureMessage(n, ...args).replace(/\s*\n\s*/g, " ").trim();
-  const role = decodeCleanCstr(c.codec, b.T.crewRoles[P.role] ?? b.T.crewRoles[0]);
-  const skillLabels = (b.p.commandsObj?.()?.T.skills ?? []) as Uint8Array[];
-  const fullName = cap(0x381, P.givenNameBytes, P.familyNameBytes);
-  const nation = decodeCleanCstr(c.codec, b.p.nations[P.face & 0x0f]).trim();
+  const role = cleanText(b.T.crewRoles[P.role] ?? b.T.crewRoles[0]);
+  const skillLabels = (b.p.commandsObj?.()?.T.skills ?? []) as string[];
+  const fullName = cap(0x381, P.givenName, P.familyName);
+  const nation = cleanText(b.p.nations[P.face & 0x0f]).trim();
   const skillItems = skillLabels.map((sk, i) => ({
-    label: decodeCleanCstr(c.codec, sk),
+    label: cleanText(sk),
     owned: Boolean(P.skills & (0x10 >> i)),
   }));
   return {
@@ -244,8 +245,8 @@ export function talkCardData(b: Buildings, pid: number): TalkCardData {
     name: fullName,
     age: cap(0x382, P.age),
     role,
-    stats: b.T.stats.slice(0, 7).map((lb: Uint8Array, i: number) => ({
-      label: decodeCleanCstr(c.codec, lb),
+    stats: b.T.stats.slice(0, 7).map((lb: string, i: number) => ({
+      label: cleanText(lb),
       val: P.getStats(i),
     })),
     levels: [
@@ -257,7 +258,7 @@ export function talkCardData(b: Buildings, pid: number): TalkCardData {
       cap(0x38b),
       ...skillItems.map(sk => (sk.owned ? "○ " : "· ") + sk.label),
     ].filter(Boolean).join(" "),
-    portraitBytes: personRawBytes(P),
+    portraitData: personPortrait(P),
     sameFleet: m.heroPerson().fleet === P.fleet,
     meta: {
       isHero: false,
@@ -294,7 +295,7 @@ export function renderTalkCard(
   left.style.gap = "12px";
 
   const { head, ident } = renderTalkCardHead(
-    data.name, "", getPersonPortraitSrc(b.c.art, data.portraitBytes),
+    data.name, "", getPersonPortraitSrc(b.c.art, data.portraitData),
   );
   const tags = document.createElement("div");
   tags.className = "uw2-meta-tags";
@@ -366,7 +367,7 @@ export function renderTalkSplit(
   opts: {
     title: string;
     emptyText: string;
-    people: { pid: number; name: string; role: string; portraitBytes: Uint8Array }[];
+    people: { pid: number; name: string; role: string; portraitData: PersonPortraitData }[];
     selectedPid: number;
     onSelect: (pid: number) => void;
     card: HTMLElement | null;
@@ -386,7 +387,7 @@ export function renderTalkSplit(
       const { btn } = renderPersonListItem({
         name: p.name,
         sub: p.role,
-        portrait: getPersonPortraitSrc(art, p.portraitBytes),
+        portrait: getPersonPortraitSrc(art, p.portraitData),
         selected: p.pid === opts.selectedPid,
         onClick: () => opts.onSelect(p.pid),
       });

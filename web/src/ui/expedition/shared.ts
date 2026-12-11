@@ -2,7 +2,7 @@
 import { nameItems } from "../../data/name_items.ts";
 import { GameConst } from "../../model/flags.ts";
 import { WorldConst } from "../../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
+import { cleanText } from "../../text/text_util.ts";
 
 export const COUNTRY_NAMES = ["葡萄牙", "西班牙", "奥斯曼帝国", "英国", "意大利", "荷兰", "无所属/海盗"];
 export const PIRATE_RANK_NAMES = ["见习海盗", "战士", "猛士", "英雄"];
@@ -36,7 +36,7 @@ function capPlainMsg(ctx: any, msgId: number): string {
   if (!ctx?.message || !ctx?.capture) return "";
   try {
     const raw = String(ctx.capture(() => ctx.message(msgId)) ?? "");
-    return toSimp(raw.replace(/\{[^}]*\}/g, "").replace(/[\r\n]+/g, " ").trim());
+    return raw.replace(/\{[^}]*\}/g, "").replace(/[\r\n]+/g, " ").trim();
   } catch {
     return "";
   }
@@ -45,7 +45,7 @@ function capPlainMsg(ctx: any, msgId: number): string {
 export function getLiquorNames(ctx: any): string[] {
   const raw = nameItems(ctx, "liquors");
   return Array.from({ length: 14 }, (_, i) =>
-    (raw[i] ? toSimp(raw[i]) : "") || FALLBACK_LIQUORS[i] || `酒类 #${i}`,
+    (raw[i] ? raw[i] : "") || FALLBACK_LIQUORS[i] || `酒类 #${i}`,
   );
 }
 
@@ -64,7 +64,7 @@ export function getRegionGroupNames(ctx: any): string[] {
 export function getShipTypeName(ctx: any, m: any, typeId: number): string {
   if (typeId === GameConst.EMPTY_SLOT) return "（空）";
   const slotIdx = typeId < 25 ? 40 + typeId : 65 + (typeId - 25);
-  return decText(ctx, m.ship(slotIdx).nameBytes) || `船型 #${typeId}`;
+  return decText(ctx, m.ship(slotIdx).name) || `船型 #${typeId}`;
 }
 
 export function formatGameClock(timeSlot: number): string {
@@ -74,22 +74,21 @@ export function formatGameClock(timeSlot: number): string {
   return `${hh}:${mm}`;
 }
 
-export function decText(ctx: any, bts: Uint8Array): string {
-  if (!ctx?.codec) return "";
-  return toSimp(decodeCleanCstr(ctx.codec, bts));
+export function decText(_ctx: unknown, text: string): string {
+  return cleanText(text);
 }
 
 export function getGoodsNames(ctx: any): string[] {
   const goodsRaw = nameItems(ctx, "goods");
   return Array.from({ length: 46 }, (_, i) =>
-    (goodsRaw[i] ? toSimp(goodsRaw[i]) : "") || `商品 #${i}`,
+    (goodsRaw[i] ? goodsRaw[i] : "") || `商品 #${i}`,
   );
 }
 
 export function getPortName(ctx: any, m: any, pid: number): string {
   if (pid === GameConst.EMPTY_SLOT) return "海上";
   if (pid < 0 || pid >= WorldConst.TOTAL_PORTS) return `未知(${pid})`;
-  const nm = decText(ctx, m.port(pid).nameBytes);
+  const nm = decText(ctx, m.port(pid).name);
   if (nm) return nm;
   return pid >= 100 ? `补给港 #${pid}` : `港口 #${pid}`;
 }
@@ -98,8 +97,8 @@ export function getPersonName(ctx: any, m: any, pid: number): string {
   if (pid === GameConst.EMPTY_SLOT) return "无";
   if (pid < 0 || pid >= 120) return `人物 #${pid}`;
   const pv = m.person(pid);
-  const gName = decText(ctx, pv.givenNameBytes);
-  const fName = decText(ctx, pv.familyNameBytes);
+  const gName = decText(ctx, pv.givenName);
+  const fName = decText(ctx, pv.familyName);
   const full = `${gName}${gName && fName ? "·" : ""}${fName}`.trim();
   return full || `航海家 #${pid}`;
 }

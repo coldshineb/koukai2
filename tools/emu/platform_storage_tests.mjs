@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
+import readWorldSeed from "./world_seed.cjs";
 
 const ROOT = process.cwd();
 const ENTRY = path.join(ROOT, "tools/work/platform_storage_test_entry.ts");
@@ -13,14 +14,14 @@ fs.mkdirSync(path.dirname(ENTRY), { recursive: true });
 fs.writeFileSync(
   ENTRY,
   `
+export { GameState } from "../../web/src/model/state.ts";
 export { SaveStore } from "../../web/src/save/store.ts";
-export { createEmptyBundleV2, createSaveSlotV2 } from "../../web/src/save/format.ts";
+export { createEmptyBundle, createNamedSaveSlot } from "../../web/src/save/format.ts";
 export { loadPrefs, savePrefs } from "../../web/src/platform/prefs.ts";
 export { getNativePlatform, exportViaNativeDialog } from "../../web/src/platform/storage_bridge.ts";
 export { createScrollMemory, syncAndroidSafeInsets, initSafeAreaSync, getSafeInsets } from "../../web/src/ui/modal_base.ts";
 export { calcLandWaterMatchFood } from "../../web/src/ui/sea_modal.ts";
 export { ArtRegistry } from "../../web/src/data/art_registry.ts";
-export { TextCodec, encodeState } from "../../web/src/data/state_data.ts";
 export { SfxPort, UW2_SFX_TABLE, GAIDEN_WAV_SFX_IDS } from "../../web/src/platform/sfx.ts";
 `,
   "utf8",
@@ -45,11 +46,8 @@ buildSync({
 const M = await import("file://" + TMP.replace(/\\/g, "/"));
 
 const assets = path.join(ROOT, "web/assets");
-const schema = JSON.parse(fs.readFileSync(path.join(assets, "data/schema.json"), "utf8"));
-const charmap = JSON.parse(fs.readFileSync(path.join(assets, "font/charmap.json"), "utf8"));
-const world = JSON.parse(fs.readFileSync(path.join(assets, "data/world.json"), "utf8"));
-const codec = new M.TextCodec(charmap);
-const initState = M.encodeState(world, schema, codec);
+const initState = readWorldSeed("data/world.json");
+const newState = () => M.GameState.fromCurrentState(structuredClone(initState));
 
 function makeMemoryLocalStorage() {
   const map = new Map();
@@ -83,13 +81,30 @@ await test("getNativePlatform detects electron property & android getPlatform()"
   assert.equal(M.getNativePlatform(), null);
 });
 
+await test("Historical browser save key is never read or overwritten", async () => {
+  const ls = makeMemoryLocalStorage();
+  const historic = JSON.stringify({ format: "uw2-save-v2", version: 2, slots: [{statePatch:"01"}] });
+  ls.setItem("uw2.saves.v2", historic);
+  const reads = [], get = ls.getItem;
+  ls.getItem = key => { reads.push(key); return get(key); };
+  globalThis.localStorage = ls;
+  try {
+    const store = await M.SaveStore.open();
+    assert.ok(store.bundle.slots.every(slot => slot === null));
+    assert.equal(store.bundle.autoSave, null);
+    assert.equal(reads.includes("uw2.saves.v2"), false);
+    assert.equal(ls._map.get("uw2.saves.v2"), historic);
+    assert.equal(JSON.parse(ls._map.get("uw2.saves.v4")).format, "uw2-save-v4");
+  } finally { delete globalThis.localStorage; }
+});
+
 await test("SaveStore.open prefers native disk saves over empty/stale localStorage & syncs", async () => {
   const ls = makeMemoryLocalStorage();
   globalThis.localStorage = ls;
 
-  const nativeBundle = M.createEmptyBundleV2(initState.length);
+  const nativeBundle = M.createEmptyBundle();
   nativeBundle.updatedAt = "2026-12-03T10:00:00.000Z";
-  nativeBundle.slots[0] = M.createSaveSlotV2(0, initState, undefined, schema, codec);
+  nativeBundle.slots[0] = M.createNamedSaveSlot(0, newState().captureNamedState());
   let diskSaves = JSON.stringify(nativeBundle);
 
   globalThis.uw2Storage = {
@@ -98,13 +113,13 @@ await test("SaveStore.open prefers native disk saves over empty/stale localStora
     writeSaves: async json => { diskSaves = json; return true; },
   };
 
-  const store = await M.SaveStore.open("", initState, schema, codec);
+  const store = await M.SaveStore.open();
   assert.ok(store.getSlot(0) !== null, "native save slot 0 loaded");
-  const syncedLs = ls.getItem("uw2.saves.v2");
+  const syncedLs = ls.getItem("uw2.saves.v4");
   assert.ok(syncedLs && JSON.parse(syncedLs).slots[0] !== null, "localStorage backfilled from native file");
 
   // Save another slot and verify native disk receives update
-  store.saveSlot(2, initState);
+  store.saveNamed(2, newState().captureNamedState());
   await Promise.resolve();
   const parsedDisk = JSON.parse(diskSaves);
   assert.ok(parsedDisk.slots[2] !== null, "disk file updated after saveSlot(2)");
@@ -113,13 +128,13 @@ await test("SaveStore.open prefers native disk saves over empty/stale localStora
   delete globalThis.localStorage;
 });
 
-await test("SaveStore.open migrates existing localStorage saves into empty native Android storage", async () => {
+await test("SaveStore.open syncs current localStorage saves into empty native Android storage", async () => {
   const ls = makeMemoryLocalStorage();
   globalThis.localStorage = ls;
 
-  const lsBundle = M.createEmptyBundleV2(initState.length);
-  lsBundle.slots[1] = M.createSaveSlotV2(1, initState, undefined, schema, codec);
-  ls.setItem("uw2.saves.v2", JSON.stringify(lsBundle));
+  const lsBundle = M.createEmptyBundle();
+  lsBundle.slots[1] = M.createNamedSaveSlot(1, newState().captureNamedState());
+  ls.setItem("uw2.saves.v4", JSON.stringify(lsBundle));
 
   let androidDiskSaves = null;
   globalThis.uw2Storage = {
@@ -128,7 +143,7 @@ await test("SaveStore.open migrates existing localStorage saves into empty nativ
     writeSaves: async json => { androidDiskSaves = json; return true; },
   };
 
-  const store = await M.SaveStore.open("", initState, schema, codec);
+  const store = await M.SaveStore.open();
   await Promise.resolve();
   assert.ok(store.getSlot(1) !== null);
   assert.ok(androidDiskSaves !== null, "localStorage migrated to Android persistent file");
@@ -139,9 +154,9 @@ await test("SaveStore.open migrates existing localStorage saves into empty nativ
 });
 
 await test("backup import is durable, atomic and compares against the latest save, not a stale open window", async () => {
-  const dat = fs.readFileSync(path.join(assets, "save/KOUKAI2.DAT"));
-  const slot = (idx, key) => M.createSaveSlotV2(key, dat.subarray(0x97 + idx * 0x8074, 0x97 + (idx + 1) * 0x8074), undefined, schema, codec, { includeCompat: true });
-  const baseline = M.createEmptyBundleV2();
+  const stateFor = idx => { const st = newState(); st.model.globals.money += idx+1; return st.captureNamedState(); };
+  const slot = (idx,key) => M.createNamedSaveSlot(key,stateFor(idx));
+  const baseline = M.createEmptyBundle();
   baseline.slots[6] = slot(4, 6);
   baseline.autoSave = slot(5, "auto");
   let disk = JSON.stringify(baseline), allow = false;
@@ -151,7 +166,7 @@ await test("backup import is durable, atomic and compares against the latest sav
     return allow;
   } };
   try {
-    const open = () => M.SaveStore.open("", initState, schema, codec);
+    const open = () => M.SaveStore.open();
     const a = await open(), b = await open();
     const manual = slot(1, 10), auto = slot(2, "auto");
     const plan = () => [{ slot: manual, targetIndex: 10, expected: null }, { slot: auto, targetIndex: "auto", expected: a.bundle.autoSave }];
@@ -169,10 +184,10 @@ await test("backup import is durable, atomic and compares against the latest sav
     assert.ok(a.getSlot(19), "a new confirmation sees the latest durable state");
     assert.equal(await a.importSlotsDurably(plan()), 2);
     const restored = await open();
-    assert.deepEqual(restored.loadSlotBytes(6), new Uint8Array(dat.subarray(0x97 + 4 * 0x8074, 0x97 + 5 * 0x8074)));
-    assert.deepEqual(restored.loadSlotBytes(19), new Uint8Array(dat.subarray(0x97 + 9 * 0x8074, 0x97 + 10 * 0x8074)));
-    assert.deepEqual(restored.loadSlotBytes(10), new Uint8Array(dat.subarray(0x97 + 0x8074, 0x97 + 2 * 0x8074)));
-    assert.deepEqual(restored.loadAutoBytes(), new Uint8Array(dat.subarray(0x97 + 2 * 0x8074, 0x97 + 3 * 0x8074)));
+    assert.deepEqual(restored.loadNamed(6), stateFor(4));
+    assert.deepEqual(restored.loadNamed(19), stateFor(9));
+    assert.deepEqual(restored.loadNamed(10), stateFor(1));
+    assert.deepEqual(restored.loadNamed("auto"), stateFor(2));
   } finally { delete globalThis.uw2Storage; delete globalThis.localStorage; }
 });
 
@@ -533,19 +548,8 @@ await test("Unified SfxPort plays normalized UW2 + Gaiden WAVs via shared gainNo
     return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) });
   };
 
-  // 2. Headless log-only SfxPort logs commands without fetching
-  const logged = [];
-  const headless = new M.SfxPort(null, { log: m => logged.push(m) });
-  headless.state = { model: { globals: { options: 8 } } };
-  headless.voice(0x0bec);
-  headless.note(0x24);
-  headless.off();
-  assert.equal(logged.length, 5);
-  assert.equal(fetchedUrls.length, 0);
-
   // 3. Unified Web Audio SfxPort
   const sfx = new M.SfxPort("./assets/../bgm", { gain: 1 });
-  sfx.state = { model: { globals: { options: 8 } } };
   sfx.setVolume(0.8);
 
   // Guard checks
@@ -560,12 +564,6 @@ await test("Unified SfxPort plays normalized UW2 + Gaiden WAVs via shared gainNo
   sfx.playGaidenSfx(21);
   assert.equal(fetchedUrls.length, 0, "zero-volume sfxPort must not fetch/play");
   sfx.setVolume(0.8);
-
-  sfx.state.model.globals.options = 0;
-  sfx.playGaidenSfx(21);
-  sfx.note(0x24);
-  assert.equal(fetchedUrls.length, 0, "options & 8 === 0 must not fetch/play");
-  sfx.state.model.globals.options = 8;
 
   // Looping UW2 FM voice (0x0c5a storm)
   sfx.voice(0x0c5a);
@@ -611,13 +609,6 @@ await test("Unified SfxPort plays normalized UW2 + Gaiden WAVs via shared gainNo
   sfx.setMuted(false);
   assert.ok(Math.abs(sfx.gainNode.gain.value - 0.25) < 1e-9);
 
-  // Unattached SfxPort (sfx.state = null, matching modern main.ts) ignores save options & plays when unmuted
-  sfx.state = null;
-  const beforeUnattached = createdSources.length;
-  sfx.playGaidenSfx(21);
-  await new Promise(r => setTimeout(r, 0));
-  assert.equal(createdSources.length, beforeUnattached + 1, "unattached SfxPort plays WAV freely without save state");
-
   // 4. HTMLAudioElement fallback path (no AudioContext)
   delete globalThis.AudioContext;
   const htmlInstances = [];
@@ -640,7 +631,6 @@ await test("Unified SfxPort plays normalized UW2 + Gaiden WAVs via shared gainNo
   };
 
   const sfxHtml = new M.SfxPort("./assets/../bgm");
-  sfxHtml.state = { model: { globals: { options: 8 } } };
   sfxHtml.setVolume(0.8);
 
   sfxHtml.voice(0x0c5a);

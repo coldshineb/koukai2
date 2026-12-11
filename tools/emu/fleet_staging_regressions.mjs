@@ -4,14 +4,11 @@ import assert from "node:assert/strict";
 // Optional read-only V2 fixture; CI doesn't depend on a player's save.
 export async function testFleetStaging({ M, test, withFakeDom, createHubHarness }) {
   const json = p => JSON.parse(fs.readFileSync(p, "utf8"));
-  const schema = json("web/assets/data/schema.json");
-  const codec = new M.TextCodec(json("web/assets/font/charmap.json"));
-  const base = M.encodeState(json("web/assets/data/world.json"), schema, codec);
   const fixture = process.env.UW2_FLEET_TEST_SLOT;
   const harness = () => {
     const { cmd, m } = createHubHarness(M);
     if (fixture) {
-      cmd.st.loadSaveBytes(M.v2ToStateBytes(json(fixture).state, schema, codec, base));
+      cmd.st.restoreCurrentState(M.namedWorldFromSave(M.validateSaveSlot(json(fixture)).state));
       cmd.b.fleetShips = () => {
         let n = 0;
         for (let i = 0; i < M.GameConst.FLEET_SHIPS; i++) {
@@ -49,14 +46,13 @@ export async function testFleetStaging({ M, test, withFakeDom, createHubHarness 
     const before = counts(m), water = m.crewSlot(0).water, food = m.crewSlot(0).food;
     const rt = { year: 34, month: 0, day: 9, time: 24 };
     let persisted, lastReason;
-    const ctx = { state: cmd.st, rt, saveFile: { store: { saveAuto(bytes, header, logs, meta) {
-      persisted = JSON.stringify(M.createSaveSlotV2("auto", bytes, header, schema, codec, { ...meta, baseStateBytes: base, extraTradeLogs: logs }));
-    } } } };
+    const ctx = { state: cmd.st, rt, saveStore: { saveNamed(index, snapshot, logs) {
+      persisted = JSON.stringify(M.createNamedSaveSlot(index,snapshot,logs));
+    } } };
     const keep = new M.TabKeepAlive({ isBrowser: false, autoSaveIntervalMs: 0, minAutoSaveGapMs: 0, canAutoSave: () => true,
       performAutoSave: reason => { lastReason = reason; return M.saveEmergencyAutoSnapshot(ctx); } });
     const reload = () => {
-      const restored = new M.GameState();
-      restored.loadSaveBytes(M.v2ToStateBytes(JSON.parse(persisted).state, schema, codec, base));
+      const restored = M.GameState.fromCurrentState(M.namedWorldFromSave(JSON.parse(persisted).state));
       return restored.model;
     };
     try {
@@ -79,7 +75,7 @@ export async function testFleetStaging({ M, test, withFakeDom, createHubHarness 
       assert.equal(hidden.crewSlot(0).water, water);
       assert.equal(hidden.crewSlot(0).food, food);
       assert.equal(hidden.globals.money, cash, "independent state changes still save during staging");
-      assert.equal(hidden.st.u8(0x2e19), 50, "the ration selected while a batch is pending is committed");
+      assert.equal(hidden.party.waterRation, 50, "the ration selected while a batch is pending is committed");
       assert.equal(M.heroOrDockSlot(m, 0).crew, settled[0] - 10, "saving must not disturb an open editor");
       fakeWin.dispatch("pagehide");
       assert.equal(lastReason, "pagehide");
@@ -125,7 +121,7 @@ export async function testFleetStaging({ M, test, withFakeDom, createHubHarness 
     for (const s of [src, dst]) for (let i = 0; i < 5; i++) { s.setCargoGoods(i, 255); s.setCargoAmts(i, 0); }
     src.setCargoGoods(0, code); src.setCargoAmts(0, 3);
     src.setCargoGoods(1, code); src.setCargoAmts(1, 20);
-    cmd.st.loadSaveBytes(cmd.st.exportSaveBytes().slice());
+    cmd.st.restoreCurrentState(cmd.st.captureNamedState());
     const closed = M.runDomFleetHub(cmd);
     const inputs = () => dom.findAll(dom.fakeBody, el => el.classList?.contains("uw2-fleet-cargo-num"));
     const send = (el, n) => { el.value = String(n); el.dispatch("change"); };
@@ -134,7 +130,7 @@ export async function testFleetStaging({ M, test, withFakeDom, createHubHarness 
     const label = row.getAttribute("aria-label");
     send(row, 22); select(1); send(inputs().find(el => el.getAttribute("aria-label") === label), 1);
     click("关闭"); await closed;
-    cmd.st.loadSaveBytes(cmd.st.exportSaveBytes().slice());
+    cmd.st.restoreCurrentState(cmd.st.captureNamedState());
     const stacks = s => Array.from({ length: 5 }, (_, i) => [s.getCargoGoods(i), s.getCargoAmts(i)]).filter(([id]) => id === code);
     assert.deepEqual([stacks(src), stacks(dst)], [[[code, 22]], [[code, 1]]]);
   }));

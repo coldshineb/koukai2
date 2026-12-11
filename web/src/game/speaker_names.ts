@@ -1,8 +1,8 @@
-// ui/speaker_names.ts — 统一角色/建筑对话发言者解析与脚本前置名签剥离
-// 用于 ScenarioHost、底部浮动对话栏 (syncDomDialog)、弹窗提示与外传开场，
+// game/speaker_names.ts — 统一角色/建筑对话发言者解析与脚本前置名签剥离
+// 用于 StoryHost、底部浮动对话栏 (syncDomDialog)、弹窗提示与外传开场，
 // 确保所有对话仅显示一处统一的黄色发言者名签，不再在正文中重复出现原版写死的 〔...〕 / §...§ 前缀。
 import { WorldConst } from "../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
+import { cleanText } from "../text/text_util.ts";
 
 export const BUILDING_LABELS: readonly string[] = [
   "交易所",
@@ -43,7 +43,7 @@ export function isIncognitoSpeakerAlias(tag: string | null | undefined): boolean
 }
 
 export function normalizeSpeakerLabel(name: string): string {
-  return toSimp(name)
+  return name
     .replace(/[•・]/g, "·")
     .replace(/\s+/g, " ")
     .trim();
@@ -135,10 +135,10 @@ const GAIDEN_FACE_NAMES: Readonly<Record<number, string>> = {
   156: "刘魁星之母",
 };
 
-function formatPersonName(codec: any, person: any): string | null {
-  if (!codec || !person) return null;
-  const given = decodeCleanCstr(codec, person.givenNameBytes);
-  const family = decodeCleanCstr(codec, person.familyNameBytes);
+function formatPersonName(person: any): string | null {
+  if (!person) return null;
+  const given = cleanText(person.givenName);
+  const family = cleanText(person.familyName);
   const joined = [given, family].filter(Boolean).join("·");
   return joined ? normalizeSpeakerLabel(joined) : null;
 }
@@ -146,9 +146,8 @@ function formatPersonName(codec: any, person: any): string | null {
 /** 根据人物编号 (0..TOTAL_PERSONS-1) 解析发言者姓名 */
 export function resolvePersonSpeakerName(ctx: any, personId: number): string | null {
   const m = ctx?.state?.model;
-  const codec = ctx?.codec;
-  if (!m || !codec || personId < 0 || personId >= WorldConst.TOTAL_PERSONS) return null;
-  return formatPersonName(codec, m.person(personId));
+  if (!m || personId < 0 || personId >= WorldConst.TOTAL_PERSONS) return null;
+  return formatPersonName(m.person(personId));
 }
 
 /** 根据头像 ID（具名 0..255 或拼合 0xC000..0xFFFF）解析发言者姓名 */
@@ -158,16 +157,15 @@ export function resolveFaceSpeakerName(ctx: any, faceId: number | null | undefin
   if (fid === 0xff || fid === 0xffff) return null;
 
   const m = ctx?.state?.model;
-  const codec = ctx?.codec;
   const isGaiden = Boolean(m?.isGaiden || ctx?.state?.campaign === "gaiden");
 
   // 拼合随机头像：仅当与世界中某人物的精确 portrait 字段完全一致时才解析其姓名
   if ((fid & 0xc000) !== 0) {
-    if (m && codec) {
+    if (m) {
       for (let i = 0; i < WorldConst.TOTAL_PERSONS; i++) {
         const p = m.person(i);
         if (p.portrait === fid) {
-          const nm = formatPersonName(codec, p);
+          const nm = formatPersonName(p);
           if (nm) return nm;
         }
       }
@@ -176,10 +174,10 @@ export function resolveFaceSpeakerName(ctx: any, faceId: number | null | undefin
   }
 
   // 当前主角自定义姓名优先
-  if (m && codec) {
+  if (m) {
     const hero = m.heroPerson();
     if (hero && (hero.portrait & 0xc000) === 0 && (hero.portrait & 0xff) === fid) {
-      const heroNm = formatPersonName(codec, hero);
+      const heroNm = formatPersonName(hero);
       if (heroNm) return heroNm;
     }
   }
@@ -190,18 +188,18 @@ export function resolveFaceSpeakerName(ctx: any, faceId: number | null | undefin
   }
 
   // 本篇约翰路线动态适配玩家自定义家族姓氏（$s公爵 / $s公爵夫人）
-  if (!isGaiden && m && codec && m.globals.hero === 0 && (fid === 18 || fid === 19)) {
-    const fam = decodeCleanCstr(codec, m.heroPerson().familyNameBytes);
+  if (!isGaiden && m && m.globals.hero === 0 && (fid === 18 || fid === 19)) {
+    const fam = cleanText(m.heroPerson().familyName);
     if (fam) {
       return normalizeSpeakerLabel(fid === 18 ? `${fam}公爵` : `${fam}公爵夫人`);
     }
   }
 
-  if (m && codec) {
+  if (m) {
     for (let i = 0; i < WorldConst.TOTAL_PERSONS; i++) {
       const p = m.person(i);
       if ((p.portrait & 0xc000) === 0 && (p.portrait & 0xff) === fid) {
-        const nm = formatPersonName(codec, p);
+        const nm = formatPersonName(p);
         if (nm) return nm;
       }
     }
@@ -209,14 +207,14 @@ export function resolveFaceSpeakerName(ctx: any, faceId: number | null | undefin
     for (let i = 0; i < nobleCount; i++) {
       const nb = m.noble(i);
       if (nb && (nb.portrait & 0xff) === fid) {
-        const nm = decodeCleanCstr(codec, nb.nameBytes);
+        const nm = cleanText(nb.name);
         if (nm) return normalizeSpeakerLabel(nm);
       }
     }
     if (fid >= 97 && fid < 127) {
       const bm = m.barmaid(fid - 97);
       if (bm) {
-        const nm = decodeCleanCstr(codec, bm.nameBytes);
+        const nm = cleanText(bm.name);
         if (nm) return normalizeSpeakerLabel(nm);
       }
     }

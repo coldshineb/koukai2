@@ -1,7 +1,7 @@
-// palette.ts — 原版调色盘系统 (MAIN.EXE seg0:98fe..9a4c, 0FEA 段 1975a..197f6, 1b1d2)
+// app/palette.ts — 原版调色盘系统 (MAIN.EXE seg0:98fe..9a4c, 0FEA 段 1975a..197f6, 1b1d2)
 // 现代画面只用它的亮度做全屏淡入淡出 (Screen.present 叠黑) 与昼夜 / 天候光照 (lightingMode)；
 // 原版的调色盘循环 (seg0:16ee / 1743, 海战水面) 与反色 ([c2d6]) 只改 DOS 索引色, 已移除 (旧版见 legacy 分支)。
-import type { Screen } from "./screen.ts";
+import type { Screen } from "../renderer/screen.ts";
 import type { Sys } from "../platform/sys.ts";
 import { PALETTE_RAW } from "../data/palette_data.ts";
 
@@ -19,7 +19,6 @@ export class Palette {
   target: Uint8Array;
   ending = 0;      // [03ea]
   fadeState = 0;   // DS:a4aa
-  onStep: ((cur: Uint8Array) => void) | null = null;
 
   // scr: Screen (有 setPaletteRaw), sys: Sys (waitTicks), tables: {name: raw[48]}
   constructor(scr: Screen, sys: Sys, tables: PaletteTables) {
@@ -51,7 +50,6 @@ export class Palette {
     }
     if (!changed) return 0;
     this.writeDAC();
-    this.onStep?.(this.cur);
     return 1;
   }
 

@@ -3,7 +3,7 @@ import { GameConst, ShipSlotFlag, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot, heroShipSlot } from "../../model/world_helpers.ts";
 import { inspectCommodity, setCommodityQuantity } from "../../model/commodity_cargo.ts";
 import { createDomModal, createSegGroup, preserveScroll, runDomYesNo } from "../modal_base.ts";
-import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
+import { cleanText } from "../../text/text_util.ts";
 import type { ArtRegistry } from "../../data/art_registry.ts";
 import type { ShipTypeView } from "../../model/schema_views.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
@@ -293,10 +293,10 @@ export interface CargoEditorOptions {
 /** 共用舰船货舱/补给双向调配编辑器（遵循原版 0fea:fe57 规则，供掠夺余货与「经营→积载分配」共用） */
 export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: () => void } {
   const { b, lg, la, shipSlot, shipName, container } = opts;
-  const m = b.m, codec = b.c.codec;
-  const dec = (bts: Uint8Array) => toSimp(decodeCleanCstr(codec, bts));
+  const m = b.m;
+  const dec = (bts: string) => cleanText(bts);
   const supNames = ["水", "粮食", "资材", "炮弹"];
-  const goodsNames: Uint8Array[] = b.LO?.goods ?? [];
+  const goodsNames: string[] = b.LO?.goods ?? [];
 
   const itemName = (code: number): string =>
     (code & 0x80) ? (supNames[code & 0x7f] || "补给") : (goodsNames[code] ? dec(goodsNames[code]) : `货物#${code}`);
@@ -329,7 +329,7 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
       if ((S.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
       const ship = m.ship(S.ship);
       const max = ship.maxCargo, used = b.cargoUsed(i);
-      out.push({ slot: i, name: dec(ship.nameBytes), used, max, free: Math.max(0, max - used) });
+      out.push({ slot: i, name: dec(ship.name), used, max, free: Math.max(0, max - used) });
     }
     return out;
   };
@@ -597,8 +597,8 @@ export async function runDomLeftoversModal(
   lg: Uint8Array | number[],
   la: Uint16Array | number[],
 ): Promise<void> {
-  const m = b.m, codec = b.c.codec;
-  const dec = (bts: Uint8Array) => toSimp(decodeCleanCstr(codec, bts));
+  const m = b.m;
+  const dec = (bts: string) => cleanText(bts);
   let selShipIdx = 0;
 
   const hasLefts = () => lg.some((g, i) => g !== 0xff && la[i] > 0);
@@ -609,7 +609,7 @@ export async function runDomLeftoversModal(
       if ((S.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
       const ship = m.ship(S.ship);
       const max = ship.maxCargo, used = b.cargoUsed(i);
-      out.push({ slot: i, name: dec(ship.nameBytes), used, max, free: Math.max(0, max - used) });
+      out.push({ slot: i, name: dec(ship.name), used, max, free: Math.max(0, max - used) });
     }
     return out;
   };

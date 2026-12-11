@@ -5,7 +5,7 @@ import { domS16 } from "../domain/economy.ts";
 import { WorldConst, heroFleet, isWorldCellExplored } from "../model/world_helpers.ts";
 import { createDomModal, createScrollMemory } from "./modal_base.ts";
 import { UI_STR } from "./strings.ts";
-import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
+import { cleanText } from "../text/text_util.ts";
 
 type SortKey = "dist" | "region" | "name" | "orig";
 
@@ -65,7 +65,7 @@ function readCleanMsg(c: any, id: number): string {
   if (!c) return "";
   if (typeof c.messageText === "function") {
     try {
-      return toSimp(String(c.messageText(id) || "")).trim();
+      return String(c.messageText(id) || "").trim();
     } catch {
       return "";
     }
@@ -83,13 +83,13 @@ function buildPortEntries(c: any, count: number): { entries: DelegatePortEntry[]
   const destY = toS16(fl.destY);
   const isDelegating = Boolean(g.seaFlags2 & 0x80);
   const goods = nameItems(c, "goods");
-  const getGoodName = (gid: number): string => toSimp(goods[gid] ?? "");
+  const getGoodName = (gid: number): string => (goods[gid] ?? "");
 
   const entries: DelegatePortEntry[] = [];
   for (let i = 0; i < count; i++) {
     const portId = c.persons[i] & 0xff;
     const pv = m.port(portId);
-    const name = toSimp(decodeCleanCstr(c.codec, pv.nameBytes)) || `#${portId}`;
+    const name = cleanText(pv.name) || `#${portId}`;
     const supply = portId >= WorldConst.NORMAL_PORTS;
     const nationId = pv.region & 7;
     const nationLabel = supply ? "补给港" : (COUNTRY_NAMES[nationId] ?? "无所属");

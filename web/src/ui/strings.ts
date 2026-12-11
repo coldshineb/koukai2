@@ -47,7 +47,7 @@ export const UI_STR = {
   fortuneTabs: ["人生运", "事业运", "爱情运", "朋友运"] as const,
   tavernTabs: ["水手雇用", "水手解雇", "饮酒叙话", "与航海者闲聊", "酒吧女郎", "赌博"] as const,
   shipyardTabs: ["造新船", "买旧船", "修理", "卖船", "改造", "工业投资"] as const,
-  shipyardDockFull: "所属舰队以外的船只，最多三十艘．",
+  shipyardDockFull: "所属舰队以外的船只，最多三十艘。",
   remodelTabs: ["船首像", "武装", "积载比例变更", "船名变更"] as const,
   itemShopTabs: ["买进", "卖出"] as const,
   settingsTitle: "设置",

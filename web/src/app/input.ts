@@ -1,6 +1,7 @@
-// input.ts — 把浏览器键盘/鼠标事件送进原版输入模型 (core/sys.ts)
+// app/input.ts — 把浏览器键盘/鼠标事件送进游戏输入模型 (platform/sys.ts)
 import { keyToBios } from "../platform/keymap.ts";
-import { SCREEN_W, CANVAS_H, Y_OFFSET, VIEW_W, VIEW_H, LEGACY_SCALE, LEGACY_OFF_X, type Screen } from "./screen.ts";
+import { SCREEN_W, SCREEN_H, fitLayerRect, type Screen } from "../renderer/screen.ts";
+import { VIEW_W, VIEW_H } from "../platform/view.ts";
 import type { Sys } from "../platform/sys.ts";
 import { isWidePromptInputLocked, isWorldInputLocked } from "../ui/modal_base.ts";
 
@@ -67,17 +68,18 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
       const bw = bv.coreW ?? bv.w;
       const bh = bv.coreH ?? bv.h;
       if (vx < bv.x || vx >= bv.x + bv.w || vy < bv.y || vy >= bv.y + bv.h || vx < bx || vx >= bx + bw || vy < by || vy >= by + bh) {
-        sys.mouse.x = SCREEN_W - 1;
-        sys.mouse.y = CANVAS_H - 1;
+        // 海战视口之外：给一个不在任何格子里的坐标
+        sys.mouse.x = -1;
+        sys.mouse.y = -1;
       } else {
         sys.mouse.x = Math.max(0, Math.min(SCREEN_W - 1, Math.floor(((vx - bx) * bv.srcW) / bw)));
-        sys.mouse.y = Math.max(0, Math.min(CANVAS_H - 1, Math.floor(((vy - by) * bv.srcH) / bh) + Y_OFFSET));
+        sys.mouse.y = Math.max(0, Math.min(SCREEN_H - 1, Math.floor(((vy - by) * bv.srcH) / bh)));
       }
     } else {
-      const lr = scr?.legacyRect;
-      const lx = lr ? lr.x : LEGACY_OFF_X, ly = lr ? lr.y : 0, ls = lr ? lr.scale : LEGACY_SCALE;
-      sys.mouse.x = Math.max(0, Math.min(SCREEN_W - 1, Math.floor((vx - lx) / ls)));
-      sys.mouse.y = Math.max(0, Math.min(CANVAS_H - 1, Math.floor((vy - ly) / ls) + Y_OFFSET));
+      // 图层画面外的行夹到 -1 / SCREEN_H（都在菜单格子之外）
+      const lr = scr?.layerRect ?? fitLayerRect(VIEW_W, VIEW_H);
+      sys.mouse.x = Math.max(0, Math.min(SCREEN_W - 1, Math.floor((vx - lr.x) / lr.scale)));
+      sys.mouse.y = Math.max(-1, Math.min(SCREEN_H, Math.floor((vy - lr.y) / lr.scale)));
     }
   };
   const pos = (e: MouseEvent) => updatePosFromClient(e.clientX, e.clientY);
@@ -96,11 +98,8 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
     }, 110);
   };
 
-  // INT 33h 移动量 (mickey): 每 8 像素 = sys.mickeyRatio (seg0:5022 依「鼠标速度」设置, 默认水平 8 / 垂直 16)
   canvas.addEventListener("mousemove", (e: MouseEvent) => {
-    const r = canvas.getBoundingClientRect(), k = r.width ? SCREEN_W / r.width : 1, m = sys.mouse;
-    m.mdx = ((m.mdx ?? 0) | 0) + Math.round(e.movementX * k * (sys.mickeyRatio?.[0] ?? 8) / 8);
-    m.mdy = ((m.mdy ?? 0) | 0) + Math.round(e.movementY * k * (sys.mickeyRatio?.[1] ?? 16) / 8);
+    const m = sys.mouse;
     pos(e);
     if (isWorldInputLocked()) m.dragActive = false;
   });
@@ -122,8 +121,6 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
   let activeTouchId: number | null = null;
   let touchStartX = 0;
   let touchStartY = 0;
-  let lastTouchX = 0;
-  let lastTouchY = 0;
   let touchMoved = false;
   let longPressTriggered = false;
   let longPressTimer: ReturnType<typeof setTimeout> | 0 = 0;
@@ -148,7 +145,6 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
     promptCommandKeys.clear();
     sys.mouse.buttons = 0;
     sys.mouse.lastClick = null;
-    sys.mouse.mdx = sys.mouse.mdy = 0;
     sys.keybuf?.splice(0);
   };
   addEventListener("blur", resetTransientInput);
@@ -174,8 +170,8 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
     const t = e.changedTouches[0];
     if (!t) return;
     activeTouchId = t.identifier;
-    touchStartX = lastTouchX = t.clientX;
-    touchStartY = lastTouchY = t.clientY;
+    touchStartX = t.clientX;
+    touchStartY = t.clientY;
     touchMoved = false;
     longPressTriggered = false;
     updatePosFromClient(t.clientX, t.clientY);
@@ -203,13 +199,7 @@ export function bindInput(canvas: HTMLCanvasElement, sys: Sys, scr: Screen | nul
     if (activeTouchId === null) return;
     const t = Array.from(e.touches).find(it => it.identifier === activeTouchId);
     if (!t) return;
-    const r = canvas.getBoundingClientRect(), k = r.width ? SCREEN_W / r.width : 1, m = sys.mouse;
-    const dx = t.clientX - lastTouchX;
-    const dy = t.clientY - lastTouchY;
-    lastTouchX = t.clientX;
-    lastTouchY = t.clientY;
-    m.mdx = ((m.mdx ?? 0) | 0) + Math.round(dx * k * (sys.mickeyRatio?.[0] ?? 8) / 8);
-    m.mdy = ((m.mdy ?? 0) | 0) + Math.round(dy * k * (sys.mickeyRatio?.[1] ?? 16) / 8);
+    const m = sys.mouse;
     if (!touchMoved && Math.hypot(t.clientX - touchStartX, t.clientY - touchStartY) > 12) {
       touchMoved = true;
       cancelLongPress();

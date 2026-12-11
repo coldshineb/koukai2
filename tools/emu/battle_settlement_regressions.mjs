@@ -6,41 +6,40 @@ import fs from "node:fs";
 import { buildSync } from "esbuild";
 
 const entry = [
-  "model/state", "data/state_data", "save/format", "game/gaiden_fortress", "game/combat_lifecycle",
+   "save/format", "domain/gaiden_fortress", "game/combat_lifecycle",
   "app/keep_alive", "scenes/battle", "scenes/buildings", "scenes/duel",
   "model/world_helpers", "model/flags",
-].map(path => `export * from "./web/src/${path}.ts";`).join("\n");
+].map(path => `export * from "./web/src/${path}.ts";`).join("\n") + '\nexport { GameState } from "./web/src/model/state.ts";';
 const built = buildSync({ stdin: { contents: entry, resolveDir: process.cwd() }, platform: "node", format: "esm", bundle: true, write: false });
 const U = await import("data:text/javascript;base64," + Buffer.from(built.outputFiles[0].contents).toString("base64"));
 const json = path => JSON.parse(fs.readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
 const data = name => json("web/assets/data/" + name + ".json");
-const schema = data("schema"), codec = new U.TextCodec(json("web/assets/font/charmap.json"));
-const base = U.encodeState(data("world"), schema, codec);
+const readWorldSeed = (await import("./world_seed.cjs")).default;
+const base = readWorldSeed("data/world.json");
 const fixture = process.env.UW2_BATTLE_TEST_SLOT;
-const snapshot = fixture ? U.v2ToStateBytes(json(fixture).state, schema, codec, base) : base;
+const snapshot = fixture ? U.GameState.fromCurrentState(U.namedWorldFromSave(U.validateSaveSlot(json(fixture)).state)).captureNamedState() : base;
 const noop = () => {}, done = async () => {};
-const battleData = data("battle");
 const roundtrip = st => {
-  const save = U.createSaveSlotV2(0, st.exportSaveBytes(), undefined, schema, codec);
-  return new U.GameState(U.v2ToStateBytes(save.state, schema, codec, base), schema).model;
+  const save = U.createNamedSaveSlot(0, st.captureNamedState());
+  return U.GameState.fromCurrentState(U.namedWorldFromSave(JSON.parse(JSON.stringify(save)).state)).model;
 };
 function make() {
-  const state = new U.GameState(snapshot, schema), m = state.model;
-  const c = { state, codec,
+  const state = U.GameState.fromCurrentState(snapshot), m = state.model;
+  const c = { state,
     sys: { rng: { random: () => 0 } }, palette: { fadeBlack: done }, scr: { clear: noop },
     ui: { stage: { pushStage: () => ({}), popStage: noop, hideDuelHud: noop,
       deactivateBattleStage: noop, syncBattleAfterSubscene: noop }, primitives: {}, workbenches: {} },
     textOut: {}, message: noop, messageString: () => "", printfString: () => "", composeText: () => "", menuItems: () => [], menu: { waitPrompt: done, popupMenu: async () => 2 },
     persons: new Uint16Array(256) };
   const b = Object.assign(Object.create(U.Buildings.prototype), { c, p: { panels: noop }, crewSpeaks: noop, closeTalk: done, distribute: done });
-  const sea = { c, b, P: { battle: battleData }, nations: Array.from({ length: 7 }, () => Uint8Array.of(65,0)), fleet: U.heroFleet(m).addr };
+  const sea = { c, b, P: { worldmap: new Uint8Array(0) }, nations: Array.from({ length: 7 }, () => Uint8Array.of(65,0)), fleet: U.heroFleet(m).ref };
   const nb = new U.NavalBattle(sea);
   Object.assign(nb, { closeAllWin: done, talkWin: done, fadeOutField: done, fadeIn: done, redraw: noop, drawPanel: noop, msgArea: noop });
   return { state, nb, c, b, m, sea };
 }
 const tests = [];
 const test = (name, f) => tests.push([name, f]);
-const E = 0x97e8, B = 0x98f0, A = 0x9800, stride = 0x18;
+const E = 2, B = 11, A = 1, stride = 1;
 function prizes(count = 1) {
   const h = make(), { nb, c, m } = h;
   m.globals.hero = 0; m.person(0).fleet = 0;
@@ -54,13 +53,13 @@ function prizes(count = 1) {
   m.ship(0).type = 3; m.ship(0).maxCrew = 82;
   for (let i = 0; i < 2; i++) { m.setPartyCrew(i, 3 + i); m.person(3 + i).role = 6; }
   const F = m.fleet(1); F.cargoGood = 0xff; F.cargoAmt = 0; m.person(10).fleet = 1;
-  nb.set16(E, B); nb.set16(E + 4, F.addr); nb.set8(E + 6, 10);
+  nb.combat.fleet(E).flagshipId = B; nb.combat.fleet(E).fleetRef = F.ref; nb.combat.fleet(E).admiralId = 10;
   for (let i = 0; i < count; i++) {
     const T = B + i * stride, S = U.fleetShipSlot(F, i), R = m.ship(41 + i);
     S.ship = 41 + i; S.flags = 16; S.crew = 90; S.durability = S.maxDurability = 70;
     R.type = i + 1; R.maxCrew = 125; R.maxCargo = 45;
-    nb.set16(T + 2, S.addr); nb.set16(T + 4, i); nb.set8(T + 0xd, 0x10 + i);
-    nb.set16(T + 8, i + 1 < count ? T + stride : 0);
+    nb.combat.ship(T).slotRef = S.ref; nb.combat.ship(T).cell = i; nb.combat.ship(T).affiliation = 0x10 + i;
+    nb.combat.ship(T).nextShipId = i + 1 < count ? T + stride : 0;
   }
   c.ui.workbenches.runBattleCaptureSelect = async () => [{ index: 0 }];
   return { ...h, F };
@@ -68,6 +67,47 @@ function prizes(count = 1) {
 const assign = (m, i, id, flag) => {
   const s = U.heroOrDockSlot(m, i); s.flags = flag; s.ship = id; m.ship(id).type = 3;
 };
+test("real battle setup and movement use entity references and independent grid", async () => {
+  const { nb, m, sea, c, F } = prizes();
+  sea.fleet = U.heroFleet(m).ref;
+  sea.seaBuf = new Uint8Array(96 * 96).fill(1);
+  sea.bufOriginX = sea.bufOriginY = 0;
+  U.heroFleet(m).x = 10; U.heroFleet(m).y = 10;
+  F.x = 12; F.y = 10;
+  for (let i = 1; i < 10; i++) U.fleetShipSlot(F, i).flags = 0;
+  const own = U.heroShipSlot(m, 0);
+  own.durability = own.maxDurability = 60;
+  m.crewSlot(0).navRatio = 25; m.crewSlot(0).lookRatio = 50;
+  nb.setup(0, 10, 255, 255);
+  assert.equal(nb.combat.fleet(1).fleetRef, sea.fleet);
+  assert.equal(nb.combat.fleet(1).flagshipId, A);
+  assert.equal(nb.combat.fleet(2).flagshipId, B);
+  assert.equal(nb.combat.ship(A).slotRef, own.ref);
+  assert.equal(nb.combat.ship(A).morale, 25);
+  assert.equal(nb.combat.ship(A).nextShipId, 0);
+  assert.notEqual(nb.combat.ship(A).cell, nb.combat.ship(B).cell);
+  nb.combat.activeShipId = A; nb.combat.activeFleetId = 1;
+  const ship = nb.combat.ship(A), old = ship.cell;
+  const direction = Array.from({ length: 6 }, (_, d) => d).find(d => {
+    const [x, y] = nb.nb(old, d);
+    return nb.inMap(x, y) && !(nb.combat.terrain[nb.mapAt(x, y)] & 0xe0);
+  });
+  assert.notEqual(direction, undefined);
+  const [x, y] = nb.nb(old, direction);
+  nb.combat.destination = nb.mapAt(x, y);
+  nb.combat.route.fill(15); nb.combat.route[0] = direction;
+  nb.drawShip = noop; c.sys.waitTicks = done;
+  const occupancy = nb.combat.terrain[old] & 0xe0;
+  assert.notEqual(occupancy, 0);
+  await nb.runPath();
+  assert.equal(ship.cell, nb.mapAt(x, y));
+  assert.equal(nb.combat.terrain[old] & 0xe0, 0);
+  assert.equal(nb.combat.terrain[ship.cell] & 0xe0, occupancy);
+  for (let i = 0; i < 10; i++) U.fleetShipSlot(F, i).flags = 0;
+  assert.equal(nb.ships(E, 1), 0);
+  assert.equal(nb.combat.fleet(E).flagshipId, 0);
+  nb.placeSide(E, 20, 20);
+});
 for (const which of ["full records", "nine active + one under construction", "no captain"]) {
   test("capture refuses without mutating fleet: " + which, async () => {
     const { nb, c, state, m, F } = prizes();
@@ -75,11 +115,11 @@ for (const which of ["full records", "nine active + one under construction", "no
     if (which.startsWith("nine")) { for (let i = 1; i < 10; i++) assign(m, i, i, i === 9 ? 32 : 16); assign(m, 10, 10, 16); m.crewSlot(10).captain = 132; }
     if (which === "no captain") { m.person(3).role = 2; m.person(4).role = 2; }
     let offered = false; c.ui.workbenches.runBattleCaptureSelect = async () => { offered = true; return [{ index: 0 }]; };
-    const before = state.b.slice();
+    const before = structuredClone(state.captureNamedState());
     await nb.capture(E);
     assert.equal(offered, false);
-    assert.equal(await nb.captureShip(U.fleetShipSlot(F, 0).addr, 3, { skipPrompt: true }), false);
-    assert.deepEqual(state.b, before);
+    assert.equal(await nb.captureShip(U.fleetShipSlot(F, 0).ref, 3, { skipPrompt: true }), false);
+    assert.deepEqual(state.captureNamedState(), before);
   });
 }
 test("record and berth limits are independent; reserved legacy ids and duplicate picks are not allocated", async () => {
@@ -105,18 +145,18 @@ test("selection revalidates berth, record, and captain after the modal yields", 
       if (what === "berth") for (let i = 1; i < 10; i++) assign(m, i, i, 32);
       if (what === "record") for (let i = 0; i < 40; i++) m.ship(i).type = 3;
       if (what === "captain") { m.person(3).role = 2; m.person(4).role = 2; }
-      before = state.b.slice(); return [{ index: 0 }];
+      before = structuredClone(state.captureNamedState()); return [{ index: 0 }];
     };
-    await nb.capture(E); assert.ok(before); assert.deepEqual(state.b, before, what);
+    await nb.capture(E); assert.ok(before); assert.deepEqual(state.captureNamedState(), before, what);
   }
 });
 test("retreating escort is neither selectable nor stripped of its share of cargo", async () => {
   const { nb, c, b, F } = prizes(2), T = B + stride;
-  nb.set16(0x9bc2, T); nb.set16(T + 4, 20 * 52); nb.set16(B + 4, 20 * 52 + 1);
-  nb.set8(0x9bef, 0); nb.set8(0x9bf0, 18); nb.set8(nb.mapAt(0, 20), 0);
-  nb.erase = noop; nb.goalFlee(); assert.ok(nb.u8(T + 0xc) & 0x40);
+  nb.combat.activeShipId = T; nb.combat.ship(T).cell = 20 * 52; nb.combat.ship(B).cell = 20 * 52 + 1;
+  nb.combat.camera.x = 0; nb.combat.camera.y = 18; nb.combat.terrain[nb.mapAt(0, 20)] = 0;
+  nb.erase = noop; nb.goalFlee(); assert.ok(nb.combat.ship(T).orders & 0x40);
   F.cargoGood = 10; F.cargoAmt = 20;
-  c.ui.workbenches.runBattleCaptureSelect = async (_, opts) => { assert.deepEqual(opts.slots, [U.fleetShipSlot(F, 0).addr]); return []; };
+  c.ui.workbenches.runBattleCaptureSelect = async (_, opts) => { assert.deepEqual(opts.slots, [U.fleetShipSlot(F, 0).ref]); return []; };
   let cargo = 0; b.distribute = async (_types, amounts) => { cargo = amounts[4]; };
   await nb.capture(E); assert.equal(cargo, 10);
   U.fleetShipSlot(F, 0).durability = 0; c.ui.workbenches.runBattleCaptureSelect = () => assert.fail("escaped-only prize");
@@ -124,46 +164,46 @@ test("retreating escort is neither selectable nor stripped of its share of cargo
 });
 test("national surrender keeps two thirds at and beyond original cap", async () => {
   for (const amount of [600_000_000, 1_073_741_824, 1_500_000_000, 2_000_000_000]) {
-    const { nb, m, b, state } = make(); m.person(10).fleet = 10; m.person(10).face = 1; nb.set8(0x97e6, 10);
+    const { nb, m, b, state } = make(); m.person(10).fleet = 10; m.person(10).face = 1; nb.combat.fleet(1).admiralId = 10;
     b.money = amount; await nb.parleyEnemy();
-    assert.equal(b.money, Math.trunc(amount * 2 / 3)); assert.equal(nb.u8(0x9bfb), 9);
+    assert.equal(b.money, Math.trunc(amount * 2 / 3)); assert.equal(nb.combat.endReason, 9);
     assert.equal(roundtrip(state).globals.money, Math.trunc(amount * 2 / 3));
   }
 });
 async function withDuelOutcome(f) {
   const { body, exp } = U.Duel.prototype;
-  U.Duel.prototype.body = async function () { this.set8(0x9c2a, 200); }; U.Duel.prototype.exp = done;
+  U.Duel.prototype.body = async function () { this.healthBalance = 200; }; U.Duel.prototype.exp = done;
   try { await f(); } finally { Object.assign(U.Duel.prototype, { body, exp }); }
 }
 test("winning a reinforcement duel empties actual saved crew, not scratch", () => withDuelOutcome(async () => {
   const { nb, m, state } = make(), es = U.fleetShipSlot(m.fleet(2), 0);
   es.flags = 16; es.crew = 83; es.durability = 70; es.ship = 41;
-  nb.set16(0x9bc2, A); nb.set16(A, m.person(0).addr); nb.set16(B, m.person(11).addr);
-  nb.set16(B + 2, es.addr); nb.set8(B + 0xd, 0x70); nb.W[es.addr] = 91;
+  nb.combat.activeShipId = A; nb.combat.ship(A).captainRef = m.person(0).ref; nb.combat.ship(B).captainRef = m.person(11).ref;
+  nb.combat.ship(B).slotRef = es.ref; nb.combat.ship(B).affiliation = 0x70; nb.combat.ship(B).morale = 91;
   await nb.duel(1, B); assert.equal(es.crew, 0); assert.equal(nb.alive(B), false);
-  assert.equal(nb.W[es.addr], 91); assert.equal(U.fleetShipSlot(roundtrip(state).fleet(2), 0).crew, 0);
+  assert.equal(nb.combat.ship(B).morale, 91); assert.equal(U.fleetShipSlot(roundtrip(state).fleet(2), 0).crew, 0);
 }));
 test("one surviving turret blocks a core duel and lethal shell; last turret down lets duel proceed", () => withDuelOutcome(async () => {
   const { nb, m, state } = prizes(2), core = U.fleetShipSlot(m.fleet(1), 0), turret = U.fleetShipSlot(m.fleet(1), 1);
   state.setCampaign("gaiden"); m.ship(core.ship).type = 25; m.ship(turret.ship).type = 26;
   core.durability = core.crew = 1; turret.durability = 4;
   const user = U.heroShipSlot(m, 0); user.crew = 201;
-  nb.set16(0x9bc2, A); nb.set16(A + 2, user.addr); nb.set16(A, m.person(0).addr); nb.set16(B, m.person(60).addr);
-  nb.set8(A + 0xd, 0x80); nb.confirm = async () => 1; nb.power = () => 1;
+  nb.combat.activeShipId = A; nb.combat.ship(A).slotRef = user.ref; nb.combat.ship(A).captainRef = m.person(0).ref; nb.combat.ship(B).captainRef = m.person(60).ref;
+  nb.combat.ship(A).affiliation = 0x80; nb.confirm = async () => 1; nb.power = () => 1;
   nb.markTargets = () => 1; nb.pickTarget = async () => B; // select the core for an adjacent attack
   assert.equal(U.isFortressCoreProtected(nb, B), true);
-  assert.equal(await nb.attack(), 1); assert.equal(nb.u8(0x9bfb), 0); assert.match(nb._wideMsg, /炮台/);
+  assert.equal(await nb.attack(), 1); assert.equal(nb.combat.endReason, 0); assert.match(nb._wideMsg, /炮台/);
   nb.damage(B); assert.equal(core.durability, 1); assert.equal(core.crew, 1);
-  nb.set16(0x9bc2, B); nb.set16(0x9bc0, E); nb.set16(0x97e0, A); nb.set16(0x97e4, nb.heroFleet);
+  nb.combat.activeShipId = B; nb.combat.activeFleetId = E; nb.combat.fleet(1).flagshipId = A; nb.combat.fleet(1).fleetRef = nb.heroFleet;
   nb.abil = () => 250; nb.meleePower = () => 2; nb.boardAnim = done; // retaliation would remove the core's last crew
-  await nb.board(A); assert.equal(nb.u8(0x9bfb), 0); assert.equal(core.crew, 1);
-  nb.set16(0x9bc2, A);
+  await nb.board(A); assert.equal(nb.combat.endReason, 0); assert.equal(core.crew, 1);
+  nb.combat.activeShipId = A;
   turret.durability = 0; assert.equal(U.isFortressCoreProtected(nb, B), false);
-  assert.equal(await nb.attack(), 1); assert.equal(nb.u8(0x9bfb), 6);
+  assert.equal(await nb.attack(), 1); assert.equal(nb.combat.endReason, 6);
 }));
 test("enemy challenge, defeat resolution, and return-to-sea all block emergency save with both HUDs hidden", () => withDuelOutcome(async () => {
-  const { nb, c, m } = make(); nb.set16(0x9bc2, A); nb.set16(A, m.person(10).addr); nb.set16(B, m.person(0).addr);
-  let writes = 0; c.rt = { year: 50, month: 3, day: 3, time: 36 }; c.saveFile = { store: { saveAuto: () => { writes++; } } };
+  const { nb, c, m } = make(); nb.combat.activeShipId = A; nb.combat.ship(A).captainRef = m.person(10).ref; nb.combat.ship(B).captainRef = m.person(0).ref;
+  let writes = 0; c.rt = { year: 50, month: 3, day: 3, time: 36 }; c.saveStore = { saveNamed: () => { writes++; } };
   const inspect = new U.TabKeepAlive({ isBrowser: false, autoSaveIntervalMs: 0, minAutoSaveGapMs: 0,
     canAutoSave: () => !U.isCombatInProgress(c), performAutoSave: () => U.saveEmergencyAutoSnapshot(c) });
   let phases = 0;

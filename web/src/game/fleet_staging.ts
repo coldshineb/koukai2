@@ -37,7 +37,7 @@ export class FleetStaging {
   }
   track(slot: number, kind: "crew" | "cargo"): void {
     const m = this.state.model, s = heroShipSlot(m, slot), cs = m.crewSlot(slot), id = this.key(m, slot);
-    this.detach ??= this.state.projectSaveBytes(copy => this.project(copy));
+    this.detach ??= this.state.projectSaveState(copy => this.project(copy));
     if (kind === "crew" && !this.crew.has(id)) this.crew.set(id, { count: s.crew, morale: cs.morale });
     if (kind === "cargo" && !this.cargo.has(id)) this.cargo.set(id, readCargo(cs));
   }

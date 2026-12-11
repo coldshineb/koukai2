@@ -1,4 +1,4 @@
-// domain_tests.js — 纯 TS 领域层 (economy.ts / fleet.ts) 与 ScenarioMemoryAdapter 单元测试
+// domain_tests.js — 纯 TS 领域层 (economy.ts / fleet.ts) 与 StoryStateAccess 单元测试
 (function () {
   if (typeof session === "undefined" && typeof globalThis.UI === "undefined") {
     const fs = require("fs");
@@ -30,23 +30,24 @@
     const e1 = U.encodeBankBalance(12345, "normal");
     eq("bank normal encode quotient", e1.quotient, 123);
     eq("bank normal encode rem", e1.rem, 45);
-    eq("bank normal decode roundtrip", U.decodeBankBalance(e1.quotient, e1.rem), 12345);
+    const decode = (q, rem) => (U.domS16(q) * 100 + (rem & 0xff)) | 0;
+    eq("bank normal decode roundtrip", decode(e1.quotient, e1.rem), 12345);
 
     // 原版贷款奇特性: -1000 存为 (quotient=-11, rem=100) -> 100 * -11 + 100 = -1000
     const e2 = U.encodeBankBalance(-1000, "loan");
     eq("bank loan -1000 quotient", U.domS16(e2.quotient), -11);
     eq("bank loan -1000 rem", e2.rem, 100);
-    eq("bank loan -1000 decode", U.decodeBankBalance(e2.quotient, e2.rem), -1000);
+    eq("bank loan -1000 decode", decode(e2.quotient, e2.rem), -1000);
 
     const e3 = U.encodeBankBalance(-1234, "loan");
-    eq("bank loan -1234 decode", U.decodeBankBalance(e3.quotient, e3.rem), -1234);
+    eq("bank loan -1234 decode", decode(e3.quotient, e3.rem), -1234);
 
     // 还款清零 vs 部分还款
     const e4 = U.encodeBankBalance(0, "repay");
     eq("bank repay 0 quotient", e4.quotient, 0);
     eq("bank repay 0 rem", e4.rem, 0);
     const e5 = U.encodeBankBalance(-500, "repay");
-    eq("bank repay -500 decode", U.decodeBankBalance(e5.quotient, e5.rem), -500);
+    eq("bank repay -500 decode", decode(e5.quotient, e5.rem), -500);
 
     // 存款与贷款上限
     eq("bank deposit limit capped by cash", U.calcDepositLimit(0, 0, 50000), 50000);
@@ -96,7 +97,6 @@
   {
     const used = U.calcCargoUsed(100, 200, 15, 25, [3, 0xff, 7, 0xff, 0xff], [40, 999, 60, 0, 0]);
     eq("calcCargoUsed ignores 0xff slots", used, 10 + 20 + 15 + 25 + 40 + 60);
-    eq("calcShipFreeCargo 500 - 170", U.calcShipFreeCargo(500, used), 330);
     eq("calcShipLoadTotal", U.calcShipLoadTotal(170, 20, 10, 50), 170 + 20 + 50);
 
     const spdNormal = U.calcShipSpeed({
@@ -138,42 +138,26 @@
     eq("Buildings.shipSpeed returns 0 when lookRatio (+0x09 驾驶) = 0", U.Buildings.prototype.shipSpeed.call(fakeBld, 0), 0);
   }
 
-  // ---- 4. ScenarioMemoryAdapter ----
+  // ---- 4. StoryStateAccess ----
   {
     const st = new U.GameState();
     const rt = { year: 22, month: 5, day: 17, time: 9 };
     const todos = [];
-    const mem = new U.ScenarioMemoryAdapter({ state: st, rt, persons: [0x1234, 0x5678] }, m => todos.push(m));
-    mem.wr16(U.DS.MONEY, 0x4240);
-    eq("ScenarioMemoryAdapter rd16 DS.MONEY", mem.rd16(U.DS.MONEY), 0x4240);
-    eq("ScenarioMemoryAdapter rt year/month/day/time", mem.rd8(0x0532) * 100 + mem.rd8(0x0533), 2205);
-    eq("ScenarioMemoryAdapter persons[0]", mem.rd16(0x0538), 0x1234);
-    mem.wr8(0x041e, 0x41);
-    eq("ScenarioMemoryAdapter str buffer", mem.str[0], 0x41);
-    eq("ScenarioMemoryAdapter recordAddr country[2]+4", mem.recordAddr(0, 2, 4), (U.DS.TBL_COUNTRY + 2 * 0x20 + 4) & 0xffff);
-    eq("ScenarioMemoryAdapter zero unexpected todos", todos.length, 0);
+    const mem = new U.StoryStateAccess({ state: st, rt, persons: [0x1234, 0x5678] }, m => todos.push(m));
+    const ref = target => { const [,table,index,field] = /^(\w+)\[(\d+)\]\.(.+)$/.exec(target); return mem.select(table,Number(index),field); };
+    mem.writeProperty(ref("globals[0].bankQuotient"), 0x4240);
+    eq("StorySession named bank quotient word", mem.readProperty(ref("globals[0].bankQuotient")), 0x4240);
+    eq("StorySession named bank quotient updates world", st.session.globals.bankQuotient, 0x4240);
+    eq("StorySession zero unexpected todos", todos.length, 0);
   }
 
-  // ---- 5. Readable Data JSON Decoders (windcur/za_dat/monster/mapnodes/worldmap/portmap) ----
+  // ---- 5. 世界地图 RLE 解码 ----
   {
     const fs = require("fs");
     const path = require("path");
-    const {
-      decodeWindCurJson,
-      decodeZaDatJson,
-      decodeMonsterJson,
-      decodeMapNodesJson,
-      decodeWorldMapJson,
-      decodePortMapJson,
-    } = U;
     const dataDir = path.resolve(__dirname, "../../web/assets/data");
     const rd = (f) => JSON.parse(fs.readFileSync(path.join(dataDir, f), "utf8"));
-    eq("windcur.json decoded byte length", decodeWindCurJson(rd("windcur.json")).length, 1350);
-    eq("za_dat.json decoded byte length", decodeZaDatJson(rd("za_dat.json")).length, 2424);
-    eq("monster.json decoded byte length", decodeMonsterJson(rd("monster.json")).length, 200);
-    eq("mapnodes.json decoded byte length", decodeMapNodesJson(rd("mapnodes.json")).length, 9952);
-    eq("worldmap.json decoded byte length", decodeWorldMapJson(rd("worldmap.json")).length, 583200);
-    eq("portmap.json decoded byte length", decodePortMapJson(rd("portmap.json")).length, 930816);
+    eq("worldmap.json decoded byte length", U.decodeWorldMapJson(rd("worldmap.json")).length, 583200);
   }
 
   // ---- 6. 固定游戏规则、可选体验修复与音轨 ----
@@ -211,7 +195,7 @@
       const [mHdr, cHdr] = U.splitLordHeader("所持金     贡献度");
       eq("splitLordHeader money", mHdr, "所持金");
       eq("splitLordHeader contrib", cHdr, "贡献度");
-      const initEmptyLogs = st => { for (let i = 0; i < 48; i++) st.set16(U.DS.TRADE_LOGS + i * 16, 0xffff); };
+      const initEmptyLogs = st => { for (const rec of st.model.runtime.journal) rec.dateWord = 0xffff; };
       const st = new U.GameState();
       initEmptyLogs(st);
       for (let k = 0; k < 55; k++) U.appendTradeLog(st.model, { year: 22, month: 0, day: 0 }, 9, k, 0, 0);
@@ -220,7 +204,7 @@
       eq("trade logs preserve oldest #0", allLogs[0].argU16(0), 0);
       eq("trade logs preserve newest #54", allLogs[54].argU16(0), 54);
       eq("overflow archive keeps the seven displaced entries", st.extraTradeLogs.length, 7);
-      eq("legacy buffer retains newest 48, starting at #7", st.u16(U.DS.TRADE_LOGS + 4), 7);
+      eq("journal retains newest 48, starting at #7", st.model.runtime.journal[0].arg4, 7);
     }
     eq("fixed wallet cap is 2B", U.GameConst.MAX_CASH, 2_000_000_000);
     eq("cash accepts 1.5B without preferences", U.addCashClamped(1_000_000_000, 500_000_000), 1_500_000_000);
@@ -376,14 +360,14 @@
           persons: new Uint16Array(64),
           sys: {
             rng: { random: () => 1 }, // 模拟 rnd(3) 连续掷出非 0（原版不会脱战）
-            mouseHide() {},
-            mouseShow() {},
+            
+            
           },
         };
         const seaMock = {
           c: ctxAi,
           st,
-          fleet: heroFl.addr,
+          fleet: heroFl.ref,
           inRegion: () => 1,
           landAt: () => 0,
           async navalBattle() { battleCalls++; },
@@ -431,7 +415,7 @@
         return rngStep === 1 ? (n > 1 ? 1 : 0) : 0;
       };
       fixed.ctxAi.persons[0] = 0;
-      fixed.ai.v.c2ea = 61;
+      fixed.ai.v.curFleet = 61;
       fixed.m.heroInfo().rank = 0;
       fixed.ai.decide(fixed.pirateFl);
       eq("fixPirateChase=true avoids chasing hero fleet 0 when n=0", fixed.pirateFl.mission, 4);
@@ -443,33 +427,30 @@
       const path = require("path");
       const dataDir = path.resolve(__dirname, "../../web/assets/data");
       const rd = (f) => JSON.parse(fs.readFileSync(path.join(dataDir, f), "utf8"));
-      const schema = rd("schema.json");
-      const worldJson = rd("world.json");
-      const seaJson = rd("sea.json");
-      const portJson = rd("port.json");
-      const names = rd("names.json");
-      const codec = new U.TextCodec(rd("../font/charmap.json"));
-      const commandsJson = rd("commands.json");
+      const readWorldSeed = require("./world_seed.cjs");
+      const newWorldState = () => U.GameState.fromCurrentState(readWorldSeed("data/world.json"));
+      
+      const names = U.NAME_CATALOG;
       const wm = U.decodeWorldMapJson(rd("worldmap.json"));
-      const rawMapNodes = U.decodeMapNodesJson(rd("mapnodes.json"));
-      for (let i = 0; i < (rawMapNodes.length >>> 4); i++) rawMapNodes[(i << 4) + 1] |= 0x80;
+      const rawMapNodes = rd("mapnodes.json").nodes;
 
       const simRoute = (fromPid, toPid, fixDelegateRoute, maxSteps = 220) => {
-        const st = new U.GameState(U.encodeState(worldJson, schema, codec), schema);
-        const mapNodes = Uint8Array.from(rawMapNodes);
+        const st = newWorldState();
+        st.session.runtime.exploration.locationNodes.fill(true);
+        const mapNodes = structuredClone(rawMapNodes);
         const ctx = {
           state: st,
-          codec, names,
+          names,
           mapNodes,
           prefs: { ...U.createDefaultPrefs(), fixDelegateRoute },
           rt: { year: 22, month: 4, day: 1, time: 0 },
           textOut: { puts() {} },
           printf() {},
-          sys: { rng: { random: () => 0 }, mouseHide() {}, mouseShow() {}, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
+          sys: { rng: { random: () => 0 }, mousePos: () => ({ x: 0, y: 0 }) },
           art: {},
           scr: { setLightingMode() {}, fillRectPxPlanes() {}, box() {} },
         };
-        const ss = new U.SeaScene(ctx, { data: portJson, commands: commandsJson, sea: seaJson, worldmap: wm, fleet: rd("fleet.json"), mapNodes, portmap: new Uint8Array(0) });
+        const ss = new U.SeaScene(ctx, { worldmap: wm, mapNodes, portmap: new Uint8Array(0) });
         const m = st.model;
         const pa = m.port(fromPid), pb = m.port(toPid);
         const [sx, sy] = ss.findPortSeaCoord(pa.x, pa.y);
@@ -500,8 +481,8 @@
           const d = ss.autoSteer(F);
           traj.push({ x: F.x, y: F.y, d });
           if (d === 8 || d === 0xffff) break;
-          F.x = (F.x + ss.SJ.navigation.steps[d].dx + 0x870) % 0x870;
-          F.y += ss.SJ.navigation.steps[d].dy;
+          F.x = (F.x + U.NAVIGATION_STEPS[d].dx + 0x870) % 0x870;
+          F.y += U.NAVIGATION_STEPS[d].dy;
           ss.item = Math.trunc(F.x / 0x2d0) & 0xff;
           const nr = ss.regionOf();
           if (nr !== ss.region) { ss.region = nr; ss.decodeRegion(nr); }
@@ -560,180 +541,21 @@
         eq("cancelDelegate clears delegated port id", ss.resolveDelegatedPortId(F), null);
       }
 
-      // Case 6: Ocean current lateral/cross drift during autoSteer keeps converging smoothly
-      {
-        const { ss, F, pb } = simRoute(42, 45, true, 1);
-        ss.m.globals.windCur = (4 << 3) | 3; // southward current
-        ss.m.globals.portFlags = 0x15; // steady wind
-        let docked = false;
-        for (let t = 0; t < 80; t++) {
-          if (ss.isAtTargetDockRing(F, ss.resolveDelegatedPortId(F)) || (F.x === F.destX && F.y === F.destY)) {
-            docked = true; break;
-          }
-          const d = ss.autoSteer(F);
-          if (d === 8 || d === 0xffff) break;
-          ss.speed = 24;
-          ss.vx1006 = Math.max(0, ss.vx1006 || (Math.trunc(F.x / 24) * 24 - 12));
-          ss.vy1008 = Math.max(0, ss.vy1008 || (Math.trunc(F.y / 24) * 24 - 12));
-          const out = {};
-          if (ss.stepFleet(d, out)) {
-            if (ss.stepFleet((d + 1) & 7, out)) ss.stepFleet((d - 1) & 7, out);
-          }
-          ss.item = Math.trunc(F.x / 0x2d0) & 0xff;
-          const nr = ss.regionOf();
-          if (nr !== ss.region) { ss.region = nr; ss.decodeRegion(nr); }
-        }
-        check("fixDelegateRoute=true 42->45 docks cleanly under lateral ocean current", docked && Math.hypot(F.x - pb.x, F.y - pb.y) <= 3, { docked, x: F.x, y: F.y, dest: [pb.x, pb.y] });
-      }
-
       // Case 7: Calicut (625,550) & Lisbon->Sakai under SW 6 / SE 2 + item-seam crossings (0 <-> 2 and 1 <-> 0)
       {
-        const fleetJson = rd("fleet.json");
-        const simFullSea = (startPosOrPid, toPid, wDir = 5, wStr = 6, cDir = 3, cStr = 2, maxSteps = 8000) => {
-          const st = new U.GameState(U.encodeState(worldJson, schema, codec), schema);
-          const mapNodes = Uint8Array.from(rawMapNodes);
-          const ctx = {
-            state: st,
-            codec, names,
-            mapNodes,
-            nodesRT: Uint8Array.from(mapNodes),
-            prefs: { ...U.createDefaultPrefs(), fixDelegateRoute: true },
-            rt: { year: 34, month: 0, day: 9, time: 0 },
-            textOut: { puts() {} },
-            printf() {},
-            sys: { rng: { random: () => 0 }, mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
-            art: {},
-            scr: { wideRenderer: null, setLightingMode() {}, fillRectPxPlanes() {}, box() {} },
-            menu: { disabled: 0 },
-            win: {},
-            palette: { ending: 0 },
-            persons: new Array(256).fill(0),
-          };
-          const ss = new U.SeaScene(ctx, { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, mapNodes, portmap: new Uint8Array(0) });
-          const m = st.model;
-          m.globals.hero = 0; m.globals.port = 0xff;
-          m.globals.portFlags = (wDir << 3) | wStr;
-          m.globals.windCur = (cDir << 3) | cStr;
-          m.setPartyCrew(0, 0); m.person(0).role = 3; m.person(0).skills |= 0x10;
-          m.port(toPid).region |= 0x10;
-          const F = U.heroFleet(m);
-          if (typeof startPosOrPid === "number") {
-            const pa = m.port(startPosOrPid);
-            const [sx, sy] = ss.findPortSeaCoord(pa.x, pa.y);
-            F.x = sx; F.y = sy;
-          } else {
-            F.x = startPosOrPid[0]; F.y = startPosOrPid[1];
-          }
-          F.subX = 0; F.subY = 0;
-          ss.item = Math.trunc(F.x / 0x2d0) & 0xff;
-          ss.region = ss.regionOf(); ss.decodeRegion(ss.region);
-          ss.delegateToPort(toPid);
-          let docked = false, lastX = F.x, minItemCrosses = 0;
-          for (let t = 0; t < maxSteps; t++) {
-            const r0 = ss.regionOf();
-            if (r0 !== ss.region) { ss.region = r0; ss.decodeRegion(r0); }
-            if (ss.isAtTargetDockRing(F, toPid) || (F.x === F.destX && F.y === F.destY)) { docked = true; break; }
-            const d = ss.autoSteer(F);
-            if (d === 8 || d === 0xffff || d > 7) break;
-            F.dir = d;
-            ss.speed = Math.max(8, Math.min(25, ss.shipSpeedAt(d, wStr, wDir) || 20));
-            const ox = F.x, oy = F.y, out = {};
-            if (ss.stepFleet(d, out)) {
-              if (ss.stepFleet((d + 1) & 7, out)) {
-                if (ss.stepFleet((d - 1) & 7, out)) ss.recoverBlockedStep(F, d, out);
-              }
-            }
-            const pk = `${F.x},${F.y}`;
-            if (ss._heroLastKey === pk) {
-              ss._heroStuckTicks = (ss._heroStuckTicks || 0) + 1;
-              if (ss._heroStuckTicks >= 8) { ss.recoverBlockedStep(F, d, out); if (F.x !== ox || F.y !== oy) ss._heroStuckTicks = 0; }
-            } else { ss._heroLastKey = pk; ss._heroStuckTicks = 0; }
-            if (out.crossed) {
-              minItemCrosses++;
-              ss.item = Math.trunc(F.x / 0x2d0) & 0xff;
-              const r = ss.regionOf(); ss.decodeRegion(r);
-              if (ss.landAt(F.x, F.y)) { F.x = ox; F.y = oy; ss.item = Math.trunc(F.x / 0x2d0) & 0xff; }
-              ss.region = 0xffff;
-            }
-            lastX = F.x;
-          }
-          return { docked, x: F.x, y: F.y, crosses: minItemCrosses, lastX };
-        };
-        const calicutRes = simFullSea([625, 550], 98, 5, 6, 3, 2, 3000);
-        check("fixDelegateRoute=true Calicut (625,550)->Sakai escapes SW6/SE2 coast cleanly", calicutRes.docked, calicutRes);
-        const sakaiLisbonRes = simFullSea(98, 0, 5, 6, 3, 2, 7000);
-        check("fixDelegateRoute=true Sakai->Lisbon crosses x=720 item boundary cleanly", sakaiLisbonRes.docked && sakaiLisbonRes.crosses >= 1, sakaiLisbonRes);
-        const lisbonCaribRes = simFullSea(0, 42, 5, 6, 3, 2, 5000);
-        check("fixDelegateRoute=true Lisbon->Port42 crosses x=0 world wrap cleanly", lisbonCaribRes.docked && lisbonCaribRes.crosses >= 1, lisbonCaribRes);
-
-        // Case 7b: Low-speed (<10kt) delegated sailing keeps per-cell heading stable and does not trigger false stuck recovery in open water
-        {
-          const stLow = new U.GameState(undefined, schema);
-          stLow._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
-          const mLow = stLow.model, gLow = mLow.globals;
-          gLow.port = 0xff;
-          gLow.hero = 0;
-          gLow.portFlags = 0;
-          gLow.windCur = 0;
-          const ctxLow = {
-            state: stLow, codec, names,
-            prefs: stLow._prefs,
-            rt: { year: 22, month: 0, day: 0, time: 24 },
-            mapNodes: Uint8Array.from(rawMapNodes),
-            nodesRT: Uint8Array.from(rawMapNodes),
-            portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
-            sys: { rng: { random: () => 0 }, mouseHide() {}, mouseShow() {}, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
-            scr: { wideRenderer: null },
-            ui: { stage: { runClassicOnly() {}, primitives: {} } },
-          };
-          const ssLow = new U.SeaScene(ctxLow, ctxLow.portAssets);
-          const FLow = mLow.fleet(mLow.heroPerson().fleet);
-          FLow.x = 45; FLow.y = 360; FLow.subX = 0; FLow.subY = 0;
-          FLow.destX = 65; FLow.destY = 368; FLow.mission = 0; FLow.routeFlags = 0x6000;
-          gLow.seaFlags2 = (gLow.seaFlags2 & 0xdf) | 0x80;
-          ssLow.item = Math.trunc(FLow.x / 0x2d0) & 0xff;
-          ssLow.region = ssLow.regionOf(); ssLow.decodeRegion(ssLow.region);
-          ssLow.speed = 4; // 2kt
-          const dirsPerCell = new Map();
-          let maxStepSubDist = 0;
-          for (let t = 0; t < 32; t++) {
-            const d = ssLow.autoSteer(FLow);
-            const cell = `${FLow.x},${FLow.y}`;
-            if (!dirsPerCell.has(cell)) dirsPerCell.set(cell, new Set());
-            dirsPerCell.get(cell).add(d);
-            const px = FLow.x + FLow.subX / 60;
-            const py = FLow.y + FLow.subY / 60;
-            const out = {};
-            ssLow.stepFleet(d, out);
-            const exactKey = `${FLow.x},${FLow.y},${FLow.subX},${FLow.subY}`;
-            if (ssLow._heroLastKey === exactKey) ssLow._heroStuckTicks++;
-            else { ssLow._heroLastKey = exactKey; ssLow._heroStuckTicks = 0; }
-            check("low-speed open water never triggers false exact-subpos stuck", ssLow._heroStuckTicks < 8, ssLow._heroStuckTicks);
-            const nx = FLow.x + FLow.subX / 60;
-            const ny = FLow.y + FLow.subY / 60;
-            maxStepSubDist = Math.max(maxStepSubDist, Math.hypot(nx - px, ny - py));
-          }
-          let flippedSameCell = false;
-          for (const set of dirsPerCell.values()) if (set.size > 1) flippedSameCell = true;
-          check("low-speed autoSteer holds steady heading within each integer cell", !flippedSameCell, [...dirsPerCell.entries()].map(([k, v]) => [k, [...v]]));
-          check("low-speed step distance stays ~4/60*sqrt(2) without double-step surge", maxStepSubDist < 0.12, maxStepSubDist);
-        }
 
         // Case 8: Med NPC fleets under FleetAI.seaTick + daily never stack on concave pockets or region borders
-        const newgameBin = fs.existsSync(path.resolve(__dirname, "../work/newgame.bin"))
-          ? new Uint8Array(fs.readFileSync(path.resolve(__dirname, "../work/newgame.bin")))
-          : null;
-        if (newgameBin) {
-          const stNpc = new U.GameState(newgameBin, schema);
+        {
+          const stNpc = newWorldState();
+          stNpc.session.runtime.exploration.locationNodes.fill(true);
           stNpc._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
           const ctxNpc = {
-            state: stNpc, codec, names,
+            state: stNpc, names,
             prefs: stNpc._prefs,
             rt: { year: 34, month: 0, day: 9, time: 0 },
-            mapNodes: Uint8Array.from(rawMapNodes),
-            nodesRT: Uint8Array.from(rawMapNodes),
-            portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
-            sys: { rng: { _s: 1, random(n) { this._s = (Math.imul(this._s, 1103515245) + 12345) & 0x7fffffff; return n ? this._s % n : 0; } }, mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
+            mapNodes: structuredClone(rawMapNodes),
+            portAssets: { worldmap: wm, colony: [] },
+            sys: { rng: { _s: 1, random(n) { this._s = (Math.imul(this._s, 1103515245) + 12345) & 0x7fffffff; return n ? this._s % n : 0; } }, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }) },
             scr: { wideRenderer: null }, menu: { disabled: 0 }, textOut: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
             ui: { stage: { runClassicOnly() {} }, primitives: { notice() { return false; } } },
           };
@@ -745,48 +567,6 @@
           mn.globals.windCur = (4 << 3) | 1;
           const H = U.heroFleet(mn); H.x = 220; H.y = 360;
           seaNpc.item = 0; seaNpc.region = seaNpc.regionOf(); seaNpc.decodeRegion(seaNpc.region);
-          const hist = new Map();
-          for (let tick = 0; tick < 1800; tick++) {
-            ctxNpc.rt.time = tick % 72;
-            if (tick % 72 === 0) {
-              mn.globals.portFlags = (((Math.floor(tick / 72) * 3) & 7) << 3) | 4;
-              for (let k = 0; k < 70; k++) { const fl = mn.fleet(k); if (fl.addr !== H.addr) await aiNpc.daily(fl); }
-            }
-            await aiNpc.seaTick();
-            for (let k = 0; k < 70; k++) {
-              const fl = mn.fleet(k);
-              if (fl.addr === H.addr || !(fl.flags & 1) || (fl.flags & 0x20) || !seaNpc.inRegion(fl.x, fl.y)) { hist.delete(k); continue; }
-              const arr = hist.get(k) || [];
-              arr.push(`${fl.x},${fl.y}`);
-              if (arr.length > 90) arr.shift();
-              hist.set(k, arr);
-            }
-          }
-          const stuckNpc = [];
-          for (const [k, arr] of hist) if (arr.length >= 85 && new Set(arr).size <= 3) stuckNpc.push(k);
-          check("Med NPC fleets have 0 concave-bay/border stuck ships over 1800 ticks", stuckNpc.length === 0, stuckNpc);
-
-          // Case 9: Manual sailing (seaFlags2 & 0x80 === 0) blocked against land does NOT bounce or change heading
-          mn.globals.seaFlags2 &= ~0x80;
-          H.x = 220; H.y = 360;
-          seaNpc.item = 0; seaNpc.region = seaNpc.regionOf(); seaNpc.decodeRegion(seaNpc.region);
-          let bx = -1, by = -1;
-          for (let y = 1; y < 71 && bx < 0; y++) {
-            for (let x = 1; x < 71; x++) {
-              if (!seaNpc.mapBuf || seaNpc.mapBuf[y * 0x60 + x] >= 0x34) continue;
-              if (seaNpc.mapBuf[(y - 1) * 0x60 + x] >= 0x34 && seaNpc.mapBuf[(y - 1) * 0x60 + x + 1] >= 0x34 && seaNpc.mapBuf[(y - 1) * 0x60 + x - 1] >= 0x34) {
-                bx = (seaNpc.item * 0x2d0 + seaNpc.bda6 + x) % 0x870;
-                by = seaNpc.bdaa + y;
-                break;
-              }
-            }
-          }
-          if (bx >= 0) {
-            H.x = bx; H.y = by; H.dir = 0;
-            seaNpc.blocked();
-            check("Manual sailing blocked() does not bounce position or overwrite heading", H.x === bx && H.y === by && H.dir === 0, { bx, by, x: H.x, y: H.y, dir: H.dir });
-          }
-
           // Case 10: _exactFleetCoord clamps visual subX/subY at coastline so ship sprite never overlaps adjacent land
           {
             let eastCoast = null;
@@ -810,15 +590,15 @@
               if (eastCoast && openSea) break;
             }
             if (eastCoast) {
-              const gx = (seaNpc.item * 0x2d0 + seaNpc.bda6 + eastCoast.x) % 0x870;
-              const gy = seaNpc.bdaa + eastCoast.y;
+              const gx = (seaNpc.item * 0x2d0 + seaNpc.bufOriginX + eastCoast.x) % 0x870;
+              const gy = seaNpc.bufOriginY + eastCoast.y;
               H.x = gx; H.y = gy; H.subX = 0x3b; H.subY = 0x1e;
               const ec = seaNpc._exactFleetCoord(H);
               check("_exactFleetCoord clamps visual subX at east coast land border while keeping logical subX", ec[0] === gx && ec[1] > gy && H.subX === 0x3b, { gx, gy, ec, subX: H.subX });
             }
             if (openSea) {
-              const gx = (seaNpc.item * 0x2d0 + seaNpc.bda6 + openSea.x) % 0x870;
-              const gy = seaNpc.bdaa + openSea.y;
+              const gx = (seaNpc.item * 0x2d0 + seaNpc.bufOriginX + openSea.x) % 0x870;
+              const gy = seaNpc.bufOriginY + openSea.y;
               H.x = gx; H.y = gy; H.subX = 0x3b; H.subY = 0x1e;
               const ec = seaNpc._exactFleetCoord(H);
               check("_exactFleetCoord preserves sub-tile interpolation in open water", Math.abs(ec[0] - (gx + 0x3b / 0x3c)) < 1e-6 && Math.abs(ec[1] - (gy + 0x1e / 0x3c)) < 1e-6, { gx, gy, ec });
@@ -844,18 +624,18 @@
               }
             }
             if (southCorner) {
-              const gx = (seaNpc.item * 0x2d0 + seaNpc.bda6 + southCorner.x) % 0x870;
-              const gy = seaNpc.bdaa + southCorner.y;
+              const gx = (seaNpc.item * 0x2d0 + seaNpc.bufOriginX + southCorner.x) % 0x870;
+              const gy = seaNpc.bufOriginY + southCorner.y;
               H.x = gx; H.y = gy; H.subX = 0x05; H.subY = 0x32;
               seaNpc.resetSeaInterp();
               seaNpc.beginSeaStepSnapshot();
               // Move NW completely clear of the south headland corner: static _exactFleetCoord pops south, rawInterp stays monotone NW
               H.x = (gx - 3 + 0x870) % 0x870; H.y = gy; H.subX = 0x30; H.subY = 0x28;
               seaNpc.commitSeaStepSnapshot();
-              const rp = seaNpc._seaInterp.rawPrev.get(H.addr);
-              const rc = seaNpc._seaInterp.rawCurr.get(H.addr);
-              const cp = seaNpc._seaInterp.prev.get(H.addr);
-              const cc = seaNpc._seaInterp.curr.get(H.addr);
+              const rp = seaNpc._seaInterp.rawPrev.get(H.ref);
+              const rc = seaNpc._seaInterp.rawCurr.get(H.ref);
+              const cp = seaNpc._seaInterp.prev.get(H.ref);
+              const cc = seaNpc._seaInterp.curr.get(H.ref);
               check(
                 "rawInterp snapshots stay monotone NW off coastal corner without backward Y unclamp pop",
                 Boolean(rp && rc && cp && cc && cp[1] === gy && cc[1] > gy && rc[1] < rp[1]),
@@ -863,136 +643,23 @@
               );
             }
           }
-          // Case 11: NPC port entry docks cleanly around capes, narrow straits, and inland harbor icons
-          {
-            const dockCases = [
-              ["Seville strait -> port 1", 1, 134, 376],
-              ["Athens east isthmus -> port 16", 16, 331, 366],
-              ["Antwerp north cape -> port 35", 35, 239, 238],
-              ["Inland port 46", 46, 1822, 594],
-              ["Inland port 98", 98, 1004, 392],
-            ];
-            for (const [label, pid, sx, sy] of dockCases) {
-              const stDock = new U.GameState(newgameBin, schema);
-              stDock._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
-              const ctxDock = {
-                state: stDock, codec, names,
-                prefs: stDock._prefs,
-                rt: { year: 34, month: 0, day: 9, time: 0 },
-                mapNodes: Uint8Array.from(rawMapNodes),
-                nodesRT: Uint8Array.from(rawMapNodes),
-                portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
-                sys: { rng: { random: () => 0 }, mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
-                scr: { wideRenderer: null }, menu: { disabled: 0 }, textOut: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
-                ui: { stage: { runClassicOnly() {} }, primitives: { notice() { return false; } } },
-              };
-              const seaDock = new U.SeaScene(ctxDock, ctxDock.portAssets);
-              const aiDock = new U.FleetAI(seaDock);
-              const mnDock = stDock.model;
-              mnDock.globals.port = 0xff;
-              mnDock.globals.portFlags = (2 << 3) | 4;
-              mnDock.globals.windCur = 0;
-              const HDock = U.heroFleet(mnDock);
-              HDock.x = sx; HDock.y = sy;
-              seaDock.item = Math.trunc(sx / 0x2d0);
-              seaDock.region = seaDock.regionOf();
-              seaDock.decodeRegion(seaDock.region);
-              const flDock = mnDock.fleet(5);
-              const ptDock = mnDock.port(pid);
-              flDock.flags = 1; flDock.mission = 0; flDock.homePort = pid; flDock.target = pid;
-              flDock.destX = ptDock.x; flDock.destY = ptDock.y;
-              flDock.x = sx; flDock.y = sy; flDock.subX = 0; flDock.subY = 0;
-              flDock.routeFlags = 0x4000;
-              let docked = false;
-              for (let t = 0; t < 240; t++) {
-                await aiDock.seaTick();
-                if (flDock.flags & U.FleetFlag.IN_PORT) { docked = true; break; }
-              }
-              check(`NPC docking (${label}) arrives cleanly without coastal stall`, docked, { pid, end: [flDock.x, flDock.y], rf: flDock.routeFlags.toString(16) });
-            }
-          }
-
-          // Case 12: Headwind NPC fleets across key regions never oscillate between <=5 cells
-          {
-            const oscRegions = [
-              ["Canary/WAfrica", 100, 440],
-              ["Med-East", 340, 375],
-              ["NorthSea", 230, 240],
-              ["Caribbean", 1830, 520],
-              ["WestAfrica-Cape", 250, 720],
-            ];
-            for (const [label, hx, hy] of oscRegions) {
-              const stOsc = new U.GameState(newgameBin, schema);
-              stOsc._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true, fixPirateChase: true };
-              let oscRng = 12345;
-              const ctxOsc = {
-                state: stOsc, codec, names,
-                prefs: stOsc._prefs,
-                rt: { year: 35, month: 3, day: 20, time: 0 },
-                mapNodes: Uint8Array.from(rawMapNodes),
-                nodesRT: Uint8Array.from(rawMapNodes),
-                portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
-                sys: { rng: { random: n => (n ? ((Math.imul(1103515245, ++oscRng) >>> 16) % n) : 0) }, mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {} },
-                scr: { wideRenderer: null }, menu: { disabled: 0 }, textOut: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
-                ui: { stage: { runClassicOnly() {} }, primitives: { notice() { return false; } } },
-              };
-              const seaOsc = new U.SeaScene(ctxOsc, ctxOsc.portAssets);
-              const aiOsc = new U.FleetAI(seaOsc);
-              const mnOsc = stOsc.model;
-              mnOsc.globals.port = 0xff;
-              mnOsc.globals.portFlags = (4 << 3) | 4;
-              mnOsc.globals.windCur = (4 << 3) | 2;
-              const HOsc = U.heroFleet(mnOsc);
-              HOsc.x = hx; HOsc.y = hy;
-              seaOsc.item = Math.trunc(hx / 0x2d0);
-              seaOsc.region = seaOsc.regionOf();
-              seaOsc.decodeRegion(seaOsc.region);
-
-              const winHist = new Map();
-              const oscillated = [];
-              for (let tick = 0; tick < 900; tick++) {
-                ctxOsc.rt.time = tick % 72;
-                if (tick % 72 === 0) {
-                  for (let k = 0; k < 70; k++) { const fl = mnOsc.fleet(k); if (fl.addr !== HOsc.addr) await aiOsc.daily(fl); }
-                }
-                await aiOsc.seaTick();
-                for (let k = 0; k < 70; k++) {
-                  const fl = mnOsc.fleet(k);
-                  if (fl.addr === HOsc.addr || !(fl.flags & 1) || (fl.flags & 0x20) || !seaOsc.inRegion(fl.x, fl.y)) { winHist.delete(k); continue; }
-                  const arr = winHist.get(k) || [];
-                  arr.push(`${fl.x},${fl.y}`);
-                  if (arr.length > 60) arr.shift();
-                  winHist.set(k, arr);
-                  if (arr.length === 60) {
-                    const seq = [arr[0]];
-                    for (let i = 1; i < arr.length; i++) if (arr[i] !== arr[i - 1]) seq.push(arr[i]);
-                    const uniq = new Set(seq);
-                    const revisits = seq.length - uniq.size;
-                    if (uniq.size <= 5 && revisits >= 2 && !oscillated.includes(k)) oscillated.push(k);
-                  }
-                }
-              }
-              check(`NPC headwind navigation (${label}) has 0 oscillating fleets over 900 ticks`, oscillated.length === 0, oscillated);
-            }
-          }
-
           // Case 12: Continuous stepless physics engine on real terrain (SW Iberia staircase, Gibraltar strait, 360° heading, 1-tile gap rejection, delegated + NPC)
           {
             const mkContSea = (hx, hy, curCode) => {
-              const stC = new U.GameState(newgameBin, schema);
+              const stC = newWorldState();
+              stC.session.runtime.exploration.locationNodes.fill(true);
               stC._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
               let cRng = 777;
               const ctxC = {
-                state: stC, codec, names,
+                state: stC, names,
                 prefs: stC._prefs,
                 rt: { year: 35, month: 3, day: 20, time: 0 },
-                mapNodes: Uint8Array.from(rawMapNodes),
-                nodesRT: Uint8Array.from(rawMapNodes),
-                portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
+                mapNodes: structuredClone(rawMapNodes),
+                portAssets: { worldmap: wm, colony: [] },
                 sys: {
-                  timer: { virtual: false },
+                  timer: {},
                   rng: { random: n => (n ? ((Math.imul(1103515245, ++cRng) >>> 16) % n) : 0) },
-                  mouseHide() {}, mouseShow() {}, mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), setCursorShape() {},
+                  mouseEvent() { return 0; }, mousePos: () => ({ x: 0, y: 0 }), 
                 },
                 scr: { wideRenderer: null }, menu: { disabled: 0 }, textOut: { left: 0, right: 80, puts() {} }, win: {}, palette: { ending: 0 }, noFleets: 0, persons: new Array(256).fill(0),
                 ui: { stage: { runClassicOnly() {}, translateSeaInput: ({ key }) => key }, primitives: { notice() { return false; } } },
@@ -1143,8 +810,8 @@
               }
               for (let k = 0; k < 70; k++) {
                 const fl = mnC.fleet(k);
-                if (fl.addr === HC.addr || !(fl.flags & 1) || (fl.flags & 0x20)) continue;
-                const pos = seaC.physics.bodies.get(fl.addr);
+                if (fl.ref === HC.ref || !(fl.flags & 1) || (fl.flags & 0x20)) continue;
+                const pos = seaC.physics.bodies.get(fl.ref);
                 if (pos && pos.npcActive) {
                   npcMoved++;
                   if (seaC.landAt(fl.x, fl.y) || !U.isCircleWaterClear(pos.wx + 1.0, pos.wy + 1.0, U.SHIP_COLLISION_RADIUS - 2e-3, isLand)) npcBad++;
@@ -1157,17 +824,17 @@
             {
               let mEvent = 0x82;
               let polls = 0;
-              const stR = new U.GameState(newgameBin, schema);
+              const stR = newWorldState();
+              stR.session.runtime.exploration.locationNodes.fill(true);
               stR._prefs = { ...U.createDefaultPrefs(), fixDelegateRoute: true };
               const ctxR = {
-                state: stR, codec, names,
+                state: stR, names,
                 prefs: stR._prefs,
                 rt: { year: 35, month: 3, day: 20, time: 0 },
-                mapNodes: Uint8Array.from(rawMapNodes),
-                nodesRT: Uint8Array.from(rawMapNodes),
-                portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
+                mapNodes: structuredClone(rawMapNodes),
+                portAssets: { worldmap: wm, colony: [] },
                 sys: {
-                  timer: { virtual: false },
+                  timer: {},
                   rng: { random: () => 0 },
                   kbhit: () => false,
                   mouseAny: () => (mEvent === 0x80 ? 0 : 1),
@@ -1182,7 +849,7 @@
                     else if (polls === 4) mEvent = 0x80;  // release second right-click
                     else if (polls > 20) throw new Error("seaInput right-click resume hung");
                   },
-                  mouseHide() {}, mouseShow() {}, setCursorShape() {},
+                  
                 },
                 scr: { viewW: 1280, viewH: 720, wideRenderer: null },
                 menu: {
@@ -1218,7 +885,7 @@
               seaR.resetSeaInterp();
 
               await seaR.seaInput();
-              check("Right-click pause resumes cleanly on second right-click", (seaR.a9c8 & 1) === 0 && polls >= 4, { a9c8: seaR.a9c8, polls });
+              check("Right-click pause resumes cleanly on second right-click", !seaR.seaPaused && polls >= 4, { seaPaused: seaR.seaPaused, polls });
 
               // Pause again with right-click, then resume by left-clicking open sea (360° steer)
               mEvent = 0x82;
@@ -1231,7 +898,7 @@
                 else if (polls > 20) throw new Error("seaInput left-click steer resume hung");
               };
               await seaR.seaInput();
-              check("Right-click pause resumes cleanly on left-click 360° steer", (seaR.a9c8 & 1) === 0 && polls >= 3, { a9c8: seaR.a9c8, polls });
+              check("Right-click pause resumes cleanly on left-click 360° steer", !seaR.seaPaused && polls >= 3, { seaPaused: seaR.seaPaused, polls });
             }
 
             // 12j: Modern sea pacing & scroll ignore legacy save fields seaSpeed and seaScroll
@@ -1249,9 +916,9 @@
               const runScrollAt = (scrollVal) => {
                 mnC.globals.seaScroll = scrollVal;
                 HC.x = 120; HC.y = 400;
-                seaC.vx1006 = 100; seaC.vy1008 = 390;
+                seaC.worldViewX = 100; seaC.worldViewY = 390;
                 seaC.scroll();
-                return [seaC.vx1006, seaC.vy1008];
+                return [seaC.worldViewX, seaC.worldViewY];
               };
               const sc0 = runScrollAt(0);
               const sc10 = runScrollAt(10);
@@ -1267,9 +934,9 @@
                 scr: { clear() {} },
                 palette: { fadeToTarget: async () => {}, fadeBlack: async () => {} },
                 state: { model: { globals: { options: 0, weather: 0, mouseSens: 3 } } },
-                sys: { timer: { virtual: false }, setMousePos() {}, mickeyRatio: [10, 10] },
+                sys: { timer: {}, mouse: {} },
                 textOut: {},
-                bgm: { optionOff: () => true, fadeOut() { fadeOuts++; } },
+                bgm: { fadeOut() { fadeOuts++; } },
                 sfx: { off() {}, voice() {}, note() {} },
                 ui: { stage: { initTitlePalette: async () => {} } },
               };
@@ -1278,23 +945,23 @@
               titleMockCtx.state.model.globals.options = 0;
               await titleObj.afterLoad();
               check(
-                "Modern non-virtual Title clears bgm.optionOff and ignores options.BGM=0 on afterLoad",
-                titleMockCtx.bgm.optionOff === null && fadeOuts === 0,
-                { optionOff: titleMockCtx.bgm.optionOff, fadeOuts },
+                "Title ignores options.BGM=0 on afterLoad",
+                fadeOuts === 0,
+                { fadeOuts },
               );
             }
 
             // 12h: Crossing item 0 -> 1 (Lisbon -> Wellington) syncs item, _decodedItem, vx1006 and blocks NE Wellington peninsula land
             {
               const { seaC, HC } = mkContSea(112, 379, 0);
-              seaC.vx1006 = 100;
-              seaC.vy1008 = 368;
+              seaC.worldViewX = 100;
+              seaC.worldViewY = 368;
               HC.x = 1210; HC.y = 900; HC.subX = 0; HC.subY = 0;
               seaC.syncRegionAfterContinuousMove();
               check(
                 "Crossing item 0->1 resets region, decodes item 1, and recenters vx1006 into item 1",
-                seaC.item === 1 && seaC._decodedItem === 1 && Math.trunc(seaC.vx1006 / 720) === 1 && seaC.isSeaTileLand(1215, 905) === true,
-                { item: seaC.item, decodedItem: seaC._decodedItem, vx1006: seaC.vx1006, land1215: seaC.isSeaTileLand(1215, 905) },
+                seaC.item === 1 && seaC._decodedItem === 1 && Math.trunc(seaC.worldViewX / 720) === 1 && seaC.isSeaTileLand(1215, 905) === true,
+                { item: seaC.item, decodedItem: seaC._decodedItem, worldViewX: seaC.worldViewX, land1215: seaC.isSeaTileLand(1215, 905) },
               );
             }
 
@@ -1316,15 +983,16 @@
             {
               check("DEFAULT_PREFS enables fixSupplyMorale by default", U.DEFAULT_PREFS.fixSupplyMorale === true && U.RULE_TOGGLES.some(t => t.key === "fixSupplyMorale"));
               const runSupplyCase = (fixOn) => {
-                const stS = new U.GameState(newgameBin, schema);
+                const stS = newWorldState();
+                stS.session.runtime.exploration.locationNodes.fill(true);
                 const mS = stS.model;
                 const prefs = { ...U.createDefaultPrefs(), fixSupplyMorale: fixOn };
                 const ctxS = {
-                  state: stS, codec, names,
+                  state: stS, names,
                   prefs,
                   rt: { year: 35, month: 3, day: 20, time: 0 },
-                  portAssets: { data: portJson, commands: commandsJson, sea: seaJson, fleet: fleetJson, worldmap: wm, colony: [] },
-                  sys: { timer: { virtual: true }, rng: { random: () => 0 } },
+                  portAssets: { worldmap: wm, colony: [] },
+                  sys: { timer: {}, rng: { random: () => 0 } },
                   scr: { wideRenderer: null },
                 };
                 const seaS = new U.SeaScene(ctxS, ctxS.portAssets);

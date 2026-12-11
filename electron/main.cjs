@@ -99,11 +99,11 @@ function registerStorageIpc() {
   });
 
   ipcMain.handle("uw2:read-saves", () => {
-    return readUtf8Safe(path.join(getSavesDir(), "uw2_saves_v2.json"));
+    return readUtf8Safe(path.join(getSavesDir(), "uw2_saves_v4.json"));
   });
 
   ipcMain.handle("uw2:write-saves", (_event, json) => {
-    writeFileAtomic(path.join(getSavesDir(), "uw2_saves_v2.json"), String(json ?? "{}"));
+    writeFileAtomic(path.join(getSavesDir(), "uw2_saves_v4.json"), String(json ?? "{}"));
     return true;
   });
 
@@ -120,7 +120,7 @@ function registerStorageIpc() {
     try { docsDir = app.getPath("documents"); } catch { docsDir = getSavesDir(); }
     const res = await dialog.showSaveDialog(win || undefined, {
       title: "导出存档备份",
-      defaultPath: path.join(docsDir, defaultName || "uw2-saves-v2.json"),
+      defaultPath: path.join(docsDir, defaultName || "uw2-saves-v4.json"),
       filters: [
         { name: "JSON 存档文件", extensions: ["json"] },
         { name: "所有文件", extensions: ["*"] },

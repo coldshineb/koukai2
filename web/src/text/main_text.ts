@@ -1,64 +1,72 @@
-// Renderable main-edition text. Gaiden uses separate UTF-8 records.
-export type MainMessagePart = string | { foreground: number } | { background: number } | { escF: number } | { byte: number };
-export type MainMessage = string | MainMessagePart[];
-export interface MainMenu { width: number; items: string[] }
+// text/main_text.ts — 本篇固定菜单文案（通过 MenuId 访问）与发现物条目类型。
+export interface MainMenu { items: string[] }
+
+// 固定菜单文案，通过 MenuId 访问，不再保存 DOS 布局宽度。
+export const MAIN_MENUS: readonly MainMenu[] = [
+  { items: ["存  款", "提  款", "贷  款", "还  款"] }, // 0x00
+  { items: ["工作介绍", "各国情报"] }, // 0x01
+  { items: ["舰队", "商船队", "战舰队"] }, // 0x02
+  { items: ["航海者情报", "雇  用", "决  斗"] }, // 0x03
+  { items: ["与航海者闲聊", "海港支持度", "就  寝"] }, // 0x04
+  { items: ["买  进", "卖  出"] }, // 0x05
+  { items: ["买    进", "卖    出", "投    资", "物    价"] }, // 0x06
+  { items: ["礼  拜", "赠  献"] }, // 0x07
+  { items: ["保  管", "配  备", "交  换"] }, // 0x08
+  { items: ["出  航", "补  给", "船  坞"] }, // 0x09
+  { items: ["商人", "海盗", "冒险家"] }, // 0x0a
+  { items: ["舰队", "商船队", "战舰队"] }, // 0x0b
+  { items: ["请客喝酒", "航海者情报", "雇  用", "决  斗"] }, // 0x0c
+  { items: ["工作的情报", "她的喜好", "她的芳龄"] }, // 0x0d
+  { items: ["航海见闻", "送她礼物", "调查结果", "探听情报"] }, // 0x0e
+  { items: ["水手雇用", "水手解雇", "饮酒叙话", "与航海者闲聊", "酒吧女郎", "赌博"] }, // 0x0f
+  { items: ["晋见国王", "申请国籍", "资金援助", "船舶援助", "密  会"] }, // 0x10
+  { items: ["人生运", "事业运", "爱情运", "朋友运"] }, // 0x11
+  { items: ["舰队", "商船队", "战舰队"] }, // 0x12
+  { items: ["交易", "海盗", "冒险"] }, // 0x13
+  { items: ["环境设定", "储存档案", "取出存档", "结束游戏"] }, // 0x14
+  { items: ["水", "粮食", "物资", "炮弹"] }, // 0x15
+  { items: ["造新船", "买旧船", "修  理", "卖  船", "改  造", "工业投资"] }, // 0x16
+  { items: ["船首像", "武  装", "积载比例变更", "船名变更"] }, // 0x17
+  { items: ["合  约", "发现物报告", "冒险传闻"] }, // 0x18
+  { items: ["合  约", "技能学习", "地理报告", "地图确认"] }, // 0x19
+  { items: ["自舰队情报", "舰船情报", "人物情报", "主公情报", "积载情报", "积载一览表", "发现物情报", "航海图", "航海日志", "海港地图"] }, // 0x1a
+  { items: ["船长变更", "人事变更", "水手编组", "水手比例", "舰船销毁", "积载分配"] }, // 0x1b
+  { items: ["侦  察", "交  涉", "战  斗", "队形变更", "粮食分配", "酬金设定"] }, // 0x1c
+  { items: ["委  任", "停  船", "靠  港", "登  陆", "随身物", "功  能"] }, // 0x1d
+  { items: ["背景音乐", "显示速度", "移动速度", "Blue", "Red", "Green"] }, // 0x1e
+  { items: ["结束", "英数", "决定", "左移", "右移", "空格"] }, // 0x1f
+  { items: ["1画", "2画", "3画", "4画", "5画", "6画", "7画", "8画", "9画", "10画", "11画", "12画", "13画", "14画", "15画", "16画", "17画", "18画", "19画", "其他"] }, // 0x20
+  { items: ["佩  戴", "使  用"] }, // 0x21
+  { items: ["D", "C", "B", "A", "*"] }, // 0x22
+  { items: ["探  索", "宴请住民", "粮食掠夺", "出  航", "休  息"] }, // 0x23
+  { items: ["出  航", "紧急修理", "探  索", "休  息"] }, // 0x24
+  { items: ["商品运输", "商品买进"] }, // 0x25
+  { items: ["工作情报", "各国情报"] }, // 0x26
+  { items: ["舰队", "商船队", "战舰队"] }, // 0x27
+  { items: ["北", "东北", "东", "东南", "南", "西南", "西", "西北"] }, // 0x28
+  { items: ["耐久度", "转向力", "推进力", "水手数", "状态", "补给量", "总积载量"] }, // 0x29
+  { items: ["交易", "海盗", "冒险"] }, // 0x2a
+  { items: ["航海术", "知识", "直觉"] }, // 0x2b
+  { items: ["商船", "警备舰队", "外洋舰队"] }, // 0x2c
+  { items: ["加勒比海盗", "北非海盗", "私掠船队"] }, // 0x2d
+  { items: ["委  任", "出  航", "靠  港", "登  陆", "随身物", "功  能"] }, // 0x2e
+  { items: ["舰  船  名", "商  品  名  总重量", "商 品 卖 出", "敌  舰  队", "舰  船  名   可能量", "港", "人  物  名", "舰  船  名   水  手", "物  价", "人  物  名       职  业", "舰  船  名", "舰  船  名   水", "船  长  名", "随身物名", "舰船类型", "材  质", "船首像", "武器名", "发现物名", "舰队编号", "收益地区"] }, // 0x2f
+  { items: ["东经", "西经", "北纬", "南纬"] }, // 0x30
+  { items: ["环          境"] }, // 0x31
+  { items: ["移  动", "攻  击", "情  报", "信  号", "作  战", "停  船", "随身物", "撤  离"] }, // 0x32
+  { items: ["我舰队", "我舰队人物", "我舰队舰船", "敌舰队", "敌舰队人物", "敌舰队舰船", "作战一览"] }, // 0x33
+  { items: ["舰", "商船", "战舰"] }, // 0x34
+  { items: ["，最后获胜", "，但由于天黑而未分胜负", "，由于种种原因，最后撤退"] }, // 0x35
+  { items: ["交  战", "撤  离", "投  降"] }, // 0x36
+  { items: ["势力状况", "私掠许可证", "免税证"] }, // 0x37
+  { items: ["继  续  航  海  进  度", "　开    始    新    航    海", "环    境    设    定", "结    束    游    戏", "储    存    进    度"] }, // 0x38
+  { items: ["出  航", "补  给", "命  名"] }, // 0x39
+  { items: ["市集", "酒店", "造船厂", "港", "旅店", "皇宫", "事务所", "非玩家", "银行", "商店", "教会", "占卜师"] }, // 0x3a
+  { items: ["普通显示器", "普通显示器"] }, // 0x3b
+  { items: ["动画效果", "背景音乐", "画面方式", "滑鼠灵敏度", "海上移动值", "海上速度"] }, // 0x3c
+];
 export interface MainColony {
   name: string;
   icon: number;
   description: string;
-  nameTail?: number[]; // only present if the bytes after the first name NUL aren't the usual spaces
-}
-
-type Encoder = { encode(text: string): Uint8Array };
-const byteToken = (value: number): string => "{" + value.toString(16).toUpperCase().padStart(2, "0") + "}";
-
-export function messageDisplayText(message: MainMessage | undefined): string {
-  return typeof message === "string" ? message : (message ?? []).filter(p => typeof p === "string").join("");
-}
-
-/** Keep numeric formats and DOS display instructions verbatim for cprintf. */
-export function mainMessageBytes(font: Encoder, message: MainMessage | undefined): Uint8Array {
-  let text = "";
-  if (typeof message === "string") text = message;
-  else for (const part of message ?? []) {
-    if (typeof part === "string") text += part;
-    else if ("foreground" in part) text += "{1B}C" + part.foreground;
-    else if ("background" in part) text += "{1B}B" + part.background;
-    else if ("escF" in part) text += "{1B}F" + part.escF;
-    else text += byteToken(part.byte);
-  }
-  return font.encode(text + "{00}");
-}
-
-export function mainMenuItems(font: Encoder, menu: MainMenu): Uint8Array[] {
-  return menu.items.map(s => font.encode(s + "{00}"));
-}
-
-function fixedDescription(font: Encoder, text: string, size: number): Uint8Array {
-  const body = font.encode(text);
-  if (body.length > size - 2) throw new Error("Oversized main-edition description");
-  const bytes = new Uint8Array(size).fill(0x20);
-  bytes.set(body);
-  bytes[size - 2] = 0x0a;
-  bytes[size - 1] = 0;
-  return bytes;
-}
-
-export function mainItemDescriptionBytes(font: Encoder, text: string): Uint8Array {
-  return fixedDescription(font, text, 145);
-}
-
-/** COLONY.DAT: 15-byte terminated/padded name, one icon byte, 161-byte description. */
-export function mainColonyBytes(font: Encoder, entry: MainColony): Uint8Array {
-  const name = font.encode(entry.name);
-  if (name.length > 14 || (entry.nameTail && entry.nameTail.length !== 14 - name.length)) {
-    throw new Error("Invalid main-edition colony name field");
-  }
-  const out = new Uint8Array(177);
-  out.fill(0x20, 0, 15);
-  out.set(name); out[name.length] = 0;
-  if (entry.nameTail) out.set(entry.nameTail, name.length + 1);
-  out[15] = entry.icon;
-  out.set(fixedDescription(font, entry.description, 161), 16);
-  return out;
 }

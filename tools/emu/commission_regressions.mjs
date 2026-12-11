@@ -1,3 +1,5 @@
+import { readAssetJson } from "./assets.mjs";
+import readWorldSeed from "./world_seed.cjs";
 // node tools/emu/commission_regressions.mjs [optional exported UW2 slot]
 // Construct quest states in RAM; never modify the source slot or write a build artifact.
 import fs from "node:fs";
@@ -7,14 +9,12 @@ import { createRequire } from "node:module";
 
 const bundled = buildSync({
   stdin: { resolveDir: process.cwd(), loader: "ts", contents: [
-    'export { GameState } from "./web/src/model/state";',
-    'export { TextCodec, encodeState } from "./web/src/data/state_data";',
-    'export { v2ToStateBytes } from "./web/src/save/format";',
-    'export { Font } from "./web/src/text/font";',
-    'export { Title } from "./web/src/game/title";',
-    'export { Scenario, ENV_COMMON } from "./web/src/game/scenario";',
-    'export { mainEnding, MainExit } from "./web/src/game/endgame";',
-    'export { encodeGaidenExtBuffer } from "./web/src/model/campaign";',
+    'export { GameState } from "./web/src/model/state.ts";',
+    'export { namedWorldFromSave, validateSaveSlot } from "./web/src/save/format";',
+    'export { Title } from "./web/src/app/title";',
+    'export { StorySession, ENV_COMMON } from "./web/src/game/story/session";',
+    'export { mainEnding } from "./web/src/app/endgame";',
+    'export { MainExit } from "./web/src/game/main_exit";',
     'export { heroFleet, fleetShipSlot } from "./web/src/model/world_helpers";',
     'export { GameConst, OptionFlag, ShipSlotFlag } from "./web/src/model/flags";',
   ].join("\n") },
@@ -23,32 +23,27 @@ const bundled = buildSync({
 const box = { exports: {} };
 new Function("module", "exports", "require", bundled)(box, box.exports, createRequire(import.meta.url));
 const M = box.exports;
-const json = name => JSON.parse(fs.readFileSync(`web/assets/${name}.json`, "utf8"));
-const schema = json("data/schema"), chars = json("font/charmap");
-const codec = new M.TextCodec(chars), font = new M.Font().loadCharmap(chars);
-const main = process.argv[2] ? M.v2ToStateBytes(JSON.parse(fs.readFileSync(process.argv[2], "utf8")).state, schema, codec)
-  : M.encodeState(json("data/world"), schema, codec);
-const miranda = json("gaiden/data/world_miranda");
-const gaiden = M.encodeState(miranda, schema, codec), ext = M.encodeGaidenExtBuffer(miranda, codec);
+const json = name => readAssetJson(`web/assets/${name}.json`);
+const main = process.argv[2] ? M.namedWorldFromSave(M.validateSaveSlot(JSON.parse(fs.readFileSync(process.argv[2], "utf8"))).state) : readWorldSeed("data/world.json");
+const gaiden = readWorldSeed("gaiden/data/world_miranda.json");
 const story = { uw2: json("scenario/story0"), gaiden: json("gaiden/scenario/story0") };
 const noop = () => {};
 function make(campaign) {
-  const state = new M.GameState(campaign === "uw2" ? main : gaiden, schema);
+  const state = M.GameState.fromCurrentState(structuredClone(campaign === "uw2" ? main : gaiden));
   state.setCampaign(campaign);
-  if (campaign === "gaiden") state.loadExtBytes(ext);
   const g = state.model.globals;
   Object.assign(g, { port: 12, year: 22, month: 4, day: 10, time: 18 });
   const host = {
     openWindow: noop, closeWindow: noop, clearWindowText: noop, selectWindow: noop, drawFace: noop,
-    showText: noop, showTextUtf8: noop, waitKey: noop, confirmYesNo: () => true,
+    showText: noop, waitKey: noop, confirmYesNo: () => true,
     refreshPanels: noop, closeAllPictures: noop, screenOp: noop,
   };
-  const c = { campaign, state, codec, font, sys: { rng: { random: () => 0 } },
-    rt: { year: g.year, month: g.month, day: g.day, time: g.time }, scenarioHost: host,
-    scenarioData: { [campaign === "uw2" ? "story" : "gaidenStory"]: { 0: story[campaign] } } };
-  const sc = new M.Scenario(c);
+  const c = { campaign, state, sys: { rng: { random: () => 0 } },
+    rt: { year: g.year, month: g.month, day: g.day, time: g.time }, storyHost: host,
+    storyData: { [campaign === "uw2" ? "story" : "gaidenStory"]: { 0: story[campaign] } } };
+  const sc = new M.StorySession(c);
   sc.runner.env = M.ENV_COMMON;
-  return { state, m: state.model, g, c, host, sc, v: (i, x) => sc.runner.setVar(i, x) };
+  return { state, m: state.model, g, c, host, sc, v: (i, x) => sc.runner.writeValue(({16:"contractOriginPort",17:"contractDestination",21:"contractReward",22:"contractFameReward",23:"contractDifficulty",24:"contractDeadline"})[i], x) };
 }
 async function enter(h, kind) {
   assert.equal(await h.sc.check(M.ENV_COMMON, h.g.port, kind), 1);
@@ -57,8 +52,11 @@ async function enter(h, kind) {
 let count = 0;
 async function test(label, fn) { await fn(); count++; console.log("OK  ", label); }
 async function reload(h) {
-  const bytes = h.state.exportSaveBytes().slice(), extra = h.state.exportExtBytes();
-  h.c.saveFile = { slot: () => bytes, slotCampaign: () => h.c.campaign, slotExtBytes: () => extra };
+  const snapshot = JSON.parse(JSON.stringify(h.state.captureNamedState()));
+  h.c.saveStore = {
+    loadNamed: () => snapshot,
+    loadSlotExtraTradeLogs: () => [],
+  };
   assert.equal(await new M.Title(h.c).loadSlot(0), true);
 }
 
@@ -69,7 +67,7 @@ for (const ready of [true, false]) {
     if (ready) h.g.options |= M.OptionFlag.ENDING_READY;
     Object.assign(h.g, { commonChap: 3, commonSec: 0, money: 1000 });
     for (const [i, x] of [[16, 12], [17, 13], [21, 700], [22, 50], [24, 22 * 360 + 5 * 30 + 10]]) h.v(i, x);
-    h.state.set8(M.ENV_COMMON.flags, 2);
+    h.sc.runner.writeFlag("chapter.completedOnTime", true);
     await reload(h); await reload(h);
     assert.deepEqual([h.g.commonChap, h.g.commonSec], [3, 0]);
     await enter(h, 6);
@@ -128,7 +126,7 @@ for (const campaign of ["uw2", "gaiden"]) {
         return true;
       };
       await enter(h, 0);
-      const goods = sc.runner.getVar(18), qty = sc.runner.getVar(19);
+      const goods = sc.runner.readNumber("contractSubject"), qty = sc.runner.readNumber("contractQuantity");
       if (mode === "open") offered = goods; else assert.equal(goods, offered);
       let carried = 0;
       for (let i = 0; i < 3; i++) for (let k = 0; k < 5; k++)
@@ -138,8 +136,8 @@ for (const campaign of ["uw2", "gaiden"]) {
       if (mode === "blocked" || mode === "overloaded") assert.deepEqual([qty, yes, carried, g.commonSec], [0, 0, 0, 0]);
       if (mode === "stale") {
         assert.ok(qty >= 50); assert.deepEqual([yes, carried, g.commonSec], [1, 0, 0]);
-        assert.equal(sc.runner.getVar(24), 2000, "failed loading must not start the deadline");
-        assert.equal(sc.runner.getFlag(0), 0);
+        assert.equal(sc.runner.readNumber("contractDeadline"), 2000, "failed loading must not start the deadline");
+        assert.equal(sc.runner.readFlag("chapter.cargoDelivered"), false);
       }
     });
   }

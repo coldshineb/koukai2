@@ -1,6 +1,7 @@
-// market.ts — 交易所状态与价格桥接 (现代工作台逻辑见 ui/buildings/market.ts)
-import { assetCstr } from "../platform/asset_text.ts";
+import { MARKET_TEXT } from "../text/port_text.ts";
+// scenes/market.ts — 交易所状态与价格桥接 (现代工作台逻辑见 ui/buildings/market.ts)
 import { nameItems } from "../data/name_items.ts";
+import { GOODS_CATEGORY_ENDS } from "../data/fleet_tables.ts";
 import type { GameClockRuntime, GameContext } from "../ports/context.ts";
 import { domS16, goodsCategory, hasTradeLicense, calcBuyPrice, calcSellPrice } from "../domain/economy.ts";
 import type { GameState } from "../model/state.ts";
@@ -20,10 +21,10 @@ export function marketTradeLog(st: GameState, rt: GameClockRuntime, kind: number
 }
 
 export interface MarketTables {
-  cats: Uint8Array[];
+  cats: string[];
   catEnd: readonly number[];
-  goods: Uint8Array[];
-  none: Uint8Array;
+  goods: string[];
+  none: string;
 }
 
 export class Market {
@@ -32,12 +33,11 @@ export class Market {
 
   constructor(b: Buildings) {
     this.b = b;
-    const M = b.p.P.data.market!;
     this.T = {
-      cats: nameItems(b.c, "goodsCategories").map(s => assetCstr(b.c, s)),
-      catEnd: b.p.P.fleet?.tab.goodsCat ?? [],
-      goods: nameItems(b.c, "goods").map(s => assetCstr(b.c, s)),
-      none: assetCstr(b.c, M.fmt.none),
+      cats: nameItems(b.c, "goodsCategories").map(s => s),
+      catEnd: GOODS_CATEGORY_ENDS,
+      goods: nameItems(b.c, "goods").map(s => s),
+      none: MARKET_TEXT.none,
     };
   }
 
@@ -52,7 +52,7 @@ export class Market {
   set money(v: number) { this.b.money = v; }
   wait(): Promise<void> { return this.b.wait(); }
   greet(n: number, ...a: PrintfArg[]): void { this.b.greet(n, ...a); }
-  goodsName(g: number): Uint8Array { return this.T.goods[g] ?? Uint8Array.of(0); }
+  goodsName(g: number): string { return this.T.goods[g] ?? ""; }
 
   // 2441e 商品分类: 第一个 DS:0784[i] > g 的 i, 没有 = 0
   cat(g: number): number { return goodsCategory(g, this.T.catEnd); }

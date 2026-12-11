@@ -123,6 +123,7 @@ const BLD_MIXIN_CLASSES = new Set([
 ]);
 
 function checkJsClassAndMixinCalls(prog) {
+  const typeChecker = prog.getTypeChecker();
   const classRecords = [];
   const membersByClass = new Map();
   const addMember = (cname, name) => {
@@ -148,6 +149,11 @@ function checkJsClassAndMixinCalls(prog) {
           }
         }
         classRecords.push({ sf, rel, node, cname, superName });
+        // 类壳 + 同名接口合并（方法组拆到别的文件）时，成员要从类型里取
+        if (BLD_MIXIN_CLASSES.has(cname)) {
+          const t = typeChecker.getDeclaredTypeOfSymbol(typeChecker.getSymbolAtLocation(node.name));
+          for (const p of typeChecker.getPropertiesOfType(t)) addMember(cname, p.name);
+        }
         for (const m of node.members) {
           if (
             (ts.isMethodDeclaration(m) || ts.isGetAccessor(m) || ts.isSetAccessor(m) || ts.isPropertyDeclaration(m)) &&
@@ -230,7 +236,7 @@ function checkJsClassAndMixinCalls(prog) {
 
   // 2. Verify cross-file `Buildings` (`b`) and `Commands` (`cm`/`cmd`) calls
   // Only inspect scene/UI contexts where `this.b` / `sea.b` / `b` refers to `Buildings`,
-  // avoiding false positives on `GameState.b` / `SaveFile.b` (`Uint8Array` buffers).
+  // avoiding false positives on `GameState.b` (`Uint8Array` buffers).
   const SCENES_WITH_BUILDINGS = new Set([
     "SeaScene", "PortScene", "Commands", "Land", "NavalBattle", "Duel",
     ...BLD_MIXIN_CLASSES,

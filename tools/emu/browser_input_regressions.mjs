@@ -1,3 +1,4 @@
+import readWorldSeed from "./world_seed.cjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
@@ -8,16 +9,15 @@ export async function testBrowserInteractions(M, test, withFakeDom) {
   await test("Gaiden full inventory: choose the named twentieth item, reconsider, discard and clear exactly its equipment bit", () =>
     withFakeDom(async ({ fakeDoc, fakeBody }) => {
       const json = name => JSON.parse(fs.readFileSync("web/assets/" + name + ".json", "utf8"));
-      const schema = json("data/schema"), codec = new M.TextCodec(json("font/charmap"));
-      const state = new M.GameState(M.encodeState(json("gaiden/data/world_miranda"), schema, codec), schema);
+      const state = M.GameState.fromCurrentState(readWorldSeed("gaiden/data/world_miranda.json"));
       state.setCampaign("gaiden");
-      const m = state.model, host = new M.ScenarioHost({ state, codec }, fakeBody, () => null, {});
+      const m = state.model, host = new M.StoryHost({ state }, fakeBody, () => null, {});
       for (let i = 0; i < 20; i++) m.setInventory(i, i + 1);
       m.item(20).kindFlags |= 0x10;
       const oldFlags = m.item(20).kindFlags;
       const closed = host.discardItem(), rows = () => fakeBody.querySelectorAll(".uw2-row-card");
       assert.equal(rows().length, 20);
-      assert(rows().every((el, i) => el.textContent.includes(M.toSimp(codec.decode(m.item(i + 1).nameBytes).trim())) && !el.textContent.includes("#")));
+      assert(rows().every((el, i) => el.textContent.includes((m.item(i + 1).name).trim()) && !el.textContent.includes("#")));
       assert.match(rows()[19].textContent, /已装备/);
       rows()[19].click(); await tick();
       assert.equal(fakeDoc.activeElement.textContent, "重新选择");
@@ -35,7 +35,7 @@ export async function testBrowserInteractions(M, test, withFakeDom) {
   await test("Nested modals own keys and context menu, trap Tab/Shift+Tab and restore focus after Escape", () =>
     withFakeDom(async ({ fakeDoc, fakeBody, fakeWin }) => {
       fakeDoc.querySelector = s => fakeBody.querySelector(s);
-      const host = new M.ScenarioHost({}, fakeBody, () => null, {});
+      const host = new M.StoryHost({}, fakeBody, () => null, {});
       let answer = "pending"; const done = host.confirmYesNo().then(v => { answer = v; });
       const promptButton = fakeDoc.activeElement;
       const modal = M.createDomModal({ title: "设置" });
@@ -65,7 +65,7 @@ export async function testBrowserInteractions(M, test, withFakeDom) {
     withFakeDom(async ({ fakeWin, fakeDoc, fakeBody }) => {
       const stage = fakeDoc.createElement("div"), canvas = fakeDoc.createElement("canvas");
       stage.id = "uw2-stage"; stage.append(canvas); fakeBody.append(stage); fakeDoc.removeEventListener = () => {};
-      const host = new M.ScenarioHost({}, stage, () => null, {});
+      const host = new M.StoryHost({}, stage, () => null, {});
       let page = 0;
       const done = (async () => { for (; page < 2; page++) await host.waitKey(); })();
       const p = (x, id = 1) => ({ identifier: id, clientX: x, clientY: 4 });

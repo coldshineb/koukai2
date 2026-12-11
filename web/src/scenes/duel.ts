@@ -1,29 +1,45 @@
-// scenes/duel.ts — 一骑打 (MAIN.EXE 12998 以下; docs/RE_NOTES.md 30.16..30.18)
-// 入口: 海战 0fea:2d1a = 12bba → NavalBattle.duel(ax, T) → duelInBattle();  剧本命令 E8 0fea:2ca9 = 12b49 → duelFromScenario()
-// 状态都在 DS (以原版地址存放在海战的 DS 镜像 ctx.battleDS; 0ca4..8d17 走 GameState)，画面由 ArtRegistry 标准 PNG 精灵表绘制。
+// 单挑独立业务状态；海战与剧情通过明确的入场参数及结果连接。
+import type { BattleState } from "../model/battle_state.ts";
 import type { GameContext, PortAssets } from "../ports/context.ts";
 import type { GameState } from "../model/state.ts";
 import { withCombatSession } from "../game/combat_lifecycle.ts";
 import { GameConst, ItemFlag } from "../model/flags.ts";
 import type { PersonView, WorldModel } from "../model/schema_views.ts";
-import { personByAddr, shipSlotByAddr } from "../model/world_helpers.ts";
+import { personByRef, shipSlotByRef } from "../model/world_helpers.ts";
 import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
-import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
 import type { PortScene } from "./port.ts";
-import { DUEL_DS_BASE, DUEL_DS_SEED } from "./duel_ds.ts";
-import { createBattleMemory } from "../data/battle_data.ts";
 
 const duS16 = (v: number): number => (v << 16) >> 16;
 const duUmin = (a: number, b: number): number => ((a & 0xffff) > (b & 0xffff) ? b & 0xffff : a & 0xffff);   // seg0:4d7c
-// 12176 的动作表 (6 列 × 6 格): 高 4 比特 − 1 = dx, 低 4 比特 = 格; 第 0..2 列 攻击 3 招、第 3..5 列 防守 3 招
-const DU_ANIM: number[][] = [
-  [0x06, 0x01, 0x07, 0x08, 0x00, 0x01],
-  [0x06, 0x07, 0x08, 0x09, 0x00, 0x01],
-  [0x06, 0x07, 0x08, 0x08, 0x00, 0x01],
-  [0x01, 0x16, 0x17, 0x17, 0x18, 0x11],
-  [0x01, 0x16, 0x17, 0x17, 0x18, 0x11],
-  [0x06, 0x17, 0x27, 0x28, 0x28, 0x21],
+export enum DuelMove { First = 0, Second = 1, Third = 2 }
+export enum DuelSide { Player = 0, Computer = 1 }
+interface DuelEquipment {
+  weapon: number;
+  armor: number;
+  weaponKind: number;
+  weaponPower: number;
+  armorPower: number;
+}
+interface DuelFighter {
+  person: PersonView | null;
+  equipment: DuelEquipment;
+  previousMove: DuelMove;
+  move: DuelMove;
+}
+function equipment(): DuelEquipment {
+  return { weapon: GameConst.EMPTY_SLOT, armor: GameConst.EMPTY_SLOT, weaponKind: 0, weaponPower: 0, armorPower: 0 };
+}
+function fighter(): DuelFighter {
+  return { person: null, equipment: equipment(), previousMove: DuelMove.First, move: DuelMove.Second };
+}
+const DU_ANIM = [
+  [{ dx: -1, frame: 6 }, { dx: -1, frame: 1 }, { dx: -1, frame: 7 }, { dx: -1, frame: 8 }, { dx: -1, frame: 0 }, { dx: -1, frame: 1 }],
+  [{ dx: -1, frame: 6 }, { dx: -1, frame: 7 }, { dx: -1, frame: 8 }, { dx: -1, frame: 9 }, { dx: -1, frame: 0 }, { dx: -1, frame: 1 }],
+  [{ dx: -1, frame: 6 }, { dx: -1, frame: 7 }, { dx: -1, frame: 8 }, { dx: -1, frame: 8 }, { dx: -1, frame: 0 }, { dx: -1, frame: 1 }],
+  [{ dx: -1, frame: 1 }, { dx: 0, frame: 6 }, { dx: 0, frame: 7 }, { dx: 0, frame: 7 }, { dx: 0, frame: 8 }, { dx: 0, frame: 1 }],
+  [{ dx: -1, frame: 1 }, { dx: 0, frame: 6 }, { dx: 0, frame: 7 }, { dx: 0, frame: 7 }, { dx: 0, frame: 8 }, { dx: 0, frame: 1 }],
+  [{ dx: -1, frame: 6 }, { dx: 0, frame: 7 }, { dx: 1, frame: 7 }, { dx: 1, frame: 8 }, { dx: 1, frame: 8 }, { dx: 1, frame: 1 }]
 ];
 
 export type DuelViewState =
@@ -39,10 +55,7 @@ export type DuelSceneHost = PortScene & {
 export interface DuelBattleHost {
   c: GameContext;
   sea: DuelSceneHost;
-  u8(a: number): number;
-  u16(a: number): number;
-  set8(a: number, v: number): void;
-  set16(a: number, v: number): void;
+  combat: BattleState;
   msgArea(): void;
   fadeOutField(): Promise<void>;
   drawPanel(): void;
@@ -50,17 +63,24 @@ export interface DuelBattleHost {
   fadeIn(): Promise<void>;
 }
 
-export interface DuelScenarioHost {
+export interface DuelStoryHost {
   c: GameContext;
   scene?: DuelSceneHost | null;
-  b876: number;
+  buildingKind: number;
   closeAll(): Promise<void>;
 }
 
 export class Duel {
   c: GameContext;
   P: PortAssets;
-  W: Uint8Array;
+  readonly fighters: [DuelFighter, DuelFighter] = [fighter(), fighter()];
+  initiator = DuelSide.Player;
+  attackingIndex = 0;
+  position = 0;
+  playerOffsetX = 0;
+  playerOffsetY = 0;
+  enemyOffsetX = 0;
+  enemyOffsetY = 0;
   curAction: [number, number];
   viewState: DuelViewState | null;
   active = false;
@@ -72,40 +92,36 @@ export class Duel {
 
   get ui(): IGameUI { return getUI(this.c); }
 
-  // P.battle 提供海战初值；单挑使用同一 DS 镜像。
   constructor(c: GameContext, P: PortAssets) {
     this.c = c;
     this.P = P;
-    let W: Uint8Array;
-    if (c.battleDS instanceof Uint8Array) {
-      W = c.battleDS;
-    } else {                                                              // 与 NavalBattle 相同: MAIN.EXE 的初值
-      W = createBattleMemory(c, P.battle);
-      c.battleDS = W;
-    }
-    this.W = W;
-    if (!c.duelDSInit) {
-      this.W.set(DUEL_DS_SEED, DUEL_DS_BASE);
-      c.duelDSInit = 1;
-    }
     this.curAction = [0, 0];
     this.viewState = null;
   }
 
   get st(): GameState { return this.c.state; }
   get m(): WorldModel { return this.c.state.model; }
-  u8(a: number): number { return this.W[a & 0xffff]; }
-  u16(a: number): number { return this.u8(a) | (this.u8(a + 1) << 8); }
-  s16(a: number): number { return duS16(this.u16(a)); }
-  set8(a: number, v: number): void { this.W[a & 0xffff] = v & 0xff; }
-  set16(a: number, v: number): void { this.set8(a, v & 0xff); this.set8(a + 1, (v >> 8) & 0xff); }
-  ds(a: number): Uint8Array { let e = a; while (this.W[e]) e++; return this.W.subarray(a, e + 1); }    // DS 上的 C 字符串
-  rnd(n: number): number { n &= 0xffff; return n ? this.c.sys.rng.random(n) & 0xffff : 0; }         // seg0:4dc4 (n = 0 时不取随机数)
-  get h(): number { return this.u16(0x9d48); }                                                // 1 = 电脑发起
-  get side(): number { return (this.u16(0x9d4e) + this.h) % 2; }                              // 0 = 主角那方是攻方
+  rnd(n: number): number { n &= 65535; return n ? this.c.sys.rng.random(n) & 65535 : 0; }
+  get h(): DuelSide { return this.initiator; }
+  get side(): number { return (this.attackingIndex + this.initiator) % 2; }
+  get player(): DuelFighter { return this.fighters[this.initiator]; }
+  get enemy(): DuelFighter { return this.fighters[1 - this.initiator]; }
+  get healthBalance(): number { return this.c.duelHealthBalance ?? 100; }
+  set healthBalance(v: number) { this.c.duelHealthBalance = v & 255; }
+
+  configure(first: PersonView, second: PersonView, initiator: DuelSide, health: number): void {
+    this.fighters[0].person = first;
+    this.fighters[1].person = second;
+    this.initiator = initiator;
+    this.healthBalance = health;
+  }
+
+  private chooseMove(fighter: DuelFighter, move: number): void {
+    fighter.previousMove = fighter.move;
+    fighter.move = (move & 3) as DuelMove;
+  }
 
   wait(n: number): Promise<void> {
-    if (this.c.sys.timer?.virtual) return this.c.sys.waitTicks(n);
     // 原版 DOS seg0:5998 使用 BIOS 18.2 Hz 计时器 (~55ms/tick)，不受 60Hz/倍速影响
     const ms = Math.max(16, Math.round(Math.max(1, n) * 55));
     return new Promise(resolve => {
@@ -121,11 +137,10 @@ export class Duel {
     });
   }
 
-  itemName(n: number): Uint8Array { return this.m.item(n & 0xff).nameBytes; }                             // 5cde
+  itemName(n: number): string { return this.m.item(n & 0xff).name; }                             // 5cde
 
   // ================= 12998 本体 =================
   async body(): Promise<void> {
-    const sys = this.c.sys;
     this.active = true;
     this.roundNum = 1;
     this.phase = "enter";
@@ -134,13 +149,11 @@ export class Duel {
     this.ui.stage.clearOverlays();
     this.ui.stage.enterDuel(this);
     this.alloc();                                                       // 111ce
-    this.set8(0x9d4a, 1); this.set8(0x9d4b, 1);
-    if (this.scene && "cursor" in this.scene) this.scene.cursor = 0x2570;   // [06d6] = 0x2570
-    sys.setCursorShape(0x2570);                                         // 5050
+    for (const f of this.fighters) { f.previousMove = DuelMove.First; f.move = DuelMove.Second; }
     await this.screen();                                                // 12612
     let si = 0;
     for (; si < 0x14; si++) {
-      this.set16(0x9d4e, si % 2);
+      this.attackingIndex = si % 2;
       this.roundNum = Math.trunc(si / 2) + 1;
       this.phase = this.side === 0 ? "attack" : "defend";
       this.ui.stage.syncDuelHud(this);
@@ -162,7 +175,7 @@ export class Duel {
         at: typeof performance !== "undefined" ? performance.now() : Date.now(),
       };
       this.ui.stage.syncDuelHud(this);
-      this.set16(0x9d50, 0xffff); this.set16(0x9d54, 1); this.set16(0x9d56, 0); this.set16(0x9d52, 0);
+      this.playerOffsetX = -1; this.enemyOffsetX = 1; this.enemyOffsetY = 0; this.playerOffsetY = 0;
       await this.frame(0, 0); await this.wait(4);
       await this.frame(1, 1); await this.wait(4);
       await this.frame(0, 0); await this.wait(si);
@@ -186,8 +199,7 @@ export class Duel {
     const g = this.m.globals;
     if (g.port !== GameConst.EMPTY_SLOT) return "port";
     if (this.c.state?.campaign === "gaiden") {
-      const oppAddr = this.u16(0x9d46);
-      const opp = oppAddr ? personByAddr(this.m, oppAddr) : null;
+      const opp = this.fighters[1].person;
       if (opp && (opp.portrait & 0xff) === 0x87) return "cliff";
     }
     return "sea";
@@ -196,15 +208,13 @@ export class Duel {
   isAtSea(): boolean { return this.duelBgMode() === "sea"; }
 
   weaponKind(sideIdx: number): number {
-    const k = 7 * this.h;
-    return sideIdx === 0 ? this.u8(0xa020 + k) : this.u8(0xa027 - k);
+    return (sideIdx === 0 ? this.player : this.enemy).equipment.weaponKind;
   }
 
   // ================= 12612 画面 (双方姓名 / 体力 / 武器防具由 duel_hud 直接读状态显示) =================
   async screen(): Promise<void> {
     const scr = this.c.scr;
-    const m = this.m, g = m.globals, h = this.h;
-    const diP = personByAddr(m, h === 0 ? this.u16(0x9d44) : this.u16(0x9d46));
+    const g = this.m.globals, diP = this.player.person!;
     const bgMode = this.duelBgMode();
     await this.ui.stage.preloadDuelAssets({
       bgMode,
@@ -214,28 +224,28 @@ export class Duel {
     });
     scr.clear();                                                       // 07f7
     this.equip();                                                       // 12490
-    this.set8(0x9d58, 0);
     await this.enter();                                                 // 11cbd
   }
 
-  // 12490 装备 (RE_NOTES 30.18)
   equip(): void {
-    const m = this.m, k = this.h & 0xff, A = 0xa01e + 7 * k;
-    this.set8(A + 2, 0); this.set8(A + 1, 0xff); this.set8(A, 0xff); this.set16(A + 5, 0); this.set16(A + 3, 0);
+    const m = this.m;
+    const player = this.player.equipment = equipment();
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
-      const n = m.inventory(i); if (n === GameConst.EMPTY_SLOT) continue;
-      const item = m.item(n); if (!(item.kindFlags & ItemFlag.EQUIPPED)) continue;
-      const t = item.kindFlags & ItemFlag.KIND_MASK;
-      if (t < 4) { this.set8(A, n); this.set8(A + 2, t); this.set16(A + 3, item.power); }
-      if (t === 6) { this.set8(A + 1, n); this.set16(A + 5, this.u16(A + 5) + item.power); }
+      const n = m.inventory(i);
+      if (n === GameConst.EMPTY_SLOT) continue;
+      const item = m.item(n);
+      if (!(item.kindFlags & ItemFlag.EQUIPPED)) continue;
+      const kind = item.kindFlags & ItemFlag.KIND_MASK;
+      if (kind < 4) { player.weapon = n; player.weaponKind = kind; player.weaponPower = item.power; }
+      if (kind === 6) { player.armor = n; player.armorPower = (player.armorPower + item.power) & 65535; }
     }
-    const k2 = (1 - k) & 0xff, B = 0xa01e + 7 * k2, opp = personByAddr(m, this.h === 0 ? this.u16(0x9d46) : this.u16(0x9d44));
-    const a = duUmin(opp.battleLevel, 0x18) & 0xff, b = duUmin(opp.navLevel, 0x18) & 0xff;
-    const W = [0x0f, 0x07, 0x0d, 0x0c, 0x0e, 0x0b], Ar = [0x11, 0x12, 0x13, 0x13];
-    const wi = a === 0x18 ? (opp.navLevel % 3) + 3 : a >> 3;
-    const w = W[wi], wp = m.item(w); this.set8(B, w);
-    this.set8(B + 2, wp.kindFlags & ItemFlag.KIND_MASK); this.set16(B + 3, wp.power);
-    const ar = Ar[b >> 3]; this.set8(B + 1, ar); this.set16(B + 5, m.item(ar).power);
+    const enemy = this.enemy.equipment = equipment(), opp = this.enemy.person!;
+    const a = duUmin(opp.battleLevel, 24), b = duUmin(opp.navLevel, 24);
+    const weapons = [15, 7, 13, 12, 14, 11], armors = [17, 18, 19, 19];
+    const weaponId = weapons[a === 24 ? opp.navLevel % 3 + 3 : a >> 3];
+    const wp = m.item(weaponId);
+    enemy.weapon = weaponId; enemy.weaponKind = wp.kindFlags & ItemFlag.KIND_MASK; enemy.weaponPower = wp.power;
+    enemy.armor = armors[b >> 3]; enemy.armorPower = m.item(enemy.armor).power;
   }
 
   // ================= 画面的格 (由 PNG 精灵表绘制) =================
@@ -244,10 +254,10 @@ export class Duel {
   async frame(a: number, b: number): Promise<void> {
     this.viewState = {
       mode: "frame",
-      L: this.s16(0x9d4c),
+      L: this.position,
       a, b,
-      dxA: this.s16(0x9d50), dyA: this.s16(0x9d52),
-      dxB: this.s16(0x9d54), dyB: this.s16(0x9d56),
+      dxA: this.playerOffsetX, dyA: this.playerOffsetY,
+      dxB: this.enemyOffsetX, dyB: this.enemyOffsetY,
     };
     if (this.c.scr) this.c.scr.dirty = true;
     this.c.probe?.("11a4c");
@@ -258,8 +268,8 @@ export class Duel {
       mode: "apart",
       di, si,
       a, b,
-      dxA: this.s16(0x9d50), dyA: this.s16(0x9d52),
-      dxB: this.s16(0x9d54), dyB: this.s16(0x9d56),
+      dxA: this.playerOffsetX, dyA: this.playerOffsetY,
+      dxB: this.enemyOffsetX, dyB: this.enemyOffsetY,
     };
     if (this.c.scr) this.c.scr.dirty = true;
     this.c.probe?.("11b4d");
@@ -267,30 +277,30 @@ export class Duel {
 
   // 114f3 位置 = (主角那方是 9d44 ? 200 − 体力 : 体力) / 20
   pos(): void {
-    const v = this.u8(0x9c2a);
-    this.set16(0x9d4c, this.h % 2 === 0 ? Math.trunc((0xc8 - v) / 0x14) : Math.floor(v / 0x14));
+    const v = this.healthBalance;
+    this.position = this.h % 2 === 0 ? Math.trunc((0xc8 - v) / 0x14) : Math.floor(v / 0x14);
   }
 
   // ================= 11cbd 入场 =================
   async enter(): Promise<void> {
     const palette = this.c.palette!;
-    this.set16(0x9d4e, 0);
+    this.attackingIndex = 0;
     this.pos();
     this.loadAnim(0, 0); this.loadAnim(1, 0);
-    this.set16(0x9d50, 1); this.set16(0x9d54, 0xffff); this.set16(0x9d56, 0); this.set16(0x9d52, 0);
+    this.playerOffsetX = 1; this.enemyOffsetX = -1; this.enemyOffsetY = 0; this.playerOffsetY = 0;
     let di = 0x11, si = -7;
     await palette.fadeTo(palette.table("battle"));                      // bcfa (淡入战场调色盘; 循环随即停止)
     let cR = 0, cL = 0;                                                 // [bp-6] 右 (主角那方) 走的步数、[bp-8] 左 (对手)
-    while (this.s16(0x9d4c) !== si) {
+    while (this.position !== si) {
       this.frameApart(cR % 2, cL % 2, di, si);                          // 11b4d
-      const L = this.s16(0x9d4c), ax = L - si, cx = di - L;
+      const L = this.position, ax = L - si, cx = di - L;
       if (ax <= cx) { di--; cR++; }
       if (ax >= cx) { si++; cL++; }
       await this.wait(4);
     }
-    this.set16(0x9d50, 0); this.set16(0x9d54, 0);
+    this.playerOffsetX = 0; this.enemyOffsetX = 0;
     await this.frame(cR % 2, cL % 2); await this.wait(4);
-    this.set16(0x9d50, 0xffff); this.set16(0x9d54, 1);
+    this.playerOffsetX = -1; this.enemyOffsetX = 1;
     await this.frame(0, 0); await this.wait(4);
     await this.frame(1, 1); await this.wait(4);
     await this.frame(0, 0); await this.wait(4);
@@ -299,8 +309,7 @@ export class Duel {
   // ================= 出招 =================
   // 112b2 电脑: 依电脑方自己的武器种类 / 防具值决定门槛; v = random(10): < 下限 → 0, > 上限 → 2, 否则 1
   cpuMove(): void {
-    const h = this.h, p = h === 0 ? 0x9d4b : 0x9d4a;
-    const kind = h === 0 ? this.u8(0xa027) : this.u8(0xa020), armor = h === 0 ? this.u16(0xa02a) : this.u16(0xa023);
+    const { weaponKind: kind, armorPower: armor } = this.enemy.equipment;
     let lo: number, hi: number;
     switch (kind) { case 1: lo = 6; hi = 7; break; case 2: lo = 2; hi = 7; break; case 3: lo = 2; hi = 3; break; default: lo = 3; hi = 6; }
     let dlo: number, dhi: number;
@@ -309,25 +318,23 @@ export class Duel {
     const v = duS16(this.rnd(0x0a));
     if (this.side) { if (v < lo) r = 0; if (v > hi) r = 2; }
     else { if (v < dlo) r = 0; if (v > dhi) r = 2; }
-    this.set8(p, (this.u8(p) << 2) | r);
+    this.chooseMove(this.enemy, r);
   }
 
   // 11424 玩家: 主角那方是攻方 → 11394 攻击菜单, 否则 113dc 防守菜单
   async playerMove(si: number): Promise<void> {
-    const p = this.h === 0 ? 0x9d4a : 0x9d4b;
     const r = await this.ask(si, this.side === 0);
-    this.set8(p, (this.u8(p) << 2) | r);
+    this.chooseMove(this.player, r);
   }
 
   async ask(si: number, isAttack: boolean): Promise<number> {
     const picked = await this.ui.primitives.pickDuelMove(isAttack);
     if (picked != null) return picked & 0xff;
-    const title = isAttack ? 0xa06d : 0xa0a1;
-    const table = isAttack ? 0xa086 : 0xa0ba;
-    const items = [0, 2, 4].map(offset => this.ds(this.u16(table + offset)));
+    const title = `第 ${Math.trunc(si / 2) + 1} 回合：${isAttack ? "攻击" : "防御"}`;
+    const items = (isAttack ? ["劈刺", "横斩", "力劈"] : ["化解", "力敌", "闪躲"]).map(label => label);
     const printf = this.c.printf!;
     const menu = this.c.menu!;
-    printf(this.ds(title), Math.trunc(si / 2) + 1);
+    printf(title);
     let r: number;
     do r = await menu.listMenuKeep(0x46, 0xf0, items, 0); while (r === 0xff);   // 14411
     return r & 0xff;
@@ -341,43 +348,42 @@ export class Duel {
 
   // 1231f 伤害 (RE_NOTES 30.16 / 30.18)
   damage(): number {
-    const m = this.m, k = this.u16(0x9d4e);
-    const [ah, dh, attAddr, defAddr] = k === 0 ? [this.u8(0x9d4a), this.u8(0x9d4b), this.u16(0x9d44), this.u16(0x9d46)]
-      : [this.u8(0x9d4b), this.u8(0x9d4a), this.u16(0x9d46), this.u16(0x9d44)];
-    const att = personByAddr(m, attAddr), def = personByAddr(m, defAddr);
-    const aPrev = (ah & 0x0c) >> 2, dPrev = (dh & 0x0c) >> 2, dCur = dh & 3, aCur = ah & 3;
-    const b14 = this.power(att), b16 = (4 - aPrev) & 0xffff;
-    const R = 0xa01e + 7 * k;
-    let si = this.u16(R + 3) >= 1 ? 0x32 : 0;
+    const k = this.attackingIndex;
+    const attacker = this.fighters[k], defender = this.fighters[1 - k];
+    const att = attacker.person!, def = defender.person!;
+    const aPrev = attacker.previousMove, dPrev = defender.previousMove;
+    const aCur = attacker.move, dCur = defender.move;
+    const strength = this.power(att), attackPrev = (4 - aPrev) & 0xffff;
+    const weapon = attacker.equipment;
+    let si = weapon.weaponPower >= 1 ? 50 : 0;
     si = (si + aCur * 0x19) & 0xffff;
-    if ((((this.u8(R + 2) - aCur) & 0xff) - 1 & 0xff) === 0) si = (si + this.u16(R + 3)) & 0xffff;
-    const t = (((this.u16(R + 3) + b14) & 0xffff) * b16) & 0xffff;
-    const b0c = Math.floor((Math.imul(t >>> 2, si) & 0xffff) / 100);   // mul si 后 sub dx, dx 再 div: 只用乘积的低 16 比特
-    const b10 = ((4 - dPrev) << 1) & 0xffff;
-    const b12 = (dCur * 2 + 5) & 0xffff;
-    const armor = this.u16((0xa02a - 7 * k) & 0xffff), b8 = armor >>> 1;
-    const b0a = (Math.imul(2 - dCur, 5) + armor + duUmin(def.battleLevel, 0x14)) & 0xffff;
+    if ((((weapon.weaponKind - aCur) & 0xff) - 1 & 0xff) === 0) si = (si + weapon.weaponPower) & 0xffff;
+    const t = (((weapon.weaponPower + strength) & 0xffff) * attackPrev) & 0xffff;
+    const attack = Math.floor((Math.imul(t >>> 2, si) & 0xffff) / 100);   // mul si 后 sub dx, dx 再 div: 只用乘积的低 16 比特
+    const defendPrev = ((4 - dPrev) << 1) & 0xffff;
+    const defendMove = (dCur * 2 + 5) & 0xffff;
+    const armor = defender.equipment.armorPower, halfArmor = armor >>> 1;
+    const defense = (Math.imul(2 - dCur, 5) + armor + duUmin(def.battleLevel, 0x14)) & 0xffff;
     const cx = this.rnd(att.battleLevel >> 1);
-    const q = Math.trunc(duS16(Math.imul(duS16((100 - b0a) & 0xffff), duS16(b0c)) & 0xffff) / 100) & 0xffff;
+    const q = Math.trunc(duS16(Math.imul(duS16((100 - defense) & 0xffff), duS16(attack)) & 0xffff) / 100) & 0xffff;
     let dmg = (cx + duUmin(q, 0x32)) & 0xffff;
     const roll = this.rnd(100);
-    if (((Math.imul(b12, b10) - b8) & 0xffff) >= roll) dmg = 0;        // jb: 门槛 < random(100) 才打中
+    if (((Math.imul(defendMove, defendPrev) - halfArmor) & 0xffff) >= roll) dmg = 0;        // jb: 门槛 < random(100) 才打中
     return dmg;
   }
 
   // ================= 12176 双方出招的动画 =================
   async anim(dmg: number): Promise<void> {
-    const h = this.h;
-    let r1 = (h === 0 ? this.u8(0x9d4a) : this.u8(0x9d4b)) & 3, r2 = (h === 0 ? this.u8(0x9d4b) : this.u8(0x9d4a)) & 3, hd: number;
+    let r1: number = this.player.move, r2: number = this.enemy.move, hd: number;
     if (this.side === 0) { r2 += 3; hd = 0; } else { r1 += 3; hd = 1; }
     this.loadAnim(0, r1 + 1); this.loadAnim(1, r2 + 1);                // 117b7
     const n = dmg < 1 ? 6 : 4;
     for (let si = 0; si < n; si++) {
       const a = DU_ANIM[r1][si], b = DU_ANIM[r2][si];
-      this.set16(0x9d50, (a >> 4) - 1); this.set16(0x9d54, -((b >> 4) - 1));
-      this.set16(0x9d56, 0); this.set16(0x9d52, 0);
-      let fa = a & 0x0f, fb = b & 0x0f;
-      if (dmg && si >= 3) { if (hd) { fa = 2; this.set16(0x9d52, 0xfff8); } else { fb = 2; this.set16(0x9d56, 0xfff8); } }
+      this.playerOffsetX = a.dx; this.enemyOffsetX = -b.dx;
+      this.enemyOffsetY = 0; this.playerOffsetY = 0;
+      let fa = a.frame, fb = b.frame;
+      if (dmg && si >= 3) { if (hd) { fa = 2; this.playerOffsetY = -8; } else { fb = 2; this.enemyOffsetY = -8; } }
       await this.frame(fa, fb);
       if (si === 3) {
         this.c.sfx?.voice(dmg ? 0x0bd6 : 0x0bc0); this.c.sfx?.note(0x30);   // 122dc: 效果音 9768(DS:0bd6 打中 / 0bc0) + 9804(0x30), 不放键
@@ -399,30 +405,30 @@ export class Duel {
   // 12149
   async result(dmg: number): Promise<0 | 1> {
     if (dmg && (await this.hit(dmg))) return 1;
-    this.set16(0x9d50, 0xffff); this.set16(0x9d54, 1); this.set16(0x9d56, 0); this.set16(0x9d52, 0);
+    this.playerOffsetX = -1; this.enemyOffsetX = 1; this.enemyOffsetY = 0; this.playerOffsetY = 0;
     await this.frame(0, 0);
     return 0;
   }
 
   // 11fae 扣血 → 分出胜负 → 11e6b; 否则依位置移动 (每格闪伤害数字)
   async hit(dmg: number): Promise<0 | 1> {
-    const old = this.s16(0x9d4c), v = this.u8(0x9c2a);
-    if (this.u16(0x9d4e) === 0) this.set8(0x9c2a, duUmin(v + dmg, 0xc8));
-    else this.set8(0x9c2a, v - duUmin(dmg, v));
+    const old = this.position, v = this.healthBalance;
+    if (this.attackingIndex === 0) this.healthBalance = duUmin(v + dmg, 0xc8);
+    else this.healthBalance = v - duUmin(dmg, v);
     this.pos();
-    const L = this.s16(0x9d4c);
-    if (this.u8(0x9c2a) === 0 || this.u8(0x9c2a) === 0xc8) { await this.knock(dmg); return 1; }
+    const L = this.position;
+    if (this.healthBalance === 0 || this.healthBalance === 0xc8) { await this.knock(dmg); return 1; }
     const step = old > L ? -1 : 1, p = this.side;
-    this.set16(0x9d4c, old);
+    this.position = old;
     let si = 0;
-    while (this.s16(0x9d4c) !== L) {
+    while (this.position !== L) {
       const fa = p === 0 ? si % 2 : 2, fb = p === 0 ? 2 : si % 2;
-      this.set16(0x9d52, p === 0 ? 0 : -((si % 2) << 3)); this.set16(0x9d56, p === 0 ? -((si % 2) << 3) : 0);
+      this.playerOffsetY = p === 0 ? 0 : -((si % 2) << 3); this.enemyOffsetY = p === 0 ? -((si % 2) << 3) : 0;
       await this.frame(fa, fb);
       await this.wait(4);
-      si++; this.set16(0x9d4c, this.s16(0x9d4c) + step);
+      si++; this.position = this.position + step;
     }
-    this.set16(0x9d56, 0); this.set16(0x9d52, 0);
+    this.enemyOffsetY = 0; this.playerOffsetY = 0;
     await this.frame(p >= 1 ? 3 : 0, p < 1 ? 3 : 0);
     for (let i = 0; i < 4; i++) await this.wait(4);                    // 11dcc 伤害数字闪烁 (duel_hud 显示)
     return 0;
@@ -443,14 +449,14 @@ export class Duel {
     let b8 = 0;
     for (let si = 0; si < 7; si++) {
       const fa = di === 0 ? si % 2 : 2, fb = di === 0 ? 2 : si % 2;
-      if (di) this.set16(0x9d52, this.u16(0x9d52) + b8);
-      if (!di) this.set16(0x9d56, this.u16(0x9d56) + b8);
+      if (di) this.playerOffsetY = this.playerOffsetY + b8;
+      if (!di) this.enemyOffsetY = this.enemyOffsetY + b8;
       await this.frame(fa, fb);
       b8 = si >= 3 ? 8 : -8;
       await this.wait(4);
-      this.set16(0x9d4c, this.s16(0x9d4c) + step);
+      this.position = this.position + step;
     }
-    this.set16(0x9d56, 0); this.set16(0x9d52, 0);
+    this.enemyOffsetY = 0; this.playerOffsetY = 0;
     await this.frame(di >= 1 ? 3 : 0, di < 1 ? 3 : 0);
     await this.wait(4);
     for (let i = 0; i < 0x10; i++) {
@@ -464,15 +470,15 @@ export class Duel {
     const m = this.m;
     const textOut = this.c.textOut!;
     const menu = this.c.menu!;
-    const opp = personByAddr(m, ax ? this.u16(0x9d46) : this.u16(0x9d44));
+    const opp = this.fighters[ax ? 1 : 0].person!;
     const H = m.heroPerson();
     let n: number;
-    if ((ax === 0 && this.u8(0x9c2a) === 0) || (ax !== 0 && this.u8(0x9c2a) === 0xc8)) {
+    if ((ax === 0 && this.healthBalance === 0) || (ax !== 0 && this.healthBalance === 0xc8)) {
       if (!(await this.ui.primitives.showStoryCard(() => ({
         picId: null,
-        text: toSimp(decodeCleanCstr(this.c.codec, this.ds(0xa11c))),
+        text: "击败对手。",
       })))) {
-        textOut.puts(this.ds(0xa11c)); await menu.waitPrompt();          // 147ab
+        textOut.puts("击败对手。"); await menu.waitPrompt();
       }
       n = (10 * opp.battleLevel) & 0xffff;
     } else n = (3 * opp.battleLevel) & 0xffff;
@@ -511,28 +517,29 @@ async function resolveBattleDuel(b: DuelBattleHost, ax: number, T: number): Prom
   if (!ax) {
     if (!(await ui.primitives.showStoryCard(() => ({
       picId: null,
-      text: toSimp(decodeCleanCstr(b.c.codec, d.ds(0xa12e))),
+      text: "敌舰队船长要与我们船长决斗。",
     })))) {
-      b.msgArea(); b.c.printf!(d.ds(0xa12e)); await b.c.menu!.waitPrompt();  // c2ee、a12e、147ab
+      b.msgArea(); b.c.printf!("敌舰队船长要与我们船长决斗。"); await b.c.menu!.waitPrompt();
     }
-    const B = b.u16(0x9bc2);
-    if (b.u16(B) !== b.u16(0x9c2c)) b.set8(0x9c2a, 0x64);
-    b.set16(0x9c2c, b.u16(B));
+    const B = b.combat.activeShipId;
+    if (b.combat.ship(B).captainRef !== b.combat.duelOpponentRef) b.combat.duelHealth = (0x64) & 255;
+    b.combat.duelOpponentRef = (b.combat.ship(B).captainRef) & 65535;
   } else {
-    if (b.u16(0x9c2c) !== b.u16(T)) b.set8(0x9c2a, 0x64);
-    b.set16(0x9c2c, b.u16(T));
+    if (b.combat.duelOpponentRef !== b.combat.ship(T).captainRef) b.combat.duelHealth = (0x64) & 255;
+    b.combat.duelOpponentRef = (b.combat.ship(T).captainRef) & 65535;
   }
   const prevStage = ui.stage.pushStage();
   await b.fadeOutField();                                               // bd26
-  d.set16(0x9d44, b.u16(b.u16(0x9bc2))); d.set16(0x9d46, b.u16(T)); d.set16(0x9d48, ax < 1 ? 1 : 0);
+  d.configure(personByRef(b.c.state.model, b.combat.ship(b.combat.activeShipId).captainRef), personByRef(b.c.state.model, b.combat.ship(T).captainRef), ax < 1 ? DuelSide.Computer : DuelSide.Player, b.combat.duelHealth);
   await d.body();                                                       // 12998
   await d.exp(ax);                                                      // 12a93
-  const v = b.u8(0x9c2a);
+  const v = d.healthBalance;
+  b.combat.duelHealth = (v) & 255;
   if (v === 0 || v === 0xc8) {
     if (ax) {
-      if (!(b.u8(T + 0x0d) & 0xc0)) b.set8(0x9bfb, v < 1 ? 7 : 6);
-      else shipSlotByAddr(b.c.state.model, b.u16(T + 2)).crew = 0;       // 原版 12c52 写真实船位，不是海战工作区
-    } else b.set8(0x9bfb, v < 1 ? 6 : 7);
+      if (!(b.combat.ship(T).affiliation & 0xc0)) b.combat.endReason = (v < 1 ? 7 : 6) & 255;
+      else shipSlotByRef(b.c.state.model, b.combat.ship(T).slotRef).crew = 0;       // 原版 12c52 写真实船位，不是海战工作区
+    } else b.combat.endReason = (v < 1 ? 6 : 7) & 255;
   }
   const { palette, scr } = b.c;
   await palette!.fadeBlack();                                            // 99f2
@@ -545,12 +552,12 @@ async function resolveBattleDuel(b: DuelBattleHost, ax: number, T: number): Prom
 }
 
 // ================= 剧本命令 E8 (32377 → 0fea:2ca9 = 12b49) =================
-// sc: Scenario; person: 人物编号 (命令的操作数); duelVar: 外传 3 字节 E8 附带变量值 (初始血量平衡)
-export function duelFromScenario(sc: DuelScenarioHost, person: number, duelVar?: number): Promise<void> {
-  return withCombatSession(sc.c, () => resolveScenarioDuel(sc, person, duelVar));
+// sc: StorySession; person: 人物编号 (命令的操作数); duelVar: 外传 3 字节 E8 附带变量值 (初始血量平衡)
+export function duelFromStory(sc: DuelStoryHost, person: number, duelVar?: number): Promise<void> {
+  return withCombatSession(sc.c, () => resolveStoryDuel(sc, person, duelVar));
 }
 
-async function resolveScenarioDuel(sc: DuelScenarioHost, person: number, duelVar?: number): Promise<void> {
+async function resolveStoryDuel(sc: DuelStoryHost, person: number, duelVar?: number): Promise<void> {
   const c = sc.c, m = c.state.model, g = m.globals, scene = sc.scene ?? undefined, P = scene?.P ?? c.portAssets!;
   const opp = m.person(person & 0xff);
   const isGaiden = c.state?.campaign === "gaiden";
@@ -559,9 +566,8 @@ async function resolveScenarioDuel(sc: DuelScenarioHost, person: number, duelVar
   const d = new Duel(c, P);
   d.scene = scene;
   await c.palette!.fadeBlack();                                          // 99f2
-  d.set16(0x9d44, m.heroPerson().addr); d.set16(0x9d46, opp.addr); d.set16(0x9d48, 0);
   const initHp = isGaiden && typeof duelVar === "number" && duelVar > 0 && duelVar < 200 ? duelVar : 0x64;
-  d.set8(0x9c2a, initHp);
+  d.configure(m.heroPerson(), opp, DuelSide.Player, initHp);
   await d.body();                                                       // 12998
   // 外传剧本通过 sys#6 读取真实体力：0 是败北结局，1 是尚可再战。
   await c.palette!.fadeBlack();                                          // 99f2
@@ -574,7 +580,7 @@ async function resolveScenarioDuel(sc: DuelScenarioHost, person: number, duelVar
     if (c.scr) c.scr.dirty = true;
   } else {
     scene?.loadPort?.();                                                // 88e9
-    if (scene?.interior) await scene.interior(sc.b876);                 // 8ebc([b876])
+    if (scene?.interior) await scene.interior(sc.buildingKind);                 // 8ebc([b876])
   }
   await c.palette!.fadeToTarget();                                       // 99e8
 }

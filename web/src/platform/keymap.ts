@@ -1,4 +1,4 @@
-// keymap.ts — 浏览器 KeyboardEvent.code -> PC BIOS (扫描码, ASCII)
+// platform/keymap.ts — 浏览器 KeyboardEvent.code -> PC BIOS (扫描码, ASCII)
 // 原版每次检查键盘时把 NumLock 强制打开 (seg0:2aaf: BDA[17h] |= 20h), 所以数字键盘一律送出数字字符。
 const T: Record<string, readonly [number, number]> = {
   Escape: [0x01, 0x1b], Digit1: [0x02, 0x31], Digit2: [0x03, 0x32], Digit3: [0x04, 0x33], Digit4: [0x05, 0x34],

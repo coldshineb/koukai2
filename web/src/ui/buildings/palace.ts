@@ -1,9 +1,9 @@
+import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/palace.ts — 王宫一体化工作台
 import { GameConst, ShipSlotFlag } from "../../model/flags.ts";
-import { getCountryExtra, getWorkState, writeShipName } from "../../model/world_helpers.ts";
-import { mainEnding } from "../../game/endgame.ts";
-import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
-import { encodeUtf8FieldBytes } from "../../text/utf8_cstr.ts";
+import { getCountryExtra, getWorkState } from "../../model/world_helpers.ts";
+import { mainEnding } from "../../app/endgame.ts";
+import { cleanText } from "../../text/text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import type { Palace } from "../../scenes/palace.ts";
@@ -13,10 +13,10 @@ import { capMsg, createWorkbenchShell, fmtMoneyPill, plS16, plUmax, plUmin } fro
 // ============================================================================
 export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
   const b = palace.b, c = palace.c, m = palace.m;
-  const g = m.globals, hd = m.heroInfo(), codec = c.codec, art = c.art;
-  const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
+  const g = m.globals, hd = m.heroInfo(), art = c.art;
+  const portName = cleanText(m.port(b.port).name);
   const K = palace.kingRec;
-  const kingName = decodeCleanCstr(codec, K.nameBytes);
+  const kingName = cleanText(K.name);
   const kingPortraitUrl = art?.portraitUrl?.(K.portrait & 0xff) ?? null;
 
   const t = hd.rank;
@@ -38,7 +38,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
       B[k] += Math.imul(P.region & 8 ? 2 : 1, E.commerce);
       if (E.regionGroup === sel && (P.region & 7) === n) {
         ports.push({
-          name: decodeCleanCstr(codec, P.nameBytes),
+          name: cleanText(P.name),
           inf: E.getInfluence(P.region & 7),
           ind: E.industry,
           com: E.commerce,
@@ -51,12 +51,12 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
     else if (sel === 3) ok = (a(2) || a(4)) && a(3);
     else if (sel <= 7) { ok = true; for (let i = 4; i <= sel; i++) if (!a(i)) ok = false; }
     const summary = ports.length === 0
-      ? toSimp(c.composeText!(t => { t.message(0x1d1 + sel); t.message(0x1c7); }).trim())
-      : toSimp(c.composeText!(t => {
-          t.message(0x1d1 + sel);
-          if (ok) t.message(0x1c9, Math.trunc(B[n * 8 + sel] / palace.div[sel]));
-          else t.message(0x1c8);
-        }).trim());
+      ? c.composeText!(t => { t.message(MessageId.EuropeRegion + sel); t.message(MessageId.NoNationalPorts); }).trim()
+      : c.composeText!(t => {
+          t.message(MessageId.EuropeRegion + sel);
+          if (ok) t.message(MessageId.RegionalRevenue, Math.trunc(B[n * 8 + sel] / palace.regionIncomeDivisors[sel]));
+          else t.message(MessageId.TradeRouteInterrupted);
+        }).trim();
     return { ports, summary };
   };
 
@@ -86,9 +86,9 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
         shell.toastEl.textContent = notice;
 
         const same = palace.same(7);
-        const c5e = g.commonChap;
+        const chap = g.commonChap;
         const wk = getWorkState(m);
-        const canNaturalize = !(same || (c5e !== 0 && c5e !== GameConst.EMPTY_SLOT && plS16(wk.curKind) >= 6) || (wk.flags & 6));
+        const canNaturalize = !(same || (chap !== 0 && chap !== GameConst.EMPTY_SLOT && plS16(wk.curKind) >= 6) || (wk.flags & 6));
         const tabs = UI_STR.palaceTabs.map((label, idx) => ({
           label,
           disabled: idx === 3 && !same,
@@ -147,7 +147,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
           }
           let portCount = 0;
           for (let q = 0; q < 100; q++) if ((m.port(q).region & 7) === palace.nation) portCount++;
-          const titleStr = hd.rank ? decodeCleanCstr(codec, g.hero === 5 ? b.T.ottomanTitles[hd.rank] : b.T.titles[hd.rank]) : "平民";
+          const titleStr = hd.rank ? cleanText(g.hero === 5 ? b.T.ottomanTitles[hd.rank] : b.T.titles[hd.rank]) : "平民";
           const standing = hd.getCountryStanding(palace.nation);
           const meta = document.createElement("div");
           meta.style.cssText = "display:flex;flex-direction:column;gap:4px;";
@@ -395,9 +395,9 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
               }
             }
             const tmpl = m.ship(country.aidShipType + 40);
-            aidShipName = decodeCleanCstr(codec, tmpl.nameBytes);
+            aidShipName = cleanText(tmpl.name);
             aidNamingOpen = true;
-            notice = `${capMsg(c, 0x1d0, tmpl.nameBytes)}\n${capMsg(c, 0x22b)}`;
+            notice = `${capMsg(c, 0x1d0, tmpl.name)}\n${capMsg(c, 0x22b)}`;
             render();
           });
 
@@ -405,7 +405,7 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
 
           if (aidNamingOpen) {
             const tmpl = m.ship(country.aidShipType + 40);
-            const shipTypeName = decodeCleanCstr(codec, tmpl.nameBytes);
+            const shipTypeName = cleanText(tmpl.name);
             const card = document.createElement("div");
             card.className = "uw2-action-box";
             card.style.cssText = "margin-top:6px;padding:12px;border-radius:8px;background:rgba(255,252,242,0.85);border:1px solid rgba(154,119,56,0.34);";
@@ -441,10 +441,10 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
             okBtn.textContent = "确认";
             okBtn.addEventListener("click", () => {
               const trimmed = inp.value.trim();
-              const nameBytes = trimmed ? encodeUtf8FieldBytes(trimmed, 14) : tmpl.nameBytes;
+              const name = trimmed || tmpl.name;
               const shipIdx = palace.makeShip(country.aidShipType);
               country.aidShipCount--;
-              if (typeof shipIdx === "number") writeShipName(m.ship(shipIdx), nameBytes);
+              if (typeof shipIdx === "number") m.ship(shipIdx).name = name;
               b.p.panels();
               aidNamingOpen = false;
               notice = `${capMsg(c, 0x228)}\n${capMsg(c, 0x1cf)}`;

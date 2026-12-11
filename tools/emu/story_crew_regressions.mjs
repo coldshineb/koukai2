@@ -1,5 +1,6 @@
+import { readAssetJson } from "./assets.mjs";
+import readWorldSeed from "./world_seed.cjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
 
@@ -9,39 +10,23 @@ const code = buildSync({
     resolveDir: root,
     contents: `
       export { GameState } from "./web/src/model/state.ts";
-      export { GameClock } from "./web/src/game/clock.ts";
-      export { Scenario, ENV_HERO } from "./web/src/game/scenario.ts";
-      export { Title } from "./web/src/game/title.ts";
-      export { Font } from "./web/src/text/font.ts";
-      export { TextCodec, encodeState } from "./web/src/data/state_data.ts";
-      export { createSaveSlotV2, v2ToStateBytes } from "./web/src/save/format.ts";
+      export { GameClock } from "./web/src/app/clock.ts";
+      export { StorySession, ENV_HERO } from "./web/src/game/story/session.ts";
+      export { Title } from "./web/src/app/title.ts";
+      export { createNamedSaveSlot, namedWorldFromSave } from "./web/src/save/format.ts";
       export { getPartySalaryUnit, setPartySalaryUnit } from "./web/src/model/world_helpers.ts";
     `,
   },
   bundle: true, write: false, platform: "node", format: "esm",
 }).outputFiles[0].text;
 const M = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
-const asset = path => JSON.parse(readFileSync(new URL("../../web/assets/" + path, import.meta.url), "utf8"));
-const schema = asset("data/schema.json");
-const charmap = asset("font/charmap.json");
-const codec = new M.TextCodec(charmap);
-const font = new M.Font().loadCharmap(charmap);
-const base = M.encodeState(asset("data/world.json"), schema, codec);
-const scenarioData = { story: { 2: asset("scenario/story2.json") } };
+const asset = path => readAssetJson(new URL("../../web/assets/" + path, import.meta.url));
+
+const base = readWorldSeed("data/world.json");
+const storyData = { story: { 2: asset("scenario/story2.json") } };
 const GIDEON = 73, EMPTY = 0xff, HERO_FLEET = 10;
-const queueStart = 0x0d4e, queueMagic = 0x0d5a;
-
-// Keep the reserved save words out of future raw script operands.
-for (const [dir, count] of [["scenario", 6], ["gaiden/scenario", 2]]) {
-  for (let i = 1; i <= count; i++) {
-    const snr = JSON.stringify(asset(`${dir}/snr${i}.json`));
-    assert.doesNotMatch(snr, /"(?:var|ptr|index_var|var_goods|var_amount)":(?:56|57|58|59|62)\b/,
-      `${dir}/snr${i} uses a story-crew save word`);
-  }
-}
-
 function makeState(full) {
-  const st = new M.GameState(base, schema), m = st.model;
+  const st = M.GameState.fromCurrentState(structuredClone(base)), m = st.model;
   Object.assign(m.globals, { hero: 1, heroChap: 1, heroSec: 4, options: 0x42, port: EMPTY });
   m.heroPerson().fleet = HERO_FLEET;
   for (let i = 0; i < 30; i++) m.setPartyCrew(i, full ? 6 + i : EMPTY);
@@ -62,15 +47,14 @@ function makeContext(st, modern) {
   const noop = () => {};
   const host = {
     openWindow: noop, closeWindow: noop, clearWindowText: noop, selectWindow: noop,
-    drawFace: noop, showText: bytes => displayed.push(codec.decode(bytes)),
+    drawFace: noop, showText: text => displayed.push(text),
     waitKey: noop, selectMenu: () => EMPTY, playMusic: noop, showPicture: noop,
     confirmYesNo: () => true, refreshPanels: noop, recalcFleetStrength: () => true,
     resumeFleet: () => true, runDuel: noop, triggerEnding: noop,
-    ...(modern && { showTextUtf8: text => displayed.push(text) }),
   };
   const ctx = {
-    state: st, codec, font, sys: {},
-    rt: { year: 22, month: 4, day: 10, time: 18 }, scenarioData, scenarioHost: host,
+    state: st, sys: {},
+    rt: { year: 22, month: 4, day: 10, time: 18 }, storyData, storyHost: host,
     palette: { fadeState: 7, selectTimePalette: noop, fadeToTarget: noop, setTarget: noop, T: {} },
   };
   return { ctx, displayed };
@@ -78,22 +62,17 @@ function makeContext(st, modern) {
 
 async function playBattleAftermath(st, modern) {
   const { ctx, displayed } = makeContext(st, modern);
-  const sc = new M.Scenario(ctx);
+  const sc = new M.StorySession(ctx);
   assert.equal(await sc.check(M.ENV_HERO, 162, 0), 1, "Catarina 1-4's post-battle SNR2 trigger");
-  assert.equal(sc.runner.handler.entryAt, 23, "execute the actual Gideon recruitment handler");
+  assert.equal(sc.runner.handler, storyData.story[2].chapters[1].sections[4].handlers.h_23, "execute the actual Gideon recruitment handler");
   await sc.run(M.ENV_HERO);
   assert.deepEqual([st.model.globals.heroChap, st.model.globals.heroSec], [2, 0]);
   return displayed;
 }
 
 function roundTrip(st) {
-  const save = M.createSaveSlotV2(0, st.exportSaveBytes(), undefined, schema, codec, { baseStateBytes: base });
-  const disk = JSON.parse(JSON.stringify(save)).state;
-  const bytes = M.v2ToStateBytes(disk, schema, codec, base);
-  assert.equal(bytes.length, base.length, "portable V2 didn't change the DOS slot size");
-  const loaded = new M.GameState(base, schema);
-  new M.Title(makeContext(loaded, false).ctx).applyLoad(bytes);
-  return loaded;
+  const save=M.createNamedSaveSlot(0,st.captureNamedState());
+  return M.GameState.fromCurrentState(M.namedWorldFromSave(JSON.parse(JSON.stringify(save)).state));
 }
 
 async function tickInPort(st) {
@@ -108,7 +87,7 @@ async function tickInPort(st) {
   await playBattleAftermath(st, false);
   assert.deepEqual(roster(m), [GIDEON, ...Array(29).fill(EMPTY)]);
   assert.deepEqual(gideon(m), { role: 6, fleet: HERO_FLEET, stayPort: m.heroPerson().stayPort });
-  assert.equal(st.u16(queueMagic), 0, "normal DOS path creates no extension marker");
+  assert.ok(st.session.runtime.pendingStoryCrew.every(id=>id===255));
   m.person(GIDEON).role = 4;
   M.setPartySalaryUnit(m, 0, 5);
   Object.assign(m.globals, { heroChap: 1, heroSec: 4 });
@@ -121,10 +100,10 @@ async function tickInPort(st) {
 for (const modern of [false, true]) {
   const st = makeState(true), before = roster(st.model), reserved = gideon(st.model);
   const shown = await playBattleAftermath(st, modern);
-  assert.ok(shown.some(s => s.includes("同伴名單已滿")), "full roster notice uses either host");
+  assert.ok(shown.some(s => s.includes("同伴名单已满")), "full roster notice uses either host");
   assert.deepEqual(roster(st.model), before);
   assert.deepEqual(gideon(st.model), reserved, "waiting recruits have no partial role/fleet mutation");
-  assert.equal(st.u8(queueStart), GIDEON + 1);
+  assert.equal(st.session.runtime.pendingStoryCrew[0], GIDEON);
   const loaded = roundTrip(st), m = loaded.model;
   assert.deepEqual(roster(m), before);
   assert.deepEqual(gideon(m), reserved);
@@ -135,24 +114,7 @@ for (const modern of [false, true]) {
   assert.deepEqual(roster(m), before, "the vacancy goes to Gideon without replacing anyone else");
   assert.deepEqual(gideon(m), { role: 6, fleet: HERO_FLEET, stayPort: m.heroPerson().stayPort });
   assert.equal(M.getPartySalaryUnit(m, 11), 0, "do not inherit stale salary");
-  assert.equal(loaded.u16(queueMagic), 0, "draining the queue clears its signature");
+  assert.ok(loaded.session.runtime.pendingStoryCrew.every(id=>id===255));
 }
 
-for (const full of [false, true]) {
-  const damaged = makeState(full), m = damaged.model;
-  Object.assign(m.globals, { heroChap: 2, heroSec: 0 });
-  Object.assign(m.person(GIDEON), { role: 6, fleet: HERO_FLEET, stayPort: m.heroPerson().stayPort });
-  const loaded = roundTrip(damaged), n = loaded.model;
-  if (full) {
-    assert.deepEqual(roster(n), roster(m), "migration does not evict an existing companion");
-    assert.deepEqual(gideon(n), { role: 0, fleet: 0xfe, stayPort: EMPTY });
-    n.setPartyCrew(2, EMPTY);
-    await tickInPort(loaded);
-  }
-  assert.ok(roster(n).includes(GIDEON), "restore Gideon from previously affected saves");
-  assert.equal(n.person(GIDEON).role, 6);
-  assert.equal(n.person(GIDEON).fleet, HERO_FLEET);
-  assert.equal(loaded.u16(queueMagic), 0);
-}
-
-console.log("OK: actual SNR2 recruitment, modern/legacy roster-full notice, V2 queue, retry, migration, and no duplicate/demotion.");
+console.log("OK: actual SNR2 recruitment, roster-full notice, named queue, retry, and no duplicate/demotion.");

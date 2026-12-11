@@ -1,0 +1,578 @@
+/* ui/theme/08_mobile_1.css — 移动端 / Android 触屏适配（由 ui/theme.css 按编号顺序 @import；顺序即层叠顺序，不要调换） */
+/* ---------------- 移动端 / Android 触屏适配 ---------------- */
+.uw2-platform-android #uw2-fs-btn {
+  display: none;
+}
+
+.uw2-touch-hud {
+  position: absolute;
+  inset: var(--uw2-safe-top) var(--uw2-safe-right) var(--uw2-safe-bottom) var(--uw2-safe-left);
+  pointer-events: none;
+  z-index: 32;
+}
+
+body[data-uw2-title-active="1"] .uw2-touch-hud,
+body[data-uw2-modal="open"] .uw2-touch-hud,
+body[data-uw2-dialog-choice="open"] .uw2-touch-hud {
+  display: none;
+}
+
+.uw2-touch-actions {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.uw2-touch-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(200, 162, 88, 0.52);
+  background: rgba(9, 19, 34, 0.72);
+  color: var(--uw2-parchment);
+  font-size: 12px;
+  font-weight: 600;
+  backdrop-filter: blur(4px);
+  touch-action: manipulation;
+}
+
+.uw2-touch-pill.active {
+  background: rgba(200, 162, 88, 0.34);
+  border-color: var(--uw2-gold-bright);
+  color: var(--uw2-gold-bright);
+}
+
+.uw2-touch-dpad {
+  position: absolute;
+  left: 14px;
+  bottom: 106px;
+  width: 156px;
+  height: 156px;
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.uw2-touch-dpad[hidden] {
+  display: none;
+}
+
+.uw2-dpad-btn {
+  border-radius: 10px;
+  border: 1.5px solid rgba(200, 162, 88, 0.62);
+  background: rgba(9, 19, 34, 0.72);
+  color: var(--uw2-gold-bright);
+  font-size: 18px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.uw2-dpad-btn.active {
+  background: rgba(200, 162, 88, 0.45);
+}
+
+.uw2-dpad-up { grid-column: 2; grid-row: 1; }
+.uw2-dpad-left { grid-column: 1; grid-row: 2; }
+.uw2-dpad-right { grid-column: 3; grid-row: 2; }
+.uw2-dpad-down { grid-column: 2; grid-row: 3; }
+
+@media (max-width: 980px), (pointer: coarse), (max-height: 540px) {
+  :root {
+    --uw2-topbar-h: 34px;
+  }
+  #uw2-topbar {
+    height: calc(var(--uw2-topbar-h) + var(--uw2-safe-top));
+    flex: 0 0 calc(var(--uw2-topbar-h) + var(--uw2-safe-top));
+    padding: var(--uw2-safe-top) max(10px, var(--uw2-safe-right)) 0 max(10px, var(--uw2-safe-left));
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #uw2-topbar::-webkit-scrollbar {
+    display: none;
+  }
+  .uw2-brand {
+    font-size: 13px;
+    letter-spacing: 1px;
+  }
+  .uw2-controls {
+    gap: 8px;
+  }
+  .uw2-slider-wrap .uw2-slider {
+    width: 48px;
+  }
+  .uw2-btn {
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+  .uw2-modal-backdrop {
+    padding: max(6px, var(--uw2-safe-top)) max(6px, var(--uw2-safe-right)) max(6px, var(--uw2-safe-bottom)) max(6px, var(--uw2-safe-left));
+  }
+  .uw2-modal {
+    max-width: calc(100vw - 12px - var(--uw2-safe-left) - var(--uw2-safe-right));
+    max-height: calc(100vh - 10px - var(--uw2-safe-top) - var(--uw2-safe-bottom));
+  }
+  .uw2-modal.uw2-modal-wide:not(.uw2-land-hub):not(.uw2-order-menu):has(
+    > .uw2-modal-toolbar,
+    > .uw2-bld-banner,
+    > .uw2-modal-body > .uw2-tabs,
+    > .uw2-modal-body > .uw2-pane,
+    > .uw2-modal-body > .uw2-tut-content,
+    > .uw2-modal-body > .uw2-list-col,
+    > .uw2-modal-body > .uw2-wharf-grid,
+    > .uw2-modal-body > .uw2-slot-list,
+    > .uw2-modal-body > .uw2-exp-list,
+    > .uw2-modal-body > .uw2-split .uw2-list-col,
+    > .uw2-modal-body > .uw2-split .uw2-wharf-grid,
+    > .uw2-modal-body > .uw2-split .uw2-slot-list,
+    > .uw2-modal-body > .uw2-split .uw2-exp-list
+  ),
+  .uw2-modal.uw2-modal-md:not(.uw2-land-hub):not(.uw2-order-menu):has(
+    > .uw2-modal-toolbar,
+    > .uw2-bld-banner,
+    > .uw2-modal-body > .uw2-tabs,
+    > .uw2-modal-body > .uw2-pane,
+    > .uw2-modal-body > .uw2-list-col,
+    > .uw2-modal-body > .uw2-wharf-grid,
+    > .uw2-modal-body > .uw2-slot-list,
+    > .uw2-modal-body > .uw2-exp-list,
+    > .uw2-modal-body > .uw2-split .uw2-list-col,
+    > .uw2-modal-body > .uw2-split .uw2-wharf-grid,
+    > .uw2-modal-body > .uw2-split .uw2-slot-list,
+    > .uw2-modal-body > .uw2-split .uw2-exp-list
+  ) {
+    height: min(calc(95vh - var(--uw2-safe-top) - var(--uw2-safe-bottom)), 720px);
+  }
+  .uw2-modal-header {
+    padding: 7px 12px;
+  }
+  .uw2-modal-toolbar {
+    padding: 6px 12px;
+  }
+  .uw2-modal-body {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .uw2-action-box {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .uw2-split {
+    gap: 10px;
+  }
+  .uw2-split.narrow-left {
+    grid-template-columns: clamp(148px, 28vw, 210px) 1fr;
+  }
+  .uw2-modal-footer {
+    padding: 8px 14px;
+  }
+  .uw2-modal-body > .uw2-list-col,
+  .uw2-split > .uw2-list-col,
+  .uw2-action-box > .uw2-list-col,
+  .uw2-exp-list {
+    min-height: 80px;
+  }
+  .uw2-pane:has(> .uw2-action-box, > .uw2-step-row) > :is(.uw2-list-col, .uw2-wharf-grid) {
+    min-height: 80px;
+  }
+  .uw2-bld-banner {
+    min-height: 58px;
+    padding: 6px 12px;
+  }
+  .uw2-bld-art {
+    width: 72px;
+    height: 54px;
+  }
+  .uw2-row-card {
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+  .uw2-hud-tl-wrap {
+    top: 6px;
+    left: 8px;
+    gap: 4px;
+  }
+  .uw2-hud-tl {
+    padding: 4px 8px;
+    gap: 7px;
+    max-width: 214px;
+  }
+  .uw2-hud-lord-badge {
+    padding: 0 5px;
+    font-size: 10px;
+  }
+  .uw2-hud-status-strip {
+    max-width: 224px;
+    gap: 4px;
+  }
+  .uw2-hud-status-pill {
+    height: 24px;
+    padding: 0 8px;
+    font-size: 10.5px;
+    gap: 5px;
+  }
+  .uw2-hud-status-pill:has(.uw2-hud-status-act) {
+    padding-right: 3px;
+  }
+  .uw2-hud-status-act {
+    height: 18px;
+    padding: 0 7px;
+    font-size: 10px;
+  }
+  .uw2-hud-portrait {
+    width: 34px;
+    height: 43px;
+  }
+  .uw2-hud-tl-info {
+    min-width: 0;
+    gap: 2px;
+  }
+  .uw2-hud-tl-date {
+    font-size: 11px;
+    line-height: 1.15;
+  }
+  .uw2-hud-tl-grid {
+    gap: 1px 8px;
+    font-size: 11.5px;
+    line-height: 1.25;
+  }
+  .uw2-hud-tr-wrap {
+    top: 6px;
+    right: 8px;
+    gap: 4px;
+  }
+  .uw2-hud-tr-wrap .uw2-hud-card {
+    width: clamp(276px, 34vw, 336px);
+    padding: 6px 10px;
+  }
+  .uw2-hud-port-body {
+    gap: 3px;
+  }
+  .uw2-hud-port-head {
+    gap: 2px 6px;
+  }
+  .uw2-hud-port-name {
+    font-size: 16.5px;
+  }
+  .uw2-hud-port-tags {
+    gap: 4px;
+  }
+  .uw2-hud-owner-pill {
+    padding: 1px 6px;
+    font-size: 10.5px;
+  }
+  .uw2-hud-port-region {
+    font-size: 11.5px;
+  }
+  .uw2-hud-port-row {
+    font-size: 13px;
+  }
+  .uw2-hud-port-inv {
+    font-size: 11.5px;
+  }
+  .uw2-hud-sea-env {
+    gap: 3px;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  .uw2-hud-sea-svg {
+    width: 20px;
+    height: 20px;
+    margin: 1px auto;
+  }
+  .uw2-hud-pm-toggle {
+    display: inline-flex;
+  }
+  .uw2-world-hud.at-sea.compact-sea .uw2-hud-pm {
+    display: none !important;
+  }
+  .uw2-hud-pm {
+    width: clamp(276px, 34vw, 336px);
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .uw2-pm-btn {
+    padding: 4px 2px;
+    font-size: 10.5px;
+    gap: 2px;
+  }
+  .uw2-pm-ico {
+    width: 12px;
+    height: 12px;
+  }
+  .uw2-hud-bl-wrap {
+    left: 8px;
+    bottom: 6px;
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .uw2-hud-compass {
+    width: 44px;
+    height: 44px;
+    padding: 4px;
+  }
+  .uw2-hud-bl-tools {
+    gap: 4px;
+  }
+  .uw2-hud-br-wrap {
+    right: 8px;
+    bottom: 6px;
+    gap: 4px;
+    max-width: calc(100vw - 68px - var(--uw2-safe-left) - var(--uw2-safe-right));
+  }
+  .uw2-hud-seactx {
+    padding: 4px 6px;
+    gap: 4px;
+    border-radius: 8px;
+  }
+  .uw2-hud-seabar {
+    padding: 4px 5px;
+    gap: 4px;
+    border-radius: 8px;
+  }
+  .uw2-btn.uw2-hud-seabtn {
+    width: 48px;
+    height: 28px;
+    padding: 0 4px;
+    font-size: 11.5px;
+  }
+  .uw2-btn.uw2-hud-seabtn.is-context {
+    width: auto;
+    min-width: 74px;
+    max-width: 210px;
+    padding: 0 9px;
+  }
+  .uw2-hud-seasep {
+    height: 14px;
+  }
+  .uw2-hud-cmdbar {
+    gap: 5px;
+  }
+  .uw2-btn.uw2-hud-cmdbtn {
+    height: 30px;
+    min-width: 52px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  .uw2-btn.uw2-hud-icon-btn {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 11px;
+    border-radius: 7px;
+  }
+  .uw2-notice-stack {
+    top: calc(74px + var(--uw2-safe-top));
+    width: min(calc(100vw - 24px), 340px);
+  }
+  .uw2-touch-actions {
+    left: 60px;
+    transform: none;
+    bottom: 6px;
+    gap: 5px;
+  }
+  .uw2-touch-pill {
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+  .uw2-touch-dpad {
+    left: 10px;
+    bottom: 92px;
+    width: 140px;
+    height: 140px;
+    gap: 5px;
+  }
+  .uw2-cellpick-bar {
+    top: calc(var(--uw2-topbar-h) + var(--uw2-safe-top) + 4px) !important;
+    padding: 4px 10px !important;
+    font-size: 12px !important;
+    max-width: calc(100vw - 16px - var(--uw2-safe-left) - var(--uw2-safe-right)) !important;
+  }
+
+  /* 海战移动端适配：旗舰状态与态势小地图并排置于右上角，下方全宽留给战况与指令 */
+  .uw2-battle-hover-card {
+    display: none !important;
+  }
+  .uw2-battle-hud {
+    top: calc(4px + var(--uw2-safe-top));
+    right: calc(6px + var(--uw2-safe-right));
+    bottom: calc(4px + var(--uw2-safe-bottom));
+    width: min(calc((100vw - var(--uw2-safe-left) - var(--uw2-safe-right)) * 0.42), 380px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
+    gap: 5px;
+    overflow-y: auto;
+    padding-bottom: 2px;
+  }
+  .uw2-battle-status-card {
+    order: unset;
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    align-self: stretch;
+    justify-content: center;
+  }
+  .uw2-battle-action-card,
+  .uw2-battle-msg-card {
+    order: unset;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-height: 0;
+    align-self: stretch;
+  }
+  .uw2-battle-mini-card {
+    order: unset;
+    grid-column: 2;
+    grid-row: 1;
+    flex: none;
+    max-height: none;
+    padding: 4px;
+    gap: 0;
+    align-self: stretch;
+    align-items: center;
+    justify-content: center;
+  }
+  .uw2-battle-mini-card .uw2-battle-mini-head {
+    display: none;
+  }
+  .uw2-battle-card {
+    padding: 5px 8px;
+    gap: 4px;
+  }
+  .uw2-battle-head {
+    gap: 4px;
+  }
+  .uw2-battle-meta {
+    gap: 6px;
+  }
+  .uw2-battle-ship {
+    font-size: 12.5px;
+  }
+  .uw2-battle-sub {
+    display: none;
+  }
+  .uw2-battle-clock,
+  .uw2-battle-wind {
+    font-size: 11px;
+  }
+  .uw2-battle-bars {
+    gap: 3px;
+  }
+  .uw2-battle-stat {
+    grid-template-columns: 32px 1fr 54px;
+    gap: 5px;
+    font-size: 11px;
+  }
+  .uw2-battle-grid {
+    gap: 2px 6px;
+    padding-top: 3px;
+  }
+  .uw2-battle-grid > div {
+    font-size: 10.5px;
+  }
+  .uw2-battle-mini-canvas {
+    flex: 0 0 auto;
+    width: 78px;
+    height: 72px;
+    max-width: 78px;
+    max-height: 72px;
+  }
+  .uw2-battle-msg-text {
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  .uw2-battle-cmd-grid {
+    gap: 4px;
+  }
+  .uw2-battle-cmd-btn {
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+  body[data-uw2-battle="1"] .uw2-dialog-floating {
+    left: calc(6px + var(--uw2-safe-left));
+    bottom: calc(36px + var(--uw2-safe-bottom));
+    width: min(calc((100vw - var(--uw2-safe-left) - var(--uw2-safe-right)) * 0.55), 460px);
+    min-height: 52px;
+    padding: 6px 10px;
+    gap: 8px;
+  }
+  body[data-uw2-battle="1"] .uw2-dialog-floating .uw2-dialog-floating-text {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  body[data-uw2-battle="1"] .uw2-touch-actions {
+    left: 6px;
+    bottom: 4px;
+  }
+
+  /* 单挑移动端适配 */
+  .uw2-duel-hud {
+    inset: calc(6px + var(--uw2-safe-top)) calc(8px + var(--uw2-safe-right)) calc(6px + var(--uw2-safe-bottom)) calc(8px + var(--uw2-safe-left));
+  }
+  .uw2-duel-top {
+    gap: 6px;
+  }
+  .uw2-duel-card {
+    padding: 6px 8px;
+    gap: 7px;
+  }
+  .uw2-duel-port-img {
+    width: 38px;
+    height: 47px;
+  }
+  .uw2-duel-name {
+    font-size: 12.5px;
+  }
+  .uw2-duel-hp {
+    font-size: 16px;
+    min-width: 28px;
+  }
+  .uw2-duel-eq {
+    font-size: 10.5px;
+    gap: 6px;
+  }
+  .uw2-duel-crest {
+    padding: 7px 9px;
+    min-width: 96px;
+  }
+  .uw2-duel-crest-head {
+    font-size: 11.5px;
+  }
+  .uw2-duel-bot {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .uw2-duel-phase-badge {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .uw2-duel-moves {
+    gap: 6px;
+  }
+  .uw2-duel-move-card {
+    height: 32px;
+    padding: 0 10px;
+    gap: 5px;
+  }
+  .uw2-duel-keycap {
+    width: 17px;
+    height: 17px;
+    font-size: 10.5px;
+  }
+  .uw2-duel-move-name {
+    font-size: 13px;
+  }
+  .uw2-duel-affinity {
+    font-size: 11px;
+  }
+}

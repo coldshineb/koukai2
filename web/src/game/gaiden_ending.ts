@@ -1,6 +1,6 @@
 // game/gaiden_ending.ts — 外传结局分发与坏结局故事卡规格
 import { getUI } from "../ports/protocol.ts";
-import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
+import { cleanText } from "../text/text_util.ts";
 
 export type GaidenEndingStep =
   | { kind: "line"; position: "top" | "bottom"; portrait: number; speaker: string; text: string }
@@ -83,10 +83,10 @@ function formatResolvedGaidenBadEnding(
 
 function getHeroNamePair(ctx: any, heroId: number): { given: string; family: string } {
   const m = ctx.state?.model;
-  if (m && ctx.codec) {
+  if (m) {
     const p = m.heroPerson();
-    const given = toSimp(decodeCleanCstr(ctx.codec, p.givenNameBytes)) || (heroId === 0 ? "米兰达" : "萨尔瓦多");
-    const family = toSimp(decodeCleanCstr(ctx.codec, p.familyNameBytes)) || (heroId === 0 ? "贝尔蒂" : "雷斯");
+    const given = cleanText(p.givenName) || (heroId === 0 ? "米兰达" : "萨尔瓦多");
+    const family = cleanText(p.familyName) || (heroId === 0 ? "贝尔蒂" : "雷斯");
     return { given, family };
   }
   return heroId === 0 ? { given: "米兰达", family: "贝尔蒂" } : { given: "萨尔瓦多", family: "雷斯" };

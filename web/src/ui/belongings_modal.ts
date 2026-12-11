@@ -1,3 +1,5 @@
+import { MenuId } from "../model/flags.ts";
+import { MessageId } from "../text/message_ids.ts";
 // ui/belongings_modal.ts — 随身物一体化工作台与队形变更面板（从 ui/info_modal.ts 拆分）
 import { GameConst, ItemFlag } from "../model/flags.ts";
 import { heroOrDockSlot } from "../model/world_helpers.ts";
@@ -5,12 +7,12 @@ import { createDomModal, createSegGroup, preserveScroll } from "./modal_base.ts"
 export { createSegGroup } from "./modal_base.ts";
 export type { SegBtnSpec } from "./modal_base.ts";
 import { UI_STR } from "./strings.ts";
-import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
+import { cleanText } from "../text/text_util.ts";
 
 /** 随身物一体化工作台：顶部已装备总览 + 左侧道具清单 + 右侧详情（装备/卸下就地生效，按类别智能显示按钮） */
 export async function runDomBelongings(cmd: any): Promise<void> {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, art = c.art;
-  const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
+  const dec = (bts: string) => cleanText(bts);
   const title = UI_STR.belongingsTitle;
   const actLabels = [...UI_STR.belongingsActions];
 
@@ -66,7 +68,7 @@ export async function runDomBelongings(cmd: any): Promise<void> {
             lbl.textContent = slot.label;
             const val = document.createElement("span");
             val.className = "uw2-belong-equip-name";
-            val.textContent = slot.itemId !== null ? dec(m.item(slot.itemId).nameBytes) : "—";
+            val.textContent = slot.itemId !== null ? dec(m.item(slot.itemId).name) : "—";
             box.append(lbl, val);
             equipStrip.appendChild(box);
           }
@@ -91,7 +93,7 @@ export async function runDomBelongings(cmd: any): Promise<void> {
             const eq = !!(item.kindFlags & ItemFlag.EQUIPPED);
             const btn = document.createElement("button");
             btn.className = `uw2-row-card ${i === selIdx ? "selected" : ""}`;
-            btn.innerHTML = `<span style="font-weight:700;">${dec(item.nameBytes)}</span><span style="color:#8a5d17;font-weight:700;">${eq ? "★" : ""}</span>`;
+            btn.innerHTML = `<span style="font-weight:700;">${dec(item.name)}</span><span style="color:#8a5d17;font-weight:700;">${eq ? "★" : ""}</span>`;
             btn.addEventListener("click", () => { selIdx = i; statusNotice = ""; render(); });
             left.appendChild(btn);
           });
@@ -107,17 +109,17 @@ export async function runDomBelongings(cmd: any): Promise<void> {
           const itemVal = item.power;
           const isEquipped = !!(item.kindFlags & ItemFlag.EQUIPPED);
           const typeName = b.BG?.itemTypes?.[itemType] ? dec(b.BG.itemTypes[itemType]) : "";
-          const lvItems = c.menuItems(0x22);
+          const lvItems = c.menuItems(MenuId.ITEM_GRADES);
           let powerBadge = "";
           if (itemType <= 3) {
             const gIdx = itemVal >= 0x23 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 5) / 6)));
-            powerBadge = `攻击力 · ${dec(lvItems[gIdx] ?? Uint8Array.of(0))}`;
+            powerBadge = `攻击力 · ${dec(lvItems[gIdx] ?? "")}`;
           } else if (itemType === 6) {
             const gIdx = itemVal > 0x28 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 10) / 10)));
-            powerBadge = `防御力 · ${dec(lvItems[gIdx] ?? Uint8Array.of(0))}`;
+            powerBadge = `防御力 · ${dec(lvItems[gIdx] ?? "")}`;
           }
           const rawDesc = c.portAssets?.itemMes?.[it];
-          const descTxt = rawDesc ? toSimp(String(rawDesc).replace(/\s+/g, " ").trim()) : "";
+          const descTxt = rawDesc ? String(rawDesc).replace(/\s+/g, " ").trim() : "";
 
           const head = document.createElement("div");
           head.style.cssText = "display:flex;gap:16px;align-items:flex-start;";
@@ -131,7 +133,7 @@ export async function runDomBelongings(cmd: any): Promise<void> {
           col.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;";
           const titleEl = document.createElement("div");
           titleEl.style.cssText = "font-size:18px;font-weight:700;color:var(--uw2-ink);";
-          titleEl.textContent = dec(item.nameBytes);
+          titleEl.textContent = dec(item.name);
           const tags = document.createElement("div");
           tags.className = "uw2-meta-tags";
           if (typeName) {
@@ -182,7 +184,7 @@ export async function runDomBelongings(cmd: any): Promise<void> {
           if (surveyInPort) {
             const warn = document.createElement("div");
             warn.className = "uw2-slot-sub";
-            warn.textContent = c.messageString!(0x2f4);
+            warn.textContent = c.messageString!(MessageId.SurveyRequiresShip);
             right.appendChild(warn);
           }
 
@@ -231,28 +233,10 @@ export async function runDomBelongings(cmd: any): Promise<void> {
   }
 }
 
-/** 现代队形变更面板：上移 / 下移 / 置顶实时调整舰队顺序，一键确定写回原版槽位 */
-export function runDomFormation(cmd: any, title: string): Promise<void> {
-  if (cmd.b.fleetShips() <= 1) return Promise.resolve();
-  return new Promise(resolve => {
-    const h = createDomModal({
-      title: title || "队形变更",
-      size: "md",
-      cancelable: true,
-      closeLabel: "关闭",
-      onCancel: () => resolve(),
-    });
-
-    const footer = document.createElement("div");
-    footer.className = "uw2-modal-footer";
-    h.modal.appendChild(footer);
-    mountDomFormation(cmd, h.body, footer, () => { h.close(); resolve(); });
-  });
-}
 
 export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElement, onFinish?: () => void): void {
   const c = cmd.c, m = cmd.st.model, b = cmd.b, art = c.art;
-  const dec = (bts: Uint8Array) => decodeCleanCstr(c.codec, bts);
+  const dec = (bts: string) => cleanText(bts);
   const readSlots = (): number[] => c.persons.slice(0, b.fleetShips());
   let oldSlots = readSlots();
   let order = [...oldSlots];
@@ -263,7 +247,7 @@ export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElem
   if (oldSlots.length === 1) {
     const notice = document.createElement("div");
     notice.className = "uw2-speech-box uw2-fm-single-notice";
-    notice.textContent = c.messageString!(0xd9);
+    notice.textContent = c.messageString!(MessageId.OnlyOneShip);
     root.prepend(notice);
   }
 
@@ -315,7 +299,7 @@ export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElem
         const ship = m.ship(slotView.ship);
         const typeId = ship.type;
         const capId = cs.captain;
-        const capName = (capId & 0x80) ? "----" : dec(m.person(capId).givenNameBytes);
+        const capName = (capId & 0x80) ? "----" : dec(m.person(capId).givenName);
         const dur = slotView.durability, maxDur = slotView.maxDurability;
         const crew = slotView.crew, spd = (b.shipSpeed(slot) + 1) >> 1;
 
@@ -342,7 +326,7 @@ export function mountDomFormation(cmd: any, root: HTMLElement, actions: HTMLElem
         headLine.className = "uw2-fm-head";
         const name = document.createElement("span");
         name.className = "uw2-slot-title";
-        name.textContent = dec(ship.nameBytes);
+        name.textContent = dec(ship.name);
         headLine.appendChild(name);
         if (idx === 0) {
           const flag = document.createElement("span");

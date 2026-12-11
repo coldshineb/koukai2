@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
     private static final String APP_HOST = "uw2.local";
     private static final String APP_ORIGIN = "https://" + APP_HOST;
     private static final String WWW_ROOT = "www";
-    private static final String FILE_SAVES = "uw2_saves_v2.json";
+    private static final String FILE_SAVES = "uw2_saves_v4.json";
     private static final String FILE_PREFS = "uw2_prefs_v1.json";
     private static final int REQ_IMPORT_FILE = 1001;
     private static final int REQ_EXPORT_FILE = 1002;
@@ -571,7 +571,7 @@ public class MainActivity extends Activity {
                 Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType("application/json");
-                intent.putExtra(Intent.EXTRA_TITLE, filename == null || filename.isEmpty() ? "uw2-saves-v2.json" : filename);
+                intent.putExtra(Intent.EXTRA_TITLE, filename == null || filename.isEmpty() ? "uw2-saves-v4.json" : filename);
                 try {
                     startActivityForResult(intent, REQ_EXPORT_FILE);
                 } catch (Exception e) {

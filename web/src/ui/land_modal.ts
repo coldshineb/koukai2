@@ -1,5 +1,5 @@
 import type { Land } from "../scenes/land.ts";
-import { personRawBytes } from "../model/world_helpers.ts";
+import { personPortrait } from "../model/world_helpers.ts";
 import { renderTalkCardHead } from "./buildings/shared.ts";
 import { createDomModal, createSegGroup, getPersonPortraitSrc, syncTabButtons } from "./modal_base.ts";
 import { mountDomLandRepairRows, mountDomLandWater } from "./sea_modal.ts";
@@ -159,7 +159,7 @@ export async function runDomLandHub(land: Land, discovery: boolean): Promise<voi
         const right = element("div", "uw2-action-box uw2-land-console");
         const speaker = land.speakerInfo();
         const portraitSrc = land.c?.art
-          ? getPersonPortraitSrc(land.c.art, personRawBytes(land.m.person(speaker.personId)))
+          ? getPersonPortraitSrc(land.c.art, personPortrait(land.m.person(speaker.personId)))
           : null;
         const { head } = renderTalkCardHead(speaker.name, speaker.roleLabel, portraitSrc);
 
@@ -273,7 +273,7 @@ export async function runDomLandHub(land: Land, discovery: boolean): Promise<voi
           });
           const speaker = land.speakerInfo();
           const portraitSrc = land.c?.art
-            ? getPersonPortraitSrc(land.c.art, personRawBytes(land.m.person(speaker.personId)))
+            ? getPersonPortraitSrc(land.c.art, personPortrait(land.m.person(speaker.personId)))
             : null;
           const { head } = renderTalkCardHead(speaker.name, speaker.roleLabel, portraitSrc);
           const box = element("div", "uw2-speech-box", text);

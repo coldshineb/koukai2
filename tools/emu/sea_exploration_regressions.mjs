@@ -4,19 +4,16 @@ import assert from "node:assert/strict";
 
 export async function testSeaExploration({ M, test, withFakeDom, createHubHarness }) {
   const json = p => JSON.parse(fs.readFileSync(p, "utf8"));
-  const schema = json("web/assets/data/schema.json");
-  const codec = new M.TextCodec(json("web/assets/font/charmap.json"));
-  const base = M.encodeState(json("web/assets/data/world.json"), schema, codec);
-  const portData = json("web/assets/data/port.json");
-  const seaData = json("web/assets/data/sea.json");
+
+
   const fixture = process.env.UW2_EXPLORATION_SLOT;
   const host = () => {
     const { cmd, m } = createHubHarness(M);
-    if (fixture) cmd.st.loadSaveBytes(M.v2ToStateBytes(json(fixture).state, schema, codec, base));
-    const c = Object.assign(cmd.c, { state: cmd.st, codec, sys: { rng: { random: () => 0 }, mickeys() {} },
+    if (fixture) cmd.st.restoreCurrentState(M.namedWorldFromSave(M.validateSaveSlot(json(fixture)).state));
+    const c = Object.assign(cmd.c, { state: cmd.st, sys: { rng: { random: () => 0 } },
       prefs: { fixPirateChase: true }, rt: { time: 23, day: 2, month: 1, year: 30 },
-      palette: {}, scr: {}, portAssets: { data: portData }, persons: new Uint16Array(100) });
-    const s = Object.assign(Object.create(M.SeaScene.prototype), { c, P: c.portAssets, SJ: seaData,
+      palette: {}, scr: {}, portAssets: {}, persons: new Uint16Array(100) });
+    const s = Object.assign(Object.create(M.SeaScene.prototype), { c, P: c.portAssets,
       seaPanel() {}, seaView() {}, timeAbort: () => false, landFlag: 0, landVisitId: 0 });
     const f = M.heroFleet(m);
     return { s, m, f, c };
@@ -41,17 +38,17 @@ export async function testSeaExploration({ M, test, withFakeDom, createHubHarnes
     c.ui = { workbenches: { runLandHub: () => {} } };
     for (const [bits, stale, expected] of [[8,0,1], [16,1,0], [8,1,1], [16,0,0], [24,0,1]]) {
       m.globals.seaFlags2 = 32 | bits;
-      const snap = s.st.exportSaveBytes().slice();
+      const snap = s.st.captureNamedState();
       m.globals.seaFlags2 = 0; s.landFlag = stale;
-      s.st.loadSaveBytes(snap);
+      s.st.restoreCurrentState(snap);
       const land = new M.Land(s); await land.run();
-      assert.deepEqual([land.flag, land.rt.b8e0], [expected, expected], "camp bits " + bits + ", previous " + stale);
+      assert.deepEqual([land.flag, land.rt.waterFound], [expected, expected], "camp bits " + bits + ", previous " + stale);
     }
   });
 
   await test("Sea: relocating from camp clears the old site but inspecting/targeting the current anchorage does not", () => {
     const { s, m, f, c } = host(), g = m.globals;
-    c.ui = { stage: { runClassicOnly() {} } }; c.landRT = { b8e0: 1, bc18: 10 };
+    c.ui = { stage: { runClassicOnly() {} } }; c.landRT = { waterFound: 1, guideCount: 10 };
     g.port = 255; g.seaFlags2 = 0x28; g.discoveryId = 3;
     f.x = 118; f.y = 357; f.subX = 11; f.subY = 0xff; s.landSite = { x: 120, y: 357 };
     s.findNearestSeaCoord = (x, y) => [x, y];

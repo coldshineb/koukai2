@@ -1,4 +1,4 @@
-// core/updater.ts — Nightly 更新检查、提交日志拉取与跨端跳转下载
+// platform/updater.ts — Nightly 更新检查、提交日志拉取与跨端跳转下载
 import { getBuildInfo, type BuildInfo } from "./build_info.ts";
 import type { UserPrefs } from "./prefs.ts";
 

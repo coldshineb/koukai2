@@ -1,9 +1,0 @@
-{
-  "format": "uw2-za-overlay-v1",
-  "count": 101,
-  "ports": {
-    "4": {"tavern":[67,89],"house":[78,80],"fortuneTeller":[89,89]},
-    "8": {"house":[90,59]},
-    "100": {"market":[255,255],"tavern":[255,255],"shipyard":[255,255],"inn":[255,255],"palace":[255,255],"guild":[255,255],"house":[255,255],"bank":[255,255],"itemShop":[255,255],"church":[255,255],"fortuneTeller":[255,255]}
-  }
-}

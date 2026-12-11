@@ -1,4 +1,5 @@
-// newgame.ts — 开始新航海 (MAIN.EXE 0FEA 段)
+import { MessageId } from "../text/message_ids.ts";
+// game/newgame.ts — 开始新航海 (MAIN.EXE 0FEA 段)
 //   16f96 标题菜单「开始新航海」处理
 //   16564 主角选择 (6 位主角头像, 调色盘循环, 框选高亮)   1637a 主角数据窗口   1630f 确认框
 //   164b7 改名 (2e09:2a38 键盘)   164e0 / 16506 姓名备份/还原
@@ -7,7 +8,7 @@ import type { GameContext } from "../ports/context.ts";
 import type { Rng } from "../platform/sys.ts";
 import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
-import { DiscoveryFlag, FleetFlag, GameConst } from "../model/flags.ts";
+import { DiscoveryFlag, FleetFlag, GameConst, SkillId } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";
 import {
   clearExploreMap,
@@ -15,20 +16,21 @@ import {
   isWorldCellExplored,
   markExploreLocationNode,
   markWorldCellExplored,
-  writePersonNamePart,
 } from "../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
 import { nameItems } from "../data/name_items.ts";
-import { encodeUtf8FieldBytes } from "../text/utf8_cstr.ts";
-import { activateCampaign } from "../model/campaign.ts";
+import { activateCampaign } from "./campaign_switch.ts";
 import type { GameState } from "../model/state.ts";
 import type { PrintfArg } from "../text/printf.ts";
-import type { NameInputData } from "../ports/controls_api.ts";
 
-export interface NewGameData {
-  heroes: { introMessageId: number; skillId: number }[];
-  nameInput: NameInputData;
-}
+/** 本篇六位主角的介绍及初始技能，按主角编号排列。 */
+export const HERO_PROFILES = [
+  { introMessageId: MessageId.JoaoIntroduction, skillId: SkillId.Negotiation },
+  { introMessageId: MessageId.CatalinaIntroduction, skillId: SkillId.Gunnery },
+  { introMessageId: MessageId.OttoIntroduction, skillId: SkillId.Gunnery },
+  { introMessageId: MessageId.ErnstIntroduction, skillId: SkillId.Cartography },
+  { introMessageId: MessageId.PietroIntroduction, skillId: SkillId.Survey },
+  { introMessageId: MessageId.AliIntroduction, skillId: SkillId.Accounting },
+] as const;
 
 interface HeroCardInfo {
   id: number;
@@ -44,13 +46,10 @@ interface HeroCardInfo {
 
 export class NewGame {
   c: GameContext;
-  d: NewGameData;
-  nodes: Uint8Array;
+  nodes: readonly { x: number; y: number }[];
 
-  // data: assets/data/newgame.json; nodes: assets/data/mapnodes.json 解码后的节点字节表 (每笔 16 bytes)
-  constructor(ctx: GameContext, data: NewGameData, nodes: Uint8Array) {
+  constructor(ctx: GameContext, nodes: readonly { x: number; y: number }[]) {
     this.c = ctx;
-    this.d = data;
     this.nodes = nodes;
   }
 
@@ -77,7 +76,7 @@ export class NewGame {
 
   // 16564 主角选择; 返回主角编号, 取消返回 -1
   async select(di: number): Promise<number> {
-    const { art, codec } = this.c;
+    const { art } = this.c;
     let cachedHeroes: HeroCardInfo[] = [];
     let cachedGaidenHeroes: HeroCardInfo[] = [];
     return await this.ui.workbenches.runNewGame(
@@ -88,19 +87,18 @@ export class NewGame {
           if (this.c.campaign === "gaiden") {
             await activateCampaign(this.c, "uw2");
           }
-          const dec = (b: Uint8Array): string => decodeCleanCstr(codec, b);
           const buildHero = (i: number): HeroCardInfo => {
-            const { introMessageId, skillId } = this.d.heroes[i];
+            const { introMessageId, skillId } = HERO_PROFILES[i];
             this.m.globals.hero = i;
             const p = this.m.heroPerson();
             return {
               id: i,
-              name: this.captureMessage(0x3a6, p.givenNameBytes, p.familyNameBytes),
-              given: dec(p.givenNameBytes),
-              family: dec(p.familyNameBytes),
+              name: this.captureMessage(MessageId.PersonFullName, p.givenName, p.familyName),
+              given: p.givenName,
+              family: p.familyName,
               age: p.age,
               stats: Array.from({ length: 7 }, (_, k) => p.getStats(k)),
-              skill: toSimp(nameItems(this.c, "skills")[skillId] ?? ""),
+              skill: nameItems(this.c, "skills")[skillId] ?? "",
               intro: this.captureMessage(introMessageId),
               portraitUrl: art!.portraitUrl(i) ?? "",
             };
@@ -170,11 +168,9 @@ export class NewGame {
           const writeIfChanged = (isFamily: boolean, origStr: string, newStr: string | undefined): void => {
             const trimmed = String(newStr ?? "").trim();
             if (!trimmed || trimmed === origStr) return;
-            const bts = encodeUtf8FieldBytes(trimmed, 12);
-            if (!bts.length) return;
-            const padded = new Uint8Array(13);
-            padded.set(bts.subarray(0, 12));
-            writePersonNamePart(this.m.heroPerson(), isFamily, padded);
+            const person = this.m.heroPerson();
+            if (isFamily) person.familyName = trimmed;
+            else person.givenName = trimmed;
           };
 
           if (res.campaign === "gaiden") {
@@ -216,11 +212,7 @@ export class NewGame {
     this.shuffleDiscoveries(rng);                                         // 16854
     this.mapView();                                                       // 168ea
     this.c.rt = { year: g.year, month: g.month, day: g.day, time: g.time };   // 1681a: [0532..0535]
-    this.c.windOffset = g.month >= 3 && g.month < 9 ? 0 : 0x1c2;
-    {
-      const r = (g.mouseSens + 2) * 2;
-      this.c.sys!.mickeyRatio = [r, r];
-    }
+    this.c.windSeason = g.month >= 3 && g.month < 9 ? "summerWind" : "winterWind";
     this.exploreStart();                                                  // 167bd
     clearTradeLogsBuffer(m);
   }
@@ -282,14 +274,10 @@ export class NewGame {
   // 1fd9:333a
   markExplored(): void {
     const m = this.m;
-    const N = this.nodes;
-    const n = N.length >> 4;
-    for (let i = 0; i < n; i++) {
-      const w0 = N[i * 16] | (N[i * 16 + 1] << 8);
-      const w2 = ((N[i * 16 + 2] | (N[i * 16 + 3] << 8)) << 16) >> 16;
-      const cx = Math.floor((w0 & 0x7fff) / 0x18);
-      const cy = Math.trunc(w2 / 0x18);
+    this.nodes.forEach(({ x, y }, i) => {
+      const cx = Math.floor(x / 24);
+      const cy = Math.trunc(y / 24);
       if (isWorldCellExplored(m, cx, cy)) markExploreLocationNode(m, i);
-    }
+    });
   }
 }

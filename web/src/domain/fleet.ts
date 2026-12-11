@@ -14,7 +14,7 @@ export interface ShipSpeedParams {
   captainSailing: number;
 }
 
-/** seg0:5d36 船上已用的载货量 (水/食物除以 10 + 资材 + 砲弹 + 5 格商品) */
+/** seg0:5d36 船上已用的载货量 (水/食物除以 10 + 资材 + 炮弹 + 5 格商品) */
 export function calcCargoUsed(
   water: number,
   food: number,
@@ -30,12 +30,7 @@ export function calcCargoUsed(
   return v & 0xffff;
 }
 
-/** 船只剩余载货空间 */
-export function calcShipFreeCargo(maxCargo: number, cargoUsed: number): number {
-  return ((maxCargo & 0xffff) - (cargoUsed & 0xffff)) & 0xffff;
-}
-
-/** seg0:5db1 船只总载重 = 已用载货 + 砲重 + 水手数 */
+/** seg0:5db1 船只总载重 = 已用载货 + 炮重 + 水手数 */
 export function calcShipLoadTotal(cargoUsed: number, gunWeight: number, guns: number, crew: number): number {
   const g = Math.trunc(Math.imul(domS16(gunWeight & 0xffff), guns & 0xff) / 10);
   return ((cargoUsed & 0xffff) + g + (crew & 0xffff)) & 0xffff;

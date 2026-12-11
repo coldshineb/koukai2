@@ -1,4 +1,5 @@
-// wharf.ts — 码头状态与船坞扫描桥接 (现代工作台逻辑见 ui/buildings/wharf.ts)
+import { MessageId } from "../text/message_ids.ts";
+// scenes/wharf.ts — 码头状态与船坞扫描桥接 (现代工作台逻辑见 ui/buildings/wharf.ts)
 import { GameConst, ShipSlotFlag, TreatyFlag } from "../model/flags.ts";
 import { WorldConst, getPartySalaryUnit, getWorkState, setPartySalaryUnit, setPortNpc } from "../model/world_helpers.ts";
 import { domUmin16 } from "../domain/economy.ts";
@@ -17,8 +18,8 @@ class WharfMixin {
     await this.crewDemands();
     if (!g.commonChap && (w.flags & 3) && !(w.flags & 4) && !(((m.port(this.port).region & 7) ^ hero.face) & 0x0f)) {
       this.greet(0x199);
-      this.c.message!(0x19a + (hero.face & 15));
-      this.c.message!(0x1a0);
+      this.c.message!(MessageId.KingManuel + (hero.face & 15));
+      this.c.message!(MessageId.SeekingHeroSuffix);
       await this.wait();
       w.flags |= 2;
     }
@@ -37,9 +38,9 @@ class WharfMixin {
     if (!(m.country(nation).getTreaties(fn) & TreatyFlag.BLOCKADE)) return;
     for (let i = 0, extra = 0; i < 4; i++) {
       if (i === 3) extra++;
-      const d = (i + extra) * 2;
-      const gy = (this.p.doorEntryY ? this.p.doorEntryY(this.p.door[d + 1]) : this.p.door[d + 1]) + 1;
-      setPortNpc(m, 4 + i, 0, this.p.door[d] + 2);
+      const [doorX, doorY] = this.p.entrance(i + extra);
+      const gy = (this.p.doorEntryY ? this.p.doorEntryY(doorY) : doorY) + 1;
+      setPortNpc(m, 4 + i, 0, doorX + 2);
       setPortNpc(m, 4 + i, 1, gy);
       setPortNpc(m, 4 + i, 2, i);
       if (i === 2) {
@@ -62,15 +63,15 @@ class WharfMixin {
       for (let si = 0; si < GameConst.PARTY_SLOTS; si++) {
         if (this.c.persons![di] !== m.partyCrew(si) || getPartySalaryUnit(m, si) >= 0x13) continue;
         this.talkPerson(this.c.persons![di]);
-        message!(0x31e);
+        message!(MessageId.CrewWantsToLeave);
         await this.wait();
         await this.closeTalk();
-        if (this.crewSpeaks() === this.c.persons![di]) message!(0x320);
-        else message!(0x31f, p.givenNameBytes);
+        if (this.crewSpeaks() === this.c.persons![di]) message!(MessageId.CrewAsksToStay);
+        else message!(MessageId.ConfirmRetainCrew, p.givenName);
         if (await menu!.yesNo()) {
           await this.closeTalk();
           this.talkPerson(this.c.persons![di]);
-          message!(0x321, ((getPartySalaryUnit(m, si) + 1) * 10) & 0xffff);
+          message!(MessageId.CrewRequestsRaise, ((getPartySalaryUnit(m, si) + 1) * 10) & 0xffff);
           if (await menu!.yesNo()) {
             await this.closeTalk();
             setPartySalaryUnit(m, si, getPartySalaryUnit(m, si) + 1);
@@ -100,23 +101,23 @@ class WharfMixin {
     p.stayPort = this.port;
   }
 
-  // 27fd5 本港船坞的船 → b06a[0..b066), 再补空船坞位到 b068 (最多 5)
+  // 27fd5 本港船坞的船 → dockList[0..dockedCount), 再补空船坞位到 dockCapacity (最多 5)
   dockScan(this: Buildings): void {
     const m = this.m;
-    this.b062 = this.fleetShips();
-    this.b064 = domUmin16(this.captainPool(), 10);
-    this.b06a = [0xff, 0xff, 0xff, 0xff, 0xff];
+    this.fleetShipCount = this.fleetShips();
+    this.captainLimit = domUmin16(this.captainPool(), 10);
+    this.dockList = [0xff, 0xff, 0xff, 0xff, 0xff];
     this.freeSlots();
-    this.b066 = 0;
+    this.dockedCount = 0;
     for (let i = 10; i < 0x28; i++) {
       if (m.crewSlot(i).captain === (this.port | 0x80) && this.slotState(i) === ShipSlotFlag.ACTIVE) {
-        this.b06a[this.b066++] = i;
+        this.dockList[this.dockedCount++] = i;
       }
     }
-    this.b068 = this.b066;
-    for (let i = 10; i < 0x28 && this.b068 < 5; i++) {
+    this.dockCapacity = this.dockedCount;
+    for (let i = 10; i < 0x28 && this.dockCapacity < 5; i++) {
       const f = this.slotState(i);
-      if (f !== ShipSlotFlag.ACTIVE && f !== ShipSlotFlag.BUILDING) this.b06a[this.b068++] = i;
+      if (f !== ShipSlotFlag.ACTIVE && f !== ShipSlotFlag.BUILDING) this.dockList[this.dockCapacity++] = i;
     }
   }
 }

@@ -15,7 +15,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
   return el;
 }
 
-export async function runDomOrderHub(cmd: any, items: Uint8Array[], disabled: number): Promise<SeaAction | null> {
+export async function runDomOrderHub(cmd: any, items: string[], disabled: number): Promise<SeaAction | null> {
   const labels = FALLBACK_LABELS.map((fb, i) => (items[i] ? cmd.dec(items[i]) : "") || fb);
   const atSea = (disabled & 7) !== 7;
 

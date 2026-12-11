@@ -70,7 +70,7 @@ export function renderItemsTab(root: HTMLElement, ctx: any, refresh: () => void)
       const item = m.item(id);
       const kind = item.kindFlags & ItemFlag.KIND_MASK;
       if (kind !== 7 && kind !== 8) continue;
-      if (!decText(ctx, item.nameBytes)) continue;
+      if (!decText(ctx, item.name)) continue;
       m.setInventory(emptySlots[slotIdx++], id);
       owned.add(id);
       added++;
@@ -137,7 +137,7 @@ export function renderItemsTab(root: HTMLElement, ctx: any, refresh: () => void)
       info.innerHTML = `<div class="uw2-exp-row-title">槽位 ${i + 1} · （空位）</div><div class="uw2-slot-sub">可从右侧图鉴放入道具</div>`;
     } else {
       const item = m.item(id);
-      const name = decText(ctx, item.nameBytes) || `道具 #${id}`;
+      const name = decText(ctx, item.name) || `道具 #${id}`;
       const kind = item.kindFlags & ItemFlag.KIND_MASK;
       const kindName = ITEM_KIND_NAMES[kind] ?? `类型${kind}`;
       const equipped = (item.kindFlags & ItemFlag.EQUIPPED) !== 0;
@@ -173,7 +173,7 @@ export function renderItemsTab(root: HTMLElement, ctx: any, refresh: () => void)
     editorBox.append(editorTitle, hint);
   } else {
     const curItem = m.item(curId);
-    const curName = decText(ctx, curItem.nameBytes) || `道具 #${curId}`;
+    const curName = decText(ctx, curItem.name) || `道具 #${curId}`;
     const curKind = curItem.kindFlags & ItemFlag.KIND_MASK;
     const curKindName = ITEM_KIND_NAMES[curKind] ?? `类型${curKind}`;
     editorTitle.textContent = `当前选中：槽位 ${selectedSlot + 1} · #${curId} ${curName}（${curKindName}）`;
@@ -258,7 +258,7 @@ export function renderItemsTab(root: HTMLElement, ctx: any, refresh: () => void)
     let matchCount = 0;
     for (let id = 0; id < 100; id++) {
       const item = m.item(id);
-      const name = decText(ctx, item.nameBytes);
+      const name = decText(ctx, item.name);
       const idStr = String(id);
       const idMatch = q !== "" && idStr.includes(q);
       if (!name && !idMatch) continue;

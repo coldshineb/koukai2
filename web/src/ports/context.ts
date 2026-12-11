@@ -1,42 +1,41 @@
-// core/context.ts — 游戏全局上下文与港口资产共享类型契约
+// ports/context.ts — 游戏全局上下文与港口资产共享类型契约
 import type { ArtRegistry } from "../data/art_registry.ts";
 import type { BGM } from "../platform/audio.ts";
-import type { Font } from "../text/font.ts";
 import type { Palette } from "../app/palette.ts";
 import type { UserPrefs } from "../platform/prefs.ts";
-import type { Screen } from "../app/screen.ts";
+import type { Screen } from "../renderer/screen.ts";
 import type { SfxPort } from "../platform/sfx.ts";
 import type { Sys } from "../platform/sys.ts";
-import type { SaveFile } from "../save/savefile.ts";
+import type { SaveStore } from "../save/store.ts";
 import type { NameEditor } from "./controls_api.ts";
 import type { IGameUI } from "./protocol.ts";
 import type { PortLayoutsJson } from "../scenes/port.ts";
 import type { SeaScene } from "../scenes/sea.ts";
 import type { TabKeepAlive } from "../app/keep_alive.ts";
 import type { Shell } from "../ui/shell.ts";
-import type { GameClock } from "../game/clock.ts";
-import type { SchemaJson, TextCodec } from "../data/state_data.ts";
-import type { AiVars, FleetAITable } from "../game/fleetai.ts";
-import type { FleetLowTables, FleetNamePool } from "../data/fleet_tables.ts";
-import type { Scenario } from "../game/scenario.ts";
+import type { GameClock } from "../app/clock.ts";
+import type { ClimateCell, CurrentCell } from "../data/bin_json.ts";
+import type { FleetView } from "../model/schema_views.ts";
+import type { AiVars } from "../game/fleetai.ts";
+import type { StorySession } from "../game/story/session.ts";
 import type { GameState } from "../model/state.ts";
+import type { NamedWorldState } from "../model/named_state.ts";
 import type { TextOut } from "../text/text_out.ts";
 import type { WindowStack } from "../text/window_stack.ts";
 import type { CellPicker, ListPicker, MenuControl, NumberInput } from "./controls_api.ts";
-import type { ColonyObjectEntry } from "../game/list_rows.ts";
-import type { Graph } from "../app/graph.ts";
+import type { MainColony } from "../text/main_text.ts";
 import type { PrintfArg } from "../text/printf.ts";
 
-/** composeText 的输出端：与 ctx.message / ctx.printf 同参数，但只往字符串里拼 */
-export interface TextSink {
-  message(id: number, ...args: PrintfArg[]): void;
-  printf(fmt: Uint8Array | string, ...args: PrintfArg[]): void;
-  /** 原样输出一段原版字节串（到 0 为止），等价于旧的 textOut.puts */
-  puts(bytes: ArrayLike<number>): void;
-}
+import type { TextSink } from "../text/messages.ts";
+export type { TextSink };
 
 
 export type CampaignId = "uw2" | "gaiden";
+
+/** 场景需要从游戏时钟取得的风 / 洋流查询（由 app/clock.ts 的 GameClock 实现，场景层不直接依赖时钟类） */
+export interface WindClock {
+  windAt(fl: FleetView): [ClimateCell, CurrentCell];
+}
 
 export interface GameClockRuntime {
   year: number;
@@ -49,38 +48,13 @@ export interface GameOptionsView {
   readonly animate: boolean;
 }
 
-export interface PortAssetsBuildData {
-  availableShipTypeIds: number[][];
-  cannonPrice: number[];
-  [key: string]: unknown;
-}
-
-export interface PortAssetsData {
-  bld2?: Record<string, unknown>;
-  build?: PortAssetsBuildData;
-  tavern?: { liquorPrice: number[]; fmt: Record<string, string> };
-  market?: { fmt: { listCap: string; none: string } };
-  bargirl?: Record<string, unknown>;
-  fmt?: Record<string, string>;
-  [key: string]: unknown;
-}
-
 export interface PortAssets {
-  za: Uint8Array;
-  map: Uint8Array;
-  data: PortAssetsData;
-  wind: Uint8Array;
-  chipNo: number[];
-  tilesets: number[][];
-  colony: Array<string | ColonyObjectEntry>;
+  wind: import("../data/bin_json.ts").WindCurJson;
+  colony: MainColony[];
   itemMes: Record<number, string> | string[];
-  commands: unknown;
   worldmap: unknown;
-  sea: import("../scenes/sea.ts").SeaJsonData;
-  battle: import("../data/battle_data.ts").BattleJson;
-  fleet: { tab: FleetAITable; names: FleetNamePool[]; dsLow: FleetLowTables; [key: string]: unknown };
-  monster: unknown;
-  portLayouts: PortLayoutsJson | null | undefined;
+  monster: import("../data/bin_json.ts").MonsterJson["encounters"];
+  portLayouts: PortLayoutsJson;
 }
 
 export interface GameContext {
@@ -88,49 +62,46 @@ export interface GameContext {
   sys: Sys;
   ASSETS: string;
   state: GameState;
-  initState: Uint8Array;
-  _uw2InitState?: Uint8Array;
+  initWorld: NamedWorldState;
+  _uw2InitWorld: NamedWorldState;
   campaign: CampaignId;
-  schema: SchemaJson;
-  codec: TextCodec;
   prefs: UserPrefs;
   art: ArtRegistry;
   names: unknown;
-  font: Font;
   bgm: BGM;
   sfx: SfxPort;
   options: GameOptionsView;
   portMove: boolean;
-  newgameData?: import("../game/newgame.ts").NewGameData;
-  mapNodes?: unknown;
+  mapNodePositions?: readonly { x: number; y: number }[];
+  mapNodes?: readonly import("../data/bin_json.ts").MapNode[];
   palette?: Palette;
-  /** message / printf / puts 的字节流出口（对话框 sink / 海战讯息栏 tap） */
+  /** message / printf / puts 的输出口（对话框 sink / 海战讯息栏 tap） */
   textOut?: TextOut;
   /** 原版窗口栈的现代残留（只记层数；对话框标记关闭时结束对话） */
   win?: WindowStack;
-  printf?: (fmt: Uint8Array | string, ...args: PrintfArg[]) => void;
+  printf?: (fmt: string, ...args: PrintfArg[]) => void;
   message?: (id: number, ...args: PrintfArg[]) => void;
-  messageText?: (id: number, ...args: unknown[]) => string;
-  /** 第 id 条消息按参数展开后的现代文本（不经过文字主控台；ui/text_util.ts formatCstrText） */
+  /** 第 id 条消息的原文（不展开参数） */
+  messageText?: (id: number) => string;
+  /** 第 id 条消息按参数展开后的文本 */
   messageString?: (id: number, ...args: PrintfArg[]) => string;
-  /** 原版 printf 格式串按参数展开后的现代文本（不经过文字主控台） */
-  printfString?: (fmt: Uint8Array | string, ...args: PrintfArg[]) => string;
-  /** 多段 message / printf 依次拼成一段现代文本（不经过文字主控台；等价于旧的 captureConsoleText 包裹多次输出） */
+  /** 格式串按参数展开后的文本 */
+  printfString?: (fmt: string, ...args: PrintfArg[]) => string;
+  /** 多段 message / printf 依次拼成一段文本 */
   composeText?: (build: (t: TextSink) => void) => string;
 
-  menuItems?: (id: number) => Uint8Array[];
+  menuItems?: (id: number) => string[];
   menu?: MenuControl;
   numpad?: NumberInput;
   listSel?: ListPicker;
   cellSel?: CellPicker;
-  graph?: Graph;
   ui?: IGameUI;
   cargoUsed?: (slot: number) => number;
   nameInput?: NameEditor;
-  landRT?: { b8e0: number; bc18: number };
+  landRT?: { waterFound: number; guideCount: number };
   rt?: GameClockRuntime;
   clock?: GameClock;
-  events?: Scenario | null;
+  events?: StorySession | null;
   persons?: number[];
   halted?: boolean;
   noEvents?: boolean;
@@ -138,36 +109,30 @@ export interface GameContext {
   noFleets?: boolean;
   portAssets?: PortAssets;
   portAssetsPromise?: Promise<PortAssets | null>;
-  saveFile?: SaveFile;
+  saveStore?: SaveStore;
   innWakeSlot?: number;
   gaidenAssets?: { worldMiranda?: unknown; worldSalvador?: unknown; [key: string]: unknown };
   gaidenForceHarborCheck?: boolean;
   seaScene?: SeaScene;
-  scenarioFallbackArtUrl?: string | null;
-  scenarioFallbackSpeaker?: string | null;
-  nodesRT?: Uint8Array | null;
-  battleDS?: Uint8Array | Record<number, number> | null;
-  battleMv?: Uint8Array;
-  battleMv2?: Uint8Array;
-  battleMv3?: Uint8Array;
-  duelDSInit?: number;
+  storyFallbackArtUrl?: string | null;
+  storyFallbackSpeaker?: string | null;
+  duelHealthBalance?: number;
   clip?: [number, number, number, number];
   keepAlive?: TabKeepAlive;
   launchSeaFortressBattle?: (runner: { c: GameContext }) => Promise<number>;
   probe?: (tag: string) => void;
   _uw2PortOverrides?: unknown;
   _pendingLoadSlot?: number | "auto";
+  /** 打开读档菜单（返回非 0 = 已读入存档）；由 main.ts 接到标题流程上，场景层不直接依赖标题 */
+  openSaveMenu?: () => Promise<number>;
   _pendingGaidenIntro?: number | null;
-  windOffset?: number;
-  nameTbl?: Uint8Array;
+  windSeason?: import("../data/bin_json.ts").WindSeason;
   aiVars?: AiVars;
-  scenarioMemory?: unknown;
-  scenarioHost?: unknown;
-  scenarioData?: {
+  storyMemory?: unknown;
+  storyHost?: unknown;
+  storyData?: {
     story?: Record<number, unknown>;
     gaidenStory?: Record<number, unknown>;
-    snr?: Record<number, unknown>;
-    mes?: Record<number, unknown>;
   };
   shell?: Partial<Shell>;
 }

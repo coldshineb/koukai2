@@ -1,0 +1,358 @@
+/* ui/theme/02_base_2.css — 字体、设计令牌、通用组件与各类弹窗（由 ui/theme.css 按编号顺序 @import；顺序即层叠顺序，不要调换） */
+.uw2-modal > :not(.uw2-modal-header) .uw2-btn:not(.uw2-btn-primary):not(.active):not(.uw2-tab-btn) {
+  color: var(--uw2-ink);
+  background: rgba(255, 252, 244, 0.92);
+  border-color: rgba(154, 119, 56, 0.55);
+  font-size: 13px;
+  font-weight: 600;
+}
+.uw2-modal > :not(.uw2-modal-header) .uw2-btn:not(.uw2-btn-primary):not(.active):not(.uw2-tab-btn):hover:not(:disabled) {
+  background: rgba(200, 162, 88, 0.28);
+  border-color: var(--uw2-gold);
+}
+.uw2-modal > :not(.uw2-modal-header) .uw2-btn.active:not(.uw2-tab-btn) {
+  font-size: 13px;
+  font-weight: 700;
+}
+.uw2-modal > :not(.uw2-modal-header) .uw2-btn-primary {
+  font-size: 13px;
+  font-weight: 700;
+}
+.uw2-modal-body .uw2-btn:not(.uw2-btn-step):not(.uw2-tab-btn):not(.uw2-btn-sm),
+.uw2-modal-footer .uw2-btn:not(.uw2-btn-step):not(.uw2-tab-btn):not(.uw2-btn-sm),
+.uw2-dialog-actions .uw2-btn:not(.uw2-btn-step):not(.uw2-tab-btn):not(.uw2-btn-sm) {
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 18px !important;
+  font-size: 13.5px;
+  font-weight: 700;
+  border-radius: 7px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.uw2-btn.uw2-btn-sm,
+.uw2-modal-body .uw2-btn.uw2-btn-sm,
+.uw2-modal-footer .uw2-btn.uw2-btn-sm,
+.uw2-dialog-actions .uw2-btn.uw2-btn-sm,
+.uw2-battle-action-head .uw2-btn.uw2-btn-sm {
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 12px !important;
+  font-size: 12.5px;
+  border-radius: 6px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.uw2-btn.uw2-btn-icon-sq,
+.uw2-modal-body .uw2-btn.uw2-btn-icon-sq {
+  width: 36px;
+  height: 36px;
+  padding: 0 !important;
+  flex-shrink: 0;
+}
+.uw2-btn.uw2-btn-sm.uw2-btn-icon-sq,
+.uw2-modal-body .uw2-btn.uw2-btn-sm.uw2-btn-icon-sq {
+  width: 30px;
+  height: 30px;
+}
+.uw2-btn.uw2-btn-danger,
+.uw2-modal > :not(.uw2-modal-header) .uw2-btn.uw2-btn-danger {
+  color: #a82a2a;
+  border-color: rgba(184, 61, 61, 0.45);
+}
+.uw2-btn.uw2-btn-danger:hover:not(:disabled),
+.uw2-modal > :not(.uw2-modal-header) .uw2-btn.uw2-btn-danger:hover:not(:disabled) {
+  background: rgba(184, 61, 61, 0.12);
+  border-color: rgba(184, 61, 61, 0.72);
+}
+.uw2-modal > :not(.uw2-modal-header) .uw2-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.uw2-modal-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 10px 18px;
+  background: rgba(61, 40, 23, 0.08);
+  border-bottom: 1px solid rgba(61, 40, 23, 0.14);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  flex-shrink: 0;
+}
+
+.uw2-modal-toolbar .uw2-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  border-radius: 6px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--uw2-ink);
+  border-color: rgba(61, 40, 23, 0.28);
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.uw2-modal-toolbar .uw2-btn:hover:not(:disabled) {
+  background: rgba(200, 162, 88, 0.35);
+}
+
+.uw2-modal-toolbar .uw2-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.uw2-modal-toolbar .uw2-btn.uw2-btn-primary {
+  color: #1b1207;
+  border-color: var(--uw2-gold-bright);
+  background: linear-gradient(180deg, #d7b268, #b58d42);
+}
+
+.uw2-modal-toolbar .uw2-btn.uw2-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e6c67c, #c8a258);
+}
+
+.uw2-modal.uw2-land-hub {
+  height: auto !important;
+}
+.uw2-modal.uw2-land-hub > .uw2-modal-body {
+  flex: 0 1 auto;
+}
+.uw2-land-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.uw2-land-status-card {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.uw2-land-disc-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.uw2-land-disc-img {
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid rgba(154, 119, 56, 0.55);
+  background: #142238;
+  flex-shrink: 0;
+}
+.uw2-land-disc-desc {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--uw2-ink-muted);
+}
+.uw2-land-divider {
+  height: 1px;
+  background: rgba(61, 40, 23, 0.14);
+  margin: 2px 0;
+}
+.uw2-land-console {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+.uw2-land-speech {
+  min-height: 84px;
+  white-space: pre-line;
+  display: flex;
+  align-items: center;
+  line-height: 1.65;
+  transition: border-color 0.08s ease-out, background 0.08s ease-out;
+}
+.uw2-land-speech:empty {
+  background: transparent;
+  border-style: dashed;
+  border-color: rgba(154, 119, 56, 0.28);
+}
+.uw2-land-speech.is-confirm {
+  border-color: var(--uw2-gold);
+  background: rgba(255, 248, 224, 0.95);
+  font-weight: 600;
+}
+.uw2-land-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 8px;
+  min-height: 40px;
+  align-items: stretch;
+}
+.uw2-land-actions > .uw2-btn {
+  width: 100%;
+  justify-content: center;
+}
+.uw2-land-ship-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+.uw2-land-ship-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: rgba(255, 253, 246, 0.72);
+  border: 1px solid rgba(154, 119, 56, 0.25);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.uw2-land-hub > .uw2-modal-body > .uw2-land-panel {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+.uw2-land-panel > .uw2-pill {
+  align-self: flex-start;
+}
+.uw2-land-panel > .uw2-pane {
+  overflow: visible;
+}
+.uw2-land-hub .uw2-land-panel > .uw2-pane > .uw2-list-col {
+  flex: 0 0 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+}
+.uw2-land-water-controls {
+  max-width: 100%;
+}
+.uw2-land-repair-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 10px;
+}
+.uw2-land-footer-toast {
+  font-size: 13px;
+  font-weight: 600;
+  color: #247544;
+  white-space: pre-line;
+}
+.uw2-land-footer-hint {
+  font-size: 12px;
+  color: var(--uw2-ink-muted);
+}
+
+.uw2-modal.uw2-order-menu {
+  height: auto !important;
+}
+.uw2-modal.uw2-order-menu > .uw2-modal-body {
+  flex: 0 1 auto;
+}
+.uw2-order-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: rgba(154, 119, 56, 0.28);
+}
+.uw2-order-act,
+.uw2-order-setting {
+  width: 100%;
+  text-align: left;
+  transition: background 0.08s ease-out, border-color 0.08s ease-out;
+}
+.uw2-order-menu .uw2-row-card:focus-visible {
+  background: rgba(200, 162, 88, 0.28);
+  border-color: var(--uw2-gold);
+}
+.uw2-order-chev {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--uw2-ink-muted);
+  line-height: 1;
+}
+.uw2-order-meta {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--uw2-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.uw2-order-ration-card {
+  gap: 10px;
+}
+.uw2-order-slider {
+  width: 100%;
+}
+.uw2-order-wage-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.uw2-slot-card.is-moved {
+  border-color: var(--uw2-gold);
+  background: rgba(255, 248, 224, 0.92);
+}
+
+.uw2-slot-list {
+  padding: 12px 18px 16px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  align-content: start;
+  align-items: start;
+  gap: 8px;
+}
+
+.uw2-slot-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(61, 40, 23, 0.2);
+  background: rgba(255, 253, 246, 0.72);
+}
+
+.uw2-slot-card.empty {
+  opacity: 0.6;
+}
+
+.uw2-slot-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--uw2-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uw2-slot-sub {
+  font-size: 12px;
+  color: var(--uw2-ink-muted);
+}
+
+.uw2-toast {
+  position: fixed;
+  bottom: calc(20px + var(--uw2-safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-radius: 8px;
+  background: var(--uw2-navy-bar);
+  border: 1px solid var(--uw2-gold);
+  color: var(--uw2-gold-bright);
+  font-size: 13px;
+  z-index: 300;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}

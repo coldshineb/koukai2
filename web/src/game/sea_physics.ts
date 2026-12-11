@@ -1,4 +1,4 @@
-// sea_physics.ts — 海上连续无极航行物理引擎（单一真值浮点坐标 + 圆形连续滑动碰撞 + 合法 2x2 整数格投影）
+// game/sea_physics.ts — 海上连续无极航行物理引擎（单一真值浮点坐标 + 圆形连续滑动碰撞 + 合法 2x2 整数格投影）
 import type { FleetView } from "../model/schema_views.ts";
 
 export const SEA_WORLD_W = 0x870; // 2160
@@ -383,7 +383,7 @@ export class SeaPhysicsWorld {
   }
 
   ensureBody(fl: FleetView, isTileLand: SeaTileLandFn): SeaContBody {
-    const existing = this.bodies.get(fl.addr);
+    const existing = this.bodies.get(fl.ref);
     if (existing && !this.isExternallyModified(existing, fl)) {
       return existing;
     }
@@ -411,12 +411,12 @@ export class SeaPhysicsWorld {
       stallAnchorY: wy,
       stallTicks: 0,
     };
-    this.bodies.set(fl.addr, body);
+    this.bodies.set(fl.ref, body);
     return body;
   }
 
   getPos(fl: FleetView, isTileLand?: SeaTileLandFn): [number, number] | null {
-    const existing = this.bodies.get(fl.addr);
+    const existing = this.bodies.get(fl.ref);
     if (existing && !this.isExternallyModified(existing, fl)) {
       return [existing.wx, existing.wy];
     }

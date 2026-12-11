@@ -1,4 +1,4 @@
-// shipyard.ts — 造船厂状态与折抵/余货桥接 (现代工作台逻辑见 ui/buildings/shipyard.ts)
+// scenes/shipyard.ts — 造船厂状态与折抵/余货桥接 (现代工作台逻辑见 ui/buildings/shipyard.ts)
 import { GameConst, ShipSlotFlag } from "../model/flags.ts";
 import { addCashClamped, heroOrDockSlot } from "../model/world_helpers.ts";
 import { domS16, domUmin16 } from "../domain/economy.ts";
@@ -31,11 +31,11 @@ class ShipyardMixin {
     return this.ui.workbenches.runLeftovers?.(this, lg, la);
   }
 
-  // 2b326 折抵船 (b2f4) 的砲、水手、补给与货物
+  // 2b326 折抵船 (tradeSlot) 的炮、水手、补给与货物
   transfer(this: Buildings, flag: boolean | number, left: ShipyardLeftovers): void {
     const m = this.m;
-    const src = this.b2f4;
-    const dst = this.b2f4;
+    const src = this.tradeSlot;
+    const dst = this.tradeSlot;
     const Md = m.crewSlot(dst);
     const Ms = m.crewSlot(src);
     const Sd = heroOrDockSlot(m, dst);
@@ -76,13 +76,13 @@ class ShipyardMixin {
     }
   }
 
-  // 2b2f2 船员栏第一个职务 ≥ 3 的人 → b2f7
+  // 2b2f2 船员栏第一个职务 ≥ 3 的人 → deliveryCaptain
   findMate(this: Buildings): 0 | 1 {
     const m = this.m;
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
       const n = m.partyCrew(i);
       if (n !== GameConst.EMPTY_SLOT && m.person(n).role >= 3) {
-        this.b2f7 = n;
+        this.deliveryCaptain = n;
         return 1;
       }
     }
@@ -92,15 +92,15 @@ class ShipyardMixin {
   // 2b4f2
   sellDone(this: Buildings): void {
     const m = this.m;
-    const M = m.crewSlot(this.b2f4);
-    if (this.b2f5 !== 0xff) {
-      const M2 = m.crewSlot(this.b2f5);
+    const M = m.crewSlot(this.tradeSlot);
+    if (this.captainSwapSlot !== 0xff) {
+      const M2 = m.crewSlot(this.captainSwapSlot);
       M.captain = M2.captain;
       M2.captain = m.globals.hero;
     }
     m.person(M.captain).role = 6;
-    this.money = addCashClamped(this.money, Math.trunc(this.shipPrice(this.b2f4) / 2));
-    this.removeShip(this.b2f4);
+    this.money = addCashClamped(this.money, Math.trunc(this.shipPrice(this.tradeSlot) / 2));
+    this.removeShip(this.tradeSlot);
     this.p.panels();
   }
 }

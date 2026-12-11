@@ -1,159 +1,71 @@
-// state.ts — 游戏状态 (原版 DGROUP 0x0CA4..0x8D18 的镜像, 0x8074 bytes)
-// 原版把所有可存盘的游戏状态放在 DS:0CA4 起的连续区域, 存盘就是把这块原样写进 KOUKAI2.DAT。
-// 这里以「原版 DS 地址」访问, 方便与逆向笔记逐一对照; 之后会逐步加上具名访问器 (港口/人物/船只...)。
+// Live game state and current named snapshots. No binary state layout.
 import type { UserPrefs } from "../platform/prefs.ts";
-import { WorldModel, DS } from "./schema_views.ts";
+import { WorldModel } from "./schema_views.ts";
 import type { ExtraTradeLogRecord } from "./world_helpers.ts";
-import type { SchemaJson } from "../data/state_data.ts";
-
-export const STATE_BASE = DS.STATE_BASE;
-export const STATE_END = DS.STATE_END;
-export const STATE_SIZE = STATE_END - STATE_BASE;   // 0x8074
-export const STATE_LOAD_SIZE = 0x8a18 - STATE_BASE;    // 读档时直接覆盖 DS 的部分 (0x7D74); 其后 0x300 bytes 读入缓冲 [0c8e]
-export const EXT_STATE_END = DS.EXT_STATE_END;         // 0x9200
-export const EXT_TAIL_SIZE = EXT_STATE_END - STATE_END; // 0x4E8 (1256 bytes 外传扩展表与状态)
+import { createSessionState, type SessionState } from "./session_state.ts";
+import { createWorldRecords, type WorldRecords } from "../data/world_records.ts";
+import { copyNamedFields, type NamedWorldState } from "./named_state.ts";
 
 export class GameState {
-  b: Uint8Array;
-  extBuf: Uint8Array;
-  campaign: "uw2" | "gaiden";
-  schema: SchemaJson | null;
-  _model: WorldModel | null;
+  readonly session: SessionState = createSessionState();
+  readonly records: WorldRecords = createWorldRecords();
+  campaign: "uw2" | "gaiden" = "uw2";
+  _model: WorldModel | null = null;
   _prefs?: UserPrefs;
-  extraTradeLogs: ExtraTradeLogRecord[];
+  extraTradeLogs: ExtraTradeLogRecord[] = [];
   private readonly saveProjections = new Set<(model: WorldModel) => void>();
 
-  constructor(bytes?: Uint8Array | null, schema: SchemaJson | null = null) {
-    this.b = new Uint8Array(STATE_SIZE);
-    if (bytes) this.b.set(bytes.subarray(0, STATE_SIZE));
-    this.extBuf = new Uint8Array(EXT_TAIL_SIZE);
-    this.campaign = "uw2";
-    this.schema = schema;
-    this._model = null;
+  setCampaign(campaign: string): void { this.campaign = campaign === "gaiden" ? "gaiden" : "uw2"; }
+  get model(): WorldModel { return (this._model ??= new WorldModel(this)); }
+
+  static fromCurrentState(snapshot: NamedWorldState): GameState {
+    const state = new GameState();
+    state.restoreCurrentState(snapshot);
+    return state;
+  }
+  restoreCurrentState(snapshot: NamedWorldState): void {
+    if (snapshot?.format !== "uw2-world-5" || !["uw2", "gaiden"].includes(snapshot.campaign) ||
+        Object.keys(snapshot).sort().join(",") !== "campaign,format,globals,party,runtime,tables")
+      throw new Error("不支持的世界格式：仅支持当前具名状态");
+    const session = createSessionState(), records = createWorldRecords();
+    copyNamedFields(session.globals, snapshot.globals, "globals");
+    copyNamedFields(session.party, snapshot.party, "party");
+    copyNamedFields(records, snapshot.tables, "tables");
+    copyNamedFields(session.runtime, snapshot.runtime, "runtime");
+    copyNamedFields(this.session, session);
+    copyNamedFields(this.records, records);
+    this.setCampaign(snapshot.campaign);
+    this.saveProjections.clear();
     this.extraTradeLogs = [];
   }
-
-  setCampaign(campaign: string): void {
-    this.campaign = campaign === "gaiden" ? "gaiden" : "uw2";
+  captureNamedState(project = true): NamedWorldState {
+    if (project && this.saveProjections.size) {
+      const copy = GameState.fromCurrentState(this.captureNamedState(false));
+      for (const apply of this.saveProjections) apply(copy.model);
+      return copy.captureNamedState(false);
+    }
+    return {
+      format: "uw2-world-5", campaign: this.campaign,
+      globals: structuredClone(this.session.globals),
+      party: structuredClone(this.session.party),
+      tables: structuredClone(this.records),
+      runtime: structuredClone(this.session.runtime),
+    };
   }
-
-  /** 强类型具名状态访问层 (零拷贝代理到底层 Uint8Array) */
-  get model(): WorldModel {
-    return (this._model ??= new WorldModel(this));
-  }
-
-  /** 编辑器可在存档副本上还原尚未结清的字段，不回滚其他已提交的进度。 */
-  projectSaveBytes(project: (model: WorldModel) => void): () => void {
+  /** Apply temporary gameplay transformations to a detached save copy only. */
+  projectSaveState(project: (model: WorldModel) => void): () => void {
     this.saveProjections.add(project);
     return () => { this.saveProjections.delete(project); };
   }
+  get options(): number { return this.model.globals.options; }
+  set options(v: number) { this.model.globals.options = v; }
+  get year(): number { return this.model.globals.year; }
+  get month(): number { return this.model.globals.month; }
+  get day(): number { return this.model.globals.day; }
+  get time(): number { return this.model.globals.time; }
+  get port(): number { return this.model.globals.port; }
+  get weather(): number { return this.model.globals.weather; }
+  get hero(): number { return this.model.globals.hero; }
 
-  exportSaveBytes(): Uint8Array {
-    if (!this.saveProjections.size) return this.b;
-    const copy = new GameState(this.b, this.schema);
-    copy.setCampaign(this.campaign);
-    copy.extBuf.set(this.extBuf);
-    for (const project of this.saveProjections) project(copy.model);
-    return copy.b;
-  }
-
-  /** 导出外传扩展状态快照 (仅 campaign === "gaiden" 时非空) */
-  exportExtBytes(): Uint8Array | null { return this.campaign === "gaiden" ? this.extBuf.slice() : null; }
-
-  /** 从外传扩展快照恢复 */
-  loadExtBytes(extBytes: Uint8Array | null | undefined): void {
-    this.extBuf.fill(0);
-    if (extBytes && extBytes.length) this.extBuf.set(extBytes.subarray(0, EXT_TAIL_SIZE));
-  }
-
-  /** 从档槽恢复完整游戏状态，包括原版日志工作区。 */
-  loadSaveBytes(slot: Uint8Array): void {
-    this.saveProjections.clear();
-    this.b.set(slot.subarray(0, STATE_LOAD_SIZE));
-    this.b.set(slot.subarray(STATE_LOAD_SIZE), STATE_LOAD_SIZE);
-    this.extraTradeLogs = [];
-  }
-
-  /** 重置为初始游戏状态快照 */
-  resetFromSnapshot(initState: Uint8Array, extSnapshot: Uint8Array | null = null): void {
-    this.saveProjections.clear();
-    this.b.set(initState.subarray(0, this.b.length));
-    this.extBuf.fill(0);
-    if (extSnapshot) this.extBuf.set(extSnapshot.subarray(0, EXT_TAIL_SIZE));
-    this.extraTradeLogs = [];
-  }
-
-  // 原始 DS 字节接口供场景、具名访问器和回归脚本使用。
-  static inRange(ds: number): boolean { return ds >= STATE_BASE && ds < EXT_STATE_END; }
-
-  u8(ds: number): number {
-    if (ds >= STATE_END && ds < EXT_STATE_END) return this.extBuf[ds - STATE_END];
-    return this.b[ds - STATE_BASE];
-  }
-
-  set8(ds: number, v: number): void {
-    if (ds >= STATE_END && ds < EXT_STATE_END) {
-      this.extBuf[ds - STATE_END] = v & 0xff;
-      return;
-    }
-    this.b[ds - STATE_BASE] = v & 0xff;
-  }
-
-  u16(ds: number): number {
-    if (ds >= STATE_END && ds < EXT_STATE_END - 1) {
-      const o = ds - STATE_END;
-      return this.extBuf[o] | (this.extBuf[o + 1] << 8);
-    }
-    const o = ds - STATE_BASE;
-    return this.b[o] | (this.b[o + 1] << 8);
-  }
-
-  set16(ds: number, v: number): void {
-    if (ds >= STATE_END && ds < EXT_STATE_END - 1) {
-      const o = ds - STATE_END;
-      this.extBuf[o] = v & 0xff;
-      this.extBuf[o + 1] = (v >> 8) & 0xff;
-      return;
-    }
-    const o = ds - STATE_BASE;
-    this.b[o] = v & 0xff;
-    this.b[o + 1] = (v >> 8) & 0xff;
-  }
-
-  bytes(ds: number, n: number): Uint8Array {
-    if (ds >= STATE_END && ds < EXT_STATE_END) {
-      const o = ds - STATE_END;
-      return this.extBuf.subarray(o, o + n);
-    }
-    const o = ds - STATE_BASE;
-    return this.b.subarray(o, o + n);
-  }
-
-  cstr(ds: number): Uint8Array {
-    if (ds >= STATE_END && ds < EXT_STATE_END) {
-      const o = ds - STATE_END;
-      let e = o;
-      while (e < this.extBuf.length && this.extBuf[e]) e++;
-      return this.extBuf.subarray(o, Math.min(e + 1, this.extBuf.length));
-    }
-    const o = ds - STATE_BASE;
-    let e = o;
-    while (this.b[e]) e++;
-    return this.b.subarray(o, e + 1);
-  }   // 含结尾 0
-
-  // ---- 已确认的字段 ----
-  get options(): number { return this.u8(0x0ca4); }          // [0ca4] 环境设置比特: 1 动画效果, 4 背景音乐, 8 效果音 ...
-  set options(v: number) { this.set8(0x0ca4, v); }
-  get year(): number { return this.u8(0x0caa); }              // [0caa..0cad] 年(相对)/月/日/时刻 — 读档后拷贝到 [0532..0535]
-  get month(): number { return this.u8(0x0cab); }
-  get day(): number { return this.u8(0x0cac); }
-  get time(): number { return this.u8(0x0cad); }
-  get port(): number { return this.u8(0x0cae); }              // [0cae] 目前港口, 0xFF = 海上
-  get weather(): number { return this.u8(0x0cb3); }           // [0cb3] 天候
-  get hero(): number { return this.u8(0x12b5); }              // [12b5] 主角编号 (0..5)
-
-  // seg0:5c9a 港口 DS:5F54 + n*16h (+4 = 港名); seg0:5bf8 人物 DS:12B6 + n*32h
-  portRecord(n: number): number { return 0x5f54 + n * 0x16; }
-  portName(n: number): Uint8Array { return this.cstr(this.portRecord(n) + 4); }
+  portName(n: number): string { return this.model.port(n).name; }
 }

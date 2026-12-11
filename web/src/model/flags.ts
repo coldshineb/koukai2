@@ -1,4 +1,4 @@
-// flags.ts — 原版游戏状态的比特标志与具名枚举常数
+// model/flags.ts — 原版游戏状态的比特标志与具名枚举常数
 
 /** 游戏规则常用常数 */
 export const GameConst = {
@@ -14,28 +14,31 @@ export const GameConst = {
   TRADE_LOG_COUNT: 48,
 } as const;
 
-/** 共用剧本 (工作) 与世界探索 DS 地址常数 */
-export const WorkDS = {
-  FLAGS: 0x0d62,        // 工作状态标志 (bit1/2 国王召见/任务中)
-  KINDS: 0x0d68,        // 3 件可选工作的种类 (u16 × 3)
-  PARAMS: 0x0d6e,       // 3 件可选工作的参数 (u16 × 3)
-  CUR_KIND: 0x0d74,     // 目前运行的工作种类 (u16)
-  CUR_PARAM: 0x0d78,    // 目前运行的工作参数 (u16)
-  TARGET_PORT: 0x0d88,  // 工作目标港 (u16)
-  TARGET_PERSON: 0x0d8a,// 工作目标人物 (u16)
-  TARGET_ITEM: 0x0d8c,  // 工作目标道具 (u8)
-  RAND_RANGE: 0x0d96,   // 随机数范围 (u16)
-  ROYAL_CHAP: 0x0da4,   // 国王召见对应的共用剧本章节 (u8)
-  EXPLORE_MAP: 0x0de8,  // 世界地图探索比特表 (45 × 12 bytes)
-  EXPLORE_TOTAL: 0x100e,// 已探索总格数 (u16, ≥ 3300 完成世界地图)
-  EXPLORE_UNREP: 0x1010,// 未报告探索格数 (u16)
-} as const;
+/** 人物能力属性编号。 */
+export enum PersonStat {
+  Leadership = 0,
+  Navigation = 1,
+  Knowledge = 2,
+  Intuition = 3,
+  Courage = 4,
+  Swordsmanship = 5,
+  Charm = 6,
+}
 
-/** 人物技能比特 (persons.skills, +0x30) */
+/** 技能名称列表中的业务编号，与技能位标志分开。 */
+export enum SkillId {
+  Survey = 0,
+  Cartography = 1,
+  Gunnery = 2,
+  Accounting = 3,
+  Negotiation = 4,
+}
+
+/** 人物技能标志 */
 export const SkillFlag = {
   NEGOTIATE: 0x01,      // 交涉
   ACCOUNTING: 0x02,     // 会计
-  GUNNERY: 0x04,        // 砲术
+  GUNNERY: 0x04,        // 炮术
   CARTOGRAPHY: 0x08,    // 地图制作
   SURVEY: 0x10,         // 测量
 } as const;
@@ -63,7 +66,7 @@ export const OptionFlag = {
 
 /** 船位 flags (+0x08) */
 export const ShipSlotFlag = {
-  CANNON_MASK: 0x07,    // 低 3 位: 砲种
+  CANNON_MASK: 0x07,    // 低 3 位: 炮种
   STATE_MASK: 0x30,     // bit4-5: 状态
   ACTIVE: 0x10,         // 舰队出航 / 现役船
   BUILDING: 0x20,       // 建造中 / 援助船待交船
@@ -98,6 +101,32 @@ export const ItemFlag = {
 
 /** 常用 MENU.DAT 编号 */
 export const MenuId = {
+  FLEET_KINDS: 2,
+  NAVIGATOR_CHAT: 3,
+  NAVIGATOR_FAME_TYPES: 10,
+  TAVERN_FLEET_KINDS: 11,
+  TAVERN_CHAT: 12,
+  DISCOVERY_PATRON: 24,
+  CARTOGRAPHY_PATRON: 25,
+  FLEET_MANAGEMENT: 27,
+  FLEET_ORDERS: 28,
+  ITEM_GRADES: 34,
+  SCOUTED_FLEET_TYPES: 39,
+  COMPASS_HEADINGS: 40,
+  SHIP_STAT_LABELS: 41,
+  FAME_TYPES: 42,
+  SURVEY_SKILL_LABELS: 43,
+  NATIONAL_FLEET_TYPES: 44,
+  PIRATE_FLEET_TYPES: 45,
+  SEA_NAV_STOPPED: 46,
+  LIST_TITLES: 47,
+  COORDINATE_DIRECTIONS: 48,
+  NAVAL_BATTLE_COMMANDS: 50,
+  BATTLE_FLEET_LABELS: 52,
+  BATTLE_OUTCOMES: 53,
+  BATTLE_PARLEY: 54,
+  SUPPLY_PORT: 57,
+  PORT_BUILDINGS: 58,
   BANK: 0,              // 存款 / 提款 / 贷款 / 还款
   INN: 4,               // 海港支持度 / 就寝 / 与航海者闲聊
   ITEM_SHOP: 5,         // 买进 / 卖出

@@ -1,4 +1,4 @@
-// sys.ts — 现代底层服务: 随机数 / 原生计时器 (支持倍速与暂停) / 键盘 / 鼠标
+// platform/sys.ts — 现代底层服务: 随机数 / 原生计时器 (支持倍速与暂停) / 键盘 / 鼠标
 export const PIT_HZ = 1193181.67;
 export const TICK_HZ = PIT_HZ / 4096 * 0x35 / 256;   // 60.309 Hz
 export const TICK_MS = 1000 / TICK_HZ;                 // 16.581 ms
@@ -20,14 +20,8 @@ export interface SysMouseState {
   x: number;
   y: number;
   buttons: number;
-  present: boolean;
-  hotspot: number;
-  visible: number;
-  shape: number;
   vx?: number;
   vy?: number;
-  mdx?: number;
-  mdy?: number;
   dragActive?: boolean;
   lastClick?: { vx: number; vy: number; t: number } | null;
 }
@@ -38,7 +32,6 @@ export interface HeldDirEntry {
 }
 
 export interface SysOptions {
-  virtual?: boolean;
   poll?: (() => Promise<void>) | null;
 }
 
@@ -64,14 +57,12 @@ const SCAN_MAP: Record<number, number> = {
 const nowMs = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 export class Timer {
-  virtual: boolean;
   getScale: () => number;
   count = 0;
   remMs = 0;
   lastMs = 0;
 
-  constructor(virtual = false, getScale: () => number = () => 1, private readonly clock = nowMs) {
-    this.virtual = virtual;
+  constructor(getScale: () => number = () => 1, private readonly clock = nowMs) {
     this.getScale = getScale;
   }
   set(n: number): void {
@@ -80,7 +71,6 @@ export class Timer {
     this.lastMs = this.clock();
   }
   get(): number {
-    if (this.virtual) { if (this.count) this.count--; return this.count; }
     const t = this.clock(), dt = Math.max(0, Math.min(200, t - this.lastMs));
     this.lastMs = t;
     const scale = this.getScale();
@@ -103,22 +93,21 @@ export class Sys {
   timer: Timer;
   keybuf: number[] = [];
   heldDirs: HeldDirEntry[] = [];
-  mouse: SysMouseState = { x: 320, y: 240, buttons: 0, present: true, hotspot: 0, visible: 0, shape: 0x2570 };
+  /** x / y 是 640×400 图层坐标（菜单选格、海战格子用），vx / vy 是画布视口坐标 */
+  mouse: SysMouseState = { x: 320, y: 200, buttons: 0 };
   speed = 2;                      // 环境设置「显示速度」
   _frameWaiters: Array<() => void> = [];
   _frameDriverActive = false;
   lastFrameMs: number;
   private frameWallMs: number | null = null;
   poll: () => Promise<void>;
-  onIO: ((sys: Sys) => void) | null = null;
   _battleViewport?: BattleViewportRect | null;
   _touchSelectMode?: boolean;
-  mickeyRatio?: [number, number];
 
-  constructor({ virtual = false, poll = null }: SysOptions = {}) {
+  constructor({ poll = null }: SysOptions = {}) {
     this.rng = new Rng();
     this.lastFrameMs = nowMs();
-    this.timer = new Timer(virtual, () => this.timeScale, () => this._frameDriverActive ? this.lastFrameMs : nowMs());
+    this.timer = new Timer(() => this.timeScale, () => this._frameDriverActive ? this.lastFrameMs : nowMs());
     this.poll = poll || (() => (
       this._frameDriverActive
         ? new Promise<void>(r => this._frameWaiters.push(r))
@@ -166,7 +155,7 @@ export class Sys {
     return dx === 0 && dy === 0 ? null : { dx, dy };
   }
   // ---- 键盘 ----
-  kbhit(): boolean { this.onIO?.(this); return this.keybuf.length > 0; }
+  kbhit(): boolean { return this.keybuf.length > 0; }
   readRaw(): number { const w = this.keybuf.shift() ?? 0; const al = w & 0xff; return al ? al : 0x100 | (w >> 8); }
   flush(): void { while (this.kbhit()) this.readRaw(); }
   translate(): number {
@@ -176,33 +165,16 @@ export class Sys {
   }
   getKey(): number { const k = this.translate(); this.flush(); return k & 0xff; }
   // ---- 鼠标 ----
-  mouseLeft(): number { if (!this.mouse.present) return 0; this.onIO?.(this); return this.mouse.buttons & 1 ? 1 : 0; }
-  mouseRight(): number { if (!this.mouse.present) return 0; this.onIO?.(this); return this.mouse.buttons & 2 ? 1 : 0; }
+  mouseLeft(): number { return this.mouse.buttons & 1 ? 1 : 0; }
+  mouseRight(): number { return this.mouse.buttons & 2 ? 1 : 0; }
   mouseAny(): number { return this.mouseLeft() || this.mouseRight() ? 1 : 0; }
   mouseEvent(): number { return 0x80 | this.mouseLeft() | (this.mouseRight() << 1); }
   mousePos(): { x: number; y: number } {
-    if (!this.mouse.present) return { x: 0, y: 0 };
-    this.onIO?.(this);
-    return { x: this.mouse.x + this.mouse.hotspot, y: this.mouse.y + this.mouse.hotspot - 0x28 };
+    return { x: this.mouse.x, y: this.mouse.y };
   }
-  mickeys(): { h: number; v: number } {
-    const m = this.mouse, r = { h: (m.mdx ?? 0) | 0, v: (m.mdy ?? 0) | 0 };
-    m.mdx = 0; m.mdy = 0;
-    return r;
-  }
-  setMousePos(x: number, y: number): void { this.mouse.x = x - this.mouse.hotspot; this.mouse.y = y + 0x28 - this.mouse.hotspot; }
-  setCursorShape(off: number): void { this.mouse.shape = off; this.mouse.hotspot = off === 0x2840 ? 0x10 : 0; }
-  mouseShow(): void {
-    if (!this.mouse.present) return;
-    const old = this.mouse.visible;
-    this.mouse.visible = (old + 1) & 0xff;
-    if (old === 0) this.onIO?.(this);
-  }
-  mouseHide(): void { if (!this.mouse.present) return; this.mouse.visible = (this.mouse.visible - 1) & 0xff; }
   // ---- 计时 ----
   async waitTicks(n: number): Promise<void> { this.timer.set(n); while (this.timer.get()) await this.poll(); }
   async waitTenths(n: number): Promise<void> { return this.waitTicks(6 * n); }
-  async waitSpeed(n: number): Promise<void> { return this.waitTenths((this.speed * n * 2) & 0xffff); }
   async waitOrKey(n: number): Promise<number> {
     this.timer.set(n);
     for (;;) {

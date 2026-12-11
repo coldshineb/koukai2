@@ -1974,8 +1974,8 @@
       },
       "24": {
         "path": "graph/g1_24.png",
-        "w": 480,
-        "h": 176
+        "w": 1440,
+        "h": 528
       },
       "25": {
         "backgroundKey": "worldmap"
@@ -2160,30 +2160,6 @@
     }
   },
   "duel": {
-    "decks": {
-      "sea": {
-        "path": "duel/deck_sea.png",
-        "w": 384,
-        "h": 120
-      },
-      "port": {
-        "path": "duel/deck_port.png",
-        "w": 384,
-        "h": 120
-      }
-    },
-    "rails": {
-      "left": {
-        "path": "duel/rail_left.png",
-        "w": 72,
-        "h": 120
-      },
-      "right": {
-        "path": "duel/rail_right.png",
-        "w": 72,
-        "h": 120
-      }
-    },
     "fighters": {
       "iae1": {
         "path": "duel/iae1.png",

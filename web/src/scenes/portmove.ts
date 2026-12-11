@@ -1,25 +1,18 @@
 // scenes/portmove.ts — 港内移动: **非原版的扩充功能（仿《大航海时代外传》）**
 import type { GameContext } from "../ports/context.ts";
-import type { Commands } from "./commands.ts";
 import type { PortScene } from "./port.ts";
 
 const PM_W = 96;
 const PM_LAST = 0x5e;
 const pmClamp = (v: number): number => (v < 0 ? 0 : v > 0x48 ? 0x48 : v);
 
-export interface PortMoveFacility {
-  k: number;
-  name: Uint8Array;
-  ok: boolean;
-}
-
 export class PortMove {
   static enabled(ctx: GameContext): boolean { return !!ctx.portMove; }
-  static label(ctx: GameContext): Uint8Array { return ctx.font.encode("港內移動{00}"); }
+  static label(): string { return "港内移动"; }
 
   static present(p: PortScene, k: number): boolean {
-    const x = p.door[k * 2];
-    const y = p.door[k * 2 + 1];
+    const x = p.entrance(k)[0];
+    const y = p.entrance(k)[1];
     return !(x === 0 && y === 0) && !(x === 0xff && y === 0xff) && x <= PM_LAST && y <= PM_LAST;
   }
 
@@ -41,15 +34,15 @@ export class PortMove {
   // 能否从主角目前位置走到入口 k (4 方向 BFS; 主角每步只走上下左右一格, 66be 被挡住时也只横移一格)
   static reachable(p: PortScene, k: number): boolean {
     const G = PortMove.guards(p);
-    const tx = p.door[k * 2];
-    const rawTy = p.door[k * 2 + 1];
+    const tx = p.entrance(k)[0];
+    const rawTy = p.entrance(k)[1];
     const ty = p.doorEntryY ? p.doorEntryY(rawTy) : rawTy;
     const nearGuard = (x: number, y: number): boolean => G.some(n => n.x - 1 <= x && n.x + 1 >= x && n.y - 1 <= y && n.y + 1 >= y);
     const openDoor = new Set<number>();
     for (let j = 0; j < 12; j++) {
       if (j !== k && PortMove.present(p, j) && p.isOpen(j)) {
-        const oy = p.doorEntryY ? p.doorEntryY(p.door[j * 2 + 1]) : p.door[j * 2 + 1];
-        openDoor.add(oy * PM_W + p.door[j * 2]);
+        const oy = p.doorEntryY ? p.doorEntryY(p.entrance(j)[1]) : p.entrance(j)[1];
+        openDoor.add(oy * PM_W + p.entrance(j)[0]);
       }
     }
     if (!PortMove.walkable(p, tx, ty) || nearGuard(tx, ty)) return false;
@@ -76,38 +69,10 @@ export class PortMove {
     return false;
   }
 
-  // 本港的建筑与能否瞬移 (打开清单时依当时的时刻、卫兵位置判断)
-  static facilities(p: PortScene): PortMoveFacility[] {
-    const lab = p.c.menuItems!(0x3a);
-    const out: PortMoveFacility[] = [];
-    for (let k = 0; k < 12; k++) {
-      if (!PortMove.present(p, k)) continue;
-      out.push({ k, name: k === 7 ? p.c.font.encode("住宅{00}") : lab[k], ok: PortMove.reachable(p, k) });
-    }
-    return out;
-  }
-
-  // 航海术菜单「港内移动」: 右侧直式菜单 (20b0c) 于 y=0x30; 选了 → 记下目标, 返回 1 (结束航海术菜单, 由 port.ts walk 瞬移); 取消 → 0
-  static async choose(cmds: Commands): Promise<0 | 1> {
-    const p = cmds.p as PortScene;
-    const menu = cmds.c.menu!;
-    const list = PortMove.facilities(p);
-    if (!list.length) return 0;
-    let dis = 0;
-    list.forEach((e, i) => {
-      if (!e.ok) dis |= 1 << i;
-    });
-    menu.disabled = dis;
-    const r = await cmds.popMenu(0x30, list.map(e => e.name));
-    if (r === 0xff || !list[r]?.ok) return 0;
-    p.pmTarget = list[r].k;
-    return 1;
-  }
-
   // 瞬移到入口 k: 主角座标 = 入口, 窗口照 8c53 的规则, [bdba]; 然后 1b1a3 (清缓存、画地图、主角朝下)。之后由调用端照原版进门 (1b6ba)
   static teleport(p: PortScene, k: number): void {
-    const ex = p.door[k * 2];
-    const rawEy = p.door[k * 2 + 1];
+    const ex = p.entrance(k)[0];
+    const rawEy = p.entrance(k)[1];
     const ey = p.doorEntryY ? p.doorEntryY(rawEy) : rawEy;
     if (!p.night() && !p.isOpen(k)) PortMove.clearDoor(p, ex, ey);
     const vx = pmClamp(ex - 12);
@@ -116,7 +81,7 @@ export class PortMove {
     p.vy = vy;
     p.hx = ex - vx;
     p.hy = ey - vy;
-    p.bdba = vy * PM_W + vx;
+    p.viewBufOffset = vy * PM_W + vx;
     p.redraw();                                                        // 0fea:b303 = 1b1a3
   }
 

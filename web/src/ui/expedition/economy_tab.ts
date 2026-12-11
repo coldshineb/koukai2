@@ -28,7 +28,7 @@ function getAvgPricePct(eco: any): number {
 
 function getItemLabel(ctx: any, m: any, itemId: number): string {
   if (itemId === GameConst.EMPTY_SLOT) return "255 - 空";
-  const name = decText(ctx, m.item(itemId).nameBytes) || `道具 #${itemId}`;
+  const name = decText(ctx, m.item(itemId).name) || `道具 #${itemId}`;
   return `#${itemId} ${name}`;
 }
 

@@ -1,4 +1,4 @@
-// core/build_info.ts — 编译期注入的版本与构建元数据
+// platform/build_info.ts — 编译期注入的版本与构建元数据
 
 export interface BuildInfo {
   version: string;

@@ -2,11 +2,11 @@
 import { getPersonPortraitSrc } from "./modal_base.ts";
 import { hideDomWorldHud } from "./world_hud.ts";
 import { hideDomBattleHud } from "./battle_hud.ts";
-import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
+import { cleanText } from "../text/text_util.ts";
 import { GameConst } from "../model/flags.ts";
-import { personByAddr, personRawBytes } from "../model/world_helpers.ts";
+import { personPortrait } from "../model/world_helpers.ts";
 import type { ArtEntry } from "../data/art_registry.ts";
-import type { Screen } from "../app/screen.ts";
+import type { Screen } from "../renderer/screen.ts";
 import type { Duel } from "../scenes/duel.ts";
 
 let duelRoot: HTMLElement | null = null;
@@ -59,29 +59,19 @@ export function syncDomDuelHud(duel: Duel) {
   if (!root || !topBar) return;
   root.style.display = "flex";
 
-  const m = duel.st.model, codec = duel.c.codec, art = duel.c.art, h = duel.h;
-  const dec = (bts: Uint8Array) => toSimp(decodeCleanCstr(codec, bts));
-  const heroAddr = h === 0 ? duel.u16(0x9d44) : duel.u16(0x9d46);
-  const enemyAddr = h === 0 ? duel.u16(0x9d46) : duel.u16(0x9d44);
-  if (!heroAddr || !enemyAddr) return;
-
-  const heroP = personByAddr(m, heroAddr);
-  const enemyP = personByAddr(m, enemyAddr);
-  const fullName = (p: ReturnType<typeof personByAddr>) => {
-    const g = dec(p.givenNameBytes), f = dec(p.familyNameBytes);
+  const art = duel.c.art, h = duel.h;
+  const dec = (bts: string) => cleanText(bts);
+  const heroP = duel.player.person, enemyP = duel.enemy.person;
+  if (!heroP || !enemyP) return;
+  const fullName = (p: typeof heroP) => {
+    const g = p.givenName, f = p.familyName;
     return f ? `${g}·${f}` : g;
   };
-  const itemText = (addr: number) => {
-    const n = duel.u8(addr);
-    return n === GameConst.EMPTY_SLOT ? "无" : dec(duel.itemName(n));
-  };
-
-  const k = 7 * h;
-  const enemyName = fullName(enemyP);
-  const heroName = fullName(heroP);
-  const enemyWep = itemText(0xa025 - k), enemyArm = itemText(0xa026 - k);
-  const heroWep = itemText(0xa01e + k), heroArm = itemText(0xa01f + k);
-  const v = duel.u8(0x9c2a);
+  const itemText = (id: number) => id === GameConst.EMPTY_SLOT ? "无" : dec(duel.itemName(id));
+  const enemyName = fullName(enemyP), heroName = fullName(heroP);
+  const enemyWep = itemText(duel.enemy.equipment.weapon), enemyArm = itemText(duel.enemy.equipment.armor);
+  const heroWep = itemText(duel.player.equipment.weapon), heroArm = itemText(duel.player.equipment.armor);
+  const v = duel.healthBalance;
   const enemyHp = h === 0 ? 200 - v : v;
   const heroHp = h === 0 ? v : 200 - v;
   const roundNum = Math.max(1, Math.min(10, duel.roundNum || 1));
@@ -142,10 +132,10 @@ export function syncDomDuelHud(duel: Duel) {
 
   const eSlot = topBar.querySelector('[data-side="enemy"]');
   const hSlot = topBar.querySelector('[data-side="hero"]');
-  void getPersonPortraitSrc(art, personRawBytes(enemyP), { isGaiden }).then(src => {
+  void getPersonPortraitSrc(art, personPortrait(enemyP), { isGaiden }).then(src => {
     if (src && eSlot && eSlot.isConnected) eSlot.innerHTML = `<img src="${src}" class="uw2-portrait-img uw2-duel-port-img" />`;
   });
-  void getPersonPortraitSrc(art, personRawBytes(heroP), { isGaiden }).then(src => {
+  void getPersonPortraitSrc(art, personPortrait(heroP), { isGaiden }).then(src => {
     if (src && hSlot && hSlot.isConnected) hSlot.innerHTML = `<img src="${src}" class="uw2-portrait-img uw2-duel-port-img" />`;
   });
 }
@@ -259,9 +249,6 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: Screen, duel:
   const getImg = (entry: ArtEntry | null | undefined) => (entry ? art?.getImage(`${art.baseUrl}/${entry.path}`) : null);
 
   const bgMode: "sea" | "port" | "cliff" = duel.duelBgMode?.() ?? (duel.isAtSea?.() ? "sea" : "port");
-  const deckUrl = art?.duelDeckUrl?.(bgMode)
-    ?? (dm?.decks?.[bgMode] ? `${art.baseUrl}/${dm.decks[bgMode].path}` : null);
-  const deckImg = deckUrl ? art.getImage(deckUrl) : null;
 
   let bgUrl: string | null = null;
   let bgFallback = "#0b1526";
@@ -281,7 +268,6 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: Screen, duel:
     groundNorm = 0.86;
   }
   const bgImg = bgUrl ? art.getImage(bgUrl) : null;
-  const isLargeBg = Boolean(bgImg && (bgImg.naturalWidth || 0) > 640);
 
   ctx.fillStyle = bgFallback;
   ctx.fillRect(0, 0, vw, vh);
@@ -290,19 +276,14 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: Screen, duel:
     const bw = bgImg.naturalWidth || 1440;
     const bh = bgImg.naturalHeight || 528;
     ctx.save();
-    ctx.imageSmoothingEnabled = isLargeBg || vw > bw;
-    if (isLargeBg) {
-      const coverScale = Math.max(vw / bw, vh / bh);
-      const drawW = bw * coverScale;
-      const drawH = bh * coverScale;
-      const drawX = (vw - drawW) * 0.5;
-      const idealDrawY = (dy + dh) - groundNorm * drawH;
-      const drawY = Math.min(0, Math.max(vh - drawH, idealDrawY));
-      ctx.drawImage(bgImg, 0, 0, bw, bh, drawX, drawY, drawW, drawH);
-    } else {
-      const crop: readonly [number, number, number, number] = bgMode === "sea" ? [120, 176, 400, 120] : [40, 8, 400, 120];
-      ctx.drawImage(bgImg, crop[0], crop[1], crop[2], crop[3], dx, dy, dw, dh);
-    }
+    ctx.imageSmoothingEnabled = true;
+    const coverScale = Math.max(vw / bw, vh / bh);
+    const drawW = bw * coverScale;
+    const drawH = bh * coverScale;
+    const drawX = (vw - drawW) * 0.5;
+    const idealDrawY = (dy + dh) - groundNorm * drawH;
+    const drawY = Math.min(0, Math.max(vh - drawH, idealDrawY));
+    ctx.drawImage(bgImg, 0, 0, bw, bh, drawX, drawY, drawW, drawH);
     ctx.restore();
   }
 
@@ -327,8 +308,7 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: Screen, duel:
 
   const drawFighter = (sideIdx: number, winColOffset: number, actionVal: number, offDx: number, offDy: number) => {
     const isGaiden = duel.st?.campaign === "gaiden";
-    const oppAddr = duel.h === 0 ? duel.u16(0x9d46) : duel.u16(0x9d44);
-    const oppPortrait = oppAddr ? personByAddr(duel.m, oppAddr).portrait : 0;
+    const oppPortrait = duel.enemy.person?.portrait ?? 0;
     const fighterKey = selectGaidenDuelFighter(sideIdx, duel.m.globals.hero, oppPortrait, isGaiden);
     const resolved = art?.duelFighter?.(fighterKey);
     const sheet = resolved?.sheet ?? dm?.fighters?.[fighterKey];
@@ -369,55 +349,20 @@ export function renderWideDuel(ctx: CanvasRenderingContext2D, scr: Screen, duel:
     ctx.fill();
     ctx.restore();
 
+    const ts = sheet.texScale ?? 1;
+    ctx.save();
+    ctx.imageSmoothingEnabled = ts > 1;
+    if (ts > 1) ctx.imageSmoothingQuality = "high";
     for (const { source: { x, y, width, height }, fx, fy } of drawList) {
-      ctx.drawImage(sheetImg, x, y, width, height, fx, fy, width * scale, height * scale);
+      ctx.drawImage(sheetImg, x * ts, y * ts, width * ts, height * ts, fx, fy, width * scale, height * scale);
     }
-  };
-
-  const drawRail = (pos: number, winColOffset: number) => {
-    if (isLargeBg || bgMode !== "sea") return;
-    const p = pos + 7;
-    if (p <= 8) {
-      const railL = getImg(dm?.rails?.left);
-      const di = 9 - p;
-      if (railL && di > 0) {
-        const wPx = Math.min(9, di) * 8;
-        ctx.drawImage(railL, 72 - wPx, 0, wPx, 120, dx + winColOffset * 8 * scale, dy, wPx * scale, dh);
-      }
-    }
-    if (p >= 16) {
-      const railR = getImg(dm?.rails?.right);
-      const di = p - 15;
-      if (railR && di > 0) {
-        const wPx = Math.min(9, di) * 8;
-        const xOff = (winColOffset + 24) * 8 - wPx;
-        ctx.drawImage(railR, 0, 0, wPx, 120, dx + xOff * scale, dy, wPx * scale, dh);
-      }
-    }
+    ctx.restore();
   };
 
   if (vs) {
-    if (vs.mode === "apart") {
-      if (!isLargeBg && deckImg) {
-        const rCol = vs.di + 0x23 - 0x0f;
-        const lCol = vs.si + 0x17 - 0x0f;
-        ctx.drawImage(deckImg, (vs.di + 0x13) * 8, 0, 96, 120, dx + rCol * 8 * scale, dy, 96 * scale, dh);
-        ctx.drawImage(deckImg, (vs.si + 7) * 8, 0, 96, 120, dx + lCol * 8 * scale, dy, 96 * scale, dh);
-      }
-      const winCol = vs.si + 8;
-      drawFighter(0, winCol, vs.a, vs.dxA, vs.dyA);
-      drawFighter(1, winCol, vs.b, vs.dxB, vs.dyB);
-      drawRail(vs.di, vs.di + 8);
-      drawRail(vs.si, vs.si + 8);
-    } else {
-      const winCol = vs.L + 8;
-      if (!isLargeBg && deckImg) {
-        ctx.drawImage(deckImg, (vs.L + 7) * 8, 0, 192, 120, dx + winCol * 8 * scale, dy, 192 * scale, dh);
-      }
-      drawFighter(0, winCol, vs.a, vs.dxA, vs.dyA);
-      drawFighter(1, winCol, vs.b, vs.dxB, vs.dyB);
-      drawRail(vs.L, winCol);
-    }
+    const winCol = (vs.mode === "apart" ? vs.si : vs.L) + 8;
+    drawFighter(0, winCol, vs.a, vs.dxA, vs.dyA);
+    drawFighter(1, winCol, vs.b, vs.dxB, vs.dyB);
   }
   ctx.restore();
 

@@ -1,7 +1,9 @@
+import { MenuId } from "../../model/flags.ts";
+import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/itemshop.ts — 道具店一体化工作台
 import { GameConst, ItemFlag } from "../../model/flags.ts";
 import { calcItemBuyPrice, calcItemHaggleSellPrice, calcItemSellBasePrice } from "../../domain/economy.ts";
-import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
+import { cleanText } from "../../text/text_util.ts";
 import { createDomModal, createScrollMemory, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import { UI_STR } from "../strings.ts";
 import type { ItemShop } from "../../scenes/itemshop.ts";
@@ -11,10 +13,10 @@ const ITEM_PRICE_FORMAT = "%ld";
 
 export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
   const b = shop.b, m = shop.m, c = shop.c;
-  const { codec, art, sys } = c;
+  const { art, sys } = c;
   const initGreet = capMsg(c, shop.isNightMarket ? 0x2fc : 0xeb);
   const tabLabels = [...UI_STR.itemShopTabs];
-  const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
+  const portName = cleanText(m.port(b.port).name);
 
   return new Promise(resolve => {
     let settled = false;
@@ -117,7 +119,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
       } else {
         listIds.forEach((it, idx) => {
           const item = m.item(it);
-          const name = decodeCleanCstr(codec, item.nameBytes);
+          const name = cleanText(item.name);
           const price = tab === 0
             ? calcItemBuyPrice(item.priceDiv100)
             : calcItemSellBasePrice(item.priceDiv100);
@@ -170,28 +172,28 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
       if (listIds.length) {
         const it = listIds[selIdx];
         const item = m.item(it);
-        const name = decodeCleanCstr(codec, item.nameBytes);
+        const name = cleanText(item.name);
         const imgUrl = art?.itemUrl?.(item.icon) ?? null;
         const itemType = item.kindFlags & ItemFlag.KIND_MASK;
         const itemVal = item.power;
         const equipped = !!(item.kindFlags & ItemFlag.EQUIPPED);
         const owned = tab === 0 && isOwnedNonTool(it);
-        const typeName = b.BG?.itemTypes?.[itemType] ? decodeCleanCstr(codec, b.BG.itemTypes[itemType]) : "";
-        const lvItems = c.menuItems!(0x22);
+        const typeName = b.BG?.itemTypes?.[itemType] ? cleanText(b.BG.itemTypes[itemType]) : "";
+        const lvItems = c.menuItems!(MenuId.ITEM_GRADES);
         let powerBadge = "";
         if (itemType <= 3) {
           const gIdx = itemVal >= 0x23 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 5) / 6)));
-          powerBadge = `攻击力 · ${decodeCleanCstr(codec, lvItems[gIdx] ?? Uint8Array.of(0))}`;
+          powerBadge = `攻击力 · ${cleanText(lvItems[gIdx] ?? "")}`;
         } else if (itemType === 6) {
           const gIdx = itemVal > 0x28 ? 4 : Math.max(0, Math.min(4, Math.trunc((itemVal - 10) / 10)));
-          powerBadge = `防御力 · ${decodeCleanCstr(codec, lvItems[gIdx] ?? Uint8Array.of(0))}`;
+          powerBadge = `防御力 · ${cleanText(lvItems[gIdx] ?? "")}`;
         }
 
         const rawDesc = c.portAssets?.itemMes?.[it];
         const fallbackInfoLines = typeof b.itemInfoLines === "function"
           ? b.itemInfoLines(it, 0)
-          : c.composeText!(t => b.itemInfo(it, 0, t)).split("\n").map(s => toSimp(s.trim())).filter(Boolean);
-        const descTxt = rawDesc ? toSimp(String(rawDesc).replace(/\s+/g, " ").trim()) : fallbackInfoLines.join("\n");
+          : c.composeText!(t => b.itemInfo(it, 0, t)).split("\n").map(s => s.trim()).filter(Boolean);
+        const descTxt = rawDesc ? String(rawDesc).replace(/\s+/g, " ").trim() : fallbackInfoLines.join("\n");
 
         const head = document.createElement("div");
         head.style.cssText = "display:flex;align-items:flex-start;gap:14px;";
@@ -268,7 +270,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
           addPriceRow("买价", `${price.toLocaleString()} 金币`, "is-gold");
           detail.appendChild(priceList);
 
-          const ask = toSimp(c.composeText!(t => { t.message(0xf0, item.nameBytes); t.printf(ITEM_PRICE_FORMAT, price); t.message(0xf1); }).trim());
+          const ask = c.composeText!(t => { t.message(MessageId.ItemPurchasePricePrefix, item.name); t.printf(ITEM_PRICE_FORMAT, price); t.message(MessageId.GoldAmountSuffix); }).trim();
           const pAsk = document.createElement("div");
           pAsk.className = "uw2-speech-box";
           pAsk.textContent = ask;
@@ -312,8 +314,8 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
           detail.appendChild(priceList);
 
           const ask = haggleState && haggleState.it === it
-            ? toSimp(c.composeText!(t => { t.message(0xf6); t.printf(ITEM_PRICE_FORMAT, activePrice); t.message(0xf7); }).trim())
-            : toSimp(c.composeText!(t => { t.message(0xf5, item.nameBytes); t.printf(ITEM_PRICE_FORMAT, activePrice); t.message(0xf7); }).trim());
+            ? c.composeText!(t => { t.message(MessageId.ItemBargainAccepted); t.printf(ITEM_PRICE_FORMAT, activePrice); t.message(MessageId.BargainAmountSuffix); }).trim()
+            : c.composeText!(t => { t.message(MessageId.ItemSalePricePrefix, item.name); t.printf(ITEM_PRICE_FORMAT, activePrice); t.message(MessageId.BargainAmountSuffix); }).trim();
           const pAsk = document.createElement("div");
           pAsk.className = "uw2-speech-box";
           pAsk.textContent = ask;
@@ -338,7 +340,7 @@ export async function runDomItemShopWorkbench(shop: ItemShop): Promise<void> {
             shop.money += activePrice;
             haggleState = null;
             b.p.panels();
-            notice = `${decodeCleanCstr(codec, item.nameBytes)}  +${activePrice.toLocaleString()} 金币`;
+            notice = `${cleanText(item.name)}  +${activePrice.toLocaleString()} 金币`;
             render();
           });
           btnRow.appendChild(sellBtn);

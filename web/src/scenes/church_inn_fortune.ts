@@ -1,4 +1,6 @@
-// church_inn_fortune.ts — 旅馆 (4) / 教会 (10) / 占卜师 (11) 状态与文本桥接
+import { MenuId } from "../model/flags.ts";
+import { MessageId } from "../text/message_ids.ts";
+// scenes/church_inn_fortune.ts — 旅馆 (4) / 教会 (10) / 占卜师 (11) 状态与文本桥接
 import { GameConst } from "../model/flags.ts";
 import type { Buildings } from "./buildings.ts";
 
@@ -14,24 +16,24 @@ class ChurchInnFortuneMixin {
     const hero = m.heroPerson();
     const mate = m.person(n);
     const f = mate.fleet;
-    if (hero.fleet === f) return this.captureMessage(0x45 + sys.rng.random(3));
-    if (f < 0x46 && f >= 0x3c) return this.captureMessage(0x35b + sys.rng.random(2));
-    const lead = this.captureMessage(0x48);
-    if (f === GameConst.EMPTY_SLOT) return `${lead}\n${this.captureMessage(0x4b)}`;
-    const kinds = this.c.menuItems!(2);
+    if (hero.fleet === f) return this.captureMessage(MessageId.CrewGladToBeAshore + sys.rng.random(3));
+    if (f < 0x46 && f >= 0x3c) return this.captureMessage(MessageId.HostileCaptainWarning + sys.rng.random(2));
+    const lead = this.captureMessage(MessageId.AskCrewBusiness);
+    if (f === GameConst.EMPTY_SLOT) return `${lead}\n${this.captureMessage(MessageId.IntroduceDrifter)}`;
+    const kinds = this.c.menuItems!(MenuId.FLEET_KINDS);
     const r = f % 10;
     const kind = kinds[r ? Math.trunc(r / 5) + 1 : 0];
     const nation = this.p.nations[Math.trunc(f / 10)];
     const body = mate.role === 1
-      ? this.captureMessage(0x49, nation, kind, mate.givenNameBytes)
-      : this.captureMessage(0x4a, nation, kind, this.T.crewRoles[mate.role], mate.givenNameBytes);
+      ? this.captureMessage(MessageId.IntroduceCaptain, nation, kind, mate.givenName)
+      : this.captureMessage(MessageId.IntroduceCrewMember, nation, kind, this.T.crewRoles[mate.role], mate.givenName);
     return `${lead}\n${body}`;
   }
 
   async innTalkAction(this: Buildings, who: number, action: "info" | "hire" | "stats" | string): Promise<number> {
     const m = this.m;
     this.mateNo = who;
-    this.mate = m.person(who).addr;
+    this.mate = m.person(who).ref;
     this.talkPerson(who);
     let r = 1;
     if (action === "info") r = await this.mateInfo();

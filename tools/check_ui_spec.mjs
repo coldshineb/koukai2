@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UI_ROOT = path.join(ROOT, "web", "src", "ui");
 
-const BTN_EXEMPT = new Set(["ui/modern/gaiden_intro_player.ts"]);
+const BTN_EXEMPT = new Set(["ui/gaiden_intro_player.ts"]);
 const BTN_STYLE_PROP_RE = /\b[A-Za-z0-9_]*[Bb]tn[A-Za-z0-9_]*\.style\.(padding|height|fontSize)\b/;
 const BTN_CSSTEXT_RE = /\b[A-Za-z0-9_]*[Bb]tn[A-Za-z0-9_]*\.style\.cssText\s*=\s*(.+)$/;
 const CSSTEXT_FORBIDDEN_SIZE_RE = /(?:["'`\s;])(?:padding|height|font-size)\s*:/i;

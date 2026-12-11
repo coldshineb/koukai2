@@ -1,3 +1,4 @@
+import readWorldSeed from "./world_seed.cjs";
 // tools/emu/keep_alive_tests.mjs — 浏览器标签页防休眠保活、prefs 开关与自动安全快照测试
 import fs from "node:fs";
 import path from "node:path";
@@ -15,9 +16,7 @@ fs.writeFileSync(
   `
 export { SaveStore } from "../../web/src/save/store.ts";
 export { loadPrefs, savePrefs } from "../../web/src/platform/prefs.ts";
-export { TextCodec, encodeState } from "../../web/src/data/state_data.ts";
-export { TabKeepAlive, buildAutoSaveSnapshot, saveEmergencyAutoSnapshot, KEEP_ALIVE_FREQ_HZ, KEEP_ALIVE_GAIN } from "../../web/src/app/keep_alive.ts";
-export { DS } from "../../web/src/model/schema_views.ts";
+export { TabKeepAlive, saveEmergencyAutoSnapshot, KEEP_ALIVE_FREQ_HZ, KEEP_ALIVE_GAIN } from "../../web/src/app/keep_alive.ts";
 export { GameState } from "../../web/src/model/state.ts";
 export { Sys, TICK_MS } from "../../web/src/platform/sys.ts";
 `,
@@ -34,12 +33,7 @@ buildSync({
 
 const M = await import("file://" + TMP.replace(/\\/g, "/"));
 
-const assets = path.join(ROOT, "web/assets");
-const schema = JSON.parse(fs.readFileSync(path.join(assets, "data/schema.json"), "utf8"));
-const charmap = JSON.parse(fs.readFileSync(path.join(assets, "font/charmap.json"), "utf8"));
-const world = JSON.parse(fs.readFileSync(path.join(assets, "data/world.json"), "utf8"));
-const codec = new M.TextCodec(charmap);
-const initState = M.encodeState(world, schema, codec);
+const world = readWorldSeed("data/world.json");
 
 function makeMemoryLocalStorage() {
   const map = new Map();
@@ -77,35 +71,26 @@ await test("keepTabAlive preference defaults to true and persists false", async 
   }
 });
 
-await test("buildAutoSaveSnapshot & saveEmergencyAutoSnapshot preserve live state and deduplicate", async () => {
+await test("saveEmergencyAutoSnapshot preserve live state and deduplicate", async () => {
   const ls = makeMemoryLocalStorage();
   globalThis.localStorage = ls;
   try {
-    const store = await M.SaveStore.open("", initState, schema, codec);
-    const state = new M.GameState(initState, schema);
-    const origYear = state.u8(M.DS.YEAR);
-    const origMonth = state.u8(M.DS.MONTH);
-    const origDay = state.u8(M.DS.DAY);
-    const origTime = state.u8(M.DS.TIME);
+    const store = await M.SaveStore.open();
+    const state = M.GameState.fromCurrentState(world);
+    const origYear = state.year;
+    const origMonth = state.month;
+    const origDay = state.day;
+    const origTime = state.time;
 
     const rt = { year: 27, month: 5, day: 19, time: 33 };
-    const snap = M.buildAutoSaveSnapshot(state.exportSaveBytes(), rt);
-    assert.equal(snap[M.DS.YEAR - M.DS.STATE_BASE], 27);
-    assert.equal(snap[M.DS.MONTH - M.DS.STATE_BASE], 5);
-    assert.equal(snap[M.DS.DAY - M.DS.STATE_BASE], 19);
-    assert.equal(snap[M.DS.TIME - M.DS.STATE_BASE], 33);
-    assert.equal(state.u8(M.DS.YEAR), origYear, "live state.b YEAR must stay untouched");
-    assert.equal(state.u8(M.DS.MONTH), origMonth, "live state.b MONTH must stay untouched");
-    assert.equal(state.u8(M.DS.DAY), origDay, "live state.b DAY must stay untouched");
-    assert.equal(state.u8(M.DS.TIME), origTime, "live state.b TIME must stay untouched");
-
-    const ref = { bytes: null, extraLen: -1, extBytes: null, campaign: "" };
-    const fakeCtx = { state, rt, saveFile: { store } };
+    const ref = { extraLen: -1, campaign: "" };
+    const fakeCtx = { state, rt, saveStore: store };
     assert.equal(M.saveEmergencyAutoSnapshot(fakeCtx, ref), true);
     assert.equal(store.bundle.autoSave?.summary.year, 1528); // HUD and original save headers: 1501 + raw year.
     assert.equal(store.bundle.autoSave?.summary.month, 6);
     assert.equal(store.bundle.autoSave?.summary.day, 20);
     assert.equal(store.bundle.autoSave?.summary.time, 33);
+    assert.deepEqual([state.year,state.month,state.day,state.time],[origYear,origMonth,origDay,origTime]);
 
     // Duplicate snapshot should be skipped cleanly
     assert.equal(M.saveEmergencyAutoSnapshot(fakeCtx, ref), false);

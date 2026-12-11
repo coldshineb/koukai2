@@ -1,4 +1,4 @@
-// ui/protocol.ts — 语意化 UI 与剧本宿主交互界面 (解耦业务逻辑与 640×400 / 现代高清渲染)
+// ports/protocol.ts — 场景调用界面层与剧本宿主的接口（业务逻辑不直接依赖 DOM / 渲染）
 
 import type { GameContext, PortAssets } from "./context.ts";
 import type { Sys } from "../platform/sys.ts";
@@ -17,21 +17,8 @@ import type { Office } from "../scenes/office.ts";
 import type { Palace } from "../scenes/palace.ts";
 import type { PortScene } from "../scenes/port.ts";
 import type { SeaScene } from "../scenes/sea.ts";
-import type { ShipSlotView, StateBuffer } from "../model/schema_views.ts";
-import type { NameEditor, NameInputData } from "./controls_api.ts";
-
-export interface ScenarioWindowDef {
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-  readonly textX: number;
-  readonly textY: number;
-  readonly textW: number;
-  readonly textH: number;
-  readonly faceX: number;
-  readonly faceY: number;
-}
+import type { StateBuffer } from "../model/schema_views.ts";
+import type { NameEditor } from "./controls_api.ts";
 
 export interface TalkPortraitSpec {
   portraitId?: number | null;
@@ -65,9 +52,10 @@ export interface IGameUIStage {
   syncBattleAfterSubscene(redraw: () => void): void;
   /** 关掉当前的渲染器、对话框与叠加层，回到黑屏（结局 / 游戏结束 / 单挑后 / 离开标题时使用） */
   clearStage(): void;
+  /** 「结束游戏」的 KOEI 标志画面；返回关闭函数 */
+  showExitLogo(): () => void;
   enterTitle(): void;
   enterPort(portScene: PortScene): void;
-  enterBuilding(portScene: PortScene, kind: number, picId: number): void;
   enterSea(seaScene: SeaScene): void;
   enterDuel(duelScene: Duel): void;
   pushStage(): StageSnapshot;
@@ -80,15 +68,13 @@ export interface IGameUIStage {
   restoreOrEnterSea(prevStage: StageSnapshot, seaScene: PortScene | SeaScene | null | undefined): void;
   resolvePortDirection(opts: {
     key: number;
-    mousePos: () => { x: number; y: number };
   }): Promise<number>;
   stepPortWalk(opts: {
     key: number;
-    mk: { h: number; v: number };
     sys: Sys;
     prevDi: number;
     resolveButton: (effKey: number) => Promise<number>;
-  }): Promise<{ effKey: number; di: number; cursorIdx: number; shouldWakeIdle: () => boolean }>;
+  }): Promise<{ effKey: number; di: number; shouldWakeIdle: () => boolean }>;
   translateSeaInput(opts: {
     key: number;
     sys: Sys;
@@ -160,10 +146,10 @@ export interface IGameUIPrimitives {
   ): Promise<{ handled: boolean; target: { wx: number; wy: number } | null }>;
   pickLandingRect(seaScene: SeaScene, promptText: string): Promise<number | null>;
   setCellPrompt(promptText: string): void;
-  createNameInput(data: NameInputData): NameEditor;
+  createNameInput(): NameEditor;
   preloadPortrait(faceId: number): void;
-  saveTalkRaw(): number[] | null;
-  restoreTalkRaw(raw: number[] | null): void;
+  saveTalkRaw(): string | null;
+  restoreTalkRaw(raw: string | null): void;
   showInfoLines(buildSpec: () => { title: string; lines: string[]; buttons?: string[]; imageUrl?: string | null }): Promise<number | null>;
   showStoryCard(
     buildSpec: () => { picId: number | null; text: string; title?: string; buttonLabel?: string },
@@ -178,7 +164,7 @@ export type WorkbenchHandler<Target = unknown, T = unknown> = (target: Target) =
 
 export interface BattleCapturePick {
   index: number;
-  nameBytes?: Uint8Array;
+  name?: string;
 }
 
 export interface IGameUIWorkbenches {
@@ -205,7 +191,7 @@ export interface IGameUIWorkbenches {
   runWharf?: WorkbenchHandler<Buildings, unknown>;
   runTavern?: (
     target: Buildings,
-    drink: Uint8Array,
+    drink: string,
     girlA: number,
     runGamble: () => Promise<unknown>,
   ) => Promise<void>;
@@ -219,30 +205,28 @@ export interface IGameUIWorkbenches {
       onDelegatePort?: (portId: number) => void;
     },
   ) => Promise<void>;
-  runOrderHub?: (cmd: Commands, items: Uint8Array[]) => Promise<void>;
+  runOrderHub?: (cmd: Commands, items: string[]) => Promise<void>;
   runLandHub?: (land: Land, hasDiscovery: () => boolean) => Promise<void>;
-  runLandRepair?: (land: Land, slot: number, slotView: ShipSlotView) => Promise<void>;
   runLandWater?: (land: Land) => Promise<void>;
   runBattleInfo?: (buildTarget: () => BattleInfoTarget) => Promise<void>;
   runBattleTurnMenu: (
     battle: NavalBattle,
-    items: Uint8Array[],
+    items: string[],
     disabledMask: number,
   ) => Promise<{ cmd: number; shipPtr?: number; inspectShipPtr?: number }>;
   runBattleSignal?: (battle: NavalBattle, cur: number) => Promise<void>;
   runBattleShipOrders?: (battle: NavalBattle, shipIdx: number) => Promise<void>;
   runBattleCaptureSelect: (
     battle: NavalBattle,
-    opts: { count: number; left: number; slots: number[]; captains?: number[]; buildPrompt: () => string },
+    opts: { count: number; left: number; slots: number[]; captains?: number[] },
   ) => Promise<BattleCapturePick[]>;
   runTreasureChart: (
     buildSpec: () => { title: string; x: number; y: number; wm: WorldMap; st: StateBuffer; c?: GameContext },
   ) => Promise<void>;
   runBelongings?: WorkbenchHandler<Commands, void>;
-  runFormation?: (cmd: Commands, title: string) => Promise<void>;
   runPersonInfo: (data: unknown, confirmLabels?: [string, string]) => Promise<boolean>;
   runSettings?: (ctx: GameContext) => Promise<void>;
-  runTitleMenu: (items: Uint8Array[]) => Promise<number>;
+  runTitleMenu: (items: string[]) => Promise<number>;
   runNewGame: (
     opts: {
       di: number;
@@ -269,32 +253,29 @@ export function getUI(ctx: { ui?: IGameUI | null }): IGameUI {
   return ctx.ui;
 }
 
-export interface IScenarioHost {
-  openWindow(id: number, def: ScenarioWindowDef): void;
-  closeWindow(id: number, def: ScenarioWindowDef): Promise<void>;
-  clearWindowText(def: ScenarioWindowDef): void;
-  selectWindow(def: ScenarioWindowDef, textColor: Uint8Array): void;
-  drawFace(faceId: number, def: ScenarioWindowDef): void;
-  showText(bytes: Uint8Array): void;
-  showTextUtf8?(text: string): void;
+export interface IStoryHost {
+  /** 剧情发言窗：0..2 = 对话窗，3 = 插图大框。剧本同时最多开两个。 */
+  openWindow(win: number): void;
+  closeWindow(win: number): Promise<void>;
+  clearWindowText(win: number): void;
+  selectWindow(win: number): void;
+  drawFace(faceId: number, win: number): void;
+  showText(text: string): void;
   waitKey(): Promise<void>;
-  selectMenu(items: Uint8Array[]): Promise<number>;
-  selectMenuUtf8?(labels: string[]): Promise<number>;
+  selectMenu(labels: string[]): Promise<number>;
   confirmYesNo(): Promise<boolean>;
   playMusic(song: number): void;
   playGaidenMusic?(song: number): void;
-  showPicture(x: number, y: number, pic: number): Promise<void>;
+  showPicture(pic: number): Promise<void>;
   showBlackoutText?(text: string): Promise<void>;
   closeAllPictures?(): void;
   sleep?(ticks: number): Promise<void>;
   screenOp?(mode: number): Promise<void>;
-  playGaidenStageCue?(cue: import("../game/gaiden_stage.ts").GaidenStageCue): Promise<void>;
-  endGaidenStage?(): void;
   discardItem?(): Promise<void>;
   refreshBuilding?(bld: number): Promise<void>;
   refreshPanels(): void;
-  recalcFleetStrength(fleetAddr: number): boolean;
-  resumeFleet(fleetAddr: number): boolean;
+  recalcFleetStrength(fleetRef: number): boolean;
+  resumeFleet(fleetRef: number): boolean;
   runDuel(scenario: unknown, person: number, duelVar?: number): Promise<void>;
   triggerEnding(code: number): Promise<void>;
 }

@@ -1,0 +1,502 @@
+/* ui/theme/14_overlays.css — 藏宝图、开场片头、顶栏自适应、网页高分屏缩放、右键菜单（由 ui/theme.css 按编号顺序 @import；顺序即层叠顺序，不要调换） */
+/* ==================== 藏宝图高清弹窗 ==================== */
+.uw2-modal.uw2-treasure-modal {
+  width: min(476px, 94vw);
+  max-height: 92vh;
+}
+.uw2-treasure-modal > .uw2-modal-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  overflow-y: auto;
+}
+.uw2-treasure-stage {
+  width: 100%;
+  max-width: 432px;
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid var(--uw2-gold);
+  background: #0a1f3d;
+  box-shadow: 0 4px 14px rgba(24, 30, 44, 0.22);
+}
+.uw2-treasure-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.uw2-treasure-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--uw2-ink-muted);
+}
+.uw2-treasure-legend .is-x {
+  color: #dc2626;
+  font-weight: 800;
+}
+.uw2-treasure-legend .is-port {
+  color: #d49d2a;
+}
+.uw2-treasure-legend .is-fleet {
+  color: #ff4d4d;
+}
+@media (max-width: 980px), (pointer: coarse), (max-height: 620px) {
+  .uw2-modal.uw2-treasure-modal {
+    width: min(400px, 90vw);
+    height: auto;
+    max-height: 94vh;
+  }
+  .uw2-treasure-modal > .uw2-modal-header {
+    padding: 6px 12px;
+  }
+  .uw2-treasure-modal > .uw2-modal-body {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .uw2-treasure-stage {
+    width: min(82vw, calc(94vh - 96px), 340px);
+    max-width: none;
+  }
+  .uw2-treasure-legend {
+    gap: 2px 10px;
+    font-size: 11px;
+  }
+}
+
+/* ==================== 完整 12 幕开场片头 ==================== */
+.uw2-opening-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 21000;
+  background: #04060c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+}
+
+.uw2-opening-stage {
+  position: relative;
+  container-type: inline-size;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  max-width: 100%;
+  max-height: 100%;
+  background: #000000;
+  overflow: hidden;
+  box-shadow: 0 0 64px rgba(0, 0, 0, 0.9);
+}
+
+.uw2-opening-video,
+.uw2-opening-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.uw2-opening-video {
+  z-index: 1;
+}
+
+.uw2-opening-canvas {
+  z-index: 2;
+  pointer-events: none;
+}
+
+.uw2-opening-caption {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.96), 0 0 18px rgba(0, 0, 0, 0.88);
+}
+
+.uw2-opening-caption[data-theme="dark"] {
+  padding: clamp(8px, 1.56cqw, 36px) clamp(10px, 2.0cqw, 48px);
+  border-radius: clamp(6px, 0.95cqw, 22px);
+  background: radial-gradient(
+    ellipse at center,
+    rgba(4, 7, 14, 0.64) 0%,
+    rgba(4, 7, 14, 0.36) 65%,
+    rgba(4, 7, 14, 0) 100%
+  );
+}
+
+.uw2-opening-caption[data-align="left"] {
+  left: 4.5%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 41%;
+  text-align: left;
+}
+
+.uw2-opening-caption[data-align="right"] {
+  right: 4.5%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 41%;
+  text-align: left;
+}
+
+.uw2-opening-caption[data-pos="upper"] {
+  top: 39%;
+}
+
+.uw2-opening-caption[data-align="bottom"] {
+  left: 50%;
+  bottom: 6%;
+  transform: translateX(-50%);
+  width: min(86%, 72cqw);
+  text-align: center;
+  padding: clamp(6px, 0.8cqw, 18px) clamp(12px, 1.7cqw, 40px);
+  border-radius: clamp(5px, 0.65cqw, 14px);
+  background: linear-gradient(180deg, rgba(6, 10, 18, 0.35), rgba(6, 10, 18, 0.72));
+}
+
+.uw2-opening-caption[data-theme="white"] {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  width: 84%;
+  background: transparent;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.uw2-opening-caption[data-theme="white"] .uw2-opening-caption-body {
+  font-family: var(--uw2-font-serif);
+  color: #141b28;
+  font-weight: 600;
+  font-size: clamp(11px, 2.15cqw, 56px);
+  line-height: 1.85;
+  letter-spacing: 0.06em;
+}
+
+.uw2-opening-caption-title {
+  font-family: var(--uw2-font-serif);
+  font-size: clamp(14px, 2.5cqw, 64px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #f7dfa0;
+  margin-bottom: clamp(4px, 0.78cqw, 18px);
+}
+
+.uw2-opening-caption-rule {
+  width: clamp(64px, 12.2cqw, 280px);
+  height: max(1.5px, 0.16cqw);
+  background: linear-gradient(90deg, rgba(240, 200, 112, 0.92), rgba(240, 200, 112, 0));
+  margin-bottom: clamp(6px, 1.1cqw, 24px);
+}
+
+.uw2-opening-caption-body {
+  font-family: var(--uw2-font-serif);
+  font-size: clamp(10px, 1.56cqw, 44px);
+  line-height: 1.82;
+  letter-spacing: 0.04em;
+  color: #f2ece0;
+  white-space: pre-line;
+}
+
+@media (hover: none), (max-width: 900px) {
+  .uw2-opening-skip-btn {
+    top: max(8px, var(--uw2-safe-top));
+    right: max(10px, var(--uw2-safe-right));
+    padding: 5px 11px;
+    font-size: 12px;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 720px) {
+  .uw2-opening-stage {
+    overflow: visible;
+  }
+
+  .uw2-opening-caption[data-theme="dark"] {
+    left: 5%;
+    right: 5%;
+    width: auto;
+    top: calc(100% + 18px);
+    bottom: auto;
+    transform: none;
+    text-align: center;
+    padding: 10px 12px;
+    background: transparent;
+  }
+
+  .uw2-opening-caption[data-theme="dark"] .uw2-opening-caption-title {
+    font-size: 20px;
+    margin-bottom: 6px;
+  }
+
+  .uw2-opening-caption[data-theme="dark"] .uw2-opening-caption-rule {
+    width: 120px;
+    height: 1.5px;
+    margin: 0 auto 10px;
+    background: linear-gradient(90deg, rgba(240, 200, 112, 0), rgba(240, 200, 112, 0.92), rgba(240, 200, 112, 0));
+  }
+
+  .uw2-opening-caption[data-theme="dark"] .uw2-opening-caption-body {
+    font-size: 14px;
+    line-height: 1.85;
+  }
+
+  .uw2-opening-caption[data-theme="white"] {
+    width: 90%;
+    padding: 0 8px;
+  }
+
+  .uw2-opening-caption[data-theme="white"] .uw2-opening-caption-body {
+    font-size: 13px;
+    line-height: 1.75;
+    letter-spacing: 0.03em;
+    text-wrap: balance;
+  }
+}
+
+.uw2-opening-skip-btn {
+  position: fixed;
+  top: max(14px, var(--uw2-safe-top));
+  right: max(18px, var(--uw2-safe-right));
+  z-index: 21001;
+  padding: 7px 15px;
+  font-size: 13px;
+  background: rgba(12, 18, 30, 0.82);
+  color: #f3e2b7;
+  border: 1px solid rgba(212, 175, 95, 0.65);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.uw2-opening-skip-btn:hover {
+  background: rgba(24, 34, 54, 0.94);
+  border-color: rgba(240, 202, 120, 0.95);
+}
+
+/* ==================== 顶部控制栏在不同缩放比例与窄窗宽下的自适应防越界 ==================== */
+html.uw2-topbar-compact #uw2-topbar {
+  gap: 8px;
+  padding: var(--uw2-safe-top) max(10px, var(--uw2-safe-right)) 0 max(10px, var(--uw2-safe-left));
+}
+
+html.uw2-topbar-compact .uw2-brand {
+  font-size: 13.5px;
+  letter-spacing: 1px;
+}
+
+html.uw2-topbar-compact .uw2-controls {
+  gap: 8px;
+}
+
+html.uw2-topbar-compact .uw2-slider-wrap .uw2-slider {
+  width: 50px;
+}
+
+html.uw2-topbar-compact #uw2-topbar .uw2-btn {
+  padding: 0 7px;
+  font-size: 11.5px;
+}
+
+html.uw2-topbar-tight #uw2-topbar {
+  justify-content: flex-start;
+  gap: 6px;
+  padding: var(--uw2-safe-top) max(8px, var(--uw2-safe-right)) 0 max(8px, var(--uw2-safe-left));
+}
+
+html.uw2-topbar-tight .uw2-brand {
+  display: none;
+}
+
+html.uw2-topbar-tight .uw2-controls {
+  flex: 1 0 auto;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+html.uw2-topbar-tight .uw2-controls > .uw2-group,
+html.uw2-topbar-tight .uw2-controls > .uw2-slider-wrap {
+  flex: 0 0 auto;
+}
+
+html.uw2-topbar-tight .uw2-controls > .uw2-group:last-child {
+  margin-left: auto;
+}
+
+html.uw2-topbar-tight .uw2-slider-wrap {
+  gap: 4px;
+}
+
+html.uw2-topbar-tight .uw2-slider-wrap .uw2-slider {
+  width: 44px;
+}
+
+html.uw2-topbar-tight #uw2-topbar .uw2-btn {
+  padding: 0 7px;
+  font-size: 11.5px;
+  height: 26px;
+}
+
+html.uw2-topbar-wrap {
+  --uw2-topbar-offset: calc(64px * var(--uw2-web-ui-scale) + var(--uw2-safe-top));
+}
+
+html.uw2-topbar-wrap #uw2-topbar {
+  height: auto;
+  min-height: calc(var(--uw2-topbar-h) + var(--uw2-safe-top));
+  flex: 0 0 auto;
+  padding-bottom: 5px;
+}
+
+html.uw2-topbar-wrap .uw2-controls {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 8px;
+}
+
+html.uw2-topbar-wrap .uw2-controls > .uw2-group:last-child {
+  margin-left: 0;
+}
+
+/* ==================== Web 端 2K/4K 高分屏 UI 缩放（保持画布原生像素与物理清晰度） ==================== */
+html.uw2-web-scaled #uw2-topbar {
+  zoom: var(--uw2-web-ui-scale);
+}
+
+html.uw2-web-scaled .uw2-world-hud > *,
+html.uw2-web-scaled .uw2-notice-stack,
+html.uw2-web-scaled #uw2-stage > .uw2-pause-badge,
+html.uw2-web-scaled .uw2-toast,
+html.uw2-web-scaled .uw2-title-stage,
+html.uw2-web-scaled .uw2-title-update-btn,
+html.uw2-web-scaled .uw2-title-warmup,
+html.uw2-web-scaled .uw2-opening-skip-btn {
+  zoom: var(--uw2-web-ui-scale);
+}
+
+html.uw2-web-scaled #uw2-overlay > .uw2-dialog-floating,
+html.uw2-web-scaled #uw2-overlay > .uw2-theater-caption {
+  zoom: var(--uw2-web-ui-scale);
+  max-width: calc(94vw / var(--uw2-web-ui-scale));
+}
+
+/* 结局 / 外传序章的对话卡不在 #uw2-overlay 里，同样套用网页端整体缩放，保证与普通对话框同大小 */
+html.uw2-web-scaled .uw2-ending-overlay .uw2-dialog-floating,
+html.uw2-web-scaled .uw2-gaiden-intro-overlay .uw2-dialog-floating {
+  zoom: var(--uw2-web-ui-scale);
+  max-width: calc(94vw / var(--uw2-web-ui-scale));
+}
+
+
+html.uw2-web-scaled .uw2-modal-backdrop > .uw2-modal {
+  zoom: var(--uw2-web-ui-scale);
+  max-width: calc((100vw - 24px - var(--uw2-safe-left) - var(--uw2-safe-right)) / var(--uw2-web-ui-scale));
+  max-height: calc((100vh - 20px - var(--uw2-safe-top) - var(--uw2-safe-bottom)) / var(--uw2-web-ui-scale));
+}
+
+html.uw2-web-scaled .uw2-float-win {
+  zoom: var(--uw2-web-ui-scale);
+  max-width: calc((100vw - 24px - var(--uw2-safe-left) - var(--uw2-safe-right)) / var(--uw2-web-ui-scale));
+  max-height: calc((100vh - var(--uw2-topbar-h) * var(--uw2-web-ui-scale) - 18px - var(--uw2-safe-top) - var(--uw2-safe-bottom)) / var(--uw2-web-ui-scale));
+}
+
+html.uw2-web-scaled .uw2-battle-hud {
+  zoom: var(--uw2-web-ui-scale);
+  width: min(calc(39% / var(--uw2-web-ui-scale)), 496px);
+}
+html.uw2-web-scaled .uw2-battle-hover-card {
+  zoom: var(--uw2-web-ui-scale);
+}
+@media (min-width: 981px) and (pointer: fine) and (min-height: 541px) and (max-height: 1080px) {
+  html.uw2-web-scaled .uw2-battle-hud {
+    top: calc(6px + var(--uw2-safe-top));
+    bottom: calc(6px + var(--uw2-safe-bottom));
+    gap: 6px;
+  }
+  html.uw2-web-scaled .uw2-battle-card {
+    padding: 8px 11px;
+    gap: 5px;
+  }
+  html.uw2-web-scaled .uw2-battle-ship {
+    font-size: 14.5px;
+  }
+  html.uw2-web-scaled .uw2-battle-bars {
+    gap: 4px;
+  }
+  html.uw2-web-scaled .uw2-battle-stat {
+    font-size: 12px;
+  }
+  html.uw2-web-scaled .uw2-battle-grid {
+    gap: 6px;
+    padding-top: 3px;
+  }
+  html.uw2-web-scaled .uw2-battle-cmd-grid,
+  html.uw2-web-scaled .uw2-battle-cmd-row {
+    gap: 5px;
+  }
+  html.uw2-web-scaled .uw2-battle-cmd-btn {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+}
+
+/* ==================== 编辑框右键上下文菜单 ==================== */
+.uw2-ctx-menu {
+  position: fixed;
+  z-index: 500;
+  min-width: 112px;
+  padding: 5px;
+  border-radius: 9px;
+  border: 1px solid rgba(200, 162, 88, 0.72);
+  background: rgba(14, 27, 46, 0.97);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.56);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.uw2-ctx-menu-item {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #f4ead2;
+  font-family: var(--uw2-font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.uw2-ctx-menu-item:hover:not(:disabled),
+.uw2-ctx-menu-item:focus-visible:not(:disabled) {
+  outline: none;
+  background: rgba(200, 162, 88, 0.22);
+  border-color: rgba(200, 162, 88, 0.48);
+  color: var(--uw2-gold-bright);
+}
+
+.uw2-ctx-menu-item:active:not(:disabled) {
+  background: rgba(200, 162, 88, 0.34);
+}
+
+.uw2-ctx-menu-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+html.uw2-web-scaled .uw2-ctx-menu {
+  zoom: var(--uw2-web-ui-scale);
+}

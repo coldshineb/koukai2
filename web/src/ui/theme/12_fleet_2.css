@@ -1,0 +1,126 @@
+/* ui/theme/12_fleet_2.css — 「舰队与积载」与「舰船整备 / 舰队统筹」（由 ui/theme.css 按编号顺序 @import；顺序即层叠顺序，不要调换） */
+@media (max-width: 960px) {
+  .uw2-split.narrow-left.uw2-fleet-ships-split {
+    grid-template-columns: 204px minmax(0, 1fr);
+  }
+}
+@media (max-width: 860px), (pointer: coarse), (max-height: 620px) {
+  .uw2-fleet-modal > .uw2-fleet-body {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+  .uw2-split.narrow-left.uw2-fleet-ships-split {
+    grid-template-rows: auto;
+  }
+  .uw2-modal-body > .uw2-split.uw2-fleet-ships-split {
+    flex: 0 0 auto;
+  }
+  .uw2-fleet-left-pane,
+  .uw2-fleet-right-pane,
+  .uw2-fleet-ship-list,
+  .uw2-fleet-cargo-card,
+  .uw2-fleet-cargo-list,
+  .uw2-formation-card,
+  .uw2-formation-host,
+  .uw2-formation-host > .uw2-fm-list {
+    flex: 0 0 auto;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+  .uw2-fleet-ships-split > .uw2-fleet-left-pane,
+  .uw2-fleet-ships-split > .uw2-fleet-right-pane {
+    align-self: start;
+    position: sticky;
+    top: 0;
+  }
+  .uw2-fleet-hero-card,
+  .uw2-fleet-section-box {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .uw2-fleet-ship-head {
+    padding-bottom: 6px;
+    gap: 8px;
+  }
+  .uw2-fleet-ship-art {
+    width: 48px;
+    height: 36px;
+  }
+  .uw2-fleet-prep-cols {
+    gap: 10px;
+  }
+  .uw2-fleet-crew-col {
+    padding-left: 10px;
+  }
+  .uw2-fleet-cargo-card {
+    padding: 7px 10px;
+    gap: 5px;
+  }
+  .uw2-fleet-cargo-row {
+    padding: 3px 6px;
+    gap: 6px;
+  }
+  .uw2-fleet-macro-grid,
+  .uw2-fleet-macro-top,
+  .uw2-fleet-ration-grid {
+    gap: 8px;
+  }
+  .uw2-pers-card.uw2-fleet-post-card {
+    padding: 5px 8px;
+    gap: 8px;
+  }
+  .uw2-fleet-post-ava {
+    width: 34px;
+    height: 43px;
+  }
+  .uw2-fleet-ration-item {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .uw2-fleet-ration-summary {
+    padding: 4px 7px;
+  }
+}
+@media (max-width: 640px) {
+  .uw2-info-hub > .uw2-modal-body > .uw2-split,
+  .uw2-info-hub > .uw2-modal-body > .uw2-split:has(.uw2-list-col, .uw2-wharf-grid, .uw2-slot-list, .uw2-exp-list),
+  .uw2-info-hub .uw2-talk-card,
+  .uw2-split.narrow-left.uw2-fleet-ships-split,
+  .uw2-fleet-macro-top,
+  .uw2-fleet-prep-cols,
+  .uw2-fleet-ration-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .uw2-fleet-crew-col {
+    padding-left: 0;
+    border-left: 0;
+    padding-top: 8px;
+    border-top: 1px dashed rgba(154, 119, 56, 0.18);
+  }
+  .uw2-info-hub > .uw2-modal-body > .uw2-split > .uw2-pane,
+  .uw2-fleet-ships-split > .uw2-fleet-left-pane,
+  .uw2-fleet-ships-split > .uw2-fleet-right-pane {
+    position: static;
+    align-self: stretch;
+  }
+  .uw2-info-hub .uw2-ship-supply-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .uw2-fleet-cargo-row {
+    flex-wrap: wrap;
+  }
+  .uw2-fleet-cargo-name-col {
+    width: auto;
+    flex: 1 1 120px;
+  }
+  .uw2-fleet-cargo-slider {
+    order: 3;
+    flex: 1 1 100%;
+  }
+  .uw2-fleet-cargo-ctrl {
+    flex-wrap: wrap;
+  }
+}

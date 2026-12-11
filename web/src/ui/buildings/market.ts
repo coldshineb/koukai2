@@ -1,9 +1,10 @@
+import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/market.ts — 交易所一体化工作台
 import { GameConst, SkillFlag } from "../../model/flags.ts";
 import { heroOrDockSlot } from "../../model/world_helpers.ts";
 import { inspectCommodity, setCommodityQuantity } from "../../model/commodity_cargo.ts";
 import { domS16, domUmin16, domUmax16, calcHaggleBounds, calcBuyPriceShift, calcSellPriceShift, clampPriceIndexUp, clampPriceIndexDown } from "../../domain/economy.ts";
-import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
+import { cleanText } from "../../text/text_util.ts";
 import { createDomModal, createScrollMemory, createSegGroup, getBuildingArtUrl, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import { renderUnifiedInvestPane } from "./shared.ts";
 import type { Market } from "../../scenes/market.ts";
@@ -13,11 +14,11 @@ import { UI_STR } from "../strings.ts";
 // 1. 交易所一体化工作台（买进 / 卖出 / 投资 / 物价）
 // ============================================================================
 export function runDomMarketWorkbench(market: Market): Promise<void> {
-  const c = market.c, b = market.b, codec = c.codec;
-  const dec = (bts: Uint8Array) => decodeCleanCstr(codec, bts);
+  const c = market.c, b = market.b;
+  const dec = (bts: string) => cleanText(bts);
   const tabLabels = [...UI_STR.marketTabs];
   const marketTitle = "交易所";
-  const portName = dec(market.port.nameBytes);
+  const portName = dec(market.port.name);
 
   return new Promise(resolve => {
     let activeTab = 0;
@@ -33,8 +34,8 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
     let haggleOffer = 0;
     let agreedUnit: { code: number; price: number } | null = null;
     const hero = market.m.heroPerson();
-    const capMsg = (id: number, ...args: PrintfArg[]) => toSimp(b.captureMessage(id, ...args).trim());
-    let toastMsg = `${capMsg(market.m.heroInfo().tradeFame >= 1000 ? 1 : 0, hero.givenNameBytes, hero.familyNameBytes)} ${capMsg(market.license() ? 0x2fa : 0x2fb)}`.trim();
+    const capMsg = (id: number, ...args: PrintfArg[]) => b.captureMessage(id, ...args).trim();
+    let toastMsg = `${capMsg(market.m.heroInfo().tradeFame >= 1000 ? 1 : 0, hero.givenName, hero.familyName)} ${capMsg(market.license() ? 0x2fa : 0x2fb)}`.trim();
 
     const h = createDomModal({
       title: `${portName} · ${marketTitle}`,
@@ -94,7 +95,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
           if (g >= 46 || cargoSlots.some(row => row.g === g)) continue;
           cargoSlots.push({ g, name: dec(market.goodsName(g)), amt: inspectCommodity(cs, g).quantity, sellPrice: market.sellPrice(g) });
         }
-        out.push({ slot, name: dec(ship.nameBytes), used, max, free: Math.max(0, max - used), cargoSlots });
+        out.push({ slot, name: dec(ship.name), used, max, free: Math.max(0, max - used), cargoSlots });
       }
       return out;
     };
@@ -466,7 +467,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
         const di = market.money >= GameConst.MAX_INVEST ? GameConst.MAX_INVEST : market.money & 0xffff;
         const maxInv = b.isCapital() ? 0 : domUmin16(di, Math.max(0, GameConst.MAX_INVEST - E.commerceInvest));
         if (investAmt > maxInv) investAmt = maxInv;
-        const blockMsg = b.isCapital() ? b.captureMessage(2) : E.commerceInvest >= GameConst.MAX_INVEST ? (investReply || b.captureMessage(7)) : "";
+        const blockMsg = b.isCapital() ? b.captureMessage(MessageId.InvestmentNotAllowed) : E.commerceInvest >= GameConst.MAX_INVEST ? (investReply || b.captureMessage(MessageId.InvestmentAtLimit)) : "";
         renderUnifiedInvestPane({
           container: h.body,
           leftTitle: "港口商业",
@@ -478,7 +479,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
           maxInvest: maxInv,
           amount: investAmt,
           blockMsg,
-          promptMsg: investReply || b.captureMessage(8),
+          promptMsg: investReply || b.captureMessage(MessageId.AskInvestment),
           confirmLabel: tabLabels[2],
           onAmountChange: v => { investAmt = v; },
           onConfirm: amt => {

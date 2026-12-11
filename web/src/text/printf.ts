@@ -1,107 +1,32 @@
-// printf.ts — 原版格式化输出 (MAIN.EXE seg0:4194), 逐字符送给 putc 回呼
-// 支持: %[-][0][宽度][.精度][l](c|d|s|u|w), 转换字符不分大小写; 其他字符原样输出。
+// text/printf.ts — 游戏文本的格式化：%d %u %s %c %ld %-14s %02d 等。宽度按全角 2、半角 1 计。
+// %d / %u 按原版的 16 位有符号 / 无符号整数显示，%ld / %lu 按 32 位。
+export type PrintfArg = number | string | null | undefined;
+const widthOf = (s: string) => Array.from(s).reduce((n, ch) => n + (ch.codePointAt(0)! > 127 ? 2 : 1), 0);
 
-function ldigits(v: number): number[] {
-  v |= 0;
-  const out: number[] = [];
-  const rec = (x: number) => {
-    if ((x >> 16) < 0 || (x < 10 && (x >> 16) === 0)) {
-      out.push((0x30 + (x & 0xff)) & 0xff);
-      return;
-    }
-    rec(Math.trunc(x / 10));
-    rec(x % 10);
-  };
-  rec(v);
-  return out;
-}
-
-function wdigits(v: number): number[] {
-  const out: number[] = [];
-  for (const c of String(v & 0xffff)) out.push(0x82, 0x4f + (c.charCodeAt(0) - 0x30));
-  return out;
-}
-
-export type PrintfArg = number | ArrayLike<number> | null | undefined;
-
-export function cprintf(
-  fmt: ArrayLike<number>,
-  args: PrintfArg[],
-  putc: (ch: number) => void,
-): void {
-  let ai = 0, i = 0;
-  const next = (): PrintfArg => args[ai++];
-  while (i < fmt.length) {
-    let ch = fmt[i++];
-    if (ch === 0) break;
-    if (ch !== 0x25) { putc(ch); continue; }
-    let prec = 6, isLong = 0, precFlag = 0, left = 0;
-    if (fmt[i] === 0x2d) { i++; left = 1; }
-    const pad = fmt[i] === 0x30 ? 0x30 : 0x20;
-    let width = 0;
-    if (fmt[i] >= 0x30 && fmt[i] <= 0x39) {
-      while (fmt[i] - 0x30 < 10 && fmt[i] >= 0x30) width = (width * 10 + (fmt[i++] - 0x30)) & 0xffff;
-    }
-    ch = fmt[i++];
-    if (ch === 0x2e) {
-      prec = 0;
-      while (fmt[i] - 0x30 < 10 && fmt[i] >= 0x30) prec = (prec * 10 + (fmt[i++] - 0x30)) & 0xffff;
-      precFlag = 1;
-      ch = fmt[i++];
-    }
-    if (ch === 0x6c) { isLong = 1; ch = fmt[i++]; }
-    const up = (ch >= 0x61 && ch <= 0x7a) ? ch - 0x20 : ch;
-    if (up === 0) break;
-    let buf: number[], si = width, isStr = false;
-    switch (up) {
-      case 0x43:
-        buf = [(Number(next()) || 0) & 0xff];
-        si = width - 1;
-        break;
-      case 0x44: {
-        let v = Number(next()) || 0;
-        buf = [];
-        if (isLong) {
-          v |= 0;
-          if (v < 0) { buf.push(0x2d); si--; v = -v | 0; }
-          buf.push(...ldigits(v));
-        } else {
-          v = (v << 16) >> 16;
-          if (v < 0) { buf.push(0x2d); si--; v = -v & 0xffff; }
-          buf.push(...String(v & 0xffff).split("").map(c => c.charCodeAt(0)));
+export function formatGameText(format: string, args: readonly PrintfArg[]): string {
+  let index = 0;
+  return format.replace(/%%|%(-?)(0?)(\d*)(?:\.(\d+))?(l?)([cdsuw])/gi,
+    (match, left, zero, width, precision, long, kind) => {
+      if (match === "%%") return "%";
+      const arg = args[index++];
+      const n = Number(arg) || 0;
+      let value: string;
+      switch (kind.toLowerCase()) {
+        case "s": {
+          value = typeof arg === "string" ? arg : "";
+          if (precision !== undefined) {
+            let used = 0;
+            value = Array.from(value).filter(ch => (used += widthOf(ch)) <= Number(precision)).join("");
+          }
+          break;
         }
-        si -= buf.length - (buf[0] === 0x2d ? 1 : 0);
-        break;
+        case "c": value = String.fromCharCode(n & 255); break;
+        case "d": value = String(long ? n | 0 : (n << 16) >> 16); break;
+        default: value = String(long ? n >>> 0 : n & 65535); break;
       }
-      case 0x55: {
-        const v = Number(next()) || 0;
-        buf = isLong ? ldigits(v) : String(v & 0xffff).split("").map(c => c.charCodeAt(0));
-        si -= buf.length;
-        break;
-      }
-      case 0x53: {
-        const s = next();
-        if (s == null || typeof s === "number" || typeof s.length !== "number") {
-          buf = []; si = width; isStr = true; break;
-        }
-        let n = 0;
-        while (n < s.length && s[n]) n++;
-        buf = s instanceof Uint8Array ? Array.from(s.subarray(0, n)) : Array.from(s).slice(0, n);
-        si = width - n;
-        isStr = true;
-        break;
-      }
-      case 0x57:
-        buf = wdigits(Number(next()) || 0);
-        si -= buf.length;
-        break;
-      default:
-        putc(fmt[i - 1]);
-        continue;
-    }
-    if (!isStr) precFlag = 0;
-    if (!left) while (si-- > 0) putc(pad);
-    for (const b of buf) { if (!precFlag || prec > 0) putc(b); prec--; }
-    if (left) while (si-- > 0) putc(0x20);
-  }
+      const padding = Math.max(0, Math.min(65535, Number(width) - widthOf(value)));
+      if (left) return value + " ".repeat(padding);
+      if (zero && value.startsWith("-")) return "-" + "0".repeat(padding) + value.slice(1);
+      return (zero ? "0" : " ").repeat(padding) + value;
+    });
 }

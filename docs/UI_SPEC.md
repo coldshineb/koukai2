@@ -32,7 +32,7 @@
 
 **硬禁令**：
 - 严禁给按钮赋 `.style.padding`、`.style.height`、`.style.fontSize`，或包含 `padding` / `height` / `font-size` 的 `.style.cssText`（仅允许 `alignSelf`、`marginLeft`、`display` 等纯定位/显隐属性）。
-- 全屏视频遮罩（`ui/modern/gaiden_intro_player.ts`）因脱离游戏壳层主题，列为唯一显式豁免项。
+- 全屏视频遮罩（`ui/gaiden_intro_player.ts`）因脱离游戏壳层主题，列为唯一显式豁免项。
 
 ---
 

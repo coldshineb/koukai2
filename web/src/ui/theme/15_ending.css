@@ -1,0 +1,580 @@
+/* ui/theme/15_ending.css — 全屏结局演出及其他结尾规则（由 ui/theme.css 按编号顺序 @import；顺序即层叠顺序，不要调换） */
+/* ---------------- 全屏结局演出（UW2 本篇 + 外传） ---------------- */
+.uw2-ending-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 22000;
+  background: #06080e;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--uw2-font-ui);
+}
+
+.uw2-ending-overlay-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.uw2-ending-skip-btn {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  z-index: 22010;
+  padding: 0 14px;
+  height: 34px;
+  font-size: 13px;
+  background: rgba(12, 18, 30, 0.78);
+  color: #f3e2b7;
+  border: 1px solid rgba(212, 175, 95, 0.65);
+}
+
+.uw2-ending-act {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.uw2-ending-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.uw2-ending-bg-dim {
+  filter: brightness(0.45) saturate(0.95);
+}
+
+.uw2-ending-act1::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 48%, rgba(6, 10, 18, 0.25) 0%, rgba(6, 10, 18, 0.72) 100%);
+  pointer-events: none;
+}
+
+/* 结局对话卡直接使用普通对话框的类（.uw2-card.uw2-dialog-floating：头像、说话人、正文、▼ 全部同源样式）。
+   .uw2-ending-talk 只负责摆放（上/下）与说话人明暗，不再有自己的尺寸、边框、字体。 */
+.uw2-ending-talk-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 56px max(16px, calc((100vw - 1200px) / 2));
+  pointer-events: none;
+}
+
+.uw2-ending-talk {
+  margin-bottom: 0;
+  --uw2-standalone-mb: 0px;
+  pointer-events: auto;
+  transition: opacity 0.24s ease, filter 0.24s ease;
+}
+
+.uw2-ending-talk.top {
+  align-self: flex-start;
+}
+
+.uw2-ending-talk.bottom {
+  align-self: flex-end;
+  margin-top: auto;
+}
+
+.uw2-ending-talk.dim {
+  opacity: 0.62;
+  filter: saturate(0.8);
+}
+
+.uw2-ending-talk.active {
+  opacity: 1;
+}
+
+.uw2-ending-prompt {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  /* 与普通对话框的继续箭头 (.uw2-dialog-next) 完全一致：同一符号、颜色、字重、字号与摆动动画 */
+  color: #9e6f1e;
+  font-weight: 700;
+  font-size: clamp(14px, 0.9vw, 18px);
+  animation: uw2Bob 0.9s ease-in-out infinite;
+}
+
+.uw2-ending-summary-card {
+  margin: auto;
+  width: min(560px, calc(100vw - 32px));
+  padding: 20px 24px 30px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  position: relative;
+  pointer-events: auto;
+}
+
+.uw2-ending-summary-art {
+  width: min(360px, 100%);
+  aspect-ratio: 7 / 5;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid var(--uw2-gold);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.uw2-ending-summary-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.uw2-ending-summary-text {
+  font-size: clamp(16px, 1.35vw, 19px);
+  line-height: 1.75;
+  color: var(--uw2-ink);
+  white-space: pre-line;
+  text-align: left;
+  width: 100%;
+}
+
+.uw2-ending-summary-card .uw2-ending-prompt {
+  right: 18px;
+  bottom: 10px;
+}
+
+/* Act 2: 回忆杀 */
+.uw2-ending-lantern-glow {
+  position: absolute;
+  top: -12%;
+  right: -4%;
+  width: 56vw;
+  height: 56vw;
+  background: radial-gradient(circle, rgba(255, 198, 96, 0.36) 0%, rgba(255, 150, 48, 0.14) 38%, rgba(0, 0, 0, 0) 70%);
+  pointer-events: none;
+  animation: uw2LanternFlicker 3.2s ease-in-out infinite;
+}
+
+@keyframes uw2LanternFlicker {
+  0%, 100% { opacity: 0.78; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+.uw2-ending-fb-grid {
+  position: relative;
+  z-index: 2;
+  width: min(1060px, calc(100vw - 48px));
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 28px;
+  align-items: center;
+}
+
+.uw2-ending-fb-art {
+  aspect-ratio: 7 / 5;
+  border-radius: 12px;
+  overflow: hidden;
+  padding: 0;
+  border: 2px solid var(--uw2-gold);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+}
+
+.uw2-ending-fb-art.reveal .uw2-ending-fb-img {
+  animation: uw2FbReveal 0.85s ease forwards;
+}
+
+.uw2-ending-fb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+@keyframes uw2FbReveal {
+  0% { opacity: 0; clip-path: inset(100% 0 0 0); transform: scale(1.04); }
+  100% { opacity: 1; clip-path: inset(0 0 0 0); transform: scale(1); }
+}
+
+.uw2-ending-fb-text {
+  min-height: 280px;
+  padding: 24px 26px 34px;
+  border-radius: 12px;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.uw2-ending-fb-lines {
+  font-size: clamp(16px, 1.35vw, 20px);
+  line-height: 1.85;
+  color: var(--uw2-ink);
+  white-space: pre-line;
+}
+
+.uw2-ending-fb-text .uw2-ending-prompt {
+  right: 18px;
+  bottom: 12px;
+}
+
+/* Act 3: 终幕图 + 时代剪影 + 17 行结语 + Fin */
+.uw2-ending-act3 {
+  background: radial-gradient(circle at 28% 50%, #1a1510 0%, #07080d 72%);
+  padding: 36px 40px;
+  gap: 32px;
+}
+
+.uw2-ending-finale-left {
+  flex: 1.05;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+}
+
+.uw2-ending-hero-frame {
+  position: relative;
+  width: min(560px, 100%);
+  aspect-ratio: 384 / 300;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid var(--uw2-gold);
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.72), 0 0 42px rgba(255, 180, 72, 0.16);
+}
+
+.uw2-ending-hero-frame.portrait-tall {
+  width: min(410px, 100%);
+  aspect-ratio: 304 / 384;
+}
+
+.uw2-ending-hero-frame.glow-swell {
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.72), 0 0 64px rgba(255, 204, 108, 0.34);
+  transition: box-shadow 1.1s ease;
+}
+
+.uw2-ending-hero-img,
+.uw2-ending-vig-img,
+.uw2-ending-letter-art img,
+.uw2-ending-salvador-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.uw2-ending-hero-img.overlay,
+.uw2-ending-vig-img.overlay,
+.uw2-ending-letter-art img.overlay,
+.uw2-ending-salvador-poster img.overlay {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.75s ease;
+}
+
+.uw2-ending-finale-right {
+  flex: 0.95;
+  height: min(620px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  position: relative;
+  min-width: 0;
+}
+
+.uw2-ending-vignette-frame {
+  position: relative;
+  width: min(400px, 100%);
+  aspect-ratio: 224 / 160;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid var(--uw2-gold);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
+  flex: 0 0 auto;
+}
+
+.uw2-ending-epilogue-viewport {
+  position: relative;
+  width: min(440px, 100%);
+  flex: 1 1 0;
+  min-height: 160px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
+}
+
+.uw2-ending-epilogue-track {
+  will-change: transform;
+  /* 滚动开始前先放在视窗下方，避免淡入期间整段文字先出现一下 (脚本在首帧接管 transform) */
+  transform: translate3d(0, 100vh, 0);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 8px;
+}
+
+.uw2-ending-epilogue-line {
+  font-size: clamp(15px, 1.2vw, 18px);
+  line-height: 1.7;
+  color: #f4e6c8;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+.uw2-ending-fin-wrap {
+  position: absolute;
+  bottom: 18%;
+  left: 50%;
+  transform: translateX(-50%) scale(0.92);
+  opacity: 0;
+  transition: opacity 1s ease, transform 1s ease;
+  pointer-events: none;
+}
+
+.uw2-ending-fin-wrap.visible {
+  opacity: 1;
+  transform: translateX(-50%) scale(1);
+}
+
+.uw2-ending-fin-svg {
+  width: min(220px, 52vw);
+  height: auto;
+  filter: drop-shadow(0 4px 16px rgba(240, 200, 100, 0.45));
+}
+
+/* Act 4: KOEI 徽章 */
+.uw2-ending-act4 {
+  flex-direction: column;
+  gap: 24px;
+  background: #040509;
+}
+
+.uw2-ending-act4-gaiden {
+  flex-direction: column;
+  background: #ffffff;
+}
+
+.uw2-ending-koei-logo {
+  width: min(300px, 60vw);
+  height: auto;
+}
+
+.uw2-ending-copyright-svg {
+  width: min(380px, 78vw);
+  height: auto;
+}
+
+.uw2-ending-gaiden-koei-svg {
+  width: min(460px, 84vw);
+  height: auto;
+}
+
+/* 外传结局：地点卡、书信剧场、萨尔瓦多通缉令 */
+.uw2-ending-loc-card {
+  background: radial-gradient(circle at 50% 50%, #151924 0%, #05070c 72%);
+}
+
+.uw2-ending-loc-title {
+  font-size: clamp(26px, 3vw, 38px);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #f4e2b8;
+  padding: 16px 42px;
+  border-top: 1px solid rgba(212, 175, 95, 0.55);
+  border-bottom: 1px solid rgba(212, 175, 95, 0.55);
+}
+
+.uw2-ending-letter-act {
+  flex-direction: column;
+  gap: 18px;
+  padding: 28px 24px;
+  background: radial-gradient(circle at 50% 28%, #1d1610 0%, #07080d 78%);
+}
+
+.uw2-ending-letter-art {
+  position: relative;
+  width: min(440px, 88vw);
+  aspect-ratio: 224 / 160;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid var(--uw2-gold);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.65);
+  flex: 0 0 auto;
+}
+
+.uw2-ending-letter-viewport {
+  position: relative;
+  width: min(560px, 92vw);
+  flex: 1 1 0;
+  min-height: 180px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 15%, #000 85%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 15%, #000 85%, transparent 100%);
+}
+
+.uw2-ending-letter-track {
+  will-change: transform;
+  /* 同上：信文在滚动开始前不能整段显示在视窗里 */
+  transform: translate3d(0, 100vh, 0);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+
+.uw2-ending-letter-line {
+  font-size: clamp(16px, 1.3vw, 19px);
+  line-height: 1.75;
+  color: #f6ebd1;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+.uw2-ending-letter-line.blank {
+  height: 12px;
+}
+
+.uw2-ending-letter-act .uw2-ending-talk-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 24px 24px 56px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.uw2-ending-letter-act .uw2-ending-talk.bottom {
+  align-self: center;
+}
+
+.uw2-ending-salvador-layout {
+  position: relative;
+  z-index: 2;
+  width: min(1120px, calc(100vw - 36px));
+  height: min(620px, calc(100vh - 48px));
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 28px;
+  align-items: center;
+}
+
+.uw2-ending-salvador-talk {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px 0;
+}
+
+.uw2-ending-salvador-poster {
+  position: relative;
+  width: min(420px, 100%);
+  aspect-ratio: 224 / 160;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid var(--uw2-gold);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+  justify-self: center;
+  transition: opacity 0.55s ease;
+}
+
+@media (max-width: 900px) {
+  .uw2-ending-fb-grid,
+  .uw2-ending-salvador-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .uw2-ending-act3 {
+    flex-direction: column;
+    padding: 18px 16px;
+    gap: 14px;
+  }
+  .uw2-ending-finale-left {
+    flex: 0 0 auto;
+    height: auto;
+    max-height: 44vh;
+  }
+  .uw2-ending-hero-frame {
+    width: min(360px, 84vw);
+  }
+  .uw2-ending-hero-frame.portrait-tall {
+    width: min(220px, 52vw);
+  }
+  .uw2-ending-finale-right {
+    width: 100%;
+    height: auto;
+    flex: 1 1 0;
+    gap: 12px;
+  }
+  .uw2-ending-vignette-frame {
+    width: min(260px, 68vw);
+  }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .uw2-ending-act3 {
+    flex-direction: row;
+    padding: 14px 20px;
+    gap: 18px;
+  }
+  .uw2-ending-finale-left {
+    max-height: 100%;
+  }
+  .uw2-ending-hero-frame {
+    width: min(320px, 44vw);
+  }
+  .uw2-ending-hero-frame.portrait-tall {
+    width: min(210px, 30vw);
+  }
+  .uw2-ending-vignette-frame {
+    width: min(220px, 34vw);
+  }
+  .uw2-ending-letter-act {
+    flex-direction: row;
+    padding: 14px 24px;
+  }
+  .uw2-ending-letter-art {
+    width: min(280px, 40vw);
+  }
+  .uw2-ending-salvador-layout {
+    grid-template-columns: 1.2fr 0.8fr;
+    height: calc(100vh - 28px);
+  }
+}
+
+/* 独立覆盖层（结局 / 外传序章）里的对话卡 (ui/dialog_card.ts)：与普通对话框同源样式，
+   但不被“弹窗打开隐藏对话框 / 海战对话框停靠 / 海上 HUD 抬高”这些只针对世界界面的规则影响 */
+.uw2-dialog-standalone.is-hidden {
+  display: none !important;
+}
+body[data-uw2-modal="open"] .uw2-dialog-standalone:not(.is-hidden) {
+  display: flex !important;
+}
+body[data-uw2-battle="1"] .uw2-dialog-standalone {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  width: min(92%, clamp(720px, 50vw, 1280px));
+  margin: 0 0 var(--uw2-standalone-mb, 56px);
+  z-index: 45;
+}
+@media (min-width: 981px) and (max-width: 1660px) and (pointer: fine) {
+  /* 抵消上面给世界界面对话框的“海上 HUD 抬高 108px”，回到基础的 56px（结局卡自己用变量取 0） */
+  body:has(.uw2-world-hud.at-sea):not([data-uw2-battle="1"]) .uw2-dialog-standalone {
+    margin-bottom: var(--uw2-standalone-mb, 56px);
+  }
+}

@@ -18,7 +18,7 @@ fs.writeFileSync(
   `
 export { bindNumericDraftPair, createDomModal, lockWidePromptInput, runDomFloatingYesNo, runDomList, runDomMenu, runDomNumInput, syncDomDialog } from "../../web/src/ui/modal_base.ts";
 export { SaveModal } from "../../web/src/ui/save_modal.ts";
-export { ScenarioHost } from "../../web/src/ui/scenario_host.ts";
+export { StoryHost } from "../../web/src/ui/story_host.ts";
 export { Sys } from "../../web/src/platform/sys.ts";
 export { discardInventorySlot } from "../../web/src/domain/inventory.ts";
 export { renderPersonDetailsCard, renderPersonListItem, renderPersonStatGrid } from "../../web/src/ui/info_cards.ts";
@@ -39,13 +39,13 @@ export { Buildings } from "../../web/src/scenes/buildings.ts";
 export { Commands } from "../../web/src/scenes/commands.ts";
 export { Monthly } from "../../web/src/game/monthly.ts";
 export { GameState } from "../../web/src/model/state.ts";
-export { TextCodec, encodeState } from "../../web/src/data/state_data.ts";
-export { encodeUtf8FieldBytes } from "../../web/src/text/utf8_cstr.ts";
-export { createSaveSlotV2, v2ToStateBytes } from "../../web/src/save/format.ts";
+
+export { NAME_CATALOG } from "../../web/src/text/name_catalog.ts";
+export { createNamedSaveSlot, namedWorldFromSave, validateSaveSlot } from "../../web/src/save/format.ts";
 export { TabKeepAlive, saveEmergencyAutoSnapshot } from "../../web/src/app/keep_alive.ts";
 export { createDefaultPrefs } from "../../web/src/platform/prefs.ts";
 export { setFoodRationPct, setWaterRationPct } from "../../web/src/model/world_helpers.ts";
-export { GameClock } from "../../web/src/game/clock.ts";
+export { GameClock } from "../../web/src/app/clock.ts";
 export { GameUI } from "../../web/src/ui/presenter.ts";
 export { PortScene } from "../../web/src/scenes/port.ts";
 export { SeaScene } from "../../web/src/scenes/sea.ts";
@@ -60,13 +60,13 @@ export { computeBattleMinimapCenter, computeBattleViewport, hitTestBattleShip, r
 export { UI_STR } from "../../web/src/ui/strings.ts";
 export { syncDomDuelHud, runDomDuelMove, hideDomDuelHud, renderWideDuel } from "../../web/src/ui/duel_hud.ts";
 export { openTutorialModal } from "../../web/src/ui/tutorial_modal.ts";
-export { toSimp, composeCstrText } from "../../web/src/text/text_util.ts";
+export { createMessageApi } from "../../web/src/text/messages.ts";
 export { computeAutoUiScale, resolveUiScaleFactor, applyUiScale, UI_SCALE_OPTIONS } from "../../web/src/platform/ui_scale.ts";
 export { runDomSettingsModal } from "../../web/src/ui/settings_modal.ts";
 export { runDomSettings } from "../../web/src/ui/settings_controller.ts";
 export { findEditableTarget, showEditContextMenu, closeEditContextMenu, initEditContextMenu } from "../../web/src/ui/edit_context_menu.ts";
-export { pickCrewSpeaker, setHeroMoney, setPartySalaryUnit, setPortBuildDays, writeCstrAtAddr, fleetShipSlot, heroFleet, heroOrDockSlot } from "../../web/src/model/world_helpers.ts";
-export { GameConst, ShipSlotFlag, SkillFlag, WorkDS } from "../../web/src/model/flags.ts";
+export { pickCrewSpeaker, setHeroMoney, setPartySalaryUnit, setPortBuildDays, fleetShipSlot, heroFleet, heroOrDockSlot } from "../../web/src/model/world_helpers.ts";
+export { GameConst, ShipSlotFlag, SkillFlag } from "../../web/src/model/flags.ts";
 export { playUw2Ending, playGaidenEnding } from "../../web/src/ui/ending_player.ts";
 `,
   "utf8",
@@ -83,9 +83,21 @@ buildSync({
 const M = await import("file://" + TMP.replace(/\\/g, "/"));
 
 const gameAsset = rel => JSON.parse(fs.readFileSync(path.join(ROOT, "web/assets", rel), "utf8"));
-const gameCodec = new M.TextCodec(gameAsset("font/charmap.json"));
-const gameNames = gameAsset("data/names.json");
-const playerText = text => M.encodeUtf8FieldBytes(text, 12);
+// 大类被拆成「类壳 foo.ts + foo/*.ts 方法组」后，按源码文本断言的用例读合并后的文本
+// theme.css 现在只含按顺序的 @import，断言样式的用例读拼合后的文本
+const readThemeCss = () => {
+  const main = path.join(ROOT, "web/src/ui/theme.css");
+  const dir = path.dirname(main);
+  return fs.readFileSync(main, "utf8").replace(/^@import "(.+?)";\s*$/gm, (_, rel) => fs.readFileSync(path.join(dir, rel), "utf8"));
+};
+const readSplitSource = rel => {
+  const main = path.resolve(ROOT, rel + ".ts");
+  const dir = path.resolve(ROOT, rel);
+  let out = fs.readFileSync(main, "utf8");
+  if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir).sort()) if (f.endsWith(".ts")) out += "\\n" + fs.readFileSync(path.join(dir, f), "utf8");
+  return out;
+};
+const gameNames = M.NAME_CATALOG;
 
 function withFakeDom(fn) {
   const origWinDesc = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -264,7 +276,9 @@ function withFakeDom(fn) {
 
 let passed = 0;
 let failed = 0;
+const TEST_FILTER = process.env.UW2_UI_TEST_FILTER ? new RegExp(process.env.UW2_UI_TEST_FILTER) : null;
 async function test(name, fn) {
+  if (TEST_FILTER && !TEST_FILTER.test(name)) return;
   try {
     await fn();
     console.log("OK  ", name);
@@ -478,9 +492,8 @@ await test("SaveModal deletes/exports autoSave in manage mode and saves in-game 
     assert.equal(disLoad.length, 1);
     assert.equal(disLoad[0].disabled, true);
     const slot2Row = findAll(fakeBody, el => el.tagName === "BUTTON" && el._innerHTML.includes("槽位 2 ·"))[0];
-    assert.ok(slot2Row._innerHTML.includes("约翰·法雷尔"), "converts Traditional heroName & middle dot to Simplified");
-    assert.ok(slot2Row._innerHTML.includes("热那亚"), "converts Traditional portName to Simplified");
-    assert.equal(M.toSimp("米蘭達・貝爾蒂"), "米兰达·贝尔蒂");
+    assert.ok(slot2Row._innerHTML.includes("約翰•法雷爾"), "preserves Unicode hero name");
+    assert.ok(slot2Row._innerHTML.includes("熱那亞"), "preserves existing save summary");
     findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
     await p3;
   });
@@ -566,7 +579,7 @@ await test("uw2HudLocked tracks floating dialog, wide prompt, and floating choic
     assert.equal(fakeBody.dataset.uw2HudLocked, undefined);
   });
 
-  const css = fs.readFileSync(path.join(ROOT, "web/src/ui/theme.css"), "utf8");
+  const css = readThemeCss();
   assert.ok(css.includes(":where(.uw2-btn:hover:not(:disabled))"), "base .uw2-btn hover uses zero specificity so variant buttons cannot be overridden");
   assert.ok(css.includes(".uw2-btn.uw2-btn-primary:hover:not(:disabled)"), "primary buttons (like topbar save button) keep bright gold hover background");
   assert.ok(css.includes(".uw2-btn.active:hover:not(:disabled)"), "active toggle buttons keep bright gold hover background");
@@ -641,27 +654,23 @@ await test("Monthly.salary uses non-blocking Shell notification in modern mode a
     let winCloseCalls = 0;
     let lastMsgArgs = null;
 
-    const salaryBytes = (id, total) => {
+    const salaryText = (id, total) => {
       lastMsgArgs = [id, total];
-      const text = id === 0x23e ? `船長，支付了${total}枚金幣作為大家的工資。` : "船長，支付不起大家的工資了。";
-      return new TextEncoder().encode(text);
+      return id === 0x23e ? `船長，支付了${total}枚金幣作為大家的工資。` : "船長，支付不起大家的工資了。";
     };
     const makeCtx = wideRenderer => {
       const ctx = {
         state: st,
-        codec: { decode: bytes => new TextDecoder().decode(Uint8Array.from(bytes)) },
-        textOut: { right: 0x50, putc: () => {} },
-        sys: { mouseHide() {}, mouseShow() {} },
+        textOut: { puts: () => {} },
+        sys: {},
         menu: { waitPrompt: async () => { waitCalls++; } },
         win: { close: async () => { winCloseCalls++; } },
         scr: { wideRenderer, wideDialog: null },
         shell,
         art: { portraitUrl: id => `/portraits/${id}.png` },
-        message: (id, total) => {
-          for (const b of salaryBytes(id, total)) ctx.textOut.putc(b);
-        },
-        messageString: (id, total) => M.composeCstrText(ctx.codec, (_emit, puts) => puts(salaryBytes(id, total))),
-        composeText: build => M.composeCstrText(ctx.codec, (emit, puts) => build({ message: (id, total) => puts(salaryBytes(id, total)), printf: (fmt, ...a) => emit(fmt, a), puts })),
+        message: (id, total) => ctx.textOut.puts(salaryText(id, total)),
+        messageString: (id, total) => salaryText(id, total),
+        composeText: build => { let s = ""; build({ message: (id, total) => { s += salaryText(id, total); }, printf: fmt => { s += fmt; }, puts: t => { s += t; } }); return s.trim(); },
         ui: null,
       };
       ctx.ui = new M.GameUI(overlay, ctx);
@@ -729,7 +738,7 @@ await test("syncDomWorldHud puts dock/land in .uw2-hud-seactx above fixed 5-butt
     const m = st.model;
     m.globals.hero = 0;
     m.globals.seaFlags2 = 0;
-    M.writeCstrAtAddr(m, m.port(3).addr + 0x04, new TextEncoder().encode("锡兰"));
+    m.port(3).name = "锡兰";
     let nearDock = 3;
     let isNight = false;
     let nearFleets = 0;
@@ -739,7 +748,6 @@ await test("syncDomWorldHud puts dock/land in .uw2-hud-seactx above fixed 5-butt
         state: st,
         rt: { year: 34, month: 1, day: 24, time: 0 },
         art: null,
-        codec: { decode: bytes => new TextDecoder().decode(Uint8Array.from(bytes)) },
         sys: { mouse: {} },
         scr: { wideDialog: null },
         messageText: () => "",
@@ -785,18 +793,17 @@ function createHubHarness(M, withShips = true) {
   m.globals.hero = 0;
   m.globals.fleetAddr = 0;
   // Synthetic player-entered names are UTF-8 framed, unlike original fixed terms.
-  const enc = playerText;
   const fl = M.heroFleet(m);
   fl.admiral = 0;
   fl.dir = 0;
 
-  M.writeCstrAtAddr(m, m.person(0).addr + 0x05, enc("约翰"));
+  m.person(0).givenName = "约翰";
   m.person(0).navLevel = 5;
   m.person(0).battleLevel = 3;
   m.person(0).skills = M.SkillFlag.ACCOUNTING;
-  M.writeCstrAtAddr(m, m.person(1).addr + 0x05, enc("罗柯"));
+  m.person(1).givenName = "罗柯";
   m.person(1).role = 3;
-  M.writeCstrAtAddr(m, m.person(2).addr + 0x05, enc("恩里克"));
+  m.person(2).givenName = "恩里克";
   m.person(2).role = 4;
   m.person(2).skills = M.SkillFlag.ACCOUNTING;
 
@@ -804,19 +811,19 @@ function createHubHarness(M, withShips = true) {
   m.setPartyCrew(1, 1);
   m.setPartyCrew(2, 2);
 
-  M.writeCstrAtAddr(m, m.port(0).nameAddr ?? (m.port(0).addr + 0x04), enc("里斯本"));
-  M.writeCstrAtAddr(m, m.port(1).nameAddr ?? (m.port(1).addr + 0x04), enc("塞维利亚"));
+  m.port(0).name = "里斯本";
+  m.port(1).name = "塞维利亚";
 
   const shipsCount = withShips ? 2 : 0;
   if (withShips) {
-    M.writeCstrAtAddr(m, m.ship(0).nameAddr ?? m.ship(0).addr, enc("旗舰圣乔治"));
+    m.ship(0).name = "旗舰圣乔治";
     m.ship(0).type = 0;
     m.ship(0).maxCrew = 100;
     m.ship(0).maxCargo = 300;
     m.shipType(0).minCrew = 10;
     m.shipType(0).capacity = 350;
 
-    M.writeCstrAtAddr(m, m.ship(1).nameAddr ?? m.ship(1).addr, enc("轻快盖伦"));
+    m.ship(1).name = "轻快盖伦";
     m.ship(1).type = 0;
     m.ship(1).maxCrew = 80;
     m.ship(1).maxCargo = 200;
@@ -856,34 +863,30 @@ function createHubHarness(M, withShips = true) {
   personsArr[2] = 2;
 
   const msgCalls = [];
-  const codec = gameCodec;
   const stubMessage = (id, args) => {
     msgCalls.push({ id, args });
-    if (id === 0x350 || id === 0x351) return enc(`${codec.decode(args[0])}在${codec.decode(args[1])}能卖出高价`);
-    if (id === 0xe2) return enc("提督必须担任船长");
-    if (id === 0xd9) return enc("仅剩一艘船");
-    return [];
+    if (id === 0x350 || id === 0x351) return `${(args[0])}在${(args[1])}能卖出高价`;
+    if (id === 0xe2) return "提督必须担任船长";
+    if (id === 0xd9) return "仅剩一艘船";
+    return "";
   };
   const c = {
     names: gameNames,
     persons: personsArr,
     art: null,
-    codec,
-    textOut: { putc() {}, bg: 0x0f },
+    textOut: { puts() {} },
     menu: { disabled: 0, count: 0, lineH: 0x10, waitRelease: async () => {} },
     menuItems: kind => {
-      if (kind === 0x1b) return ["变更船长", "水手比例", "水手人数", "比例设置", "报废", "积载分配"].map(enc);
-      if (kind === 0x29) return ["耐久", "转向", "推进", "水手", "炮门", "积载", "船体"].map(enc);
-      return ["丝绸", "胡椒", "高价港"].map(enc);
+      if (kind === 0x1b) return ["变更船长", "水手比例", "水手人数", "比例设置", "报废", "积载分配"];
+      if (kind === 0x29) return ["耐久", "转向", "推进", "水手", "炮门", "积载", "船体"];
+      return ["丝绸", "胡椒", "高价港"];
     },
-    message: (id, ...args) => {
-      for (const ch of stubMessage(id, args)) c.textOut.putc(ch);
-    },
-    messageString: (id, ...args) => M.composeCstrText(codec, (_emit, puts) => puts(stubMessage(id, args))),
-    composeText: build => M.composeCstrText(codec, (emit, puts) => build({ message: (id, ...args) => puts(stubMessage(id, args)), printf: (fmt, ...a) => emit(fmt, a), puts })),
+    message: (id, ...args) => c.textOut.puts(stubMessage(id, args)),
+    messageString: (id, ...args) => stubMessage(id, args),
+    composeText: build => { let s = ""; build({ message: (id, ...args) => { s += stubMessage(id, args); }, printf: fmt => { s += fmt; }, puts: t => { s += t; } }); return s.trim(); },
   };
 
-  const T = { crewRoles: [enc("提督"), enc("大副"), enc("船医"), enc("助手"), enc("会计"), enc("水手长")] };
+  const T = { crewRoles: ["提督", "大副", "船医", "助手", "会计", "水手长"] };
 
   const b = {
     c,
@@ -911,23 +914,23 @@ function createHubHarness(M, withShips = true) {
     b,
     st,
     S: {
-      water: enc("水"),
-      food: enc("粮食"),
-      rDrive: enc("驾驶"),
-      rWatch: enc("瞭望"),
-      rDeck: enc("甲板"),
-      slRest: enc("待命"),
+      water: "水",
+      food: "粮食",
+      rDrive: "驾驶",
+      rWatch: "瞭望",
+      rDeck: "甲板",
+      slRest: "待命",
     },
-    p: { goods: [enc("丝绸"), enc("胡椒")], nations: [enc("葡萄牙")] },
+    p: { goods: ["丝绸", "胡椒"], nations: ["葡萄牙"] },
     T,
     windFactor: () => 5,
-    dec: bts => codec.decode(bts),
+    dec: bts => (bts),
     cap: fn => {
       const buf = [];
       const orig = c.textOut.putc;
       c.textOut.putc = ch => buf.push(ch);
       try { fn(); } finally { c.textOut.putc = orig; }
-      return codec.decode(Uint8Array.from(buf));
+      return (Uint8Array.from(buf));
     },
     discList: () => 0,
     bestPort: g => (g === 0 ? 1 : 0),
@@ -961,7 +964,7 @@ function createHubHarness(M, withShips = true) {
       };
     },
     personInfo: pid => ({
-      personBytes: new Uint8Array(24),
+      personPortraitData: { portrait: 0, face: 0, hasName: false },
       headerLines: [pid === 0 ? "约翰" : "罗柯"],
       stats: [{ label: "统御力", val: 85 }],
       detailLines: ["葡萄牙"],
@@ -1132,7 +1135,7 @@ await test("Gaiden: collect a fourth ship, reassign sailors in batches, then sai
     const { cmd, m } = createHubHarness(M);
     cmd.st.setCampaign("gaiden");
     const data = name => JSON.parse(fs.readFileSync(path.join(ROOT, "web/assets/data", name + ".json"), "utf8"));
-    const assets = { data: data("port"), sea: data("sea"), worldmap: new Uint8Array(0) };
+    const assets = { worldmap: new Uint8Array(0) };
     const c = Object.assign(cmd.c, {
       state: cmd.st, portAssets: assets, prefs: M.createDefaultPrefs(),
       sys: { rng: { random: () => 0 } }, persons: new Array(80).fill(0),
@@ -1223,13 +1226,12 @@ await test("runDomOrderHub routes formation/rations to 舰队统筹 and wage to 
 await test("ListSelect kind 5 opens structured delegate port picker with distance sort, search, filters & original index mapping", async () => {
   await withFakeDom(async ({ fakeBody, findAll }) => {
     const { cmd, m } = createHubHarness(M, true);
-    const enc = playerText;
     const fl = M.heroFleet(m);
     fl.x = 580;
     fl.y = 240;
 
     // 0: 里斯本 (近), 10: 长崎 (远, 日本), 100: 圣安东尼奥 (补给港, 中距离)
-    M.writeCstrAtAddr(m, m.port(0).addr + 0x04, enc("里斯本"));
+    m.port(0).name = "里斯本";
     m.port(0).x = 584;
     m.port(0).y = 240;
     m.port(0).region = 0x10; // Portugal + discovered
@@ -1237,7 +1239,7 @@ await test("ListSelect kind 5 opens structured delegate port picker with distanc
     m.portEconomy(0).commerce = 800;
     m.portEconomy(0).industry = 700;
 
-    M.writeCstrAtAddr(m, m.port(10).addr + 0x04, enc("长崎"));
+    m.port(10).name = "长崎";
     m.port(10).x = 1440;
     m.port(10).y = 260;
     m.port(10).region = 0x16; // Neutral + discovered
@@ -1245,7 +1247,7 @@ await test("ListSelect kind 5 opens structured delegate port picker with distanc
     m.portEconomy(10).commerce = 500;
     m.portEconomy(10).industry = 400;
 
-    M.writeCstrAtAddr(m, m.port(100).addr + 0x04, enc("休达补给站"));
+    m.port(100).name = "休达补给站";
     m.port(100).x = 620;
     m.port(100).y = 248;
     m.port(100).region = 0x10;
@@ -1257,7 +1259,7 @@ await test("ListSelect kind 5 opens structured delegate port picker with distanc
     cmd.c.state = cmd.st;
     cmd.c.scr = { wideRenderer: true };
     cmd.c.menu.waitRelease = async () => {};
-    cmd.c.menuItems = () => ["", "", "", "", "", enc("选择港口")];
+    cmd.c.menuItems = () => ["", "", "", "", "", "选择港口"];
     cmd.c.messageText = id => (id === 0x181 ? "伊比利亚" : id === 0x185 ? "远东" : "未知");
 
     const ls = new M.ListSelect(cmd.c);
@@ -1309,7 +1311,6 @@ await test("wide modern HUD removes ghost bottom-right F1-F4/航海术 canvas cl
     const ctx = {
       state: st,
       rt: { year: 34, month: 1, day: 1, time: 0 },
-      codec: { decode: bytes => new TextDecoder().decode(Uint8Array.from(bytes)) },
       scr: { wideRenderer: () => {}, wideDialog: null, viewW: 1280, viewH: 720 },
       // Inside the real legacy navigation hitbox for both port and sea.
       sys: { mouse: { vx: 1215, vy: 681 }, mousePos: () => ({ x: 620, y: 350 }) },
@@ -1331,7 +1332,7 @@ await test("wide modern HUD removes ghost bottom-right F1-F4/航海术 canvas cl
       c: ctx,
       m: st.model,
       ui: ctx.ui,
-      a9c8: 2,
+      seaPaused: false,
       seaPanel: () => {},
       commandsObj: () => ({
         info: async () => cmdsTriggered.push("sea:0"),
@@ -1359,12 +1360,11 @@ await test("wide modern HUD removes ghost bottom-right F1-F4/航海术 canvas cl
 await test("ListSelect kind 9 opens modern person picker with skill filter, stat sort, search & original index mapping", async () => {
   await withFakeDom(async ({ fakeBody, findAll }) => {
     const { cmd, m } = createHubHarness(M, true);
-    const enc = playerText;
-    M.writeCstrAtAddr(m, m.person(0).addr + 0x00, enc("约翰"));
+    m.person(0).givenName = "约翰";
     m.person(0).role = 1; m.person(0).skills = 0; m.person(0).setStats(0, 70);
-    M.writeCstrAtAddr(m, m.person(1).addr + 0x00, enc("罗柯"));
+    m.person(1).givenName = "罗柯";
     m.person(1).role = 6; m.person(1).skills = M.SkillFlag.SURVEY; m.person(1).setStats(0, 92);
-    M.writeCstrAtAddr(m, m.person(2).addr + 0x00, enc("恩里克"));
+    m.person(2).givenName = "恩里克";
     m.person(2).role = 2; m.person(2).skills = M.SkillFlag.ACCOUNTING; m.person(2).setStats(0, 60);
 
     cmd.c.persons[0] = 0;
@@ -1372,8 +1372,8 @@ await test("ListSelect kind 9 opens modern person picker with skill filter, stat
     cmd.c.persons[2] = 1;
     cmd.c.state = cmd.st;
     cmd.c.scr = { wideRenderer: true };
-    cmd.c.portAssets = { data: gameAsset("data/port.json"), commands: gameAsset("data/commands.json") };
-    cmd.c.menuItems = () => ["", "", "", "", "", "", "", "", "", enc("选择船员")];
+    cmd.c.portAssets = {};
+    cmd.c.menuItems = () => ["", "", "", "", "", "", "", "", "", "选择船员"];
     const ls = new M.ListSelect(cmd.c);
 
     const selPromise = ls.select(0x89, 3, "任命助手");
@@ -1479,20 +1479,18 @@ await test("Shipyard workbench left lists match real quoted prices (950 / 9,900)
     m.shipType(1).capacity = 180; m.shipType(1).minCrew = 10; m.shipType(1).maxGuns = 20; m.shipType(1).turn = 90; m.shipType(1).propulsion = 70;
     m.usedShipCache(0).setShipTypes(0, 1);
     for (let i = 1; i < 5; i++) m.usedShipCache(0).setShipTypes(i, 0xff);
-    const enc = s => new TextEncoder().encode(s);
-    M.writeCstrAtAddr(m, m.port(0).addr + 0x04, enc("里斯本"));
-    M.writeCstrAtAddr(m, m.ship(40).addr, enc("轻木帆船"));
-    M.writeCstrAtAddr(m, m.ship(41).addr, enc("多桅小型帆船"));
-    const codec = { decode: bytes => new TextDecoder().decode(Uint8Array.from(bytes)) };
+    m.port(0).name = "里斯本";
+    m.ship(40).name = "轻木帆船";
+    m.ship(41).name = "多桅小型帆船";
     const personsArr = new Uint8Array(32);
     const bMock = {
       port: 0,
       st,
       c: {
-        codec, art: null, persons: personsArr,
-        menuItems: () => Array.from({ length: 10 }, () => enc("项")),
+        art: null, persons: personsArr,
+        menuItems: () => Array.from({ length: 10 }, () => "项"),
         sys: { rng: { random: () => 0 } },
-        portAssets: { data: { shipyard: { shipNames: [enc("轻木帆船")] }, build: { materials: ["b2", "b3"], figureheads: ["b1"] } } },
+        portAssets: { data: { shipyard: { shipNames: ["轻木帆船"] }, build: { materials: ["b2", "b3"], figureheads: ["b1"] } } },
         message: () => {}, messageString: () => "", printfString: () => "", composeText: () => "", textOut: { putc() {} },
       },
       T: { crewRoles: [], fmt: {} },
@@ -1535,6 +1533,8 @@ await test("Shipyard workbench left lists match real quoted prices (950 / 9,900)
     assert.ok(usedRowHtml.includes("9,900 金币"), `买旧船 left list uses quoted 9,900 instead of raw 1000: ${usedRowHtml}`);
     findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
     await closedSy;
+    // 浏览器移除弹窗后会把焦点交回页面；测试 DOM 需要显式模拟这一步。
+    fakeBody.focus();
 
     // Verify F1-F4 do NOT trigger bindInput or HUD shortcuts in wide mode while KeyM still triggers map
     const pushedKeys = [];
@@ -1544,7 +1544,7 @@ await test("Shipyard workbench left lists match real quoted prices (950 / 9,900)
     }
     assert.deepEqual(pushedKeys, [], "bindInput ignores F1-F4 in wide modern mode");
 
-    st.set16(M.WorkDS.EXPLORE_TOTAL, 1);
+    st.model.runtime.exploration.total = 1;
     const overlay = fakeDoc.createElement("div");
     overlay.id = "uw2-overlay";
     fakeBody.append(overlay);
@@ -1554,10 +1554,10 @@ await test("Shipyard workbench left lists match real quoted prices (950 / 9,900)
       fleet: 0,
       speed: 0,
       needle: 0,
-      months: [enc("1")],
+      months: ["1"],
       pendingCmd: null,
       c: {
-        state: st, rt: { year: 34, month: 1, day: 1, time: 0 }, codec, art: null,
+        state: st, rt: { year: 34, month: 1, day: 1, time: 0 }, art: null,
         scr: { wideRenderer: () => {}, wideDialog: null, viewW: 1280, viewH: 720 },
         sys: { mouse: {}, mousePos: () => ({ x: 0, y: 0 }) }, menu: {}, messageText: () => "",
       },
@@ -1628,13 +1628,11 @@ await test("Shell settings button auto-pauses sys.timeScale and restores previou
 await test("mountDomWorldChart preloads portSc seachip sheet", async () => {
   await withFakeDom(async ({ fakeBody, fakeDoc }) => {
     const st = new M.GameState();
-    const codec = { decode: bytes => new TextDecoder().decode(Uint8Array.from(bytes)) };
     const loadedUrls = [];
     const container = fakeDoc.createElement("div");
     fakeBody.append(container);
     M.mountDomWorldChart(container, {
       state: st,
-      codec,
       prefs: {},
       art: {
         baseUrl: "/assets/art",
@@ -1657,9 +1655,7 @@ await test("syncDomWorldHud shows port nation, build countdown, and gates suppor
 
     const st = new M.GameState();
     const m = st.model;
-    const enc = s => Buffer.from(s, "utf8");
-    const codec = { decode: b => Buffer.from(b).toString("utf8") };
-    const nations = ["葡萄牙", "西班牙", "奥斯曼", "英格兰", "意大利", "荷兰"].map(enc);
+    const nations = ["葡萄牙", "西班牙", "奥斯曼", "英格兰", "意大利", "荷兰"];
 
     // 港口 0：西班牙同盟港，主角声望 40 (<80) -> 警戒港，不泄露支持度
     m.port(0).region = 1;
@@ -1672,8 +1668,8 @@ await test("syncDomWorldHud shows port nation, build countdown, and gates suppor
       port: 0,
       needle: 0,
       nations,
-      months: [enc("1月")],
-      c: { state: st, rt: { year: 22, month: 0, day: 0, time: 24 }, codec, messageText: () => "伊比利亚", sys: {} },
+      months: ["1月"],
+      c: { state: st, rt: { year: 22, month: 0, day: 0, time: 24 }, messageText: () => "伊比利亚", sys: {} },
     };
 
     M.syncDomWorldHud(scene, false);
@@ -1699,17 +1695,15 @@ await test("runDomTreasureChartModal uses pure seachip without world minimap, se
   await withFakeDom(async ({ fakeBody, findAll }) => {
     const st = new M.GameState();
     const m = st.model;
-    const enc = s => Buffer.from(s, "utf8");
-    const codec = { decode: b => Buffer.from(b).toString("utf8") };
 
     // 远在万里之外的已发现港 + 图框内未发现港 + 千里之外的我方舰队：均不得泄露任何提示
-    M.writeCstrAtAddr(m, m.port(0).addr + 0x04, enc("里斯本"));
+    m.port(0).name = "里斯本";
     m.port(0).x = 120;
     m.port(0).y = 120;
     m.port(0).region = 0x10;
     m.portEconomy(0).regionGroup = 0;
 
-    M.writeCstrAtAddr(m, m.port(1).addr + 0x04, enc("隐秘港"));
+    m.port(1).name = "隐秘港";
     m.port(1).x = 602;
     m.port(1).y = 258;
     m.port(1).region = 0; // 未发现
@@ -1738,7 +1732,7 @@ await test("runDomTreasureChartModal uses pure seachip without world minimap, se
       art,
       wm,
       st: m.st,
-      c: { state: st, codec, messageText: () => "伊比利亚" },
+      c: { state: st, messageText: () => "伊比利亚" },
     });
     await new Promise(r => setTimeout(r, 10));
 
@@ -1777,7 +1771,6 @@ await test("Gaiden starvation bad ending (0x19 / noCrew) renders modern story ca
     const playedGaidenSongs = [];
     const ctx = {
       state: st,
-      codec: { decode: () => "" },
       rt: { year: 24, month: 3, day: 7 },
       gaidenAssets: { endingData },
       scr,
@@ -1818,13 +1811,11 @@ await test("Gaiden starvation bad ending (0x19 / noCrew) renders modern story ca
   });
 });
 
-await testShipyardTrades(M, withFakeDom, test, gameCodec, gameNames);
+await testShipyardTrades(M, withFakeDom, test, gameNames);
 await testSeaExploration({ M, test, withFakeDom, createHubHarness });
 
 await test("Wharf dock disables equip without role>2 mate and Shipyard delivery preserves trade-in cargo/guns/crew", async () => {
   await withFakeDom(async ({ fakeBody, findAll }) => {
-    const portData = gameAsset("data/port.json");
-    const enc = s => gameCodec.encode(s);
 
     const st = new M.GameState();
     const m = st.model;
@@ -1835,10 +1826,10 @@ await test("Wharf dock disables equip without role>2 mate and Shipyard delivery 
     for (let k = 0; k < M.GameConst.PARTY_SLOTS; k++) m.setPartyCrew(k, 0xff);
     m.setPartyCrew(0, 10); m.person(10).role = 2;
 
-    M.writeCstrAtAddr(m, m.port(0).addr + 0x04, enc("里斯本"));
-    M.writeCstrAtAddr(m, m.ship(0).addr, enc("旗艦"));
-    M.writeCstrAtAddr(m, m.ship(2).addr, enc("保管船"));
-    M.writeCstrAtAddr(m, m.ship(5).addr, enc("新造船"));
+    m.port(0).name = "里斯本";
+    m.ship(0).name = "旗艦";
+    m.ship(2).name = "保管船";
+    m.ship(5).name = "新造船";
 
     const s0 = M.heroOrDockSlot(m, 0);
     s0.flags = M.ShipSlotFlag.ACTIVE; s0.ship = 0; s0.crew = 15; s0.guns = 5;
@@ -1855,7 +1846,7 @@ await test("Wharf dock disables equip without role>2 mate and Shipyard delivery 
 
     const c = {
       state: st,
-      codec: gameCodec, names: gameNames,
+      names: gameNames,
       art: null,
       sys: { rng: { random: () => 0 } },
       rt: { year: 1522, month: 5, day: 1, time: 20 },
@@ -1863,10 +1854,10 @@ await test("Wharf dock disables equip without role>2 mate and Shipyard delivery 
       menu: { rects: Array.from({ length: 20 }, () => ({})) },
       textOut: { puts() {}, putc() {} },
       printf() {}, message() {}, messageString: () => "", printfString: () => "", composeText: () => "",
-      menuItems: () => Array.from({ length: 10 }, () => enc("項")),
-      portAssets: { data: portData },
+      menuItems: () => Array.from({ length: 10 }, () => "項"),
+      portAssets: {},
     };
-    const b = new M.Buildings({ c, P: { data: portData }, panels() {}, seaPanel() {} });
+    const b = new M.Buildings({ c, P: {}, panels() {}, seaPanel() {} });
 
     // 1) Wharf dock: person 10 has role=2 so no free captain -> 配备 must be disabled (not assign dock slot 10!)
     const pWharf = M.runDomWharfWorkbench(b);
@@ -2198,7 +2189,7 @@ await test("createDomModal ignores Escape while IME composition is active", asyn
 
 await test("All UI inputs & selects share unified .uw2-input stylesheet tokens without inline border/background hacks", () => {
   const cssPath = path.resolve(ROOT, "web/src/ui/theme.css");
-  const css = fs.readFileSync(cssPath, "utf8");
+  const css = readThemeCss();
   assert.match(css, /\.uw2-amount-input,\s*\n\.uw2-input\s*\{/, "amount and standard inputs share base rule");
   assert.match(css, /\.uw2-amount-input:focus,\s*\n\.uw2-input:focus\s*\{/, "amount and standard inputs share focus halo");
   const uiDir = path.resolve(ROOT, "web/src/ui");
@@ -2225,7 +2216,7 @@ await test("All UI inputs & selects share unified .uw2-input stylesheet tokens w
 });
 
 await test("Battle info modal shares uw2-info-hub styling, clean tab order, consistent naming, and zero filler prose", () => {
-  const src = fs.readFileSync(path.resolve(ROOT, "web/src/ui/battle_hud.ts"), "utf8");
+  const src = readSplitSource("web/src/ui/battle_hud");
   assert.match(src, /classList\.add\("uw2-info-hub",\s*"uw2-battle-info"\)/, "reuses uw2-info-hub compact layout tokens");
   assert.match(src, /createScrollMemory\(h\.body\)/, "uses createScrollMemory for per-tab left & right pane scroll preservation");
   assert.match(src, /detail\.dataset\.uw2Scroll\s*=\s*"1"/, "marks battle info right detail pane for scroll memory capture");
@@ -2239,7 +2230,7 @@ await test("Battle info modal shares uw2-info-hub styling, clean tab order, cons
     idxFleets > 0 && idxFleets < idxOwn && idxOwn < idxEnemy && idxEnemy < idxCrew && idxCrew < idxOrders,
     "battle info tab order follows 参战舰队 -> 我方舰船 -> 敌方舰船 -> 航海士 / 提督 -> 作战一览",
   );
-  const css = fs.readFileSync(path.resolve(ROOT, "web/src/ui/theme.css"), "utf8");
+  const css = readThemeCss();
   assert.match(css, /\.uw2-info-hub\.uw2-battle-info\s+\.uw2-fleet-kpi-grid\s*\{[^}]*repeat\(3,\s*minmax\(0,\s*1fr\)\)/, "battle info fleet KPI uses 3x2 grid to avoid cell wrapping");
   assert.match(src, /const tabBar = infoEl\("div",\s*"uw2-modal-toolbar"\);\s*\n\s*h\.modal\.insertBefore\(tabBar,\s*h\.body\);/, "pins battle info tab bar in modal toolbar outside scrollable body");
   assert.match(src, /infoEl\("div",\s*"uw2-pane uw2-battle-info-detail"\)/, "gives battle info detail pane .uw2-pane for mobile sticky layout parity");
@@ -2247,7 +2238,7 @@ await test("Battle info modal shares uw2-info-hub styling, clean tab order, cons
   assert.match(css, /\.uw2-info-hub\.uw2-battle-info\s*>\s*\.uw2-modal-body\s*>\s*\.uw2-battle-info-split\.uw2-battle-info-orders\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);/, "keeps 作战一览 single full-width column on mobile");
   assert.match(css, /\.uw2-battle-info\s+\.uw2-kv-label\s*\{[^}]*white-space:\s*nowrap;/, "prevents battle info KV labels from wrapping onto two lines");
 
-  const battleSrc = fs.readFileSync(path.resolve(ROOT, "web/src/scenes/battle.ts"), "utf8");
+  const battleSrc = readSplitSource("web/src/scenes/battle");
   assert.match(battleSrc, /this\._camOverride\s*=\s*null/, "auto-resets panned camera when battle actions or pickCell run");
   assert.doesNotMatch(battleSrc, /infoShipMarked|markOthers|pickOther|enemyShipInfo|infoEnemyShip/, "removes legacy DOS viewport ship filter and battle info fallbacks");
   assert.match(battleSrc, /const otherShips = Array\.from\(this\.infoOtherShips\(\)\)\.filter\(/, "includes all alive non-hero ships regardless of viewport");
@@ -2291,7 +2282,7 @@ await test("Battle viewport fills left area uniformly, clamps map edges, and wir
   const mobileHexCss = 32 * vpMobileZoom.scale * (380 / 540);
   assert.ok(mobileHexCss >= 42, "keeps mobile hex tiles at least 42 CSS px for touch clarity");
 
-  const hudSrc = fs.readFileSync(path.resolve(ROOT, "web/src/ui/battle_hud.ts"), "utf8");
+  const hudSrc = readSplitSource("web/src/ui/battle_hud");
   assert.match(hudSrc, /panBattleFromMinimap/, "supports clicking and dragging minimap to pan battlefield camera");
   assert.match(hudSrc, /resetBattleCamOverride/, "supports snapping camera back to active flagship");
   assert.match(hudSrc, /runDomBattleTurnPanel/, "exports inline turn panel with signal toggles & direct canvas click");
@@ -2305,14 +2296,14 @@ await test("Battle viewport fills left area uniformly, clamps map edges, and wir
   assert.match(hudSrc, /root\.style\.display\s*=\s*""/, "clears inline display on battle HUD root so mobile CSS grid takes effect");
   assert.match(hudSrc, /uw2-battle-seg-group/, "renders segmented strategy & tactic controls in ship orders panel");
 
-  const cssSrc = fs.readFileSync(path.resolve(ROOT, "web/src/ui/theme.css"), "utf8");
+  const cssSrc = readThemeCss();
   assert.match(cssSrc, /\.uw2-battle-mini-card\s*\{[^}]*grid-column:\s*2;\s*grid-row:\s*1;/, "places mobile battle minimap in top-right grid cell beside flagship status");
   assert.match(cssSrc, /html\.uw2-web-scaled\s+\.uw2-battle-hover-card\s*\{\s*zoom:\s*var\(--uw2-web-ui-scale\)/, "scales bottom-left hover card with Settings UI scale");
 
   const inputSrc = fs.readFileSync(path.resolve(ROOT, "web/src/app/input.ts"), "utf8");
   assert.match(inputSrc, /bv\.coreX\s*\?\?\s*bv\.x/, "maps mouse coordinates relative to coreX/coreY inside expanded battle viewport");
 
-  const battleSrc = fs.readFileSync(path.resolve(ROOT, "web/src/scenes/battle.ts"), "utf8");
+  const battleSrc = readSplitSource("web/src/scenes/battle");
   assert.match(battleSrc, /this\._camOverride\s*=\s*null/, "auto-resets panned camera when battle actions or pickCell run");
   assert.match(battleSrc, /runBattleTurnMenu/, "routes playerTurn through IGameUI.workbenches.runBattleTurnMenu");
   assert.match(battleSrc, /res\?\.inspectShipPtr/, "handles canvas click ship inspection directly in Battle.playerTurn");
@@ -2342,28 +2333,17 @@ await test("runDomBattleTurnPanel handles touch pointer taps on canvas ships wit
     s1.durability = 50;
     const se = M.fleetShipSlot(m.fleet(1), 0);
     se.durability = 40;
-    const slot0Addr = s0.addr;
-    const slot1Addr = s1.addr;
-    const enemySlotAddr = se.addr;
+    const slot0Addr = s0.ref;
+    const slot1Addr = s1.ref;
+    const enemySlotAddr = se.ref;
 
-    // Ships memory layout: 0x97e0 own list (flagship 0x9100 -> wingman 0x9120), 0x97e8 enemy list (0x9200)
-    const u8 = new Map([[0x9bef, 0], [0x9bf0, 0]]);
-    const u16 = new Map([
-      [0x9bc0, 0x97e0],
-      [0x9bc2, 0x9100],
-      [0x9d3e, 1],
-      [0x97e0, 0x9100],
-      [0x97e8, 0x9200],
-      [0x9100 + 2, slot0Addr], [0x9100 + 8, 0x9120],
-      [0x9120 + 2, slot1Addr], [0x9120 + 8, 0],
-      [0x9200 + 2, enemySlotAddr], [0x9200 + 8, 0],
-    ]);
-    const positions = new Map([[0x9100, [5, 5]], [0x9120, [7, 5]], [0x9200, [9, 6]]]);
+    const fleetRows = [{}, { flagshipId: 1, fleetRef: 0 }, { flagshipId: 11, fleetRef: 0 }, {}, {}];
+    const shipRows = { 1: { slotRef: slot0Addr, nextShipId: 2, orders: 0 }, 2: { slotRef: slot1Addr, nextShipId: 0, orders: 0 }, 11: { slotRef: enemySlotAddr, nextShipId: 0, orders: 0 } };
+    const positions = new Map([[1, [5, 5]], [2, [7, 5]], [11, [9, 6]]]);
+    const combat = { activeFleetId: 1, activeShipId: 1, playerAttacks: 1, camera: { x: 0, y: 0 },
+      fleet: id => fleetRows[id] ?? {}, ship: id => shipRows[id] ?? {} };
     const battle = {
-      m,
-      u8: addr => u8.get(addr) ?? 0,
-      u16: addr => u16.get(addr) ?? 0,
-      set8: (addr, v) => u8.set(addr, v),
+      m, combat,
       pos: ptr => positions.get(ptr) ?? [0, 0],
       alive: () => true,
       c: { scr: { canvas, viewW: 1280, viewH: 720, dirty: false }, sys: { _battleViewport: vp } },
@@ -2382,41 +2362,39 @@ await test("runDomBattleTurnPanel handles touch pointer taps on canvas ships wit
     canvas.dispatch("pointerdown", { pointerType: "touch", pointerId: 2, clientX: wingX + 2, clientY: wingY + 2, preventDefault() {}, stopPropagation() {} });
     canvas.dispatch("pointerup", { pointerType: "touch", pointerId: 2, clientX: wingX + 2, clientY: wingY + 2, preventDefault() {}, stopPropagation() {} });
     const resWing = await p1;
-    assert.deepEqual(resWing, { cmd: -1, shipPtr: 0x9120 }, "touch tap on wingman opens subordinate orders without click");
+    assert.deepEqual(resWing, { cmd: -1, shipPtr: 2 }, "touch tap on wingman opens subordinate orders without click");
 
     // 3. Clean tap on enemy ship picks inspectShipPtr
     const p2 = M.runDomBattleTurnPanel(battle, ["移动", "攻击", "情报", "信号", "作战", "停船", "随身物", "撤离"], 0);
     canvas.dispatch("pointerdown", { pointerType: "touch", pointerId: 3, clientX: enemyX, clientY: enemyY, preventDefault() {}, stopPropagation() {} });
     canvas.dispatch("pointerup", { pointerType: "touch", pointerId: 3, clientX: enemyX, clientY: enemyY, preventDefault() {}, stopPropagation() {} });
     const resEnemy = await p2;
-    assert.deepEqual(resEnemy, { cmd: -1, inspectShipPtr: 0x9200 }, "touch tap on enemy ship opens inspect modal without click");
+    assert.deepEqual(resEnemy, { cmd: -1, inspectShipPtr: 11 }, "touch tap on enemy ship opens inspect modal without click");
 
     // 4. Camera focus stays anchored on player flagship even while AI turn steps 0x9bc2 onto enemy/wingman ships
-    u16.set(0x97e0 + 4, 0x1000);
-    u16.set(0x97e8 + 4, 0x2000);
-    battle.heroFleet = 0x1000;
-    u16.set(0x9bc2, 0x9200);
+    fleetRows[1].fleetRef = 1000;
+    fleetRows[2].fleetRef = 2000;
+    battle.heroFleet = 1000;
+    combat.activeShipId = 11;
     assert.deepEqual(M.resolveBattleFocusPos(battle), [5, 5], "AI enemy turn must not snap mobile camera onto enemy ship");
-    u16.set(0x9bc2, 0x9120);
+    combat.activeShipId = 2;
     assert.deepEqual(M.resolveBattleFocusPos(battle), [5, 5], "AI wingman turn keeps mobile camera anchored on player flagship");
-    battle._selectedShip = 0x9120;
+    battle._selectedShip = 2;
     assert.deepEqual(M.resolveBattleFocusPos(battle), [7, 5], "explicitly selected wingman orders focuses that wingman");
   });
 });
 
 await test("runDomBattleCaptureModal unifies preview, custom ship naming, and batch pick within uw2-info-hub layout", async () => {
   await withFakeDom(async ({ fakeDoc, fakeBody, findAll }) => {
-    const enc = s => new TextEncoder().encode(s);
-    const codec = { decode: b => new TextDecoder().decode(b) };
     const st = new M.GameState();
     const m = st.model;
 
     // Prepare captain person 10 & 11
-    M.writeCstrAtAddr(m, m.person(10).addr + 0x06, enc("亚历山大"));
-    M.writeCstrAtAddr(m, m.person(11).addr + 0x06, enc("奥托"));
+    m.person(10).givenName = "亚历山大";
+    m.person(11).givenName = "奥托";
 
     // Setup 3 captured ship slots on enemy fleet (fleet 1 slots 0,1,2)
-    const cannons = [enc("无"), enc("加农炮")];
+    const cannons = ["无", "加农炮"];
     const sA = M.fleetShipSlot(m.fleet(1), 0); // Damaged
     sA.ship = 20; sA.durability = 30; sA.maxDurability = 90; sA.crew = 100; sA.guns = 20; sA.turn = 60; sA.propulsion = 60; sA.flags = 0x11;
     const sB = M.fleetShipSlot(m.fleet(1), 1); // Best (full HP + 50 guns)
@@ -2424,22 +2402,22 @@ await test("runDomBattleCaptureModal unifies preview, custom ship naming, and ba
     const sC = M.fleetShipSlot(m.fleet(1), 2); // Medium
     sC.ship = 22; sC.durability = 75; sC.maxDurability = 90; sC.crew = 200; sC.guns = 30; sC.turn = 65; sC.propulsion = 65; sC.flags = 0x11;
 
-    M.writeCstrAtAddr(m, m.ship(20).addr, enc("劣损炮舰")); m.ship(20).type = 5; m.ship(20).maxCrew = 320; m.ship(20).maxGuns = 50; m.ship(20).maxCargo = 400;
-    M.writeCstrAtAddr(m, m.ship(21).addr, enc("完好炮舰")); m.ship(21).type = 5; m.ship(21).maxCrew = 320; m.ship(21).maxGuns = 50; m.ship(21).maxCargo = 400;
-    M.writeCstrAtAddr(m, m.ship(22).addr, enc("中等炮舰")); m.ship(22).type = 5; m.ship(22).maxCrew = 320; m.ship(22).maxGuns = 50; m.ship(22).maxCargo = 400;
-    M.writeCstrAtAddr(m, m.ship(5 + 0x28).addr, enc("威尼斯炮舰"));
+    m.ship(20).name = "劣损炮舰"; m.ship(20).type = 5; m.ship(20).maxCrew = 320; m.ship(20).maxGuns = 50; m.ship(20).maxCargo = 400;
+    m.ship(21).name = "完好炮舰"; m.ship(21).type = 5; m.ship(21).maxCrew = 320; m.ship(21).maxGuns = 50; m.ship(21).maxCargo = 400;
+    m.ship(22).name = "中等炮舰"; m.ship(22).type = 5; m.ship(22).maxCrew = 320; m.ship(22).maxGuns = 50; m.ship(22).maxCargo = 400;
+    m.ship(5 + 0x28).name = "威尼斯炮舰";
     m.shipType(5).minCrew = 15; m.shipType(5).turn = 70; m.shipType(5).propulsion = 70;
 
     const battle = {
       m,
-      c: { codec, art: { shipUrl: () => "/assets/art/ships/ship_05.png" } },
+      c: { art: { shipUrl: () => "/assets/art/ships/ship_05.png" } },
       sea: { commandsObj: () => ({ T: { cannons } }) },
     };
 
     const pDone = M.runDomBattleCaptureModal(battle, {
       count: 3,
       left: 2,
-      slots: [sA.addr, sB.addr, sC.addr],
+      slots: [sA.ref, sB.ref, sC.ref],
       captains: [10, 11],
     });
     await new Promise(r => setTimeout(r, 10));
@@ -2472,29 +2450,27 @@ await test("runDomBattleCaptureModal unifies preview, custom ship naming, and ba
     assert.equal(picks.length, 2, "returns 2 batch picks");
     assert.equal(picks[0].index, 1, "maps sorted selection back to original slot index 1");
     assert.equal(picks[1].index, 2, "second pick maps to original slot index 2");
-    assert.equal(new TextDecoder().decode(picks[0].nameBytes), "\x7F旗舰一号\x7F", "includes framed custom UTF-8 ship name bytes");
-    assert.equal(picks[1].nameBytes, undefined, "keeps default name undefined when unedited");
+    assert.equal(picks[0].name, "旗舰一号", "includes the custom ship name");
+    assert.equal(picks[1].name, undefined, "keeps default name undefined when unedited");
   });
 });
 
 await test("Modern ship-name editor uses its dialog directly and preserves a canceled name", () => withFakeDom(async ({ fakeBody }) => {
   const state = new M.GameState();
-  const codec = new M.TextCodec(JSON.parse(fs.readFileSync(path.join(ROOT, "web/assets/font/charmap.json"), "utf8")));
   const ship = state.model.ship(0);
-  M.writeCstrAtAddr(state.model, ship.addr, codec.encode("舊船"));
-  const ui = new M.GameUI(fakeBody, { state, codec });
+  ship.name = "舊船";
+  const ui = new M.GameUI(fakeBody, { state });
   const editor = ui.primitives.createNameInput();
   editor.prompt(2, 7);
-  ui.inputName = async ({ title, defaultValue, maxBytes, encode }) => {
-    assert.deepEqual([title, defaultValue, maxBytes], ["请输入船名", "旧船", 14]);
-    return { status: 1, bytes: encode("新船") };
+  ui.inputName = async ({ title, defaultValue }) => {
+    assert.deepEqual([title, defaultValue], ["请输入船名", "舊船"]);
+    return { status: 1, text: "勝利號" };
   };
-  assert.equal(await editor.run(ship.addr, 7), 1);
-  assert.equal(M.toSimp(codec.decode(ship.nameBytes)).replace(/\{00\}/g, ""), "新船");
-  const original = ship.nameBytes.slice();
+  assert.equal(await editor.run(ship, 7), 1);
+  assert.equal(ship.name, "勝利號");
   ui.inputName = async () => ({ status: 2 });
-  assert.equal(await editor.run(ship.addr, 7), 2);
-  assert.deepEqual(ship.nameBytes, original);
+  assert.equal(await editor.run(ship, 7), 2);
+  assert.equal(ship.name, "勝利號");
 }));
 
 await test("Building distribution forwards cargo and Commands.winE2 opens one window layer", async () => {
@@ -2527,18 +2503,17 @@ await test("ItemShop renders Buy/Sell and formats prices without a legacy data f
     const m = st.model;
     m.globals.port = 0;
     m.globals.money = 5000;
-    const enc = s => gameCodec.encode(s);
-    M.writeCstrAtAddr(m, m.port(0).nameAddr ?? (m.port(0).addr + 0x04), enc("里斯本"));
+    m.port(0).name = "里斯本";
 
     const itShop = m.item(1);
-    M.writeCstrAtAddr(m, itShop.nameAddr ?? itShop.addr, enc("西洋劍"));
+    itShop.name = "西洋劍";
     itShop.priceDiv100 = 10;
     itShop.power = 15;
     itShop.kindFlags = 1;
     m.portEconomy(0).setShopItems(0, 1);
 
     const itInv = m.item(2);
-    M.writeCstrAtAddr(m, itInv.nameAddr ?? itInv.addr, enc("短劍"));
+    itInv.name = "短劍";
     itInv.priceDiv100 = 6;
     itInv.power = 8;
     itInv.kindFlags = 1;
@@ -2548,11 +2523,11 @@ await test("ItemShop renders Buy/Sell and formats prices without a legacy data f
     const c = {
       state: st,
       rt: { time: 10 },
-      codec: gameCodec, names: gameNames,
+      names: gameNames,
       art: null,
       sys: { rng: { random: () => 0 } },
       persons: new Array(0x50).fill(0),
-      menuItems: () => [enc("D"), enc("C"), enc("B"), enc("A"), enc("S")],
+      menuItems: () => ["D", "C", "B", "A", "S"],
       message: (id) => { c.textOut.puts(`msg:${id}`); },
       printf: (fmt, val) => { assert.equal(fmt, "%ld"); c.textOut.puts(` ${val}`); },
       messageString: (id) => `msg:${id}`,
@@ -2571,7 +2546,7 @@ await test("ItemShop renders Buy/Sell and formats prices without a legacy data f
       get money() { return m.globals.money; },
       set money(v) { m.globals.money = v; },
       p: { P: { data: {} }, panels() {} },
-      BG: { itemTypes: [enc("武器"), enc("武器")] },
+      BG: { itemTypes: ["武器", "武器"] },
       itemInfoLines: () => ["西洋剑"],
       setPersons: (L) => { for (let i = 0; i < L.length; i++) c.persons[i] = L[i]; },
       after: () => { afterCalls++; },
@@ -2694,20 +2669,17 @@ await test("PortScene.tryEnter steps hero out of closed doorway in ports while p
     scene.c = {
       state: st,
       rt: { time: 0x20 },
-      sys: { setCursorShape() {} },
+      sys: {},
       scr: { dirty: false },
     };
     scene.P = {};
-    scene.door = new Uint8Array(24);
-    scene.door[11 * 2] = 58;
-    scene.door[11 * 2 + 1] = 52;
+    scene.entrances = { fortuneTeller: [58, 52] };
     scene.solidMap = solidMap;
     scene.vx = 46;
     scene.vy = 39;
     scene.hx = 58 - 46;
     scene.hy = (solidMap ? 51 : 52) - 39;
-    scene.cursor = 0;
-    scene.bdba = 0;
+    scene.viewBufOffset = 0;
     scene.drawMap = () => {};
     scene.drawHero = (_hx, _hy, dir) => { scene._lastDir = dir; };
     scene.closed = async (k) => {
@@ -2741,38 +2713,33 @@ await test("Duel HUD renders plaques/tug-of-war/ticker, cleans move cards with w
 
     const st = new M.GameState();
     const m = st.model;
-    const enc = s => new TextEncoder().encode(s);
-    const codec = { decode: b => Buffer.from(b).toString("utf8").replace(/\0.*$/, "") };
-    M.writeCstrAtAddr(m, m.person(0).addr + 0x05, enc("约翰"));
-    M.writeCstrAtAddr(m, m.person(32).addr + 0x05, enc("丹尼尔"));
-    const itemNames = new Map([[11, enc("弯刀")], [15, enc("佩剑")], [17, enc("皮甲")], [18, enc("短甲")], [19, enc("锁子甲")]]);
-    const W = new Uint8Array(0x10000);
-    const set8 = (a, v) => { W[a & 0xffff] = v & 0xff; };
-    const set16 = (a, v) => { set8(a, v & 0xff); set8(a + 1, (v >> 8) & 0xff); };
-    set16(0x9d44, m.person(0).addr);
-    set16(0x9d46, m.person(32).addr);
-    set16(0x9d48, 0);
-    set8(0x9c2a, 120);
-    set8(0xa01e, 15);
-    set8(0xa01f, 18);
-    set8(0xa020, 1); // weaponKind = 1 -> matches move 0
-    set8(0xa025, 11);
-    set8(0xa026, 17);
+    m.person(0).givenName = "约翰";
+    m.person(32).givenName = "丹尼尔";
+    const itemNames = new Map([[11, "弯刀"], [15, "佩剑"], [17, "皮甲"], [18, "短甲"], [19, "锁子甲"]]);
 
     const drawCalls = [];
     const largeBgImg = { naturalWidth: 1440, naturalHeight: 528 };
-    const legacyDeckImg = { naturalWidth: 384, naturalHeight: 120 };
+    const imageRequests = [];
+    let backgroundMode = "sea";
+    const portBgImg = { naturalWidth: 1440, naturalHeight: 528 };
+    const cliffBgImg = { naturalWidth: 1440, naturalHeight: 528 };
     const art = {
       baseUrl: "./assets/art",
       manifest: { duel: {} },
-      backgroundUrl: name => (name === "duel_bg" ? "./assets/art/backgrounds/duel_sea.png" : null),
-      duelDeckUrl: () => "./assets/art/duel/deck_sea.png",
-      getImage: url => (url.includes("duel_sea.png") ? largeBgImg : url.includes("deck_sea.png") ? legacyDeckImg : null),
+      backgroundUrl: name => name === "duel_bg" ? "duel_sea.png" : name === "ending_cliff" ? "ending_cliff.png" : null,
+      graphEntry: (file, id) => file === "GRAPH.DAT" && id === 24 ? { path: "graph/g1_24.png" } : null,
+      getImage: url => {
+        imageRequests.push(url);
+        if (url.endsWith("duel_sea.png")) return largeBgImg;
+        if (url.endsWith("g1_24.png")) return portBgImg;
+        if (url.endsWith("ending_cliff.png")) return cliffBgImg;
+        throw new Error("Unexpected duel image: " + url);
+      },
       portraitUrl: () => null,
     };
 
     const duel = {
-      c: { art, codec, state: st },
+      c: { art, state: st },
       st,
       m,
       h: 0,
@@ -2782,12 +2749,13 @@ await test("Duel HUD renders plaques/tug-of-war/ticker, cleans move cards with w
       lastEvent: { seq: 1, kind: "hit", targetSide: 0, dmg: 28, text: "一击命中！造成 28 点伤害", at: 1e15 },
       curAction: [0, 0],
       viewState: { mode: "frame", L: 5, a: 0, b: 0, dxA: -1, dyA: 0, dxB: 1, dyB: 0 },
-      u8: a => W[a & 0xffff],
-      u16: a => W[a & 0xffff] | (W[(a + 1) & 0xffff] << 8),
-      itemName: n => itemNames.get(n) ?? enc("无"),
-      duelBgMode: () => "sea",
+      player: { person: m.person(0), equipment: { weapon: 15, armor: 18 } },
+      enemy: { person: m.person(32), equipment: { weapon: 11, armor: 17 } },
+      healthBalance: 120,
+      itemName: n => itemNames.get(n) ?? "无",
+      duelBgMode: () => backgroundMode,
       isAtSea: () => true,
-      weaponKind: () => W[0xa020],
+      weaponKind: () => 1,
     };
 
     const ctx2d = {
@@ -2815,7 +2783,14 @@ await test("Duel HUD renders plaques/tug-of-war/ticker, cleans move cards with w
 
     M.renderWideDuel(ctx2d, { viewW: 1280, viewH: 720 }, duel);
     assert.ok(drawCalls.includes(largeBgImg), "draws duel_sea background");
-    assert.equal(drawCalls.includes(legacyDeckImg), false, "does not stamp legacy 16-color deck slab over background");
+    for (const [mode, img] of [["port", portBgImg], ["cliff", cliffBgImg]]) {
+      backgroundMode = mode;
+      drawCalls.length = 0;
+      M.renderWideDuel(ctx2d, { viewW: 1280, viewH: 720 }, duel);
+      assert.deepEqual(drawCalls, [img], mode + " uses only its modern background");
+    }
+    assert.deepEqual(imageRequests, ["duel_sea.png", "./assets/art/graph/g1_24.png", "ending_cliff.png"]);
+    backgroundMode = "sea";
 
     const topEl = findAll(overlay, el => el.className === "uw2-duel-top")[0];
     assert.ok(topEl._innerHTML.includes("第 3 回合"), "renders compact round crest");
@@ -2824,7 +2799,7 @@ await test("Duel HUD renders plaques/tug-of-war/ticker, cleans move cards with w
     assert.equal(botEl.style.display, "none", "hides bottom bar when not picking");
 
     // Armor change triggers top bar re-render
-    set8(0xa01f, 19);
+    duel.player.equipment.armor = 19;
     M.syncDomDuelHud(duel);
     assert.ok(topEl._innerHTML.includes("锁子甲"), "refreshes armor label");
 
@@ -2863,12 +2838,12 @@ await test("MenuSystem customMenu keeps original grid navigation, disabled items
       poll: async () => { if (keys.length) armed = true; },
       waitOrKeyTenths: async () => { if (!keys.length) return true; keys.shift(); return true; },
       rng: { random() {} },
-      mouseShow() {},
-      mouseHide() {},
+      
+      
     };
   };
   const run = async (keys, setup, count, C, flags) => {
-    const menu = new M.MenuSystem({ sys: makeSys(keys), scr: {}, codec: null });
+    const menu = new M.MenuSystem({ sys: makeSys(keys), scr: {} });
     setup?.(menu);
     const r = await menu.customMenu(count, C, flags);
     return { r, menu };
@@ -2885,7 +2860,7 @@ await test("MenuSystem customMenu keeps original grid navigation, disabled items
   assert.equal((await run([0x1b, 0x1f, 0x0d], null, 6, 3, 0)).r, 3);
   // 没有对话框时 waitPrompt 只等一次按键
   const keys = [0x0d];
-  const menu = new M.MenuSystem({ sys: makeSys(keys), scr: {}, codec: null });
+  const menu = new M.MenuSystem({ sys: makeSys(keys), scr: {} });
   await menu.waitPrompt();
   assert.equal(keys.length, 0);
 });

@@ -1,3 +1,5 @@
+import { readAssetJson } from "./assets.mjs";
+import readWorldSeed from "./world_seed.cjs";
 // tools/emu/building_workbenches_tests.mjs — 全 12 类港口建筑 + 赌博工作台端到端冒烟回归测试
 // 每次迁移或修改 ui/buildings/* 与 scenes/* 时，验证全部工作台都能正常打开、切换所有页签、不抛异常且可干净关闭
 import fs from "node:fs";
@@ -15,15 +17,14 @@ fs.writeFileSync(
   ENTRY,
   `
 export { GameState } from "../../web/src/model/state.ts";
-export { Title } from "../../web/src/game/title.ts";
-export { MainExit, mainEnding } from "../../web/src/game/endgame.ts";
-export { TextCodec, encodeState } from "../../web/src/data/state_data.ts";
-export { mainMessageBytes, messageDisplayText } from "../../web/src/text/main_text.ts";
-export { Font } from "../../web/src/text/font.ts";
-export { encodeUtf8FieldBytes } from "../../web/src/text/utf8_cstr.ts";
+export { NAME_CATALOG } from "../../web/src/text/name_catalog.ts";
+export { Title } from "../../web/src/app/title.ts";
+export { SaveStore } from "../../web/src/save/store.ts";
+export { createEmptyBundle, createNamedSaveSlot } from "../../web/src/save/format.ts";
+export { mainEnding } from "../../web/src/app/endgame.ts";
+export { MainExit } from "../../web/src/game/main_exit.ts";
 export { TextOut } from "../../web/src/text/text_out.ts";
-export { cprintf } from "../../web/src/text/printf.ts";
-export { formatCstrText, composeCstrText } from "../../web/src/text/text_util.ts";
+export { createMessageApi } from "../../web/src/text/messages.ts";
 export { Buildings } from "../../web/src/scenes/buildings.ts";
 export { Market } from "../../web/src/scenes/market.ts";
 export { Palace } from "../../web/src/scenes/palace.ts";
@@ -34,9 +35,10 @@ export { ItemShop } from "../../web/src/scenes/itemshop.ts";
 export { Gamble } from "../../web/src/scenes/gamble.ts";
 export { GameUI } from "../../web/src/ui/presenter.ts";
 export { decodeUw2EndingParams } from "../../web/src/ui/ending_player.ts";
-export { toSimp } from "../../web/src/text/t2s.ts";
 export { GameConst, ShipSlotFlag, SkillFlag, NobleFlag, ItemFlag, OptionFlag } from "../../web/src/model/flags.ts";
-export { writeCstrAtAddr, writePersonNamePart, heroFleet, fleetShipSlot } from "../../web/src/model/world_helpers.ts";
+export { heroFleet, fleetShipSlot } from "../../web/src/model/world_helpers.ts";
+export { writeStoryValue } from "../../web/src/model/story/progress.ts";
+export { getWorkState } from "../../web/src/model/story/business.ts";
 `,
   "utf8",
 );
@@ -52,21 +54,11 @@ buildSync({
 const M = await import("file://" + TMP.replace(/\\/g, "/"));
 
 const ASSETS = path.join(ROOT, "web/assets");
-const schema = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/schema.json"), "utf8"));
-const charmap = JSON.parse(fs.readFileSync(path.join(ASSETS, "font/charmap.json"), "utf8"));
-const world = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/world.json"), "utf8"));
-const names = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/names.json"), "utf8"));
-const portData = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/port.json"), "utf8"));
-portData.bld2 = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/buildings2.json"), "utf8"));
-const fleetData = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/fleet.json"), "utf8"));
-const commandsData = JSON.parse(fs.readFileSync(path.join(ASSETS, "data/commands.json"), "utf8"));
+const world = readWorldSeed("data/world.json");
+const names = M.NAME_CATALOG;
 const msgText = JSON.parse(fs.readFileSync(path.join(ASSETS, "text/message.json"), "utf8"));
-const menuText = JSON.parse(fs.readFileSync(path.join(ASSETS, "text/menu.json"), "utf8"));
 const itemMes = JSON.parse(fs.readFileSync(path.join(ASSETS, "text/item_mes.json"), "utf8"));
 
-const codec = new M.TextCodec(charmap);
-const font = new M.Font().loadCharmap(charmap);
-const baseInitBuf = M.encodeState(world, schema, codec);
 
 function withFakeDom(fn) {
   const origWinDesc = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -247,7 +239,7 @@ function withFakeDom(fn) {
 }
 
 function createBuildingHarness(fakeBody) {
-  const st = new M.GameState(baseInitBuf.slice(), schema);
+  const st = M.GameState.fromCurrentState(world);
   const m = st.model;
   m.globals.hero = 0;
   m.globals.port = 0;
@@ -271,27 +263,7 @@ function createBuildingHarness(fakeBody) {
     clear() {},
   };
   const textOut = new M.TextOut();
-  const msgCache = new Map();
-  const encodeMessage = n => {
-    let buf = msgCache.get(n);
-    if (!buf) {
-      buf = M.mainMessageBytes(font, msgText[n]);
-      msgCache.set(n, buf);
-    }
-    return buf;
-  };
-  const message = (n, ...args) => M.cprintf(encodeMessage(n), args, ch => textOut.putc(ch));
-  const messageText = n => M.toSimp(M.messageDisplayText(msgText[n]).replace(/\uE2BE/g, "十"));
-  const printf = (fmt, ...args) => M.cprintf(typeof fmt === "string" ? font.encode(fmt + "\0") : fmt, args, ch => textOut.putc(ch));
-  const toFmt = fmt => (typeof fmt === "string" ? font.encode(fmt + "\0") : fmt);
-  const messageString = (n, ...args) => M.formatCstrText(codec, encodeMessage(n), args);
-  const printfString = (fmt, ...args) => M.formatCstrText(codec, toFmt(fmt), args);
-  const composeText = build => M.composeCstrText(codec, (emit, puts) => build({
-    message: (n, ...args) => emit(encodeMessage(n), args),
-    printf: (fmt, ...args) => emit(toFmt(fmt), args),
-    puts,
-  }));
-  const menuItems = n => menuText[n].items.map(s => font.encode(s + "{00}"));
+  const { message, messageText, printf, messageString, printfString, composeText, menuItems } = M.createMessageApi(msgText, textOut);
 
   const c = {
     state: st,
@@ -299,13 +271,11 @@ function createBuildingHarness(fakeBody) {
     scr,
     sys: {
       rng: { random: n => (n > 0 ? 0 : 0) },
-      mouseHide() {},
-      mouseShow() {},
+      
+      
       flush() {},
     },
     gfx: new Uint8Array(0x4000),
-    codec,
-    font,
     textOut,
     win: { open() {}, close: async () => {} },
     menu: { wideAnchorCmd: 0, wideMenuTitle: "", waitPrompt: async () => {}, listMenu: async () => 0xff },
@@ -327,7 +297,7 @@ function createBuildingHarness(fakeBody) {
   };
   c.ui = new M.GameUI(fakeBody, c);
   // 剧本宿主：测试只需要剧本能跑完，不需要真的画出对话窗口
-  c.scenarioHost = {
+  c.storyHost = {
     openWindow() {}, async closeWindow() {}, clearWindowText() {}, selectWindow() {}, drawFace() {}, showText() {},
     async waitKey() {}, async selectMenu() { return 0xff; }, async confirmYesNo() { return false; },
     playMusic() {}, async showPicture() {}, refreshPanels() {},
@@ -337,9 +307,9 @@ function createBuildingHarness(fakeBody) {
 
   const scene = {
     c,
-    P: { data: portData, commands: commandsData, fleet: fleetData },
+    P: {},
     port: 0,
-    nations: names.countries.map(s => codec.encode(s + "{00}")),
+    nations: names.countries.slice(),
     colonyChurch: () => false,
     panels() {},
     clearCache() {},
@@ -447,7 +417,15 @@ await test("Item shop greeting and inventory agree at both night market boundari
 }));
 
 
-await testPortEconomy({ M, test, withFakeDom, createBuildingHarness });
+async function loadTestSnapshot(h, snapshot) {
+  const bundle = M.createEmptyBundle();
+  bundle.slots[0] = M.createNamedSaveSlot(0, snapshot);
+  h.c.campaign = snapshot.campaign;
+  h.c.saveStore = new M.SaveStore(JSON.parse(JSON.stringify(bundle)));
+  assert.equal(await new M.Title(h.c).loadSlot(0), true);
+}
+
+await testPortEconomy({ M, test, withFakeDom, createBuildingHarness, loadTestSnapshot });
 
 for (const [name, room, existingDebt, expected] of [
   ["ordinary credit limit", 12500, 245, 10755],
@@ -473,8 +451,8 @@ for (const [name, room, existingDebt, expected] of [
     button("确认贷款")?.click();
     assert.deepEqual([bank.money - start, startBalance - bank.bal], [expected, expected]);
     assert.equal(Number(amount?.max ?? 0), expected, "input only offers money that can actually be received");
-    const snapshot = h.st.exportSaveBytes().slice();
-    new M.Title(h.c).applyLoad(snapshot);
+    const snapshot = h.st.captureNamedState();
+    await loadTestSnapshot(h, snapshot);
     assert.deepEqual([bank.money, bank.bal], [start + expected, startBalance - expected], "cash and debt round-trip together");
     button("关闭").click();
     await visit;
@@ -628,8 +606,10 @@ async function exerciseTreasureOffice({ fakeBody, findAll }, opts) {
   const g = m.globals, targetItem = 0x50, map = targetItem - 10;
   g.commonChap = 11; g.commonSec = 2; g.port = 0;
   m.heroPerson().fleet = 0;
-  st.set16(0x0d74, 0x0b); st.set16(0x0d88, 0);
-  st.set16(0x0d8a, opts.assigned ?? 0xff); st.set16(0x0d8c, targetItem); st.set16(0x0d96, 1);
+  const common = m.runtime.story.common, wk = M.getWorkState(m);
+  M.writeStoryValue(common, "contractKind", 0x0b); M.writeStoryValue(common, "contractOriginPort", 0);
+  M.writeStoryValue(common, "contractDestination", opts.assigned ?? 0xff);
+  M.writeStoryValue(common, "contractSubject", targetItem); M.writeStoryValue(common, "contractDifficulty", 1);
   for (let id = 79; id <= 119; id++) {
     const p = m.person(id);
     p.face |= 0x20; p.fleet = 0; p.stayPort = 0xff;
@@ -650,14 +630,14 @@ async function exerciseTreasureOffice({ fakeBody, findAll }, opts) {
   const buy = button("购买藏宝图（1,000 金）");
   if (opts.owned) {
     assert.equal(buy, undefined, "already owns map/treasure: no duplicate offer");
-    assert.equal(st.u16(0x0d8a), 0xff, "no need to assign any informant");
+    assert.equal(wk.targetPerson, 0xff, "no need to assign any informant");
     assert.equal(b.money, start);
   } else if (opts.person !== undefined) {
-    assert.equal(st.u16(0x0d8a), opts.person);
+    assert.equal(wk.targetPerson, opts.person);
     assert.equal(buy, undefined, "never sell a shortcut while an informant is available");
   } else {
     assert.ok(buy);
-    assert.equal(st.u16(0x0d8a), 0xff);
+    assert.equal(wk.targetPerson, 0xff);
     // Suppress just the presentation and answer the clerk. The actual quest offer,
     // its price/inventory checks and the item+discovery award are not mocked.
     b.talkPerson = b.talkClear = () => {};
@@ -704,8 +684,8 @@ for (const [campaign, foreign, ready, commonChap] of [
   await test(`Loaded save: ${label} audience`, () => withFakeDom(async ({ fakeBody, findAll }) => {
     const h = createBuildingHarness(fakeBody);
     if (campaign === "gaiden") {
-      const miranda = JSON.parse(fs.readFileSync(path.join(ASSETS, "gaiden/data/world_miranda.json"), "utf8"));
-      h.st.resetFromSnapshot(M.encodeState(miranda, schema, codec));
+      const miranda = readWorldSeed("gaiden/data/world_miranda.json");
+      h.st.restoreCurrentState(miranda);
     }
     h.st.setCampaign(campaign);
     const g = h.m.globals;
@@ -718,14 +698,14 @@ for (const [campaign, foreign, ready, commonChap] of [
     g.heroChap = M.GameConst.EMPTY_SLOT;
     g.commonChap = commonChap; g.commonSec = 0;
     g.options = M.OptionFlag.SCENARIO | (ready ? M.OptionFlag.ENDING_READY : 0);
-    const bytes = h.st.exportSaveBytes().slice();
+    const snapshot = h.st.captureNamedState();
     h.m.heroInfo().rank = 0;
-    new M.Title(h.c).applyLoad(bytes);
+    await loadTestSnapshot(h, snapshot);
     assert.equal(h.m.heroInfo().rank, 9);
     const savedFlags = g.options;
-    const file = p => JSON.parse(fs.readFileSync(path.join(ASSETS, p), "utf8"));
+    const file = p => readAssetJson(path.join(ASSETS, p));
     h.c.noEvents = false;
-    h.c.scenarioData = {
+    h.c.storyData = {
       [campaign === "gaiden" ? "gaidenStory" : "story"]: { 0: file(`${campaign === "gaiden" ? "gaiden/" : ""}scenario/story0.json`) } };
     const endingReached = new Error("entered mainEnding");
     h.c.palette = { fadeBlack: async () => { throw endingReached; } };
@@ -795,9 +775,8 @@ await test("A naturalized Duke gets the ending for the new country through the p
   assert.ok(ending instanceof M.MainExit, String(ending));
   assert.deepEqual(saves, [3]);
   assert.equal(g.options & M.OptionFlag.ENDING_READY, 0);
-  assert.deepEqual(Object.keys(ending.params), ["v3", "v4", "v5", "name"], "DOS handoff stays unchanged");
-  assert.equal(ending.params.v5, (((0x100 << 7) | nation) ^ 0x1565) & 0xffff);
-  assert.deepEqual(M.decodeUw2EndingParams(ending.uw2Ending ?? ending.params, codec), {
+  assert.deepEqual(ending.params, ending.uw2Ending);
+  assert.deepEqual(M.decodeUw2EndingParams(ending.params), {
     hero: 0, isRank9: true, nation, givenName: "约翰", familyName: "法雷尔", valid: true,
   });
 }));
@@ -810,15 +789,11 @@ await test("UW2 scenario-ending handoff preserves full UTF-8 names with internal
   ]) {
     const h = createBuildingHarness(fakeBody);
     const saves = setupEndingHandoff(h);
-    for (const [family, value] of [[false, givenName], [true, familyName]]) {
-      const bytes = new Uint8Array(13);
-      bytes.set(M.encodeUtf8FieldBytes(value, 12));
-      M.writePersonNamePart(h.m.heroPerson(), family, bytes);
-    }
+    h.m.heroPerson().givenName = givenName;
+    h.m.heroPerson().familyName = familyName;
     await assert.rejects(M.mainEnding(h.scene, 0), error => {
       assert.ok(error instanceof M.MainExit);
-      assert.equal(error.params.name.length, 0x15);
-      assert.deepEqual(M.decodeUw2EndingParams(error.uw2Ending ?? error.params, codec), {
+      assert.deepEqual(M.decodeUw2EndingParams(error.params), {
         hero: 0, isRank9: false, nation: 0, givenName, familyName, valid: true,
       });
       return true;
@@ -838,7 +813,7 @@ await test("Audience gives a blocking story the screen once and respects its abo
   const story = new Promise(r => { finishStory = r; });
   const calls = [];
   h.c.events = {
-    async check(env, port, building) { calls.push([env.name, port, building]); return 1; },
+    async check(env, port, building) { calls.push([env.scope, port, building]); return 1; },
     async run() { assert.equal(modals().length, 0, "palace cannot intercept script input"); return story; },
   };
   const visit = h.b.enter(5);
@@ -849,7 +824,7 @@ await test("Audience gives a blocking story the screen once and respects its abo
   assert.equal(modals().length, 0);
   finishStory(0);
   await tick();
-  assert.deepEqual(calls, [["SNRn", 0, 0x15]], "an aborted hero script must not run the common script or ending");
+  assert.deepEqual(calls, [["hero", 0, 0x15]], "an aborted hero script must not run the common script or ending");
   const active = findAll(modals()[0], el => el.classList?.contains("uw2-tab-btn") && el.classList.contains("active"))[0];
   assert.equal(active?.textContent, "晋见国王");
   findAll(modals()[0], el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].click();

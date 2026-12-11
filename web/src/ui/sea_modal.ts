@@ -1,7 +1,7 @@
 // ui/sea_modal.ts — 海上与上陆探索专用 DOM 弹窗（从 scenes/land.js、scenes/sea.js 抽出）
 import { createDomModal, createSegGroup } from "./modal_base.ts";
 import { WorldConst, heroFleet } from "../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "../text/text_util.ts";
+import { cleanText } from "../text/text_util.ts";
 import { ChartPortMarker, drawChartPortLabels, paintSeaDetailOverlay } from "./map_modal.ts";
 
 export interface LandRepairRow {
@@ -301,17 +301,6 @@ export function mountDomLandRepairRows(
   });
 }
 
-export function runDomLandRepairModal(shipName: string, rows: readonly LandRepairRow[]): Promise<number> {
-  return new Promise(resolve => {
-    const h = createDomModal({
-      title: `修理 · ${shipName}`,
-      size: "sm",
-      closeLabel: "完成",
-      onCancel: () => resolve(-1),
-    });
-    mountDomLandRepairRows(h.body, rows, index => { h.close(); resolve(index); });
-  });
-}
 
 export interface TreasureChartOptions {
   title: string;
@@ -367,8 +356,7 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
   const baseWY = si * 24;
 
   const m = c?.state?.model ?? null;
-  const codec = c?.codec;
-  const dec = (bts: Uint8Array) => (codec ? toSimp(decodeCleanCstr(codec, bts)) : "");
+  const dec = (text: string) => cleanText(text);
   const discoveredInBox: ChartPortMarker[] = [];
 
   if (m) {
@@ -384,7 +372,7 @@ export async function runDomTreasureChartModal(opts: TreasureChartOptions): Prom
         id: p,
         wx: px,
         wy: py,
-        name: dec(pv.nameBytes) || `港口 #${p}`,
+        name: dec(pv.name) || `港口 #${p}`,
         supply: p >= WorldConst.NORMAL_PORTS,
       });
     }

@@ -1,35 +1,37 @@
+import { MenuId } from "../../model/flags.ts";
+import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/house.ts — 住宅一体化工作台
 import { DiscoveryFlag, GameConst, NobleFlag, SkillFlag } from "../../model/flags.ts";
 import { addCashClamped, getWorkState, revealEntireWorldMap, setExploreUnrep } from "../../model/world_helpers.ts";
-import { decodeCleanCstr, toSimp } from "../../text/text_util.ts";
+import { cleanText } from "../../text/text_util.ts";
 import { createScrollMemory, getBuildingArtUrl, preserveScroll, runDomStoryCard, syncTabButtons } from "../modal_base.ts";
-import { colonyRecord } from "../../game/list_rows.ts";
+import { colonyEntry } from "../../game/list_rows.ts";
 import type { House } from "../../scenes/house.ts";
 import type { DiscoveryView } from "../../model/schema_views.ts";
 import { capMsg, createWorkbenchShell, fmtMoneyPill } from "./shared.ts";
 // =========================================================================
-// 9. 住宅一体化工作台 (House — 发现物收购 / 地图制作 / 测量技术 / 砲术)
+// 9. 住宅一体化工作台 (House — 发现物收购 / 地图制作 / 测量技术 / 炮术)
 // =========================================================================
 export async function runDomHouseWorkbench(house: House): Promise<void> {
   const b = house.b, c = house.c, m = house.m, noble = house.noble!;
-  const { codec, art, sys } = c;
+  const { art, sys } = c;
   const kind = noble.kind;
-  const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
-  const nobleName = decodeCleanCstr(codec, noble.nameBytes);
+  const portName = cleanText(m.port(b.port).name);
+  const nobleName = cleanText(noble.name);
   const hero = m.heroPerson();
 
   const hsS16 = (v: number) => (v << 16) >> 16;
   const hsUmin = (a: number, bv: number) => ((a & 0xffff) > (bv & 0xffff) ? bv & 0xffff : a & 0xffff);
 
   const tabLabels = kind === 0
-    ? c.menuItems!(0x18).slice(0, 3).map((x: Uint8Array) => decodeCleanCstr(codec, x))
+    ? c.menuItems!(MenuId.DISCOVERY_PATRON).slice(0, 3).map((x: string) => cleanText(x))
     : kind === 1
-      ? c.menuItems!(0x19).slice(0, 4).map((x: Uint8Array) => decodeCleanCstr(codec, x))
+      ? c.menuItems!(MenuId.CARTOGRAPHY_PATRON).slice(0, 4).map((x: string) => cleanText(x))
       : [kind === 3 ? "炮术" : "测量技术"];
 
   const initGreet = (() => {
-    if (kind === 0) return noble.flags & NobleFlag.CONTRACTED ? capMsg(c, 0x1de, hero.familyNameBytes) : capMsg(c, 0x1dd);
-    if (kind === 1) return capMsg(c, noble.flags & NobleFlag.CONTRACTED ? 0x1ee : 0x1ed, hero.familyNameBytes);
+    if (kind === 0) return noble.flags & NobleFlag.CONTRACTED ? capMsg(c, 0x1de, hero.familyName) : capMsg(c, 0x1dd);
+    if (kind === 1) return capMsg(c, noble.flags & NobleFlag.CONTRACTED ? 0x1ee : 0x1ed, hero.familyName);
     return capMsg(c, kind === 3 ? 0x2e7 : 0x2ee);
   })();
 
@@ -135,7 +137,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               const d = m.discovery(n), v = d.importance;
               const kMul = hsS16(Math.imul(5 - (noble.flags & NobleFlag.REWARD_MASK), v === 100 ? 4 : 1));
               const pay = Math.imul(Math.imul(kMul, v), 50);
-              const name = decodeCleanCstr(codec, colonyRecord(c, n));
+              const name = colonyEntry(c, n).name;
               const row = document.createElement("button");
               row.className = `uw2-row-card ${idx === selDiscIdx ? "selected" : ""}`;
               row.innerHTML = `<span class="uw2-item-name">${name}</span><span class="uw2-item-price">${pay.toLocaleString()} 金币</span>`;
@@ -164,7 +166,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
           kvBox.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-top:8px;";
           let html = `<div class="uw2-kv-row"><span class="uw2-kv-label">状态</span><span class="uw2-kv-val">${learned ? "已习得" : "未习得"}</span></div>`;
           for (let i = 0; i < 3; i++) {
-            const sName = decodeCleanCstr(codec, house.stats[idxs[i]]);
+            const sName = cleanText(house.stats[idxs[i]]);
             const cur = hero.getStats(idxs[i]);
             html += `<div class="uw2-kv-row"><span class="uw2-kv-label">${sName}</span><span class="uw2-kv-val" style="color:${cur >= req[i] ? "#247544" : "#b83d3d"};">${cur} / ${req[i]}</span></div>`;
           }
@@ -184,8 +186,8 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
             const box = document.createElement("div");
             box.className = "uw2-speech-box";
             box.textContent = speechText || (noble.flags & NobleFlag.CONTRACTED
-              ? capMsg(c, 0x1de, hero.familyNameBytes)
-              : `${capMsg(c, 0x1e0, hero.familyNameBytes)} ${capMsg(c, 0x1e1)}`);
+              ? capMsg(c, 0x1de, hero.familyName)
+              : `${capMsg(c, 0x1e0, hero.familyName)} ${capMsg(c, 0x1e1)}`);
             right.appendChild(box);
             if (!(noble.flags & NobleFlag.CONTRACTED)) {
               const btn = document.createElement("button");
@@ -219,7 +221,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               const d = m.discovery(n), v = d.importance;
               const kMul = hsS16(Math.imul(5 - (noble.flags & NobleFlag.REWARD_MASK), v === 100 ? 4 : 1));
               const pay = Math.imul(Math.imul(kMul, v), 50);
-              const name = decodeCleanCstr(codec, colonyRecord(c, n));
+              const name = colonyEntry(c, n).name;
               const box = document.createElement("div");
               box.className = "uw2-speech-box";
               box.textContent = speechText || capMsg(c, 0x1e5);
@@ -230,8 +232,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               btn.style.alignSelf = "flex-start";
               btn.textContent = `${tabLabels[1]}「${name}」（+${pay.toLocaleString()} 金币）`;
               btn.addEventListener("click", () => {
-                const nameBytes = colonyRecord(c, n);
-                speechText = capMsg(c, 0x1e6 + Math.trunc(v / 25), nameBytes, pay);
+                speechText = capMsg(c, 0x1e6 + Math.trunc(v / 25), colonyEntry(c, n).name, pay);
                 notice = speechText;
                 house.money = addCashClamped(house.money, pay);
                 const hd = m.heroInfo(), add = ((v === 100 ? 15 : 8) * v) & 0xffff;
@@ -245,7 +246,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
           } else {
             const box = document.createElement("div");
             box.className = "uw2-speech-box";
-            box.textContent = speechText || (noble.flags & NobleFlag.CONTRACTED ? capMsg(c, 0x1de, hero.familyNameBytes) : capMsg(c, 0x1dd));
+            box.textContent = speechText || (noble.flags & NobleFlag.CONTRACTED ? capMsg(c, 0x1de, hero.familyName) : capMsg(c, 0x1dd));
             right.appendChild(box);
             if (noble.flags & NobleFlag.CONTRACTED) {
               const btn = document.createElement("button");
@@ -253,7 +254,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               btn.style.alignSelf = "flex-start";
               btn.textContent = tabLabels[2];
               btn.addEventListener("click", () => {
-                const dir = c.menuItems!(0x30);
+                const dir = c.menuItems!(MenuId.COORDINATE_DIRECTIONS);
                 let d: DiscoveryView | null = null;
                 for (let i = 0; i < 50; i++) { const dc = m.discovery(i); if (!(dc.flags & DiscoveryFlag.FOUND) && !(dc.flags & 0x40)) { d = dc; break; } }
                 if (!d) { speechText = capMsg(c, 0x1eb); notice = speechText; render(); return; }
@@ -285,7 +286,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
           if (activeTab === 0) {
             const box = document.createElement("div");
             box.className = "uw2-speech-box";
-            box.textContent = speechText || (noble.flags & NobleFlag.CONTRACTED ? capMsg(c, 0x1ee, hero.familyNameBytes) : capMsg(c, 0x1ef));
+            box.textContent = speechText || (noble.flags & NobleFlag.CONTRACTED ? capMsg(c, 0x1ee, hero.familyName) : capMsg(c, 0x1ef));
             right.appendChild(box);
             if (!(noble.flags & NobleFlag.CONTRACTED)) {
               const btn = document.createElement("button");
@@ -305,14 +306,14 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               right.appendChild(btn);
             }
           } else if (activeTab === 1) {
-            const names = c.menuItems!(0x2b);
+            const names = c.menuItems!(MenuId.SURVEY_SKILL_LABELS);
             const fee = house.fee();
             const kv = document.createElement("div");
             kv.style.cssText = "display:flex;flex-direction:column;gap:6px;";
             let html = "";
             for (let i = 0; i < 3; i++) {
               const cur = hero.getStats(house.skillStats.navigation[i]);
-              html += `<div class="uw2-kv-row"><span class="uw2-kv-label">${decodeCleanCstr(codec, names[i])}</span><span class="uw2-kv-val" style="color:${cur >= 75 ? "#247544" : "#b83d3d"};">${cur} / 75</span></div>`;
+              html += `<div class="uw2-kv-row"><span class="uw2-kv-label">${cleanText(names[i])}</span><span class="uw2-kv-val" style="color:${cur >= 75 ? "#247544" : "#b83d3d"};">${cur} / 75</span></div>`;
             }
             html += `<div class="uw2-kv-row"><span class="uw2-kv-label">学费</span><span class="uw2-item-price">${fee.toLocaleString()} 金币</span></div>`;
             kv.innerHTML = html;
@@ -405,9 +406,9 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
                 si = hsS16(Math.imul(Math.trunc(Math.trunc(si / 6) / 5) + sys.rng.random(2), 5));
                 di = hsS16(Math.imul(Math.trunc(di / 5) + sys.rng.random(2), 5));
                 house.money = (house.money - 20000) | 0;
-                speechText = toSimp(c.composeText!(t => {
-                  t.message(0x30f); t.message(ns, di); t.message(ew, si); t.message(0x310);
-                }).trim());
+                speechText = c.composeText!(t => {
+                  t.message(MessageId.TreasureMapLocationPrefix); t.message(ns, di); t.message(ew, si); t.message(MessageId.TreasureMapLocationSuffix);
+                }).trim();
                 notice = speechText;
                 render();
               });
@@ -415,7 +416,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
             }
           }
         } else {
-          // 种类 2 测量技术 / 种类 3 砲术
+          // 种类 2 测量技术 / 种类 3 炮术
           const isGun = kind === 3;
           const M = isGun
             ? { ask: 0x2e7, done: 0x2e8, lack: 0x2e9, poor: 0x2eb, ok: 0x2ec, bye: 0x2ed, bit: SkillFlag.GUNNERY, req: [75, 65, 80], idx: house.skillStats.gunnery }
@@ -500,8 +501,8 @@ export async function runDomGaidenSpecialHouse(
   mode: "pirate_hq" | "miranda_home" | "wolf_lab" | "generic",
 ): Promise<void> {
   const b = house.b, c = house.c, m = house.m, noble = house.noble;
-  const { codec, art } = c;
-  const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
+  const { art } = c;
+  const portName = cleanText(m.port(b.port).name);
   const hero = m.heroPerson();
   const heroId = m.globals.hero;
   const titleMap: Record<typeof mode, string> = {
@@ -515,7 +516,7 @@ export async function runDomGaidenSpecialHouse(
     ? "希尔顿·雷斯"
     : mode === "miranda_home"
       ? "弗里奥·贝尔蒂"
-      : decodeCleanCstr(codec, noble?.nameBytes ?? new Uint8Array());
+      : cleanText(noble?.name ?? "");
 
   let speechText = mode === "pirate_hq"
     ? (heroId === 1

@@ -1,5 +1,5 @@
 // domain/economy.ts — 纯 TypeScript 经济领域规则 (银行 / 交易所定价 / 议价 / 物价指数波动)
-// 无任何 DOM / Canvas / 帧缓冲依赖，完整保留原版 16/32 比特整数截断语意，便於单元测试与阶段 4–5 重用。
+// 无任何 DOM / Canvas / 帧缓冲依赖，完整保留原版 16/32 比特整数截断语意，便于单元测试。
 
 export function domS16(v: number): number {
   return (v << 16) >> 16;
@@ -11,12 +11,6 @@ export function domUmin16(a: number, b: number): number {
 
 export function domUmax16(a: number, b: number): number {
   return (b & 0xffff) >= (a & 0xffff) ? b & 0xffff : a & 0xffff;
-}
-
-// ---------------- 银行 (夏洛克银行) ----------------
-
-export function decodeBankBalance(quotient: number, rem: number): number {
-  return (domS16(quotient) * 100 + (rem & 0xff)) | 0;
 }
 
 export type BankStoreMode = "normal" | "loan" | "repay";

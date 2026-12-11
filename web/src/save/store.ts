@@ -1,29 +1,25 @@
 // save/store.ts — 现代无限槽位 JSON 存盘保存管理 (桌面/安卓原生文件主存盘 + IndexedDB + localStorage 同步 + 导入导出)
-import { createEmptyBundleV2, createSaveSlotV2, decodeGaidenExtHex, isSaveBundleV2, parseSaveJsonV2, slotV2ToLegacyHeader, toPortableSaveState, v2ToStateBytes, withSaveDate, SAVE_SLOTS_COUNT } from "./format.ts";
-import type { SaveBundleV2, SaveSlotV2 } from "./format.ts";
+import { createEmptyBundle, createNamedSaveSlot, namedWorldFromSave, isSaveBundle, parseSaveJson, validateSaveSlot, SAVE_SLOTS_COUNT } from "./format.ts";
+import type { SaveBundle, SaveSlot } from "./format.ts";
+import type { NamedWorldState } from "../model/named_state.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
-import type { CampaignId } from "../model/campaign.ts";
-import { encodeState } from "../data/state_data.ts";
-import { importLegacyGaidenSave, importLegacySave, isLegacyGaidenDat, isLegacyKoukaiDat } from "./legacy_import.ts";
-import type { GaidenImportContext } from "./legacy_import.ts";
 import { getNativeStorage, readNativeSavesJson, writeNativeSavesJson } from "../platform/storage_bridge.ts";
 
-export const SAVE_STORAGE_KEY_V2 = "uw2.saves.v2";
-export const LEGACY_STORAGE_KEY = "uw2.KOUKAI2.DAT";
-const IDB_NAME = "uw2-saves-db";
+export const SAVE_STORAGE_KEY = "uw2.saves.v4";
+const IDB_NAME = "uw2-saves-v4-db";
 const IDB_STORE = "bundles";
 
 export interface InspectedImport {
-  kind: "json-bundle" | "json-slot" | "legacy-dat" | "legacy-gaiden-dat";
+  kind: "json-bundle" | "json-slot";
   heroId?: number;
-  entries: Array<{ sourceIndex: SaveSlotV2["slotIndex"]; slot: SaveSlotV2 }>;
+  entries: Array<{ sourceIndex: SaveSlot["slotIndex"]; slot: SaveSlot }>;
 }
 
 export interface SaveImportItem {
-  slot: SaveSlotV2;
-  targetIndex: SaveSlotV2["slotIndex"];
+  slot: SaveSlot;
+  targetIndex: SaveSlot["slotIndex"];
   /** 指定时仅替换玩家刚确认的那份快照；null 表示只写空位。 */
-  expected?: SaveSlotV2 | null;
+  expected?: SaveSlot | null;
 }
 
 /** 不指定手动起点时按原槽恢复（包括自动档），不压缩空位，也不删除其他进度。 */
@@ -60,16 +56,16 @@ function openIdb(): Promise<IDBDatabase | null> {
   });
 }
 
-async function readIdbBundle(): Promise<SaveBundleV2 | null> {
+async function readIdbBundle(): Promise<SaveBundle | null> {
   const db = await openIdb();
   if (!db) return null;
   return new Promise(resolve => {
     try {
       const tx = db.transaction(IDB_STORE, "readonly");
-      const req = tx.objectStore(IDB_STORE).get(SAVE_STORAGE_KEY_V2);
+      const req = tx.objectStore(IDB_STORE).get(SAVE_STORAGE_KEY);
       req.onsuccess = () => {
         const val = req.result;
-        resolve(isSaveBundleV2(val) ? val : null);
+        resolve(parseBundleSafe(JSON.stringify(val)));
       };
       req.onerror = () => resolve(null);
       tx.onabort = () => resolve(null);
@@ -82,7 +78,7 @@ async function readIdbBundle(): Promise<SaveBundleV2 | null> {
 }
 
 // 可选的 expected 是刚读出的 IDB 快照；在同一 readwrite 事务中比较并写入。
-async function writeIdbBundle(bundle: SaveBundleV2, expected?: SaveBundleV2 | null): Promise<"saved" | "failed" | "changed"> {
+async function writeIdbBundle(bundle: SaveBundle, expected?: SaveBundle | null): Promise<"saved" | "failed" | "changed"> {
   const db = await openIdb();
   if (!db) return "failed";
   return new Promise(resolve => {
@@ -91,42 +87,35 @@ async function writeIdbBundle(bundle: SaveBundleV2, expected?: SaveBundleV2 | nu
       let changed = false;
       tx.oncomplete = () => { db.close(); resolve("saved"); };
       tx.onabort = tx.onerror = () => { db.close(); resolve(changed ? "changed" : "failed"); };
-      if (expected === undefined) { store.put(bundle, SAVE_STORAGE_KEY_V2); return; }
-      const get = store.get(SAVE_STORAGE_KEY_V2);
+      if (expected === undefined) { store.put(bundle, SAVE_STORAGE_KEY); return; }
+      const get = store.get(SAVE_STORAGE_KEY);
       get.onsuccess = () => {
-        const current = isSaveBundleV2(get.result) ? get.result : null;
+        const current = isSaveBundle(get.result) ? get.result : null;
         if (JSON.stringify(current) !== JSON.stringify(expected)) { changed = true; tx.abort(); }
-        else store.put(bundle, SAVE_STORAGE_KEY_V2);
+        else store.put(bundle, SAVE_STORAGE_KEY);
       };
     } catch { db.close(); resolve("failed"); }
   });
 }
 
-function decodeLegacyB64(s: string): Uint8Array {
-  const bin = atob(s);
-  const u = new Uint8Array(bin.length);
-  for (let i = 0; i < u.length; i++) u[i] = bin.charCodeAt(i);
-  return u;
-}
-
-function parseBundleSafe(raw: string | null): SaveBundleV2 | null {
+function parseBundleSafe(raw: string | null): SaveBundle | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw);
-    return isSaveBundleV2(parsed) ? parsed : null;
+    const parsed = parseSaveJson(raw);
+    return isSaveBundle(parsed) ? parsed : null;
   } catch {
     return null;
   }
 }
 
-function countFilledSlots(bundle: SaveBundleV2): number {
+function countFilledSlots(bundle: SaveBundle): number {
   let n = bundle.autoSave ? 1 : 0;
   for (const s of bundle.slots) if (s) n++;
   return n;
 }
 
-function pickBestBundle(candidates: Array<SaveBundleV2 | null>): SaveBundleV2 | null {
-  let best: SaveBundleV2 | null = null;
+function pickBestBundle(candidates: Array<SaveBundle | null>): SaveBundle | null {
+  let best: SaveBundle | null = null;
   for (const cand of candidates) {
     if (!cand) continue;
     if (!best) {
@@ -144,20 +133,20 @@ function pickBestBundle(candidates: Array<SaveBundleV2 | null>): SaveBundleV2 | 
   return best;
 }
 
-type SlotKey = SaveSlotV2["slotIndex"];
-type SlotWrite = { key: SlotKey; value: SaveSlotV2 | null };
+type SlotKey = SaveSlot["slotIndex"];
+type SlotWrite = { key: SlotKey; value: SaveSlot | null };
 
-function readLocalBundle(): SaveBundleV2 | null {
-  try { return parseBundleSafe(getBrowserStorage()?.getItem(SAVE_STORAGE_KEY_V2) ?? null); } catch { return null; }
+function readLocalBundle(): SaveBundle | null {
+  try { return parseBundleSafe(getBrowserStorage()?.getItem(SAVE_STORAGE_KEY) ?? null); } catch { return null; }
 }
 
 function writeLocalBundle(json: string): boolean {
-  try { const ls = getBrowserStorage(); if (!ls) return false; ls.setItem(SAVE_STORAGE_KEY_V2, json); return true; }
+  try { const ls = getBrowserStorage(); if (!ls) return false; ls.setItem(SAVE_STORAGE_KEY, json); return true; }
   catch { return false; }
 }
 
-const at = (b: SaveBundleV2, k: SlotKey) => (k === "auto" ? b.autoSave : b.slots[k]) ?? null;
-function applySlots(base: SaveBundleV2, writes: SlotWrite[], heroId?: number): SaveBundleV2 {
+const at = (b: SaveBundle, k: SlotKey) => (k === "auto" ? b.autoSave : b.slots[k]) ?? null;
+function applySlots(base: SaveBundle, writes: SlotWrite[], heroId?: number): SaveBundle {
   const next = { ...base, slots: base.slots.slice(), heroId: heroId ?? base.heroId };
   for (const { key, value } of writes) {
     if (key === "auto") next.autoSave = value;
@@ -171,11 +160,11 @@ function applySlots(base: SaveBundleV2, writes: SlotWrite[], heroId?: number): S
   return next;
 }
 
-function checkTargets(bundle: SaveBundleV2, items: SaveImportItem[]): void {
+function checkTargets(bundle: SaveBundle, items: SaveImportItem[]): void {
   for (const { targetIndex, expected } of items) {
     if (expected === undefined) continue;
     const current = at(bundle, targetIndex);
-    if (current !== expected && (!current || !expected || JSON.stringify(withSaveDate(current)) !== JSON.stringify(withSaveDate(expected)))) {
+    if (current !== expected && (!current || !expected || JSON.stringify(current) !== JSON.stringify(expected))) {
       throw new Error("目标槽位已有其他进度，请重新确认");
     }
   }
@@ -192,80 +181,25 @@ async function withSaveLock(action: () => Promise<void>): Promise<void> {
   };
   if (!locks?.request) return local();
   let started = false;
-  await locks.request(SAVE_STORAGE_KEY_V2, () => { started = true; return action(); })
+  await locks.request(SAVE_STORAGE_KEY, () => { started = true; return action(); })
     .catch(err => started ? Promise.reject(err) : local());
 }
 
 export class SaveStore {
-  bundle: SaveBundleV2;
-  readonly schema: any;
-  readonly codec: any;
-  readonly baseState: Uint8Array;
-  readonly assetsUrl: string;
-  gaidenImportCtx?: GaidenImportContext;
+  bundle: SaveBundle;
   private fastWrites: Promise<unknown> = Promise.resolve();
   private mutation = 0;
 
-  constructor(bundle: SaveBundleV2, schema: any, codec: any, baseState: Uint8Array, assetsUrl = "") {
+  constructor(bundle: SaveBundle) {
+    if (!isSaveBundle(bundle)) throw new Error("不支持的存档库版本");
     this.bundle = bundle;
-    bundle.slots.forEach((slot, i) => { if (slot) bundle.slots[i] = withSaveDate(slot); });
-    if (bundle.autoSave) bundle.autoSave = withSaveDate(bundle.autoSave);
-    this.schema = schema;
-    this.codec = codec;
-    this.baseState = baseState;
-    this.assetsUrl = assetsUrl;
-  }
-
-  setGaidenImportContext(ctx: GaidenImportContext): void {
-    this.gaidenImportCtx = ctx;
-  }
-
-  /** 按需加载并缓存外传 KOUKAIGD.DAT 导入所需的人物名表与世界初值模板 */
-  async ensureGaidenImportContext(preloaded?: any): Promise<GaidenImportContext | undefined> {
-    if (this.gaidenImportCtx) return this.gaidenImportCtx;
-    if (preloaded?.personNames && preloaded?.worldMiranda && preloaded?.worldSalvador) {
-      this.gaidenImportCtx = {
-        personNames: preloaded.personNames,
-        worldMiranda: preloaded.worldMiranda,
-        worldSalvador: preloaded.worldSalvador,
-        baseStateMiranda: preloaded.initStateMiranda ?? encodeState(preloaded.worldMiranda, this.schema, this.codec),
-        baseStateSalvador: preloaded.initStateSalvador ?? encodeState(preloaded.worldSalvador, this.schema, this.codec),
-      };
-      return this.gaidenImportCtx;
-    }
-    if (typeof fetch === "undefined" || !this.assetsUrl) return undefined;
-    try {
-      const fetchJson = async (rel: string) => {
-        const r = await fetch(`${this.assetsUrl}/${rel}`);
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      };
-      const [personNames, worldMiranda, worldSalvador] = await Promise.all([
-        fetchJson("gaiden/data/person_names.json"),
-        fetchJson("gaiden/data/world_miranda.json"),
-        fetchJson("gaiden/data/world_salvador.json"),
-      ]);
-      this.gaidenImportCtx = {
-        personNames,
-        worldMiranda,
-        worldSalvador,
-        baseStateMiranda: encodeState(worldMiranda, this.schema, this.codec),
-        baseStateSalvador: encodeState(worldSalvador, this.schema, this.codec),
-      };
-      return this.gaidenImportCtx;
-    } catch (e) {
-      console.warn("加载外传导入模板失败，降级为无模板模式:", e);
-      return undefined;
-    }
   }
 
   /**
    * 启动打开存盘库:
-   * 1. 同时检查原生持久文件 (Electron userData/saves / Android files/saves)、IndexedDB 与 localStorage["uw2.saves.v2"]，自动选取有效且最新的一份并双向同步
-   * 2. 若皆无有效 uw2-save-v2 档案，则自动只读迁移旧版 localStorage["uw2.KOUKAI2.DAT"] 或 assets/save/KOUKAI2.DAT
-   * 3. 皆无则创建空白 uw2-save-v2 存盘库
+   * 检查原生持久文件、IndexedDB 与 localStorage 中的现代 JSON 存档，选取最新有效版本并同步；皆无则创建空白存档库。
    */
-  static async open(ASSETS: string, initState: Uint8Array, schema: any, codec: any): Promise<SaveStore> {
+  static async open(hero = 0): Promise<SaveStore> {
     const ls = getBrowserStorage();
     const [nativeRaw, idbBundle] = await Promise.all([
       readNativeSavesJson(),
@@ -275,16 +209,16 @@ export class SaveStore {
     const lsBundle = (() => {
       if (!ls) return null;
       try {
-        return parseBundleSafe(ls.getItem(SAVE_STORAGE_KEY_V2));
+        return parseBundleSafe(ls.getItem(SAVE_STORAGE_KEY));
       } catch (e) {
-        console.warn("读取 uw2.saves.v2 失败，尝试回退:", e);
+        console.warn("读取 uw2.saves.v4 失败，尝试回退:", e);
         return null;
       }
     })();
 
     const bestBundle = pickBestBundle([fileBundle, idbBundle, lsBundle]);
     if (bestBundle) {
-      const store = new SaveStore(bestBundle, schema, codec, initState, ASSETS);
+      const store = new SaveStore(bestBundle);
       const needsNative = Boolean(getNativeStorage()?.writeSaves && bestBundle !== fileBundle);
       const needsBrowser =
         !idbBundle ||
@@ -298,42 +232,8 @@ export class SaveStore {
       return store;
     }
 
-    if (ls) {
-      const rawLegacy = ls.getItem(LEGACY_STORAGE_KEY);
-      if (rawLegacy) {
-        try {
-          const bytes = decodeLegacyB64(rawLegacy);
-          if (isLegacyKoukaiDat(bytes)) {
-            const bundle = importLegacySave(bytes, schema, codec);
-            const store = new SaveStore(bundle, schema, codec, initState, ASSETS);
-            store.persist();
-            return store;
-          }
-        } catch (e) {
-          console.warn("迁移旧版 localStorage KOUKAI2.DAT 失败:", e);
-        }
-      }
-    }
-
-    if (typeof fetch !== "undefined" && ASSETS) {
-      try {
-        const r = await fetch(ASSETS + "/save/KOUKAI2.DAT");
-        if (r.ok) {
-          const bytes = new Uint8Array(await r.arrayBuffer());
-          if (isLegacyKoukaiDat(bytes)) {
-            const bundle = importLegacySave(bytes, schema, codec);
-            const store = new SaveStore(bundle, schema, codec, initState, ASSETS);
-            store.persist();
-            return store;
-          }
-        }
-      } catch {
-        /* 无默认档 */
-      }
-    }
-
-    const empty = createEmptyBundleV2(initState[0x12b5 - 0x0ca4] ?? 0);
-    const store = new SaveStore(empty, schema, codec, initState, ASSETS);
+    const empty = createEmptyBundle(hero);
+    const store = new SaveStore(empty);
     store.persist();
     return store;
   }
@@ -374,7 +274,7 @@ export class SaveStore {
       await this.fastWrites;
       for (let attempt = 0; attempt < 3; attempt++) {
         const [native, idb] = await Promise.all([readNativeSavesJson(), readIdbBundle()]);
-        const candidates = [idb, parseBundleSafe(native), readLocalBundle()].filter((b): b is SaveBundleV2 => b !== null);
+        const candidates = [idb, parseBundleSafe(native), readLocalBundle()].filter((b): b is SaveBundle => b !== null);
         candidates.sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
         const latest = candidates[0] ?? this.bundle;
         if (expected) {
@@ -403,12 +303,30 @@ export class SaveStore {
     });
   }
 
-  private adopt(b: SaveBundleV2): void {
-    this.bundle = { ...b, slots: b.slots.map(s => s ? withSaveDate(s) : null), autoSave: b.autoSave ? withSaveDate(b.autoSave) : null };
+  private adopt(b: SaveBundle): void {
+    this.bundle = { ...b, slots: b.slots.slice() };
   }
 
-  getSlot(i: number): SaveSlotV2 | null {
+  getSlot(i: number): SaveSlot | null {
     return this.bundle.slots[i] ?? null;
+  }
+
+  saveNamed(index: number | "auto", snapshot: NamedWorldState, extraTradeLogs: ExtraTradeLogRecord[] = []): SaveSlot {
+    const slot = createNamedSaveSlot(index, snapshot, extraTradeLogs);
+    if (index === "auto") this.bundle.autoSave = slot;
+    else {
+      this.ensureSlotCapacity(index);
+      this.bundle.slots[index] = slot;
+    }
+    this.persist([index]);
+    return slot;
+  }
+
+  loadNamed(index: number | "auto"): NamedWorldState | null {
+    const slot = index === "auto" ? this.bundle.autoSave : this.getSlot(index);
+    if (!slot) return null;
+    validateSaveSlot(slot);
+    return namedWorldFromSave(slot.state);
   }
 
   private ensureSlotCapacity(index: number): void {
@@ -417,27 +335,8 @@ export class SaveStore {
     }
   }
 
-  saveSlot(
-    i: number,
-    stateBytes: Uint8Array,
-    header15?: Uint8Array,
-    extraTradeLogs?: ExtraTradeLogRecord[],
-    meta?: { campaign?: CampaignId; extBytes?: Uint8Array | null },
-  ): SaveSlotV2 {
-    this.ensureSlotCapacity(i);
-    const slot = createSaveSlotV2(i, stateBytes, header15, this.schema, this.codec, {
-      includeCompat: false,
-      baseStateBytes: this.baseState,
-      extraTradeLogs,
-      campaign: meta?.campaign,
-      extBytes: meta?.extBytes,
-    });
-    this.bundle.slots[i] = slot;
-    this.persist([i]);
-    return slot;
-  }
-
-  deleteSlot(i: number): void {
+  deleteSlot(i: number | "auto"): void {
+    if (i === "auto") { this.deleteAuto(); return; }
     if (i < 0 || i >= this.bundle.slots.length) return;
     this.bundle.slots[i] = null;
     while (this.bundle.slots.length > SAVE_SLOTS_COUNT && this.bundle.slots[this.bundle.slots.length - 1] === null) {
@@ -451,127 +350,40 @@ export class SaveStore {
     this.persist(["auto"]);
   }
 
-  restoreAuto(slot: SaveSlotV2): void {
-    this.bundle.autoSave = { ...slot, slotIndex: "auto" };
+  restoreAuto(slot: SaveSlot): void {
+    this.bundle.autoSave = { ...validateSaveSlot(slot), slotIndex: "auto" };
     this.persist(["auto"]);
-  }
-
-  saveAuto(
-    stateBytes: Uint8Array,
-    header15?: Uint8Array,
-    extraTradeLogs?: ExtraTradeLogRecord[],
-    meta?: { campaign?: CampaignId; extBytes?: Uint8Array | null },
-  ): SaveSlotV2 {
-    const slot = createSaveSlotV2("auto", stateBytes, header15, this.schema, this.codec, {
-      includeCompat: false,
-      baseStateBytes: this.baseState,
-      extraTradeLogs,
-      campaign: meta?.campaign,
-      extBytes: meta?.extBytes,
-    });
-    this.bundle.autoSave = slot;
-    this.persist(["auto"]);
-    return slot;
-  }
-
-  loadSlotBytes(i: number): Uint8Array {
-    const slot = this.bundle.slots[i];
-    if (!slot) return this.baseState.slice();
-    return v2ToStateBytes(slot.state, this.schema, this.codec, this.baseState);
   }
 
   loadSlotExtraTradeLogs(i: number): ExtraTradeLogRecord[] {
     return (this.bundle.slots[i]?.state.extraTradeLogs ?? []).map(r => ({ ...r }));
   }
 
-  loadSlotCampaign(i: number): CampaignId {
-    const s = this.bundle.slots[i];
-    return (s?.state.campaign ?? s?.summary.campaign) === "gaiden" ? "gaiden" : "uw2";
-  }
-
-  loadSlotExtBytes(i: number): Uint8Array | null {
-    return decodeGaidenExtHex(this.bundle.slots[i]?.state);
-  }
-
-  loadAutoBytes(): Uint8Array | null {
-    if (!this.bundle.autoSave) return null;
-    return v2ToStateBytes(this.bundle.autoSave.state, this.schema, this.codec, this.baseState);
-  }
-
   loadAutoExtraTradeLogs(): ExtraTradeLogRecord[] {
     return (this.bundle.autoSave?.state.extraTradeLogs ?? []).map(r => ({ ...r }));
   }
 
-  loadAutoCampaign(): CampaignId {
-    const s = this.bundle.autoSave;
-    return (s?.state.campaign ?? s?.summary.campaign) === "gaiden" ? "gaiden" : "uw2";
-  }
-
-  loadAutoExtBytes(): Uint8Array | null {
-    return decodeGaidenExtHex(this.bundle.autoSave?.state);
-  }
-
-  /** 产生原版 150-byte 头部表 (供阶段 3 原版读档/存盘画面显示) */
-  buildLegacyHeaders(): Uint8Array {
-    const out = new Uint8Array(SAVE_SLOTS_COUNT * 15);
-    for (let i = 0; i < SAVE_SLOTS_COUNT; i++) {
-      out.set(slotV2ToLegacyHeader(this.bundle.slots[i]), i * 15);
-    }
-    return out;
-  }
-
-  /** 导出纯 JSON 字符串 (默认省略 _compat 以取得精简可读存盘) */
-  exportJson(opts: { pretty?: boolean; stripCompat?: boolean; slotIndex?: number | "auto" } = {}): string {
-    const stripCompat = opts.stripCompat ?? true;
-    const strip = (slot: SaveSlotV2 | null): SaveSlotV2 | null => {
-      if (!slot) return null;
-      if (!stripCompat) return slot;
-      const state = toPortableSaveState(slot.state, this.schema, this.codec, this.baseState);
-      return state === slot.state ? slot : { ...slot, state };
-    };
+  /** 导出现代 JSON 存档。 */
+  exportJson(opts: { pretty?: boolean; slotIndex?: number | "auto" } = {}): string {
     if (opts.slotIndex === "auto") {
-      const s = strip(this.bundle.autoSave ?? null);
-      if (!s) throw new Error("自动存档为空");
-      return JSON.stringify(s, null, opts.pretty ? 2 : 0);
+      const slot = this.bundle.autoSave;
+      if (!slot) throw new Error("自动存档为空");
+      return JSON.stringify(slot, null, opts.pretty ? 2 : 0);
     }
     if (typeof opts.slotIndex === "number") {
-      const s = strip(this.getSlot(opts.slotIndex));
-      if (!s) throw new Error(`槽位 ${opts.slotIndex + 1} 为空`);
-      return JSON.stringify(s, null, opts.pretty ? 2 : 0);
+      const slot = this.getSlot(opts.slotIndex);
+      if (!slot) throw new Error(`槽位 ${opts.slotIndex + 1} 为空`);
+      return JSON.stringify(slot, null, opts.pretty ? 2 : 0);
     }
-    const bundle: SaveBundleV2 = {
-      ...this.bundle,
-      slots: this.bundle.slots.map(strip),
-      autoSave: strip(this.bundle.autoSave ?? null),
-    };
-    return JSON.stringify(bundle, null, opts.pretty ? 2 : 0);
+    return JSON.stringify(this.bundle, null, opts.pretty ? 2 : 0);
   }
 
   /** 解析外部文档但不立即写入，供现代存盘界面让玩家自由挑选目标槽位 */
   inspectImportBuffer(data: Uint8Array | ArrayBuffer): InspectedImport {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-    if (isLegacyKoukaiDat(bytes)) {
-      const imported = importLegacySave(bytes, this.schema, this.codec);
-      const entries: Array<{ sourceIndex: number; slot: SaveSlotV2 }> = [];
-      imported.slots.forEach((slot, idx) => {
-        if (slot) entries.push({ sourceIndex: idx, slot });
-      });
-      return { kind: "legacy-dat", heroId: imported.heroId, entries };
-    }
-    if (isLegacyGaidenDat(bytes)) {
-      const imported = importLegacyGaidenSave(bytes, this.schema, this.codec, {
-        gaidenCtx: this.gaidenImportCtx,
-      });
-      const entries: Array<{ sourceIndex: number; slot: SaveSlotV2 }> = [];
-      imported.slots.forEach((slot, idx) => {
-        if (slot) entries.push({ sourceIndex: idx, slot });
-      });
-      return { kind: "legacy-gaiden-dat", heroId: imported.heroId, entries };
-    }
-
     const text = new TextDecoder("utf-8").decode(bytes);
-    const parsed = parseSaveJsonV2(text);
-    if (isSaveBundleV2(parsed)) {
+    const parsed = parseSaveJson(text);
+    if (isSaveBundle(parsed)) {
       const entries: InspectedImport["entries"] = [];
       parsed.slots.forEach((slot, idx) => {
         if (slot) entries.push({ sourceIndex: idx, slot });
@@ -584,33 +396,17 @@ export class SaveStore {
     return { kind: "json-slot", entries: [{ sourceIndex: srcIdx, slot: parsed }] };
   }
 
-  /** 先校验整批及生成无损补丁，再一次性写入手动和自动档。 */
-  private prepareImport(items: SaveImportItem[]): SaveSlotV2[] {
-    const seen = new Set<SaveSlotV2["slotIndex"]>();
+  /** 先校验整批，再一次性写入手动和自动档。 */
+  private prepareImport(items: SaveImportItem[]): SaveSlot[] {
+    const seen = new Set<SaveSlot["slotIndex"]>();
     return items.map(({ slot, targetIndex }) => {
       if (targetIndex !== "auto" && (!Number.isSafeInteger(targetIndex) || targetIndex < 0 || targetIndex >= 0xffffffff)) {
         throw new Error("目标槽位无效");
       }
       if (seen.has(targetIndex)) throw new Error("不能重复写入同一目标槽位");
       seen.add(targetIndex);
-      return { ...withSaveDate(slot), slotIndex: targetIndex, state: toPortableSaveState(slot.state, this.schema, this.codec, this.baseState) };
+      return { ...validateSaveSlot(slot), slotIndex: targetIndex };
     });
-  }
-
-  importSlots(items: SaveImportItem[], heroId?: number): number {
-    if (!items.length) return 0;
-    checkTargets(this.bundle, items);
-    const prepared = this.prepareImport(items);
-    for (const slot of prepared) {
-      if (slot.slotIndex === "auto") this.bundle.autoSave = slot;
-      else {
-        this.ensureSlotCapacity(slot.slotIndex);
-        this.bundle.slots[slot.slotIndex] = slot;
-      }
-    }
-    if (typeof heroId === "number") this.bundle.heroId = heroId;
-    this.persist(prepared.map(slot => slot.slotIndex), heroId);
-    return prepared.length;
   }
 
   async importSlotsDurably(items: SaveImportItem[], heroId?: number): Promise<number> {
@@ -624,15 +420,5 @@ export class SaveStore {
     const { entries, kind, heroId } = this.inspectImportBuffer(data);
     const items = planSaveImport(entries, targetSlot).map(it => ({ ...it, expected: null }));
     return { kind, importedSlots: await this.importSlotsDurably(items, heroId) };
-  }
-
-  /** 兼容旧版直接导入界面 (支持可选 targetSlot 作为单槽或起始槽位偏移) */
-  importBuffer(data: Uint8Array | ArrayBuffer, targetSlot?: number): { kind: "json-bundle" | "json-slot" | "legacy-dat" | "legacy-gaiden-dat"; importedSlots: number } {
-    const inspected = this.inspectImportBuffer(data);
-    const items = planSaveImport(inspected.entries, targetSlot);
-    // 直接导入整包没有覆盖确认界面；有冲突时不写入任何一项。
-    if (inspected.kind === "json-bundle") for (const item of items) item.expected = null;
-    const count = this.importSlots(items, inspected.heroId);
-    return { kind: inspected.kind, importedSlots: count };
   }
 }

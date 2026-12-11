@@ -1,7 +1,7 @@
 // ui/buildings/gamble.ts — 酒馆赌博面板（二十一点与扑克骰子）
 import { createDomModal, createSegGroup, getComposedPortraitSrc, getGraphArtUrl, getPersonPortraitSrc, mountBuildingBanner, syncTabButtons } from "../modal_base.ts";
 import type { Gamble } from "../../scenes/gamble.ts";
-import { personRawBytes } from "../../model/world_helpers.ts";
+import { personPortrait } from "../../model/world_helpers.ts";
 
 const SUITS = ["♠", "♥", "♦", "♣"];
 const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
@@ -63,7 +63,7 @@ export async function runDomGamble(gamble: Gamble): Promise<void> {
   const rollFive = () => Array.from({ length: 5 }, () => gamble.rng.random(6) + 1);
 
   const art = gamble.c?.art;
-  const heroRec = personRawBytes(gamble.m.heroPerson());
+  const heroRec = personPortrait(gamble.m.heroPerson());
   let heroPortraitUrl: string | null = null;
   let dealerPortraitUrl: string | null = null;
   let opp1PortraitUrl: string | null = null;

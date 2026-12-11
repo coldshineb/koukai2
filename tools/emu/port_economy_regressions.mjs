@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 // Exercise the UI prices, quantity limits, cash and goods together, not just arithmetic helpers.
-export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarness }) {
+export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarness, loadTestSnapshot }) {
   const bench = (name, check) => test("Port economy: " + name, () => withFakeDom(async dom => {
     const h = createBuildingHarness(dom.fakeBody), { b, m } = h;
     const flag = M.fleetShipSlot(M.heroFleet(m), 0);
@@ -15,11 +15,11 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
     const read = () => Array.from({ length: 5 }, (_, i) => [cs.getCargoGoods(i), cs.getCargoAmts(i)]).filter(([g]) => g !== 255);
     const visit = async id => { const closed = b.enter(id); await new Promise(r => setImmediate(r)); return { closed }; };
     const close = async v => { button("关闭").click(); await v.closed; };
-    const reload = () => new M.Title(h.c).applyLoad(h.st.exportSaveBytes().slice());
+    const reload = () => loadTestSnapshot(h, h.st.captureNamedState());
     await check({ ...h, cs, flag, cls, tab, button, read, visit, close, reload });
   }));
 
-  await bench("buying after a hole keeps one row; old split rows also sell at the aggregate price", async ({ b, m, cs, cls, tab, read, visit, close, reload }) => {
+  await bench("buying after a hole keeps one row; split rows also sell at the aggregate price", async ({ b, m, cs, cls, tab, read, visit, close, reload }) => {
     const market = new M.Market(b), a = market.reg.getBuyGoods(0), g = market.reg.getBuyGoods(1);
     const v = await visit(0);
     const buy = (index, n) => {
@@ -34,14 +34,14 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
     tab("卖出"); cls("uw2-btn-primary").at(-1).click();
     tab("买进"); buy(1, 3);
     assert.deepEqual(read(), [[g, 23]]);
-    // An old save can already have two physical records for the same good.
+    // Two cargo slots can contain the same good.
     cs.setCargoGoods(0, g); cs.setCargoAmts(0, 3);
     cs.setCargoGoods(1, g); cs.setCargoAmts(1, 20);
-    reload(); tab("卖出");
+    await reload(); tab("卖出");
     const price = market.sellPrice(g), before = b.money, slider = cls("uw2-slider")[0];
     assert.equal(Number(slider.max), 23);
     slider.value = "1"; slider.dispatch("input", {});
-    cls("uw2-btn-primary").at(-1).click(); reload();
+    cls("uw2-btn-primary").at(-1).click(); await reload();
     assert.deepEqual([read(), b.money - before], [[[g, 22]], price]);
     await close(v);
   });
@@ -62,7 +62,7 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
       assert.equal(Number(slider.max), max); assert.equal(Boolean(action.disabled), !max);
       if (max) action.click();
       if (max) assert.ok(cls("uw2-modal-footer")[0].children.some(el => el.textContent.includes("+" + max * price)));
-      reload();
+      await reload();
       assert.deepEqual([cs.getCargoAmts(0), b.money - before], [10 - max, price * max]);
       await close(v);
     });
@@ -82,7 +82,7 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
       // Programmatic clicks in this fake DOM also exercise the guard at commit time.
       sell.click();
       if (succeeds) assert.ok(cls("uw2-modal-footer")[0].children.some(el => el.textContent.includes("+2,500")));
-      reload(); assert.deepEqual([m.inventory(0), b.money - before], [succeeds ? 255 : id, succeeds ? 2500 : 0]);
+      await reload(); assert.deepEqual([m.inventory(0), b.money - before], [succeeds ? 255 : id, succeeds ? 2500 : 0]);
       await close(v);
     });
   }
@@ -98,7 +98,7 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
       const commit = cls("uw2-btn-primary").find(el => el.textContent.includes("水手"));
       assert.ok(commit && !commit.disabled); commit.click();
       assert.deepEqual([b.money, flag.crew], [money - expected * 44, oldCrew + expected]);
-      reload(); assert.equal(b.money, money - expected * 44);
+      await reload(); assert.equal(b.money, money - expected * 44);
       button("关闭").click(); await closed;
     });
   }
@@ -129,10 +129,10 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
     const code = 12, goods = new Uint8Array(9).fill(255), amt = new Uint16Array(9);
     goods[0] = code; amt[0] = 1;
     cs.setCargoGoods(0, code); cs.setCargoAmts(0, 3); cs.setCargoGoods(1, code); cs.setCargoAmts(1, 20);
-    reload();
+    await reload();
     const closed = b.leftovers({ goods, amt });
     button("一键装入舰队").click(); await closed;
-    reload();
+    await reload();
     assert.deepEqual([read(), goods[0], amt[0]], [[[code, 24]], 255, 0]);
   });
 }

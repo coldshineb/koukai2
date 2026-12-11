@@ -30,9 +30,9 @@ export interface MenuControl {
   waitPress(): Promise<void>;
   /** 读一个输入：鼠标左键 = 0x0d，右键 = 0x1b，其余是按键码 */
   readEvent(): number;
-  listMenu(x: number, y: number, table: Uint8Array[], cancelable: number): Promise<number>;
-  listMenuKeep(x: number, y: number, table: Uint8Array[], cancelable: number): Promise<number>;
-  popupMenu(table: Uint8Array[], cancelable: number): Promise<number>;
+  listMenu(x: number, y: number, table: string[], cancelable: number): Promise<number>;
+  listMenuKeep(x: number, y: number, table: string[], cancelable: number): Promise<number>;
+  popupMenu(table: string[], cancelable: number): Promise<number>;
   /** 在 rects[0..count) 上按 C 列移动光标选一项（flags 1 = 可取消，2 = 保留当前 cur） */
   customMenu(count: number, C: number, flags: number): Promise<number>;
   yesNo(promptText?: string): Promise<number>;
@@ -40,22 +40,10 @@ export interface MenuControl {
   waitPrompt(): Promise<void>;
 }
 
-export interface NameInputKeyboardData {
-  strokeGroups: { strokes: number | null; startCode: number; skipAtCode: number; resumeAtCode: number; endCodeExclusive: number }[];
-  alphanumeric: { startCode: number; endCodeExclusive: number };
-}
-
-/** 姓名输入用的资料（newgame.json） */
-export interface NameInputData {
-  strings: Record<string, string>;
-  prompts: Record<"givenName" | "familyName" | "shipName" | "nickname", string>;
-  keyboard: NameInputKeyboardData;
-}
-
-/** 姓名 / 船名输入：prompt 选提示种类，run 把结果写到 dest 地址（1 = 确定，2 / 3 = 取消类） */
+/** 名称编辑：确认时直接更新具名实体的名称。 */
 export interface NameEditor {
   prompt(kind: number, n: number): void;
-  run(dest: number, max: number): Promise<1 | 2 | 3>;
+  run(dest: { name: string }, max: number): Promise<1 | 2 | 3>;
 }
 
 /** 数量输入：取消时返回 0（cancelReturnsNull 时返回 null） */

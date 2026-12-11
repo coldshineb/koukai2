@@ -7,8 +7,8 @@ const fs = require("fs"), path = require("path"), vm = require("vm");
 const HERE = __dirname, W = path.resolve(HERE, "..", "..", "..").replace(/\\/g, "/");
 const test = process.argv[2], pre = process.argv[3] || "";
 if (!test) { console.log("usage: node run_local.js <test.js> [pre-js]"); process.exit(1); }
-for (const f of ["uw2_remake/tools/work/newgame.bin", "uw2_remake/tools/work/ui_bundle.js", "uw2_remake/tools/work/sea2/KOUKAI2.DAT"])
-  if (!fs.existsSync(W + "/" + f)) { console.error("缺少 " + f + ", 先執行 python tools/emu/prep_local.py"); process.exit(1); }
+for (const f of ["uw2_remake/tools/work/ui_bundle.js"])
+  if (!fs.existsSync(W + "/" + f)) { console.error("缺少 " + f + ", 先执行 python tools/emu/prep_local.py"); process.exit(1); }
 global.session = {}; global.WORKSPACE_DIR = W; global.require = require;
 const S = global.session;
 const load = f => vm.runInThisContext(fs.readFileSync(f, "utf8"), { filename: f });

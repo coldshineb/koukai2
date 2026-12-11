@@ -1,4 +1,4 @@
-// core/prefs.ts — 跨存档的用户偏好（原生配置与 localStorage）
+// platform/prefs.ts — 跨存档的用户偏好（原生配置与 localStorage）
 import { readNativePrefsSync, writeNativePrefs } from "./storage_bridge.ts";
 
 export type BgmPackId = "ps1" | "cd30";

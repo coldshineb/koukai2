@@ -1,4 +1,4 @@
-// core/art_registry.ts — 现代标准 PNG 美术资源注册表 (对应 web/assets/art/manifest.json)
+// data/art_registry.ts — 现代标准 PNG 美术资源注册表 (对应 web/assets/art/manifest.json)
 // 任何单张 PNG (头像/建筑/船型/船首像/发现物/剧情插图/背景) 皆可直接替换为高清重绘版本，无需重新打包二进位档。
 import { loadJSON } from "../platform/assets.ts";
 
@@ -22,12 +22,11 @@ export interface DuelSpriteFrame {
 }
 
 export interface DuelFighterSheet extends ArtEntry {
+  texScale?: number;
   actions: { body: DuelSpriteFrame[]; weaponLayers: DuelSpriteFrame[][] }[];
 }
 
 export interface DuelManifest {
-  decks: Partial<Record<"sea" | "port" | "cliff", ArtEntry>>;
-  rails?: { left: ArtEntry; right: ArtEntry };
   fighters: Record<string, DuelFighterSheet>;
 }
 
@@ -335,36 +334,6 @@ export class ArtRegistry {
     return evicted;
   }
 
-  // 直接将单张 PNG (支持任意倍数重绘版本) 绘制到 Screen 的图层画布
-  drawEntry(
-    scr: any,
-    entry: ArtEntry | null | undefined,
-    dx: number,
-    dy: number,
-    opts?: { dw?: number; dh?: number; smooth?: boolean | null },
-  ): boolean {
-    if (!entry || !scr?.drawImage) return false;
-    const url = this.resolveEntry(entry as any);
-    const dw = opts?.dw ?? entry.w;
-    const dh = opts?.dh ?? entry.h;
-    const drawNow = (img: HTMLImageElement) => {
-      const sw = img.naturalWidth || entry.w;
-      const sh = img.naturalHeight || entry.h;
-      scr.drawImage(img, 0, 0, sw, sh, dx, dy, dw, dh, {
-        smooth: opts?.smooth ?? null,
-      });
-    };
-    const cached = this.images.get(url!);
-    if (cached) {
-      drawNow(cached);
-      return true;
-    }
-    void this.loadImage(url).then(img => {
-      if (img) drawNow(img);
-    });
-    return true;
-  }
-
   portraitEntry(faceId: number): ArtEntry | null {
     const k = String(faceId & 0xff);
     const ov = this.overlayManifest?.portraits?.[k];
@@ -483,12 +452,6 @@ export class ArtRegistry {
     if (ov) return this.resolve(ov, true);
     const key = name === "duel_bg" ? "duel_sea" : name;
     return this.resolve(this.manifest?.backgrounds[key]);
-  }
-
-  duelDeckUrl(mode: "sea" | "port" | "cliff"): string | null {
-    const ov = this.overlayManifest?.duel?.decks?.[mode];
-    if (ov) return this.resolve(ov, true);
-    return this.resolve(this.manifest?.duel?.decks?.[mode]);
   }
 
   duelFighter(key: string): { sheet: DuelFighterSheet; url: string } | null {

@@ -3,17 +3,21 @@ import os, subprocess, sys
 
 ENTRY_IMPORTS = """
 export * from "./web/src/model/flags.ts";
+export * from "./web/src/model/state.ts";
 export * from "./web/src/model/schema_views.ts";
 export * from "./web/src/model/world_helpers.ts";
 export * from "./web/src/domain/economy.ts";
 export * from "./web/src/domain/fleet.ts";
 export * from "./web/src/data/bin_json.ts";
 export * from "./web/src/data/worldmap.ts";
+export * from "./web/src/data/sea_rules.ts";
+export * from "./web/src/data/port_rules.ts";
+export * from "./web/src/data/name_items.ts";
+export * from "./web/src/text/port_text.ts";
 export * from "./web/src/ports/protocol.ts";
 export * from "./web/src/text/text_out.ts";
 export * from "./web/src/text/window_stack.ts";
 export * from "./web/src/text/printf.ts";
-export * from "./web/src/app/graph.ts";
 export * from "./web/src/game/list_rows.ts";
 export * from "./web/src/ui/sea_modal.ts";
 export * from "./web/src/ui/map_modal.ts";
@@ -22,31 +26,24 @@ export * from "./web/src/ui/info_modal.ts";
 export { splitLordHeader } from "./web/src/ui/modal_base.ts";
 export * from "./web/src/ui/buildings/shipyard_parts.ts";
 export * from "./web/src/ui/buildings/shipyard.ts";
-export * from "./web/src/platform/opl.ts";
 export * from "./web/src/platform/prefs.ts";
 export * from "./web/src/platform/sfx.ts";
 export * from "./web/src/platform/bgm_tracks.ts";
-export * from "./web/src/app/screen.ts";
-export * from "./web/src/text/font.ts";
-export * from "./web/src/text/utf8_cstr.ts";
+export * from "./web/src/renderer/screen.ts";
 export * from "./web/src/text/text_util.ts";
 export * from "./web/src/platform/sys.ts";
 export * from "./web/src/app/palette.ts";
 export * from "./web/src/save/format.ts";
-export * from "./web/src/save/legacy_import.ts";
 export * from "./web/src/save/store.ts";
-export * from "./web/src/save/savefile.ts";
-export * from "./web/src/data/state_data.ts";
-export * from "./web/src/model/state.ts";
-export * from "./web/src/game/scenario_adapter.ts";
-export * from "./web/src/game/scenario.ts";
+export * from "./web/src/game/story/adapter.ts";
+export * from "./web/src/game/story/session.ts";
 export * from "./web/src/game/newgame.ts";
 export * from "./web/src/game/sea_physics.ts";
 export * from "./web/src/game/fleetai.ts";
 export * from "./web/src/game/monthly.ts";
-export * from "./web/src/game/clock.ts";
-export * from "./web/src/game/title.ts";
-export * from "./web/src/game/endgame.ts";
+export * from "./web/src/app/clock.ts";
+export * from "./web/src/app/title.ts";
+export * from "./web/src/app/endgame.ts";
 export * from "./web/src/scenes/duel.ts";
 export * from "./web/src/scenes/gamble.ts";
 export * from "./web/src/scenes/market.ts";
@@ -86,7 +83,6 @@ process.stdin.on('end', () => {
     format: 'iife',
     globalName: '__uw2_ui',
     platform: 'node',
-    external: ['opencc-js'],
     footer: { js: "(typeof session!=='undefined'?session:globalThis).UI=__uw2_ui;" },
     outfile: out,
   });

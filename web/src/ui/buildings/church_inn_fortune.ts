@@ -1,7 +1,8 @@
+import { MenuId } from "../../model/flags.ts";
 // ui/buildings/church_inn_fortune.ts — 旅馆 / 教会 / 占卜师一体化工作台
-import { WorldConst, personRawBytes } from "../../model/world_helpers.ts";
+import { WorldConst, personPortrait } from "../../model/world_helpers.ts";
 import { getGaidenFortuneFameHint } from "../../game/gaiden_info.ts";
-import { decodeCleanCstr } from "../../text/text_util.ts";
+import { cleanText } from "../../text/text_util.ts";
 import { bindNumericDraftPair, createScrollMemory, getBuildingArtUrl, syncTabButtons } from "../modal_base.ts";
 import type { Buildings } from "../../scenes/buildings.ts";
 import { UI_STR } from "../strings.ts";
@@ -13,8 +14,8 @@ const TITLE_FAME = [500, 2000, 4500, 8000, 12500, 18000, 24500, 32000, 40000, 54
 // 4. 旅馆面板 (Inn)
 // ============================================================================
 export async function runDomInnWorkbench(b: Buildings): Promise<void> {
-  const c = b.c, m = b.st.model, codec = c.codec, art = c.art;
-  const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
+  const c = b.c, m = b.st.model, art = c.art;
+  const portName = cleanText(m.port(b.port).name);
   const tabLabels = [...UI_STR.innTabs];
   let isCapital = false;
   for (let i = 0; i < WorldConst.TOTAL_COUNTRIES; i++) if (m.country(i).capitalPort === b.port) isCapital = true;
@@ -77,13 +78,13 @@ export async function runDomInnWorkbench(b: Buildings): Promise<void> {
           const pids = hasPeople ? Array.from({ length: n }, (_, i) => c.persons![i] & 0xff) : [];
           if (!pids.includes(chatPid)) chatPid = pids[0] ?? -1;
           const emptyText = n === 0 ? capMsg(c, 0x43) : capMsg(c, 0x44);
-          const chatLabels = c.menuItems!(3).slice(0, 2).map((it: Uint8Array) => decodeCleanCstr(codec, it));
+          const chatLabels = c.menuItems!(MenuId.NAVIGATOR_CHAT).slice(0, 2).map((it: string) => cleanText(it));
 
           const people = pids.map(pid => {
             const pv = m.person(pid);
-            const nm = [decodeCleanCstr(codec, pv.givenNameBytes), decodeCleanCstr(codec, pv.familyNameBytes)].filter(Boolean).join("·");
-            const role = decodeCleanCstr(codec, b.T.crewRoles[pv.role] ?? b.T.crewRoles[0]);
-            return { pid, name: nm, role, portraitBytes: personRawBytes(pv) };
+            const nm = [cleanText(pv.givenName), cleanText(pv.familyName)].filter(Boolean).join("·");
+            const role = cleanText(b.T.crewRoles[pv.role] ?? b.T.crewRoles[0]);
+            return { pid, name: nm, role, portraitData: personPortrait(pv) };
           });
 
           if (chatGreetingPid !== chatPid) {
@@ -130,7 +131,7 @@ export async function runDomInnWorkbench(b: Buildings): Promise<void> {
           box.className = "uw2-action-box";
           for (let i = 0; i < WorldConst.TOTAL_COUNTRIES; i++) {
             const pct = eco.getInfluence(i);
-            const nn = decodeCleanCstr(codec, b.p.nations[i]);
+            const nn = cleanText(b.p.nations[i]);
             const row = document.createElement("div");
             row.style.cssText = "display:flex;flex-direction:column;gap:4px;";
             row.innerHTML =
@@ -285,8 +286,8 @@ export async function runDomInnWorkbench(b: Buildings): Promise<void> {
 // 5. 教会 / 清真寺一体化工作台 (Church)
 // ============================================================================
 export function runDomChurchWorkbench(b: Buildings, base: number): Promise<void> {
-  const c = b.c, m = b.st.model, codec = c.codec;
-  const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
+  const c = b.c, m = b.st.model;
+  const portName = cleanText(m.port(b.port).name);
   const tabLabels = [...UI_STR.churchTabs];
   const initGreet = capMsg(c, base + 0x5b);
 
@@ -414,8 +415,8 @@ export function runDomChurchWorkbench(b: Buildings, base: number): Promise<void>
 // 6. 占卜师一体化工作台 (Fortune)
 // ============================================================================
 export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
-  const c = b.c, m = b.st.model, codec = c.codec;
-  const portName = decodeCleanCstr(codec, m.port(b.port).nameBytes);
+  const c = b.c, m = b.st.model;
+  const portName = cleanText(m.port(b.port).name);
   const tabLabels = [...UI_STR.fortuneTabs];
   const initGreet = capMsg(c, 0x12a);
 
@@ -468,7 +469,7 @@ export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
         list.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
         crewIds.forEach((pid, idx) => {
           const pv = m.person(pid);
-          const nm = [decodeCleanCstr(codec, pv.givenNameBytes), decodeCleanCstr(codec, pv.familyNameBytes)].filter(Boolean).join("·");
+          const nm = [cleanText(pv.givenName), cleanText(pv.familyName)].filter(Boolean).join("·");
           const cb = document.createElement("button");
           cb.className = `uw2-btn ${idx === selCrew ? "active" : ""}`;
           cb.textContent = nm;
@@ -515,7 +516,7 @@ export function runDomFortuneWorkbench(b: Buildings): Promise<void> {
             if (bm.port === b.port && (bm.flags & 8) && !(bm.flags & 0x40)) { foundGirl = bm; break; }
           }
           if (!foundGirl) reading = capMsg(c, 0x149);
-          else if (foundGirl.affection >= 80) reading = capMsg(c, 0x146, foundGirl.nameBytes);
+          else if (foundGirl.affection >= 80) reading = capMsg(c, 0x146, foundGirl.name);
           else reading = capMsg(c, foundGirl.affection >= 50 ? 0x147 : 0x148);
         } else if (crewIds.length) {
           const pv = m.person(crewIds[selCrew]);

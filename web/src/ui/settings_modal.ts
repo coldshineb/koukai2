@@ -1,5 +1,4 @@
 // ui/settings_modal.ts — 独立现代环境设置弹窗（左侧分类导航 + 右侧分区卡片工作台，标题画面与游戏内共用）
-import { toSimp } from "../text/text_util.ts";
 import { createDomModal } from "./modal_base.ts";
 
 export interface DomSettingsToggle {
@@ -77,7 +76,7 @@ export function runDomSettingsModal(opts: {
     };
 
     const h = createDomModal({
-      title: toSimp(opts.title),
+      title: opts.title,
       size: "md",
       cancelable: true,
       closeLabel: "关闭",
@@ -129,7 +128,7 @@ export function runDomSettingsModal(opts: {
       labelWrap.className = "uw2-settings-label-wrap";
       const lbl = document.createElement("span");
       lbl.className = "uw2-settings-label";
-      lbl.textContent = compactLabel ? toSimp(item.label).replace(/\s+/g, "") : toSimp(item.label);
+      lbl.textContent = compactLabel ? item.label.replace(/\s+/g, "") : item.label;
       labelWrap.appendChild(lbl);
       if (item.hint) {
         const hintEl = document.createElement("span");
@@ -143,12 +142,12 @@ export function runDomSettingsModal(opts: {
       const btnOn = document.createElement("button");
       btnOn.type = "button";
       btnOn.className = "uw2-seg-btn";
-      btnOn.textContent = toSimp(item.onText).replace(/\s+/g, "") || "开";
+      btnOn.textContent = item.onText.replace(/\s+/g, "") || "开";
 
       const btnOff = document.createElement("button");
       btnOff.type = "button";
       btnOff.className = "uw2-seg-btn";
-      btnOff.textContent = toSimp(item.offText).replace(/\s+/g, "") || "关";
+      btnOff.textContent = item.offText.replace(/\s+/g, "") || "关";
 
       const sync = () => {
         const on = item.get();
@@ -185,7 +184,7 @@ export function runDomSettingsModal(opts: {
       labelWrap.className = "uw2-settings-label-wrap";
       const lbl = document.createElement("span");
       lbl.className = "uw2-settings-label";
-      lbl.textContent = toSimp(item.label).replace(/\s+/g, "");
+      lbl.textContent = item.label.replace(/\s+/g, "");
       labelWrap.appendChild(lbl);
       if (item.hint) {
         const hintEl = document.createElement("span");
@@ -234,7 +233,7 @@ export function runDomSettingsModal(opts: {
 
       const lbl = document.createElement("span");
       lbl.className = "uw2-settings-label";
-      lbl.textContent = toSimp(item.label).replace(/\s+/g, "");
+      lbl.textContent = item.label.replace(/\s+/g, "");
 
       const ctrl = document.createElement("div");
       ctrl.className = "uw2-settings-slider-box";

@@ -1,3 +1,4 @@
+import { MessageId } from "../text/message_ids.ts";
 // scenes/negotiate.ts — 海上 命令 交涉 (MAIN.EXE 20a6d → 20127, 工作「找持有地图的人」2614f)
 // 依 docs/RE_NOTES.md 第 30.1 节。交涉没有能力 / 好感判定, 结果完全由对方舰队的任务 (fleet.mission) 决定; 任务 3 / 4 / 11 谈完直接开战 (10f7e)。
 import { DiscoveryFlag, GameConst } from "../model/flags.ts";
@@ -12,7 +13,7 @@ export async function seaNegotiate(sc: NegotiateScene): Promise<0 | 1> {
   for (;;) {
     const n = sc.nearFleets(2);                                          // 0fea:314a
     if (!n) {
-      await sc.smallMsg(0xe1);
+      await sc.smallMsg(MessageId.NoFleetToNegotiate);
       return 1;
     }                       // 7849(0x14, 0x80, 0x1e, 0x60) + 490b + 796d
     const si = await sc.b.listSel().select(0x8c, n);                     // 0fea:5bd0
@@ -30,7 +31,7 @@ async function ngTalk(sc: NegotiateScene, p: number): Promise<0 | 1> {
   const b = sc.b;
   const hero = g.hero;
   const nations = sc.nations;      // DS:08de
-  const nation = (n: number): Uint8Array => nations[m.person(n).face & 0x0f];
+  const nation = (n: number): string => nations[m.person(n).face & 0x0f];
   const fleet = m.fleet(m.person(p).fleet);
   let task = fleet.mission;
   const target = fleet.target;
@@ -42,7 +43,7 @@ async function ngTalk(sc: NegotiateScene, p: number): Promise<0 | 1> {
   }
   if (task === 0xff) {
     b.talkPerson(p);
-    message!(0xd8, nation(p), m.person(p).givenNameBytes);                // 「我是%s的%s．」
+    message!(MessageId.IntroduceFleetCommander, nation(p), m.person(p).givenName);                // 「我是%s的%s。」
     await menu!.waitPrompt();                                             // 0fea:490b
     await b.closeTalk();
     return 1;
@@ -51,16 +52,16 @@ async function ngTalk(sc: NegotiateScene, p: number): Promise<0 | 1> {
   let si: 0 | 1 = 1;
   b.talkPerson(p);
   switch (task) {                                                        // cs:0451
-    case 0: message!(0x98); break;
-    case 1: message!(0x99, m.port(target).nameBytes); break;
-    case 2: message!(0x9a, m.port(target).nameBytes); break;
-    case 3: message!(0x9b); si = 0; break;
-    case 4: message!(0x9c); si = 0; break;
-    case 5: case 6: case 7: message!(0x9d, nation(target), m.person(target).givenNameBytes); break;
-    case 8: message!(0x9e); break;
-    case 9: message!(0x9f); break;
-    case 10: message!(0xa0); break;
-    case 11: message!(0xa1); si = 0; break;
+    case 0: message!(MessageId.FleetReturningHome); break;
+    case 1: message!(MessageId.FleetGoingToInvest, m.port(target).name); break;
+    case 2: message!(MessageId.FleetGoingToTrade, m.port(target).name); break;
+    case 3: message!(MessageId.FleetAmbush); si = 0; break;
+    case 4: message!(MessageId.FleetHostileChallenge); si = 0; break;
+    case 5: case 6: case 7: message!(MessageId.FleetSearchingForPerson, nation(target), m.person(target).givenName); break;
+    case 8: message!(MessageId.FleetEscortingMerchants); break;
+    case 9: message!(MessageId.FleetPatrollingForPirates); break;
+    case 10: message!(MessageId.FleetHasBusiness); break;
+    case 11: message!(MessageId.FleetAttackingHero); si = 0; break;
     default: break;
   }
   await menu!.waitPrompt();
@@ -81,19 +82,19 @@ async function ngSellMap(sc: NegotiateScene): Promise<void> {
     await menu!.waitPrompt();
   };
   for (let i = 0; i < GameConst.INV_SLOTS; i++) {
-    if (((m.inventory(i) - it) & 0xff) === 0xf6) return end(0x36f);
+    if (((m.inventory(i) - it) & 0xff) === 0xf6) return end(MessageId.MapAlreadyPurchased);
   }
-  message!(0x25c, m.item(it).nameBytes);
+  message!(MessageId.MapSellerIntroduction, m.item(it).name);
   await menu!.waitPrompt();
   b.talkClear();                                                         // seg0:7f6e
-  message!(0x25d);
+  message!(MessageId.MapSaleOffer);
   if (!(await menu!.yesNo())) return;                                    // 0fea:47fc
   if (g.money < 1000) {
     b.talkClear();
-    return end(0x25f);
+    return end(MessageId.MapSaleInsufficientFunds);
   }
   b.talkClear();
-  message!(0x25e);
+  message!(MessageId.MapSaleAccepted);
   await menu!.waitPrompt();
   for (let i = 0; i < GameConst.INV_SLOTS; i++) {
     if (m.inventory(i) !== GameConst.EMPTY_SLOT) continue;
@@ -105,5 +106,5 @@ async function ngSellMap(sc: NegotiateScene): Promise<void> {
     return;
   }
   b.talkClear();
-  return end(0x370);
+  return end(MessageId.InventoryFull);
 }
