@@ -10,24 +10,28 @@ const OUT_DIR = path.join(ROOT, "web/assets/presets");
 
 fs.mkdirSync(path.dirname(TMP), { recursive: true });
 fs.mkdirSync(OUT_DIR, { recursive: true });
+const existingSavedAt = new Map();
 for (const f of fs.readdirSync(OUT_DIR)) {
-  if (f.endsWith(".json")) fs.unlinkSync(path.join(OUT_DIR, f));
+  if (!f.endsWith(".json")) continue;
+  const full = path.join(OUT_DIR, f);
+  if (f !== "index.json") {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(full, "utf8"));
+      if (parsed?.summary?.savedAt) existingSavedAt.set(f, parsed.summary.savedAt);
+    } catch {}
+  }
 }
+const generatedFiles = new Set(["index.json"]);
 
 buildSync({
   stdin: {
     contents: `
       export { GameState } from "./web/src/model/state.ts";
-      export { DiscoveryFlag, FleetFlag, GameConst, ItemFlag, OptionFlag, ShipSlotFlag } from "./web/src/model/flags.ts";
+      export { NewGame } from "./web/src/game/newgame.ts";
+      export { GameConst, ItemFlag, OptionFlag, PortRegion, ShipSlotFlag } from "./web/src/model/flags.ts";
       export { createNamedSaveSlot, validateSaveSlot } from "./web/src/save/format.ts";
       export { requestStoryCrew } from "./web/src/model/story/crew.ts";
-      export {
-        clearExploreMap,
-        clearTradeLogsBuffer,
-        isWorldCellExplored,
-        markExploreLocationNode,
-        markWorldCellExplored,
-      } from "./web/src/model/world_helpers.ts";
+      export { markWorldCellExplored } from "./web/src/model/world_helpers.ts";
     `,
     resolveDir: ROOT,
     loader: "ts",
@@ -40,19 +44,15 @@ buildSync({
 
 const {
   GameState,
-  DiscoveryFlag,
-  FleetFlag,
+  NewGame,
   GameConst,
   ItemFlag,
   OptionFlag,
+  PortRegion,
   ShipSlotFlag,
   createNamedSaveSlot,
   validateSaveSlot,
   requestStoryCrew,
-  clearExploreMap,
-  clearTradeLogsBuffer,
-  isWorldCellExplored,
-  markExploreLocationNode,
   markWorldCellExplored,
 } = await import("file://" + TMP.replace(/\\/g, "/"));
 
@@ -167,73 +167,6 @@ function makeDeterministicRng(seed) {
       return limit > 0 ? state % limit : 0;
     },
   };
-}
-
-function initNewGameWorld(m, rng) {
-  const g = m.globals;
-  const p = m.heroPerson();
-  const fl = m.fleet(p.fleet);
-  fl.flags |= FleetFlag.AT_SEA;
-  p.setStats(7, rng.random(0x65));
-  if (m.isGaiden) {
-    fl.homePort = g.port;
-    g.lastPort = GameConst.EMPTY_SLOT;
-  } else {
-    g.port = fl.homePort;
-    g.lastPort = GameConst.EMPTY_SLOT;
-  }
-  m.port(g.port).region |= 0x50;
-
-  // 16854: 发现物与宝物分布
-  for (let i = 0; i < 98; i++) m.discovery(i).flags |= DiscoveryFlag.FOUND;
-  for (let n = 0; n < 50;) {
-    const k = rng.random(98) & 0xff;
-    const d = m.discovery(k);
-    if (d.flags & DiscoveryFlag.FOUND) {
-      d.flags &= ~DiscoveryFlag.FOUND;
-      n++;
-    }
-  }
-  for (let n = 0; n < 10;) {
-    const k = rng.random(98) & 0xff;
-    const d = m.discovery(k);
-    if ((d.flags & DiscoveryFlag.FOUND) && d.item < 0x5a) {
-      d.item = n + 0x5a;
-      m.item(0x50 + n).power = k;
-      n++;
-    }
-  }
-
-  // 167bd: 初始已探索海域
-  clearExploreMap(m);
-  for (let row = 8; row <= 0x11; row++) {
-    for (let col = 4; col <= 0x10; col++) {
-      markWorldCellExplored(m, col, row);
-    }
-  }
-  MAP_NODES.forEach(({ x, y }, i) => {
-    const cx = Math.floor(x / 24);
-    const cy = Math.trunc(y / 24);
-    if (isWorldCellExplored(m, cx, cy)) markExploreLocationNode(m, i);
-  });
-
-  clearTradeLogsBuffer(m);
-}
-
-function syncMapView(m) {
-  const g = m.globals;
-  const fl = m.fleet(m.heroPerson().fleet);
-  const s16 = v => (v << 16) >> 16;
-  const x = s16(fl.x);
-  const base = Math.trunc(x / 0x2d0) * 0x2d0;
-  let vx = s16(x - 11);
-  if (vx < base) vx = base;
-  else if (base + 0x2b8 <= vx) vx = base + 0x2b8;
-  let vy = s16(fl.y - 11);
-  if (vy < 0) vy = 0;
-  else if (0x420 <= vy) vy = 0x420;
-  g.seaViewX = vx;
-  g.seaViewY = vy;
 }
 
 function hasStoryProgress(node) {
@@ -476,7 +409,8 @@ for (const heroDef of HERO_DEFS) {
     g.options |= OptionFlag.SCENARIO;
 
     const rng = makeDeterministicRng((isGaiden ? 1000 : 100) + heroDef.heroId * 37 + chapNo);
-    initNewGameWorld(m, rng);
+    const ng = new NewGame({ state: st, sys: { rng } }, MAP_NODES);
+    ng.init();
 
     g.heroChap = chapNo;
     g.heroSec = Number.isInteger(meta?.sec) ? meta.sec : 0;
@@ -493,8 +427,8 @@ for (const heroDef of HERO_DEFS) {
     const portRec = m.port(targetPort);
 
     g.port = targetPort;
-    g.lastPort = GameConst.EMPTY_SLOT;
-    portRec.region |= 0x50;
+    g.lastPort = null;
+    portRec.region |= PortRegion.DISCOVERED | PortRegion.VISITED;
     fl.x = portRec.x;
     fl.y = portRec.y;
     const cx0 = Math.floor(fl.x / 24);
@@ -506,7 +440,7 @@ for (const heroDef of HERO_DEFS) {
         markWorldCellExplored(m, cx, cy);
       }
     }
-    syncMapView(m);
+    ng.mapView();
 
     let shipCount = 0;
     let shipName = "";
@@ -554,7 +488,20 @@ for (const heroDef of HERO_DEFS) {
     validateSaveSlot(slot);
 
     const file = `${id}.json`;
-    fs.writeFileSync(path.join(OUT_DIR, file), JSON.stringify(slot), "utf8");
+    generatedFiles.add(file);
+    const outPath = path.join(OUT_DIR, file);
+    const prevSavedAt = existingSavedAt.get(file);
+    if (prevSavedAt && fs.existsSync(outPath)) {
+      const prevRaw = fs.readFileSync(outPath, "utf8");
+      const probe = { ...slot, summary: { ...slot.summary, savedAt: prevSavedAt } };
+      if (JSON.stringify(probe) === prevRaw) {
+        slot.summary.savedAt = prevSavedAt;
+      }
+    }
+    const nextRaw = JSON.stringify(slot);
+    if (!fs.existsSync(outPath) || fs.readFileSync(outPath, "utf8") !== nextRaw) {
+      fs.writeFileSync(outPath, nextRaw, "utf8");
+    }
 
     const chapterTitle = meta?.title || `第 ${chapNo + 1} 章`;
     const chapterDesc = meta?.desc || extractChapterSnippet(chapObj, heroDef) || `${heroDef.name} 第 ${chapNo + 1} 章剧情节点`;
@@ -586,9 +533,14 @@ for (const heroDef of HERO_DEFS) {
   }
 }
 
-fs.writeFileSync(
-  path.join(OUT_DIR, "index.json"),
-  JSON.stringify({ format: "uw2-presets-v1", presets: indexEntries }, null, 2) + "\n",
-  "utf8",
-);
+const nextIndex = JSON.stringify({ format: "uw2-presets-v1", presets: indexEntries }, null, 2) + "\n";
+const indexPath = path.join(OUT_DIR, "index.json");
+if (!fs.existsSync(indexPath) || fs.readFileSync(indexPath, "utf8") !== nextIndex) {
+  fs.writeFileSync(indexPath, nextIndex, "utf8");
+}
+for (const f of fs.readdirSync(OUT_DIR)) {
+  if (f.endsWith(".json") && !generatedFiles.has(f)) {
+    fs.unlinkSync(path.join(OUT_DIR, f));
+  }
+}
 console.log(`[build_presets] Generated ${indexEntries.length} validated presets in ${OUT_DIR}`);
