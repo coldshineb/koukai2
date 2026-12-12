@@ -496,6 +496,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
             meter.append(val, mTrack);
 
             const { root: ctrl } = createSegGroup([
+              { label: "清零", disabled: pct <= 0, onClick: () => stepRatio(curShip.slot, da, pct) },
               { label: "-5", disabled: pct <= 0, onClick: () => stepRatio(curShip.slot, da, 5) },
               { label: "-", disabled: pct <= 0, onClick: () => stepRatio(curShip.slot, da, 1) },
               { label: "+", disabled: pct >= 100, onClick: () => stepRatio(curShip.slot, ia, 1) },

@@ -323,15 +323,21 @@ export function needsCommandShip(m: WorldModel): boolean {
   return active;
 }
 
-/** 收集可用作新船船长的人选：主角未任船长时列入主角，再加职务 > 2 的随行同伴 */
+/** 收集可用作新船船长的人选：主角未任船长时列入主角，再优先列入闲置人员（职务 > 5），最后列入助手/会计/水手长 */
 export function collectAvailableCaptains(m: WorldModel): number[] {
   const heroId = m.globals.hero;
   const list: number[] = [];
   if (captainSlot(m, heroId) < 0) list.push(heroId);
+  const idle: number[] = [];
+  const officers: number[] = [];
   for (let k = 0; k < GameConst.PARTY_SLOTS; k++) {
     const n = m.partyCrew(k);
-    if (n !== null && m.person(n).role > 2) list.push(n);
+    if (n === null) continue;
+    const role = m.person(n).role;
+    if (role > 5) idle.push(n);
+    else if (role > 2) officers.push(n);
   }
+  list.push(...idle, ...officers);
   return list;
 }
 

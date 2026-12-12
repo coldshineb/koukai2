@@ -77,15 +77,23 @@ export class ShipyardMethods {
     }
   }
 
-  // 船员栏第一个职务 ≥ 3 的人 → deliveryCaptain
+  // 船员栏优先选闲置人员（职务 > 5），其次选助手/会计/水手长（职务 ≥ 3） → deliveryCaptain
   findMate(this: Buildings): 0 | 1 {
     const m = this.m;
+    let fallback = -1;
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
       const n = m.partyCrew(i);
-      if (n !== null && m.person(n).role >= 3) {
+      if (n === null) continue;
+      const role = m.person(n).role;
+      if (role > 5) {
         this.deliveryCaptain = n;
         return 1;
       }
+      if (role >= 3 && fallback < 0) fallback = n;
+    }
+    if (fallback >= 0) {
+      this.deliveryCaptain = fallback;
+      return 1;
     }
     return 0;
   }
