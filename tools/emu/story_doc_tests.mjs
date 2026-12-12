@@ -23,7 +23,8 @@ const FIELDS = {
   portrait: "expression", msg: "text", msg_expand: "text", wait_key: "", menu: "result options", music: "song", picture: "pic",
   yes_no: "result", random: "result range", seed_set: "expression", seed_get: "result",
   money_set: "amount", money_add: "amount", money_sub: "amount", money_div10000: "result", cargo_free: "result",
-  cargo_load: "goods amount", cargo_unload: "goods amount", ship_new: "type", ship_name: "text", crew_join: "person personName?",
+  find_item_discovery: "item lastItem? foundOnly? result",
+  cargo_load: "goods amount", cargo_unload: "goods amount", ship_new: "type replaceSlot?", ship_name: "text", crew_join: "person personName?",
   barmaid_love: "girl girlName? amount", resume_fleet: "fleet", duel: "person personName? health?", sleep: "ticks", screen_op: "mode",
   discard_item: "", record_journal: "entry", choose_regional_trade_good: "region selectionResult goodsResult",
   read_regional_sell_price: "region goods result", guild_job_prompt: "prompt goods quantity months destination? portrait?",
@@ -94,6 +95,7 @@ for (const [campaign, n, file] of docs) {
     const allowed = new Set(keys.map(k => k.replace("?", "")));
     for (const k of Object.keys(s)) if (k !== "op" && !allowed.has(k)) fail(at, `${s.op} 不该有字段 ${k}`);
     for (const k of keys) if (!k.endsWith("?") && !(k in s)) fail(at, `${s.op} 缺字段 ${k}`);
+    if (s.op === "ship_new" && "replaceSlot" in s) assert.ok(Number.isInteger(s.replaceSlot) && s.replaceSlot >= 0 && s.replaceSlot < 10, at);
     if (s.op === "yes_no") flag(s.result, at);
     else for (const k of VALUE_KEYS) if (k in s) value(s[k], at);
     if (s.op === "cargo_unload") value(s.amount, at);

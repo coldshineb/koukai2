@@ -52,7 +52,7 @@ export const pathingMethods = {
     const buf = (this.pathBuf ??= new Uint16Array(0x8000)); buf.fill(0);
     const left = this.item * SEA_PAGE_W + this.bufOriginX, top = this.bufOriginY;
     const sx = F.x - left, sy = F.y - top, tx = T.x - left, ty = T.y - top;
-    if (sx >= 72 || sy >= 72 || tx >= 72 || ty >= 72) return 0;
+    if (sx < 0 || sy < 0 || tx < 0 || ty < 0 || sx >= 72 || sy >= 72 || tx >= 72 || ty >= 72) return 0;
     for (let y = 0; y < 72; y++) for (let x = 0; x < 72; x++) buf[y * 72 + x] = this.mapBuf[y * SEA_BUF_W + x] >= SeaTile.LAND_MIN ? 0x801 : 0x800;
     const ti = ty * 72 + tx;
     if (buf[ti] > 0x800) return 0;
@@ -103,7 +103,6 @@ export const pathingMethods = {
   },
 
   lineClearInRegion(fx: number, fy: number, x0: number, y0: number): boolean {
-    const buf = this.pathBuf!;
     let cx = fx, cy = fy;
     const distX = Math.abs(x0 - fx), distY = Math.abs(y0 - fy);
     let err = -Math.trunc((distY >= distX ? distY : distX) / 2);
@@ -120,7 +119,8 @@ export const pathingMethods = {
       }
       cx += ex; cy += ey;
       if (cx < 0 || cx >= 72 || cy < 0 || cy >= 72) return false;
-      if (buf[cy * 72 + cx] >= 0x801) return false;
+      // 折线合并后仍要容下整艘船，不能只检查左上角的一格。
+      if (this.landAt(this.item * SEA_PAGE_W + this.bufOriginX + cx, this.bufOriginY + cy)) return false;
     }
     return cx === x0 && cy === y0;
   },

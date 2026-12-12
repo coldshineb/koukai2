@@ -4,8 +4,8 @@ import type { SeaScene } from "../sea.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { WeatherHazard, WeatherRisk } from "../../data/bin_json.ts";
 import type { CrewSlotView, FleetView, PersonView } from "../../model/schema_views.ts";
-import { fleetShipSlot, heroFleet, heroShipSlot, setPartySalaryUnit } from "../../model/world_helpers.ts";
-import { Weather, Portrait, PersonFace, PersonTrait, EndingCode, SeaFlag2, ShipSlotFlag, ShipFlag, SeaWind, FleetFlag, SeaItemFlag, GameConst } from "../../model/flags.ts";
+import { heroFleet, heroShipSlot, setPartySalaryUnit, updateFleetStrength } from "../../model/world_helpers.ts";
+import { Weather, Portrait, PersonFace, PersonFleet, PersonTrait, EndingCode, SeaFlag2, ShipSlotFlag, ShipFlag, SeaWind, SeaItemFlag, GameConst } from "../../model/flags.ts";
 
 export const weatherMethods = {
 
@@ -97,8 +97,10 @@ export const weatherMethods = {
       const P = m.person(M.captain);
       if (rng.random(100) <= P.getStats(7)) continue;
       if (!(P.portrait & Portrait.COMPOSED)) continue;
+      const name = m.ship(heroShipSlot(m, i).ship).name;
       this.dropShip(i, M);
-      await this.shipLostMsg(i);
+      this.b.fleetRecalc();
+      await this.shipLostMsg(name);
       return;
     }
   },
@@ -107,21 +109,24 @@ export const weatherMethods = {
     const m = this.m, c = M.captain;
     for (let k = 0; k < GameConst.PARTY_SLOTS; k++) if (m.partyCrew(k) === c) {
       m.setPartyCrew(k, null);
-      const P = m.person(c); P.stayPort = null; P.face &= ~PersonFace.ACTIVE;
+      setPartySalaryUnit(m, k, 0);
       break;
     }
+    // 普通撤船会把船长转为随行人员，失踪船长须在撤船后再解除归属。
     this.removeShip(i);
+    const P = m.person(c);
+    P.role = 0; P.fleet = PersonFleet.NONE; P.stayPort = null; P.face &= ~PersonFace.ACTIVE;
   },
 
   removeShip(i: number): void {
     this.b.removeShip(i);
   },
 
-  async shipLostMsg(i: number): Promise<void> {
+  async shipLostMsg(name: string): Promise<void> {
     if (this.port !== null) return;
-    const message = this.c.message!, m = this.m, ship = m.ship(i);
+    const message = this.c.message!, m = this.m;
     const p = this.b.crewSpeaks();
-    message(p !== 0xff && (m.person(p).flags & PersonTrait.ALT_VOICE) ? 0x151 : 0x150, ship.name);
+    message(p !== 0xff && (m.person(p).flags & PersonTrait.ALT_VOICE) ? 0x151 : 0x150, name);
     await this.c.menu!.waitPrompt(); this.ui.primitives.endTalk();
   },
 
@@ -203,11 +208,11 @@ export const weatherMethods = {
         const cap = M.captain, Pc = m.person(cap);
         if (!(Pc.portrait & Portrait.COMPOSED)) {
           let k = 0; while (k < GameConst.PARTY_SLOTS && m.partyCrew(k) !== cap) k++;
-          if (k < 30) m.setPartyCrew(k, null);
+          if (k < GameConst.PARTY_SLOTS) m.setPartyCrew(k, null);
           const p = this.b.crewSpeaks();
           message(p !== 0xff && (m.person(p).flags & PersonTrait.ALT_VOICE) ? 0x167 : 0x166, m.ship(S.ship).name);
           message(MessageId.RescueSurvivor, Pc.givenName);
-          if (k < 30) m.setPartyCrew(k, cap); else setPartySalaryUnit(m, 0, cap);
+          if (k < GameConst.PARTY_SLOTS) m.setPartyCrew(k, cap);
           this.removeShip(i);
         } else {
           this.dropShip(i, M);
@@ -228,10 +233,7 @@ export const weatherMethods = {
   },
 
   fleetDurability(f: number | FleetView): void {
-    const F = this.asFleet(f); let sum = 0;
-    for (let i = 0; i < 10; i++) { const S = fleetShipSlot(F, i); if ((S.flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE) sum += S.durability; }
-    F.strength = Math.trunc((sum + 4) / 5);
-    if (!sum) F.flags &= ~FleetFlag.AT_SEA;
+    updateFleetStrength(this.asFleet(f));
   },
 
   async calm(): Promise<void> {

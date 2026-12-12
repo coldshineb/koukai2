@@ -4681,45 +4681,13 @@
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"variableValue": "offerPort"}, "right": {"variableValue": "local.commonFleetHomePort"}},
                   "then": [
-                    {"op": "assign", "to": {"variable": "local.commonDiscoveryId"}, "expression": 0},
+                    {"op": "find_item_discovery", "item": 90, "lastItem": 96, "foundOnly": true, "result": "local.commonDiscoveryId"},
                     {
-                      "op": "loop",
-                      "body": [
-                        {"op": "assign", "to": {"variable": "local.commonDiscoveryFlags3"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.commonDiscoveryId"}, "property": "flags"}}, "right": 240}},
-                        {"op": "assign", "to": {"variable": "contractSubject"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.commonDiscoveryId"}, "property": "item"}}},
-                        {
-                          "op": "if",
-                          "predicate": {"compare": "eq", "left": {"variableValue": "local.commonDiscoveryFlags3"}, "right": 128},
-                          "then": [
-                            {
-                              "op": "if",
-                              "predicate": {"compare": "ge", "left": {"variableValue": "contractSubject"}, "right": 90},
-                              "then": [
-                                {
-                                  "op": "if",
-                                  "predicate": {"compare": "le", "left": {"variableValue": "contractSubject"}, "right": 96},
-                                  "then": [
-                                    {"op": "break"}
-                                  ],
-                                  "else": [
-                                    {"op": "assign", "to": {"variable": "local.commonDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.commonDiscoveryId"}, "right": 1}},
-                                    {"op": "continue"}
-                                  ]
-                                }
-                              ],
-                              "else": [
-                                {"op": "assign", "to": {"variable": "local.commonDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.commonDiscoveryId"}, "right": 1}},
-                                {"op": "continue"}
-                              ]
-                            }
-                          ],
-                          "else": [
-                            {"op": "assign", "to": {"variable": "local.commonDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.commonDiscoveryId"}, "right": 1}},
-                            {"op": "continue"}
-                          ]
-                        }
-                      ]
+                      "op": "if",
+                      "predicate": {"compare": "eq", "left": {"variableValue": "local.commonDiscoveryId"}, "right": 255},
+                      "then": [{"op": "next_chapter"}, {"op": "return0"}, {"op": "stop"}]
                     },
+                    {"op": "assign", "to": {"variable": "contractSubject"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.commonDiscoveryId"}, "property": "item"}}},
                     {"op": "assign", "to": {"variable": "local.commonItemName2"}, "expression": {"selection": {"collection": "items", "index": {"variableValue": "contractSubject"}, "property": "name"}}},
                     {"op": "say", "win": 1, "text": "{{hero.givenName}}，欢迎你，\n听说你现在有所成就。", "wait": true, "portrait": {"variableValue": "royalSpeakerPortrait"}},
                     {"op": "say", "win": 1, "text": "叫你来嘛，因为我看中你，准备交给你一项任务。", "wait": true, "portrait": {"variableValue": "royalSpeakerPortrait"}},
@@ -4865,23 +4833,11 @@
                                 {"op": "assign", "to": {"variable": "royalDiscoveryCount"}, "expression": {"arithmetic": "add", "left": {"variableValue": "royalDiscoveryCount"}, "right": 1}},
                                 {"op": "assign", "to": {"variable": "local.commonGlobalsHero2"}, "expression": {"property": {"collection": "globals", "index": 0, "property": "hero"}}},
                                 {"op": "assign", "to": {"property": {"collection": "heroData", "index": {"variableValue": "local.commonGlobalsHero2"}, "property": "rank"}}, "expression": {"arithmetic": "add", "left": {"property": {"collection": "heroData", "index": {"variableValue": "local.commonGlobalsHero2"}, "property": "rank"}}, "right": 1}},
-                                {"op": "assign", "to": {"variable": "local.commonDiscoveryId"}, "expression": 0},
+                                {"op": "find_item_discovery", "item": {"variableValue": "contractSubject"}, "result": "local.commonDiscoveryId"},
                                 {
-                                  "op": "loop",
-                                  "body": [
-                                    {"op": "assign", "to": {"variable": "local.commonDiscoveryItem"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.commonDiscoveryId"}, "property": "item"}}},
-                                    {
-                                      "op": "if",
-                                      "predicate": {"compare": "ne", "left": {"variableValue": "local.commonDiscoveryItem"}, "right": {"variableValue": "contractSubject"}},
-                                      "then": [
-                                        {"op": "assign", "to": {"variable": "local.commonDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.commonDiscoveryId"}, "right": 1}},
-                                        {"op": "continue"}
-                                      ],
-                                      "else": [
-                                        {"op": "break"}
-                                      ]
-                                    }
-                                  ]
+                                  "op": "if",
+                                  "predicate": {"compare": "eq", "left": {"variableValue": "local.commonDiscoveryId"}, "right": 255},
+                                  "then": [{"op": "next_chapter"}, {"op": "return0"}, {"op": "stop"}]
                                 },
                                 {"op": "assign", "to": {"variable": "local.commonDiscoveryFlags3"}, "expression": {"arithmetic": "or", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.commonDiscoveryId"}, "property": "flags"}}, "right": 16}},
                                 {"op": "assign", "to": {"property": {"collection": "discoveries", "index": {"variableValue": "local.commonDiscoveryId"}, "property": "flags"}}, "expression": {"variableValue": "local.commonDiscoveryFlags3"}},

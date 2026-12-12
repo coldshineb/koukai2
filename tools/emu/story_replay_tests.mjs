@@ -92,7 +92,11 @@ for (const [camp, n, doc] of docs) {
           runner.execOne = s => { if (--steps < 0) throw Error("step budget exceeded"); return execOne(s); };
           runner.env = env; runner.chap = ci; runner.sec = si; runner.handler = h; runner.triggerPort = tr.port; runner.b876 = runner.buildingKind = tr.building;
           let err = null, ret;
-          try { ret = await runner.runHandler(doc, env); } catch (e) { err = String(e?.message ?? e).slice(0, 200); errors++; }
+          try { ret = await runner.runHandler(doc, env); } catch (e) {
+            err = String(e?.message ?? e).slice(0, 200);
+            console.error(`ERROR ${id}: ${err}`);
+            errors++;
+          }
           const rec = { calls, ret, err, warns, state: canon(st.captureNamedState()) };
           const s = JSON.stringify(rec);
           out[id] = crypto.createHash("sha1").update(s).digest("hex").slice(0, 16);
@@ -107,6 +111,10 @@ for (const [camp, n, doc] of docs) {
 }
 
 const runs = Object.keys(out).length;
+if (errors) {
+  console.error(`[story_replay] ${errors} handlers failed. Baseline unchanged.`);
+  process.exit(1);
+}
 if (update) {
   fs.writeFileSync(BASELINE, JSON.stringify(out) + "\n");
   console.log(`[story_replay] baseline written: ${runs} runs (${errors} ended with an error)`);

@@ -4,7 +4,7 @@ import type { FleetAI } from "../fleetai.ts";
 import { GOODS_CATEGORY_ENDS } from "../../data/fleet_tables.ts";
 import { FleetFlag, GameConst, ShipSlotFlag, PersonFleet, PersonFace, RouteFlag } from "../../model/flags.ts";
 import type { FleetView, ShipSlotView } from "../../model/schema_views.ts";
-import { WorldConst, fleetByRef, fleetShipSlot, isComposedPortrait, shipSlotByRef } from "../../model/world_helpers.ts";
+import { WorldConst, fleetByRef, updateFleetStrength, isComposedPortrait, shipSlotByRef } from "../../model/world_helpers.ts";
 import { faSpot12 } from "./util.ts";
 
 export const controlMethods = {
@@ -93,14 +93,7 @@ export const controlMethods = {
 
   // 战力: +28 = (Σ 在的船 +2 + 4) / 5; 总和 0 → +29 &= FE
   strength(F: number | FleetView): void {
-    const fl = this._fv(F);
-    let s = 0;
-    for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
-      const sv = fleetShipSlot(fl, i);
-      if ((sv.flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE) s += sv.durability;
-    }
-    fl.strength = Math.trunc((s + 4) / 5);
-    if (!s) fl.flags = fl.flags & ~FleetFlag.AT_SEA;
+    updateFleetStrength(this._fv(F));
   },
 
   // 舰队解散: 提督离开 (具名人物 9/10 概率到港 random(42), 其他记录释放)
@@ -204,10 +197,19 @@ export const controlMethods = {
     this.chaseFleet(GameConst.EMPTY_SLOT, m.person(fl.target).fleet, fl);
   },
 
+  // 追击对象必须仍是提督。解散后的人物可能已经在玩家船上任职。
+  targetFleet(personId: number): FleetView | null {
+    if (!Number.isInteger(personId) || personId < 0 || personId >= WorldConst.TOTAL_PERSONS) return null;
+    const p = this.m.person(personId);
+    if (p.fleet >= WorldConst.TOTAL_FLEETS) return null;
+    const fl = this.m.fleet(p.fleet);
+    return fl.admiral === personId && (fl.flags & FleetFlag.AT_SEA) ? fl : null;
+  },
+
   // 对象人物的舰队位置 → 目的地 (+0c = 区域内 ? 0x6000 : 0x4000)
   followTarget(fl: FleetView, clear: boolean): void {
-    const m = this.m;
-    const gFl = m.fleet(m.person(fl.target).fleet);
+    const gFl = this.targetFleet(fl.target);
+    if (!gFl) return this.sendFleetHome(fl);
     fl.destX = gFl.x;
     fl.destY = gFl.y;
     fl.routeFlags = this.sea.inRegion(fl.x, fl.y) ? (RouteFlag.NEEDS_ROUTE | RouteFlag.TO_DESTINATION) : RouteFlag.NEEDS_ROUTE;

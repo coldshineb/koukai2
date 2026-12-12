@@ -22,7 +22,7 @@ import { Title } from "./app/title.ts";
 import { initSafeAreaSync, onSafeInsetsChange } from "./ui/modal_base/safe_area.ts";
 import { initEditContextMenu } from "./ui/edit_context_menu.ts";
 import { GameClock } from "./app/clock.ts";
-import { isCombatInProgress } from "./game/combat_lifecycle.ts";
+import { canCaptureSave } from "./game/save_guard.ts";
 import { playOpening } from "./ui/opening_player.ts";
 import { playGaidenEnding } from "./ui/ending_player.ts";
 import { playUw2Ending } from "./ui/ending_player/uw2.ts";
@@ -45,7 +45,6 @@ import { getSharedStageRenderer, recoverSharedStageOnForeground } from "./render
 import { releaseWorldRendererCaches } from "./renderer/world/stage.ts";
 import { maybeRunStartupUpdateCheck } from "./platform/updater.ts";
 import { createTabKeepAlive, saveEmergencyAutoSnapshot } from "./app/keep_alive.ts";
-import { GameConst } from "./model/flags.ts";
 
 const ASSETS = "./assets";
 const canvas = document.getElementById("screen") as HTMLCanvasElement;
@@ -143,13 +142,8 @@ let shell: Shell | null = null;
 const canSaveLiveGame = (): boolean => Boolean(
   shell?.isInGame &&
   document.body?.dataset.uw2TitleActive !== "1" &&
-  !ctx.palette?.ending &&
   ctx.clock &&
-  ctx.rt &&
-  ctx.rt.month < GameConst.TIME_ABORT &&
-  ctx.rt.day < GameConst.TIME_ABORT &&
-  ctx.rt.time < GameConst.TIME_ABORT &&
-  !isCombatInProgress(ctx) &&
+  canCaptureSave(ctx) &&
   !ctx.scr?._battleHudActive &&
   !ctx.scr?._duelHudActive &&
   ctx.state

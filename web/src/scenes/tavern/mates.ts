@@ -2,7 +2,7 @@
 // 这组方法由 buildings.ts 的 mixinMethods 挂到 Buildings.prototype 上；方法里的 this 即 Buildings（ThisType）。
 import { MessageId } from "../../text/message_ids.ts";
 import { DiscoveryFlag, GameConst, PersonTrait, PersonFace } from "../../model/flags.ts";
-import { WorldConst, personByRef, setPartySalaryUnit } from "../../model/world_helpers.ts";
+import { WorldConst, enlistCrew, personByRef, setPartySalaryUnit } from "../../model/world_helpers.ts";
 import { getWorkState } from "../../model/story/business.ts";
 import type { Buildings } from "../buildings.ts";
 
@@ -160,13 +160,10 @@ export const matesMethods = {
     this.talkClear();
     message!(MessageId.RecruitmentAccepted);
     await this.wait();
-    M.stayPort = null;
-    M.fleet = m.heroPerson().fleet;
-    M.role = 6;
-    M.loyalty = Math.min(M.loyalty + 10, 100);
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
       if (m.partyCrew(i) === null) {
-        m.setPartyCrew(i, this.mateNo);
+        enlistCrew(m, i, this.mateNo);
+        M.loyalty = Math.min(M.loyalty + 10, 100);
         setPartySalaryUnit(m, i, Math.trunc(fee / 10));
         break;
       }

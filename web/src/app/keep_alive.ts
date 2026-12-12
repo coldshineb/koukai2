@@ -7,7 +7,7 @@
 //   4. navigator.storage.persist()，申请 IndexedDB 持久化存储避免配额回收
 //   5. visibilitychange / freeze / pagehide / beforeunload / 定时自动写入非破坏性 autoSave，并在游戏中启用关闭确认
 import { getNativePlatform } from "../platform/storage_bridge.ts";
-import { isCombatInProgress } from "../game/combat_lifecycle.ts";
+import { canCaptureSave } from "../game/save_guard.ts";
 
 export const KEEP_ALIVE_FREQ_HZ = 12;
 export const KEEP_ALIVE_GAIN = 0.0006;
@@ -86,7 +86,7 @@ function getNavigatorLike(): NavigatorKeepAliveLike | null {
  * 在安全节点写入非破坏性自动存档 (`store.saveNamed`)，并对连续一致的状态快照去重跳过。
  */
 export function saveEmergencyAutoSnapshot(ctx: any, prevStateRef?: AutoSaveSnapshotRef): boolean {
-  if (!ctx?.state || !ctx?.rt || !ctx?.saveStore || isCombatInProgress(ctx)) return false;
+  if (!ctx?.state || !ctx?.saveStore || !canCaptureSave(ctx)) return false;
   try {
     const snapshot = ctx.state.captureNamedState();
     Object.assign(snapshot.globals, ctx.rt);

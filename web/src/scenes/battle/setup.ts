@@ -4,12 +4,12 @@ import type { NavalBattle } from "../battle.ts";
 import { StorySession, ENV_COMMON, ENV_HERO } from "../../game/story/session.ts";
 import { withCombatSession } from "../../game/combat_lifecycle.ts";
 import { SEA_FORTRESS_HEX_OFFSETS, isSeaFortressType } from "../../domain/gaiden_fortress.ts";
-import { fleetByRef, fleetShipSlot, heroShipSlot, personByRef, shipSlotByRef } from "../../model/world_helpers.ts";
+import { fleetByRef, fleetShipSlot, heroShipSlot, personByRef, shipSlotByRef, updateFleetStrength } from "../../model/world_helpers.ts";
 import { getWorkState } from "../../model/story/business.ts";
 import { CANNON_GUNNERY } from "../../data/battle_data.ts";
 import { BattleEndReason } from "./types.ts";
 import { ShipOrder, BattleCell, Affiliation, BATTLE_WIDTH, BATTLE_HEIGHT, BATTLE_VIEW_COLS, BATTLE_VIEW_ROWS } from "../../model/battle_state.ts";
-import { ShipSlotFlag, PersonFace, FleetFlag, ShipFlag, GameConst } from "../../model/flags.ts";
+import { ShipSlotFlag, PersonFace, ShipFlag, GameConst } from "../../model/flags.ts";
 import { SEA_BUF_W, SeaTile } from "../../data/sea_map.ts";
 
 export const setupMethods = {
@@ -131,11 +131,7 @@ export const setupMethods = {
 
   // 舰队 +28 = (Σ 在的船 +2 + 4) / 5; 总和 0 → +29 &= FE
   fleetPower(fRef: number): void {
-    const F = fleetByRef(this.m, fRef);
-    let sum = 0;
-    for (let i = 0; i < 10; i++) { const S = fleetShipSlot(F, i); if ((S.flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE) sum += S.durability; }
-    F.strength = Math.trunc((sum + 4) / 5);
-    if (!sum) F.flags &= ~FleetFlag.AT_SEA;
+    updateFleetStrength(fleetByRef(this.m, fRef));
   },
 
   // 船链的 Σ 船位 +3 (开头的船 +0d bit7 = 主角方时 0)

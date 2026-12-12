@@ -3669,8 +3669,15 @@
               "steps": [
                 {"op": "say", "win": 1, "face": 6, "text": "〔管家麦克〕\n噢，是{{hero.givenName}}啊，欢迎您归来！", "wait": true},
                 {"op": "say", "win": 2, "face": 0, "text": "哎哟，怎么回到里斯本了呢？", "wait": true},
-                {"op": "say", "win": 1, "face": 6, "text": "你终于完成了公爵的任务，恭喜你！作为奖励给你一万枚金币。", "wait": true},
-                {"op": "money_add", "amount": 10000},
+                {
+                  "op": "if",
+                  "predicate": {"compare": "eq", "left": {"flag": "chapter.john.dukeRewardReceived"}, "right": 0},
+                  "then": [
+                    {"op": "say", "win": 1, "face": 6, "text": "你终于完成了公爵的任务，恭喜你！作为奖励给你一万枚金币。", "wait": true},
+                    {"op": "money_add", "amount": 10000},
+                    {"op": "assign", "to": {"flag": "chapter.john.dukeRewardReceived"}, "expression": 1}
+                  ]
+                },
                 {"op": "say", "win": 1, "face": 6, "text": "不管怎么样，请先回到马沙华港吧！还有事等你处理呢。", "wait": true},
                 {"op": "return0"},
                 {"op": "stop"}

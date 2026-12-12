@@ -11,7 +11,7 @@ import { SeaScene } from "../scenes/sea.ts";
 import { StorySession, ENV_HERO } from "../game/story/session.ts";
 import { Title } from "./title.ts";
 import { Monthly } from "../game/monthly.ts";
-import { DAYS_IN_MONTH } from "../game/calendar.ts";
+import { DAYS_IN_MONTH, DAY_TICKS } from "../game/calendar.ts";
 import { mainEnding } from "./endgame.ts";
 import { runGaidenEnding } from "../game/gaiden_ending.ts";
 import { completePendingStoryCrew } from "../model/story/crew.ts";
@@ -21,9 +21,6 @@ import { getUI } from "../ports/protocol.ts";
 import type { GameState } from "../model/state.ts";
 import { warnOnce } from "../platform/warn_once.ts";
 import { EndingCode, Weather, DailyFlag, PortRegion, SeaWind, GameConst } from "../model/flags.ts";
-
-/** 一天 72 刻（每刻 20 分钟） */
-const DAY_TICKS = 72;
 
 export class GameClock {
   c: GameContext;

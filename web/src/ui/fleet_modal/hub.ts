@@ -1,7 +1,7 @@
 // ui/fleet_modal/hub.ts — 舰队总览窗口
-import { MenuId, GameConst, ShipSlotFlag } from "../../model/flags.ts";
+import { MenuId, GameConst } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
-import { heroOrDockSlot, personPortrait, partyMembers } from "../../model/world_helpers.ts";
+import { heroOrDockSlot, needsCommandShip, personPortrait, partyMembers } from "../../model/world_helpers.ts";
 import { FleetStaging } from "../../game/fleet_staging.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { createDomModal, runDomYesNo, createSegGroup } from "../modal_base/modal.ts";
@@ -50,13 +50,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
 
     const tryClose = async () => {
       if (closing) return;
-      if (b.fleetSlots().length > 0) {
-        let heroCap = false;
-        for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
-          if ((heroOrDockSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE && m.crewSlot(i).captain === m.globals.hero) { heroCap = true; break; }
-        }
-        if (!heroCap) { toastMsg = c.messageString!(MessageId.HeroHasNoCommandShip); render(); return; }
-      }
+      if (needsCommandShip(m)) { toastMsg = c.messageString!(MessageId.HeroHasNoCommandShip); render(); return; }
       if (pool > 0) {
         closing = true;
         const dismiss = await runDomYesNo(
@@ -425,10 +419,6 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
             if (staging.pinsSlots || staging.holds(curShip.slot)) return;
             toastMsg = "";
             await cmd.scrapShip(curShip.slot);
-            for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
-              const slotView = heroOrDockSlot(m, i);
-              if ((slotView.flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE && m.crewSlot(i).captain === GameConst.EMPTY_SLOT) slotView.flags = 0;
-            }
             render();
           }, "uw2-btn uw2-btn-sm uw2-btn-danger");
           const syncScrap = () => {

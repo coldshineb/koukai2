@@ -4,10 +4,10 @@ import type { GameContext } from "../ports/context.ts";
 import { StorySession, ENV_COMMON, ENV_HERO } from "../game/story/session.ts";
 import type { StoryEnv } from "../game/story/adapter.ts";
 import type { GameState } from "../model/state.ts";
-import { GameConst, OptionFlag, ShipSlotFlag, Portrait, PersonFace, PortRegion, WorkFlag } from "../model/flags.ts";
+import { GameConst, OptionFlag, Portrait, PersonFace, PortRegion, WorkFlag } from "../model/flags.ts";
 import type { NobleView, WorldModel } from "../model/schema_views.ts";
 import { getWorkState } from "../model/story/business.ts";
-import { heroShipSlot } from "../model/world_helpers.ts";
+import { prepareGrantedShip, WorldConst } from "../model/world_helpers.ts";
 import { cleanText } from "../text/text_util.ts";
 import { getUI, type IGameUI } from "../ports/protocol.ts";
 import type { PrintfArg } from "../text/printf.ts";
@@ -172,58 +172,13 @@ export class Palace {
   }
 
   // 援助船 (船型 t): 放在第一个空的舰队位, 状态 0x20 (在造船所保管), 船员配置 captain = 本港 | 0x80
-  makeShip(t: number): number {
+  makeShip(t: number): number | null {
     const m = this.m;
-    const b = this.b;
-    const T = m.shipType(t);
-    const tmpl = m.ship(t + 40);
-    let i = 0;
-    for (; i < GameConst.FLEET_SHIPS; i++) {
-      const f = b.slotState(i);
-      if (f !== ShipSlotFlag.ACTIVE && f !== ShipSlotFlag.BUILDING) break;
-    }
-    const S = heroShipSlot(m, i);
-    let n = 0;
-    for (let k = 0; k < 40; k++) {
-      if (m.ship(k).type === null) {
-        n = k;
-        break;
-      }
-    }
-    const d = Math.trunc((9 * T.durability) / 10);
-    S.maxDurability = d;
-    S.durability = d;
-    S.turn = T.turn;
-    S.propulsion = T.propulsion;
-    S.guns = 0;
-    S.crew = 0;
-    S.ship = n;
-    S.flags = ShipSlotFlag.BUILDING;
-    if (i >= GameConst.FLEET_SHIPS) {
-      console.warn("援助船: 舰队没有空位 (原版会写到 DS:0000)");
-    } else {
-      const cs = m.crewSlot(i);
-      cs.water = 0;
-      cs.food = 0;
-      cs.material = 0;
-      cs.ammo = 0;
-      cs.navRatio = 25;
-      cs.lookRatio = 50;
-      cs.captain = b.port | GameConst.DOCKED_CAPTAIN;
-      cs.loadTotal = 0;
-      for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
-        cs.setCargoGoods(k, null);
-        cs.setCargoAmts(k, 0);
-      }
-    }
-    const R = m.ship(n);
-    R.maxGuns = tmpl.maxGuns;
-    R.type = t;
-    R.flags = tmpl.flags;
-    R.maxCrew = tmpl.maxCrew;
-    R.maxCargo = T.capacity - R.maxGuns - R.maxCrew;
-    (R).name = tmpl.name;
+    if (m.currentPortEconomy().data.buildDays !== null) return null;
+    const granted = prepareGrantedShip(m, t, this.b.port);
+    if (!granted) return null;
+    m.ship(granted.record).name = m.ship(t + WorldConst.TOTAL_SHIPS).name;
     m.currentPortEconomy().data.buildDays = 0;
-    return n;
+    return granted.record;
   }
 }

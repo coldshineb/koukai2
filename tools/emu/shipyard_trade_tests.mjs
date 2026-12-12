@@ -58,6 +58,44 @@ export async function testShipyardTrades(M, withFakeDom, test, names) {
     finally { click(el => el.textContent === "关闭"); await opened; }
   });
 
+  function fillFleetWithAidShip({ m, slot }, port) {
+    for (let i = 2; i < M.GameConst.FLEET_SHIPS; i++) {
+      slot(i).ship = i;
+      slot(i).flags = ACTIVE;
+      m.crewSlot(i).captain = i;
+      m.person(i).role = 2;
+    }
+    m.setPartyCrew(0, 9);
+    m.person(9).role = 6;
+    slot(9).flags = M.ShipSlotFlag.BUILDING;
+    m.crewSlot(9).captain = port | M.GameConst.DOCKED_CAPTAIN;
+    m.portEconomy(port).data.buildDays = 0;
+    m.ship(9).name = "Royal";
+  }
+
+  await test("Shipyard: the last fleet slot can deliver its own royal aid ship", () =>
+    inYard(h => {
+      const { m, b, slot, tab, click } = h;
+      fillFleetWithAidShip(h, 0);
+      tab(0);
+      click(el => el.textContent === "领取新船");
+      assert.equal(b.fleetSlots().length, 10);
+      assert.equal(slot(9).ship, 9);
+      assert.equal(m.crewSlot(9).captain, 9);
+      assert.equal(m.person(9).role, 2);
+      assert.equal(m.portEconomy(0).data.buildDays, null);
+    }));
+
+  await test("Shipyard: a ship in another port reserves its slot during a used-ship trade", () =>
+    inYard(h => {
+      fillFleetWithAidShip(h, 1);
+      h.buy();
+      assert.equal(h.m.ship(h.slot(1).ship).type, 1);
+      assert.equal(h.slot(9).flags, M.ShipSlotFlag.BUILDING);
+      assert.equal(h.m.ship(h.slot(9).ship).name, "Royal");
+      assert.equal(h.m.crewSlot(9).captain, 1 | M.GameConst.DOCKED_CAPTAIN);
+    }));
+
   await test("Shipyard: repeated escort trades cannot consume records or overwrite the flagship", () =>
     inYard(({ m, slot, buy }) => {
       const used = () => Array.from({ length: 40 }, (_, i) => m.ship(i).type).filter(t => t !== EMPTY).length;

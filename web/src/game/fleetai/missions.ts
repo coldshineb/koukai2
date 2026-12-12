@@ -2,7 +2,7 @@
 // 这组方法由 fleetai.ts 的 mixinMethods 挂到 FleetAI.prototype 上； 方法里的 this 即 FleetAI（ThisType）。
 import type { FleetAI } from "../fleetai.ts";
 import { FLEET_MISSIONS_BY_POLICY } from "../../data/fleet_tables.ts";
-import { FleetFlag, GameConst, PersonFleet, PersonFace, PersonTrait } from "../../model/flags.ts";
+import { FleetFlag, GameConst, PersonFace, PersonTrait } from "../../model/flags.ts";
 import type { FleetView } from "../../model/schema_views.ts";
 import { fleetByRef, fleetShipSlot, getCountryExtra, getCountryMonthlyExtra, getFleetOfficer, setFleetOfficer } from "../../model/world_helpers.ts";
 
@@ -167,8 +167,7 @@ export const missionsMethods = {
       if (this.isHeroDocked()) return this.sendFleetHome(fl);
       if (!this.sea.inRegion(fl.x, fl.y) && this.rnd(4) === 0) return this.sendFleetHome(fl);
     }
-    const cp = m.person(fl.target);
-    if ((cp.face & PersonFace.ACTIVE) && cp.fleet !== PersonFleet.NONE) {
+    if (this.targetFleet(fl.target) && (m.person(fl.target).face & PersonFace.ACTIVE)) {
       if (!this.sea.inRegion(fl.x, fl.y) && this.rnd(4)) return;
       this.followTarget(fl, false);
     } else {
@@ -241,20 +240,21 @@ export const missionsMethods = {
         if (this.fixPirateChaseEnabled && gFl.ref === this.heroFleet && this.hasHeroEncounterCooldown(fl)) continue;
         if ((Math.trunc(gFl.y / 24) * 90 - cell) !== Math.trunc(gFl.x / (-24))) continue;
         if (gFl.flags & (FleetFlag.IN_PORT | FleetFlag.SCENARIO)) continue;       // 原版的「k % 10 在 1..4」判断恒真
-        if (fl.strength > gFl.strength) {
+        if (fl.strength > gFl.strength && gFl.admiral !== null) {
           fl.mission = 5;
-          return gFl.admiral!;
+          fl.target = gFl.admiral;
+          return fl.target;
         }
       }
       return GameConst.EMPTY_SLOT;
     }
-    const gFl = m.fleet(m.person(fl.target).fleet);
-    if (this.fixPirateChaseEnabled && gFl.ref === this.heroFleet && this.hasHeroEncounterCooldown(fl)) {
-      if (this.isHeroDocked()) this.sendFleetHome(fl);
+    const gFl = this.targetFleet(fl.target);
+    if (!gFl) {
+      this.sendFleetHome(fl);
       return GameConst.EMPTY_SLOT;
     }
-    if (!(gFl.flags & FleetFlag.AT_SEA)) {
-      this.goPort(0, fl.homePort, fl);
+    if (this.fixPirateChaseEnabled && gFl.ref === this.heroFleet && this.hasHeroEncounterCooldown(fl)) {
+      if (this.isHeroDocked()) this.sendFleetHome(fl);
       return GameConst.EMPTY_SLOT;
     }
     if (gFl.flags & (FleetFlag.IN_PORT | FleetFlag.SCENARIO)) return GameConst.EMPTY_SLOT;
@@ -271,17 +271,18 @@ export const missionsMethods = {
       const hFl = fleetByRef(m, this.heroFleet);
       if (this.sameXY(hFl, fl)) {
         fl.mission = 5;
-        return hFl.admiral!;
+        fl.target = this.hero;
+        return fl.target;
       }
       return GameConst.EMPTY_SLOT;
     }
-    const gFl = m.fleet(m.person(fl.target).fleet);
-    if (this.fixPirateChaseEnabled && gFl.ref === this.heroFleet && this.hasHeroEncounterCooldown(fl)) {
-      if (this.isHeroDocked()) this.sendFleetHome(fl);
+    const gFl = this.targetFleet(fl.target);
+    if (!gFl) {
+      this.sendFleetHome(fl);
       return GameConst.EMPTY_SLOT;
     }
-    if (!(gFl.flags & FleetFlag.AT_SEA)) {
-      this.goPort(0, fl.homePort, fl);
+    if (this.fixPirateChaseEnabled && gFl.ref === this.heroFleet && this.hasHeroEncounterCooldown(fl)) {
+      if (this.isHeroDocked()) this.sendFleetHome(fl);
       return GameConst.EMPTY_SLOT;
     }
     if (gFl.flags & (FleetFlag.IN_PORT | FleetFlag.SCENARIO)) return GameConst.EMPTY_SLOT;

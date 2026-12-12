@@ -3,7 +3,7 @@
 import type { Commands } from "../commands.ts";
 import { MenuId, PortRegion, FleetFlag, SeaFlag2, GameConst, ShipSlotFlag } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
-import { WorldConst, getPartySalaryUnit, heroFleet, heroOrDockSlot, heroShipSlot, setPartySalaryUnit, partyMembers, inventoryItems } from "../../model/world_helpers.ts";
+import { WorldConst, captainSlot, getPartySalaryUnit, heroFleet, heroOrDockSlot, heroShipSlot, setPartySalaryUnit, partyMembers, inventoryItems } from "../../model/world_helpers.ts";
 import { GOODS_CATEGORY_ENDS } from "../../data/fleet_tables.ts";
 
 export const fleetMethods = {
@@ -42,16 +42,8 @@ export const fleetMethods = {
     const M = m.crewSlot(slot);
     const oldP = m.person(M.captain);
     const P = m.person(p);
-    let other = null;
-    if (P.role === 1 || P.role === 2) {
-      for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
-        if ((heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE && m.crewSlot(i).captain === p) {
-          other = m.crewSlot(i);
-          break;
-        }
-      }
-    }
-    if (other) other.captain = M.captain;
+    const other = captainSlot(m, p);
+    if (other >= 0) m.crewSlot(other).captain = M.captain;
     else {
       if (oldP.role !== 1) oldP.role = 6;
       if (P.role !== 1) P.role = 2;
@@ -102,6 +94,7 @@ export const fleetMethods = {
     const b = this.b;
     const M = m.crewSlot(slot);
     const S = heroShipSlot(m, slot);
+    if ((S.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) return;
     const ship = m.ship(S.ship);
     if (M.captain === m.globals.hero) {
       await this.ui.primitives.notice(() => this.c.messageString!(MessageId.CannotDiscardFlagship));
@@ -112,7 +105,7 @@ export const fleetMethods = {
     );
     if (yes) {
       b.removeShip(slot);
-      S.flags = ShipSlotFlag.ACTIVE;
+      b.fleetRecalc();
     }
   },
 

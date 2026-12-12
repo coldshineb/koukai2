@@ -3,6 +3,7 @@
 import type { Commands } from "../commands.ts";
 import { MenuId, OptionFlag, GameConst, EndingCode } from "../../model/flags.ts";
 import { captureManualSave } from "../../save/format.ts";
+import { canCaptureSave } from "../../game/save_guard.ts";
 
 export const systemMethods = {
 
@@ -63,6 +64,10 @@ export const systemMethods = {
     const f = this.c.saveStore!;
     const sel = await this.c.shell.saveModal.open("save");
     if (sel === null || typeof sel !== "number") return 0;
+    if (!canCaptureSave(this.c)) {
+      this.c.shell.showToast?.("当前操作尚未结束，请稍后再保存");
+      return 0;
+    }
     try {
       await f.saveNamed(sel, captureManualSave(this.st, this.rt), this.st.extraTradeLogs);
     } catch (error) {

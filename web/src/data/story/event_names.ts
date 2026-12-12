@@ -74,6 +74,7 @@ export const STORY_EVENT_NAMES = {
     "chapter.john.domingoRescued",
     "chapter.john.domingoShipyardClue",
     "chapter.john.dukePalaceAudience",
+    "chapter.john.dukeRewardReceived",
     "chapter.john.equipmentCollected",
     "chapter.john.escapeArranged",
     "chapter.john.fatherDepartureOrders",

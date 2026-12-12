@@ -31,7 +31,7 @@ buildSync({
       export { GameConst, ItemFlag, OptionFlag, PortRegion, ShipSlotFlag } from "./web/src/model/flags.ts";
       export { createNamedSaveSlot, validateSaveSlot } from "./web/src/save/format.ts";
       export { requestStoryCrew } from "./web/src/model/story/crew.ts";
-      export { markWorldCellExplored } from "./web/src/model/world_helpers.ts";
+      export { findShipRecord, markWorldCellExplored } from "./web/src/model/world_helpers.ts";
     `,
     resolveDir: ROOT,
     loader: "ts",
@@ -54,6 +54,7 @@ const {
   validateSaveSlot,
   requestStoryCrew,
   markWorldCellExplored,
+  findShipRecord,
 } = await import("file://" + TMP.replace(/\\/g, "/"));
 
 const mapNodesJson = JSON.parse(
@@ -225,11 +226,8 @@ function assignFlagship(m, shipTypeId, heroId) {
   const stype = m.shipType(shipTypeId);
   const tmpl = m.ship(shipTypeId + 0x28);
 
-  let shipIdx = 0;
-  for (; shipIdx < 0x28; shipIdx++) {
-    if (m.ship(shipIdx).type === GameConst.EMPTY_SLOT) break;
-  }
-  if (shipIdx >= 0x28) shipIdx = 0;
+  const shipIdx = findShipRecord(m);
+  if (shipIdx < 0) throw new Error("预设旗舰没有可用的船只记录");
 
   const ship = m.ship(shipIdx);
   ship.name = tmpl.name;

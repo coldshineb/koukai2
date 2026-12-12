@@ -6,6 +6,7 @@ import type { WorldModel } from "../../model/schema_views.ts";
 import type { IStoryHost } from "../../ports/protocol.ts";
 import { ENV_COMMON, ENV_HERO, StoryStateAccess, type StoryEnv } from "./adapter.ts";
 import { StoryRunner } from "./runner.ts";
+import { withSaveBlocked } from "../save_guard.ts";
 import type { StoryDoc } from "./schema.ts";
 import { parseStoryDoc } from "./resource.ts";
 import type { GameState } from "../../model/state.ts";
@@ -128,6 +129,6 @@ export class StorySession {
   async run(env: StoryEnv): Promise<unknown> {
     this.env = env;
     this.runner.env = env;
-    return this.runner.runHandler(this.F!, env);
+    return withSaveBlocked(this.c, () => this.runner.runHandler(this.F!, env));
   }
 }

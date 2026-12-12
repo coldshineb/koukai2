@@ -477,6 +477,7 @@ export class Monthly {
     }
     pv.battleExp = 0;
     pv.navExp = 0;
+    pv.role = 0;
     pv.flags = (this.rnd(16) << 4) + kind;
     pv.skills = this.rnd(16);
     pv.face = nat | PersonFace.ACTIVE;
@@ -537,15 +538,15 @@ export class Monthly {
       const rec = m.person(i);
       const personId = i === 6 ? 60 : i;
       if (personId === hero) continue;
-      if (hr.navLevel > rec.navLevel) {
+      if (hr.navLevel > rec.navLevel && rec.navLevel < 100) {
         const r = this.rnd(2);
-        const d = hr.navLevel - rec.navLevel + r + 1;
+        const d = Math.min(100 - rec.navLevel, hr.navLevel - rec.navLevel + r + 1);
         rec.navLevel = rec.navLevel + d;
         this.grow(personId, d, 0);
       }
-      if (hr.battleLevel > rec.battleLevel) {
+      if (hr.battleLevel > rec.battleLevel && rec.battleLevel < 100) {
         const r = this.rnd(2);
-        const d = Math.trunc((hr.battleLevel - rec.battleLevel) / 2) + r + 1;
+        const d = Math.min(100 - rec.battleLevel, Math.trunc((hr.battleLevel - rec.battleLevel) / 2) + r + 1);
         rec.battleLevel = rec.battleLevel + d;
         this.grow(personId, d, 1);
       }

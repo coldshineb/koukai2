@@ -11,7 +11,7 @@ import { calcCargoUsed, calcShipLoadTotal, calcShipSpeed } from "../domain/fleet
 import type { GameState } from "../model/state.ts";
 import { FleetFlag, GameConst, ShipSlotFlag, Portrait, PersonTrait, PersonFace, PortRegion, ShipFlag } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";
-import { WorldConst, barmaidByRef, canReleaseShipRecord, collectAvailableCaptains, heroFleet, heroOrDockSlot, heroShipSlot, setHeroMoney, swapShipAndCrewSlots, pickCrewSpeaker, partyMembers } from "../model/world_helpers.ts";
+import { WorldConst, barmaidByRef, canReleaseShipRecord, collectAvailableCaptains, heroFleet, heroOrDockSlot, heroShipSlot, setHeroMoney, swapShipAndCrewSlots, pickCrewSpeaker, partyMembers, updateFleetStrength } from "../model/world_helpers.ts";
 import { getWorkState } from "../model/story/business.ts";
 import type { ListPicker, NameEditor, NumberInput } from "../ports/controls_api.ts";
 import { getUI, type IGameUI, type TalkPortraitInput } from "../ports/protocol.ts";
@@ -412,14 +412,7 @@ export class Buildings {
 
   // 舰队 +28 = (Σ 有船船位耐久 + 4) / 5; 为 0 时 +29 bit0 清除
   fleetRecalc(): void {
-    const m = this.m;
-    const fl = heroFleet(m);
-    let sum = 0;
-    for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
-      if (this.slotState(i) === ShipSlotFlag.ACTIVE) sum += heroShipSlot(m, i).durability;
-    }
-    fl.strength = Math.trunc((sum + 4) / 5);
-    if (!sum) fl.flags &= ~FleetFlag.AT_SEA;
+    updateFleetStrength(heroFleet(this.m));
   }
 
   // 本港物价指数 = Σ 经济 +0e..+17 / 10

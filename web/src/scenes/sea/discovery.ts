@@ -3,6 +3,7 @@
 import type { SeaScene } from "../sea.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { SEA_ENCOUNTERS } from "../../data/bin_json.ts";
+import { withSaveBlocked } from "../../game/save_guard.ts";
 import { appendTradeLog, heroFleet, heroShipSlot, WorldConst } from "../../model/world_helpers.ts";
 import { PortRegion, DiscoveryFlag, ShipSlotFlag, Weather, GameConst } from "../../model/flags.ts";
 
@@ -15,10 +16,12 @@ export const discoveryMethods = {
     for (let i = 0; i < 10; i++) {
       const enc = m.runtime.seaEncounters[i];
       if (enc.x !== F.x || enc.y !== F.y) continue;
-      enc.x = 0; enc.y = 0;
-      await this.seaEvent(enc.eventId);
-      this.monsterRead(i);
-      m.runtime.seaEncounterIndex++;
+      await withSaveBlocked(this.c, async () => {
+        enc.x = 0; enc.y = 0;
+        await this.seaEvent(enc.eventId);
+        this.monsterRead(i);
+        m.runtime.seaEncounterIndex++;
+      });
       return;
     }
     let skill = m.heroPerson().getStats(3);
@@ -121,8 +124,8 @@ export const discoveryMethods = {
       }
       case 2: {
         const i = other(); if (i < 0) return 0;
-        const S = heroShipSlot(m, i), M = m.crewSlot(i);
-        S.flags &= ~ShipSlotFlag.ACTIVE; m.person(M.captain).role = 6; M.captain = GameConst.EMPTY_SLOT;
+        this.removeShip(i);
+        this.b.fleetRecalc();
         return 1;
       }
       case 3: return 1;

@@ -1,7 +1,7 @@
 // scenes/sea/routing.ts — SeaScene: 航线节点、自动舰向与区域路径搜索
 // 这组方法由 sea.ts 的 mixinMethods 挂到 SeaScene.prototype 上； 方法里的 this 即 SeaScene（ThisType）。
 import type { SeaScene } from "../sea.ts";
-import { NAVIGATION_STEPS, HEADING_BY_DELTA } from "../../data/sea_rules.ts";
+import { DOCK_OFFSETS, NAVIGATION_STEPS, HEADING_BY_DELTA } from "../../data/sea_rules.ts";
 import { sailingWindFactor } from "../../data/fleet_tables.ts";
 import type { FleetView } from "../../model/schema_views.ts";
 import { getFleetRouteExtra, heroShipSlot, isExploreLocationNodeMarked } from "../../model/world_helpers.ts";
@@ -12,6 +12,27 @@ import { SEA_WORLD_W, SEA_WORLD_H, SEA_CELL, SEA_PAGE_W, SEA_PAGE_COLS, SEA_BUF_
 
 /** nearestNode() 结果里的标志：船正好停在这个节点上 */
 const NEAREST_EXACT = 0x8000;
+
+/** 从一个或多个可航行的水格出发，求局部连通水域和步数。 */
+function reachableWater(land: Uint8Array, starts: number[], allowNarrow = false) {
+  const size = SEA_BUF_INNER, dist = new Int16Array(size * size).fill(-1);
+  const q = starts.slice();
+  for (const cell of q) dist[cell] = 0;
+  for (let head = 0; head < q.length; head++) {
+    const cur = q[head], x = cur % size, y = Math.floor(cur / size);
+    for (const { dx, dy } of NAVIGATION_STEPS) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || nx >= size || ny < 0 || ny >= size) continue;
+      const n = ny * size + nx;
+      if (dist[n] >= 0 || land[n]) continue;
+      if (!allowNarrow && ((nx + 1 < size && land[n + 1]) || (ny + 1 < size && land[n + size])
+          || (nx + 1 < size && ny + 1 < size && land[n + size + 1]))) continue;
+      dist[n] = dist[cur] + 1;
+      q.push(n);
+    }
+  }
+  return { dist, q };
+}
 
 export const routingMethods = {
 
@@ -185,6 +206,11 @@ export const routingMethods = {
     if (getFleetRouteExtra(F).routeMode & RouteMode.TO_DESTINATION) {
       const b = F.mission;
       if ((b <= 3 || b === 9) && this.inRegion(F.destX, F.destY) && this.landAt(F.destX, F.destY)) {
+        // 委托港口是持久目标，当前可达的靠港水格只作为局部航点。
+        if (this.heroFixDelegate(F) && this.resolveDelegatedPortId(F) !== null) {
+          W.x = F.destX; W.y = F.destY;
+          return this.nearSea(F, W);
+        }
         this.nearSea(F, W); F.destX = W.x; F.destY = W.y;
       }
       W.x = F.destX; W.y = F.destY;
@@ -209,7 +235,7 @@ export const routingMethods = {
         W.x = wx; W.y = ny; return 1;
       };
       if (fm === 0 && fx > targetX) return tryEdge(fx - 2, fy);
-      if (fm === SEA_PAGE_W - 2 && targetX > fx) return tryEdge(fx + 2, fy);
+      if (fm >= SEA_PAGE_W - 2 && targetX > fx) return tryEdge(fx + 2, fy);
       if (fy === 0 && wy < fy) return tryEdge(fx, fy - 2);
       if (fy === SEA_WORLD_H - 2 && wy > fy) return tryEdge(fx, fy + 2);
       if (F.ref !== this.fleet) {
@@ -264,6 +290,8 @@ export const routingMethods = {
       if (!best || pc < best.pc || (pc === best.pc && d2 < best.d2)) best = { x: wx, y: wy, pc, d2 };
     }
     if (best) { W.x = best.x; W.y = best.y; return 1; }
+    // 隔岸的近海可能正是出发港。交给航线节点绕行，不能用码头范围外的水格判定到达。
+    if (this.heroFixDelegate(F) && this.resolveDelegatedPortId(F) !== null) return 0;
     for (let r = 3; r <= 6; r++) {
       let bestWide: { x: number; y: number; pc: number; d2: number } | null = null;
       for (let dy = -r; dy <= r; dy++) {
@@ -354,6 +382,43 @@ export const routingMethods = {
     return (best === 0 ? NEAREST_EXACT : 0) | bi;
   },
 
+  // 直线距离最近的航点可能与港口隔着陆地。从码头向外搜，不改动船位的地图缓冲。
+  portApproachNode(px: number, py: number, nearest: number): number {
+    const size = SEA_BUF_INNER, radius = size / 2;
+    const left = px - radius, top = py - radius, land = new Uint8Array(size * size);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      land[y * size + x] = this._worldCellTileLand(left + x, top + y);
+    }
+    const starts: number[] = [];
+    for (const { dx, dy } of DOCK_OFFSETS) {
+      const n = (radius + dy) * size + radius + dx;
+      if (!land[n] && !land[n + 1] && !land[n + size] && !land[n + size + 1]) starts.push(n);
+    }
+    const { dist } = reachableWater(land, starts);
+    let best = nearest, cost = Infinity;
+    for (let i = 0; i < this.nodes.length; i++) {
+      const node = this.nodes[i];
+      const x = this.wrapDeltaX(left, node.x), y = node.y - top;
+      if (x < 0 || x >= size - 1 || y < 0 || y >= size - 1 || dist[y * size + x] < 0) continue;
+      if (i === nearest) return i;
+      if (dist[y * size + x] < cost && isExploreLocationNodeMarked(this.m, i)) {
+        best = i; cost = dist[y * size + x];
+      }
+    }
+    return best;
+  },
+
+  hasOpenSeaApproach(F: FleetView): boolean {
+    return DOCK_OFFSETS.some(offset => {
+      const dx = this.wrapDeltaX(F.x, F.destX + offset.dx), dy = F.destY + offset.dy - F.y;
+      const steps = Math.max(Math.abs(dx), Math.abs(dy));
+      for (let i = 1; i <= steps; i++) {
+        if (this.safeWorldLandAt(F.x + Math.round(dx * i / steps), F.y + Math.round(dy * i / steps))) return false;
+      }
+      return true;
+    });
+  },
+
   routeSearch(F: FleetView): number {
     const N = this.nodes, AE = [0x80, 0x40, 0x20, 0x10], exR = getFleetRouteExtra(F);
     const fix = this.heroFixDelegate(F);
@@ -364,7 +429,19 @@ export const routingMethods = {
     const link = (n: number, k: number): number => N[n]?.links[k] ?? 65535;
     const cost = (n: number, k: number): number => N[n]?.costs[k] ?? 0;
     const s0 = this.nearestNode(F.x, F.y), start = s0 & ~NEAREST_EXACT;
-    const goal = this.nearestNode(F.destX, F.destY) & ~NEAREST_EXACT;
+    let goal = this.nearestNode(F.destX, F.destY) & ~NEAREST_EXACT;
+    if (fix && this.resolveDelegatedPortId(F) !== null && this.nodes[goal]) {
+      const nearest = this.nodes[goal];
+      const d2 = this.wrapDist2(nearest.x, nearest.y, F.destX, F.destY);
+      if (d2 < SEA_BUF_INNER ** 2) {
+        goal = this.portApproachNode(F.destX, F.destY, goal);
+      } else if (!this._delegateDirectFallback && this.hasOpenSeaApproach(F)) {
+        // 远洋小岛附近没有航点，沿途均为可航水域时无需绕去大陆沿岸。
+        F.routeFlags &= ~RouteFlag.NODES_LEFT;
+        exR.routeMode = (exR.routeMode & ~RouteMode.NODES_USED_UP) | RouteMode.FINAL_NODE | RouteMode.TO_DESTINATION;
+        return 1;
+      }
+    }
     if ((s0 & NEAREST_EXACT) && start === goal) { exR.routeMode |= (RouteMode.FINAL_NODE | RouteMode.TO_DESTINATION); return 1; }
     if (fix || navFix) {
       const heroOnly = F.ref === this.fleet;
@@ -519,34 +596,15 @@ export const routingMethods = {
   },
 
   findReachableRegionWaypoint(F: FleetView, W: SeaPointRef): 0 | 1 {
-    const D = NAVIGATION_STEPS;
     const left = this.item * SEA_PAGE_W + this.bufOriginX, top = this.bufOriginY;
     const sx = F.x - left, sy = F.y - top;
-    if (sx >= 72 || sy >= 72) return 0;
+    if (sx < 0 || sy < 0 || sx >= 72 || sy >= 72) return 0;
     const tgt = this.ptLocal(W.x, W.y);
     this.wayTarget(F, tgt);
     const tx = tgt.x, ty = tgt.y;
     const land = new Uint8Array(72 * 72);
     for (let y = 0; y < 72; y++) for (let x = 0; x < 72; x++) land[y * 72 + x] = this.mapBuf[y * SEA_BUF_W + x] >= SeaTile.LAND_MIN ? 1 : 0;
-    const runBfs = (allowNarrow: boolean): { dist: Int16Array; q: number[] } => {
-      const dist = new Int16Array(72 * 72).fill(-1);
-      const q = [sy * 72 + sx];
-      dist[sy * 72 + sx] = 0;
-      let head = 0;
-      while (head < q.length) {
-        const cur = q[head++], x = cur % 72, y = Math.floor(cur / 72), d = dist[cur];
-        for (let k = 0; k < 8; k++) {
-          const nx = x + D[k].dx, ny = y + D[k].dy;
-          if (nx < 0 || nx >= 72 || ny < 0 || ny >= 72) continue;
-          const n = ny * 72 + nx;
-          if (dist[n] >= 0 || land[n]) continue;
-          if (!allowNarrow && ((nx + 1 < 72 && land[n + 1]) || (ny + 1 < 72 && land[n + 72]) || (nx + 1 < 72 && ny + 1 < 72 && land[n + 73]))) continue;
-          dist[n] = d + 1;
-          q.push(n);
-        }
-      }
-      return { dist, q };
-    };
+    const runBfs = (allowNarrow: boolean) => reachableWater(land, [sy * SEA_BUF_INNER + sx], allowNarrow);
     let res = runBfs(false);
     if (res.q.length <= 1) res = runBfs(true);
     if (res.q.length <= 1) return 0;

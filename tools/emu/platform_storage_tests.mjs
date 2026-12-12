@@ -265,8 +265,9 @@ await test("manual save waits for acknowledgement and reports failed writes with
   globalThis.uw2Storage = { writeSaves: () => new Promise(resolve => { resolveWrite = resolve; }) };
   globalThis.localStorage = { getItem: () => null, setItem: () => { throw Error("quota"); } };
   try {
-    const c = { saveStore: store, shell: { saveModal: { open: async () => 0 }, showToast: msg => notices.push(msg) } };
-    const save = () => M.systemMethods.save.call({ c, st: state, m: state.model, rt: { year: 28, month: 2, day: 4, time: 24 } }, 0);
+    const rt = { year: 28, month: 2, day: 4, time: 24 };
+    const c = { state, rt, saveStore: store, shell: { saveModal: { open: async () => 0 }, showToast: msg => notices.push(msg) } };
+    const save = () => M.systemMethods.save.call({ c, st: state, m: state.model, rt }, 0);
     const failed = save();
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(notices, []);

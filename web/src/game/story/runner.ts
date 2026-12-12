@@ -4,8 +4,8 @@ import { storyWorldChangeField } from "./world_changes.ts";
 import { assessCommissionBattleTarget } from "../../model/story/business.ts";
 import { clearChapterFlags, readStoryValue, writeStoryValue, readStoryFlag, writeStoryFlag } from "../../model/story/progress.ts";
 import { STORY_NONE, storyReference, type StoryValue, type StoryReference } from "../../model/story/fields.ts";
-import { GameConst, ShipSlotFlag, Portrait } from "../../model/flags.ts";
-import { WorldConst, appendTradeLog, fleetShipSlot, heroFleet, setHeroMoney, collectAvailableCaptains } from "../../model/world_helpers.ts";
+import { DiscoveryFlag, GameConst, ShipSlotFlag, Portrait } from "../../model/flags.ts";
+import { WorldConst, appendTradeLog, fleetShipSlot, heroFleet, setHeroMoney, collectAvailableCaptains, prepareGrantedShip } from "../../model/world_helpers.ts";
 import { calcCargoUsed } from "../../domain/fleet.ts";
 import { discardInventorySlot } from "../../domain/inventory.ts";
 import { requestStoryCrew } from "../../model/story/crew.ts";
@@ -55,6 +55,7 @@ export class StoryRunner {
   /** 最近一次展开的文本，rename / ship_name 用它做名字 */
   lastText = "";
   blackout = false;
+  private pendingShip: { slot: number; captain: number | null; buildDays: number | null } | null = null;
 
   constructor(
     ctx: any,
@@ -335,6 +336,7 @@ export class StoryRunner {
   async runHandler(doc: StoryDoc, env: StoryEnv): Promise<number> {
     this.doc = doc;
     this.locals.clear();
+    this.pendingShip = null;
     const hero = this.m.heroPerson(), r = this.c.rt, old = this.mem.getChapter(env).chap;
     let v = (hero.navExp + hero.navLevel) * r.month * r.year + r.day;
     if (env.addTime) v += r.time;
@@ -584,45 +586,59 @@ export class StoryRunner {
         return SIG_NONE;
       }
 
+      case "find_item_discovery": {
+        // 发现物顺序随开局而变。找不到时返回空编号，不能继续读表外记录。
+        const first = this.numberExpression(step.item), last = step.lastItem ?? first;
+        let result: number = GameConst.EMPTY_SLOT;
+        for (let i = 0; i < WorldConst.TOTAL_DISCOVERIES; i++) {
+          const d = this.m.discovery(i);
+          if (step.foundOnly && (d.flags & DiscoveryFlag.STATE_MASK) !== DiscoveryFlag.FOUND) continue;
+          if (d.item >= first && d.item <= last) { result = i; break; }
+        }
+        this.writeValue(step.result, result);
+        return SIG_NONE;
+      }
       case "ship_new": {
-        const m = this.m, stype = m.shipType(step.type), tmpl = m.ship(step.type + WorldConst.TOTAL_SHIPS);
-        let slot = 0;
-        for (; slot < GameConst.FLEET_SHIPS; slot++) {
-          const f = this.slotView(slot).flags & ShipSlotFlag.STATE_MASK;
-          if (f !== ShipSlotFlag.ACTIVE && f !== ShipSlotFlag.BUILDING) break;
+        const m = this.m, port = m.globals.port ?? this.triggerPort;
+        if (port >= WorldConst.NORMAL_PORTS) return SIG_STOP;
+        const granted = prepareGrantedShip(m, step.type, port, step.replaceSlot);
+        if (!granted) {
+          this.onWarn("剧本新船没有可用船位或船只记录");
+          this.ret = 0;
+          return SIG_STOP;
         }
-        const sv = this.slotView(slot);
-        const cs = slot < GameConst.FLEET_SHIPS ? m.crewSlot(slot) : null;
-        if (!cs) this.onWarn("剧本新船: 舰队已满");
-        let n = 0;
-        for (; n < WorldConst.TOTAL_SHIPS; n++) if (m.ship(n).type === null) break;
-        if (n === WorldConst.TOTAL_SHIPS) n = 0;
-        const ship = m.ship(n), crew = Math.trunc(9 * stype.durability / 10);
-        sv.maxDurability = crew; sv.durability = crew; sv.turn = stype.turn; sv.propulsion = stype.propulsion;
-        sv.guns = 0; sv.crew = 0; sv.ship = n; sv.flags = ShipSlotFlag.BUILDING;
-        if (cs) {
-          cs.water = 0; cs.food = 0; cs.material = 0; cs.ammo = 0;
-          cs.navRatio = 25; cs.lookRatio = 50; cs.captain = m.globals.port | GameConst.DOCKED_CAPTAIN; cs.loadTotal = 0;
-          for (let k = 0; k < GameConst.CARGO_SLOTS; k++) { cs.setCargoGoods(k, null); cs.setCargoAmts(k, 0); }
-        }
-        ship.maxGuns = tmpl.maxGuns; ship.type = step.type; ship.flags = tmpl.flags; ship.maxCrew = tmpl.maxCrew;
-        ship.maxCargo = stype.capacity - ship.maxGuns - ship.maxCrew;
-        m.portEconomy(m.globals.port).data.buildDays = 0;
+        // 同一事件内直接命名的赠船无需占用造船厂，分阶段领船则保留本港在建标记。
+        const eco = m.portEconomy(port).data;
+        this.pendingShip = { slot: granted.slot, captain: granted.captain, buildDays: eco.buildDays };
+        if (eco.buildDays === null) eco.buildDays = 0;
         return SIG_NONE;
       }
       case "ship_name": {
         const m = this.m, name = this.expandText(step.text);
-        const cap = collectAvailableCaptains(m)[0] ?? m.globals.hero;
-        let slot = 0;
-        for (; slot < GameConst.FLEET_SHIPS; slot++) if ((this.slotView(slot).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.BUILDING) break;
-        const sv = this.slotView(slot), cs = slot < GameConst.FLEET_SHIPS ? m.crewSlot(slot) : null, ship = m.ship(sv.ship);
-        sv.flags = (sv.flags & ~ShipSlotFlag.BUILDING) | ShipSlotFlag.ACTIVE;
-        if (cs) {
-          cs.captain = cap;
-          m.person(cap).role = cap === m.globals.hero ? 1 : 2;
+        const pending = this.pendingShip;
+        this.pendingShip = null;
+        let slot = pending?.slot ?? 0;
+        const port = m.globals.port ?? this.triggerPort;
+        if (port >= WorldConst.NORMAL_PORTS) return SIG_STOP;
+        const tag = port | GameConst.DOCKED_CAPTAIN;
+        for (; slot < GameConst.FLEET_SHIPS; slot++) {
+          if ((this.slotView(slot).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.BUILDING
+              && m.crewSlot(slot).captain === tag) break;
         }
-        m.portEconomy(m.globals.port).data.buildDays = null;
-        ship.name = name;
+        if (slot >= GameConst.FLEET_SHIPS) {
+          this.onWarn("本港没有可领取的剧本新船");
+          this.ret = 0;
+          return SIG_STOP;
+        }
+        const sv = this.slotView(slot);
+        m.ship(sv.ship).name = name;
+        // 暂无可用船长时保留已命名的船，不能把主角同时分配给两艘船。
+        const cap = pending?.captain ?? collectAvailableCaptains(m)[0];
+        if (cap === undefined) return SIG_NONE;
+        sv.flags = (sv.flags & ~ShipSlotFlag.BUILDING) | ShipSlotFlag.ACTIVE;
+        m.crewSlot(slot).captain = cap;
+        m.person(cap).role = cap === m.globals.hero ? 1 : 2;
+        m.portEconomy(port).data.buildDays = pending?.buildDays ?? null;
         const fl = heroFleet(m);
         if (!this.host.recalcFleetStrength(fl.ref)) this.onWarn("剧本新船命名后的 0fea:83f9 (舰队重算)");
         return SIG_NONE;

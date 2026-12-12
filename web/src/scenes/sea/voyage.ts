@@ -37,7 +37,7 @@ export const voyageMethods = {
     return dx * dx + dy * dy;
   },
 
-  resetDelegateRouteState(portId: number | null = null): void {
+  resetDelegateRouteState(portId: number | null | undefined): void {
     this._delegatedPortId = portId;
     this._delegateDirectFallback = false;
     this._lastDirectCheckKey = null;
@@ -145,6 +145,8 @@ export const voyageMethods = {
     for (let i = 0; i < GameConst.INV_SLOTS; i++) { const v = m.inventory(i); if (v === ItemId.TELESCOPE) this.seaItemFlags |= SeaItemFlag.TELESCOPE; else if (v === ItemId.CAT) this.seaItemFlags |= SeaItemFlag.CAT; }
     g.port = null;
     const heroFl = heroFleet(m);
+    // 预设、旧存档和港内换船都可能留下旧战力，首次海上 AI 判定前按现有船位重算。
+    this.b.fleetRecalc();
     const heroX = heroFl.x;
     const heroY = heroFl.y;
     const heroItem = Math.trunc(heroX / SEA_PAGE_W);

@@ -259,7 +259,7 @@ export const combatMethods = {
     for (;;) {
       const lv = P.battleLevel, m = Math.min(lv, 18), need = m * m * 30;
       if (need > P.battleExp) break;
-      if (lv === 100) { P.battleExp = 0; break; }
+      if (lv >= 100) { P.battleExp = 0; break; }
       n++; P.battleExp = P.battleExp - need; P.battleLevel = lv + 1;
     }
     if (n) for (let i = 0; i < 4; i++) { const cur = P.getStats(i); P.setStats(i, cur + Math.min(this.rnd(3), 100 - cur)); }

@@ -2468,6 +2468,7 @@ await test("Building distribution forwards cargo", async () => {
   assert.equal(typeof M.Buildings.prototype.distribute, "function", "distribute is installed on Buildings.prototype");
   let captured = null;
   const fakeB = {
+    c: {},
     ui: {
       workbenches: {
         runLeftovers: async (self, lg, la) => {

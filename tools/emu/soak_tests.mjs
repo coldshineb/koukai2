@@ -30,6 +30,8 @@ const SEED = +(process.argv[3] ?? 1);
 const FILTER = process.argv[4] ?? "";
 const ASSETS = "web/assets";
 const PRESETS = fs.readdirSync(ASSETS + "/presets").filter(f => /^(uw2|gaiden)_h\d_c\d+\.json$/.test(f) && f.includes(FILTER)).sort();
+assert.ok(PRESETS.length, "没有匹配的预设存档");
+assert.ok(Number.isInteger(DAYS) && DAYS > 0, "长测天数必须是正整数");
 
 // fetch → 读本地文件（游戏用 ./assets/… 或 web/assets/…）
 globalThis.fetch = async url => {
@@ -170,6 +172,7 @@ async function visit(kind, fn) {
     const at = String(e?.stack ?? "").split("\n").slice(1, 4).map(s => s.trim()).join(" | ").replace(/data:text\/javascript;base64,[A-Za-z0-9+/=]+/g, "<bundle>");
     const key = `${kind}: ${e?.message ?? e} @ ${at}`;
     visitErrors.set(key, (visitErrors.get(key) ?? 0) + 1);
+    if (current) current.failed = true;
   }
 }
 async function session(file, k, stats) {
@@ -286,6 +289,7 @@ async function session(file, k, stats) {
 async function soak(file) {
   const stats = { days: 0, battles: 0, duels: 0, departures: 0, dockings: 0 };
   for (let k = 0; k < 8 && stats.days < DAYS && !stats.failed; k++) await session(file, k, stats);
+  if (stats.days < DAYS) stats.failed = true;
   return stats;
 }
 
@@ -298,4 +302,5 @@ for (const file of PRESETS) {
 }
 if (process.env.SOAK_STUBS) for (const [k, v] of [...touched].sort()) console.log("  stub", k, v);
 for (const [k, v] of visitErrors) console.log(`  [visit error ×${v}] ${k}`);
+if (failed || visitErrors.size) process.exitCode = 1;
 console.log(`[soak] ${PRESETS.length - failed}/${PRESETS.length} presets ran ${DAYS} days without error (seed ${SEED})`);

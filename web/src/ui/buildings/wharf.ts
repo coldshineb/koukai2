@@ -1,7 +1,7 @@
-import { MenuId, GameConst, SeaFlag2, ShipSlotFlag, FleetFlag } from "../../model/flags.ts";
+import { MenuId, GameConst, SeaFlag2, FleetFlag } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/wharf.ts — 码头面板
-import { WorldConst, collectAvailableCaptains, fleetByRef, heroOrDockSlot } from "../../model/world_helpers.ts";
+import { WorldConst, collectAvailableCaptains, findFreeFleetSlot, fleetByRef, heroOrDockSlot } from "../../model/world_helpers.ts";
 import { calcWharfSupplyUnitPrice, getWharfSupplyPriceCategory } from "../../domain/economy.ts";
 import { marketTradeLog } from "../../scenes/market.ts";
 import { cleanText, singleLine } from "../../text/text_util.ts";
@@ -519,7 +519,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
 
             // 配备 (船坞 → 舰队)
             const availCaptains = collectAvailableCaptains(m);
-            const hasFreeFleetSlot = fleetList.length < GameConst.FLEET_SHIPS;
+            const hasFreeFleetSlot = findFreeFleetSlot(m) >= 0;
             const takeBtn = document.createElement("button");
             takeBtn.className = "uw2-btn";
             takeBtn.textContent = dockMenu[1] || "配备";
@@ -528,11 +528,7 @@ export async function runDomWharfWorkbench(b: Buildings): Promise<number> {
               if (!selD || !hasFreeFleetSlot || b.captainLimit <= b.fleetShipCount) return;
               const capId = b.captainCandidates()[0];
               if (capId === undefined || capId >= WorldConst.TOTAL_PERSONS) return;
-              let f = -1;
-              for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
-                const stFlag = b.slotState(i);
-                if (stFlag !== ShipSlotFlag.ACTIVE && stFlag !== ShipSlotFlag.BUILDING) { f = i; break; }
-              }
+              const f = findFreeFleetSlot(m);
               if (f < 0) return;
               b.swapSlots(f, selD.slot);
               const mf = m.crewSlot(f), md = m.crewSlot(selD.slot);

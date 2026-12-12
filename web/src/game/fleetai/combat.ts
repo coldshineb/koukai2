@@ -11,8 +11,9 @@ export const combatMethods = {
   // 交战 (只在时刻 0x12..0x35)
   async fight(target: number, fl: FleetView): Promise<void> {
     const m = this.m;
+    const gFl = this.targetFleet(target);
+    if (!gFl || gFl.id === fl.id) return this.sendFleetHome(fl);
     const pd = m.person(target);
-    const gFl = m.fleet(pd.fleet);
     let a = Math.trunc(fl.strength / 10);
     const b = Math.trunc(gFl.strength / 10);
     const t = this.c.rt!.time;
@@ -76,8 +77,9 @@ export const combatMethods = {
     }
     this.strength(fl);
     if (!(fl.flags & FleetFlag.AT_SEA)) this.release(fl);
-    const bd = this.v.missionNation;
-    const tn = Math.trunc(pd.fleet / 10);                                        // 对象国籍 (提督已离开时 +2c = FF)
+    // 任务上下文可能属于上一支舰队，战败提督也可能已离队。舰队编号始终保留所属国家。
+    const bd = Math.trunc(fl.id / 10);
+    const tn = Math.trunc(gFl.id / 10);
     let cbd = null;
     if (bd < 6) {
       cbd = m.country(bd);

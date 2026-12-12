@@ -9,7 +9,7 @@ import { NAVIGATION_STEPS } from "../data/sea_rules.ts";
 import { SEA_TEXT } from "../text/sea_text.ts";
 import { FleetAI } from "../game/fleetai.ts";
 import { SeaPhysicsWorld } from "../game/sea_physics.ts";
-import { heroFleet } from "../model/world_helpers.ts";
+import { fillMissingFleetStrengths, heroFleet } from "../model/world_helpers.ts";
 import { mixinMethods } from "../platform/mixin.ts";
 import type { LandSite, SeaInterpState, SeaStatsSummary } from "./sea/types.ts";
 import { voyageMethods, type VoyageMethods } from "./sea/voyage.ts";
@@ -63,6 +63,7 @@ export class SeaScene extends PortScene {
 
   constructor(ctx: GameContext, P: PortAssets) {
     super(ctx, P);
+    fillMissingFleetStrengths(this.m);
     this.directionX = NAVIGATION_STEPS.map(step => step.dx);
     this.directionY = NAVIGATION_STEPS.map(step => step.dy);
     this.wm = new WorldMap(P.worldmap as Uint8Array);

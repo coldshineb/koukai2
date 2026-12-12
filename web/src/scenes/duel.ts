@@ -397,7 +397,7 @@ export class Duel {
     for (;;) {
       const lv = p.battleLevel, m = Math.min(lv, 18), need = m * m * 30;
       if (need > p.battleExp) break;
-      if (lv === 100) { p.battleExp = 0; break; }
+      if (lv >= 100) { p.battleExp = 0; break; }
       n++; p.battleExp = p.battleExp - need; p.battleLevel = lv + 1;
     }
     if (n) for (let i = 0; i < 4; i++) p.setStats(i, p.getStats(i) + Math.min(this.rnd(3), 100 - p.getStats(i)));

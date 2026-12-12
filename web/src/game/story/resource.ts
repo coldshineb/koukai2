@@ -6,7 +6,7 @@ export const STORY_OPS: ReadonlySet<StoryOp> = new Set<StoryOp>([
   "win_open","win_close","win_close_all","win_select","face","portrait","msg","msg_expand",
   "wait_key","menu","music","picture","yes_no","random","seed_set","seed_get",
   "money_set","money_add","money_sub","money_div10000","cargo_free","cargo_load","cargo_unload",
-  "ship_new","ship_name","crew_join","barmaid_love","resume_fleet","duel","sleep","screen_op",
+  "find_item_discovery","ship_new","ship_name","crew_join","barmaid_love","resume_fleet","duel","sleep","screen_op",
   "discard_item","record_journal","choose_regional_trade_good","read_regional_sell_price","guild_job_prompt",
   "settle_pirate_tribute","voyage_to_algiers","sea_fortress_battle","refresh_port_building","check_harbor_on_exit",
   "ending","next_section","next_chapter","return0","stop",

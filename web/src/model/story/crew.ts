@@ -1,7 +1,7 @@
 // 剧情入队与原版 30 格名单：满员时保留剧情，不覆盖已有同伴。
 import { GameConst } from "../flags.ts";
 import type { WorldModel } from "../schema_views.ts";
-import { setPartySalaryUnit } from "../world_helpers.ts";
+import { enlistCrew, setPartySalaryUnit } from "../world_helpers.ts";
 
 const QUEUE_LENGTH = 8;
 
@@ -13,13 +13,9 @@ function rosterSlot(m: WorldModel, personId: number | null): number {
 }
 
 function addStoryCrew(m: WorldModel, personId: number, slot: number, fromQueue: boolean): void {
-  const person = m.person(personId), hero = m.heroPerson();
-  m.setPartyCrew(slot, personId);
+  enlistCrew(m, slot, personId, m.heroPerson().stayPort);
   // 延后入队可填入刚腾出的格子；不要继承旧船员还残留的工资。
   if (fromQueue) setPartySalaryUnit(m, slot, 0);
-  person.role = 6;
-  person.fleet = hero.fleet;
-  person.stayPort = hero.stayPort;
 }
 
 function readQueue(m: WorldModel): number[] {

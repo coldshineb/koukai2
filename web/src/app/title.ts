@@ -43,6 +43,7 @@ export class Title {
     await this.ui.stage.fadeTitleIn();
     this.c.bgm!.playSong(SONG_TITLE);
     if (restart) {
+      this.clearSessionState();
       if (this.c.campaign === "gaiden") await activateCampaign(this.c, "uw2");
       else this.c.state.restoreCurrentState(this.c.initWorld);
     }
@@ -152,7 +153,18 @@ export class Title {
     return 0;
   }
 
+  // 同一窗口的读档和重新开局会复用 GameContext，临时状态不能跟随下一份世界。
+  private clearSessionState(): void {
+    this.c.aiVars = undefined;
+    this.c.landRT = undefined;
+    this.c.innWakeSlot = undefined;
+    this.c.duelHealthBalance = undefined;
+    this.c.events = null;
+    this.c.seaScene?.resetDelegateRouteState(undefined);
+  }
+
   private finishLoad(extraTradeLogs?: ExtraTradeLogRecord[]): void {
+    this.clearSessionState();
     const st = this.c.state!, g = st.model.globals;
     if (Array.isArray(extraTradeLogs)) st.extraTradeLogs = extraTradeLogs;
     completePendingStoryCrew(st.model);

@@ -1,7 +1,7 @@
 // ui/buildings/shipyard.ts — 造船厂一体化工作台与剩余货物分配弹窗
 import { figureheadItems, hullMaterialItems } from "../../data/name_items.ts";
 import { GameConst, ShipSlotFlag, ShipFlag, DailyFlag } from "../../model/flags.ts";
-import { findShipRecord, getPortEcoExtra, heroOrDockSlot, WorldConst } from "../../model/world_helpers.ts";
+import { findFreeFleetSlot, findShipRecord, getPortEcoExtra, heroOrDockSlot, WorldConst } from "../../model/world_helpers.ts";
 import { cleanText, singleLine } from "../../text/text_util.ts";
 import { createScrollMemory } from "../modal_base/stack.ts";
 import { getBuildingArtUrl, syncTabButtons } from "../modal_base/navigation.ts";
@@ -158,14 +158,6 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
           if (t !== null) out.push({ cacheIdx: i, type: t });
         }
         return out;
-      };
-
-      const getFreeFleetSlot = () => {
-        for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
-          const f = b.slotState(i);
-          if (f !== ShipSlotFlag.ACTIVE && f !== ShipSlotFlag.BUILDING) return i;
-        }
-        return -1;
       };
 
       const allocShipRecord = (n: number, slotIdx: number, typeId: number, tmpl: ShipView, stype: ShipTypeView, isTrade: boolean, captainId: number, name: string) => {
@@ -513,9 +505,15 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
             p.textContent = buildDays > 0 ? capMsg(c, 0x105, buildDays) : capMsg(c, 0x106, 0);
             box.appendChild(p);
             if (buildDays === 0) {
+              const tag = b.port | GameConst.DOCKED_CAPTAIN;
+              let buildSlot = -1;
+              for (let i = 0; i < WorldConst.TOTAL_SHIPS; i++) {
+                if (m.crewSlot(i).captain === tag && b.slotState(i) === ShipSlotFlag.BUILDING) { buildSlot = i; break; }
+              }
+              // 王室援助船已经占用了舰队位，可在该位直接交付。普通订单需从船坞调入。
+              const inFleet = buildSlot >= 0 && buildSlot < GameConst.FLEET_SHIPS;
               const needMate = !b.findMate();
-              const fleetFull = fleetSlots.length >= 10;
-              const needPickReplace = needMate || fleetFull;
+              const needPickReplace = needMate || (!inFleet && findFreeFleetSlot(m) < 0);
               if (needPickReplace) {
                 const warn = document.createElement("div");
                 warn.className = "uw2-speech-box";
@@ -539,12 +537,8 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
               delBtn.style.alignSelf = "flex-start";
               delBtn.textContent = "领取新船";
               delBtn.addEventListener("click", () => {
-                let buildSlot = -1;
-                for (let i = 0; i < WorldConst.TOTAL_SHIPS; i++) {
-                  if (m.crewSlot(i).captain === (b.port | GameConst.DOCKED_CAPTAIN) && b.slotState(i) === ShipSlotFlag.BUILDING) { buildSlot = i; break; }
-                }
-                if (buildSlot < 0) return;
-                let targetSlot = getFreeFleetSlot();
+                if (buildSlot < 0 || b.slotState(buildSlot) !== ShipSlotFlag.BUILDING || m.crewSlot(buildSlot).captain !== tag) return;
+                let targetSlot = inFleet ? buildSlot : findFreeFleetSlot(m);
                 let tradeIn = -1;
                 const freeMateId = b.findMate() ? b.deliveryCaptain : m.globals.hero;
                 let capId = freeMateId;
@@ -560,7 +554,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
                 S.flags = (S.flags & ~ShipSlotFlag.BUILDING) | ShipSlotFlag.ACTIVE;
                 M.captain = capId;
                 if (capId !== m.globals.hero) m.person(capId).role = 2;
-                eco.data.buildDays = null;
+                eco.data.buildDays = null;
 
                 let hasLeftovers = false;
                 const leftData = { goods: new Array<number | null>(9).fill(null), amt: new Array<number>(9).fill(0) };
@@ -743,7 +737,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
 
             const freeMateCap = b.findMate() ? b.deliveryCaptain : -1;
             const hasMate = freeMateCap >= 0;
-            const needReplace = !hasMate || fleetSlots.length >= 10;
+            const needReplace = !hasMate || findFreeFleetSlot(m) < 0;
             if (needReplace) {
               const warn = document.createElement("div");
               warn.style.cssText = "font-size:13px;font-weight:700;color:#8a4f11;";
@@ -779,7 +773,7 @@ export async function runDomShipyardWorkbench(b: Buildings): Promise<void> {
               onKickout: () => { kickedOut = true; done(); },
               onRender: render,
               onCommit: (offer, avail, nameTxt) => {
-                const targetSlot = needReplace ? replaceSlot : getFreeFleetSlot();
+                const targetSlot = needReplace ? replaceSlot : findFreeFleetSlot(m);
                 if (targetSlot < 0) return;
                 const capId = needReplace ? m.crewSlot(replaceSlot).captain : freeMateCap;
                 if (capId < 0) return;

@@ -6,6 +6,7 @@ import { DOCK_OFFSETS, LANDING_OFFSETS, USED_SHIPYARD } from "../../data/sea_rul
 import { DiscoveryFlag, SeaFlag2, SkillFlag, PortRegion, Weather, RouteFlag, GameConst } from "../../model/flags.ts";
 import type { PersonView } from "../../model/schema_views.ts";
 import { colonyEntry } from "../../game/list_rows.ts";
+import { withSaveBlocked } from "../../game/save_guard.ts";
 import { WorldConst, appendTradeLog, getPortEcoExtra, heroFleet, isWorldCellExplored, markExploreLocationNode, promoteUsedShipCache, shiftUsedShipCache } from "../../model/world_helpers.ts";
 import { cleanText } from "../../text/text_util.ts";
 import { nameItems } from "../../data/name_items.ts";
@@ -20,24 +21,23 @@ export const dockingMethods = {
     let cx = (Math.trunc(this.wx(F) / SEA_CELL) % SEA_PAGE_COLS) - 1, cy = (Math.trunc(this.wy(F) / SEA_CELL) % SEA_CELL_ROWS) - 1;
     cx = cx < 0 ? 0 : cx > SEA_BUF_MAX_COL ? SEA_BUF_MAX_COL : cx; cy = cy < 0 ? 0 : cy > SEA_BUF_MAX_ROW ? SEA_BUF_MAX_ROW : cy;
     const rx = (this.wx(F) % SEA_PAGE_W) - SEA_CELL * cx, ry = this.wy(F) - SEA_CELL * cy;
-    const passes = preferPortId !== null ? [preferPortId, null] : [null];
-    for (const targetId of passes) {
-      for (const { dx, dy } of T) {
-        const x = dx + rx, y = dy + ry;
-        if (x < 0 || x >= SEA_BUF_W || y < 0 || y >= SEA_BUF_W) continue;
-        const t = this.map[y * SEA_BUF_W + x];
-        if (!isDockTile(t)) continue;
-        const pid = this.portIdAt(this.wx(F) + dx, this.wy(F) + dy);
-        if (pid === null || (targetId !== null && pid !== targetId)) continue;
+    for (const { dx, dy } of T) {
+      const x = dx + rx, y = dy + ry;
+      if (x < 0 || x >= SEA_BUF_W || y < 0 || y >= SEA_BUF_W) continue;
+      const t = this.map[y * SEA_BUF_W + x];
+      if (!isDockTile(t)) continue;
+      const pid = this.portIdAt(this.wx(F) + dx, this.wy(F) + dy);
+      if (pid === null || (preferPortId !== null && pid !== preferPortId)) continue;
+      if (!(await this.askDock(pid))) return;
+      await withSaveBlocked(this.c, async () => {
         g.port = pid;
-        if (!(await this.askDock())) { g.port = null; return; }
         g.seaFlags2 |= SeaFlag2.STOPPED;
         this.resetDelegateRouteState(null);
         appendTradeLog(m, this.c.rt!, 0, g.daysAtSea, 0, 0, g.port);
         await this.arrival();
         await this.enter();
-        if (targetId !== null) return;
-      }
+      });
+      return;
     }
   },
 
@@ -47,10 +47,10 @@ export const dockingMethods = {
     return null;
   },
 
-  async askDock(): Promise<number> {
+  async askDock(portId: number): Promise<number> {
     const message = this.c.message!, menu = this.c.menu!;
     this.b.crewSpeaks();
-    message(MessageId.ConfirmDockAtPort, this.m.currentPort().name);
+    message(MessageId.ConfirmDockAtPort, this.m.port(portId).name);
     const r = await menu.yesNo();
     this.ui.primitives.endTalk();
     return r;
@@ -97,7 +97,7 @@ export const dockingMethods = {
     for (;;) {
       const lv = P.navLevel, need = Math.min(lv, 18) * Math.min(lv, 18) * 30;
       if (need > P.navExp) break;
-      if (lv === 100) { P.navExp = 0; break; }
+      if (lv >= 100) { P.navExp = 0; break; }
       n++; P.navExp = P.navExp - need; P.navLevel = lv + 1;
     }
     if (n) for (let i = 0; i < 4; i++) { const v = P.getStats(i); P.setStats(i, v + Math.min(rng.random(3), 100 - v)); }

@@ -1,5 +1,7 @@
 // ui/expedition_modal/shared.ts — 远征窗口的类型、共享状态、数据访问与数值编辑器
 import { GameConst, SkillFlag, PersonFleet } from "../../model/flags.ts";
+import { captainSlot, enlistCrew, getPartySalaryUnit, setPartySalaryUnit } from "../../model/world_helpers.ts";
+import type { WorldModel } from "../../model/schema_views.ts";
 import { colonyEntry } from "../../game/list_rows.ts";
 import type { MainColony } from "../../text/main_text.ts";
 import type { ScrollMemory } from "../modal_base/stack.ts";
@@ -78,7 +80,7 @@ export const SKILL_ITEMS: Array<[number, string]> = [
   [SkillFlag.NEGOTIATE, "交涉"],
 ];
 export const COUNTRY_NAMES: readonly string[] = UI_STR.countryNames;
-export const ROLE_NAMES = ["提督", "船长", "助手", "会计", "水手长", "水手"];
+export const ROLE_NAMES = ["无职务", "提督", "船长", "助手", "会计", "水手长", "水手"];
 export const RANK_NAMES = ["无爵位", "士爵", "准爵士", "爵士", "准男爵", "男爵", "子爵", "伯爵", "侯爵", "公爵"];
 export const PIRATE_RANK_NAMES: readonly string[] = UI_STR.pirateRanks;
 export const DISC_KIND_NAMES = ["遗迹/历史", "村落/部族", "生物", "植物", "地质奇观", "海兽/传闻", "珍宝", "秘境"];
@@ -161,29 +163,31 @@ function isPersonInParty(m: any, pid: number): boolean {
   return false;
 }
 
-export function setPersonInParty(m: any, pid: number, wantInParty: boolean): boolean {
+export function setPersonInParty(m: WorldModel, pid: number, wantInParty: boolean): boolean {
   if (pid === m.globals.hero) return false;
   const p = m.person(pid);
   if (wantInParty) {
     if (isPersonInParty(m, pid)) return true;
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
       if (m.partyCrew(i) === null) {
-        m.setPartyCrew(i, pid);
-        p.stayPort = null;
-        p.fleet = m.heroPerson().fleet;
-        if (p.role > 5) p.role = 5;
+        enlistCrew(m, i, pid);
         return true;
       }
     }
     return false;
   } else {
+    if (captainSlot(m, pid) >= 0) return false;
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {
       if (m.partyCrew(i) === pid) {
         for (let k = i; k < GameConst.PARTY_SLOTS - 1; k++) {
           m.setPartyCrew(k, m.partyCrew(k + 1));
+          setPartySalaryUnit(m, k, getPartySalaryUnit(m, k + 1));
         }
         m.setPartyCrew(GameConst.PARTY_SLOTS - 1, null);
+        setPartySalaryUnit(m, GameConst.PARTY_SLOTS - 1, 0);
         p.fleet = PersonFleet.ABSENT;
+        p.stayPort = null;
+        p.role = 0;
         return true;
       }
     }

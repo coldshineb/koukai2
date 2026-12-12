@@ -1,7 +1,7 @@
 // ui/expedition_modal/navigators.ts — 航海士页与舰船辅助计算
 import { CANNON_WEIGHTS } from "../../data/port_rules.ts";
 import { figureheadItems, nameItems } from "../../data/name_items.ts";
-import { GameConst, SkillFlag, PersonFace, ShipSlotFlag } from "../../model/flags.ts";
+import { GameConst, SkillFlag, PersonFace, PersonFleet, ShipSlotFlag } from "../../model/flags.ts";
 import { WorldConst, heroOrDockSlot, personPortrait } from "../../model/world_helpers.ts";
 import { calcCargoUsed, calcShipLoadTotal } from "../../domain/fleet.ts";
 import { getPersonPortraitSrc } from "../modal_base/stack.ts";
@@ -20,7 +20,7 @@ export function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
   const admiralSet = new Set<number>();
   for (let f = 0; f < WorldConst.TOTAL_FLEETS; f++) {
     const fl = m.fleet(f);
-    if (fl.admiral < WorldConst.TOTAL_PERSONS) admiralSet.add(fl.admiral);
+    if (fl.admiral !== null && fl.admiral < WorldConst.TOTAL_PERSONS) admiralSet.add(fl.admiral);
   }
 
   const ctrl = document.createElement("div");
@@ -55,7 +55,8 @@ export function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
       const inParty = partySet.has(pid);
       const stay = pv.stayPort;
       if (state.navFilter === "party" && !inParty) continue;
-      if (state.navFilter === "free" && (inParty || stay >= WorldConst.NORMAL_PORTS)) continue;
+      if (state.navFilter === "free" && (inParty || stay === null || stay >= WorldConst.NORMAL_PORTS ||
+        pv.fleet !== PersonFleet.NONE || !(pv.face & PersonFace.ACTIVE) || pv.role !== 0)) continue;
       if (state.navFilter === "admirals" && !admiralSet.has(pid)) continue;
       const gn = decText(ctx, pv.givenName);
       const fn = decText(ctx, pv.familyName);
@@ -82,7 +83,7 @@ export function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
       ? "在队"
       : pv.stayPort !== null && pv.stayPort < WorldConst.NORMAL_PORTS
         ? decText(ctx, m.port(pv.stayPort).name)
-        : `舰队#${pv.fleet}`;
+        : pv.fleet < WorldConst.TOTAL_FLEETS ? `舰队#${pv.fleet}` : "未在港";
     btn.innerHTML = `<span style="font-weight:700;">#${pid} ${rawName || `(${emptyLabel})`}</span>`
       + `<span class="uw2-slot-sub">${ROLE_NAMES[pv.role] ?? "人物"} · ${stayStr} · 航${pv.navLevel}/战${pv.battleLevel}</span>`;
     btn.addEventListener("click", () => { state.selectedPersonId = pid; renderContents(); });
@@ -92,7 +93,7 @@ export function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
   const right = document.createElement("div");
   right.className = "uw2-pane";
   const pid = state.selectedPersonId;
-  if (pid >= 0 && pid < WorldConst.TOTAL_PERSONS) {
+  if (listIds.includes(pid)) {
     const pv = m.person(pid);
     const gn = decText(ctx, pv.givenName);
     const fn = decText(ctx, pv.familyName);
@@ -131,7 +132,8 @@ export function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
       partyBtn.textContent = inParty ? "移出我方队伍" : "召入我方队伍";
       partyBtn.addEventListener("click", () => {
         const ok = setPersonInParty(m, pid, !inParty);
-        syncGameVisuals(ctx, ok ? `已将 ${gn || `#${pid}`} ${inParty ? "移出" : "召入"}我方队伍` : "队伍人数已满");
+        syncGameVisuals(ctx, ok ? `已将 ${gn || `#${pid}`} ${inParty ? "移出" : "召入"}我方队伍`
+          : inParty ? "请先为这艘船更换船长" : "队伍人数已满");
         renderContents();
       });
       btnRow.appendChild(partyBtn);
@@ -200,7 +202,7 @@ export function renderNavigatorsTab(root: HTMLElement, ctx: any): void {
       makeNumEditor("战斗等级", pv.battleLevel, 1, 100, v => { pv.battleLevel = v; }),
       makeNumEditor("航海经验", pv.navExp, 0, 65000, v => { pv.navExp = v; }),
       makeNumEditor("战斗经验", pv.battleExp, 0, 65000, v => { pv.battleExp = v; }),
-      makeNumEditor("停留港ID (255海上)", pv.stayPort, 0, 255, v => { pv.stayPort = v; }),
+      makeNumEditor("停留港ID (255海上)", pv.stayPort ?? 255, 0, 255, v => { pv.stayPort = v === 255 ? null : v; }),
       makeNumEditor("所属舰队ID", pv.fleet, 0, 255, v => { pv.fleet = v; }),
     );
     metaBox.appendChild(metaFields);

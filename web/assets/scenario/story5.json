@@ -433,34 +433,11 @@
                                             {"op": "say", "win": 2, "face": 4, "text": "那么，这张地图指示的地方只藏着那枚金质奖章，是吗？", "wait": true},
                                             {"op": "say", "win": 0, "text": "啊，大概是吧。但是如果真的找到了的话，2000金币也是便宜的，只是你先得找到它。", "wait": true},
                                             {"op": "say", "win": 2, "face": 4, "text": "哼，我还是被引上钩了。啊，你等着瞧吧，我一定找出来给你看看。", "wait": true},
-                                            {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": 0},
+                                            {"op": "find_item_discovery", "item": 97, "result": "local.pietroDiscoveryId"},
                                             {
-                                              "op": "loop",
-                                              "body": [
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240}},
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryItem"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "item"}}},
-                                                {
-                                                  "op": "if",
-                                                  "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryFlags"}, "right": 128},
-                                                  "then": [
-                                                    {
-                                                      "op": "if",
-                                                      "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryItem"}, "right": 97},
-                                                      "then": [
-                                                        {"op": "break"}
-                                                      ],
-                                                      "else": [
-                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
-                                                        {"op": "continue"}
-                                                      ]
-                                                    }
-                                                  ],
-                                                  "else": [
-                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
-                                                    {"op": "continue"}
-                                                  ]
-                                                }
-                                              ]
+                                              "op": "if",
+                                              "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 255},
+                                              "then": [{"op": "return0"}, {"op": "stop"}]
                                             },
                                             {"op": "assign", "to": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "expression": {"arithmetic": "or", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 32}},
                                             {"op": "assign", "to": {"property": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot2"}, "collection": "party", "property": "inventory[0]"}}}}, "expression": 87},
@@ -468,34 +445,11 @@
                                             {"op": "exit", "target": "L_549"}
                                           ],
                                           "else": [
-                                            {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": 0},
+                                            {"op": "find_item_discovery", "item": 97, "result": "local.pietroDiscoveryId"},
                                             {
-                                              "op": "loop",
-                                              "body": [
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240}},
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryItem"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "item"}}},
-                                                {
-                                                  "op": "if",
-                                                  "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryFlags"}, "right": 128},
-                                                  "then": [
-                                                    {
-                                                      "op": "if",
-                                                      "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryItem"}, "right": 97},
-                                                      "then": [
-                                                        {"op": "break"}
-                                                      ],
-                                                      "else": [
-                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
-                                                        {"op": "continue"}
-                                                      ]
-                                                    }
-                                                  ],
-                                                  "else": [
-                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
-                                                    {"op": "continue"}
-                                                  ]
-                                                }
-                                              ]
+                                              "op": "if",
+                                              "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 255},
+                                              "then": [{"op": "return0"}, {"op": "stop"}]
                                             },
                                             {"op": "assign", "to": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "expression": {"arithmetic": "or", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 32}},
                                             {"op": "assign", "to": {"property": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot2"}, "collection": "party", "property": "inventory[0]"}}}}, "expression": 87},
@@ -519,34 +473,11 @@
                                             {"op": "say", "win": 2, "face": 4, "text": "那么，这张地图指示的地方只藏着那枚金质奖章，是吗？", "wait": true},
                                             {"op": "say", "win": 0, "text": "啊，大概是吧。但是如果真的找到了的话，2000金币也是便宜的，只是你先得找到它。", "wait": true},
                                             {"op": "say", "win": 2, "face": 4, "text": "哼，我还是被引上钩了。啊，你等着瞧吧，我一定找出来给你看看。", "wait": true},
-                                            {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": 0},
+                                            {"op": "find_item_discovery", "item": 97, "result": "local.pietroDiscoveryId"},
                                             {
-                                              "op": "loop",
-                                              "body": [
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240}},
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryItem"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "item"}}},
-                                                {
-                                                  "op": "if",
-                                                  "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryFlags"}, "right": 128},
-                                                  "then": [
-                                                    {
-                                                      "op": "if",
-                                                      "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryItem"}, "right": 97},
-                                                      "then": [
-                                                        {"op": "break"}
-                                                      ],
-                                                      "else": [
-                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
-                                                        {"op": "continue"}
-                                                      ]
-                                                    }
-                                                  ],
-                                                  "else": [
-                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
-                                                    {"op": "continue"}
-                                                  ]
-                                                }
-                                              ]
+                                              "op": "if",
+                                              "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 255},
+                                              "then": [{"op": "return0"}, {"op": "stop"}]
                                             },
                                             {"op": "assign", "to": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "expression": {"arithmetic": "or", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 32}},
                                             {"op": "assign", "to": {"property": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot2"}, "collection": "party", "property": "inventory[0]"}}}}, "expression": 87},
@@ -554,34 +485,11 @@
                                             {"op": "exit", "target": "L_549"}
                                           ],
                                           "else": [
-                                            {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": 0},
+                                            {"op": "find_item_discovery", "item": 97, "result": "local.pietroDiscoveryId"},
                                             {
-                                              "op": "loop",
-                                              "body": [
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240}},
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryItem"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "item"}}},
-                                                {
-                                                  "op": "if",
-                                                  "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryFlags"}, "right": 128},
-                                                  "then": [
-                                                    {
-                                                      "op": "if",
-                                                      "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryItem"}, "right": 97},
-                                                      "then": [
-                                                        {"op": "break"}
-                                                      ],
-                                                      "else": [
-                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
-                                                        {"op": "continue"}
-                                                      ]
-                                                    }
-                                                  ],
-                                                  "else": [
-                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
-                                                    {"op": "continue"}
-                                                  ]
-                                                }
-                                              ]
+                                              "op": "if",
+                                              "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 255},
+                                              "then": [{"op": "return0"}, {"op": "stop"}]
                                             },
                                             {"op": "assign", "to": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "expression": {"arithmetic": "or", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 32}},
                                             {"op": "assign", "to": {"property": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot2"}, "collection": "party", "property": "inventory[0]"}}}}, "expression": 87},
@@ -969,34 +877,11 @@
                                                         }
                                                       ]
                                                     },
-                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": 0},
+                                                    {"op": "find_item_discovery", "item": 98, "result": "local.pietroDiscoveryId"},
                                                     {
-                                                      "op": "loop",
-                                                      "body": [
-                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240}},
-                                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryItem"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "item"}}},
-                                                        {
-                                                          "op": "if",
-                                                          "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryFlags2"}, "right": 128},
-                                                          "then": [
-                                                            {
-                                                              "op": "if",
-                                                              "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryItem"}, "right": 98},
-                                                              "then": [
-                                                                {"op": "break"}
-                                                              ],
-                                                              "else": [
-                                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
-                                                                {"op": "continue"}
-                                                              ]
-                                                            }
-                                                          ],
-                                                          "else": [
-                                                            {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
-                                                            {"op": "continue"}
-                                                          ]
-                                                        }
-                                                      ]
+                                                      "op": "if",
+                                                      "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 255},
+                                                      "then": [{"op": "return0"}, {"op": "stop"}]
                                                     },
                                                     {"op": "assign", "to": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "expression": {"arithmetic": "or", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 32}},
                                                     {"op": "assign", "to": {"property": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot"}, "collection": "party", "property": "inventory[0]"}}}}, "expression": 88},
@@ -1125,34 +1010,11 @@
                                             }
                                           ]
                                         },
-                                        {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": 0},
+                                        {"op": "find_item_discovery", "item": 98, "result": "local.pietroDiscoveryId"},
                                         {
-                                          "op": "loop",
-                                          "body": [
-                                            {"op": "assign", "to": {"variable": "local.pietroDiscoveryFlags2"}, "expression": {"arithmetic": "and", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 240}},
-                                            {"op": "assign", "to": {"variable": "local.pietroDiscoveryItem"}, "expression": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "item"}}},
-                                            {
-                                              "op": "if",
-                                              "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryFlags2"}, "right": 128},
-                                              "then": [
-                                                {
-                                                  "op": "if",
-                                                  "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryItem"}, "right": 98},
-                                                  "then": [
-                                                    {"op": "break"}
-                                                  ],
-                                                  "else": [
-                                                    {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
-                                                    {"op": "continue"}
-                                                  ]
-                                                }
-                                              ],
-                                              "else": [
-                                                {"op": "assign", "to": {"variable": "local.pietroDiscoveryId"}, "expression": {"arithmetic": "add", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 1}},
-                                                {"op": "continue"}
-                                              ]
-                                            }
-                                          ]
+                                          "op": "if",
+                                          "predicate": {"compare": "eq", "left": {"variableValue": "local.pietroDiscoveryId"}, "right": 255},
+                                          "then": [{"op": "return0"}, {"op": "stop"}]
                                         },
                                         {"op": "assign", "to": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "expression": {"arithmetic": "or", "left": {"property": {"collection": "discoveries", "index": {"variableValue": "local.pietroDiscoveryId"}, "property": "flags"}}, "right": 32}},
                                         {"op": "assign", "to": {"property": {"collection": "party", "index": 0, "property": "inventory[0]", "memberIndex": {"arrayMember": {"entity": {"variableValue": "local.pietroInventorySlot"}, "collection": "party", "property": "inventory[0]"}}}}, "expression": 88},

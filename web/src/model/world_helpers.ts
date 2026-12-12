@@ -9,7 +9,7 @@ import {
   WorldModel,
 } from "./schema_views.ts";
 import { copyNamedFields } from "./named_state.ts";
-import { GameConst, ShipSlotFlag, SeaWind } from "./flags.ts";
+import { FleetFlag, GameConst, PersonFace, ShipSlotFlag, SeaWind } from "./flags.ts";
 
 export const WorldConst = {
   NORMAL_PORTS: 100,
@@ -29,6 +29,29 @@ export const WorldConst = {
 /** 舰队内第 slot 艘船的船位视图 (0..9) */
 export function fleetShipSlot(fleet: FleetView, slot: number): ShipSlotView {
   return fleet.shipSlot(slot);
+}
+
+/** 战力由现役船的耐久总和决定，船坞和在建船不计入。 */
+export function fleetStrength(fl: FleetView): number {
+  let sum = 0;
+  for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
+    const ship = fleetShipSlot(fl, i);
+    if ((ship.flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE) sum += ship.durability;
+  }
+  return Math.trunc((sum + 4) / 5);
+}
+
+export function updateFleetStrength(fl: FleetView): void {
+  fl.strength = fleetStrength(fl);
+  if (!fl.strength) fl.flags &= ~FleetFlag.AT_SEA;
+}
+
+/** 预设和旧档中可能未写入战力。初始化时保留现有值和剧情舰队的出航状态。 */
+export function fillMissingFleetStrengths(m: WorldModel): void {
+  for (let i = 0; i < WorldConst.TOTAL_FLEETS; i++) {
+    const fl = m.fleet(i);
+    if (!fl.strength && (fl.flags & FleetFlag.AT_SEA)) fl.strength = fleetStrength(fl);
+  }
 }
 
 /** 业务引用使用稳定实体编号，不包含原版内存地址。 */
@@ -92,6 +115,42 @@ export function findShipRecord(m: WorldModel, tradeSlot = -1): number {
     if (current < PERSONAL_SHIP_RECORDS && !reserved.has(current)) return current;
   }
   return unclaimedShipRecords(m, reserved)[0] ?? -1;
+}
+
+/** 舰队位也能被外港的在建船占用，不能按现役船只数量判断是否有空位。 */
+export function findFreeFleetSlot(m: WorldModel): number {
+  for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
+    const state = heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK;
+    if (state !== ShipSlotFlag.ACTIVE && state !== ShipSlotFlag.BUILDING) return i;
+  }
+  return -1;
+}
+
+/** 王室援助和剧情赠船共用。先确认船位与独立记录均可用，再修改舰队。 */
+export function prepareGrantedShip(m: WorldModel, type: number, port: number, replaceSlot?: number) {
+  const slot = replaceSlot ?? findFreeFleetSlot(m);
+  if (!Number.isInteger(slot) || slot < 0 || slot >= GameConst.FLEET_SHIPS) return null;
+  const sv = heroShipSlot(m, slot), cs = m.crewSlot(slot);
+  const state = sv.flags & ShipSlotFlag.STATE_MASK;
+  if (state === ShipSlotFlag.BUILDING) return null;
+  const replacing = state === ShipSlotFlag.ACTIVE;
+  const record = findShipRecord(m, replacing ? slot : -1);
+  if (record < 0) return null;
+
+  const captain = replacing ? cs.captain : null;
+  const stype = m.shipType(type), tmpl = m.ship(type + WorldConst.TOTAL_SHIPS);
+  const ship = m.ship(record), durability = Math.trunc(9 * stype.durability / 10);
+  sv.maxDurability = sv.durability = durability;
+  sv.turn = stype.turn; sv.propulsion = stype.propulsion;
+  sv.guns = 0; sv.crew = 0; sv.ship = record; sv.flags = ShipSlotFlag.BUILDING;
+  cs.water = 0; cs.food = 0; cs.material = 0; cs.ammo = 0;
+  cs.navRatio = 25; cs.lookRatio = 50; cs.captain = port | GameConst.DOCKED_CAPTAIN; cs.loadTotal = 0;
+  for (let k = 0; k < GameConst.CARGO_SLOTS; k++) {
+    cs.setCargoGoods(k, null); cs.setCargoAmts(k, 0);
+  }
+  ship.maxGuns = tmpl.maxGuns; ship.type = type; ship.flags = tmpl.flags; ship.maxCrew = tmpl.maxCrew;
+  ship.maxCargo = stype.capacity - ship.maxGuns - ship.maxCrew;
+  return { slot, record, captain };
 }
 
 /** 头像渲染只接收实际需要的业务字段。 */
@@ -229,16 +288,46 @@ export function inventoryItems(m: WorldModel): number[] {
   return L;
 }
 
+/** 入队前由调用方确认空位。原提督离开后，旧舰队留船等候重新指派。 */
+export function enlistCrew(m: WorldModel, slot: number, id: number, stayPort: number | null = null): void {
+  const person = m.person(id), fleet = m.heroPerson().fleet;
+  if (person.fleet < WorldConst.TOTAL_FLEETS && person.fleet !== fleet) {
+    const old = m.fleet(person.fleet);
+    if (old.admiral === id) {
+      old.flags &= ~FleetFlag.AT_SEA;
+      old.admiral = null;
+    }
+  }
+  m.setPartyCrew(slot, id);
+  person.face |= PersonFace.ACTIVE;
+  person.role = 6;
+  person.fleet = fleet;
+  person.stayPort = stayPort;
+}
+
+export function captainSlot(m: WorldModel, person: number): number {
+  for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
+    if ((heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE && m.crewSlot(i).captain === person) return i;
+  }
+  return -1;
+}
+
+/** 无船开局可以存档，调换船长中途不能留下无旗舰的舰队。 */
+export function needsCommandShip(m: WorldModel): boolean {
+  let active = false;
+  for (let i = 0; i < GameConst.FLEET_SHIPS; i++) {
+    if ((heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
+    if (m.crewSlot(i).captain === m.globals.hero) return false;
+    active = true;
+  }
+  return active;
+}
+
 /** 收集可用作新船船长的人选：主角未任船长时列入主角，再加职务 > 2 的随行同伴 */
 export function collectAvailableCaptains(m: WorldModel): number[] {
   const heroId = m.globals.hero;
   const list: number[] = [];
-  let i = 0;
-  for (; i < GameConst.FLEET_SHIPS; i++) {
-    if ((heroShipSlot(m, i).flags & ShipSlotFlag.STATE_MASK) === 0) continue;
-    if (m.crewSlot(i).captain === heroId) break;
-  }
-  if (i === GameConst.FLEET_SHIPS) list.push(heroId);
+  if (captainSlot(m, heroId) < 0) list.push(heroId);
   for (let k = 0; k < GameConst.PARTY_SLOTS; k++) {
     const n = m.partyCrew(k);
     if (n !== null && m.person(n).role > 2) list.push(n);

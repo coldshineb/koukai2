@@ -1,7 +1,7 @@
 import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/palace.ts — 王宫一体化工作台
 import { GameConst, ShipSlotFlag, Portrait, PersonFace, PortRegion, WorkFlag, ItemId } from "../../model/flags.ts";
-import { getCountryExtra } from "../../model/world_helpers.ts";
+import { findShipRecord, getCountryExtra } from "../../model/world_helpers.ts";
 import { getWorkState } from "../../model/story/business.ts";
 import { mainEnding } from "../../app/endgame.ts";
 import { cleanText } from "../../text/text_util.ts";
@@ -387,7 +387,8 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
           shipBtn.textContent = PALACE_ACTIONS.shipAid;
           shipBtn.addEventListener("click", () => {
             if (!country.aidShipCount) { notice = capMsg(c, 0x1cd); render(); return; }
-            if (!((b.freeSlotList()[0] ?? -1) >= 10) || b.fleetSlots().length >= GameConst.FLEET_SHIPS) {
+            const free = b.freeSlotList();
+            if (!free.some(slot => slot >= GameConst.FLEET_SHIPS) || !free.some(slot => slot < GameConst.FLEET_SHIPS) || findShipRecord(m) < 0) {
               notice = capMsg(c, 0x213);
               render();
               return;
@@ -453,9 +454,15 @@ export async function runDomPalaceWorkbench(palace: Palace): Promise<void> {
             okBtn.addEventListener("click", () => {
               const trimmed = inp.value.trim();
               const name = trimmed || tmpl.name;
-              const shipIdx = palace.makeShip(country.aidShipType);
+              const shipIdx = country.aidShipCount ? palace.makeShip(country.aidShipType) : null;
+              if (shipIdx === null) {
+                aidNamingOpen = false;
+                notice = capMsg(c, 0x213);
+                render();
+                return;
+              }
               country.aidShipCount--;
-              if (typeof shipIdx === "number") m.ship(shipIdx).name = name;
+              m.ship(shipIdx).name = name;
               b.p.panels();
               aidNamingOpen = false;
               notice = `${capMsg(c, 0x228)}\n${capMsg(c, 0x1cf)}`;

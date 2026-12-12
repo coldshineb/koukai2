@@ -79,7 +79,8 @@ export type StoryStep =
   | { readonly op: "cargo_free"; readonly result: StoryVariable }
   | { readonly op: "cargo_load"; readonly goods: StoryExpression; readonly amount: StoryExpression }
   | { readonly op: "cargo_unload"; readonly goods: StoryExpression; readonly amount: StoryVariable }
-  | { readonly op: "ship_new"; readonly type: number }
+  | { readonly op: "find_item_discovery"; readonly item: StoryExpression; readonly lastItem?: number; readonly foundOnly?: true; readonly result: StoryVariable }
+  | { readonly op: "ship_new"; readonly type: number; readonly replaceSlot?: number }
   | { readonly op: "ship_name"; readonly text: string }
   | { readonly op: "crew_join"; readonly person: number; readonly personName?: string }
   | { readonly op: "barmaid_love"; readonly girl: number; readonly girlName?: string; readonly amount: number }

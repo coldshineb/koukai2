@@ -208,8 +208,15 @@ export const controlMethods = {
     F.destX = x; F.destY = y;
     const pickedPid = this.portIdAt(x, y);
     this.resetDelegateRouteState(pickedPid);
-    if (pickedPid !== null) { const W = this.ptLocal(x, y); this.nearSea(F, W); F.destX = W.x; F.destY = W.y; }
-    F.routeFlags = RouteFlag.NEEDS_ROUTE | RouteFlag.TO_DESTINATION;
+    if (pickedPid !== null && !this.heroFixDelegate(F)) {
+      const W = this.ptLocal(x, y);
+      if (this.nearSea(F, W)) { F.destX = W.x; F.destY = W.y; }
+    }
+    // 点中港口时也先找航线，强制直驶会在隔岸港口反复撞向海岸。
+    if (pickedPid !== null && this.heroFixDelegate(F)) {
+      F.mission = 0;
+      F.routeFlags = RouteFlag.NEEDS_ROUTE;
+    } else F.routeFlags = RouteFlag.NEEDS_ROUTE | RouteFlag.TO_DESTINATION;
     g.seaFlags2 = (g.seaFlags2 & ~SeaFlag2.STOPPED) | SeaFlag2.DELEGATED;
     return 1;
   },
@@ -221,12 +228,12 @@ export const controlMethods = {
     if (!(f & SeaFlag2.AUTO_MASK)) return f & SeaFlag2.STOPPED ? 8 : F.dir;
     const fix = this.heroFixDelegate(F);
     const targetPid = fix ? this.resolveDelegatedPortId(F) : null;
-    if ((fix && this.isAtTargetDockRing(F, targetPid)) || (F.x === F.destX && F.y === F.destY)) {
+    if (targetPid !== null ? this.isAtTargetDockRing(F, targetPid) : F.x === F.destX && F.y === F.destY) {
       await this.dock(targetPid); 
       g.seaFlags2 &= ~SeaFlag2.DELEGATED;
       this.resetDelegateRouteState(null);
       if (g.port !== null) return 0;
-      await this.chooseDest();
+      if (!(await this.chooseDest())) return 8;
     }
     let dir = this.autoSteer(F);
     if (dir > 7 && this.navFixEnabled()) {

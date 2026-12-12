@@ -1,10 +1,10 @@
 // scenes/battle/talk.ts — NavalBattle: 对话窗、交涉与逃走
 // 这组方法由 battle.ts 的 mixinMethods 挂到 NavalBattle.prototype 上； 方法里的 this 即 NavalBattle（ThisType）。
 import type { NavalBattle } from "../battle.ts";
-import { MenuId, PersonFleet, ShipSlotFlag, PersonFace } from "../../model/flags.ts";
+import { GameConst, MenuId, PersonFleet, ShipSlotFlag, PersonFace } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import type { PersonView } from "../../model/schema_views.ts";
-import { heroShipSlot, personByRef } from "../../model/world_helpers.ts";
+import { heroShipSlot, personByRef, setPartySalaryUnit } from "../../model/world_helpers.ts";
 import { BattleEndReason } from "./types.ts";
 import { BattleCell } from "../../model/battle_state.ts";
 
@@ -144,7 +144,10 @@ export const talkMethods = {
   // 主角舰队第 i 艘的船长离队
   leave(i: number): void {
     const m = this.m, M = m.crewSlot(i), cap = M.captain, P = m.person(cap);
-    for (let k = 0; k < 30; k++) if (m.partyCrew(k) === cap) m.setPartyCrew(k, null);
+    for (let k = 0; k < GameConst.PARTY_SLOTS; k++) if (m.partyCrew(k) === cap) {
+      m.setPartyCrew(k, null);
+      setPartySalaryUnit(m, k, 0);
+    }
     this.sea.b.removeShip(i);
     P.role = 0; P.fleet = PersonFleet.NONE; P.stayPort = this.rnd(54) + 3;
   },

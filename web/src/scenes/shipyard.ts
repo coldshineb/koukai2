@@ -1,6 +1,7 @@
 // scenes/shipyard.ts — 造船厂状态与折抵/余货桥接 (现代工作台逻辑见 ui/buildings/shipyard.ts)
 import { GameConst, ShipSlotFlag, DailyFlag } from "../model/flags.ts";
 import { addCashClamped, heroOrDockSlot } from "../model/world_helpers.ts";
+import { withSaveBlocked } from "../game/save_guard.ts";
 import type { Buildings } from "./buildings.ts";
 
 export interface ShipyardLeftovers {
@@ -23,11 +24,12 @@ export class ShipyardMethods {
   }
 
   async leftovers(this: Buildings, left: ShipyardLeftovers): Promise<unknown> {
-    return this.ui.workbenches.runLeftovers?.(this, left.goods, left.amt);
+    return this.distribute(left.goods, left.amt);
   }
 
   async distribute(this: Buildings, lg: (number | null)[], la: Uint16Array | number[]): Promise<unknown> {
-    return this.ui.workbenches.runLeftovers?.(this, lg, la);
+    // 尚未装船的物资只存在于分配窗口，在玩家确认装船或放弃前不能截取存档。
+    return withSaveBlocked(this.c, async () => this.ui.workbenches.runLeftovers?.(this, lg, la));
   }
 
   // 折抵船 (tradeSlot) 的炮、水手、补给与货物
