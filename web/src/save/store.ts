@@ -56,7 +56,29 @@ function openIdb(): Promise<IDBDatabase | null> {
   });
 }
 
-async function readIdbBundle(): Promise<SaveBundle | null> {
+type SlotKey = SaveSlot["slotIndex"];
+interface IdbSnapshot {
+  // 事务比对使用读取时的原始内容。可用的存档库可能已剔除无法读取的槽位。
+  raw: string | undefined;
+  bundle: SaveBundle | null;
+  rejected: SlotKey[];
+}
+
+function inspectIdb(value: unknown): IdbSnapshot {
+  const raw = JSON.stringify(value);
+  const rejected: SlotKey[] = [];
+  if (!isSaveBundle(value)) return { raw, bundle: null, rejected };
+  const check = (slot: SaveSlot | null, key: SlotKey): SaveSlot | null => {
+    if (slot === null) return null;
+    try { return validateSaveSlot(slot); }
+    catch { rejected.push(key); return null; }
+  };
+  const bundle = { ...value, slots: value.slots.map(check), autoSave: check(value.autoSave, "auto") };
+  // 全部不兼容时让其他镜像接管，不能把损坏的库当作一次新的清空操作。
+  return { raw, bundle: rejected.length && !countFilledSlots(bundle) ? null : bundle, rejected };
+}
+
+async function readIdbSnapshot(): Promise<IdbSnapshot | null> {
   const db = await openIdb();
   if (!db) return null;
   return new Promise(resolve => {
@@ -64,8 +86,8 @@ async function readIdbBundle(): Promise<SaveBundle | null> {
       const tx = db.transaction(IDB_STORE, "readonly");
       const req = tx.objectStore(IDB_STORE).get(SAVE_STORAGE_KEY);
       req.onsuccess = () => {
-        const val = req.result;
-        resolve(parseBundleSafe(JSON.stringify(val)));
+        try { resolve(inspectIdb(req.result)); }
+        catch { resolve(null); }
       };
       req.onerror = () => resolve(null);
       tx.onabort = () => resolve(null);
@@ -77,8 +99,9 @@ async function readIdbBundle(): Promise<SaveBundle | null> {
   });
 }
 
-// 可选的 expected 是刚读出的 IDB 快照；在同一 readwrite 事务中比较并写入。
-async function writeIdbBundle(bundle: SaveBundle, expected?: SaveBundle | null): Promise<"saved" | "failed" | "changed"> {
+// 读取失败和确认不存在是两种情况。未读到快照时不能盲写覆盖已有记录。
+async function writeIdbBundle(bundle: SaveBundle, expected: IdbSnapshot | null): Promise<"saved" | "failed" | "changed"> {
+  if (!expected) return "failed";
   const db = await openIdb();
   if (!db) return "failed";
   return new Promise(resolve => {
@@ -87,12 +110,14 @@ async function writeIdbBundle(bundle: SaveBundle, expected?: SaveBundle | null):
       let changed = false;
       tx.oncomplete = () => { db.close(); resolve("saved"); };
       tx.onabort = tx.onerror = () => { db.close(); resolve(changed ? "changed" : "failed"); };
-      if (expected === undefined) { store.put(bundle, SAVE_STORAGE_KEY); return; }
       const get = store.get(SAVE_STORAGE_KEY);
       get.onsuccess = () => {
-        const current = isSaveBundle(get.result) ? get.result : null;
-        if (JSON.stringify(current) !== JSON.stringify(expected)) { changed = true; tx.abort(); }
-        else store.put(bundle, SAVE_STORAGE_KEY);
+        if (JSON.stringify(get.result) !== expected.raw) { changed = true; tx.abort(); return; }
+        // 保留无法加载的原库，与修复后的主记录同生效、同回滚。
+        if (get.result !== undefined && (!expected.bundle || expected.rejected.length)) {
+          store.add(get.result, `${SAVE_STORAGE_KEY}.recovery.${Date.now()}`);
+        }
+        store.put(bundle, SAVE_STORAGE_KEY);
       };
     } catch { db.close(); resolve("failed"); }
   });
@@ -132,7 +157,6 @@ function pickBestBundle(candidates: Array<SaveBundle | null>): SaveBundle | null
   return best;
 }
 
-type SlotKey = SaveSlot["slotIndex"];
 type SlotWrite = { key: SlotKey; value: SaveSlot | null };
 
 function readLocalBundle(): SaveBundle | null {
@@ -145,6 +169,20 @@ function writeLocalBundle(json: string): boolean {
 }
 
 const at = (b: SaveBundle, k: SlotKey) => (k === "auto" ? b.autoSave : b.slots[k]) ?? null;
+
+function latestBundle(file: SaveBundle | null, idb: IdbSnapshot | null, local: SaveBundle | null, live: SaveBundle | null = null): SaveBundle | null {
+  const db = idb?.bundle ?? null;
+  if (db && idb?.rejected.length) {
+    // 只补校验失败的槽位，保留玩家主动删除的空位。
+    const mirror = pickBestBundle([file, local, live]);
+    if (mirror) for (const key of idb.rejected) {
+      if (key === "auto") db.autoSave = mirror.autoSave;
+      else db.slots[key] = at(mirror, key);
+    }
+  }
+  return pickBestBundle([file, db, local, live]);
+}
+
 function applySlots(base: SaveBundle, writes: SlotWrite[], heroId?: number): SaveBundle {
   const next = { ...base, slots: base.slots.slice(), heroId: heroId ?? base.heroId };
   for (const { key, value } of writes) {
@@ -198,9 +236,9 @@ export class SaveStore {
    */
   static async open(hero = 0): Promise<SaveStore> {
     const ls = getBrowserStorage();
-    const [nativeRaw, idbBundle] = await Promise.all([
+    const [nativeRaw, idb] = await Promise.all([
       readNativeSavesJson(),
-      readIdbBundle(),
+      readIdbSnapshot(),
     ]);
     const fileBundle = parseBundleSafe(nativeRaw);
     const lsBundle = (() => {
@@ -213,14 +251,14 @@ export class SaveStore {
       }
     })();
 
-    const bestBundle = pickBestBundle([fileBundle, idbBundle, lsBundle]);
+    const bestBundle = latestBundle(fileBundle, idb, lsBundle);
     if (bestBundle) {
       const store = new SaveStore(bestBundle);
       const needsNative = Boolean(getNativeStorage()?.writeSaves && bestBundle !== fileBundle);
       const needsBrowser =
-        !idbBundle ||
+        !idb?.bundle || idb.rejected.length > 0 ||
         !lsBundle ||
-        idbBundle.updatedAt !== bestBundle.updatedAt ||
+        idb.bundle.updatedAt !== bestBundle.updatedAt ||
         lsBundle.updatedAt !== bestBundle.updatedAt;
       if (needsNative || needsBrowser) {
         await store.commitSlots([]).catch(e => console.warn("存档镜像同步失败:", e));
@@ -239,9 +277,9 @@ export class SaveStore {
   private commitSlots(writes: SlotWrite[], heroId?: number, expected?: SaveImportItem[]): Promise<void> {
     return withSaveLock(async () => {
       for (let attempt = 0; attempt < 3; attempt++) {
-        const [native, idb] = await Promise.all([readNativeSavesJson(), readIdbBundle()]);
+        const [native, idb] = await Promise.all([readNativeSavesJson(), readIdbSnapshot()]);
         const file = parseBundleSafe(native);
-        const latest = pickBestBundle([file, idb, readLocalBundle(), this.bundle])!;
+        const latest = latestBundle(file, idb, readLocalBundle(), this.bundle)!;
         if (expected) {
           checkTargets(this.bundle, expected);
           try { checkTargets(latest, expected); }

@@ -20,7 +20,7 @@ fs.writeFileSync(
 export { GameState } from "../../web/src/model/state.ts";
 export { GameClock } from "../../web/src/app/clock.ts";
 export { systemMethods } from "../../web/src/scenes/commands/system.ts";
-export { SaveStore } from "../../web/src/save/store.ts";
+export { SAVE_STORAGE_KEY, SaveStore } from "../../web/src/save/store.ts";
 export { createEmptyBundle, createNamedSaveSlot } from "../../web/src/save/format.ts";
 export { loadPrefs, savePrefs } from "../../web/src/platform/prefs.ts";
 export { getNativePlatform, exportViaNativeDialog } from "../../web/src/platform/storage_bridge.ts";
@@ -142,6 +142,110 @@ await test("Historical browser save key is never read or overwritten", async () 
     assert.equal(ls._map.get("uw2.saves.v2"), historic);
     assert.equal(JSON.parse(ls._map.get("uw2.saves.v4")).format, "uw2-save-v4");
   } finally { delete globalThis.localStorage; }
+});
+
+// 模拟异步读事务与原子读写事务。触发写前变更时不创建新的浏览器窗口。
+async function withBrowserDb(initial, testBody) {
+  const key = M.SAVE_STORAGE_KEY, records = new Map([[key, structuredClone(initial)]]);
+  const local = makeMemoryLocalStorage();
+  const overrides = { beforeWrite: null };
+  const request = read => {
+    const req = {};
+    setImmediate(() => { req.result = read(); req.onsuccess(); });
+    return req;
+  };
+  const db = {
+    close() {},
+    transaction(name, mode) {
+      assert.equal(name, "bundles");
+      if (mode === "readwrite") overrides.beforeWrite?.();
+      const writes = new Map();
+      const tx = {
+        abort() { tx.aborted = true; setImmediate(() => tx.onabort()); },
+        objectStore: () => ({
+          get: k => request(() => structuredClone(records.get(k))),
+          add(value, k) {
+            assert.ok(!records.has(k));
+            writes.set(k, structuredClone(value));
+          },
+          put(value, k) {
+            writes.set(k, structuredClone(value));
+            setImmediate(() => {
+              if (tx.aborted) return;
+              for (const [slot, v] of writes) records.set(slot, v);
+              tx.oncomplete();
+            });
+          },
+        }),
+      };
+      return tx;
+    },
+  };
+  globalThis.localStorage = local;
+  globalThis.indexedDB = { open: () => request(() => db) };
+  try { await testBody({ key, records, local, overrides }); }
+  finally { delete globalThis.indexedDB; delete globalThis.localStorage; }
+}
+
+await test("an incompatible IndexedDB auto slot cannot lock all manual saves in a single tab", async () => {
+  const state = newState().captureNamedState(), broken = M.createEmptyBundle();
+  broken.slots[0] = M.createNamedSaveSlot(0, state);
+  broken.autoSave = M.createNamedSaveSlot("auto", state);
+  broken.autoSave.state.globals.obsoleteSetting = 1;
+  await withBrowserDb(broken, async ({ key, records, local }) => {
+    local.setItem(key, JSON.stringify(broken));
+    const store = await M.SaveStore.open();
+    await store.saveNamed(1, state);
+    assert.deepEqual(store.getSlot(0), broken.slots[0]);
+    assert.equal(store.bundle.autoSave, null);
+    const backups = [...records].filter(([k]) => k !== key);
+    assert.equal(backups.length, 1);
+    assert.deepEqual(backups[0][1], broken);
+    await assert.rejects(store.importBufferDurably(new TextEncoder().encode(JSON.stringify(broken))));
+    await Promise.all([store.saveNamed("auto", state), store.saveNamed(12, state)]);
+    local.setItem = () => { throw Error("quota"); };
+    await store.saveNamed(2, state);
+    const reopened = await M.SaveStore.open();
+    for (const slot of [0, 1, 2, 12, "auto"]) assert.deepEqual(reopened.loadNamed(slot), state);
+    assert.equal(records.size, 2);
+  });
+});
+
+await test("a wholly unreadable IndexedDB bundle is archived even with no usable mirror", async () => {
+  const state = newState().captureNamedState(), broken = M.createEmptyBundle();
+  broken.slots[0] = M.createNamedSaveSlot(0, state);
+  broken.slots[0].summary.money++;
+  await withBrowserDb(broken, async ({ key, records }) => {
+    const store = await M.SaveStore.open();
+    await store.saveNamed(0, state);
+    assert.deepEqual(records.get(key).slots[0], store.getSlot(0));
+    assert.deepEqual([...records.values()][1], broken);
+  });
+});
+
+await test("IndexedDB fills only rejected slots from the mirror and retries a real change", async () => {
+  const state = newState().captureNamedState(), mirror = M.createEmptyBundle();
+  mirror.slots[0] = M.createNamedSaveSlot(0, state);
+  mirror.autoSave = M.createNamedSaveSlot("auto", state);
+  const db = structuredClone(mirror);
+  db.slots[0] = null;
+  db.slots[1] = M.createNamedSaveSlot(1, state);
+  db.autoSave.summary.money++;
+  db.updatedAt = new Date(Date.parse(mirror.updatedAt) + 1).toISOString();
+  await withBrowserDb(db, async ({ key, records, local, overrides }) => {
+    local.setItem(key, JSON.stringify(mirror));
+    const store = await M.SaveStore.open();
+    assert.equal(store.getSlot(0), null);
+    assert.deepEqual(store.bundle.autoSave, mirror.autoSave);
+    let writes = 0;
+    overrides.beforeWrite = () => {
+      if (++writes === 1) records.get(key).slots[3] = M.createNamedSaveSlot(3, state);
+    };
+    await store.saveNamed(2, state);
+    assert.equal(writes, 2);
+    assert.ok(records.get(key).slots[3]);
+    assert.ok(records.get(key).slots[2]);
+  });
 });
 
 await test("SaveStore.open prefers native disk saves over empty/stale localStorage & syncs", async () => {
