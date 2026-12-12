@@ -7,6 +7,7 @@ import { NewGame } from "../game/newgame.ts";
 import { loadPortAssets } from "../scenes/port/util.ts";
 import { GameConst, OptionFlag, Weather } from "../model/flags.ts";
 import { completePendingStoryCrew } from "../model/story/crew.ts";
+import { restoreOttoReconnaissance } from "../model/story/business.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import type { NamedWorldState } from "../model/named_state.ts";
 import { activateCampaign } from "../game/campaign_switch.ts";
@@ -178,6 +179,7 @@ export class Title {
     // ENDING_READY stays off after the Duke ending, even in all subsequent saves.
     // A normal load must never throw away the common commission in those bytes.
     g.options = o;
+    restoreOttoReconnaissance(st.model);
     // 日期拷贝到运行期变量
     this.c.rt = { year: g.year, month: g.month, day: g.day, time: g.time };
     // 风向表的季节

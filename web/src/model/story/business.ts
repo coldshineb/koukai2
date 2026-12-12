@@ -61,6 +61,19 @@ export function getHeroProgress(m:WorldModel,name:string):number{return readProg
 export function getHeroFlag(m:WorldModel,name:string):boolean{return readStoryFlag(m.runtime.story.hero,name);}
 export function getCommonFlag(m:WorldModel,name:string):boolean{return readStoryFlag(m.runtime.story.common,name);}
 
+/** 旧档若从外港提前离开侦察阶段，读档后可在塞维尔补做夺舰剧情。 */
+export function restoreOttoReconnaissance(m: WorldModel): void {
+  const g = m.globals;
+  if (m.isGaiden || g.hero !== 2) return;
+  if (g.heroChap !== 1 && !(g.heroChap === 0 && g.heroSec === 3)) return;
+  const progress = m.runtime.story.hero;
+  const branch = "otto.openingMissionBranch";
+  if (readStoryValue(progress, branch) !== 1) return;
+  g.heroChap = 0;
+  g.heroSec = 2;
+  writeStoryValue(progress, branch, 0);
+}
+
 // story0 chapters 4/0 and 12/2: the division of a person's fleet code by
 // ten selects their nation. The selected nation is the active contract target.
 export function assessCommissionBattleTarget(m: WorldModel): void {

@@ -167,6 +167,47 @@ await test("剧情奖励只发一次，读档后回里斯本住宅也不能重�
   assert.ok(M.canCaptureSave(b.c));
 });
 
+await test("奥托经波尔多和里斯本后仍能在塞维尔触发酒馆与换船", async () => {
+  const a = session("uw2_h2_c01");
+  a.g.heroChap = 0; a.g.heroSec = 2;
+  const lines = [];
+  a.c.storyHost.showText = text => lines.push(text);
+  for (const port of [27, 0, 27]) {
+    a.g.port = port;
+    const sc = await story(a, M.ENV_HERO, 3);
+    await sc.run(M.ENV_HERO);
+    assert.deepEqual([a.g.heroChap, a.g.heroSec], [0, 2]);
+    assert.equal(await sc.check(M.ENV_HERO, 160, 1), 0);
+  }
+  assert.equal(lines.filter(text => text.includes("观察敌情")).length, 1);
+  a.g.port = 1; a.c.rt.time = 27;
+  await (await story(a, M.ENV_HERO, 1)).run(M.ENV_HERO);
+  assert.ok(lines.some(text => text.includes("就弄条最新式战舰吧")));
+  await (await story(a, M.ENV_HERO, 3)).run(M.ENV_HERO);
+  assert.equal(a.m.ship(a.ship(0).ship).name, "巴克斯");
+  assert.deepEqual([a.g.heroChap, a.g.heroSec], [0, 3]);
+});
+
+await test("奥托旧档读档时恢复漏掉的塞维尔侦察，有效的后续进度照常载入", async () => {
+  const a = session("uw2_h2_c01");
+  a.g.port = 1; a.g.time = 27;
+  const branch = "otto.openingMissionBranch";
+  const title = new M.Title(a.c);
+  for (const [chapter, section, skipped] of [[0, 3, false], [0, 3, true], [1, 0, true], [1, 1, true], [2, 0, true]]) {
+    Object.assign(a.g, { heroChap: chapter, heroSec: section });
+    const values = a.m.runtime.story.hero.values;
+    if (skipped) values[branch] = 1;
+    else delete values[branch];
+    const bundle = M.createEmptyBundle(2);
+    bundle.slots[0] = M.createNamedSaveSlot(0, a.c.state.captureNamedState());
+    a.c.saveStore = new M.SaveStore(bundle);
+    assert.ok(await title.loadSlot(0));
+    const repair = skipped && chapter < 2;
+    assert.deepEqual([a.g.heroChap, a.g.heroSec, a.m.runtime.story.hero.values[branch]],
+      repair ? [0, 2, undefined] : [chapter, section, skipped ? 1 : undefined]);
+  }
+});
+
 await test("奥托换船按编队船位分配独立记录，保留船长和港内造船订单", async () => {
   const a = session("uw2_h2_c01");
   extraShip(a);

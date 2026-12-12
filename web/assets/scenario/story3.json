@@ -791,15 +791,6 @@
               "steps": [
                 {
                   "op": "if",
-                  "predicate": {"compare": "eq", "left": {"flag": "chapter.otto.reconnaissanceReminder"}, "right": 1},
-                  "then": [
-                    {"op": "assign", "to": {"variable": "local.ottoOpeningMissionBranch"}, "expression": 1},
-                    {"op": "assign", "to": {"variable": "otto.openingMissionBranch"}, "expression": {"variableValue": "local.ottoOpeningMissionBranch"}},
-                    {"op": "next_section"}
-                  ]
-                },
-                {
-                  "op": "if",
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.otto.reconnaissanceReminder"}, "right": 0},
                   "then": [
                     {"op": "say", "win": 1, "face": 36, "text": "船长，不是说要观察敌情吗？", "wait": true},
