@@ -10,9 +10,11 @@ const bundle = buildSync({
     contents: `
       export { GameState } from "./web/src/model/state.ts";
       export { StorySession, ENV_HERO } from "./web/src/game/story/session.ts";
-      export { Duel, duelFromStory } from "./web/src/scenes/duel.ts";
+      export { Duel, duelFromStory, duelFromGaidenIntro, isGaidenIntroDuelWin } from "./web/src/scenes/duel.ts";
       export { NavalBattle, launchSeaFortressBattle } from "./web/src/scenes/battle.ts";
       export { GAIDEN_FORTRESS_BATTLE_UNAVAILABLE } from "./web/src/domain/gaiden_fortress.ts";
+      export { writeStoryFlag, writeStoryValue } from "./web/src/model/story/progress.ts";
+      export { GameConst } from "./web/src/model/flags.ts";
     `,
     resolveDir: process.cwd(),
     loader: "ts",
@@ -25,8 +27,9 @@ const bundle = buildSync({
 
 const {
   GameState,
-  StorySession, ENV_HERO, Duel, duelFromStory, NavalBattle, launchSeaFortressBattle,
+  StorySession, ENV_HERO, Duel, duelFromStory, duelFromGaidenIntro, isGaidenIntroDuelWin, NavalBattle, launchSeaFortressBattle,
   GAIDEN_FORTRESS_BATTLE_UNAVAILABLE: unavailable,
+  writeStoryFlag, writeStoryValue, GameConst,
 } = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
 
 const json = name => readAssetJson(new URL("../../web/assets/" + name, import.meta.url));
@@ -171,6 +174,45 @@ try {
     assert.deepEqual(h.log.endings, endings);
   }
   console.log("OK   Sea Fortress: real script still handles victory, defeat and retreat");
+
+  // 萨尔瓦多序章甲板单挑：海上背景、临时佩剑、不改背包与全局人物表、胜负分支对应 17000 / 8000 金币
+  assert.equal(isGaidenIntroDuelWin(200), true);
+  assert.equal(isGaidenIntroDuelWin(125), true);
+  assert.equal(isGaidenIntroDuelWin(100), false);
+  assert.equal(isGaidenIntroDuelWin(0), false);
+  {
+    const h = fixture(1, 0, 4);
+    const invBefore = h.m.st.session.party.inventory.slice();
+    const personsBefore = JSON.stringify(h.m.st.records.persons);
+    h.ctx.scr = { dirty: false };
+    h.ctx.ui.stage.popStage = no;
+    Duel.prototype.body = async function () {
+      this.equip();
+      assert.equal(this.duelBgMode(), "sea");
+      assert.equal(this.enemy.person.givenName, "敌船长");
+      assert.equal(this.enemy.person.portrait, 151);
+      assert.equal(this.player.equipment.weapon, 15);
+      assert.equal(this.player.equipment.armor, GameConst.EMPTY_SLOT);
+      this.healthBalance = 140;
+    };
+    const hp = await duelFromGaidenIntro(h.ctx);
+    assert.equal(hp, 140);
+    assert.equal(isGaidenIntroDuelWin(hp), true);
+    assert.equal(h.ctx.duelHealthBalance, undefined);
+    assert.deepEqual(h.m.st.session.party.inventory, invBefore);
+    assert.equal(JSON.stringify(h.m.st.records.persons), personsBefore);
+
+    for (const [won, expectedMoney] of [[true, 17000], [false, 8000]]) {
+      const c = fixture(0, 1, 4);
+      c.m.globals.money = 0;
+      writeStoryFlag(c.m.runtime.story.hero, "chapter.salvador.victoryShipReceived", true);
+      writeStoryFlag(c.m.runtime.story.hero, "chapter.salvador.tavernMeetingClue", true);
+      writeStoryValue(c.m.runtime.story.hero, "salvador.tributePayment", won ? 1 : 0);
+      await c.trigger(4, 1);
+      assert.equal(c.m.globals.money, expectedMoney);
+    }
+    console.log("OK   Salvador intro duel: sea deck, temp sabre, and 17000/8000 starting funds");
+  }
 } finally {
   Duel.prototype.body = realDuelBody;
   NavalBattle.prototype.run = realBattle;

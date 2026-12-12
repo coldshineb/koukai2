@@ -25,7 +25,7 @@ export interface GaidenIntroData {
     pursuit: {
       title: string; bgm: number; start: IntroShipStart; course: IntroSeaLegStep[];
       targetLead: { start: number; end: number };
-      boardingDialog: IntroDialogLine[]; duelTitle: string; postDuelDialog: IntroDialogLine[]; yorkDialog: IntroDialogLine[];
+      boardingDialog: IntroDialogLine[]; duelTitle?: string; postDuelDialog: IntroDialogLine[]; defeatPostDuelDialog?: IntroDialogLine[]; yorkDialog: IntroDialogLine[];
     };
   };
 }

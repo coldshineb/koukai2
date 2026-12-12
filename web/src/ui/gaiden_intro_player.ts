@@ -5,6 +5,8 @@ import { createDialogCard, setDialogCardVisible, updateDialogCard } from "./dial
 import { loadPortAssets } from "../scenes/port/util.ts";
 import { LivePortCutsceneStage, LiveSeaCutsceneStage, type CutsceneShip, type CutscenePortActor, DIR8_DX, DIR8_DY } from "./gaiden_intro_player/stages.ts";
 import { PortRegion } from "../model/flags.ts";
+import { duelFromGaidenIntro, isGaidenIntroDuelWin } from "../scenes/duel.ts";
+import { writeStoryValue } from "../model/story/progress.ts";
 
 export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void> {
   const introData: GaidenIntroData | undefined = ctx.gaidenAssets?.introData;
@@ -36,6 +38,7 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
       ctx.art.buildingAtlasUrl?.(styleIdx),
       ctx.art.buildingAtlasNormalUrl?.(styleIdx),
       ctx.art.buildingAtlasMatUrl?.(styleIdx),
+      ctx.art.backgroundUrl?.("duel_bg"),
     ];
     try {
       await ctx.art.preloadUrls(urls);
@@ -153,6 +156,7 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
 
   root.append(bgLayer, veilLayer, titleBanner, dialogCard, skipBtn);
   host.appendChild(root);
+  await ctx.ui?.stage?.fadeOutTitleScreen?.();
 
   const waitAdvance = () => new Promise<void>(resolve => {
     if (skipped) { resolve(); return; }
@@ -572,8 +576,22 @@ export async function runGaidenHeroIntro(ctx: any, heroId: number): Promise<void
           await playDialogList(pursuit.boardingDialog);
         }
         if (!skipped) {
-          await showTitleCard(pursuit.duelTitle, 1200);
-          await playDialogList(pursuit.postDuelDialog);
+          if (ctx.ui?.stage?.hasActiveTitleScreen?.()) await ctx.ui.stage.fadeOutTitleScreen();
+          document.querySelectorAll(".uw2-title-screen").forEach(el => el.remove());
+          delete document.body.dataset.uw2TitleActive;
+          setDialogCardVisible(dialogCard, false);
+          root.style.display = "none";
+          window.removeEventListener("keydown", onGlobalKey, true);
+          let duelHp = 100;
+          try {
+            duelHp = await duelFromGaidenIntro(ctx);
+          } finally {
+            window.addEventListener("keydown", onGlobalKey, true);
+            root.style.display = "flex";
+          }
+          const wonDuel = isGaidenIntroDuelWin(duelHp);
+          writeStoryValue(ctx.state.session.runtime.story.hero, "salvador.tributePayment", wonDuel ? 1 : 0);
+          await playDialogList(wonDuel ? pursuit.postDuelDialog : (pursuit.defeatPostDuelDialog ?? pursuit.postDuelDialog));
           await playDialogList(pursuit.yorkDialog);
         }
       }

@@ -546,6 +546,28 @@
           "text": "啊，不用着急。\n头一次出战，这样已经不错了。赶快回去吧。"
         }
       ],
+      "defeatPostDuelDialog": [
+        {
+          "speaker": "霍莱斯",
+          "portrait": 133,
+          "text": "少爷，危险！快退后！"
+        },
+        {
+          "speaker": "敌船长",
+          "portrait": 151,
+          "text": "唔……可恶，竟然还有帮手！"
+        },
+        {
+          "speaker": "霍莱斯",
+          "portrait": 133,
+          "text": "总算压制住了……\n少爷，刚才太险了！我们快回阿尔及尔吧。"
+        },
+        {
+          "speaker": "萨尔瓦多",
+          "portrait": 131,
+          "text": "可恶……下次我绝不会输！"
+        }
+      ],
       "yorkDialog": [
         {
           "speaker": "约克",

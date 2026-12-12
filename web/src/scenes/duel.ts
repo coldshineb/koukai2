@@ -4,7 +4,7 @@ import type { GameContext, PortAssets } from "../ports/context.ts";
 import type { GameState } from "../model/state.ts";
 import { withCombatSession } from "../game/combat_lifecycle.ts";
 import { GameConst, ItemFlag, Portrait } from "../model/flags.ts";
-import type { PersonView, WorldModel } from "../model/schema_views.ts";
+import { PersonView, type WorldModel } from "../model/schema_views.ts";
 import { personByRef, shipSlotByRef } from "../model/world_helpers.ts";
 import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
@@ -77,6 +77,11 @@ export class Duel {
   scene?: DuelSceneHost | null;
   roundNum = 1;
   phase: "enter" | "attack" | "defend" | "clash" | "result" = "enter";
+  bgModeOverride?: "port" | "cliff" | "sea";
+  equipmentOverride?: {
+    player?: { weapon?: number; armor?: number };
+    enemy?: { weapon?: number; armor?: number };
+  };
   lastEvent: { seq: number; kind: "hit" | "block" | "ko" | "draw"; targetSide: 0 | 1; dmg: number; at: number } | null = null;
   private _evSeq = 0;
 
@@ -181,6 +186,7 @@ export class Duel {
   }
 
   duelBgMode(): "port" | "cliff" | "sea" {
+    if (this.bgModeOverride) return this.bgModeOverride;
     const g = this.m.globals;
     if (g.port !== null) return "port";
     if (this.c.state?.campaign === "gaiden") {
@@ -205,23 +211,43 @@ export class Duel {
 
   equip(): void {
     const m = this.m;
+    const applyEquipOverride = (dst: DuelEquipment, spec: { weapon?: number; armor?: number }): void => {
+      if (spec.weapon !== undefined && spec.weapon !== GameConst.EMPTY_SLOT) {
+        const wp = m.item(spec.weapon);
+        dst.weapon = spec.weapon;
+        dst.weaponKind = wp.kindFlags & ItemFlag.KIND_MASK;
+        dst.weaponPower = wp.power;
+      }
+      if (spec.armor !== undefined && spec.armor !== GameConst.EMPTY_SLOT) {
+        dst.armor = spec.armor;
+        dst.armorPower = m.item(spec.armor).power;
+      }
+    };
     const player = this.player.equipment = equipment();
-    for (let i = 0; i < GameConst.INV_SLOTS; i++) {
-      const n = m.inventory(i);
-      if (n === null) continue;
-      const item = m.item(n);
-      if (!(item.kindFlags & ItemFlag.EQUIPPED)) continue;
-      const kind = item.kindFlags & ItemFlag.KIND_MASK;
-      if (kind < 4) { player.weapon = n; player.weaponKind = kind; player.weaponPower = item.power; }
-      if (kind === 6) { player.armor = n; player.armorPower = player.armorPower + item.power; }
+    if (this.equipmentOverride?.player) {
+      applyEquipOverride(player, this.equipmentOverride.player);
+    } else {
+      for (let i = 0; i < GameConst.INV_SLOTS; i++) {
+        const n = m.inventory(i);
+        if (n === null) continue;
+        const item = m.item(n);
+        if (!(item.kindFlags & ItemFlag.EQUIPPED)) continue;
+        const kind = item.kindFlags & ItemFlag.KIND_MASK;
+        if (kind < 4) { player.weapon = n; player.weaponKind = kind; player.weaponPower = item.power; }
+        if (kind === 6) { player.armor = n; player.armorPower = player.armorPower + item.power; }
+      }
     }
     const enemy = this.enemy.equipment = equipment(), opp = this.enemy.person!;
-    const a = Math.min(opp.battleLevel, 24), b = Math.min(opp.navLevel, 24);
-    const weapons = [15, 7, 13, 12, 14, 11], armors = [17, 18, 19, 19];
-    const weaponId = weapons[a === 24 ? opp.navLevel % 3 + 3 : a >> 3];
-    const wp = m.item(weaponId);
-    enemy.weapon = weaponId; enemy.weaponKind = wp.kindFlags & ItemFlag.KIND_MASK; enemy.weaponPower = wp.power;
-    enemy.armor = armors[b >> 3]; enemy.armorPower = m.item(enemy.armor).power;
+    if (this.equipmentOverride?.enemy) {
+      applyEquipOverride(enemy, this.equipmentOverride.enemy);
+    } else {
+      const a = Math.min(opp.battleLevel, 24), b = Math.min(opp.navLevel, 24);
+      const weapons = [15, 7, 13, 12, 14, 11], armors = [17, 18, 19, 19];
+      const weaponId = weapons[a === 24 ? opp.navLevel % 3 + 3 : a >> 3];
+      const wp = m.item(weaponId);
+      enemy.weapon = weaponId; enemy.weaponKind = wp.kindFlags & ItemFlag.KIND_MASK; enemy.weaponPower = wp.power;
+      enemy.armor = armors[b >> 3]; enemy.armorPower = m.item(enemy.armor).power;
+    }
   }
 
   // ================= 画面的格 (由 PNG 精灵表绘制) =================
@@ -480,4 +506,47 @@ async function resolveStoryDuel(sc: DuelStoryHost, person: number, duelVar?: num
     if (scene?.interior) await scene.interior(sc.buildingKind);
   }
   await c.palette!.fadeToTarget();
+}
+
+export const GAIDEN_INTRO_DUEL_WIN_THRESHOLD = 100;
+
+/** 萨尔瓦多序章甲板单挑：KO 对手或 10 回合结束后体力领先均判胜。 */
+export function isGaidenIntroDuelWin(healthBalance: number): boolean {
+  return healthBalance > GAIDEN_INTRO_DUEL_WIN_THRESHOLD;
+}
+
+/** 构造萨尔瓦多序章商船敌船长临时人物（不写入全局人物表）。 */
+export function createGaidenIntroOpponent(m: WorldModel): PersonView {
+  const opp = new PersonView(m.st, -1);
+  opp.givenName = "敌船长";
+  opp.familyName = "";
+  opp.portrait = 151;
+  opp.face = 0;
+  opp.navLevel = 1;
+  opp.battleLevel = 2;
+  const stats = [50, 50, 50, 50, 50, 55, 50, 50];
+  for (let i = 0; i < stats.length; i++) opp.setStats(i, stats[i]);
+  return opp;
+}
+
+/** 外传萨尔瓦多序章海上甲板白刃战入口，返回结算时的体力平衡值（0..200）。 */
+export function duelFromGaidenIntro(c: GameContext): Promise<number> {
+  return withCombatSession(c, async () => {
+    const m = c.state.model;
+    const ui = getUI(c);
+    const prevStage = ui.stage.pushStage();
+    const d = new Duel(c, c.portAssets!);
+    d.bgModeOverride = "sea";
+    // 开局萨尔瓦多背包为空，序章临时佩带佩剑(#15)上阵，不修改玩家背包。
+    d.equipmentOverride = { player: { weapon: 15, armor: GameConst.EMPTY_SLOT } };
+    d.configure(m.heroPerson(), createGaidenIntroOpponent(m), DuelSide.Player, 100);
+    await d.body();
+    const hp = d.healthBalance;
+    await c.palette?.fadeBlack?.();
+    ui.stage.popStage(prevStage);
+    ui.stage.hideDuelHud();
+    c.duelHealthBalance = undefined;
+    if (c.scr) c.scr.dirty = true;
+    return hp;
+  });
 }
