@@ -19,7 +19,6 @@ export interface UserPrefs {
   graphicsPostFx: GraphicsPostFxPref;
   fixPirateChase: boolean;
   fixDelegateRoute: boolean;
-  fixSupplyMorale: boolean;
   expeditionConsole: boolean;
   autoCheckUpdate: boolean;
   keepTabAlive: boolean;
@@ -37,7 +36,6 @@ export const DEFAULT_PREFS: Readonly<UserPrefs> = Object.freeze({
   graphicsPostFx: "high",
   fixPirateChase: true,
   fixDelegateRoute: true,
-  fixSupplyMorale: true,
   expeditionConsole: false,
   autoCheckUpdate: true,
   keepTabAlive: true,
@@ -119,7 +117,6 @@ export function loadPrefs(): UserPrefs {
     }
     if (parsed.fixPirateChase !== undefined) out.fixPirateChase = Boolean(parsed.fixPirateChase);
     if (parsed.fixDelegateRoute !== undefined) out.fixDelegateRoute = Boolean(parsed.fixDelegateRoute);
-    if (parsed.fixSupplyMorale !== undefined) out.fixSupplyMorale = Boolean(parsed.fixSupplyMorale);
     out.expeditionConsole = Boolean(parsed.expeditionConsole);
     if (parsed.autoCheckUpdate !== undefined) out.autoCheckUpdate = Boolean(parsed.autoCheckUpdate);
     if (parsed.keepTabAlive !== undefined) out.keepTabAlive = Boolean(parsed.keepTabAlive);
@@ -143,5 +140,5 @@ export function savePrefs(prefs: UserPrefs): void {
 }
 
 /** 设置里可以开关的规则修正（文字在 ui/settings_controller.ts） */
-export type RuleToggleKey = "fixPirateChase" | "fixDelegateRoute" | "fixSupplyMorale";
-export const RULE_TOGGLE_KEYS: readonly RuleToggleKey[] = ["fixPirateChase", "fixDelegateRoute", "fixSupplyMorale"];
+export type RuleToggleKey = "fixPirateChase" | "fixDelegateRoute";
+export const RULE_TOGGLE_KEYS: readonly RuleToggleKey[] = ["fixPirateChase", "fixDelegateRoute"];

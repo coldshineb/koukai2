@@ -539,6 +539,38 @@
         eq("cancelDelegate clears delegated port id", ss.resolveDelegatedPortId(F), null);
       }
 
+      // Case 6: Stockholm (37) -> Hamburg (35) must sail around Jutland Peninsula instead of cutting direct into Lubeck (38)
+      {
+        const st = newWorldState();
+        st.session.runtime.exploration.locationNodes.fill(true);
+        const mapNodes = structuredClone(rawMapNodes);
+        const ss = new U.SeaScene({
+          state: st, names, mapNodes,
+          prefs: { ...U.createDefaultPrefs(), fixDelegateRoute: true },
+          rt: { year: 22, month: 4, day: 1, time: 0 },
+          textOut: { puts() {} }, printf() {},
+          sys: { rng: { random: () => 0 }, mousePos: () => ({ x: 0, y: 0 }) },
+          art: {}, scr: { setLightingMode() {}, fillRectPxPlanes() {}, box() {} },
+        }, { worldmap: wm, mapNodes, portmap: new Uint8Array(0) });
+        const m = st.model;
+        const F = U.heroFleet(m);
+        const [sx, sy] = ss.findPortSeaCoord(m.port(37).x, m.port(37).y);
+        F.x = sx; F.y = sy; m.globals.port = null; m.globals.windCur = 0;
+        ss.item = Math.trunc(F.x / 0x2d0) & 0xff;
+        const r = ss.regionOf(); ss.region = r; ss.decodeRegion(r);
+        m.setPartyCrew(0, 0); m.person(0).role = 3; m.person(0).skills |= 0x10;
+        m.port(35).region |= 0x10; m.port(38).region |= 0x10;
+        ss.continuousHeroSpeed = () => 25;
+        ss.delegateToPort(35);
+        let dockedAt = null, hitLubeck = false;
+        for (let step = 0; step < 3000; step++) {
+          ss.stepContinuousFrame(0.05);
+          if (ss.isAtTargetDockRing(F, 35)) { dockedAt = 35; break; }
+          if (ss.isAtTargetDockRing(F, 38)) hitLubeck = true;
+        }
+        check("fixDelegateRoute=true 37->35 arrives at Hamburg (35) without hitting Lubeck (38)", dockedAt === 35 && !hitLubeck, { dockedAt, hitLubeck, x: F.x, y: F.y });
+      }
+
       // Case 7: Calicut (625,550) & Lisbon->Sakai under SW 6 / SE 2 + item-seam crossings (0 <-> 2 and 1 <-> 0)
       {
 
@@ -959,64 +991,54 @@
               );
             }
 
-            // 12j: fixSupplyMorale toggle prevents cross-ship supply morale over-penalty and unsigned desert() crew wipeout
+            // 12j: cross-ship supply deducts food from supplier and applies morale per borrowing ship
             {
-              check("DEFAULT_PREFS enables fixSupplyMorale by default", U.DEFAULT_PREFS.fixSupplyMorale === true && U.RULE_TOGGLE_KEYS.includes("fixSupplyMorale"));
-              const runSupplyCase = (fixOn) => {
-                const stS = newWorldState();
-                stS.session.runtime.exploration.locationNodes.fill(true);
-                const mS = stS.model;
-                const prefs = { ...U.createDefaultPrefs(), fixSupplyMorale: fixOn };
-                const ctxS = {
-                  state: stS, names,
-                  prefs,
-                  rt: { year: 35, month: 3, day: 20, time: 0 },
-                  portAssets: { worldmap: wm, colony: [] },
-                  sys: { timer: {}, rng: { random: () => 0 } },
-                  scr: { wideRenderer: null },
-                };
-                const seaS = new U.SeaScene(ctxS, ctxS.portAssets);
-                mS.globals.port = null;
-                mS.party.foodRation = 50;
-                mS.party.waterRation = 50;
-                for (let i = 0; i < 4; i++) {
-                  const sv = U.heroShipSlot(mS, i);
-                  const cs = mS.crewSlot(i);
-                  sv.flags = 0x10;
-                  sv.crew = 50;
-                  cs.captain = i;
-                  mS.person(i).setStats(0, 50); // leadership=50 -> v = 100 - 10 - 50 = 40 -> d = 8
-                  cs.food = i === 0 ? 500 : 0;
-                  cs.water = i === 0 ? 500 : 0;
-                  cs.morale = i === 0 ? 22 : 80;
-                }
-                seaS.foodDaily();
-                return {
-                  crews: [0, 1, 2, 3].map(i => U.heroShipSlot(mS, i).crew),
-                  morales: [0, 1, 2, 3].map(i => mS.crewSlot(i).morale),
-                  food0: mS.crewSlot(0).food,
-                  directDesertOnHighMorale: (() => {
-                    const before = U.heroShipSlot(mS, 1).crew;
-                    seaS.desert(1);
-                    return { before, after: U.heroShipSlot(mS, 1).crew };
-                  })(),
-                };
+              check("retired fixSupplyMorale is absent from defaults and RULE_TOGGLE_KEYS", !("fixSupplyMorale" in U.DEFAULT_PREFS) && !U.RULE_TOGGLE_KEYS.includes("fixSupplyMorale"));
+              const stS = newWorldState();
+              stS.session.runtime.exploration.locationNodes.fill(true);
+              const mS = stS.model;
+              const ctxS = {
+                state: stS, names,
+                prefs: U.createDefaultPrefs(),
+                rt: { year: 35, month: 3, day: 20, time: 0 },
+                portAssets: { worldmap: wm, colony: [] },
+                sys: { timer: {}, rng: { random: () => 0 } },
+                scr: { wideRenderer: null },
               };
-              const offRes = runSupplyCase(false);
-              const onRes = runSupplyCase(true);
+              const seaS = new U.SeaScene(ctxS, ctxS.portAssets);
+              mS.globals.port = null;
+              mS.party.foodRation = 50;
+              mS.party.waterRation = 50;
+              for (let i = 0; i < 4; i++) {
+                const sv = U.heroShipSlot(mS, i);
+                const cs = mS.crewSlot(i);
+                sv.flags = 0x10;
+                sv.crew = 50;
+                cs.captain = i;
+                mS.person(i).setStats(0, 50); // leadership=50 -> v = 100 - 10 - 50 = 40 -> d = 8
+                cs.food = i === 0 ? 500 : 0;
+                cs.water = i === 0 ? 500 : 0;
+                cs.morale = i === 0 ? 22 : 80;
+              }
+              seaS.foodDaily();
+              const res = {
+                crews: [0, 1, 2, 3].map(i => U.heroShipSlot(mS, i).crew),
+                morales: [0, 1, 2, 3].map(i => mS.crewSlot(i).morale),
+                food0: mS.crewSlot(0).food,
+                directDesertOnHighMorale: (() => {
+                  const before = U.heroShipSlot(mS, 1).crew;
+                  seaS.desert(1);
+                  return { before, after: U.heroShipSlot(mS, 1).crew };
+                })(),
+              };
               check(
-                "fixSupplyMorale=false no longer wipes crews on borrowing ships (DOS morale underflow fixed)",
-                offRes.crews[1] === 50 && offRes.crews[2] === 50 && offRes.crews[3] === 50,
-                offRes,
-              );
-              check(
-                "fixSupplyMorale=true deducts food from supplier, applies morale per ship, and prevents crew wipeout",
-                onRes.crews[1] === 50 && onRes.crews[2] === 50 && onRes.crews[3] === 50
-                  && onRes.crews[0] === 46
-                  && onRes.morales[0] === 14 && onRes.morales[1] === 72 && onRes.morales[2] === 72 && onRes.morales[3] === 72
-                  && onRes.food0 === 396
-                  && onRes.directDesertOnHighMorale.after === 50,
-                onRes,
+                "cross-ship supply deducts food from supplier, applies morale per ship, and prevents crew wipeout",
+                res.crews[1] === 50 && res.crews[2] === 50 && res.crews[3] === 50
+                  && res.crews[0] === 46
+                  && res.morales[0] === 14 && res.morales[1] === 72 && res.morales[2] === 72 && res.morales[3] === 72
+                  && res.food0 === 396
+                  && res.directDesertOnHighMorale.after === 50,
+                res,
               );
             }
           }

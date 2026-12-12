@@ -1140,7 +1140,6 @@ await test("Gaiden: collect a fourth ship, reassign sailors in batches, then sai
       state: cmd.st, portAssets: assets, prefs: M.createDefaultPrefs(),
       sys: { rng: { random: () => 0 } },
     });
-    assert.equal(c.prefs.fixSupplyMorale, true);
     const yard = new M.Buildings({ c, P: assets, panels() {} });
     cmd.b.fleetSlots = () => yard.fleetSlots();
     const slots = [0, 1, 2, 3];
@@ -1980,7 +1979,6 @@ await test("4K UI scale calculation, Electron/Web applyUiScale, and settings cho
       uiScale: "auto",
       fixPirateChase: false,
       fixDelegateRoute: true,
-      fixSupplyMorale: true,
       keepTabAlive: true,
       autoCheckUpdate: true,
       expeditionConsole: false,
@@ -2011,7 +2009,7 @@ await test("4K UI scale calculation, Electron/Web applyUiScale, and settings cho
     assert.equal(testPrefs.fixPirateChase, true, "reset restores fixPirateChase=true");
     assert.equal(findAll(fakeBody, el => el.textContent === "原版扩展").length, 0);
     assert.equal(findAll(panes.find(p => p.dataset.tab === "rules"), el =>
-      el.classList?.contains("uw2-settings-label")).length, 3, "only the three independent experience fixes remain");
+      el.classList?.contains("uw2-settings-label")).length, 2, "only the two remaining independent experience fixes remain");
 
     assert.equal(findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "完成").length, 0, "settings modal must not render redundant 完成 footer button");
     const headingsAndHints = findAll(fakeBody, el => el.classList?.contains("uw2-settings-heading") || el.classList?.contains("uw2-settings-hint")).map(el => el.textContent || "");

@@ -107,9 +107,8 @@ export const voyageMethods = {
 
   consume(found: number, i: number, isFood: boolean): void {
     const m = this.m;
-    const fix = Boolean(this.c.prefs?.fixSupplyMorale);
     const sup = m.crewSlot(found);
-    const M = fix ? m.crewSlot(i) : sup;
+    const M = m.crewSlot(i);
     const P = m.person(M.captain);
     const rate = isFood ? m.party.foodRation : m.party.waterRation;
     const curAmt = isFood ? sup.food : sup.water;
