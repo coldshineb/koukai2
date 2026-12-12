@@ -468,6 +468,7 @@ export function runDomFleetHub(cmd: any, initialTab = 0): Promise<void> {
           crewTitleGroup.append(makeEl("div", "uw2-kv-label", `${m1b[2] || "水手分配"} (${curShip.crew}/${curShip.maxCrew})`));
           if (pool > 0) crewTitleGroup.append(makeEl("span", "uw2-pill is-gold", `${dec(cmd.S.slRest)} ${pool}`));
           const { root: crewSeg } = createSegGroup([
+            { label: "清零", disabled: curShip.crew <= 0, onClick: () => adjustSailors(curShip.slot, -curShip.crew) },
             { label: "-10", disabled: curShip.crew <= 0, onClick: () => adjustSailors(curShip.slot, -10) },
             { label: "-1", disabled: curShip.crew <= 0, onClick: () => adjustSailors(curShip.slot, -1) },
             { label: "+1", disabled: pool <= 0 || curShip.crew >= curShip.maxCrew, onClick: () => adjustSailors(curShip.slot, 1) },
