@@ -184,9 +184,12 @@ try {
     const h = fixture(1, 0, 4);
     const invBefore = h.m.st.session.party.inventory.slice();
     const personsBefore = JSON.stringify(h.m.st.records.persons);
+    let fadeBlacks = 0;
+    h.ctx.palette.fadeBlack = async () => { fadeBlacks++; };
     h.ctx.scr = { dirty: false };
     h.ctx.ui.stage.popStage = no;
     Duel.prototype.body = async function () {
+      assert.equal(fadeBlacks, 1, "duelFromGaidenIntro fades to black before entering duel");
       this.equip();
       assert.equal(this.duelBgMode(), "sea");
       assert.equal(this.enemy.person.givenName, "敌船长");
@@ -196,6 +199,7 @@ try {
       this.healthBalance = 140;
     };
     const hp = await duelFromGaidenIntro(h.ctx);
+    assert.equal(fadeBlacks, 2, "duelFromGaidenIntro fades to black on exit too");
     assert.equal(hp, 140);
     assert.equal(isGaidenIntroDuelWin(hp), true);
     assert.equal(h.ctx.duelHealthBalance, undefined);

@@ -78,6 +78,13 @@ export class Screen {
     }
   }
 
+  /** 当前调色盘亮度 (0..1)，供全屏黑幕过渡与上层 DOM HUD 同步淡入淡出。 */
+  get brightness(): number {
+    let maxPal = 0;
+    for (let i = 0; i < 48; i++) if (this.raw[i] > maxPal) maxPal = this.raw[i];
+    return maxPal / 15;
+  }
+
   // raw: 48 bytes, 每色 (B,R,G) 0..15 — 与 set_palette 相同
   setPaletteRaw(raw: ArrayLike<number>, start = 0, count = 16): void {
     for (let i = 0; i < count * 3; i++) this.raw[start * 3 + i] = raw[i];
@@ -166,17 +173,16 @@ export class Screen {
     }
     if (!this.dirty && !this.wideRenderer) return;
 
-    // 调色盘的最大亮度 (0..15)：淡入淡出时以半透明黑色覆盖画面
-    let maxPal = 0;
-    for (let i = 0; i < 48; i++) if (this.raw[i] > maxPal) maxPal = this.raw[i];
+    // 调色盘的最大亮度 (0..1)：淡入淡出时以半透明黑色覆盖画面
+    const bright = this.brightness;
 
     if (this.wideRenderer) {
       if (this.canvas?.style) this.canvas.style.imageRendering = "auto";
       this.wideRenderer(this.ctx, this);
       this.surfaceHooks?.syncDialog(this.wideArt, this.wideDialog);
       for (const fn of this.wideOverlays) fn(this.ctx, this);
-      if (maxPal < 15) {
-        this.ctx.fillStyle = `rgba(0,0,0,${(1 - maxPal / 15).toFixed(3)})`;
+      if (bright < 1) {
+        this.ctx.fillStyle = `rgba(0,0,0,${(1 - bright).toFixed(3)})`;
         this.ctx.fillRect(0, 0, vw, vh);
       }
       this.dirty = false;

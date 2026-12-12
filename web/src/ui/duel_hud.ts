@@ -44,7 +44,10 @@ function ensureDuelRoot(): HTMLElement | null {
 }
 
 export function hideDomDuelHud() {
-  if (duelRoot) duelRoot.style.display = "none";
+  if (duelRoot) {
+    duelRoot.style.display = "none";
+    duelRoot.style.opacity = "";
+  }
   if (stageCard) stageCard.innerHTML = "";
   if (botBar) {
     botBar.style.display = "none";
@@ -62,6 +65,8 @@ export function syncDomDuelHud(duel: Duel) {
   const root = ensureDuelRoot();
   if (!root || !topBar) return;
   root.style.display = "flex";
+  const bright = duel.c?.scr?.brightness;
+  root.style.opacity = typeof bright === "number" ? String(bright) : "1";
 
   const art = duel.c.art, h = duel.h;
   const dec = (bts: string) => cleanText(bts);

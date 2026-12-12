@@ -535,6 +535,7 @@ export function duelFromGaidenIntro(c: GameContext): Promise<number> {
     const m = c.state.model;
     const ui = getUI(c);
     const prevStage = ui.stage.pushStage();
+    await c.palette?.fadeBlack?.();
     const d = new Duel(c, c.portAssets!);
     d.bgModeOverride = "sea";
     // 开局萨尔瓦多背包为空，序章临时佩带佩剑(#15)上阵，不修改玩家背包。

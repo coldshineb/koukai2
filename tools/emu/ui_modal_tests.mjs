@@ -2817,6 +2817,14 @@ await test("Duel HUD renders plaques/tug-of-war/ticker, cleans move cards with w
     M.syncDomDuelHud(duel);
     assert.ok(topEl._innerHTML.includes("锁子甲"), "refreshes armor label");
 
+    // Palette brightness drives .uw2-duel-hud opacity even when topKey is unchanged
+    const hudEl = findAll(overlay, el => el.className === "uw2-duel-hud")[0];
+    for (const br of [0, 0.5, 1]) {
+      duel.c.scr = { brightness: br };
+      M.syncDomDuelHud(duel);
+      assert.equal(hudEl.style.opacity, String(br), "syncs duel HUD opacity with Screen.brightness");
+    }
+
     // The same fixed labels are used for both campaigns, without decoding assets.
     const movePromise = M.runDomDuelMove(true);
     assert.equal(botEl.style.display, "flex");
