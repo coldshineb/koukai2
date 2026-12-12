@@ -302,11 +302,13 @@ export const routingMethods = {
     };
     if (!marginOk(sx, sy)) return false;
     if (sx === tx && sy === ty) return true;
+    const directSteps = Math.max(Math.abs(tx - sx), Math.abs(ty - sy));
+    const hasNodesLeft = (F.routeFlags & RouteFlag.NODES_LEFT) !== 0;
     const cur = this._lastPathEntryCell ?? (sy * 72 + sx);
     let px = cur % 72, py = Math.floor(cur / 72);
     for (let step = 0; step < 256; step++) {
       if (!marginOk(px, py)) return false;
-      if (px === tx && py === ty) return true;
+      if (px === tx && py === ty) return !hasNodesLeft || step <= directSteps + 10;
       let bestV = buf[py * 72 + px], nx = px, ny = py;
       for (let k = 0; k < 8; k++) {
         const qx = px + D[k].dx, qy = py + D[k].dy;
@@ -325,6 +327,9 @@ export const routingMethods = {
     const exR = getFleetRouteExtra(F);
     let target: SeaPointRef = { x: F.destX, y: F.destY };
     if ((F.mission <= 3 || F.mission === 9) && this.landAt(F.destX, F.destY)) {
+      const left = this.item * SEA_PAGE_W + this.bufOriginX, top = this.bufOriginY;
+      const dx = this.wrapDeltaX(left, F.destX), dy = F.destY - top;
+      if (dx < 4 || dx >= 68 || dy < 4 || dy >= 68) return false;
       const tmp = this.ptLocal(F.destX, F.destY);
       if (!this.nearSea(F, tmp)) return false;
       target = { x: tmp.x, y: tmp.y };
