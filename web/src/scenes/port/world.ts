@@ -1,7 +1,7 @@
 // scenes/port/world.ts — PortScene: 场景绘制、碰撞与 NPC 移动
 // 这组方法由 port.ts 的 mixinMethods 挂到 PortScene.prototype 上； 方法里的 this 即 PortScene（ThisType）。
 import type { PortScene } from "../port.ts";
-import { P_VIEW, P_MAP_W } from "./util.ts";
+import { P_VIEW, P_MAP_W, PORT_NPC_HIDDEN } from "./util.ts";
 
 export const worldMethods = {
 
@@ -116,24 +116,36 @@ export const worldMethods = {
     }
     for (let i = 0; i < 4; i++) {
       const n = this.npc(i);
-      let x = n.x;
-      let y = n.y;
+      if (n.x === PORT_NPC_HIDDEN || n.y === PORT_NPC_HIDDEN) continue;
+      const canStep = (tx: number, ty: number): boolean => {
+        const stayOnRoad = !this.groundMap || this.npcSafeSpot(tx, ty);
+        return !this.collide(i, tx, ty) && tx >= 0 && ty >= 0 && tx < P_MAP_W - 2 && ty < P_MAP_W - 2 && !this.blockedAt((ty + 1) * P_MAP_W + tx) && stayOnRoad;
+      };
+      const stepDelta = (d: number): [number, number] => (d & 1 ? [d === 1 ? n.x + 1 : n.x - 1, n.y] : [n.x, d === 0 ? n.y - 1 : n.y + 1]);
       const dir = rng.random(10) === 0 ? rng.random(4) : n.d;
+      let nd = n.d;
       if (rng.random(3) === 0) {
-        if (dir & 1) x = dir === 1 ? n.x + 1 : n.x - 1;
-        else y = dir === 0 ? n.y - 1 : n.y + 1;
-      }
-      const set = (i & 1) * 4 + dir + 4;
-      let nd: number;
-      const stayOnRoad = !this.groundMap || this.npcSafeSpot(x, y);
-      if (!this.collide(i, x, y) && x >= 0 && y >= 0 && x < P_MAP_W - 2 && y < P_MAP_W - 2 && !this.blockedAt((y + 1) * P_MAP_W + x) && stayOnRoad) {
-        if (!this.outOfView(x, y)) this.drawFigure(x - this.vx, y - this.vy, set * 0x500 + (((x + y) & 1) === 0 ? 0x280 : 0));
-        this.setNpc(i, 0, x);
-        this.setNpc(i, 1, y);
-        nd = dir;
+        const [x, y] = stepDelta(dir);
+        if (canStep(x, y)) {
+          const set = (i & 1) * 4 + dir + 4;
+          if (!this.outOfView(x, y)) this.drawFigure(x - this.vx, y - this.vy, set * 0x500 + (((x + y) & 1) === 0 ? 0x280 : 0));
+          this.setNpc(i, 0, x);
+          this.setNpc(i, 1, y);
+          nd = dir;
+        } else {
+          // 前方受阻时只挑选真正可通行的新方向（优先掉头），全堵死则保持原朝向，不再原地乱转
+          const candidates = [dir ^ 2, (dir + 1) & 3, (dir + 3) & 3];
+          const openDir = candidates.find(cd => {
+            const [cx, cy] = stepDelta(cd);
+            return canStep(cx, cy);
+          });
+          if (openDir !== undefined) nd = openDir;
+          const set = (i & 1) * 4 + nd + 4;
+          if (!this.outOfView(n.x, n.y)) this.drawFigure(n.x - this.vx, n.y - this.vy, set * 0x500 + (((n.x + n.y) % 2) === 0 ? 0x280 : 0));
+        }
       } else {
+        const set = (i & 1) * 4 + nd + 4;
         if (!this.outOfView(n.x, n.y)) this.drawFigure(n.x - this.vx, n.y - this.vy, set * 0x500 + (((n.x + n.y) % 2) === 0 ? 0x280 : 0));
-        nd = (rng.random(3) + dir - 1) & 3;
       }
       this.setNpc(i, 2, nd);
     }
