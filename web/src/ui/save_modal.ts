@@ -33,7 +33,7 @@ function targetList(keys: SaveSlot["slotIndex"][]): string {
 export interface SaveModalBridge {
   getSlots: () => Promise<Array<SaveSlot | null>>;
   getAutoSave: () => Promise<SaveSlot | null>;
-  deleteSlot: (slotIndex: number | "auto") => Promise<void>;
+  deleteSlot: (slotIndex: number | "auto", expected: SaveSlot) => Promise<void>;
   restoreAutoSave?: (slot: SaveSlot) => Promise<void>;
   exportJson: (slotIndex?: number | "auto") => Promise<string>;
   inspectImportBuffer: (buf: ArrayBuffer) => Promise<InspectedImport>;
@@ -42,7 +42,7 @@ export interface SaveModalBridge {
   canSaveCurrent?: () => boolean;
   saveCurrentToSlot?: (slotIndex: number) => Promise<void>;
   canLoadCurrent?: () => boolean;
-  loadFromSlot?: (slotIndex: number | "auto") => Promise<boolean>;
+  loadFromSlot?: (slotIndex: number | "auto", selected: SaveSlot) => Promise<boolean>;
   getSaveLocation?: () => Promise<string | null>;
   openSaveFolder?: () => Promise<boolean>;
   exportSaveFile?: (filename: string, text: string) => Promise<"saved" | "canceled" | "unsupported">;
@@ -96,7 +96,9 @@ export class SaveModal {
     this.bridge = bridge;
   }
 
-  open(mode: SaveModalMode = "manage"): Promise<number | "auto" | null> {
+  open(mode: "load"): Promise<SaveSlot | null>;
+  open(mode?: "save" | "manage"): Promise<number | "auto" | null>;
+  open(mode: SaveModalMode = "manage"): Promise<SaveSlot | number | "auto" | null> {
     if (this.active) return Promise.resolve(null);
     this.active = true;
 
@@ -123,7 +125,10 @@ export class SaveModal {
         unsubEntryLock = null;
         this.active = false;
         h.close();
-        resolve(result);
+        // 自动档可能在确认期间刷新。读取与摘要匹配的那份记录，保存时仍返回目标槽号。
+        if (mode === "load" && result !== null) {
+          resolve(result === "auto" ? cachedAuto : cachedSlots[result] ?? null);
+        } else resolve(result);
       };
 
       const titleText = mode === "load" ? "读取进度" : mode === "save" ? "保存进度" : "存档管理";
@@ -253,7 +258,7 @@ export class SaveModal {
           await reloadData(false);
         } catch (e: any) {
           notice = "撤回失败：" + (e?.message ?? e);
-          render();
+          await reloadData(false);
         } finally {
           busy = false;
         }
@@ -691,7 +696,7 @@ export class SaveModal {
                   );
                   if (!ok || settled) return;
                 }
-                const ok = await this.bridge.loadFromSlot(key);
+                const ok = await this.bridge.loadFromSlot(key, curSlot);
                 if (ok) finish(null);
               } catch (e: any) {
                 notice = "读取失败：" + (e?.message ?? e);
@@ -749,14 +754,14 @@ export class SaveModal {
                 );
                 if (!ok || settled) return;
                 const backup = JSON.parse(JSON.stringify(curSlot)) as SaveSlot;
-                await this.bridge.deleteSlot(key);
+                await this.bridge.deleteSlot(key, backup);
                 lastDeleted = { key, slot: backup, label: itemLabel };
                 notice = `已删除${itemLabel}`;
                 this.bridge.onToast(notice);
                 await reloadData(true);
               } catch (e: any) {
                 notice = "删除失败：" + (e?.message ?? e);
-                render();
+                await reloadData(false);
               } finally {
                 busy = false;
               }

@@ -19,6 +19,25 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
     await check({ ...h, cs, flag, cls, tab, button, read, visit, close, reload });
   }));
 
+  await bench("changing supplies preserves partial barrels and persists the actual load", async ({ b, m, cs, cls, visit, close, reload }) => {
+    m.party.waterRation = 50; m.party.foodRation = 50;
+    cs.water = 59; cs.food = 57;
+    const v = await visit(3);
+    assert.ok(cls("uw2-pill").some(el => el.textContent === "9 天"), "each stock covers nine days at six units a day");
+    const set = (k, amount) => {
+      const input = cls("uw2-input-num-sm")[k];
+      input.value = String(amount); input.dispatch("change", {});
+    };
+    const confirm = () => cls("uw2-btn").find(el => el.textContent.startsWith("确认补给")).click();
+    set(2, 1); confirm();
+    assert.deepEqual([cs.water, cs.food, cs.material], [59, 57, 1]);
+    assert.equal(cs.loadTotal, b.loadTotal(0));
+    set(0, 6); set(1, 4); confirm();
+    await close(v); await reload();
+    assert.deepEqual([cs.water, cs.food], [69, 47]);
+    assert.equal(cs.loadTotal, b.loadTotal(0));
+  });
+
   await bench("buying after a hole keeps one row; split rows also sell at the aggregate price", async ({ b, m, cs, cls, tab, read, visit, close, reload }) => {
     const market = new M.Market(b), a = market.reg.getBuyGoods(0), g = market.reg.getBuyGoods(1);
     const v = await visit(0);
@@ -31,7 +50,9 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
     };
     buy(0, 10); buy(1, 20);
     assert.deepEqual(read(), [[a, 10], [g, 20]]);
+    assert.equal(cs.loadTotal, b.loadTotal(0));
     tab("卖出"); cls("uw2-btn-primary").at(-1).click();
+    assert.equal(cs.loadTotal, b.loadTotal(0));
     tab("买进"); buy(1, 3);
     assert.deepEqual(read(), [[g, 23]]);
     // Two cargo slots can contain the same good.
@@ -98,7 +119,13 @@ export async function testPortEconomy({ M, test, withFakeDom, createBuildingHarn
       const commit = cls("uw2-btn-primary").find(el => el.textContent.includes("水手"));
       assert.ok(commit && !commit.disabled); commit.click();
       assert.deepEqual([b.money, flag.crew], [money - expected * 44, oldCrew + expected]);
+      assert.equal(m.crewSlot(0).loadTotal, b.loadTotal(0));
       await reload(); assert.equal(b.money, money - expected * 44);
+      cls("uw2-tab-btn")[1].click();
+      button("+1").click();
+      cls("uw2-btn-primary").find(el => el.textContent.includes("水手")).click();
+      assert.equal(flag.crew, oldCrew + expected - 1);
+      assert.equal(m.crewSlot(0).loadTotal, b.loadTotal(0));
       button("关闭").click(); await closed;
     });
   }

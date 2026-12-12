@@ -2,6 +2,7 @@
 // 这组方法由 sea.ts 的 mixinMethods 挂到 SeaScene.prototype 上； 方法里的 this 即 SeaScene（ThisType）。
 import type { SeaScene } from "../sea.ts";
 import { Commands } from "../commands.ts";
+import type { SceneAction } from "../commands/types.ts";
 import { MainExit } from "../../game/main_exit.ts";
 import { DIR8_ANGLES } from "../../game/sea_physics.ts";
 import { heroFleet, heroShipSlot } from "../../model/world_helpers.ts";
@@ -25,7 +26,7 @@ export const controlMethods = {
       const crew = S.crew;
       crewSum = crewSum + S.crew; maxCrewSum = maxCrewSum + ship.maxCrew;
       const M = m.crewSlot(i), drv = M.lookRatio;
-      const load = this.loadSum(i); M.loadTotal = load;
+      const load = this.b.loadTotal(i); M.loadTotal = load;
       const cap = Ty.capacity;
       const P = m.person(M.captain), nav = P.navLevel, sk = P.getStats(1);
       morale += crew * M.morale;
@@ -69,7 +70,7 @@ export const controlMethods = {
 
   commandsObj(): Commands { return (this.commands ??= new Commands(this)); },
 
-  async runSeaCmd(cmd: number | string | { type: string; tab?: number; slotKey?: number | "auto"; itemId?: number }): Promise<void> {
+  async runSeaCmd(cmd: number | SceneAction): Promise<void> {
     const sys = this.c.sys, menu = this.c.menu!;
     if (sys.mouse) sys.mouse.lastClick = null;
     const cm = this.commandsObj();
@@ -180,7 +181,8 @@ export const controlMethods = {
 
   steer(d: number): void {
     const m = this.m;
-    m.globals.seaFlags2 &= ~(SeaFlag2.STOPPED | SeaFlag2.DELEGATED);
+    if (m.globals.seaFlags2 & SeaFlag2.LANDED_MASK) return;
+    m.globals.seaFlags2 &= ~(SeaFlag2.STOPPED | SeaFlag2.AUTO_MASK);
     this.resetDelegateRouteState(null);
     const F = heroFleet(m);
     F.dir = d;
@@ -198,8 +200,8 @@ export const controlMethods = {
 
   async chooseDest(): Promise<0 | 1> {
     const m = this.m, g = m.globals, sys = this.c.sys, F = heroFleet(m);
-    g.seaFlags2 |= SeaFlag2.STOPPED;
-    const deleg = g.seaFlags2 & SeaFlag2.DELEGATED;
+    const deleg = g.seaFlags2 & SeaFlag2.AUTO_MASK;
+    if (!deleg) g.seaFlags2 |= SeaFlag2.STOPPED;
     await this.c.menu!.waitRelease();
     const picked = await this.ui.primitives.selectSeaWorldTarget(F.x, F.y, deleg ? "" : "请指定目的地");
     if (sys.mouse) sys.mouse.lastClick = null;
@@ -230,9 +232,8 @@ export const controlMethods = {
     const targetPid = fix ? this.resolveDelegatedPortId(F) : null;
     if (targetPid !== null ? this.isAtTargetDockRing(F, targetPid) : F.x === F.destX && F.y === F.destY) {
       await this.dock(targetPid); 
-      g.seaFlags2 &= ~SeaFlag2.DELEGATED;
-      this.resetDelegateRouteState(null);
       if (g.port !== null) return 0;
+      this.stopNavigation();
       if (!(await this.chooseDest())) return 8;
     }
     let dir = this.autoSteer(F);
@@ -240,7 +241,7 @@ export const controlMethods = {
       this.recoverDelegateRoute(F);
       dir = this.autoSteer(F);
     }
-    if (dir > 7) { g.seaFlags2 &= ~SeaFlag2.DELEGATED; this.resetDelegateRouteState(null); return 8; }
+    if (dir > 7) { this.stopNavigation(); return 8; }
     F.dir = dir;
     return F.dir;
   },

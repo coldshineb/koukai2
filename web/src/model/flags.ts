@@ -149,6 +149,7 @@ export const SeaWind = {
 export const DailyFlag = {
   HIRED_SAILORS: 0x01,  // bit0: 今天在酒馆雇过水手
   SHIPYARD_ANGRY: 0x02, // bit1: 今天在造船厂杀价惹怒老板
+  WEATHER_APPLIED: 0x04, // bit2: 当前时刻的天候已结算，等待玩家行动
   BARMAID_HEARD: 0x40,  // bit6: 今天已听过酒吧女郎的见闻
   SLEPT_AT_INN: 0x80,   // bit7: 在旅馆就寝，跳过本日
 } as const;

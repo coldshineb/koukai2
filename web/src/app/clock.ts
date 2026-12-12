@@ -12,6 +12,7 @@ import { StorySession, ENV_HERO } from "../game/story/session.ts";
 import { Title } from "./title.ts";
 import { Monthly } from "../game/monthly.ts";
 import { DAYS_IN_MONTH, DAY_TICKS } from "../game/calendar.ts";
+import { withSaveBlocked } from "../game/save_guard.ts";
 import { mainEnding } from "./endgame.ts";
 import { runGaidenEnding } from "../game/gaiden_ending.ts";
 import { completePendingStoryCrew } from "../model/story/crew.ts";
@@ -133,7 +134,12 @@ export class GameClock {
     if (g.port === null) {                                            // 海上
       const sea = this.portScene;
       await sea.seaInput();
-      if (this.abort()) return;
+      if (this.abort() || palette.ending) return;
+      // 手动靠港会在输入阶段切换地图。这一刻仍计时，不能再用港口地图推进海上舰队。
+      if (g.port !== null) {
+        this.rt.time++;
+        return;
+      }
       if (sea._pendingTeleportPort !== undefined) {
         const pid = sea._pendingTeleportPort;
         sea._pendingTeleportPort = undefined;
@@ -182,17 +188,24 @@ export class GameClock {
         await palette.fadeToTarget();
       }
     }
-    let t = g.time;
+    // 旧档可能正处于旅馆淡出。已经就寝时跳过剩余操作，直接结算当天。
+    let t = g.dailyFlags & DailyFlag.SLEPT_AT_INN ? DAY_TICKS : g.time;
     while (!palette.ending) {
       this.rt.time = t;
       if (t >= DAY_TICKS) break;
-      // 读档或在旅馆醒来时可能从半天开始，仍按每天固定的六个时刻判定天气。
-      if (t % 12 === 0) await this.weather();
+      // 在输入阶段保存时，时刻还没前进，但本轮风向、风暴伤害等已生效。
+      if (t % 12 === 0 && !(g.dailyFlags & DailyFlag.WEATHER_APPLIED)) {
+        await withSaveBlocked(this.c, () => this.weather());
+        if (palette.ending || this.abort()) return;
+        g.dailyFlags |= DailyFlag.WEATHER_APPLIED;
+      }
       await this.slot();
       if (this.abort()) return;
+      if (this.rt.time !== t) g.dailyFlags &= ~DailyFlag.WEATHER_APPLIED;
       for (; t < this.rt.time; t++) if (t < DAY_TICKS - 2) await this.fleetDaily(t);
       if (!palette.ending && g.port === null) {
         await this.portScene.seaTick();
+        if (this.abort() || palette.ending) return;
         await this.portScene.discover();
       }
     }
@@ -209,8 +222,10 @@ export class GameClock {
     this.c.innWakeSlot = undefined;
     g.weather &= ~Weather.PROTECTED;
     g.dailyFlags = 0;
-    m.globals.daysAtSea++;
-    await this.portScene.seaDaily();                                                  // (只在海上)
+    if (g.port === null) {
+      g.daysAtSea++;
+      await this.portScene.seaDaily();
+    }
     this.portsDaily();
     for (let i = 0; i < 30; i++) {                                                    // 酒吧女郎
       const bm = m.barmaid(i);
@@ -275,9 +290,9 @@ export class GameClock {
         await palette.fadeToTarget();
       }
       await this.mainLoop();
-      if (this.c._pendingLoadSlot !== undefined) {
-        const pick = this.c._pendingLoadSlot;
-        this.c._pendingLoadSlot = undefined;
+      if (this.c.pendingGameLoad) {
+        const saved = this.c.pendingGameLoad;
+        this.c.pendingGameLoad = undefined;
         palette.ending = 0;
         palette.fadeState = 0;
         await palette.fadeBlack();
@@ -288,13 +303,10 @@ export class GameClock {
         this.mon = null;
         ui.primitives.setDialog(null);
         this.c.shell?.clearNotices?.();
-        if (await new Title(this.c).loadSlot(pick)) {
-          this.portScene = new SeaScene(this.c, this.c.portAssets);
-          this.portScene.clock = this;
-          this.c.seaScene = this.portScene;
-          continue;
-        }
-        await palette.fadeToTarget();
+        await new Title(this.c).applySnapshot(saved.snapshot, saved.extraTradeLogs);
+        this.portScene = new SeaScene(this.c, this.c.portAssets);
+        this.portScene.clock = this;
+        this.c.seaScene = this.portScene;
         continue;
       }
       // 隐藏光标、淡出 (此时 因 不动作) → 结束处理 → 回到标题

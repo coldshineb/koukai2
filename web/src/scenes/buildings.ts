@@ -507,7 +507,7 @@ export class Buildings {
     return this._lo;
   }
 
-  // 船位 slot 的总载重 = 已用载货 + 炮重 + 水手 (写到船员配置 +0a)
+  // 船位 slot 的总载重 = 已用载货 + 炮重 + 水手
   loadTotal(slot: number): number {
     const S = heroOrDockSlot(this.m, slot);
     return calcShipLoadTotal(this.cargoUsed(slot), this.LO.gunWeight[S.flags & ShipSlotFlag.CANNON_MASK], S.guns, S.crew);
@@ -528,7 +528,7 @@ export class Buildings {
       sailRatio: M.lookRatio,
       crew: S.crew,
       minCrew: T.minCrew,
-      loadTotal: M.loadTotal,
+      loadTotal: this.loadTotal(slot),
       capacity: T.capacity,
       captainNavLevel: P.navLevel,
       captainSailing: P.getStats(1),

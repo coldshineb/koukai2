@@ -1,8 +1,9 @@
 // scenes/commands/items.ts — Commands: 随身物、使用道具与海上命令
 // 这组方法由 commands.ts 的 mixinMethods 挂到 Commands.prototype 上； 方法里的 this 即 Commands（ThisType）。
 import type { Commands } from "../commands.ts";
+import type { SceneAction } from "./types.ts";
 import { MessageId } from "../../text/message_ids.ts";
-import { GameConst, ItemFlag, ItemKind, EndingCode, SeaFlag2, SkillFlag, Weather, PersonFace, ItemId } from "../../model/flags.ts";
+import { GameConst, ItemFlag, ItemKind, SeaFlag2, SkillFlag, Weather, PersonFace, ItemId } from "../../model/flags.ts";
 import type { ItemView } from "../../model/schema_views.ts";
 import { fleetByRef, partyMembers } from "../../model/world_helpers.ts";
 import { getWorkState } from "../../model/story/business.ts";
@@ -75,7 +76,7 @@ export const itemsMethods = {
     return list;
   },
 
-  async runAction(action: string | { type: string; tab?: number; slotKey?: number | "auto"; itemId?: number }): Promise<void> {
+  async runAction(action: SceneAction): Promise<void> {
     const m = this.m;
     const g = m.globals;
     const atSea = g.port === null;
@@ -101,9 +102,8 @@ export const itemsMethods = {
       case "settings": await this.settings(); break;
       case "quit": await this.quit(); break;
       case "loadSlot": {
-        this.c._pendingLoadSlot = typeof action === "object" ? action.slotKey : undefined;
-        this.c.rt!.time = this.c.rt!.day = this.c.rt!.month = GameConst.TIME_ABORT;
-        this.c.palette!.ending = EndingCode.RETIRE;
+        const source = typeof action === "object" ? action.slot ?? action.slotKey : undefined;
+        if (source !== undefined) await this.queueLoad(source);
         break;
       }
       case "survey": {

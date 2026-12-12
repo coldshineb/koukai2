@@ -107,7 +107,7 @@ export async function runDomInfoHub(cmd: any, initialTab = 0): Promise<void> {
           const cs = m.crewSlot(i);
           const r8 = cs.navRatio;
           const r9 = cs.lookRatio;
-          const w = cs.loadTotal;
+          const w = b.loadTotal(i);
           const maxw = shipType.capacity, s5 = slot.propulsion;
           const capP = m.person(cs.captain), pc = capP.navLevel, pd = capP.getStats(1);
           sumGuns = sumGuns + slot.guns;

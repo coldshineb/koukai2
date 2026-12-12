@@ -3,7 +3,7 @@
 import type { SeaScene } from "../sea.ts";
 import { FleetFlag, SeaFlag2, PortRegion } from "../../model/flags.ts";
 import { WorldConst, heroFleet } from "../../model/world_helpers.ts";
-import { SEA_WORLD_W, SEA_WORLD_H, SEA_CELL, SEA_PAGE_W, SEA_PAGE_COLS, SEA_BUF_W, SEA_BUF_SIZE, SEA_BUF_MAX_COL, SEA_BUF_MAX_ROW, SeaTile } from "../../data/sea_map.ts";
+import { SEA_WORLD_W, SEA_WORLD_H, SEA_CELL, SEA_PAGE_W, SeaTile } from "../../data/sea_map.ts";
 import { P_MAP_W, P_VIEW_MAX } from "../port/util.ts";
 
 export const positionMethods = {
@@ -17,8 +17,9 @@ export const positionMethods = {
   },
 
   landAt(x: number, y: number): 0 | 1 {
-    const o = (y - this.bufOriginY) * SEA_BUF_W + (x % SEA_PAGE_W) - this.bufOriginX, B = this.mapBuf, g = (i: number): number => B[i] ?? 0;
-    return g(o) >= SeaTile.LAND_MIN || g(o + 1) >= SeaTile.LAND_MIN || g(o + SEA_BUF_W) >= SeaTile.LAND_MIN || g(o + SEA_BUF_W + 1) >= SeaTile.LAND_MIN ? 1 : 0;
+    // 船身可能跨出已解码区域，四个格子分别判断是否可读当前缓冲区。
+    return this.isSeaTileLand(x, y) || this.isSeaTileLand(x + 1, y)
+      || this.isSeaTileLand(x, y + 1) || this.isSeaTileLand(x + 1, y + 1) ? 1 : 0;
   },
 
   _worldCellTileLand(wx: number, wy: number): 0 | 1 {
@@ -37,69 +38,37 @@ export const positionMethods = {
   },
 
   safeWorldLandAt(x: number, y: number): 0 | 1 {
-    const wx = ((x % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
-    const wy = y;
-    if (wy < 0 || wy >= SEA_WORLD_H) return 1;
-    const item = Math.trunc(wx / SEA_PAGE_W);
-    const lx = (wx % SEA_PAGE_W) - this.bufOriginX;
-    const ly = wy - this.bufOriginY;
-    if (item === this.item && lx >= 0 && lx <= 94 && ly >= 0 && ly <= 94) {
-      return this.landAt(wx, wy);
-    }
-    return (this._worldCellTileLand(wx, wy) || this._worldCellTileLand(wx + 1, wy)
-      || this._worldCellTileLand(wx, wy + 1) || this._worldCellTileLand(wx + 1, wy + 1)) ? 1 : 0;
+    // 跨页寻路和进出港时海图可能尚未切换，直接查询世界坐标。
+    return this._worldCellTileLand(x, y) || this._worldCellTileLand(x + 1, y)
+      || this._worldCellTileLand(x, y + 1) || this._worldCellTileLand(x + 1, y + 1);
   },
 
-  findNearestSeaCoord(tx: number, ty: number): [number, number] {
+  findNearestSeaCoord(tx: number, ty: number): [number, number] | null {
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return null;
     const wx = ((Math.round(tx) % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
     const wy = Math.max(2, Math.min(1076, Math.round(ty)));
-    const item = Math.trunc(wx / SEA_PAGE_W) % 3;
-    const cx = Math.max(0, Math.min(SEA_BUF_MAX_COL, (Math.trunc(wx / SEA_CELL) % SEA_PAGE_COLS) - 1));
-    const cy = Math.max(0, Math.min(SEA_BUF_MAX_ROW, Math.trunc(wy / SEA_CELL) - 1));
-    const tmp = new Uint8Array(SEA_BUF_SIZE);
-    this.wm.decode(this.m.st, item, 30 * cy + cx, tmp);
-    const ox0 = cx * 24, oy0 = cy * 24;
-    const isSea = (gx: number, gy: number): boolean => {
-      const lx = (((gx % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W) - item * SEA_PAGE_W - ox0;
-      const ly = gy - oy0;
-      if (lx < 0 || lx >= 70 || ly < 0 || ly >= 70) return false;
-      const o = ly * SEA_BUF_W + lx;
-      return tmp[o] < SeaTile.LAND_MIN && tmp[o + 1] < SeaTile.LAND_MIN && tmp[o + SEA_BUF_W] < SeaTile.LAND_MIN && tmp[o + SEA_BUF_W + 1] < SeaTile.LAND_MIN;
-    };
-    if (isSea(wx, wy)) return [wx, wy];
+    if (!this.safeWorldLandAt(wx, wy)) return [wx, wy];
     for (let r = 1; r <= 12; r++) {
       for (let dy = -r; dy <= r; dy++) {
         for (let dx = -r; dx <= r; dx++) {
           if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
           const sx = (wx + dx + SEA_WORLD_W) % SEA_WORLD_W, sy = Math.max(2, Math.min(1076, wy + dy));
-          if (isSea(sx, sy)) return [sx, sy];
+          if (!this.safeWorldLandAt(sx, sy)) return [sx, sy];
         }
       }
     }
-    return [wx, wy];
+    return null;
   },
 
-  findPortSeaCoord(tx: number, ty: number): [number, number] {
+  findPortSeaCoord(tx: number, ty: number): [number, number] | null {
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return null;
     const wx = ((Math.round(tx) % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W;
     const wy = Math.max(2, Math.min(1076, Math.round(ty)));
-    const item = Math.trunc(wx / SEA_PAGE_W) % 3;
-    const cx = Math.max(0, Math.min(SEA_BUF_MAX_COL, (Math.trunc(wx / SEA_CELL) % SEA_PAGE_COLS) - 1));
-    const cy = Math.max(0, Math.min(SEA_BUF_MAX_ROW, Math.trunc(wy / SEA_CELL) - 1));
-    const tmp = new Uint8Array(SEA_BUF_SIZE);
-    this.wm.decode(this.m.st, item, 30 * cy + cx, tmp);
-    const ox0 = cx * 24, oy0 = cy * 24;
-    const isSea = (gx: number, gy: number): boolean => {
-      const lx = (((gx % SEA_WORLD_W) + SEA_WORLD_W) % SEA_WORLD_W) - item * SEA_PAGE_W - ox0;
-      const ly = gy - oy0;
-      if (lx < 0 || lx >= 70 || ly < 0 || ly >= 70) return false;
-      const o = ly * SEA_BUF_W + lx;
-      return tmp[o] < SeaTile.LAND_MIN && tmp[o + 1] < SeaTile.LAND_MIN && tmp[o + SEA_BUF_W] < SeaTile.LAND_MIN && tmp[o + SEA_BUF_W + 1] < SeaTile.LAND_MIN;
-    };
     const nearOffsets = [0, -2, 0, 2, 2, 0, -2, 0, -1, -2, 1, -2, 2, -1, 2, 1, -1, 2, 1, 2, -2, -1, -2, 1];
     for (let i = 0; i < 12; i++) {
       const sx = (wx + nearOffsets[2 * i] + SEA_WORLD_W) % SEA_WORLD_W;
       const sy = Math.max(2, Math.min(1076, wy + nearOffsets[2 * i + 1]));
-      if (isSea(sx, sy)) return [sx, sy];
+      if (!this.safeWorldLandAt(sx, sy)) return [sx, sy];
     }
     return this.findNearestSeaCoord(tx, ty);
   },
@@ -116,15 +85,16 @@ export const positionMethods = {
 
   teleportToPort(portId: number): boolean {
     const pid = portId;
-    if (pid >= WorldConst.TOTAL_PORTS) return false;
+    if (!Number.isInteger(pid) || pid < 0 || pid >= WorldConst.TOTAL_PORTS) return false;
     const m = this.m, g = m.globals, pv = m.port(pid), fl = heroFleet(m);
-    const [sx, sy] = this.findPortSeaCoord(pv.x, pv.y);
+    const berth = this.findPortSeaCoord(pv.x, pv.y);
+    if (!berth) return false;
+    const [sx, sy] = berth;
     if (g.port !== pid) this.leaveLandForMapTravel();
     pv.region |= (PortRegion.DISCOVERED | PortRegion.VISITED);
     fl.x = sx; fl.y = sy; fl.subX = 0; fl.subY = 0; fl.dir = 8; fl.mission = 0; fl.routeFlags = 0;
-    this.resetDelegateRouteState(null);
+    this.stopNavigation();
     fl.flags = (fl.flags & ~FleetFlag.IN_PORT) | FleetFlag.AT_SEA;
-    g.seaFlags2 = (g.seaFlags2 & ~SeaFlag2.DELEGATED) | SeaFlag2.STOPPED;
     const base = Math.trunc(sx / SEA_PAGE_W) * SEA_PAGE_W;
     g.seaViewX = Math.max(base, Math.min(base + SEA_PAGE_W - SEA_CELL, sx - 11));
     g.seaViewY = Math.max(0, Math.min(SEA_WORLD_H - SEA_CELL, sy - 11));
@@ -174,8 +144,10 @@ export const positionMethods = {
     return true;
   },
 
-  teleportToSeaNear(tx: number, ty: number): [number, number] {
-    const [sx, sy] = this.findNearestSeaCoord(tx, ty);
+  teleportToSeaNear(tx: number, ty: number): [number, number] | null {
+    const pos = this.findNearestSeaCoord(tx, ty);
+    if (!pos) return null;
+    const [sx, sy] = pos;
     const m = this.m, g = m.globals, fl = heroFleet(m);
     if (g.port !== null || fl.x !== sx || fl.y !== sy) {
       this.leaveLandForMapTravel();
@@ -184,8 +156,7 @@ export const positionMethods = {
     this._pendingTeleportPort = undefined;
     fl.x = sx; fl.y = sy; fl.dir = 8; fl.mission = 0; fl.routeFlags = 0;
     fl.flags = (fl.flags & ~FleetFlag.IN_PORT) | FleetFlag.AT_SEA;
-    this.resetDelegateRouteState(null);
-    g.seaFlags2 = (g.seaFlags2 & ~SeaFlag2.DELEGATED) | SeaFlag2.STOPPED;
+    this.stopNavigation();
     const base = Math.trunc(sx / SEA_PAGE_W) * SEA_PAGE_W;
     g.seaViewX = Math.max(base, Math.min(base + SEA_PAGE_W - SEA_CELL, sx - 11));
     g.seaViewY = Math.max(0, Math.min(SEA_WORLD_H - SEA_CELL, sy - 11));
@@ -196,6 +167,7 @@ export const positionMethods = {
       this.c.scr.dirty = true;
     } else {
       this._pendingTeleportSea = { x: sx, y: sy };
+      g.daysAtSea = 0;
       g.port = null;
       g.lastPort = null;
     }

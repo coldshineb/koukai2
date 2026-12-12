@@ -13,6 +13,11 @@ export interface ShipSpeedParams {
   captainSailing: number;
 }
 
+/** 单船每天消耗的水或粮食点数。各船单独取整，上岸期间减半。 */
+export function dailySupplyCost(crew: number, ration: number, landed = false): number {
+  return Math.floor(crew * ration / (landed ? 200 : 100)) + 1;
+}
+
 /** 船上已用的载货量 (水/食物除以 10 + 资材 + 炮弹 + 5 格商品) */
 export function calcCargoUsed(
   water: number,

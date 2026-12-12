@@ -11,6 +11,7 @@ import type { IGameUI } from "../ports/protocol.ts";
 import { DiscoveryFlag, FleetFlag, SkillId, PortRegion, ItemId } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";
 import {
+  WorldConst,
   clearExploreMap,
   clearTradeLogsBuffer,
   isWorldCellExplored,
@@ -222,9 +223,9 @@ export class NewGame {
   //   然后替宝物 #80..89 各随机指定一个仍未发现、且 +4 < 0x5a 的发现物 (+4 = 0x5a + 序号, 宝物 +0x12 = 发现物编号)
   shuffleDiscoveries(rng: Rng): void {
     const m = this.m;
-    for (let i = 0; i < 98; i++) m.discovery(i).flags |= DiscoveryFlag.FOUND;
+    for (let i = 0; i < WorldConst.MAP_DISCOVERIES; i++) m.discovery(i).flags |= DiscoveryFlag.FOUND;
     for (let n = 0; n < 50;) {
-      const k = rng.random(98);
+      const k = rng.random(WorldConst.MAP_DISCOVERIES);
       const d = m.discovery(k);
       if (d.flags & DiscoveryFlag.FOUND) {
         d.flags &= ~DiscoveryFlag.FOUND;
@@ -232,7 +233,7 @@ export class NewGame {
       }
     }
     for (let n = 0; n < 10;) {
-      const k = rng.random(98);
+      const k = rng.random(WorldConst.MAP_DISCOVERIES);
       const d = m.discovery(k);
       if ((d.flags & DiscoveryFlag.FOUND) && d.item < ItemId.TREASURE_DISCOVERY_BASE) {
         d.item = n + ItemId.TREASURE_DISCOVERY_BASE;

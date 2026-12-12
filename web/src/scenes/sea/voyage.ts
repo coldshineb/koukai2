@@ -2,9 +2,11 @@
 // 这组方法由 sea.ts 的 mixinMethods 挂到 SeaScene.prototype 上； 方法里的 this 即 SeaScene（ThisType）。
 import type { SeaScene } from "../sea.ts";
 import { DOCK_OFFSETS } from "../../data/sea_rules.ts";
-import type { CrewSlotView, FleetView } from "../../model/schema_views.ts";
-import { WorldConst, discoverWorldCellIfUnseen, fleetByRef, heroFleet, heroOrDockSlot, heroShipSlot } from "../../model/world_helpers.ts";
-import { SeaFlag2, ShipSlotFlag, SeaItemFlag, Weather, ItemId, PortRegion, GameConst } from "../../model/flags.ts";
+import type { FleetView } from "../../model/schema_views.ts";
+import { dailySupplyCost } from "../../domain/fleet.ts";
+import { withSaveBlocked } from "../../game/save_guard.ts";
+import { WorldConst, appendTradeLog, discoverWorldCellIfUnseen, fleetByRef, heroFleet, heroOrDockSlot, heroShipSlot } from "../../model/world_helpers.ts";
+import { FleetFlag, SeaFlag2, ShipSlotFlag, SeaItemFlag, Weather, ItemId, PortRegion, GameConst } from "../../model/flags.ts";
 import { SEA_WORLD_W, SEA_WORLD_H, SEA_CELL, SEA_CELL_COLS, SEA_CELL_ROWS, SEA_PAGE_W, SEA_PAGE_COLS, SEA_BUF_W, SEA_BUF_MAX_COL, SEA_BUF_MAX_ROW, isDockTile } from "../../data/sea_map.ts";
 
 export const voyageMethods = {
@@ -43,6 +45,12 @@ export const voyageMethods = {
     this._lastDirectCheckKey = null;
     this._heroAutoCellKey = null;
     this._heroAutoDir = -1;
+  },
+
+  stopNavigation(): void {
+    const g = this.m.globals;
+    g.seaFlags2 = (g.seaFlags2 & ~SeaFlag2.AUTO_MASK) | SeaFlag2.STOPPED;
+    this.resetDelegateRouteState(null);
   },
 
   resolveDelegatedPortId(F: FleetView): number | null {
@@ -84,7 +92,6 @@ export const voyageMethods = {
   asFleet(f: number | FleetView): FleetView { return typeof f === "number" ? fleetByRef(this.m, f) : f; },
   present(i: number): boolean { return (heroOrDockSlot(this.m, i).flags & ShipSlotFlag.STATE_MASK) === ShipSlotFlag.ACTIVE; },
 
-  loadSum(i: number): number { const S = heroOrDockSlot(this.m, i); return this.b.cargoUsed(i) + S.guns + S.crew; },
   wx(fRef: number): number { return fleetByRef(this.m, fRef).x; },
 
   wy(fRef: number): number { return fleetByRef(this.m, fRef).y; },
@@ -92,29 +99,36 @@ export const voyageMethods = {
   // 出港 (码头 之后)
   dailySupply(isFood: boolean): void {
     const m = this.m;
-    const amtOf = (cs: CrewSlotView): number => (isFood ? cs.food : cs.water);
-    for (let i = 0; i < 10; i++) {
-      if (!this.present(i)) continue;
-      let found: number | null = null;
-      if (amtOf(m.crewSlot(i))) found = i;
-      else for (let j = 0; j < 10; j++) if (this.present(j) && amtOf(m.crewSlot(j))) { found = j; break; }
-      if (found !== null) this.consume(found, i, isFood); else this.starve(i);
+    const key = isFood ? "food" : "water";
+    const rate = isFood ? m.party.foodRation : m.party.waterRation;
+    const landed = !!(m.globals.seaFlags2 & SeaFlag2.LANDED_MASK);
+    const ships = this.b.fleetSlots();
+    for (const i of ships) {
+      const need = dailySupplyCost(heroShipSlot(m, i).crew, rate, landed);
+      const own = m.crewSlot(i);
+      let missing = Math.max(0, need - own[key]);
+      own[key] -= need - missing;
+      // 本船余量不足时按舰队顺序补足，士气和逃亡只结算一次。
+      for (const j of ships) {
+        if (!missing) break;
+        if (j === i) continue;
+        const other = m.crewSlot(j);
+        const take = Math.min(missing, other[key]);
+        other[key] -= take;
+        missing -= take;
+      }
+      if (missing === need) this.starve(i);
+      else this.applyRationMorale(i, rate);
     }
   },
 
   foodDaily(): void { this.dailySupply(true); },
   waterDaily(): void { this.dailySupply(false); },
 
-  consume(found: number, i: number, isFood: boolean): void {
+  applyRationMorale(i: number, rate: number): void {
     const m = this.m;
-    const sup = m.crewSlot(found);
     const M = m.crewSlot(i);
     const P = m.person(M.captain);
-    const rate = isFood ? m.party.foodRation : m.party.waterRation;
-    const curAmt = isFood ? sup.food : sup.water;
-    const div = (m.globals.seaFlags2 & SeaFlag2.LANDED_MASK) ? 200 : 100;
-    const amt = Math.min(Math.floor((rate * heroShipSlot(m, i).crew) / div) + 1, curAmt);
-    if (isFood) sup.food = curAmt - amt; else sup.water = curAmt - amt;
     const v = 100 - Math.floor(P.getStats(0) / 5) - rate;
     const d = Math.trunc(v / (v > 0 ? 5 : 10));
     let mo = M.morale - d;
@@ -134,6 +148,33 @@ export const voyageMethods = {
     if (M.morale >= 20) return;
     const loss = Math.trunc(((20 - M.morale) * n) / 100) + 1;
     S.crew = S.crew - Math.min(loss, S.crew);
+  },
+
+  // 仅在码头确认出航时结算。读档、海战返回和海图传送只进入海上场景。
+  async departFromPort(days: number): Promise<boolean> {
+    const m = this.m, g = m.globals, pid = g.port;
+    if (pid === null) return false;
+    return withSaveBlocked(this.c, async () => {
+      const fl = heroFleet(m), port = m.port(pid);
+      const dx = this.wrapDeltaX(fl.x, port.x), dy = port.y - fl.y;
+      // 正常靠港保留原泊位。预设可能在港口陆格上，旧档也可能还在上一港。
+      if (!DOCK_OFFSETS.some(off => off.dx === dx && off.dy === dy) || this.safeWorldLandAt(fl.x, fl.y)) {
+        const berth = this.findPortSeaCoord(port.x, port.y);
+        if (!berth) return false;
+        [fl.x, fl.y] = berth;
+        fl.subX = fl.subY = 0;
+      }
+      appendTradeLog(m, this.c.rt!, 1, days, 0, 0, pid);
+      g.daysAtSea = 0;
+      fl.dir = 8;
+      fl.flags = (fl.flags & ~FleetFlag.IN_PORT) | FleetFlag.AT_SEA;
+      g.seaFlags2 &= ~(SeaFlag2.STOPPED | SeaFlag2.AUTO_MASK);
+      this.foodDaily();
+      this.waterDaily();
+      await this.enterSea({ fromPort: true });
+      g.lastPort = null;
+      return true;
+    });
   },
 
   // 进入海上

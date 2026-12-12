@@ -50,14 +50,16 @@ export function writeNativePrefs(json: string): void {
   }
 }
 
-export async function readNativeSavesJson(): Promise<string | null> {
+/** null 表示尚无文件，undefined 表示本次未能确认文件内容，不能覆盖。 */
+export async function readNativeSavesJson(): Promise<string | null | undefined> {
   const st = getNativeStorage();
   if (!st?.readSaves) return null;
   try {
     const raw = await st.readSaves();
-    return typeof raw === "string" && raw.length > 0 ? raw : null;
+    if (raw === null) return null;
+    return typeof raw === "string" && raw.length > 0 ? raw : undefined;
   } catch {
-    return null;
+    return undefined;
   }
 }
 

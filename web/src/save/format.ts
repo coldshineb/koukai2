@@ -138,13 +138,17 @@ export function validateSaveSlot(obj: unknown): SaveSlot {
   if (logs !== undefined && (!Array.isArray(logs) || logs.some(r => !r || typeof r !== "object" || Object.values(r).some(v => typeof v !== "number" || !Number.isFinite(v))))) throw new Error("存档航海日志无效");
   return obj;
 }
-export function isSaveBundle(obj: unknown): obj is SaveBundle {
+/** 库头与槽位分开校验，读取本地库可以隔离单个不可用的槽位。 */
+export function isSaveBundleHeader(obj: unknown): obj is Omit<SaveBundle, "slots" | "autoSave"> & { slots: unknown[]; autoSave: unknown } {
   if (!obj || typeof obj !== "object") return false;
   const b = obj as SaveBundle;
   return b.format === SAVE_FORMAT && b.version === SAVE_VERSION && Array.isArray(b.slots) &&
-    b.slots.every((slot, i) => slot === null || isSlotHeader(slot) && slot.slotIndex === i) &&
-    (b.autoSave === null || isSlotHeader(b.autoSave) && b.autoSave.slotIndex === "auto") &&
     Number.isInteger(b.heroId) && typeof b.updatedAt === "string";
+}
+export function isSaveBundle(obj: unknown): obj is SaveBundle {
+  return isSaveBundleHeader(obj) &&
+    obj.slots.every((slot, i) => slot === null || isSlotHeader(slot) && slot.slotIndex === i) &&
+    (obj.autoSave === null || isSlotHeader(obj.autoSave) && obj.autoSave.slotIndex === "auto");
 }
 export function parseSaveJson(text: string): SaveBundle | SaveSlot {
   const parsed: unknown = JSON.parse(text);

@@ -158,7 +158,7 @@ shell = new Shell({
   saveBridge: {
     getSlots: async () => (await ensureSaveStore()).bundle.slots,
     getAutoSave: async () => (await ensureSaveStore()).bundle.autoSave ?? null,
-    deleteSlot: async (slotIndex) => (await ensureSaveStore()).deleteSlot(slotIndex),
+    deleteSlot: async (slotIndex, expected) => (await ensureSaveStore()).deleteSlot(slotIndex, expected),
     restoreAutoSave: async (slot) => (await ensureSaveStore()).restoreAuto(slot),
     exportJson: async (slotIndex) => {
       const f = await ensureSaveStore();
@@ -185,20 +185,15 @@ shell = new Shell({
       if (document.body?.dataset.uw2TitleActive === "1") return hasActiveDomTitleScreen() && !isDomTitleEntryLocked();
       return canSaveLiveGame() && !ctx.scr?.wideDialog && document.querySelectorAll(".uw2-modal-backdrop").length <= 1;
     },
-    loadFromSlot: async (slotIndex) => {
+    loadFromSlot: async (slotIndex, selected) => {
       if (ctx.palette?.ending) return false;
-      const f = await ensureSaveStore();
-      const hasSlot = slotIndex === "auto" ? Boolean(f.bundle.autoSave) : Boolean(f.bundle.slots[slotIndex]);
-      if (!hasSlot) {
-        shell?.showToast?.("存档槽位为空");
-        return false;
-      }
+      if (selected.slotIndex !== slotIndex) return false;
       if (document.body?.dataset.uw2TitleActive === "1") {
         if (isDomTitleEntryLocked()) {
           shell?.showToast?.("正在编译着色器与初始化资源，请稍候…");
           return false;
         }
-        ctx._pendingLoadSlot = slotIndex;
+        ctx._pendingLoadSlot = selected;
         if (wakeDomTitleMenu()) return true;
         delete ctx._pendingLoadSlot;
         return false;
@@ -212,7 +207,7 @@ shell = new Shell({
         return false;
       }
       if (runtime.settings.speed === 0) runtime.togglePause();
-      const ok = requestLoadSlot(slotIndex);
+      const ok = requestLoadSlot(selected);
       if (!ok) shell?.showToast?.("当前界面暂不支持直接读档");
       return ok;
     },
@@ -256,8 +251,6 @@ ctx.storyHost = new StoryHost(ctx, shell.overlay, () => ctx.events?.scene, {
   runDuel: (sc, person, duelVar) => duelFromStory(sc, person, duelVar),
   triggerEnding: (scene, code) => mainEnding(scene, code),
 });
-ctx.openSaveMenu = () => new Title(ctx).loadMenu();
-
 ctx.launchSeaFortressBattle = runner => launchSeaFortressBattle(runner);
 
 const uw2Save = {

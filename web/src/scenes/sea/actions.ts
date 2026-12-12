@@ -70,8 +70,8 @@ export const actionsMethods = {
     const m = this.m, hero = m.globals.hero, L: number[] = [];
     for (let k = 0; k < WorldConst.TOTAL_FLEETS; k++) {
       const F = m.fleet(k);
-      if (!(F.flags & FleetFlag.AT_SEA) || (F.flags & FleetFlag.IN_PORT) || F.admiral === hero) continue;
-      if (this.near(r, F.x, F.y)) L.push(F.admiral!);
+      if (!(F.flags & FleetFlag.AT_SEA) || (F.flags & FleetFlag.IN_PORT) || F.admiral === null || F.admiral === hero) continue;
+      if (this.near(r, F.x, F.y)) L.push(F.admiral);
     }
     return L;
   },
@@ -199,8 +199,8 @@ export const actionsMethods = {
       const P: number[] = [];
       for (let k = 0; k < WorldConst.TOTAL_FLEETS; k++) {
         const Fl = m.fleet(k);
-        if (!(Fl.flags & FleetFlag.AT_SEA) || (Fl.flags & FleetFlag.IN_PORT) || Fl.admiral === g.hero) continue;
-        if (wrapX(Fl.x) === tx && Fl.y === ty) P.push(Fl.admiral!);
+        if (!(Fl.flags & FleetFlag.AT_SEA) || (Fl.flags & FleetFlag.IN_PORT) || Fl.admiral === null || Fl.admiral === g.hero) continue;
+        if (wrapX(Fl.x) === tx && Fl.y === ty) P.push(Fl.admiral);
       }
       if (P.length === 1) return P[0];
       if (P.length > 1) {

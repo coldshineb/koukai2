@@ -130,7 +130,7 @@ export class Land {
 
   stay(discovery: boolean): void {
     const g = this.m.globals;
-    g.seaFlags2 = (g.seaFlags2 & ~(SeaFlag2.DELEGATED | SeaFlag2.LANDED_MASK)) | SeaFlag2.STOPPED | (discovery ? SeaFlag2.LANDED_DISCOVERY : this.flag ? SeaFlag2.LANDED_COAST : SeaFlag2.LANDED_SHORE);
+    g.seaFlags2 = (g.seaFlags2 & ~(SeaFlag2.AUTO_MASK | SeaFlag2.LANDED_MASK)) | SeaFlag2.STOPPED | (discovery ? SeaFlag2.LANDED_DISCOVERY : this.flag ? SeaFlag2.LANDED_COAST : SeaFlag2.LANDED_SHORE);
   }
 
   landTitle(): string {
@@ -525,7 +525,7 @@ export class Land {
     }
     const greetMsg = this.b.captureMessage(MessageId.FreshwaterDiscovered).trim() || undefined;
     const fullMsg = this.b.captureMessage(MessageId.CargoCapacityReached).trim() || undefined;
-    return { ships, greetMsg, fullMsg };
+    return { ships, greetMsg, fullMsg, waterRation: m.party.waterRation, foodRation: m.party.foodRation };
   }
 
   applyWater(adds: Iterable<[number, number]>): void {

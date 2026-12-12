@@ -72,12 +72,17 @@ export async function testSeaExploration({ M, test, withFakeDom, createHubHarnes
 
   await test("Sea: NPC negotiation crosses longitude zero in both directions but never wraps latitude", () => {
     const { s, m, f, c } = host();
+    m.globals.port = null;
     for (let k = 0; k < 70; k++) m.fleet(k).flags = 0;
     const npc = m.fleet(1); npc.flags = 1; npc.admiral = 6;
     for (const [x, y, tx, ty, n] of [[2159,168,0,168,1],[0,168,2159,168,1],[1,168,0,168,1],[2157,168,0,168,0],[0,2,0,1077,0]]) {
       f.x=x; f.y=y; npc.x=tx; npc.y=ty;
       assert.deepEqual(s.nearAdmirals(2), n ? [6] : [], String([x,y,tx,ty]));
+      assert.equal(s.commandsObj().orderSummary().nearFleets, n, "HUD and negotiation use the same distance");
     }
+    npc.x = f.x; npc.y = f.y; npc.admiral = null;
+    assert.deepEqual(s.nearAdmirals(2), []);
+    assert.equal(s.commandsObj().orderSummary().nearFleets, 0);
   });
 
   await test("Land: whole barrels keep partial water and respect hold limits; match-food uses the same arithmetic", () => {
@@ -88,6 +93,6 @@ export async function testSeaExploration({ M, test, withFakeDom, createHubHarnes
     land.applyWater([[0,50]]); assert.equal(cs.water, 784, "only one barrel of hold space remains");
     land.applyWater([[0,1],[0,0],[0,-1]]); assert.equal(cs.water, 784);
     assert.equal(s.b.cargoUsed(0), ship.maxCargo);
-    assert.deepEqual(Array.from(M.calcLandWaterMatchFood([{slot:0,waterRaw:17,foodRaw:25,free:3}])), [[0,1]]);
+    assert.deepEqual(Array.from(M.calcLandWaterMatchFood([{slot:0,crew:10,waterRaw:17,foodRaw:25,free:3}])), [[0,1]]);
   });
 }

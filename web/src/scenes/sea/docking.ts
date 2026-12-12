@@ -31,8 +31,7 @@ export const dockingMethods = {
       if (!(await this.askDock(pid))) return;
       await withSaveBlocked(this.c, async () => {
         g.port = pid;
-        g.seaFlags2 |= SeaFlag2.STOPPED;
-        this.resetDelegateRouteState(null);
+        this.stopNavigation();
         appendTradeLog(m, this.c.rt!, 0, g.daysAtSea, 0, 0, g.port);
         await this.arrival();
         await this.enter();
@@ -255,7 +254,7 @@ export const dockingMethods = {
   },
 
   cancelDelegate(): void {
-    this.m.globals.seaFlags2 &= ~SeaFlag2.DELEGATED;
+    this.m.globals.seaFlags2 &= ~SeaFlag2.AUTO_MASK;
     this.resetDelegateRouteState(null);
     this.seaPanel();
   },
@@ -270,7 +269,7 @@ export const dockingMethods = {
       moveText: cleanText(this.SS.move) || "出航",
       apply: () => {
         if (g.seaFlags2 & SeaFlag2.STOPPED) g.seaFlags2 &= ~SeaFlag2.STOPPED;
-        else { g.seaFlags2 = (g.seaFlags2 | SeaFlag2.STOPPED) & ~SeaFlag2.DELEGATED; this.resetDelegateRouteState(null); }
+        else this.stopNavigation();
         this.seaPanel();
       },
     });

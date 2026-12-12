@@ -380,8 +380,8 @@ export function mountCargoShipEditor(opts: CargoEditorOptions): { syncInPlace: (
       la[ws] = (la[ws] || 0) + back;
     }
 
-    if (code === 0x80) M.water = target === 0 ? 0 : Math.max(0, M.water + delta * 10);
-    else if (code === 0x81) M.food = target === 0 ? 0 : Math.max(0, M.food + delta * 10);
+    if (code === 0x80) M.water += delta * 10;
+    else if (code === 0x81) M.food += delta * 10;
     else if (code === 0x82) M.material = Math.max(0, M.material + delta);
     else if (code === 0x83) M.ammo = Math.max(0, M.ammo + delta);
 

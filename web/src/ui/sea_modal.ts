@@ -5,6 +5,7 @@ import { cleanText } from "../text/text_util.ts";
 import { ChartPortMarker, drawChartPortLabels, paintSeaDetailOverlay } from "./map_modal.ts";
 import { SEA_CELL, SEA_CELL_COLS, SEA_CELL_ROWS, SEA_PAGE_COLS, SEA_BUF_W, SEA_BUF_SIZE, SEA_BUF_MAX_COL, SEA_BUF_MAX_ROW } from "../data/sea_map.ts";
 import { PortRegion } from "../model/flags.ts";
+import { dailySupplyCost } from "../domain/fleet.ts";
 
 export interface LandRepairRow {
   label: string;
@@ -29,20 +30,30 @@ export interface LandWaterShip {
 
 export interface LandWaterModalOptions {
   ships: readonly LandWaterShip[];
+  waterRation?: number;
+  foodRation?: number;
   greetMsg?: string;
   fullMsg?: string;
 }
 
-/** 计算「按粮补水」各船补水桶数：优先补齐单船水<粮缺口，再补齐整支舰队淡水至不低于粮食天数 */
-export function calcLandWaterMatchFood(ships: readonly LandWaterShip[]): Map<number, number> {
-  const out = new Map<number, number>();
-  let totalWater = 0;
-  let totalFood = 0;
+// 补水面板估算离岸后的续航，不套用停岸时的半额消耗。
+function sailingSupplies(ships: readonly LandWaterShip[], waterRation = 100, foodRation = 100) {
+  let totalWater = 0, totalFood = 0, dailyWater = 0, dailyFood = 0;
   for (const s of ships) {
     totalWater += Math.max(0, s.waterRaw);
     totalFood += Math.max(0, s.foodRaw);
+    dailyWater += dailySupplyCost(s.crew, waterRation);
+    dailyFood += dailySupplyCost(s.crew, foodRation);
   }
-  let remRaw = Math.max(0, totalFood - totalWater);
+  const targetWater = dailyFood ? Math.ceil(totalFood * dailyWater / dailyFood) : 0;
+  return { totalWater, totalFood, dailyWater, dailyFood, targetWater };
+}
+
+/** 按照配给优先补齐单船缺口，再用有余舱的船补足整支舰队的淡水。 */
+export function calcLandWaterMatchFood(ships: readonly LandWaterShip[], waterRation = 100, foodRation = 100): Map<number, number> {
+  const out = new Map<number, number>();
+  const { totalWater, targetWater } = sailingSupplies(ships, waterRation, foodRation);
+  let remRaw = targetWater - totalWater;
   if (remRaw <= 0) return out;
 
   const addOnShip = (s: LandWaterShip, targetRaw: number) => {
@@ -56,10 +67,10 @@ export function calcLandWaterMatchFood(ships: readonly LandWaterShip[]): Map<num
     remRaw = Math.max(0, remRaw - take * 10);
   };
 
-  // 第 1 轮：优先补足单船水 < 粮的缺口
+  // 第 1 轮：优先补足单船的缺口
   for (const s of ships) {
     if (remRaw <= 0) break;
-    const shipGap = Math.max(0, s.foodRaw - s.waterRaw);
+    const shipGap = Math.ceil(s.foodRaw * dailySupplyCost(s.crew, waterRation) / dailySupplyCost(s.crew, foodRation)) - s.waterRaw;
     if (shipGap > 0) addOnShip(s, Math.min(shipGap, remRaw));
   }
   // 第 2 轮：按舰队顺序补齐剩余整队淡水缺口
@@ -79,11 +90,9 @@ export function mountDomLandWater(
 ): void {
   const { ships, greetMsg = "发现清泉。", fullMsg = "不能再装了。" } = opts;
   const totalFree = ships.reduce((acc, s) => acc + Math.max(0, s.free), 0);
-  const totalCrew = ships.reduce((acc, s) => acc + Math.max(0, s.crew), 0);
-  const baseWaterRaw = ships.reduce((acc, s) => acc + Math.max(0, s.waterRaw), 0);
-  const totalFoodRaw = ships.reduce((acc, s) => acc + Math.max(0, s.foodRaw), 0);
-  const curWaterDays = totalCrew > 0 ? Math.trunc(baseWaterRaw / totalCrew) : 0;
-  const foodDays = totalCrew > 0 ? Math.trunc(totalFoodRaw / totalCrew) : 0;
+  const { totalWater, totalFood, dailyWater, dailyFood, targetWater } = sailingSupplies(ships, opts.waterRation, opts.foodRation);
+  const curWaterDays = dailyWater ? Math.floor(totalWater / dailyWater) : 0;
+  const foodDays = dailyFood ? Math.floor(totalFood / dailyFood) : 0;
 
   const daysPill = document.createElement("span");
   daysPill.className = "uw2-pill";
@@ -130,25 +139,22 @@ export function mountDomLandWater(
   const rowSyncs: (() => void)[] = [];
   const syncAll = () => {
     let totalAdd = 0;
-    let nextWaterRaw = 0;
     for (const s of ships) {
-      const add = draft.get(s.slot) || 0;
-      totalAdd += add;
-      nextWaterRaw += Math.max(0, s.waterRaw) + add * 10;
+      totalAdd += draft.get(s.slot) || 0;
     }
-    const nextWaterDays = totalCrew > 0 ? Math.trunc(nextWaterRaw / totalCrew) : 0;
-    const sailDays = totalCrew > 0 ? Math.trunc(Math.min(nextWaterRaw, totalFoodRaw) / totalCrew) : 0;
+    const nextWaterDays = dailyWater ? Math.floor((totalWater + totalAdd * 10) / dailyWater) : 0;
+    const sailDays = Math.min(nextWaterDays, foodDays);
 
     daysPill.textContent = totalAdd > 0 && nextWaterDays !== curWaterDays
-      ? `淡水 ${curWaterDays}→${nextWaterDays} 天 · 粮食 ${foodDays} 天`
-      : `淡水 ${nextWaterDays} 天 · 粮食 ${foodDays} 天`;
+      ? `出海后淡水 ${curWaterDays}→${nextWaterDays} 天 · 粮食 ${foodDays} 天`
+      : `出海后淡水 ${nextWaterDays} 天 · 粮食 ${foodDays} 天`;
     daysPill.className = `uw2-pill ${sailDays > 0 && nextWaterDays >= foodDays ? "ok" : nextWaterDays > 0 ? "" : "err"}`;
 
     totalBadge.textContent = totalFree > 0
       ? `+${totalAdd} 桶（余空舱 ${totalFree - totalAdd}/${totalFree}）`
       : "全舰队货舱已满";
 
-    matchFoodBtn.disabled = totalFree <= 0 || baseWaterRaw >= totalFoodRaw;
+    matchFoodBtn.disabled = totalFree <= 0 || totalWater >= targetWater;
     fillAllBtn.disabled = totalFree <= 0 || totalAdd >= totalFree;
     clearBtn.disabled = totalAdd <= 0;
     commitBtn.disabled = totalAdd <= 0;
@@ -237,7 +243,7 @@ export function mountDomLandWater(
 
   matchFoodBtn.addEventListener("click", () => {
     draft.clear();
-    for (const [slot, add] of calcLandWaterMatchFood(ships)) {
+    for (const [slot, add] of calcLandWaterMatchFood(ships, opts.waterRation, opts.foodRation)) {
       if (add > 0) draft.set(slot, add);
     }
     syncAll();

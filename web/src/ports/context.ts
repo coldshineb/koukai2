@@ -6,7 +6,7 @@ import type { UserPrefs } from "../platform/prefs.ts";
 import type { Screen } from "../renderer/screen.ts";
 import type { SfxPort } from "../platform/sfx.ts";
 import type { Sys } from "../platform/sys.ts";
-import type { SaveStore } from "../save/store.ts";
+import type { LoadedSave, LoadSource, SaveStore } from "../save/store.ts";
 import type { NameEditor, CellPicker, ListPicker, MenuControl, NumberInput } from "./controls_api.ts";
 import type { IGameUI } from "./protocol.ts";
 import type { PortLayoutsJson } from "../scenes/port/types.ts";
@@ -117,9 +117,8 @@ export interface GameContext {
   launchSeaFortressBattle?: (runner: { c: GameContext }) => Promise<number>;
   probe?: (tag: string) => void;
   _uw2PortOverrides?: unknown;
-  _pendingLoadSlot?: number | "auto";
-  /** 打开读档菜单（返回非 0 = 已读入存档）；由 main.ts 接到标题流程上，场景层不直接依赖标题 */
-  openSaveMenu?: () => Promise<number>;
+  _pendingLoadSlot?: LoadSource;
+  pendingGameLoad?: LoadedSave;
   _pendingGaidenIntro?: number | null;
   windSeason?: import("../data/bin_json.ts").WindSeason;
   aiVars?: AiVars;

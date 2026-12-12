@@ -354,7 +354,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
             const { catDelta: d, allDelta: t } = calcBuyPriceShift(committedQty * unitPrice, E.commerce);
             E.setPrices(cat, clampPriceIndexUp(E.getPrices(cat), d));
             for (let i = 0; i < 10; i++) E.setPrices(i, clampPriceIndexUp(E.getPrices(i), t));
-            b.loadTotal(selShip.slot);
+            cs.loadTotal = b.loadTotal(selShip.slot);
             b.p.panels();
             toastMsg = `${selGood.name} ×${committedQty} → ${selShip.name}`;
             qty = 0;
@@ -454,7 +454,7 @@ export function runDomMarketWorkbench(market: Market): Promise<void> {
               const { catDelta: d, allDelta: t } = calcSellPriceShift(proceeds, E.commerce);
               E.setPrices(cat, clampPriceIndexDown(E.getPrices(cat), d));
               for (let i = 0; i < 10; i++) E.setPrices(i, clampPriceIndexDown(E.getPrices(i), t));
-              b.loadTotal(selShip.slot);
+              cs.loadTotal = b.loadTotal(selShip.slot);
               b.p.panels();
               toastMsg = `${selCargo.name} ×${committedQty}  +${proceeds}`;
               qty = 0;

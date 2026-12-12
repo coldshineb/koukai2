@@ -265,6 +265,7 @@ export async function runDomTavernWorkbench(b: Buildings, drink: string, onGambl
               if (add <= 0) continue;
               const old = s.cur;
               s.slotView.crew = old + add;
+              s.cs.loadTotal = b.loadTotal(s.slot);
               const now = s.slotView.crew;
               if (old < now) s.cs.morale = Math.trunc(((now - old) * 60 + s.cs.morale * old) / now);
             }
@@ -277,6 +278,7 @@ export async function runDomTavernWorkbench(b: Buildings, drink: string, onGambl
               const sub = dismissSubs.get(s.slot) || 0;
               if (sub <= 0) continue;
               s.slotView.crew = Math.max(0, s.cur - sub);
+              s.cs.loadTotal = b.loadTotal(s.slot);
               if (!s.slotView.crew) s.cs.morale = 0;
             }
             dismissSubs.clear();

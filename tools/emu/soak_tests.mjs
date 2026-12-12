@@ -17,9 +17,11 @@ const entry = `
   export { NavalBattle } from "./web/src/scenes/battle.ts";
   export { Duel, duelFromStory } from "./web/src/scenes/duel.ts";
   export { Rng } from "./web/src/platform/sys.ts";
+  export { createDefaultPrefs } from "./web/src/platform/prefs.ts";
+  export { isCircleWaterClear, shipCollisionRadiusAt, wrapDeltaX } from "./web/src/game/sea_physics.ts";
   export { createTextSystem } from "./web/src/ui/text_system.ts";
   export { NAME_CATALOG } from "./web/src/text/name_catalog.ts";
-  export { GameConst } from "./web/src/model/flags.ts";
+  export { GameConst, SeaFlag2, ShipSlotFlag } from "./web/src/model/flags.ts";
   export { fleetShipSlot } from "./web/src/model/world_helpers.ts";
 `;
 const built = buildSync({ stdin: { contents: entry, resolveDir: process.cwd(), loader: "ts" }, platform: "node", format: "esm", bundle: true, write: false });
@@ -29,7 +31,8 @@ const DAYS = +(process.argv[2] ?? 200);
 const SEED = +(process.argv[3] ?? 1);
 const FILTER = process.argv[4] ?? "";
 const ASSETS = "web/assets";
-const PRESETS = fs.readdirSync(ASSETS + "/presets").filter(f => /^(uw2|gaiden)_h\d_c\d+\.json$/.test(f) && f.includes(FILTER)).sort();
+const ALL_PRESETS = fs.readdirSync(ASSETS + "/presets").filter(f => /^(uw2|gaiden)_h\d_c\d+\.json$/.test(f)).sort();
+const PRESETS = ALL_PRESETS.filter(file => file.includes(FILTER));
 assert.ok(PRESETS.length, "没有匹配的预设存档");
 assert.ok(Number.isInteger(DAYS) && DAYS > 0, "长测天数必须是正整数");
 
@@ -94,7 +97,7 @@ function makeContext(bot, stats) {
   });
   const c = {
     state, sys, palette, menu, ASSETS, campaign: "uw2", initWorld: world, _uw2InitWorld: world,
-    prefs: {}, names: M.NAME_CATALOG, noEvents: false,
+    prefs: M.createDefaultPrefs(), names: M.NAME_CATALOG, noEvents: false,
     scr: stub("scr"), bgm: stub("bgm"), sfx: stub("sfx"), art: stub("art"), shell: stub("shell"),
     options: { animate: false },
     numpad: { input: async (min, max, opts) => (bot.int(8) === 0 ? (opts?.cancelReturnsNull ? null : 0) : min + bot.int(Math.max(1, max - min + 1))) },
@@ -163,7 +166,7 @@ for (const [Cls, name, key] of [[M.NavalBattle, "run", "battles"], [M.Duel, "bod
   Cls.prototype[name] = function (...a) { if (current) current[key]++; return real.apply(this, a); };
 }
 
-const { fleetShipSlot } = M;
+const { fleetShipSlot, SeaFlag2, ShipSlotFlag, isCircleWaterClear, shipCollisionRadiusAt, wrapDeltaX } = M;
 // 建筑 / 登陆这类界面很重的流程：出错先记下来（可能是界面桩不够像），最后统一打印
 const visitErrors = new Map();
 async function visit(kind, fn) {
@@ -177,7 +180,8 @@ async function visit(kind, fn) {
 }
 async function session(file, k, stats) {
   const tag = `${file} seed ${SEED}/${k}`;
-  const bot = new BotRng(SEED * 31 + PRESETS.indexOf(file) * 101 + k);
+  // 只重跑报错预设时也必须得到全量长测中的同一串操作。
+  const bot = new BotRng(SEED * 31 + ALL_PRESETS.indexOf(file) * 101 + k);
   current = stats;
   const { c, state } = makeContext(bot, stats);
   Object.assign(c, await M.createTextSystem({ ASSETS, sys: c.sys, scr: c.scr, art: c.art }));
@@ -194,28 +198,41 @@ async function session(file, k, stats) {
   // 机器人：港内每次行动随机花掉 1..12 格时间，多数时候补满水和食物，一定概率出航
   sea.action = async function () {
     const m = this.m, F = m.fleet(m.heroPerson().fleet);
-    let ships = 0;
-    for (let i = 0; i < 10; i++) {
+    let ships = 0, ready = true;
+    for (let i = 0; i < M.GameConst.FLEET_SHIPS; i++) {
       const S = fleetShipSlot(F, i);
-      if ((S.flags & 0x30) !== 0x10) continue;
+      if ((S.flags & ShipSlotFlag.STATE_MASK) !== ShipSlotFlag.ACTIVE) continue;
       ships++;
+      const C = m.crewSlot(i);
       if (bot.int(10) < 8) {
-        const C = m.crewSlot(i);
         C.water = Math.max(C.water, 200); C.food = Math.max(C.food, 200);
         S.crew = Math.max(S.crew, Math.min(m.ship(S.ship).maxCrew, 40));
       }
+      if (S.crew * C.lookRatio < 100) ready = false;
     }
-    if (ships && bot.int(10) === 0) { this._pendingTeleportSea = true; stats.departures++; }
-    else if (bot.int(3) === 0) await visit("building", () => this.b.enter(bot.int(12)));
+    if (ships && ready && bot.int(10) === 0) {
+      const { waterDays, foodDays } = this.commandsObj().orderSummary();
+      const days = Math.min(waterDays, foodDays);
+      if (days > 0) {
+        const pid = m.globals.port;
+        assert.ok(await this.departFromPort(days), tag + ": 码头出航失败");
+        assert.equal(this.nearbyDockPort(), pid, tag + ": 出港后不在本港码头");
+        lastPos = null; stuck = 0; atSea = 0;
+        stats.departures++;
+        return 1;
+      }
+    } else if (bot.int(3) === 0) await visit("building", () => this.b.enter(bot.int(12)));
     return 1 + bot.int(12);
   };
   // 机器人：海上没有目的地就挑一个附近的港口委任航行，偶尔手动换方向
   const realHeroMove = sea.heroMove;
   const DX = [0, 1, 1, 1, 0, -1, -1, -1], DY = [-1, -1, 0, 1, 1, 1, 0, -1];
-  let lastPos = "", stuck = 0, atSea = 0;
+  let lastPos = null, stuck = 0, atSea = 0;
   sea.heroMove = async function () {
-    const F = this.m.fleet(this.m.heroPerson().fleet), pos = F.x + "," + F.y;
-    stuck = pos === lastPos ? stuck + 1 : 0; lastPos = pos;
+    const F = this.m.fleet(this.m.heroPerson().fleet), pos = this.getContinuousFleetPos(F);
+    const [wx, wy] = pos;
+    stuck = lastPos && Math.hypot(wrapDeltaX(lastPos[0], wx), lastPos[1] - wy) < 1e-5 ? stuck + 1 : 0;
+    lastPos = pos;
     atSea++;
     if (bot.int(500) === 0) { await visit("land", () => this.landExplore()); return; }
     if (bot.int(600) === 0) {
@@ -234,21 +251,25 @@ async function session(file, k, stats) {
         const P = this.m.port(p), dx = Math.abs(P.x - F.x) % 2160, d = Math.hypot(Math.min(dx, 2160 - dx), P.y - F.y);
         if (d < bd) { bd = d; best = p; }
       }
-      this._pendingTeleportPort = best; atSea = 0; stats.forcedDock = (stats.forcedDock ?? 0) + 1; return;
+      assert.ok(this.teleportToPort(best), tag + ": 无法返回最近的港口");
+      atSea = 0; stats.forcedDock = (stats.forcedDock ?? 0) + 1; return;
     }
-    if (atSea > 72 && bot.int(2) === 0) for (let p = 0; p < 100; p++) {
-      const P = this.m.port(p), dx = Math.abs(P.x - F.x) % 2160;
-      if (Math.min(dx, 2160 - dx) <= 3 && Math.abs(P.y - F.y) <= 3) { this._pendingTeleportPort = p; atSea = 0; return; }
+    if (atSea > 72 && bot.int(2) === 0 && this.nearbyDockPort() !== null) {
+      await this.dock();
+      if (g.port !== null) return;
     }
     if (stuck > 6) {
-      // 卡住了：朝一个有水的方向开，必要时走远一点再试
-      const B = this.physics.ensureBody(F, (x, y) => this.isSeaTileLand(x, y));
-      if (this.isSeaTileLand(Math.floor(B.wx), Math.floor(B.wy))) { this.teleportToSeaNear(F.x, F.y); stats.unstuck = (stats.unstuck ?? 0) + 1; }
-      const water = DX.map((_, d) => d).filter(d => !this.isSeaTileLand(F.x + DX[d], F.y + DY[d]));
-      if (water.length) this.steer(water[bot.int(water.length)]);
+      // 左上角落在陆格不等于搁浅。真正重叠时保留出错现场，委任航行交给游戏自行重规划。
+      const land = (x, y) => this.isSeaTileLand(x, y);
+      assert.ok(isCircleWaterClear(wx + 1, wy + 1, shipCollisionRadiusAt(wx, wy, land), land),
+        tag + ": 船身与陆地持续重叠 " + pos);
+      if (!(g.seaFlags2 & SeaFlag2.AUTO_MASK)) {
+        const water = DX.map((_, d) => d).filter(d => !this.landAt(F.x + DX[d], F.y + DY[d]));
+        if (water.length) this.steer(water[bot.int(water.length)]);
+      }
       stuck = 0;
     } else if (bot.int(400) === 0) this.steer(bot.int(8));
-    else if (!(this.m.globals.seaFlags2 & 0x80) && bot.int(12) === 0) await this.chooseDest();
+    else if (!(g.seaFlags2 & SeaFlag2.AUTO_MASK) && bot.int(12) === 0) await this.chooseDest();
     return realHeroMove.call(this);
   };
   const realLost = sea.lost;

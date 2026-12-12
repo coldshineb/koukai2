@@ -58,6 +58,7 @@ const newState = () => M.GameState.fromCurrentState(structuredClone(initState));
 function makeMemoryLocalStorage() {
   const map = new Map();
   return {
+    get length() { return map.size; },
     getItem: k => (map.has(k) ? map.get(k) : null),
     setItem: (k, v) => map.set(k, String(v)),
     removeItem: k => map.delete(k),
@@ -246,6 +247,132 @@ await test("IndexedDB fills only rejected slots from the mirror and retries a re
     assert.ok(records.get(key).slots[3]);
     assert.ok(records.get(key).slots[2]);
   });
+});
+
+await test("one bad slot header does not erase valid siblings on any storage backend", async () => {
+  const state = newState().captureNamedState(), original = M.createEmptyBundle();
+  original.slots[4] = M.createNamedSaveSlot(4, state);
+  original.autoSave = M.createNamedSaveSlot("auto", state);
+  delete original.autoSave.summary;
+  const check = async () => {
+    const store = await M.SaveStore.open();
+    assert.deepEqual(store.getSlot(4)?.summary, original.slots[4].summary);
+    assert.equal(store.bundle.autoSave, null);
+    await store.saveNamed(1, state);
+    const after = await M.SaveStore.open();
+    assert.deepEqual(after.loadNamed(4), state);
+    assert.deepEqual(after.loadNamed(1), state);
+    await assert.rejects(store.importBufferDurably(new TextEncoder().encode(JSON.stringify(original))));
+  };
+  await withBrowserDb(original, check);
+  for (const native of [false, true]) {
+    const ls = makeMemoryLocalStorage();
+    let raw = JSON.stringify(original);
+    globalThis.localStorage = ls;
+    if (native) globalThis.uw2Storage = { readSaves: () => raw, writeSaves: value => { raw = value; } };
+    else ls.setItem(M.SAVE_STORAGE_KEY, raw);
+    try {
+      await check();
+      assert.ok([...ls._map.values()].includes(JSON.stringify(original)), "incompatible original backed up before repair");
+    } finally { delete globalThis.uw2Storage; delete globalThis.localStorage; }
+  }
+});
+
+await test("a corrupt mirror never replaces its only remaining original on open", async () => {
+  const ls = makeMemoryLocalStorage();
+  const broken = M.createEmptyBundle();
+  broken.autoSave = M.createNamedSaveSlot("auto", newState().captureNamedState());
+  broken.autoSave.summary.day++;
+  const raw = JSON.stringify(broken);
+  ls.setItem(M.SAVE_STORAGE_KEY, raw);
+  globalThis.localStorage = ls;
+  try {
+    const store = await M.SaveStore.open();
+    assert.equal(ls.getItem(M.SAVE_STORAGE_KEY) === raw, true);
+    await store.saveNamed(1, newState().captureNamedState());
+    assert.ok([...ls._map.values()].includes(raw));
+    assert.ok((await M.SaveStore.open()).getSlot(1));
+  } finally { delete globalThis.localStorage; }
+});
+
+await test("failed reads never permit blank startup or emergency writes over an uninspected save", async () => {
+  const state = newState().captureNamedState(), original = M.createEmptyBundle();
+  original.slots[7] = M.createNamedSaveSlot(7, state);
+  for (const backend of ["local", "native", "android"]) {
+    let unavailable = true, raw = JSON.stringify(original), writes = 0;
+    const read = () => {
+      if (!unavailable) return raw;
+      if (backend === "android") return "";
+      throw Error("temporary read failure");
+    };
+    const write = value => { raw = value; writes++; };
+    if (backend === "local") globalThis.localStorage = { getItem: read, setItem: (_, v) => write(v) };
+    else globalThis.uw2Storage = { readSaves: read, writeSaves: write };
+    try {
+      const store = await M.SaveStore.open();
+      assert.equal(writes, 0, backend);
+      await assert.rejects(store.saveNamed("auto", state), /未保存/);
+      await assert.rejects(store.saveNamed(2, state), /未保存/);
+      assert.equal(writes, 0, backend);
+      unavailable = false;
+      await store.saveNamed(2, state);
+      const next = await M.SaveStore.open();
+      assert.ok(next.getSlot(2) && next.getSlot(7), backend);
+    } finally { delete globalThis.uw2Storage; delete globalThis.localStorage; }
+  }
+});
+
+await test("a full recovery store keeps the only damaged original intact until there is room", async () => {
+  const ls = makeMemoryLocalStorage(), state = newState().captureNamedState();
+  const raw = "{incomplete", key = M.SAVE_STORAGE_KEY;
+  ls.setItem(key, raw);
+  ls.setItem(key + ".recovery.0", "previous");
+  globalThis.localStorage = ls;
+  try {
+    const write = ls.setItem;
+    ls.setItem = (k, v) => { if (k !== key) throw Error("quota"); write(k, v); };
+    const store = await M.SaveStore.open();
+    await assert.rejects(store.saveNamed("auto", state), /未保存/);
+    assert.equal(ls.getItem(key), raw);
+    ls.setItem = write;
+    await store.saveNamed("auto", state);
+    assert.equal(ls.getItem(key + ".recovery.0"), "previous");
+    assert.equal(ls.getItem(key + ".recovery.1"), raw);
+    assert.ok((await M.SaveStore.open()).bundle.autoSave);
+  } finally { delete globalThis.localStorage; }
+});
+
+await test("undo and stale delete confirmations cannot overwrite a newer autosave in the same game", async () => {
+  globalThis.localStorage = makeMemoryLocalStorage();
+  try {
+    const store = await M.SaveStore.open(), state = newState().captureNamedState();
+    const previous = await store.saveNamed("auto", state);
+    await store.deleteAuto();
+    state.globals.money += 250;
+    const newer = await store.saveNamed("auto", state);
+    await assert.rejects(store.restoreAuto(previous), /重新确认/);
+    await assert.rejects(store.deleteSlot("auto", previous), /重新确认/);
+    assert.deepEqual((await M.SaveStore.open()).bundle.autoSave, newer);
+    await store.deleteSlot("auto", newer);
+    assert.equal((await M.SaveStore.open()).bundle.autoSave, null);
+  } finally { delete globalThis.localStorage; }
+});
+
+await test("immediate deletion of an appended slot is serialized after the pending write", async () => {
+  globalThis.localStorage = makeMemoryLocalStorage();
+  try {
+    const store = await M.SaveStore.open(), state = newState().captureNamedState();
+    await store.saveNamed(3, state);
+    await Promise.all([store.saveNamed(15, state), store.deleteSlot(15)]);
+    const reopened = await M.SaveStore.open();
+    assert.equal(!!reopened.getSlot(15), false);
+    assert.deepEqual(reopened.loadNamed(3), state);
+    for (const key of [-1, 1.5, NaN, 0xffffffff]) await assert.rejects(store.saveNamed(key, state), /槽位/);
+    const sparse = new TextEncoder().encode(JSON.stringify({ ...store.getSlot(3), slotIndex: 100_000 }));
+    await assert.rejects(store.importBufferDurably(sparse), /追加导入/);
+    await store.importBufferDurably(sparse, 4);
+    assert.deepEqual((await M.SaveStore.open()).loadNamed(4), state);
+  } finally { delete globalThis.localStorage; }
 });
 
 await test("SaveStore.open prefers native disk saves over empty/stale localStorage & syncs", async () => {
@@ -705,6 +832,10 @@ await test("calcLandWaterMatchFood fills ship deficits first then fleet water sh
     { slot: 0, name: "A", captain: "C1", crew: 30, waterRaw: 250, foodRaw: 200, usedCargo: 45, maxCargo: 50, free: 5 },
   ]);
   assert.equal(alreadyFull.size, 0, "returns empty map when water already >= food");
+  const one = [{ ...ships[0], crew: 10, waterRaw: 30, foodRaw: 30, free: 12 }];
+  // 100% water and 50% food use 11 and 6 points per day. Five days need 55 water points.
+  assert.deepEqual([...M.calcLandWaterMatchFood(one, 100, 50)], [[0, 3]]);
+  assert.equal(M.calcLandWaterMatchFood([{ ...one[0], waterRaw: 17 }], 50, 100).size, 0);
 });
 
 await test("Unified SfxPort plays normalized UW2 + Gaiden WAVs via shared gainNode and supports off()/guards/HTML fallback", async () => {

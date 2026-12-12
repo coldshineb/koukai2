@@ -247,7 +247,8 @@ export const motionMethods = {
 
   steerAngle(rad: number): void {
     const m = this.m;
-    m.globals.seaFlags2 &= ~(SeaFlag2.STOPPED | SeaFlag2.DELEGATED);
+    if (m.globals.seaFlags2 & SeaFlag2.LANDED_MASK) return;
+    m.globals.seaFlags2 &= ~(SeaFlag2.STOPPED | SeaFlag2.AUTO_MASK);
     this.resetDelegateRouteState(null);
     const F = heroFleet(m);
     this.physics.setHeroTargetHeading(F, rad, (tx, ty) => this.isSeaTileLand(tx, ty));
@@ -323,7 +324,7 @@ export const motionMethods = {
 
     const F = heroFleet(m);
     const heroBody = this.physics.ensureBody(F, isLand);
-    if (!(g.seaFlags2 & SeaFlag2.STOPPED) && F.dir !== 8) {
+    if (!(g.seaFlags2 & (SeaFlag2.STOPPED | SeaFlag2.LANDED_MASK)) && F.dir !== 8) {
       if (g.seaFlags2 & SeaFlag2.DELEGATED) {
         const routeAng = this.computeContinuousRouteHeading(F, heroBody.wx, heroBody.wy);
         if (routeAng !== null) heroBody.targetHeadingRad = routeAng;

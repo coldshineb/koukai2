@@ -37,13 +37,11 @@ function writeFileAtomic(filePath, content) {
 
 function readUtf8Safe(filePath) {
   try {
-    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-      return fs.readFileSync(filePath, "utf8");
-    }
-  } catch {
-    // 忽略损坏文件读入错误，由上层走默认/备份恢复
+    return fs.readFileSync(filePath, "utf8") || null;
+  } catch (error) {
+    // 只有确定文件不存在才允许初始化。读取失败通知存储桥跳过该文件。
+    return error.code === "ENOENT" ? null : "";
   }
-  return null;
 }
 
 protocol.registerSchemesAsPrivileged([

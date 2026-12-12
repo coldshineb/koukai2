@@ -76,8 +76,8 @@ export function renderPortsTab(root: HTMLElement, ctx: any): void {
       btnIn.disabled = !scene;
       btnIn.addEventListener("click", () => {
         if (!scene) return;
-        scene.teleportToPort(r.id);
-        syncGameVisuals(ctx, `已传送进入 ${r.name}`);
+        const ok = scene.teleportToPort(r.id);
+        syncGameVisuals(ctx, ok ? `已传送进入 ${r.name}` : "无法进入该港，已保留原位置");
         renderContents();
       });
 
@@ -88,8 +88,8 @@ export function renderPortsTab(root: HTMLElement, ctx: any): void {
       btnSea.disabled = !scene;
       btnSea.addEventListener("click", () => {
         if (!scene) return;
-        scene.teleportToSeaNear(r.x, r.y);
-        syncGameVisuals(ctx, `已传送至 ${r.name} 附近海域`);
+        const pos = scene.teleportToSeaNear(r.x, r.y);
+        syncGameVisuals(ctx, pos ? `已传送至 ${r.name} 附近海域` : "附近没有可通行的水域，已保留原位置");
         renderContents();
       });
 

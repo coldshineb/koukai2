@@ -3,6 +3,7 @@ import type { FleetView } from "../model/schema_views.ts";
 import { SEA_WORLD_W, SEA_WORLD_H } from "../data/sea_map.ts";
 
 export const SHIP_COLLISION_RADIUS = 0.96;
+const DIAGONAL_COLLISION_RADIUS = 0.68;
 export const HERO_TURN_RATE_RAD = 10.5;
 export const NPC_TURN_RATE_RAD = 8.0;
 
@@ -195,6 +196,27 @@ export function pushCircleOutOfLand(
   return { cx, cy, hit };
 }
 
+/** 只有一对斜向的 2×2 泊位可通行时，窄口宽度仅为 √2。进出窄口和读档使用同一判定。 */
+export function shipCollisionRadiusAt(wx: number, wy: number, isTileLand: SeaTileLandFn): number {
+  const x = Math.floor(wx), y = Math.floor(wy);
+  const nw = isFootprint2x2WaterAt(x, y, isTileLand);
+  if (isFootprint2x2WaterAt(x + 1, y, isTileLand) !== nw
+      && isFootprint2x2WaterAt(x, y + 1, isTileLand) !== nw
+      && isFootprint2x2WaterAt(x + 1, y + 1, isTileLand) === nw) {
+    // 边缘处保留正常半径，往中心每前进一格最多缩小一格，避免贴边时跨格或读档产生跳动。
+    const inset = Math.min(wx - x, x + 1 - wx, wy - y, y + 1 - wy);
+    return Math.max(DIAGONAL_COLLISION_RADIUS, SHIP_COLLISION_RADIUS - inset);
+  }
+  return SHIP_COLLISION_RADIUS;
+}
+
+function pushMovingShip(cx: number, cy: number, radius: number, land: SeaTileLandFn, slide: boolean) {
+  const pushed = pushCircleOutOfLand(cx, cy, radius, land);
+  if (!pushed.hit || !slide || radius !== SHIP_COLLISION_RADIUS) return pushed;
+  const narrow = shipCollisionRadiusAt(cx - 1, cy - 1, land);
+  return narrow < radius ? pushCircleOutOfLand(cx, cy, narrow, land) : pushed;
+}
+
 /** 连续圆体贴岸滑动碰撞求解：支持自动滑过阶梯海岸与窄海峡拐角 */
 export function resolveCircleSeaMove(
   wx0: number,
@@ -205,6 +227,7 @@ export function resolveCircleSeaMove(
   opts?: { radius?: number; desireX?: number; desireY?: number; enableCornerSlide?: boolean },
 ): { wx: number; wy: number; hitCoast: boolean } {
   const R = opts?.radius ?? SHIP_COLLISION_RADIUS;
+  const slide = opts?.enableCornerSlide !== false;
   const totalDist = Math.hypot(dx, dy);
   const steps = Math.max(1, Math.ceil(totalDist / 0.18));
   let cx = wx0 + 1.0;
@@ -226,12 +249,12 @@ export function resolveCircleSeaMove(
     const startCy = cy;
     cx += stepDx;
     cy += stepDy;
-    const pushed = pushCircleOutOfLand(cx, cy, R, isTileLand, 4);
+    const pushed = pushMovingShip(cx, cy, R, isTileLand, slide);
     cx = pushed.cx;
     cy = pushed.cy;
     if (pushed.hit) {
       hitCoast = true;
-      if (opts?.enableCornerSlide !== false && stepDist > 1e-5 && desireLen > 1e-6) {
+      if (slide && stepDist > 1e-5 && desireLen > 1e-6) {
         const fwdProgress = (cx - startCx) * ux + (cy - startCy) * uy;
         if (fwdProgress < 0.35 * stepDist) {
           const t1x = -uy;
@@ -262,27 +285,9 @@ export function resolveCircleSeaMove(
             const sy = slideDir > 0 ? t1y : t2y;
             cx += sx * 0.85 * stepDist;
             cy += sy * 0.85 * stepDist;
-            const pushed2 = pushCircleOutOfLand(cx, cy, R, isTileLand, 4);
+            const pushed2 = pushMovingShip(cx, cy, R, isTileLand, slide);
             cx = pushed2.cx;
             cy = pushed2.cy;
-          } else {
-            // 若船身被斜向对角海湾窄口 (如 2x2 合法格斜向连通但口宽 sqrt(2)<2R) 卡住，放宽至 R_diag=0.68 沿对角滑出
-            const curWx = wrapWorldX(startCx - 1.0);
-            const curWy = Math.max(0, Math.min(SEA_WORLD_H - 2, startCy - 1.0));
-            const ix = Math.round(curWx);
-            const iy = Math.round(curWy);
-            const sx = ux > 0.2 ? 1 : ux < -0.2 ? -1 : 0;
-            const sy = uy > 0.2 ? 1 : uy < -0.2 ? -1 : 0;
-            if (
-              sx !== 0
-              && sy !== 0
-              && isFootprint2x2WaterAt(ix, iy, isTileLand)
-              && isFootprint2x2WaterAt(ix + sx, iy + sy, isTileLand)
-            ) {
-              const diagPushed = pushCircleOutOfLand(startCx + stepDx, startCy + stepDy, 0.68, isTileLand, 4);
-              cx = diagPushed.cx;
-              cy = diagPushed.cy;
-            }
           }
         }
       }
@@ -389,7 +394,7 @@ export class SeaPhysicsWorld {
     const savedOffset = (b: number) => Math.max(-59, Math.min(59, (b << 24) >> 24)) / 60;
     const baseWx = wrapWorldX(fl.x + savedOffset(fl.subX));
     const baseWy = Math.max(0, Math.min(SEA_WORLD_H - 2, fl.y + savedOffset(fl.subY)));
-    const pushed = pushCircleOutOfLand(baseWx + 1.0, baseWy + 1.0, SHIP_COLLISION_RADIUS, isTileLand, 4);
+    const pushed = pushMovingShip(baseWx + 1, baseWy + 1, SHIP_COLLISION_RADIUS, isTileLand, true);
     const wx = wrapWorldX(pushed.cx - 1.0);
     const wy = Math.max(0, Math.min(SEA_WORLD_H - 2, pushed.cy - 1.0));
     const initAngle = DIR8_ANGLES[fl.dir & 7] ?? 0;

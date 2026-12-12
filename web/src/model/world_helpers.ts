@@ -14,6 +14,7 @@ import { FleetFlag, GameConst, PersonFace, ShipSlotFlag, SeaWind } from "./flags
 export const WorldConst = {
   NORMAL_PORTS: 100,
   TOTAL_PORTS: 130,
+  MAP_DISCOVERIES: 98, // 最后两条存档记录没有对应的地图地点
   TOTAL_DISCOVERIES: 100,
   TOTAL_ITEMS: 100,
   TOTAL_FLEETS: 70,

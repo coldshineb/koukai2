@@ -10,6 +10,7 @@ const sources = [
   "app/clock", "app/title", "app/keep_alive", "save/store", "save/format", "scenes/sea", "scenes/port/util",
   "scenes/battle", "scenes/commands", "scenes/palace", "game/story/session", "game/save_guard", "game/sea_physics",
   "ui/expedition_modal/shared",
+  "data/sea_map",
 ];
 const code = buildSync({
   stdin: {
@@ -104,6 +105,42 @@ async function story(a, env, building) {
   return sc;
 }
 
+await test("各开局首船由主角接管，出港后的载重与港内一致", () => {
+  for (const file of fs.readdirSync(base + "/presets").filter(name => /_c\d+\.json$/.test(name))) {
+    const a = session(file.slice(0, -5)), b = a.sea.b;
+    const slots = b.fleetSlots();
+    if (!slots.length) {
+      assert.equal(b.findMate(), 1, file);
+      assert.equal(b.deliveryCaptain, a.g.hero, file);
+      continue;
+    }
+    const loads = slots.map(i => b.loadTotal(i));
+    a.g.port = null; a.sea.seaPanel();
+    assert.deepEqual(slots.map(i => a.crew(i).loadTotal), loads, file);
+  }
+});
+
+await test("本船的水粮不足时跨船补足，配给和岸上减半按用餐船结算一次", async () => {
+  const a = session();
+  extraShip(a);
+  await depart(a);
+  a.ship(0).crew = 10; a.ship(1).crew = 12;
+  a.m.party.waterRation = 100; a.m.party.foodRation = 50;
+  a.crew(0).water = 3; a.crew(1).water = 65;
+  a.crew(0).food = 3; a.crew(1).food = 36;
+  a.crew(0).morale = a.crew(1).morale = 90;
+  const before = a.sea.commandsObj().orderSummary();
+  assert.deepEqual([before.waterDays, before.foodDays], [2, 3]);
+  a.sea.waterDaily(); a.sea.foodDaily();
+  assert.deepEqual([a.crew(0).water, a.crew(1).water, a.crew(0).food, a.crew(1).food], [0, 44, 0, 26]);
+  const reloaded = await restore(await snapshot(a.c));
+  const next = reloaded.sea.commandsObj().orderSummary();
+  assert.deepEqual([next.waterDays, next.foodDays], [1, 2]);
+  reloaded.g.seaFlags2 |= M.SeaFlag2.LANDED_COAST;
+  reloaded.sea.foodDaily(); reloaded.sea.waterDaily();
+  assert.deepEqual([reloaded.crew(1).water, reloaded.crew(1).food], [31, 19]);
+});
+
 await test("靠港等待确认期间存档仍在海上，确认后只结算一次", async () => {
   const a = session();
   await depart(a, 1);
@@ -120,6 +157,246 @@ await test("靠港等待确认期间存档仍在海上，确认后只结算一�
   assert.equal(reloaded.g.port, 1);
   assert.ok(reloaded.m.port(1).region & M.PortRegion.VISITED);
   assert.ok(M.canCaptureSave(reloaded.c));
+});
+
+await test("委任途中手动靠港立即结束海上行动，重读再出港也不会续走旧航线", async () => {
+  const a = session(), { sea, g, c, clock, m } = a;
+  await depart(a, 0);
+  m.port(1).region |= M.PortRegion.DISCOVERED;
+  setCourse(a, 1);
+  const time = c.rt.time;
+  sea.fleetsMove = sea.heroMove = () => assert.fail("已经上岸，不得在港口地图执行海上移动");
+  sea.pendingCmd = "dock";
+  await clock.slot();
+  assert.equal(c.rt.time, time + 1);
+  assert.equal(g.port, 0);
+  assert.equal(g.seaFlags2 & M.SeaFlag2.AUTO_MASK, 0);
+  const back = await restore(await snapshot(c));
+  await back.sea.departFromPort(3);
+  const berth = back.sea.getContinuousFleetPos(back.F);
+  await back.sea.heroMove();
+  await back.sea.seaTick();
+  assert.equal(back.sea.nearbyDockPort(), 0);
+  assert.deepEqual(back.sea.getContinuousFleetPos(back.F), berth);
+});
+
+await test("预设和旧船位出港时定位到当前码头，只扣一次出港补给", async () => {
+  for (const preset of ["uw2_h0_c05", "gaiden_h0_c01"]) {
+    const a = session(preset), { sea, g, F, c } = a;
+    const pid = g.port;
+    if (preset.startsWith("gaiden")) { F.x = 118; F.y = 358; }
+    g.daysAtSea = 10;
+    g.seaFlags2 |= M.SeaFlag2.DELEGATED;
+    const stock = () => sea.commandsObj().orderSummary().waterDays;
+    const days = stock();
+    assert.ok(days > 0);
+    c.palette.fadeBlack = () => assert.equal(M.canCaptureSave(c), false);
+    assert.equal(await sea.departFromPort(days), true);
+    assert.equal(g.port, null);
+    assert.equal(g.lastPort, null);
+    assert.equal(g.seaFlags2 & M.SeaFlag2.AUTO_MASK, 0);
+    assert.equal(g.daysAtSea, 0);
+    assert.equal(stock(), days - 1);
+    assert.equal(sea.nearbyDockPort(), pid);
+    assert.deepEqual(sea.getContinuousFleetPos(F), [F.x, F.y]);
+    assert.equal(M.canCaptureSave(c), true);
+  }
+});
+
+await test("空槽、坏档和无效请求保留正在运行的日历和舰队", async () => {
+  const { c, g, sea, clock } = session();
+  Object.assign(c.rt, { year: 34, month: 6, day: 11, time: 56 });
+  const now = { ...c.rt }, notices = [], old = c.state.captureNamedState();
+  c.shell.showToast = msg => notices.push(msg);
+  c.saveStore.bundle.slots[1] = M.createNamedSaveSlot(1, old);
+  c.saveStore.bundle.slots[1].state.tables.fleets.pop();
+  for (const slotKey of [9, 1, "auto", undefined]) {
+    await sea.commandsObj().runAction({ type: "loadSlot", slotKey });
+    assert.equal(clock.abort(), false);
+    assert.equal(c.palette.ending, 0);
+    assert.deepEqual(c.rt, now);
+    assert.deepEqual(c.state.captureNamedState(), old);
+  }
+  assert.ok(notices.length >= 3);
+  assert.notEqual(g.day, now.day);
+});
+
+await test("指令菜单和顶部读档都只应用一次已选快照，切换期间更新自动档不影响读档", async () => {
+  for (const mode of ["menu", "hud"]) {
+    const { clock, c, g } = session();
+    const key = mode === "menu" ? 0 : "auto";
+    const before = g.money, target = c.state.captureNamedState();
+    Object.assign(target.globals, { money: before + 918, time: 44, day: 8 });
+    const put = slot => {
+      if (key === "auto") c.saveStore.bundle.autoSave = slot;
+      else c.saveStore.bundle.slots[key] = slot;
+    };
+    const shown = M.createNamedSaveSlot(key, target);
+    put(shown);
+    c.shell.saveModal = { open: async mode => { assert.equal(mode, "load"); return shown; } };
+    const done = new Error("done");
+    let previous;
+    clock.mainLoop = async () => {
+      if (!previous) {
+        previous = clock.portScene;
+        const cmd = previous.commandsObj();
+        put(M.createNamedSaveSlot(key, c.state.captureNamedState()));
+        if (mode === "menu") assert.equal(await cmd.saveLoad(1), 1);
+        else await cmd.runAction({ type: "loadSlot", slotKey: key, slot: shown });
+        assert.equal(g.money, before);
+        assert.equal(M.saveEmergencyAutoSnapshot(c), false);
+        put(null);
+        return;
+      }
+      assert.notEqual(clock.portScene, previous);
+      assert.equal(g.money, before + 918);
+      assert.deepEqual([c.rt.day, c.rt.time], [8, 44]);
+      assert.ok(M.canCaptureSave(c));
+      throw done;
+    };
+    await assert.rejects(clock.run(), err => err === done);
+  }
+});
+
+await test("外传资源加载失败保留本篇与当前日期，重试会重新读取失败文件再切换", async () => {
+  const { c, clock, g, sea } = session(), fetchLocal = globalThis.fetch;
+  c.portAssets = { ...assets };
+  c.saveStore.bundle.slots[0] = read(base + "/presets/gaiden_h0_c01.json");
+  const original = c.state.captureNamedState(), now = { ...c.rt }, notices = [];
+  c.shell.showToast = msg => notices.push(msg);
+  const failUrl = "/gaiden/data/world_miranda.json";
+  let attempts = 0, fail = true;
+  c.ASSETS = base + "/retry";
+  globalThis.fetch = async url => {
+    if (String(url).endsWith(failUrl)) {
+      attempts++;
+      if (fail) return { ok: false, status: 503 };
+    }
+    return fetchLocal(String(url).replace(c.ASSETS, base));
+  };
+  try {
+    const load = scene => scene.commandsObj().runAction({ type: "loadSlot", slotKey: 0 });
+    await load(sea);
+    assert.deepEqual(c.state.captureNamedState(), original);
+    assert.equal(c.campaign, "uw2");
+    assert.deepEqual(c.rt, now);
+    assert.ok(M.canCaptureSave(c));
+    assert.match(notices.at(-1), /503/);
+    fail = false;
+    const done = new Error("done");
+    let pass = 0;
+    clock.mainLoop = async () => {
+      if (pass++ === 0) {
+        await load(clock.portScene);
+        assert.equal(c.campaign, "uw2");
+        assert.ok(clock.abort());
+        return;
+      }
+      assert.equal(c.campaign, "gaiden");
+      assert.equal(c.state.campaign, "gaiden");
+      assert.equal(g.port, 10);
+      assert.equal(c.portAssets.colony, c.gaidenAssets.colony);
+      assert.equal(attempts, 2);
+      throw done;
+    };
+    await assert.rejects(clock.run(), err => err === done);
+  } finally {
+    globalThis.fetch = fetchLocal;
+  }
+});
+
+await test("旅馆淡出不能覆盖完整存档，跨天后保留自选起床时间，港内不增加出海天数", async () => {
+  const { sea, g, c, clock } = session();
+  g.time = c.rt.time = 40;
+  g.daysAtSea = 7;
+  const last = await snapshot(c);
+  c.palette.fadeBlack = () => assert.equal(M.saveEmergencyAutoSnapshot(c), false);
+  sea.action = async () => {
+    await sea.b.innSleep(3);
+    assert.equal(M.canCaptureSave(c), false);
+    return 2;
+  };
+  await clock.day();
+  assert.deepEqual(M.parseSaveJson(mirror).autoSave, last);
+  assert.equal(g.daysAtSea, 7);
+  assert.equal(g.time, 9);
+  c.rt.day++;
+  c.rt.time = g.time;
+  assert.equal((await restore(await snapshot(c))).c.rt.time, 9);
+  sea.teleportToSeaNear(118, 358);
+  assert.equal(g.daysAtSea, 0);
+});
+
+await test("旧档已在旅馆就寝时直接结算到次日，不再额外行动", async () => {
+  const { sea, g, c, clock } = session();
+  g.time = c.rt.time = 40;
+  g.dailyFlags |= M.DailyFlag.SLEPT_AT_INN;
+  sea.action = () => assert.fail("已就寝不应再请求一次港内操作");
+  await clock.day();
+  assert.equal(g.time, 24);
+  assert.equal(g.dailyFlags, 0);
+});
+
+await test("暴风雨结算后的手动和自动存档不会在同一时刻再次扣耐久", async () => {
+  const a = session();
+  await depart(a);
+  a.g.time = a.c.rt.time = 12;
+  a.g.dailyFlags = M.DailyFlag.HIRED_SAILORS;
+  a.g.weather = M.Weather.PROTECTED | 1;
+  a.g.seaFlags2 = M.SeaFlag2.STOPPED;
+  a.ship(0).durability = a.ship(0).maxDurability = 95;
+  a.c.sys.rng.random = () => 0;
+  let auto, manual;
+  a.sea.seaInput = async () => {
+    auto = await snapshot(a.c);
+    manual = M.createNamedSaveSlot(0, M.captureManualSave(a.c.state, a.c.rt));
+    a.c.palette.ending = 0x7f;
+  };
+  await a.clock.day();
+  const hp = a.ship(0).durability;
+  assert.ok(hp < 95);
+  for (const slot of [manual, auto]) {
+    const back = await restore(slot);
+    back.c.sys.rng.random = () => 0;
+    let next = false;
+    back.sea.seaInput = async () => {
+      const time = back.c.rt.time;
+      assert.ok(back.g.dailyFlags & M.DailyFlag.HIRED_SAILORS);
+      if (time < 24) {
+        assert.equal(back.ship(0).durability, hp, "同一时刻风暴伤害重复结算");
+        assert.equal(back.ship(0).maxDurability, 94);
+      } else {
+        assert.equal(time, 24);
+        assert.ok(back.ship(0).durability < hp);
+        assert.equal(back.ship(0).maxDurability, 93);
+        back.c.palette.ending = 0x7f;
+        next = true;
+      }
+    };
+    await back.clock.day();
+    assert.ok(next);
+  }
+});
+
+await test("风暴中途沉船不可保存半支舰队的结算，结束后可保存", async () => {
+  const a = session();
+  extraShip(a);
+  await depart(a);
+  a.g.time = a.c.rt.time = 12;
+  a.g.weather = M.Weather.PROTECTED | 1;
+  a.ship(1).durability = 1;
+  let prompts = 0;
+  a.c.menu.waitPrompt = async () => {
+    prompts++;
+    assert.equal(M.saveEmergencyAutoSnapshot(a.c), false);
+  };
+  a.sea.seaInput = async () => {
+    assert.ok(M.canCaptureSave(a.c));
+    a.c.palette.ending = 0x7f;
+  };
+  await a.clock.day();
+  assert.equal(prompts, 1);
+  assert.deepEqual(a.sea.b.fleetSlots(), [0]);
 });
 
 await test("跨天鼠患对话不能把已经扣过的补给和旧日期一起存下", async () => {
@@ -498,6 +775,165 @@ async function voyage(src, dest, fixedWind, limit, fromMap = false) {
   assert.fail(tag + " 超时，船位 " + F.x + "," + F.y);
 }
 
+await test("航行区域的边缘和分页处按船身占用的四格判断水陆", async () => {
+  const a = session(), sea = a.sea;
+  await depart(a);
+  const left = sea.item * 720 + sea.bufOriginX, top = sea.bufOriginY;
+  for (let dx = 0; dx < 96; dx++) for (let dy = 0; dy < 96; dy++) {
+    const x = left + dx, y = top + dy;
+    const expected = sea._worldCellTileLand(x, y) || sea._worldCellTileLand(x + 1, y)
+      || sea._worldCellTileLand(x, y + 1) || sea._worldCellTileLand(x + 1, y + 1);
+    assert.equal(sea.safeWorldLandAt(x, y), expected, `世界坐标 ${x},${y}`);
+    assert.equal(sea.landAt(x, y), expected, `局部航线 ${x},${y}`);
+  }
+  for (const [x, y] of [[718, 480], [719, 480], [1438, 50], [2159, 168], [-1, 168]]) {
+    assert.equal(sea.safeWorldLandAt(x, y), 0);
+    assert.deepEqual(sea.findNearestSeaCoord(x, y), [x < 0 ? x + 2160 : x, y]);
+  }
+});
+
+await test("远征传送只落在水面，空发现物和非法港口不改变当前位置或营地", async () => {
+  const a = session(), { sea, g, m, F } = a;
+  const original = a.c.state.captureNamedState();
+  assert.equal(sea.teleportToSeaNear(0, 0), null);
+  assert.equal(sea.teleportToPort(-1), false);
+  assert.equal(sea.teleportToPort(NaN), false);
+  const berthFinder = sea.findPortSeaCoord;
+  sea.findPortSeaCoord = () => null;
+  assert.equal(await sea.departFromPort(3), false);
+  assert.equal(sea.teleportToPort(0), false);
+  sea.findPortSeaCoord = berthFinder;
+  assert.deepEqual(a.c.state.captureNamedState(), original);
+  assert.equal(sea._pendingTeleportSea, undefined);
+  await depart(a);
+  g.seaFlags2 = M.SeaFlag2.LANDED_COAST | M.SeaFlag2.STOPPED;
+  g.discoveryId = 5;
+  const berth = [F.x, F.y];
+  for (const [x, y] of [[0, 0], [1, 0], [NaN, 0], [0, Infinity]]) {
+    assert.equal(sea.teleportToSeaNear(x, y), null);
+    assert.equal(g.discoveryId, 5);
+    assert.deepEqual([F.x, F.y], berth);
+  }
+  for (let i = 0; i < M.WorldConst.MAP_DISCOVERIES; i++) {
+    const d = m.discovery(i);
+    const pos = sea.findNearestSeaCoord(d.x, d.y);
+    assert.ok(pos && !sea.safeWorldLandAt(...pos), "发现物 " + i);
+  }
+  for (let i = 0; i < M.WorldConst.TOTAL_PORTS; i++) {
+    const p = m.port(i);
+    const pos = sea.findPortSeaCoord(p.x, p.y);
+    assert.ok(pos && !sea.safeWorldLandAt(...pos), "港口 " + i);
+  }
+});
+
+await test("斜向窄水道双向通过时没有跳格，中途停船存读档只产生格内取整误差", async () => {
+  for (const [x0, y0, sx, sy] of [[990, 394, -1, -1], [989, 393, 1, 1], [1200, 910, 1, -1], [1201, 909, -1, 1]]) {
+    const a = session(), { sea, F, c } = a;
+    await depart(a);
+    sea.teleportToSeaNear(x0, y0);
+    const land = (x, y) => sea.isSeaTileLand(x, y);
+    let x = x0, y = y0;
+    for (let i = 1; i <= 12; i++) {
+      const p = M.resolveCircleSeaMove(x, y, sx * 0.08, sy * 0.08, land);
+      assert.ok(Math.hypot(p.wx - x, p.wy - y) < 0.13, "窄口中线不应把船推到另一岸");
+      x = p.wx; y = p.wy;
+      const saved = M.projectToLegal2x2(x, y, land);
+      Object.assign(F, saved);
+      assert.equal(sea.landAt(F.x, F.y), 0);
+      if (i === 5) {
+        const back = await restore(await snapshot(c));
+        const [bx, by] = back.sea.getContinuousFleetPos(back.F);
+        assert.ok(Math.hypot(bx - x, by - y) <= Math.SQRT2 / 120 + 1e-8, `读档偏移 ${x},${y} → ${bx},${by}`);
+      }
+    }
+    assert.ok(Math.hypot(x - x0 - sx, y - y0 - sy) < 0.13);
+  }
+});
+
+await test("委任航行允许从当前航点出发，缺少中途航点时不沿用上一条航线", () => {
+  for (const fix of [false, true]) {
+    const { F, m, c, sea } = session();
+    c.prefs.fixDelegateRoute = fix;
+    m.runtime.exploration.locationNodes.fill(false);
+    const start = nodes[0], mid = nodes[184], goal = nodes[618];
+    F.x = start.x; F.y = start.y;
+    F.destX = mid.x; F.destY = mid.y;
+    F.routeFlags = M.RouteFlag.NEEDS_ROUTE;
+    assert.equal(sea.routeSearch(F), 1);
+    assert.ok(F.routeFlags & M.RouteFlag.NODES_LEFT);
+    assert.equal(F.getRoutePts(0), 184);
+    F.destX = goal.x; F.destY = goal.y;
+    F.setRoutePts(0, 137);
+    F.routeFlags = M.RouteFlag.NEEDS_ROUTE;
+    assert.equal(sea.routeSearch(F), 0);
+    assert.equal(F.routeFlags & M.RouteFlag.NODES_LEFT, 0);
+    assert.ok(F.routeFlags & M.RouteFlag.NEEDS_ROUTE);
+    assert.equal(sea.autoSteer(F), 0xff);
+    M.markExploreLocationNode(m, 184);
+    assert.equal(sea.routeSearch(F), 1);
+    assert.deepEqual([F.getRoutePts(0), F.getRoutePts(1)], [184, 618]);
+  }
+});
+
+await test("已经在航行的船找不到指定航线时确实停船，读档后也不会漂移", async () => {
+  for (const fix of [true, false]) {
+    const a = session(), { F, m, g, sea, c } = a;
+    c.prefs.fixDelegateRoute = fix;
+    await depart(a);
+    m.runtime.exploration.locationNodes.fill(false);
+    g.portFlags = 5; g.windCur = 0;
+    sea.steer(6);
+    await sea.heroMove();
+    await sea.seaTick();
+    const before = sea.getContinuousFleetPos(F);
+    c.ui.primitives.selectSeaWorldTarget = async () => ({ wx: m.port(98).x, wy: m.port(98).y });
+    assert.equal(await sea.chooseDest(), 1);
+    await sea.heroMove();
+    assert.equal(g.seaFlags2 & M.SeaFlag2.AUTO_MASK, 0);
+    await sea.seaTick();
+    assert.deepEqual(sea.getContinuousFleetPos(F), before);
+    assert.ok(g.seaFlags2 & M.SeaFlag2.STOPPED);
+    const back = await restore(await snapshot(c));
+    const pos = back.sea.getContinuousFleetPos(back.F);
+    await back.sea.heroMove();
+    await back.sea.seaTick();
+    assert.deepEqual(back.sea.getContinuousFleetPos(back.F), pos);
+    back.sea.steer(6);
+    await back.sea.seaTick();
+    assert.notDeepEqual(back.sea.getContinuousFleetPos(back.F), pos);
+  }
+});
+
+await test("取消重选目的地不应冻结原委任，抵达后放弃靠港则停船", async () => {
+  const a = session(), { sea, g, F, c, m } = a;
+  await depart(a);
+  m.port(1).region |= M.PortRegion.DISCOVERED;
+  setCourse(a, 1);
+  c.ui.primitives.selectSeaWorldTarget = async () => null;
+  assert.equal(await sea.chooseDest(), 0);
+  assert.equal(g.seaFlags2 & (M.SeaFlag2.STOPPED | M.SeaFlag2.AUTO_MASK), M.SeaFlag2.DELEGATED);
+  assert.equal(sea.resolveDelegatedPortId(F), 1);
+  c.menu.yesNo = async () => false;
+  setCourse(a, 0);
+  await sea.heroMove();
+  assert.equal(g.port, null);
+  assert.equal(g.seaFlags2 & (M.SeaFlag2.STOPPED | M.SeaFlag2.AUTO_MASK), M.SeaFlag2.STOPPED);
+});
+
+await test("在营地时长按方向键和拖动海图均不能让船开走", async () => {
+  const a = session(), { sea, g, F, c } = a;
+  await depart(a);
+  g.seaFlags2 = M.SeaFlag2.LANDED_COAST | M.SeaFlag2.STOPPED;
+  const before = sea.getContinuousFleetPos(F);
+  c.sys.heldDirVector = () => ({ dx: -1, dy: 0 });
+  await sea.seaTick();
+  c.sys.heldDirVector = () => null;
+  Object.assign(c.sys.mouse, { dragActive: true, vx: 10, vy: 300 });
+  await sea.seaTick();
+  assert.deepEqual(sea.getContinuousFleetPos(F), before);
+  assert.equal(g.seaFlags2, M.SeaFlag2.LANDED_COAST | M.SeaFlag2.STOPPED);
+});
+
 await test("委任航行能绕过半岛、穿过河道和跨越海图分页，远洋小岛不绕大陆", async () => {
   for (const [src, dest, limit] of [
     [35, 38, 600], [38, 35, 600], [14, 103, 1500], [105, 109, 2500], [120, 121, 3600], [118, 119, 1300],
@@ -560,6 +996,44 @@ if (process.argv.includes("--years")) {
 }
 
 if (process.argv.includes("--routes")) {
+  await test("全海图每个斜向窄口双向斜切，船身不压岸、跳格或在重建船位时漂移", () => {
+    const { sea, F } = session(), { SEA_WORLD_W: w, SEA_WORLD_H: h } = M;
+    const land = (x, y) => sea.isSeaTileLand(x, y);
+    const open = new Uint8Array(w * h);
+    for (let y = 0; y < h - 1; y++) for (let x = 0; x < w; x++) {
+      open[y * w + x] = M.isFootprint2x2WaterAt(x, y, land);
+    }
+    let passages = 0;
+    const step = 0.055;
+    for (let y = 0; y < h - 2; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, j = y * w + (x + 1) % w;
+      if (open[i] === open[j] || open[i] !== open[j + w] || open[j] !== open[i + w]) continue;
+      passages++;
+      for (const sy of [1, -1]) {
+        const sx = open[i] ? sy : -sy;
+        const x0 = sx > 0 ? x : x + 1, y0 = sy > 0 ? y : y + 1;
+        for (let turn = -40; turn <= 40; turn += 5) {
+          const tag = `窄口 ${x0},${y0} 偏角 ${turn}°`;
+          const angle = Math.atan2(sy, sx) + turn * Math.PI / 180;
+          let wx = x0, wy = y0;
+          for (let k = 0; k < 26; k++) {
+            const p = M.resolveCircleSeaMove(wx, wy, step * Math.cos(angle), step * Math.sin(angle), land);
+            assert.ok(Math.hypot(M.wrapDeltaX(wx, p.wx), p.wy - wy) < 2 * step, tag);
+            wx = p.wx; wy = p.wy;
+            assert.ok(M.isCircleWaterClear(wx + 1, wy + 1, M.shipCollisionRadiusAt(wx, wy, land), land), tag);
+            Object.assign(F, M.projectToLegal2x2(wx, wy, land));
+            assert.ok(open[F.y * w + F.x], tag);
+            sea.physics.clear();
+            const [rx, ry] = sea.getContinuousFleetPos(F);
+            assert.ok(Math.hypot(M.wrapDeltaX(rx, wx), ry - wy) <= Math.SQRT2 / 120 + 1e-8, tag);
+          }
+          if (turn === 0) assert.ok(Math.hypot(M.wrapDeltaX(wx, x0 + sx), wy - y0 - sy) < step, tag);
+        }
+      }
+    }
+    assert.ok(passages > 0);
+  });
+
   const ports = session().c.state.records.ports;
   for (const fixed of [true, false]) {
     await test((fixed ? "固定风" : "变化风") + "下 130 个港口分别前往两个最近的港口", async () => {

@@ -1,5 +1,5 @@
 // save/store.ts — 现代无限槽位 JSON 存盘保存管理 (桌面/安卓原生文件主存盘 + IndexedDB + localStorage 同步 + 导入导出)
-import { createEmptyBundle, createNamedSaveSlot, namedWorldFromSave, isSaveBundle, parseSaveJson, validateSaveSlot, SAVE_SLOTS_COUNT } from "./format.ts";
+import { createEmptyBundle, createNamedSaveSlot, namedWorldFromSave, isSaveBundle, isSaveBundleHeader, parseSaveJson, validateSaveSlot, SAVE_SLOTS_COUNT } from "./format.ts";
 import type { SaveBundle, SaveSlot } from "./format.ts";
 import type { NamedWorldState } from "../model/named_state.ts";
 import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
@@ -8,6 +8,8 @@ import { getNativeStorage, readNativeSavesJson, writeNativeSavesJson } from "../
 export const SAVE_STORAGE_KEY = "uw2.saves.v4";
 const IDB_NAME = "uw2-saves-v4-db";
 const IDB_STORE = "bundles";
+// 导入单档时，异常编号会让存档列表一次性构造海量空行。只限制跳过的空位，不限制连续新增。
+const MAX_NEW_SLOT_GAP = 10_000;
 
 export interface InspectedImport {
   kind: "json-bundle" | "json-slot";
@@ -57,28 +59,58 @@ function openIdb(): Promise<IDBDatabase | null> {
 }
 
 type SlotKey = SaveSlot["slotIndex"];
-interface IdbSnapshot {
+export type LoadSource = SlotKey | SaveSlot;
+type SlotExpectation = Pick<SaveImportItem, "targetIndex" | "expected">;
+
+export interface LoadedSave {
+  snapshot: NamedWorldState;
+  extraTradeLogs: ExtraTradeLogRecord[];
+}
+
+// 在离开当前场景前一起取出世界和扩展日志，切换期间不再按槽号二次读取。
+export function readStoredSave(store: SaveStore, source: LoadSource): LoadedSave | null {
+  if (typeof source === "object") {
+    const { state } = validateSaveSlot(source);
+    return { snapshot: namedWorldFromSave(state), extraTradeLogs: structuredClone(state.extraTradeLogs ?? []) };
+  }
+  assertSlotKey(source);
+  const snapshot = store.loadNamed(source);
+  if (!snapshot) return null;
+  const extraTradeLogs = source === "auto" ? store.loadAutoExtraTradeLogs() : store.loadSlotExtraTradeLogs(source);
+  return { snapshot, extraTradeLogs };
+}
+
+function assertSlotKey(key: SlotKey): void {
+  if (key !== "auto" && (!Number.isSafeInteger(key) || key < 0 || key >= 0xffffffff)) {
+    throw new Error("目标槽位无效");
+  }
+}
+
+interface StoredSnapshot {
   // 事务比对使用读取时的原始内容。可用的存档库可能已剔除无法读取的槽位。
   raw: string | undefined;
   bundle: SaveBundle | null;
-  rejected: SlotKey[];
+  rejected: Set<SlotKey>;
 }
 
-function inspectIdb(value: unknown): IdbSnapshot {
-  const raw = JSON.stringify(value);
-  const rejected: SlotKey[] = [];
-  if (!isSaveBundle(value)) return { raw, bundle: null, rejected };
-  const check = (slot: SaveSlot | null, key: SlotKey): SaveSlot | null => {
+function inspectStored(value: unknown, raw = JSON.stringify(value)): StoredSnapshot {
+  const rejected = new Set<SlotKey>();
+  if (!isSaveBundleHeader(value)) return { raw, bundle: null, rejected };
+  const check = (slot: unknown, key: SlotKey): SaveSlot | null => {
     if (slot === null) return null;
-    try { return validateSaveSlot(slot); }
-    catch { rejected.push(key); return null; }
+    try {
+      const checked = validateSaveSlot(slot);
+      if (checked.slotIndex === key) return checked;
+    } catch { /* 其他槽位仍可独立读取 */ }
+    rejected.add(key);
+    return null;
   };
-  const bundle = { ...value, slots: value.slots.map(check), autoSave: check(value.autoSave, "auto") };
+  const bundle = { ...value, slots: Array.from(value.slots, check), autoSave: check(value.autoSave, "auto") };
   // 全部不兼容时让其他镜像接管，不能把损坏的库当作一次新的清空操作。
-  return { raw, bundle: rejected.length && !countFilledSlots(bundle) ? null : bundle, rejected };
+  return { raw, bundle: rejected.size && !countFilledSlots(bundle) ? null : bundle, rejected };
 }
 
-async function readIdbSnapshot(): Promise<IdbSnapshot | null> {
+async function readIdbSnapshot(): Promise<StoredSnapshot | null> {
   const db = await openIdb();
   if (!db) return null;
   return new Promise(resolve => {
@@ -86,7 +118,7 @@ async function readIdbSnapshot(): Promise<IdbSnapshot | null> {
       const tx = db.transaction(IDB_STORE, "readonly");
       const req = tx.objectStore(IDB_STORE).get(SAVE_STORAGE_KEY);
       req.onsuccess = () => {
-        try { resolve(inspectIdb(req.result)); }
+        try { resolve(inspectStored(req.result)); }
         catch { resolve(null); }
       };
       req.onerror = () => resolve(null);
@@ -100,7 +132,7 @@ async function readIdbSnapshot(): Promise<IdbSnapshot | null> {
 }
 
 // 读取失败和确认不存在是两种情况。未读到快照时不能盲写覆盖已有记录。
-async function writeIdbBundle(bundle: SaveBundle, expected: IdbSnapshot | null): Promise<"saved" | "failed" | "changed"> {
+async function writeIdbBundle(bundle: SaveBundle, expected: StoredSnapshot | null): Promise<"saved" | "failed" | "changed"> {
   if (!expected) return "failed";
   const db = await openIdb();
   if (!db) return "failed";
@@ -114,7 +146,7 @@ async function writeIdbBundle(bundle: SaveBundle, expected: IdbSnapshot | null):
       get.onsuccess = () => {
         if (JSON.stringify(get.result) !== expected.raw) { changed = true; tx.abort(); return; }
         // 保留无法加载的原库，与修复后的主记录同生效、同回滚。
-        if (get.result !== undefined && (!expected.bundle || expected.rejected.length)) {
+        if (get.result !== undefined && (!expected.bundle || expected.rejected.size)) {
           store.add(get.result, `${SAVE_STORAGE_KEY}.recovery.${Date.now()}`);
         }
         store.put(bundle, SAVE_STORAGE_KEY);
@@ -123,14 +155,12 @@ async function writeIdbBundle(bundle: SaveBundle, expected: IdbSnapshot | null):
   });
 }
 
-function parseBundleSafe(raw: string | null): SaveBundle | null {
-  if (!raw) return null;
-  try {
-    const parsed = parseSaveJson(raw);
-    return isSaveBundle(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
+// 读取失败时返回 null，确认库不存在时返回空快照。只有后者允许首次写入。
+function readStoredJson(raw: string | null | undefined): StoredSnapshot | null {
+  if (raw === undefined) return null;
+  if (!raw) return { raw: undefined, bundle: null, rejected: new Set() };
+  try { return inspectStored(JSON.parse(raw), raw); }
+  catch { return { raw, bundle: null, rejected: new Set() }; }
 }
 
 function countFilledSlots(bundle: SaveBundle): number {
@@ -159,8 +189,29 @@ function pickBestBundle(candidates: Array<SaveBundle | null>): SaveBundle | null
 
 type SlotWrite = { key: SlotKey; value: SaveSlot | null };
 
-function readLocalBundle(): SaveBundle | null {
-  try { return parseBundleSafe(getBrowserStorage()?.getItem(SAVE_STORAGE_KEY) ?? null); } catch { return null; }
+function readLocalSnapshot(): StoredSnapshot | null {
+  try {
+    const ls = getBrowserStorage();
+    return ls ? readStoredJson(ls.getItem(SAVE_STORAGE_KEY) ?? null) : null;
+  } catch { return null; }
+}
+
+// 修复本地镜像前先留原件。IDB 事务已备份同一份内容时不重复占用浏览器配额。
+function preserveOriginal(source: StoredSnapshot | null, archived?: string): boolean {
+  if (!source) return false;
+  if (!source.raw || source.raw === archived || (source.bundle && !source.rejected.size)) return true;
+  try {
+    const ls = getBrowserStorage();
+    if (!ls) return false;
+    const count = ls.length ?? 0;
+    for (let i = 0; i <= count; i++) {
+      const key = `${SAVE_STORAGE_KEY}.recovery.${i}`;
+      const old = ls.getItem(key);
+      if (old === source.raw) return true;
+      if (old == null) { ls.setItem(key, source.raw); return true; }
+    }
+    return false;
+  } catch { return false; }
 }
 
 function writeLocalBundle(json: string): boolean {
@@ -170,17 +221,19 @@ function writeLocalBundle(json: string): boolean {
 
 const at = (b: SaveBundle, k: SlotKey) => (k === "auto" ? b.autoSave : b.slots[k]) ?? null;
 
-function latestBundle(file: SaveBundle | null, idb: IdbSnapshot | null, local: SaveBundle | null, live: SaveBundle | null = null): SaveBundle | null {
-  const db = idb?.bundle ?? null;
-  if (db && idb?.rejected.length) {
-    // 只补校验失败的槽位，保留玩家主动删除的空位。
-    const mirror = pickBestBundle([file, local, live]);
-    if (mirror) for (const key of idb.rejected) {
-      if (key === "auto") db.autoSave = mirror.autoSave;
-      else db.slots[key] = at(mirror, key);
-    }
+function latestBundle(file: StoredSnapshot | null, idb: StoredSnapshot | null, local: StoredSnapshot | null, live: SaveBundle | null = null): SaveBundle | null {
+  const sources = [file, idb, local];
+  const best = pickBestBundle([...sources.map(s => s?.bundle ?? null), live]);
+  if (!best) return null;
+  // 仅用其他来源中通过校验的对应槽位补缺，保留玩家主动删除的空位。
+  const rejected = sources.find(s => s?.bundle === best)?.rejected ?? [];
+  for (const key of rejected) {
+    const mirror = pickBestBundle([...sources.map(s => s && !s.rejected.has(key) ? s.bundle : null), live]);
+    if (!mirror) continue;
+    if (key === "auto") best.autoSave = mirror.autoSave;
+    else best.slots[key] = at(mirror, key);
   }
-  return pickBestBundle([file, db, local, live]);
+  return best;
 }
 
 function applySlots(base: SaveBundle, writes: SlotWrite[], heroId?: number): SaveBundle {
@@ -188,6 +241,7 @@ function applySlots(base: SaveBundle, writes: SlotWrite[], heroId?: number): Sav
   for (const { key, value } of writes) {
     if (key === "auto") next.autoSave = value;
     else {
+      if (key - next.slots.length > MAX_NEW_SLOT_GAP) throw new Error("目标槽位过远，请改用追加导入");
       while (next.slots.length <= key) next.slots.push(null);
       next.slots[key] = value;
     }
@@ -197,7 +251,7 @@ function applySlots(base: SaveBundle, writes: SlotWrite[], heroId?: number): Sav
   return next;
 }
 
-function checkTargets(bundle: SaveBundle, items: SaveImportItem[]): void {
+function checkTargets(bundle: SaveBundle, items: SlotExpectation[]): void {
   for (const { targetIndex, expected } of items) {
     if (expected === undefined) continue;
     const current = at(bundle, targetIndex);
@@ -235,31 +289,17 @@ export class SaveStore {
    * 检查原生持久文件、IndexedDB 与 localStorage 中的现代 JSON 存档，选取最新有效版本并同步；皆无则创建空白存档库。
    */
   static async open(hero = 0): Promise<SaveStore> {
-    const ls = getBrowserStorage();
     const [nativeRaw, idb] = await Promise.all([
       readNativeSavesJson(),
       readIdbSnapshot(),
     ]);
-    const fileBundle = parseBundleSafe(nativeRaw);
-    const lsBundle = (() => {
-      if (!ls) return null;
-      try {
-        return parseBundleSafe(ls.getItem(SAVE_STORAGE_KEY));
-      } catch (e) {
-        console.warn("读取 uw2.saves.v4 失败，尝试回退:", e);
-        return null;
-      }
-    })();
-
-    const bestBundle = latestBundle(fileBundle, idb, lsBundle);
+    const file = readStoredJson(nativeRaw), local = readLocalSnapshot();
+    const bestBundle = latestBundle(file, idb, local);
     if (bestBundle) {
       const store = new SaveStore(bestBundle);
-      const needsNative = Boolean(getNativeStorage()?.writeSaves && bestBundle !== fileBundle);
-      const needsBrowser =
-        !idb?.bundle || idb.rejected.length > 0 ||
-        !lsBundle ||
-        idb.bundle.updatedAt !== bestBundle.updatedAt ||
-        lsBundle.updatedAt !== bestBundle.updatedAt;
+      const needsSync = (source: StoredSnapshot | null) => !source?.bundle || source.rejected.size > 0 || source.bundle.updatedAt !== bestBundle.updatedAt;
+      const needsNative = getNativeStorage()?.writeSaves && needsSync(file);
+      const needsBrowser = needsSync(idb) || needsSync(local);
       if (needsNative || needsBrowser) {
         await store.commitSlots([]).catch(e => console.warn("存档镜像同步失败:", e));
       }
@@ -269,17 +309,17 @@ export class SaveStore {
     // 初次启动的空库没有进度，不能比暂时读不到的真实存档更新。
     const empty = createEmptyBundle(hero);
     empty.updatedAt = new Date(0).toISOString();
-    writeLocalBundle(JSON.stringify(empty));
+    if (local && !local.raw) writeLocalBundle(JSON.stringify(empty));
     return new SaveStore(empty);
   }
 
   /** 读取最新持久库，在整包上只改选中的键；手动恢复在后端确认前不修改内存、不报成功。 */
-  private commitSlots(writes: SlotWrite[], heroId?: number, expected?: SaveImportItem[]): Promise<void> {
+  private commitSlots(writes: SlotWrite[], heroId?: number, expected?: SlotExpectation[]): Promise<void> {
     return withSaveLock(async () => {
       for (let attempt = 0; attempt < 3; attempt++) {
         const [native, idb] = await Promise.all([readNativeSavesJson(), readIdbSnapshot()]);
-        const file = parseBundleSafe(native);
-        const latest = latestBundle(file, idb, readLocalBundle(), this.bundle)!;
+        const file = readStoredJson(native), local = readLocalSnapshot();
+        const latest = latestBundle(file, idb, local, this.bundle)!;
         if (expected) {
           checkTargets(this.bundle, expected);
           try { checkTargets(latest, expected); }
@@ -288,12 +328,18 @@ export class SaveStore {
             throw err;
           }
         }
+        if (writes.length && writes.every(w => w.value === null && !at(latest, w.key))) {
+          this.adopt(latest);
+          return;
+        }
         const candidate = writes.length ? applySlots(latest, writes, heroId) : latest;
         const ack = await writeIdbBundle(candidate, idb);
         if (ack === "changed") continue;
         const json = JSON.stringify(candidate);
-        const lsOk = writeLocalBundle(json);
-        const nativeOk = candidate === file || await writeNativeSavesJson(json);
+        const archived = ack === "saved" && (!idb?.bundle || idb.rejected.size) ? idb?.raw : undefined;
+        const lsOk = preserveOriginal(local, archived) && writeLocalBundle(json);
+        const nativeOk = (candidate === file?.bundle && !file.rejected.size)
+          || (preserveOriginal(file, archived) && await writeNativeSavesJson(json));
         if (ack !== "saved" && !lsOk && !nativeOk) throw new Error("没有可写的存储，进度未保存；请检查可用空间和存储权限后重试");
         this.adopt(candidate);
         return;
@@ -311,12 +357,14 @@ export class SaveStore {
   }
 
   async saveNamed(index: SlotKey, snapshot: NamedWorldState, extraTradeLogs: ExtraTradeLogRecord[] = []): Promise<SaveSlot> {
+    assertSlotKey(index);
     const slot = createNamedSaveSlot(index, snapshot, extraTradeLogs);
     const writes = [{ key: index, value: slot }];
     // 页面挂起前保留同步抢救路径。配额不足时本地镜像可能落后于已确认的原生或 IDB 存档。
     if (index === "auto" && (!saveLocks()?.request || (typeof document !== "undefined" && document.visibilityState === "hidden"))) {
-      const base = pickBestBundle([this.bundle, readLocalBundle()])!;
-      writeLocalBundle(JSON.stringify(applySlots(base, writes)));
+      const local = readLocalSnapshot();
+      const base = latestBundle(null, null, local, this.bundle)!;
+      if (preserveOriginal(local)) writeLocalBundle(JSON.stringify(applySlots(base, writes)));
     }
     await this.commitSlots(writes);
     return slot;
@@ -329,9 +377,9 @@ export class SaveStore {
     return namedWorldFromSave(slot.state);
   }
 
-  async deleteSlot(i: SlotKey): Promise<void> {
-    if (i !== "auto" && (i < 0 || i >= this.bundle.slots.length)) return;
-    await this.commitSlots([{ key: i, value: null }]);
+  async deleteSlot(i: SlotKey, expected?: SaveSlot): Promise<void> {
+    assertSlotKey(i);
+    await this.commitSlots([{ key: i, value: null }], undefined, [{ targetIndex: i, expected }]);
   }
 
   deleteAuto(): Promise<void> {
@@ -339,7 +387,8 @@ export class SaveStore {
   }
 
   restoreAuto(slot: SaveSlot): Promise<void> {
-    return this.commitSlots([{ key: "auto", value: { ...validateSaveSlot(slot), slotIndex: "auto" } }]);
+    return this.commitSlots([{ key: "auto", value: { ...validateSaveSlot(slot), slotIndex: "auto" } }],
+      undefined, [{ targetIndex: "auto", expected: null }]);
   }
 
   loadSlotExtraTradeLogs(i: number): ExtraTradeLogRecord[] {
@@ -387,9 +436,7 @@ export class SaveStore {
   private prepareImport(items: SaveImportItem[]): SaveSlot[] {
     const seen = new Set<SaveSlot["slotIndex"]>();
     return items.map(({ slot, targetIndex }) => {
-      if (targetIndex !== "auto" && (!Number.isSafeInteger(targetIndex) || targetIndex < 0 || targetIndex >= 0xffffffff)) {
-        throw new Error("目标槽位无效");
-      }
+      assertSlotKey(targetIndex);
       if (seen.has(targetIndex)) throw new Error("不能重复写入同一目标槽位");
       seen.add(targetIndex);
       return { ...validateSaveSlot(slot), slotIndex: targetIndex };

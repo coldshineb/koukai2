@@ -26,6 +26,10 @@ export async function loadJSON<T = any>(url: string, opts?: AssetLoadOptions): P
     if (!r.ok) throw new Error(url + " " + r.status);
     return r.json() as Promise<T>;
   });
-  if (useCache) cache.set(url, p);
+  if (useCache) {
+    cache.set(url, p);
+    // 并发请求仍共享同一次加载。失败后允许重试，旧请求不能删掉后来刷新的缓存。
+    void p.catch(() => { if (cache.get(url) === p) cache.delete(url); });
+  }
   return p;
 }

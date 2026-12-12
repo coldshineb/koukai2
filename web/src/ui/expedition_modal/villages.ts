@@ -13,7 +13,7 @@ export function renderVillagesTab(root: HTMLElement, ctx: any): void {
   const scene = ctx.clock?.portScene;
 
   let unfoundActive = 0, seaFound = 0, knownUnrep = 0, supplyUnfound = 0;
-  for (let i = 0; i < WorldConst.TOTAL_DISCOVERIES; i++) {
+  for (let i = 0; i < WorldConst.MAP_DISCOVERIES; i++) {
     const f = m.discovery(i).flags;
     if (!(f & (DiscoveryFlag.SEEN_AT_SEA | DiscoveryFlag.FOUND))) unfoundActive++;
     else if ((f & DiscoveryFlag.SEEN_AT_SEA) && !(f & DiscoveryFlag.KNOWN) && !(f & DiscoveryFlag.FOUND)) seaFound++;
@@ -38,7 +38,7 @@ export function renderVillagesTab(root: HTMLElement, ctx: any): void {
       ["sea_found", `已发现待登岸 (${seaFound})`],
       ["known_unrep", `已调查未上报 (${knownUnrep})`],
       ["supply_unfound", `未发现补给港 (${supplyUnfound})`],
-      ["all_disc", "全部地点 (100)"],
+      ["all_disc", `全部地点 (${WorldConst.MAP_DISCOVERIES})`],
     ],
     state.villageFilter,
     v => { state.villageFilter = v; state.selectedVillageIdx = null; renderContents(); },
@@ -73,7 +73,7 @@ export function renderVillagesTab(root: HTMLElement, ctx: any): void {
         });
       }
     } else {
-      for (let i = 0; i < WorldConst.TOTAL_DISCOVERIES; i++) {
+      for (let i = 0; i < WorldConst.MAP_DISCOVERIES; i++) {
         const d = m.discovery(i);
         const f = d.flags;
         const isSeaFoundOnly = (f & DiscoveryFlag.SEEN_AT_SEA) !== 0 && !(f & DiscoveryFlag.KNOWN) && !(f & DiscoveryFlag.FOUND);
@@ -126,8 +126,8 @@ export function renderVillagesTab(root: HTMLElement, ctx: any): void {
         ev.stopPropagation();
         if (!scene) return;
         state.selectedVillageIdx = e.key;
-        scene.teleportToSeaNear(e.x, e.y);
-        syncGameVisuals(ctx, `已传送至 ${e.name} 附近海域 (${e.latlon})`);
+        const pos = scene.teleportToSeaNear(e.x, e.y);
+        syncGameVisuals(ctx, pos ? `已传送至 ${e.name} 附近海域 (${e.latlon})` : "附近没有可通行的水域，已保留原位置");
         renderContents();
       });
       const toggleBtn = document.createElement("button");

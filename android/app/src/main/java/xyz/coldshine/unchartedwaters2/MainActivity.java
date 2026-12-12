@@ -472,7 +472,8 @@ public class MainActivity extends Activity {
 
     private String readUtf8Safe(File file) {
         synchronized (fileLock) {
-            if (!file.exists() || !file.isFile()) return null;
+            if (!file.exists()) return null;
+            if (!file.isFile()) return "";
             try (InputStream in = new FileInputStream(file);
                  ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                 byte[] buf = new byte[8192];
@@ -480,9 +481,10 @@ public class MainActivity extends Activity {
                 while ((n = in.read(buf)) >= 0) {
                     out.write(buf, 0, n);
                 }
-                return out.toString(StandardCharsets.UTF_8.name());
+                return out.size() == 0 ? null : out.toString(StandardCharsets.UTF_8.name());
             } catch (IOException ignored) {
-                return null;
+                // 空字符串表示读取失败，避免上层把暂时无法读取的文件当成首次启动。
+                return "";
             }
         }
     }
@@ -506,16 +508,9 @@ public class MainActivity extends Activity {
             if (tmp.renameTo(target)) {
                 return true;
             }
-            try (FileOutputStream fallback = new FileOutputStream(target, false)) {
-                fallback.write(bytes);
-                fallback.flush();
-                fallback.getFD().sync();
-                return true;
-            } catch (IOException ignored) {
-                return false;
-            } finally {
-                tmp.delete();
-            }
+            // 原子替换失败时保留原文件，上层仍可写入其他镜像。
+            tmp.delete();
+            return false;
         }
     }
 

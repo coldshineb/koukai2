@@ -130,12 +130,15 @@
     cs0.loadTotal = 50;
     cs0.navRatio = 0;    // 瞭望 = 0%
     cs0.lookRatio = 100; // 驾驶 = 100%
-    const fakeBld = { m: mSpd, LO: { speedRate: [15] } };
-    const spdZeroWatch = U.Buildings.prototype.shipSpeed.call(fakeBld, 0);
+    const buildings = new U.Buildings({ c: { state: speedSt, names: U.NAME_CATALOG } });
+    buildings.LO.speedRate[0] = 15;
+    const spdZeroWatch = buildings.shipSpeed(0);
     check("Buildings.shipSpeed uses lookRatio (+0x09 驾驶) when navRatio (+0x08 瞭望) = 0", spdZeroWatch > 0, spdZeroWatch);
+    cs0.material = 270;
+    check("Buildings.shipSpeed reads current cargo even when the stored load is stale", buildings.shipSpeed(0) < spdZeroWatch);
     cs0.navRatio = 100;
     cs0.lookRatio = 0;
-    eq("Buildings.shipSpeed returns 0 when lookRatio (+0x09 驾驶) = 0", U.Buildings.prototype.shipSpeed.call(fakeBld, 0), 0);
+    eq("Buildings.shipSpeed returns 0 when lookRatio (+0x09 驾驶) = 0", buildings.shipSpeed(0), 0);
   }
 
   // ---- 4. StoryStateAccess ----

@@ -2,7 +2,7 @@
 // 与原版的差异: 依需求移除说明书密码确认；标题菜单没有「结束游戏」。
 import type { GameContext } from "../ports/context.ts";
 import { namedWorldFromSave, type SaveSlot } from "../save/format.ts";
-import { SaveStore } from "../save/store.ts";
+import { SaveStore, readStoredSave, type LoadSource } from "../save/store.ts";
 import { NewGame } from "../game/newgame.ts";
 import { loadPortAssets } from "../scenes/port/util.ts";
 import { GameConst, OptionFlag, Weather } from "../model/flags.ts";
@@ -105,20 +105,18 @@ export class Title {
     return 0;
   }
 
-  async loadSlot(pick: number | "auto"): Promise<boolean> {
-    let f: SaveStore;
-    let snapshot: NamedWorldState | null;
+  async loadSlot(pick: LoadSource): Promise<boolean> {
     try {
-      f = (this.c.saveStore ??= await SaveStore.open(this.c._uw2InitWorld.globals.hero));
-      snapshot = f.loadNamed(pick);
+      const store = (this.c.saveStore ??= await SaveStore.open(this.c._uw2InitWorld.globals.hero));
+      const saved = readStoredSave(store, pick);
+      if (!saved) return false;
+      await this.applySnapshot(saved.snapshot, saved.extraTradeLogs);
+      return true;
     } catch (error) {
       console.error("读取存档失败", error);
       this.c.shell?.showToast?.("读取存档失败：" + (error instanceof Error ? error.message : String(error)));
       return false;
     }
-    if (!snapshot) return false;
-    await this.applySnapshot(snapshot, pick === "auto" ? f.loadAutoExtraTradeLogs() : f.loadSlotExtraTradeLogs(pick));
-    return true;
   }
 
   async applySaveSlot(slot: SaveSlot): Promise<boolean> {
@@ -133,12 +131,12 @@ export class Title {
     }
   }
 
-  private async applySnapshot(snapshot: NamedWorldState, extraTradeLogs?: ExtraTradeLogRecord[]): Promise<void> {
+  async applySnapshot(snapshot: NamedWorldState, extraTradeLogs?: ExtraTradeLogRecord[]): Promise<void> {
     const stage = this.c.ui?.stage;
-    if (stage?.hasActiveTitleScreen?.()) await stage.fadeTitleScreenToBlack?.();
     if (this.c.campaign !== snapshot.campaign) {
       await activateCampaign(this.c, snapshot.campaign, { skipStateReset: true, heroId: snapshot.globals.hero });
     }
+    if (stage?.hasActiveTitleScreen?.()) await stage.fadeTitleScreenToBlack?.();
     this.c.state.restoreCurrentState(snapshot);
     this.finishLoad(extraTradeLogs);
     await this.afterLoad();

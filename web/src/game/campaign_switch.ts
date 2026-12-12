@@ -18,6 +18,8 @@ export async function activateCampaign(
 ): Promise<void> {
   // 保存本篇原始快照以便随时切回
   if (!ctx._uw2InitWorld && ctx.initWorld) ctx._uw2InitWorld = ctx.initWorld;
+  // 加载失败时保留原战役、世界和已绑定的资源，后续仍可以重新选择。
+  const gd = campaignId === "gaiden" ? await loadGaidenAssets(ctx) : null;
   if (ctx.portAssets && !ctx._uw2PortOverrides) {
     ctx._uw2PortOverrides = {
       colony: ctx.portAssets.colony,
@@ -33,8 +35,7 @@ export async function activateCampaign(
   ctx.events = null;
   ctx.duelHealthBalance = undefined;
 
-  if (campaignId === "gaiden") {
-    const gd = await loadGaidenAssets(ctx);
+  if (gd) {
     ctx.gaidenAssets = gd;
     ctx.art?.setCampaignOverlay?.(gd.artManifest, "gaiden");
     void ctx.art?.preloadUiArt?.().catch(() => {});

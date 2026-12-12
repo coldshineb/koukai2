@@ -12,6 +12,7 @@ import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
 import { Buildings } from "./buildings.ts";
 import { Commands } from "./commands.ts";
+import type { SceneAction } from "./commands/types.ts";
 import { P_VIEW } from "./port/util.ts";
 import { mixinMethods } from "../platform/mixin.ts";
 import type { PortLayout } from "./port/types.ts";
@@ -44,7 +45,7 @@ export class PortScene {
   buildings?: Buildings;
   commands?: Commands;
   pmTarget?: number;
-  pendingCmd?: number | string | { type: string; tab?: number; slotKey?: number | "auto"; itemId?: number };
+  pendingCmd?: number | SceneAction;
   _pendingTeleportSea?: boolean | { x: number; y: number };
   _needNpcClean?: boolean;
   _npcFrames?: number[];

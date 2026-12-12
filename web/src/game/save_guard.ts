@@ -1,5 +1,5 @@
 import type { GameContext } from "../ports/context.ts";
-import { GameConst } from "../model/flags.ts";
+import { DailyFlag, GameConst } from "../model/flags.ts";
 import { needsCommandShip } from "../model/world_helpers.ts";
 import { DAY_TICKS } from "./calendar.ts";
 import { isCombatInProgress } from "./combat_lifecycle.ts";
@@ -11,6 +11,7 @@ export function canCaptureSave(c: GameContext): boolean {
   const rt = c.rt;
   return !!rt && !!c.state && rt.month < GameConst.TIME_ABORT && rt.day < GameConst.TIME_ABORT
     && rt.time < DAY_TICKS && !c.palette?.ending && !pending.has(c) && !isCombatInProgress(c)
+    && !(c.state.model.globals.dailyFlags & DailyFlag.SLEPT_AT_INN)
     && !needsCommandShip(c.state.model);
 }
 

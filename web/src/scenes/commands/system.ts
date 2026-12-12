@@ -3,7 +3,9 @@
 import type { Commands } from "../commands.ts";
 import { MenuId, OptionFlag, GameConst, EndingCode } from "../../model/flags.ts";
 import { captureManualSave } from "../../save/format.ts";
-import { canCaptureSave } from "../../game/save_guard.ts";
+import { readStoredSave, type LoadSource } from "../../save/store.ts";
+import { canCaptureSave, withSaveBlocked } from "../../game/save_guard.ts";
+import { loadGaidenAssets } from "../../game/gaiden_assets.ts";
 
 export const systemMethods = {
 
@@ -28,10 +30,7 @@ export const systemMethods = {
           await this.saveLoad(0);
           break;
         case 2:
-          if (await this.saveLoad(1)) {
-            this.rt.time = this.rt.day = this.rt.month = GameConst.TIME_ABORT;
-            return 1;
-          }
+          if (await this.saveLoad(1)) return 1;
           break;
         case 3: await this.quit(); break;
         default: return 0;
@@ -45,14 +44,33 @@ export const systemMethods = {
     await this.ui.workbenches.runSettings?.(this.c);
   },
 
+  async queueLoad(source: LoadSource): Promise<0 | 1> {
+    const c = this.c;
+    if (c.pendingGameLoad || c.palette!.ending) return 0;
+    try {
+      const saved = c.saveStore && readStoredSave(c.saveStore, source);
+      if (!saved) {
+        c.shell?.showToast?.("存档槽位为空");
+        return 0;
+      }
+      if (saved.snapshot.campaign === "gaiden" && c.campaign !== "gaiden") {
+        await withSaveBlocked(c, () => loadGaidenAssets(c));
+      }
+      c.pendingGameLoad = saved;
+    } catch (error) {
+      c.shell?.showToast?.("读取存档失败：" + (error instanceof Error ? error.message : String(error)));
+      return 0;
+    }
+    // 先验证目标，再中止本局。统一由时钟重建场景，避免在旧场景中继续执行新档的事件。
+    this.rt.time = this.rt.day = this.rt.month = GameConst.TIME_ABORT;
+    c.palette!.ending = EndingCode.RETIRE;
+    return 1;
+  },
+
   async saveLoad(mode: number): Promise<0 | 1> {
     if (mode === 1) {
-      const ok = await this.c.openSaveMenu?.();
-      if (ok) {
-        await this.reenter();
-        return 1;
-      }
-      return 0;
+      const selected = await this.c.shell?.saveModal?.open("load");
+      return selected == null ? 0 : this.queueLoad(selected);
     }
     await this.save(mode);
     return 0;

@@ -345,13 +345,15 @@ await test("SaveModal deletes/exports autoSave in manage mode and saves in-game 
     const deleted = [];
     const savedCalls = [];
     const loadedCalls = [];
+    const loadedSlots = [];
     const exported = [];
     const toasts = [];
 
     const modal = new M.SaveModal({
       getSlots: async () => [...slots],
       getAutoSave: async () => autoSlot,
-      deleteSlot: async key => {
+      deleteSlot: async (key, expected) => {
+        assert.deepEqual(expected, key === "auto" ? autoSlot : slots[key]);
         deleted.push(key);
         if (key === "auto") autoSlot = null;
         else slots[key] = null;
@@ -375,8 +377,9 @@ await test("SaveModal deletes/exports autoSave in manage mode and saves in-game 
         slots[idx] = mkSlot(idx, `新档${idx + 1}`);
       },
       canLoadCurrent: () => canLoad,
-      loadFromSlot: async key => {
+      loadFromSlot: async (key, selected) => {
         loadedCalls.push(key);
+        loadedSlots.push(selected);
         return true;
       },
       exportSaveFile: async () => "saved",
@@ -486,6 +489,22 @@ await test("SaveModal deletes/exports autoSave in manage mode and saves in-game 
     findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "确认读取")[0].dispatch("click", {});
     await p2;
     assert.deepEqual(loadedCalls, [0], "confirming Load inside manage mode loads slot 0 cleanly");
+
+    // The automatic slot may be replaced while the list or the confirmation is open.
+    for (const mode of ["manage", "load"]) {
+      const shown = autoSlot;
+      const opened = modal.open(mode);
+      await new Promise(r => setTimeout(r, 10));
+      findAll(fakeBody, el => el.tagName === "BUTTON" && el._innerHTML.includes("自动 ·"))[0].dispatch("click", {});
+      autoSlot = mkSlot("auto", "新自动档");
+      findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "读取")[0].dispatch("click", {});
+      if (mode === "manage") {
+        await new Promise(r => setTimeout(r, 5));
+        findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "确认读取")[0].dispatch("click", {});
+        await opened;
+        assert.equal(loadedSlots.at(-1), shown);
+      } else assert.equal(await opened, shown);
+    }
 
     // Manage mode when canLoadCurrent() is false keeps Load button visibly disabled
     canSave = false;
@@ -1833,6 +1852,7 @@ await test("Wharf dock disables equip without role>2 mate and Shipyard delivery 
 
     const ds10 = M.heroOrDockSlot(m, 10);
     ds10.flags = M.ShipSlotFlag.ACTIVE; ds10.ship = 2; ds10.crew = 0;
+    s0.durability = 50; ds10.durability = 80;
     m.ship(2).type = 1; m.ship(2).maxCrew = 50;
     m.crewSlot(10).captain = 0 | 0x80;
 
@@ -1858,6 +1878,14 @@ await test("Wharf dock disables equip without role>2 mate and Shipyard delivery 
     await new Promise(r => setTimeout(r, 5));
     const takeBtn = findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "配备")[0];
     assert.equal(takeBtn.disabled, true, "配备 disabled when partyCrew lacks role>2 mate");
+    const swap = () => findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "交换")[0].dispatch("click", {});
+    swap();
+    assert.equal(M.heroFleet(m).strength, 16);
+    assert.equal(m.crewSlot(0).loadTotal, b.loadTotal(0));
+    assert.equal(m.crewSlot(10).loadTotal, b.loadTotal(10));
+    swap();
+    assert.equal(M.heroFleet(m).strength, 10);
+    assert.equal(m.crewSlot(0).loadTotal, b.loadTotal(0));
     findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].dispatch("click", {});
     await pWharf;
 

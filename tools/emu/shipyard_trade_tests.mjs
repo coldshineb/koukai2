@@ -73,6 +73,41 @@ export async function testShipyardTrades(M, withFakeDom, test, names) {
     m.ship(9).name = "Royal";
   }
 
+  await test("Shipyard: a lone hero can buy the first ship without a trade-in", () =>
+    inYard(({ m, b, slot, buy }) => {
+      slot(0).flags = slot(1).flags = 0;
+      const before = b.money;
+      buy(false);
+      assert.deepEqual(b.fleetSlots(), [0]);
+      assert.equal(slot(0).ship, 39);
+      assert.equal(m.crewSlot(0).captain, m.globals.hero);
+      assert.equal(m.heroPerson().role, 1);
+      assert.ok(b.money < before);
+    }));
+
+  await test("Shipyard: the first delivery gives the hero command even with an idle companion", () =>
+    inYard(({ m, b, slot, tab, click }) => {
+      slot(0).flags = slot(1).flags = 0;
+      m.setPartyCrew(0, 2); m.person(2).role = 6;
+      slot(10).ship = 5; slot(10).flags = M.ShipSlotFlag.BUILDING;
+      m.crewSlot(10).captain = m.globals.port | M.GameConst.DOCKED_CAPTAIN;
+      m.portEconomy(0).data.buildDays = 0;
+      tab(0); click(el => el.textContent === "领取新船");
+      assert.deepEqual(b.fleetSlots(), [0]);
+      assert.equal(m.crewSlot(0).captain, m.globals.hero);
+      assert.equal(m.person(2).role, 6);
+    }));
+
+  await test("Shipyard: the next ship goes to idle crew before an officer", () =>
+    inYard(({ m, buy }) => {
+      m.setPartyCrew(0, 2); m.person(2).role = 3;
+      m.setPartyCrew(1, 3); m.person(3).role = 6;
+      buy(false);
+      assert.equal(m.crewSlot(2).captain, 3);
+      assert.equal(m.person(3).role, 2);
+      assert.equal(m.person(2).role, 3);
+    }));
+
   await test("Shipyard: the last fleet slot can deliver its own royal aid ship", () =>
     inYard(h => {
       const { m, b, slot, tab, click } = h;
@@ -114,11 +149,14 @@ export async function testShipyardTrades(M, withFakeDom, test, names) {
     }));
 
   await test("Shipyard: used-ship trade retains the cannon type until the last gun is lost", () =>
-    inYard(({ m, slot, buy }) => {
+    inYard(({ m, b, slot, buy }) => {
+      m.crewSlot(1).water = 7; m.crewSlot(1).food = 4;
       buy();
+      assert.deepEqual([m.crewSlot(1).water, m.crewSlot(1).food], [7, 4]);
       assert.equal(slot(1).guns, 3);
       assert.equal(slot(1).flags & CANNON_MASK, 3);
       assert.equal(slot(1).crew, 12); assert.equal(m.crewSlot(1).morale, 67);
+      assert.equal(m.crewSlot(1).loadTotal, b.loadTotal(1));
       m.shipType(1).maxGuns = 0;
       buy();
       assert.equal(slot(1).guns, 0);

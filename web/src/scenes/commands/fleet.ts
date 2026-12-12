@@ -1,10 +1,11 @@
 // scenes/commands/fleet.ts — Commands: 舰队管理、舰船与船员设定
 // 这组方法由 commands.ts 的 mixinMethods 挂到 Commands.prototype 上； 方法里的 this 即 Commands（ThisType）。
 import type { Commands } from "../commands.ts";
-import { MenuId, PortRegion, FleetFlag, SeaFlag2, GameConst, ShipSlotFlag } from "../../model/flags.ts";
+import { MenuId, PortRegion, SeaFlag2, GameConst, ShipSlotFlag } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
-import { WorldConst, captainSlot, getPartySalaryUnit, heroFleet, heroOrDockSlot, heroShipSlot, setPartySalaryUnit, partyMembers, inventoryItems } from "../../model/world_helpers.ts";
+import { WorldConst, captainSlot, getPartySalaryUnit, heroOrDockSlot, heroShipSlot, setPartySalaryUnit, partyMembers, inventoryItems } from "../../model/world_helpers.ts";
 import { GOODS_CATEGORY_ENDS } from "../../data/fleet_tables.ts";
+import { dailySupplyCost } from "../../domain/fleet.ts";
 
 export const fleetMethods = {
 
@@ -122,23 +123,10 @@ export const fleetMethods = {
     const g = m.globals;
     const atSea = g.port === null;
     const isNight = atSea && (this.c.rt!.time < 15 || this.c.rt!.time >= 60);
-    let nearFleets = 0;
-    if (atSea) {
-      const HF = heroFleet(m);
-      const hx = HF.x;
-      const hy = HF.y;
-      const hero = g.hero;
-      for (let k = 0; k < WorldConst.TOTAL_FLEETS; k++) {
-        const F = m.fleet(k);
-        if (!(F.flags & FleetFlag.AT_SEA) || (F.flags & FleetFlag.IN_PORT) || F.admiral === hero) continue;
-        const fx = F.x;
-        const fy = F.y;
-        if (Math.abs(fx - hx) <= 2 && Math.abs(fy - hy) <= 2) nearFleets++;
-      }
-    }
+    const nearFleets = atSea ? this.p.nearAdmirals?.(2).length ?? 0 : 0;
     const waterPct = m.party.waterRation;
     const foodPct = m.party.foodRation;
-    const div = (g.seaFlags2 & SeaFlag2.LANDED_MASK) ? 200 : 100;
+    const landed = !!(g.seaFlags2 & SeaFlag2.LANDED_MASK);
     let shipCount = 0;
     let totalCrew = 0;
     let waterRaw = 0;
@@ -153,8 +141,8 @@ export const fleetMethods = {
       const cs = m.crewSlot(i);
       waterRaw += cs.water;
       foodRaw += cs.food;
-      dailyWater += Math.floor((waterPct * S.crew) / div) + 1;
-      dailyFood += Math.floor((foodPct * S.crew) / div) + 1;
+      dailyWater += dailySupplyCost(S.crew, waterPct, landed);
+      dailyFood += dailySupplyCost(S.crew, foodPct, landed);
     }
     let crewCount = 0;
     for (let i = 0; i < GameConst.PARTY_SLOTS; i++) {

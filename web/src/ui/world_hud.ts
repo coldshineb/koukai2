@@ -1,4 +1,5 @@
 import { MessageId } from "../text/message_ids.ts";
+import type { SaveSlot } from "../save/format.ts";
 // ui/world_hud.ts — 港口/海面主 HUD
 import { GameConst, ItemFlag, SeaFlag2, ShipSlotFlag, PortRegion } from "../model/flags.ts";
 import { fleetByRef, fleetShipSlot, getPortEcoExtra, getSeaEnv, personPortrait, WorldConst } from "../model/world_helpers.ts";
@@ -85,6 +86,7 @@ const DIR_LABELS = ["北", "东北", "东", "东南", "南", "西南", "西", "�
 
 function dispatchHudAction(action: any): void {
   if (!currentScene) return;
+  if (currentScene.pendingCmd?.type === "loadSlot") return;
   if (currentSys?.mouse) currentSys.mouse.lastClick = null;
   currentScene.pendingCmd = action;
 }
@@ -123,14 +125,14 @@ export function requestReturnToTitle(): void {
 }
 
 /** 从顶部「存档管理」请求读取指定槽位（需避开浮动对话/叠加弹窗） */
-export function requestLoadSlot(slotKey: number | "auto"): boolean {
-  if (!currentScene || !hudRoot || hudRoot.style.display === "none" || currentScene.c?.scr?.wideDialog) {
+export function requestLoadSlot(slot: SaveSlot): boolean {
+  if (!currentScene || currentScene.pendingCmd?.type === "loadSlot" || !hudRoot || hudRoot.style.display === "none" || currentScene.c?.scr?.wideDialog) {
     return false;
   }
   if (typeof document !== "undefined" && document.querySelectorAll(".uw2-modal-backdrop").length > 1) {
     return false;
   }
-  dispatchHudAction({ type: "loadSlot", slotKey });
+  dispatchHudAction({ type: "loadSlot", slot });
   return true;
 }
 

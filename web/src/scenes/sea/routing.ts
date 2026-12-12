@@ -160,7 +160,10 @@ export const routingMethods = {
       if (nearMid && !atMid) exR.routeMode &= ~RouteMode.TO_MIDPOINT;
       const node = F.routeFlags & RouteFlag.NODE_MASK, n = F.getRoutePts(node);
       if ((this.nodePosition(n).x) === F.x && this.nodePosition(n).y === F.y) this.nextNode(F, node);
-      if (exR.routeMode & RouteMode.NODES_USED_UP) { if (exR.routeMode & RouteMode.FINAL_NODE) exR.routeMode |= RouteMode.TO_DESTINATION; else this.routeSearch(F); }
+      if (exR.routeMode & RouteMode.NODES_USED_UP) {
+        if (exR.routeMode & RouteMode.FINAL_NODE) exR.routeMode |= RouteMode.TO_DESTINATION;
+        else if (!this.routeSearch(F)) return 0;
+      }
       if (this.advanceRegionStep(F, W)) {
         if (navFix) {
           exR.routeMode |= RouteMode.TO_MIDPOINT;
@@ -182,7 +185,10 @@ export const routingMethods = {
       if (navFix) exR.routeMode &= ~RouteMode.TO_MIDPOINT;
       return 0;
     }
-    if (exR.routeMode & RouteMode.NODES_USED_UP) { if (exR.routeMode & RouteMode.FINAL_NODE) exR.routeMode |= RouteMode.TO_DESTINATION; else this.routeSearch(F); }
+    if (exR.routeMode & RouteMode.NODES_USED_UP) {
+      if (exR.routeMode & RouteMode.FINAL_NODE) exR.routeMode |= RouteMode.TO_DESTINATION;
+      else if (!this.routeSearch(F)) return 0;
+    }
     if (this.advanceRegionStep(F, W)) {
       if (navFix) exR.routeMode |= (RouteMode.RESET_LINE | RouteMode.TO_MIDPOINT);
       return 1;
@@ -421,6 +427,12 @@ export const routingMethods = {
 
   routeSearch(F: FleetView): number {
     const N = this.nodes, AE = [0x80, 0x40, 0x20, 0x10], exR = getFleetRouteExtra(F);
+    // 寻路失败后保留重算标志，防止操舵继续读上一条路线的航点或中途点。
+    const unavailable = () => {
+      F.routeFlags &= ~RouteFlag.NODES_LEFT;
+      exR.routeMode = (exR.routeMode & ~(RouteMode.TO_MIDPOINT | RouteMode.FINAL_NODE | RouteMode.TO_DESTINATION)) | RouteMode.NODES_USED_UP;
+      return 0;
+    };
     const fix = this.heroFixDelegate(F);
     const navFix = this.navFixEnabled();
     if ((fix && !this._delegateDirectFallback) || (!fix && navFix && F.ref !== this.fleet)) {
@@ -430,7 +442,8 @@ export const routingMethods = {
     const cost = (n: number, k: number): number => N[n]?.costs[k] ?? 0;
     const s0 = this.nearestNode(F.x, F.y), start = s0 & ~NEAREST_EXACT;
     let goal = this.nearestNode(F.destX, F.destY) & ~NEAREST_EXACT;
-    if (fix && this.resolveDelegatedPortId(F) !== null && this.nodes[goal]) {
+    if (!N[start] || !N[goal]) return unavailable();
+    if (fix && this.resolveDelegatedPortId(F) !== null) {
       const nearest = this.nodes[goal];
       const d2 = this.wrapDist2(nearest.x, nearest.y, F.destX, F.destY);
       if (d2 < SEA_BUF_INNER ** 2) {
@@ -487,7 +500,7 @@ export const routingMethods = {
             if (dot <= 0 && this.wrapDist2(F.x, F.y, nx1, ny1) <= this.wrapDist2(sx, sy, nx1, ny1) * 1.2) entry = n1;
           }
         } else {
-          warnOnce("海上路线搜寻失败");
+          return unavailable();
         }
       }
       if (entry >= 0) {
@@ -516,7 +529,7 @@ export const routingMethods = {
       return 1;
     }
     const E: Array<{ flags: number; node: number; cost: number }> = [{ flags: 0, node: goal, cost: 0 }];
-    const vis = new Int16Array(768).fill(-1);
+    const vis = new Int32Array(N.length).fill(-1);
     vis[goal] = 0;
     const hero = F.ref === this.fleet;
     let head = 0, found = 0;
@@ -525,9 +538,9 @@ export const routingMethods = {
       if (h.node === start) break;
       for (let k = 0, mask = 8; k < 4; k++, mask >>= 1) {
         if (h.flags & mask) continue;
-        const nb = link(h.node, k); if (nb === 0xffff) continue;
+        const nb = link(h.node, k); if (nb >= N.length) continue;
         const c = cost(h.node, k) + h.cost;
-        if (hero && !isExploreLocationNodeMarked(this.m, nb)) continue;
+        if (hero && nb !== start && !isExploreLocationNodeMarked(this.m, nb)) continue;
         h.flags |= mask;
         let rm = 8; for (let j = 0; j < 64 && link(nb, j) !== h.node; j++) rm = (rm >> 1) & 0xff;
         if (vis[nb] < 0) {
@@ -537,17 +550,21 @@ export const routingMethods = {
       }
       head++;
     }
+    if (vis[start] < 0) return unavailable();
     const path: number[] = [];
     if (!(s0 & NEAREST_EXACT)) path.push(start);
     let cur = start;
     while (cur !== goal && path.length < 4) {
-      if (vis[cur] < 0) { warnOnce("海上路线搜寻失败（原版这里读到的是未初始化的值）"); break; }
       const e = E[vis[cur]];
       let k = 0;
       for (let mask = 8; k < 4; k++, mask >>= 1) {
         if (!(e.flags & mask)) continue;
         const nb = link(e.node, k), v = vis[nb];
         if (v >= 0 && (cost(e.node, k) + E[v].cost) === e.cost) break;
+      }
+      if (k === 4) {
+        warnOnce("无法还原海上路线的下一航点");
+        return unavailable();
       }
       cur = link(e.node, k);
       path.push(cur);
