@@ -93,7 +93,10 @@ export function saveEmergencyAutoSnapshot(ctx: any, prevStateRef?: AutoSaveSnaps
     const extraTradeLogs = Array.isArray(ctx.state.extraTradeLogs) ? ctx.state.extraTradeLogs : [];
     const namedJson = JSON.stringify([snapshot, extraTradeLogs]);
     if (prevStateRef?.namedJson === namedJson) return false;
-    ctx.saveStore.saveNamed("auto", snapshot, extraTradeLogs);
+    void Promise.resolve(ctx.saveStore.saveNamed("auto", snapshot, extraTradeLogs)).catch(error => {
+      if (prevStateRef?.namedJson === namedJson) prevStateRef.namedJson = undefined;
+      ctx.shell?.showToast?.("自动保存失败：" + (error instanceof Error ? error.message : String(error)));
+    });
     if (prevStateRef) {
       prevStateRef.namedJson = namedJson;
       prevStateRef.extraLen = extraTradeLogs.length;

@@ -8,11 +8,12 @@
   const json = x => JSON.parse(JSON.stringify(x));
   const encode = x => new TextEncoder().encode(JSON.stringify(x));
   // 游戏的导入只走 importBufferDurably；每次导入给一个空的本地存储，只写入当前这个存档库
-  const importFile = async (store, data) => {
+  const withStorage = async action => {
     const mem = new Map();
     globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
-    try { return await store.importBufferDurably(data); } finally { delete globalThis.localStorage; }
+    try { return await action(); } finally { delete globalThis.localStorage; }
   };
+  const importFile = (store, data) => withStorage(() => store.importBufferDurably(data));
   let count=0;
   const check=(name,fn)=>{fn();count++;console.log("OK   "+name);};
   for (const file of ["data/world.json","gaiden/data/world_miranda.json","gaiden/data/world_salvador.json"]) {
@@ -30,7 +31,7 @@
     rt.story.hero.values.eventHandled=st.campaign==='gaiden'?400000:40000;
     const expected=st.captureNamedState(), store=new U.SaveStore(U.createEmptyBundle());
     for(const index of [0,"auto"]){
-      const slot=store.saveNamed(index,expected);
+      const slot=await withStorage(() => store.saveNamed(index,expected));
       check(file+" "+index+" current format",()=>{assert.equal(slot.format,"uw2-save-v4");assert.equal(slot.version,4);assert.equal(slot.state.modelVersion,5);assert.ok(!("statePatch" in slot.state)&&!("scriptWorkspace" in slot.state)&&!("gaidenExtHex" in slot.state));});
       check(file+" "+index+" exact object roundtrip",()=>assert.deepEqual(store.loadNamed(index),expected));
       const imported=new U.SaveStore(U.createEmptyBundle());
@@ -43,13 +44,13 @@
     const other=new U.SaveStore(U.createEmptyBundle());
     await importFile(other, encode(json(store.bundle)));
     check(file+" complete backup roundtrip",()=>{assert.deepEqual(other.loadNamed(0),expected);assert.deepEqual(other.loadNamed("auto"),expected);});
-    const auto=other.bundle.autoSave;other.deleteAuto();
+    const auto=other.bundle.autoSave;await withStorage(() => other.deleteAuto());
     check(file+" delete auto",()=>assert.equal(other.loadNamed("auto"),null));
-    other.restoreAuto(auto);
+    await withStorage(() => other.restoreAuto(auto));
     check(file+" undo auto deletion",()=>assert.deepEqual(other.loadNamed("auto"),expected));
   }
   const st=U.GameState.fromCurrentState(seed("data/world.json")), store=new U.SaveStore(U.createEmptyBundle());
-  const slot=store.saveNamed(0,st.captureNamedState()), before=JSON.stringify(store.bundle);
+  const slot=await withStorage(() => store.saveNamed(0,st.captureNamedState())), before=JSON.stringify(store.bundle);
   const invalids=[
     {format:"uw2-save-v2",version:2,slots:[]},
     {...slot,format:"uw2-save-v2",version:2},

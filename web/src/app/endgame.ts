@@ -6,7 +6,6 @@ import type { CommandsSceneHost } from "../scenes/commands/types.ts";
 import { EndingCode, OptionFlag, PersonFace } from "../model/flags.ts";
 import { getUI } from "../ports/protocol.ts";
 import { MainExit, type Uw2EndingPresentation } from "../game/main_exit.ts";
-import { WorldConst } from "../model/world_helpers.ts";
 
 export type EndgameSceneHost = CommandsSceneHost;
 
@@ -50,7 +49,6 @@ export async function mainEnding(scene: EndgameSceneHost, code: number): Promise
     }),
     { forceWhenDom: true },
   );
-  if (g.port !== null) g.lastPort = WorldConst.TOTAL_PORTS;
   g.options &= ~OptionFlag.ENDING_READY;
   if (code !== EndingCode.RANK9) {
     g.options &= ~OptionFlag.SCENARIO;

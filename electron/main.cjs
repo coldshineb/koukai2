@@ -3,6 +3,11 @@ const path = require("path");
 const fs = require("fs");
 const { pathToFileURL } = require("url");
 
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  return;
+}
+
 // Windows (任意 NTFS ACL 目录) 与 Linux (AppImage / Ubuntu userns 沙盒) 关闭 Chromium SUID/AppContainer 沙盒避免无法启动
 if (process.platform === "win32" || process.platform === "linux") {
   app.commandLine.appendSwitch("no-sandbox");
@@ -199,7 +204,14 @@ function getWindowIcon() {
   return undefined;
 }
 
-function createWindow() {
+function showGameWindow() {
+  const current = BrowserWindow.getAllWindows()[0];
+  if (current) {
+    if (current.isMinimized()) current.restore();
+    current.show();
+    current.focus();
+    return;
+  }
   setupAppMenu();
   let winWidth = 1360;
   let winHeight = 820;
@@ -232,6 +244,7 @@ function createWindow() {
     },
   });
 
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.loadURL("uw2://app/index.html");
 }
 
@@ -271,11 +284,12 @@ app.whenReady().then(() => {
     return new Response(buf, { status: 200, headers: { "Content-Type": contentType } });
   });
 
-  createWindow();
+  showGameWindow();
+  app.on("activate", showGameWindow);
+});
 
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+app.on("second-instance", () => {
+  void app.whenReady().then(showGameWindow);
 });
 
 app.on("window-all-closed", () => {

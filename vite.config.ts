@@ -33,7 +33,17 @@ function resolveBuildInfo() {
 }
 
 export default defineConfig({
-  plugins: [],
+  plugins: [{
+    name: "uw2-runtime-assets",
+    apply: "build",
+    async writeBundle({ dir }) {
+      if (!dir) return;
+      // 运行期按路径加载的资源不会进入 Vite 的模块依赖图。
+      for (const folder of ["assets", "bgm"]) {
+        await fs.promises.cp(path.join(ROOT, "web", folder), path.join(dir, folder), { recursive: true });
+      }
+    },
+  }],
   root: "web",
   publicDir: false,
   define: {

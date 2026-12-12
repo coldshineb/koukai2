@@ -1,5 +1,5 @@
 // Current save format. Only complete named snapshots are accepted.
-import type { ExtraTradeLogRecord } from "../model/world_helpers.ts";
+import { WorldConst, type ExtraTradeLogRecord } from "../model/world_helpers.ts";
 import type { CampaignId } from "../model/campaign.ts";
 import { GameState } from "../model/state.ts";
 import type { NamedWorldState } from "../model/named_state.ts";
@@ -7,6 +7,15 @@ import type { NamedWorldState } from "../model/named_state.ts";
 export const SAVE_FORMAT = "uw2-save-v4" as const;
 export const SAVE_VERSION = 4 as const;
 export const SAVE_SLOTS_COUNT = 10;
+
+/** 日期和港口刷新标记只写入快照，不能改变正在运行的航程。 */
+export function captureManualSave(state: GameState, clock: Pick<NamedWorldState["globals"], "year" | "month" | "day" | "time">): NamedWorldState {
+  const snapshot = state.captureNamedState();
+  const g = snapshot.globals;
+  Object.assign(g, clock);
+  if (g.port !== null && g.lastPort !== null) g.lastPort = WorldConst.TOTAL_PORTS;
+  return snapshot;
+}
 
 export interface SaveSlotSummary {
   campaign: CampaignId;

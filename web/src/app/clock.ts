@@ -189,7 +189,8 @@ export class GameClock {
     while (!palette.ending) {
       this.rt.time = t;
       if (t >= DAY_TICKS) break;
-      if (g.time !== 0 || t % 12 === 0) await this.weather();
+      // 读档或在旅馆醒来时可能从半天开始，仍按每天固定的六个时刻判定天气。
+      if (t % 12 === 0) await this.weather();
       await this.slot();
       if (this.abort()) return;
       for (; t < this.rt.time; t++) if (t < DAY_TICKS - 2) await this.fleetDaily(t);

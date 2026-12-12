@@ -2,7 +2,7 @@
 // 这组方法由 commands.ts 的 mixinMethods 挂到 Commands.prototype 上； 方法里的 this 即 Commands（ThisType）。
 import type { Commands } from "../commands.ts";
 import { MenuId, OptionFlag, GameConst, EndingCode } from "../../model/flags.ts";
-import { WorldConst } from "../../model/world_helpers.ts";
+import { captureManualSave } from "../../save/format.ts";
 
 export const systemMethods = {
 
@@ -24,7 +24,6 @@ export const systemMethods = {
           break;
         }
         case 1:
-          if (g.port !== null) g.lastPort = WorldConst.TOTAL_PORTS;                // 读档后重新读入入口表但保留位置
           await this.saveLoad(0);
           break;
         case 2:
@@ -61,17 +60,15 @@ export const systemMethods = {
   // 存盘
   async save(_mode: number): Promise<0 | 1> {
     if (!this.c.shell?.saveModal) return 0;
-    const m = this.m;
-    const g = m.globals;
     const f = this.c.saveStore!;
     const sel = await this.c.shell.saveModal.open("save");
     if (sel === null || typeof sel !== "number") return 0;
-    const rt = this.rt;
-    g.year = rt.year;
-    g.month = rt.month;
-    g.day = rt.day;
-    g.time = rt.time;
-    f.saveNamed(sel, this.st.captureNamedState(), this.st.extraTradeLogs);
+    try {
+      await f.saveNamed(sel, captureManualSave(this.st, this.rt), this.st.extraTradeLogs);
+    } catch (error) {
+      this.c.shell.showToast?.("保存失败：" + (error instanceof Error ? error.message : String(error)));
+      return 0;
+    }
     this.c.shell?.showToast?.(`已保存到槽位 ${sel + 1}`);
     return 1;
   },

@@ -124,8 +124,7 @@ function pickBestBundle(candidates: Array<SaveBundle | null>): SaveBundle | null
     }
     const bc = countFilledSlots(best);
     const cc = countFilledSlots(cand);
-    if (bc === 0 && cc > 0) { best = cand; continue; }
-    if (cc === 0 && bc > 0) continue;
+    // 删除最后一份存档也会产生有效的新版本，不能用更旧的非空镜像覆盖。
     const bt = Date.parse(best.updatedAt || "") || 0;
     const ct = Date.parse(cand.updatedAt || "") || 0;
     if (ct > bt || (ct === bt && cc > bc)) best = cand;
@@ -187,8 +186,6 @@ async function withSaveLock(action: () => Promise<void>): Promise<void> {
 
 export class SaveStore {
   bundle: SaveBundle;
-  private fastWrites: Promise<unknown> = Promise.resolve();
-  private mutation = 0;
 
   constructor(bundle: SaveBundle) {
     if (!isSaveBundle(bundle)) throw new Error("不支持的存档库版本");
@@ -226,62 +223,30 @@ export class SaveStore {
         idbBundle.updatedAt !== bestBundle.updatedAt ||
         lsBundle.updatedAt !== bestBundle.updatedAt;
       if (needsNative || needsBrowser) {
-        if (saveLocks()?.request) void store.commitSlots([]).catch(e => console.warn("存档镜像同步失败:", e));
-        else store.syncAllMirrors({ skipNative: !needsNative });
+        await store.commitSlots([]).catch(e => console.warn("存档镜像同步失败:", e));
       }
       return store;
     }
 
+    // 初次启动的空库没有进度，不能比暂时读不到的真实存档更新。
     const empty = createEmptyBundle(hero);
-    const store = new SaveStore(empty);
-    store.persist();
-    return store;
-  }
-
-  private syncAllMirrors(opts?: { skipNative?: boolean }): void {
-    const json = JSON.stringify(this.bundle);
-    const copy = { ...this.bundle, slots: this.bundle.slots.slice() };
-    this.fastWrites = Promise.all([opts?.skipNative ? false : writeNativeSavesJson(json), writeIdbBundle(copy)]);
-    writeLocalBundle(json);
-  }
-
-  persist(keys?: SlotKey[], heroId?: number): void {
-    this.mutation++;
-    this.bundle.updatedAt = new Date().toISOString();
-    if (!keys) {
-      if (saveLocks()?.request) void this.commitSlots([]).catch(e => console.warn("存档镜像同步失败:", e));
-      else this.syncAllMirrors();
-      return;
-    }
-    const writes = keys.map(key => ({ key, value: at(this.bundle, key) }));
-    if (saveLocks()?.request) {
-      // 标签即将被挂起时仍保留原来的同步抢救路径；只改 auto，不从旧窗口覆盖手动档。
-      if (typeof document !== "undefined" && document.visibilityState === "hidden" && keys.length === 1 && keys[0] === "auto") {
-        writeLocalBundle(JSON.stringify(applySlots(readLocalBundle() ?? this.bundle, writes)));
-      }
-      void this.commitSlots(writes, heroId).catch(e => console.warn("存档镜像写入失败:", e));
-    } else {
-      // 老 WebView/同步原生桥：保留紧急保存的同步镜像，同时合并其他标签页的未选槽。
-      this.bundle = applySlots(readLocalBundle() ?? this.bundle, writes, heroId);
-      this.syncAllMirrors();
-    }
+    empty.updatedAt = new Date(0).toISOString();
+    writeLocalBundle(JSON.stringify(empty));
+    return new SaveStore(empty);
   }
 
   /** 读取最新持久库，在整包上只改选中的键；手动恢复在后端确认前不修改内存、不报成功。 */
   private commitSlots(writes: SlotWrite[], heroId?: number, expected?: SaveImportItem[]): Promise<void> {
-    const version = this.mutation;
     return withSaveLock(async () => {
-      await this.fastWrites;
       for (let attempt = 0; attempt < 3; attempt++) {
         const [native, idb] = await Promise.all([readNativeSavesJson(), readIdbBundle()]);
-        const candidates = [idb, parseBundleSafe(native), readLocalBundle()].filter((b): b is SaveBundle => b !== null);
-        candidates.sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
-        const latest = candidates[0] ?? this.bundle;
+        const file = parseBundleSafe(native);
+        const latest = pickBestBundle([file, idb, readLocalBundle(), this.bundle])!;
         if (expected) {
           checkTargets(this.bundle, expected);
           try { checkTargets(latest, expected); }
           catch (err) {
-            if (version === this.mutation) this.adopt(latest);
+            this.adopt(latest);
             throw err;
           }
         }
@@ -289,14 +254,10 @@ export class SaveStore {
         const ack = await writeIdbBundle(candidate, idb);
         if (ack === "changed") continue;
         const json = JSON.stringify(candidate);
-        const lsOk = writeLocalBundle(json), nativeOk = await writeNativeSavesJson(json);
+        const lsOk = writeLocalBundle(json);
+        const nativeOk = candidate === file || await writeNativeSavesJson(json);
         if (ack !== "saved" && !lsOk && !nativeOk) throw new Error("没有可写的存储，进度未保存；请检查可用空间和存储权限后重试");
-        if (version === this.mutation) this.adopt(candidate);
-        else if (expected) {
-          // 等待磁盘时同一游戏可能产生新的自动存档；它排在本次恢复之后。
-          const newer = writes.filter(({ key }) => at(this.bundle, key) === expected.find(it => it.targetIndex === key)?.expected);
-          this.bundle = applySlots(this.bundle, newer, heroId);
-        }
+        this.adopt(candidate);
         return;
       }
       throw new Error("存档在其他窗口持续更新，请重新确认");
@@ -311,14 +272,15 @@ export class SaveStore {
     return this.bundle.slots[i] ?? null;
   }
 
-  saveNamed(index: number | "auto", snapshot: NamedWorldState, extraTradeLogs: ExtraTradeLogRecord[] = []): SaveSlot {
+  async saveNamed(index: SlotKey, snapshot: NamedWorldState, extraTradeLogs: ExtraTradeLogRecord[] = []): Promise<SaveSlot> {
     const slot = createNamedSaveSlot(index, snapshot, extraTradeLogs);
-    if (index === "auto") this.bundle.autoSave = slot;
-    else {
-      this.ensureSlotCapacity(index);
-      this.bundle.slots[index] = slot;
+    const writes = [{ key: index, value: slot }];
+    // 页面挂起前保留同步抢救路径。配额不足时本地镜像可能落后于已确认的原生或 IDB 存档。
+    if (index === "auto" && (!saveLocks()?.request || (typeof document !== "undefined" && document.visibilityState === "hidden"))) {
+      const base = pickBestBundle([this.bundle, readLocalBundle()])!;
+      writeLocalBundle(JSON.stringify(applySlots(base, writes)));
     }
-    this.persist([index]);
+    await this.commitSlots(writes);
     return slot;
   }
 
@@ -329,30 +291,17 @@ export class SaveStore {
     return namedWorldFromSave(slot.state);
   }
 
-  private ensureSlotCapacity(index: number): void {
-    while (this.bundle.slots.length <= index) {
-      this.bundle.slots.push(null);
-    }
+  async deleteSlot(i: SlotKey): Promise<void> {
+    if (i !== "auto" && (i < 0 || i >= this.bundle.slots.length)) return;
+    await this.commitSlots([{ key: i, value: null }]);
   }
 
-  deleteSlot(i: number | "auto"): void {
-    if (i === "auto") { this.deleteAuto(); return; }
-    if (i < 0 || i >= this.bundle.slots.length) return;
-    this.bundle.slots[i] = null;
-    while (this.bundle.slots.length > SAVE_SLOTS_COUNT && this.bundle.slots[this.bundle.slots.length - 1] === null) {
-      this.bundle.slots.pop();
-    }
-    this.persist([i]);
+  deleteAuto(): Promise<void> {
+    return this.deleteSlot("auto");
   }
 
-  deleteAuto(): void {
-    this.bundle.autoSave = null;
-    this.persist(["auto"]);
-  }
-
-  restoreAuto(slot: SaveSlot): void {
-    this.bundle.autoSave = { ...validateSaveSlot(slot), slotIndex: "auto" };
-    this.persist(["auto"]);
+  restoreAuto(slot: SaveSlot): Promise<void> {
+    return this.commitSlots([{ key: "auto", value: { ...validateSaveSlot(slot), slotIndex: "auto" } }]);
   }
 
   loadSlotExtraTradeLogs(i: number): ExtraTradeLogRecord[] {

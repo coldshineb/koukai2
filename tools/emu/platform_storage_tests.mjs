@@ -2,6 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { createRequire } from "node:module";
+import { compileFunction } from "node:vm";
 import { buildSync } from "esbuild";
 import readWorldSeed from "./world_seed.cjs";
 
@@ -15,6 +18,8 @@ fs.writeFileSync(
   ENTRY,
   `
 export { GameState } from "../../web/src/model/state.ts";
+export { GameClock } from "../../web/src/app/clock.ts";
+export { systemMethods } from "../../web/src/scenes/commands/system.ts";
 export { SaveStore } from "../../web/src/save/store.ts";
 export { createEmptyBundle, createNamedSaveSlot } from "../../web/src/save/format.ts";
 export { loadPrefs, savePrefs } from "../../web/src/platform/prefs.ts";
@@ -73,6 +78,46 @@ async function test(name, fn) {
   }
 }
 
+await test("Electron rejects duplicate launches, restores the main window and denies child windows", async () => {
+  const dir = path.join(ROOT, "electron");
+  const require = createRequire(import.meta.url);
+  const run = compileFunction(fs.readFileSync(path.join(dir, "main.cjs"), "utf8"), ["require", "__dirname"]);
+  const windows = [], calls = [];
+  class Window {
+    static getAllWindows() { return windows; }
+    webContents = { setWindowOpenHandler: fn => { this.open = fn; } };
+    constructor() { windows.push(this); }
+    loadURL(url) { calls.push(url); }
+    isMinimized() { return true; }
+    restore() { calls.push("restore"); }
+    show() { calls.push("show"); }
+    focus() { calls.push("focus"); }
+  }
+  const launch = first => {
+    const app = Object.assign(new EventEmitter(), {
+      requestSingleInstanceLock: () => first, quit: () => calls.push("quit"),
+      commandLine: { appendSwitch() {} }, whenReady: async () => {},
+    });
+    const electron = { app, BrowserWindow: Window, Menu: { setApplicationMenu() {}, buildFromTemplate() {} },
+      ipcMain: { on() {}, handle() {} }, protocol: { registerSchemesAsPrivileged() {}, handle() {} } };
+    run(name => name === "electron" ? electron : require(name), dir);
+    return app;
+  };
+  const app = launch(true);
+  await Promise.resolve();
+  launch(false);
+  app.emit("second-instance");
+  await Promise.resolve();
+  assert.equal(windows.length, 1);
+  assert.deepEqual(calls, ["uw2://app/index.html", "quit", "restore", "show", "focus"]);
+  assert.equal(windows[0].open().action, "deny");
+  app.emit("activate");
+  assert.equal(windows.length, 1);
+  windows.pop();
+  app.emit("activate");
+  assert.equal(windows.length, 1);
+});
+
 await test("getNativePlatform detects electron property & android getPlatform()", async () => {
   globalThis.uw2Storage = { platform: "electron" };
   assert.equal(M.getNativePlatform(), "electron");
@@ -120,8 +165,7 @@ await test("SaveStore.open prefers native disk saves over empty/stale localStora
   assert.ok(syncedLs && JSON.parse(syncedLs).slots[0] !== null, "localStorage backfilled from native file");
 
   // Save another slot and verify native disk receives update
-  store.saveNamed(2, newState().captureNamedState());
-  await Promise.resolve();
+  await store.saveNamed(2, newState().captureNamedState());
   const parsedDisk = JSON.parse(diskSaves);
   assert.ok(parsedDisk.slots[2] !== null, "disk file updated after saveSlot(2)");
 
@@ -190,6 +234,87 @@ await test("backup import is durable, atomic and compares against the latest sav
     assert.deepEqual(restored.loadNamed(10), stateFor(1));
     assert.deepEqual(restored.loadNamed("auto"), stateFor(2));
   } finally { delete globalThis.uw2Storage; delete globalThis.localStorage; }
+});
+
+await test("stale localStorage after a quota failure cannot roll back native saves", async () => {
+  const ls = makeMemoryLocalStorage();
+  let disk = null;
+  globalThis.localStorage = ls;
+  globalThis.uw2Storage = { readSaves: () => disk, writeSaves: json => { disk = json; } };
+  try {
+    const store = await M.SaveStore.open(), snapshot = newState().captureNamedState();
+    await store.saveNamed(0, snapshot);
+    const write = ls.setItem;
+    ls.setItem = () => { throw Error("quota"); };
+    await store.saveNamed(1, snapshot);
+    await store.saveNamed("auto", snapshot);
+    assert.ok(JSON.parse(disk).slots[1]);
+    ls.setItem = write;
+    const saving = store.saveNamed("auto", snapshot);
+    assert.ok(JSON.parse([...ls._map.values()][0]).slots[1], "synchronous emergency copy preserves new slot");
+    await saving;
+    const reopened = await M.SaveStore.open();
+    assert.ok(reopened.getSlot(0) && reopened.getSlot(1) && reopened.bundle.autoSave);
+  } finally { delete globalThis.localStorage; delete globalThis.uw2Storage; }
+});
+
+await test("manual save waits for acknowledgement and reports failed writes without changing the live state", async () => {
+  const state = newState(), notices = [], store = new M.SaveStore(M.createEmptyBundle());
+  const before = state.captureNamedState();
+  let resolveWrite;
+  globalThis.uw2Storage = { writeSaves: () => new Promise(resolve => { resolveWrite = resolve; }) };
+  globalThis.localStorage = { getItem: () => null, setItem: () => { throw Error("quota"); } };
+  try {
+    const c = { saveStore: store, shell: { saveModal: { open: async () => 0 }, showToast: msg => notices.push(msg) } };
+    const save = () => M.systemMethods.save.call({ c, st: state, m: state.model, rt: { year: 28, month: 2, day: 4, time: 24 } }, 0);
+    const failed = save();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(notices, []);
+    assert.equal(store.getSlot(0), null);
+    resolveWrite(false);
+    assert.equal(await failed, 0);
+    assert.match(notices.pop(), /保存失败/);
+    assert.equal(store.getSlot(0), null);
+    const succeeded = save();
+    await new Promise(resolve => setImmediate(resolve));
+    resolveWrite(true);
+    assert.equal(await succeeded, 1);
+    assert.deepEqual(notices, ["已保存到槽位 1"]);
+    assert.equal(store.getSlot(0).summary.time, 24);
+    assert.deepEqual(state.captureNamedState(), before);
+  } finally { delete globalThis.localStorage; delete globalThis.uw2Storage; }
+});
+
+await test("saving at sea and loading mid-day both preserve the weather schedule", async () => {
+  globalThis.localStorage = makeMemoryLocalStorage();
+  try {
+    const store = await M.SaveStore.open();
+    const run = async (state, saveAt) => {
+      const g = state.model.globals, ticks = [];
+      const rt = { year: g.year, month: g.month, day: g.day, time: g.time };
+      const c = { state, rt, noEvents: true, noFleetAI: true, palette: { ending: 0 }, saveStore: store,
+        shell: { saveModal: { open: async () => 0 } } };
+      const clock = new M.GameClock(c);
+      clock.weather = async () => ticks.push(rt.time);
+      clock.portScene = { seaTick() {}, discover() {} };
+      clock.dayEnd = async () => { g.time = 0; };
+      clock.slot = async () => {
+        if (rt.time === saveAt) {
+          const original = g.time;
+          assert.equal(await M.systemMethods.save.call({ c, rt, st: state, m: state.model }, 0), 1);
+          assert.equal(g.time, original);
+        }
+        rt.time++;
+      };
+      await clock.day();
+      return ticks;
+    };
+    const state = newState();
+    state.model.globals.port = null;
+    state.model.globals.time = 0;
+    assert.deepEqual(await run(state, 25), [0, 12, 24, 36, 48, 60]);
+    assert.deepEqual(await run(M.GameState.fromCurrentState(store.loadNamed(0))), [36, 48, 60]);
+  } finally { delete globalThis.localStorage; }
 });
 
 await test("loadPrefs & savePrefs read from and mirror to native disk storage", async () => {

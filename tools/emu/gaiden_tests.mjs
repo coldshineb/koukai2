@@ -158,25 +158,29 @@ await test("Gaiden world has nobles[20..21], Sea Fortress ships[65..71] & shipTy
   assert.equal(st.model.partyCrew(25), 42);
 });
 
-await test("SaveStore dual-campaign roundtrip preserves Gaiden campaign & named state without affecting UW2", () => {
+await test("SaveStore dual-campaign roundtrip preserves Gaiden campaign & named state without affecting UW2", async () => {
   const store = new M.SaveStore(M.createEmptyBundle(0));
-  // Slot 0: UW2 save
-  store.saveNamed(0, newState(worldUw2).captureNamedState());
-  assert.equal(store.loadNamed(0).campaign, "uw2");
-  // Slot 1: Gaiden Salvador save with mutated tribute & Sea Fortress state
-  const st = newState(worldSalvador, "gaiden");
-  st.model.gaidenExt.tributeTotal = 850000;
-  st.model.gaidenExt.pirateRank = 2;
-  store.saveNamed(1, st.captureNamedState());
-  assert.equal(store.loadNamed(1).campaign, "gaiden");
-  assert.equal(store.getSlot(1).summary.campaign, "gaiden");
-  assert.equal(store.getSlot(1).summary.year, 1525);
-  assert.equal(store.getSlot(1).summary.dateStr, "1525-04-08");
-  const st2 = M.GameState.fromCurrentState(store.loadNamed(1));
-  assert.deepEqual(st2.captureNamedState(),st.captureNamedState());
-  assert.equal(st2.model.gaidenExt.tributeTotal, 850000);
-  assert.equal(st2.model.gaidenExt.pirateRank, 2);
-  assert.equal(st2.model.shipType(25).durability, 100);
+  let disk = null;
+  globalThis.uw2Storage = { readSaves: () => disk, writeSaves: json => { disk = json; } };
+  try {
+    // Slot 0: UW2 save
+    await store.saveNamed(0, newState(worldUw2).captureNamedState());
+    assert.equal(store.loadNamed(0).campaign, "uw2");
+    // Slot 1: Gaiden Salvador save with mutated tribute & Sea Fortress state
+    const st = newState(worldSalvador, "gaiden");
+    st.model.gaidenExt.tributeTotal = 850000;
+    st.model.gaidenExt.pirateRank = 2;
+    await store.saveNamed(1, st.captureNamedState());
+    assert.equal(store.loadNamed(1).campaign, "gaiden");
+    assert.equal(store.getSlot(1).summary.campaign, "gaiden");
+    assert.equal(store.getSlot(1).summary.year, 1525);
+    assert.equal(store.getSlot(1).summary.dateStr, "1525-04-08");
+    const st2 = M.GameState.fromCurrentState(store.loadNamed(1));
+    assert.deepEqual(st2.captureNamedState(),st.captureNamedState());
+    assert.equal(st2.model.gaidenExt.tributeTotal, 850000);
+    assert.equal(st2.model.gaidenExt.pirateRank, 2);
+    assert.equal(st2.model.shipType(25).durability, 100);
+  } finally { delete globalThis.uw2Storage; }
 });
 
 await test("ArtRegistry campaign overlay switches portraits, Sea Fortress, and chars cleanly", () => {

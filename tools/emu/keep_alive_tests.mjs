@@ -86,6 +86,7 @@ await test("saveEmergencyAutoSnapshot preserve live state and deduplicate", asyn
     const ref = { extraLen: -1, campaign: "" };
     const fakeCtx = { state, rt, saveStore: store };
     assert.equal(M.saveEmergencyAutoSnapshot(fakeCtx, ref), true);
+    await new Promise(resolve => setImmediate(resolve));
     assert.equal(store.bundle.autoSave?.summary.year, 1528); // HUD and original save headers: 1501 + raw year.
     assert.equal(store.bundle.autoSave?.summary.month, 6);
     assert.equal(store.bundle.autoSave?.summary.day, 20);
@@ -98,10 +99,32 @@ await test("saveEmergencyAutoSnapshot preserve live state and deduplicate", asyn
     // Mutating rt produces a fresh snapshot write
     rt.time = 34;
     assert.equal(M.saveEmergencyAutoSnapshot(fakeCtx, ref), true);
+    await new Promise(resolve => setImmediate(resolve));
     assert.equal(store.bundle.autoSave?.summary.time, 34);
   } finally {
     delete globalThis.localStorage;
   }
+});
+
+await test("unsuccessful autosave notifies the player and permits a retry of the same snapshot", async () => {
+  const ls = makeMemoryLocalStorage(), notices = [];
+  globalThis.localStorage = ls;
+  try {
+    const store = await M.SaveStore.open();
+    const ctx = { state: M.GameState.fromCurrentState(world), saveStore: store, rt: { year: 27, month: 5, day: 19, time: 33 },
+      shell: { showToast: text => notices.push(text) } };
+    const ref = {};
+    const write = ls.setItem;
+    ls.setItem = () => { throw Error("quota"); };
+    assert.equal(M.saveEmergencyAutoSnapshot(ctx, ref), true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(notices[0], /自动保存失败/);
+    assert.equal(store.bundle.autoSave, null);
+    ls.setItem = write;
+    assert.equal(M.saveEmergencyAutoSnapshot(ctx, ref), true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(store.bundle.autoSave.summary.time, 33);
+  } finally { delete globalThis.localStorage; }
 });
 
 await test("TabKeepAlive manages locks, wakeLock, infrasonic audio, autosave & beforeunload gating", async () => {

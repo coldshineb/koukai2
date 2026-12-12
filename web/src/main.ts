@@ -16,6 +16,7 @@ import { createTextSystem } from "./ui/text_system.ts";
 import { GameState } from "./model/state.ts";
 import { expandInitialWorld, type InitialWorldSeed } from "./model/world_seed.ts";
 import { SaveStore } from "./save/store.ts";
+import { captureManualSave } from "./save/format.ts";
 import { getNativePlatform, getNativeSaveDir, openNativeSaveDir, exportViaNativeDialog } from "./platform/storage_bridge.ts";
 import { Title } from "./app/title.ts";
 import { initSafeAreaSync, onSafeInsetsChange } from "./ui/modal_base/safe_area.ts";
@@ -183,12 +184,7 @@ shell = new Shell({
       if (!canSaveLiveGame()) throw new Error("当前界面暂不支持直接保存");
       const f = await ensureSaveStore();
       if (!canSaveLiveGame()) throw new Error("当前界面暂不支持直接保存");
-      const snap = ctx.state.captureNamedState();
-      Object.assign(snap.globals, ctx.rt!);
-      if (snap.globals.port !== null && snap.globals.lastPort !== null) {
-        snap.globals.lastPort = 130; // 读档后的港口刷新标记
-      }
-      f.saveNamed(slotIndex, snap, ctx.state.extraTradeLogs);
+      await f.saveNamed(slotIndex, captureManualSave(ctx.state, ctx.rt!), ctx.state.extraTradeLogs);
     },
     canLoadCurrent: () => {
       if (ctx.palette?.ending) return false;
