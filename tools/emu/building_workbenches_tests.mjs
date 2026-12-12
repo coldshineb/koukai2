@@ -830,5 +830,45 @@ await test("Audience gives a blocking story the screen once and respects its abo
   await visit;
 }));
 
+await test("Gaiden Pisa learns negotiation (Knowledge>=80) and Venice learns accounting (Knowledge>=90) in house workbench", () => withFakeDom(async ({ fakeBody, findAll }) => {
+  const tick = () => new Promise(r => setImmediate(r));
+  const checkSkillHouse = async (campaign, port, tabText, skillBit, passKnow, failKnow) => {
+    const h = createBuildingHarness(fakeBody);
+    if (campaign === "gaiden") h.c.state.setCampaign("gaiden");
+    h.m.globals.port = port;
+    h.m.globals.money = 500000;
+    h.m.heroPerson().skills = 0;
+    h.m.heroPerson().setStats(2, failKnow);
+    const visit = h.b.enter(7);
+    await tick();
+    const tabs = findAll(fakeBody, el => el.classList?.contains("uw2-tab-btn"));
+    const targetTab = tabs.find(el => el.textContent === tabText);
+    if (campaign !== "gaiden") {
+      assert.equal(targetTab, undefined, `UW2 port ${port} must not offer ${tabText}`);
+      findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].click();
+      await visit;
+      return;
+    }
+    assert.ok(targetTab, `Gaiden port ${port} must offer ${tabText}`);
+    targetTab.click();
+    await tick();
+    const learnBtn = () => findAll(fakeBody, el => el.classList?.contains("uw2-btn-primary") && el.textContent.startsWith("学习"))[0];
+    learnBtn().click();
+    await tick();
+    assert.equal(h.m.heroPerson().skills & skillBit, 0, `Knowledge=${failKnow} must not grant skill`);
+    h.m.heroPerson().setStats(2, passKnow);
+    targetTab.click();
+    await tick();
+    learnBtn().click();
+    await tick();
+    assert.equal(h.m.heroPerson().skills & skillBit, skillBit, `Knowledge=${passKnow} must grant skill`);
+    findAll(fakeBody, el => el.tagName === "BUTTON" && el.textContent === "关闭")[0].click();
+    await visit;
+  };
+  await checkSkillHouse("uw2", 9, "学交涉", M.SkillFlag.NEGOTIATE, 80, 79);
+  await checkSkillHouse("gaiden", 9, "学交涉", M.SkillFlag.NEGOTIATE, 80, 79);
+  await checkSkillHouse("gaiden", 13, "学会计", M.SkillFlag.ACCOUNTING, 90, 89);
+}));
+
 console.log(`[building_workbenches_tests] passed=${passed} failed=${failed}`);
 if (failed > 0) process.exit(1);

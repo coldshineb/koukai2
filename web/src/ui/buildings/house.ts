@@ -1,4 +1,4 @@
-import { MenuId, DiscoveryFlag, GameConst, NobleFlag, SkillFlag, ItemId } from "../../model/flags.ts";
+import { MenuId, DiscoveryFlag, GameConst, NobleFlag, SkillFlag, ItemId, PersonStat } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/house.ts — 住宅一体化工作台
 import { addCashClamped, revealEntireWorldMap } from "../../model/world_helpers.ts";
@@ -25,9 +25,15 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
   const hero = m.heroPerson();
 
   const tabLabels = kind === 0
-    ? c.menuItems!(MenuId.DISCOVERY_PATRON).slice(0, 3).map((x: string) => cleanText(x))
+    ? [
+        ...c.menuItems!(MenuId.DISCOVERY_PATRON).slice(0, 3).map((x: string) => cleanText(x)),
+        ...(m.isGaiden && b.port === 9 ? ["学交涉"] : []),
+      ]
     : kind === 1
-      ? c.menuItems!(MenuId.CARTOGRAPHY_PATRON).slice(0, 4).map((x: string) => cleanText(x))
+      ? [
+          ...c.menuItems!(MenuId.CARTOGRAPHY_PATRON).slice(0, 4).map((x: string) => cleanText(x)),
+          ...(m.isGaiden && b.port === 13 ? ["学会计"] : []),
+        ]
       : [kind === 3 ? "炮术" : "测量技术"];
 
   const initGreet = (() => {
@@ -182,6 +188,52 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
         rt.textContent = tabLabels[activeTab];
         right.appendChild(rt);
 
+        const renderKnowledgeSkillTab = (skillLabel: string, skillBit: number, minKnowledge: number) => {
+          const curKnowledge = hero.getStats(PersonStat.Knowledge);
+          const learned = !!(hero.skills & skillBit);
+          const fee = house.fee();
+
+          const kv = document.createElement("div");
+          kv.style.cssText = "display:flex;flex-direction:column;gap:6px;";
+          kv.innerHTML =
+            `<div class="uw2-kv-row"><span class="uw2-kv-label">${cleanText(house.stats[PersonStat.Knowledge] || "知识")}</span><span class="uw2-kv-val" style="color:${curKnowledge >= minKnowledge ? "#247544" : "#b83d3d"};">${curKnowledge} / ${minKnowledge}</span></div>` +
+            `<div class="uw2-kv-row"><span class="uw2-kv-label">学费</span><span class="uw2-item-price">${fee.toLocaleString()} 金币</span></div>`;
+          right.appendChild(kv);
+
+          const box = document.createElement("div");
+          box.className = "uw2-speech-box";
+          box.textContent = speechText || (learned ? capMsg(c, 0x2ef) : capMsg(c, 0x1f7, fee));
+          right.appendChild(box);
+
+          if (!learned) {
+            const btn = document.createElement("button");
+            btn.className = "uw2-btn uw2-btn-primary";
+            btn.style.alignSelf = "flex-start";
+            btn.textContent = `学习${skillLabel}（${fee.toLocaleString()} 金币）`;
+            btn.addEventListener("click", () => {
+              if (curKnowledge < minKnowledge) {
+                speechText = capMsg(c, 0x2f0, house.stats[PersonStat.Knowledge], minKnowledge);
+                notice = speechText;
+                render();
+                return;
+              }
+              if (house.money < fee) {
+                speechText = capMsg(c, 0x1f8);
+                notice = speechText;
+                render();
+                return;
+              }
+              house.money = (house.money - fee) | 0;
+              hero.skills |= skillBit;
+              b.p.panels();
+              speechText = capMsg(c, 0x1fd);
+              notice = speechText;
+              render();
+            });
+            right.appendChild(btn);
+          }
+        };
+
         if (kind === 0) {
           if (activeTab === 0) {
             const box = document.createElement("div");
@@ -244,7 +296,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               });
               right.appendChild(btn);
             }
-          } else {
+          } else if (activeTab === 2) {
             const box = document.createElement("div");
             box.className = "uw2-speech-box";
             box.textContent = speechText || (noble.flags & NobleFlag.CONTRACTED ? capMsg(c, 0x1de, hero.familyName) : capMsg(c, 0x1dd));
@@ -282,6 +334,8 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               });
               right.appendChild(btn);
             }
+          } else if (activeTab === 3 && m.isGaiden && b.port === 9) {
+            renderKnowledgeSkillTab("交涉", SkillFlag.NEGOTIATE, 80);
           }
         } else if (kind === 1) {
           if (activeTab === 0) {
@@ -384,7 +438,7 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               });
               right.appendChild(btn);
             }
-          } else {
+          } else if (activeTab === 3) {
             const hasMap = hasTreasureMap();
             const box = document.createElement("div");
             box.className = "uw2-speech-box";
@@ -415,6 +469,8 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
               });
               right.appendChild(btn);
             }
+          } else if (activeTab === 4 && m.isGaiden && b.port === 13) {
+            renderKnowledgeSkillTab("会计", SkillFlag.ACCOUNTING, 90);
           }
         } else {
           // 种类 2 测量技术 / 种类 3 炮术
