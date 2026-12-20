@@ -4,7 +4,7 @@ import { MessageId } from "../text/message_ids.ts";
 // 原版运行期变量 (不在存盘内): .landFlag (地图格 0x59 时为 0)、补水可行、雇用的向导 → ctx.landRT
 import type { GameContext } from "../ports/context.ts";
 import type { GameState } from "../model/state.ts";
-import { DiscoveryFlag, GameConst, ItemId, MenuId, SeaFlag2, ShipSlotFlag, Supply } from "../model/flags.ts";
+import { DiscoveryFlag, GameConst, ItemId, MenuId, SeaFlag2, ShipSlotFlag, Supply, treasureMapLast } from "../model/flags.ts";
 import type { DiscoveryView, ShipSlotView, ShipTypeView, WorldModel } from "../model/schema_views.ts";
 import { heroShipSlot } from "../model/world_helpers.ts";
 import { getUI } from "../ports/protocol.ts";
@@ -456,7 +456,7 @@ export class Land {
   // 已知地点不代表仍持有藏宝图。原位换成宝物后才结案，满背包也能换。
   private exchangeTreasureMap(d: DiscoveryView): boolean {
     const m = this.m, map = ItemId.TREASURE_MAP_FIRST + d.item - ItemId.TREASURE_DISCOVERY_BASE;
-    if (map < ItemId.TREASURE_MAP_FIRST || map > ItemId.TREASURE_MAP_LAST) return false;
+    if (map < ItemId.TREASURE_MAP_FIRST || map > treasureMapLast(m.isGaiden)) return false;
     for (let i = 0; i < GameConst.INV_SLOTS; i++) {
       if (m.inventory(i) !== map) continue;
       m.setInventory(i, d.item);

@@ -96,10 +96,15 @@ export const ItemId = {
   TAX_FREE_LAST: 0x28,
   NAV_TOOL_FIRST: 0x17, // 可主动使用的杂物道具 0x17..0x1c
   NAV_TOOL_LAST: 0x1c,
-  TREASURE_MAP_FIRST: 0x50, // 藏宝图 0x50..0x59
+  TREASURE_MAP_FIRST: 0x50, // 藏宝图 0x50..0x59（外传仅 0x50..0x56）
   TREASURE_MAP_LAST: 0x59,
+  GAIDEN_TREASURE_MAP_LAST: 0x56,
   TREASURE_DISCOVERY_BASE: 0x5a, // 发现物关联藏宝图的起始编号
 } as const;
+
+export function treasureMapLast(isGaiden: boolean): number {
+  return isGaiden ? ItemId.GAIDEN_TREASURE_MAP_LAST : ItemId.TREASURE_MAP_LAST;
+}
 
 /** 船只记录 flags (ships[].flags, +0x10) */
 export const ShipFlag = {

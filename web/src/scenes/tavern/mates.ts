@@ -1,7 +1,7 @@
 // scenes/tavern/mates.ts — 酒馆: 水手雇用、解雇与任务物品
 // 这组方法由 buildings.ts 的 mixinMethods 挂到 Buildings.prototype 上；方法里的 this 即 Buildings（ThisType）。
 import { MessageId } from "../../text/message_ids.ts";
-import { DiscoveryFlag, GameConst, ItemId, PersonTrait, PersonFace } from "../../model/flags.ts";
+import { DiscoveryFlag, GameConst, ItemId, PersonTrait, PersonFace, treasureMapLast } from "../../model/flags.ts";
 import { WorldConst, enlistCrew, personByRef, setPartySalaryUnit } from "../../model/world_helpers.ts";
 import { getWorkState, isPendingDebtor, receiveCommission } from "../../model/story/business.ts";
 import type { Buildings } from "../buildings.ts";
@@ -179,7 +179,7 @@ export const matesMethods = {
     const { message, menu } = this.c;
     const work = getWorkState(m), item = work.targetItem;
     const map = ItemId.TREASURE_MAP_FIRST + item - ItemId.TREASURE_DISCOVERY_BASE;
-    if (map < ItemId.TREASURE_MAP_FIRST || map > ItemId.TREASURE_MAP_LAST) return;
+    if (map < ItemId.TREASURE_MAP_FIRST || map > treasureMapLast(m.isGaiden)) return;
     const end = async (n: number): Promise<void> => {
       message!(n);
       await this.wait();

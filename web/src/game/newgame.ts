@@ -8,7 +8,7 @@ import type { GameContext } from "../ports/context.ts";
 import type { Rng } from "../platform/sys.ts";
 import { getUI } from "../ports/protocol.ts";
 import type { IGameUI } from "../ports/protocol.ts";
-import { DiscoveryFlag, FleetFlag, SkillId, PortRegion, ItemId } from "../model/flags.ts";
+import { DiscoveryFlag, FleetFlag, SkillId, PortRegion, ItemId, treasureMapLast } from "../model/flags.ts";
 import type { WorldModel } from "../model/schema_views.ts";
 import {
   WorldConst,
@@ -232,7 +232,8 @@ export class NewGame {
         n++;
       }
     }
-    for (let n = 0; n < 10;) {
+    const treasureCount = treasureMapLast(m.isGaiden) - ItemId.TREASURE_MAP_FIRST + 1;
+    for (let n = 0; n < treasureCount;) {
       const k = rng.random(WorldConst.MAP_DISCOVERIES);
       const d = m.discovery(k);
       if ((d.flags & DiscoveryFlag.FOUND) && d.item < ItemId.TREASURE_DISCOVERY_BASE) {

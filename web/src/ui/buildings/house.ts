@@ -1,4 +1,4 @@
-import { MenuId, DiscoveryFlag, GameConst, NobleFlag, SkillFlag, ItemId, PersonStat } from "../../model/flags.ts";
+import { MenuId, DiscoveryFlag, GameConst, NobleFlag, SkillFlag, ItemId, PersonStat, treasureMapLast } from "../../model/flags.ts";
 import { MessageId } from "../../text/message_ids.ts";
 // ui/buildings/house.ts — 住宅一体化工作台
 import { revealEntireWorldMap, WorldConst } from "../../model/world_helpers.ts";
@@ -63,9 +63,10 @@ export async function runDomHouseWorkbench(house: House): Promise<void> {
       scrollMem.attach(shell.h.body);
 
       const firstTreasureMap = () => {
+        const maxMap = treasureMapLast(m.isGaiden);
         for (let i = 0; i < GameConst.INV_SLOTS; i++) {
           const v = m.inventory(i);
-          if (v !== null && v >= ItemId.TREASURE_MAP_FIRST && v <= ItemId.TREASURE_MAP_LAST) return v;
+          if (v !== null && v >= ItemId.TREASURE_MAP_FIRST && v <= maxMap) return v;
         }
         return null;
       };

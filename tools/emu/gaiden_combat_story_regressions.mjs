@@ -17,7 +17,8 @@ const bundle = buildSync({
       export { SEA_BUF_SIZE } from "./web/src/data/sea_map.ts";
       export { writeStoryFlag, writeStoryValue, readStoryValue, readStoryFlag } from "./web/src/model/story/progress.ts";
       export { FleetAI } from "./web/src/game/fleetai.ts";
-      export { FleetFlag, ShipSlotFlag, GameConst, OptionFlag } from "./web/src/model/flags.ts";
+      export { FleetFlag, ShipSlotFlag, GameConst, OptionFlag, DiscoveryFlag } from "./web/src/model/flags.ts";
+      export { NewGame } from "./web/src/game/newgame.ts";
       export { Rng } from "./web/src/platform/sys.ts";
       export { cannonGunnery } from "./web/src/data/battle_data.ts";
       export { cannonItems } from "./web/src/data/name_items.ts";
@@ -35,7 +36,7 @@ const {
   GameState,
   StorySession, ENV_HERO, ENV_COMMON, Duel, duelFromStory, duelFromGaidenIntro, isGaidenIntroDuelWin, NavalBattle, launchSeaFortressBattle,
   GAIDEN_FORTRESS_BATTLE_UNAVAILABLE: unavailable, prepareSeaFortressEnemyFleet, BattleCell, BATTLE_WIDTH, SEA_BUF_SIZE,
-  writeStoryFlag, writeStoryValue, readStoryValue, readStoryFlag, FleetAI, FleetFlag, ShipSlotFlag, GameConst, OptionFlag, Rng, cannonGunnery, cannonItems,
+  writeStoryFlag, writeStoryValue, readStoryValue, readStoryFlag, FleetAI, FleetFlag, ShipSlotFlag, GameConst, OptionFlag, DiscoveryFlag, NewGame, Rng, cannonGunnery, cannonItems,
 } = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
 
 const json = name => readAssetJson(new URL("../../web/assets/" + name, import.meta.url));
@@ -614,6 +615,22 @@ try {
     assert.ok(logM.some(line => line.includes("恩斯特·洛佩斯")), "Tamatave triggers Ernst rescue dialogue");
     assert.deepEqual([mM.globals.heroChap, mM.globals.heroSec], [6, 2], "advances Miranda ch6 to section 2");
     console.log("OK   Issue #16: Miranda ch6 s1 triggers at Cape Town (#102) and Tamatave (#104) supply ports");
+  }
+
+  // Issue #17: 外传 shuffleDiscoveries 不得把剧情地图/道具 #87 鳞之地图、#88 铠之地图、#89 优质火药随机绑定到野外发现物
+  {
+    const stS = GameState.fromCurrentState(structuredClone(world));
+    stS.setCampaign("gaiden");
+    const ng = new NewGame({ state: stS, sys: { rng: new Rng(42) } }, []);
+    ng.shuffleDiscoveries(new Rng(42));
+    const mS = stS.model;
+    assert.equal(mS.item(87).power, 0, "Gaiden item 87 (鳞之地图) must not be bound to a random discovery");
+    assert.equal(mS.item(88).power, 0, "Gaiden item 88 (铠之地图) must not be bound to a random discovery");
+    assert.equal(mS.item(89).power, 0, "Gaiden item 89 (优质火药) must not be bound to a random discovery");
+    for (let i = 0; i < 98; i++) {
+      assert.ok(mS.discovery(i).item < 97, `discovery #${i} must not receive Gaiden story item #${mS.discovery(i).item}`);
+    }
+    console.log("OK   Issue #17: Gaiden shuffleDiscoveries leaves story items #87..#89 unbound");
   }
 } finally {
   Duel.prototype.body = realDuelBody;

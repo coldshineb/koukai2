@@ -124,8 +124,19 @@ export const actionsMethods = {
   // ================= 随身物 地图 =================
   async mapItem(it: number): Promise<void> {
     const m = this.m;
-    const itObj = m.item(it), R = m.discovery(itObj.power);
-    const x = R.x, y = R.y;
+    const itObj = m.item(it);
+    let x: number;
+    let y: number;
+    if (m.isGaiden && it === 87) {
+      // 外传「鳞之地图」对应萨尔瓦多第 16 章北方卑尔根 (#41) 线索，并非随机发现物
+      const bergen = m.port(41);
+      x = bergen.x;
+      y = bergen.y;
+    } else {
+      const R = m.discovery(itObj.power);
+      x = R.x;
+      y = R.y;
+    }
     await this.ui.workbenches.runTreasureChart(
       () => ({
         title: cleanText(itObj.name) || "藏宝图",
