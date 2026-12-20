@@ -123,7 +123,7 @@ export class StoryRunner {
         case "day":return r.day;
         case "currentPort":return this.m.globals.port??STORY_NONE;
         case "duelHealth":return this.duelHpFn?this.duelHpFn():0;
-        case "hour":return r.time;
+        case "hour":return this.isGaiden?Math.trunc(r.time/3):r.time;
       }
     }
     if("property" in expr)return this.mem.readProperty(this.resolveSelection(expr.property));
@@ -298,8 +298,9 @@ export class StoryRunner {
       this.onWarn(`剧本 ${doc.id} 章 ${this.chap} 节 ${this.sec} 不存在`);
       return false;
     }
+    const portMax = this.isGaiden ? WorldConst.TOTAL_PORTS : env.portMax;
     for (const tr of sec.triggers) {
-      if (!(tr.port === port || (port < env.portMax && tr.port === 0xa3))) continue;
+      if (!(tr.port === port || (port < portMax && tr.port === 0xa3))) continue;
       if (!(tr.building === building || tr.building === 0xff)) continue;
       const h = sec.handlers[tr.handler];
       if (!h) continue;

@@ -15,9 +15,10 @@ const bundle = buildSync({
       export { GAIDEN_FORTRESS_BATTLE_UNAVAILABLE, prepareSeaFortressEnemyFleet } from "./web/src/domain/gaiden_fortress.ts";
       export { BattleCell, BATTLE_WIDTH } from "./web/src/model/battle_state.ts";
       export { SEA_BUF_SIZE } from "./web/src/data/sea_map.ts";
-      export { writeStoryFlag, writeStoryValue, readStoryValue } from "./web/src/model/story/progress.ts";
+      export { writeStoryFlag, writeStoryValue, readStoryValue, readStoryFlag } from "./web/src/model/story/progress.ts";
       export { FleetAI } from "./web/src/game/fleetai.ts";
-      export { FleetFlag, ShipSlotFlag, GameConst } from "./web/src/model/flags.ts";
+      export { FleetFlag, ShipSlotFlag, GameConst, OptionFlag } from "./web/src/model/flags.ts";
+      export { Rng } from "./web/src/platform/sys.ts";
       export { cannonGunnery } from "./web/src/data/battle_data.ts";
       export { cannonItems } from "./web/src/data/name_items.ts";
     `,
@@ -34,7 +35,7 @@ const {
   GameState,
   StorySession, ENV_HERO, ENV_COMMON, Duel, duelFromStory, duelFromGaidenIntro, isGaidenIntroDuelWin, NavalBattle, launchSeaFortressBattle,
   GAIDEN_FORTRESS_BATTLE_UNAVAILABLE: unavailable, prepareSeaFortressEnemyFleet, BattleCell, BATTLE_WIDTH, SEA_BUF_SIZE,
-  writeStoryFlag, writeStoryValue, readStoryValue, FleetAI, FleetFlag, ShipSlotFlag, GameConst, cannonGunnery, cannonItems,
+  writeStoryFlag, writeStoryValue, readStoryValue, readStoryFlag, FleetAI, FleetFlag, ShipSlotFlag, GameConst, OptionFlag, Rng, cannonGunnery, cannonItems,
 } = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
 
 const json = name => readAssetJson(new URL("../../web/assets/" + name, import.meta.url));
@@ -543,6 +544,76 @@ try {
     const s1Raw = JSON.stringify(story1);
     assert.equal(/[\u3040-\u309f\u30a0-\u30ff]/.test(s1Raw), false, "Gaiden story1 has zero Japanese kana remnants");
     console.log("OK   Gaiden story0 ch5 debtor names & story1 kana cleanup verified");
+  }
+
+  // Issue #15: 外传萨尔瓦多第10章第2节，阿尔及尔凌晨 2:00–4:00 (rt.time = 6..11) 码头放行，01:40 (5) 与 04:00 (12) 拦截
+  {
+    const checkAlgiersWharf = async (timeSlot, expectedPass) => {
+      const h = fixture(10, 2, 4);
+      h.ctx.rt.time = timeSlot;
+      writeStoryValue(h.m.runtime.story.hero, "salvador.battleProgress", 0);
+      h.log.text.length = 0;
+      assert.equal(await h.scenario.check(ENV_HERO, 4, 3), 1);
+      const ret = await h.scenario.run(ENV_HERO);
+      if (expectedPass) {
+        assert.equal(ret, 1, `rt.time=${timeSlot} must allow departure`);
+        assert.ok(h.log.text.some(line => line.includes("好像没被发现")), `rt.time=${timeSlot} should pass stealth check`);
+        assert.equal(h.log.text.some(line => line.includes("不是让你待命吗")), false, `rt.time=${timeSlot} must not be caught`);
+      } else {
+        assert.equal(ret, 0, `rt.time=${timeSlot} must block departure`);
+        assert.ok(h.log.text.some(line => line.includes("不是让你待命吗")), `rt.time=${timeSlot} should warn guard caught player`);
+      }
+    };
+    await checkAlgiersWharf(5, false);  // 01:40 AM -> hour 1
+    await checkAlgiersWharf(6, true);   // 02:00 AM -> hour 2
+    await checkAlgiersWharf(9, true);   // 03:00 AM -> hour 3
+    await checkAlgiersWharf(11, true);  // 03:40 AM -> hour 3
+    await checkAlgiersWharf(12, false); // 04:00 AM -> hour 4
+    console.log("OK   Issue #15: Salvador Algiers ch10 s2 allows wharf exit during 02:00-03:40 AM (rt.time 6..11)");
+  }
+
+  // Issue #16: 外传米兰达第6章第1节，补给港开普敦 (#102) 与塔马塔夫 (#104) 命中 port=163 触发器
+  {
+    const mirandaSeed = readWorldSeed("gaiden/data/world_miranda.json");
+    const stM = GameState.fromCurrentState(structuredClone(mirandaSeed));
+    stM.setCampaign("gaiden");
+    const mM = stM.model;
+    mM.globals.hero = 0;
+    mM.globals.options |= OptionFlag.SCENARIO;
+    mM.globals.heroChap = 6;
+    mM.globals.heroSec = 1;
+    const logM = [];
+    const ctxM = {
+      state: stM, ASSETS: "web/assets", campaign: "gaiden",
+      rt: { year: 25, month: 4, day: 1, time: 24 },
+      storyData: { gaidenStory: [story0, story1, story2] },
+      sys: { rng: new Rng(1) },
+      storyHost: new Proxy({
+        openWindow: no, closeWindow: asyncNo, clearWindowText: no, selectMenu: async () => 0,
+        confirmYesNo: async () => true, showText: text => { logM.push(text); },
+        waitKey: asyncNo, screenOp: asyncNo, sleep: asyncNo,
+        refreshPanels: no, recalcFleetStrength: () => true,
+      }, { get: (t, k) => (k in t ? t[k] : no) }),
+      ui: { primitives: { setDialog: no, endTalk: no, getBuildingArtUrl: no } },
+      bgm: { playSong: no, playGaidenSong: no, stop: no },
+    };
+    const scM = new StorySession(ctxM);
+
+    // 停靠开普敦 (#102) 码头触发马达加斯加线索
+    mM.globals.port = 102;
+    assert.equal(await scM.check(ENV_HERO, 102, 3), 1, "Cape Town supply port #102 matches 0xa3 trigger");
+    await scM.run(ENV_HERO);
+    assert.ok(logM.some(line => line.includes("马达加斯加岛做测量")), "Cape Town plays Madagascar clue dialogue");
+    assert.equal(readStoryFlag(mM.runtime.story.hero, "chapter.miranda.madagascarSurveyClue"), true);
+
+    // 停靠塔马塔夫 (#104) 码头见到恩斯特并推进到第 2 节
+    logM.length = 0;
+    mM.globals.port = 104;
+    assert.equal(await scM.check(ENV_HERO, 104, 3), 1, "Tamatave supply port #104 matches 0xa3 trigger");
+    await scM.run(ENV_HERO);
+    assert.ok(logM.some(line => line.includes("恩斯特·洛佩斯")), "Tamatave triggers Ernst rescue dialogue");
+    assert.deepEqual([mM.globals.heroChap, mM.globals.heroSec], [6, 2], "advances Miranda ch6 to section 2");
+    console.log("OK   Issue #16: Miranda ch6 s1 triggers at Cape Town (#102) and Tamatave (#104) supply ports");
   }
 } finally {
   Duel.prototype.body = realDuelBody;
