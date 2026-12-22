@@ -4,6 +4,7 @@ import type { PortScene } from "../port.ts";
 import { decodeCollisionRuns, decodeTileRuns, ENTRANCES } from "../../data/bin_json.ts";
 import { StorySession } from "../../game/story/session.ts";
 import { TreatyFlag, PortRegion, PersonFace } from "../../model/flags.ts";
+import { isMirandaOttomanDisguised } from "../../model/world_helpers.ts";
 import { Buildings } from "../buildings.ts";
 import { GAIDEN_EXTRA_HOUSES, P_MAP_W, P_VIEW_MAX, PORT_NPC_NONE, PORT_NPC_HIDDEN } from "./util.ts";
 import type { PropPlacement } from "./types.ts";
@@ -221,7 +222,8 @@ export const loadingMethods = {
     if (!this.night() && nation < 6) {
       const heroNation = m.heroPerson().face & PersonFace.NATION_MASK;
       const wy = this.doorEntryY(this.entrances.wharf[1]);
-      if ((m.country(nation).getTreaties(heroNation) & TreatyFlag.BLOCKADE)
+      if (!(nation === 2 && isMirandaOttomanDisguised(m))
+        && (m.country(nation).getTreaties(heroNation) & TreatyFlag.BLOCKADE)
         && this.entrances.wharf[0] - this.hx === this.vx
         && wy - this.hy - this.vy + 1 === 0) {
         for (let i = 0; i < 3; i++) {

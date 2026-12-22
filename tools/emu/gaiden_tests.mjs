@@ -43,7 +43,7 @@ export { buildGaidenBadEndingCardSpec, formatGaidenEndingText, runGaidenEnding }
 export { decodeUw2EndingParams } from "../../web/src/ui/ending_player/script.ts";
 export { Screen } from "../../web/src/renderer/screen.ts";
 export { Sys } from "../../web/src/platform/sys.ts";
-export { addCashClamped } from "../../web/src/model/world_helpers.ts";
+export { addCashClamped, isMirandaOttomanDisguised } from "../../web/src/model/world_helpers.ts";
 export {
   getGaidenActiveMissions,
   getGaidenContracts,
@@ -1261,6 +1261,34 @@ await test("Gaiden Miranda equips item 99 (disguise) in its own 4th slot without
   assert.ok(m.item(weaponId).kindFlags & M.ItemFlag.EQUIPPED);
   assert.ok(m.item(armorId).kindFlags & M.ItemFlag.EQUIPPED);
   assert.ok(m.item(99).kindFlags & M.ItemFlag.EQUIPPED);
+  assert.equal(M.isMirandaOttomanDisguised(m), true);
+  assert.equal(cmd.toggleEquipDirect(99).equipped, false);
+  assert.equal(M.isMirandaOttomanDisguised(m), false);
+});
+
+await test("Issue #18: Miranda disguise uses female headscarf sprite row 6 and bypasses Ottoman port/building checks", () => {
+  const portRendererSrc = fs.readFileSync(path.join(ROOT, "web/src/renderer/world/port.ts"), "utf8");
+  assert.match(portRendererSrc, /isMirandaDisguised\s*\?\s*6\s*:/, "disguise sprite row must be 6 (headscarf woman), not 3 (male)");
+  for (const rel of [
+    "web/src/scenes/port/movement.ts",
+    "web/src/scenes/palace.ts",
+    "web/src/scenes/church_inn_fortune.ts",
+    "web/src/scenes/port/loading.ts",
+    "web/src/scenes/wharf.ts",
+    "web/src/ui/world_hud.ts",
+  ]) {
+    const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    assert.ok(src.includes("isMirandaOttomanDisguised"), `${rel} must consult isMirandaOttomanDisguised`);
+  }
+  const { st } = makeGaidenRunner(worldMiranda);
+  const m = st.model;
+  m.globals.hero = 0;
+  m.item(99).kindFlags &= ~M.ItemFlag.EQUIPPED;
+  assert.equal(M.isMirandaOttomanDisguised(m), false);
+  m.item(99).kindFlags |= M.ItemFlag.EQUIPPED;
+  assert.equal(M.isMirandaOttomanDisguised(m), true);
+  m.globals.hero = 1; // Salvador
+  assert.equal(M.isMirandaOttomanDisguised(m), false);
 });
 
 console.log(`[gaiden_tests] passed=${passed} failed=${failed}`);

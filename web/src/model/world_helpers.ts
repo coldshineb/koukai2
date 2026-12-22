@@ -10,7 +10,7 @@ import {
   WorldModel,
 } from "./schema_views.ts";
 import { copyNamedFields } from "./named_state.ts";
-import { FleetFlag, GameConst, PersonFace, PortRegion, ShipSlotFlag, SeaWind } from "./flags.ts";
+import { FleetFlag, GameConst, ItemFlag, PersonFace, PortRegion, ShipSlotFlag, SeaWind } from "./flags.ts";
 
 export const WorldConst = {
   NORMAL_PORTS: 100,
@@ -31,6 +31,15 @@ export const WorldConst = {
 export function isCapitalPort(m: WorldModel, port: number): boolean {
   for (let i = 0; i < WorldConst.TOTAL_COUNTRIES; i++) if (m.country(i).capitalPort === port) return true;
   return false;
+}
+
+/** 外传米兰达是否已装备「伊斯兰女装」(#99) 进行奥斯曼伪装。 */
+export function isMirandaOttomanDisguised(m: WorldModel): boolean {
+  return Boolean(
+    m.isGaiden &&
+    m.globals.hero === 0 &&
+    (m.item(99).kindFlags & ItemFlag.EQUIPPED) !== 0,
+  );
 }
 
 /** 旧档可能有两国同时过线或支持度越界。保留已过线的属国，其他国家按比例分享剩余额度。 */

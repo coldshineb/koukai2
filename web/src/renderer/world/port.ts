@@ -1,5 +1,5 @@
 // renderer/world/port.ts — 港口宽屏渲染
-import { ItemFlag } from "../../model/flags.ts";
+import { isMirandaOttomanDisguised } from "../../model/world_helpers.ts";
 import { VIEW_W, VIEW_H } from "../../platform/view.ts";
 import type { Screen } from "../screen.ts";
 import type { PortScene } from "../../scenes/port.ts";
@@ -83,16 +83,12 @@ export function renderWidePort(ctx: CanvasRenderingContext2D, scr: Screen, portS
 
   const hDir = portScene._lastDir ?? 2;
   const hPhase = portScene.phase ? 1 : 0;
-  const isMirandaDisguised = Boolean(
-    portScene.m.isGaiden &&
-    portScene.m.globals.hero === 0 &&
-    (portScene.m.item(99).kindFlags & ItemFlag.EQUIPPED) !== 0,
-  );
+  const isMirandaDisguised = isMirandaOttomanDisguised(portScene.m);
   const heroSpriteRow =
     typeof portScene._overrideHeroSpriteRow === "number"
       ? portScene._overrideHeroSpriteRow
       : isMirandaDisguised
-        ? 3
+        ? 6
         : portScene.m.globals.hero;
   const heroSpriteIdx = heroSpriteRow * 8 + hDir * 2 + hPhase;
   const hxPx = Math.round(visHeroX * TILE) - camPxX;

@@ -1,8 +1,8 @@
 import { MessageId } from "../text/message_ids.ts";
 import type { SaveSlot } from "../save/format.ts";
 // ui/world_hud.ts — 港口/海面主 HUD
-import { GameConst, ItemFlag, SeaFlag2, ShipSlotFlag, PortRegion } from "../model/flags.ts";
-import { fleetByRef, fleetShipSlot, getPortEcoExtra, getSeaEnv, personPortrait, WorldConst } from "../model/world_helpers.ts";
+import { GameConst, SeaFlag2, ShipSlotFlag, PortRegion } from "../model/flags.ts";
+import { fleetByRef, fleetShipSlot, getPortEcoExtra, getSeaEnv, isMirandaOttomanDisguised, personPortrait, WorldConst } from "../model/world_helpers.ts";
 import { getWorkState } from "../model/story/business.ts";
 import { cleanText } from "../text/text_util.ts";
 import { getPersonPortraitSrc, isWorldInputLocked } from "./modal_base/stack.ts";
@@ -444,7 +444,7 @@ export function syncDomWorldHud(scene: any, atSea: boolean) {
       ? cleanText(scene.nations[ownerIdx]).trim()
       : "";
     const standing = ownerIdx < WorldConst.TOTAL_COUNTRIES ? hd.getCountryStanding(ownerIdx) : 100;
-    const ottomanDisguised = Boolean(m.isGaiden && m.globals.hero === 0 && ownerIdx === 2 && (m.item(99).kindFlags & ItemFlag.EQUIPPED));
+    const ottomanDisguised = ownerIdx === 2 && isMirandaOttomanDisguised(m);
     const isAlert = ownerIdx < WorldConst.TOTAL_COUNTRIES && !ottomanDisguised && standing < 80;
     const ownerBadgeText = ownerIdx >= WorldConst.TOTAL_COUNTRIES
       ? "中立港"

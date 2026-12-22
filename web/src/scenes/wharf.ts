@@ -1,7 +1,7 @@
 import { MessageId } from "../text/message_ids.ts";
 // scenes/wharf.ts — 码头状态与船坞扫描桥接 (现代工作台逻辑见 ui/buildings/wharf.ts)
 import { GameConst, ShipSlotFlag, TreatyFlag, PersonFleet, PortRegion, PersonFace, PersonTrait } from "../model/flags.ts";
-import { WorldConst, getPartySalaryUnit, setPartySalaryUnit, setPortNpc } from "../model/world_helpers.ts";
+import { isMirandaOttomanDisguised, WorldConst, getPartySalaryUnit, setPartySalaryUnit, setPortNpc } from "../model/world_helpers.ts";
 import { getWorkState } from "../model/story/business.ts";
 import type { Buildings } from "./buildings.ts";
 import { PORT_NPC_HIDDEN } from "./port/util.ts";
@@ -37,6 +37,7 @@ export class WharfMethods {
     if (this.c.sys.rng.random(3)) return;
     if (nation >= WorldConst.TOTAL_COUNTRIES) return;
     const fn = Math.trunc(m.heroPerson().fleet / 10);
+    if (nation === 2 && isMirandaOttomanDisguised(m)) return;
     if (!(m.country(nation).getTreaties(fn) & TreatyFlag.BLOCKADE)) return;
     for (let i = 0, extra = 0; i < 4; i++) {
       if (i === 3) extra++;

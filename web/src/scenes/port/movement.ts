@@ -3,7 +3,8 @@
 import type { PortScene } from "../port.ts";
 import { MessageId } from "../../text/message_ids.ts";
 import { StorySession, ENV_COMMON, ENV_HERO } from "../../game/story/session.ts";
-import { ItemFlag, PortRegion, PersonFace } from "../../model/flags.ts";
+import { PortRegion, PersonFace } from "../../model/flags.ts";
+import { isMirandaOttomanDisguised } from "../../model/world_helpers.ts";
 import { getWorkState } from "../../model/story/business.ts";
 import type { TextSink } from "../../ports/context.ts";
 import { Buildings } from "../buildings.ts";
@@ -236,7 +237,7 @@ export const movementMethods = {
     const m = this.m;
     const hd = m.heroInfo();
     const nation = m.port(this.port!).region & PortRegion.OWNER_MASK;
-    const ottomanDisguised = m.isGaiden && m.globals.hero === 0 && nation === 2 && Boolean(m.item(99).kindFlags & ItemFlag.EQUIPPED);
+    const ottomanDisguised = nation === 2 && isMirandaOttomanDisguised(m);
     if (![5, 7, 3, 10].includes(k) && nation !== 6 && !ottomanDisguised && hd.getCountryStanding(nation) < 80) {
       if (sys.rng.random(3) === 0 && sys.rng.random(100) > hd.getCountryStanding(nation) + 20) {
         await this.refused(nation, hd, k);

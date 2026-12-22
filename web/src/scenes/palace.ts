@@ -7,7 +7,7 @@ import type { GameState } from "../model/state.ts";
 import { GameConst, OptionFlag, Portrait, PersonFace, PortRegion } from "../model/flags.ts";
 import type { NobleView, WorldModel } from "../model/schema_views.ts";
 import { getWorkState } from "../model/story/business.ts";
-import { prepareGrantedShip, WorldConst } from "../model/world_helpers.ts";
+import { isMirandaOttomanDisguised, prepareGrantedShip, WorldConst } from "../model/world_helpers.ts";
 import { cleanText } from "../text/text_util.ts";
 import { getUI, type IGameUI } from "../ports/protocol.ts";
 import type { PrintfArg } from "../text/printf.ts";
@@ -96,7 +96,8 @@ export class Palace {
     const { sys } = this.c;
     this.kingRec = m.noble(this.nation + 10);
     const standing = hd.getCountryStanding(this.nation);
-    if (standing <= 80 && sys.rng.random(100) > standing) {
+    const ottomanDisguised = this.nation === 2 && isMirandaOttomanDisguised(m);
+    if (!ottomanDisguised && standing <= 80 && sys.rng.random(100) > standing) {
       await this.gw(0x1bb, this.heroName());
       return this.arrest();
     }

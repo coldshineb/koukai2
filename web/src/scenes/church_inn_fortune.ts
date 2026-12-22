@@ -1,4 +1,5 @@
 import { MenuId, DailyFlag, GameConst, PersonFace } from "../model/flags.ts";
+import { isMirandaOttomanDisguised } from "../model/world_helpers.ts";
 import { MessageId } from "../text/message_ids.ts";
 // scenes/church_inn_fortune.ts — 旅馆 (4) / 教会 (10) / 占卜师 (11) 状态与文本桥接
 import type { Buildings } from "./buildings.ts";
@@ -61,7 +62,7 @@ export class ChurchInnFortuneMethods {
       await this.wait();
       return;
     }
-    if (this.mosque && nation !== 2) {
+    if (this.mosque && nation !== 2 && !isMirandaOttomanDisguised(m)) {
       this.greet(0x322);
       await this.wait();
       return;
