@@ -1,0 +1,756 @@
+{
+  "format": "uw2-ending-scripts-v2",
+  "speakers": [
+    {
+      "name": "{hero}",
+      "portrait": 0
+    },
+    {
+      "name": "{hero}",
+      "portrait": 1
+    },
+    {
+      "name": "{hero}",
+      "portrait": 2
+    },
+    {
+      "name": "{hero}",
+      "portrait": 3
+    },
+    {
+      "name": "{hero}",
+      "portrait": 4
+    },
+    {
+      "name": "{hero}",
+      "portrait": 5
+    },
+    {
+      "name": "玛努埃尔1世",
+      "portrait": 20
+    },
+    {
+      "name": "卡洛斯1世",
+      "portrait": 24
+    },
+    {
+      "name": "苏莱曼大帝",
+      "portrait": 29
+    },
+    {
+      "name": "亨利8世",
+      "portrait": 27
+    },
+    {
+      "name": "佩特斯总督",
+      "portrait": 37
+    },
+    {
+      "name": "耐普尔总督",
+      "portrait": 28
+    },
+    {
+      "name": "莱昂·法雷尔",
+      "portrait": 18
+    },
+    {
+      "name": "洛可",
+      "portrait": 31
+    },
+    {
+      "name": "马修",
+      "portrait": 26
+    },
+    {
+      "name": "亨利8世",
+      "portrait": 27
+    },
+    {
+      "name": "劳拉",
+      "portrait": 30
+    },
+    {
+      "name": "莱昂·法雷尔",
+      "portrait": 18
+    },
+    {
+      "name": "克里斯蒂娜公爵夫人",
+      "portrait": 19
+    },
+    {
+      "name": "法布利斯老先生",
+      "portrait": 22
+    },
+    {
+      "name": "卡米洛",
+      "portrait": 38
+    }
+  ],
+  "heroes": [
+    {
+      "prologue": [
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 0,
+          "text": "父亲大人，我回来了！"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 12,
+          "text": "长年海上漂泊，辛苦了！"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 0,
+          "text": "我马上向您报告航海的结果。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 12,
+          "text": "那件事从西班牙使节那里我已听说了。\n听说大干了一场。"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 0,
+          "text": "哪里哪里，如果没有艾泽格司令的援助，我自己单枪匹马可打不赢。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 12,
+          "text": "嗯。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 12,
+          "text": "洛克。"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 13,
+          "text": "在。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 12,
+          "text": "从你的眼光来看，{given}现在怎么样了？"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 13,
+          "text": "他可比以前壮实多了。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 12,
+          "text": "你说的不错。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 12,
+          "text": "{given}，\n我打算向陛下推荐你为葡萄牙国首相的后继者。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 12,
+          "text": "好样的！"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 0,
+          "text": "是吗！"
+        }
+      ],
+      "summary": {
+        "art": {
+          "eventPack": 1,
+          "picId": 2
+        },
+        "text": "{given}摧毁神圣王国，彻底消灭马丁内斯的企图。\n基于此功绩，{family}公爵正式承认他为爵位继承人。\n而且…………"
+      },
+      "flashbacks": [
+        {
+          "eventPack": 1,
+          "picId": 0,
+          "lines": [
+            "从海盗卡恩的魔掌中将阿尔伯特王子救出的原来是一直把我视为仇敌的女海盗卡特琳娜·艾兰茨，那时多亏洛克的机智才幸免于难。"
+          ]
+        },
+        {
+          "eventPack": 1,
+          "picId": 3,
+          "lines": [
+            "在马沙华见到了艾克斯帝国最后的国王塔法利一世。这以后等待我们的是与伊斯兰海军进行的惨烈的海战。"
+          ]
+        },
+        {
+          "eventPack": 1,
+          "picId": 1,
+          "lines": [
+            "在寻找普莱斯特·约翰王国的时候，我们发现了称为普莱斯特亚的秘密组织。为了打倒普莱斯特亚的盟主马丁内斯侯爵，必须得到艾泽格率领的无敌舰队的援助。"
+          ]
+        },
+        {
+          "eventPack": 1,
+          "picId": 4,
+          "lines": [
+            "海战终于结束了。我们在熊熊的烈火中听到了马丁内斯绝望的惨叫。"
+          ]
+        },
+        {
+          "eventPack": 1,
+          "picId": 2,
+          "lines": [
+            "回到里斯本时，我们受到了热烈的欢迎。作为一名航海家我终于得到了父亲的肯定。以后……"
+          ]
+        }
+      ],
+      "finale": {
+        "artId": 10,
+        "poseArtId": 11
+      }
+    },
+    {
+      "prologue": [],
+      "summary": {
+        "art": {
+          "eventPack": 2,
+          "picId": 3
+        },
+        "text": "{given}击败马丁内斯，终偿宿愿，为亲兄米珈罗和恋人埃鲁南报了仇。\n她长期以来的战争记录也从此画上了句号。"
+      },
+      "flashbacks": [
+        {
+          "eventPack": 2,
+          "picId": 4,
+          "lines": [
+            "我的舰队被艾泽格司令包围，无法突围，身陷绝地。假如没有纪德的帮助，我肯定被吊在敌旗舰的主桅杆上了。"
+          ]
+        },
+        {
+          "eventPack": 2,
+          "picId": 0,
+          "lines": [
+            "我终于发现了仇敌约翰，可是这时艾泽格司令率领缉捕队突然闯入，我没能得手，也幸好如此当时我才没有错杀约翰。"
+          ]
+        },
+        {
+          "eventPack": 2,
+          "picId": 1,
+          "lines": [
+            "兄长的仇人原来是马丁内斯侯爵和他的秘密组织普莱斯特亚，他们妄想征服全世界。我们和约翰､艾泽格司令联手发誓，一定要铲除普莱斯特亚！"
+          ]
+        },
+        {
+          "eventPack": 2,
+          "picId": 5,
+          "lines": [
+            "战火平息了。马丁内斯凄厉的惨叫过后，普莱斯特亚的据点随着一声巨响被摧毁了。"
+          ]
+        },
+        {
+          "eventPack": 2,
+          "picId": 3,
+          "lines": [
+            "米珈罗呀！我给你报仇了……再也不会有人流血了。"
+          ]
+        }
+      ],
+      "finale": {
+        "artId": 15,
+        "poseArtId": 16
+      }
+    },
+    {
+      "prologue": [
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 15,
+          "text": "{given}，\n你击败了无敌舰队，战功卓着，应该嘉奖。"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 2,
+          "text": "多谢夸奖！\n不过，不是我力量强，只是运气好些罢了。"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 14,
+          "text": "陛下，我有事禀报。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 15,
+          "text": "什么事？吉尔巴特。"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 14,
+          "text": "他哪算是什么英雄。\n他放走了敌军司令官。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 15,
+          "text": "真的吗，{given}？"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 2,
+          "text": "是的，陛下。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 15,
+          "text": "你为什么要那样做？"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 2,
+          "text": "您派给我的使命是消灭无敌舰队，这项任务我想我已经完成了。"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 2,
+          "text": "而且，他勇敢地与我们决战。\n这样的军人怎能忍心杀掉。"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 14,
+          "text": "你别信口胡言了。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 15,
+          "text": "退下，吉尔巴特！"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 15,
+          "text": "我的眼睛不会看错人。\n你是军人的典范，我现在任命你为皇家海军总司令。"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 2,
+          "text": "感激不尽！"
+        }
+      ],
+      "summary": {
+        "art": {
+          "eventPack": 0,
+          "picId": 0
+        },
+        "rank9Art": {
+          "eventPack": 3,
+          "picId": 2
+        },
+        "text": "{given}歼灭了西班牙无敌舰队，完成了国王亨利8世的任务。\n接下来，他将要迎接新的战斗了吧……"
+      },
+      "flashbacks": [
+        {
+          "eventPack": 0,
+          "picId": 0,
+          "lines": [
+            "我被授与了私掠船指挥的任务，但是由于吉尔巴特的嫉贤妒能，我没有得到必要的物资。多亏马休成功地搞到一条西班牙最新型战舰，真是老天公相助，我们重新出发了。"
+          ]
+        },
+        {
+          "eventPack": 3,
+          "picId": 1,
+          "lines": [
+            "我们遇到了恶名高着的女海盗卡特琳娜·艾兰茨，她好像正在追踪一名唤约翰的仇家。"
+          ]
+        },
+        {
+          "eventPack": 3,
+          "picId": 0,
+          "lines": [
+            "我们得到了有关来自新大陆的运金船的情报，如果截获这条船，将对西班牙造成重大损失。"
+          ]
+        },
+        {
+          "eventPack": 3,
+          "picId": 3,
+          "lines": [
+            "与艾泽格的巧遇真是意想不到，我们为了各自国家的兴亡展开决战。"
+          ]
+        },
+        {
+          "eventPack": 3,
+          "picId": 2,
+          "lines": [
+            "战斗结束了，胜利女神向我们张开笑颜，我也完成了国王付与我的使命。"
+          ]
+        }
+      ],
+      "finale": {
+        "artId": 23,
+        "poseArtId": null
+      }
+    },
+    {
+      "prologue": [
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 3,
+          "text": "恭喜你！劳拉！\n终于找到故乡了。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 16,
+          "text": "多谢你了，{given}！"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 3,
+          "text": "而且，想不到还能与双亲见面，像是做梦一样。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 16,
+          "text": "是呀。"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 3,
+          "text": "…………\n就要和你分别了……"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 16,
+          "text": "…………"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 3,
+          "text": "嗯…………\n那个，还能一起出海吗？"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 16,
+          "text": "我可以去吗？"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 3,
+          "text": "当然了。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 16,
+          "text": "真的吗？"
+        }
+      ],
+      "summary": {
+        "art": {
+          "eventPack": 4,
+          "picId": 2
+        },
+        "text": "{given}和劳拉又一起登船出海了。\n他为追求更加精确的世界地图而孜孜不倦地继续探索。"
+      },
+      "flashbacks": [
+        {
+          "eventPack": 4,
+          "picId": 0,
+          "lines": [
+            "我受梅尔卡特委托，为完成世界地图而出海远航，在某港巧遇一少女。她名叫劳拉，她的真挚双眸深深打动了我。我要帮她找到故乡。"
+          ]
+        },
+        {
+          "eventPack": 4,
+          "picId": 1,
+          "lines": [
+            "说实话，这次航海的本来目的我从来没有忘记过。但是，每发现一个新的港口，她那悲哀的表情总让我心疼，这又不是她的故乡，她的故乡到底在哪呢……"
+          ]
+        },
+        {
+          "eventPack": 4,
+          "picId": 4,
+          "lines": [
+            "我们终于找到了斯塔特梦中的黄金之国日本，不过那里没有想像中那么多黄金。令我欣慰的是，终于找到了劳拉故乡的线索。"
+          ]
+        },
+        {
+          "eventPack": 4,
+          "picId": 3,
+          "lines": [
+            "故乡好像正在等待着劳拉的归来，更令人惊喜的是，她的双亲尚在。祝贺你！劳拉！快回家吧！"
+          ]
+        },
+        {
+          "eventPack": 4,
+          "picId": 2,
+          "lines": [
+            "长年患难与共的男女，相依相恋以致结合，这也许也是大自然的规律吧。我邀请劳拉跟我一起接着出海，她欣然接受了。"
+          ]
+        }
+      ],
+      "finale": {
+        "artId": 37,
+        "poseArtId": 38
+      }
+    },
+    {
+      "prologue": [
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 4,
+          "text": "公爵夫人！\n我{given}·{family}终于从黄金之都埃尔·德·拉德活着回来了。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 18,
+          "text": "啊！终于实现了长年的梦想。"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 4,
+          "text": "哪里。说老实话，已经有人比我抢先一步了……"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 18,
+          "text": "什么意思？"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 4,
+          "text": "可是我也不能空手回来呀。\n你们法雷尔家给我这么多照顾，我总得有所回报吧！"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 18,
+          "text": "回报？什么回报？"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 4,
+          "text": "凯麦隆马上就会带来。\n公爵阁下现在在家吗？"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 18,
+          "text": "好吧，我去把他叫出来。"
+        },
+        {
+          "kind": "close"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 17,
+          "text": "咱们以前没见过面吧。\n我是莱昂·法雷尔。"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 20,
+          "text": "船长，法布利斯老先生我已给您带来。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 17,
+          "text": "法布利斯！\n真是您吗？"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 19,
+          "text": "啊！莱昂！\n真的是你吗？你精神比以前好多了。"
+        },
+        {
+          "kind": "line",
+          "position": "top",
+          "speakerId": 17,
+          "text": "父亲！"
+        },
+        {
+          "kind": "line",
+          "position": "bottom",
+          "speakerId": 4,
+          "text": "我的回报你们还满意吧。"
+        }
+      ],
+      "summary": {
+        "art": {
+          "eventPack": 5,
+          "picId": 5
+        },
+        "rank9Art": {
+          "eventPack": 5,
+          "picId": 0
+        },
+        "text": "{given}把法布利斯老人送回法雷尔家，冒险名声在全球大振。\n但是，这只是他冒险生涯的开始。"
+      },
+      "flashbacks": [
+        {
+          "eventPack": 5,
+          "picId": 2,
+          "lines": [
+            "耳闻里斯本富翁很多，但也想不到有如此乐善好施之人，竟然替我还了债。对我来说真是求之不得。"
+          ]
+        },
+        {
+          "eventPack": 5,
+          "picId": 1,
+          "lines": [
+            "世上的恶人真多，在一个酒馆里花大把钱买的埃尔·德·拉德地图，按图找到以后，居然只埋着一个小牌子，不过本钱还是拿回来了。"
+          ]
+        },
+        {
+          "eventPack": 5,
+          "picId": 4,
+          "lines": [
+            "是有圣人之杖那么回事，不管怎么说，我竟然也会帮助别人。唉！对方是雇主的儿子，没法子，可是当初我拿到这手杖时也怦然心动，如果把它卖到伊斯兰准会赚大钱。"
+          ]
+        },
+        {
+          "eventPack": 5,
+          "picId": 3,
+          "lines": [
+            "世上的某些事情真是不可思议，听从地图商的指教，我来到新大陆看看，帮助了一直去向不明的法布利斯老者，令人惊奇的是，他就是发现埃尔·德·拉德的冒险家。"
+          ]
+        },
+        {
+          "eventPack": 5,
+          "picId": 0,
+          "lines": [
+            "终于还了法雷尔家这个人情，从此可以轻松地去冒险了。世界这么大，说不定哪里有未被发现的宝藏。"
+          ]
+        }
+      ],
+      "finale": {
+        "artId": 30,
+        "poseArtId": null
+      }
+    },
+    {
+      "prologue": [],
+      "summary": {
+        "art": {
+          "eventPack": 6,
+          "picId": 0
+        },
+        "text": "{given}开设孤儿院的梦想终成现实。\n为了救济更多的孤儿，他决定再次出海。"
+      },
+      "flashbacks": [
+        {
+          "eventPack": 0,
+          "picId": 0,
+          "lines": [
+            "捡了一条破船，大修之后成为我和萨达姆贸易的起点。但是一点本钱都没有，于是巧言向大家集资，才有了必要的本钱，好像一切都还顺利。"
+          ]
+        },
+        {
+          "eventPack": 6,
+          "picId": 1,
+          "lines": [
+            "也许我是做买卖的天才，很快就翻了几倍的本，还清了大家的钱，逐渐有了积蓄。"
+          ]
+        },
+        {
+          "eventPack": 6,
+          "picId": 3,
+          "lines": [
+            "我终于得到了大帝的接见，恍如梦中，接受了光荣的使命，而且接受了士族的称号，今天真是吉日。"
+          ]
+        },
+        {
+          "eventPack": 6,
+          "picId": 2,
+          "lines": [
+            "这里是巴斯拉，我找到了萨莎，欣喜万分。可是现在她还不认我这个哥哥，唉！何时她才认我呀……"
+          ]
+        },
+        {
+          "eventPack": 6,
+          "picId": 0,
+          "lines": [
+            "起早贪黑地拼命赚钱，对这种生活已经厌倦了的我，终于看到了新的希望，那是孤儿们无忧无虑的笑脸，他们支持着我。"
+          ]
+        }
+      ],
+      "finale": {
+        "artId": 45,
+        "poseArtId": 46
+      }
+    }
+  ],
+  "rank9": {
+    "lines": [
+      {
+        "pos": "top",
+        "speaker": "monarch",
+        "text": "{given}·{family}，\n你成功地完成了使命。\n我决定表彰你。"
+      },
+      {
+        "pos": "bottom",
+        "speaker": "hero",
+        "text": "感激不尽！"
+      },
+      {
+        "pos": "top",
+        "speaker": "monarch",
+        "text": "{given}，我授与你公爵爵位。\n以后你就是我的左右手了，我会重用你，希望你为祖国尽心尽力。"
+      },
+      {
+        "pos": "bottom",
+        "speaker": "hero",
+        "text": "多谢您栽培！"
+      }
+    ],
+    "finalText": "{given}·{family}由于对祖国有重大贡献，终于得到了向往多年的公爵爵位。然而，只要有广阔的海洋存在，冒险就不会停止吧！"
+  },
+  "epilogueLines": [
+    "    伊比利半岛上两大海运国葡萄牙和西班牙的兴盛，大大促进了欧洲航海的发展。",
+    "    到十六世纪中叶，英吉利、荷兰等新兴势力渐渐强大。",
+    "    不久，欧洲的航海家和传教士们劈波斩浪，远航到世界各地，甚至频频往返于遥远的日本。",
+    "    大航海时代，就是无数勇敢的冒险家驾着小船，向广阔而神秘的大海挑战的时代；就是不畏艰险，向未知的领域挑战，给欧洲带来无数发现和希望的时代；就是大冒险的时代。",
+    "    如果近代史是从全球所有地域都联结起开始的话，那么，大航海时代就是拉开了近代史的序幕。"
+  ]
+}

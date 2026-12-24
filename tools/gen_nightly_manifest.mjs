@@ -5,15 +5,24 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = "coldshineb/koukai2";
+const DEFAULT_VERSION = "0.1.0";
 
 function parseArgs(argv) {
-  const out = { count: 40, tag: "nightly", outPath: "", notesPath: "", sha: "" };
+  const out = {
+    count: 40,
+    tag: "nightly",
+    version: DEFAULT_VERSION,
+    outPath: "",
+    notesPath: "",
+    sha: "",
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--out" && argv[i + 1]) out.outPath = argv[++i];
     else if (a === "--notes" && argv[i + 1]) out.notesPath = argv[++i];
     else if (a === "--sha" && argv[i + 1]) out.sha = argv[++i];
     else if (a === "--tag" && argv[i + 1]) out.tag = argv[++i];
+    else if (a === "--version" && argv[i + 1]) out.version = argv[++i];
     else if (a === "--count" && argv[i + 1]) out.count = Math.max(1, Math.min(100, Number(argv[++i]) || 40));
   }
   return out;
@@ -25,7 +34,6 @@ function readGit(args) {
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
   const sha = opts.sha || process.env.GITHUB_SHA || readGit(["rev-parse", "HEAD"]);
   const shortSha = sha.slice(0, 7);
   const builtAt = process.env.UW2_BUILD_TIME || new Date().toISOString();
@@ -34,7 +42,7 @@ function main() {
   const logRaw = readGit([
     "log",
     sha,
-    `-n`,
+    "-n",
     String(opts.count),
     "--date=iso-strict",
     "--format=%H%x1f%h%x1f%cd%x1f%an%x1f%s",
@@ -57,7 +65,7 @@ function main() {
   const manifest = {
     channel: "nightly",
     tag: opts.tag,
-    version: String(pkg.version || "0.1.0"),
+    version: String(opts.version || DEFAULT_VERSION),
     sha,
     shortSha,
     builtAt,
@@ -65,10 +73,8 @@ function main() {
     releaseUrl: `https://github.com/${REPO}/releases/tag/${opts.tag}`,
     assets: {
       "win-x64": `${baseDownload}/uw2-remake-win-x64.zip`,
-      "linux-appimage": `${baseDownload}/uw2-remake-linux-x64.AppImage`,
+      "mac-universal": `${baseDownload}/uw2-remake-mac-universal.zip`,
       "linux-targz": `${baseDownload}/uw2-remake-linux-x64.tar.gz`,
-      "mac-arm64": `${baseDownload}/uw2-remake-mac-arm64.dmg`,
-      "mac-x64": `${baseDownload}/uw2-remake-mac-x64.dmg`,
       "android": `${baseDownload}/uw2-remake-android.apk`,
     },
     commits,

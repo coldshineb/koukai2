@@ -1,21 +1,23 @@
-# 分析與測試的工作檔 (原版檔案副本、反組譯輸出、測試截圖), 可隨時以 tools/emu/prep_local.py 等重建
-tools/work/
-tools/art_sources/
-__pycache__/
-*.pyc
-node_modules/
-dist/
-www/
+# Godot 4.x 本地缓存与构建产物
+.godot/
+build_info.json
+*.translation
+
+# 导出与发布产物
 release_exe/
 release_exe_legacy/
 release_mac/
 release_linux/
 release_android/
-android/.gradle/
-android/build/
-android/app/build/
-android/local.properties
-android/keystore.properties
-android/app/src/main/assets/www/
+
+# 本地签名密钥与临时目录
+android/
 *.jks
 *.keystore
+Microsoft/
+
+# 分析与临时工具缓存
+tools/work/
+tools/art_sources/
+__pycache__/
+*.pyc

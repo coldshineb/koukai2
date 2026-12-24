@@ -1,0 +1,1384 @@
+class_name Uw2WorldHud
+extends Control
+
+class _WarningCrest extends Control:
+	func _draw() -> void:
+		var pts := PackedVector2Array([
+			Vector2(7.0, 1.0),
+			Vector2(13.2, 12.6),
+			Vector2(0.8, 12.6),
+		])
+		draw_colored_polygon(pts, Uw2Theme.DANGER_RED)
+		var out_pts := PackedVector2Array([pts[0], pts[1], pts[2], pts[0]])
+		draw_polyline(out_pts, Uw2Theme.GOLD_BRIGHT, 1.2, true)
+		draw_line(Vector2(7.0, 4.6), Vector2(7.0, 8.6), Uw2Theme.TEXT_CREAM, 1.7, true)
+		draw_circle(Vector2(7.0, 10.7), 0.95, Uw2Theme.TEXT_CREAM)
+## Floating parchment HUD + 1:1.
+
+const BLD_NAMES := [
+	"交易所", "酒馆", "造船厂", "码头",
+	"旅馆", "王宫", "事务所", "住宅",
+	"银行", "道具店", "教会", "占卜师",
+]
+
+signal action_requested(action: Variant)
+signal pm_target_requested(building_idx: int)
+
+var game_state: Uw2GameState
+var art: Uw2ArtRegistry
+var messages: Uw2Messages
+var port_scene: Uw2PortScene
+var sea_scene: Uw2SeaScene
+
+var _input_locked: bool = false
+var _port_support_expanded: bool = false
+var _sea_stats_expanded: bool = true
+var _last_tl_key: String = ""
+var _last_tl_status_key: String = ""
+var _last_tr_key: String = ""
+var _last_pm_key: String = ""
+var _last_reach_key: String = ""
+var _last_reach_mask: int = 0
+var _last_reach_pos: Vector2i = Vector2i(-999, -999)
+var _last_bl_key: String = ""
+var _last_tools_key: String = ""
+var _last_sea_ctx_key: String = ""
+
+var _tl_btn: Button
+var _tl_portrait: TextureRect
+var _tl_date_lbl: Label
+var _tl_grid: GridContainer
+var _tl_status_strip: VBoxContainer
+
+var _tr_wrap: VBoxContainer
+var _tr_card: PanelContainer
+var _br_col: VBoxContainer
+var _tr_port_body: VBoxContainer
+var _tr_sea_box: HBoxContainer
+var _tr_sea_wind_lbl: Label
+var _tr_sea_cur_lbl: Label
+var _tr_sea_head_lbl: Label
+var _sea_wind_icon: Uw2VectorIcon
+var _sea_cur_icon: Uw2VectorIcon
+var _sea_head_icon: Uw2VectorIcon
+var _tr_port_name: Label
+var _tr_owner_pill: PanelContainer
+var _tr_owner_lbl: Label
+var _tr_region_lbl: Label
+var _tr_com_lbl: RichTextLabel
+var _tr_price_lbl: RichTextLabel
+var _tr_ind_lbl: RichTextLabel
+var _tr_eco_row1: HBoxContainer
+var _tr_eco_row2: HBoxContainer
+var _tr_build_pill: PanelContainer
+var _tr_build_lbl: Label
+var _tr_alert_lbl: Label
+var _tr_sup_wrap: VBoxContainer
+var _tr_sup_btn: Button
+var _tr_sup_grid: GridContainer
+
+var _pm_card: PanelContainer
+var _pm_grid: GridContainer
+var _sea_stats_toggle: Button
+var _sea_stats_grid: GridContainer
+var _sea_stat_rows: Array[Dictionary] = []
+var _pm_buttons: Array[Dictionary] = []
+
+var _bl_wrap: BoxContainer
+var _compass_card: PanelContainer
+var _compass_icon: Uw2VectorIcon
+var _map_btn: Button
+var _survey_btn: Button
+var _bl_mobile_mode: bool = false
+var _force_bl_mobile: int = -1
+var _sea_ctx_panel: PanelContainer
+var _sea_bar_panel: PanelContainer
+var _sea_ctx_row: HBoxContainer
+var _sea_bar_row: HBoxContainer
+var _cmd_buttons: Array[Button] = []
+
+func setup(p_state: Uw2GameState, p_art: Uw2ArtRegistry, p_msgs: Uw2Messages, p_scene: Uw2PortScene) -> void:
+	game_state = p_state
+	art = p_art
+	messages = p_msgs
+	port_scene = p_scene
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	offset_top = Uw2Shell.TOPBAR_H + 2.0
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_tl()
+	_build_tr()
+	_build_bl()
+	_build_br()
+	resized.connect(_auto_sync_bl_mobile)
+	_auto_sync_bl_mobile()
+	call_deferred("_auto_sync_bl_mobile")
+
+func set_input_locked(locked: bool) -> void:
+	_input_locked = locked
+	modulate = Color(1, 1, 1, 1)
+	Uw2Theme.clear_stale_hover_overrides(true)
+	for b in _cmd_buttons:
+		b.disabled = locked
+		b.modulate.a = 0.45 if locked else 1.0
+		b.mouse_default_cursor_shape = Control.CURSOR_ARROW if locked else Control.CURSOR_POINTING_HAND
+		if locked:
+			b.position.y = 0.0
+			Uw2Theme.reset_button_hover(b)
+	_tl_btn.disabled = locked
+	_tl_btn.modulate.a = 0.55 if locked else 1.0
+	_tl_btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if locked else Control.CURSOR_POINTING_HAND
+	if locked:
+		_tl_btn.position.y = 14.0
+		Uw2Theme.reset_button_hover(_tl_btn)
+	_tr_sup_btn.disabled = locked
+	_tr_sup_btn.modulate.a = 0.55 if locked else 1.0
+	_tr_sup_btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if locked else Control.CURSOR_POINTING_HAND
+	if locked:
+		Uw2Theme.reset_button_hover(_tr_sup_btn)
+	if _sea_stats_toggle != null:
+		_sea_stats_toggle.disabled = locked
+		_sea_stats_toggle.mouse_default_cursor_shape = Control.CURSOR_ARROW if locked else Control.CURSOR_POINTING_HAND
+		if locked:
+			Uw2Theme.reset_button_hover(_sea_stats_toggle)
+	for item in _pm_buttons:
+		var pb: Button = item["btn"]
+		if locked or (pb.is_hovered() and not pb.get_global_rect().has_point(pb.get_global_mouse_position())):
+			Uw2Theme.reset_button_hover(pb)
+	if not locked:
+		for b in _cmd_buttons:
+			if b.is_hovered() and not b.get_global_rect().has_point(b.get_global_mouse_position()):
+				Uw2Theme.reset_button_hover(b)
+	sync()
+
+func _tween_y(ctrl: Control, target_y: float, dur: float = 0.12) -> void:
+	Uw2Theme.animate_hover_lift(ctrl, target_y, dur)
+
+func _build_tl() -> void:
+	_tl_btn = Button.new()
+	_tl_btn.focus_mode = Control.FOCUS_NONE
+	_tl_btn.position = Vector2(16, 14)
+	_tl_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_tl_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_tl_btn.theme_type_variation = &"HudCardButton"
+	_tl_btn.mouse_entered.connect(func() -> void:
+		if not _input_locked and not _tl_btn.disabled:
+			_tween_y(_tl_btn, 13.0)
+	)
+	_tl_btn.mouse_exited.connect(func() -> void:
+		_tween_y(_tl_btn, 14.0)
+	)
+	_tl_btn.pressed.connect(func():
+		if not _input_locked:
+			action_requested.emit("lord")
+	)
+	add_child(_tl_btn)
+
+	var hbox := HBoxContainer.new()
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_theme_constant_override("separation", 12)
+	_tl_btn.add_child(hbox)
+
+	var pf := Uw2Theme.make_framed_image(null, Vector2(62, 78), 6, 1)
+	_tl_portrait = pf["img"]
+	hbox.add_child(pf["frame"])
+
+	var info := VBoxContainer.new()
+	info.custom_minimum_size = Vector2(258, 0)
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.add_theme_constant_override("separation", 6)
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	hbox.add_child(info)
+
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_theme_constant_override("separation", 8)
+	info.add_child(head)
+
+	_tl_date_lbl = Label.new()
+	_tl_date_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tl_date_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
+	_tl_date_lbl.add_theme_font_size_override("font_size", 15)
+	_tl_date_lbl.add_theme_color_override("font_color", Uw2Theme.SECTION_GOLD)
+	head.add_child(_tl_date_lbl)
+
+	var lord_pill := PanelContainer.new()
+	lord_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lord_pill.theme_type_variation = &"PillGold"
+	var lp_row := HBoxContainer.new()
+	lp_row.add_theme_constant_override("separation", 3)
+	lp_row.add_child(Uw2VectorIcon.new("crown", Vector2(12, 12), Uw2Theme.SECTION_GOLD))
+	var lp_lbl := Label.new()
+	lp_lbl.text = "主公"
+	lp_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
+	lp_lbl.add_theme_font_size_override("font_size", 11)
+	lp_lbl.add_theme_color_override("font_color", Uw2Theme.SECTION_GOLD)
+	lp_row.add_child(lp_lbl)
+	lord_pill.add_child(lp_row)
+	head.add_child(lord_pill)
+
+	_tl_grid = GridContainer.new()
+	_tl_grid.columns = 2
+	_tl_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tl_grid.add_theme_constant_override("h_separation", 12)
+	_tl_grid.add_theme_constant_override("v_separation", 5)
+	info.add_child(_tl_grid)
+
+	# Force button size fit
+	_tl_btn.custom_minimum_size = Vector2(360, 100)
+	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hbox.offset_left = 14
+	hbox.offset_right = -14
+	hbox.offset_top = 10
+	hbox.offset_bottom = -10
+
+	_tl_status_strip = VBoxContainer.new()
+	_tl_status_strip.position = Vector2(16, 122)
+	_tl_status_strip.custom_minimum_size = Vector2(360, 0)
+	_tl_status_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tl_status_strip.add_theme_constant_override("separation", 5)
+	_tl_status_strip.visible = false
+	add_child(_tl_status_strip)
+
+func _make_eco_rtl(expand: bool) -> RichTextLabel:
+	var rtl := RichTextLabel.new()
+	rtl.bbcode_enabled = true; rtl.fit_content = true; rtl.scroll_active = false
+	rtl.autowrap_mode = TextServer.AUTOWRAP_OFF; rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if expand:
+		rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rtl.add_theme_font_override("normal_font", Uw2Theme.build_font(false))
+	rtl.add_theme_font_override("bold_font", Uw2Theme.build_font(true))
+	rtl.add_theme_font_size_override("normal_font_size", 14)
+	rtl.add_theme_font_size_override("bold_font_size", 14)
+	rtl.add_theme_color_override("default_color", Uw2Theme.INK_DARK)
+	return rtl
+
+func _build_tr_sea_dials(tr_inner: VBoxContainer) -> void:
+	_tr_sea_box = HBoxContainer.new()
+	_tr_sea_box.visible = false
+	_tr_sea_box.add_theme_constant_override("separation", 6)
+	var dial_specs := [
+		["风向", "_tr_sea_wind_lbl", "_sea_wind_icon", Uw2Theme.SUCCESS_GREEN, 1.0],
+		["洋流", "_tr_sea_cur_lbl", "_sea_cur_icon", Uw2Theme.INFO_BLUE, 1.0],
+		["航向", "_tr_sea_head_lbl", "_sea_head_icon", Uw2Theme.DANGER_RED, 1.25],
+	]
+	for pair in dial_specs:
+		var vb := VBoxContainer.new()
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER; vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.size_flags_stretch_ratio = float(pair[4]); vb.add_theme_constant_override("separation", 3)
+		var hl := Label.new(); hl.text = str(pair[0]); hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hl.add_theme_font_size_override("font_size", 12); hl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+		var dial_cc := CenterContainer.new()
+		var dial := PanelContainer.new(); dial.custom_minimum_size = Vector2(26, 26); dial.theme_type_variation = &"HudDialCircle"
+		var cc := CenterContainer.new()
+		var ico := Uw2VectorIcon.new("dial_arrow", Vector2(18, 18), pair[3] as Color)
+		cc.add_child(ico); dial.add_child(cc); dial_cc.add_child(dial)
+		var vl := Label.new(); vl.text = "-"; vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vl.add_theme_font_override("font", Uw2Theme.build_font(true)); vl.add_theme_font_size_override("font_size", 14)
+		vl.add_theme_color_override("font_color", Uw2Theme.SECTION_GOLD if str(pair[0]) == "航向" else Uw2Theme.INK_DARK)
+		vb.add_child(hl); vb.add_child(dial_cc); vb.add_child(vl)
+		_tr_sea_box.add_child(vb)
+		set(str(pair[1]), vl); set(str(pair[2]), ico)
+	tr_inner.add_child(_tr_sea_box)
+
+func _build_tr_port_body(tr_inner: VBoxContainer) -> void:
+	_tr_port_body = VBoxContainer.new()
+	_tr_port_body.add_theme_constant_override("separation", 5)
+	tr_inner.add_child(_tr_port_body)
+	var body := _tr_port_body
+
+	var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 8); head.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_child(head)
+	_tr_port_name = Label.new(); _tr_port_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tr_port_name.add_theme_font_override("font", Uw2Theme.build_font(true)); _tr_port_name.add_theme_font_size_override("font_size", 19)
+	_tr_port_name.add_theme_color_override("font_color", Uw2Theme.INK_DARK); head.add_child(_tr_port_name)
+
+	_tr_owner_pill = PanelContainer.new(); _tr_owner_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER; _tr_owner_pill.theme_type_variation = &"HudOwnerPillGold"
+	_tr_owner_lbl = Label.new(); _tr_owner_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_tr_owner_lbl.add_theme_font_override("font", Uw2Theme.build_font(true)); _tr_owner_lbl.add_theme_font_size_override("font_size", 11)
+	_tr_owner_pill.add_child(_tr_owner_lbl); head.add_child(_tr_owner_pill)
+
+	_tr_region_lbl = Label.new()
+	_tr_region_lbl.add_theme_font_override("font", Uw2Theme.build_font(true)); _tr_region_lbl.add_theme_font_size_override("font_size", 13)
+	_tr_region_lbl.add_theme_color_override("font_color", Uw2Theme.SECTION_GOLD); head.add_child(_tr_region_lbl)
+
+	_tr_eco_row1 = HBoxContainer.new(); body.add_child(_tr_eco_row1)
+	_tr_com_lbl = _make_eco_rtl(true); _tr_eco_row1.add_child(_tr_com_lbl)
+	_tr_price_lbl = _make_eco_rtl(false); _tr_eco_row1.add_child(_tr_price_lbl)
+
+	_tr_eco_row2 = HBoxContainer.new(); body.add_child(_tr_eco_row2)
+	_tr_ind_lbl = _make_eco_rtl(true); _tr_eco_row2.add_child(_tr_ind_lbl)
+	_tr_build_pill = PanelContainer.new(); _tr_build_pill.visible = false; _tr_build_pill.theme_type_variation = &"PillOk"
+	_tr_build_lbl = Label.new()
+	_tr_build_lbl.add_theme_font_override("font", Uw2Theme.build_font(true)); _tr_build_lbl.add_theme_font_size_override("font_size", 12)
+	_tr_build_lbl.add_theme_color_override("font_color", Uw2Theme.SUCCESS_GREEN)
+	_tr_build_pill.add_child(_tr_build_lbl); _tr_eco_row2.add_child(_tr_build_pill)
+
+	var alert_wrap := VBoxContainer.new(); alert_wrap.visible = false; alert_wrap.add_theme_constant_override("separation", 5)
+	alert_wrap.add_child(Uw2WorkbenchShell.make_dashed_divider(Color(0.722, 0.239, 0.239, 0.28)))
+	_tr_alert_lbl = Label.new(); _tr_alert_lbl.visible = false; _tr_alert_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tr_alert_lbl.add_theme_font_size_override("font_size", 11); _tr_alert_lbl.add_theme_color_override("font_color", Uw2Theme.NOTICE_DANGER_TITLE)
+	alert_wrap.add_child(_tr_alert_lbl); body.add_child(alert_wrap)
+
+	_tr_sup_wrap = VBoxContainer.new(); _tr_sup_wrap.add_theme_constant_override("separation", 6)
+	_tr_sup_wrap.add_child(Uw2WorkbenchShell.make_dashed_divider(Color(0.604, 0.467, 0.220, 0.30)))
+	body.add_child(_tr_sup_wrap)
+
+	_tr_sup_btn = Button.new(); _tr_sup_btn.focus_mode = Control.FOCUS_NONE; _tr_sup_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_tr_sup_btn.text = "各国支持度 ▾"; _tr_sup_btn.theme_type_variation = &"HudToggleButton"; _tr_sup_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_tr_sup_btn.pressed.connect(func():
+		if _input_locked: return
+		_port_support_expanded = not _port_support_expanded; _last_tr_key = ""; sync()
+		if _port_support_expanded and _tr_sup_grid.visible and not Uw2Theme.is_headless() and is_inside_tree():
+			_tr_sup_grid.modulate.a = 0.0
+			create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(_tr_sup_grid, "modulate:a", 1.0, 0.16)
+	)
+	_tr_sup_wrap.add_child(_tr_sup_btn)
+
+	_tr_sup_grid = GridContainer.new(); _tr_sup_grid.columns = 2; _tr_sup_grid.visible = false
+	_tr_sup_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tr_sup_grid.add_theme_constant_override("h_separation", 12); _tr_sup_grid.add_theme_constant_override("v_separation", 5)
+	_tr_sup_wrap.add_child(_tr_sup_grid)
+
+func _build_tr_pm_card(tr_wrap: VBoxContainer) -> void:
+	_pm_card = PanelContainer.new(); _pm_card.custom_minimum_size = Vector2(356, 0); _pm_card.theme_type_variation = &"HudCardCompact"
+	tr_wrap.add_child(_pm_card)
+	var pm_outer := VBoxContainer.new(); pm_outer.add_theme_constant_override("separation", 6); _pm_card.add_child(pm_outer)
+
+	_sea_stats_toggle = Button.new(); _sea_stats_toggle.focus_mode = Control.FOCUS_NONE; _sea_stats_toggle.visible = false
+	_sea_stats_toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; _sea_stats_toggle.text = "船况详情 ▾"
+	_sea_stats_toggle.theme_type_variation = &"HudToggleButton"; _sea_stats_toggle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_sea_stats_toggle.pressed.connect(func():
+		if _input_locked: return
+		_sea_stats_expanded = not _sea_stats_expanded; _last_pm_key = ""; sync()
+		if _sea_stats_expanded and _sea_stats_grid.visible and not Uw2Theme.is_headless() and is_inside_tree():
+			_sea_stats_grid.modulate.a = 0.0
+			create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(_sea_stats_grid, "modulate:a", 1.0, 0.16)
+	)
+	pm_outer.add_child(_sea_stats_toggle)
+
+	_sea_stats_grid = GridContainer.new(); _sea_stats_grid.columns = 2; _sea_stats_grid.visible = false
+	_sea_stats_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sea_stats_grid.add_theme_constant_override("h_separation", 10); _sea_stats_grid.add_theme_constant_override("v_separation", 6)
+	pm_outer.add_child(_sea_stats_grid)
+	for s_name in ["转向力", "推进力", "耐久度", "吃水量", "瞭望范围", "水手", "船舰状态"]:
+		var svb := VBoxContainer.new(); svb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; svb.add_theme_constant_override("separation", 3)
+		var sh := HBoxContainer.new()
+		var sk_lbl := Label.new(); sk_lbl.text = s_name; sk_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sk_lbl.add_theme_font_override("font", Uw2Theme.build_font(true)); sk_lbl.add_theme_font_size_override("font_size", 12); sk_lbl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+		var sv_lbl := Label.new(); sv_lbl.text = "-"
+		sv_lbl.add_theme_font_override("font", Uw2Theme.build_font(true)); sv_lbl.add_theme_font_size_override("font_size", 12); sv_lbl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+		sh.add_child(sk_lbl); sh.add_child(sv_lbl)
+		var pb := ProgressBar.new(); pb.show_percentage = false; pb.min_value = 0.0; pb.max_value = 100.0; pb.value = 0.0
+		pb.custom_minimum_size = Vector2(0, 6); pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pb.theme_type_variation = &"Uw2BarGold"
+		svb.add_child(sh); svb.add_child(pb); _sea_stats_grid.add_child(svb)
+		_sea_stat_rows.append({"val_lbl": sv_lbl, "bar": pb})
+
+	_pm_grid = GridContainer.new(); _pm_grid.columns = 4; _pm_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pm_grid.add_theme_constant_override("h_separation", 5); _pm_grid.add_theme_constant_override("v_separation", 5)
+	pm_outer.add_child(_pm_grid)
+
+	for k in range(12):
+		var btn := Button.new(); btn.focus_mode = Control.FOCUS_NONE; btn.custom_minimum_size = Vector2(79, 46)
+		btn.theme_type_variation = &"HudPortBtn"; btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var dot := Panel.new(); dot.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		dot.offset_left = -10; dot.offset_right = -4; dot.offset_top = 4; dot.offset_bottom = 10
+		dot.theme_type_variation = &"PortOpenDot"; dot.mouse_filter = Control.MOUSE_FILTER_IGNORE; btn.add_child(dot)
+		var vb := VBoxContainer.new(); vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER; vb.mouse_filter = Control.MOUSE_FILTER_IGNORE; vb.add_theme_constant_override("separation", 3)
+		btn.add_child(vb)
+		var ic_wrap := CenterContainer.new(); ic_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ico := Uw2VectorIcon.new("bld_%d" % k, Vector2(15, 15), Uw2Theme.NOTICE_INFO_TITLE)
+		ic_wrap.add_child(ico); vb.add_child(ic_wrap)
+		var lbl := Label.new(); lbl.text = BLD_NAMES[k]; lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_override("font", Uw2Theme.build_font(true)); lbl.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_color_override("font_color", Uw2Theme.INK_DARK); lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE; vb.add_child(lbl)
+		var idx := k
+		btn.pressed.connect(func():
+			if _input_locked: return
+			Uw2Theme.reset_button_hover(btn); pm_target_requested.emit(idx)
+		)
+		_pm_grid.add_child(btn)
+		_pm_buttons.append({"btn": btn, "dot": dot, "lbl": lbl, "vb": vb, "ico": ico})
+
+func _build_tr() -> void:
+	var tr_wrap := VBoxContainer.new()
+	_tr_wrap = tr_wrap
+	tr_wrap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	tr_wrap.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	tr_wrap.offset_left = -372; tr_wrap.offset_right = -16; tr_wrap.offset_top = 14
+	tr_wrap.custom_minimum_size = Vector2(356, 0); tr_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr_wrap.add_theme_constant_override("separation", 8)
+	add_child(tr_wrap)
+
+	_tr_card = PanelContainer.new(); _tr_card.custom_minimum_size = Vector2(356, 0); _tr_card.theme_type_variation = &"HudCard"
+	tr_wrap.add_child(_tr_card)
+	var tr_inner := VBoxContainer.new(); tr_inner.add_theme_constant_override("separation", 5); _tr_card.add_child(tr_inner)
+
+	_build_tr_sea_dials(tr_inner)
+	_build_tr_port_body(tr_inner)
+	_build_tr_pm_card(tr_wrap)
+
+func _build_bl() -> void:
+	_bl_wrap = HBoxContainer.new()
+	_bl_wrap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_bl_wrap.offset_left = 16
+	_bl_wrap.offset_bottom = -16
+	_bl_wrap.offset_top = -94
+	_bl_wrap.alignment = BoxContainer.ALIGNMENT_END
+	_bl_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bl_wrap.add_theme_constant_override("separation", 10)
+	add_child(_bl_wrap)
+
+	_compass_card = PanelContainer.new()
+	_compass_card.custom_minimum_size = Vector2(78, 78)
+	_compass_card.theme_type_variation = &"HudCompassCard"
+	_compass_icon = Uw2VectorIcon.new("compass", Vector2(60, 60))
+	_compass_card.add_child(_compass_icon)
+	_bl_wrap.add_child(_compass_card)
+
+	var tools := HBoxContainer.new()
+	tools.name = "BlTools"
+	tools.size_flags_vertical = Control.SIZE_SHRINK_END
+	tools.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tools.add_theme_constant_override("separation", 8)
+	_bl_wrap.add_child(tools)
+
+	var map_slot := Control.new()
+	map_slot.custom_minimum_size = Vector2(88, 36)
+	map_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_btn = _make_hud_icon_btn("航海图", "map", "航海图 (M)")
+	_map_btn.size = Vector2(88, 36)
+	_map_btn.mouse_entered.connect(func() -> void:
+		if not _input_locked and not _map_btn.disabled:
+			_tween_y(_map_btn, -1.0)
+	)
+	_map_btn.mouse_exited.connect(func() -> void:
+		_tween_y(_map_btn, 0.0)
+	)
+	_map_btn.pressed.connect(func():
+		if not _input_locked:
+			action_requested.emit("map")
+	)
+	map_slot.add_child(_map_btn)
+	tools.add_child(map_slot)
+
+	var surv_slot := Control.new()
+	surv_slot.custom_minimum_size = Vector2(88, 36)
+	surv_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	surv_slot.visible = false
+	_survey_btn = _make_hud_icon_btn("测位", "survey", "测量经纬度")
+	_survey_btn.size = Vector2(88, 36)
+	_survey_btn.visible = false
+	_survey_btn.visibility_changed.connect(func() -> void:
+		if is_instance_valid(surv_slot):
+			surv_slot.visible = _survey_btn.visible
+	)
+	_survey_btn.mouse_entered.connect(func() -> void:
+		if not _input_locked and not _survey_btn.disabled:
+			_tween_y(_survey_btn, -1.0)
+	)
+	_survey_btn.mouse_exited.connect(func() -> void:
+		_tween_y(_survey_btn, 0.0)
+	)
+	_survey_btn.pressed.connect(func():
+		if not _input_locked:
+			action_requested.emit("survey")
+	)
+	surv_slot.add_child(_survey_btn)
+	tools.add_child(surv_slot)
+
+func _auto_sync_bl_mobile() -> void:
+	if _force_bl_mobile >= 0:
+		_apply_bl_mobile(_force_bl_mobile == 1)
+		return
+	var is_mobile_env := OS.has_feature("android") or OS.has_feature("ios") or DisplayServer.is_touchscreen_available()
+	var vp_w := size.x if size.x > 0.0 else (get_viewport_rect().size.x if is_inside_tree() else 1280.0)
+	_apply_bl_mobile(is_mobile_env or vp_w <= 980.0)
+
+func set_mobile_layout(on: bool) -> void:
+	_force_bl_mobile = 1 if on else 0
+	_apply_bl_mobile(on)
+
+func is_mobile_layout() -> bool:
+	return _bl_mobile_mode
+
+func _apply_bl_mobile(on: bool) -> void:
+	var prev_mob := _bl_mobile_mode
+	_bl_mobile_mode = on
+	if on and not prev_mob:
+		_sea_stats_expanded = false
+	elif not on:
+		_sea_stats_expanded = true
+	if _bl_wrap == null or _compass_card == null or _compass_icon == null:
+		return
+	var tools := _bl_wrap.get_node_or_null("BlTools") as HBoxContainer
+	if tools == null:
+		return
+	var want_vertical := on
+	var is_vertical := _bl_wrap is VBoxContainer
+	if want_vertical != is_vertical:
+		var new_wrap: BoxContainer = VBoxContainer.new() if want_vertical else HBoxContainer.new()
+		new_wrap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+		new_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		new_wrap.alignment = BoxContainer.ALIGNMENT_END
+		var parent := _bl_wrap.get_parent()
+		var idx := _bl_wrap.get_index()
+		_compass_card.reparent(new_wrap)
+		tools.reparent(new_wrap)
+		parent.remove_child(_bl_wrap)
+		_bl_wrap.queue_free()
+		parent.add_child(new_wrap)
+		parent.move_child(new_wrap, idx)
+		_bl_wrap = new_wrap
+	var safe := Uw2Theme.get_safe_area_insets(get_viewport() if is_inside_tree() else null)
+	var s_l := float(safe["left"])
+	var s_r := float(safe["right"])
+	var s_b := float(safe["bottom"])
+	var edge_x := 8.0 if on else 16.0
+	var edge_y := 8.0 if on else 14.0
+	if is_instance_valid(_tl_btn):
+		_tl_btn.position.x = edge_x + s_l
+		_tl_btn.position.y = edge_y
+	if is_instance_valid(_tl_status_strip):
+		_tl_status_strip.position.x = edge_x + s_l
+	var vp_w_cur := size.x if size.x > 0.0 else (get_viewport_rect().size.x if is_inside_tree() else 1280.0)
+	var tr_w := clampf(vp_w_cur * 0.34, 248.0, 296.0) if on else 356.0
+	# Shrink children BEFORE resizing _tr_wrap so Control.set_size() does not clamp against stale desktop min-width (356px).
+	if is_instance_valid(_pm_grid):
+		_pm_grid.add_theme_constant_override("h_separation", 3 if on else 5)
+		_pm_grid.add_theme_constant_override("v_separation", 3 if on else 5)
+	for pm_item in _pm_buttons:
+		var pbtn: Button = pm_item["btn"]
+		var plbl: Label = pm_item["lbl"]
+		var pvb: VBoxContainer = pm_item.get("vb", null)
+		var pico: Control = pm_item.get("ico", null)
+		if is_instance_valid(pbtn):
+			pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if on else Control.SIZE_SHRINK_BEGIN
+			pbtn.custom_minimum_size = Vector2(0, 40) if on else Vector2(79, 46)
+		if is_instance_valid(pico):
+			pico.custom_minimum_size = Vector2(14, 14) if on else Vector2(15, 15)
+		if is_instance_valid(pvb):
+			pvb.add_theme_constant_override("separation", 1 if on else 2)
+			pvb.offset_top = 5 if on else 3
+			pvb.offset_bottom = 0
+		if is_instance_valid(plbl):
+			plbl.add_theme_font_size_override("font_size", 12)
+	if is_instance_valid(_tr_port_name):
+		_tr_port_name.add_theme_font_size_override("font_size", 19)
+	if is_instance_valid(_tr_card):
+		_tr_card.custom_minimum_size = Vector2(tr_w, 0)
+	if is_instance_valid(_pm_card):
+		_pm_card.custom_minimum_size = Vector2(tr_w, 0)
+	if is_instance_valid(_tr_wrap):
+		_tr_wrap.custom_minimum_size = Vector2(tr_w, 0)
+		_tr_wrap.offset_right = -(edge_x + s_r)
+		_tr_wrap.offset_left = _tr_wrap.offset_right - tr_w
+		_tr_wrap.offset_top = edge_y
+		_tr_wrap.size.x = tr_w
+		_tr_wrap.add_theme_constant_override("separation", 4 if on else 8)
+	for rtl_eco in [_tr_com_lbl, _tr_price_lbl, _tr_ind_lbl]:
+		if is_instance_valid(rtl_eco):
+			rtl_eco.add_theme_font_size_override("normal_font_size", 14)
+			rtl_eco.add_theme_font_size_override("bold_font_size", 14)
+	if on != prev_mob:
+		_last_tr_key = ""
+	if is_instance_valid(_br_col):
+		var br_r := -(edge_x + s_r)
+		var br_b := -((6.0 if on else 16.0) + s_b)
+		_br_col.offset_right = br_r
+		_br_col.offset_left = br_r
+		_br_col.offset_bottom = br_b
+		_br_col.offset_top = br_b
+		_br_col.add_theme_constant_override("separation", 5 if on else 8)
+	var cmd_sz := Vector2(68, 30) if on else Vector2(102, 42)
+	for cbtn in _cmd_buttons:
+		if is_instance_valid(cbtn):
+			cbtn.custom_minimum_size = cmd_sz
+			cbtn.size = cmd_sz
+			cbtn.remove_theme_font_size_override("font_size")
+			var cslot := cbtn.get_parent() as Control
+			if cslot != null:
+				cslot.custom_minimum_size = cmd_sz
+	if on:
+		# Mobile : column-reverse (tools above 44x44 compass at left:8+safe bottom:6+safe),
+		# clearing room at left:60+safe bottom:6+safe for 方向盘 + 右键/返回 pills and D-pad above!
+		_bl_wrap.offset_left = 8.0 + s_l
+		_bl_wrap.offset_bottom = -(6.0 + s_b)
+		_bl_wrap.offset_top = -(90.0 + s_b)
+		_bl_wrap.add_theme_constant_override("separation", 4)
+		_bl_wrap.move_child(tools, 0)
+		_bl_wrap.move_child(_compass_card, 1)
+		_compass_card.custom_minimum_size = Vector2(44, 44)
+		_compass_card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_compass_icon.custom_minimum_size = Vector2(34, 34)
+		tools.add_theme_constant_override("separation", 4)
+		for b in [_map_btn, _survey_btn]:
+			if b != null:
+				b.add_theme_font_size_override("font_size", 11)
+				b.add_theme_constant_override("h_separation", 4)
+				b.custom_minimum_size = Vector2(0, 28)
+				var bw := maxf(68.0, ceilf(b.get_combined_minimum_size().x) + 2.0)
+				b.custom_minimum_size = Vector2(bw, 28)
+				b.size = Vector2(bw, 28)
+				var slot := b.get_parent() as Control
+				if slot != null:
+					slot.custom_minimum_size = Vector2(bw, 28)
+	else:
+		_bl_wrap.offset_left = 16.0 + s_l
+		_bl_wrap.offset_bottom = -(16.0 + s_b)
+		_bl_wrap.offset_top = -(94.0 + s_b)
+		_bl_wrap.add_theme_constant_override("separation", 10)
+		_bl_wrap.move_child(_compass_card, 0)
+		_bl_wrap.move_child(tools, 1)
+		_compass_card.custom_minimum_size = Vector2(78, 78)
+		_compass_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_compass_icon.custom_minimum_size = Vector2(60, 60)
+		tools.add_theme_constant_override("separation", 8)
+		for b in [_map_btn, _survey_btn]:
+			if b != null:
+				b.remove_theme_font_size_override("font_size")
+				b.add_theme_constant_override("h_separation", 6)
+				b.custom_minimum_size = Vector2(0, 36)
+				var bw := maxf(88.0, ceilf(b.get_combined_minimum_size().x) + 2.0)
+				b.custom_minimum_size = Vector2(bw, 36)
+				b.size = Vector2(bw, 36)
+				var slot := b.get_parent() as Control
+				if slot != null:
+					slot.custom_minimum_size = Vector2(bw, 36)
+
+func _make_hud_icon_btn(txt: String, ico: String, _tip: String) -> Button:
+	var btn := Button.new()
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.text = txt
+	btn.icon = Uw2VectorIcon.make_texture(ico, 14, Uw2Theme.INK_WARM)
+	btn.add_theme_constant_override("h_separation", 6)
+	btn.theme_type_variation = &"HudIconButton"
+	btn.custom_minimum_size = Vector2(88, 36)
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	return btn
+
+func _build_br() -> void:
+	var br_col := VBoxContainer.new()
+	_br_col = br_col
+	br_col.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	br_col.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	br_col.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	br_col.offset_right = -16
+	br_col.offset_bottom = -16
+	br_col.offset_left = -16
+	br_col.offset_top = -16
+	br_col.alignment = BoxContainer.ALIGNMENT_END
+	br_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	br_col.add_theme_constant_override("separation", 8)
+	add_child(br_col)
+
+	_sea_ctx_panel = PanelContainer.new()
+	_sea_ctx_panel.visible = false
+	_sea_ctx_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sea_ctx_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_sea_ctx_panel.theme_type_variation = &"HudCardDark"
+	br_col.add_child(_sea_ctx_panel)
+
+	_sea_ctx_row = HBoxContainer.new()
+	_sea_ctx_row.alignment = BoxContainer.ALIGNMENT_END
+	_sea_ctx_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sea_ctx_row.add_theme_constant_override("separation", 8)
+	_sea_ctx_panel.add_child(_sea_ctx_row)
+
+	_sea_bar_panel = PanelContainer.new()
+	_sea_bar_panel.visible = false
+	_sea_bar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sea_bar_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_sea_bar_panel.theme_type_variation = &"HudCardDark"
+	br_col.add_child(_sea_bar_panel)
+
+	_sea_bar_row = HBoxContainer.new()
+	_sea_bar_row.alignment = BoxContainer.ALIGNMENT_END
+	_sea_bar_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sea_bar_row.add_theme_constant_override("separation", 6)
+	_sea_bar_panel.add_child(_sea_bar_row)
+
+	var br_wrap := HBoxContainer.new()
+	br_wrap.size_flags_horizontal = Control.SIZE_SHRINK_END
+	br_wrap.alignment = BoxContainer.ALIGNMENT_END
+	br_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	br_wrap.add_theme_constant_override("separation", 10)
+	br_col.add_child(br_wrap)
+
+	for spec in [["情报", "info"], ["经营", "manage"], ["随身物", "belongings"]]:
+		var slot := Control.new()
+		slot.custom_minimum_size = Vector2(102, 42)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var btn := Button.new()
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.text = str(spec[0])
+		btn.size = Vector2(102, 42)
+		btn.custom_minimum_size = Vector2(102, 42)
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		btn.theme_type_variation = &"HudCmdButton"
+		var act := str(spec[1])
+		btn.mouse_entered.connect(func() -> void:
+			if not _input_locked and not btn.disabled:
+				_tween_y(btn, -1.0)
+		)
+		btn.mouse_exited.connect(func() -> void:
+			_tween_y(btn, 0.0)
+		)
+		btn.pressed.connect(func():
+			if not _input_locked:
+				action_requested.emit(act)
+		)
+		slot.add_child(btn)
+		br_wrap.add_child(slot)
+		_cmd_buttons.append(btn)
+
+func sync() -> void:
+	if game_state == null or port_scene == null:
+		return
+	var at_sea := game_state.get_global("port", null) == null
+	var P := port_scene.port if not at_sea else 255
+	if not at_sea and P >= Uw2WorldHelpers.TOTAL_PORTS:
+		return
+	var hero_id := int(game_state.get_global("hero", 0))
+	var yr := int(game_state.get_global("year", 0))
+	var mo := int(game_state.get_global("month", 0))
+	var dy := int(game_state.get_global("day", 0))
+	var t := int(game_state.get_global("time", 24)) if at_sea else port_scene.time_slot
+	@warning_ignore("integer_division")
+	var hh := ((int(t / 3) + 11) % 12) + 1
+	var mm := "%02d" % ((t % 3) * 20)
+	var ap := "PM" if t >= 36 else "AM"
+	var date_txt := "A.D.%d %d %d" % [yr + 1501, mo + 1, dy + 1] if at_sea else "A.D.%d %d %d  %d:%s%s" % [yr + 1501, mo + 1, dy + 1, hh, mm, ap]
+	var hd: Dictionary = game_state.get_hero_data()
+	var fame := maxi(int(hd.get("tradeFame", 0)), maxi(int(hd.get("pirateFame", 0)), int(hd.get("adventureFame", 0))))
+	var money := int(game_state.get_global("money", 0))
+	@warning_ignore("integer_division")
+	var bars := int(money / 10000)
+	var gold := money % 10000
+	var sup_water := 0
+	var sup_food := 0
+	var sup_mat := 0
+	var sup_shot := 0
+	if at_sea:
+		var hfl: Dictionary = sea_scene.hero_fl() if sea_scene != null else {}
+		for i in range(Uw2Flags.FLEET_SHIPS):
+			var slot := Uw2WorldHelpers.fleet_ship_slot(hfl, i)
+			if (int(slot.get("flags", 0)) & Uw2Flags.ShipSlotFlag["STATE_MASK"]) != Uw2Flags.ShipSlotFlag["ACTIVE"]:
+				continue
+			var cs := game_state.crew_slot(i)
+			if cs.is_empty():
+				continue
+			sup_water += int(cs.get("water", 0))
+			sup_food += int(cs.get("food", 0))
+			sup_mat += int(cs.get("material", 0))
+			sup_shot += int(cs.get("ammo", 0))
+		@warning_ignore("integer_division")
+		sup_water = int(sup_water / 10)
+		@warning_ignore("integer_division")
+		sup_food = int(sup_food / 10)
+
+	var tl_key := "%s|%d|%s|%d|%d|%d|%d,%d,%d,%d" % [
+		"S" if at_sea else "P", hero_id, date_txt, fame, bars, gold, sup_water, sup_food, sup_mat, sup_shot
+	]
+	if tl_key != _last_tl_key:
+		_last_tl_key = tl_key
+		var hero_rec: Dictionary = game_state.get_person(hero_id)
+		_tl_portrait.texture = art.get_person_portrait_texture(Uw2WorldHelpers.person_portrait(hero_rec), game_state.is_gaiden, hero_id)
+		_tl_date_lbl.text = date_txt
+		if _tl_grid.get_child_count() != (4 if at_sea else 3):
+			for ch in _tl_grid.get_children():
+				_tl_grid.remove_child(ch)
+				ch.queue_free()
+			if at_sea:
+				for k_s in ["水", "粮食", "物资", "炮弹"]:
+					_add_stat_pair(_tl_grid, k_s, "-", Uw2Theme.INK_DARK)
+			else:
+				for k_p in ["声望", "金块", "金币"]:
+					_add_stat_pair(_tl_grid, k_p, "-", Uw2Theme.INK_DARK)
+		if at_sea:
+			_set_stat_pair(_tl_grid, 0, "水", str(sup_water), Uw2Theme.DANGER_RED if sup_water <= 10 else Uw2Theme.INFO_BLUE)
+			_set_stat_pair(_tl_grid, 1, "粮食", str(sup_food), Uw2Theme.DANGER_RED if sup_food <= 10 else Uw2Theme.SUCCESS_GREEN)
+			_set_stat_pair(_tl_grid, 2, "物资", str(sup_mat), Uw2Theme.INK_DARK)
+			_set_stat_pair(_tl_grid, 3, "炮弹", str(sup_shot), Uw2Theme.INK_DARK)
+		else:
+			_set_stat_pair(_tl_grid, 0, "声望", str(fame), Uw2Theme.INK_DARK)
+			_set_stat_pair(_tl_grid, 1, "金块", str(bars), Uw2Theme.RARE_GOLD)
+			_set_stat_pair(_tl_grid, 2, "金币", str(gold), Uw2Theme.RARE_GOLD)
+
+	_sync_tl_status_strip(at_sea)
+	if at_sea:
+		_sync_sea_panels()
+		return
+	_tr_sea_box.visible = false
+	_tr_port_body.visible = true
+	_sea_stats_toggle.visible = false
+	_sea_stats_grid.visible = false
+	_pm_grid.visible = true
+	_sea_ctx_panel.visible = false
+	_sea_bar_panel.visible = false
+	_survey_btn.visible = false
+	# TR port panel
+	var pr: Dictionary = game_state.get_port(P)
+	var port_name := Uw2TextUtil.clean_text(str(pr.get("name", "")))
+	var eco: Dictionary = game_state.get_port_economy(P) if P < 100 else {}
+	var region_name := "补给港"
+	if not eco.is_empty() and messages != null:
+		region_name = messages.message_string(Uw2MessageId.IBERIA_REGION + int(eco.get("priceRegion", 0))).strip_edges()
+	var owner_idx := (int(pr.get("region", 0)) & int(Uw2Flags.PortRegion["OWNER_MASK"])) if P < 100 else 6
+	var nat_name := port_scene.nations[owner_idx] if owner_idx < port_scene.nations.size() else ""
+	var standings: Variant = hd.get("countryStanding", [])
+	var standing := int(standings[owner_idx]) if (standings is Array and owner_idx < standings.size()) else 100
+	var disguised := owner_idx == 2 and Uw2WorldHelpers.is_miranda_ottoman_disguised(game_state)
+	var is_alert := owner_idx < Uw2WorldHelpers.TOTAL_COUNTRIES and not disguised and standing < 80
+	var badge_txt := "中立港" if owner_idx >= Uw2WorldHelpers.TOTAL_COUNTRIES else (
+		"%s · ⚠ 警戒" % (nat_name if not nat_name.is_empty() else "他国") if is_alert else (
+			"%s · 伪装" % (nat_name if not nat_name.is_empty() else "奥斯曼") if disguised else "%s同盟" % (nat_name if not nat_name.is_empty() else "本国")
+		)
+	)
+	var com := int(eco.get("commerce", 0)) if not eco.is_empty() else 0
+	var ind := int(eco.get("industry", 0)) if not eco.is_empty() else 0
+	var com_inv := int(eco.get("commerceInvest", 0)) if not eco.is_empty() else 0
+	var ind_inv := int(eco.get("industryInvest", 0)) if not eco.is_empty() else 0
+	var avg_price := 100
+	if not eco.is_empty():
+		var prices: Variant = eco.get("prices", [])
+		if prices is Array and prices.size() >= 10:
+			var s := 0
+			for i in range(10):
+				s += int(prices[i])
+			@warning_ignore("integer_division")
+			avg_price = int(s / 10) + 50
+	var eco_extra: Dictionary = Uw2WorldHelpers.get_port_eco_extra(eco) if not eco.is_empty() else {}
+	var bdays: Variant = eco_extra.get("buildDays", null)
+	var inf_vals: Array[int] = []
+	if not eco.is_empty() and not is_alert:
+		var inf_arr: Variant = eco.get("influence", [])
+		for i in range(Uw2WorldHelpers.TOTAL_COUNTRIES):
+			inf_vals.append(int(inf_arr[i]) if (inf_arr is Array and i < inf_arr.size()) else 0)
+	var show_sup := (not eco.is_empty()) and (not is_alert) and _port_support_expanded
+	var tr_key := "%d|%s|%s|%s|%s|%d|%d|%d|%d|%d|%s" % [P, port_name, region_name, badge_txt, str(bdays), com, ind, com_inv, ind_inv, avg_price, str(inf_vals) if show_sup else "C"]
+	if tr_key != _last_tr_key:
+		_last_tr_key = tr_key
+		_tr_port_name.text = port_name
+		_tr_region_lbl.text = region_name
+		_tr_owner_lbl.text = badge_txt
+		if owner_idx >= Uw2WorldHelpers.TOTAL_COUNTRIES:
+			_tr_owner_pill.theme_type_variation = &"HudOwnerPillNeutral"
+			_tr_owner_lbl.add_theme_color_override("font_color", Uw2Theme.NAVY_SLATE)
+		elif is_alert:
+			_tr_owner_pill.theme_type_variation = &"HudOwnerPillErr"
+			_tr_owner_lbl.add_theme_color_override("font_color", Uw2Theme.NOTICE_DANGER_TITLE)
+		else:
+			_tr_owner_pill.theme_type_variation = &"HudOwnerPillGold"
+			_tr_owner_lbl.add_theme_color_override("font_color", Uw2Theme.NOTICE_INFO_TITLE)
+		var has_eco := not eco.is_empty()
+		_tr_eco_row1.visible = has_eco
+		_tr_eco_row2.visible = has_eco
+		if has_eco:
+			_tr_com_lbl.text = "商业 [b]%d[/b] [font_size=12][color=#7a4e10](投资 %d)[/color][/font_size]" % [com, com_inv]
+			_tr_price_lbl.text = "物价 [b][color=#8a5d17]%d%%[/color][/b]" % avg_price
+			_tr_ind_lbl.text = "工业 [b]%d[/b] [font_size=12][color=#7a4e10](投资 %d)[/color][/font_size]" % [ind, ind_inv]
+			if bdays != null and int(bdays) != Uw2Flags.EMPTY_SLOT:
+				_tr_build_pill.visible = true
+				_tr_build_lbl.text = "造船 剩%d天" % int(bdays) if int(bdays) > 0 else "新船完工"
+			else:
+				_tr_build_pill.visible = false
+		else:
+			_tr_build_pill.visible = false
+		var show_alert := has_eco and is_alert
+		_tr_alert_lbl.visible = show_alert
+		if _tr_alert_lbl.get_parent() is Control:
+			(_tr_alert_lbl.get_parent() as Control).visible = show_alert
+		if is_alert:
+			_tr_alert_lbl.text = "⚠ 声望不足 80，进店可能遭盘查（支持度需入旅馆打探）"
+		_tr_sup_wrap.visible = (not eco.is_empty()) and (not is_alert)
+		_tr_sup_btn.text = "收起各国支持度 ▴" if _port_support_expanded else "各国支持度 ▾"
+		_tr_sup_grid.visible = show_sup
+		for ch in _tr_sup_grid.get_children():
+			ch.queue_free()
+		if show_sup:
+			_tr_sup_grid.add_theme_constant_override("h_separation", 8 if _bl_mobile_mode else 12)
+			for i in range(inf_vals.size()):
+				var nn := port_scene.nations[i] if i < port_scene.nations.size() else ("国%d" % (i + 1))
+				var is_own := owner_idx == i
+				var row_box := VBoxContainer.new()
+				row_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				row_box.add_theme_constant_override("separation", 2)
+				var h := HBoxContainer.new()
+				var nl := Label.new()
+				nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				nl.text = nn + (" ★" if is_own else "")
+				nl.add_theme_font_size_override("font_size", 12)
+				nl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+				var pl := Label.new()
+				pl.text = "%d%%" % inf_vals[i]
+				pl.add_theme_font_override("font", Uw2Theme.build_font(true))
+				pl.add_theme_font_size_override("font_size", 12)
+				pl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+				h.add_child(nl)
+				h.add_child(pl)
+				row_box.add_child(h)
+				var pb := ProgressBar.new()
+				pb.show_percentage = false
+				pb.custom_minimum_size = Vector2(0, 5)
+				pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				pb.max_value = 100
+				pb.value = mini(100, inf_vals[i])
+				pb.theme_type_variation = &"Uw2BarGold" if is_own else &"Uw2BarGreen"
+				row_box.add_child(pb)
+				_tr_sup_grid.add_child(row_box)
+
+	# 12 Building Grid
+	var present_mask := 0
+	var open_mask := 0
+	for k in range(12):
+		if not Uw2PortMove.present(port_scene, k):
+			continue
+		present_mask |= 1 << k
+		if port_scene.is_open(k):
+			open_mask |= 1 << k
+	var guard_key := "N"
+	if not port_scene.night():
+		var gparts: PackedStringArray = []
+		for bi in range(4, 8):
+			var np := port_scene.npc(bi)
+			if int(np["d"]) == 2:
+				gparts.append("%d,%d" % [int(np["x"]), int(np["y"])])
+		guard_key = ";".join(gparts)
+	var cur_wx := port_scene.vx + port_scene.hx
+	var cur_wy := port_scene.vy + port_scene.hy
+	var jumped := maxi(absi(cur_wx - _last_reach_pos.x), absi(cur_wy - _last_reach_pos.y)) > 2
+	var reach_key := "%s|%d|%d|%d|%d|%s" % ["G" if game_state.is_gaiden else "U", P, port_scene.ground_map_version, present_mask, open_mask, guard_key]
+	if reach_key != _last_reach_key or jumped:
+		_last_reach_key = reach_key
+		_last_reach_mask = Uw2PortMove.reachable_mask(port_scene) if present_mask != 0 else 0
+	_last_reach_pos = Vector2i(cur_wx, cur_wy)
+	var pm_key := "%s|%d|%d|%d|%d|%d" % ["G" if game_state.is_gaiden else "U", P, present_mask, open_mask, _last_reach_mask, 1 if _input_locked else 0]
+	_pm_card.visible = present_mask != 0
+	if pm_key != _last_pm_key:
+		_last_pm_key = pm_key
+		for k in range(12):
+			var item: Dictionary = _pm_buttons[k]
+			var btn: Button = item["btn"]
+			var dot: Panel = item["dot"]
+			var lbl: Label = item["lbl"]
+			var is_pres := (present_mask & (1 << k)) != 0
+			var is_op := (open_mask & (1 << k)) != 0
+			var is_ok := (_last_reach_mask & (1 << k)) != 0
+			var b_txt: String = str(BLD_NAMES[k])
+			if k == 7 and game_state.is_gaiden:
+				if P == 4:
+					b_txt = "海盗总部"
+				elif P == 8:
+					b_txt = "贝尔蒂家"
+			lbl.text = b_txt
+			btn.disabled = _input_locked or (not is_pres) or (not is_ok)
+			if btn.disabled:
+				Uw2Theme.reset_button_hover(btn)
+			btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if (_input_locked or not is_pres) else (Control.CURSOR_FORBIDDEN if not is_ok else Control.CURSOR_POINTING_HAND)
+			dot.visible = is_pres
+			dot.theme_type_variation = &"PortOpenDot" if is_op else &"PortClosedDot"
+			var want_var: StringName = &"HudPortBtnAbsent" if not is_pres else &"HudPortBtn"
+			if btn.theme_type_variation != want_var:
+				btn.theme_type_variation = want_var
+			if not is_pres:
+				btn.modulate.a = 0.28
+			elif _input_locked or not is_ok:
+				btn.modulate.a = 0.42
+			elif not is_op:
+				btn.modulate.a = 0.72
+			else:
+				btn.modulate.a = 1.0
+
+	# BL Compass & map button
+	var deg := float(sea_scene.needle) * 45.0 if (at_sea and sea_scene != null) else float(port_scene.needle) * 90.0
+	var bl_key := "%.1f" % deg
+	if bl_key != _last_bl_key:
+		_last_bl_key = bl_key
+		_compass_icon.angle_deg = deg
+		_compass_icon.queue_redraw()
+	var can_map := Uw2StoryBusiness.get_explore_total(game_state) > 0
+	var t_key := "%s|%s" % [str(can_map), str(_input_locked)]
+	if t_key != _last_tools_key:
+		_last_tools_key = t_key
+		_map_btn.disabled = _input_locked or not can_map
+		_map_btn.modulate.a = 0.45 if (_input_locked or not can_map) else 1.0
+
+func _sync_tl_status_strip(at_sea: bool) -> void:
+	if not at_sea or sea_scene == null:
+		_tl_status_strip.visible = false
+		_last_tl_status_key = ""
+		return
+	var g := game_state.globals()
+	var sf2 := int(g.get("seaFlags2", 0))
+	var is_landed := (sf2 & Uw2Flags.SeaFlag2["LANDED_MASK"]) != 0
+	var is_stopped := (sf2 & Uw2Flags.SeaFlag2["STOPPED"]) != 0 and not is_landed
+	var is_deleg := (sf2 & Uw2Flags.SeaFlag2["DELEGATED"]) != 0
+	var deleg_name := sea_scene.delegated_port_name()
+	var dis := sea_scene.active_sea_disasters()
+	var dis_keys: PackedStringArray = []
+	for d_v in dis:
+		dis_keys.append("%s:%s" % [str(d_v["kind"]), str(d_v["med_label"])])
+	var skey := "%s|%s|%s|%s|%s" % [str(is_deleg), deleg_name, str(is_stopped), ",".join(dis_keys), str(_input_locked)]
+	if skey == _last_tl_status_key:
+		return
+	_last_tl_status_key = skey
+	for ch in _tl_status_strip.get_children():
+		ch.queue_free()
+	var has_any := is_deleg or is_stopped or not dis.is_empty()
+	_tl_status_strip.visible = has_any
+	if not has_any:
+		return
+	if is_deleg:
+		var p := _make_status_pill(Uw2Theme.PARCHMENT_BG, Uw2Theme.GOLD_BORDER, true)
+		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 8); hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		var lb := Label.new(); lb.text = "自动航行 · %s" % deleg_name if not deleg_name.is_empty() else "自动航行"
+		lb.add_theme_font_override("font", Uw2Theme.build_font(true))
+		lb.add_theme_font_size_override("font_size", 12); lb.add_theme_color_override("font_color", Uw2Theme.INK_WARM)
+		var cb := Button.new(); cb.text = "取消"; cb.disabled = _input_locked
+		cb.focus_mode = Control.FOCUS_NONE
+		cb.theme_type_variation = &"StatusPillAct"
+		cb.custom_minimum_size = Vector2(0, 22)
+		cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		Uw2Theme.set_interactive_cursor(cb, not cb.disabled)
+		cb.pressed.connect(func():
+			if not _input_locked:
+				action_requested.emit("cancelDelegate")
+		)
+		hb.add_child(lb); hb.add_child(cb); p.add_child(hb); _tl_status_strip.add_child(p)
+	elif is_stopped:
+		var p := _make_status_pill(Uw2Theme.PARCHMENT_BG, Uw2Theme.GOLD_BORDER)
+		var sb := Button.new()
+		sb.focus_mode = Control.FOCUS_NONE
+		sb.text = "已停船 · 起航"
+		sb.flat = true
+		sb.disabled = _input_locked
+		sb.custom_minimum_size = Vector2(0, 22)
+		sb.add_theme_font_override("font", Uw2Theme.build_font(true))
+		sb.add_theme_font_size_override("font_size", 12)
+		sb.add_theme_color_override("font_color", Uw2Theme.INK_WARM)
+		sb.add_theme_color_override("font_hover_color", Uw2Theme.INK_WARM)
+		sb.add_theme_color_override("font_pressed_color", Uw2Theme.INK_WARM)
+		sb.add_theme_color_override("font_hover_pressed_color", Uw2Theme.INK_WARM)
+		sb.add_theme_color_override("font_focus_color", Uw2Theme.INK_WARM)
+		sb.pressed.connect(func():
+			if not _input_locked:
+				action_requested.emit("stopToggle")
+		)
+		p.add_child(sb); _tl_status_strip.add_child(p)
+	for d_item in dis:
+		var m_lbl := str(d_item["med_label"])
+		var p := _make_status_pill(Uw2Theme.DANGER_BG_SOFT, Uw2Theme.DANGER_RED, not m_lbl.is_empty())
+		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 6); hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		var crest := _WarningCrest.new()
+		crest.custom_minimum_size = Vector2(14, 14)
+		crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(crest)
+		var lb := Label.new(); lb.text = str(d_item["label"])
+		lb.add_theme_font_override("font", Uw2Theme.build_font(true))
+		lb.add_theme_font_size_override("font_size", 12); lb.add_theme_color_override("font_color", Uw2Theme.DANGER_DARK)
+		hb.add_child(lb)
+		if not m_lbl.is_empty():
+			var d_kind := str(d_item["kind"])
+			var mb := Button.new(); mb.text = m_lbl; mb.disabled = _input_locked
+			mb.focus_mode = Control.FOCUS_NONE
+			mb.theme_type_variation = &"StatusPillActDanger"
+			mb.custom_minimum_size = Vector2(0, 22)
+			mb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			Uw2Theme.set_interactive_cursor(mb, not mb.disabled)
+			mb.pressed.connect(func():
+				if not _input_locked:
+					action_requested.emit("medicine:" + d_kind)
+			)
+			hb.add_child(mb)
+		p.add_child(hb); _tl_status_strip.add_child(p)
+
+func _make_status_pill(bg: Color, border: Color, has_action: bool = false) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	p.custom_minimum_size = Vector2(0, 30)
+	var sb := Uw2Theme.make_panel_style(bg, border, 999, 1, false)
+	Uw2Theme.apply_shadow(sb, 12.0, 4.0, Color(0, 0, 0, 0.28))
+	sb.content_margin_left = 12; sb.content_margin_right = 4 if has_action else 12
+	sb.content_margin_top = 3; sb.content_margin_bottom = 3
+	p.add_theme_stylebox_override("panel", sb)
+	return p
+
+func _find_survey_item_name() -> String:
+	var best_pow := 999999
+	var best_name := ""
+	for i in range(Uw2Flags.INV_SLOTS):
+		var v: Variant = game_state.inventory(i)
+		if v == null:
+			continue
+		var iid := int(v)
+		var it := game_state.get_item(iid)
+		if (int(it.get("kindFlags", 0)) & Uw2Flags.ItemFlag["KIND_MASK"]) != Uw2Flags.ItemKind["SURVEY"]:
+			continue
+		var pw := int(it.get("power", 999))
+		if best_name.is_empty() or pw < best_pow:
+			best_pow = pw
+			best_name = Uw2TextUtil.clean_text(str(it.get("name", "")))
+	return best_name
+
+func _sync_sea_panels() -> void:
+	if sea_scene == null:
+		return
+	_tr_sea_box.visible = true
+	_tr_port_body.visible = false
+	_pm_grid.visible = false
+	_pm_card.visible = true
+	if _bl_mobile_mode:
+		_sea_stats_toggle.visible = true
+		_sea_stats_toggle.text = "收起船况 ▴" if _sea_stats_expanded else "船况详情 ▾"
+		_sea_stats_grid.visible = _sea_stats_expanded
+	else:
+		# Desktop matches where.uw2-hud-pm-toggle is hidden and stats stay visible.
+		_sea_stats_expanded = true
+		_sea_stats_toggle.visible = false
+		_sea_stats_grid.visible = true
+	var surv_name := _find_survey_item_name()
+	_survey_btn.visible = not surv_name.is_empty()
+
+	var dirs := ["北", "东北", "东", "东南", "南", "西南", "西", "西北"]
+	var g := game_state.globals()
+	var pf := int(g.get("portFlags", 0))
+	var wc := int(g.get("windCur", 0))
+	var wd := (pf & Uw2Flags.SeaWind["DIR_MASK"]) >> 3
+	var ws := pf & Uw2Flags.SeaWind["STRENGTH_MASK"]
+	var cd := (wc & Uw2Flags.SeaWind["DIR_MASK"]) >> 3
+	var cs := wc & Uw2Flags.SeaWind["STRENGTH_MASK"]
+	var fl := sea_scene.hero_fl()
+	var hd := int(fl.get("dir", 8))
+	var spd := (sea_scene.speed + 1) >> 1
+	var days := int(g.get("daysAtSea", 0))
+	_sea_wind_icon.visible = true
+	_sea_wind_icon.kind = "dial_arrow" if ws > 0 else "dial_dot"
+	_sea_wind_icon.icon_color = Uw2Theme.SUCCESS_GREEN if ws > 0 else Uw2Theme.INK_MUTED
+	_sea_wind_icon.angle_deg = float(wd & 7) * 45.0
+	_sea_wind_icon.queue_redraw()
+	_tr_sea_wind_lbl.text = "%s %d" % [dirs[wd & 7], ws] if ws > 0 else "无风"
+	_sea_cur_icon.visible = true
+	_sea_cur_icon.kind = "dial_arrow" if cs > 0 else "dial_dot"
+	_sea_cur_icon.icon_color = Uw2Theme.INFO_BLUE if cs > 0 else Uw2Theme.INK_MUTED
+	_sea_cur_icon.angle_deg = float(cd & 7) * 45.0
+	_sea_cur_icon.queue_redraw()
+	_tr_sea_cur_lbl.text = "%s %d" % [dirs[cd & 7], cs] if cs > 0 else "平静"
+	var h_deg := rad_to_deg(sea_scene.hero_heading_rad()) if hd < 8 else float(hd & 7) * 45.0
+	_sea_head_icon.visible = true
+	_sea_head_icon.kind = "dial_arrow" if hd < 8 else "dial_dot"
+	_sea_head_icon.icon_color = Uw2Theme.DANGER_RED if hd < 8 else Uw2Theme.INK_MUTED
+	_sea_head_icon.angle_deg = h_deg
+	_sea_head_icon.queue_redraw()
+	_tr_sea_head_lbl.text = "%dkt · %d天" % [spd if hd < 8 else 0, days]
+
+	var ss: Dictionary = sea_scene.sea_stats
+	_pm_card.visible = not ss.is_empty()
+	if _sea_stats_expanded and not ss.is_empty():
+		var sea_pm_key := "SEA|%d|%d|%d|%d|%d|%d/%d|%d" % [
+			int(ss.get("turn", 0)), int(ss.get("prop", 0)), int(ss.get("minDur", 0)),
+			int(ss.get("loadPct", 0)), int(ss.get("sightPct", 0)), int(ss.get("crewSum", 0)),
+			int(ss.get("maxCrewSum", 0)), int(ss.get("morale", 0)),
+		]
+		if sea_pm_key != _last_pm_key:
+			_last_pm_key = sea_pm_key
+			var c_sum := int(ss.get("crewSum", 0))
+			var c_max := maxi(1, int(ss.get("maxCrewSum", 1)))
+			@warning_ignore("integer_division")
+			var c_pct := int(c_sum * 100 / c_max)
+			var bars := [
+				[str(int(ss.get("turn", 0))), int(ss.get("turn", 0)), ""],
+				[str(int(ss.get("prop", 0))), int(ss.get("prop", 0)), ""],
+				[str(int(ss.get("minDur", 0))), int(ss.get("minDur", 0)), "red" if int(ss.get("minDur", 0)) < 40 else "green"],
+				["%d%%" % int(ss.get("loadPct", 0)), int(ss.get("loadPct", 0)), "red" if int(ss.get("loadPct", 0)) >= 90 else ""],
+				["%d%%" % int(ss.get("sightPct", 0)), int(ss.get("sightPct", 0)), ""],
+				["%d/%d" % [c_sum, int(ss.get("maxCrewSum", 0))], c_pct, "red" if c_pct < 40 else "green"],
+				[str(int(ss.get("morale", 0))), int(ss.get("morale", 0)), "red" if int(ss.get("morale", 0)) < 40 else "green"],
+			]
+			for i in range(mini(bars.size(), _sea_stat_rows.size())):
+				var item: Array = bars[i]
+				var row_ref: Dictionary = _sea_stat_rows[i]
+				(row_ref["val_lbl"] as Label).text = str(item[0])
+				var tone := str(item[2])
+				var pb: ProgressBar = row_ref["bar"] as ProgressBar
+				pb.theme_type_variation = &"Uw2BarRed" if tone == "red" else (&"Uw2BarGreen" if tone == "green" else &"Uw2BarGold")
+				Uw2Theme.animate_bar_value(pb, clampf(float(item[1]), 0.0, 100.0), 0.28)
+
+	var dock_pid := sea_scene.nearby_dock_port()
+	var land_info := sea_scene.nearby_land_info()
+	var is_landed := bool(land_info.get("landed", false))
+	var disc_name := str(land_info.get("discoveryName", ""))
+	var sf2 := int(g.get("seaFlags2", 0))
+	var is_stopped := (sf2 & Uw2Flags.SeaFlag2["STOPPED"]) != 0
+	var can_del := sea_scene.can_delegate()
+	var near_cnt := sea_scene.near_admirals(2).size()
+	var t_slot := int(g.get("time", 24))
+	var is_night := t_slot < 15 or t_slot >= 60
+
+	var ctx_key := "%d|%s|%d|%s|%s" % [dock_pid, str(is_landed), int(land_info.get("count", 0)), disc_name, str(_input_locked)]
+	if ctx_key != _last_sea_ctx_key:
+		_last_sea_ctx_key = ctx_key
+		for ch in _sea_ctx_row.get_children(): ch.queue_free()
+		var has_ctx := dock_pid >= 0 or is_landed or int(land_info.get("count", 0)) > 0
+		_sea_ctx_panel.visible = has_ctx
+		if dock_pid >= 0:
+			var pname := Uw2TextUtil.clean_text(str(game_state.port(dock_pid).get("name", "")))
+			var b_dock := _make_sea_cmd_btn("靠港 · %s" % pname, "dock", true, "", true)
+			_sea_ctx_row.add_child(b_dock)
+		if is_landed or int(land_info.get("count", 0)) > 0:
+			var ltxt := "探索" if is_landed else ("登陆 · %s" % disc_name if not disc_name.is_empty() else "登陆")
+			_sea_ctx_row.add_child(_make_sea_cmd_btn(ltxt, "land", true, "", true))
+
+	_sea_bar_panel.visible = true
+	var bar_sig := "%s|%s|%s|%d|%s|%s" % [str(is_stopped), str(is_landed), str(can_del), near_cnt, str(is_night), str(_input_locked)]
+	if _sea_bar_row.get_child_count() == 0 or _sea_bar_row.get_meta("bar_sig", "") != bar_sig:
+		_sea_bar_row.set_meta("bar_sig", bar_sig)
+		if _sea_bar_row.get_child_count() == 0:
+			var b_stop0 := _make_sea_cmd_btn("停船", "stopToggle", false)
+			_sea_bar_row.add_child(b_stop0)
+			var b_del0 := _make_sea_cmd_btn("委任", "delegate", false)
+			_sea_bar_row.add_child(b_del0)
+			var sep := ColorRect.new()
+			sep.custom_minimum_size = Vector2(1, 18)
+			sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			sep.color = Color(0.83, 0.65, 0.29, 0.40)
+			_sea_bar_row.add_child(sep)
+			_sea_bar_row.add_child(_make_sea_cmd_btn("侦察", "scout", false))
+			_sea_bar_row.add_child(_make_sea_cmd_btn("交涉", "negotiate", false, ""))
+			_sea_bar_row.add_child(_make_sea_cmd_btn("战斗", "battle", false, ""))
+		var b_stop := _sea_bar_row.get_child(0) as Button
+		b_stop.text = "起航" if is_stopped else "停船"
+		b_stop.theme_type_variation = &"SeaCmdButtonPrimary" if is_stopped else &"SeaCmdButton"
+		b_stop.disabled = _input_locked or is_landed
+		b_stop.mouse_default_cursor_shape = Control.CURSOR_ARROW if b_stop.disabled else Control.CURSOR_POINTING_HAND
+		var b_del := _sea_bar_row.get_child(1) as Button
+		b_del.disabled = _input_locked or not can_del
+		b_del.mouse_default_cursor_shape = Control.CURSOR_ARROW if b_del.disabled else Control.CURSOR_POINTING_HAND
+		for idx_b in [3, 4, 5]:
+			var bb := _sea_bar_row.get_child(idx_b) as Button
+			bb.disabled = _input_locked
+			bb.mouse_default_cursor_shape = Control.CURSOR_ARROW if _input_locked else Control.CURSOR_POINTING_HAND
+		var neg_badge := str(near_cnt) if near_cnt > 0 else ""
+		_set_sea_cmd_badge(_sea_bar_row.get_child(4) as Button, neg_badge)
+		var bat_badge := str(near_cnt) if near_cnt > 0 else ("夜" if is_night else "")
+		_set_sea_cmd_badge(_sea_bar_row.get_child(5) as Button, bat_badge)
+
+	var h_deg_c := rad_to_deg(sea_scene.hero_heading_rad()) if hd < 8 else float(sea_scene.needle) * 45.0
+	var bl_key := "S|%.1f" % h_deg_c
+	if bl_key != _last_bl_key:
+		_last_bl_key = bl_key
+		_compass_icon.angle_deg = h_deg_c
+		_compass_icon.queue_redraw()
+	var can_map := Uw2StoryBusiness.get_explore_total(game_state) > 0
+	_map_btn.disabled = _input_locked or not can_map
+	_map_btn.modulate.a = 0.45 if (_input_locked or not can_map) else 1.0
+	_map_btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if _input_locked else (Control.CURSOR_POINTING_HAND if can_map else Control.CURSOR_FORBIDDEN)
+	_survey_btn.disabled = _input_locked
+	_survey_btn.modulate.a = 0.45 if _input_locked else 1.0
+	_survey_btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if _input_locked else Control.CURSOR_POINTING_HAND
+
+func sync_sea_heading() -> void:
+	if sea_scene == null or game_state == null or game_state.get_global("port", null) != null:
+		return
+	var fl := sea_scene.hero_fl()
+	var hd := int(fl.get("dir", 8))
+	if hd >= 8:
+		return
+	var h_deg := rad_to_deg(sea_scene.hero_heading_rad())
+	var bl_key := "S|%.1f" % h_deg
+	if bl_key != _last_bl_key:
+		_last_bl_key = bl_key
+		_compass_icon.angle_deg = h_deg
+		_compass_icon.queue_redraw()
+		_sea_head_icon.kind = "dial_arrow"
+		_sea_head_icon.icon_color = Uw2Theme.DANGER_RED
+		_sea_head_icon.angle_deg = h_deg
+		_sea_head_icon.queue_redraw()
+		var spd := (sea_scene.speed + 1) >> 1
+		var days := int(game_state.get_global("daysAtSea", 0))
+		_tr_sea_head_lbl.text = "%dkt · %d天" % [spd, days]
+
+func _make_sea_cmd_btn(txt: String, act: String, primary: bool, badge: String = "", is_ctx: bool = false) -> Button:
+	var btn := Button.new()
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.text = txt
+	var min_w := (96 if is_ctx else 74) if _bl_mobile_mode else (88 if is_ctx else 68)
+	var min_h := 36 if _bl_mobile_mode else 32
+	btn.custom_minimum_size = Vector2(min_w, min_h)
+	if _bl_mobile_mode:
+		btn.add_theme_font_size_override("font_size", 13)
+	btn.disabled = _input_locked
+	btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if _input_locked else Control.CURSOR_POINTING_HAND
+	if is_ctx:
+		btn.theme_type_variation = &"SeaCtxButton"
+	else:
+		btn.theme_type_variation = &"SeaCmdButtonPrimary" if primary else &"SeaCmdButton"
+	btn.pressed.connect(func():
+		if not _input_locked:
+			action_requested.emit(act)
+	)
+	if not badge.is_empty():
+		_set_sea_cmd_badge(btn, badge)
+	return btn
+
+func _set_sea_cmd_badge(btn: Button, badge: String) -> void:
+	var bp: PanelContainer = btn.get_node_or_null("Uw2Badge") as PanelContainer
+	if badge.is_empty():
+		if bp != null:
+			bp.visible = false
+		return
+	if bp == null:
+		bp = PanelContainer.new()
+		bp.name = "Uw2Badge"
+		bp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bp.custom_minimum_size = Vector2(17, 16)
+		bp.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		bp.offset_left = -13; bp.offset_right = 4; bp.offset_top = -6; bp.offset_bottom = 10
+		var bl := Label.new()
+		bl.name = "Lbl"
+		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		bl.add_theme_font_override("font", Uw2Theme.build_font(true))
+		bl.add_theme_font_size_override("font_size", 10); bl.add_theme_color_override("font_color", Uw2Theme.TEXT_CREAM)
+		bp.add_child(bl)
+		btn.add_child(bp)
+	bp.visible = true
+	bp.theme_type_variation = &"SeaBadgeNight" if badge == "夜" else &"SeaBadgeOk"
+	(bp.get_node("Lbl") as Label).text = badge
+
+func _set_stat_pair(grid: GridContainer, idx: int, label_txt: String, val_txt: String, val_col: Color) -> void:
+	if idx < 0 or idx >= grid.get_child_count():
+		return
+	var hb := grid.get_child(idx) as HBoxContainer
+	if hb == null or hb.get_child_count() < 2:
+		return
+	var k_lbl := hb.get_child(0) as Label
+	var v_lbl := hb.get_child(1) as Label
+	if k_lbl.text != label_txt:
+		k_lbl.text = label_txt
+	if v_lbl.text != val_txt:
+		v_lbl.text = val_txt
+	v_lbl.add_theme_color_override("font_color", val_col)
+
+func _add_stat_pair(grid: GridContainer, label_txt: String, val_txt: String, val_col: Color) -> void:
+	var hb := HBoxContainer.new()
+	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_theme_constant_override("separation", 6)
+	var k_lbl := Label.new()
+	k_lbl.text = label_txt
+	k_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
+	k_lbl.add_theme_font_size_override("font_size", 15)
+	k_lbl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+	var v_lbl := Label.new()
+	v_lbl.text = val_txt
+	v_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
+	v_lbl.add_theme_font_size_override("font_size", 15)
+	v_lbl.add_theme_color_override("font_color", val_col)
+	hb.add_child(k_lbl)
+	hb.add_child(v_lbl)
+	grid.add_child(hb)

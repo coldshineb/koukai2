@@ -1,4 +1,4 @@
-name: Rolling Pre-release Build
+name: Rolling Pre-release Build (Godot)
 
 on:
   push:
@@ -13,7 +13,9 @@ permissions:
   contents: write
 
 env:
-  UW2_BUILD_CHANNEL: nightly
+  GODOT_VERSION: "4.7.2"
+  UW2_APP_VERSION: "0.1.0"
+  UW2_BUILD_CHANNEL: "nightly"
 
 concurrency:
   group: rolling-release-${{ github.ref }}
@@ -21,69 +23,73 @@ concurrency:
 
 jobs:
   verify:
-    name: Typecheck & Tests
+    name: Godot Unit Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - name: Setup Godot ${{ env.GODOT_VERSION }}
+        uses: chickensoft-games/setup-godot@v2
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          version: ${{ env.GODOT_VERSION }}
+          use-dotnet: false
+          include-templates: false
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Typecheck & Build
+      - name: Run headless unit tests
         run: |
-          npx tsc --noEmit --noUnusedLocals
-          npm run build
-
-      - name: Run unit tests
-        run: |
-          python3 tools/emu/make_test_bundle.py . tools/work/ui_bundle.js
-          npm run test:gaiden
-          npm run test:domain
-          node tools/emu/platform_storage_tests.mjs
-          npm run test:ui
-          npm run test:keepalive
+          godot --headless --path . --import || true
+          godot --headless --path . --script res://tests/run_all.gd
 
   build-windows:
-    name: Build Windows
+    name: Build Windows (x64)
     needs: verify
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - name: Setup Godot ${{ env.GODOT_VERSION }}
+        uses: chickensoft-games/setup-godot@v2
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          version: ${{ env.GODOT_VERSION }}
+          use-dotnet: false
+          include-templates: true
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build unpacked Windows app
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npm run pack:win
-
-      - name: Package portable ZIP
+      - name: Write build_info.json
         shell: pwsh
         run: |
+          $info = @{
+            version = $env:UW2_APP_VERSION
+            sha = $env:GITHUB_SHA
+            shortSha = $env:GITHUB_SHA.Substring(0, 7)
+            builtAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            channel = $env:UW2_BUILD_CHANNEL
+            repo = $env:GITHUB_REPOSITORY
+            releaseTag = "nightly"
+          }
+          $info | ConvertTo-Json | Set-Content -Path "build_info.json" -Encoding UTF8
+
+      - name: Export Windows Release & Package ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "release_exe", "dist-out" | Out-Null
+          godot --headless --path . --import
+          godot --headless --path . --export-release "Windows Desktop" "release_exe/大航海时代 II.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "release_exe/大航海时代 II.exe")) {
+            Write-Error "Windows export missing: release_exe/大航海时代 II.exe"
+            exit 1
+          }
+
           $stage = Join-Path $env:RUNNER_TEMP "win-stage"
-          $outDir = Join-Path $env:RUNNER_TEMP "win-out"
-          New-Item -ItemType Directory -Force -Path $stage, $outDir | Out-Null
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
           $pkgDir = Join-Path $stage "uw2-remake-win-x64"
-          Copy-Item -Recurse -Force "release_exe\win-unpacked" $pkgDir
+          if (Test-Path $pkgDir) { Remove-Item -Recurse -Force $pkgDir }
+          Copy-Item -Recurse -Force "release_exe" $pkgDir
           Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $zipPath = Join-Path $outDir "uw2-remake-win-x64.zip"
+          $zipPath = Join-Path (Resolve-Path "dist-out").Path "uw2-remake-win-x64.zip"
+          if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
           [System.IO.Compression.ZipFile]::CreateFromDirectory(
             $pkgDir,
             $zipPath,
@@ -91,117 +97,114 @@ jobs:
             $true,
             [System.Text.Encoding]::UTF8
           )
+          Get-Item $zipPath | Select-Object FullName, Length
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v7
         with:
           name: release-windows
-          path: ${{ runner.temp }}/win-out/uw2-remake-win-x64.zip
+          path: dist-out/uw2-remake-win-x64.zip
           retention-days: 1
           if-no-files-found: error
 
   build-linux:
-    name: Build Linux
+    name: Build Linux (x64)
     needs: verify
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - name: Setup Godot ${{ env.GODOT_VERSION }}
+        uses: chickensoft-games/setup-godot@v2
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          version: ${{ env.GODOT_VERSION }}
+          use-dotnet: false
+          include-templates: true
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build Linux packages
-        run: npm run pack:linux
-
-      - name: Normalize output filenames
+      - name: Write build_info.json
         run: |
-          mkdir -p "$RUNNER_TEMP/linux-out"
-          shopt -s nullglob
-          for f in release_linux/*.AppImage; do
-            cp "$f" "$RUNNER_TEMP/linux-out/uw2-remake-linux-x64.AppImage"
-            break
-          done
-          for f in release_linux/*.tar.gz; do
-            cp "$f" "$RUNNER_TEMP/linux-out/uw2-remake-linux-x64.tar.gz"
-            break
-          done
-          ls -lh "$RUNNER_TEMP/linux-out"
+          cat > build_info.json <<EOF
+          {
+            "version": "${UW2_APP_VERSION}",
+            "sha": "${GITHUB_SHA}",
+            "shortSha": "${GITHUB_SHA:0:7}",
+            "builtAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+            "channel": "${UW2_BUILD_CHANNEL}",
+            "repo": "${GITHUB_REPOSITORY}",
+            "releaseTag": "nightly"
+          }
+          EOF
 
-      - name: Upload Linux artifacts
+      - name: Export Linux Release & Package tar.gz
+        run: |
+          mkdir -p release_linux "$RUNNER_TEMP/linux-stage/uw2-remake-linux-x64" dist-out
+          godot --headless --path . --import || true
+          godot --headless --path . --export-release "Linux" "release_linux/uw2-remake.x86_64"
+          chmod +x release_linux/uw2-remake.x86_64
+          cp -r release_linux/* "$RUNNER_TEMP/linux-stage/uw2-remake-linux-x64/"
+          tar -czf "dist-out/uw2-remake-linux-x64.tar.gz" -C "$RUNNER_TEMP/linux-stage" uw2-remake-linux-x64
+          ls -lh dist-out
+
+      - name: Upload Linux artifact
         uses: actions/upload-artifact@v7
         with:
           name: release-linux
-          path: ${{ runner.temp }}/linux-out/*
+          path: dist-out/uw2-remake-linux-x64.tar.gz
           retention-days: 1
           if-no-files-found: error
 
   build-macos:
-    name: Build macOS
+    name: Build macOS (Universal)
     needs: verify
     runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - name: Setup Godot ${{ env.GODOT_VERSION }}
+        uses: chickensoft-games/setup-godot@v2
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          version: ${{ env.GODOT_VERSION }}
+          use-dotnet: false
+          include-templates: true
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build macOS packages (arm64 + x64)
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npm run pack:mac
-
-      - name: Normalize output filenames
+      - name: Write build_info.json
         run: |
-          mkdir -p "$RUNNER_TEMP/mac-out"
-          shopt -s nullglob
-          for f in release_mac/*.dmg; do
-            base="$(basename "$f")"
-            if [[ "$base" == *arm64* ]]; then
-              cp "$f" "$RUNNER_TEMP/mac-out/uw2-remake-mac-arm64.dmg"
-            else
-              cp "$f" "$RUNNER_TEMP/mac-out/uw2-remake-mac-x64.dmg"
-            fi
-          done
-          ls -lh "$RUNNER_TEMP/mac-out"
+          cat > build_info.json <<EOF
+          {
+            "version": "${UW2_APP_VERSION}",
+            "sha": "${GITHUB_SHA}",
+            "shortSha": "${GITHUB_SHA:0:7}",
+            "builtAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+            "channel": "${UW2_BUILD_CHANNEL}",
+            "repo": "${GITHUB_REPOSITORY}",
+            "releaseTag": "nightly"
+          }
+          EOF
 
-      - name: Upload macOS artifacts
+      - name: Export macOS Universal ZIP
+        run: |
+          mkdir -p release_mac dist-out
+          godot --headless --path . --import || true
+          godot --headless --path . --export-release "macOS" "dist-out/uw2-remake-mac-universal.zip"
+          ls -lh dist-out
+
+      - name: Upload macOS artifact
         uses: actions/upload-artifact@v7
         with:
           name: release-macos
-          path: ${{ runner.temp }}/mac-out/*.dmg
+          path: dist-out/uw2-remake-mac-universal.zip
           retention-days: 1
           if-no-files-found: error
 
   build-android:
-    name: Build Android APK
+    name: Build Android APK (arm64-v8a)
     needs: verify
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
 
       - name: Setup Java 21
         uses: actions/setup-java@v5
@@ -209,12 +212,19 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
+      - name: Setup Godot ${{ env.GODOT_VERSION }}
+        uses: chickensoft-games/setup-godot@v2
         with:
-          gradle-version: "8.10"
+          version: ${{ env.GODOT_VERSION }}
+          use-dotnet: false
+          include-templates: true
 
-      - name: Ensure Android SDK 35
+      - name: Configure Android SDK & Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           if [ -z "$SDK_ROOT" ]; then
@@ -222,47 +232,64 @@ jobs:
           fi
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          SDKMAN=""
-          for c in "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "$SDK_ROOT/cmdline-tools/bin/sdkmanager" "$SDK_ROOT/tools/bin/sdkmanager"; do
-            if [ -x "$c" ]; then SDKMAN="$c"; break; fi
-          done
-          if [ -n "$SDKMAN" ]; then
-            yes | "$SDKMAN" --licenses >/dev/null 2>&1 || true
-            "$SDKMAN" "platforms;android-35" "build-tools;35.0.0"
-          fi
 
-      - name: Install dependencies
-        run: npm ci
+          DEBUG_KS="$RUNNER_TEMP/debug.keystore"
+          keytool -genkeypair -v -keystore "$DEBUG_KS" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Decode Android release keystore if configured
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEYSTORE_B64" ]; then
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${SDK_ROOT}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/debug_keystore = "${DEBUG_KS}"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ]; then
             printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/release.jks"
-            echo "UW2_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            cat >> export_presets.cfg <<EOF
+          keystore/release="$RUNNER_TEMP/release.jks"
+          keystore/release_user="${KEY_ALIAS}"
+          keystore/release_password="${KEY_PASS:-$KEYSTORE_PASS}"
+          EOF
+            echo "UW2_ANDROID_RELEASE_SIGNED=true" >> "$GITHUB_ENV"
+          else
+            echo "UW2_ANDROID_RELEASE_SIGNED=false" >> "$GITHUB_ENV"
           fi
 
-      - name: Build Android Release APK
-        env:
-          UW2_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          UW2_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          UW2_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+      - name: Write build_info.json
         run: |
-          npm run prepare:android
-          node tools/build_android.mjs --release
+          cat > build_info.json <<EOF
+          {
+            "version": "${UW2_APP_VERSION}",
+            "sha": "${GITHUB_SHA}",
+            "shortSha": "${GITHUB_SHA:0:7}",
+            "builtAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+            "channel": "${UW2_BUILD_CHANNEL}",
+            "repo": "${GITHUB_REPOSITORY}",
+            "releaseTag": "nightly"
+          }
+          EOF
 
-      - name: Stage APK
+      - name: Export Android APK
         run: |
-          mkdir -p "$RUNNER_TEMP/android-out"
-          cp release_android/uw2-remake-release.apk "$RUNNER_TEMP/android-out/uw2-remake-android.apk"
-          ls -lh "$RUNNER_TEMP/android-out"
+          mkdir -p dist-out
+          godot --headless --path . --import || true
+          if [ "$UW2_ANDROID_RELEASE_SIGNED" = "true" ]; then
+            godot --headless --path . --export-release "Android" "dist-out/uw2-remake-android.apk"
+          else
+            godot --headless --path . --export-debug "Android" "dist-out/uw2-remake-android.apk"
+          fi
+          ls -lh dist-out
 
       - name: Upload Android artifact
         uses: actions/upload-artifact@v7
         with:
           name: release-android
-          path: ${{ runner.temp }}/android-out/uw2-remake-android.apk
+          path: dist-out/uw2-remake-android.apk
           retention-days: 1
           if-no-files-found: error
 
@@ -280,8 +307,6 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
 
       - name: Download build artifacts
         uses: actions/download-artifact@v8
@@ -304,7 +329,12 @@ jobs:
 
           NOTES_FILE="$RUNNER_TEMP/release_notes.md"
           MANIFEST_FILE="$RUNNER_TEMP/release_assets/nightly-manifest.json"
-          node tools/gen_nightly_manifest.mjs --sha "$GITHUB_SHA" --tag "$TAG" --out "$MANIFEST_FILE" --notes "$NOTES_FILE"
+          node tools/gen_nightly_manifest.mjs \
+            --sha "$GITHUB_SHA" \
+            --tag "$TAG" \
+            --version "$UW2_APP_VERSION" \
+            --out "$MANIFEST_FILE" \
+            --notes "$NOTES_FILE"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             OLD_ASSETS="$(gh release view "$TAG" --json assets --jq '.assets[].name' || true)"
