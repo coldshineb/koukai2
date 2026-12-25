@@ -96,32 +96,39 @@ static func run_belongings(parent: Control, cmd: Uw2CommandsLogic, on_panels: Ca
 			var g_idx := 4 if item_val > 40 else clampi(int((item_val - 10) / 10), 0, 4)
 			power_badge = "防御力 %s" % (Uw2TextUtil.clean_text(str(lv_items[g_idx])) if g_idx < lv_items.size() else "")
 
-		var rp := Uw2WorkbenchShell.make_titled_panel("物品详情", null, true, 10)
+		var compact_b := Uw2WorkbenchShell.is_compact_viewport(shell)
+		var rp := Uw2WorkbenchShell.make_titled_panel("物品详情", null, true, 6 if compact_b else 10)
 		var rp_panel: PanelContainer = rp["panel"]
 		rp_panel.size_flags_stretch_ratio = 1.35
 		var bx: VBoxContainer = rp["box"]
 
-		var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 16)
+		var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 10 if compact_b else 16)
 		var iurl := b.art.item_url(int(item.get("icon", 0)))
 		if not iurl.is_empty():
 			var itex := b.art.get_texture(iurl)
 			if itex != null:
-				var imf := Uw2Theme.make_framed_image(itex, Vector2(88, 88), 2, 1, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
+				var isz := Vector2(56, 56) if compact_b else Vector2(88, 88)
+				var imf := Uw2Theme.make_framed_image(itex, isz, 2, 1, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
 				head.add_child(imf["frame"])
-		var col := VBoxContainer.new(); col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; col.add_theme_constant_override("separation", 8)
+		var col := VBoxContainer.new(); col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; col.add_theme_constant_override("separation", 5 if compact_b else 8)
 		var nm := Label.new(); nm.text = Uw2TextUtil.clean_text(str(item.get("name", "")))
-		nm.add_theme_font_override("font", Uw2Theme.build_font(true)); nm.add_theme_font_size_override("font_size", 18)
+		nm.add_theme_font_override("font", Uw2Theme.build_font(true)); nm.add_theme_font_size_override("font_size", 16 if compact_b else 18)
 		col.add_child(nm)
 		var tags := HBoxContainer.new(); tags.add_theme_constant_override("separation", 6)
 		if not type_name.is_empty(): tags.add_child(Uw2WorkbenchShell.make_pill(type_name))
 		if is_eq: tags.add_child(Uw2WorkbenchShell.make_pill("已装备", "ok"))
 		if not power_badge.is_empty(): tags.add_child(Uw2WorkbenchShell.make_pill(power_badge, "gold"))
 		col.add_child(tags)
+		head.add_child(col); bx.add_child(head)
 		var desc := Uw2ColonyAssets.item_description(st, cmd.gaiden_assets, sel)
 		if not desc.is_empty():
-			var dl := Label.new(); dl.text = desc; dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; dl.add_theme_font_size_override("font_size", 14)
-			col.add_child(dl)
-		head.add_child(col); bx.add_child(head)
+			var dl := Label.new(); dl.text = desc
+			dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			dl.custom_minimum_size.x = 0.0
+			dl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+			dl.add_theme_font_size_override("font_size", 13 if compact_b else 14)
+			dl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+			bx.add_child(dl)
 
 		if not str(state_box["notice"]).is_empty():
 			bx.add_child(Uw2WorkbenchShell.make_speech_box(str(state_box["notice"])))

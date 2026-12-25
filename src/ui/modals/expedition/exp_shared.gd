@@ -289,14 +289,17 @@ static func make_badge(text: String, variant: String = "") -> PanelContainer:
 	return p
 
 static func make_num_editor(label: String, val: int, min_v: int, max_v: int, on_commit: Callable) -> HBoxContainer:
+	var compact_ed := Uw2WorkbenchShell.is_compact_global()
 	var row := HBoxContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 4 if compact_ed else 6)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var lb := Label.new()
 	lb.text = label
 	lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lb.add_theme_font_size_override("font_size", 12)
+	lb.clip_text = true
+	lb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lb.add_theme_font_size_override("font_size", 11 if compact_ed else 12)
 	lb.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
 	var last_val := [val]
 	var inp := Uw2WorkbenchShell.make_num_input(val, min_v, max_v, func(n: int) -> void:
@@ -304,7 +307,7 @@ static func make_num_editor(label: String, val: int, min_v: int, max_v: int, on_
 			last_val[0] = n
 			on_commit.call(n)
 	, true, true)
-	inp.custom_minimum_size = Vector2(78, 26)
+	inp.custom_minimum_size = Vector2(56 if compact_ed else 78, 24 if compact_ed else 26)
 	row.add_child(lb)
 	row.add_child(inp)
 	return row
@@ -313,8 +316,9 @@ static func make_lazy_option_button(options: Array, current_val: Variant, on_com
 	var sel := OptionButton.new()
 	sel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sel.custom_minimum_size = Vector2(min_w, 26)
+	sel.custom_minimum_size = Vector2(minf(min_w, 64.0) if Uw2WorkbenchShell.is_compact_global() else min_w, 26)
 	sel.clip_text = true
+	sel.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	sel.add_theme_font_size_override("font_size", 12)
 	var vals: Array = []
 	var labels: Array[String] = []
@@ -434,10 +438,11 @@ static func make_scroll_vbox(sep: int = 8) -> Dictionary:
 	return {"scroll": content["scroll"], "box": content["list"]}
 
 static func make_fields_grid(cols: int = 2) -> GridContainer:
+	var compact_fg := Uw2WorkbenchShell.is_compact_global()
 	var g := GridContainer.new()
-	g.columns = cols
+	g.columns = mini(cols, 2) if compact_fg else cols
 	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	g.add_theme_constant_override("h_separation", 12)
+	g.add_theme_constant_override("h_separation", 8 if compact_fg else 12)
 	g.add_theme_constant_override("v_separation", 6)
 	return g
 

@@ -295,7 +295,7 @@ func _build_ui() -> void:
 	_stage.add_child(_cap_panel)
 
 	_skip_btn = Button.new()
-	_skip_btn.text = "跳过开场 [Esc]"
+	_skip_btn.text = "跳过开场" if Uw2Theme.is_mobile_os() else "跳过开场 [Esc]"
 	_skip_btn.theme_type_variation = &"SkipButton"
 	_skip_btn.anchor_left = 1.0
 	_skip_btn.anchor_right = 1.0

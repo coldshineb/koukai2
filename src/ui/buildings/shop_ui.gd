@@ -41,7 +41,9 @@ static func run_item_shop(parent: Control, b: Uw2BuildingsLogic, on_panels: Call
 		shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(art_url, str(state["lead_speech"])))
 
 		# 2. 上半双栏：左 随身物品 / 右 本店商品
-		var split := Uw2WorkbenchShell.make_split(0.5, [248, 248])
+		var compact_shop := Uw2WorkbenchShell.is_compact_viewport(shell)
+		shell.body_vbox.add_theme_constant_override("separation", 6 if compact_shop else 10)
+		var split := Uw2WorkbenchShell.make_split(0.5)
 		split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 		var select_item := func(side: String, index: int) -> void:
@@ -62,7 +64,7 @@ static func run_item_shop(parent: Control, b: Uw2BuildingsLogic, on_panels: Call
 			if ids.is_empty():
 				pane["box"].add_child(Uw2WorkbenchShell.make_empty_box(b.cap_msg(0xF3) if inventory else "暂无商品"))
 				continue
-			var grid := Uw2WorkbenchShell.make_shop_grid(pane["box"], pane["body_pad"])
+			var grid := Uw2WorkbenchShell.make_shop_grid(pane["box"], pane["body_pad"], compact_shop)
 			for i in range(ids.size()):
 				var it := ids[i]
 				var item := st.get_item(it)
@@ -82,9 +84,9 @@ static func run_item_shop(parent: Control, b: Uw2BuildingsLogic, on_panels: Call
 					category, Uw2Theme.INK_MUTED,
 					"不可出售" if unsellable else "%s 金币" % Uw2WorkbenchShell.fmt_num(price),
 					Uw2Theme.NOTICE_DANGER_TITLE if unsellable else Uw2Theme.SECTION_GOLD,
-					active_side == side and i == int(state["sel_" + side]), select_item.bind(side, i)
+					active_side == side and i == int(state["sel_" + side]), select_item.bind(side, i), compact_shop
 				))
-			Uw2WorkbenchShell.pad_shop_grid(grid)
+			Uw2WorkbenchShell.pad_shop_grid(grid, 6 if compact_shop else 8, compact_shop)
 		shell.body_vbox.add_child(split)
 
 		# 3. 底栏：横贯全宽的物品详情与买卖操作区
@@ -124,32 +126,36 @@ static func run_item_shop(parent: Control, b: Uw2BuildingsLogic, on_panels: Call
 			if active_side == "inv" and pwr == 0: tags.add_child(Uw2WorkbenchShell.make_pill("不可出售", "err"))
 
 			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 12)
+			row.add_theme_constant_override("separation", 8 if compact_shop else 12)
 			row.alignment = BoxContainer.ALIGNMENT_CENTER
-			var compact_shop := Uw2WorkbenchShell.is_compact_viewport(shell)
+			if compact_shop:
+				Uw2WorkbenchShell._set_panel_padding(detail_tp["body_pad"], Vector2i(8, 5))
 			if not img_url.is_empty():
 				var tex := Uw2Assets.load_texture(img_url)
 				if tex != null:
-					var ic_sz := Vector2(44, 44) if compact_shop else Vector2(64, 64)
+					var ic_sz := Vector2(38, 38) if compact_shop else Vector2(64, 64)
 					var imf := Uw2Theme.make_framed_image(tex, ic_sz, 2, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
 					imf["frame"].size_flags_vertical = Control.SIZE_SHRINK_CENTER
 					row.add_child(imf["frame"])
 
 			var info_col := VBoxContainer.new()
 			info_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			info_col.add_theme_constant_override("separation", 3)
-			var tl := Uw2Theme.make_label(nm, 15, true, Uw2Theme.INK_DARK)
+			info_col.add_theme_constant_override("separation", 2 if compact_shop else 3)
+			var tl := Uw2Theme.make_label(nm, 13 if compact_shop else 15, true, Uw2Theme.INK_DARK)
 			info_col.add_child(tl)
 			var raw_d := Uw2ColonyAssets.item_description(st, b.gaiden_assets, it).strip_edges()
 			if not raw_d.is_empty():
-				var dl := Uw2Theme.make_label(raw_d, 12, false, Uw2Theme.INK_MUTED)
+				var dl := Uw2Theme.make_label(raw_d, 11 if compact_shop else 12, false, Uw2Theme.INK_MUTED)
 				dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				if compact_shop:
+					dl.max_lines_visible = 2
+					dl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 				info_col.add_child(dl)
 			row.add_child(info_col)
 
 			var trade := VBoxContainer.new()
-			trade.custom_minimum_size.x = 160 if compact_shop else 210
-			trade.add_theme_constant_override("separation", 7)
+			trade.custom_minimum_size.x = 148 if compact_shop else 210
+			trade.add_theme_constant_override("separation", 4 if compact_shop else 7)
 			var act_col := HBoxContainer.new()
 			act_col.add_theme_constant_override("separation", 8)
 			act_col.alignment = BoxContainer.ALIGNMENT_END

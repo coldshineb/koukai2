@@ -116,7 +116,7 @@ static func _filter_and_sort_ports(all_entries: Array, state: Dictionary) -> Arr
 	)
 	return out
 
-static func _render_port_detail(db: VBoxContainer, go_btn: Button, map_canvas: _DelegateMapCanvas, current_filtered: Array, active: Dictionary) -> void:
+static func _render_port_detail(db: VBoxContainer, go_btn: Button, map_canvas: _DelegateMapCanvas, current_filtered: Array, active: Dictionary, compact: bool = false) -> void:
 	for ch in db.get_children(): db.remove_child(ch); ch.queue_free()
 	if active.is_empty():
 		var el := Label.new(); el.text = "请选择目标港口"; el.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
@@ -124,26 +124,30 @@ static func _render_port_detail(db: VBoxContainer, go_btn: Button, map_canvas: _
 		go_btn.disabled = true; go_btn.text = "委任起航"
 		map_canvas.update_state(current_filtered, {})
 		return
-	var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 8); head.alignment = BoxContainer.ALIGNMENT_CENTER
-	var tw := HBoxContainer.new(); tw.add_theme_constant_override("separation", 6); tw.alignment = BoxContainer.ALIGNMENT_BEGIN; tw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var nm := Label.new(); nm.text = str(active["name"]); nm.add_theme_font_override("font", Uw2Theme.build_font(true)); nm.add_theme_font_size_override("font_size", 17)
+	var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 6 if compact else 8); head.alignment = BoxContainer.ALIGNMENT_CENTER
+	var tw := HBoxContainer.new(); tw.add_theme_constant_override("separation", 5 if compact else 6); tw.alignment = BoxContainer.ALIGNMENT_BEGIN; tw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var nm := Label.new(); nm.text = str(active["name"]); nm.add_theme_font_override("font", Uw2Theme.build_font(true)); nm.add_theme_font_size_override("font_size", 14 if compact else 17)
 	var sub := Label.new(); sub.text = "补给港" if bool(active["supply"]) else ("%s %s" % [str(active["region"]), str(active["nation"])])
-	sub.add_theme_font_size_override("font_size", 12); sub.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+	sub.add_theme_font_size_override("font_size", 11 if compact else 12); sub.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	tw.add_child(nm); tw.add_child(sub)
-	if bool(active["ally"]): tw.add_child(Uw2WorkbenchShell.make_pill("同盟", "gold"))
-	if bool(active["isCurrent"]): tw.add_child(Uw2WorkbenchShell.make_pill("当前目标"))
+	if bool(active["ally"]): tw.add_child(Uw2WorkbenchShell.make_pill("同盟", "gold", compact))
+	if bool(active["isCurrent"]): tw.add_child(Uw2WorkbenchShell.make_pill("当前目标", "", compact))
 	var rt_l := Label.new(); rt_l.text = "%s %s · %d 格" % [str(active["bearingArrow"]), str(active["bearingLabel"]), int(roundf(float(active["dist"])))]
-	rt_l.add_theme_font_override("font", Uw2Theme.build_font(true)); rt_l.add_theme_font_size_override("font_size", 13); rt_l.add_theme_color_override("font_color", Uw2Theme.SECTION_GOLD)
+	rt_l.add_theme_font_override("font", Uw2Theme.build_font(true)); rt_l.add_theme_font_size_override("font_size", 11 if compact else 13); rt_l.add_theme_color_override("font_color", Uw2Theme.SECTION_GOLD)
 	head.add_child(tw); head.add_child(rt_l)
 	db.add_child(head)
 
 	var kv_grid := GridContainer.new(); kv_grid.columns = 2
-	kv_grid.add_theme_constant_override("h_separation", 18); kv_grid.add_theme_constant_override("v_separation", 2)
+	kv_grid.add_theme_constant_override("h_separation", 12 if compact else 18); kv_grid.add_theme_constant_override("v_separation", 1 if compact else 2)
 	var add_kv := func(k_txt: String, v_txt: String, v_col: Color = Uw2Theme.INK_DARK) -> void:
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.add_theme_constant_override("separation", 3)
-		cell.add_child(Uw2WorkbenchShell.make_kv_row(k_txt, v_txt, v_col))
+		cell.add_theme_constant_override("separation", 1 if compact else 3)
+		var kvr := Uw2WorkbenchShell.make_kv_row(k_txt, v_txt, v_col)
+		if compact:
+			for c in kvr.get_children():
+				if c is Label: (c as Label).add_theme_font_size_override("font_size", 11)
+		cell.add_child(kvr)
 		cell.add_child(Uw2WorkbenchShell.make_dashed_divider(Color(0.604, 0.467, 0.220, 0.20)))
 		kv_grid.add_child(cell)
 	add_kv.call("经纬", str(active["latLon"]))
@@ -230,12 +234,16 @@ static func open(
 		state["sel_id"] = int((init_list[0] as Dictionary)["id"])
 
 	# Top search + sort + filter bar
-	var ctrl_ab := Uw2WorkbenchShell.make_action_box(6)
+	var compact_dp := Uw2WorkbenchShell.is_compact_viewport(sh)
+	var ctrl_ab := Uw2WorkbenchShell.make_action_box(4 if compact_dp else 6, compact_dp)
 	var ctrl_box: VBoxContainer = ctrl_ab["box"]
-	var top_row := HBoxContainer.new(); top_row.add_theme_constant_override("separation", 8); top_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var top_row := HBoxContainer.new(); top_row.add_theme_constant_override("separation", 6 if compact_dp else 8); top_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var search := LineEdit.new()
 	search.placeholder_text = "搜索港名 / 海域 / 国家 / 特产"
 	search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if compact_dp:
+		search.custom_minimum_size.y = 26
+		search.add_theme_font_size_override("font_size", 12)
 	var clear_btn := Button.new(); clear_btn.text = "×"; Uw2WorkbenchShell.style_btn(clear_btn, false, true)
 	clear_btn.visible = false
 	top_row.add_child(search); top_row.add_child(clear_btn)
@@ -339,19 +347,20 @@ static func open(
 	var budget := sh.get_body_viewport_budget()
 	var rp_w := maxf(220.0, floorf((budget.x - 16.0) * 0.58 - 20.0))
 	var dm_w := floorf(clampf(rp_w, 220.0, 540.0))
-	map_canvas.custom_minimum_size = Vector2(dm_w, floorf(dm_w * 0.5))
+	var dm_h := minf(76.0, floorf(dm_w * 0.30)) if compact_dp else floorf(dm_w * 0.5)
+	map_canvas.custom_minimum_size = Vector2(dm_w, dm_h)
 	map_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_frame.add_child(map_canvas)
 	rp["root"].add_child(map_frame)
 
-	var detail_ab := Uw2WorkbenchShell.make_action_box(8); detail_ab["panel"].size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var detail_ab := Uw2WorkbenchShell.make_action_box(3 if compact_dp else 8, compact_dp); detail_ab["panel"].size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var d_wrap: VBoxContainer = detail_ab["box"]
-	var db := VBoxContainer.new(); db.add_theme_constant_override("separation", 6); db.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var db := VBoxContainer.new(); db.add_theme_constant_override("separation", 2 if compact_dp else 6); db.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	d_wrap.add_child(db)
-	var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 10); arow.alignment = BoxContainer.ALIGNMENT_END
-	var cancel_btn := Button.new(); cancel_btn.text = "取消"; Uw2WorkbenchShell.style_btn(cancel_btn)
+	var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 8 if compact_dp else 10); arow.alignment = BoxContainer.ALIGNMENT_END
+	var cancel_btn := Button.new(); cancel_btn.text = "取消"; Uw2WorkbenchShell.style_btn(cancel_btn, false, compact_dp)
 	cancel_btn.pressed.connect(func() -> void: sh.close())
-	var go_btn := Button.new(); go_btn.text = "委任起航"; Uw2WorkbenchShell.style_btn(go_btn, true)
+	var go_btn := Button.new(); go_btn.text = "委任起航"; Uw2WorkbenchShell.style_btn(go_btn, true, compact_dp)
 	arow.add_child(cancel_btn); arow.add_child(go_btn)
 	d_wrap.add_child(arow)
 	rp["root"].add_child(detail_ab["panel"])
@@ -400,7 +409,7 @@ static func open(
 				)
 				list.add_child(card)
 		Uw2WorkbenchShell.restore_scroll_pos(sc_ctrl, saved_v)
-		_render_port_detail(db, go_btn, map_canvas, current_filtered, active)
+		_render_port_detail(db, go_btn, map_canvas, current_filtered, active, compact_dp)
 
 	search.text_changed.connect(func(nt: String) -> void:
 		state["q"] = nt

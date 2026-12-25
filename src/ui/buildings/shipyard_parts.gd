@@ -209,15 +209,16 @@ static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, s
 		row_pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row_pc.theme_type_variation = &"CargoRowCard"
 
+		var mob_c := Uw2WorkbenchShell.is_compact_global()
 		# Compact single-row layout matching web .uw2-fleet-cargo-row
 		var row_hb := HBoxContainer.new()
-		row_hb.add_theme_constant_override("separation", 8)
+		row_hb.add_theme_constant_override("separation", 4 if mob_c else 8)
 		row_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 		row_pc.add_child(row_hb)
 
 		var name_col := HBoxContainer.new()
-		name_col.custom_minimum_size = Vector2(126, 0)
-		name_col.add_theme_constant_override("separation", 5)
+		name_col.custom_minimum_size = Vector2(88 if mob_c else 126, 0)
+		name_col.add_theme_constant_override("separation", 4 if mob_c else 5)
 		name_col.alignment = BoxContainer.ALIGNMENT_BEGIN
 		var nm_str := str(item_name.call(c_code))
 		var ico_tex: Texture2D = null
@@ -227,11 +228,12 @@ static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, s
 		elif c_code == Uw2Flags.Supply["AMMO"]: ico_tex = Uw2UiIcons.res_icon("ammo")
 		else: ico_tex = Uw2UiIcons.commodity_icon(c_code, nm_str)
 		if ico_tex != null:
-			name_col.add_child(Uw2UiIcons.make_icon(ico_tex, 18))
+			name_col.add_child(Uw2UiIcons.make_icon(ico_tex, 15 if mob_c else 18))
 		var nl := Label.new(); nl.text = nm_str
 		nl.add_theme_font_override("font", Uw2Theme.build_font(true))
-		nl.add_theme_font_size_override("font_size", 13); nl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+		nl.add_theme_font_size_override("font_size", 12 if mob_c else 13); nl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
 		var kind_lbl := Label.new(); kind_lbl.text = "补给" if (c_code & Uw2Flags.Supply["FLAG"]) != 0 else "货物"
+		kind_lbl.visible = not mob_c
 		kind_lbl.add_theme_font_size_override("font_size", 11); kind_lbl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 		var pool_tag := Uw2WorkbenchShell.make_pill("", "gold")
 		pool_tag.custom_minimum_size = Vector2(0, 18)
@@ -242,7 +244,8 @@ static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, s
 		var sl := HSlider.new()
 		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		sl.custom_minimum_size = Vector2(64, 0)
+		sl.custom_minimum_size = Vector2(28 if mob_c else 64, 0)
+		sl.visible = not mob_c
 
 		var apply_t := func(v: int) -> void:
 			set_qty.call(ship_slot, c_code, v)
@@ -258,10 +261,10 @@ static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, s
 		var inp := Uw2WorkbenchShell.make_num_input(int(get_qty.call(ship_slot, c_code)), 0, 99999, func(v: int) -> void:
 			apply_t.call(v)
 		, true, true)
-		inp.custom_minimum_size = Vector2(52, 24)
+		inp.custom_minimum_size = Vector2(40 if mob_c else 52, 24)
 
 		var meta_l := Label.new()
-		meta_l.custom_minimum_size = Vector2(44, 0)
+		meta_l.custom_minimum_size = Vector2(32 if mob_c else 44, 0)
 		meta_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		meta_l.add_theme_font_size_override("font_size", 11)
 		meta_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
@@ -276,7 +279,8 @@ static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, s
 		sl.value_changed.connect(func(v: float) -> void: apply_t.call(int(v)))
 
 		var ctrl := HBoxContainer.new()
-		ctrl.add_theme_constant_override("separation", 5)
+		ctrl.add_theme_constant_override("separation", 3 if mob_c else 5)
+		ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL if mob_c else Control.SIZE_SHRINK_END
 		ctrl.alignment = BoxContainer.ALIGNMENT_CENTER
 		ctrl.add_child(st_minus)
 		ctrl.add_child(inp)
@@ -322,21 +326,22 @@ static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, s
 	return card_pc
 
 static func _make_ship_header(art: Uw2ArtRegistry, ship_type_id: int, title_txt: String, sub_txt: String) -> HBoxContainer:
+	var compact_sh := Uw2WorkbenchShell.is_compact_global()
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 14)
+	hb.add_theme_constant_override("separation", 8 if compact_sh else 14)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	var surl := art.ship_url(ship_type_id) if art != null else ""
 	if not surl.is_empty():
 		var tex := art.get_texture(surl)
 		if tex != null:
-			var sf := Uw2Theme.make_framed_image(tex, Vector2(112, 84), 2, 1, Uw2Theme.SHIP_FRAME_EDGE, Uw2Theme.NAVY_SOFT, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
+			var sf := Uw2Theme.make_framed_image(tex, Vector2(48, 36) if compact_sh else Vector2(112, 84), 2, 1, Uw2Theme.SHIP_FRAME_EDGE, Uw2Theme.NAVY_SOFT, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
 			hb.add_child(sf["frame"])
 	var vb := VBoxContainer.new()
-	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; vb.add_theme_constant_override("separation", 4)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; vb.add_theme_constant_override("separation", 2 if compact_sh else 4)
 	var tl := Label.new(); tl.text = title_txt
-	tl.add_theme_font_override("font", Uw2Theme.build_font(true)); tl.add_theme_font_size_override("font_size", 17)
+	tl.add_theme_font_override("font", Uw2Theme.build_font(true)); tl.add_theme_font_size_override("font_size", 14 if compact_sh else 17)
 	var sl := Label.new(); sl.text = sub_txt; sl.autowrap_mode = TextServer.AUTOWRAP_OFF; sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	sl.add_theme_font_size_override("font_size", 13); sl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+	sl.add_theme_font_size_override("font_size", 11 if compact_sh else 13); sl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	vb.add_child(tl); vb.add_child(sl); hb.add_child(vb)
 	return hb
 
@@ -391,18 +396,22 @@ static func run_leftovers(parent: Control, b: Uw2BuildingsLogic, lg: Array, la: 
 			var s: Dictionary = ships[i]; var idx := i; var s_slot := int(s["slot"]); var s_mx := int(s["max"])
 			var btn := Uw2WorkbenchShell.make_row_card(i == sel_ship[0], func() -> void: sel_ship[0] = idx; render_fn[0].call())
 			var vb := VBoxContainer.new(); vb.set_anchors_preset(Control.PRESET_FULL_RECT)
-			vb.offset_left = 16; vb.offset_right = -10; vb.offset_top = 6; vb.offset_bottom = -6
-			vb.add_theme_constant_override("separation", 5); vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var top_r := HBoxContainer.new(); top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var compact_lo := Uw2WorkbenchShell.is_compact_viewport(shell)
+			vb.offset_left = 10 if compact_lo else 16; vb.offset_right = -(6 if compact_lo else 10); vb.offset_top = 4 if compact_lo else 6; vb.offset_bottom = -(4 if compact_lo else 6)
+			vb.add_theme_constant_override("separation", 2 if compact_lo else 5); vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var top_r: BoxContainer = VBoxContainer.new() if compact_lo else HBoxContainer.new()
+			top_r.add_theme_constant_override("separation", 1 if compact_lo else 6)
+			top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var nl := Label.new(); nl.text = str(s["name"]); nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			nl.add_theme_font_override("font", Uw2Theme.build_font(true)); nl.add_theme_font_size_override("font_size", 14); nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var cap_l := Label.new(); cap_l.add_theme_font_size_override("font_size", 12); cap_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED); cap_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			nl.clip_text = true; nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			nl.add_theme_font_override("font", Uw2Theme.build_font(true)); nl.add_theme_font_size_override("font_size", 12 if compact_lo else 14); nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var cap_l := Label.new(); cap_l.add_theme_font_size_override("font_size", 10 if compact_lo else 12); cap_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED); cap_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			top_r.add_child(nl); top_r.add_child(cap_l)
-			var bar := Uw2WorkbenchShell.make_bar(0.0, "", 6, -1.0, i == sel_ship[0])
+			var bar := Uw2WorkbenchShell.make_bar(0.0, "", 5 if compact_lo else 6, -1.0, i == sel_ship[0])
 			if i == sel_ship[0]:
 				cap_l.add_theme_color_override("font_color", Uw2Theme.ROW_META_SELECTED)
 			vb.add_child(top_r); vb.add_child(bar)
-			btn.text = ""; btn.custom_minimum_size = Vector2(0, 52); btn.add_child(vb)
+			btn.text = ""; btn.custom_minimum_size = Vector2(0, 50 if compact_lo else 52); btn.add_child(vb)
 			var sync_one := func() -> void:
 				var u := b.cargo_used(s_slot)
 				var fr := maxi(0, s_mx - u)

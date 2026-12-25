@@ -168,21 +168,29 @@ static func run_shipyard(parent: Control, b: Uw2BuildingsLogic, on_panels: Calla
 			_render_invest_tab(ctx)
 			return
 
-		var split := Uw2WorkbenchShell.make_split(0.42)
+		var compact_sy := Uw2WorkbenchShell.is_compact_viewport(shell)
+		shell.body_vbox.add_theme_constant_override("separation", 6 if compact_sy else 10)
+		var split := Uw2WorkbenchShell.make_split(0.40 if compact_sy else 0.42)
 		var build_days: Variant = Uw2WorldHelpers.get_port_eco_extra(eco)["buildDays"]
 		var lp_title := (("建造中（剩余 %d 天）" % int(build_days)) if build_days != null else "可建造船型") if tab == 0 else ("买旧船" if tab == 1 else "自舰队 (%d 艘)" % fl_slots.size())
 		var lp_tp := Uw2WorkbenchShell.make_titled_panel(lp_title, null, false, 0, true)
-		(lp_tp["panel"] as PanelContainer).size_flags_stretch_ratio = 0.52
+		(lp_tp["panel"] as PanelContainer).size_flags_stretch_ratio = 0.56 if compact_sy else 0.52
 		var ll := Uw2WorkbenchShell.make_list_scroll()
 		var lp := {"root": lp_tp["box"]}
 		var ship_label := Uw2Theme.make_label("", 12, true, Uw2Theme.INK_MUTED)
 		ship_label.visible = tab == 4
 		var rp_tp := Uw2WorkbenchShell.make_titled_panel("舰船详情" if tab == 1 else TABS[tab], ship_label)
+		if compact_sy:
+			Uw2WorkbenchShell._set_panel_padding(rp_tp["body_pad"], Vector2i(7, 5))
 		ctx["detail"] = rp_tp
-		var detail := Uw2WorkbenchShell.make_list_scroll(6)
+		var detail := Uw2WorkbenchShell.make_list_scroll(4 if compact_sy else 6)
 		var rsc: ScrollContainer = detail["scroll"]
-		rsc.set_meta("uw2_keep_scroll_height", true)
-		rsc.custom_minimum_size.y = 132
+		if not compact_sy:
+			rsc.set_meta("uw2_keep_scroll_height", true)
+			rsc.custom_minimum_size.y = 132
+		else:
+			rsc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			rsc.custom_minimum_size.y = 0.0
 		var box: VBoxContainer = detail["list"]
 		rp_tp["box"].add_child(rsc)
 		match tab:
@@ -607,7 +615,12 @@ static func _render_remodel_guns(ctx: Dictionary, box: VBoxContainer, sl_i: int,
 	var current := int(sv.get("flags", 0)) & Uw2Flags.ShipSlotFlag["CANNON_MASK"]
 	var gun_info := "%d/%d" % [int(sv.get("guns", 0)), int(ship.get("maxGuns", 0))]
 	var gun_name := Uw2TextUtil.clean_text(str(cnames[current])) if int(sv.get("guns", 0)) > 0 and current < cnames.size() else ""
-	box.add_child(Uw2ShipyardParts._make_ship_header(b.art, int(ship.get("type", 0)), Uw2TextUtil.clean_text(str(ship.get("name", ""))), ("火炮 " if gun_name.is_empty() else gun_name + " ") + gun_info))
+	var compact_rg := Uw2WorkbenchShell.is_compact_global()
+	if compact_rg:
+		var gsum := Uw2Theme.make_label(("火炮 " if gun_name.is_empty() else gun_name + " ") + gun_info, 11, true, Uw2Theme.INK_MUTED)
+		box.add_child(gsum)
+	else:
+		box.add_child(Uw2ShipyardParts._make_ship_header(b.art, int(ship.get("type", 0)), Uw2TextUtil.clean_text(str(ship.get("name", ""))), ("火炮 " if gun_name.is_empty() else gun_name + " ") + gun_info))
 	if not guns.has(int(state["sel_gun"])):
 		state["sel_gun"] = guns[0] if not guns.is_empty() else 1
 	if not st.is_gaiden and not specials.is_empty():
@@ -639,6 +652,8 @@ static func _render_remodel_guns(ctx: Dictionary, box: VBoxContainer, sl_i: int,
 	var up := int(cprices[sg_idx]) if sg_idx < cprices.size() else 0
 	var controls := VBoxContainer.new()
 	controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if compact_rg:
+		controls.add_theme_constant_override("separation", 2)
 	var sl := HSlider.new()
 	sl.min_value = 1
 	sl.max_value = room
@@ -649,7 +664,11 @@ static func _render_remodel_guns(ctx: Dictionary, box: VBoxContainer, sl_i: int,
 		var d := int(delta)
 		steps.append({"label": "%+d" % d, "on_click": func() -> void: sl.value += d})
 	var stepper := Uw2WorkbenchShell.make_stepper(steps)
-	var gl := Uw2Theme.make_label("", 13, true, Uw2Theme.INK_DARK)
+	if compact_rg:
+		for sb_u in stepper.get_meta("step_buttons", []):
+			(sb_u as Button).custom_minimum_size = Vector2(24, 21)
+			(sb_u as Button).add_theme_font_size_override("font_size", 10)
+	var gl := Uw2Theme.make_label("", 11 if compact_rg else 13, true, Uw2Theme.INK_DARK)
 	gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var sync := func(v: float) -> void:
 		state["gun_qty"] = int(v)
@@ -662,7 +681,7 @@ static func _render_remodel_guns(ctx: Dictionary, box: VBoxContainer, sl_i: int,
 	numbers.add_child(gl)
 	numbers.add_child(stepper)
 	controls.add_child(numbers)
-	var bg := Uw2WorkbenchShell.make_action_button("武装")
+	var bg := Uw2WorkbenchShell.make_action_button("武装", true, compact_rg)
 	bg.pressed.connect(func() -> void:
 		var tot := int(state["gun_qty"]) * up
 		if tot > b.money: state["notice"] = b.cap_msg(0xCF); on_render.call(); return
@@ -672,7 +691,7 @@ static func _render_remodel_guns(ctx: Dictionary, box: VBoxContainer, sl_i: int,
 		cs["loadTotal"] = b.load_total(sl_i); if on_panels.is_valid(): on_panels.call()
 		state["notice"] = "%s × %d" % [str(cnames[sg_idx]), nq]; on_render.call()
 	)
-	Uw2WorkbenchShell.add_action_bar(ctx["detail"], [controls, bg])
+	Uw2WorkbenchShell.add_action_bar(ctx["detail"], [controls, bg], compact_rg)
 
 static func _render_remodel_ratio(ctx: Dictionary, box: VBoxContainer, sl_i: int, sv: Dictionary, cs: Dictionary, ship: Dictionary) -> void:
 	var st: Uw2GameState = ctx["st"]
@@ -730,18 +749,19 @@ static func _mount_design_and_name(detail: Dictionary, box: VBoxContainer, b: Uw
 		if int(state["d_guns"]) < 0 or int(state["d_guns"]) > max_ga:
 			state["d_guns"] = clampi(init_g if init_g >= 0 else 0, 0, max_ga)
 
+		var compact_md := Uw2WorkbenchShell.is_compact_global()
 		var dg_pc := PanelContainer.new()
 		dg_pc.theme_type_variation = &"SubCardSoft"
-		var dg_vb := VBoxContainer.new(); dg_vb.add_theme_constant_override("separation", 8)
+		var dg_vb := VBoxContainer.new(); dg_vb.add_theme_constant_override("separation", 5 if compact_md else 8)
 		dg_pc.add_child(dg_vb)
 
-		var sum_l := Uw2Theme.make_label("", 13, true, Uw2Theme.INK_DARK)
+		var sum_l := Uw2Theme.make_label("", 11 if compact_md else 13, true, Uw2Theme.INK_DARK)
 		dg_vb.add_child(sum_l)
 
 		var csl := HSlider.new(); csl.min_value = min_c; csl.max_value = maxi(min_c, max_c); csl.step = 1; csl.scrollable = false; csl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; csl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var gsl := HSlider.new(); gsl.min_value = 0; gsl.max_value = maxi(1, max_ga); gsl.step = 1; gsl.scrollable = false; gsl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; gsl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var c_val := Uw2Theme.make_label("", 13, true, Uw2Theme.INK_DARK); c_val.custom_minimum_size = Vector2(34, 0); c_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		var g_val := Uw2Theme.make_label("", 13, true, Uw2Theme.INK_DARK); g_val.custom_minimum_size = Vector2(34, 0); g_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var c_val := Uw2Theme.make_label("", 12 if compact_md else 13, true, Uw2Theme.INK_DARK); c_val.custom_minimum_size = Vector2(28 if compact_md else 34, 0); c_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var g_val := Uw2Theme.make_label("", 12 if compact_md else 13, true, Uw2Theme.INK_DARK); g_val.custom_minimum_size = Vector2(28 if compact_md else 34, 0); g_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		var sync_d_ref := [Callable()]
 		var c_step := Uw2WorkbenchShell.make_stepper([
 			{"label": "-10", "on_click": func() -> void: state["d_crew"] = int(state["d_crew"]) - 10; sync_d_ref[0].call()},
@@ -758,9 +778,11 @@ static func _mount_design_and_name(detail: Dictionary, box: VBoxContainer, b: Uw
 		var c_sbs: Array = c_step.get_meta("step_buttons", [])
 		var g_sbs: Array = g_step.get_meta("step_buttons", [])
 		for sb_u in c_sbs:
-			(sb_u as Button).custom_minimum_size.x = 38
+			(sb_u as Button).custom_minimum_size = Vector2(28, 22) if compact_md else Vector2(38, (sb_u as Button).custom_minimum_size.y)
+			if compact_md: (sb_u as Button).add_theme_font_size_override("font_size", 10)
 		for sb_u in g_sbs:
-			(sb_u as Button).custom_minimum_size.x = 38
+			(sb_u as Button).custom_minimum_size = Vector2(28, 22) if compact_md else Vector2(38, (sb_u as Button).custom_minimum_size.y)
+			if compact_md: (sb_u as Button).add_theme_font_size_override("font_size", 10)
 		var sync_d := func() -> void:
 			var dc := clampi(int(state["d_crew"]), min_c, max_c); state["d_crew"] = dc
 			var mg := maxi(0, mini(max_g_t, cap - dc))
@@ -781,7 +803,14 @@ static func _mount_design_and_name(detail: Dictionary, box: VBoxContainer, b: Uw
 		gsl.value_changed.connect(func(v: float) -> void: state["d_guns"] = int(v); sync_d.call())
 		sync_d.call()
 
-		var mk_drow := func(lbl_txt: String, sl_node: HSlider, v_lbl: Label, step_node: Control) -> HBoxContainer:
+		var mk_drow := func(lbl_txt: String, sl_node: HSlider, v_lbl: Label, step_node: Control) -> Control:
+			if compact_md:
+				var dv := VBoxContainer.new(); dv.add_theme_constant_override("separation", 2)
+				var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 4); top.alignment = BoxContainer.ALIGNMENT_CENTER
+				var dl := Uw2Theme.make_label(lbl_txt, 11, true, Uw2Theme.INK_MUTED); dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				top.add_child(dl); top.add_child(v_lbl); top.add_child(step_node)
+				dv.add_child(top); dv.add_child(sl_node)
+				return dv
 			var dr := HBoxContainer.new(); dr.add_theme_constant_override("separation", 10); dr.alignment = BoxContainer.ALIGNMENT_CENTER
 			var dl := Uw2Theme.make_label(lbl_txt, 12, true, Uw2Theme.INK_MUTED); dl.custom_minimum_size = Vector2(60, 0)
 			dr.add_child(dl); dr.add_child(sl_node); dr.add_child(v_lbl); dr.add_child(step_node)

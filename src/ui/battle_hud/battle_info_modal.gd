@@ -23,62 +23,64 @@ static func _make_section_head(title_t: String, cnt_v: int, tone_s: String) -> H
 	sh_h.add_child(Uw2WorkbenchShell.make_pill(str(cnt_v), tone_s))
 	return sh_h
 
-static func _fill_rich_ship_row(card: Button, title_t: String, sub_t: String, right_top: String, right_bot: String, pills: Array) -> void:
+static func _fill_rich_ship_row(card: Button, title_t: String, sub_t: String, right_top: String, right_bot: String, pills: Array, compact: bool = false) -> void:
 	var mg := MarginContainer.new(); mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mg.add_theme_constant_override("margin_left", 16); mg.add_theme_constant_override("margin_right", 12)
-	mg.add_theme_constant_override("margin_top", 7); mg.add_theme_constant_override("margin_bottom", 7)
+	mg.add_theme_constant_override("margin_left", 8 if compact else 16); mg.add_theme_constant_override("margin_right", 6 if compact else 12)
+	mg.add_theme_constant_override("margin_top", 5 if compact else 7); mg.add_theme_constant_override("margin_bottom", 5 if compact else 7)
 	var hr := HBoxContainer.new(); hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hr.add_theme_constant_override("separation", 10); hr.alignment = BoxContainer.ALIGNMENT_CENTER
+	hr.add_theme_constant_override("separation", 5 if compact else 10); hr.alignment = BoxContainer.ALIGNMENT_CENTER
 	var lv := VBoxContainer.new(); lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; lv.alignment = BoxContainer.ALIGNMENT_CENTER
-	lv.add_theme_constant_override("separation", 3)
+	lv.add_theme_constant_override("separation", 2 if compact else 3)
 	var tr := HBoxContainer.new(); tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tr.add_theme_constant_override("separation", 5); tr.alignment = BoxContainer.ALIGNMENT_BEGIN
-	var tl := Uw2Theme.make_label(title_t, 14, true, Uw2Theme.INK_DARK); tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.add_theme_constant_override("separation", 4 if compact else 5); tr.alignment = BoxContainer.ALIGNMENT_BEGIN
+	var tl := Uw2Theme.make_label(title_t, 12 if compact else 14, true, Uw2Theme.INK_DARK); tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tl.clip_text = true; tl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tr.add_child(tl)
 	for pl in pills:
-		var pnode := Uw2WorkbenchShell.make_pill(str(pl[0]), str(pl[1]))
+		var pnode := Uw2WorkbenchShell.make_pill(str(pl[0]), str(pl[1]), compact)
 		pnode.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tr.add_child(pnode)
-	var sl := Uw2Theme.make_label(sub_t, 12, false, Uw2Theme.INK_MUTED); sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var sl := Uw2Theme.make_label(sub_t, 10 if compact else 12, false, Uw2Theme.INK_MUTED); sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sl.clip_text = true; sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lv.add_child(tr); lv.add_child(sl)
 	var rv := VBoxContainer.new(); rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rv.alignment = BoxContainer.ALIGNMENT_CENTER; rv.add_theme_constant_override("separation", 2)
-	var rl1 := Uw2Theme.make_label(right_top, 12, true, Uw2Theme.SECTION_GOLD); rl1.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; rl1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var rl2 := Uw2Theme.make_label(right_bot, 11, false, Uw2Theme.INK_MUTED); rl2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; rl2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rv.alignment = BoxContainer.ALIGNMENT_CENTER; rv.add_theme_constant_override("separation", 1 if compact else 2)
+	var rl1 := Uw2Theme.make_label(right_top, 10 if compact else 12, true, Uw2Theme.SECTION_GOLD); rl1.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; rl1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rl2 := Uw2Theme.make_label(right_bot, 10 if compact else 11, false, Uw2Theme.INK_MUTED); rl2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; rl2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rv.add_child(rl1); rv.add_child(rl2)
 	hr.add_child(lv); hr.add_child(rv)
 	mg.add_child(hr); card.add_child(mg)
-	card.custom_minimum_size = Vector2(0, 56)
+	card.custom_minimum_size = Vector2(0, 46 if compact else 56)
 
-static func _fill_portrait_row(art: Uw2ArtRegistry, st: Uw2GameState, card: Button, pid: int, title_t: String, faction_t: String, is_ally_p: bool, sub_t: String) -> void:
+static func _fill_portrait_row(art: Uw2ArtRegistry, st: Uw2GameState, card: Button, pid: int, title_t: String, faction_t: String, is_ally_p: bool, sub_t: String, compact: bool = false) -> void:
 	var mg := MarginContainer.new(); mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mg.add_theme_constant_override("margin_left", 16); mg.add_theme_constant_override("margin_right", 10)
-	mg.add_theme_constant_override("margin_top", 6); mg.add_theme_constant_override("margin_bottom", 6)
+	mg.add_theme_constant_override("margin_left", 8 if compact else 16); mg.add_theme_constant_override("margin_right", 6 if compact else 10)
+	mg.add_theme_constant_override("margin_top", 4 if compact else 6); mg.add_theme_constant_override("margin_bottom", 4 if compact else 6)
 	var hr := HBoxContainer.new(); hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hr.add_theme_constant_override("separation", 10); hr.alignment = BoxContainer.ALIGNMENT_CENTER
-	var p_node := Uw2WorkbenchShell.make_person_portrait(art, st, pid, 38, 46)
+	hr.add_theme_constant_override("separation", 6 if compact else 10); hr.alignment = BoxContainer.ALIGNMENT_CENTER
+	var p_node := Uw2WorkbenchShell.make_person_portrait(art, st, pid, 30 if compact else 38, 36 if compact else 46)
 	p_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hr.add_child(p_node)
 	var tv := VBoxContainer.new(); tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tv.alignment = BoxContainer.ALIGNMENT_CENTER
-	tv.add_theme_constant_override("separation", 3)
+	tv.add_theme_constant_override("separation", 2 if compact else 3)
 	var hd := HBoxContainer.new(); hd.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hd.add_theme_constant_override("separation", 6); hd.alignment = BoxContainer.ALIGNMENT_CENTER
-	var nm := Uw2Theme.make_label(title_t, 14, true, Uw2Theme.INK_DARK); nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hd.add_theme_constant_override("separation", 4 if compact else 6); hd.alignment = BoxContainer.ALIGNMENT_CENTER
+	var nm := Uw2Theme.make_label(title_t, 12 if compact else 14, true, Uw2Theme.INK_DARK); nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var fp := Uw2WorkbenchShell.make_pill(faction_t, "ok" if is_ally_p else "err")
+	nm.clip_text = true; nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var fp := Uw2WorkbenchShell.make_pill(faction_t, "ok" if is_ally_p else "err", compact)
 	fp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hd.add_child(nm); hd.add_child(fp)
-	var sl := Uw2Theme.make_label(sub_t, 12, false, Uw2Theme.INK_MUTED); sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var sl := Uw2Theme.make_label(sub_t, 10 if compact else 12, false, Uw2Theme.INK_MUTED); sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sl.clip_text = true; sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	tv.add_child(hd); tv.add_child(sl)
 	hr.add_child(tv); mg.add_child(hr); card.add_child(mg)
-	card.custom_minimum_size = Vector2(0, 60)
+	card.custom_minimum_size = Vector2(0, 48 if compact else 60)
 
 static func _collect_roster(st: Uw2GameState, b: Uw2BattleScene) -> Dictionary:
 	var hf := b.hero_fleet()
@@ -547,10 +549,11 @@ static func open(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b:
 			shell.body_vbox.add_child(_render_orders_tab(st, b, own_ships))
 			return
 
-		var split := Uw2WorkbenchShell.make_split(0.32)
-		var lp := Uw2WorkbenchShell.make_pane("", 0.62)
+		var compact_bi := Uw2WorkbenchShell.is_compact_viewport(shell)
+		var split := Uw2WorkbenchShell.make_split(0.40 if compact_bi else 0.32)
+		var lp := Uw2WorkbenchShell.make_pane("", 0.86 if compact_bi else 0.62)
 		var sc_l := Uw2WorkbenchShell.make_list_scroll(); var lst: VBoxContainer = sc_l["list"]
-		var rp := Uw2WorkbenchShell.make_pane("", 1.38)
+		var rp := Uw2WorkbenchShell.make_pane("", 1.14 if compact_bi else 1.38)
 		var sc_r := Uw2WorkbenchShell.make_list_scroll(); var det: VBoxContainer = sc_r["list"]
 		det.add_theme_constant_override("separation", 10)
 		rp["root"].add_child(sc_r["scroll"])
@@ -624,7 +627,7 @@ static func open(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b:
 							var sl_r := Uw2WorldHelpers.ship_slot_by_ref(st, int(sd_r.get("slotRef", 0)))
 							if int(sl_r.get("durability", 0)) > 0 and (int(sd_r.get("orders", 0)) & Uw2BattleState.ShipOrder["OUT"]) == 0: alv_r += 1
 							tc_r += int(sl_r.get("crew", 0)); tg_r += int(sl_r.get("guns", 0))
-						_fill_portrait_row(art, st, card, aid_r, "%s 舰队" % Uw2WorldHelpers.person_full_name_by_id(st, aid_r), str(fo["short"]), bool(fo["ally"]), "%d/%d 艘" % [alv_r, ch_r.size()])
+						_fill_portrait_row(art, st, card, aid_r, "%s 舰队" % Uw2WorldHelpers.person_full_name_by_id(st, aid_r), str(fo["short"]), bool(fo["ally"]), "%d/%d 艘" % [alv_r, ch_r.size()], compact_bi)
 					elif t_idx == 1 or t_idx == 2:
 						var b_ptr := int(all_items[i_cap])
 						var sh := b.combat.ship(b_ptr)
@@ -638,13 +641,13 @@ static func open(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b:
 						if t_idx == 2 and other_has_allies: pills_r.append([str(fo_r.get("short", "敌方")), "ok" if bool(fo_r.get("ally", false)) else "err"])
 						if not fo_r.is_empty() and not (fo_r["ships"] as Array).is_empty() and int(fo_r["ships"][0]) == b_ptr: pills_r.append(["旗舰", "gold"])
 						if str(st_r["text"]) != "在战场": pills_r.append([str(st_r["text"]), str(st_r["tone"])])
-						_fill_rich_ship_row(card, Uw2TextUtil.clean_text(str(srec.get("name", ""))), tname_r, "耐 %d/%d" % [int(sl.get("durability", 0)), int(sl.get("maxDurability", 0))], "战力 %d" % int(sh.get("power", 0)), pills_r)
+						_fill_rich_ship_row(card, Uw2TextUtil.clean_text(str(srec.get("name", ""))), tname_r, "耐 %d/%d" % [int(sl.get("durability", 0)), int(sl.get("maxDurability", 0))], "战力 %d" % int(sh.get("power", 0)), pills_r, compact_bi)
 					else:
 						var pe: Dictionary = people_list[i_cap]
 						var p_r := st.person(int(pe["id"]))
 						var st_p := str(pe.get("shipTitle", ""))
 						var sub_p := "%s  %s" % [str(pe["role"]), st_p] if not st_p.is_empty() else str(pe["role"])
-						_fill_portrait_row(art, st, card, int(pe["id"]), Uw2WorldHelpers.person_full_name_by_id(st, int(pe["id"])), str(pe["short"]), bool(pe["ally"]), sub_p)
+						_fill_portrait_row(art, st, card, int(pe["id"]), Uw2WorldHelpers.person_full_name_by_id(st, int(pe["id"])), str(pe["short"]), bool(pe["ally"]), sub_p, compact_bi)
 					lst.add_child(card)
 
 			if t_idx == 0:

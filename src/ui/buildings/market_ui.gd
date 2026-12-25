@@ -187,7 +187,7 @@ static func _render_trade_tab(ctx: Dictionary, goods: Array, ships: Array, money
 			else:
 				active_speech = "钱包还能收取 %s 金币，本次最多可卖 %d 份。" % [Uw2WorkbenchShell.fmt_num(room), max_sell_qty]
 	shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(art_url, active_speech))
-	var split := Uw2WorkbenchShell.make_split(0.5, [252, 230])
+	var split := Uw2WorkbenchShell.make_split(0.5)
 	split.add_theme_constant_override("separation", 12)
 
 	# 左栏：舰队货舱

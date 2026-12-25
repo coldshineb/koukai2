@@ -15,7 +15,7 @@ static func render_hero_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 	var sc := Uw2ExpShared.make_scroll_vbox(10)
 	var vbox: VBoxContainer = sc["box"]
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 1 if Uw2WorkbenchShell.is_compact_global() else 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)

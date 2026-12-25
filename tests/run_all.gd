@@ -2591,9 +2591,9 @@ func _run_suite() -> void:
 		w_bhud.theme = v_th
 		ui_host2.add_child(w_bhud)
 		w_bhud.set_mobile_layout(true)
-		var w_mob_ok := w_bhud.is_mobile_layout() and not w_bhud._mini_head.visible and w_bhud._mini_canvas.custom_minimum_size == Vector2(78, 72)
+		var w_mob_ok := w_bhud.is_mobile_layout() and not w_bhud._mini_head.visible and w_bhud._mini_canvas.custom_minimum_size == Vector2(62, 56)
 		w_bhud.set_mobile_layout(false)
-		check(w_mob_ok and w_bhud._mini_head.visible and w_bhud._mini_canvas.custom_minimum_size == Vector2(208, 192), "W5 Uw2BattleHud switches cleanly between mobile 78x72 compact layout and desktop 208x192 layout")
+		check(w_mob_ok and w_bhud._mini_head.visible and w_bhud._mini_canvas.custom_minimum_size == Vector2(208, 192), "W5 Uw2BattleHud switches cleanly between mobile 62x56 compact layout and desktop 208x192 layout")
 		w_bhud.queue_free()
 
 		var w_sc := ScrollContainer.new()

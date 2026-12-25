@@ -104,6 +104,7 @@ static func render_ports_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 			lv.add_child(th)
 			var sub := Label.new()
 			sub.text = "%s · 座标 (%d, %d)" % [latlon, wx, wy]
+			sub.clip_text = true
 			sub.add_theme_font_size_override("font_size", 12)
 			sub.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 			lv.add_child(sub)

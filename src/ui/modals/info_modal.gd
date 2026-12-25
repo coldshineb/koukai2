@@ -177,34 +177,58 @@ static func _collect_fleet_cargo(st: Uw2GameState) -> Dictionary:
 static func _append_ship_detail_cards(rcol: VBoxContainer, cmd: Uw2CommandsLogic, state_box: Dictionary, cur_slot: int, redraw_box: Array) -> void:
 	var b := cmd.b; var st := b.st
 	var si := cmd.ship_info(cur_slot); var meta: Dictionary = si["meta"]
+	var compact_sd := Uw2WorkbenchShell.is_compact_global()
 	var top_tp := Uw2WorkbenchShell.make_action_box(4, true)
 	(top_tp["panel"] as PanelContainer).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var top_h := HBoxContainer.new(); top_h.add_theme_constant_override("separation", 8); top_h.alignment = BoxContainer.ALIGNMENT_CENTER
+	var top_h := HBoxContainer.new(); top_h.add_theme_constant_override("separation", 6 if compact_sd else 8); top_h.alignment = BoxContainer.ALIGNMENT_CENTER
 	var surl := b.art.ship_url(int(si["typeId"]))
 	if not surl.is_empty():
-		top_h.add_child(Uw2Theme.make_framed_image(b.art.get_texture(surl), Vector2(144, 108), 2, 1)["frame"])
+		var ship_img_sz := Vector2(76, 56) if compact_sd else Vector2(104, 78)
+		top_h.add_child(Uw2Theme.make_framed_image(b.art.get_texture(surl), ship_img_sz, 2, 1)["frame"])
 	var fhid := int(si.get("figureheadId", 0))
 	if fhid > 0:
 		var furl := b.art.figurehead_url(fhid)
 		if not furl.is_empty():
-			top_h.add_child(Uw2Theme.make_framed_image(b.art.get_texture(furl), Vector2(76, 76), 2, 1)["frame"])
+			var fh_img_sz := Vector2(48, 48) if compact_sd else Vector2(60, 60)
+			top_h.add_child(Uw2Theme.make_framed_image(b.art.get_texture(furl), fh_img_sz, 2, 1)["frame"])
 	var sups: Array = si.get("supplies", [0, 0, 0, 0])
-	var sup_grid := GridContainer.new(); sup_grid.columns = 2; sup_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sup_grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER; sup_grid.add_theme_constant_override("h_separation", 6)
-	sup_grid.add_theme_constant_override("v_separation", 6)
+	var sup_grid := GridContainer.new(); sup_grid.columns = 4; sup_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sup_grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER; sup_grid.add_theme_constant_override("h_separation", 4 if compact_sd else 6)
+	sup_grid.add_theme_constant_override("v_separation", 4)
 	var info_sup_names := ["水", "粮食", "物资", "炮弹"]
 	var info_sup_icons := ["water", "food", "lumber", "ammo"]
 	for k in range(4):
 		var spc := PanelContainer.new(); spc.size_flags_horizontal = Control.SIZE_EXPAND_FILL; spc.theme_type_variation = &"MiniKpiCard"
-		var shb := HBoxContainer.new(); shb.add_theme_constant_override("separation", 5); shb.alignment = BoxContainer.ALIGNMENT_CENTER
-		var sico := Uw2UiIcons.res_icon(info_sup_icons[k])
-		if sico != null:
-			shb.add_child(Uw2UiIcons.make_icon(sico, 16))
-		var slb := Label.new(); slb.text = info_sup_names[k]; slb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		slb.add_theme_font_size_override("font_size", 12); slb.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		var svl := Label.new(); svl.text = str(int(sups[k]))
-		svl.add_theme_font_override("font", Uw2Theme.build_font(true)); svl.add_theme_font_size_override("font_size", 15); svl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
-		shb.add_child(slb); shb.add_child(svl); spc.add_child(shb); sup_grid.add_child(spc)
+		if compact_sd:
+			var sm_sb := StyleBoxFlat.new()
+			sm_sb.bg_color = Color(0.24, 0.16, 0.09, 0.04)
+			sm_sb.border_color = Color(0.604, 0.467, 0.220, 0.16)
+			sm_sb.set_border_width_all(1); sm_sb.set_corner_radius_all(2)
+			sm_sb.content_margin_left = 3; sm_sb.content_margin_right = 3
+			sm_sb.content_margin_top = 3; sm_sb.content_margin_bottom = 3
+			spc.add_theme_stylebox_override("panel", sm_sb)
+			var svb := VBoxContainer.new(); svb.add_theme_constant_override("separation", 1); svb.alignment = BoxContainer.ALIGNMENT_CENTER
+			var kh := HBoxContainer.new(); kh.add_theme_constant_override("separation", 2); kh.alignment = BoxContainer.ALIGNMENT_CENTER
+			var sico := Uw2UiIcons.res_icon(info_sup_icons[k])
+			if sico != null:
+				kh.add_child(Uw2UiIcons.make_icon(sico, 11))
+			var slb := Label.new(); slb.text = info_sup_names[k]
+			slb.add_theme_font_size_override("font_size", 10); slb.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+			kh.add_child(slb)
+			var svl := Label.new(); svl.text = str(int(sups[k])); svl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			svl.add_theme_font_override("font", Uw2Theme.build_font(true)); svl.add_theme_font_size_override("font_size", 13); svl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+			svb.add_child(kh); svb.add_child(svl); spc.add_child(svb)
+		else:
+			var shb := HBoxContainer.new(); shb.add_theme_constant_override("separation", 4); shb.alignment = BoxContainer.ALIGNMENT_CENTER
+			var sico := Uw2UiIcons.res_icon(info_sup_icons[k])
+			if sico != null:
+				shb.add_child(Uw2UiIcons.make_icon(sico, 14))
+			var slb := Label.new(); slb.text = info_sup_names[k]; slb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			slb.add_theme_font_size_override("font_size", 12); slb.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+			var svl := Label.new(); svl.text = str(int(sups[k]))
+			svl.add_theme_font_override("font", Uw2Theme.build_font(true)); svl.add_theme_font_size_override("font_size", 14); svl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+			shb.add_child(slb); shb.add_child(svl); spc.add_child(shb)
+		sup_grid.add_child(spc)
 	top_h.add_child(sup_grid); top_tp["box"].add_child(top_h); rcol.add_child(top_tp["panel"])
 
 	var bsplit := Uw2WorkbenchShell.make_split(0.48)
@@ -358,8 +382,9 @@ static func _render_fleet_and_cargo_tab(shell: Uw2WorkbenchShell, cmd: Uw2Comman
 		state_box["sel_good"] = good_order[0]
 
 	var split := Uw2WorkbenchShell.make_split(0.34)
+	var compact_fl := Uw2WorkbenchShell.is_compact_viewport(shell)
 	var lp_tp := Uw2WorkbenchShell.make_titled_panel("舰队船只 (%d 艘)" % slots.size(), null, false, 4, true)
-	(lp_tp["panel"] as PanelContainer).size_flags_stretch_ratio = 0.72
+	(lp_tp["panel"] as PanelContainer).size_flags_stretch_ratio = 1.05 if compact_fl else 0.72
 	var sc := Uw2WorkbenchShell.make_list_scroll()
 	var lst: VBoxContainer = sc["list"]
 	for i in range(slots.size()):
@@ -376,7 +401,7 @@ static func _render_fleet_and_cargo_tab(shell: Uw2WorkbenchShell, cmd: Uw2Comman
 	(state_box["scroll_refs"] as Dictionary)["fleet_l"] = sc["scroll"]
 	Uw2WorkbenchShell.restore_scroll_pos(sc["scroll"], int((state_box["scroll_pos"] as Dictionary).get("fleet_l", 0)))
 
-	var rp := Uw2WorkbenchShell.make_pane("", 1.48)
+	var rp := Uw2WorkbenchShell.make_pane("", 1.22 if compact_fl else 1.48)
 	var rsc := ScrollContainer.new()
 	rsc.size_flags_horizontal = Control.SIZE_EXPAND_FILL; rsc.size_flags_vertical = Control.SIZE_EXPAND_FILL; rsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var rpad := MarginContainer.new()
@@ -411,30 +436,45 @@ static func make_person_list(cmd: Uw2CommandsLogic, pids: Array, selected: int, 
 static func _make_person_profile(cmd: Uw2CommandsLogic, info: Dictionary) -> Dictionary:
 	var meta: Dictionary = info["meta"]
 	var pid := int(info["personId"])
-	var profile := Uw2WorkbenchShell.make_titled_panel("人物档案", null, true, 10, false, true)
+	var compact_pp := Uw2WorkbenchShell.is_compact_global()
+	var profile := Uw2WorkbenchShell.make_titled_panel("人物档案", null, true, 6 if compact_pp else 10, false, true)
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 14)
-	var portrait := Uw2WorkbenchShell.make_person_portrait(cmd.b.art, cmd.b.st, pid, 76, 95)
+	head.add_theme_constant_override("separation", 8 if compact_pp else 14)
+	var portrait := Uw2WorkbenchShell.make_person_portrait(cmd.b.art, cmd.b.st, pid, 48 if compact_pp else 64, 60 if compact_pp else 80)
 	portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	head.add_child(portrait)
 	var ident := VBoxContainer.new()
 	ident.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ident.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	ident.add_theme_constant_override("separation", 6)
-	var full_name := Uw2Theme.make_label(str(meta["fullName"]), 17, true, Uw2Theme.INK_DARK, true)
+	ident.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ident.add_theme_constant_override("separation", 4 if compact_pp else 6)
+	var full_name := Uw2Theme.make_label(str(meta["fullName"]), 14 if compact_pp else 17, true, Uw2Theme.INK_DARK, true)
 	ident.add_child(full_name)
-	var tags := HFlowContainer.new()
-	tags.add_theme_constant_override("h_separation", 6)
-	tags.add_theme_constant_override("v_separation", 4)
-	tags.add_child(Uw2WorkbenchShell.make_pill("%d 岁" % int(meta["age"])))
+	var tags: Container = HBoxContainer.new() if compact_pp else HFlowContainer.new()
+	if compact_pp:
+		tags.add_theme_constant_override("separation", 3)
+	else:
+		tags.add_theme_constant_override("h_separation", 6)
+		tags.add_theme_constant_override("v_separation", 4)
+	var pill_defs := [["%d岁" % int(meta["age"]) if compact_pp else "%d 岁" % int(meta["age"]), ""]]
 	var role := str(meta["roleLabel"]) if meta["mode"] else cmd.crew_role_label(pid)
 	if not role.is_empty():
-		tags.add_child(Uw2WorkbenchShell.make_pill(role, "gold"))
+		pill_defs.append([role, "gold"])
 	if not str(meta["shipName"]).is_empty():
-		tags.add_child(Uw2WorkbenchShell.make_pill(str(meta["shipName"])))
+		pill_defs.append([str(meta["shipName"]), ""])
+	for pd in pill_defs:
+		var pl_c := Uw2WorkbenchShell.make_pill(str(pd[0]), str(pd[1]))
+		if compact_pp:
+			var pl_lbl := pl_c.get_child(0) as Label
+			if pl_lbl != null:
+				pl_lbl.add_theme_font_size_override("font_size", 9)
+			var psb := Uw2Theme.make_badge_style(Color(0.78, 0.64, 0.35, 0.24) if str(pd[1]) == "gold" else Color(0.643, 0.494, 0.220, 0.14), Color(0.60, 0.47, 0.22, 0.48), 1, 2)
+			psb.content_margin_left = 4; psb.content_margin_right = 4
+			psb.content_margin_top = 0; psb.content_margin_bottom = 0
+			pl_c.add_theme_stylebox_override("panel", psb)
+		tags.add_child(pl_c)
 	ident.add_child(tags)
 	if not bool(meta["mode"]) and not str(meta["nation"]).is_empty():
-		ident.add_child(Uw2Theme.make_label(str(meta["nation"]), 13, false, Uw2Theme.INK_MUTED))
+		ident.add_child(Uw2Theme.make_label(str(meta["nation"]), 11 if compact_pp else 13, false, Uw2Theme.INK_MUTED))
 	head.add_child(ident)
 	profile["box"].add_child(head)
 	return profile
@@ -472,7 +512,7 @@ static func _render_person_tab(shell: Uw2WorkbenchShell, cmd: Uw2CommandsLogic, 
 	state_box["person_idx"] = clampi(int(state_box["person_idx"]), 0, pids.size() - 1)
 	var pid := int(pids[int(state_box["person_idx"])])
 
-	var split := Uw2WorkbenchShell.make_split(0.32, [220, 410, 310])
+	var split := Uw2WorkbenchShell.make_split(0.32)
 	var lp := Uw2WorkbenchShell.make_pane("舰队人物 (%d 人)" % pids.size(), 0.90)
 	var scroll := make_person_list(cmd, pids, pid, func(selected: int) -> void:
 		state_box["person_idx"] = pids.find(selected)

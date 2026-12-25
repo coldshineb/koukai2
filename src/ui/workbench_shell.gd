@@ -49,6 +49,7 @@ var _explicit_locked_body: bool = false
 var _auto_locked_body: bool = false
 var _split_layout_queued: bool = false
 const PANEL_STACK_WIDTH := 900.0
+const GRID_STACK_WIDTH := 560.0
 const PANEL_PADDING := Vector2i(11, 9)
 const COMPACT_PANEL_PADDING := Vector2i(10, 8)
 var body_pad: MarginContainer
@@ -201,11 +202,18 @@ func _init(p_title: String = "", p_size: String = "wide", p_art_url: String = ""
 			banner_img = bf["img"]
 			brow.add_child(bf["frame"])
 
+	var tb_scroll := ScrollContainer.new()
+	tb_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tb_scroll.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tb_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	tb_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tb_scroll.follow_focus = true
 	toolbar_box = HBoxContainer.new()
 	toolbar_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	toolbar_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	toolbar_box.add_theme_constant_override("separation", 4)
-	brow.add_child(toolbar_box)
+	tb_scroll.add_child(toolbar_box)
+	brow.add_child(tb_scroll)
 
 	# Split panes scroll independently when the visible area fits their controls.
 	body_scroll = ScrollContainer.new()
@@ -315,6 +323,16 @@ static func is_compact_viewport(node: Control) -> bool:
 	var vp := node.get_viewport_rect().size
 	return vp.x <= PANEL_STACK_WIDTH or vp.y <= 540.0
 
+static func is_compact_global() -> bool:
+	if Uw2Theme.is_mobile_os():
+		return true
+	var ml := Engine.get_main_loop()
+	if ml is SceneTree:
+		var vp := (ml as SceneTree).root.get_visible_rect().size
+		if vp.x >= 100.0 and vp.y >= 100.0:
+			return vp.x <= PANEL_STACK_WIDTH or vp.y <= 540.0
+	return false
+
 func _sync_split_panes_scroll() -> void:
 	_split_layout_queued = false
 	if _closed or not is_instance_valid(body_vbox):
@@ -390,7 +408,7 @@ static func _ensure_split_children_scrollable(split: BoxContainer) -> void:
 		pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		var is_framed_pane := bool(target_vb.get_meta("uw2_framed_pane", false))
 		pad.add_theme_constant_override("margin_left", 8 if is_framed_pane else 0)
-		pad.add_theme_constant_override("margin_right", 8 if is_framed_pane else 0)
+		pad.add_theme_constant_override("margin_right", 12 if is_framed_pane else 10)
 		pad.add_theme_constant_override("margin_top", 8 if is_framed_pane else 0)
 		pad.add_theme_constant_override("margin_bottom", 8 if is_framed_pane else 0)
 		var inner := VBoxContainer.new()
@@ -1274,7 +1292,10 @@ static func make_shop_grid(parent: Container, pad: MarginContainer, compact := f
 	fit_bar.call()
 	var grid := GridContainer.new()
 	var gap := 6 if compact else 8
-	adapt_grid(grid)
+	if compact:
+		grid.columns = 1
+	else:
+		adapt_grid(grid)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", gap)
 	grid.add_theme_constant_override("v_separation", gap)
@@ -1395,11 +1416,15 @@ static func fill_row_card_lr(btn: Button, left_text: String, right_text: String 
 		lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var l1 := Label.new()
 		l1.text = l_lines[0]
+		l1.clip_text = true
+		l1.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		l1.add_theme_font_override("font", Uw2Theme.build_font(true))
 		l1.add_theme_font_size_override("font_size", 14)
 		l1.add_theme_color_override("font_color", left_col)
 		var l2 := Label.new()
 		l2.text = l_lines[1]
+		l2.clip_text = true
+		l2.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		l2.add_theme_font_size_override("font_size", 12)
 		l2.add_theme_color_override("font_color", Uw2Theme.ROW_META_SELECTED if selected else Uw2Theme.INK_MUTED)
 		lv.add_child(l1); lv.add_child(l2)
@@ -1761,24 +1786,27 @@ static func make_ship_list_row(
 	durability_bar := false
 ) -> Button:
 	var btn := make_row_card(selected, on_click)
-	var rhb := _make_row_content(btn, 46 if not sub_text.is_empty() else 38, 8)
+	var mob_row := is_compact_global()
+	var rhb := _make_row_content(btn, 44 if (mob_row and not sub_text.is_empty()) else (46 if not sub_text.is_empty() else 38), 6 if mob_row else 10, 5 if mob_row else 8)
+	if mob_row:
+		rhb.offset_left = 10
 	if art != null and ship_type_id >= 0:
 		var surl := art.ship_url(ship_type_id)
 		if not surl.is_empty():
 			var ttex := art.get_texture(surl)
 			if ttex != null:
-				var tf := Uw2Theme.make_framed_image(ttex, Vector2(34, 26), 2, 1)
+				var tf := Uw2Theme.make_framed_image(ttex, Vector2(26, 20) if mob_row else Vector2(34, 26), 2, 1)
 				(tf["frame"] as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 				rhb.add_child(tf["frame"])
 	var pill := make_pill("旗舰", "gold") if is_flagship else null
 	_add_row_title(btn, rhb, ship_name, sub_text, pill)
 	if not right_text.is_empty():
-		var rl := Uw2Theme.make_label(right_text, 12, true, Uw2Theme.ROW_META_SELECTED if selected and capacity >= 0 else right_color)
+		var rl := Uw2Theme.make_label(right_text, 11 if mob_row else 12, true, Uw2Theme.ROW_META_SELECTED if selected and capacity >= 0 else right_color)
 		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		if capacity >= 0:
 			var gauge := VBoxContainer.new()
 			gauge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			gauge.custom_minimum_size.x = 54 if durability_bar else 118
+			gauge.custom_minimum_size.x = (44 if durability_bar else 62) if mob_row else (54 if durability_bar else 118)
 			gauge.add_theme_constant_override("separation", 3)
 			gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var warn := capacity < 0.4 if durability_bar else capacity > 0.85
@@ -1796,8 +1824,11 @@ static func make_entity_row(opts: Dictionary) -> Button:
 	btn.disabled = bool(opts.get("disabled", false))
 	var sub_txt := str(opts.get("sub_text", ""))
 	var portrait: Control = opts.get("portrait")
-	var height := 62 if portrait else (44 if not sub_txt.is_empty() else 36)
-	var rhb := _make_row_content(btn, height, 10, 10 if portrait else 8)
+	var mob_ent := is_compact_global()
+	var height := (50 if mob_ent else 62) if portrait else (44 if not sub_txt.is_empty() else 36)
+	var rhb := _make_row_content(btn, height, 6 if mob_ent else 10, (6 if mob_ent else 10) if portrait else 8)
+	if mob_ent and portrait != null:
+		rhb.offset_left = 8
 	var ico_tex: Variant = opts.get("icon_tex", null)
 	if portrait != null:
 		rhb.add_child(portrait)
@@ -2102,7 +2133,8 @@ static func make_person_portrait(art: Uw2ArtRegistry, st: Uw2GameState, pid: int
 static func adapt_grid(grid: GridContainer, columns := 2) -> void:
 	var sync := func() -> void:
 		if grid.is_inside_tree():
-			grid.columns = 1 if grid.get_viewport_rect().size.x <= PANEL_STACK_WIDTH else columns
+			var vp := grid.get_viewport_rect().size
+			grid.columns = 1 if (vp.x <= GRID_STACK_WIDTH or vp.x < vp.y) else columns
 	grid.columns = columns
 	grid.tree_entered.connect(sync)
 	grid.resized.connect(sync)
@@ -2118,7 +2150,8 @@ static func make_detail_row(info: Control, trade: Control) -> BoxContainer:
 	row.add_child(trade)
 	var sync := func() -> void:
 		if row.is_inside_tree():
-			row.vertical = row.get_viewport_rect().size.x <= PANEL_STACK_WIDTH
+			var vp := row.get_viewport_rect().size
+			row.vertical = vp.x <= GRID_STACK_WIDTH or vp.x < vp.y
 			divider.custom_minimum_size = Vector2(0, 1) if row.vertical else Vector2(1, 0)
 	row.tree_entered.connect(sync)
 	row.resized.connect(sync)
@@ -2167,11 +2200,12 @@ static func add_action_bar(panel: Dictionary, actions: Array, dense := false) ->
 # Empty or partially edited drafts are retained until commit. Buttons and
 # the wheel slider always operate on the last valid, bounded number.
 static func make_amount_control(value: int, limit: int, quick: Array, changed: Callable, dense := false, disable_at_bounds := false) -> VBoxContainer:
+	var compact_ac := dense and is_compact_global()
 	var wrap := VBoxContainer.new()
-	wrap.add_theme_constant_override("separation", 8)
+	wrap.add_theme_constant_override("separation", 4 if compact_ac else 8)
 	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 8)
-	row.add_theme_constant_override("v_separation", 8)
+	row.add_theme_constant_override("h_separation", 4 if compact_ac else 8)
+	row.add_theme_constant_override("v_separation", 4 if compact_ac else 8)
 	wrap.add_child(row)
 	var slider := HSlider.new()
 	slider.max_value = limit
@@ -2186,7 +2220,9 @@ static func make_amount_control(value: int, limit: int, quick: Array, changed: C
 		if changed.is_valid():
 			changed.call(n)
 	var edit := make_num_input(value, 0, limit, update)
-	edit.custom_minimum_size.x = 140 if dense else 190
+	edit.custom_minimum_size.x = 74 if compact_ac else (140 if dense else 190)
+	if compact_ac:
+		edit.custom_minimum_size.y = 26
 	row.add_child(edit)
 	var sync := func(raw: int) -> void:
 		var n := clampi(raw, 0, limit)
@@ -2194,6 +2230,9 @@ static func make_amount_control(value: int, limit: int, quick: Array, changed: C
 		update.call(n)
 	for spec in quick:
 		var btn := make_action_button(str(spec[0]), false, true)
+		if compact_ac:
+			btn.custom_minimum_size = Vector2(0, 24)
+			btn.add_theme_font_size_override("font_size", 11)
 		var delta := int(spec[1])
 		btn.pressed.connect(func() -> void:
 			sync.call(0 if delta == 0 else int(slider.value) + delta)

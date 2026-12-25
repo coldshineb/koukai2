@@ -178,23 +178,24 @@ static func _mount_supply_panel(ctx: Dictionary, plan: Dictionary, fl: Array, sh
 		shell.body_vbox.add_child(tp["panel"])
 		return
 
+	var compact_wh := Uw2WorkbenchShell.is_compact_viewport(shell)
 	var columns := [{"label": "舰船 / 载重"}]
 	var names := ["水", "粮食", "物资", "炮弹"]
 	for k in range(4):
 		var p := b.wharf_unit_price(k)
 		columns.append({"label": names[k] + (" (%d)" % p if p > 0 else ""), "align": "center"})
-	var table := Uw2WorkbenchShell.make_data_table(columns, [1.6, 1, 1, 1, 1])
+	var table := Uw2WorkbenchShell.make_data_table(columns, [1.25 if compact_wh else 1.6, 1, 1, 1, 1])
 	box.add_child(table["root"])
 	for sd in ships:
 		var vals: Array = sd["vals"]
 		var sl_i := int(sd["slot"])
 		var orig_v := _read_vals(st, sl_i)
 		var ship_info := HBoxContainer.new()
-		ship_info.custom_minimum_size.x = 230
-		ship_info.add_theme_constant_override("separation", 8)
+		ship_info.custom_minimum_size.x = 128 if compact_wh else 230
+		ship_info.add_theme_constant_override("separation", 4 if compact_wh else 8)
 		var slot := Uw2WorldHelpers.hero_or_dock_slot(st, sl_i)
 		var ship := st.ship(int(slot.get("ship", 0)))
-		if b.art != null:
+		if b.art != null and not compact_wh:
 			var tex := b.art.get_texture(b.art.ship_url(int(ship.get("type", 0))))
 			if tex != null:
 				var thumb := Uw2Theme.make_framed_image(tex, Vector2(34, 26), 2, 1)
@@ -204,8 +205,8 @@ static func _mount_supply_panel(ctx: Dictionary, plan: Dictionary, fl: Array, sh
 		iv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		iv.add_theme_constant_override("separation", 2)
 		ship_info.add_child(iv)
-		var sh_head := HBoxContainer.new(); sh_head.add_theme_constant_override("separation", 6); sh_head.alignment = BoxContainer.ALIGNMENT_CENTER
-		var s_nm := Uw2Theme.make_label(str(sd["name"]), 13, true, Uw2Theme.INK_DARK); s_nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var sh_head := HBoxContainer.new(); sh_head.add_theme_constant_override("separation", 4 if compact_wh else 6); sh_head.alignment = BoxContainer.ALIGNMENT_CENTER
+		var s_nm := Uw2Theme.make_label(str(sd["name"]), 12 if compact_wh else 13, true, Uw2Theme.INK_DARK); s_nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		s_nm.clip_text = true
 		var load_ratio := float(sd["used"]) / float(maxi(1, int(sd["max"])))
 		var load_tone := "err" if int(sd["free"]) == 0 else ("gold" if load_ratio >= 0.85 else "")
@@ -213,7 +214,7 @@ static func _mount_supply_panel(ctx: Dictionary, plan: Dictionary, fl: Array, sh
 		iv.add_child(sh_head)
 		var cells := [ship_info]
 		for k in range(4):
-			cells.append(_make_supply_cell(b, draft, plan, sl_i, k, vals, orig_v, int(sd["free"]), on_render))
+			cells.append(_make_supply_cell(b, draft, plan, sl_i, k, vals, orig_v, int(sd["free"]), on_render, compact_wh))
 		table["add_row"].call(cells)
 	if b.is_capital() and ships.size() > 4:
 		var body: VBoxContainer = table["body"]
@@ -225,17 +226,20 @@ static func _mount_supply_panel(ctx: Dictionary, plan: Dictionary, fl: Array, sh
 		body.reparent(scroll, false)
 	shell.body_vbox.add_child(tp["panel"])
 
-static func _make_supply_cell(b: Uw2BuildingsLogic, draft: Dictionary, plan: Dictionary, sl_i: int, kk: int, vals: Array, orig_v: Array, free_cap: int, on_render: Callable) -> HBoxContainer:
-	var cell := HBoxContainer.new(); cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cell.alignment = BoxContainer.ALIGNMENT_CENTER; cell.add_theme_constant_override("separation", 3)
+static func _make_supply_cell(b: Uw2BuildingsLogic, draft: Dictionary, plan: Dictionary, sl_i: int, kk: int, vals: Array, orig_v: Array, free_cap: int, on_render: Callable, compact := false) -> HBoxContainer:
+	var cell := HBoxContainer.new(); cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cell.alignment = BoxContainer.ALIGNMENT_CENTER; cell.add_theme_constant_override("separation", 2 if compact else 3)
 	var mx_this := int(vals[kk]) + free_cap
 	var on_edit := func(nv: int) -> void:
 		if draft.has(sl_i) and int(draft[sl_i][kk]) != nv:
 			draft[sl_i][kk] = nv
 			on_render.call()
 	var field := Uw2WorkbenchShell.make_num_input(int(vals[kk]), 0, mx_this, on_edit, true, true)
+	if compact:
+		field.custom_minimum_size = Vector2(44, 24)
+		field.add_theme_font_size_override("font_size", 12)
 	var mb := Button.new()
 	mb.text = "满"
-	mb.custom_minimum_size = Vector2(28, 24)
+	mb.custom_minimum_size = Vector2(24, 22) if compact else Vector2(28, 24)
 	mb.theme_type_variation = &"SupplyStep"
 	mb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mb.disabled = free_cap <= 0

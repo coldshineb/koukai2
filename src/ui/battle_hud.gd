@@ -383,20 +383,49 @@ func _apply_mobile_layout(on: bool) -> void:
 	var s_r := float(safe["right"])
 	var s_b := float(safe["bottom"])
 	var vp_w := size.x if size.x > 0.0 else (get_viewport_rect().size.x if is_inside_tree() else 1280.0)
-	var dock_w := clampf(vp_w * 0.42, 260.0, 380.0) if on else HUD_W
+	var dock_w := clampf(vp_w * 0.44, 290.0, 380.0) if on else HUD_W
 	_dock.custom_minimum_size = Vector2(dock_w + s_r, 0)
 	_dock.offset_left = -(dock_w + s_r)
+	_dock.add_theme_constant_override("margin_left", 4 if on else 6)
 	_dock.add_theme_constant_override("margin_right", int(roundf((6.0 if on else 10.0) + s_r)))
 	_dock.add_theme_constant_override("margin_top", 4 if on else 8)
 	_dock.add_theme_constant_override("margin_bottom", int(roundf((4.0 if on else 8.0) + s_b)))
-	_panel_col.add_theme_constant_override("separation", 5 if on else 8)
+	_panel_col.add_theme_constant_override("separation", 4 if on else 8)
 	for card in [_status_card, _mini_card, _msg_card, _action_card]:
-		card.theme_type_variation = &"HudCardCompact" if on else &"BattleCard"
+		card.theme_type_variation = &"HudCardCompactMob" if (on and card != _action_card) else (&"HudCardCompact" if on else &"BattleCard")
 	if on:
 		_hover_card.visible = false
 		_fleet_sub_lbl.visible = false
+		_ship_name_lbl.add_theme_font_size_override("font_size", 12)
+		_ship_name_lbl.clip_text = true
+		_clock_lbl.add_theme_font_size_override("font_size", 11)
+		_wind_lbl.add_theme_font_size_override("font_size", 10)
+		_dur_val_lbl.custom_minimum_size.x = 40
+		_dur_val_lbl.add_theme_font_size_override("font_size", 10)
+		_crew_val_lbl.custom_minimum_size.x = 40
+		_crew_val_lbl.add_theme_font_size_override("font_size", 10)
+		for lb_s in [_turn_lbl, _prop_lbl, _ammo_lbl]:
+			if lb_s != null:
+				lb_s.add_theme_font_size_override("font_size", 10)
+		if _dur_bar != null and _dur_bar.get_parent() is HBoxContainer:
+			var dr: HBoxContainer = _dur_bar.get_parent()
+			dr.add_theme_constant_override("separation", 4)
+			(dr.get_child(0) as Label).custom_minimum_size.x = 24
+			(dr.get_child(0) as Label).add_theme_font_size_override("font_size", 10)
+		if _crew_bar != null and _crew_bar.get_parent() is HBoxContainer:
+			var cr: HBoxContainer = _crew_bar.get_parent()
+			cr.add_theme_constant_override("separation", 4)
+			(cr.get_child(0) as Label).custom_minimum_size.x = 24
+			(cr.get_child(0) as Label).add_theme_font_size_override("font_size", 10)
+		if _turn_lbl != null and _turn_lbl.get_parent().get_parent() is HBoxContainer:
+			var gr: HBoxContainer = _turn_lbl.get_parent().get_parent()
+			gr.add_theme_constant_override("separation", 3)
+			for cell_n in gr.get_children():
+				if cell_n is HBoxContainer and cell_n.get_child_count() >= 1 and cell_n.get_child(0) is Label:
+					(cell_n as HBoxContainer).add_theme_constant_override("separation", 1)
+					(cell_n.get_child(0) as Label).add_theme_font_size_override("font_size", 10)
 		_mini_head.visible = false
-		_mini_canvas.custom_minimum_size = Vector2(78, 72)
+		_mini_canvas.custom_minimum_size = Vector2(62, 56)
 		_mobile_top_row.visible = true
 		if _status_card.get_parent() != _mobile_top_row:
 			_status_card.reparent(_mobile_top_row)
@@ -407,6 +436,34 @@ func _apply_mobile_layout(on: bool) -> void:
 		_panel_col.move_child(_mobile_top_row, 0)
 	else:
 		_fleet_sub_lbl.visible = true
+		_ship_name_lbl.add_theme_font_size_override("font_size", 16)
+		_ship_name_lbl.clip_text = false
+		_clock_lbl.add_theme_font_size_override("font_size", 14)
+		_wind_lbl.add_theme_font_size_override("font_size", 13)
+		_dur_val_lbl.custom_minimum_size.x = 68
+		_dur_val_lbl.add_theme_font_size_override("font_size", 12)
+		_crew_val_lbl.custom_minimum_size.x = 68
+		_crew_val_lbl.add_theme_font_size_override("font_size", 12)
+		for lb_s in [_turn_lbl, _prop_lbl, _ammo_lbl]:
+			if lb_s != null:
+				lb_s.add_theme_font_size_override("font_size", 12)
+		if _dur_bar != null and _dur_bar.get_parent() is HBoxContainer:
+			var dr2: HBoxContainer = _dur_bar.get_parent()
+			dr2.add_theme_constant_override("separation", 8)
+			(dr2.get_child(0) as Label).custom_minimum_size.x = 34
+			(dr2.get_child(0) as Label).add_theme_font_size_override("font_size", 12)
+		if _crew_bar != null and _crew_bar.get_parent() is HBoxContainer:
+			var cr2: HBoxContainer = _crew_bar.get_parent()
+			cr2.add_theme_constant_override("separation", 8)
+			(cr2.get_child(0) as Label).custom_minimum_size.x = 34
+			(cr2.get_child(0) as Label).add_theme_font_size_override("font_size", 12)
+		if _turn_lbl != null and _turn_lbl.get_parent().get_parent() is HBoxContainer:
+			var gr2: HBoxContainer = _turn_lbl.get_parent().get_parent()
+			gr2.add_theme_constant_override("separation", 10)
+			for cell_n in gr2.get_children():
+				if cell_n is HBoxContainer and cell_n.get_child_count() >= 1 and cell_n.get_child(0) is Label:
+					(cell_n as HBoxContainer).add_theme_constant_override("separation", 4)
+					(cell_n.get_child(0) as Label).add_theme_font_size_override("font_size", 12)
 		_mini_head.visible = true
 		_mini_canvas.custom_minimum_size = Vector2(208, 192)
 		_mobile_top_row.visible = false
@@ -1141,13 +1198,13 @@ func run_player_turn(b: Uw2BattleScene, disabled_mask: int) -> Dictionary:
 		var sig_pc := PanelContainer.new()
 		sig_pc.theme_type_variation = &"ActionBoxCompact"
 		var sig_bar := HBoxContainer.new()
-		sig_bar.add_theme_constant_override("separation", 6)
+		sig_bar.add_theme_constant_override("separation", 3 if _mobile_mode else 6)
 		sig_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-		var sig_lbl := Uw2Theme.make_label("全舰信号", 12, true, Uw2Theme.INK_MUTED)
+		var sig_lbl := Uw2Theme.make_label("信号" if _mobile_mode else "全舰信号", 11 if _mobile_mode else 12, true, Uw2Theme.INK_MUTED)
 		sig_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sig_bar.add_child(sig_lbl)
 		var sig_pills := HBoxContainer.new()
-		sig_pills.add_theme_constant_override("separation", 5)
+		sig_pills.add_theme_constant_override("separation", 3 if _mobile_mode else 5)
 		sig_bar.add_child(sig_pills)
 		var sig_defs := [
 			{"bit": Uw2BattleState.ShipOrder["RETREAT"], "on": "撤离", "off": "作战", "tone": "is-danger"},
@@ -1166,6 +1223,9 @@ func run_player_turn(b: Uw2BattleScene, disabled_mask: int) -> Dictionary:
 				var sb := Button.new()
 				sb.text = str(sd["on"]) if is_on else str(sd["off"])
 				_style_sig_pill_btn(sb, str(sd["tone"]) if is_on else "is-ok")
+				if _mobile_mode:
+					sb.custom_minimum_size = Vector2(0, 24)
+					sb.add_theme_font_size_override("font_size", 11)
 				sb.pressed.connect(func() -> void:
 					var nf := int(b.combat.ship(cur).get("orders", 0)) ^ bit
 					b.combat.ship(cur)["orders"] = nf
@@ -1187,8 +1247,9 @@ func run_player_turn(b: Uw2BattleScene, disabled_mask: int) -> Dictionary:
 
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 5 if _mobile_mode else 8)
+	grid.add_theme_constant_override("v_separation", 5 if _mobile_mode else 8)
 	_action_box.add_child(grid)
 
 	var click_handler := func(hit: Dictionary) -> void:
@@ -1212,6 +1273,9 @@ func run_player_turn(b: Uw2BattleScene, disabled_mask: int) -> Dictionary:
 		btn.disabled = dis
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_style_cmd_btn(btn, false)
+		if _mobile_mode:
+			btn.custom_minimum_size = Vector2(0, 30)
+			btn.add_theme_font_size_override("font_size", 12)
 		btn.mouse_entered.connect(func() -> void:
 			if not dis:
 				_set_nav_selection(nav_pos)
@@ -1334,10 +1398,12 @@ func open_ship_orders(b: Uw2BattleScene, start_ptr: int) -> void:
 
 		_clear_action_box()
 		_show_action_card()
+		if _mobile_mode:
+			_action_box.add_theme_constant_override("separation", 4)
 		var head := HBoxContainer.new()
-		head.add_theme_constant_override("separation", 4)
+		head.add_theme_constant_override("separation", 3 if _mobile_mode else 4)
 		head.alignment = BoxContainer.ALIGNMENT_CENTER
-		var tl := Uw2Theme.make_label(slabel, 13, true, Uw2Theme.INK_DARK)
+		var tl := Uw2Theme.make_label(slabel, 12 if _mobile_mode else 13, true, Uw2Theme.INK_DARK)
 		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tl.clip_text = true
 		tl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1347,17 +1413,21 @@ func open_ship_orders(b: Uw2BattleScene, start_ptr: int) -> void:
 			if sub_i < 0:
 				sub_i = 0
 			var b_prev := Button.new(); b_prev.text = "◀"; Uw2WorkbenchShell.style_btn(b_prev, false, true)
-			b_prev.custom_minimum_size = Vector2(26, 26)
+			b_prev.custom_minimum_size = Vector2(22 if _mobile_mode else 26, 24 if _mobile_mode else 26)
 			var prev_ptr := subs[posmod(sub_i - 1, subs.size())]
 			b_prev.pressed.connect(func() -> void: _pick_done.emit({"type": "switchShip", "shipPtr": prev_ptr}))
 			var b_next := Button.new(); b_next.text = "▶"; Uw2WorkbenchShell.style_btn(b_next, false, true)
-			b_next.custom_minimum_size = Vector2(26, 26)
+			b_next.custom_minimum_size = Vector2(22 if _mobile_mode else 26, 24 if _mobile_mode else 26)
 			var next_ptr := subs[posmod(sub_i + 1, subs.size())]
 			b_next.pressed.connect(func() -> void: _pick_done.emit({"type": "switchShip", "shipPtr": next_ptr}))
 			head.add_child(b_prev); head.add_child(b_next)
 		var b_det := Button.new(); b_det.text = "详情"; Uw2WorkbenchShell.style_btn(b_det, false, true)
-		b_det.pressed.connect(func() -> void: _pick_done.emit({"type": "inspect", "shipPtr": cur_b}))
 		var b_done := Button.new(); b_done.text = "完成"; Uw2WorkbenchShell.style_btn(b_done, true, true)
+		if _mobile_mode:
+			for hb_m in [b_det, b_done]:
+				(hb_m as Button).custom_minimum_size = Vector2(0, 24)
+				(hb_m as Button).add_theme_font_size_override("font_size", 11)
+		b_det.pressed.connect(func() -> void: _pick_done.emit({"type": "inspect", "shipPtr": cur_b}))
 		b_done.pressed.connect(func() -> void: _pick_done.emit({"type": "done"}))
 		head.add_child(b_det); head.add_child(b_done)
 		_action_box.add_child(head)
@@ -1374,13 +1444,17 @@ func open_ship_orders(b: Uw2BattleScene, start_ptr: int) -> void:
 
 		var f := int(sh.get("orders", 0))
 		var r1_pc := Uw2WorkbenchShell.make_action_box(4, true)
-		var r1 := HBoxContainer.new(); r1.add_theme_constant_override("separation", 4); r1.alignment = BoxContainer.ALIGNMENT_CENTER
-		var r1_lbl := Uw2Theme.make_label("策略", 12, true, Uw2Theme.INK_MUTED); r1_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var r1 := HBoxContainer.new(); r1.add_theme_constant_override("separation", 3 if _mobile_mode else 4); r1.alignment = BoxContainer.ALIGNMENT_CENTER
+		var r1_lbl := Uw2Theme.make_label("策略", 11 if _mobile_mode else 12, true, Uw2Theme.INK_MUTED); r1_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r1.add_child(r1_lbl)
 		var ba := Button.new(); ba.text = "攻击"
 		var br := Button.new(); br.text = "退避"
 		Uw2WorkbenchShell.style_btn(ba, (f & Uw2BattleState.ShipOrder["ATTACK"]) != 0, true)
 		Uw2WorkbenchShell.style_btn(br, (f & Uw2BattleState.ShipOrder["ATTACK"]) == 0, true)
+		if _mobile_mode:
+			for bm_1 in [ba, br]:
+				(bm_1 as Button).custom_minimum_size = Vector2(0, 24)
+				(bm_1 as Button).add_theme_font_size_override("font_size", 11)
 		ba.pressed.connect(func() -> void:
 			b.combat.ship(cur_b)["orders"] = int(b.combat.ship(cur_b).get("orders", 0)) | Uw2BattleState.ShipOrder["OFFENSIVE"] | Uw2BattleState.ShipOrder["ATTACK"]
 			_pick_done.emit({"type": "refresh"})
@@ -1393,13 +1467,17 @@ func open_ship_orders(b: Uw2BattleScene, start_ptr: int) -> void:
 		r1_pc["box"].add_child(r1); _action_box.add_child(r1_pc["panel"])
 
 		var r2_pc := Uw2WorkbenchShell.make_action_box(4, true)
-		var r2 := HBoxContainer.new(); r2.add_theme_constant_override("separation", 4); r2.alignment = BoxContainer.ALIGNMENT_CENTER
-		var r2_lbl := Uw2Theme.make_label("战术", 12, true, Uw2Theme.INK_MUTED); r2_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var r2 := HBoxContainer.new(); r2.add_theme_constant_override("separation", 3 if _mobile_mode else 4); r2.alignment = BoxContainer.ALIGNMENT_CENTER
+		var r2_lbl := Uw2Theme.make_label("战术", 11 if _mobile_mode else 12, true, Uw2Theme.INK_MUTED); r2_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r2.add_child(r2_lbl)
 		var bg := Button.new(); bg.text = "炮击"
 		var bm := Button.new(); bm.text = "肉搏"
 		Uw2WorkbenchShell.style_btn(bg, (f & Uw2BattleState.ShipOrder["GUNNERY"]) != 0, true)
 		Uw2WorkbenchShell.style_btn(bm, (f & Uw2BattleState.ShipOrder["GUNNERY"]) == 0, true)
+		if _mobile_mode:
+			for bm_2 in [bg, bm]:
+				(bm_2 as Button).custom_minimum_size = Vector2(0, 24)
+				(bm_2 as Button).add_theme_font_size_override("font_size", 11)
 		bg.pressed.connect(func() -> void:
 			b.combat.ship(cur_b)["orders"] = int(b.combat.ship(cur_b).get("orders", 0)) | Uw2BattleState.ShipOrder["GUNNERY"]
 			_pick_done.emit({"type": "refresh"})
@@ -1412,8 +1490,8 @@ func open_ship_orders(b: Uw2BattleScene, start_ptr: int) -> void:
 		r2_pc["box"].add_child(r2); _action_box.add_child(r2_pc["panel"])
 
 		var r3_pc := Uw2WorkbenchShell.make_action_box(4, true)
-		var r3 := HBoxContainer.new(); r3.add_theme_constant_override("separation", 4); r3.alignment = BoxContainer.ALIGNMENT_CENTER
-		var r3_lbl := Uw2Theme.make_label("目标", 12, true, Uw2Theme.INK_MUTED); r3_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var r3 := HBoxContainer.new(); r3.add_theme_constant_override("separation", 3 if _mobile_mode else 4); r3.alignment = BoxContainer.ALIGNMENT_CENTER
+		var r3_lbl := Uw2Theme.make_label("目标", 11 if _mobile_mode else 12, true, Uw2Theme.INK_MUTED); r3_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r3.add_child(r3_lbl)
 		var has_tgt := (f & Uw2BattleState.ShipOrder["HAS_TARGET"]) != 0
 		var tgt_txt := "委任"
@@ -1422,13 +1500,19 @@ func open_ship_orders(b: Uw2BattleScene, start_ptr: int) -> void:
 			var t_aff := int(b.combat.ship(tid).get("affiliation", 0))
 			var side_tag := "敌援" if (t_aff & Uw2BattleState.Affiliation["REINFORCEMENT_SLOT"]) != 0 else "敌"
 			tgt_txt = "%s·%s" % [side_tag, Uw2TextUtil.clean_text(_ship_slot_label(t_aff & Uw2BattleState.Affiliation["INDEX_MASK"]))]
-		r3.add_child(Uw2WorkbenchShell.make_pill(tgt_txt, "err" if has_tgt else ""))
+		r3.add_child(Uw2WorkbenchShell.make_pill(tgt_txt, "err" if has_tgt else "", _mobile_mode))
 		var bp := Button.new(); bp.text = "更换" if has_tgt else "指定"
 		Uw2WorkbenchShell.style_btn(bp, false, true)
+		if _mobile_mode:
+			bp.custom_minimum_size = Vector2(0, 24)
+			bp.add_theme_font_size_override("font_size", 11)
 		bp.pressed.connect(func() -> void: _pick_done.emit({"type": "pickTarget"}))
 		r3.add_child(bp)
 		if has_tgt:
 			var bc := Button.new(); bc.text = "清除"; Uw2WorkbenchShell.style_btn(bc, false, true)
+			if _mobile_mode:
+				bc.custom_minimum_size = Vector2(0, 24)
+				bc.add_theme_font_size_override("font_size", 11)
 			bc.pressed.connect(func() -> void:
 				b.combat.ship(cur_b)["orders"] = int(b.combat.ship(cur_b).get("orders", 0)) & ~Uw2BattleState.ShipOrder["HAS_TARGET"]
 				b.combat.ship(cur_b)["targetId"] = 0

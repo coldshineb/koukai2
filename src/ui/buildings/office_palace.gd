@@ -82,13 +82,14 @@ static func run_office(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 		shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(art_url, str(state["notice"])))
 
 		# 2. 双栏合页：左栏 委托介绍 / 右栏 各国情报（顶部 6 国按钮切换）
-		var split := Uw2WorkbenchShell.make_split(0.42, [136, 340])
+		var compact_off := Uw2WorkbenchShell.is_compact_viewport(shell)
+		var split := Uw2WorkbenchShell.make_split(0.36 if compact_off else 0.42)
 		split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 		# 左栏：委托介绍
 		var job_tp := Uw2WorkbenchShell.make_titled_panel("委托介绍", null, false, 7, true)
 		var job_pane: PanelContainer = job_tp["panel"]
-		job_pane.size_flags_stretch_ratio = 0.42
+		job_pane.size_flags_stretch_ratio = 0.36 if compact_off else 0.42
 		var wk := Uw2StoryBusiness.get_work_state(st)
 		var chap := int(st.get_global("commonChap", 0))
 		var locked := chap != 0 or (bool(wk["commissionFameEligible"]) and bool(wk["royalRequestPending"]))
@@ -131,7 +132,7 @@ static func run_office(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 		var sel := int(state["sel_nation"])
 		var intel_tp := Uw2WorkbenchShell.make_titled_panel("各国情报", null, false, 7)
 		var intel_pane: PanelContainer = intel_tp["panel"]
-		intel_pane.size_flags_stretch_ratio = 0.58
+		intel_pane.size_flags_stretch_ratio = 0.64 if compact_off else 0.58
 		var ibox: VBoxContainer = intel_tp["box"]
 
 		var nat_bar := HBoxContainer.new()
@@ -141,7 +142,9 @@ static func run_office(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 			var nbtn := Button.new()
 			nbtn.text = str(nation_names[i])
 			nbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			nbtn.custom_minimum_size.y = 34
+			nbtn.custom_minimum_size.y = 28 if compact_off else 34
+			if compact_off:
+				nbtn.add_theme_font_size_override("font_size", 11)
 			nbtn.clip_text = true
 			nbtn.theme_type_variation = &"OfficeNationActive" if i == sel else &"OfficeNation"
 			if int(state["paid_nation"]) == i:
@@ -202,14 +205,10 @@ static func run_office(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 				var tr_l := Uw2Theme.make_label(" · ".join(tgs) if not tgs.is_empty() else "—", 12, true, Uw2Theme.SECTION_GOLD if not tgs.is_empty() else Uw2Theme.INK_MUTED)
 				tr_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 				rel_tbl["add_row"].call([nat_cell, rel_l, tr_l])
-			if Uw2WorkbenchShell.is_compact_viewport(shell):
-				ibox.add_child(kpi_g)
-				ibox.add_child(rel_tbl["root"])
-			else:
-				var rel_sc := Uw2WorkbenchShell.make_list_scroll(8)
-				rel_sc["list"].add_child(kpi_g)
-				rel_sc["list"].add_child(rel_tbl["root"])
-				ibox.add_child(rel_sc["scroll"])
+			var rel_sc := Uw2WorkbenchShell.make_list_scroll(6 if compact_off else 8)
+			rel_sc["list"].add_child(kpi_g)
+			rel_sc["list"].add_child(rel_tbl["root"])
+			ibox.add_child(rel_sc["scroll"])
 
 		split.add_child(job_pane); split.add_child(intel_pane)
 		shell.body_vbox.add_child(split)

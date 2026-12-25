@@ -76,8 +76,13 @@ static func open(
 		var mo := int(g.get("month", 0))
 		var dy := int(g.get("day", 0))
 		var p_v: Variant = g.get("port", null)
-		var port_txt := ("停泊：%s (#%d)" % [Uw2ExpShared.get_port_name(st, int(p_v)), int(p_v)]) if p_v != null else ("航行海域：%s" % str(Uw2ExpShared.format_lat_lon(int(fl.get("x", 0)), int(fl.get("y", 0)))["full"]))
-		Uw2WorkbenchShell.set_header_pill(status_pill, "%d年%d月%d日 · %s" % [1501 + yr, mo + 1, dy + 1, port_txt])
+		var compact_exp := Uw2WorkbenchShell.is_compact_global()
+		if compact_exp:
+			var port_short := Uw2ExpShared.get_port_name(st, int(p_v)) if p_v != null else str(Uw2ExpShared.format_lat_lon(int(fl.get("x", 0)), int(fl.get("y", 0)))["full"])
+			Uw2WorkbenchShell.set_header_pill(status_pill, "%d/%d/%d · %s" % [1501 + yr, mo + 1, dy + 1, port_short])
+		else:
+			var port_txt := ("停泊：%s (#%d)" % [Uw2ExpShared.get_port_name(st, int(p_v)), int(p_v)]) if p_v != null else ("航行海域：%s" % str(Uw2ExpShared.format_lat_lon(int(fl.get("x", 0)), int(fl.get("y", 0)))["full"]))
+			Uw2WorkbenchShell.set_header_pill(status_pill, "%d年%d月%d日 · %s" % [1501 + yr, mo + 1, dy + 1, port_txt])
 
 	var sync_fn := func(msg: String = "") -> void:
 		data_ver[0] = int(data_ver[0]) + 1

@@ -364,7 +364,9 @@ static func _render_readonly_debug(root: VBoxContainer, ctx: Dictionary) -> void
 	fsm_c["box"].add_child(Uw2WorkbenchShell.make_kv_row("主角剧本 (章 / 节)", "%d / %d" % [int(g.get("heroChap", 0)), int(g.get("heroSec", 0))], Uw2Theme.RARE_GOLD))
 	fsm_c["box"].add_child(Uw2WorkbenchShell.make_kv_row("共用工作 (章 / 节)", "%d / %d" % [int(g.get("commonChap", 0)), int(g.get("commonSec", 0))]))
 	fsm_c["box"].add_child(Uw2WorkbenchShell.make_kv_row("海上状态位", "seaFlags=0x%x · seaFlags2=0x%x" % [int(g.get("seaFlags", 0)), int(g.get("seaFlags2", 0))]))
-	fsm_c["box"].add_child(Uw2WorkbenchShell.make_kv_row("视口 / 坐标", "portView=(%d,%d) · heroWin=(%d,%d) · seaView=(%d,%d)" % [int(g.get("portViewX", 0)), int(g.get("portViewY", 0)), int(g.get("heroWinX", 0)), int(g.get("heroWinY", 0)), int(g.get("seaViewX", 0)), int(g.get("seaViewY", 0))]))
+	var compact_dbg := Uw2WorkbenchShell.is_compact_global()
+	var view_str := "port(%d,%d) hero(%d,%d) sea(%d,%d)" % [int(g.get("portViewX", 0)), int(g.get("portViewY", 0)), int(g.get("heroWinX", 0)), int(g.get("heroWinY", 0)), int(g.get("seaViewX", 0)), int(g.get("seaViewY", 0))] if compact_dbg else "portView=(%d,%d) · heroWin=(%d,%d) · seaView=(%d,%d)" % [int(g.get("portViewX", 0)), int(g.get("portViewY", 0)), int(g.get("heroWinX", 0)), int(g.get("heroWinY", 0)), int(g.get("seaViewX", 0)), int(g.get("seaViewY", 0))]
+	fsm_c["box"].add_child(Uw2WorkbenchShell.make_kv_row("视口 / 坐标", view_str))
 	fsm_c["box"].add_child(Uw2WorkbenchShell.make_kv_row("工作状态机", "flags=0x%x · curKind=%d · curParam=%d" % [int(ws.get("flags", 0)), int(ws.get("curKind", 0)), int(ws.get("curParam", 0))]))
 	fsm_c["box"].add_child(Uw2WorkbenchShell.make_kv_row("目标港口 / 人物", "%s (%d) / %s (%d)" % [Uw2ExpShared.get_port_name(st, tport), tport, Uw2ExpShared.get_person_name(st, tpers), tpers]))
 	fsm_c["box"].add_child(Uw2WorkbenchShell.make_kv_row("目标物品 / 敕命章", "%s (%d) / %d" % [tit_nm, tit, int(ws.get("royalChap", 0))]))
@@ -379,9 +381,10 @@ static func _render_readonly_debug(root: VBoxContainer, ctx: Dictionary) -> void
 	tpl_sc.add_child(tpl_lst)
 	for t in range(max_st + 1):
 		var stp := st.ship_type(t)
+		var tpl_fmt := "耐%d 转%d 推%d 载%d 炮%d 人%d 工%d 价%d" if compact_dbg else "耐久 %d · 转向 %d · 推进 %d · 载重 %d · 最大炮 %d · 最小水手 %d · 工业 %d · 造价 %d"
 		tpl_lst.add_child(Uw2WorkbenchShell.make_kv_row(
 			"#%d %s" % [t, Uw2ExpShared.get_ship_type_name(st, t)],
-			"耐久 %d · 转向 %d · 推进 %d · 载重 %d · 最大炮 %d · 最小水手 %d · 工业 %d · 造价 %d" % [
+			tpl_fmt % [
 				int(stp.get("durability", 0)), int(stp.get("turn", 0)), int(stp.get("propulsion", 0)),
 				int(stp.get("capacity", 0)), int(stp.get("maxGuns", 0)), int(stp.get("minCrew", 0)),
 				int(stp.get("buildLevel", 0)), int(stp.get("price", 0)),

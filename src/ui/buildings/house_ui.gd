@@ -16,17 +16,20 @@ static func _house_receive_pay(b: Uw2BuildingsLogic, state: Dictionary, amt: int
 	b.money = b.money + amt; return true
 
 static func _render_house_profile(b: Uw2BuildingsLogic, noble: Dictionary, kind: int) -> Dictionary:
+	var compact_hp := Uw2WorkbenchShell.is_compact_global()
 	var status_s := ("已签约" if (int(noble.get("flags", 0)) & Uw2Flags.NobleFlag["CONTRACTED"]) != 0 else "未签约") if kind <= 1 else ("炮术指导" if kind == 3 else "测量技术指导")
-	var prof_box := Uw2WorkbenchShell.make_titled_panel(Uw2TextUtil.clean_text(str(noble.get("name", ""))), null, true, 7)
-	var prof := HBoxContainer.new(); prof.add_theme_constant_override("separation", 14); prof.alignment = BoxContainer.ALIGNMENT_CENTER
+	var prof_box := Uw2WorkbenchShell.make_titled_panel(Uw2TextUtil.clean_text(str(noble.get("name", ""))), null, true, 5 if compact_hp else 7)
+	if compact_hp:
+		Uw2WorkbenchShell._set_panel_padding(prof_box["body_pad"], Vector2i(7, 5))
+	var prof := HBoxContainer.new(); prof.add_theme_constant_override("separation", 8 if compact_hp else 14); prof.alignment = BoxContainer.ALIGNMENT_CENTER
 	var purl := b.art.portrait_url(int(noble.get("portrait", 0)))
 	if not purl.is_empty():
 		var tex := b.art.get_texture(purl)
 		if tex != null:
-			var pf := Uw2Theme.make_framed_image(tex, Vector2(72, 90), 2, 2)
+			var pf := Uw2Theme.make_framed_image(tex, Vector2(40, 50) if compact_hp else Vector2(72, 90), 2, 2)
 			prof.add_child(pf["frame"])
-	var pm := VBoxContainer.new(); pm.add_theme_constant_override("separation", 4); pm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var nl := Label.new(); nl.text = Uw2TextUtil.clean_text(str(noble.get("name", ""))); nl.add_theme_font_override("font", Uw2Theme.build_display_font(true)); nl.add_theme_font_size_override("font_size", 17); nl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+	var pm := VBoxContainer.new(); pm.add_theme_constant_override("separation", 2 if compact_hp else 4); pm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var nl := Label.new(); nl.text = Uw2TextUtil.clean_text(str(noble.get("name", ""))); nl.add_theme_font_override("font", Uw2Theme.build_display_font(true)); nl.add_theme_font_size_override("font_size", 14 if compact_hp else 17); nl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
 	var sl := Label.new(); sl.text = status_s
 	sl.add_theme_font_size_override("font_size", 12); sl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	pm.add_child(nl); pm.add_child(sl); prof.add_child(pm)

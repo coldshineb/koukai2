@@ -966,7 +966,7 @@ static func animate_tab_transition(btn: Button, from_var: StringName, to_var: St
 	_start_btn_style_lerp(btn, to_var, tf, src_bg, src_bd, src_sh, src_fc, tf.bg_color, tf.border_color, tf.shadow_color, fc_to, manage_fc, dur)
 
 static func _on_btn_hover_in(b: BaseButton) -> void:
-	if not is_instance_valid(b) or b.disabled or b.has_meta("uw2_no_hover_fx"):
+	if is_mobile_os() or not is_instance_valid(b) or b.disabled or b.has_meta("uw2_no_hover_fx"):
 		return
 	var tr := b.get_tree()
 	if tr != null and tr.get_frame() <= int(b.get_meta("_uw2_born_f", -10)) + 1:
@@ -974,6 +974,8 @@ static func _on_btn_hover_in(b: BaseButton) -> void:
 	_transition_btn_style(b, true, 0.12)
 
 static func _on_btn_hover_out(b: BaseButton) -> void:
+	if is_mobile_os():
+		return
 	if is_instance_valid(b) and not b.has_meta("uw2_no_hover_fx"):
 		_transition_btn_style(b, false, 0.12)
 
@@ -1881,10 +1883,10 @@ static func _register_workbench_controls(t: Theme, bold: Font, regular: Font) ->
 			_workbench_surface(["e6c67c", "e6c67c"], "f3d796", 3, mx, 0, "plain"), off)
 		var tab := "CompactTabButton" if small else "TabButton"
 		mx = 10 if small else 15
-		_register_button(t, tab, bold, size, ["d6c59e", "e6c67c", "d6c59e66"],
+		_register_button(t, tab, bold, size, ["d6c59e", "e6c67c", "a89a7a"],
 			_workbench_surface(["1b3252", "102138"], "c8a25880", 3, mx, 0, "tab"),
 			_workbench_surface(["25436c", "152b48"], "c8a258", 3, mx, 0, "tab"),
-			_workbench_surface(["1b325266", "10213866"], "c8a25833", 3, mx, 0, "tab"))
+			_workbench_surface(["34455d", "253449"], "8e7d5d", 3, mx, 0, "disabled"))
 		var page := _workbench_surface(["f0d9ab", "f6e7c8"], "cba05a", 3, mx, 0, "page")
 		_register_button(t, tab + "Active", bold, size, ["24190e", "24190e", "65523b"], page, page, page)
 		var step := "CrewStep" if small else "AmountStep"
@@ -2193,6 +2195,8 @@ static func _register_unified_panels_and_pills(t: Theme, font_bold: Font, font_r
 	_set_panel_variation(t, &"EmptyDashedBox", Color("#eedfbf", 0.32), Color.TRANSPARENT, 2, 14, 18, 0)
 	t.set_type_variation(&"HudCardCompact", &"PanelContainer")
 	t.set_stylebox("panel", "HudCardCompact", make_gilded_parchment_stylebox(11, 10, 4, false, 22.0, 8.0, 0.44))
+	t.set_type_variation(&"HudCardCompactMob", &"PanelContainer")
+	t.set_stylebox("panel", "HudCardCompactMob", make_gilded_parchment_stylebox(7, 4, 4, false, 14.0, 4.0, 0.38))
 	_set_panel_variation(t, &"HudCompassCard", Color("#102138", 0.94), GOLD_MID, 999, 2, 2, 2, [24.0, 8.0, Color(0, 0, 0, 0.40)])
 	_set_panel_variation(t, &"HudDialCircle", Color(1.0, 0.985, 0.935, 0.95), Color("#b3873a"), 13, 0, 0, 1)
 	_set_panel_variation(t, &"SeaBadgeNight", Color("#1d2b45"), Color(0.831, 0.651, 0.290, 0.72), 8, 3, 0, 1, [6.0, 2.0, Color(0, 0, 0, 0.35)])

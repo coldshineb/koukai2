@@ -24,6 +24,9 @@ var _sea_stats_mob_init: bool = false
 var _last_tl_key: String = ""
 var _last_tl_status_key: String = ""
 var _last_tr_key: String = ""
+var _last_sup_key: String = ""
+var _cur_sup_key: String = ""
+var _tr_min_h_queued: bool = false
 var _last_pm_key: String = ""
 var _last_reach_key: String = ""
 var _last_reach_mask: int = 0
@@ -360,11 +363,20 @@ func _build_tr_port_body(tr_inner: VBoxContainer) -> void:
 	_tr_sup_btn.text = "各国支持度 ▾"; _tr_sup_btn.theme_type_variation = &"HudToggleButton"; _tr_sup_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_tr_sup_btn.pressed.connect(func():
 		if _input_locked: return
-		_port_support_expanded = not _port_support_expanded; _last_tr_key = ""; sync()
+		_port_support_expanded = not _port_support_expanded
+		_tr_sup_btn.text = "收起各国支持度 ▴" if _port_support_expanded else "各国支持度 ▾"
+		if _port_support_expanded and (_tr_sup_grid.get_child_count() == 0 or _last_sup_key != _cur_sup_key):
+			_last_sup_key = ""
+			_last_tr_key = ""
+			sync()
+		else:
+			_tr_sup_grid.visible = _port_support_expanded and _tr_sup_grid.get_child_count() > 0
 		_shrink_tr_panel()
-		if _port_support_expanded and _tr_sup_grid.visible and not Uw2Theme.is_headless() and is_inside_tree():
+		if _port_support_expanded and not _bl_mobile_mode and _tr_sup_grid.visible and not Uw2Theme.is_headless() and is_inside_tree():
 			_tr_sup_grid.modulate.a = 0.0
 			create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(_tr_sup_grid, "modulate:a", 1.0, 0.16)
+		else:
+			_tr_sup_grid.modulate.a = 1.0
 	)
 	_tr_sup_wrap.add_child(_tr_sup_btn)
 
@@ -482,19 +494,23 @@ func _apply_tr_chrome_mode(at_sea: bool) -> void:
 		_tr_card.theme_type_variation = &"HudCard" if at_sea else &"HudCardFlush"
 		Uw2Theme.set_gilded_chrome_visible(_tr_card, at_sea)
 	if is_instance_valid(_pm_card):
-		_pm_card.theme_type_variation = &"HudCardCompact" if at_sea else &"HudPmFlush"
+		_pm_card.theme_type_variation = (&"HudCardCompactMob" if _bl_mobile_mode else &"HudCardCompact") if at_sea else &"HudPmFlush"
 		Uw2Theme.set_gilded_chrome_visible(_pm_card, at_sea)
 	_shrink_tr_panel()
 
 func _shrink_tr_panel() -> void:
 	if not is_instance_valid(_tr_unified_panel):
 		return
-	_tr_unified_panel.offset_bottom = _tr_unified_panel.offset_top
-	_tr_unified_panel.size.y = 0.0
-	if is_inside_tree():
-		call_deferred("_apply_tr_panel_min_h")
+	if not is_inside_tree():
+		_apply_tr_panel_min_h()
+		return
+	if _tr_min_h_queued:
+		return
+	_tr_min_h_queued = true
+	call_deferred("_apply_tr_panel_min_h")
 
 func _apply_tr_panel_min_h() -> void:
+	_tr_min_h_queued = false
 	if not is_instance_valid(_tr_unified_panel):
 		return
 	var min_h := _tr_unified_panel.get_combined_minimum_size().y
@@ -1069,8 +1085,12 @@ func sync() -> void:
 		for i in range(Uw2WorldHelpers.TOTAL_COUNTRIES):
 			inf_vals.append(int(inf_arr[i]) if (inf_arr is Array and i < inf_arr.size()) else 0)
 	var show_sup := (not eco.is_empty()) and (not is_alert) and _port_support_expanded
-	var tr_key := "%d|%s|%s|%s|%s|%d|%d|%d|%d|%d|%s" % [P, port_name, region_name, badge_txt, str(bdays), com, ind, com_inv, ind_inv, avg_price, str(inf_vals) if show_sup else "C"]
-	if tr_key != _last_tr_key:
+	var sup_key := "%d|%d|%s|%s" % [P, owner_idx, str(inf_vals), str(_bl_mobile_mode)] if ((not eco.is_empty()) and (not is_alert)) else ""
+	_cur_sup_key = sup_key
+	var want_sup_rebuild := sup_key != _last_sup_key and (show_sup or sup_key.is_empty())
+	var want_sup_vis := show_sup and _tr_sup_grid.get_child_count() > 0
+	var tr_key := "%d|%s|%s|%s|%s|%d|%d|%d|%d|%d" % [P, port_name, region_name, badge_txt, str(bdays), com, ind, com_inv, ind_inv, avg_price]
+	if tr_key != _last_tr_key or want_sup_rebuild or _tr_sup_grid.visible != want_sup_vis:
 		_last_tr_key = tr_key
 		var crest_tex := Uw2UiIcons.nation_crest(owner_idx)
 		_tr_crest.texture = crest_tex
@@ -1111,45 +1131,48 @@ func sync() -> void:
 		if is_alert:
 			_tr_alert_lbl.text = "声望不足 80，进店可能遭盘查"
 		_tr_sup_wrap.visible = (not eco.is_empty()) and (not is_alert)
+		if sup_key != _last_sup_key and (show_sup or sup_key.is_empty()):
+			_last_sup_key = sup_key
+			for ch in _tr_sup_grid.get_children():
+				_tr_sup_grid.remove_child(ch)
+				ch.queue_free()
+			if show_sup:
+				_tr_sup_grid.add_theme_constant_override("h_separation", 8 if _bl_mobile_mode else 12)
+				for i in range(inf_vals.size()):
+					var nn := port_scene.nations[i] if i < port_scene.nations.size() else ("国%d" % (i + 1))
+					var is_own := owner_idx == i
+					var row_box := VBoxContainer.new()
+					row_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					row_box.add_theme_constant_override("separation", 2)
+					var h := HBoxContainer.new()
+					h.add_theme_constant_override("separation", 4)
+					var sup_crest := Uw2UiIcons.nation_crest(i)
+					if sup_crest != null:
+						h.add_child(Uw2UiIcons.make_icon(sup_crest, 14))
+					var nl := Label.new()
+					nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					nl.text = nn + (" ★" if is_own else "")
+					nl.add_theme_font_size_override("font_size", 12)
+					nl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+					var pl := Label.new()
+					pl.text = "%d%%" % inf_vals[i]
+					pl.add_theme_font_override("font", Uw2Theme.build_font(true))
+					pl.add_theme_font_size_override("font_size", 12)
+					pl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+					h.add_child(nl)
+					h.add_child(pl)
+					row_box.add_child(h)
+					var pb := ProgressBar.new()
+					pb.show_percentage = false
+					pb.custom_minimum_size = Vector2(0, 5)
+					pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					pb.max_value = 100
+					pb.value = mini(100, inf_vals[i])
+					pb.theme_type_variation = &"Uw2BarGold" if is_own else &"Uw2BarGreen"
+					row_box.add_child(pb)
+					_tr_sup_grid.add_child(row_box)
 		_tr_sup_btn.text = "收起各国支持度 ▴" if _port_support_expanded else "各国支持度 ▾"
-		_tr_sup_grid.visible = show_sup
-		for ch in _tr_sup_grid.get_children():
-			ch.queue_free()
-		if show_sup:
-			_tr_sup_grid.add_theme_constant_override("h_separation", 8 if _bl_mobile_mode else 12)
-			for i in range(inf_vals.size()):
-				var nn := port_scene.nations[i] if i < port_scene.nations.size() else ("国%d" % (i + 1))
-				var is_own := owner_idx == i
-				var row_box := VBoxContainer.new()
-				row_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				row_box.add_theme_constant_override("separation", 2)
-				var h := HBoxContainer.new()
-				h.add_theme_constant_override("separation", 4)
-				var sup_crest := Uw2UiIcons.nation_crest(i)
-				if sup_crest != null:
-					h.add_child(Uw2UiIcons.make_icon(sup_crest, 14))
-				var nl := Label.new()
-				nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				nl.text = nn + (" ★" if is_own else "")
-				nl.add_theme_font_size_override("font_size", 12)
-				nl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
-				var pl := Label.new()
-				pl.text = "%d%%" % inf_vals[i]
-				pl.add_theme_font_override("font", Uw2Theme.build_font(true))
-				pl.add_theme_font_size_override("font_size", 12)
-				pl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
-				h.add_child(nl)
-				h.add_child(pl)
-				row_box.add_child(h)
-				var pb := ProgressBar.new()
-				pb.show_percentage = false
-				pb.custom_minimum_size = Vector2(0, 5)
-				pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				pb.max_value = 100
-				pb.value = mini(100, inf_vals[i])
-				pb.theme_type_variation = &"Uw2BarGold" if is_own else &"Uw2BarGreen"
-				row_box.add_child(pb)
-				_tr_sup_grid.add_child(row_box)
+		_tr_sup_grid.visible = show_sup and _tr_sup_grid.get_child_count() > 0
 
 	# 12 Building Grid
 	var present_mask := 0
@@ -1389,7 +1412,9 @@ func _update_sea_stat_bars(ss: Dictionary, animate: bool) -> void:
 		(row_ref["val_lbl"] as Label).text = str(item[0])
 		var tone := str(item[2])
 		var pb: ProgressBar = row_ref["bar"] as ProgressBar
-		pb.theme_type_variation = &"Uw2BarRed" if tone == "red" else (&"Uw2BarGreen" if tone == "green" else &"Uw2BarGold")
+		var want_bar_var: StringName = &"Uw2BarRed" if tone == "red" else (&"Uw2BarGreen" if tone == "green" else &"Uw2BarGold")
+		if pb.theme_type_variation != want_bar_var:
+			pb.theme_type_variation = want_bar_var
 		var target_v := clampf(float(item[1]), 0.0, 100.0)
 		if animate:
 			Uw2Theme.animate_bar_value(pb, target_v, 0.28)

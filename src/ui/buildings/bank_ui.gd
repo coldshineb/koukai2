@@ -51,27 +51,35 @@ static func run_bank(parent: Control, b: Uw2BuildingsLogic, on_panels: Callable)
 		var rank := int(st.get_hero_data().get("rank", 0))
 		var amts: Array = state["amts"]
 
+		var compact_bk := Uw2WorkbenchShell.is_compact_viewport(shell)
+		shell.body_vbox.add_theme_constant_override("separation", 6 if compact_bk else 10)
 		# 1. 顶部引导卡（建筑插画 + 行员对白）
 		shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(art_url, str(state["notice"])))
 
 		var summary := GridContainer.new()
 		Uw2WorkbenchShell.adapt_grid(summary, 3)
-		summary.add_theme_constant_override("v_separation", 8)
-		summary.add_theme_constant_override("h_separation", 12)
+		summary.add_theme_constant_override("v_separation", 4 if compact_bk else 8)
+		summary.add_theme_constant_override("h_separation", 6 if compact_bk else 12)
 		var stats := [
 			["持有现金", b.money, Uw2Theme.INK_DARK],
 			["当前借款" if bal < 0 else "当前存款", absi(bal), Uw2Theme.DANGER_RED if bal < 0 else Uw2Theme.SUCCESS_GREEN],
 			["爵位信用额度", Uw2Economy.calc_loan_limit(rank, 0), Uw2Theme.INK_DARK],
 		]
 		for stat in stats:
-			var card := PanelContainer.new()
-			card.theme_type_variation = &"AccountValue"
-			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			card.add_child(Uw2WorkbenchShell.make_kv_row(stat[0], "%s 金币" % Uw2WorkbenchShell.fmt_num(stat[1]), stat[2]))
-			summary.add_child(card)
+			if compact_bk:
+				summary.add_child(Uw2WorkbenchShell.make_sup_mini_card(str(stat[0]), "%s 金币" % Uw2WorkbenchShell.fmt_num(stat[1]), stat[2]))
+			else:
+				var card := PanelContainer.new()
+				card.theme_type_variation = &"AccountValue"
+				card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				card.add_child(Uw2WorkbenchShell.make_kv_row(stat[0], "%s 金币" % Uw2WorkbenchShell.fmt_num(stat[1]), stat[2]))
+				summary.add_child(card)
 		shell.body_vbox.add_child(summary)
 
 		var ops_grid := Uw2WorkbenchShell.make_panel_grid()
+		if compact_bk:
+			ops_grid.add_theme_constant_override("h_separation", 6)
+			ops_grid.add_theme_constant_override("v_separation", 6)
 		var balances := [b.money, bal, Uw2Economy.calc_loan_limit(rank, 0), -bal]
 		for op_idx in range(4):
 			var idx := op_idx
@@ -82,14 +90,18 @@ static func run_bank(parent: Control, b: Uw2BuildingsLogic, on_panels: Callable)
 			if block.is_empty() and max_v < int(balances[idx]):
 				limit_text = "0–%s 金币" % Uw2WorkbenchShell.fmt_num(max_v)
 			var tp := Uw2WorkbenchShell.make_grid_panel(ops[idx], limit_text)
+			if compact_bk:
+				Uw2WorkbenchShell._set_panel_padding(tp["body_pad"], Vector2i(7, 5))
 			var box: VBoxContainer = tp["box"]
+			if compact_bk:
+				box.add_theme_constant_override("separation", 4)
 			if not block.is_empty():
 				box.add_child(Uw2WorkbenchShell.make_prose_line(block, true))
 			else:
 				amts[idx] = mini(int(amts[idx]), max_v)
 				var quick := [["清空", 0], ["+1,000", 1000], ["+10,000", 10000], ["全部", max_v]]
 				box.add_child(Uw2WorkbenchShell.make_amount_control(amts[idx], max_v, quick, func(n: int) -> void: amts[idx] = n, true))
-				var ok_btn := Uw2WorkbenchShell.make_action_button(ops[idx])
+				var ok_btn := Uw2WorkbenchShell.make_action_button(ops[idx], true, compact_bk)
 				Uw2WorkbenchShell.add_action_bar(tp, [ok_btn], true)
 				ok_btn.pressed.connect(func() -> void:
 					var amt := int(amts[idx])

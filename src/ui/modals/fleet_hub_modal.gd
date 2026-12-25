@@ -198,8 +198,9 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 	var p_cnt := int(state_box["pool"])
 	var tot_free_val_lbl := Uw2Theme.make_label("总空余 %s" % Uw2WorkbenchShell.fmt_num(tot_free), 11, true, Uw2Theme.HUD_CREAM_TEXT)
 	var lp_tp := Uw2WorkbenchShell.make_titled_panel("舰队船只 (%d 艘)" % ships.size(), tot_free_val_lbl, false, 0, true)
+	var compact_fh := Uw2WorkbenchShell.is_compact_viewport(shell)
 	var lp_panel: PanelContainer = lp_tp["panel"]
-	lp_panel.size_flags_stretch_ratio = 0.62
+	lp_panel.size_flags_stretch_ratio = 0.72 if compact_fh else 0.62
 
 	var sc := Uw2WorkbenchShell.make_list_scroll(); var lst: VBoxContainer = sc["list"]
 	var left_cargo_refs: Array = []
@@ -273,14 +274,22 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 	hrow_h.add_child(ssub); hrow_h.move_child(ssub, 2 if sel_idx == 0 else 1)
 	var hb_box: VBoxContainer = hero_tp["box"]
 
-	# 2-col prep: Left single-row ship stats, Right sailor count + ratios with stepper pills
-	var psplit := HBoxContainer.new(); psplit.add_theme_constant_override("separation", 14)
+	# 2-col prep on desktop; stacked cleanly on compact mobile viewports so steppers never clip.
+	var psplit: BoxContainer = VBoxContainer.new() if compact_fh else HBoxContainer.new()
+	psplit.add_theme_constant_override("separation", 10 if compact_fh else 14)
 	var s_col := VBoxContainer.new(); s_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; s_col.size_flags_stretch_ratio = 0.85
-	s_col.add_theme_constant_override("separation", 8)
+	s_col.add_theme_constant_override("separation", 5 if compact_fh else 8)
 	var s_lbl := Label.new(); s_lbl.text = "船体与载况"
 	s_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
 	s_lbl.add_theme_font_size_override("font_size", 13); s_lbl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
 	s_col.add_child(s_lbl)
+	var stats_host: Container = GridContainer.new() if compact_fh else s_col
+	if compact_fh:
+		(stats_host as GridContainer).columns = 2
+		stats_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		stats_host.add_theme_constant_override("h_separation", 14)
+		stats_host.add_theme_constant_override("v_separation", 4)
+		s_col.add_child(stats_host)
 	var cargo_bar_box: Array = [null]
 	var cargo_val_lbl: Label = null
 	var stat_specs := [
@@ -291,22 +300,25 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 	]
 	for sp_idx in range(stat_specs.size()):
 		var sp: Array = stat_specs[sp_idx]
-		var srow := HBoxContainer.new(); srow.add_theme_constant_override("separation", 8); srow.alignment = BoxContainer.ALIGNMENT_CENTER
-		var kl := Label.new(); kl.text = str(sp[0]); kl.custom_minimum_size = Vector2(44, 0)
-		kl.add_theme_font_size_override("font_size", 12); kl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		var bar := Uw2WorkbenchShell.make_bar(clampf(float(int(sp[1])) / float(int(sp[2])), 0.0, 1.0), "", 7)
+		var srow := HBoxContainer.new(); srow.add_theme_constant_override("separation", 5 if compact_fh else 8); srow.alignment = BoxContainer.ALIGNMENT_CENTER
+		srow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var kl := Label.new(); kl.text = str(sp[0]); kl.custom_minimum_size = Vector2(34 if compact_fh else 44, 0)
+		kl.add_theme_font_size_override("font_size", 11 if compact_fh else 12); kl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+		var bar := Uw2WorkbenchShell.make_bar(clampf(float(int(sp[1])) / float(int(sp[2])), 0.0, 1.0), "", 6 if compact_fh else 7)
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var vl := Label.new(); vl.text = "%d/%d" % [int(sp[1]), int(sp[2])]; vl.custom_minimum_size = Vector2(54, 0)
+		var vl := Label.new(); vl.text = "%d/%d" % [int(sp[1]), int(sp[2])]; vl.custom_minimum_size = Vector2(40 if compact_fh else 54, 0)
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		vl.add_theme_font_override("font", Uw2Theme.build_font(true)); vl.add_theme_font_size_override("font_size", 12)
+		vl.add_theme_font_override("font", Uw2Theme.build_font(true)); vl.add_theme_font_size_override("font_size", 11 if compact_fh else 12)
 		vl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
 		srow.add_child(kl); srow.add_child(bar); srow.add_child(vl)
-		s_col.add_child(srow)
+		stats_host.add_child(srow)
 		if sp_idx == 3:
 			cargo_bar_box[0] = bar
 			cargo_val_lbl = vl
 
-	var vsep := ColorRect.new(); vsep.color = Color(0.24, 0.16, 0.09, 0.14); vsep.custom_minimum_size = Vector2(1, 0)
+	var vsep: Control = Uw2WorkbenchShell.make_dashed_divider() if compact_fh else ColorRect.new()
+	if not compact_fh:
+		(vsep as ColorRect).color = Color(0.24, 0.16, 0.09, 0.14); vsep.custom_minimum_size = Vector2(1, 0)
 
 	var c_col := VBoxContainer.new(); c_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; c_col.size_flags_stretch_ratio = 1.15
 	c_col.add_theme_constant_override("separation", 6)
@@ -317,13 +329,18 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 	ctl.add_theme_font_size_override("font_size", 13); ctl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
 	ctop.add_child(ctl)
 	var s_cur := int(cur_ship["crew"]); var s_max := int(cur_ship["maxCrew"])
-	ctop.add_child(Uw2WorkbenchShell.make_stepper([
+	var crew_st := Uw2WorkbenchShell.make_stepper([
 		{"label": "清零", "disabled": s_cur <= 0, "on_click": func() -> void: adjust_sailors.call(cslot, -s_cur)},
 		{"label": "-10", "disabled": s_cur <= 0, "on_click": func() -> void: adjust_sailors.call(cslot, -10)},
 		{"label": "-1", "disabled": s_cur <= 0, "on_click": func() -> void: adjust_sailors.call(cslot, -1)},
 		{"label": "+1", "disabled": p_cnt <= 0 or s_cur >= s_max, "on_click": func() -> void: adjust_sailors.call(cslot, 1)},
 		{"label": "+10", "disabled": p_cnt <= 0 or s_cur >= s_max, "on_click": func() -> void: adjust_sailors.call(cslot, 10)},
-	]))
+	], compact_fh)
+	if compact_fh:
+		for sb_v in crew_st.get_meta("step_buttons", []):
+			(sb_v as Button).custom_minimum_size = Vector2(0, 22)
+			(sb_v as Button).add_theme_font_size_override("font_size", 10)
+	ctop.add_child(crew_st)
 	c_col.add_child(ctop)
 
 	var look_r := int(cur_ship["lookR"]); var nav_r := int(cur_ship["navR"]); var deck_r := maxi(0, 100 - nav_r - look_r)
@@ -353,13 +370,18 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 		rmid.add_child(rl_v)
 		rmid.add_child(Uw2WorkbenchShell.make_bar(clampf(float(pct) / 100.0, 0.0, 1.0), "", 5))
 		rrow.add_child(rl_k); rrow.add_child(rmid)
-		rrow.add_child(Uw2WorkbenchShell.make_stepper([
+		var ratio_st := Uw2WorkbenchShell.make_stepper([
 			{"label": "清零", "disabled": pct <= 0, "on_click": func() -> void: cmd.step_ship_ratio(cslot, da, pct); redraw_box[0].call()},
 			{"label": "-5", "disabled": pct <= 0, "on_click": func() -> void: cmd.step_ship_ratio(cslot, da, 5); redraw_box[0].call()},
 			{"label": "-", "disabled": pct <= 0, "on_click": func() -> void: cmd.step_ship_ratio(cslot, da, 1); redraw_box[0].call()},
 			{"label": "+", "disabled": pct >= 100, "on_click": func() -> void: cmd.step_ship_ratio(cslot, ia, 1); redraw_box[0].call()},
 			{"label": "+5", "disabled": pct >= 100, "on_click": func() -> void: cmd.step_ship_ratio(cslot, ia, 5); redraw_box[0].call()},
-		]))
+		], compact_fh)
+		if compact_fh:
+			for sb_v in ratio_st.get_meta("step_buttons", []):
+				(sb_v as Button).custom_minimum_size = Vector2(0, 22)
+				(sb_v as Button).add_theme_font_size_override("font_size", 10)
+		rrow.add_child(ratio_st)
 		c_col.add_child(rrow)
 
 	psplit.add_child(s_col); psplit.add_child(vsep); psplit.add_child(c_col)
@@ -417,11 +439,14 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 	state_box["macro_scroll_ref"] = sc
 	Uw2WorkbenchShell.restore_scroll_pos(sc, int(state_box["macro_scroll_v"]))
 
-	var top_split := Uw2WorkbenchShell.make_split(0.54)
+	var compact_mc := Uw2WorkbenchShell.is_compact_viewport(shell)
+	var top_split := Uw2WorkbenchShell.make_split(0.58 if compact_mc else 0.54)
 
 	# 1. Formation Card
-	var fm_ab := Uw2WorkbenchShell.make_titled_panel(FORMATION_TITLE, Uw2WorkbenchShell.make_pill("%d 艘" % ships.size()), true, 8)
-	fm_ab["panel"].size_flags_stretch_ratio = 1.32
+	var fm_ab := Uw2WorkbenchShell.make_titled_panel(FORMATION_TITLE, Uw2WorkbenchShell.make_pill("%d 艘" % ships.size()), true, 6 if compact_mc else 8)
+	fm_ab["panel"].size_flags_stretch_ratio = 1.45 if compact_mc else 1.32
+	if compact_mc:
+		Uw2WorkbenchShell._set_panel_padding(fm_ab["body_pad"], Vector2i(6, 5))
 	var fb: VBoxContainer = fm_ab["box"]
 
 	var old_slots := b.fleet_slots()
@@ -446,18 +471,18 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 			var ship := st.ship(int(sv.get("ship", 0)))
 			var cap_id := int(cs.get("captain", Uw2Flags.EMPTY_SLOT))
 			var cap_name := "----" if (cap_id & Uw2Flags.DOCKED_CAPTAIN) != 0 else Uw2TextUtil.clean_text(str(st.person(cap_id).get("givenName", "")))
-			var row_ab := Uw2WorkbenchShell.make_action_box(4, true)
-			var rh := HBoxContainer.new(); rh.add_theme_constant_override("separation", 10); rh.alignment = BoxContainer.ALIGNMENT_CENTER
+			var row_ab := Uw2WorkbenchShell.make_action_box(2 if compact_mc else 4, true)
+			var rh := HBoxContainer.new(); rh.add_theme_constant_override("separation", 5 if compact_mc else 10); rh.alignment = BoxContainer.ALIGNMENT_CENTER
 			# Circular rank badge .uw2-fm-rank (22x22 borderless pill, gold for flagship)
 			var rank_pc := PanelContainer.new()
-			rank_pc.custom_minimum_size = Vector2(22, 22)
+			rank_pc.custom_minimum_size = Vector2(18 if compact_mc else 22, 18 if compact_mc else 22)
 			rank_pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			rank_pc.theme_type_variation = &"FleetRankBadgeFlag" if i == 0 else &"FleetRankBadge"
 			var num_l := Label.new(); num_l.text = str(i + 1)
 			num_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			num_l.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			num_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; num_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			num_l.add_theme_font_override("font", Uw2Theme.build_font(true)); num_l.add_theme_font_size_override("font_size", 12)
+			num_l.add_theme_font_override("font", Uw2Theme.build_font(true)); num_l.add_theme_font_size_override("font_size", 11 if compact_mc else 12)
 			num_l.add_theme_color_override("font_color", Uw2Theme.TEXT_GOLD_DEEP if i == 0 else Uw2Theme.INK_SUBTLE)
 			rank_pc.add_child(num_l)
 			rh.add_child(rank_pc)
@@ -465,33 +490,41 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 			if not surl.is_empty():
 				var stex := b.art.get_texture(surl)
 				if stex != null:
-					var sf := Uw2Theme.make_framed_image(stex, Vector2(56, 42), 2, 1, Color(0.604, 0.467, 0.220, 0.55), Uw2Theme.NAVY_DEEP, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
+					var sf := Uw2Theme.make_framed_image(stex, Vector2(36, 28) if compact_mc else Vector2(56, 42), 2, 1, Color(0.604, 0.467, 0.220, 0.55), Uw2Theme.NAVY_DEEP, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
 					rh.add_child(sf["frame"])
-			var info_v := VBoxContainer.new(); info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; info_v.add_theme_constant_override("separation", 2)
-			var nm_row := HBoxContainer.new(); nm_row.add_theme_constant_override("separation", 6); nm_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+			var info_v := VBoxContainer.new(); info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; info_v.add_theme_constant_override("separation", 1 if compact_mc else 2)
+			var nm_row := HBoxContainer.new(); nm_row.add_theme_constant_override("separation", 4 if compact_mc else 6); nm_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 			var nm_l := Label.new(); nm_l.text = Uw2TextUtil.clean_text(str(ship.get("name", "")))
+			nm_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			nm_l.clip_text = true; nm_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			nm_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			nm_l.add_theme_font_override("font", Uw2Theme.build_font(true)); nm_l.add_theme_font_size_override("font_size", 13)
+			nm_l.add_theme_font_override("font", Uw2Theme.build_font(true)); nm_l.add_theme_font_size_override("font_size", 12 if compact_mc else 13)
 			nm_row.add_child(nm_l)
 			if i == 0:
-				var fl_pill := Uw2WorkbenchShell.make_pill("旗舰", "gold")
+				var fl_pill := Uw2WorkbenchShell.make_pill("旗舰", "gold", compact_mc)
 				fl_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				nm_row.add_child(fl_pill)
-			var cap_l := Label.new(); cap_l.text = cap_name
-			cap_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			cap_l.add_theme_font_size_override("font_size", 12); cap_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-			nm_row.add_child(cap_l)
-			var st_l := Label.new(); st_l.text = "耐久 %d/%d  水手 %d" % [int(sv.get("durability", 0)), int(sv.get("maxDurability", 0)), int(sv.get("crew", 0))]
-			st_l.add_theme_font_size_override("font_size", 11); st_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+			if not compact_mc:
+				var cap_l := Label.new(); cap_l.text = cap_name
+				cap_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				cap_l.add_theme_font_size_override("font_size", 12); cap_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+				nm_row.add_child(cap_l)
+			var st_l := Label.new(); st_l.text = ("%s · 耐%d/%d 水%d" % [cap_name, int(sv.get("durability", 0)), int(sv.get("maxDurability", 0)), int(sv.get("crew", 0))]) if compact_mc else ("耐久 %d/%d  水手 %d" % [int(sv.get("durability", 0)), int(sv.get("maxDurability", 0)), int(sv.get("crew", 0))])
+			st_l.clip_text = true
+			st_l.add_theme_font_size_override("font_size", 10 if compact_mc else 11); st_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 			info_v.add_child(nm_row); info_v.add_child(st_l); rh.add_child(info_v)
 			if order.size() > 1:
 				var idx := i
-				var b_top := Button.new(); b_top.text = "置顶"; b_top.disabled = i == 0; Uw2WorkbenchShell.style_btn(b_top, false, true)
+				var b_top := Button.new(); b_top.text = "顶" if compact_mc else "置顶"; b_top.disabled = i == 0; Uw2WorkbenchShell.style_btn(b_top, false, true)
 				b_top.pressed.connect(func() -> void: var x = order[idx]; order.remove_at(idx); order.insert(0, x); redraw_box[0].call())
 				var b_up := Button.new(); b_up.text = "↑"; b_up.disabled = i == 0; Uw2WorkbenchShell.style_btn(b_up, false, true)
 				b_up.pressed.connect(func() -> void: var t = order[idx - 1]; order[idx - 1] = order[idx]; order[idx] = t; redraw_box[0].call())
 				var b_dn := Button.new(); b_dn.text = "↓"; b_dn.disabled = i == order.size() - 1; Uw2WorkbenchShell.style_btn(b_dn, false, true)
 				b_dn.pressed.connect(func() -> void: var t = order[idx + 1]; order[idx + 1] = order[idx]; order[idx] = t; redraw_box[0].call())
+				if compact_mc:
+					for ob in [b_top, b_up, b_dn]:
+						(ob as Button).custom_minimum_size = Vector2(24, 24)
+						(ob as Button).add_theme_font_size_override("font_size", 11)
 				rh.add_child(b_top); rh.add_child(b_up); rh.add_child(b_dn)
 			row_ab["box"].add_child(rh); fb.add_child(row_ab["panel"])
 		if old_slots.size() > 1:
@@ -513,8 +546,10 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 
 	# 2. Posts Card (人事变更)
 	var party := Uw2WorldHelpers.party_members(st)
-	var posts_ab := Uw2WorkbenchShell.make_titled_panel("人事变更", Uw2WorkbenchShell.make_pill("在籍 %d 人" % party.size()), true, 8)
-	posts_ab["panel"].size_flags_stretch_ratio = 1.0
+	var posts_ab := Uw2WorkbenchShell.make_titled_panel("人事变更", Uw2WorkbenchShell.make_pill("在籍 %d 人" % party.size()), true, 6 if compact_mc else 8)
+	posts_ab["panel"].size_flags_stretch_ratio = 0.90 if compact_mc else 1.0
+	if compact_mc:
+		Uw2WorkbenchShell._set_panel_padding(posts_ab["body_pad"], Vector2i(6, 5))
 	var pb: VBoxContainer = posts_ab["box"]
 	var posts := cmd.scan_posts()
 	for k in range(3):
@@ -531,14 +566,14 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 				redraw_box[0].call()
 			)
 		)
-		btn.custom_minimum_size = Vector2(0, 72)
+		btn.custom_minimum_size = Vector2(0, 52 if compact_mc else 72)
 		btn.set_meta("uw2_no_hover_fx", true)
 		btn.theme_type_variation = &"FleetPostBtn"
 		var chb := HBoxContainer.new(); chb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		chb.offset_left = 16; chb.offset_right = -12; chb.add_theme_constant_override("separation", 12)
+		chb.offset_left = 8 if compact_mc else 16; chb.offset_right = -(8 if compact_mc else 12); chb.add_theme_constant_override("separation", 8 if compact_mc else 12)
 		chb.alignment = BoxContainer.ALIGNMENT_CENTER; chb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		# Always render 44x55 portrait frame (even when empty,
-		chb.add_child(Uw2WorkbenchShell.make_person_portrait(b.art, st, pid, 44, 55))
+		# Always render portrait frame (even when empty)
+		chb.add_child(Uw2WorkbenchShell.make_person_portrait(b.art, st, pid, 32 if compact_mc else 44, 40 if compact_mc else 55))
 		var mv := VBoxContainer.new()
 		mv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -580,7 +615,13 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 		var days_pill_holder := HBoxContainer.new()
 		rat_meta.add_child(sum_l); rat_meta.add_child(days_pill_holder)
 
-		var rsplit := Uw2WorkbenchShell.make_split(0.5)
+		var rsplit: BoxContainer
+		if compact_mc:
+			rsplit = VBoxContainer.new()
+			rsplit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			rsplit.add_theme_constant_override("separation", 6)
+		else:
+			rsplit = Uw2WorkbenchShell.make_split(0.5)
 		var card_syncs: Array[Callable] = []
 		var sync_rations_ref := [Callable()]
 		for spec in [
@@ -616,7 +657,7 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 					var cur_p := int(s_now["waterPct"]) if s_key == "water" else int(s_now["foodPct"])
 					setter.call(cur_p + dv); sync_rations_ref[0].call()
 				})
-			var step_grp := Uw2WorkbenchShell.make_stepper(step_items)
+			var step_grp := Uw2WorkbenchShell.make_stepper(step_items, compact_mc)
 			var crow_sp := Control.new(); crow_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var preset_items := []
 			for pr in [50, 80, 100]:
@@ -624,9 +665,17 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 				preset_items.append({"label": "%d%%" % pv, "on_click": func() -> void:
 					setter.call(pv); sync_rations_ref[0].call()
 				})
-			var preset_grp := Uw2WorkbenchShell.make_stepper(preset_items)
+			var preset_grp := Uw2WorkbenchShell.make_stepper(preset_items, compact_mc)
 			var step_bs: Array = step_grp.get_meta("step_buttons", [])
 			var preset_bs: Array = preset_grp.get_meta("step_buttons", [])
+			if compact_mc:
+				crow.add_theme_constant_override("separation", 4)
+				for sb_v in step_bs:
+					(sb_v as Button).custom_minimum_size = Vector2(0, 22)
+					(sb_v as Button).add_theme_font_size_override("font_size", 10)
+				for pb_v in preset_bs:
+					(pb_v as Button).custom_minimum_size = Vector2(0, 22)
+					(pb_v as Button).add_theme_font_size_override("font_size", 10)
 			crow.add_child(step_grp); crow.add_child(crow_sp); crow.add_child(preset_grp)
 			cb.add_child(crow); rsplit.add_child(cab["panel"])
 			card_syncs.append(func(s_now: Dictionary) -> void:

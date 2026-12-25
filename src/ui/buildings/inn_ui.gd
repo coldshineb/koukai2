@@ -35,8 +35,10 @@ static func run_inn(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsExtra
 			})
 		shell.set_tabs(specs)
 		shell.clear_body()
+		var compact_inn := Uw2WorkbenchShell.is_compact_viewport(shell)
 		var speech := str(state["notice"]) if not str(state["notice"]).is_empty() else b.cap_msg(0x42)
-		shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(b.building_art_url(4), speech))
+		if not (compact_inn and tab == 2):
+			shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(b.building_art_url(4), speech))
 		if tab == 0:
 			var pt := ex.port_talkers()
 			var pids: Array = pt["talkers"]
@@ -80,35 +82,37 @@ static func run_inn(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsExtra
 				tp["box"].add_child(Uw2WorkbenchShell.make_bar(float(pct) / 100.0, "" if ally == i else "green"))
 			shell.body_vbox.add_child(tp["panel"])
 		else:
-			var sleep_panel := Uw2WorkbenchShell.make_titled_panel(tabs[2], null, true, 14)
+			var sleep_panel := Uw2WorkbenchShell.make_titled_panel(tabs[2], null, true, 5 if compact_inn else 14)
+			if compact_inn:
+				Uw2WorkbenchShell._set_panel_padding(sleep_panel["body_pad"], Vector2i(8, 5))
 			var box: VBoxContainer = sleep_panel["box"]
 			var hero_banner := PanelContainer.new()
 			hero_banner.theme_type_variation = &"InnHeroDay"
-			var hero_row := HBoxContainer.new(); hero_row.add_theme_constant_override("separation", 10); hero_row.alignment = BoxContainer.ALIGNMENT_CENTER
-			var tod_ico := Uw2VectorIcon.new("sun", Vector2(24, 24), Uw2Theme.RARE_GOLD)
-			var clk := Label.new(); clk.add_theme_font_override("font", Uw2Theme.build_font(true)); clk.add_theme_font_size_override("font_size", 24)
+			var hero_row := HBoxContainer.new(); hero_row.add_theme_constant_override("separation", 8 if compact_inn else 10); hero_row.alignment = BoxContainer.ALIGNMENT_CENTER
+			var tod_ico := Uw2VectorIcon.new("sun", Vector2(18, 18) if compact_inn else Vector2(24, 24), Uw2Theme.RARE_GOLD)
+			var clk := Label.new(); clk.add_theme_font_override("font", Uw2Theme.build_font(true)); clk.add_theme_font_size_override("font_size", 18 if compact_inn else 24)
 			var tag_pill := Uw2WorkbenchShell.make_pill("", "")
 			var sp := Control.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var sleep_btn := Button.new(); sleep_btn.text = "就寝"; Uw2WorkbenchShell.style_btn(sleep_btn, true)
+			var sleep_btn := Button.new(); sleep_btn.text = "就寝"; Uw2WorkbenchShell.style_btn(sleep_btn, true, compact_inn)
 			sleep_btn.pressed.connect(func() -> void: on_action.call({"type": "inn_sleep", "wakeHour": int(state["wake_hour"])}); shell.close())
 			hero_row.add_child(tod_ico); hero_row.add_child(clk); hero_row.add_child(sp); hero_row.add_child(tag_pill)
 			hero_banner.add_child(hero_row)
 			box.add_child(hero_banner)
 
-			var grid := GridContainer.new(); grid.columns = 6; grid.add_theme_constant_override("h_separation", 8)
+			var grid := GridContainer.new(); grid.columns = 6; grid.add_theme_constant_override("h_separation", 6 if compact_inn else 8)
 			var preset_btns: Array[Dictionary] = []
 			var sync_sleep_ref := [Callable()]
 			for p_item in [[2, "02:00", "夜市"], [4, "04:00", "黎明"], [8, "08:00", "清晨"], [12, "12:00", "正午"], [16, "16:00", "黄昏"], [20, "20:00", "夜晚"]]:
 				var h_val := int(p_item[0])
-				var pb := Button.new(); pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; pb.custom_minimum_size = Vector2(0, 52)
+				var pb := Button.new(); pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; pb.custom_minimum_size = Vector2(0, 38 if compact_inn else 52)
 				pb.focus_mode = Control.FOCUS_NONE; pb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 				pb.theme_type_variation = &"InnPresetBtn"
 				var pvb := VBoxContainer.new(); pvb.set_anchors_preset(Control.PRESET_FULL_RECT)
-				pvb.alignment = BoxContainer.ALIGNMENT_CENTER; pvb.add_theme_constant_override("separation", 2); pvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				pvb.alignment = BoxContainer.ALIGNMENT_CENTER; pvb.add_theme_constant_override("separation", 0 if compact_inn else 2); pvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				var l_t := Label.new(); l_t.text = str(p_item[1]); l_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				l_t.add_theme_font_override("font", Uw2Theme.build_font(true)); l_t.add_theme_font_size_override("font_size", 14); l_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				l_t.add_theme_font_override("font", Uw2Theme.build_font(true)); l_t.add_theme_font_size_override("font_size", 13 if compact_inn else 14); l_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				var l_s := Label.new(); l_s.text = str(p_item[2]); l_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				l_s.add_theme_font_size_override("font_size", 11); l_s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				l_s.add_theme_font_size_override("font_size", 10 if compact_inn else 11); l_s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				pvb.add_child(l_t); pvb.add_child(l_s); pb.add_child(pvb)
 				pb.pressed.connect(func() -> void: sync_sleep_ref[0].call(h_val))
 				grid.add_child(pb)

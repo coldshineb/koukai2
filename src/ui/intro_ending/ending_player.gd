@@ -19,6 +19,7 @@ var _fast_held: bool = false
 var _adv_sig_waiting: bool = false
 var _adv_reason: String = "next"
 var _adv_token: int = 0
+var _card_modal_open: bool = false
 var _lantern_node: Control = null
 
 signal _adv_done
@@ -89,7 +90,7 @@ func _ready() -> void:
 	add_child(_fade_rect)
 
 	_skip_btn = Button.new()
-	_skip_btn.text = "跳过 [Esc]"
+	_skip_btn.text = "跳过" if Uw2Theme.is_mobile_os() else "跳过 [Esc]"
 	_skip_btn.anchor_left = 1.0
 	_skip_btn.anchor_right = 1.0
 	_skip_btn.offset_left = -132.0
@@ -150,7 +151,7 @@ func _exit_tree() -> void:
 	Uw2MobileTouchController.hold_exempt_count = maxi(0, Uw2MobileTouchController.hold_exempt_count - 1)
 
 func _input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or _card_modal_open:
 		return
 	if event is InputEventKey:
 		var kev := event as InputEventKey
@@ -433,11 +434,13 @@ func _play_bad_ending_card(code_key: String, given: String, family: String) -> v
 		true,
 		false
 	)
+	_card_modal_open = true
 	sh.closed_modal.connect(_advance, CONNECT_ONE_SHOT)
 
 	_fade_rect.color.a = 1.0
 	await _fade(0.0, 0.35)
 	await _wait_advance()
+	_card_modal_open = false
 	if is_instance_valid(sh):
 		sh.close()
 	if audio != null:

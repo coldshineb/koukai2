@@ -776,15 +776,18 @@ static func run_tavern(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, ex: Uw2BuildingsExtra, state: Dictionary, refresh: Callable) -> void:
 	var st := b.st; var girl := Uw2WorldHelpers.barmaid_by_ref(st, b.girl)
 	var labels := Uw2MenuItems.get_menu(Uw2Flags.MenuId["BARMAID"])
-	var prof := Uw2WorkbenchShell.make_action_box(8)
-	var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 12)
+	var compact_bm := Uw2WorkbenchShell.is_compact_viewport(shell)
+	if compact_bm:
+		shell.body_vbox.add_theme_constant_override("separation", 6)
+	var prof := Uw2WorkbenchShell.make_action_box(4 if compact_bm else 8, compact_bm)
+	var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 8 if compact_bm else 12); head.alignment = BoxContainer.ALIGNMENT_CENTER
 	var purl := b.art.portrait_url(ex.girl_face())
 	if not purl.is_empty():
 		var tex := b.art.get_texture(purl)
 		if tex != null:
-			var pf := Uw2Theme.make_framed_image(tex, Vector2(68, 85), 2, 2)
+			var pf := Uw2Theme.make_framed_image(tex, Vector2(40, 50) if compact_bm else Vector2(68, 85), 2, 2)
 			head.add_child(pf["frame"])
-	var ident := VBoxContainer.new(); ident.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ident.add_theme_constant_override("separation", 6)
+	var ident := VBoxContainer.new(); ident.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ident.add_theme_constant_override("separation", 2 if compact_bm else 6)
 	var qv: Variant = girl.get("quest", null)
 	var has_q := qv != null
 	var q_txt := "待命"
@@ -794,15 +797,28 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 		var qd := int(girl.get("questDays", 0)) if girl.get("questDays", null) != null else 0
 		q_txt = "%s %s %s" % [b.nation_name(qn), str(kinds[qk]) if qk < kinds.size() else "", ("剩余 %d 天" % qd) if qd > 0 else "报告可领取"]
 	var nm := Label.new(); nm.text = Uw2TextUtil.clean_text(str(girl.get("name", "")))
-	nm.add_theme_font_override("font", Uw2Theme.build_font(true)); nm.add_theme_font_size_override("font_size", 17)
+	nm.add_theme_font_override("font", Uw2Theme.build_font(true)); nm.add_theme_font_size_override("font_size", 14 if compact_bm else 17)
 	var aff_lbl := Label.new(); aff_lbl.text = "好感 %d / 100" % int(girl.get("affection", 0))
-	aff_lbl.add_theme_font_size_override("font_size", 13); aff_lbl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+	aff_lbl.add_theme_font_size_override("font_size", 11 if compact_bm else 13); aff_lbl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	var q_sub := Label.new(); q_sub.text = "委托调查：%s" % q_txt
-	q_sub.add_theme_font_size_override("font_size", 12); q_sub.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-	ident.add_child(nm)
-	ident.add_child(aff_lbl)
-	ident.add_child(q_sub)
-	ident.add_child(Uw2WorkbenchShell.make_speech_box(b.cap_msg(0x92, [str(girl.get("name", ""))])))
+	q_sub.add_theme_font_size_override("font_size", 11 if compact_bm else 12); q_sub.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+	if compact_bm:
+		var meta_row := HBoxContainer.new()
+		meta_row.add_theme_constant_override("separation", 8)
+		meta_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+		meta_row.add_child(nm)
+		meta_row.add_child(aff_lbl)
+		meta_row.add_child(q_sub)
+		ident.add_child(meta_row)
+		var greet_s := b.cap_msg(0x92, [str(girl.get("name", ""))]).replace("\n", " ")
+		var gl_c := Uw2Theme.make_label(greet_s, 11, false, Uw2Theme.INK_DARK)
+		gl_c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ident.add_child(gl_c)
+	else:
+		ident.add_child(nm)
+		ident.add_child(aff_lbl)
+		ident.add_child(q_sub)
+		ident.add_child(Uw2WorkbenchShell.make_speech_box(b.cap_msg(0x92, [str(girl.get("name", ""))])))
 	head.add_child(ident); prof["box"].add_child(head)
 
 	if not bool(state["bm_admitted"]):
@@ -818,15 +834,17 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 	for idx in keys:
 		var bi := Button.new(); bi.text = str(labels[idx])
 		bi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if compact_bm:
+			bi.custom_minimum_size.y = 26
 		var is_cur: bool = (view == int(idx))
 		var was_cur: bool = (prev_view == int(idx) and prev_view != view)
-		Uw2WorkbenchShell.style_tab_button(bi, is_cur, false)
+		Uw2WorkbenchShell.style_tab_button(bi, is_cur, compact_bm)
 		var k := int(idx); bi.pressed.connect(func() -> void: state["bm_view"] = k; state["bm_survey"] = null; refresh.call())
 		nav.add_child(bi)
 		if is_cur and prev_view != view:
-			Uw2Theme.animate_tab_transition(bi, &"TabButton", &"TabButtonActive", 0.14)
+			Uw2Theme.animate_tab_transition(bi, &"CompactTabButton" if compact_bm else &"TabButton", &"CompactTabButtonActive" if compact_bm else &"TabButtonActive", 0.14)
 		elif was_cur:
-			Uw2Theme.animate_tab_transition(bi, &"TabButtonActive", &"TabButton", 0.14)
+			Uw2Theme.animate_tab_transition(bi, &"CompactTabButtonActive" if compact_bm else &"TabButtonActive", &"CompactTabButton" if compact_bm else &"TabButton", 0.14)
 	prof["box"].add_child(nav); shell.body_vbox.add_child(prof["panel"])
 
 	var split := Uw2WorkbenchShell.make_split(0.38)
@@ -875,7 +893,7 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 			if not du.is_empty():
 				var dtex := b.art.get_texture(du)
 				if dtex != null:
-					var df := Uw2Theme.make_framed_image(dtex, Vector2(76, 76), 2, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 4)
+					var df := Uw2Theme.make_framed_image(dtex, Vector2(48, 48) if compact_bm else Vector2(76, 76), 2, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 4)
 					df["frame"].size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 					d_head.add_child(df["frame"])
 			var d_meta := VBoxContainer.new(); d_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL; d_meta.add_theme_constant_override("separation", 6)
@@ -926,7 +944,7 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 			if not gu.is_empty():
 				var gtex := b.art.get_texture(gu)
 				if gtex != null:
-					var gf := Uw2Theme.make_framed_image(gtex, Vector2(68, 68), 2, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 4)
+					var gf := Uw2Theme.make_framed_image(gtex, Vector2(48, 48) if compact_bm else Vector2(68, 68), 2, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 4)
 					gf["frame"].size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 					g_head.add_child(gf["frame"])
 			var g_meta := VBoxContainer.new(); g_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL; g_meta.add_theme_constant_override("separation", 4)
