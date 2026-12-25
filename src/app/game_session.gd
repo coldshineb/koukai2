@@ -1213,6 +1213,10 @@ var _battle_in_flight: bool = false
 func _run_naval_battle(attacker: int, defender: int, a_ally: int = -1, d_ally: int = -1, sea_fortress: bool = false) -> int:
 	if _battle_active or _battle_in_flight:
 		return Uw2BattleState.BattleEndReason["CANCELLED"]
+	if sea_scene != null:
+		sea_scene.sea_paused = false
+	if shell != null:
+		shell.set_sea_paused(false)
 	_battle_in_flight = true
 	shell.auto_pause_depth += 1
 	world_hud.set_input_locked(true)
@@ -1282,6 +1286,10 @@ func _launch_preview_battle() -> void:
 	fl["flags"] = (int(fl.get("flags", 0)) & ~Uw2Flags.FleetFlag["IN_PORT"]) | Uw2Flags.FleetFlag["AT_SEA"]
 	fl["x"] = int(hfl.get("x", 0))
 	fl["y"] = int(hfl.get("y", 0))
+	if sea_scene != null:
+		sea_scene.sea_paused = false
+	if shell != null:
+		shell.set_sea_paused(false)
 	_battle_active = true
 	if battle_stage != null:
 		battle_stage.time_scale = float(maxi(0, shell.speed))

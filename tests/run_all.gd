@@ -2621,7 +2621,24 @@ func _run_suite() -> void:
 		check(x_focus_ok, "X1 All button theme variations use StyleBoxEmpty for focus (zero post-release darken/sink)")
 
 		var x_scard := Uw2WorkbenchShell.show_story_card(ui_host2, art, "海战胜利", "测试胜利文本", 0x35, "继续")
-		check(x_scard != null and x_scard.title_lbl.text == "海战胜利" and x_scard.body_vbox.get_child_count() >= 3, "X2 Uw2WorkbenchShell.show_story_card renders unified navy-header CG story modal")
+		var x_lmb := InputEventMouseButton.new()
+		x_lmb.button_index = MOUSE_BUTTON_LEFT
+		x_lmb.pressed = true
+		var x_rmb := InputEventMouseButton.new()
+		x_rmb.button_index = MOUSE_BUTTON_RIGHT
+		x_rmb.pressed = true
+		x_scard._dim.gui_input.emit(x_lmb)
+		x_scard.body_vbox.gui_input.emit(x_lmb)
+		x_scard._input(x_rmb)
+		check(
+			x_scard != null
+			and x_scard.title_lbl.text == "海战胜利"
+			and x_scard.body_vbox.get_child_count() >= 3
+			and not x_scard._backdrop_close_enabled
+			and x_scard.body_vbox.get_signal_connection_list("gui_input").is_empty()
+			and not x_scard._closed,
+			"X2 Uw2WorkbenchShell.show_story_card renders unified navy-header CG story modal and blocks click-to-close"
+		)
 		x_scard.close()
 
 		var x_parent := Control.new()
