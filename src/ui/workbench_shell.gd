@@ -196,7 +196,7 @@ func _init(p_title: String = "", p_size: String = "wide", p_art_url: String = ""
 	if not p_art_url.is_empty():
 		var tex := Uw2Assets.load_texture(p_art_url)
 		if tex != null:
-			var bf := Uw2Theme.make_framed_image(tex, Vector2(84, 62), 5, 1)
+			var bf := Uw2Theme.make_framed_image(tex, Vector2(84, 62), 2, 1)
 			banner_img = bf["img"]
 			brow.add_child(bf["frame"])
 
@@ -306,6 +306,14 @@ func _queue_split_layout_sync() -> void:
 	_split_layout_queued = true
 	call_deferred("_sync_split_panes_scroll")
 
+static func is_compact_viewport(node: Control) -> bool:
+	if Uw2Theme.is_mobile_os():
+		return true
+	if node == null or not node.is_inside_tree():
+		return false
+	var vp := node.get_viewport_rect().size
+	return vp.x <= PANEL_STACK_WIDTH or vp.y <= 540.0
+
 func _sync_split_panes_scroll() -> void:
 	_split_layout_queued = false
 	if _closed or not is_instance_valid(body_vbox):
@@ -314,7 +322,7 @@ func _sync_split_panes_scroll() -> void:
 	for ch in body_vbox.get_children():
 		if ch is BoxContainer and bool(ch.get_meta("uw2_is_split", false)):
 			var stacked_sizes: Array = ch.get_meta("stacked_sizes", [])
-			var stacked := not stacked_sizes.is_empty() and get_viewport_rect().size.x <= PANEL_STACK_WIDTH
+			var stacked := not stacked_sizes.is_empty() and is_compact_viewport(self)
 			if not stacked_sizes.is_empty():
 				ch.vertical = stacked
 			if not ch.has_meta("panes_ready"):
@@ -1549,10 +1557,11 @@ static func make_lead_card(art_url: String, speech: String, warn: bool = false) 
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
 	pc.add_child(hb)
+	var fr: Control = null
 	if not art_url.is_empty():
 		var tex := Uw2Assets.load_texture(art_url)
 		if tex != null:
-			var fr := Uw2Theme.make_lead_illustration(tex)
+			fr = Uw2Theme.make_lead_illustration(tex)
 			hb.add_child(fr)
 	var bubble := PanelContainer.new()
 	bubble.theme_type_variation = &"LeadSpeech"
@@ -1563,6 +1572,28 @@ static func make_lead_card(art_url: String, speech: String, warn: bool = false) 
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bubble.add_child(lbl)
 	hb.add_child(bubble)
+	var sync_compact := func() -> void:
+		var compact := is_compact_viewport(pc)
+		pc.visible = (not compact) or (not speech.strip_edges().is_empty())
+		if fr != null:
+			fr.visible = not compact
+		if compact:
+			bubble.custom_minimum_size.y = 0.0
+			lbl.add_theme_font_size_override("font_size", 12)
+			var base_sb := bubble.get_theme_stylebox("panel", "LeadSpeech")
+			if base_sb != null:
+				var csb := base_sb.duplicate() as StyleBox
+				csb.content_margin_left = 12
+				csb.content_margin_right = 10
+				csb.content_margin_top = 5
+				csb.content_margin_bottom = 5
+				bubble.add_theme_stylebox_override("panel", csb)
+		else:
+			bubble.custom_minimum_size.y = 70.0
+			lbl.add_theme_font_size_override("font_size", 14)
+			bubble.remove_theme_stylebox_override("panel")
+	pc.tree_entered.connect(sync_compact)
+	pc.resized.connect(sync_compact)
 	return pc
 
 static func _set_panel_padding(pad: MarginContainer, amount: Vector2i) -> void:
@@ -1874,7 +1905,7 @@ static func show_story_card(
 			var fit_sc := minf(max_w / maxf(1.0, tsz.x), max_h / maxf(1.0, tsz.y))
 			var draw_sz := Vector2(roundf(tsz.x * fit_sc), roundf(tsz.y * fit_sc))
 			var pic_center := CenterContainer.new()
-			var pic_frame := Uw2Theme.make_framed_image(gtex, draw_sz, 8, 1, Uw2Theme.GOLD_MID, Uw2Theme.FRAME_BG_DARK, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0, true, 16.0, 4.0, Uw2Theme.PORTRAIT_SHADOW)
+			var pic_frame := Uw2Theme.make_framed_image(gtex, draw_sz, 2, 1, Uw2Theme.GOLD_MID, Uw2Theme.FRAME_BG_DARK, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0, true, 16.0, 4.0, Uw2Theme.PORTRAIT_SHADOW)
 			pic_center.add_child(pic_frame["frame"])
 			sh.body_vbox.add_child(pic_center)
 	var msg := Label.new()

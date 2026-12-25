@@ -126,10 +126,12 @@ static func run_item_shop(parent: Control, b: Uw2BuildingsLogic, on_panels: Call
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 12)
 			row.alignment = BoxContainer.ALIGNMENT_CENTER
+			var compact_shop := Uw2WorkbenchShell.is_compact_viewport(shell)
 			if not img_url.is_empty():
 				var tex := Uw2Assets.load_texture(img_url)
 				if tex != null:
-					var imf := Uw2Theme.make_framed_image(tex, Vector2(64, 64), 2, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
+					var ic_sz := Vector2(44, 44) if compact_shop else Vector2(64, 64)
+					var imf := Uw2Theme.make_framed_image(tex, ic_sz, 2, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
 					imf["frame"].size_flags_vertical = Control.SIZE_SHRINK_CENTER
 					row.add_child(imf["frame"])
 
@@ -146,7 +148,7 @@ static func run_item_shop(parent: Control, b: Uw2BuildingsLogic, on_panels: Call
 			row.add_child(info_col)
 
 			var trade := VBoxContainer.new()
-			trade.custom_minimum_size.x = 210
+			trade.custom_minimum_size.x = 160 if compact_shop else 210
 			trade.add_theme_constant_override("separation", 7)
 			var act_col := HBoxContainer.new()
 			act_col.add_theme_constant_override("separation", 8)

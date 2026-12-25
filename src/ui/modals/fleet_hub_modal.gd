@@ -465,7 +465,7 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 			if not surl.is_empty():
 				var stex := b.art.get_texture(surl)
 				if stex != null:
-					var sf := Uw2Theme.make_framed_image(stex, Vector2(56, 42), 5, 1, Color(0.604, 0.467, 0.220, 0.55), Uw2Theme.NAVY_DEEP, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
+					var sf := Uw2Theme.make_framed_image(stex, Vector2(56, 42), 2, 1, Color(0.604, 0.467, 0.220, 0.55), Uw2Theme.NAVY_DEEP, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
 					rh.add_child(sf["frame"])
 			var info_v := VBoxContainer.new(); info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; info_v.add_theme_constant_override("separation", 2)
 			var nm_row := HBoxContainer.new(); nm_row.add_theme_constant_override("separation", 6); nm_row.alignment = BoxContainer.ALIGNMENT_BEGIN

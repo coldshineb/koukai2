@@ -595,7 +595,7 @@ func show_notice(spec: Dictionary) -> void:
 		if not portrait_url.is_empty():
 			p_tex = Uw2Assets.load_texture(portrait_url)
 	if p_tex != null:
-		var pf := Uw2Theme.make_framed_image(p_tex, Vector2(38, 38), 6, 1)
+		var pf := Uw2Theme.make_framed_image(p_tex, Vector2(38, 38), 2, 1)
 		(pf["frame"] as Control).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		hb.add_child(pf["frame"])
 

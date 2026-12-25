@@ -374,7 +374,7 @@ static func _render_detail_card(
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	head.alignment = BoxContainer.ALIGNMENT_BEGIN
-	var ava := Uw2WorkbenchShell.make_person_portrait(art, st, int(active["pid"]), 64, 80, 5)
+	var ava := Uw2WorkbenchShell.make_person_portrait(art, st, int(active["pid"]), 64, 80, 2)
 	ava.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	head.add_child(ava)
 
@@ -475,7 +475,7 @@ static func _build_person_row(
 	hb.add_theme_constant_override("separation", 9)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(Uw2WorkbenchShell.make_person_portrait(art, st, int(e["pid"]), 34, 43, 5))
+	hb.add_child(Uw2WorkbenchShell.make_person_portrait(art, st, int(e["pid"]), 34, 43, 2))
 
 	var mid := VBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -140,7 +140,7 @@ static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: 
 		if not surl.is_empty():
 			var stex := art.get_texture(surl)
 			if stex != null:
-				var sf := Uw2Theme.make_framed_image(stex, Vector2(108, 81), 6, 1, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
+				var sf := Uw2Theme.make_framed_image(stex, Vector2(108, 81), 2, 1, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
 				hrow.add_child(sf["frame"])
 		var hv := VBoxContainer.new(); hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hv.add_theme_constant_override("separation", 6)
 		var ht := HBoxContainer.new(); ht.add_theme_constant_override("separation", 6); ht.alignment = BoxContainer.ALIGNMENT_BEGIN

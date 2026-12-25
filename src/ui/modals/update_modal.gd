@@ -168,7 +168,7 @@ static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = 
 		var commits: Array = cur_res.get("allCommits", [])
 		var new_cnt := (cur_res.get("newCommits", []) as Array).size()
 		var log_right := ("%d 条未更新 · 共 %d 条" % [new_cnt, commits.size()]) if (res_ok and new_cnt > 0) else (("共 %d 条" % commits.size()) if res_ok else "未获取")
-		var log_tp := Uw2WorkbenchShell.make_titled_panel("提交日志", log_right, false, 0, true, true)
+		var log_tp := Uw2WorkbenchShell.make_titled_panel("提交日志", log_right, false, 0, true, false)
 		var lst: VBoxContainer = log_tp["box"]
 		sh.body_vbox.add_child(log_tp["panel"])
 		if loading and commits.is_empty():
@@ -181,9 +181,10 @@ static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = 
 		elif commits.is_empty():
 			lst.add_child(Uw2WorkbenchShell.make_empty_box("暂无提交记录" if res_ok else "获取失败"))
 		else:
-			var log_list := Uw2WorkbenchShell.make_list_scroll()
-			lst.add_child(log_list["scroll"])
-			var rows: VBoxContainer = log_list["list"]
+			var rows := VBoxContainer.new()
+			rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			rows.add_theme_constant_override("separation", 0)
+			lst.add_child(rows)
 			for cv in commits:
 				var c: Dictionary = cv
 				var is_new := bool(c.get("isNew", false))

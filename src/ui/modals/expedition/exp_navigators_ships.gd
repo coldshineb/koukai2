@@ -397,7 +397,7 @@ static func render_ships_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 		var surl := art.ship_url(int(rec.get("type", 0))) if art != null else ""
 		var stex := art.get_texture(surl) if not surl.is_empty() else null
 		if stex != null:
-			var sf := Uw2Theme.make_framed_image(stex, Vector2(96, 72), 8, 1, Uw2Theme.SHIP_FRAME_EDGE, Uw2Theme.NAVY_MID)
+			var sf := Uw2Theme.make_framed_image(stex, Vector2(96, 72), 2, 1, Uw2Theme.SHIP_FRAME_EDGE, Uw2Theme.NAVY_MID)
 			hrow.add_child(sf["frame"])
 		var hr := VBoxContainer.new(); hr.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hr.add_theme_constant_override("separation", 8)
 		var nr := HBoxContainer.new(); nr.add_theme_constant_override("separation", 6)

@@ -39,8 +39,6 @@ var _tl_info: VBoxContainer
 var _tl_head_bar: PanelContainer
 var _tl_head_row: HBoxContainer
 var _tl_date_lbl: Label
-var _tl_lord_ico: Uw2VectorIcon
-var _tl_lord_lbl: Label
 var _tl_grid_pad: MarginContainer
 var _tl_grid: GridContainer
 var _tl_status_strip: VBoxContainer
@@ -50,6 +48,7 @@ var _tr_wrap: VBoxContainer
 var _tr_card: PanelContainer
 var _tr_chrome_at_sea: int = -1
 var _br_col: VBoxContainer
+var _br_wrap: HBoxContainer
 var _tr_port_body: VBoxContainer
 var _tr_sea_box: HBoxContainer
 var _tr_sea_wind_lbl: Label
@@ -219,23 +218,6 @@ func _build_tl() -> void:
 	_tl_date_lbl.add_theme_font_size_override("font_size", 14)
 	_tl_date_lbl.add_theme_color_override("font_color", Uw2Theme.HUD_HEAD_GOLD)
 	_tl_head_row.add_child(_tl_date_lbl)
-
-	var lord_pill := PanelContainer.new()
-	lord_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lord_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	lord_pill.theme_type_variation = &"HudOwnerPillGold"
-	var lp_row := HBoxContainer.new()
-	lp_row.add_theme_constant_override("separation", 3)
-	_tl_lord_ico = Uw2VectorIcon.new("crown", Vector2(11, 11), Uw2Theme.HUD_PILL_GOLD_FG)
-	lp_row.add_child(_tl_lord_ico)
-	_tl_lord_lbl = Label.new()
-	_tl_lord_lbl.text = "主公"
-	_tl_lord_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
-	_tl_lord_lbl.add_theme_font_size_override("font_size", 11)
-	_tl_lord_lbl.add_theme_color_override("font_color", Uw2Theme.HUD_PILL_GOLD_FG)
-	lp_row.add_child(_tl_lord_lbl)
-	lord_pill.add_child(lp_row)
-	_tl_head_row.add_child(lord_pill)
 
 	_tl_grid_pad = MarginContainer.new()
 	_tl_grid_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -617,23 +599,20 @@ func _apply_bl_mobile(on: bool) -> void:
 	_bl_narrow_mode = narrow
 	var edge_x := (6.0 if narrow else 8.0) if on else 16.0
 	var edge_y := 6.0 if on else 14.0
-	var tl_sz := (Vector2(184, 66) if narrow else Vector2(212, 74)) if on else Vector2(316, 96)
-	if is_instance_valid(_tl_btn):
-		_tl_btn.position.x = edge_x + s_l
-		_tl_btn.position.y = edge_y
-		_tl_btn.custom_minimum_size = tl_sz
-		_tl_btn.size = tl_sz
-	if is_instance_valid(_tl_hbox):
-		_tl_hbox.add_theme_constant_override("separation", 0)
-		_tl_hbox.offset_left = 4
-		_tl_hbox.offset_right = -4
-		_tl_hbox.offset_top = 4
-		_tl_hbox.offset_bottom = -4
-	if is_instance_valid(_tl_portrait_frame):
-		var p_sz := (Vector2(28, 56) if narrow else Vector2(36, 64)) if on else Vector2(64, 86)
-		_tl_portrait_frame.custom_minimum_size = p_sz
-		if is_instance_valid(_tl_portrait):
-			_tl_portrait.custom_minimum_size = Vector2(p_sz.x - 2, p_sz.y - 2)
+	var tl_sz := (Vector2(188, 76) if narrow else Vector2(218, 74)) if on else Vector2(316, 96)
+	if is_instance_valid(_tl_head_bar):
+		if on:
+			var mh_sb := StyleBoxFlat.new()
+			mh_sb.bg_color = Color("#152844")
+			mh_sb.border_color = Color("#b89143")
+			mh_sb.border_width_bottom = 2
+			mh_sb.content_margin_left = 6 if narrow else 8
+			mh_sb.content_margin_right = 6 if narrow else 8
+			mh_sb.content_margin_top = 3
+			mh_sb.content_margin_bottom = 3
+			_tl_head_bar.add_theme_stylebox_override("panel", mh_sb)
+		else:
+			_tl_head_bar.remove_theme_stylebox_override("panel")
 	if is_instance_valid(_tl_info):
 		_tl_info.custom_minimum_size = Vector2(0, 0) if on else Vector2(244, 0)
 		_tl_info.add_theme_constant_override("separation", 0)
@@ -641,11 +620,7 @@ func _apply_bl_mobile(on: bool) -> void:
 		_tl_head_row.add_theme_constant_override("separation", 4 if on else 6)
 	if is_instance_valid(_tl_date_lbl):
 		_tl_date_lbl.add_theme_font_size_override("font_size", (10 if narrow else 11) if on else 14)
-		_tl_date_lbl.add_theme_constant_override("line_spacing", -3 if on else 0)
-	if is_instance_valid(_tl_lord_lbl):
-		_tl_lord_lbl.add_theme_font_size_override("font_size", (9 if narrow else 10) if on else 11)
-	if is_instance_valid(_tl_lord_ico):
-		_tl_lord_ico.custom_minimum_size = Vector2(9 if narrow else 10, 9 if narrow else 10) if on else Vector2(11, 11)
+		_tl_date_lbl.add_theme_constant_override("line_spacing", -3 if narrow else 0)
 	if is_instance_valid(_tl_grid_pad):
 		var gx := (4 if narrow else 6) if on else 10
 		var gy := (2 if narrow else 3) if on else 4
@@ -667,6 +642,27 @@ func _apply_bl_mobile(on: bool) -> void:
 				var ic: Control = ch.get_meta("ico") as Control
 				if is_instance_valid(ic):
 					ic.custom_minimum_size = Vector2(stat_ico, stat_ico)
+	var tl_h := tl_sz.y
+	if is_instance_valid(_tl_info):
+		tl_h = maxf(tl_h, ceilf(_tl_info.get_combined_minimum_size().y) + 8.0)
+	var p_w := (30.0 if narrow else 46.0) if on else 64.0
+	var p_h := maxf(48.0 if on else 86.0, tl_h - 10.0)
+	if is_instance_valid(_tl_portrait_frame):
+		_tl_portrait_frame.custom_minimum_size = Vector2(p_w, p_h)
+		if is_instance_valid(_tl_portrait):
+			_tl_portrait.custom_minimum_size = Vector2(p_w - 2.0, p_h - 2.0)
+	tl_sz = Vector2(tl_sz.x, tl_h)
+	if is_instance_valid(_tl_btn):
+		_tl_btn.position.x = edge_x + s_l
+		_tl_btn.position.y = edge_y
+		_tl_btn.custom_minimum_size = tl_sz
+		_tl_btn.size = tl_sz
+	if is_instance_valid(_tl_hbox):
+		_tl_hbox.add_theme_constant_override("separation", 0)
+		_tl_hbox.offset_left = 4
+		_tl_hbox.offset_right = -4
+		_tl_hbox.offset_top = 4
+		_tl_hbox.offset_bottom = -4
 	if is_instance_valid(_tl_status_strip):
 		_tl_status_strip.position.x = edge_x + s_l
 		_tl_status_strip.position.y = edge_y + tl_sz.y + (4.0 if on else 6.0)
@@ -724,15 +720,27 @@ func _apply_bl_mobile(on: bool) -> void:
 		_br_col.offset_bottom = br_b
 		_br_col.offset_top = br_b
 		_br_col.add_theme_constant_override("separation", 5 if on else 8)
-	var cmd_sz := Vector2(68, 30) if on else Vector2(102, 42)
+	if is_instance_valid(_br_wrap):
+		_br_wrap.add_theme_constant_override("separation", 6 if on else 10)
+	var cmd_h := 32.0 if on else 42.0
 	for cbtn in _cmd_buttons:
 		if is_instance_valid(cbtn):
-			cbtn.custom_minimum_size = cmd_sz
-			cbtn.size = cmd_sz
-			cbtn.remove_theme_font_size_override("font_size")
+			if on:
+				cbtn.add_theme_font_size_override("font_size", 12)
+				cbtn.add_theme_constant_override("icon_max_width", 14)
+				cbtn.add_theme_constant_override("h_separation", 4)
+			else:
+				cbtn.remove_theme_font_size_override("font_size")
+				cbtn.add_theme_constant_override("icon_max_width", 16)
+				cbtn.add_theme_constant_override("h_separation", 6)
+			cbtn.custom_minimum_size = Vector2(0, cmd_h)
+			var bw := maxf(68.0 if on else 102.0, ceilf(cbtn.get_combined_minimum_size().x))
+			var sz := Vector2(bw, cmd_h)
+			cbtn.custom_minimum_size = sz
+			cbtn.size = sz
 			var cslot := cbtn.get_parent() as Control
 			if cslot != null:
-				cslot.custom_minimum_size = cmd_sz
+				cslot.custom_minimum_size = sz
 	if on:
 		# Mobile : column-reverse (tools above 44x44 compass at left:8+safe bottom:6+safe),
 		# clearing room at left:60+safe bottom:6+safe for 方向盘 + 右键/返回 pills and D-pad above!
@@ -833,6 +841,7 @@ func _build_br() -> void:
 	_sea_bar_panel.add_child(_sea_bar_row)
 
 	var br_wrap := HBoxContainer.new()
+	_br_wrap = br_wrap
 	br_wrap.size_flags_horizontal = Control.SIZE_SHRINK_END
 	br_wrap.alignment = BoxContainer.ALIGNMENT_END
 	br_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -887,7 +896,7 @@ func sync() -> void:
 	var hh := ((int(t / 3) + 11) % 12) + 1
 	var mm := "%02d" % ((t % 3) * 20)
 	var ap := "PM" if t >= 36 else "AM"
-	var date_sep := "\n" if _bl_mobile_mode else "  "
+	var date_sep := "\n" if _bl_narrow_mode else "  "
 	var date_txt := "A.D.%d %d %d" % [yr + 1501, mo + 1, dy + 1] if at_sea else "A.D.%d %d %d%s%d:%s%s" % [yr + 1501, mo + 1, dy + 1, date_sep, hh, mm, ap]
 	var hd: Dictionary = game_state.get_hero_data()
 	var fame := maxi(int(hd.get("tradeFame", 0)), maxi(int(hd.get("pirateFame", 0)), int(hd.get("adventureFame", 0))))

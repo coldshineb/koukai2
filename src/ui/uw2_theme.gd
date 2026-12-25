@@ -1264,7 +1264,7 @@ static func make_lead_illustration(tex: Texture2D) -> PanelContainer:
 static func make_framed_image(
 	tex: Texture2D,
 	img_size: Vector2,
-	radius: int = 6,
+	radius: int = 2,
 	border_w: int = 2,
 	border_col: Color = GOLD_MID,
 	bg_col: Color = NAVY_PANEL,

@@ -2935,7 +2935,7 @@ func _run_suite() -> void:
 			if ch_c is Uw2Theme._GildedCorners:
 				y9_corners_ok = (ch_c as Node2D).z_index == 0 and ch_c.get_index() == y9_upd.modal_panel.get_child_count() - 1
 				break
-		var y9_upd_ok := y9_st_p != null and y9_lg_p != null and y9_st_p.size.y < y9_lg_p.size.y and y9_badge_ok and y9_corners_ok
+		var y9_upd_ok := y9_st_p != null and y9_lg_p != null and y9_upd.body_vbox.find_children("*", "ScrollContainer", true, false).is_empty() and y9_lg_p.position.y >= y9_st_p.position.y + y9_st_p.size.y and y9_badge_ok and y9_corners_ok
 		y9_upd.close()
 		await process_frame
 
@@ -2970,7 +2970,9 @@ func _run_suite() -> void:
 		await process_frame
 		y9_hud.sync()
 		await process_frame
-		var y9_mob_ok := y9_hud._bl_mobile_mode and y9_hud._tl_btn.size.x <= 220.0 and y9_hud._tl_btn.size.y <= 76.0 and y9_hud._tl_date_lbl.text.contains("\n") and y9_desk_w <= 324.0 and y9_desk_h >= 94.0 and y9_desk_no_clip
+		var y9_mob_no_clip := (y9_hud._tl_grid.global_position.y + y9_hud._tl_grid.size.y) <= (y9_hud._tl_btn.global_position.y + y9_hud._tl_btn.size.y - 2.0)
+		var y9_mob_br_ok := y9_hud._cmd_buttons.size() == 3 and (y9_hud._cmd_buttons[1].global_position.x - (y9_hud._cmd_buttons[0].global_position.x + y9_hud._cmd_buttons[0].size.x)) >= 4.0 and (y9_hud._cmd_buttons[2].global_position.x + y9_hud._cmd_buttons[2].size.x) <= y9_hud.get_viewport_rect().size.x
+		var y9_mob_ok := y9_hud._bl_mobile_mode and y9_hud._tl_btn.size.x <= 228.0 and y9_mob_no_clip and y9_mob_br_ok and y9_desk_w <= 324.0 and y9_desk_h >= 94.0 and y9_desk_no_clip
 		y9_hud.queue_free()
 		await process_frame
 		check(

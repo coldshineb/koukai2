@@ -974,7 +974,7 @@ func _open_presets_modal() -> void:
 			top_row.alignment = BoxContainer.ALIGNMENT_CENTER
 			detail_box.add_child(top_row)
 			var p_tex := _art.gaiden_portrait_url(int(cur_tab["portraitId"])) if cur_tab["campaign"] == "gaiden" else _art.portrait_url(int(cur_tab["heroId"]))
-			var pf := Uw2Theme.make_framed_image(_art.get_texture(p_tex), Vector2(56, 68), 6, 2)
+			var pf := Uw2Theme.make_framed_image(_art.get_texture(p_tex), Vector2(56, 68), 2, 2)
 			top_row.add_child(pf["frame"])
 
 			var h_col := VBoxContainer.new()

@@ -444,7 +444,7 @@ func _build_stage_fighter(is_enemy: bool) -> Dictionary:
 	var box := PanelContainer.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	box.theme_type_variation = &"DuelStageEnemy" if is_enemy else &"DuelStageHero"
-	var p_d := Uw2Theme.make_framed_image(null, Vector2(112, 136) if dc else Vector2(144, 176), 6, 0, Color.TRANSPARENT, Uw2Theme.NAVY_PANEL)
+	var p_d := Uw2Theme.make_framed_image(null, Vector2(112, 136) if dc else Vector2(144, 176), 2, 0, Color.TRANSPARENT, Uw2Theme.NAVY_PANEL)
 	var port: TextureRect = p_d["img"]
 	box.add_child(p_d["frame"])
 	shake.add_child(box)

@@ -101,7 +101,7 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 	var raid_lbl := labels[2] if is_disc else ""
 
 	var shell := Uw2WorkbenchShell.new(title_s, "md" if is_disc else "wide")
-	shell.set_preferred_size(Vector2(shell._pref_modal_size.x, 0))
+	shell.set_preferred_size(Vector2(shell._pref_modal_size.x, 460 if is_disc else 420))
 	if is_disc:
 		shell.set_banner_visible(false)
 	parent.add_child(shell)
@@ -180,9 +180,7 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 		shell.clear_body()
 
 		var inline_now: bool = bool(has_inline.call())
-		shell.set_preferred_size(Vector2(shell._pref_modal_size.x, 0 if inline_now else 560))
-		if inline_now:
-			shell.modal_panel.size.y = 0
+		shell.set_preferred_size(Vector2(shell._pref_modal_size.x, (460 if is_disc else 420) if inline_now else 560))
 		shell.set_toast("" if inline_now else str(state["report"]), true)
 
 		if inline_now:
@@ -197,7 +195,7 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 					if not img_url.is_empty() and sea.buildings.art != null:
 						var dtex := sea.buildings.art.get_texture(img_url)
 						if dtex != null:
-							var df := Uw2Theme.make_framed_image(dtex, Vector2(72, 54), 6, 1, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_MID, TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
+							var df := Uw2Theme.make_framed_image(dtex, Vector2(64, 64), 2, 1, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_MID, TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
 							dhead.add_child(df["frame"])
 					var dmeta := VBoxContainer.new(); dmeta.add_theme_constant_override("separation", 3); dmeta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 					var dt := Label.new(); dt.text = str(dd.get("title", "")); dt.add_theme_font_override("font", Uw2Theme.build_font(true)); dt.add_theme_font_size_override("font_size", 15)
@@ -240,11 +238,12 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 						var sw := int(int(cs.get("water", 0)) / 10)
 						lb.add_child(Uw2WorkbenchShell.make_kv_row(Uw2TextUtil.clean_text(str(sh.get("name", ""))), "水 %d  余舱 %d" % [sw, free_c]))
 
-			var right_ab := Uw2WorkbenchShell.make_action_box(12); right_ab["panel"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var compact_land := Uw2WorkbenchShell.is_compact_viewport(shell)
+			var right_ab := Uw2WorkbenchShell.make_action_box(6 if compact_land else 12); right_ab["panel"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var rb: VBoxContainer = right_ab["box"]
 			var sp := land.speaker_info()
 			var shead := HBoxContainer.new(); shead.add_theme_constant_override("separation", 10); shead.alignment = BoxContainer.ALIGNMENT_BEGIN
-			shead.add_child(Uw2WorkbenchShell.make_person_portrait(sea.buildings.art, st, int(sp["personId"]), 48, 60))
+			shead.add_child(Uw2WorkbenchShell.make_person_portrait(sea.buildings.art, st, int(sp["personId"]), 40 if compact_land else 48, 50 if compact_land else 60))
 			var svb := VBoxContainer.new(); svb.add_theme_constant_override("separation", 4); svb.alignment = BoxContainer.ALIGNMENT_CENTER
 			var spn := Label.new(); spn.text = str(sp["name"]); spn.add_theme_font_override("font", Uw2Theme.build_font(true)); spn.add_theme_font_size_override("font_size", 15)
 			var rpill := Uw2WorkbenchShell.make_pill(str(sp["roleLabel"])); rpill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -254,11 +253,12 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 			var is_conf := not str(state["confirm_text"]).is_empty()
 			var sp_txt := str(state["confirm_text"]) if is_conf else str(state["report"])
 			var sp_box := Uw2WorkbenchShell.make_speech_box(sp_txt, is_conf)
-			sp_box.custom_minimum_size = Vector2(0, 88)
+			sp_box.custom_minimum_size = Vector2(0, 44 if compact_land else 88)
 			if sp_txt.is_empty():
 				sp_box.theme_type_variation = &"ActionBoxCompact"
 			rb.add_child(sp_box)
-			var rb_spacer := Control.new(); rb_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL; rb.add_child(rb_spacer)
+			if not compact_land:
+				var rb_spacer := Control.new(); rb_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL; rb.add_child(rb_spacer)
 
 			var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 8)
 			if is_conf:

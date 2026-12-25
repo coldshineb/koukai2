@@ -82,7 +82,7 @@ static func run_office(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 		shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(art_url, str(state["notice"])))
 
 		# 2. 双栏合页：左栏 委托介绍 / 右栏 各国情报（顶部 6 国按钮切换）
-		var split := Uw2WorkbenchShell.make_split(0.42, [148, 290])
+		var split := Uw2WorkbenchShell.make_split(0.42, [136, 340])
 		split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 		# 左栏：委托介绍
@@ -178,8 +178,6 @@ static func run_office(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 			var kpi_g := GridContainer.new(); Uw2WorkbenchShell.adapt_grid(kpi_g); kpi_g.add_theme_constant_override("h_separation", 8)
 			kpi_g.add_child(Uw2WorkbenchShell.make_mini_kpi("国力收益", str(int(c.get("power", 0))), Uw2Theme.INK_DARK))
 			kpi_g.add_child(Uw2WorkbenchShell.make_mini_kpi("贡献度", "%s%d" % ["-" if standing < 100 else "", absi(contrib)], Uw2Theme.DANGER_RED if standing < 100 else Uw2Theme.SUCCESS_GREEN))
-			ibox.add_child(kpi_g)
-			var rel_sc := Uw2WorkbenchShell.make_list_scroll()
 			var rel_tbl := Uw2WorkbenchShell.make_data_table(
 				[{"label": "国家"}, {"label": "友好度", "align": "center"}, {"label": "条约", "align": "right"}],
 				[1.2, 1.0, 0.9]
@@ -204,8 +202,14 @@ static func run_office(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 				var tr_l := Uw2Theme.make_label(" · ".join(tgs) if not tgs.is_empty() else "—", 12, true, Uw2Theme.SECTION_GOLD if not tgs.is_empty() else Uw2Theme.INK_MUTED)
 				tr_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 				rel_tbl["add_row"].call([nat_cell, rel_l, tr_l])
-			rel_sc["list"].add_child(rel_tbl["root"])
-			ibox.add_child(rel_sc["scroll"])
+			if Uw2WorkbenchShell.is_compact_viewport(shell):
+				ibox.add_child(kpi_g)
+				ibox.add_child(rel_tbl["root"])
+			else:
+				var rel_sc := Uw2WorkbenchShell.make_list_scroll(8)
+				rel_sc["list"].add_child(kpi_g)
+				rel_sc["list"].add_child(rel_tbl["root"])
+				ibox.add_child(rel_sc["scroll"])
 
 		split.add_child(job_pane); split.add_child(intel_pane)
 		shell.body_vbox.add_child(split)

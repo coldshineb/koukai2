@@ -124,7 +124,7 @@ static func _make_gambler_badge(portrait: Control, title: String) -> HBoxContain
 
 static func _make_composed_badge(art: Uw2ArtRegistry, face: Dictionary, title: String, size := Vector2(44, 54)) -> HBoxContainer:
 	var tex := art.get_composed_portrait_texture(int(face["type"]), int(face["parts"]))
-	var portrait: Control = Uw2Theme.make_framed_image(tex, size, 5, 2)["frame"] if tex != null else null
+	var portrait: Control = Uw2Theme.make_framed_image(tex, size, 2, 2)["frame"] if tex != null else null
 	return _make_gambler_badge(portrait, title)
 
 static func _make_bet_panel(state: Dictionary, key: String, limit: int, caption: String, on_play: Callable) -> PanelContainer:
@@ -875,7 +875,7 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 			if not du.is_empty():
 				var dtex := b.art.get_texture(du)
 				if dtex != null:
-					var df := Uw2Theme.make_framed_image(dtex, Vector2(76, 76), 5, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 4)
+					var df := Uw2Theme.make_framed_image(dtex, Vector2(76, 76), 2, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 4)
 					df["frame"].size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 					d_head.add_child(df["frame"])
 			var d_meta := VBoxContainer.new(); d_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL; d_meta.add_theme_constant_override("separation", 6)
@@ -926,7 +926,7 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 			if not gu.is_empty():
 				var gtex := b.art.get_texture(gu)
 				if gtex != null:
-					var gf := Uw2Theme.make_framed_image(gtex, Vector2(68, 68), 5, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 4)
+					var gf := Uw2Theme.make_framed_image(gtex, Vector2(68, 68), 2, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 4)
 					gf["frame"].size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 					g_head.add_child(gf["frame"])
 			var g_meta := VBoxContainer.new(); g_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL; g_meta.add_theme_constant_override("separation", 4)
