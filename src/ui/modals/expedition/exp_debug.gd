@@ -26,12 +26,6 @@ static func _render_time_explore(root: VBoxContainer, ctx: Dictionary) -> void:
 	var refresh: Callable = ctx["refresh"]
 	var sync_fn: Callable = ctx["sync"]
 
-	var sync_dt := func(msg: String) -> void:
-		if port_scene != null:
-			port_scene.time_slot = int(g.get("time", 24))
-		sync_fn.call(msg)
-		refresh.call()
-
 	var sc := Uw2ExpShared.make_scroll_vbox(10)
 	var box: VBoxContainer = sc["box"]
 	root.add_child(sc["scroll"])
@@ -43,11 +37,26 @@ static func _render_time_explore(root: VBoxContainer, ctx: Dictionary) -> void:
 
 	# 1. 日期与时刻
 	var dt_c := Uw2ExpShared.make_section_card("日期与时刻 (当前 %d年 %d月 %d日 · %s)" % [1501 + yr, mo + 1, dy + 1, Uw2ExpShared.format_game_clock(tm)])
+	var dt_head := dt_c["box"].get_child(0) as Label
 	var df := Uw2ExpShared.make_fields_grid(2)
-	df.add_child(Uw2ExpShared.make_num_editor("年份 (1501+%d)" % yr, yr, 0, 255, func(v: int) -> void: g["year"] = v; sync_dt.call("已设为 %d 年" % (1501 + v))))
-	df.add_child(Uw2ExpShared.make_num_editor("月份 (1..12)", mo + 1, 1, 12, func(v: int) -> void: g["month"] = v - 1; sync_dt.call("已设为 %d 月" % v)))
-	df.add_child(Uw2ExpShared.make_num_editor("日期 (1..31)", dy + 1, 1, 31, func(v: int) -> void: g["day"] = v - 1; sync_dt.call("已设为 %d 日" % v)))
-	df.add_child(Uw2ExpShared.make_num_editor("时刻 %s (0..71)" % Uw2ExpShared.format_game_clock(tm), tm, 0, 71, func(v: int) -> void: g["time"] = v; sync_dt.call("已设为时刻 %s (%d)" % [Uw2ExpShared.format_game_clock(v), v])))
+	var sync_dt_ref := [Callable()]
+	Uw2WorkbenchShell.bind_node_cleanup(dt_c["panel"], sync_dt_ref)
+	var yr_ed := Uw2ExpShared.make_num_editor("年份 (1501+%d)" % yr, yr, 0, 255, func(v: int) -> void: g["year"] = v; sync_dt_ref[0].call("已设为 %d 年" % (1501 + v)))
+	var mo_ed := Uw2ExpShared.make_num_editor("月份 (1..12)", mo + 1, 1, 12, func(v: int) -> void: g["month"] = v - 1; sync_dt_ref[0].call("已设为 %d 月" % v))
+	var dy_ed := Uw2ExpShared.make_num_editor("日期 (1..31)", dy + 1, 1, 31, func(v: int) -> void: g["day"] = v - 1; sync_dt_ref[0].call("已设为 %d 日" % v))
+	var tm_ed := Uw2ExpShared.make_num_editor("时刻 %s (0..71)" % Uw2ExpShared.format_game_clock(tm), tm, 0, 71, func(v: int) -> void: g["time"] = v; sync_dt_ref[0].call("已设为时刻 %s (%d)" % [Uw2ExpShared.format_game_clock(v), v]))
+	sync_dt_ref[0] = func(msg: String) -> void:
+		var cy := int(g.get("year", 21))
+		var cm := int(g.get("month", 0))
+		var cd := int(g.get("day", 0))
+		var ct := int(g.get("time", 24))
+		if port_scene != null:
+			port_scene.time_slot = ct
+		dt_head.text = "日期与时刻 (当前 %d年 %d月 %d日 · %s)" % [1501 + cy, cm + 1, cd + 1, Uw2ExpShared.format_game_clock(ct)]
+		(yr_ed.get_child(0) as Label).text = "年份 (1501+%d)" % cy
+		(tm_ed.get_child(0) as Label).text = "时刻 %s (0..71)" % Uw2ExpShared.format_game_clock(ct)
+		sync_fn.call(msg)
+	df.add_child(yr_ed); df.add_child(mo_ed); df.add_child(dy_ed); df.add_child(tm_ed)
 	dt_c["box"].add_child(df)
 	box.add_child(dt_c["panel"])
 
@@ -72,13 +81,13 @@ static func _render_time_explore(root: VBoxContainer, ctx: Dictionary) -> void:
 	sf.add_child(Uw2ExpShared.make_num_editor("海流强度 (0..7)", cur_str, 0, 7, func(v: int) -> void:
 		var c_dir := (int(g.get("windCur", 0)) >> 3) & 7
 		g["windCur"] = (c_dir << 3) | (v & 7)
-		sync_fn.call("已更新海流强度为 %d" % v); refresh.call()
+		sync_fn.call("已更新海流强度为 %d" % v)
 	))
 	sf.add_child(Uw2ExpShared.make_num_editor("出航天数", int(g.get("daysAtSea", 0)), 0, 255, func(v: int) -> void:
-		g["daysAtSea"] = v; sync_fn.call("已更新出航天数"); refresh.call()
+		g["daysAtSea"] = v; sync_fn.call("已更新出航天数")
 	))
 	sf.add_child(Uw2ExpShared.make_num_editor("暴风雨冷却天数", int(g.get("stormCooldown", 0)), 0, 255, func(v: int) -> void:
-		g["stormCooldown"] = v; sync_fn.call("已更新暴风雨冷却天数"); refresh.call()
+		g["stormCooldown"] = v; sync_fn.call("已更新暴风雨冷却天数")
 	))
 	sea_c["box"].add_child(sf)
 
@@ -135,7 +144,7 @@ static func _render_time_explore(root: VBoxContainer, ctx: Dictionary) -> void:
 		var trib := int(Uw2StoryProgress.read_story_value(hprog, "salvador.tributeTotal"))
 		gf.add_child(Uw2ExpShared.make_num_editor("累计上缴金块", trib, 0, 9999999, func(v: int) -> void:
 			Uw2StoryProgress.write_story_value(hprog, "salvador.tributeTotal", v)
-			sync_fn.call("已更新累计上缴金块"); refresh.call()
+			sync_fn.call("已更新累计上缴金块")
 		))
 		gc["box"].add_child(gf)
 		box.add_child(gc["panel"])
@@ -145,14 +154,16 @@ static func _render_time_explore(root: VBoxContainer, ctx: Dictionary) -> void:
 	var exp_tot := int(exp_d.get("total", 0))
 	var exp_unrep := int(exp_d.get("unreported", 0))
 	var exp_pct := minf(100.0, float(exp_tot) / 4050.0 * 100.0)
-	box.add_child(Uw2ExpShared.make_summary_box("世界地图探索度", [
+	var exp_unrep_badge := Uw2ExpShared.make_badge("未报告 %d" % exp_unrep, "warn" if exp_unrep > 0 else "dim")
+	var exp_sum := Uw2ExpShared.make_summary_box("世界地图探索度", [
 		Uw2ExpShared.make_badge("已全开" if exp_tot >= 4050 else "探索中", "ok" if exp_tot >= 4050 else "muted"),
-		Uw2ExpShared.make_badge("未报告 %d" % exp_unrep, "warn" if exp_unrep > 0 else "dim"),
+		exp_unrep_badge,
 	], [
 		{"label": "已探索总格数", "val": str(exp_tot)},
 		{"label": "未报告格数", "val": str(exp_unrep)},
 		{"label": "完成度 %", "val": "%.1f%%" % exp_pct},
-	]))
+	])
+	box.add_child(exp_sum)
 
 	var ec := Uw2ExpShared.make_section_card("探索地图缩略图与操作")
 	ec["box"].add_child(Uw2ExpShared.ExploreMiniCanvas.new(st))
@@ -166,7 +177,11 @@ static func _render_time_explore(root: VBoxContainer, ctx: Dictionary) -> void:
 	ebtns.add_child(b_all); ebtns.add_child(b_unr); ebtns.add_child(b_rst)
 	ec["box"].add_child(ebtns)
 	ec["box"].add_child(Uw2ExpShared.make_num_editor("未报告格数 (EXPLORE_UNREP)", exp_unrep, 0, 4000, func(v: int) -> void:
-		exp_d["unreported"] = v; sync_fn.call("已更新未报告探索格数"); refresh.call()
+		exp_d["unreported"] = v
+		Uw2WorkbenchShell.set_pill(exp_unrep_badge, "未报告 %d" % v, "gold" if v > 0 else "")
+		exp_unrep_badge.modulate.a = 1.0 if v > 0 else 0.72
+		((exp_sum.get_meta("kpi_vals") as Array)[1] as Label).text = str(v)
+		sync_fn.call("已更新未报告探索格数")
 	))
 	box.add_child(ec["panel"])
 
@@ -230,7 +245,7 @@ static func _render_npc_fleets(root: VBoxContainer, ctx: Dictionary) -> void:
 	var cg_lbl := "%s ×%d" % [str(goods_names[int(cg_v)]) if (cg_v != null and int(cg_v) >= 0 and int(cg_v) < goods_names.size()) else "无", int(fl.get("cargoAmt", 0))]
 	var is_a := (int(fl.get("flags", 0)) & Uw2Flags.FleetFlag["AT_SEA"]) != 0
 	var mis := int(fl.get("mission", 0))
-	rbox.add_child(Uw2ExpShared.make_summary_box(
+	var fl_sum := Uw2ExpShared.make_summary_box(
 		"舰队 #%d · 提督 %s" % [sel_id, Uw2ExpShared.get_person_name(st, fl.get("admiral", null))],
 		[
 			Uw2ExpShared.make_badge("活跃" if is_a else "休眠", "ok" if is_a else "muted"),
@@ -244,7 +259,8 @@ static func _render_npc_fleets(root: VBoxContainer, ctx: Dictionary) -> void:
 			{"label": "舰队资金", "val": str(int(fl.get("funds", 0)))},
 			{"label": "战力", "val": str(int(fl.get("strength", 0)))},
 		]
-	))
+	)
+	rbox.add_child(fl_sum)
 
 	var ed_c := Uw2ExpShared.make_section_card("舰队参数编辑")
 	var ef := Uw2ExpShared.make_fields_grid(2)
@@ -260,11 +276,22 @@ static func _render_npc_fleets(root: VBoxContainer, ctx: Dictionary) -> void:
 	ef.add_child(Uw2ExpShared.make_select_field("任务 (mission)", m_opts, mis, func(v: int) -> void:
 		fl["mission"] = v; sync_fn.call("已更新舰队 #%d 任务" % sel_id); refresh.call()
 	))
-	ef.add_child(Uw2ExpShared.make_num_editor("坐标 X", int(fl.get("x", 0)), 0, 2160, func(v: int) -> void: fl["x"] = v; sync_fn.call("已更新舰队 #%d X" % sel_id); refresh.call()))
-	ef.add_child(Uw2ExpShared.make_num_editor("坐标 Y", int(fl.get("y", 0)), 0, 1080, func(v: int) -> void: fl["y"] = v; sync_fn.call("已更新舰队 #%d Y" % sel_id); refresh.call()))
-	ef.add_child(Uw2ExpShared.make_num_editor("舰队资金", int(fl.get("funds", 0)), 0, 65535, func(v: int) -> void: fl["funds"] = v; sync_fn.call("已更新舰队 #%d 资金" % sel_id); refresh.call()))
-	ef.add_child(Uw2ExpShared.make_num_editor("战力 (strength)", int(fl.get("strength", 0)), 0, 255, func(v: int) -> void: fl["strength"] = v; sync_fn.call("已更新舰队 #%d 战力" % sel_id); refresh.call()))
-	ef.add_child(Uw2ExpShared.make_num_editor("停港天数", int(fl.get("stayDays", 0)), 0, 255, func(v: int) -> void: fl["stayDays"] = v; sync_fn.call("已更新舰队 #%d 停港天数" % sel_id); refresh.call()))
+	var fl_kpis: Array = fl_sum.get_meta("kpi_vals")
+	ef.add_child(Uw2ExpShared.make_num_editor("坐标 X", int(fl.get("x", 0)), 0, 2160, func(v: int) -> void:
+		fl["x"] = v; (fl_kpis[1] as Label).text = str(Uw2ExpShared.format_lat_lon(v, int(fl.get("y", 0)))["full"]); sync_fn.call("已更新舰队 #%d X" % sel_id)
+	))
+	ef.add_child(Uw2ExpShared.make_num_editor("坐标 Y", int(fl.get("y", 0)), 0, 1080, func(v: int) -> void:
+		fl["y"] = v; (fl_kpis[1] as Label).text = str(Uw2ExpShared.format_lat_lon(int(fl.get("x", 0)), v)["full"]); sync_fn.call("已更新舰队 #%d Y" % sel_id)
+	))
+	ef.add_child(Uw2ExpShared.make_num_editor("舰队资金", int(fl.get("funds", 0)), 0, 65535, func(v: int) -> void:
+		fl["funds"] = v; (fl_kpis[4] as Label).text = str(v); sync_fn.call("已更新舰队 #%d 资金" % sel_id)
+	))
+	ef.add_child(Uw2ExpShared.make_num_editor("战力 (strength)", int(fl.get("strength", 0)), 0, 255, func(v: int) -> void:
+		fl["strength"] = v; (fl_kpis[5] as Label).text = str(v); sync_fn.call("已更新舰队 #%d 战力" % sel_id)
+	))
+	ef.add_child(Uw2ExpShared.make_num_editor("停港天数", int(fl.get("stayDays", 0)), 0, 255, func(v: int) -> void:
+		fl["stayDays"] = v; sync_fn.call("已更新舰队 #%d 停港天数" % sel_id)
+	))
 	ed_c["box"].add_child(ef)
 	rbox.add_child(ed_c["panel"])
 
@@ -345,13 +372,18 @@ static func _render_readonly_debug(root: VBoxContainer, ctx: Dictionary) -> void
 	fsm_c["box"].add_child(Uw2ExpShared.make_checkbox("解锁高危调试（允许修改剧本章节）", unlock, func(on: bool) -> void:
 		state["unlock_danger_debug"] = on; refresh.call()
 	))
+	var hero_kv := Uw2WorkbenchShell.make_kv_row("主角剧本 (章 / 节)", "%d / %d" % [int(g.get("heroChap", 0)), int(g.get("heroSec", 0))], Uw2Theme.RARE_GOLD)
+	var common_kv := Uw2WorkbenchShell.make_kv_row("共用工作 (章 / 节)", "%d / %d" % [int(g.get("commonChap", 0)), int(g.get("commonSec", 0))])
 	if unlock:
 		fsm_c["box"].add_child(Uw2WorkbenchShell.make_speech_box("高危警告：直接修改剧本章节 (heroChap/heroSec/commonChap/commonSec) 可能导致剧情卡死或事件错乱！", true))
 		var cf := Uw2ExpShared.make_fields_grid(2)
-		cf.add_child(Uw2ExpShared.make_num_editor("主角剧本 章 (heroChap)", int(g.get("heroChap", 0)), 0, 255, func(v: int) -> void: g["heroChap"] = v; sync_fn.call("已修改主角剧本 章"); refresh.call()))
-		cf.add_child(Uw2ExpShared.make_num_editor("主角剧本 节 (heroSec)", int(g.get("heroSec", 0)), 0, 255, func(v: int) -> void: g["heroSec"] = v; sync_fn.call("已修改主角剧本 节"); refresh.call()))
-		cf.add_child(Uw2ExpShared.make_num_editor("共用工作 章 (commonChap)", int(g.get("commonChap", 0)), 0, 255, func(v: int) -> void: g["commonChap"] = v; sync_fn.call("已修改共用工作 章"); refresh.call()))
-		cf.add_child(Uw2ExpShared.make_num_editor("共用工作 节 (commonSec)", int(g.get("commonSec", 0)), 0, 255, func(v: int) -> void: g["commonSec"] = v; sync_fn.call("已修改共用工作 节"); refresh.call()))
+		var sync_chaps := func() -> void:
+			(hero_kv.get_child(1) as Label).text = "%d / %d" % [int(g.get("heroChap", 0)), int(g.get("heroSec", 0))]
+			(common_kv.get_child(1) as Label).text = "%d / %d" % [int(g.get("commonChap", 0)), int(g.get("commonSec", 0))]
+		cf.add_child(Uw2ExpShared.make_num_editor("主角剧本 章 (heroChap)", int(g.get("heroChap", 0)), 0, 255, func(v: int) -> void: g["heroChap"] = v; sync_chaps.call(); sync_fn.call("已修改主角剧本 章")))
+		cf.add_child(Uw2ExpShared.make_num_editor("主角剧本 节 (heroSec)", int(g.get("heroSec", 0)), 0, 255, func(v: int) -> void: g["heroSec"] = v; sync_chaps.call(); sync_fn.call("已修改主角剧本 节")))
+		cf.add_child(Uw2ExpShared.make_num_editor("共用工作 章 (commonChap)", int(g.get("commonChap", 0)), 0, 255, func(v: int) -> void: g["commonChap"] = v; sync_chaps.call(); sync_fn.call("已修改共用工作 章")))
+		cf.add_child(Uw2ExpShared.make_num_editor("共用工作 节 (commonSec)", int(g.get("commonSec", 0)), 0, 255, func(v: int) -> void: g["commonSec"] = v; sync_chaps.call(); sync_fn.call("已修改共用工作 节")))
 		fsm_c["box"].add_child(cf)
 
 	var tport := int(ws.get("targetPort", 255))
@@ -361,8 +393,8 @@ static func _render_readonly_debug(root: VBoxContainer, ctx: Dictionary) -> void
 	if tit != Uw2Flags.EMPTY_SLOT and tit < 120:
 		var nm_i := Uw2TextUtil.clean_text(str(st.get_item(tit).get("name", "")))
 		tit_nm = nm_i if not nm_i.is_empty() else ("物品#%d" % tit)
-	fsm_c["box"].add_child(Uw2WorkbenchShell.make_kv_row("主角剧本 (章 / 节)", "%d / %d" % [int(g.get("heroChap", 0)), int(g.get("heroSec", 0))], Uw2Theme.RARE_GOLD))
-	fsm_c["box"].add_child(Uw2WorkbenchShell.make_kv_row("共用工作 (章 / 节)", "%d / %d" % [int(g.get("commonChap", 0)), int(g.get("commonSec", 0))]))
+	fsm_c["box"].add_child(hero_kv)
+	fsm_c["box"].add_child(common_kv)
 	fsm_c["box"].add_child(Uw2WorkbenchShell.make_kv_row("海上状态位", "seaFlags=0x%x · seaFlags2=0x%x" % [int(g.get("seaFlags", 0)), int(g.get("seaFlags2", 0))]))
 	var compact_dbg := Uw2WorkbenchShell.is_compact_global()
 	var view_str := "port(%d,%d) hero(%d,%d) sea(%d,%d)" % [int(g.get("portViewX", 0)), int(g.get("portViewY", 0)), int(g.get("heroWinX", 0)), int(g.get("heroWinY", 0)), int(g.get("seaViewX", 0)), int(g.get("seaViewY", 0))] if compact_dbg else "portView=(%d,%d) · heroWin=(%d,%d) · seaView=(%d,%d)" % [int(g.get("portViewX", 0)), int(g.get("portViewY", 0)), int(g.get("heroWinX", 0)), int(g.get("heroWinY", 0)), int(g.get("seaViewX", 0)), int(g.get("seaViewY", 0))]

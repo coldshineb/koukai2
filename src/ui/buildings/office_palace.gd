@@ -162,9 +162,6 @@ static func run_office(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 		intel_tp["outer"].move_child(nat_bar, 1)
 
 		if int(state["paid_nation"]) != sel:
-			var p_lbl := Uw2Theme.make_label(b.cap_msg(0x56).replace("\n", " "), 13, false, Uw2Theme.INK_DARK)
-			p_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			ibox.add_child(p_lbl)
 			var ybtn := Button.new(); ybtn.text = "购买情报"; Uw2WorkbenchShell.style_btn(ybtn, true)
 			ybtn.pressed.connect(func() -> void:
 				if b.money < 100: state["notice"] = b.cap_msg(0xA3); render_fn[0].call(); return
@@ -173,7 +170,7 @@ static func run_office(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 				state["notice"] = nation_report.call(sel)
 				render_fn[0].call()
 			)
-			Uw2WorkbenchShell.add_action_bar(intel_tp, [ybtn])
+			Uw2WorkbenchShell.add_action_bar(intel_tp, [Uw2Theme.make_label("100 金币", 13, true, Uw2Theme.SECTION_GOLD), ybtn])
 		else:
 			var c := st.country(sel); var cs_arr: Array = st.get_hero_data().get("countryStanding", [])
 			var standing := int(cs_arr[sel]) if sel < cs_arr.size() else 100

@@ -22,8 +22,8 @@ static func _open_confirm_dialog(parent: Control, text: String, yes_lbl: String 
 		true
 	)
 
-static func _open_person_picker(parent: Control, cmd: Uw2CommandsLogic, title: String, pids: Array, on_pick: Callable) -> void:
-	Uw2PersonPickerModal.open(parent, cmd, title, pids, on_pick)
+static func _open_person_picker(parent: Control, cmd: Uw2CommandsLogic, title: String, pids: Array, on_pick: Callable, initial_pid: int = -1) -> void:
+	Uw2PersonPickerModal.open(parent, cmd, title, pids, on_pick, "选择船员", initial_pid)
 
 static func run_fleet_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Callable, initial_tab: int = 0) -> Uw2WorkbenchShell:
 	var b := cmd.b
@@ -245,7 +245,7 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 		state_box["toast"] = ""
 		_open_person_picker(parent, cmd, "选派「%s」船长" % cname, b.hero_and_crew(), func(pid: int) -> void:
 			cmd.set_captain(cslot, pid); b.fleet_recalc(); redraw_box[0].call()
-		)
+		, int(cur_ship["capId"]))
 	)
 	var scrap_btn := Button.new(); scrap_btn.text = m1b[4] if m1b.size() > 4 else "报废"; Uw2WorkbenchShell.style_btn(scrap_btn, false, true, true)
 	var pinned := not (state_box["pinned_slots"] as Dictionary).is_empty() or int(state_box["pool"]) > 0 or bool(has_temp_left.call())
@@ -564,7 +564,7 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 				var res := cmd.assign_post(p_idx, chosen_pid)
 				state_box["toast"] = str(res.get("text", ""))
 				redraw_box[0].call()
-			)
+			, pid)
 		)
 		btn.custom_minimum_size = Vector2(0, 52 if compact_mc else 72)
 		btn.set_meta("uw2_no_hover_fx", true)

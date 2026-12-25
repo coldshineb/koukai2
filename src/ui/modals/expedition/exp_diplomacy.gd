@@ -59,13 +59,13 @@ static func _render_countries(root: VBoxContainer, ctx: Dictionary) -> void:
 		c["aidShipType"] = v; sync_fn.call("已更新援助船型"); refresh.call()
 	))
 	f.add_child(Uw2ExpShared.make_num_editor("国力/收益", int(c.get("power", 0)), 0, 65535, func(v: int) -> void:
-		c["power"] = v; sync_fn.call("已更新国力"); refresh.call()
+		c["power"] = v; sync_fn.call("已更新国力")
 	))
 	f.add_child(Uw2ExpShared.make_num_editor("资金援助 (千)", int(c.get("aidMoneyK", 0)), 0, 255, func(v: int) -> void:
-		c["aidMoneyK"] = v; sync_fn.call("已更新资金援助"); refresh.call()
+		c["aidMoneyK"] = v; sync_fn.call("已更新资金援助")
 	))
 	f.add_child(Uw2ExpShared.make_num_editor("援助船数", int(c.get("aidShipCount", 0)), 0, 255, func(v: int) -> void:
-		c["aidShipCount"] = v; sync_fn.call("已更新援助船数"); refresh.call()
+		c["aidShipCount"] = v; sync_fn.call("已更新援助船数")
 	))
 	info_c["box"].add_child(f)
 
@@ -119,7 +119,7 @@ static func _render_countries(root: VBoxContainer, ctx: Dictionary) -> void:
 		var rel_v := int(rels[ck]) if ck < rels.size() else 50
 		var red := Uw2ExpShared.make_num_editor("友好", rel_v, 0, 100, func(v: int) -> void:
 			if ck < rels.size(): rels[ck] = v
-			sync_fn.call("已更新友好度"); refresh.call()
+			sync_fn.call("已更新友好度")
 		)
 		red.custom_minimum_size = Vector2(140, 0)
 		hb.add_child(red)
@@ -202,7 +202,8 @@ static func _render_barmaids(root: VBoxContainer, ctx: Dictionary) -> void:
 			hd.add_child(nl)
 			var bmp_v: Variant = bm.get("port", null)
 			hd.add_child(Uw2ExpShared.make_badge("%s (%d)" % [pnm, int(bmp_v) if bmp_v != null else -1]))
-			hd.add_child(Uw2ExpShared.make_badge(qtxt, "muted" if q_int == 255 else "ok"))
+			var q_badge := Uw2ExpShared.make_badge(qtxt, "muted" if q_int == 255 else "ok")
+			hd.add_child(q_badge)
 			bx.add_child(hd)
 
 			var bname := nm
@@ -231,14 +232,20 @@ static func _render_barmaids(root: VBoxContainer, ctx: Dictionary) -> void:
 				sync_fn.call("已更新 %s 委托" % bname); render_list_box[0].call()
 			))
 			f.add_child(Uw2ExpShared.make_num_editor("芳龄", int(bm.get("age", 20)), 0, 99, func(v: int) -> void:
-				bm["age"] = v; sync_fn.call("已更新 %s 芳龄" % bname); render_list_box[0].call()
+				bm["age"] = v; sync_fn.call("已更新 %s 芳龄" % bname)
 			))
 			f.add_child(Uw2ExpShared.make_num_editor("好感", int(bm.get("affection", 0)), 0, 100, func(v: int) -> void:
-				bm["affection"] = v; sync_fn.call("已更新 %s 好感度" % bname); render_list_box[0].call()
+				bm["affection"] = v; sync_fn.call("已更新 %s 好感度" % bname)
 			))
 			f.add_child(Uw2ExpShared.make_num_editor("剩余天数", qd_int, 0, 255, func(v: int) -> void:
 				bm["questDays"] = null if v == 255 else v
-				sync_fn.call("已更新 %s 委托天数" % bname); render_list_box[0].call()
+				var qcur: Variant = bm.get("quest", null)
+				var qci := 255 if (qcur == null or int(qcur) == 255) else int(qcur)
+				if qci != 255:
+					var qn2 := qci & Uw2Flags.BarmaidQuest["NATION_MASK"]
+					var qnn2: String = str(Uw2ExpShared.COUNTRY_NAMES[qn2]) if qn2 < Uw2ExpShared.COUNTRY_NAMES.size() else ("势力#%d" % qn2)
+					Uw2WorkbenchShell.set_pill(q_badge, "国家: %s · 类型: %d (剩%d天)" % [qnn2, qci >> Uw2Flags.BarmaidQuest["KIND_SHIFT"], 0 if v == 255 else v], "ok")
+				sync_fn.call("已更新 %s 委托天数" % bname)
 			))
 			bx.add_child(f)
 			lst.add_child(ab["panel"])
@@ -280,7 +287,7 @@ static func _render_nobles(root: VBoxContainer, ctx: Dictionary) -> void:
 		var n_name := nm
 		var red := Uw2ExpShared.make_num_editor("酬金等级", int(nb.get("flags", 0)) & Uw2Flags.NobleFlag["REWARD_MASK"], 0, 3, func(v: int) -> void:
 			nb["flags"] = (int(nb.get("flags", 0)) & ~Uw2Flags.NobleFlag["REWARD_MASK"]) | (v & Uw2Flags.NobleFlag["REWARD_MASK"])
-			sync_fn.call("已更新 %s 酬金等级" % n_name); refresh.call()
+			sync_fn.call("已更新 %s 酬金等级" % n_name)
 		)
 		red.custom_minimum_size = Vector2(145, 0)
 		hb.add_child(red)

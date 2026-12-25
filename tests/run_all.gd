@@ -3088,7 +3088,7 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 	check(_ui_press(tavern, "与航海者闲聊") and "人物档案" in _ui_text(tavern) and "核心能力与技能" in _ui_text(tavern), "Tavern separates the navigator profile and skills")
 	tavern.queue_free()
 	var inn := Uw2InnUI.run_inn(host, b, ex, cmd, noop, func(_action): pass)
-	check("人物档案" in _ui_text(inn) and "核心能力与技能" in _ui_text(inn), "Inn uses the same two navigator panels")
+	check("人物档案" in _ui_text(inn) and "核心能力与技能" in _ui_text(inn) and not b.cap_msg(0x42) in _ui_text(inn), "Inn uses the same two navigator panels without the greeting lead card")
 	var people := inn.find_children("*", "Button", true, false).filter(func(n): return n.has_meta("row_title"))
 	var next_name := ""
 	if people.size() > 1:
@@ -3132,15 +3132,56 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 		if button.theme_type_variation == &"ShopTileSelected":
 			good_selected = button.has_meta("uw2_shop_tile")
 	check(ship_selected and good_selected, "Ship ledger and shop selection have distinct surfaces")
-	check(_ui_press(market, "物价") and "买价" in _ui_text(market) and "卖价" in _ui_text(market), "Exchange prices present both quotes")
+	check(_ui_press(market, "物价") and "买价" in _ui_text(market) and "卖价" in _ui_text(market) and not b.cap_msg(0x06) in _ui_text(market), "Exchange prices present both quotes without a lead greeting card")
+	check(_ui_press(market, "投资") and not b.cap_msg(0x08) in _ui_text(market), "Exchange invest omits the top greeting lead card")
+	var sg_host := VBoxContainer.new()
+	var sg_pad := MarginContainer.new()
+	var sg_grid := Uw2WorkbenchShell.make_shop_grid(sg_host, sg_pad, true)
+	check(sg_grid.columns >= 2, "Desktop make_shop_grid retains multi-column layout even when compact=true")
+	sg_host.free()
+	sg_pad.free()
 	market.queue_free()
 	var wharf := Uw2WharfUI.run_wharf(host, b, cmd, noop, func(_days, _apply): pass)
 	before = b.money
+	check(not b.cap_msg(Uw2MessageId.ASK_DEPARTURE) in _ui_text(wharf), "Wharf removes top lead greeting card and routes messages to footer")
+	var w_fields := wharf.find_children("*", "LineEdit", true, false).filter(func(n): return n.theme_type_variation == &"SmallNumber")
+	if w_fields.size() >= 2:
+		var wf0: LineEdit = w_fields[0]
+		var wf1: LineEdit = w_fields[1]
+		wf0.text = "0"
+		wf0.focus_exited.emit()
+		check(is_instance_valid(wf1) and not wf1.is_queued_for_deletion() and wf1.is_inside_tree(), "Wharf supply edit updates in place without rebuilding sibling LineEdits")
 	check(_ui_press(wharf, "全补给") and "确认补给" in _ui_text(wharf) and "-8,056 金币" in _ui_text(wharf) and b.money == before, "Wharf displays the draft cost separately from the action")
 	check(_ui_press(wharf, "重置") and "已同步" in _ui_text(wharf) and b.money == before, "Resetting the supply draft costs nothing")
 	wharf.queue_free()
+	var pp_crew := Uw2WorldHelpers.party_members(st)
+	if pp_crew.size() >= 2:
+		var pp_target := int(pp_crew[1])
+		var pp_name := Uw2WorldHelpers.person_full_name(st.person(pp_target), str(pp_target))
+		var pp_sh := Uw2PersonPickerModal.open(host, cmd, "会计", pp_crew, func(_pid): pass, "选择船员", pp_target)
+		var pp_sel_nm := ""
+		for pbtn in pp_sh.find_children("*", "Button", true, false):
+			if bool(pbtn.get_meta("uw2_selected", false)) and pbtn.has_meta("row_title"):
+				pp_sel_nm = (pbtn.get_meta("row_title") as Label).text
+				break
+		check(pp_sel_nm == pp_name, "Person picker defaults selection to initial_pid (%s)" % pp_name)
+		pp_sh.queue_free()
+	var ed_sh := Uw2ExpeditionModal.open(host, st, art, msgs, noop, {"initial_tab": 8})
+	await process_frame
+	var eds_init := ed_sh.find_children("*", "LineEdit", true, false).filter(func(n): return n.theme_type_variation == &"SmallNumber" and n.is_visible_in_tree())
+	check(eds_init.size() >= 2, "Expedition debug tab exposes numeric editors")
+	if eds_init.size() >= 2:
+		var ed0: LineEdit = eds_init[0]
+		var ed1: LineEdit = eds_init[1]
+		ed0.grab_focus()
+		ed0.text = "2"
+		ed1.grab_focus()
+		await process_frame
+		check(is_instance_valid(ed1) and not ed1.is_queued_for_deletion() and ed_sh.get_viewport().gui_get_focus_owner() == ed1, "Expedition numeric editors update in place and preserve native focus on first click")
+	ed_sh.queue_free()
 	var yard := Uw2ShipyardUI.run_shipyard(host, b, noop, func(_action): pass)
-	check("可建造船型" in _ui_text(yard) and "签约造船" in _ui_text(yard) and _ui_press(yard, "议价") and "原价" in _ui_text(yard) and _ui_press(yard, "改造") and _ui_press(yard, "武装") and "自舰队 (3 艘)" in _ui_text(yard), "Shipyard pricing and remodel tabs retain their action bars")
+	check("可建造船型" in _ui_text(yard) and "签约造船" in _ui_text(yard) and _ui_press(yard, "议价") and "原价" in _ui_text(yard) and _ui_press(yard, "修理 / 卖船") and not b.cap_msg(0xCC) in _ui_text(yard) and not b.cap_msg(0xCD) in _ui_text(yard) and not b.cap_msg(0xD5) in _ui_text(yard) and _ui_press(yard, "改造") and _ui_press(yard, "积载比例变更") and not ("改造积载比例的话" in "\n".join(_ui_text(yard))) and _ui_press(yard, "武装") and "自舰队 (3 艘)" in _ui_text(yard), "Shipyard merges repair/sell, removes filler prose, and retains remodel bars")
+	check(_ui_press(yard, "船首像") and yard.find_children("*", "Button", true, false).filter(func(n): return n.text == "船首像" and not bool(n.get_meta("uw2_seg", false))).size() <= 1, "Shipyard defaults figurehead selection to equipped item and hides buy button")
 	yard.queue_free()
 	await process_frame
 

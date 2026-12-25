@@ -948,6 +948,7 @@ static func make_num_input(init_val: int, min_v: int, max_v: int, on_change: Cal
 	le.add_theme_font_override("font", Uw2Theme.build_font(true))
 	le.add_theme_font_size_override("font_size", 13 if compact else 14)
 	var syncing := [false]
+	var max_box := [max_v]
 	var strip_non_digits := func(raw: String) -> String:
 		var out := ""
 		for i in range(raw.length()):
@@ -955,9 +956,7 @@ static func make_num_input(init_val: int, min_v: int, max_v: int, on_change: Cal
 			if ch >= "0" and ch <= "9":
 				out += ch
 		return out
-	var parse_and_emit := func(raw: String, snap_text: bool) -> void:
-		if syncing[0]:
-			return
+	var sanitize_digits := func(raw: String) -> String:
 		var digits: String = strip_non_digits.call(raw)
 		if digits != raw:
 			syncing[0] = true
@@ -965,10 +964,15 @@ static func make_num_input(init_val: int, min_v: int, max_v: int, on_change: Cal
 			le.text = digits
 			le.caret_column = mini(digits.length(), prev_col)
 			syncing[0] = false
+		return digits
+	var parse_and_emit := func(raw: String, snap_text: bool) -> void:
+		if syncing[0]:
+			return
+		var digits: String = sanitize_digits.call(raw)
 		if not snap_text and digits.is_empty():
 			return
 		var parsed := int(digits) if not digits.is_empty() else min_v
-		var nv := clampi(parsed, min_v, maxi(min_v, max_v))
+		var nv := clampi(parsed, min_v, maxi(min_v, int(max_box[0])))
 		if snap_text and le.text != str(nv):
 			syncing[0] = true
 			le.text = str(nv)
@@ -978,15 +982,8 @@ static func make_num_input(init_val: int, min_v: int, max_v: int, on_change: Cal
 			on_change.call(nv)
 	if commit_only:
 		le.text_changed.connect(func(nt: String) -> void:
-			if syncing[0]:
-				return
-			var digits: String = strip_non_digits.call(nt)
-			if digits != nt:
-				syncing[0] = true
-				var prev_col := le.caret_column
-				le.text = digits
-				le.caret_column = mini(digits.length(), prev_col)
-				syncing[0] = false
+			if not syncing[0]:
+				sanitize_digits.call(nt)
 		)
 		le.text_submitted.connect(func(nt: String) -> void: parse_and_emit.call(nt, true))
 		le.focus_exited.connect(func() -> void: parse_and_emit.call(le.text, true))
@@ -995,10 +992,13 @@ static func make_num_input(init_val: int, min_v: int, max_v: int, on_change: Cal
 		le.text_submitted.connect(func(nt: String) -> void: parse_and_emit.call(nt, true))
 		le.focus_exited.connect(func() -> void: parse_and_emit.call(le.text, true))
 	le.set_meta("set_num_val", func(v: int) -> void:
-		var nv := clampi(v, min_v, maxi(min_v, max_v))
+		var nv := clampi(v, min_v, maxi(min_v, int(max_box[0])))
 		syncing[0] = true
 		le.text = str(nv)
 		syncing[0] = false
+	)
+	le.set_meta("set_num_max", func(m: int) -> void:
+		max_box[0] = m
 	)
 	return le
 
@@ -1126,22 +1126,27 @@ static func set_header_pill(pc: PanelContainer, text: String, tone: String = "")
 	lbl.add_theme_color_override("font_color", fg)
 	pc.theme_type_variation = _header_pill_variation(tone)
 
+static func set_pill(pc: PanelContainer, text: String, tone: String = "", shop := false) -> void:
+	pc.theme_type_variation = &"PillOk" if tone == "ok" else (&"PillErr" if tone == "err" else (&"PillGold" if tone == "gold" else &"PillDefault"))
+	if shop:
+		pc.theme_type_variation = "Shop" + str(pc.theme_type_variation)
+	var lbl := pc.get_child(0) as Label
+	if lbl != null:
+		lbl.text = text
+		var fg := Uw2Theme.SUCCESS_DARK if tone == "ok" else (Uw2Theme.PILL_ERROR if tone == "err" else (Uw2Theme.TEXT_GOLD_DARK if tone == "gold" else Uw2Theme.PILL_INK))
+		lbl.add_theme_color_override("font_color", fg)
+
 static func make_pill(text: String, tone: String = "", shop := false) -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pc.custom_minimum_size = Vector2(0, 17 if shop else 20)
-	pc.theme_type_variation = &"PillOk" if tone == "ok" else (&"PillErr" if tone == "err" else (&"PillGold" if tone == "gold" else &"PillDefault"))
-	if shop:
-		pc.theme_type_variation = "Shop" + str(pc.theme_type_variation)
 	var lbl := Label.new()
-	lbl.text = text
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
 	lbl.add_theme_font_size_override("font_size", 11 if shop else 12)
-	var fg := Uw2Theme.SUCCESS_DARK if tone == "ok" else (Uw2Theme.PILL_ERROR if tone == "err" else (Uw2Theme.TEXT_GOLD_DARK if tone == "gold" else Uw2Theme.PILL_INK))
-	lbl.add_theme_color_override("font_color", fg)
 	pc.add_child(lbl)
+	set_pill(pc, text, tone, shop)
 	return pc
 
 static func make_skill_pill(label: String, owned: bool) -> PanelContainer:
@@ -1329,7 +1334,7 @@ static func make_shop_grid(parent: Container, pad: MarginContainer, compact := f
 	fit_bar.call()
 	var grid := GridContainer.new()
 	var gap := 6 if compact else 8
-	if compact:
+	if compact and is_compact_global():
 		grid.columns = 1
 	else:
 		adapt_grid(grid)
@@ -2288,8 +2293,8 @@ static func make_invest_pane(opts: Dictionary) -> Control:
 	if not str(opts.get("blockMsg", "")).is_empty():
 		right["box"].add_child(make_prose_line(opts["blockMsg"]))
 	else:
-		if not str(opts.get("promptMsg", "")).is_empty():
-			right["box"].add_child(make_prose_line(opts["promptMsg"]))
+		if not str(opts.get("resultMsg", "")).is_empty():
+			right["box"].add_child(make_prose_line(opts["resultMsg"]))
 		var limit := int(opts["maxInvest"])
 		var current := [clampi(int(opts["amount"]), 0, limit)]
 		var confirm := make_action_button(opts["confirmLabel"])

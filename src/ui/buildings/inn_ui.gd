@@ -15,7 +15,6 @@ static func run_inn(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsExtra
 		persist["chat_pid"] = -1
 		persist["greet_pid"] = -1
 		persist["greet"] = ""
-		persist["notice"] = b.cap_msg(0x42)
 	var state := persist
 
 	var render_fn := [Callable()]
@@ -29,16 +28,11 @@ static func run_inn(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsExtra
 			var idx := i
 			specs.append({"label": tabs[i], "active": tab == i, "disabled": i == 1 and is_cap, "on_click": func() -> void:
 				state["tab"] = idx
-				if idx == 2:
-					state["notice"] = ""
 				render_fn[0].call()
 			})
 		shell.set_tabs(specs)
 		shell.clear_body()
 		var compact_inn := Uw2WorkbenchShell.is_compact_viewport(shell)
-		var speech := str(state["notice"]) if not str(state["notice"]).is_empty() else b.cap_msg(0x42)
-		if not (compact_inn and tab == 2):
-			shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(b.building_art_url(4), speech))
 		if tab == 0:
 			var pt := ex.port_talkers()
 			var pids: Array = pt["talkers"]

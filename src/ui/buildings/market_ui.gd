@@ -498,7 +498,6 @@ static func _render_invest_tab(ctx: Dictionary, money: int) -> void:
 	var on_panels: Callable = ctx["on_panels"]
 	var on_render: Callable = ctx["render_ref"][0]
 	shell.set_toast("")
-	shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(ctx["art_url"], state["invest_reply"] if not str(state["invest_reply"]).is_empty() else b.cap_msg(Uw2MessageId.ASK_INVESTMENT)))
 	var eco := st.get_port_economy(b.port_id)
 	var cur_inv := int(eco.get("commerceInvest", 0))
 	var cap_m := mini(Uw2Flags.MAX_INVEST, money)
@@ -507,7 +506,7 @@ static func _render_invest_tab(ctx: Dictionary, money: int) -> void:
 	shell.body_vbox.add_child(Uw2WorkbenchShell.make_invest_pane({
 		"leftTitle": "港口商业", "rightTitle": "投资", "statLabel": "商业价值", "statValue": int(eco.get("commerce", 0)),
 		"investLabel": "本月商业投资", "curInvest": cur_inv, "maxInvest": max_inv, "amount": mini(int(state["invest_amt"]), max_inv),
-		"blockMsg": block_msg, "promptMsg": "",
+		"blockMsg": block_msg, "resultMsg": str(state["invest_reply"]),
 		"confirmLabel": "投资", "onAmountChange": func(v: int) -> void: state["invest_amt"] = v,
 		"onConfirm": func(amt: int) -> void:
 			if amt <= 0: return
@@ -526,7 +525,6 @@ static func _render_prices_tab(ctx: Dictionary) -> void:
 	var on_render: Callable = ctx["render_ref"][0]
 	var eco := st.get_port_economy(b.port_id)
 	var prices: Array = eco.get("prices", [])
-	shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(ctx["art_url"], state["greeting"]))
 	var split := Uw2WorkbenchShell.make_split(0.32)
 	var lp := Uw2WorkbenchShell.make_pane("商品类别", 0.34)
 	var cl := Uw2WorkbenchShell.make_list_scroll()

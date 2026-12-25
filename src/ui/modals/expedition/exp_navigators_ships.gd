@@ -517,20 +517,23 @@ static func render_ships_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 		# 3. Supplies and cargo holds
 		var used_cargo := Uw2ExpShared.compute_slot_cargo_used(st, sel_slot)
 		var cg_c := Uw2ExpShared.make_section_card("补给与货舱积载（已用 %d / %d · 总载重 %d）" % [used_cargo, int(rec.get("maxCargo", 0)), int(cs.get("loadTotal", 0))])
+		var cg_head := cg_c["box"].get_child(0) as Label
+		var sync_cargo_hdr := func() -> void:
+			cg_head.text = "补给与货舱积载（已用 %d / %d · 总载重 %d）" % [Uw2ExpShared.compute_slot_cargo_used(st, sel_slot), int(rec.get("maxCargo", 0)), int(cs.get("loadTotal", 0))]
 		var sup_f := Uw2ExpShared.make_fields_grid(2)
 		@warning_ignore("integer_division")
 		sup_f.add_child(Uw2ExpShared.make_num_editor("水 (桶)", int(int(cs.get("water", 0)) / 10), 0, 5000, func(v: int) -> void:
-			cs["water"] = v * 10; Uw2ExpShared.recalc_ship_slot_load(st, sel_slot); sync_fn.call(""); refresh.call()
+			cs["water"] = v * 10; Uw2ExpShared.recalc_ship_slot_load(st, sel_slot); sync_cargo_hdr.call(); sync_fn.call("")
 		))
 		@warning_ignore("integer_division")
 		sup_f.add_child(Uw2ExpShared.make_num_editor("粮食 (桶)", int(int(cs.get("food", 0)) / 10), 0, 5000, func(v: int) -> void:
-			cs["food"] = v * 10; Uw2ExpShared.recalc_ship_slot_load(st, sel_slot); sync_fn.call(""); refresh.call()
+			cs["food"] = v * 10; Uw2ExpShared.recalc_ship_slot_load(st, sel_slot); sync_cargo_hdr.call(); sync_fn.call("")
 		))
 		sup_f.add_child(Uw2ExpShared.make_num_editor("资材", int(cs.get("material", 0)), 0, 5000, func(v: int) -> void:
-			cs["material"] = v; Uw2ExpShared.recalc_ship_slot_load(st, sel_slot); sync_fn.call(""); refresh.call()
+			cs["material"] = v; Uw2ExpShared.recalc_ship_slot_load(st, sel_slot); sync_cargo_hdr.call(); sync_fn.call("")
 		))
 		sup_f.add_child(Uw2ExpShared.make_num_editor("炮弹", int(cs.get("ammo", 0)), 0, 5000, func(v: int) -> void:
-			cs["ammo"] = v; Uw2ExpShared.recalc_ship_slot_load(st, sel_slot); sync_fn.call(""); refresh.call()
+			cs["ammo"] = v; Uw2ExpShared.recalc_ship_slot_load(st, sel_slot); sync_cargo_hdr.call(); sync_fn.call("")
 		))
 		cg_c["box"].add_child(sup_f)
 
@@ -559,8 +562,11 @@ static func render_ships_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 			sel_g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var amt_ed := Uw2ExpShared.make_num_editor("数量", int(ca_arr[ck]) if ck < ca_arr.size() else 0, 0, 9999, func(v: int) -> void:
 				if ck < ca_arr.size(): ca_arr[ck] = v
-				if v == 0 and ck < cg_arr.size(): cg_arr[ck] = null
-				Uw2ExpShared.recalc_ship_slot_load(st, sel_slot); sync_fn.call(""); refresh.call()
+				if v == 0 and ck < cg_arr.size():
+					cg_arr[ck] = null
+					var ob := sel_g.get_child(1) as OptionButton
+					if ob != null: ob.selected = 0
+				Uw2ExpShared.recalc_ship_slot_load(st, sel_slot); sync_cargo_hdr.call(); sync_fn.call("")
 			)
 			amt_ed.custom_minimum_size = Vector2(140, 0)
 			hrow2.add_child(sel_g); hrow2.add_child(amt_ed)

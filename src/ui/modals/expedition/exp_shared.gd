@@ -425,10 +425,14 @@ static func make_summary_box(title: String, badges: Array, kpis: Array) -> Panel
 	kgrid.columns = mini(3, maxi(1, kpis.size()))
 	kgrid.add_theme_constant_override("h_separation", 8)
 	kgrid.add_theme_constant_override("v_separation", 6)
+	var kpi_vals: Array[Label] = []
 	for kpi in kpis:
 		var d: Dictionary = kpi
 		var vc := Uw2Theme.DANGER_RED if bool(d.get("danger", false)) else Uw2Theme.INK_DARK
-		kgrid.add_child(Uw2WorkbenchShell.make_mini_kpi(str(d.get("label", "")), str(d.get("val", "")), vc))
+		var card := Uw2WorkbenchShell.make_mini_kpi(str(d.get("label", "")), str(d.get("val", "")), vc)
+		kgrid.add_child(card)
+		kpi_vals.append(card.get_child(0).get_child(1) as Label)
+	ab["panel"].set_meta("kpi_vals", kpi_vals)
 	bx.add_child(kgrid)
 	return ab["panel"]
 

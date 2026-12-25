@@ -90,17 +90,16 @@ static func render_hero_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 		fm_b.add_child(Uw2ExpShared.make_num_editor("累计上缴金块", cur_trib, 0, 9999, func(v: int) -> void:
 			Uw2StoryProgress.write_story_value(hero_prog, "salvador.tributeTotal", v)
 			sync_fn.call("累计上缴金块已改为 %d" % v)
-			refresh.call()
 		))
 	var fg := Uw2ExpShared.make_fields_grid(2)
 	fg.add_child(Uw2ExpShared.make_num_editor("商业名声", int(hd.get("tradeFame", 0)), 0, 50000, func(v: int) -> void:
-		hd["tradeFame"] = v; sync_fn.call(""); refresh.call()
+		hd["tradeFame"] = v; sync_fn.call("")
 	))
 	fg.add_child(Uw2ExpShared.make_num_editor("海盗名声", int(hd.get("pirateFame", 0)), 0, 50000, func(v: int) -> void:
-		hd["pirateFame"] = v; sync_fn.call(""); refresh.call()
+		hd["pirateFame"] = v; sync_fn.call("")
 	))
 	fg.add_child(Uw2ExpShared.make_num_editor("冒险名声", int(hd.get("adventureFame", 0)), 0, 50000, func(v: int) -> void:
-		hd["adventureFame"] = v; sync_fn.call(""); refresh.call()
+		hd["adventureFame"] = v; sync_fn.call("")
 	))
 	fm_b.add_child(fg)
 	var st_arr: Array = hd.get("countryStanding", [])
@@ -366,10 +365,10 @@ static func render_items_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 		))
 		var ef := Uw2ExpShared.make_fields_grid(2)
 		ef.add_child(Uw2ExpShared.make_num_editor(_power_lbl(ckind), int(cit.get("power", 0)), 0, 255, func(v: int) -> void:
-			cit["power"] = v; sync_fn.call("已更新 %s 参数为 %d" % [cnm, v]); refresh.call()
+			cit["power"] = v; sync_fn.call("已更新 %s 参数为 %d" % [cnm, v])
 		))
 		ef.add_child(Uw2ExpShared.make_num_editor("参考价 (百金币)", int(cit.get("priceDiv100", 0)), 0, 65535, func(v: int) -> void:
-			cit["priceDiv100"] = v; sync_fn.call("已更新 %s 价格为 %s" % [cnm, Uw2ExpShared.fmt_num(v * 100)]); refresh.call()
+			cit["priceDiv100"] = v; sync_fn.call("已更新 %s 价格为 %s" % [cnm, Uw2ExpShared.fmt_num(v * 100)])
 		))
 		eb.add_child(ef)
 		var cb2 := Button.new(); cb2.text = "清空此槽"; cb2.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(cb2, false, true)

@@ -538,7 +538,8 @@ static func open(
 	prompt_text: String,
 	pids: Array,
 	on_pick: Callable,
-	base_title: String = "选择船员"
+	base_title: String = "选择船员",
+	initial_pid: int = -1
 ) -> Uw2WorkbenchShell:
 	var b := cmd.b
 	var st := b.st
@@ -552,11 +553,17 @@ static func open(
 	sh.set_banner_visible(false)
 	parent.add_child(sh)
 
+	var init_sel_idx := int(entries[0]["index"]) if not entries.is_empty() else -1
+	if initial_pid >= 0:
+		for e in entries:
+			if int(e["pid"]) == initial_pid:
+				init_sel_idx = int(e["index"])
+				break
 	var state := {
 		"free_only": false,
 		"skill_mask": 0,
 		"sort_key": "orig",
-		"selected_index": int(entries[0]["index"]) if not entries.is_empty() else -1,
+		"selected_index": init_sel_idx,
 		"settled": false,
 	}
 
@@ -690,6 +697,11 @@ static func open(
 
 	sync_toolbar_box[0].call()
 	render_filtered_box[0].call()
+	if initial_pid >= 0:
+		for rec in row_btns:
+			if int(rec["index"]) == int(state["selected_index"]):
+				Uw2WorkbenchShell._ensure_control_in_scroll.call_deferred(rec["btn"] as Control)
+				break
 	sh.add_child(_PersonPickerKeyNav.new(sh, state, row_btns, update_selection_visuals, render_detail, ok_btn))
 	return sh
 
