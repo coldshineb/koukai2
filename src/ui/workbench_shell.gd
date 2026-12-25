@@ -454,7 +454,7 @@ func _fit_modal_to_viewport() -> void:
 	var s_l := float(safe["left"])
 	var s_r := float(safe["right"])
 	var s_b := float(safe["bottom"])
-	var top_guard := maxf(float(safe["top"]), Uw2Shell.TOPBAR_H - global_position.y)
+	var top_guard := float(safe["top"]) if bool(get_meta("uw2_ignore_topbar", false)) else maxf(float(safe["top"]), Uw2Shell.TOPBAR_H - global_position.y)
 	if is_instance_valid(_center_holder):
 		_center_holder.offset_top = top_guard
 		_center_holder.offset_left = s_l
@@ -501,7 +501,7 @@ func get_body_viewport_budget() -> Vector2:
 	var s_l := float(safe["left"])
 	var s_r := float(safe["right"])
 	var s_b := float(safe["bottom"])
-	var top_guard := maxf(float(safe["top"]), Uw2Shell.TOPBAR_H - (global_position.y if is_inside_tree() else 0.0))
+	var top_guard := float(safe["top"]) if bool(get_meta("uw2_ignore_topbar", false)) else maxf(float(safe["top"]), Uw2Shell.TOPBAR_H - (global_position.y if is_inside_tree() else 0.0))
 	var host_w := (size.x if size.x >= 100.0 else vp.x) - s_l - s_r
 	var host_h := (size.y if size.y >= 100.0 else vp.y) - s_b
 	var avail_h := maxf(240.0, host_h - top_guard)
@@ -1883,14 +1883,23 @@ static func show_story_card(
 	text: String,
 	pic_id: int = -1,
 	button_label: String = "继续",
-	graph_file: String = "GRAPH.DAT"
+	graph_file: String = "GRAPH.DAT",
+	ignore_topbar: bool = false
 ) -> Uw2WorkbenchShell:
 	## Unified CG Story Card runDomStoryCard 1:1.
 	var sh := Uw2WorkbenchShell.new(title if not title.is_empty() else "航海日志", "md", "", true)
+	if ignore_topbar:
+		sh.set_meta("uw2_ignore_topbar", true)
 	sh.set_banner_visible(false)
 	sh.set_preferred_size(Vector2(560, 0))
 	parent.add_child(sh)
-	sh.body_vbox.add_theme_constant_override("separation", 10)
+	var compact := is_compact_viewport(sh)
+	var budget := sh.get_body_viewport_budget()
+	var sep_px := 8 if compact else 10
+	var font_sz := 14 if compact else 16
+	var line_sp := 4 if compact else 8
+	var btn_h := 34.0 if compact else 36.0
+	sh.body_vbox.add_theme_constant_override("separation", sep_px)
 	sh.body_vbox.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			sh.close()
@@ -1900,8 +1909,11 @@ static func show_story_card(
 		var gtex := art.get_texture(gurl) if not gurl.is_empty() else null
 		if gtex != null:
 			var tsz := gtex.get_size()
-			var max_w := 508.0
-			var max_h := 330.0
+			var max_w := minf(508.0, maxf(160.0, budget.x - 4.0))
+			var chars_per_line := maxf(14.0, floorf((budget.x - 12.0) / float(font_sz)))
+			var est_lines := ceilf(float(text.length()) / chars_per_line) + float(text.count("\n"))
+			var est_text_h := clampf(est_lines * (float(font_sz) + float(line_sp) + 4.0) + 6.0, 26.0, 120.0)
+			var max_h := clampf(budget.y - est_text_h - btn_h - float(sep_px * 2) - 8.0, 108.0, 330.0)
 			var fit_sc := minf(max_w / maxf(1.0, tsz.x), max_h / maxf(1.0, tsz.y))
 			var draw_sz := Vector2(roundf(tsz.x * fit_sc), roundf(tsz.y * fit_sc))
 			var pic_center := CenterContainer.new()
@@ -1911,15 +1923,15 @@ static func show_story_card(
 	var msg := Label.new()
 	msg.text = text
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	msg.add_theme_font_size_override("font_size", 16)
+	msg.add_theme_font_size_override("font_size", font_sz)
 	msg.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
-	msg.add_theme_constant_override("line_spacing", 8)
+	msg.add_theme_constant_override("line_spacing", line_sp)
 	sh.body_vbox.add_child(msg)
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_END
 	var btn := Button.new()
 	btn.text = button_label if not button_label.is_empty() else "继续"
-	btn.custom_minimum_size = Vector2(0, 36)
+	btn.custom_minimum_size = Vector2(0, btn_h)
 	Uw2Theme.style_button(btn, true)
 	btn.pressed.connect(func() -> void: sh.close())
 	btn_row.add_child(btn)

@@ -14,11 +14,15 @@ class _SeaSpriteItem extends Node2D:
 	var use_quad: bool = false
 
 	func set_draw(p_tex: Texture2D, p_dst: Rect2, p_src: Rect2, p_mat: ShaderMaterial, p_z: int, p_tint: Color = Color.WHITE) -> void:
+		if not use_quad and visible and tex == p_tex and dst == p_dst and src == p_src and tint == p_tint and material == p_mat and z_index == p_z:
+			return
 		use_quad = false
 		tex = p_tex; dst = p_dst; src = p_src; tint = p_tint; material = p_mat; z_index = p_z; visible = true
 		queue_redraw()
 
 	func set_quad_draw(p_tex: Texture2D, p_dst: Rect2, p_mat: ShaderMaterial, p_z: int, p_tint: Color = Color.WHITE) -> void:
+		if use_quad and visible and tex == p_tex and dst == p_dst and tint == p_tint and material == p_mat and z_index == p_z:
+			return
 		use_quad = true
 		tex = p_tex; dst = p_dst; tint = p_tint; material = p_mat; z_index = p_z; visible = true
 		queue_redraw()
@@ -63,6 +67,12 @@ var _final_rect: TextureRect
 var _lit_root: Node2D
 var _cur_view_sz: Vector2i = Vector2i(VIEW_W, VIEW_H)
 var _cur_lit_view_sz: Vector2i = Vector2i(VIEW_W, VIEW_H)
+var _cur_bloom_active: bool = true
+var _last_disc_check_sec: float = -1.0
+var _last_direct_i: int = -1
+var _last_atmo_f: float = -1.0
+var _last_simple_f: float = -1.0
+var _last_sh_lvl_f: float = -1.0
 
 var _noise_tex: ImageTexture
 var _sea_map_tex: ImageTexture
@@ -126,6 +136,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED:
 		if visible:
 			_ensure_pipeline()
+			_last_disc_check_sec = -1.0
 			if _lit_vp != null:
 				_lit_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		elif _pipeline_ready:
@@ -138,6 +149,7 @@ func _suspend_viewports() -> void:
 			vp.size = Vector2i(2, 2)
 	_cur_view_sz = Vector2i.ZERO
 	_cur_lit_view_sz = Vector2i.ZERO
+	_cur_bloom_active = false
 
 func _load_textures() -> void:
 	var dummy_img := Image.create(1, 1, false, Image.FORMAT_RGBA8)
@@ -310,41 +322,57 @@ func get_cam_info() -> Dictionary:
 		"view_rows": _cam_view_rows,
 	}
 
+func _is_mobile_perf() -> bool:
+	return Uw2Theme.is_mobile_os()
+
 func _logical_view_size() -> Vector2i:
 	if size.x >= 200.0 and size.y >= 160.0:
+		var is_mob := _is_mobile_perf()
 		var mult := 1.0
-		if Uw2Theme.is_mobile_os():
+		if is_mob:
 			var win := get_window()
 			if win != null:
 				mult = clampf(win.content_scale_factor, 1.0, 2.2)
-		var lw := clampi(int(round(size.x * mult)), 200, 1600)
-		var lh := clampi(int(round(size.y * mult)), 160, 900)
+			mult = minf(mult, minf(1280.0 / size.x, 720.0 / size.y))
+			mult = maxf(mult, 200.0 / size.x)
+		var lw := clampi(int(round(size.x * mult)), 200, 1280 if is_mob else 1600)
+		var lh := clampi(int(round(size.y * mult)), 160, 720 if is_mob else 900)
 		return Vector2i(lw, lh)
 	return Vector2i(VIEW_W, VIEW_H)
 
-func _sync_view_size(vs: Vector2i) -> void:
-	if vs == _cur_view_sz:
+func _sync_view_size(vs: Vector2i, use_bloom: bool = true) -> void:
+	var view_changed := vs != _cur_view_sz
+	var bl_changed := view_changed or use_bloom != _cur_bloom_active
+	if not view_changed and not bl_changed:
 		return
 	_cur_view_sz = vs
+	_cur_bloom_active = use_bloom
 	var vw := vs.x
 	var vh := vs.y
-	if _sea_bg != null:
-		_sea_bg.size = Vector2(vw, vh)
-	var bw := maxi(64, int(vw / 4))
-	var bh := maxi(64, int(vh / 4))
-	_bloom_ext_vp.size = Vector2i(bw, bh)
-	if _be_rect != null: _be_rect.size = Vector2(bw, bh)
-	_bloom_blur_a_vp.size = Vector2i(bw, bh)
-	if _bba_rect != null: _bba_rect.size = Vector2(bw, bh)
-	_bloom_blur_b_vp.size = Vector2i(bw, bh)
-	if _bbb_rect != null: _bbb_rect.size = Vector2(bw, bh)
-	_mat_bloom_blur_a.set_shader_parameter("uDir", Vector2(1.8 / float(bw), 0.0))
-	_mat_bloom_blur_b.set_shader_parameter("uDir", Vector2(0.0, 1.8 / float(bh)))
-	var v_vec := Vector2(vw, vh)
-	_mat_sea.set_shader_parameter("uViewSize", v_vec)
-	_mat_final.set_shader_parameter("uViewSize", v_vec)
-	for m in [_mat_ship, _mat_refl, _mat_wake, _mat_beacon]:
-		m.set_shader_parameter("uViewSize", v_vec)
+	if view_changed:
+		if _sea_bg != null:
+			_sea_bg.size = Vector2(vw, vh)
+		var v_vec := Vector2(vw, vh)
+		_mat_sea.set_shader_parameter("uViewSize", v_vec)
+		_mat_final.set_shader_parameter("uViewSize", v_vec)
+		for m in [_mat_ship, _mat_refl, _mat_wake, _mat_beacon]:
+			m.set_shader_parameter("uViewSize", v_vec)
+	if bl_changed:
+		if use_bloom:
+			var bw := maxi(64, int(vw / 4))
+			var bh := maxi(64, int(vh / 4))
+			_bloom_ext_vp.size = Vector2i(bw, bh)
+			if _be_rect != null: _be_rect.size = Vector2(bw, bh)
+			_bloom_blur_a_vp.size = Vector2i(bw, bh)
+			if _bba_rect != null: _bba_rect.size = Vector2(bw, bh)
+			_bloom_blur_b_vp.size = Vector2i(bw, bh)
+			if _bbb_rect != null: _bbb_rect.size = Vector2(bw, bh)
+			_mat_bloom_blur_a.set_shader_parameter("uDir", Vector2(1.8 / float(bw), 0.0))
+			_mat_bloom_blur_b.set_shader_parameter("uDir", Vector2(0.0, 1.8 / float(bh)))
+		else:
+			_bloom_ext_vp.size = Vector2i(2, 2)
+			_bloom_blur_a_vp.size = Vector2i(2, 2)
+			_bloom_blur_b_vp.size = Vector2i(2, 2)
 
 func tile_local_size() -> Vector2:
 	var vs := _cur_view_sz
@@ -421,8 +449,10 @@ func _quality_params() -> Dictionary:
 	var at_lvl := 0 if at_str == "off" else (1 if at_str == "low" else 2)
 	var pf_str := prefs.graphics_postfx if prefs != null else "high"
 	var q_preset := prefs.graphics_quality if prefs != null else "high"
-	var bloom_str := 0.38 if pf_str == "high" else (0.18 if pf_str == "low" else 0.0)
-	var dof_scale := 1.0 if pf_str == "high" else 0.0
+	var is_mob := _is_mobile_perf()
+	# Mobile uses single-pass forward output (matches vite 2334440 graphics_quality.ts).
+	var bloom_str := 0.0 if is_mob else (0.38 if pf_str == "high" else (0.18 if pf_str == "low" else 0.0))
+	var dof_scale := 0.0 if is_mob else (1.0 if pf_str == "high" else 0.0)
 	var vig_str := 0.42 if pf_str == "high" else (0.24 if pf_str == "low" else 0.0)
 	return {
 		"res": clampf(res_f, 1.0, 2.0),
@@ -432,34 +462,40 @@ func _quality_params() -> Dictionary:
 		"bloom_strength": bloom_str,
 		"dof_scale": dof_scale,
 		"vignette_strength": vig_str,
-		"direct": bloom_str <= 0.001 and dof_scale <= 0.001,
+		"direct": is_mob or (bloom_str <= 0.001 and dof_scale <= 0.001),
 	}
 
 func _render_sea_frame() -> void:
+	var q := _quality_params()
+	var direct: bool = q["direct"]
+	var use_bloom: bool = (not direct) and float(q["bloom_strength"]) > 0.001
+
 	var vs := _logical_view_size()
-	_sync_view_size(vs)
+	_sync_view_size(vs, use_bloom)
 	var vw := vs.x
 	var vh := vs.y
 
-	var q := _quality_params()
 	var res_scale: float = q["res"]
 	var win := get_window()
-	var is_mob := Uw2Theme.is_mobile_os()
-	var ui_sf := maxf(1.0, win.content_scale_factor) if (win != null and not is_mob) else 1.0
-	var win_ratio := clampf(float(win.size.x) / maxf(1.0, float(vw)), 1.0, 2.5) if (win != null and win.size.x > 0) else 2.0
-	var eff_res := clampf(minf(maxf(res_scale, ui_sf), win_ratio), 1.0, 1.25 if is_mob else 2.5)
-	var rw := clampi(int(round(float(vw) * eff_res)), 320, 1600 if is_mob else 2560)
-	var rh := clampi(int(round(float(vh) * eff_res)), 180, 900 if is_mob else 1440)
+	var is_mob := _is_mobile_perf()
+	var eff_res := 1.0
+	if is_mob:
+		eff_res = 0.75 if res_scale <= 1.05 else (0.875 if res_scale <= 1.6 else 1.0)
+	else:
+		var ui_sf := maxf(1.0, win.content_scale_factor) if win != null else 1.0
+		var win_ratio := clampf(float(win.size.x) / maxf(1.0, float(vw)), 1.0, 2.5) if (win != null and win.size.x > 0) else 2.0
+		eff_res = clampf(minf(maxf(res_scale, ui_sf), win_ratio), 1.0, 2.5)
+	var rw := clampi(int(round(float(vw) * eff_res)), 320, 1280 if is_mob else 2560)
+	var rh := clampi(int(round(float(vh) * eff_res)), 180, 720 if is_mob else 1440)
 	if _lit_vp.size != Vector2i(rw, rh) or _cur_lit_view_sz != vs:
 		_lit_vp.size = Vector2i(rw, rh)
 		_cur_lit_view_sz = vs
 		_lit_vp.canvas_transform = Transform2D().scaled(Vector2(float(rw) / float(vw), float(rh) / float(vh)))
-	var direct: bool = q["direct"]
-	var use_bloom: bool = (not direct) and float(q["bloom_strength"]) > 0.001
 	var bloom_mode := SubViewport.UPDATE_ALWAYS if use_bloom else SubViewport.UPDATE_DISABLED
-	_bloom_ext_vp.render_target_update_mode = bloom_mode
-	_bloom_blur_a_vp.render_target_update_mode = bloom_mode
-	_bloom_blur_b_vp.render_target_update_mode = bloom_mode
+	if _bloom_ext_vp.render_target_update_mode != bloom_mode:
+		_bloom_ext_vp.render_target_update_mode = bloom_mode
+		_bloom_blur_a_vp.render_target_update_mode = bloom_mode
+		_bloom_blur_b_vp.render_target_update_mode = bloom_mode
 	if direct:
 		_final_rect.material = null
 	else:
@@ -469,7 +505,10 @@ func _render_sea_frame() -> void:
 		_mat_final.set_shader_parameter("uBloomStrength", float(q["bloom_strength"]))
 		_mat_final.set_shader_parameter("uVignetteStrength", float(q["vignette_strength"]))
 
-	sea_scene.check_invalidate_chunks()
+	var now_sec := float(Time.get_ticks_msec()) * 0.001
+	if _last_disc_check_sec < 0.0 or (now_sec - _last_disc_check_sec) >= 0.25:
+		_last_disc_check_sec = now_sec
+		sea_scene.check_invalidate_chunks()
 	var is_land := Callable(sea_scene, "is_sea_tile_land")
 	var hero_fl := sea_scene.hero_fl()
 	var hpos := cutscene_cam if cutscene_active else sea_scene.physics.get_pos(sea_scene.hero_fleet_ref, hero_fl, is_land)
@@ -504,9 +543,10 @@ func _render_sea_frame() -> void:
 				_sea_buf_bytes[ro + c] = sea_scene.get_global_sea_tile(base_wx - 2 + c, wy)
 		if _sea_map_img == null or _sea_map_img.get_width() != pad_w or _sea_map_img.get_height() != pad_h:
 			_sea_map_img = Image.create_from_data(pad_w, pad_h, false, Image.FORMAT_L8, _sea_buf_bytes)
+			_sea_map_tex.set_image(_sea_map_img)
 		else:
 			_sea_map_img.set_data(pad_w, pad_h, false, Image.FORMAT_L8, _sea_buf_bytes)
-		_sea_map_tex.set_image(_sea_map_img)
+			_sea_map_tex.update(_sea_map_img)
 
 	var hx_scr := Uw2SeaPhysics.wrap_delta_x(float(base_wx), hpos.x) * float(TILE) - off_px_x + float(TILE)
 	var hy_scr := (hpos.y - float(base_wy)) * float(TILE) - off_px_y + float(TILE) * 1.3
@@ -555,12 +595,26 @@ func _render_sea_frame() -> void:
 	_mat_sea.set_shader_parameter("uDawnMix", _dawn_mix)
 	_mat_sea.set_shader_parameter("uDuskMix", _dusk_mix)
 	_mat_sea.set_shader_parameter("uOvercastMix", _overcast_mix)
-	_mat_sea.set_shader_parameter("uDirectFinal", direct_val)
+	var direct_i := 1 if direct else 0
+	var atmo_f := float(q["atmosphere_level"])
+	var simple_f := 1.0 if bool(q["simple_water"]) else 0.0
+	var sh_lvl_f := float(q["shadow_level"])
+	if _last_direct_i != direct_i:
+		_last_direct_i = direct_i
+		_mat_sea.set_shader_parameter("uDirectFinal", direct_val)
+		for m in [_mat_ship, _mat_refl, _mat_wake, _mat_beacon]:
+			m.set_shader_parameter("uDirectFinal", direct_val)
+	if _last_atmo_f != atmo_f:
+		_last_atmo_f = atmo_f
+		_mat_sea.set_shader_parameter("uAtmosphereLevel", atmo_f)
+	if _last_simple_f != simple_f:
+		_last_simple_f = simple_f
+		_mat_sea.set_shader_parameter("uSimpleWater", simple_f)
+	if _last_sh_lvl_f != sh_lvl_f:
+		_last_sh_lvl_f = sh_lvl_f
+		_mat_sea.set_shader_parameter("uShadowLevel", sh_lvl_f)
 	_mat_sea.set_shader_parameter("uFade", direct_fade)
 	_mat_sea.set_shader_parameter("uVignetteStrength", direct_vig)
-	_mat_sea.set_shader_parameter("uAtmosphereLevel", float(q["atmosphere_level"]))
-	_mat_sea.set_shader_parameter("uSimpleWater", 1.0 if bool(q["simple_water"]) else 0.0)
-	_mat_sea.set_shader_parameter("uShadowLevel", float(q["shadow_level"]))
 
 	for m in [_mat_ship, _mat_refl, _mat_wake, _mat_beacon]:
 		m.set_shader_parameter("uCamPx", Vector2(off_px_x + 2.0 * float(TILE), off_px_y + 2.0 * float(TILE)))
@@ -570,14 +624,14 @@ func _render_sea_frame() -> void:
 		m.set_shader_parameter("uDawnMix", _dawn_mix)
 		m.set_shader_parameter("uDuskMix", _dusk_mix)
 		m.set_shader_parameter("uOvercastMix", _overcast_mix)
-		m.set_shader_parameter("uDirectFinal", direct_val)
 		m.set_shader_parameter("uFade", direct_fade)
 		m.set_shader_parameter("uVignetteStrength", direct_vig)
 
 	# Draw entities & port beacons
 	var pool_idx := _emit_sea_entities(vw, vh, base_wx, base_wy, off_px_x, off_px_y, view_cols, view_rows, pad_w, pad_h, hpos, w_kind, hero_stopped)
 	for i in range(pool_idx, _pool.size()):
-		_pool[i].visible = false
+		if _pool[i].visible:
+			_pool[i].visible = false
 
 func _emit_sea_entities(vw: int, vh: int, base_wx: int, base_wy: int, off_px_x: float, off_px_y: float, view_cols: int, view_rows: int, pad_w: int, pad_h: int, hpos: Vector2, w_kind: int, hero_stopped: bool) -> int:
 	var pool_idx := 0

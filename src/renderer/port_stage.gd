@@ -19,6 +19,8 @@ class _EntityItem extends Node2D:
 	var use_poly: bool = false
 
 	func set_rect_draw(p_tex: Texture2D, p_dst: Rect2, p_src: Rect2, p_mat: ShaderMaterial, p_z: int) -> void:
+		if not use_poly and visible and tex == p_tex and dst == p_dst and src == p_src and material == p_mat and z_index == p_z:
+			return
 		use_poly = false
 		tex = p_tex
 		dst = p_dst
@@ -29,6 +31,8 @@ class _EntityItem extends Node2D:
 		queue_redraw()
 
 	func set_poly_draw(p_tex: Texture2D, p_pts: PackedVector2Array, p_uvs: PackedVector2Array, p_mat: ShaderMaterial, p_z: int) -> void:
+		if use_poly and visible and tex == p_tex and material == p_mat and z_index == p_z and poly_pts == p_pts and poly_uvs == p_uvs:
+			return
 		use_poly = true
 		tex = p_tex
 		poly_pts = p_pts
@@ -71,6 +75,31 @@ var _bloom_b_rect: ColorRect
 var _final_rect: TextureRect
 var _cur_view_sz: Vector2i = Vector2i(VIEW_W, VIEW_H)
 var _cur_lit_view_sz: Vector2i = Vector2i(VIEW_W, VIEW_H)
+var _cur_shadow_scale: float = 1.0
+var _cur_shadow_active: bool = true
+var _cur_bloom_active: bool = true
+var _cached_tex_style: int = -1
+var _tex_g_alb: Texture2D
+var _tex_g_nrm: Texture2D
+var _tex_bld_alb: Texture2D
+var _tex_bld_nrm: Texture2D
+var _tex_bld_mat: Texture2D
+var _tex_arrow_alb: Texture2D
+var _tex_arrow_nrm: Texture2D
+var _tex_props_alb: Texture2D
+var _tex_props_nrm: Texture2D
+var _tex_ships_alb: Texture2D
+var _tex_ships_nrm: Texture2D
+var _tex_chars_alb: Texture2D
+var _tex_chars_nrm: Texture2D
+var _last_bound_style: int = -2
+var _last_bound_sh_tex: Texture2D = null
+var _last_bound_use_sh: int = -1
+var _last_bound_direct: int = -1
+var _last_bound_atmo: float = -1.0
+var _last_bound_simple: float = -1.0
+var _last_bound_sh_lvl: float = -1.0
+var _last_bound_mob_sh: float = -1.0
 
 var _height_root: Node2D
 var _lit_root: Node2D
@@ -148,6 +177,9 @@ func _suspend_viewports() -> void:
 			vp.size = Vector2i(2, 2)
 	_cur_view_sz = Vector2i.ZERO
 	_cur_lit_view_sz = Vector2i.ZERO
+	_cur_shadow_active = false
+	_cur_bloom_active = false
+	_last_bound_sh_tex = null
 
 func _build_shared_textures() -> void:
 	var dummy_img := Image.create(1, 1, false, Image.FORMAT_RGBA8)
@@ -282,6 +314,9 @@ func _build_pipeline() -> void:
 	_final_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_final_rect)
 
+func _is_mobile_perf() -> bool:
+	return Uw2Theme.is_mobile_os()
+
 func _quality_params() -> Dictionary:
 	var res_f := float(prefs.graphics_resolution) if prefs != null else 2.0
 	var sh_str := prefs.graphics_shadow if prefs != null else "high"
@@ -290,8 +325,11 @@ func _quality_params() -> Dictionary:
 	var at_lvl := 0 if at_str == "off" else (1 if at_str == "low" else 2)
 	var pf_str := prefs.graphics_postfx if prefs != null else "high"
 	var q_preset := prefs.graphics_quality if prefs != null else "high"
-	var bloom_str := 0.38 if pf_str == "high" else (0.18 if pf_str == "low" else 0.0)
-	var dof_scale := 1.0 if pf_str == "high" else 0.0
+	var is_mob := _is_mobile_perf()
+	# Mobile uses single-pass forward output (matches vite 2334440 graphics_quality.ts):
+	# skip bloom & DoF FBO passes while keeping ACES + vignette + fade inside _lit_vp.
+	var bloom_str := 0.0 if is_mob else (0.38 if pf_str == "high" else (0.18 if pf_str == "low" else 0.0))
+	var dof_scale := 0.0 if is_mob else (1.0 if pf_str == "high" else 0.0)
 	var vig_str := 0.42 if pf_str == "high" else (0.24 if pf_str == "low" else 0.0)
 	return {
 		"res": clampf(res_f, 1.0, 2.0),
@@ -301,7 +339,9 @@ func _quality_params() -> Dictionary:
 		"bloom_strength": bloom_str,
 		"dof_scale": dof_scale,
 		"vignette_strength": vig_str,
-		"direct": bloom_str <= 0.001 and dof_scale <= 0.001,
+		"direct": is_mob or (bloom_str <= 0.001 and dof_scale <= 0.001),
+		"shadow_scale": 0.5 if is_mob else 1.0,
+		"mobile_shadow": is_mob,
 	}
 
 func _sync_ground_texture() -> void:
@@ -358,55 +398,109 @@ func snap_hero_to_logic() -> void:
 
 func _hide_unused(pool: Array[_EntityItem], used_count: int) -> void:
 	for i in range(used_count, pool.size()):
-		pool[i].visible = false
+		if pool[i].visible:
+			pool[i].visible = false
 
 func _logical_view_size() -> Vector2i:
 	if size.x >= 200.0 and size.y >= 160.0:
+		var is_mob := _is_mobile_perf()
 		var mult := 1.0
-		if Uw2Theme.is_mobile_os():
+		if is_mob:
 			var win := get_window()
 			if win != null:
 				mult = clampf(win.content_scale_factor, 1.0, 2.2)
-		var lw := clampi(int(round(size.x * mult)), 200, 1600)
-		var lh := clampi(int(round(size.y * mult)), 160, 900)
+			# Preserve aspect ratio while keeping mobile logical render base <= 1280x720
+			# so older SoCs (e.g. SD845) render crisp 1:1 instead of oversampling to 1600x900.
+			mult = minf(mult, minf(1280.0 / size.x, 720.0 / size.y))
+			mult = maxf(mult, 200.0 / size.x)
+		var lw := clampi(int(round(size.x * mult)), 200, 1280 if is_mob else 1600)
+		var lh := clampi(int(round(size.y * mult)), 160, 720 if is_mob else 900)
 		return Vector2i(lw, lh)
 	return Vector2i(VIEW_W, VIEW_H)
 
-func _sync_view_size(vs: Vector2i) -> void:
-	if vs == _cur_view_sz:
+func _sync_view_size(vs: Vector2i, use_shadow: bool = true, shadow_scale: float = 1.0, use_bloom: bool = true) -> void:
+	var view_changed := vs != _cur_view_sz
+	var sh_changed := view_changed or use_shadow != _cur_shadow_active or not is_equal_approx(shadow_scale, _cur_shadow_scale)
+	var bl_changed := view_changed or use_bloom != _cur_bloom_active
+	if not view_changed and not sh_changed and not bl_changed:
 		return
 	_cur_view_sz = vs
+	_cur_shadow_active = use_shadow
+	_cur_shadow_scale = shadow_scale
+	_cur_bloom_active = use_bloom
 	var vw := vs.x
 	var vh := vs.y
-	var hw := vw + SHADOW_CULL_PAD * 2
-	var hh := vh + SHADOW_CULL_PAD * 2
-	_height_vp.size = Vector2i(hw, hh)
-	if _h_bg != null:
-		_h_bg.size = Vector2(hw, hh)
-	_shadow_vp.size = vs
-	if _shadow_rect != null:
-		_shadow_rect.size = Vector2(vw, vh)
-	if _ground_rect != null:
-		_ground_rect.size = Vector2(vw, vh)
-	var bw := maxi(64, int(vw / 4))
-	var bh := maxi(64, int(vh / 4))
-	_bloom_ext_vp.size = Vector2i(bw, bh)
-	if _bloom_ext_rect != null:
-		_bloom_ext_rect.size = Vector2(bw, bh)
-	_bloom_a_vp.size = Vector2i(bw, bh)
-	if _bloom_a_rect != null:
-		_bloom_a_rect.size = Vector2(bw, bh)
-	_bloom_b_vp.size = Vector2i(bw, bh)
-	if _bloom_b_rect != null:
-		_bloom_b_rect.size = Vector2(bw, bh)
-	_mat_bloom_blur_a.set_shader_parameter("uDir", Vector2(1.8 / float(bw), 0.0))
-	_mat_bloom_blur_b.set_shader_parameter("uDir", Vector2(0.0, 1.8 / float(bh)))
-	var v_vec := Vector2(vw, vh)
-	_mat_ground.set_shader_parameter("uViewSize", v_vec)
-	_mat_shadow_mask.set_shader_parameter("uViewSize", v_vec)
-	_mat_final.set_shader_parameter("uViewSize", v_vec)
-	for em in [_mat_bld, _mat_arrow, _mat_prop_ground, _mat_prop_upright, _mat_ship, _mat_char, _mat_foot]:
-		em.set_shader_parameter("uViewSize", v_vec)
+	if view_changed:
+		if _ground_rect != null:
+			_ground_rect.size = Vector2(vw, vh)
+		var v_vec := Vector2(vw, vh)
+		_mat_ground.set_shader_parameter("uViewSize", v_vec)
+		_mat_shadow_mask.set_shader_parameter("uViewSize", v_vec)
+		_mat_final.set_shader_parameter("uViewSize", v_vec)
+		for em in [_mat_bld, _mat_arrow, _mat_prop_ground, _mat_prop_upright, _mat_ship, _mat_char, _mat_foot]:
+			em.set_shader_parameter("uViewSize", v_vec)
+	if sh_changed:
+		if use_shadow:
+			var full_hw := vw + SHADOW_CULL_PAD * 2
+			var full_hh := vh + SHADOW_CULL_PAD * 2
+			var sw := maxi(64, int(round(float(vw) * shadow_scale)))
+			var sh := maxi(64, int(round(float(vh) * shadow_scale)))
+			var hw := maxi(64, int(round(float(full_hw) * shadow_scale)))
+			var hh := maxi(64, int(round(float(full_hh) * shadow_scale)))
+			_height_vp.size = Vector2i(hw, hh)
+			_height_vp.canvas_transform = Transform2D().scaled(Vector2(float(hw) / float(full_hw), float(hh) / float(full_hh)))
+			if _h_bg != null:
+				_h_bg.size = Vector2(full_hw, full_hh)
+			_shadow_vp.size = Vector2i(sw, sh)
+			if _shadow_rect != null:
+				_shadow_rect.size = Vector2(sw, sh)
+		else:
+			_height_vp.size = Vector2i(2, 2)
+			_shadow_vp.size = Vector2i(2, 2)
+	if bl_changed:
+		if use_bloom:
+			var bw := maxi(64, int(vw / 4))
+			var bh := maxi(64, int(vh / 4))
+			_bloom_ext_vp.size = Vector2i(bw, bh)
+			if _bloom_ext_rect != null:
+				_bloom_ext_rect.size = Vector2(bw, bh)
+			_bloom_a_vp.size = Vector2i(bw, bh)
+			if _bloom_a_rect != null:
+				_bloom_a_rect.size = Vector2(bw, bh)
+			_bloom_b_vp.size = Vector2i(bw, bh)
+			if _bloom_b_rect != null:
+				_bloom_b_rect.size = Vector2(bw, bh)
+			_mat_bloom_blur_a.set_shader_parameter("uDir", Vector2(1.8 / float(bw), 0.0))
+			_mat_bloom_blur_b.set_shader_parameter("uDir", Vector2(0.0, 1.8 / float(bh)))
+		else:
+			_bloom_ext_vp.size = Vector2i(2, 2)
+			_bloom_a_vp.size = Vector2i(2, 2)
+			_bloom_b_vp.size = Vector2i(2, 2)
+
+func _ensure_port_textures(style_id: int) -> void:
+	if _last_bld_style >= 0 and _last_bld_style != style_id:
+		art.evict_path(art.building_atlas_url(_last_bld_style))
+		art.evict_path(art.building_atlas_normal_url(_last_bld_style))
+		art.evict_path(art.building_atlas_mat_url(_last_bld_style))
+	_last_bld_style = style_id
+	if _cached_tex_style == style_id and _tex_bld_alb != null:
+		return
+	_cached_tex_style = style_id
+	if _tex_g_alb == null:
+		_tex_g_alb = art.get_texture(art.ground_atlas_url())
+		_tex_g_nrm = art.get_texture(art.ground_normal_url())
+		_tex_arrow_alb = art.get_texture(art.door_arrows_url())
+		_tex_arrow_nrm = art.get_texture(art.door_arrows_normal_url())
+		_tex_props_alb = art.get_texture(art.port_props_url())
+		_tex_props_nrm = art.get_texture(art.port_props_normal_url())
+		_tex_ships_alb = art.get_texture(art.sheet_url("sea_ships"))
+		_tex_ships_nrm = art.get_texture(art.sheet_normal_url("sea_ships"))
+		_tex_chars_alb = art.get_texture(art.sheet_url("chars"))
+		_tex_chars_nrm = art.get_texture(art.sheet_normal_url("chars"))
+	_tex_bld_alb = art.get_texture(art.building_atlas_url(style_id))
+	_tex_bld_nrm = art.get_texture(art.building_atlas_normal_url(style_id))
+	_tex_bld_mat = art.get_texture(art.building_atlas_mat_url(style_id))
+	_last_bound_style = -2
 
 func _process(delta: float) -> void:
 	if port_scene == null or not visible or port_scene.port >= 255:
@@ -414,36 +508,44 @@ func _process(delta: float) -> void:
 	_elapsed_sec += delta
 	_sync_ground_texture()
 
+	var q := _quality_params()
+	var direct: bool = q["direct"]
+	var sh_lvl: int = q["shadow_level"]
+	var use_shadow := sh_lvl > 0
+	var use_bloom: bool = (not direct) and float(q["bloom_strength"]) > 0.001
+
 	var vs := _logical_view_size()
-	_sync_view_size(vs)
+	_sync_view_size(vs, use_shadow, float(q["shadow_scale"]), use_bloom)
 	var vw := vs.x
 	var vh := vs.y
 
-	var q := _quality_params()
 	var res_scale: float = q["res"]
 	var win := get_window()
-	var is_mob := Uw2Theme.is_mobile_os()
-	var ui_sf := maxf(1.0, win.content_scale_factor) if (win != null and not is_mob) else 1.0
-	var win_ratio := clampf(float(win.size.x) / maxf(1.0, float(vw)), 1.0, 2.5) if (win != null and win.size.x > 0) else 2.0
-	var eff_res := clampf(minf(maxf(res_scale, ui_sf), win_ratio), 1.0, 1.25 if is_mob else 2.5)
-	var rw := clampi(int(round(float(vw) * eff_res)), 320, 1600 if is_mob else 2560)
-	var rh := clampi(int(round(float(vh) * eff_res)), 180, 900 if is_mob else 1440)
+	var is_mob := _is_mobile_perf()
+	var eff_res := 1.0
+	if is_mob:
+		eff_res = 0.75 if res_scale <= 1.05 else (0.875 if res_scale <= 1.6 else 1.0)
+	else:
+		var ui_sf := maxf(1.0, win.content_scale_factor) if win != null else 1.0
+		var win_ratio := clampf(float(win.size.x) / maxf(1.0, float(vw)), 1.0, 2.5) if (win != null and win.size.x > 0) else 2.0
+		eff_res = clampf(minf(maxf(res_scale, ui_sf), win_ratio), 1.0, 2.5)
+	var rw := clampi(int(round(float(vw) * eff_res)), 320, 1280 if is_mob else 2560)
+	var rh := clampi(int(round(float(vh) * eff_res)), 180, 720 if is_mob else 1440)
 	if _lit_vp.size != Vector2i(rw, rh) or _cur_lit_view_sz != vs:
 		_lit_vp.size = Vector2i(rw, rh)
 		_cur_lit_view_sz = vs
 		_lit_vp.canvas_transform = Transform2D().scaled(Vector2(float(rw) / float(vw), float(rh) / float(vh)))
 
-	var direct: bool = q["direct"]
-	var sh_lvl: int = q["shadow_level"]
-	var use_shadow := sh_lvl > 0
-	_height_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if use_shadow else SubViewport.UPDATE_DISABLED
-	_shadow_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if use_shadow else SubViewport.UPDATE_DISABLED
+	var sh_mode := SubViewport.UPDATE_ALWAYS if use_shadow else SubViewport.UPDATE_DISABLED
+	if _height_vp.render_target_update_mode != sh_mode:
+		_height_vp.render_target_update_mode = sh_mode
+		_shadow_vp.render_target_update_mode = sh_mode
 
-	var use_bloom: bool = (not direct) and float(q["bloom_strength"]) > 0.001
 	var bloom_mode := SubViewport.UPDATE_ALWAYS if use_bloom else SubViewport.UPDATE_DISABLED
-	_bloom_ext_vp.render_target_update_mode = bloom_mode
-	_bloom_a_vp.render_target_update_mode = bloom_mode
-	_bloom_b_vp.render_target_update_mode = bloom_mode
+	if _bloom_ext_vp.render_target_update_mode != bloom_mode:
+		_bloom_ext_vp.render_target_update_mode = bloom_mode
+		_bloom_a_vp.render_target_update_mode = bloom_mode
+		_bloom_b_vp.render_target_update_mode = bloom_mode
 
 	if direct:
 		_final_rect.material = null
@@ -498,41 +600,64 @@ func _process(delta: float) -> void:
 	var hero_uv := Vector2((hx_px + float(TILE)) / float(vw), (hy_px + float(TILE) * 1.4) / float(vh))
 
 	var style_id := int(port_scene.port_layout.get("style", 0))
-	if _last_bld_style >= 0 and _last_bld_style != style_id:
-		art.evict_path(art.building_atlas_url(_last_bld_style))
-		art.evict_path(art.building_atlas_normal_url(_last_bld_style))
-		art.evict_path(art.building_atlas_mat_url(_last_bld_style))
-	_last_bld_style = style_id
-	var g_alb := art.get_texture(art.ground_atlas_url())
-	var g_nrm := art.get_texture(art.ground_normal_url())
-	var bld_alb := art.get_texture(art.building_atlas_url(style_id))
-	var bld_nrm := art.get_texture(art.building_atlas_normal_url(style_id))
-	var bld_mat := art.get_texture(art.building_atlas_mat_url(style_id))
-	var arrow_alb := art.get_texture(art.door_arrows_url())
-	var arrow_nrm := art.get_texture(art.door_arrows_normal_url())
-	var props_alb := art.get_texture(art.port_props_url())
-	var props_nrm := art.get_texture(art.port_props_normal_url())
-	var ships_alb := art.get_texture(art.sheet_url("sea_ships"))
-	var ships_nrm := art.get_texture(art.sheet_normal_url("sea_ships"))
-	var chars_alb := art.get_texture(art.sheet_url("chars"))
-	var chars_nrm := art.get_texture(art.sheet_normal_url("chars"))
+	_ensure_port_textures(style_id)
 
 	var sh_tex: Texture2D = _shadow_vp.get_texture() if use_shadow else _dummy_tex
+	var use_sh_i := 1 if use_shadow else 0
+	var use_sh_f := 1.0 if use_shadow else 0.0
+	var direct_i := 1 if direct else 0
 	var direct_f := 1.0 if direct else 0.0
 	var fade_f := fade_val if direct else 1.0
 	var vig_f := float(q["vignette_strength"]) if direct else 0.0
+	var atmo_f := float(q["atmosphere_level"])
+	var simple_f := 1.0 if q["simple_water"] else 0.0
+	var sh_lvl_f := float(sh_lvl)
+	var mob_sh_f := 1.0 if bool(q["mobile_shadow"]) else 0.0
 
-	if g_alb != null:
-		_mat_ground.set_shader_parameter("uGroundAtlas", g_alb)
-	if g_nrm != null:
-		_mat_ground.set_shader_parameter("uGroundNrmTex", g_nrm)
-	_mat_ground.set_shader_parameter("uShadowTex", sh_tex)
-	_mat_ground.set_shader_parameter("uUseShadowTex", 1.0 if use_shadow else 0.0)
+	if _last_bound_style != style_id:
+		_last_bound_style = style_id
+		if _tex_g_alb != null:
+			_mat_ground.set_shader_parameter("uGroundAtlas", _tex_g_alb)
+		if _tex_g_nrm != null:
+			_mat_ground.set_shader_parameter("uGroundNrmTex", _tex_g_nrm)
+		_mat_ground.set_shader_parameter("uPortStyle", float(style_id))
+		_bind_set(_mat_bld, _tex_bld_alb, _tex_bld_nrm, _tex_bld_mat)
+		_bind_set(_mat_arrow, _tex_arrow_alb, _tex_arrow_nrm, _dummy_tex)
+		_bind_set(_mat_prop_ground, _tex_props_alb, _tex_props_nrm, _dummy_tex)
+		_bind_set(_mat_prop_upright, _tex_props_alb, _tex_props_nrm, _dummy_tex)
+		_bind_set(_mat_ship, _tex_ships_alb, _tex_ships_nrm, _dummy_tex)
+		_bind_set(_mat_char, _tex_chars_alb, _tex_chars_nrm, _dummy_tex)
+		_bind_set(_mat_foot, _tex_chars_alb, _tex_chars_nrm, _dummy_tex)
+		_bind_height(_hmat_bld, _tex_bld_alb, _tex_bld_nrm)
+		_bind_height(_hmat_prop, _tex_props_alb, _tex_props_nrm)
+		_bind_height(_hmat_ship, _tex_ships_alb, _tex_ships_nrm)
+		_bind_height(_hmat_char, _tex_chars_alb, _tex_chars_nrm)
+
+	var sh_tex_changed := _last_bound_sh_tex != sh_tex
+	var use_sh_changed := _last_bound_use_sh != use_sh_i
+	if sh_tex_changed or use_sh_changed:
+		_last_bound_sh_tex = sh_tex
+		_last_bound_use_sh = use_sh_i
+		_mat_ground.set_shader_parameter("uShadowTex", sh_tex)
+		_mat_ground.set_shader_parameter("uUseShadowTex", use_sh_f)
+		for em in [_mat_bld, _mat_arrow, _mat_prop_ground, _mat_prop_upright, _mat_ship, _mat_char, _mat_foot]:
+			em.set_shader_parameter("uShadowTex", sh_tex)
+			em.set_shader_parameter("uUseShadowTex", use_sh_f)
+
+	if _last_bound_atmo != atmo_f:
+		_last_bound_atmo = atmo_f
+		_mat_ground.set_shader_parameter("uAtmosphereLevel", atmo_f)
+	if _last_bound_simple != simple_f:
+		_last_bound_simple = simple_f
+		_mat_ground.set_shader_parameter("uSimpleWater", simple_f)
+	if _last_bound_direct != direct_i:
+		_last_bound_direct = direct_i
+		_mat_ground.set_shader_parameter("uDirectFinal", direct_f)
+		for em in [_mat_bld, _mat_arrow, _mat_prop_ground, _mat_prop_upright, _mat_ship, _mat_char, _mat_foot]:
+			em.set_shader_parameter("uDirectFinal", direct_f)
+
 	_mat_ground.set_shader_parameter("uCamPx", Vector2(cam_px_x, cam_px_y))
-	_mat_ground.set_shader_parameter("uPortStyle", float(style_id))
 	_mat_ground.set_shader_parameter("uTimeSec", _elapsed_sec)
-	_mat_ground.set_shader_parameter("uAtmosphereLevel", float(q["atmosphere_level"]))
-	_mat_ground.set_shader_parameter("uSimpleWater", 1.0 if q["simple_water"] else 0.0)
 	_apply_env(_mat_ground, direct_f, fade_f, vig_f, hero_uv)
 
 	if use_shadow:
@@ -540,30 +665,20 @@ func _process(delta: float) -> void:
 		_mat_shadow_mask.set_shader_parameter("uDawnMix", _dawn_mix)
 		_mat_shadow_mask.set_shader_parameter("uDuskMix", _dusk_mix)
 		_mat_shadow_mask.set_shader_parameter("uOvercastMix", _overcast_mix)
-		_mat_shadow_mask.set_shader_parameter("uShadowLevel", float(sh_lvl))
+		if _last_bound_sh_lvl != sh_lvl_f:
+			_last_bound_sh_lvl = sh_lvl_f
+			_mat_shadow_mask.set_shader_parameter("uShadowLevel", sh_lvl_f)
+		if _last_bound_mob_sh != mob_sh_f:
+			_last_bound_mob_sh = mob_sh_f
+			_mat_shadow_mask.set_shader_parameter("uMobileShadow", mob_sh_f)
 
 	for em in [_mat_bld, _mat_arrow, _mat_prop_ground, _mat_prop_upright, _mat_ship, _mat_char, _mat_foot]:
-		em.set_shader_parameter("uShadowTex", sh_tex)
-		em.set_shader_parameter("uUseShadowTex", 1.0 if use_shadow else 0.0)
 		em.set_shader_parameter("uTimeSec", _elapsed_sec)
 		_apply_env(em, direct_f, fade_f, vig_f, hero_uv)
 
-	_bind_set(_mat_bld, bld_alb, bld_nrm, bld_mat)
-	_bind_set(_mat_arrow, arrow_alb, arrow_nrm, _dummy_tex)
-	_bind_set(_mat_prop_ground, props_alb, props_nrm, _dummy_tex)
-	_bind_set(_mat_prop_upright, props_alb, props_nrm, _dummy_tex)
-	_bind_set(_mat_ship, ships_alb, ships_nrm, _dummy_tex)
-	_bind_set(_mat_char, chars_alb, chars_nrm, _dummy_tex)
-	_bind_set(_mat_foot, chars_alb, chars_nrm, _dummy_tex)
-
-	_bind_height(_hmat_bld, bld_alb, bld_nrm)
-	_bind_height(_hmat_prop, props_alb, props_nrm)
-	_bind_height(_hmat_ship, ships_alb, ships_nrm)
-	_bind_height(_hmat_char, chars_alb, chars_nrm)
-
 	var counts: Array[int] = [0, 0]
-	_emit_port_world_sprites(vw, vh, cam_px_x, cam_px_y, style_id, use_shadow, bld_alb, ships_alb, props_alb, arrow_alb, counts)
-	_emit_port_characters(vw, vh, cam_px_x, cam_px_y, hx_px, hy_px, dt_ms, step_dur, gap_reset, mode_str, use_shadow, chars_alb, counts)
+	_emit_port_world_sprites(vw, vh, cam_px_x, cam_px_y, style_id, use_shadow, _tex_bld_alb, _tex_ships_alb, _tex_props_alb, _tex_arrow_alb, counts)
+	_emit_port_characters(vw, vh, cam_px_x, cam_px_y, hx_px, hy_px, dt_ms, step_dur, gap_reset, mode_str, use_shadow, _tex_chars_alb, counts)
 	_hide_unused(_lit_pool, counts[0])
 	_hide_unused(_height_pool, counts[1])
 
@@ -772,13 +887,12 @@ func _emit_port_characters(vw: int, vh: int, cam_px_x: int, cam_px_y: int, hx_px
 	counts[0] = lit_idx
 	counts[1] = h_idx
 
-func _apply_env(mat: ShaderMaterial, direct_f: float, fade_f: float, vig_f: float, hero_uv: Vector2) -> void:
+func _apply_env(mat: ShaderMaterial, _direct_f: float, fade_f: float, vig_f: float, hero_uv: Vector2) -> void:
 	mat.set_shader_parameter("uNightMix", _night_mix)
 	mat.set_shader_parameter("uDawnMix", _dawn_mix)
 	mat.set_shader_parameter("uDuskMix", _dusk_mix)
 	mat.set_shader_parameter("uOvercastMix", _overcast_mix)
 	mat.set_shader_parameter("uHeroUv", hero_uv)
-	mat.set_shader_parameter("uDirectFinal", direct_f)
 	mat.set_shader_parameter("uFade", fade_f)
 	mat.set_shader_parameter("uVignetteStrength", vig_f)
 

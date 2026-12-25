@@ -9,6 +9,7 @@ uniform float uDawnMix = 0.0;
 uniform float uDuskMix = 0.0;
 uniform float uOvercastMix = 0.0;
 uniform float uShadowLevel = 2.0;
+uniform float uMobileShadow = 0.0;
 
 vec3 calcSunDir() {
 	const vec3 dDay = vec3(0.757731, 0.338985, 0.558328);
@@ -33,8 +34,9 @@ void fragment() {
 	float sunShadow = 1.0;
 	if (uShadowLevel > 0.5 && uOvercastMix < 0.85) {
 		bool highShadow = uShadowLevel > 1.5;
-		float stepPx = highShadow ? 1.30 : 2.40;
-		int maxSteps = highShadow ? 24 : 12;
+		bool mobHigh = highShadow && uMobileShadow > 0.5;
+		float stepPx = mobHigh ? 2.60 : (highShadow ? 1.30 : 2.40);
+		int maxSteps = (highShadow && !mobHigh) ? 24 : 12;
 		float maxHit = 0.0;
 		for (int s = 1; s <= 24; s++) {
 			if (s > maxSteps) break;
