@@ -3277,6 +3277,42 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 	dbl_b.queue_free()
 	dbl_locked.queue_free()
 
+	var sc_alb_img := art.get_texture("res://assets/art/sheets/seachip.png").get_image()
+	if sc_alb_img.is_compressed():
+		sc_alb_img.decompress()
+	var sc_trans_ok := true
+	for sc_tid in [0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x70]:
+		var sx0: int = (sc_tid % 16) * 64
+		@warning_ignore("integer_division")
+		var sy0: int = int(sc_tid / 16) * 64
+		var has_g := false
+		var has_s := false
+		for yy in range(0, 64, 2):
+			for xx in range(0, 64, 2):
+				var px := sc_alb_img.get_pixel(sx0 + xx, sy0 + yy)
+				if px.g > px.r + 0.05:
+					has_g = true
+				elif px.r > 0.65 and px.g > 0.50 and px.b < 0.55:
+					has_s = true
+		if not (has_g and has_s):
+			sc_trans_ok = false
+	check(sc_trans_ok, "Desert-grass transition tiles 0x69..0x70 retain both grass and sand pixels")
+
+	var raid_world := Uw2WorldSeed.expand_initial_world(Uw2Assets.load_json("res://assets/data/world.json"))
+	var raid_st := Uw2GameState.from_named_world(raid_world)
+	raid_st.set_global("port", null)
+	raid_st.set_global("discoveryId", 8)
+	var raid_ps := Uw2PortScene.new(raid_st, art, msgs, null, Uw2Rng.new(7))
+	var raid_sea := Uw2SeaScene.new(raid_st, art, msgs, null, Uw2Rng.new(7), raid_ps, Uw2Prefs.new())
+	var raid_land := Uw2LandLogic.new(raid_sea)
+	var saw_ca := false
+	for _ri in range(40):
+		var rres := raid_land.hunt_confirmed()
+		if bool(rres.get("counterattack", false)):
+			saw_ca = rres.has("crew_lost") and str(rres.get("text", "")).contains("反击") and str(rres.get("text", "")).contains("粮食")
+			break
+	check(saw_ca, "Uw2LandLogic.hunt_confirmed reports counterattack, casualties, and looted food together")
+
 	viewport.queue_free()
 	await process_frame
 

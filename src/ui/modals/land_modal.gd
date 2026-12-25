@@ -108,7 +108,7 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 	var loc_pill := shell.add_header_pill("")
 	var status_pill := shell.add_header_pill("")
 
-	var state := {"tab": 0, "water_ready": false, "report": "", "confirm_text": "", "confirm_cb": Callable()}
+	var state := {"tab": 0, "water_ready": false, "report": "", "report_warn": false, "confirm_text": "", "confirm_cb": Callable(), "pending_cb": Callable(), "pending_btn_label": ""}
 	var redraw_box := [Callable()]
 	shell.bind_cleanup(redraw_box)
 	var finish_close := func() -> void:
@@ -136,11 +136,25 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 			finish_close.call()
 		)
 
+	var consume_pending := func() -> bool:
+		var pcb: Callable = state["pending_cb"]
+		if not pcb.is_valid():
+			return false
+		state["pending_cb"] = Callable()
+		state["pending_btn_label"] = ""
+		pcb.call()
+		return true
+
 	shell.set_callbacks(
-		func() -> void: do_depart_confirm.call(),
+		func() -> void:
+			if consume_pending.call():
+				return
+			do_depart_confirm.call(),
 		func() -> bool:
 			if not str(state["confirm_text"]).is_empty():
 				state["confirm_text"] = ""; state["confirm_cb"] = Callable(); redraw_box[0].call()
+				return true
+			if consume_pending.call():
 				return true
 			do_depart_confirm.call()
 			return true
@@ -180,6 +194,9 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 		shell.clear_body()
 
 		var inline_now: bool = bool(has_inline.call())
+		var pending_now: bool = (state["pending_cb"] as Callable).is_valid()
+		rest_btn.disabled = pending_now
+		dep_btn.disabled = pending_now
 		shell.set_preferred_size(Vector2(shell._pref_modal_size.x, (460 if is_disc else 420) if inline_now else 560))
 		shell.set_toast("" if inline_now else str(state["report"]), true)
 
@@ -252,7 +269,7 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 
 			var is_conf := not str(state["confirm_text"]).is_empty()
 			var sp_txt := str(state["confirm_text"]) if is_conf else str(state["report"])
-			var sp_box := Uw2WorkbenchShell.make_speech_box(sp_txt, is_conf)
+			var sp_box := Uw2WorkbenchShell.make_speech_box(sp_txt, is_conf or bool(state["report_warn"]))
 			sp_box.custom_minimum_size = Vector2(0, 44 if compact_land else 88)
 			if sp_txt.is_empty():
 				sp_box.theme_type_variation = &"ActionBoxCompact"
@@ -273,17 +290,27 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 					if ccb.is_valid(): ccb.call()
 				)
 				arow.add_child(no_b); arow.add_child(yes_b)
+			elif pending_now:
+				var cont_b := Button.new()
+				var p_lbl := str(state["pending_btn_label"])
+				cont_b.text = p_lbl if not p_lbl.is_empty() else "继续"
+				Uw2WorkbenchShell.style_btn(cont_b, true)
+				cont_b.pressed.connect(func() -> void: consume_pending.call())
+				arow.add_child(cont_b)
+				cont_b.grab_focus()
 			elif is_disc:
 				var b_inv := Button.new(); b_inv.text = explore_lbl; Uw2WorkbenchShell.style_btn(b_inv, not bool(ov["discovered"]))
 				b_inv.pressed.connect(func() -> void:
 					var res := land.investigate()
 					state["report"] = str(res.get("text", ""))
+					state["report_warn"] = false
 					redraw_box[0].call()
 				)
 				var b_fst := Button.new(); b_fst.text = feast_lbl; Uw2WorkbenchShell.style_btn(b_fst)
 				b_fst.pressed.connect(func() -> void:
 					ask_confirm.call(sea.msgs.message_string(0x1B1), func() -> void:
 						state["report"] = land.feast_guides_confirmed()
+						state["report_warn"] = false
 						redraw_box[0].call()
 					)
 				)
@@ -292,19 +319,21 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 					ask_confirm.call(sea.msgs.message_string(0x1B4), func() -> void:
 						var res := land.hunt_confirmed()
 						state["report"] = str(res.get("text", ""))
+						state["report_warn"] = bool(res.get("counterattack", false))
 						var f_barrels := int(res.get("food_barrels", 0))
 						if land.must_leave():
 							finish_close.call()
 							return
 						if f_barrels > 0:
-							var lg: Array = [Uw2Flags.Supply["FOOD"], null, null, null, null, null, null, null, null]
-							var la: Array = [f_barrels, 0, 0, 0, 0, 0, 0, 0, 0]
-							Uw2ShipyardParts.run_leftovers(parent, sea.buildings, lg, la, func() -> void:
-								sea.sea_panel()
-								redraw_box[0].call()
-							)
-						else:
-							redraw_box[0].call()
+							state["pending_btn_label"] = "继续"
+							state["pending_cb"] = func() -> void:
+								var lg: Array = [Uw2Flags.Supply["FOOD"], null, null, null, null, null, null, null, null]
+								var la: Array = [f_barrels, 0, 0, 0, 0, 0, 0, 0, 0]
+								Uw2ShipyardParts.run_leftovers(parent, sea.buildings, lg, la, func() -> void:
+									sea.sea_panel()
+									redraw_box[0].call()
+								)
+						redraw_box[0].call()
 					)
 				)
 				arow.add_child(b_inv); arow.add_child(b_fst); arow.add_child(b_rad)

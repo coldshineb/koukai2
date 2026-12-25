@@ -186,9 +186,12 @@ func feast_guides_confirmed() -> String:
 func hunt_confirmed() -> Dictionary:
 	var food_barrels := (rng.random(5) + 2) * 10
 	var out_text := sea.msgs.message_string(Uw2MessageId.FOOD_LOOTED, [food_barrels])
+	var counterattack := false
+	var crew_lost := 0
 	if rng.random(4) == 0:
-		var lost := crew_loss(attack_pct())
-		out_text += "\n" + sea.msgs.message_string(Uw2MessageId.LOCALS_COUNTERATTACK) + "\n" + sea.msgs.message_string(Uw2MessageId.CREW_CASUALTIES, [lost])
+		counterattack = true
+		crew_lost = crew_loss(attack_pct())
+		out_text += "\n" + sea.msgs.message_string(Uw2MessageId.LOCALS_COUNTERATTACK) + "\n" + sea.msgs.message_string(Uw2MessageId.CREW_CASUALTIES, [crew_lost])
 	var h := st.hero_person()
 	var stats: Array = h.get("stats", [])
 	if stats.size() > 6:
@@ -197,7 +200,7 @@ func hunt_confirmed() -> Dictionary:
 		stats[7] = maxi(0, int(stats[7]) - 2)
 	guide_count = 0
 	sea.sea_panel()
-	return {"text": out_text, "food_barrels": food_barrels}
+	return {"text": out_text, "food_barrels": food_barrels, "counterattack": counterattack, "crew_lost": crew_lost}
 
 func repair_rows(slot: int) -> Array:
 	var sv := Uw2WorldHelpers.hero_ship_slot(st, slot)

@@ -837,7 +837,26 @@ func _apply_geography_discoveries_and_logs(
 
 	for i in range(route_stops.size() - 1):
 		_paint_sea_route_between_ports(st, route_stops[i], route_stops[i + 1])
+	var connected_ports := {}
+	for rs_p in route_stops:
+		connected_ports[int(rs_p)] = true
 	for p in visited_ports:
+		if not connected_ports.has(p):
+			var pr_c := st.port(p)
+			var px := float(pr_c.get("x", 0))
+			var py := float(pr_c.get("y", 0))
+			var best_anchor := home_port
+			var best_d2 := INF
+			for ap in connected_ports.keys():
+				var apr := st.port(int(ap))
+				var dx := _wrap_dx(px, float(apr.get("x", 0)))
+				var dy := float(apr.get("y", 0)) - py
+				var d2 := dx * dx + dy * dy
+				if d2 < best_d2:
+					best_d2 = d2
+					best_anchor = int(ap)
+			_paint_sea_route_between_ports(st, best_anchor, p)
+			connected_ports[p] = true
 		var pr := st.port(p)
 		_paint_world_point(st, float(pr.get("x", 0)), float(pr.get("y", 0)), 1)
 	var tp_r := st.port(target_port)
@@ -908,7 +927,17 @@ func _apply_geography_discoveries_and_logs(
 			continue
 		var d := st.discovery(i)
 		var flg := int(d.get("flags", 0))
-		if (flg & int(df["FOUND"])) == 0 or (flg & int(df["REPORTED"])) != 0:
+		if (flg & int(df["FOUND"])) == 0 or (flg & int(df["REPORTED"])) != 0 or int(d.get("item", 0)) >= 0x5A:
+			continue
+		var dx := int(d.get("x", -1))
+		var dy := int(d.get("y", -1))
+		if dx < 0 or dy < 0:
+			continue
+		@warning_ignore("integer_division")
+		var dcx := (int(dx / 24) + 90) % 90
+		@warning_ignore("integer_division")
+		var dcy := clampi(int(dy / 24), 0, 44)
+		if not Uw2WorldHelpers.is_world_cell_explored(st, dcx, dcy):
 			continue
 		if rng.random(100) < 55:
 			d["flags"] = flg | int(df["SEEN_AT_SEA"]) | int(df["KNOWN"]) | int(df["REPORTED"])
