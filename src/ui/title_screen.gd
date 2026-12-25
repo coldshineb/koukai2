@@ -401,18 +401,19 @@ func _build_hero_banner(stage: VBoxContainer) -> void:
 		tr.custom_minimum_size = Vector2(140, 2); tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER; tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return tr
-	var compass_tex := Uw2UiIcons.title_compass()
+	var gem := Control.new(); gem.custom_minimum_size = Vector2(20, 20); gem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var gem_glow_grad := Gradient.new(); gem_glow_grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	gem_glow_grad.colors = PackedColorArray([Color(0.961, 0.871, 0.627, 0.72), Color(0.961, 0.871, 0.627, 0.24), Color(0.961, 0.871, 0.627, 0.0)])
+	var gem_glow_tex := GradientTexture2D.new(); gem_glow_tex.gradient = gem_glow_grad; gem_glow_tex.width = 32; gem_glow_tex.height = 32
+	gem_glow_tex.fill = GradientTexture2D.FILL_RADIAL; gem_glow_tex.fill_from = Vector2(0.5, 0.5); gem_glow_tex.fill_to = Vector2(1.0, 0.5)
+	gem.draw.connect(func() -> void:
+		var c := gem.size * 0.5
+		gem.draw_texture_rect(gem_glow_tex, Rect2(c.x - 12.0, c.y - 12.0, 24.0, 24.0), false)
+		var r := 5.6
+		gem.draw_colored_polygon(PackedVector2Array([Vector2(c.x, c.y - r), Vector2(c.x + r, c.y), Vector2(c.x, c.y + r), Vector2(c.x - r, c.y)]), Uw2Theme.TEXT_GOLD_SOFT)
+	)
 	rule_row.add_child(mk_rule_bar.call(Uw2Theme.TEXT_GOLD_SOFT, Color(0.784, 0.635, 0.345, 0.35)))
-	if compass_tex != null:
-		rule_row.add_child(Uw2UiIcons.make_icon(compass_tex, 24))
-	else:
-		var gem := Control.new(); gem.custom_minimum_size = Vector2(20, 20); gem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		gem.draw.connect(func() -> void:
-			var c := gem.size * 0.5
-			var r := 5.6
-			gem.draw_colored_polygon(PackedVector2Array([Vector2(c.x, c.y - r), Vector2(c.x + r, c.y), Vector2(c.x, c.y + r), Vector2(c.x - r, c.y)]), Uw2Theme.TEXT_GOLD_SOFT)
-		)
-		rule_row.add_child(gem)
+	rule_row.add_child(gem)
 	rule_row.add_child(mk_rule_bar.call(Color(0.784, 0.635, 0.345, 0.85), Color(0.784, 0.635, 0.345, 0.0)))
 
 func _build_menu_panel(stage: VBoxContainer) -> void:
