@@ -224,10 +224,16 @@ static func _render_trade_tab(ctx: Dictionary, goods: Array, ships: Array, money
 	fbox.add_child(c_hdr)
 	var cargo_pad := Uw2WorkbenchShell.make_panel_padding()
 	fbox.add_child(cargo_pad)
+	var compact_mk := Uw2WorkbenchShell.is_compact_viewport(shell)
 	if cargos.is_empty():
 		cargo_pad.add_child(Uw2WorkbenchShell.make_empty_box("空舱"))
 	else:
 		var c_grid := Uw2WorkbenchShell.make_shop_grid(cargo_pad, cargo_pad, true)
+		if compact_mk:
+			var c_sc := c_grid.get_parent().get_parent() as ScrollContainer
+			if c_sc != null:
+				c_sc.set_meta("uw2_keep_scroll_height", true)
+				c_sc.custom_minimum_size.y = float(clampi(cargos.size(), 1, 2)) * 56.0
 		for i in range(cargos.size()):
 			var cg: Dictionary = cargos[i]
 			var idx := i
@@ -256,6 +262,11 @@ static func _render_trade_tab(ctx: Dictionary, goods: Array, ships: Array, money
 	var shop_pane: PanelContainer = shop_tp["panel"]
 	shop_pane.size_flags_stretch_ratio = 0.5
 	var g_grid := Uw2WorkbenchShell.make_shop_grid(shop_tp["box"], shop_tp["body_pad"], true)
+	if compact_mk:
+		var g_sc := g_grid.get_parent().get_parent() as ScrollContainer
+		if g_sc != null:
+			g_sc.set_meta("uw2_keep_scroll_height", true)
+			g_sc.custom_minimum_size.y = float(clampi(goods.size(), 1, 2)) * 56.0
 	for i in range(goods.size()):
 		var g: Dictionary = goods[i]
 		var idx := i

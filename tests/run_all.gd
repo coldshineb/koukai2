@@ -2187,6 +2187,24 @@ func _run_suite() -> void:
 				q_del_ok = not (nd as Uw2DelegatePortModal._DelegateMapCanvas)._fog_runs.is_empty()
 				break
 		check(q_del_ok, "Uw2DelegatePortModal uses straight-edged _fog_runs rectangles")
+		# Verify mobile delegate map keeps ~2:1 aspect ratio and mobile market cargo grid never collapses to 0 height
+		var m19_vp := SubViewport.new()
+		m19_vp.size = Vector2i(844, 390)
+		ui_host2.add_child(m19_vp)
+		var m19_host := Control.new()
+		m19_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		m19_vp.add_child(m19_host)
+		var m19_del := Uw2DelegatePortModal.open(m19_host, q_sv_sea, func(_p): pass)
+		for _f19 in range(4): await process_frame
+		var m19_ok := false
+		for nd in m19_del.find_children("*", "Control", true, false):
+			if nd is Uw2DelegatePortModal._DelegateMapCanvas:
+				var msz: Vector2 = (nd as Control).size
+				m19_ok = msz.y >= 150.0 and (msz.x / maxf(1.0, msz.y)) <= 2.4
+		check(m19_ok and m19_del.footer_right.get_child_count() >= 2, "Mobile delegate map keeps 2:1 aspect ratio with visible footer actions")
+		m19_del.queue_free()
+		m19_vp.queue_free()
+		await process_frame
 		q_del.close()
 
 		# Phase R: Wave 3 Parity Guards (M1/M2/M5/M6/M7/B6/B8/B10/L1/L5/I3/G6/G8)
@@ -3225,6 +3243,24 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 		tile_match = cargo.size == goods.size and left == right and left >= 10
 	check(tile_match, "Single cargo and first market tile have identical size and padding with one scrollable column")
 	trade.queue_free()
+	var m20_vp := SubViewport.new()
+	m20_vp.size = Vector2i(844, 390)
+	host.add_child(m20_vp)
+	var m20_host := Control.new()
+	m20_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	m20_vp.add_child(m20_host)
+	var m20_mk := Uw2MarketUI.run_market(m20_host, b, noop)
+	for _f20 in range(5): await process_frame
+	var m20_cargo_h := 0.0
+	for mt in m20_mk.find_children("*", "Button", true, false):
+		if mt.has_meta("uw2_shop_tile") and (mt as Control).get_global_rect().position.x < 422.0:
+			var sc_p: Node = mt.get_parent()
+			while sc_p != null and not (sc_p is ScrollContainer): sc_p = sc_p.get_parent()
+			if sc_p is ScrollContainer:
+				m20_cargo_h = maxf(m20_cargo_h, (sc_p as Control).size.y)
+	check(m20_cargo_h >= 50.0, "Mobile market cargo scroll stays visible so players can tap goods to sell (h=%.1f)" % m20_cargo_h)
+	m20_mk.queue_free()
+	m20_vp.queue_free()
 
 	var tutorial := Uw2TutorialModal.run_tutorial(desktop, noop)
 	var next_rect := Rect2()

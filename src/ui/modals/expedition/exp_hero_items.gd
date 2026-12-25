@@ -399,6 +399,8 @@ static func render_items_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 	))
 	var sc_cat := Uw2WorkbenchShell.make_list_scroll()
 	var cat_list: VBoxContainer = sc_cat["list"]
+	(sc_cat["scroll"] as ScrollContainer).set_meta("uw2_keep_scroll_height", true)
+	(sc_cat["scroll"] as ScrollContainer).custom_minimum_size.y = 140.0
 	cb.add_child(sc_cat["scroll"])
 
 	var render_cat := func() -> void:

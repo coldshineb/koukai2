@@ -351,7 +351,7 @@ static func open(
 	var budget := sh.get_body_viewport_budget()
 	var rp_w := maxf(220.0, floorf((budget.x - 16.0) * 0.58 - 20.0))
 	var dm_w := floorf(clampf(rp_w, 220.0, 540.0))
-	var dm_h := minf(76.0, floorf(dm_w * 0.30)) if compact_dp else floorf(dm_w * 0.5)
+	var dm_h := floorf(dm_w * 0.5)
 	map_canvas.custom_minimum_size = Vector2(dm_w, dm_h)
 	map_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_frame.add_child(map_canvas)
@@ -361,12 +361,16 @@ static func open(
 	var d_wrap: VBoxContainer = detail_ab["box"]
 	var db := VBoxContainer.new(); db.add_theme_constant_override("separation", 2 if compact_dp else 6); db.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	d_wrap.add_child(db)
-	var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 8 if compact_dp else 10); arow.alignment = BoxContainer.ALIGNMENT_END
 	var cancel_btn := Button.new(); cancel_btn.text = "取消"; Uw2WorkbenchShell.style_btn(cancel_btn, false, compact_dp)
 	cancel_btn.pressed.connect(func() -> void: sh.close())
 	var go_btn := Button.new(); go_btn.text = "委任起航"; Uw2WorkbenchShell.style_btn(go_btn, true, compact_dp)
-	arow.add_child(cancel_btn); arow.add_child(go_btn)
-	d_wrap.add_child(arow)
+	if compact_dp:
+		sh.footer_right.add_child(cancel_btn)
+		sh.footer_right.add_child(go_btn)
+	else:
+		var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 10); arow.alignment = BoxContainer.ALIGNMENT_END
+		arow.add_child(cancel_btn); arow.add_child(go_btn)
+		d_wrap.add_child(arow)
 	rp["root"].add_child(detail_ab["panel"])
 
 	split.add_child(lp["root"]); split.add_child(rp["root"])
