@@ -529,21 +529,32 @@ static func _render_slot_list_pane(
 			btn.add_child(hb)
 		else:
 			Uw2WorkbenchShell.fill_row_card_lr(btn, title_s, meta_s)
-		btn.gui_input.connect(func(ev: InputEvent) -> void:
-			if ev is InputEventMouseButton:
-				var mb := ev as InputEventMouseButton
-				if mb.button_index == MOUSE_BUTTON_LEFT and mb.double_click:
-					if eff_mode == "load" and not is_empty and slot_ref is Dictionary:
-						exec_load_slot.call(slot_ref, item_lbl)
-					elif eff_mode == "save" and not (typeof(key) == TYPE_STRING and key == "auto"):
-						var target_i: int = next_append_index.call() if (typeof(key) == TYPE_STRING and key == "new") else int(key)
-						do_save_confirmed.call(target_i)
-					elif eff_mode == "manage":
-						if not is_empty and slot_ref is Dictionary:
-							exec_load_slot.call(slot_ref, item_lbl)
-						elif can_save:
-							var target_i: int = next_append_index.call() if (typeof(key) == TYPE_STRING and key == "new") else int(key)
-							do_save_confirmed.call(target_i)
+		var can_dbl := false
+		var on_dbl := Callable()
+		if eff_mode == "load" and not is_empty and slot_ref is Dictionary:
+			can_dbl = true
+			on_dbl = func() -> void: exec_load_slot.call(slot_ref, item_lbl)
+		elif eff_mode == "save" and not (typeof(key) == TYPE_STRING and key == "auto"):
+			can_dbl = true
+			on_dbl = func() -> void:
+				var target_i: int = next_append_index.call() if (typeof(key) == TYPE_STRING and key == "new") else int(key)
+				do_save_confirmed.call(target_i)
+		elif eff_mode == "manage":
+			if not is_empty and slot_ref is Dictionary:
+				can_dbl = true
+				on_dbl = func() -> void: exec_load_slot.call(slot_ref, item_lbl)
+			elif can_save:
+				can_dbl = true
+				on_dbl = func() -> void:
+					var target_i: int = next_append_index.call() if (typeof(key) == TYPE_STRING and key == "new") else int(key)
+					do_save_confirmed.call(target_i)
+		Uw2WorkbenchShell.bind_double_click(
+			btn,
+			state,
+			key,
+			on_dbl,
+			func() -> bool: return typeof(state["sel"]) == typeof(key) and state["sel"] == key,
+			can_dbl
 		)
 		lst.add_child(btn)
 

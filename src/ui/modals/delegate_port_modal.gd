@@ -163,11 +163,15 @@ static func _render_port_detail(db: VBoxContainer, go_btn: Button, map_canvas: _
 	go_btn.text = "委任前往"
 	map_canvas.update_state(current_filtered, active)
 
-static func _build_port_row_card(e: Dictionary, is_sel: bool, on_select: Callable, on_confirm: Callable) -> Button:
+static func _build_port_row_card(e: Dictionary, is_sel: bool, state: Dictionary, on_select: Callable, on_confirm: Callable) -> Button:
+	var eid := int(e["id"])
 	var card := Uw2WorkbenchShell.make_row_card(is_sel, on_select)
-	card.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and (ev as InputEventMouseButton).double_click and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-			on_confirm.call()
+	Uw2WorkbenchShell.bind_double_click(
+		card,
+		state,
+		eid,
+		on_confirm,
+		func() -> bool: return int(state["sel_id"]) == eid
 	)
 	var row_h := HBoxContainer.new(); row_h.add_theme_constant_override("separation", 8); row_h.alignment = BoxContainer.ALIGNMENT_CENTER
 	row_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row_h.size_flags_vertical = Control.SIZE_EXPAND_FILL; row_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -404,6 +408,7 @@ static func open(
 				var card := _build_port_row_card(
 					e,
 					eid == int(state["sel_id"]),
+					state,
 					func() -> void: state["sel_id"] = eid; render_fn[0].call(),
 					func() -> void: confirm_pick.call(eid)
 				)

@@ -937,12 +937,14 @@ func _open_presets_modal() -> void:
 				state_box["selected_id"] = pid
 				sync_presets[0].call()
 			)
-			rb.gui_input.connect(func(ev: InputEvent) -> void:
-				if ev is InputEventMouseButton:
-					var mb := ev as InputEventMouseButton
-					if mb.button_index == MOUSE_BUTTON_LEFT and mb.double_click:
-						state_box["selected_id"] = pid
-						load_btn.emit_signal("pressed")
+			Uw2WorkbenchShell.bind_double_click(
+				rb,
+				state_box,
+				pid,
+				func() -> void:
+					state_box["selected_id"] = pid
+					load_btn.emit_signal("pressed"),
+				func() -> bool: return str(state_box["selected_id"]) == pid
 			)
 			var ch_title := str(p.get("chapterTitle", "")).strip_edges()
 			var row_title := ("%s · %s" % [str(p.get("chapterLabel", "")), ch_title]) if not ch_title.is_empty() else str(p.get("chapterLabel", ""))

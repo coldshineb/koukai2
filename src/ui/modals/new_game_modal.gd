@@ -146,9 +146,12 @@ static func _build_hero_grid(grid: GridContainer, parent: Control, art: Uw2ArtRe
 			if int(state_box["selected"]) == ci: return
 			Uw2Theme.animate_hover_lift(btn, 0.0, 0.14)
 		)
-		btn.gui_input.connect(func(ev: InputEvent):
-			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and (ev as InputEventMouseButton).double_click:
-				state_box["selected"] = ci; launch_selected.call()
+		Uw2WorkbenchShell.bind_double_click(
+			btn,
+			state_box,
+			"%s:%d" % ["gd" if is_gd else "uw2", ci],
+			func() -> void: state_box["selected"] = ci; launch_selected.call(),
+			func() -> bool: return int(state_box["selected"]) == ci
 		)
 		btn.pressed.connect(func(): state_box["selected"] = ci; sync_box[0].call())
 		card_slot.add_child(btn)

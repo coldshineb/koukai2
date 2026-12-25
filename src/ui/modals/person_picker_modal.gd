@@ -455,18 +455,22 @@ static func _build_person_row(
 	is_sel: bool,
 	locked: bool,
 	cur_sort: String,
+	state: Dictionary,
 	on_select: Callable,
 	on_double_click: Callable
 ) -> Button:
+	var e_idx := int(e["index"])
 	var btn := Uw2WorkbenchShell.make_row_card(is_sel, on_select)
 	btn.custom_minimum_size = Vector2(0, 56)
 	if locked:
 		btn.modulate.a = 0.72
-	btn.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton:
-			var mb := ev as InputEventMouseButton
-			if mb.button_index == MOUSE_BUTTON_LEFT and mb.double_click and not locked:
-				on_double_click.call()
+	Uw2WorkbenchShell.bind_double_click(
+		btn,
+		state,
+		e_idx,
+		on_double_click,
+		func() -> bool: return int(state["selected_index"]) == e_idx,
+		not locked
 	)
 
 	var hb := HBoxContainer.new()
@@ -671,7 +675,7 @@ static func open(
 			var locked := bool(is_blocked.call(e))
 			var entry_copy := e
 			var btn := _build_person_row(
-				art, st, entry_copy, is_sel, locked, cur_sort,
+				art, st, entry_copy, is_sel, locked, cur_sort, state,
 				func() -> void:
 					state["selected_index"] = e_idx
 					update_selection_visuals.call()

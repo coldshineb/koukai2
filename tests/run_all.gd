@@ -3242,6 +3242,41 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 	touch_sh.auto_pause_depth = maxi(0, touch_sh.auto_pause_depth - 1)
 	check(touch_sh._touch_hud.visible and touch_sh._touch_layer.visible, "Touch HUD restored when auto_pause_depth returns to 0")
 	touch_sh.queue_free()
+
+	var dbl_state := {"sel": 1}
+	var dbl_confirmed: Array = []
+	var dbl_a := Button.new()
+	var dbl_b := Button.new()
+	var dbl_locked := Button.new()
+	desktop.add_child(dbl_a)
+	desktop.add_child(dbl_b)
+	desktop.add_child(dbl_locked)
+	Uw2WorkbenchShell.bind_double_click(dbl_a, dbl_state, 1, func() -> void: dbl_confirmed.append(1), func() -> bool: return int(dbl_state["sel"]) == 1)
+	Uw2WorkbenchShell.bind_double_click(dbl_b, dbl_state, 2, func() -> void: dbl_confirmed.append(2), func() -> bool: return int(dbl_state["sel"]) == 2)
+	Uw2WorkbenchShell.bind_double_click(dbl_locked, dbl_state, 3, func() -> void: dbl_confirmed.append(3), func() -> bool: return int(dbl_state["sel"]) == 3, false)
+	var dbl_ev := InputEventMouseButton.new()
+	dbl_ev.button_index = MOUSE_BUTTON_LEFT
+	dbl_ev.pressed = true
+	dbl_ev.double_click = true
+	dbl_a.gui_input.emit(dbl_ev)
+	dbl_b.gui_input.emit(dbl_ev)
+	check(dbl_confirmed.is_empty(), "Rapid click from item A to item B ignores global double_click and does not confirm B")
+	dbl_b.gui_input.emit(dbl_ev)
+	check(dbl_confirmed.is_empty(), "Rapid clicks on unselected item B do not confirm B")
+	dbl_state["sel"] = 2
+	dbl_b.gui_input.emit(dbl_ev)
+	check(dbl_confirmed.size() == 1 and int(dbl_confirmed[0]) == 2, "Double-click on the same selected item B confirms B once")
+	dbl_b.gui_input.emit(dbl_ev)
+	check(dbl_confirmed.size() == 1, "Third rapid click on item B does not re-fire confirm")
+	dbl_state["sel"] = 1
+	dbl_a.gui_input.emit(dbl_ev)
+	dbl_locked.gui_input.emit(dbl_ev)
+	dbl_a.gui_input.emit(dbl_ev)
+	check(dbl_confirmed.size() == 1, "Clicking a locked item resets pending double-click tracking")
+	dbl_a.queue_free()
+	dbl_b.queue_free()
+	dbl_locked.queue_free()
+
 	viewport.queue_free()
 	await process_frame
 

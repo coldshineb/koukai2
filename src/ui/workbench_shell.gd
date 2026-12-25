@@ -693,6 +693,43 @@ func close(after_fade: Callable = Callable()) -> void:
 		else:
 			after_fade.call()
 
+const DOUBLE_CLICK_MS := 400
+
+static func bind_double_click(
+	btn: Control,
+	tracker: Dictionary,
+	item_key: Variant,
+	on_confirm: Callable,
+	is_selected: Callable = Callable(),
+	enabled: bool = true
+) -> void:
+	## Per-item double-click guard: ignores Godot's global mb.double_click flag
+	## (which misfires when rapidly clicking item A then moving to item B on mouse or touch).
+	btn.gui_input.connect(func(ev: InputEvent) -> void:
+		if not (ev is InputEventMouseButton):
+			return
+		var mb := ev as InputEventMouseButton
+		if not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if not enabled:
+			tracker["dbl_key"] = null
+			tracker["dbl_ms"] = 0
+			return
+		var now_ms := Time.get_ticks_msec()
+		var prev_key: Variant = tracker.get("dbl_key", null)
+		var prev_ms := int(tracker.get("dbl_ms", 0))
+		var same_key: bool = typeof(prev_key) == typeof(item_key) and prev_key == item_key
+		var sel_ok := (not is_selected.is_valid()) or bool(is_selected.call())
+		if same_key and sel_ok and (now_ms - prev_ms) <= DOUBLE_CLICK_MS:
+			tracker["dbl_key"] = null
+			tracker["dbl_ms"] = 0
+			btn.accept_event()
+			on_confirm.call()
+		else:
+			tracker["dbl_key"] = item_key
+			tracker["dbl_ms"] = now_ms
+	)
+
 func set_backdrop_close_enabled(on: bool) -> void:
 	_backdrop_close_enabled = on
 
