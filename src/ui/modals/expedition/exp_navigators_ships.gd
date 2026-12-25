@@ -361,15 +361,13 @@ static func render_ships_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 			var cap_nm := Uw2TextUtil.clean_text(str(st.person(cap_i).get("givenName", ""))) if cap_i < Uw2WorldHelpers.TOTAL_PERSONS else "保管中"
 			Uw2WorkbenchShell.fill_row_card_lr(
 				btn,
-				"#%d %s\n%s · 耐久%d/%d · 水手%d/%d · %s" % [si + 1, snm, tnm, int(slot_v.get("durability", 0)), int(slot_v.get("maxDurability", 0)), int(slot_v.get("crew", 0)), int(rec.get("maxCrew", 0)), cap_nm]
+				"#%d %s\n%s  %s" % [si + 1, snm, tnm, cap_nm]
 			)
 		else:
-			Uw2WorkbenchShell.fill_row_card_lr(btn, "#%d（空船位）\n可在此新增舰船" % (si + 1))
+			Uw2WorkbenchShell.fill_row_card_lr(btn, "#%d（空）" % (si + 1))
 		lst_l.add_child(btn)
 	if visible_slots.is_empty():
-		var emp := Label.new(); emp.text = "当前筛选下无舰船（可上方选择船型并点击「新建加入舰队」）"
-		emp.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; emp.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		lst_l.add_child(emp)
+		lst_l.add_child(Uw2WorkbenchShell.make_empty_box("当前筛选下无舰船"))
 
 	var sc_r := Uw2ExpShared.make_scroll_vbox(10)
 	sc_r["scroll"].size_flags_stretch_ratio = 1.32
@@ -377,8 +375,7 @@ static func render_ships_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 	var slot_v := Uw2WorldHelpers.hero_or_dock_slot(st, sel_slot)
 	var is_occ := (int(slot_v.get("flags", 0)) & Uw2Flags.ShipSlotFlag["STATE_MASK"]) != 0 and int(slot_v.get("ship", 255)) < 40
 	if not (sel_slot in visible_slots):
-		var emp_r := Label.new(); emp_r.text = "暂无选中船只"
-		emp_r.add_theme_color_override("font_color", Uw2Theme.INK_MUTED); rbox.add_child(emp_r)
+		rbox.add_child(Uw2WorkbenchShell.make_empty_box("暂无选中船只"))
 	elif not is_occ:
 		var ab := Uw2WorkbenchShell.make_action_box(8)
 		var lb := Label.new(); lb.text = "船位 #%d 当前为空，可使用上方所选船型直接配置一艘新船。" % (sel_slot + 1)
@@ -400,7 +397,7 @@ static func render_ships_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 		var surl := art.ship_url(int(rec.get("type", 0))) if art != null else ""
 		var stex := art.get_texture(surl) if not surl.is_empty() else null
 		if stex != null:
-			var sf := Uw2Theme.make_framed_image(stex, Vector2(96, 72), 8, 1, Color(0.604, 0.467, 0.220, 0.45), Uw2Theme.NAVY_MID)
+			var sf := Uw2Theme.make_framed_image(stex, Vector2(96, 72), 8, 1, Uw2Theme.SHIP_FRAME_EDGE, Uw2Theme.NAVY_MID)
 			hrow.add_child(sf["frame"])
 		var hr := VBoxContainer.new(); hr.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hr.add_theme_constant_override("separation", 8)
 		var nr := HBoxContainer.new(); nr.add_theme_constant_override("separation", 6)
@@ -413,7 +410,7 @@ static func render_ships_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 		)
 		nr.add_child(ninp); nr.add_child(rnb); hr.add_child(nr)
 		var ar := HBoxContainer.new(); ar.add_theme_constant_override("separation", 6)
-		var full_b := Button.new(); full_b.text = "一键满状态"; Uw2WorkbenchShell.style_btn(full_b, true, true)
+		var full_b := Button.new(); full_b.text = "补满状态"; Uw2WorkbenchShell.style_btn(full_b, true, true)
 		full_b.pressed.connect(func() -> void:
 			slot_v["durability"] = int(slot_v.get("maxDurability", 100))
 			slot_v["crew"] = int(rec.get("maxCrew", 50))
@@ -517,7 +514,7 @@ static func render_ships_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 		sp_c["box"].add_child(sf)
 		rbox.add_child(sp_c["panel"])
 
-		# 3. Supplies & 5 cargo holds
+		# 3. Supplies and cargo holds
 		var used_cargo := Uw2ExpShared.compute_slot_cargo_used(st, sel_slot)
 		var cg_c := Uw2ExpShared.make_section_card("补给与货舱积载（已用 %d / %d · 总载重 %d）" % [used_cargo, int(rec.get("maxCargo", 0)), int(cs.get("loadTotal", 0))])
 		var sup_f := Uw2ExpShared.make_fields_grid(2)
@@ -542,7 +539,12 @@ static func render_ships_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 		var goods_names := Uw2ExpShared.get_goods_names(st, ctx.get("gaiden_assets", null))
 		var good_opts := [[-1, "（空）"]]
 		for gi in range(goods_names.size()): good_opts.append([gi, str(goods_names[gi])])
-		for k in range(Uw2Flags.CARGO_SLOTS):
+		# Show five holds initially and keep a free hold after the last occupied one.
+		var visible_cargo := mini(5, Uw2Flags.CARGO_SLOTS)
+		for k in range(mini(cg_arr.size(), Uw2Flags.CARGO_SLOTS)):
+			if cg_arr[k] != null and int(cg_arr[k]) != Uw2Flags.EMPTY_SLOT:
+				visible_cargo = maxi(visible_cargo, mini(Uw2Flags.CARGO_SLOTS, k + 2))
+		for k in range(visible_cargo):
 			var ck := k
 			var hrow2 := HBoxContainer.new(); hrow2.add_theme_constant_override("separation", 8)
 			var cur_g: Variant = cg_arr[ck] if ck < cg_arr.size() else null

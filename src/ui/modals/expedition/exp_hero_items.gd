@@ -293,7 +293,7 @@ static func render_items_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 			state["item_slot"] = si; refresh.call()
 		)
 		if id_v == null:
-			Uw2WorkbenchShell.fill_row_card_lr(btn, "槽位 %d · （空位）\n可从右侧图鉴放入道具" % (si + 1))
+			Uw2WorkbenchShell.fill_row_card_lr(btn, "槽位 %d（空）" % (si + 1))
 		else:
 			var iid := int(id_v)
 			var it := st.get_item(iid)
@@ -347,10 +347,7 @@ static func render_items_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 
 	var cur_id_v: Variant = st.inventory(sel_slot)
 	if cur_id_v == null:
-		var ec := Uw2ExpShared.make_section_card("当前选中：槽位 %d（空位）" % (sel_slot + 1))
-		var h := Label.new(); h.text = "请在下方道具图鉴中选择道具，点击「放入选中槽」添加到此处。"
-		h.add_theme_font_size_override("font_size", 12); h.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		ec["box"].add_child(h)
+		var ec := Uw2ExpShared.make_section_card("当前选中：槽位 %d（空）" % (sel_slot + 1))
 		rp.add_child(ec["panel"])
 	else:
 		var cid := int(cur_id_v)
@@ -422,7 +419,7 @@ static func render_items_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 			if not q.is_empty() and dnm.to_lower().find(q) < 0 and not id_match: continue
 			rows.append({"id": id, "it": it, "kind": kind, "dnm": dnm})
 		if rows.is_empty():
-			cat_list.add_child(Uw2WorkbenchShell.make_empty_box("没有符合条件的道具"))
+			cat_list.add_child(Uw2WorkbenchShell.make_empty_box("没有匹配的道具"))
 			return
 		Uw2ExpShared.populate_chunked(cat_list, rows, func(item: Dictionary) -> Control:
 			var iid := int(item["id"])
@@ -456,11 +453,11 @@ static func render_items_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 				for k in range(Uw2Flags.INV_SLOTS):
 					if st.inventory(k) == null: empty_i = k; break
 				if empty_i < 0:
-					sync_fn.call("随身宝物 20 格已满，请先清空空位")
+					sync_fn.call("随身宝物栏已满（20/20）")
 					return
 				st.set_inventory(empty_i, iid)
 				state["item_slot"] = empty_i
-				sync_fn.call("已将 #%d %s 放入空槽位 %d" % [iid, item_nm, empty_i + 1])
+				sync_fn.call("已将 #%d %s 放入槽位 %d" % [iid, item_nm, empty_i + 1])
 				refresh.call()
 			)
 			rhb.add_child(b1); rhb.add_child(b2)

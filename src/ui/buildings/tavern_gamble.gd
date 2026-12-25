@@ -90,7 +90,7 @@ static func _cmp_dice(a: Array, b: Array) -> int:
 
 static func _make_card_tile(c: int, hidden: bool = false) -> PanelContainer:
 	var pc := PanelContainer.new()
-	pc.custom_minimum_size = Vector2(56, 78)
+	pc.custom_minimum_size = Vector2(58, 82)
 	pc.theme_type_variation = &"GambleCardBack" if hidden else &"GambleCardFace"
 	var vb := VBoxContainer.new(); vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	pc.add_child(vb)
@@ -104,53 +104,69 @@ static func _make_card_tile(c: int, hidden: bool = false) -> PanelContainer:
 		var rank := c % 13
 		var fg := Uw2Theme.DANGER if (suit == 1 or suit == 2) else Uw2Theme.INK_DARK
 		var sl := Label.new(); sl.text = SUITS[suit]; sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sl.add_theme_color_override("font_color", fg); sl.add_theme_font_size_override("font_size", 16)
+		sl.add_theme_color_override("font_color", fg); sl.add_theme_font_size_override("font_size", 18)
 		var rl := Label.new(); rl.text = RANKS[rank]; rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rl.add_theme_color_override("font_color", fg); rl.add_theme_font_size_override("font_size", 18)
 		vb.add_child(sl); vb.add_child(rl)
 	return pc
 
-static func _make_portrait_badge(art: Uw2ArtRegistry, st: Uw2GameState, pid: int, name_txt: String, sub_txt: String = "", w: int = 44, h: int = 54) -> HBoxContainer:
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	if pid >= 0 and pid < Uw2WorldHelpers.TOTAL_PERSONS:
-		hb.add_child(Uw2WorkbenchShell.make_person_portrait(art, st, pid, w, h))
-	else:
-		var purl := art.portrait_url(absi(pid))
-		if not purl.is_empty():
-			var tex := art.get_texture(purl)
-			if tex != null:
-				var pf := Uw2Theme.make_framed_image(tex, Vector2(w, h), 6, 2)
-				hb.add_child(pf["frame"])
-	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 2); vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var nl := Label.new(); nl.text = name_txt; nl.add_theme_font_override("font", Uw2Theme.build_font(true)); nl.add_theme_font_size_override("font_size", 14)
-	vb.add_child(nl)
-	if not sub_txt.is_empty():
-		var sl := Label.new(); sl.text = sub_txt; sl.add_theme_font_size_override("font_size", 12); sl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		vb.add_child(sl)
-	hb.add_child(vb)
-	return hb
+static func _make_gambler_badge(portrait: Control, title: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	if portrait != null:
+		row.add_child(portrait)
+	var label := Uw2Theme.make_label(title, 14, true)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(label)
+	return row
 
-static func _make_composed_badge(art: Uw2ArtRegistry, style_in: int, parts: int, name_txt: String, sub_txt: String = "", w: int = 44, h: int = 54) -> HBoxContainer:
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	var tex := art.get_composed_portrait_texture(style_in, parts) if art != null else null
-	if tex != null:
-		var pf := Uw2Theme.make_framed_image(tex, Vector2(w, h), 6, 2)
-		hb.add_child(pf["frame"])
-	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 2); vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var nl := Label.new(); nl.text = name_txt; nl.add_theme_font_override("font", Uw2Theme.build_font(true)); nl.add_theme_font_size_override("font_size", 14)
-	vb.add_child(nl)
-	if not sub_txt.is_empty():
-		var sl := Label.new(); sl.text = sub_txt; sl.add_theme_font_size_override("font_size", 12); sl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		vb.add_child(sl)
-	hb.add_child(vb)
-	return hb
+static func _make_composed_badge(art: Uw2ArtRegistry, face: Dictionary, title: String, size := Vector2(44, 54)) -> HBoxContainer:
+	var tex := art.get_composed_portrait_texture(int(face["type"]), int(face["parts"]))
+	var portrait: Control = Uw2Theme.make_framed_image(tex, size, 5, 2)["frame"] if tex != null else null
+	return _make_gambler_badge(portrait, title)
+
+static func _make_bet_panel(state: Dictionary, key: String, limit: int, caption: String, on_play: Callable) -> PanelContainer:
+	var panel := Uw2WorkbenchShell.make_action_box(10)
+	var box: VBoxContainer = panel["box"]
+	if limit < 10:
+		box.add_child(Uw2WorkbenchShell.make_speech_box("金币不足 10，无法继续下注。"))
+		return panel["panel"]
+	var kv := Uw2WorkbenchShell.make_kv_row("下注金额", "", Uw2Theme.SECTION_GOLD)
+	var amount := kv.get_child(1) as Label
+	var slider := HSlider.new()
+	slider.min_value = 10
+	slider.max_value = limit
+	slider.step = 10
+	var buttons: Array[Button] = []
+	var sync := func(value: int) -> void:
+		var bet := limit if value >= limit else clampi(roundi(value / 10.0) * 10, 10, limit)
+		state[key] = bet
+		slider.set_value_no_signal(bet)
+		amount.text = "%s 金币（上限 %s）" % [Uw2WorkbenchShell.fmt_num(bet), Uw2WorkbenchShell.fmt_num(limit)]
+		for i in buttons.size():
+			buttons[i].disabled = bet <= 10 if i < 2 else bet >= limit
+	var specs := []
+	for delta in [-100, -10, 10, 100]:
+		specs.append({"label": "%+d" % delta, "on_click": func() -> void: sync.call(int(state[key]) + delta)})
+	specs.append({"label": "MAX", "on_click": sync.bind(limit)})
+	var steps := Uw2WorkbenchShell.make_stepper(specs)
+	buttons.assign(steps.get_meta("step_buttons"))
+	slider.value_changed.connect(func(value: float) -> void: sync.call(int(value)))
+	sync.call(int(state[key]))
+	var go := Uw2WorkbenchShell.make_action_button(caption)
+	go.pressed.connect(on_play)
+	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.add_child(kv)
+	box.add_child(slider)
+	box.add_child(steps)
+	box.add_child(go)
+	return panel["panel"]
 
 static func run_gamble(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsExtra, on_panels: Callable, on_back: Callable) -> Uw2WorkbenchShell:
-	var shell := Uw2WorkbenchShell.new("酒馆 · 赌博", "wide", b.art.graph_url("GRAPH.DAT", 0x1B))
+	var art_url := b.art.graph_url("GRAPH.DAT", 0x1B)
+	var shell := Uw2WorkbenchShell.new("酒馆 · 赌博", "wide")
 	var money_pill := shell.add_header_pill("")
 	var rng := b.rng
 	var gen_face := func() -> Dictionary:
@@ -215,86 +231,55 @@ static func run_gamble(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 		var in_round := (tab == 0 and str(state["bj_phase"]) == "play") or (tab == 1 and str(state["dc_phase"]) == "roll")
 		var act_bet := int(state["bj_bet"]) if (tab == 0 and str(state["bj_phase"]) == "play") else (int(state["dc_bet"]) if (tab == 1 and str(state["dc_phase"]) == "roll") else 0)
 		Uw2WorkbenchShell.set_header_pill(money_pill, Uw2WorkbenchShell.fmt_money_pill(b.money - act_bet))
-		shell.set_toast(str(state["bj_msg"] if tab == 0 else state["dc_msg"]), true)
+		shell.set_toast("")
 		var specs := []
 		var labels := ["二十一点", "扑克骰子"]
 		for i in range(2):
 			var idx := i
 			specs.append({"label": labels[i], "active": tab == i, "disabled": i != tab and in_round, "on_click": func() -> void:
+				if idx == tab or in_round: return
 				state["tab"] = idx; state["bj_phase"] = "bet"; state["dc_phase"] = "bet"; render_fn[0].call()
 			})
 		shell.set_tabs(specs)
 		shell.clear_body()
+		shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(art_url, str(state["bj_msg"] if tab == 0 else state["dc_msg"])))
 		var max_bet := ex.gamble_max_bet()
 		var st_g := b.st
 		var hid := st_g.hero_id()
-		var hero_name := Uw2TextUtil.clean_text(str(st_g.hero_person().get("givenName", "我方")))
 
 		if tab == 0:
 			if str(state["bj_phase"]) == "bet":
-				var ab := Uw2WorkbenchShell.make_action_box(10)
-				if max_bet < 10:
-					ab["box"].add_child(Uw2WorkbenchShell.make_speech_box("金币不足 10，无法继续下注。"))
-				else:
-					state["bj_bet"] = clampi(int(state["bj_bet"]), 10, max_bet)
-					var kv := Uw2WorkbenchShell.make_kv_row("下注金额", "%s 金币（上限 %s）" % [Uw2WorkbenchShell.fmt_num(int(state["bj_bet"])), Uw2WorkbenchShell.fmt_num(max_bet)], Uw2Theme.SECTION_GOLD)
-					var sl := HSlider.new(); sl.min_value = 10; sl.max_value = max_bet; sl.step = 10; sl.value = int(state["bj_bet"])
-					var sync_b_ref := [Callable()]
-					var bet_seg := Uw2WorkbenchShell.make_stepper([
-						{"label": "-100", "on_click": func() -> void: sync_b_ref[0].call(int(state["bj_bet"]) - 100)},
-						{"label": "-10", "on_click": func() -> void: sync_b_ref[0].call(int(state["bj_bet"]) - 10)},
-						{"label": "+10", "on_click": func() -> void: sync_b_ref[0].call(int(state["bj_bet"]) + 10)},
-						{"label": "+100", "on_click": func() -> void: sync_b_ref[0].call(int(state["bj_bet"]) + 100)},
-						{"label": "MAX", "on_click": func() -> void: sync_b_ref[0].call(max_bet)},
-					])
-					var step_bs: Array = bet_seg.get_meta("step_buttons", [])
-					var sync_b := func(v: int) -> void:
-						var nv := max_bet if v >= max_bet else clampi(int(roundf(float(v) / 10.0) * 10), 10, max_bet)
-						state["bj_bet"] = nv; sl.set_value_no_signal(nv)
-						(kv.get_child(1) as Label).text = "%s 金币（上限 %s）" % [Uw2WorkbenchShell.fmt_num(nv), Uw2WorkbenchShell.fmt_num(max_bet)]
-						for si in range(step_bs.size()):
-							(step_bs[si] as Button).disabled = (nv <= 10) if si < 2 else (nv >= max_bet)
-					sync_b_ref[0] = sync_b
-					sl.value_changed.connect(func(v: float) -> void: sync_b.call(int(v)))
-					var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 6); row.alignment = BoxContainer.ALIGNMENT_BEGIN
-					row.add_child(bet_seg)
-					var go := Button.new(); go.text = "发牌"; Uw2WorkbenchShell.style_btn(go, true)
-					go.pressed.connect(func() -> void:
-						var deck := ex.gamble_shuffle()
-						state["bj_deck"] = deck; state["bj_p"] = [deck[0], deck[2]]; state["bj_d"] = [deck[1], deck[3]]
-						state["bj_phase"] = "play"; state["bj_msg"] = "当前点数：%d" % _bj_sum(state["bj_p"])
-						if _bj_sum(state["bj_p"]) == 21: finish_bj.call()
-						else: render_fn[0].call()
-					)
-					sync_b.call(int(state["bj_bet"]))
-					var go_row := HBoxContainer.new(); go_row.alignment = BoxContainer.ALIGNMENT_BEGIN; go_row.add_child(go)
-					ab["box"].add_child(kv); ab["box"].add_child(sl); ab["box"].add_child(row); ab["box"].add_child(go_row)
-				shell.body_vbox.add_child(ab["panel"])
+				shell.body_vbox.add_child(_make_bet_panel(state, "bj_bet", max_bet, "发牌", func() -> void:
+					var deck := ex.gamble_shuffle()
+					state["bj_deck"] = deck; state["bj_p"] = [deck[0], deck[2]]; state["bj_d"] = [deck[1], deck[3]]
+					state["bj_phase"] = "play"; state["bj_msg"] = "当前点数：%d" % _bj_sum(state["bj_p"])
+					if _bj_sum(state["bj_p"]) == 21: finish_bj.call()
+					else: render_fn[0].call()
+				))
 			else:
 				var split := Uw2WorkbenchShell.make_split(0.5)
 				var d_show := str(state["bj_phase"]) == "done"
-				var dp := Uw2WorkbenchShell.make_pane("庄家")
-				var dab := Uw2WorkbenchShell.make_action_box(10)
-				dab["box"].add_child(_make_composed_badge(b.art, int(dealer_face["type"]), int(dealer_face["parts"]), "庄家", ("%d 点" % _bj_sum(state["bj_d"])) if d_show else "暗牌"))
+				var dp := Uw2WorkbenchShell.make_action_box()
+				var dealer_title := "庄家 （%d 点）" % _bj_sum(state["bj_d"]) if d_show else "庄家"
+				dp["box"].add_child(_make_composed_badge(b.art, dealer_face, dealer_title))
 				var drow := HBoxContainer.new(); drow.add_theme_constant_override("separation", 8)
 				var bd: Array = state["bj_d"]
 				for i in range(bd.size()): drow.add_child(_make_card_tile(int(bd[i]), not d_show and i == 0))
-				dab["box"].add_child(drow); dp["root"].add_child(dab["panel"])
+				dp["box"].add_child(drow)
 
-				var pp := Uw2WorkbenchShell.make_pane("我方")
-				var pab := Uw2WorkbenchShell.make_action_box(10)
-				pab["box"].add_child(_make_portrait_badge(b.art, st_g, hid, hero_name, "%d 点 · 赌注 %d 金币" % [_bj_sum(state["bj_p"]), int(state["bj_bet"])]))
+				var pp := Uw2WorkbenchShell.make_action_box()
+				pp["box"].add_child(_make_gambler_badge(Uw2WorkbenchShell.make_person_portrait(b.art, st_g, hid, 44, 54), "我方（%d 点 · 赌注 %d）" % [_bj_sum(state["bj_p"]), int(state["bj_bet"])]))
 				var prow := HBoxContainer.new(); prow.add_theme_constant_override("separation", 8)
 				for c_v in state["bj_p"]: prow.add_child(_make_card_tile(int(c_v), false))
-				pab["box"].add_child(prow); pp["root"].add_child(pab["panel"])
-				split.add_child(dp["root"]); split.add_child(pp["root"])
+				pp["box"].add_child(prow)
+				split.add_child(dp["panel"]); split.add_child(pp["panel"])
 				shell.body_vbox.add_child(split)
 
 				var acts := HBoxContainer.new(); acts.add_theme_constant_override("separation", 10); acts.alignment = BoxContainer.ALIGNMENT_END
 				if str(state["bj_phase"]) == "play":
-					var st_b := Button.new(); st_b.text = "停牌"; Uw2WorkbenchShell.style_btn(st_b)
+					var st_b := Uw2WorkbenchShell.make_action_button("停牌", false)
 					st_b.pressed.connect(func() -> void: finish_bj.call())
-					var hit_b := Button.new(); hit_b.text = "要牌"; Uw2WorkbenchShell.style_btn(hit_b, true)
+					var hit_b := Uw2WorkbenchShell.make_action_button("要牌")
 					hit_b.pressed.connect(func() -> void:
 						var bp: Array = state["bj_p"]; var next_i := bp.size() + (state["bj_d"] as Array).size()
 						bp.append((state["bj_deck"] as Array)[next_i])
@@ -304,68 +289,37 @@ static func run_gamble(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 					)
 					acts.add_child(st_b); acts.add_child(hit_b)
 				else:
-					var ag := Button.new(); ag.text = "再来一局"; Uw2WorkbenchShell.style_btn(ag, true)
+					var ag := Uw2WorkbenchShell.make_action_button("再来一局")
 					ag.pressed.connect(func() -> void: state["bj_phase"] = "bet"; state["bj_msg"] = "请下注后开始发牌。"; render_fn[0].call())
 					acts.add_child(ag)
 				shell.body_vbox.add_child(acts)
 		else:
 			if str(state["dc_phase"]) == "bet":
-				var ab := Uw2WorkbenchShell.make_action_box(10)
-				if max_bet < 10:
-					ab["box"].add_child(Uw2WorkbenchShell.make_speech_box("金币不足 10，无法继续下注。"))
-				else:
-					state["dc_bet"] = clampi(int(state["dc_bet"]), 10, max_bet)
-					var kv := Uw2WorkbenchShell.make_kv_row("下注金额", "%s 金币（上限 %s）" % [Uw2WorkbenchShell.fmt_num(int(state["dc_bet"])), Uw2WorkbenchShell.fmt_num(max_bet)], Uw2Theme.SECTION_GOLD)
-					var sl := HSlider.new(); sl.min_value = 10; sl.max_value = max_bet; sl.step = 10; sl.value = int(state["dc_bet"])
-					var sync_d_ref := [Callable()]
-					var bet_seg := Uw2WorkbenchShell.make_stepper([
-						{"label": "-100", "on_click": func() -> void: sync_d_ref[0].call(int(state["dc_bet"]) - 100)},
-						{"label": "-10", "on_click": func() -> void: sync_d_ref[0].call(int(state["dc_bet"]) - 10)},
-						{"label": "+10", "on_click": func() -> void: sync_d_ref[0].call(int(state["dc_bet"]) + 10)},
-						{"label": "+100", "on_click": func() -> void: sync_d_ref[0].call(int(state["dc_bet"]) + 100)},
-						{"label": "MAX", "on_click": func() -> void: sync_d_ref[0].call(max_bet)},
-					])
-					var step_bs: Array = bet_seg.get_meta("step_buttons", [])
-					var sync_d := func(v: int) -> void:
-						var nv := max_bet if v >= max_bet else clampi(int(roundf(float(v) / 10.0) * 10), 10, max_bet)
-						state["dc_bet"] = nv; sl.set_value_no_signal(nv)
-						(kv.get_child(1) as Label).text = "%s 金币（上限 %s）" % [Uw2WorkbenchShell.fmt_num(nv), Uw2WorkbenchShell.fmt_num(max_bet)]
-						for si in range(step_bs.size()):
-							(step_bs[si] as Button).disabled = (nv <= 10) if si < 2 else (nv >= max_bet)
-					sync_d_ref[0] = sync_d
-					sl.value_changed.connect(func(v: float) -> void: sync_d.call(int(v)))
-					var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 6); row.alignment = BoxContainer.ALIGNMENT_BEGIN
-					row.add_child(bet_seg)
-					var go := Button.new(); go.text = "掷骰"; Uw2WorkbenchShell.style_btn(go, true)
-					go.pressed.connect(func() -> void:
-						state["dc_p"] = roll_five.call(); state["dc_o1"] = roll_five.call(); state["dc_o2"] = roll_five.call()
-						state["dc_hold"] = [false, false, false, false, false]; state["dc_rerolls"] = 2
-						state["dc_phase"] = "roll"; state["dc_msg"] = "点击骰子可保留，再点重掷或直接开牌。"; render_fn[0].call()
-					)
-					sync_d.call(int(state["dc_bet"]))
-					var go_row := HBoxContainer.new(); go_row.alignment = BoxContainer.ALIGNMENT_BEGIN; go_row.add_child(go)
-					ab["box"].add_child(kv); ab["box"].add_child(sl); ab["box"].add_child(row); ab["box"].add_child(go_row)
-				shell.body_vbox.add_child(ab["panel"])
+				shell.body_vbox.add_child(_make_bet_panel(state, "dc_bet", max_bet, "掷骰", func() -> void:
+					state["dc_p"] = roll_five.call(); state["dc_o1"] = roll_five.call(); state["dc_o2"] = roll_five.call()
+					state["dc_hold"] = [false, false, false, false, false]; state["dc_rerolls"] = 2
+					state["dc_phase"] = "roll"; state["dc_msg"] = ""; render_fn[0].call()
+				))
 			else:
-				var pbox := Uw2WorkbenchShell.make_action_box(10)
 				var prank := int(_eval_dice(state["dc_p"])[0])
-				pbox["box"].add_child(_make_portrait_badge(b.art, st_g, hid, "%s · %s" % [hero_name, HAND_NAMES[prank]], "赌注 %d 金币 · 剩余重掷 %d 次" % [int(state["dc_bet"]), int(state["dc_rerolls"])]))
+				var pbox := Uw2WorkbenchShell.make_action_box()
+				pbox["box"].add_child(_make_gambler_badge(Uw2WorkbenchShell.make_person_portrait(b.art, st_g, hid, 44, 54), "我方 %s  赌注 %d  重掷 %d" % [HAND_NAMES[prank], int(state["dc_bet"]), int(state["dc_rerolls"])]))
 				var drow := HBoxContainer.new(); drow.add_theme_constant_override("separation", 10)
 				var d_arr: Array = state["dc_p"]; var h_arr: Array = state["dc_hold"]
 				for i in range(5):
 					var idx := i
 					var is_held := bool(h_arr[i])
 					var btn := Button.new()
-					btn.custom_minimum_size = Vector2(78, 84)
+					btn.custom_minimum_size = Vector2(68, 68)
 					btn.disabled = str(state["dc_phase"]) != "roll"
-					Uw2WorkbenchShell.style_btn(btn, is_held)
+					btn.theme_type_variation = &"HeldDie" if is_held else &"GambleDie"
 					var vb_d := VBoxContainer.new()
 					vb_d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 					vb_d.alignment = BoxContainer.ALIGNMENT_CENTER
-					vb_d.add_theme_constant_override("separation", 6)
+					vb_d.add_theme_constant_override("separation", 2)
 					vb_d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 					var cc := CenterContainer.new(); cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-					cc.add_child(_DieFaceControl.new(int(d_arr[i]), is_held, 38.0))
+					cc.add_child(_DieFaceControl.new(int(d_arr[i]), is_held, 30.0))
 					var dlbl := Label.new()
 					dlbl.text = "保留" if is_held else "重掷"
 					dlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -381,17 +335,18 @@ static func run_gamble(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 
 				if str(state["dc_phase"]) == "done":
 					var obox := Uw2WorkbenchShell.make_action_box(8)
-					var o1_row := _make_composed_badge(b.art, int(opp1_face["type"]), int(opp1_face["parts"]), "对手 A · %s" % HAND_NAMES[int(_eval_dice(state["dc_o1"])[0])], "", 36, 44)
-					o1_row.get_child(o1_row.get_child_count() - 1).add_child(_make_dice_strip(state["dc_o1"], 22.0))
-					var o2_row := _make_composed_badge(b.art, int(opp2_face["type"]), int(opp2_face["parts"]), "对手 B · %s" % HAND_NAMES[int(_eval_dice(state["dc_o2"])[0])], "", 36, 44)
-					o2_row.get_child(o2_row.get_child_count() - 1).add_child(_make_dice_strip(state["dc_o2"], 22.0))
-					obox["box"].add_child(o1_row)
-					obox["box"].add_child(o2_row)
+					for opponent in [[opp1_face, "对手 A：", state["dc_o1"]], [opp2_face, "对手 B：", state["dc_o2"]]]:
+						var face: Dictionary = opponent[0]
+						var dice: Array = opponent[2]
+						var actor := _make_composed_badge(b.art, face, opponent[1], Vector2(40, 50))
+						actor.add_child(_make_dice_strip(dice, 22.0))
+						actor.add_child(Uw2Theme.make_label(HAND_NAMES[int(_eval_dice(dice)[0])], 14, true))
+						obox["box"].add_child(actor)
 					shell.body_vbox.add_child(obox["panel"])
 
 				var acts := HBoxContainer.new(); acts.add_theme_constant_override("separation", 10); acts.alignment = BoxContainer.ALIGNMENT_END
 				if str(state["dc_phase"]) == "roll":
-					var rr := Button.new(); rr.text = "重掷未保留"; Uw2WorkbenchShell.style_btn(rr); rr.disabled = int(state["dc_rerolls"]) <= 0
+					var rr := Uw2WorkbenchShell.make_action_button("重掷未保留", false); rr.disabled = int(state["dc_rerolls"]) <= 0
 					rr.pressed.connect(func() -> void:
 						if int(state["dc_rerolls"]) <= 0: return
 						for i in range(5):
@@ -400,11 +355,11 @@ static func run_gamble(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 						if int(state["dc_rerolls"]) <= 0: finish_dice.call()
 						else: render_fn[0].call()
 					)
-					var sh := Button.new(); sh.text = "开牌"; Uw2WorkbenchShell.style_btn(sh, true)
+					var sh := Uw2WorkbenchShell.make_action_button("开牌")
 					sh.pressed.connect(func() -> void: finish_dice.call())
 					acts.add_child(rr); acts.add_child(sh)
 				else:
-					var ag := Button.new(); ag.text = "再来一局"; Uw2WorkbenchShell.style_btn(ag, true)
+					var ag := Uw2WorkbenchShell.make_action_button("再来一局")
 					ag.pressed.connect(func() -> void: state["dc_phase"] = "bet"; state["dc_msg"] = "请下注后掷骰。"; render_fn[0].call())
 					acts.add_child(ag)
 				shell.body_vbox.add_child(acts)
@@ -414,7 +369,7 @@ static func run_gamble(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 	render_fn[0].call()
 	return shell
 
-static func _render_tavern_crew_tab(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, eco: Dictionary, fleet_now: Array, hired_now: bool, is_hire: bool, tab_label: String, state: Dictionary, on_panels: Callable, refresh: Callable) -> void:
+static func _render_tavern_crew_tab(shell: Uw2WorkbenchShell, summary: RichTextLabel, b: Uw2BuildingsLogic, eco: Dictionary, fleet_now: Array, hired_now: bool, is_hire: bool, state: Dictionary, on_panels: Callable, refresh: Callable) -> void:
 	var st := b.st
 	var ships := []
 	for slot in fleet_now:
@@ -438,18 +393,29 @@ static func _render_tavern_crew_tab(shell: Uw2WorkbenchShell, b: Uw2BuildingsLog
 	var lim := mini(by_money, mini(hire_limit, total_room)) if (is_hire and not hired_now and b.money >= 10) else 0
 	var dmap: Dictionary = state["hire_adds"] if is_hire else state["dismiss_subs"]
 
-	var head := Uw2WorkbenchShell.make_action_box(8)
+	var running := 0
+	for ship in ships:
+		var slot := int(ship["slot"])
+		var capacity := mini(int(ship["room"]), maxi(0, lim - running)) if is_hire else int(ship["cur"])
+		var count := clampi(int(dmap.get(slot, 0)), 0, capacity)
+		if count > 0:
+			dmap[slot] = count
+		else:
+			dmap.erase(slot)
+		running += count
+	var greeting: String = state["greeting"]
+	var speech: String = state["notice"] if not str(state["notice"]).is_empty() else greeting
 	if is_hire and not hired_now:
 		var msg_t := b.cap_msg(0x1D) if total_room == 0 else (b.cap_msg(0x1E) if b.money < 10 else ((b.cap_msg(0x1F) + " ") if b.tv_a < 30 else "") + "%s %s %s" % [b.cap_msg(0x79 if hire_limit >= 0x14 else (0x7A if hire_limit > 0 else 0x7B), [hire_limit]), b.cap_msg(0x7C, [wage]), b.cap_msg(0x7D, [lim])])
-		head["box"].add_child(Uw2WorkbenchShell.make_speech_box(msg_t.strip_edges()))
-	var sbar := HBoxContainer.new(); sbar.add_theme_constant_override("separation", 8); sbar.alignment = BoxContainer.ALIGNMENT_CENTER
-	var tl := Label.new()
-	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tl.add_theme_font_override("font", Uw2Theme.build_font(true)); tl.add_theme_font_size_override("font_size", 15)
-	sbar.add_child(tl)
+		speech = greeting + "\n" + msg_t.strip_edges() if not greeting.is_empty() and greeting != msg_t else msg_t.strip_edges()
+	shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(b.building_art_url(1), speech))
+	var sbar := shell.footer_right
+	shell.footer_bar.visible = true
 	var sync_crew_cards := [Callable()]
-	shell.bind_cleanup(sync_crew_cards)
+
 	if is_hire:
-		var fbtn := Button.new(); fbtn.text = "最大"; Uw2WorkbenchShell.style_btn(fbtn, false, true); fbtn.disabled = lim <= 0
+		var fbtn := Uw2WorkbenchShell.make_action_button("补满必要水手", false)
+		fbtn.disabled = lim <= 0
 		fbtn.pressed.connect(func() -> void:
 			dmap.clear(); var left_l := lim
 			for pass_idx in [0, 1]:
@@ -462,9 +428,9 @@ static func _render_tavern_crew_tab(shell: Uw2WorkbenchShell, b: Uw2BuildingsLog
 			sync_crew_cards[0].call()
 		)
 		sbar.add_child(fbtn)
-	var cbtn := Button.new(); cbtn.text = "0"; Uw2WorkbenchShell.style_btn(cbtn, false, true)
+	var cbtn := Uw2WorkbenchShell.make_action_button("重置分配", false)
 	cbtn.pressed.connect(func() -> void: dmap.clear(); sync_crew_cards[0].call())
-	var commit := Button.new(); commit.text = tab_label; Uw2WorkbenchShell.style_btn(commit, true)
+	var commit := Uw2WorkbenchShell.make_action_button("")
 	commit.pressed.connect(func() -> void:
 		var cur_tot := 0
 		for s in ships: cur_tot += int(dmap.get(int(s["slot"]), 0))
@@ -494,30 +460,79 @@ static func _render_tavern_crew_tab(shell: Uw2WorkbenchShell, b: Uw2BuildingsLog
 		refresh.call()
 	)
 	sbar.add_child(cbtn); sbar.add_child(commit)
-	head["box"].add_child(sbar); shell.body_vbox.add_child(head["panel"])
-
+	var frame := PanelContainer.new()
+	frame.theme_type_variation = &"PanelBoxInset"
+	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	frame.custom_minimum_size.y = 108
 	var ll := Uw2WorkbenchShell.make_list_scroll()
+	frame.add_child(ll["scroll"])
+	frame.tree_exiting.connect(func() -> void: sync_crew_cards.clear(), CONNECT_ONE_SHOT)
+	var ship_columns: Array[HBoxContainer] = []
 	var card_syncers: Array[Callable] = []
 	for s in ships:
 		var sl_i := int(s["slot"])
 		var cur_c := int(s["cur"]); var mx_c := int(s["ship"].get("maxCrew", 0)); var min_c := int(s["stype"].get("minCrew", 0))
 		var cur_mor := int(s["cs"].get("morale", 0))
-		var card := Uw2WorkbenchShell.make_action_box(6)
-		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 10); hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		var card := PanelContainer.new()
+		card.theme_type_variation = &"CrewRowOdd" if card_syncers.size() % 2 else &"CrewRowEven"
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		card.add_child(row)
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 12)
+		var info := HBoxContainer.new()
+		info.add_theme_constant_override("separation", 9)
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.size_flags_stretch_ratio = 1.35
+		ship_columns.append(info)
+		hb.add_child(info)
+		row.add_child(hb)
+		# Below the web breakpoint the ship occupies a full row. Keep the
+		# live slider and its draft in place when the window changes width.
+		row.resized.connect(func() -> void:
+			if not row.is_inside_tree(): return
+			var narrow := row.get_viewport_rect().size.x <= 820
+			var target: BoxContainer = row if narrow else hb
+			if info.get_parent() != target:
+				info.reparent(target, false)
+				target.move_child(info, 0)
+				hb.add_theme_constant_override("separation", 8 if narrow else 12)
+		)
 		var surl := b.art.ship_url(int(s["ship"].get("type", 0)))
 		if not surl.is_empty():
 			var stex := b.art.get_texture(surl)
 			if stex != null:
-				var sf := Uw2Theme.make_framed_image(stex, Vector2(56, 42), 6, 1, Color(0.604, 0.467, 0.220, 0.35), Uw2Theme.NAVY_SOFT, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
-				hb.add_child(sf["frame"])
-		var info_v := VBoxContainer.new(); info_v.custom_minimum_size = Vector2(268, 0); info_v.add_theme_constant_override("separation", 2)
-		var nl := Label.new(); nl.text = "%s（船长 %s）" % [str(s["name"]), str(s["cap"])]
-		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		nl.add_theme_font_override("font", Uw2Theme.build_font(true)); nl.add_theme_font_size_override("font_size", 14)
-		var sub_l := Label.new(); sub_l.add_theme_font_size_override("font_size", 12); sub_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		sub_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		info_v.add_child(nl); info_v.add_child(sub_l); hb.add_child(info_v)
-		var sl_c := HSlider.new(); sl_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sl_c.size_flags_vertical = Control.SIZE_SHRINK_CENTER; sl_c.step = 1
+				info.add_child(Uw2Theme.make_framed_image(stex, Vector2(44, 34), 2, 1)["frame"])
+		var meta := VBoxContainer.new()
+		meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		meta.add_theme_constant_override("separation", 3)
+		info.add_child(meta)
+		var names := HBoxContainer.new()
+		names.add_theme_constant_override("separation", 6)
+		var title := Uw2Theme.make_label(s["name"], 14, true)
+		names.add_child(title)
+		if card_syncers.is_empty():
+			names.add_child(Uw2WorkbenchShell.make_flag_pill())
+		meta.add_child(names)
+		var sub_l := Uw2Theme.make_label("", 12, true, Uw2Theme.INK_MUTED)
+		meta.add_child(sub_l)
+		var crew_bar := Uw2WorkbenchShell.make_bar(0, "red", 6) as ProgressBar
+		meta.add_child(crew_bar)
+		var ctrl := HBoxContainer.new()
+		ctrl.add_theme_constant_override("separation", 4)
+		ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ctrl.custom_minimum_size.x = 240
+		ctrl.size_flags_stretch_ratio = 1.45
+		ctrl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(ctrl)
+		var sl_c := HSlider.new()
+		sl_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl_c.custom_minimum_size.x = 60
+		sl_c.step = 1
+		var row_max := mini(int(s["room"]), lim) if is_hire else cur_c
+		sl_c.max_value = row_max
+		sl_c.editable = row_max > 0
+		sl_c.modulate.a = 1 if row_max > 0 else 0.45
 		var set_slot_v := func(nv_raw: int) -> void:
 			var other_tot := 0
 			for sx in ships:
@@ -531,18 +546,22 @@ static func _render_tavern_crew_tab(shell: Uw2WorkbenchShell, b: Uw2BuildingsLog
 		var st_neg := Uw2WorkbenchShell.make_stepper([
 			{"label": "-5", "on_click": func() -> void: set_slot_v.call(int(dmap.get(sl_i, 0)) - 5)},
 			{"label": "-1", "on_click": func() -> void: set_slot_v.call(int(dmap.get(sl_i, 0)) - 1)},
-		])
+		], true)
 		var st_pos := Uw2WorkbenchShell.make_stepper([
 			{"label": "+1", "on_click": func() -> void: set_slot_v.call(int(dmap.get(sl_i, 0)) + 1)},
 			{"label": "+5", "on_click": func() -> void: set_slot_v.call(int(dmap.get(sl_i, 0)) + 5)},
 			{"label": "满" if is_hire else "全", "on_click": func() -> void: set_slot_v.call(9999)},
-		])
+		], true)
 		var neg_btns: Array = st_neg.get_meta("step_buttons", [])
 		var pos_btns: Array = st_pos.get_meta("step_buttons", [])
-		var dv_l := Label.new(); dv_l.custom_minimum_size = Vector2(44, 0); dv_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var dv_l := Label.new(); dv_l.custom_minimum_size = Vector2(52, 0); dv_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		dv_l.add_theme_font_override("font", Uw2Theme.build_font(true)); dv_l.add_theme_font_size_override("font_size", 14)
-		hb.add_child(sl_c); hb.add_child(st_neg); hb.add_child(st_pos); hb.add_child(dv_l)
-		card["box"].add_child(hb); ll["list"].add_child(card["panel"])
+		dv_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		ctrl.add_child(st_neg)
+		ctrl.add_child(sl_c)
+		ctrl.add_child(st_pos)
+		hb.add_child(dv_l)
+		ll["list"].add_child(card)
 		card_syncers.append(func(tot_now: int) -> void:
 			var cur_v := int(dmap.get(sl_i, 0))
 			var avail_now := mini(int(s["room"]), maxi(0, lim - (tot_now - cur_v))) if is_hire else cur_c
@@ -555,25 +574,46 @@ static func _render_tavern_crew_tab(shell: Uw2WorkbenchShell, b: Uw2BuildingsLog
 			var next_mor := int((cur_v * 60 + cur_mor * cur_c) / next_c) if (is_hire and cur_v > 0 and next_c > 0) else (0 if (not is_hire and next_c == 0) else cur_mor)
 			var c_str := ("%d→%d/%d" % [cur_c, next_c, mx_c]) if cur_v > 0 else ("%d/%d" % [cur_c, mx_c])
 			var m_str := ("%d→%d" % [cur_mor, next_mor]) if next_mor != cur_mor else ("%d" % cur_mor)
-			sub_l.text = "水手 %s（必要 %d）· 士气 %s" % [c_str, min_c, m_str]
-			sl_c.min_value = 0; sl_c.max_value = maxi(1, avail_now); sl_c.set_value_no_signal(cur_v); sl_c.editable = avail_now > 0
+			sub_l.text = "水手 %s (必要 %d)  士气 %s" % [c_str, min_c, m_str]
+			crew_bar.value = roundf(100.0 * next_c / maxi(1, mx_c))
+			crew_bar.theme_type_variation = &"Uw2BarRed" if next_c < min_c else &"CrewBar"
+			sl_c.set_value_no_signal(cur_v)
 			for nb in neg_btns: (nb as Button).disabled = cur_v <= 0
 			for pb in pos_btns: (pb as Button).disabled = avail_now <= 0 or cur_v >= avail_now
 			dv_l.text = (("+%d" % cur_v) if is_hire else ("-%d" % cur_v)) if cur_v > 0 else "0"
-			dv_l.add_theme_color_override("font_color", Uw2Theme.SUCCESS_GREEN if (cur_v > 0 and is_hire) else (Uw2Theme.DANGER_RED if cur_v > 0 else Uw2Theme.INK_MUTED))
+			dv_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED if cur_v == 0 else (Uw2Theme.RARE_GOLD if is_hire else Uw2Theme.CREW_DISMISS))
 		)
 	sync_crew_cards[0] = func() -> void:
 		var tot_now := 0
 		for sx in ships: tot_now += int(dmap.get(int(sx["slot"]), 0))
-		tl.text = ("+%d（%s 金币）" % [tot_now, Uw2WorkbenchShell.fmt_num(tot_now * wage)]) if is_hire else "-%d" % tot_now
+		var prefix := str(state["notice"]) + "  " if state["notice"] != greeting and not str(state["notice"]).is_empty() else ""
+		summary.clear()
+		summary.add_text(prefix)
+		if is_hire:
+			summary.add_text("已分配 %d / %d 名  费用 " % [tot_now, lim])
+			summary.push_color(Uw2Theme.SECTION_GOLD)
+			summary.add_text(Uw2WorkbenchShell.fmt_num(tot_now * wage))
+			summary.pop()
+			summary.add_text(" 金币")
+			commit.text = "确认雇用水手"
+		else:
+			summary.add_text("待解雇水手 %d 名" % -tot_now)
+			commit.text = "确认解雇水手"
 		cbtn.disabled = tot_now <= 0
 		commit.disabled = tot_now <= 0 or (is_hire and lim <= 0)
 		for fn in card_syncers: fn.call(tot_now)
+		# Keep the sliders aligned and give the longest crew forecast room
+		# before assigning the remaining width to the flexible track.
+		var min_width := 250.0
+		for col in ship_columns:
+			min_width = maxf(min_width, col.get_minimum_size().x)
+		for col in ship_columns:
+			col.custom_minimum_size.x = min_width
 	sync_crew_cards[0].call()
-	shell.body_vbox.add_child(ll["scroll"])
+	shell.body_vbox.add_child(frame)
 
 static func _render_tavern_drink_tab(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, liq_idx: int, drink: String, drink_price: int, state: Dictionary, on_action: Callable) -> void:
-	var ab := Uw2WorkbenchShell.make_action_box(10)
+	var ab := Uw2WorkbenchShell.make_titled_panel("饮酒叙话", null, true, 7)
 	var budget := b.money % 10000
 	if b.money >= 10000: budget += 10000
 	@warning_ignore("integer_division")
@@ -587,7 +627,8 @@ static func _render_tavern_drink_tab(shell: Uw2WorkbenchShell, b: Uw2BuildingsLo
 	var rrow := HBoxContainer.new(); rrow.add_theme_constant_override("separation", 12)
 	var sl := HSlider.new(); sl.min_value = 0; sl.max_value = maxi(1, max_r); sl.value = int(state["rounds"]); sl.editable = max_r > 0
 	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var badge := Label.new(); badge.text = "%d 杯（%d 金币）" % [int(state["rounds"]), int(state["rounds"]) * drink_price]
+	var badge := Uw2Theme.make_label("", 14, true); badge.custom_minimum_size.x = 110; badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	badge.text = "%d 杯（%d 金币）" % [int(state["rounds"]), int(state["rounds"]) * drink_price]
 	sl.value_changed.connect(func(v: float) -> void: state["rounds"] = int(v); badge.text = "%d 杯（%d 金币）" % [int(v), int(v) * drink_price])
 	rrow.add_child(sl); rrow.add_child(badge); ab["box"].add_child(rrow)
 	var btn := Button.new(); btn.text = "请大家喝%s并打听传闻" % Uw2TextUtil.clean_text(drink); btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
@@ -596,7 +637,7 @@ static func _render_tavern_drink_tab(shell: Uw2WorkbenchShell, b: Uw2BuildingsLo
 		var r := int(state["rounds"]); if r <= 0: return
 		on_action.call({"type": "tavern_drink", "rounds": r, "price": drink_price}); shell.close()
 	)
-	ab["box"].add_child(btn); shell.body_vbox.add_child(ab["panel"])
+	Uw2WorkbenchShell.add_action_bar(ab, [btn]); shell.body_vbox.add_child(ab["panel"])
 
 static func _render_tavern_chat_tab(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, ex: Uw2BuildingsExtra, cmd: Uw2CommandsLogic, tab_label: String, state: Dictionary, on_action: Callable, refresh: Callable) -> void:
 	var st := b.st
@@ -605,75 +646,34 @@ static func _render_tavern_chat_tab(shell: Uw2WorkbenchShell, b: Uw2BuildingsLog
 	var chat_pid := int(state["chat_pid"])
 	if int(state["greet_pid"]) != chat_pid:
 		state["greet_pid"] = chat_pid; state["greet"] = ex.chat_intro_text(chat_pid) if chat_pid >= 0 else ""
-	var split := Uw2WorkbenchShell.make_split(0.32)
-	var lp := Uw2WorkbenchShell.make_pane(tab_label, 0.34)
+	var lp := Uw2WorkbenchShell.make_titled_panel(tab_label, null, false, 0, true)
 	if pids.is_empty():
-		lp["root"].add_child(Uw2WorkbenchShell.make_speech_box(b.cap_msg(0x26 if b.tv_a >= 50 else 0x27)))
-	else:
-		var ll := Uw2WorkbenchShell.make_list_scroll(); var roles := Uw2NameItems.crew_role_items()
-		var sel_btn: Button = null
-		for pid_v in pids:
-			var pid := int(pid_v); var pv := st.person(pid)
-			var g_n := Uw2TextUtil.clean_text(str(pv.get("givenName", "")))
-			var f_n := Uw2TextUtil.clean_text(str(pv.get("familyName", "")))
-			var nm := ("%s·%s" % [g_n, f_n]) if not f_n.is_empty() else g_n
-			var r_idx := int(pv.get("role", 0))
-			var role_s := Uw2TextUtil.clean_text(str(roles[r_idx])) if r_idx >= 0 and r_idx < roles.size() else ""
-			var btn := Uw2WorkbenchShell.make_row_card(pid == chat_pid, func() -> void: state["chat_pid"] = pid; refresh.call())
-			if pid == chat_pid:
-				sel_btn = btn
-			var hb := HBoxContainer.new(); hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-			hb.offset_left = 10; hb.offset_right = -10; hb.alignment = BoxContainer.ALIGNMENT_CENTER
-			hb.mouse_filter = Control.MOUSE_FILTER_IGNORE; hb.add_theme_constant_override("separation", 10)
-			hb.add_child(Uw2WorkbenchShell.make_person_portrait(b.art, st, pid, 36, 44))
-			var tv := VBoxContainer.new()
-			tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			tv.alignment = BoxContainer.ALIGNMENT_CENTER
-			tv.add_theme_constant_override("separation", 2)
-			tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var nml := Label.new(); nml.text = nm; nml.add_theme_font_override("font", Uw2Theme.build_font(true)); nml.add_theme_font_size_override("font_size", 14); nml.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			tv.add_child(nml)
-			if not role_s.is_empty():
-				var rml := Label.new(); rml.text = role_s; rml.add_theme_font_size_override("font_size", 12)
-				rml.add_theme_color_override("font_color", Uw2Theme.INK_MUTED); rml.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				tv.add_child(rml)
-			hb.add_child(tv)
-			btn.text = ""; btn.custom_minimum_size = Vector2(0, 62); btn.add_child(hb); ll["list"].add_child(btn)
-		lp["root"].add_child(ll["scroll"])
-		if sel_btn != null:
-			var sc_w: ScrollContainer = ll["scroll"]
-			var sb_ref: WeakRef = weakref(sel_btn)
-			var sc_ref: WeakRef = weakref(sc_w)
-			sc_w.tree_entered.connect(func() -> void:
-				var tr := sc_w.get_tree()
-				if tr != null:
-					tr.process_frame.connect(func() -> void:
-						var sc2 := sc_ref.get_ref() as ScrollContainer
-						var b2 := sb_ref.get_ref() as Control
-						if sc2 != null and b2 != null and sc2.is_inside_tree() and b2.is_inside_tree():
-							sc2.ensure_control_visible(b2)
-					, CONNECT_ONE_SHOT)
-			, CONNECT_ONE_SHOT)
-	var rp := Uw2WorkbenchShell.make_pane("", 0.66)
-	if chat_pid >= 0:
-		var same_f := int(st.hero_person().get("fleet", 0)) == int(st.person(chat_pid).get("fleet", Uw2Flags.PersonFleet["NONE"]))
-		var lbls := Uw2MenuItems.get_menu(Uw2Flags.MenuId["TAVERN_CHAT"])
-		var acts := []
-		if not same_f:
-			acts = [
-				{"label": str(lbls[0]), "primary": true, "on_click": func() -> void: on_action.call({"type": "tavern_talk", "pid": chat_pid, "action": "treat"}); shell.close()},
-				{"label": str(lbls[1]), "on_click": func() -> void: on_action.call({"type": "tavern_talk", "pid": chat_pid, "action": "info"}); shell.close()},
-				{"label": str(lbls[2]), "on_click": func() -> void: on_action.call({"type": "tavern_talk", "pid": chat_pid, "action": "hire"}); shell.close()},
-			]
-		rp["root"].add_child(Uw2InnUI.render_person_stat_card(b, cmd, chat_pid, str(state["greet"]), acts))
-	split.add_child(lp["root"]); split.add_child(rp["root"]); shell.body_vbox.add_child(split)
+		lp["box"].add_child(Uw2WorkbenchShell.make_empty_box(b.cap_msg(0x26 if b.tv_a >= 50 else 0x27)))
+		shell.body_vbox.add_child(lp["panel"])
+		return
+	lp["box"].add_child(Uw2InfoModal.make_person_list(cmd, pids, chat_pid, func(selected: int) -> void:
+		state["chat_pid"] = selected
+		refresh.call()
+	))
+	var same_f := int(st.hero_person().get("fleet", 0)) == int(st.person(chat_pid).get("fleet", Uw2Flags.PersonFleet["NONE"]))
+	var lbls := Uw2MenuItems.get_menu(Uw2Flags.MenuId["TAVERN_CHAT"])
+	var acts := []
+	if not same_f:
+		acts = [
+			{"label": str(lbls[0]), "primary": true, "on_click": func() -> void: on_action.call({"type": "tavern_talk", "pid": chat_pid, "action": "treat"}); shell.close()},
+			{"label": str(lbls[1]), "on_click": func() -> void: on_action.call({"type": "tavern_talk", "pid": chat_pid, "action": "info"}); shell.close()},
+			{"label": str(lbls[2]), "on_click": func() -> void: on_action.call({"type": "tavern_talk", "pid": chat_pid, "action": "hire"}); shell.close()},
+		]
+	shell.body_vbox.add_child(Uw2InfoModal.make_person_detail(cmd, chat_pid, str(state["greet"]), acts, lp["panel"]))
+	shell.ensure_selected_row_visible.call_deferred()
 
 static func run_tavern(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsExtra, cmd: Uw2CommandsLogic, drink: String, on_panels: Callable, on_action: Callable, persist: Dictionary = {}) -> Uw2WorkbenchShell:
 	var st := b.st
 	var port_name := Uw2TextUtil.clean_text(str(st.port(b.port_id).get("name", "")))
-	var shell := Uw2WorkbenchShell.new("%s · 酒馆" % port_name, "wide", b.building_art_url(1))
+	var shell := Uw2WorkbenchShell.new("%s · 酒馆" % port_name, "wide", "")
 	var money_pill := shell.add_header_pill("")
+	var art_url := b.building_art_url(1)
+	var greeting := b.cap_msg(0x12, [drink])
 	var tabs := ["水手雇用", "水手解雇", "饮酒叙话", "与航海者闲聊", "酒吧女郎", "赌博"]
 	var eco := st.get_port_economy(b.port_id)
 	var liq_idx := int(eco.get("liquor", 0))
@@ -683,7 +683,7 @@ static func run_tavern(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 	if persist.is_empty():
 		persist["tab"] = 0 if (has_fleet and not hired_today) else 2
 		persist["rounds"] = 1
-		persist["notice"] = b.cap_msg(0x12, [drink])
+		persist["notice"] = greeting
 		persist["chat_pid"] = -1
 		persist["greet_pid"] = -1
 		persist["greet"] = ""
@@ -699,17 +699,32 @@ static func run_tavern(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 		persist["bm_shared"] = {}
 		persist["bm_resp"] = ["", "", "", ""]
 	var state := persist
+	state["greeting"] = greeting
+	var summary := RichTextLabel.new()
+	summary.fit_content = true
+	summary.scroll_active = false
+	summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	summary.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	summary.add_theme_font_override("normal_font", Uw2Theme.build_font(true))
+	summary.add_theme_font_size_override("normal_font_size", 13)
+	summary.add_theme_color_override("default_color", Uw2Theme.INK_DARK)
+	shell.toast_lbl.add_sibling(summary)
 
 	var render_fn := [Callable()]
 	shell.bind_cleanup(render_fn)
 	render_fn[0] = func() -> void:
 		Uw2WorkbenchShell.set_header_pill(money_pill, Uw2WorkbenchShell.fmt_money_pill(b.money))
-		shell.set_toast(str(state["notice"]), true)
+		for action in shell.footer_right.get_children():
+			shell.footer_right.remove_child(action)
+			action.queue_free()
+		shell.set_toast("" if int(state["tab"]) != 4 or state["notice"] == greeting else state["notice"])
 		var hired_now := (int(st.get_global("dailyFlags", 0)) & Uw2Flags.DailyFlag["HIRED_SAILORS"]) != 0
 		var fleet_now := b.fleet_slots()
 		var has_fl := not fleet_now.is_empty()
 		var has_girl := b.girl != 0
 		var tab := int(state["tab"])
+		summary.visible = tab in [0, 1]
+		shell.toast_lbl.visible = not summary.visible
 		var specs := []
 		for i in range(tabs.size()):
 			var idx := i
@@ -733,8 +748,10 @@ static func run_tavern(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 			shell.set_scroll_scope("barmaid:%d" % int(state["bm_view"]))
 		shell.clear_body()
 
+		if tab in [2, 3, 5]:
+			shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(art_url, state["notice"] if not str(state["notice"]).is_empty() else greeting))
 		if tab == 0 or tab == 1:
-			_render_tavern_crew_tab(shell, b, eco, fleet_now, hired_now, tab == 0, tabs[tab], state, on_panels, render_fn[0])
+			_render_tavern_crew_tab(shell, summary, b, eco, fleet_now, hired_now, tab == 0, state, on_panels, render_fn[0])
 		elif tab == 2:
 			_render_tavern_drink_tab(shell, b, liq_idx, drink, drink_price, state, on_action)
 		elif tab == 3:
@@ -742,10 +759,10 @@ static func run_tavern(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 		elif tab == 4:
 			_mount_barmaid_view(shell, b, ex, state, render_fn[0])
 		else:
-			var ab := Uw2WorkbenchShell.make_action_box(10)
+			var ab := Uw2WorkbenchShell.make_titled_panel(tabs[5], null, true, 0, true)
 			var btn := Button.new(); btn.text = "赌博"; btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
 			btn.pressed.connect(func() -> void: on_action.call({"type": "tavern_gamble"}); shell.close())
-			ab["box"].add_child(btn); shell.body_vbox.add_child(ab["panel"])
+			Uw2WorkbenchShell.add_action_bar(ab, [btn]); shell.body_vbox.add_child(ab["panel"])
 
 	shell.set_callbacks(func() -> void: shell.close(); if on_panels.is_valid(): on_panels.call(), func() -> bool:
 		if int(state["tab"]) == 4 and state["bm_survey"] != null:
@@ -765,7 +782,7 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 	if not purl.is_empty():
 		var tex := b.art.get_texture(purl)
 		if tex != null:
-			var pf := Uw2Theme.make_framed_image(tex, Vector2(68, 85), 6, 2)
+			var pf := Uw2Theme.make_framed_image(tex, Vector2(68, 85), 2, 2)
 			head.add_child(pf["frame"])
 	var ident := VBoxContainer.new(); ident.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ident.add_theme_constant_override("separation", 6)
 	var qv: Variant = girl.get("quest", null)
@@ -775,12 +792,12 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 		var qn := int(qv) & Uw2Flags.BarmaidQuest["NATION_MASK"]; var qk := int(qv) >> Uw2Flags.BarmaidQuest["KIND_SHIFT"]
 		var kinds := ex.survey_fleet_kinds(qn)
 		var qd := int(girl.get("questDays", 0)) if girl.get("questDays", null) != null else 0
-		q_txt = "%s · %s · %s" % [b.nation_name(qn), str(kinds[qk]) if qk < kinds.size() else "", ("剩余 %d 天" % qd) if qd > 0 else "报告可领取"]
+		q_txt = "%s %s %s" % [b.nation_name(qn), str(kinds[qk]) if qk < kinds.size() else "", ("剩余 %d 天" % qd) if qd > 0 else "报告可领取"]
 	var nm := Label.new(); nm.text = Uw2TextUtil.clean_text(str(girl.get("name", "")))
 	nm.add_theme_font_override("font", Uw2Theme.build_font(true)); nm.add_theme_font_size_override("font_size", 17)
 	var aff_lbl := Label.new(); aff_lbl.text = "好感 %d / 100" % int(girl.get("affection", 0))
 	aff_lbl.add_theme_font_size_override("font_size", 13); aff_lbl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-	var q_sub := Label.new(); q_sub.text = "委托调查 · %s" % q_txt
+	var q_sub := Label.new(); q_sub.text = "委托调查：%s" % q_txt
 	q_sub.add_theme_font_size_override("font_size", 12); q_sub.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	ident.add_child(nm)
 	ident.add_child(aff_lbl)
@@ -813,19 +830,22 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 	prof["box"].add_child(nav); shell.body_vbox.add_child(prof["panel"])
 
 	var split := Uw2WorkbenchShell.make_split(0.38)
-	var lp := Uw2WorkbenchShell.make_pane(str(labels[view]), 0.38); var ll := Uw2WorkbenchShell.make_list_scroll()
-	var rp := Uw2WorkbenchShell.make_pane("", 0.62); var det := Uw2WorkbenchShell.make_action_box(8)
+	var lp := Uw2WorkbenchShell.make_titled_panel(str(labels[view]), null, false, 4, true)
+	var lp_panel: PanelContainer = lp["panel"]
+	lp_panel.size_flags_stretch_ratio = 0.38
+	var ll := Uw2WorkbenchShell.make_list_scroll()
+	var det := Uw2WorkbenchShell.make_titled_panel("详情", null, false, 8)
+	var rp_panel: PanelContainer = det["panel"]
+	rp_panel.size_flags_stretch_ratio = 0.62
 	var resp: Array = state["bm_resp"]; var shared: Dictionary = state["bm_shared"]
 
 	if state["bm_survey"] != null:
 		var sv: Dictionary = state["bm_survey"]
 		var nat: Variant = sv.get("nation", null)
 		var choices: Array = Uw2NameCatalog.COUNTRIES if nat == null else ex.survey_fleet_kinds(int(nat))
-		if nat != null:
-			var nhead := HBoxContainer.new(); nhead.add_theme_constant_override("separation", 8)
-			nhead.add_child(Uw2WorkbenchShell.make_pill("已选国家：%s" % b.nation_name(int(nat)), "gold"))
-			det["box"].add_child(nhead)
 		det["box"].add_child(Uw2WorkbenchShell.make_speech_box(b.cap_msg(0x216 if nat == null else 0x217)))
+		if nat != null:
+			det["box"].add_child(Uw2Theme.make_label(b.nation_name(int(nat)), 16, true))
 		for i in range(choices.size()):
 			var ci := i
 			var btn := Uw2WorkbenchShell.make_row_card(false, func() -> void:
@@ -855,7 +875,7 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 			if not du.is_empty():
 				var dtex := b.art.get_texture(du)
 				if dtex != null:
-					var df := Uw2Theme.make_framed_image(dtex, Vector2(76, 76), 8, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 4)
+					var df := Uw2Theme.make_framed_image(dtex, Vector2(76, 76), 5, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 4)
 					df["frame"].size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 					d_head.add_child(df["frame"])
 			var d_meta := VBoxContainer.new(); d_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL; d_meta.add_theme_constant_override("separation", 6)
@@ -863,7 +883,7 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 			var d_tags := HFlowContainer.new(); d_tags.add_theme_constant_override("h_separation", 6); d_tags.add_theme_constant_override("v_separation", 4)
 			if not str(dd.get("category", "")).is_empty(): d_tags.add_child(Uw2WorkbenchShell.make_pill(str(dd["category"])))
 			d_tags.add_child(Uw2WorkbenchShell.make_pill(str(dd.get("importance", "")), "gold"))
-			d_tags.add_child(Uw2WorkbenchShell.make_pill("本次酒馆内已分享" if shared.has(sel_d) else "未分享", "ok" if shared.has(sel_d) else ""))
+			d_tags.add_child(Uw2WorkbenchShell.make_pill("本次酒馆内已分享" if shared.has(sel_d) else "本次酒馆内未分享", "ok" if shared.has(sel_d) else ""))
 			d_meta.add_child(d_tl); d_meta.add_child(d_tags)
 			if not str(dd.get("description", "")).is_empty():
 				var dl := Label.new(); dl.text = str(dd["description"]); dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; dl.add_theme_font_size_override("font_size", 13)
@@ -906,12 +926,12 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 			if not gu.is_empty():
 				var gtex := b.art.get_texture(gu)
 				if gtex != null:
-					var gf := Uw2Theme.make_framed_image(gtex, Vector2(68, 68), 8, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 4)
+					var gf := Uw2Theme.make_framed_image(gtex, Vector2(68, 68), 5, 2, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 4)
 					gf["frame"].size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 					g_head.add_child(gf["frame"])
 			var g_meta := VBoxContainer.new(); g_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL; g_meta.add_theme_constant_override("separation", 4)
 			var g_tl := Label.new(); g_tl.text = Uw2TextUtil.clean_text(str(g_item.get("name", ""))); g_tl.add_theme_font_override("font", Uw2Theme.build_font(true)); g_tl.add_theme_font_size_override("font_size", 16)
-			var g_sub := Label.new(); g_sub.text = "持有 %d 件 · 赠送消耗 1 件 · 好感 +%d" % [int(stock.get(sel_g, 0)), mini(int(eff["add"]), maxi(0, 100 - int(girl.get("affection", 0))))]
+			var g_sub := Label.new(); g_sub.text = "好感 +%d" % mini(int(eff["add"]), maxi(0, 100 - int(girl.get("affection", 0))))
 			g_sub.add_theme_font_size_override("font_size", 12); g_sub.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 			var gl_t := Label.new(); gl_t.text = "\n".join(ex.item_info_lines(sel_g, 0)); gl_t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; gl_t.add_theme_font_size_override("font_size", 13)
 			g_meta.add_child(g_tl); g_meta.add_child(g_sub); g_meta.add_child(gl_t); g_head.add_child(g_meta)
@@ -969,5 +989,5 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 	if state["bm_survey"] == null:
 		var rtxt := str(resp[view]) if not str(resp[view]).is_empty() else (b.cap_msg(0x18E) if view == 3 else "")
 		if not rtxt.is_empty(): det["box"].add_child(Uw2WorkbenchShell.make_speech_box(rtxt))
-	lp["root"].add_child(ll["scroll"]); rp["root"].add_child(det["panel"])
-	split.add_child(lp["root"]); split.add_child(rp["root"]); shell.body_vbox.add_child(split)
+	lp["box"].add_child(ll["scroll"])
+	split.add_child(lp_panel); split.add_child(rp_panel); shell.body_vbox.add_child(split)

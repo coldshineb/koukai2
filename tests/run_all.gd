@@ -416,14 +416,14 @@ func _run_suite() -> void:
 	check(all_npcs_on_road, "Port NPCs stay strictly on road tiles & clear of doors across Lisbon & Istanbul (50 ticks)")
 
 	var th_chk := Uw2Theme.build_theme()
-	check(th_chk.get_color("font_hover_pressed_color", "Button") == Uw2Theme.INK_DARK, "Uw2Theme sets non-white default Button font_hover_pressed_color")
+	check(th_chk.get_color("font_hover_pressed_color", "Button") == Color("#241506"), "Uw2Theme sets non-white default Button font_hover_pressed_color")
 	var ui_host2 := Control.new()
 	ui_host2.theme = th_chk
 	root.add_child(ui_host2)
 	var btn_chk := Button.new()
 	Uw2WorkbenchShell.style_btn(btn_chk, false, true)
 	ui_host2.add_child(btn_chk)
-	check(btn_chk.get_theme_color("font_hover_pressed_color") == Uw2Theme.INK_DARK, "Uw2WorkbenchShell.style_btn sets non-white font_hover_pressed_color")
+	check(btn_chk.get_theme_color("font_hover_pressed_color") == Color("#241506"), "Uw2WorkbenchShell.style_btn sets non-white font_hover_pressed_color")
 	btn_chk.queue_free()
 	var sh_chk := Uw2WorkbenchShell.new("Test", "sm", "", true)
 	ui_host2.add_child(sh_chk)
@@ -938,9 +938,9 @@ func _run_suite() -> void:
 		ch2_sea.dock_at(0)
 
 		var j3_th := Uw2Theme.build_theme()
-		var j3_le_n := j3_th.get_stylebox("normal", "LineEdit") as StyleBoxFlat
-		var j3_le_ro := j3_th.get_stylebox("read_only", "LineEdit") as StyleBoxFlat
-		check(j3_le_n != null and j3_le_ro != null and j3_le_n.content_margin_top >= 5.0 and j3_le_n.content_margin_top <= 8.0 and j3_le_ro.content_margin_top == j3_le_n.content_margin_top and j3_th.get_font_size("font_size", "LineEdit") == 14, "Uw2Theme LineEdit matches Vite .uw2-input padding (6px 12px) and 14px font")
+		var j3_le_n := j3_th.get_stylebox("normal", "LineEdit") as StyleBoxTexture
+		var j3_le_ro := j3_th.get_stylebox("read_only", "LineEdit") as StyleBoxTexture
+		check(j3_le_n != null and j3_le_ro != null and j3_le_n.content_margin_top == 5 and j3_le_n.content_margin_left == 11 and j3_le_ro.content_margin_top == 5 and j3_th.get_font_size("font_size", "LineEdit") == 14, "Vite input has gradient, 4x10 padding plus border, and 14px font")
 		var j3_btn := Button.new()
 		Uw2WorkbenchShell.style_btn(j3_btn, true, true)
 		check(j3_btn.size_flags_vertical == Control.SIZE_SHRINK_CENTER and j3_btn.custom_minimum_size.y <= 28.0, "Uw2WorkbenchShell.style_btn enforces SIZE_SHRINK_CENTER and compact height")
@@ -958,32 +958,32 @@ func _run_suite() -> void:
 		var j4_danger := Button.new()
 		Uw2WorkbenchShell.style_btn(j4_danger, false, false, true)
 		j4_theme_host.add_child(j4_danger)
-		var j4_dh := j4_danger.get_theme_stylebox("hover") as StyleBoxFlat
-		var j4_dp := j4_danger.get_theme_stylebox("pressed") as StyleBoxFlat
-		check(j4_dh != null and j4_dh.bg_color.a >= 0.95 and j4_dh.bg_color.r > j4_dh.bg_color.g + 0.04 and j4_dp != null and j4_dp.bg_color == j4_dh.bg_color and j4_danger.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "Danger button hover is soft red (not gold), pressed matches hover (no darkening), and uses pointing cursor")
+		var j4_dh := j4_danger.get_theme_stylebox("hover") as StyleBoxTexture
+		var j4_dp := j4_danger.get_theme_stylebox("pressed") as StyleBoxTexture
+		check(j4_dh != null and j4_dp == j4_dh and j4_danger.get_theme_color("font_hover_color") == Color("#fff4ef") and j4_danger.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "Danger uses the light-on-red gradient and pointing cursor")
 
 		var j4_norm := Button.new()
 		Uw2WorkbenchShell.style_btn(j4_norm, false, false, false)
 		j4_theme_host.add_child(j4_norm)
-		var j4_nh := j4_norm.get_theme_stylebox("hover") as StyleBoxFlat
-		var j4_np := j4_norm.get_theme_stylebox("pressed") as StyleBoxFlat
-		check(j4_nh != null and j4_nh.bg_color.a >= 0.95 and j4_np != null and j4_np.bg_color == j4_nh.bg_color and j4_norm.get_theme_stylebox("hover_pressed") == j4_nh and j4_norm.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "Normal modal button hover is opaque warm gold, pressed/hover_pressed match hover (no darkening), and pointing cursor")
+		var j4_nh := j4_norm.get_theme_stylebox("hover") as StyleBoxTexture
+		var j4_np := j4_norm.get_theme_stylebox("pressed") as StyleBoxTexture
+		check(j4_nh != null and j4_np != null and j4_np != j4_nh and j4_norm.get_theme_stylebox("hover_pressed") == j4_np and j4_norm.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "Modal secondary button has separate raised hover and inset pressed surfaces")
 
 		var j4_tbtn := Button.new()
 		Uw2Theme.style_button(j4_tbtn, false)
 		j4_theme_host.add_child(j4_tbtn)
-		var j4_tn := j4_tbtn.get_theme_stylebox("normal") as StyleBoxFlat
-		var j4_th := j4_tbtn.get_theme_stylebox("hover") as StyleBoxFlat
-		check(j4_tn != null and j4_th != null and j4_th.bg_color.b < j4_tn.bg_color.b - 0.10 and j4_tbtn.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "Uw2Theme.style_button non-primary hover shifts clearly to warm gold with pointing cursor")
+		var j4_tn := j4_tbtn.get_theme_stylebox("normal") as StyleBoxTexture
+		var j4_th := j4_tbtn.get_theme_stylebox("hover") as StyleBoxTexture
+		check(j4_tn != null and j4_th != null and j4_tn.texture != j4_th.texture and j4_th.texture == j4_nh.texture and j4_tbtn.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "Native dialog and workbench controls share the secondary hover face and pointing cursor")
 
 		var j4_stp := Uw2WorkbenchShell.make_stepper([{"label": "1x", "active": true}, {"label": "2x", "active": false}])
 		j4_theme_host.add_child(j4_stp)
 		var j4_sbs: Array = j4_stp.get_meta("step_buttons", [])
 		var j4_act_b := j4_sbs[0] as Button
-		var j4_sn := j4_act_b.get_theme_stylebox("normal") as StyleBoxFlat
-		var j4_sh := j4_act_b.get_theme_stylebox("hover") as StyleBoxFlat
-		var j4_sp := j4_act_b.get_theme_stylebox("pressed") as StyleBoxFlat
-		check(j4_sn != null and j4_sh != null and j4_sp != null and j4_sh.bg_color.a > j4_sn.bg_color.a and j4_sp == j4_sh and j4_act_b.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "Active stepper hover brightens/strengthens over normal and keeps pressed == hover (no click darkening)")
+		var j4_sn := j4_act_b.get_theme_stylebox("normal") as StyleBoxTexture
+		var j4_sh := j4_act_b.get_theme_stylebox("hover") as StyleBoxTexture
+		var j4_sp := j4_act_b.get_theme_stylebox("pressed") as StyleBoxTexture
+		check(j4_sn != null and j4_sh != null and j4_sn != j4_sh and j4_sp == j4_sh and j4_act_b.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND and j4_act_b.get_parent().get_theme_constant("separation") == 3, "Active stepper retains its highlight and individual 3px gaps")
 
 		var j4_rc := Uw2WorkbenchShell.make_row_card(false)
 		j4_theme_host.add_child(j4_rc)
@@ -1194,7 +1194,7 @@ func _run_suite() -> void:
 		Uw2BattleHud._style_sig_pill_btn(k_sb1, "is-on")
 		Uw2BattleHud._style_sig_pill_btn(k_sb2, "is-on")
 		ui_host2.add_child(k_sb1); ui_host2.add_child(k_sb2)
-		check(k_sb1.get_theme_stylebox("normal") == k_sb2.get_theme_stylebox("normal"), "Uw2BattleHud reuses unified Theme signal pill StyleBoxFlat")
+		check(k_sb1.get_theme_stylebox("normal") == k_sb2.get_theme_stylebox("normal"), "Uw2BattleHud reuses the shared signal button surface")
 		k_sb1.queue_free(); k_sb2.queue_free()
 		check(Uw2WorkbenchHost.should_palace_arrest(ch2_st, 2, 50, 90), "Palace arrests hostile non-disguised hero when standing <= 80 and roll > standing")
 		check(not Uw2WorkbenchHost.should_palace_arrest(ch2_st, 2, 50, 40), "Palace skips arrest when roll <= standing")
@@ -1882,8 +1882,8 @@ func _run_suite() -> void:
 			and o_th.get_stylebox("panel", "HudCard") is StyleBoxTexture
 			and o_th.get_stylebox("panel", "DialogCard") is StyleBoxTexture
 			and o_th.get_stylebox("panel", "NoticeInfo") is StyleBoxTexture
-			and o_th.get_stylebox("fill", "Uw2BarGold") is StyleBoxFlat,
-			"Uw2Theme upgrades buttons/panels to StyleBoxTexture gradients and Uw2BarGold to clean StyleBoxFlat"
+			and o_th.get_stylebox("fill", "Uw2BarGold") is StyleBoxTexture,
+			"Uw2Theme upgrades buttons/panels to StyleBoxTexture gradients and Uw2BarGold to a vertical gradient"
 		)
 		var o_shimmer := ResourceLoader.load("res://src/renderer/shaders/title_gold_shimmer.gdshader")
 		check(o_shimmer is Shader, "title_gold_shimmer.gdshader loads cleanly as Shader")
@@ -1941,9 +1941,12 @@ func _run_suite() -> void:
 		)
 		var p_eq_sb := o_th.get_stylebox("panel", "EquipSlotFilled") as StyleBoxFlat
 		check(p_eq_sb != null and p_eq_sb.bg_color.r > 0.90 and p_eq_sb.bg_color.g > 0.85 and p_eq_sb.bg_color.b > 0.65, "EquipSlotFilled uses warm gold-cream background (never red)")
-		check(o_th.get_stylebox("panel", "EmptyDashedBox") is StyleBoxTexture, "EmptyDashedBox registers dashed SVG border StyleBoxTexture")
+		var p_empty := Uw2WorkbenchShell.make_empty_box("空舱")
+		var p_empty_face := o_th.get_stylebox("panel", "EmptyDashedBox") as StyleBoxFlat
+		check(p_empty_face != null and p_empty_face.border_width_left == 0 and p_empty.draw.is_connected(Uw2Theme.draw_empty_frame.bind(p_empty)), "Empty cards draw their dashed border at the final panel size without a second frame")
+		p_empty.free()
 		var p_tut_act := o_th.get_stylebox("normal", "TutListItemActive") as StyleBoxFlat
-		check(p_tut_act != null and p_tut_act.bg_color.is_equal_approx(Color("#142847")), "TutListItemActive uses Vite dark navy #142847")
+		check(p_tut_act != null and p_tut_act.bg_color.is_equal_approx(Color("#142847")) and p_tut_act.corner_radius_top_left == 0, "Tutorial navigation uses a square navy selection")
 		var p_ctx_sb := o_th.get_stylebox("panel", "EditContextMenu") as StyleBoxFlat
 		check(p_ctx_sb != null and p_ctx_sb.bg_color.b > p_ctx_sb.bg_color.r and p_ctx_sb.border_color.r > 0.70, "EditContextMenu uses Vite dark-navy panel with gold border")
 
@@ -1959,7 +1962,7 @@ func _run_suite() -> void:
 		var p_vs_grab := o_th.get_stylebox("grabber", "VScrollBar")
 		var p_hs_grab := o_th.get_stylebox("grabber", "HScrollBar")
 		check(p_vs_grab is StyleBoxFlat and p_hs_grab is StyleBoxFlat, "VScrollBar/HScrollBar grabbers use crisp StyleBoxFlat (prevent overflow clipping)")
-		var p_btn_n := o_th.get_stylebox("normal", "Button") as StyleBoxFlat
+		var p_btn_n := o_th.get_stylebox("normal", "Button") as StyleBoxTexture
 		var p_pri_n := o_th.get_stylebox("normal", "PrimaryButton") as StyleBoxTexture
 		check(
 			p_btn_n != null and p_pri_n != null
@@ -1974,13 +1977,13 @@ func _run_suite() -> void:
 		check(p_yn_btns.size() == 2 and p_yn_btns[0].custom_minimum_size.y == 36.0 and p_yn_btns[1].custom_minimum_size.y == 36.0, "Uw2DialogCard enforces identical 36px height on action buttons")
 		p_dc.queue_free()
 
-		# P3. WorkbenchShell center holder & list scroll right padding
+		# P3. WorkbenchShell center holder & full-width rows
 		var p_sh := Uw2WorkbenchShell.new("居中测试", "wide", "", true)
 		ui_host2.add_child(p_sh)
 		check(p_sh._center_holder != null and p_sh.modal_panel.get_parent() == p_sh._center_holder, "Uw2WorkbenchShell tracks _center_holder for safe open animation")
 		var p_lsc := Uw2WorkbenchShell.make_list_scroll()
-		var p_lpad := (p_lsc["scroll"] as ScrollContainer).get_child(0) as MarginContainer
-		check(p_lpad != null and p_lpad.get_theme_constant("margin_right") >= 6, "make_list_scroll adds right margin so scrollbar never clips against container edge")
+		var p_list: VBoxContainer = p_lsc["list"]
+		check(p_list.get_parent() == p_lsc["scroll"] and p_list.size_flags_horizontal == Control.SIZE_EXPAND_FILL and p_list.get_theme_constant("separation") == 0, "Lists fill the scroll viewport without a reserved gutter or row spacing")
 		p_sh.close()
 		p_lsc["scroll"].free()
 
@@ -2030,7 +2033,7 @@ func _run_suite() -> void:
 						break
 		check(p_has_vorbis, "gaiden/video/open.ogv embeds Vorbis audio track")
 
-		# P7. Wharf uses compact SpinBox + load pill; Shipyard design removes (min..max) spam
+		# P7. Wharf uses compact numeric fields + load pill; Shipyard design removes (min..max) spam
 		var p_wh_st := Uw2GameState.from_named_world(uw2_world)
 		Uw2NewGame.init_new_game(p_wh_st, Uw2Rng.new(9))
 		var p_wh_s0 := Uw2WorldHelpers.hero_ship_slot(p_wh_st, 0)
@@ -2044,8 +2047,8 @@ func _run_suite() -> void:
 		var p_wh_sea := Uw2SeaScene.new(p_wh_st, art, msgs, null, Uw2Rng.new(9), p_wh_ps, Uw2Prefs.new())
 		var p_wh_cmd := Uw2CommandsLogic.new(p_wh_sea.buildings)
 		var p_wh_sh := Uw2WharfUI.run_wharf(ui_host2, p_wh_sea.buildings, p_wh_cmd, func(): pass, func(_d, _cb): pass)
-		var p_spins := p_wh_sh.find_children("*", "SpinBox", true, false)
-		check(p_spins.size() >= 4 and (p_spins[0] as SpinBox).custom_minimum_size.x <= 80.0, "Wharf renders compact SpinBox supply inputs (<=80px wide, count=%d)" % p_spins.size())
+		var p_fields := p_wh_sh.find_children("*", "LineEdit", true, false)
+		check(p_fields.size() >= 4 and p_fields[0].theme_type_variation == &"SmallNumber" and p_fields[0].custom_minimum_size.x == 62 and p_wh_sh.find_children("*", "SpinBox", true, false).is_empty(), "Wharf uses compact numeric fields without native spin arrows")
 		p_wh_sh.close()
 
 		var p_sy_sh := Uw2ShipyardUI.run_shipyard(ui_host2, p_wh_sea.buildings, func(): pass, func(_a): pass)
@@ -2194,7 +2197,9 @@ func _run_suite() -> void:
 		var r_scpd := r_th.get_stylebox("disabled", "SeaCmdButtonPrimary") as StyleBoxFlat
 		check(r_scd != null and r_scd.bg_color.a >= 0.99 and r_scpd != null and r_scpd.bg_color.a >= 0.99, "M2 SeaCmdButton disabled styleboxes are opaque pre-composited")
 		check(r_th.get_stylebox("panel", "TooltipPanel") != null and r_th.get_color("font_color", "TooltipLabel") != Color.BLACK, "B7 Custom dark-navy/gold TooltipPanel & TooltipLabel registered")
-		check(r_th.get_stylebox("fill", "Uw2BarGold") is StyleBoxFlat and r_th.get_stylebox("fill", "Uw2BarGreen") is StyleBoxFlat and r_th.get_stylebox("fill", "Uw2BarRed") is StyleBoxFlat, "B8 ProgressBar fills use crisp StyleBoxFlat (no 9-slice pinching)")
+		for bar_key in ["Uw2BarGold", "Uw2BarGreen", "Uw2BarRed"]:
+			var fill := r_th.get_stylebox("fill", bar_key) as StyleBoxTexture
+			check(fill != null and fill.texture is DPITexture and fill.get_minimum_size() == Vector2.ZERO and fill.texture_margin_top == 0 and fill.texture_margin_bottom == 0, "B8 %s gradient preserves thin tracks and short fills" % bar_key)
 
 		# M1 sea_paused blocks step_continuous_frame
 		var r_st := Uw2GameState.from_named_world(uw2_world)
@@ -2232,10 +2237,11 @@ func _run_suite() -> void:
 				break
 		await process_frame
 		var r_pal_ports := 0
-		for lbl in r_pal_sh.find_children("*", "Label", true, false):
-			if (lbl as Label).text.find("占有 ") >= 0:
+		for pc_p in r_pal_sh.find_children("*", "PanelContainer", true, false):
+			var tv := (pc_p as PanelContainer).theme_type_variation
+			if tv == &"DataTableRowEven" or tv == &"DataTableRowOdd":
 				r_pal_ports += 1
-		check(r_pal_ports > 0, "I3 Palace Europe tab renders ally port cards (count=%d)" % r_pal_ports)
+		check(r_pal_ports > 0, "I3 Palace Europe tab renders ally port rows (count=%d)" % r_pal_ports)
 		r_pal_sh.close()
 
 		# L5 Tutorial has divider and bold_font
@@ -2435,15 +2441,19 @@ func _run_suite() -> void:
 		# T4. SeaScene flattened node graph initialized cleanly
 		check(t_sea._node_count == t_sea.nodes.size() and t_sea._node_link.size() == t_sea._node_count * 4, "T4 SeaScene flattens navigation node adjacency for fast SPFA")
 
-		# Phase U: Destination arrival heading/re-prompt, no pressed darkening, tab button reuse (zero flicker), modal z_index & viewport clamp
-		# U1. Button pressed state matches hover (no darkening/sinking on click) across key variations
+		# Phase U. Button states, tab reuse and viewport constraints.
 		var u_th := Uw2Theme.build_theme()
 		var u_same := true
 		for cls in ["Button", "PrimaryButton", "DangerButton", "HudPortBtn", "TabButton", "TabButtonActive", "RowCard", "ChipButton", "TopbarButton", "SeaCmdButton", "HudCmdButton"]:
-			if u_th.get_stylebox("pressed", cls) != u_th.get_stylebox("hover", cls):
-				u_same = false
-				break
-		check(u_same, "U1 All button variations keep pressed == hover (zero click darkening or sinking)")
+			var hover := u_th.get_stylebox("hover", cls)
+			var pressed := u_th.get_stylebox("pressed", cls)
+			if cls in ["Button", "PrimaryButton"]:
+				u_same = u_same and pressed is StyleBoxTexture and hover is StyleBoxTexture and pressed.texture != hover.texture
+			elif cls == "DangerButton":
+				u_same = u_same and pressed.texture == hover.texture
+			else:
+				u_same = u_same and pressed == hover
+		check(u_same, "U1 Only the raised gold dialog buttons switch to the inset pressed face")
 
 		# U2. Uw2WorkbenchShell z_index = 100, clamps modal inside small viewport, and reuses tab buttons without rebuilding
 		var u_sh := Uw2WorkbenchShell.new("Tab Reuse", "wide", "", true)
@@ -2531,17 +2541,19 @@ func _run_suite() -> void:
 		check(v_sh._click_shield != null and v_sh._click_shield.visible, "V4 StoryHost enables fullscreen click shield during yesno prompts so right-click works over HUD/3x4 grid")
 		v_sh.queue_free()
 
-		# Phase W: BattleCmdButton 1px parity, Smooth Scroll Tween hook, Mobile Touch HUD / WorldHud BL / BattleHud, Hit-Test & Issues #15-#18
-		var w_sel := v_th.get_stylebox("normal", "BattleCmdButtonSelected") as StyleBoxFlat
-		var w_sel_h := v_th.get_stylebox("hover", "BattleCmdButtonSelected") as StyleBoxFlat
-		var w_btn := v_th.get_stylebox("normal", "BattleCmdButton") as StyleBoxFlat
-		check(
-			w_sel != null and w_sel_h != null and w_btn != null
-			and w_sel.border_width_left == 1 and w_sel.border_width_top == 1
-			and w_sel.bg_color.is_equal_approx(w_sel_h.bg_color)
-			and w_btn.border_width_left == 1,
-			"W1 BattleCmdButton & BattleCmdButtonSelected use 1px border and flat hover/selected parity (no 2px outline or hover brightening)"
-		)
+		# Phase W: Battle buttons and the HUD share the workbench theme.
+		var w_surfaces := {
+			"BattleCmdButton": "WorkbenchButton", "BattleCmdButtonSelected": "PrimaryWorkbenchButton",
+			"BattleSigOk": "CompactButton", "BattleSigOn": "PrimaryCompactButton", "BattleSigDanger": "DangerCompactButton",
+		}
+		var w_matches := true
+		for key in w_surfaces:
+			for state in ["normal", "hover", "pressed", "disabled"]:
+				w_matches = w_matches and v_th.get_stylebox(state, key) == v_th.get_stylebox(state, w_surfaces[key])
+		check(w_matches, "W1 Battle commands and signals use the same button states as workbench actions")
+		for key in ["BattleCard", "BattlePreview"]:
+			var card := v_th.get_stylebox("panel", key)
+			check(card.get_margin(SIDE_LEFT) >= 12 and card.get_margin(SIDE_TOP) >= 10, "%s keeps the text inside its frame" % key)
 
 		var w_shell := Uw2Shell.new()
 		w_shell.theme = v_th
@@ -2782,10 +2794,419 @@ func _run_suite() -> void:
 		)
 		check(y_split_ok, "Y6 All 10 Phase 4 split domain/UI modules load cleanly and preserve delegate APIs")
 
+		# Y7: Ship cargo staging area survives deferred split reparenting & PanelBox variations match web new UI
+		var y7_st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(ch3_snap["state"]))
+		y7_st.set_global("port", 0)
+		var y7_b := Uw2BuildingsLogic.new(y7_st, y7_st.globals(), msgs, art, ga, Uw2Rng.new(7), ps)
+		var y7_cmd := Uw2CommandsLogic.new(y7_b)
+		var y7_slots := y7_b.fleet_slots()
+		if not y7_slots.is_empty():
+			var y7_slot := int(y7_slots[0])
+			var y7_cs := y7_b.st.crew_slot(y7_slot)
+			var y7_saved_water := int(y7_cs.get("water", 0))
+			y7_cs["water"] = maxi(y7_saved_water, 300)
+			var y7_before_w := int(y7_cs["water"])
+			var y7_sh := Uw2FleetHubModal.run_fleet_hub(ui_host2, y7_cmd, func(): pass, 0)
+			await process_frame
+			await process_frame
+			# Find the cargo editor's first "-10" button and "自动装回舰队" button AFTER reparenting!
+			var y7_refs := {"dec10": null, "auto": null}
+			var y7_q: Array[Node] = [y7_sh]
+			while not y7_q.is_empty():
+				var cur_n: Node = y7_q.pop_front()
+				if cur_n is PanelContainer and (cur_n as PanelContainer).theme_type_variation == &"CargoRowCard" and y7_refs["dec10"] == null:
+					var sub_q: Array[Node] = [cur_n]
+					while not sub_q.is_empty():
+						var sn: Node = sub_q.pop_front()
+						if sn is Button and (sn as Button).text == "-10":
+							y7_refs["dec10"] = sn as Button
+							break
+						for c2 in sn.get_children():
+							sub_q.append(c2)
+				if cur_n is Button and (cur_n as Button).text == "自动装回舰队":
+					y7_refs["auto"] = cur_n as Button
+				for ch in cur_n.get_children():
+					y7_q.append(ch)
+			var y7_dec10: Button = y7_refs["dec10"] as Button
+			var y7_auto: Button = y7_refs["auto"] as Button
+			var y7_unloaded_ok := false
+			var y7_reloaded_ok := false
+			if y7_dec10 != null and y7_auto != null:
+				y7_dec10.pressed.emit()
+				var y7_after_dec := int(y7_cs["water"])
+				y7_unloaded_ok = (y7_after_dec == y7_before_w - 100) and (not y7_auto.disabled)
+				y7_auto.pressed.emit()
+				y7_reloaded_ok = (int(y7_cs["water"]) == y7_before_w)
+			y7_cs["water"] = y7_saved_water
+			var y7_tp := Uw2WorkbenchShell.make_titled_panel("测试面板", "副标", false, 6)
+			var y7_tp_in := Uw2WorkbenchShell.make_titled_panel("内嵌面板", null, true, 6)
+			var y7_box_ok := (
+				(y7_tp["panel"] as PanelContainer).theme_type_variation == &"PanelBox"
+				and (y7_tp["head"] as PanelContainer).theme_type_variation == &"PanelBoxHead"
+				and (y7_tp_in["panel"] as PanelContainer).theme_type_variation == &"PanelBoxInset"
+				and (y7_tp_in["head"] as PanelContainer).theme_type_variation == &"PanelBoxHeadInset"
+			)
+			(y7_tp["panel"] as PanelContainer).free()
+			(y7_tp_in["panel"] as PanelContainer).free()
+			y7_sh.close()
+			check(
+				y7_unloaded_ok and y7_reloaded_ok and y7_box_ok,
+				"Y7 FleetHub cargo staging area transfers & reloads after split reparenting and PanelBox variations match web new UI"
+			)
+
+		# Y8: Web new-UI kit primitives (DataTable, ShipListRow, EntityRow, SubHdrBar) & upgraded screens smoke check
+		var y8_tbl := Uw2WorkbenchShell.make_data_table([{"label": "港口"}, {"label": "占有", "align": "right"}], [1.2, 0.8])
+		var y8_r0: PanelContainer = y8_tbl["add_row"].call(["里斯本", "100%"])
+		var y8_r1: PanelContainer = y8_tbl["add_row"].call(["塞维利亚", "80%"])
+		var y8_sub := Uw2WorkbenchShell.make_list_subhdr(["名称", "价格"], [1.4, 0.6])
+		var y8_srow := Uw2WorkbenchShell.make_ship_list_row(art, 0, "测试旗舰", true, "耐久 100 · 水手 20/40", "1,200 金币", true, func() -> void: pass)
+		var y8_erow := Uw2WorkbenchShell.make_entity_row({"name": "罗盘", "sub_text": "测量工具", "right_text": "★", "pill": {"text": "已装备", "tone": "ok"}, "selected": false})
+		var y8_kit_ok := (
+			(y8_tbl["root"] as PanelContainer).theme_type_variation == &"DataTableBox"
+			and (y8_tbl["head"] as PanelContainer).theme_type_variation == &"DataTableHead"
+			and y8_r0.theme_type_variation == &"DataTableRowEven"
+			and y8_r1.theme_type_variation == &"DataTableRowOdd"
+			and y8_sub.theme_type_variation == &"SubHdrBar"
+			and y8_srow.theme_type_variation == &"RowCardSelected"
+			and y8_erow.theme_type_variation == &"RowCard"
+		)
+		(y8_tbl["root"] as PanelContainer).free()
+		y8_sub.free()
+		y8_srow.free()
+		y8_erow.free()
+		var y8_ex := Uw2BuildingsExtra.new(y7_b)
+		var y8_info := Uw2InfoModal.run_info_hub(ui_host2, y7_cmd, func(): pass, 0)
+		var y8_bel := Uw2BelongingsModal.run_belongings(ui_host2, y7_cmd, func(): pass)
+		var y8_off := Uw2OfficePalaceUI.run_office(ui_host2, y7_b, y8_ex, func(): pass, func(_a): pass)
+		var y8_pal := Uw2OfficePalaceUI.run_palace(ui_host2, y7_b, y8_ex, func(): pass, func(_a): pass)
+		var y8_tav := Uw2TavernGambleUI.run_tavern(ui_host2, y7_b, y8_ex, y7_cmd, "朗姆酒", func(): pass, func(_a): pass)
+		var y8_screens_ok := (
+			is_instance_valid(y8_info)
+			and is_instance_valid(y8_bel)
+			and is_instance_valid(y8_off)
+			and is_instance_valid(y8_pal)
+			and is_instance_valid(y8_tav)
+		)
+		y8_info.close(); y8_bel.close(); y8_off.close(); y8_pal.close(); y8_tav.close()
+		check(
+			y8_kit_ok and y8_screens_ok,
+			"Y8 Web new-UI kit primitives (DataTable/ShipListRow/EntityRow/SubHdrBar) and upgraded modals/workbenches build cleanly"
+		)
+
+		# Y9: Layout & alignment regression guards (Tutorial right pane, Update modal gold badges, Title update pill, WorldHud mobile 175% 2-row date/time)
+		var y9_tut := Uw2TutorialModal.run_tutorial(ui_host2, Callable())
+		await process_frame
+		await process_frame
+		var y9_rtl: RichTextLabel = null
+		for n_c in y9_tut.body_vbox.find_children("*", "RichTextLabel", true, false):
+			y9_rtl = n_c as RichTextLabel
+			break
+		var y9_tut_ok := y9_rtl != null and y9_rtl.size.x > 250.0 and y9_rtl.size.y > 40.0 and y9_rtl.text.length() > 20
+		y9_tut.close()
+		await process_frame
+
+		var y9_prev_upd := Uw2Updater._cached_result.duplicate(true)
+		var y9_prev_has := Uw2Updater._has_cached_result
+		Uw2Updater._cached_result = {
+			"ok": true, "status": "update-available",
+			"current": Uw2Updater.get_build_info(),
+			"latest": {"shortSha": "abc1234", "sha": "abc1234567890", "builtAt": "2026-12-23T10:00:00Z", "releaseUrl": "https://example.com"},
+			"newCommits": [{"short": "abc1234", "subject": "Fix UI", "author": "dev", "date": "2026-12-23", "isNew": true}],
+			"allCommits": [
+				{"short": "abc1234", "subject": "Fix UI", "author": "dev", "date": "2026-12-23", "isNew": true},
+				{"short": "def5678", "subject": "Old commit", "author": "dev", "date": "2026-12-22", "isNew": false},
+			],
+		}
+		Uw2Updater._has_cached_result = true
+		var y9_upd := Uw2UpdateModal.open(ui_host2)
+		await process_frame
+		await process_frame
+		var y9_st_p := y9_upd.body_vbox.get_child(0) as Control
+		var y9_lg_p := y9_upd.body_vbox.get_child(1) as Control
+		var y9_badge_ok := false
+		for pc_n in y9_upd.body_vbox.find_children("*", "PanelContainer", true, false):
+			var pc := pc_n as PanelContainer
+			if pc.theme_type_variation == &"PillGold" and pc.get_child_count() > 0 and pc.get_child(0).text == "有 1 条新提交":
+				var bl := pc.get_child(0) as Control
+				y9_badge_ok = pc.size.y <= 24.0 and absf(bl.position.y - (pc.size.y - bl.size.y) * 0.5) <= 1.5
+				break
+		var y9_corners_ok := false
+		for ch_c in y9_upd.modal_panel.get_children():
+			if ch_c is Uw2Theme._GildedCorners:
+				y9_corners_ok = (ch_c as Node2D).z_index == 0 and ch_c.get_index() == y9_upd.modal_panel.get_child_count() - 1
+				break
+		var y9_upd_ok := y9_st_p != null and y9_lg_p != null and y9_st_p.size.y < y9_lg_p.size.y and y9_badge_ok and y9_corners_ok
+		y9_upd.close()
+		await process_frame
+
+		var y9_ts := Uw2TitleScreen.new()
+		ui_host2.add_child(y9_ts)
+		await process_frame
+		y9_ts._sync_update_badge({"ok": true, "status": "latest", "current": Uw2Updater.get_build_info()})
+		await process_frame
+		var y9_norm_y := y9_ts._update_lbl.position.y
+		var y9_norm_h := y9_ts._update_btn.size.y
+		y9_ts._sync_update_badge(Uw2Updater._cached_result)
+		await process_frame
+		var y9_gold_y := y9_ts._update_lbl.position.y
+		var y9_gold_h := y9_ts._update_btn.size.y
+		var y9_pill_ok := absf(y9_norm_y - y9_gold_y) <= 0.5 and absf(y9_norm_h - y9_gold_h) <= 0.5 and y9_ts._update_dot.visible
+		y9_ts.queue_free()
+		Uw2Updater._cached_result = y9_prev_upd
+		Uw2Updater._has_cached_result = y9_prev_has
+		await process_frame
+
+		var y9_hud := Uw2WorldHud.new()
+		y9_hud.setup(n_hud_st, art, msgs, n_ps)
+		n_ps.enter_port(0, true)
+		ui_host2.add_child(y9_hud)
+		await process_frame
+		y9_hud.sync()
+		await process_frame
+		var y9_desk_w := y9_hud._tl_btn.size.x
+		var y9_desk_h := y9_hud._tl_btn.size.y
+		var y9_desk_no_clip := (y9_hud._tl_grid.global_position.y + y9_hud._tl_grid.size.y) <= (y9_hud._tl_btn.global_position.y + y9_hud._tl_btn.size.y - 3.0)
+		y9_hud.set_mobile_layout(true)
+		await process_frame
+		y9_hud.sync()
+		await process_frame
+		var y9_mob_ok := y9_hud._bl_mobile_mode and y9_hud._tl_btn.size.x <= 220.0 and y9_hud._tl_btn.size.y <= 76.0 and y9_hud._tl_date_lbl.text.contains("\n") and y9_desk_w <= 324.0 and y9_desk_h >= 94.0 and y9_desk_no_clip
+		y9_hud.queue_free()
+		await process_frame
+		check(
+			y9_tut_ok and y9_upd_ok and y9_pill_ok and y9_mob_ok,
+			"Y9 UI layout guards: tutorial right pane visible, update modal gold badge aligned & gilded corners z=0, title pill zero vertical shift, WorldHud desktop no-clip & compact mobile 2-row date/time"
+		)
+
+	await _test_workbench_windows(ui_host2, art, msgs)
 	ui_host2.queue_free()
 	await process_frame
 	if art != null:
 		art._tex_cache.clear()
+
+func _ui_press(scope: Node, caption: String, occurrence := 0) -> bool:
+	for button in scope.find_children("*", "Button", true, false):
+		if button.text == caption and not button.disabled and button.is_visible_in_tree():
+			if occurrence == 0:
+				button.pressed.emit()
+				return true
+			occurrence -= 1
+	return false
+
+func _ui_text(scope: Node) -> PackedStringArray:
+	var result := PackedStringArray()
+	for node in scope.find_children("*", "Control", true, false):
+		if (node is Button or node is Label) and node.is_visible_in_tree():
+			result.append(node.text)
+		elif node is RichTextLabel and node.is_visible_in_tree():
+			result.append(node.get_parsed_text())
+	return result
+
+func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messages) -> void:
+	var raw: Dictionary = Uw2Assets.load_json("res://assets/presets/uw2_h0_c02.json")
+	var st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(raw["state"]))
+	var port := Uw2PortScene.new(st, art, msgs, null, Uw2Rng.new(1))
+	port.enter_port(0, false)
+	var b := Uw2BuildingsLogic.new(st, st.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), port)
+	b.tv_a = 32
+	b.money = 87543
+	b.bank_store(0, "normal")
+	st.set_global("dailyFlags", 0)
+	var ex := Uw2BuildingsExtra.new(b)
+	var cmd := Uw2CommandsLogic.new(b)
+	var noop := func() -> void: pass
+	var shared := Uw2Theme.get_shared_theme()
+	var shared_inputs := true
+	for key in ["normal", "hover", "focus", "read_only"]:
+		shared_inputs = shared_inputs and shared.get_stylebox(key, "LineEdit") == shared.get_stylebox(key, "TextEdit")
+	check(shared_inputs and shared.get_stylebox("normal", "LineEdit") != shared.get_stylebox("normal", "SmallNumber"), "Editors reuse the same surfaces without sharing compact input margins")
+	check(shared.get_stylebox("normal", "ChipButtonActive") == shared.get_stylebox("normal", "NavyChipButtonActive")
+		and shared.get_stylebox("hover", "WorkbenchButton") != shared.get_stylebox("pressed", "WorkbenchButton"), "Chip aliases share their face and workbench buttons retain their pressed state")
+	var bank := Uw2BankUI.run_bank(host, b, noop)
+	var labels := _ui_text(bank)
+	check("存款" in labels and "提款" in labels and "贷款" in labels and "还款" in labels and not bank.banner_panel.visible, "Bank shows all four operations together")
+	var fields := bank.find_children("*", "LineEdit", true, false).filter(func(n: Node) -> bool: return n is LineEdit and n.theme_type_variation == &"AmountInput" and n.is_visible_in_tree())
+	var sliders := bank.find_children("*", "HSlider", true, false)
+	check(fields.size() == 2 and sliders.size() == 2 and _ui_press(bank, "+1,000") and fields[0].text == "1000" and sliders[0].value == 1000 and fields[1].text == "0", "Deposit quick step synchronizes only its own draft")
+	if fields.size() == 2 and sliders.size() == 2:
+		fields[0].text = "25x00"
+		fields[0].text_changed.emit("25x00")
+		check(fields[0].text == "2500" and sliders[0].value == 2500, "Amount edit filters non-digits and updates its slider")
+		sliders[0].value = 2000
+		check(fields[0].text == "2000" and _ui_press(bank, "存款") and b.money == 85543 and b.bank_bal() == 2000, "Bank commits the slider value exactly once")
+		check(_ui_press(bank, "全部", 1) and _ui_press(bank, "提款") and b.bank_bal() == 0 and b.money == 87543, "Withdraw limit follows the new bank balance")
+		check(_ui_press(bank, "+1,000", 1) and _ui_press(bank, "贷款") and b.bank_bal() == -1000 and b.money == 88543, "Loan opens repayment in place")
+		check(_ui_press(bank, "全部", 1) and _ui_press(bank, "还款") and b.bank_bal() == 0 and b.money == 87543, "Repayment clears the outstanding loan")
+	bank.queue_free()
+	b.bank_store(999123, "normal")
+	var near_cap := Uw2BankUI.run_bank(host, b, noop)
+	check("0–877 金币" in _ui_text(near_cap) and _ui_press(near_cap, "全部") and _ui_press(near_cap, "存款") and b.bank_bal() == 1000000 and b.money == 87543 - 877, "Bank shows and enforces the remaining deposit capacity")
+	near_cap.queue_free()
+	b.bank_store(0, "normal")
+	b.money = 87543
+	var church := Uw2ChurchUI.run_church(host, b, 0, noop)
+	var before := b.money
+	check(_ui_press(church, "礼拜") and _ui_text(church).count(b.cap_msg(0x5C)) == 1 and not b.cap_msg(0x5D) in _ui_text(church), "Worship shows its response once in the lead card")
+	check(_ui_press(church, "+100") and _ui_press(church, "赠献") and b.money == before - 100 and b.cap_msg(0x5E) in _ui_text(church) and not b.cap_msg(0x5C) in _ui_text(church), "Donation replaces the prayer response and charges exactly once")
+	church.queue_free()
+	var fortune := Uw2FortuneUI.run_fortune(host, b, noop)
+	before = b.money
+	var first := Uw2FortuneUI._reading(b, 0, [], 0)
+	check(_ui_press(fortune, "占卜「人生运」") and _ui_press(fortune, "占卜「事业运」") and first in _ui_text(fortune) and b.money == before - 100, "Fortune readings persist independently and cost 50 gold each")
+	b.money = 49
+	check(_ui_press(fortune, "占卜「朋友运」") and b.money == 49 and b.cap_msg(0x12C) in _ui_text(fortune), "Insufficient funds leave the fortune balance unchanged")
+	fortune.queue_free()
+	b.money = before
+	var tavern := Uw2TavernGambleUI.run_tavern(host, b, ex, cmd, "朗姆酒", noop, func(_action): pass)
+	var crew := tavern.find_children("*", "HSlider", true, false)
+	var flagship := Uw2WorldHelpers.hero_or_dock_slot(st, 0)
+	var old_crew := int(flagship["crew"])
+	check(crew.size() == b.fleet_slots().size() and _ui_press(tavern, "补满必要水手") and "确认雇用水手" in _ui_text(tavern) and b.money == before, "One slider per ship and a shared hiring limit without early payment")
+	check("已分配 49 / 49 名  费用 2,156 金币" in _ui_text(tavern), "Hiring summary shows the cost for the current draft")
+	check(_ui_press(tavern, "重置分配") and crew[0].value == 0 and _ui_press(tavern, "+1") and _ui_press(tavern, "水手解雇") and "待解雇水手 0 名" in _ui_text(tavern), "Reset and dismissal use independent crew drafts")
+	check(_ui_press(tavern, "水手雇用") and _ui_press(tavern, "确认雇用水手") and b.money == before - 44 and int(flagship["crew"]) == old_crew + 1, "Returning to hiring restores the one-sailor draft and charges the correct wage")
+	check(_ui_press(tavern, "水手解雇") and _ui_press(tavern, "+1") and _ui_press(tavern, "确认解雇水手") and int(flagship["crew"]) == old_crew and b.money == before - 44, "Dismissal updates the chosen ship without charging a wage")
+	check(_ui_press(tavern, "与航海者闲聊") and "人物档案" in _ui_text(tavern) and "核心能力与技能" in _ui_text(tavern), "Tavern separates the navigator profile and skills")
+	tavern.queue_free()
+	var inn := Uw2InnUI.run_inn(host, b, ex, cmd, noop, func(_action): pass)
+	check("人物档案" in _ui_text(inn) and "核心能力与技能" in _ui_text(inn), "Inn uses the same two navigator panels")
+	var people := inn.find_children("*", "Button", true, false).filter(func(n): return n.has_meta("row_title"))
+	var next_name := ""
+	if people.size() > 1:
+		next_name = people[1].get_meta("row_title").text
+		people[1].pressed.emit()
+	check(not next_name.is_empty() and _ui_text(inn).count(next_name) == 2, "Selecting an inn visitor updates the profile to match the row")
+	inn.queue_free()
+	await process_frame
+
+	var game := Uw2TavernGambleUI.run_gamble(host, b, ex, noop, noop)
+	check(_ui_press(game, "+100") and "200 金币（上限 500）" in _ui_text(game), "Card wager increments from its initial value")
+	check(_ui_press(game, "扑克骰子") and "100 金币（上限 500）" in _ui_text(game)
+		and _ui_press(game, "-100") and "10 金币（上限 500）" in _ui_text(game)
+		and _ui_press(game, "MAX") and "500 金币（上限 500）" in _ui_text(game), "Dice wager clamps to the minimum and maximum")
+	check(_ui_press(game, "二十一点") and "200 金币（上限 500）" in _ui_text(game), "Switching games preserves independent wagers")
+	game.queue_free()
+	var shop := Uw2ShopUI.run_item_shop(host, b, noop)
+	var pick_tile := func(index: int) -> bool:
+		var tiles := shop.find_children("*", "Button", true, false).filter(func(n): return n.has_meta("uw2_shop_tile"))
+		if index >= tiles.size(): return false
+		tiles[index].pressed.emit()
+		return true
+	before = b.money
+	check(pick_tile.call(1) and "卖出" in _ui_text(shop) and not "购买" in _ui_text(shop), "Selecting an inventory tile opens its sale actions")
+	check(pick_tile.call(Uw2WorldHelpers.inventory_items(st).size()) and "购买" in _ui_text(shop) and not "卖出" in _ui_text(shop)
+		and b.money == before, "Selecting a shop tile restores buying without submitting a trade")
+	shop.queue_free()
+	await process_frame
+	var market := Uw2MarketUI.run_market(host, b, noop)
+	var text := "\n".join(_ui_text(market))
+	check(text.contains("舰队货舱 (3 艘") and text.contains("商品行情 (") and not text.contains("点击买进") and not text.contains("点击卖出"), "Exchange panel titles contain counts without click instructions")
+	var ship_selected := false
+	var good_selected := false
+	for button in market.find_children("*", "Button", true, false):
+		if button.theme_type_variation == &"RowCardSelected":
+			ship_selected = not button.has_meta("uw2_shop_tile")
+			var pill := button.get_meta("row_pill", null) as PanelContainer
+			check(pill != null and pill.theme_type_variation == &"SelectedRowPill" and pill.get_child(0).get_theme_color("font_color") == Color("#422709"), "Selected flagship uses the light pill from the ship list")
+			var gauges := button.find_children("*", "ProgressBar", true, false)
+			check(gauges.size() == 1 and gauges[0].get_theme_stylebox("background").bg_color == Color("#36220c", 0.24), "Selected hold gauge has a contrasting track")
+		if button.theme_type_variation == &"ShopTileSelected":
+			good_selected = button.has_meta("uw2_shop_tile")
+	check(ship_selected and good_selected, "Ship ledger and shop selection have distinct surfaces")
+	check(_ui_press(market, "物价") and "买价" in _ui_text(market) and "卖价" in _ui_text(market), "Exchange prices present both quotes")
+	market.queue_free()
+	var wharf := Uw2WharfUI.run_wharf(host, b, cmd, noop, func(_days, _apply): pass)
+	before = b.money
+	check(_ui_press(wharf, "全补给") and "确认补给" in _ui_text(wharf) and "-8,056 金币" in _ui_text(wharf) and b.money == before, "Wharf displays the draft cost separately from the action")
+	check(_ui_press(wharf, "重置") and "已同步" in _ui_text(wharf) and b.money == before, "Resetting the supply draft costs nothing")
+	wharf.queue_free()
+	var yard := Uw2ShipyardUI.run_shipyard(host, b, noop, func(_action): pass)
+	check("可建造船型" in _ui_text(yard) and "签约造船" in _ui_text(yard) and _ui_press(yard, "议价") and "原价" in _ui_text(yard) and _ui_press(yard, "改造") and _ui_press(yard, "武装") and "自舰队 (3 艘)" in _ui_text(yard), "Shipyard pricing and remodel tabs retain their action bars")
+	yard.queue_free()
+	await process_frame
+
+	# Use the desktop project's 1920 × 1080 output and 1280 × 720 canvas.
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1920, 1080)
+	viewport.size_2d_override = Vector2i(1280, 720)
+	viewport.size_2d_override_stretch = true
+	host.add_child(viewport)
+	var desktop := Control.new()
+	viewport.add_child(desktop)
+	desktop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	desktop.theme = Uw2Theme.get_shared_theme()
+	for key in ["PanelBox", "PanelBoxInset", "ActionBox", "ActionBoxCompact"]:
+		var face := desktop.theme.get_stylebox("panel", key) as StyleBoxFlat
+		check(face != null and face.border_width_left == 1 and face.border_width_right == 1 and face.border_width_top == 1 and face.border_width_bottom == 1 and face.shadow_size == 0, "%s uses a single thin border" % key)
+	for idx in [0, 1, 2]:
+		var group := Uw2WorkbenchShell.make_seg_group(["自动", "100%", "200%"], idx, Callable())
+		var option := group.find_children("*", "Button", true, false)[idx] as Button
+		var corners := true
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			var face := option.get_theme_stylebox(state) as StyleBoxFlat
+			corners = corners and face != null and face.corner_radius_top_left == (5 if idx == 0 else 0) and face.corner_radius_bottom_right == (5 if idx == 2 else 0)
+		check(corners, "Selected segment %d keeps the outline of its end of the group" % idx)
+		group.free()
+
+	var trade := Uw2MarketUI.run_market(desktop, b, noop)
+	for frame in 5: await process_frame
+	var quantity := trade.find_children("*", "HSlider", true, false).front() as HSlider
+	quantity.value = 1
+	check(_ui_press(trade, "买进"), "Exchange can buy a single item")
+	for frame in 6: await process_frame
+	var panes := trade.body_vbox.get_child(1) as BoxContainer
+	var tiles := trade.find_children("*", "Button", true, false).filter(func(n): return n.has_meta("uw2_shop_tile"))
+	var tile_match := false
+	if tiles.size() >= 2 and panes != null:
+		var cargo: Button = tiles[0]
+		var goods: Button = tiles[1]
+		var left := cargo.global_position.x - (panes.get_child(0) as Control).global_position.x
+		var right := goods.global_position.x - (panes.get_child(1) as Control).global_position.x
+		tile_match = cargo.size == goods.size and left == right and left >= 10
+	check(tile_match, "Single cargo and first market tile have identical size and padding with one scrollable column")
+	trade.queue_free()
+
+	var tutorial := Uw2TutorialModal.run_tutorial(desktop, noop)
+	var next_rect := Rect2()
+	var stable := true
+	for page in 3:
+		for frame in 5: await process_frame
+		var next: Button
+		for button in tutorial.find_children("*", "Button", true, false):
+			if button.text == "下一篇 →": next = button
+		if next == null:
+			stable = false
+			break
+		if page == 0: next_rect = next.get_global_rect()
+		stable = stable and next_rect == next.get_global_rect() and next_rect.end.y >= tutorial.body_vbox.get_global_rect().end.y - 18
+		if page < 2: next.pressed.emit()
+	check(stable and "3 / 8" in _ui_text(tutorial), "Tutorial page controls remain at the foot of the reader after page changes")
+	tutorial.queue_free()
+	st.set_global("dailyFlags", 0)
+	var allocator := Uw2TavernGambleUI.run_tavern(desktop, b, ex, cmd, "朗姆酒", noop, func(_action): pass)
+	_ui_press(allocator, "补满必要水手")
+	for frame in 5: await process_frame
+	var track := allocator.find_children("*", "HSlider", true, false).front() as HSlider
+	var forecast_fits := false
+	for label in allocator.find_children("*", "Label", true, false):
+		if "士气" in label.text and "→" in label.text:
+			var font := label.get_theme_font("font") as Font
+			var width := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+			forecast_fits = label.size.x >= width - 1 and label.get_global_rect().end.x < track.global_position.x
+			break
+	check(forecast_fits and track.value == 49, "Crew forecast fits alongside the slider and preserves the draft")
+	var done := [0]
+	var fleet := Uw2FleetHubModal.run_fleet_hub(desktop, cmd, func(): done[0] += 1)
+	var cleared := _ui_press(fleet, "清零") and int(flagship["crew"]) == 0
+	fleet.close_btn.pressed.emit()
+	var prompt := Uw2WorkbenchShell._modal_stack.back() as Uw2WorkbenchShell
+	check(cleared and prompt != fleet and _ui_press(prompt, "返回分配") and fleet.is_inside_tree()
+		and done[0] == 0 and _ui_press(fleet, "+1") and int(flagship["crew"]) == 1, "Cancelling crew dismissal keeps the pool available for reassignment")
+	fleet.close_btn.pressed.emit()
+	prompt = Uw2WorkbenchShell._modal_stack.back() as Uw2WorkbenchShell
+	check(_ui_press(prompt, "解雇并关闭") and done[0] == 1 and not fleet.is_inside_tree(), "Confirming dismissal closes the fleet once")
+	viewport.queue_free()
+	await process_frame
 
 class MockStoryHost:
 	extends RefCounted

@@ -114,7 +114,7 @@ static func run_shipyard(parent: Control, b: Uw2BuildingsLogic, on_panels: Calla
 	var eco := st.get_port_economy(b.port_id)
 	var hero := st.hero_person()
 	var port_name := Uw2TextUtil.clean_text(str(st.port(b.port_id).get("name", "")))
-	var shell := Uw2WorkbenchShell.new("%s · 造船厂" % port_name, "wide", b.building_art_url(2))
+	var shell := Uw2WorkbenchShell.new("%s · 造船厂" % port_name, "wide", "")
 	var money_pill := shell.add_header_pill("")
 	var state := {
 		"tab": 0, "sel": 0, "rm_sub": 0, "sel_fig": 1, "sel_gun": 1, "gun_qty": 1,
@@ -141,7 +141,7 @@ static func run_shipyard(parent: Control, b: Uw2BuildingsLogic, on_panels: Calla
 
 	render_fn[0] = func() -> void:
 		Uw2WorkbenchShell.set_header_pill(money_pill, Uw2WorkbenchShell.fmt_money_pill(b.money))
-		shell.set_toast(str(state["notice"]), true)
+		shell.set_toast("")
 		var used_list := b.used_ships()
 		var fl_slots := b.fleet_slots()
 		var tab := int(state["tab"])
@@ -160,34 +160,39 @@ static func run_shipyard(parent: Control, b: Uw2BuildingsLogic, on_panels: Calla
 			shell.set_scroll_scope("tab:4:%d" % int(state["rm_sub"]))
 		shell.clear_body()
 
+		var speech := str(state["notice"])
+		if tab == 5:
+			speech = str(state["inv_reply"]) if not str(state["inv_reply"]).is_empty() else b.cap_msg(8)
+		shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(b.building_art_url(2), speech))
 		if tab == 5:
 			_render_invest_tab(ctx)
 			return
 
 		var split := Uw2WorkbenchShell.make_split(0.42)
 		var build_days: Variant = Uw2WorldHelpers.get_port_eco_extra(eco)["buildDays"]
-		var lp_title := (("建造中（剩余 %d 天）" % int(build_days)) if build_days != null else ("可建造船型（工业 %d）" % int(eco.get("industry", 0)))) if tab == 0 else ("买旧船" if tab == 1 else "自舰队")
-		var lp := Uw2WorkbenchShell.make_pane(lp_title, 0.42)
+		var lp_title := (("建造中（剩余 %d 天）" % int(build_days)) if build_days != null else "可建造船型") if tab == 0 else ("买旧船" if tab == 1 else "自舰队 (%d 艘)" % fl_slots.size())
+		var lp_tp := Uw2WorkbenchShell.make_titled_panel(lp_title, null, false, 0, true)
+		(lp_tp["panel"] as PanelContainer).size_flags_stretch_ratio = 0.52
 		var ll := Uw2WorkbenchShell.make_list_scroll()
-		var rp := Uw2WorkbenchShell.make_pane(TABS[tab], 0.58)
-		var ab := Uw2WorkbenchShell.make_action_box(5, false)
-		var box: VBoxContainer = ab["box"]
-
+		var lp := {"root": lp_tp["box"]}
+		var ship_label := Uw2Theme.make_label("", 12, true, Uw2Theme.INK_MUTED)
+		ship_label.visible = tab == 4
+		var rp_tp := Uw2WorkbenchShell.make_titled_panel("舰船详情" if tab == 1 else TABS[tab], ship_label)
+		ctx["detail"] = rp_tp
+		var detail := Uw2WorkbenchShell.make_list_scroll(6)
+		var rsc: ScrollContainer = detail["scroll"]
+		rsc.set_meta("uw2_keep_scroll_height", true)
+		rsc.custom_minimum_size.y = 132
+		var box: VBoxContainer = detail["list"]
+		rp_tp["box"].add_child(rsc)
 		match tab:
 			0: _render_build_tab(ctx, lp, ll, box, fl_slots, build_days)
 			1: _render_used_tab(ctx, lp, ll, box, used_list, fl_slots)
 			2: _render_repair_tab(ctx, lp, ll, box, fl_slots)
 			3: _render_sell_tab(ctx, lp, ll, box, fl_slots)
-			_: _render_remodel_tab(ctx, lp, ll, rp, box, fl_slots)
+			_: _render_remodel_tab(ctx, lp, ll, ship_label, box, fl_slots)
 
-		var rsc := ScrollContainer.new()
-		rsc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rsc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		rsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		ab["panel"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rsc.add_child(ab["panel"])
-		rp["root"].add_child(rsc)
-		split.add_child(lp["root"]); split.add_child(rp["root"])
+		split.add_child(lp_tp["panel"]); split.add_child(rp_tp["panel"])
 		shell.body_vbox.add_child(split)
 
 	shell.set_callbacks(func() -> void: b.fleet_recalc(); shell.close(); if on_panels.is_valid(): on_panels.call())
@@ -209,7 +214,7 @@ static func _render_invest_tab(ctx: Dictionary) -> void:
 	shell.body_vbox.add_child(Uw2WorkbenchShell.make_invest_pane({
 		"leftTitle": "港口工业", "rightTitle": "工业投资", "statLabel": "工业价值", "statValue": int(eco.get("industry", 0)),
 		"investLabel": "本月工业投资", "curInvest": cur_inv, "maxInvest": max_inv, "amount": mini(int(state["inv_amt"]), max_inv),
-		"blockMsg": blk, "promptMsg": str(state["inv_reply"]) if not str(state["inv_reply"]).is_empty() else b.cap_msg(8),
+		"blockMsg": blk, "promptMsg": "",
 		"confirmLabel": "工业投资", "onAmountChange": func(v: int) -> void: state["inv_amt"] = v,
 		"onConfirm": func(v: int) -> void:
 			if v <= 0: state["inv_reply"] = b.cap_msg(0x0D); on_render.call(); return
@@ -234,10 +239,10 @@ static func _render_build_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, b
 	for i in range(types.size()):
 		var tid: int = types[i]
 		var tmpl := st.ship(tid + 40)
-		var lp_val := _calc_quote(b, int(st.ship_type(tid).get("price", 0)), _clamp_mat(eco, tid, int(state["new_mat"])))
+		var stype_i := st.ship_type(tid)
+		var lp_val := _calc_quote(b, int(stype_i.get("price", 0)), _clamp_mat(eco, tid, int(state["new_mat"])))
 		var idx := i
-		var btn := Uw2WorkbenchShell.make_row_card(i == int(state["sel"]), func() -> void: state["sel"] = idx; state["d_crew"] = -1; state["d_guns"] = -1; on_render.call())
-		Uw2WorkbenchShell.fill_row_card_lr(btn, Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), "%s 金币" % Uw2WorkbenchShell.fmt_num(lp_val))
+		var btn := Uw2WorkbenchShell.make_ship_list_row(b.art, tid, Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), false, "", "%s 金币" % Uw2WorkbenchShell.fmt_num(lp_val), i == int(state["sel"]), func() -> void: state["sel"] = idx; state["d_crew"] = -1; state["d_guns"] = -1; on_render.call())
 		ll["list"].add_child(btn)
 	lp["root"].add_child(ll["scroll"])
 
@@ -300,7 +305,7 @@ static func _render_build_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, b
 				return
 			state["notice"] = b.cap_msg(0xFA); state["rep_slot"] = -1; on_render.call()
 		)
-		box.add_child(dbtn)
+		Uw2WorkbenchShell.add_action_bar(ctx["detail"], [dbtn])
 	elif not types.is_empty():
 		var tid: int = types[int(state["sel"])]; var tmpl := st.ship(tid + 40); var stype := st.ship_type(tid)
 		@warning_ignore("integer_division")
@@ -311,7 +316,7 @@ static func _render_build_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, b
 		@warning_ignore("integer_division")
 		var b_time := int(((100 - int(int(eco.get("industry", 0)) / 50)) * int(stype.get("durability", 10))) / 100)
 		var lprice := _calc_quote(b, int(stype.get("price", 0)), int(state["new_mat"]))
-		box.add_child(Uw2ShipyardParts._make_ship_header(b.art, tid, Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), "耐久 %d · 转向 %d · 推进 %d · 容量 %d · 工期 %d 天" % [dur_v, int(stype.get("turn", 0)), int(stype.get("propulsion", 0)), int(stype.get("capacity", 0)), b_time]))
+		box.add_child(Uw2ShipyardParts._make_ship_header(b.art, tid, Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), "耐久 %d  转向 %d  推进 %d  工期 %d 天" % [dur_v, int(stype.get("turn", 0)), int(stype.get("propulsion", 0)), b_time]))
 		if tid < 25:
 			box.add_child(Uw2WorkbenchShell.make_speech_box(b.cap_msg(0xA8 + tid).replace("\n", "")))
 		var free_sl := b.free_slot_list()
@@ -319,15 +324,17 @@ static func _render_build_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, b
 		if b_slot < 10:
 			box.add_child(Uw2WorkbenchShell.make_speech_box(Uw2ShipyardParts.DOCK_FULL_MSG))
 		else:
-			var mwrap := HBoxContainer.new(); mwrap.add_theme_constant_override("separation", 8); mwrap.alignment = BoxContainer.ALIGNMENT_CENTER
+			var mwrap := HBoxContainer.new(); mwrap.add_theme_constant_override("separation", 8); mwrap.alignment = BoxContainer.ALIGNMENT_BEGIN
 			var mlbl := Uw2Theme.make_label("材质", 13, false, Uw2Theme.INK_MUTED)
-			var mrow := HFlowContainer.new(); mrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL; mrow.add_theme_constant_override("h_separation", 6); mrow.add_theme_constant_override("v_separation", 4)
+			var materials := []
 			for mi in range(mat_cnt):
-				var mb := Button.new(); mb.text = str(mat_tab[mi]); Uw2WorkbenchShell.style_btn(mb, int(state["new_mat"]) == mi, true)
-				var idx_m := mi; mb.pressed.connect(func() -> void: state["new_mat"] = idx_m; on_render.call())
-				mrow.add_child(mb)
-			mwrap.add_child(mlbl); mwrap.add_child(mrow); box.add_child(mwrap)
-			_mount_design_and_name(box, b, stype, state, "new_%d_%d" % [tid, int(state["new_mat"])], Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), lprice, -1, "签约造船 (%d天)" % b_time, on_render, on_shipyard_action, func(offer: int, avail: int, sname: String) -> void:
+				var idx_m := mi
+				materials.append({"label": str(mat_tab[mi]), "active": int(state["new_mat"]) == mi,
+					"on_click": func() -> void: state["new_mat"] = idx_m; on_render.call()})
+			mwrap.add_child(mlbl)
+			mwrap.add_child(Uw2WorkbenchShell.make_stepper(materials))
+			box.add_child(mwrap)
+			_mount_design_and_name(ctx["detail"], box, b, stype, state, "new_%d_%d" % [tid, int(state["new_mat"])], Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), lprice, -1, "签约造船", on_render, on_shipyard_action, func(offer: int, avail: int, sname: String) -> void:
 				var rec := Uw2WorldHelpers.find_ship_record(st)
 				if rec < 0: state["notice"] = "没有空闲的船只记录，未签约或扣款。"; on_render.call(); return
 				b.money = avail - offer
@@ -341,7 +348,7 @@ static func _render_build_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, b
 				eco["buildDays"] = b_time
 				if on_panels.is_valid(): on_panels.call()
 				state["notice"] = b.cap_msg(0x106, [b_time]); on_render.call()
-			)
+			, -1, -1, "")
 	else:
 		box.add_child(Uw2WorkbenchShell.make_speech_box(b.cap_msg(0xFB)))
 
@@ -357,10 +364,11 @@ static func _render_used_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, bo
 
 	if int(state["sel"]) >= used_list.size(): state["sel"] = maxi(0, used_list.size() - 1)
 	for i in range(used_list.size()):
-		var u: Dictionary = used_list[i]; var tmpl := st.ship(int(u["type"]) + 40)
-		var pr := _calc_quote(b, int(st.ship_type(int(u["type"])).get("price", 0)), -1)
-		var idx := i; var btn := Uw2WorkbenchShell.make_row_card(i == int(state["sel"]), func() -> void: state["sel"] = idx; on_render.call())
-		Uw2WorkbenchShell.fill_row_card_lr(btn, Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), "%s 金币" % Uw2WorkbenchShell.fmt_num(pr))
+		var u: Dictionary = used_list[i]; var ut_i := int(u["type"]); var tmpl := st.ship(ut_i + 40)
+		var stype_u := st.ship_type(ut_i)
+		var pr := _calc_quote(b, int(stype_u.get("price", 0)), -1)
+		var idx := i
+		var btn := Uw2WorkbenchShell.make_ship_list_row(b.art, ut_i, Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), false, "", "%s 金币" % Uw2WorkbenchShell.fmt_num(pr), i == int(state["sel"]), func() -> void: state["sel"] = idx; on_render.call())
 		ll["list"].add_child(btn)
 	lp["root"].add_child(ll["scroll"])
 	if used_list.is_empty():
@@ -370,7 +378,7 @@ static func _render_used_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, bo
 	var d0 := int(9 * int(stype.get("durability", 10)) / 10)
 	@warning_ignore("integer_division")
 	var udur := d0 - int(d0 / 15)
-	box.add_child(Uw2ShipyardParts._make_ship_header(b.art, ut, Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), "耐久 %d · 转向 %d · 推进 %d · 容量 %d" % [udur, int(stype.get("turn", 0)), int(stype.get("propulsion", 0)), int(stype.get("capacity", 0))]))
+	box.add_child(Uw2ShipyardParts._make_ship_header(b.art, ut, Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), "耐久 %d  转向 %d  推进 %d  容量 %d" % [udur, int(stype.get("turn", 0)), int(stype.get("propulsion", 0)), int(stype.get("capacity", 0))]))
 	if ut < 25: box.add_child(Uw2WorkbenchShell.make_speech_box(b.cap_msg(0xA8 + ut).replace("\n", "")))
 	var has_m := b.find_mate(); var free_cap := b.delivery_captain if has_m else -1
 	var need_rep := (not has_m) or Uw2WorldHelpers.find_free_fleet_slot(st) < 0
@@ -379,7 +387,7 @@ static func _render_used_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, bo
 		_add_replace_ship_bar(box, st, fl_slots, state, on_render)
 	var tr_slot := int(state["rep_slot"]) if need_rep else -1
 	var lprice := _calc_quote(b, int(stype.get("price", 0)), -1)
-	_mount_design_and_name(box, b, {}, state, "used_%d_%d_%d" % [int(u["cacheIdx"]), ut, tr_slot], Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), lprice, tr_slot, "买旧船", on_render, on_shipyard_action, func(offer: int, avail: int, sname: String) -> void:
+	_mount_design_and_name(ctx["detail"], box, b, {}, state, "used_%d_%d_%d" % [int(u["cacheIdx"]), ut, tr_slot], Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), lprice, tr_slot, "买旧船", on_render, on_shipyard_action, func(offer: int, avail: int, sname: String) -> void:
 		var tslot := int(state["rep_slot"]) if need_rep else Uw2WorldHelpers.find_free_fleet_slot(st)
 		var cap_id := int(st.crew_slot(int(state["rep_slot"])).get("captain", -1)) if need_rep else free_cap
 		if tslot < 0 or cap_id < 0: return
@@ -411,8 +419,8 @@ static func _render_repair_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, 
 		var ship := st.ship(int(sv.get("ship", 0))); var stype := st.ship_type(int(ship.get("type", 0)))
 		var dmg := int(sv.get("maxDurability", 0)) - int(sv.get("durability", 0)) - int(sv.get("turn", 0)) - int(sv.get("propulsion", 0)) + int(stype.get("turn", 0)) + int(stype.get("propulsion", 0))
 		var cost := dmg * 20 if dmg > 0 else 0
-		var idx := i; var btn := Uw2WorkbenchShell.make_row_card(i == int(state["sel"]), func() -> void: state["sel"] = idx; on_render.call())
-		Uw2WorkbenchShell.fill_row_card_lr(btn, Uw2TextUtil.clean_text(str(ship.get("name", ""))), ("%d 金币" % cost) if cost > 0 else "完好", Uw2Theme.INK_DARK, Uw2Theme.DANGER_RED if cost > 0 else Uw2Theme.SUCCESS_GREEN)
+		var idx := i
+		var btn := Uw2WorkbenchShell.make_ship_list_row(b.art, int(ship.get("type", 0)), Uw2TextUtil.clean_text(str(ship.get("name", ""))), false, "", ("%s 金币" % Uw2WorkbenchShell.fmt_num(cost)) if cost > 0 else "完好", i == int(state["sel"]), func() -> void: state["sel"] = idx; on_render.call(), -1.0, Uw2Theme.DANGER_RED if cost > 0 else Uw2Theme.SUCCESS_GREEN)
 		ll["list"].add_child(btn)
 	lp["root"].add_child(ll["scroll"])
 	if fl_slots.is_empty():
@@ -421,11 +429,11 @@ static func _render_repair_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, 
 	var ship := st.ship(int(sv.get("ship", 0))); var stype := st.ship_type(int(ship.get("type", 0)))
 	var dmg := int(sv.get("maxDurability", 0)) - int(sv.get("durability", 0)) - int(sv.get("turn", 0)) - int(sv.get("propulsion", 0)) + int(stype.get("turn", 0)) + int(stype.get("propulsion", 0))
 	var cost := dmg * 20 if dmg > 0 else 0
-	box.add_child(Uw2ShipyardParts._make_ship_header(b.art, int(ship.get("type", 0)), Uw2TextUtil.clean_text(str(ship.get("name", ""))), "耐久 %d/%d · 转向 %d/%d · 推进 %d/%d" % [int(sv.get("durability", 0)), int(sv.get("maxDurability", 0)), int(sv.get("turn", 0)), int(stype.get("turn", 0)), int(sv.get("propulsion", 0)), int(stype.get("propulsion", 0))]))
+	box.add_child(Uw2ShipyardParts._make_ship_header(b.art, int(ship.get("type", 0)), Uw2TextUtil.clean_text(str(ship.get("name", ""))), "耐久 %d/%d  转向 %d/%d  推进 %d/%d" % [int(sv.get("durability", 0)), int(sv.get("maxDurability", 0)), int(sv.get("turn", 0)), int(stype.get("turn", 0)), int(sv.get("propulsion", 0)), int(stype.get("propulsion", 0))]))
 	var rep_l := Uw2Theme.make_label(b.cap_msg(0xCD, [cost]) if cost > 0 else b.cap_msg(0xCC), 14, false, Uw2Theme.INK_DARK)
 	rep_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(rep_l)
-	var rbtn := Button.new(); rbtn.text = ("修理（%s 金币）" % Uw2WorkbenchShell.fmt_num(cost)) if cost > 0 else "修理"; rbtn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(rbtn, true)
+	var rbtn := Uw2WorkbenchShell.make_action_button("修理")
 	rbtn.disabled = cost <= 0
 	rbtn.pressed.connect(func() -> void:
 		if cost > b.money: state["notice"] = b.cap_msg(0xCF); on_render.call(); return
@@ -434,7 +442,7 @@ static func _render_repair_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, 
 		b.fleet_recalc(); if on_panels.is_valid(): on_panels.call()
 		state["notice"] = b.cap_msg(0xCC); on_render.call()
 	)
-	box.add_child(rbtn)
+	Uw2WorkbenchShell.add_action_bar(ctx["detail"], [Uw2Theme.make_label("%s 金币" % Uw2WorkbenchShell.fmt_num(cost) if cost > 0 else "", 13, true, Uw2Theme.SECTION_GOLD), rbtn])
 
 static func _render_sell_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, box: VBoxContainer, fl_slots: Array) -> void:
 	var st: Uw2GameState = ctx["st"]
@@ -447,11 +455,11 @@ static func _render_sell_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, bo
 
 	if int(state["sel"]) >= fl_slots.size(): state["sel"] = maxi(0, fl_slots.size() - 1)
 	for i in range(fl_slots.size()):
-		var sl_i: int = fl_slots[i]; var ship := st.ship(int(Uw2WorldHelpers.hero_or_dock_slot(st, sl_i).get("ship", 0)))
+		var sl_i: int = fl_slots[i]; var sv_s := Uw2WorldHelpers.hero_or_dock_slot(st, sl_i); var ship := st.ship(int(sv_s.get("ship", 0)))
 		@warning_ignore("integer_division")
 		var val := int(b.ship_price(sl_i) / 2)
-		var idx := i; var btn := Uw2WorkbenchShell.make_row_card(i == int(state["sel"]), func() -> void: state["sel"] = idx; state["rep_slot"] = -1; on_render.call())
-		Uw2WorkbenchShell.fill_row_card_lr(btn, Uw2TextUtil.clean_text(str(ship.get("name", ""))), "%s 金币" % Uw2WorkbenchShell.fmt_num(val))
+		var idx := i
+		var btn := Uw2WorkbenchShell.make_ship_list_row(b.art, int(ship.get("type", 0)), Uw2TextUtil.clean_text(str(ship.get("name", ""))), false, "", "%s 金币" % Uw2WorkbenchShell.fmt_num(val), i == int(state["sel"]), func() -> void: state["sel"] = idx; state["rep_slot"] = -1; on_render.call())
 		ll["list"].add_child(btn)
 	lp["root"].add_child(ll["scroll"])
 	if fl_slots.size() <= 1:
@@ -464,7 +472,7 @@ static func _render_sell_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, bo
 	@warning_ignore("integer_division")
 	var val := int(b.ship_price(sl_i) / 2)
 	var is_hs := int(cs.get("captain", -1)) == st.hero_id()
-	box.add_child(Uw2ShipyardParts._make_ship_header(b.art, int(s_ship.get("type", 0)), Uw2TextUtil.clean_text(str(s_ship.get("name", ""))), "水手 %d/%d · 火炮 %d/%d · 载货 %d/%d" % [int(s_sv.get("crew", 0)), int(s_ship.get("maxCrew", 0)), int(s_sv.get("guns", 0)), int(s_ship.get("maxGuns", 0)), b.cargo_used(sl_i), int(s_ship.get("maxCargo", 0))]))
+	box.add_child(Uw2ShipyardParts._make_ship_header(b.art, int(s_ship.get("type", 0)), Uw2TextUtil.clean_text(str(s_ship.get("name", ""))), "载货 %d  水手 %d/%d" % [b.cargo_used(sl_i), int(s_sv.get("crew", 0)), int(s_ship.get("maxCrew", 0))]))
 	var sell_l := Uw2Theme.make_label(b.cap_msg(0xD5, [val]), 14, false, Uw2Theme.INK_DARK)
 	sell_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(sell_l)
@@ -481,7 +489,7 @@ static func _render_sell_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, bo
 			var o_sl := int(os); ob.pressed.connect(func() -> void: state["rep_slot"] = o_sl; on_render.call())
 			rr.add_child(ob)
 		box.add_child(rr)
-	var sbtn := Button.new(); sbtn.text = "卖船（%s 金币）" % Uw2WorkbenchShell.fmt_num(val); sbtn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(sbtn, true)
+	var sbtn := Uw2WorkbenchShell.make_action_button("卖船")
 	sbtn.pressed.connect(func() -> void:
 		var bal := b.shipyard_funds(sl_i)
 		if bal > Uw2Flags.MAX_CASH: state["notice"] = Uw2ShipyardParts.CASH_LIMIT_MSG; on_render.call(); return
@@ -500,39 +508,49 @@ static func _render_sell_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, bo
 			return
 		on_render.call()
 	)
-	box.add_child(sbtn)
+	Uw2WorkbenchShell.add_action_bar(ctx["detail"], [Uw2Theme.make_label("+%s 金币" % Uw2WorkbenchShell.fmt_num(val), 13, true, Uw2Theme.SECTION_GOLD), sbtn])
 
-static func _render_remodel_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, rp: Dictionary, box: VBoxContainer, fl_slots: Array) -> void:
+static func _render_remodel_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, ship_label: Label, box: VBoxContainer, fl_slots: Array) -> void:
 	var st: Uw2GameState = ctx["st"]
 	var state: Dictionary = ctx["state"]
 	var on_render: Callable = ctx["render_ref"][0]
 
+	var b_rm: Uw2BuildingsLogic = ctx["b"]
 	if int(state["sel"]) >= fl_slots.size(): state["sel"] = maxi(0, fl_slots.size() - 1)
 	for i in range(fl_slots.size()):
 		var sl_i: int = fl_slots[i]; var sv := Uw2WorldHelpers.hero_or_dock_slot(st, sl_i); var ship := st.ship(int(sv.get("ship", 0)))
-		var idx := i; var btn := Uw2WorkbenchShell.make_row_card(i == int(state["sel"]), func() -> void: state["sel"] = idx; state["d_crew"] = -1; state["d_guns"] = -1; on_render.call())
-		Uw2WorkbenchShell.fill_row_card_lr(btn, Uw2TextUtil.clean_text(str(ship.get("name", ""))), "火炮 %d/%d" % [int(sv.get("guns", 0)), int(ship.get("maxGuns", 0))])
+		var idx := i
+		var sub_rm := "水手 %d/%d  火炮 %d/%d" % [int(sv.get("crew", 0)), int(ship.get("maxCrew", 0)), int(sv.get("guns", 0)), int(ship.get("maxGuns", 0))]
+		var flagship := int(st.crew_slot(sl_i).get("captain", -1)) == st.hero_id()
+		var btn := Uw2WorkbenchShell.make_ship_list_row(b_rm.art, int(ship.get("type", 0)), Uw2TextUtil.clean_text(str(ship.get("name", ""))), flagship, sub_rm, "", i == int(state["sel"]), func() -> void:
+			if idx != int(state["sel"]):
+				state["d_crew"] = -1
+				state["d_guns"] = -1
+			state["sel"] = idx
+			on_render.call())
 		ll["list"].add_child(btn)
 	lp["root"].add_child(ll["scroll"])
-	var sub_bar := HBoxContainer.new(); sub_bar.add_theme_constant_override("separation", 6)
-	for ri in range(REMODEL_TABS.size()):
-		var r_idx := ri
-		var sb := Button.new(); sb.text = REMODEL_TABS[ri]; Uw2WorkbenchShell.style_btn(sb, int(state["rm_sub"]) == ri, true)
-		sb.pressed.connect(func() -> void: state["rm_sub"] = r_idx; _try_roll_remodel(ctx); on_render.call())
-		sub_bar.add_child(sb)
-	rp["root"].add_child(sub_bar)
-
+	var sub_bar := Uw2WorkbenchShell.make_seg_group(REMODEL_TABS, int(state["rm_sub"]), func(idx: int) -> void:
+		state["rm_sub"] = idx
+		_try_roll_remodel(ctx)
+		on_render.call())
+	var detail_box: VBoxContainer = ctx["detail"]["box"]
+	detail_box.add_child(sub_bar)
+	detail_box.move_child(sub_bar, 0)
 	if fl_slots.is_empty():
 		return
 	var sl_i: int = fl_slots[int(state["sel"])]
 	var sv := Uw2WorldHelpers.hero_or_dock_slot(st, sl_i)
 	var cs := st.crew_slot(sl_i)
 	var ship := st.ship(int(sv.get("ship", 0)))
+	ship_label.text = Uw2TextUtil.clean_text(str(ship.get("name", "")))
 	match int(state["rm_sub"]):
 		0: _render_remodel_figurehead(ctx, box, cs)
 		1: _render_remodel_guns(ctx, box, sl_i, sv, cs, ship)
 		2: _render_remodel_ratio(ctx, box, sl_i, sv, cs, ship)
-		_: _render_remodel_rename(ctx, box, ship)
+		_:
+			box.add_child(Uw2ShipyardParts._make_ship_header(b_rm.art, int(ship.get("type", 0)), ship_label.text, "耐久 %d/%d  容量 %d" % [int(sv.get("durability", 0)), int(sv.get("maxDurability", 0)), int(ship.get("maxCargo", 0))]))
+			_render_remodel_rename(ctx, box, ship)
 
 static func _render_remodel_figurehead(ctx: Dictionary, box: VBoxContainer, cs: Dictionary) -> void:
 	var b: Uw2BuildingsLogic = ctx["b"]
@@ -555,19 +573,24 @@ static func _render_remodel_figurehead(ctx: Dictionary, box: VBoxContainer, cs: 
 		var fn := str(fig_tab[v]) if v < fig_tab.size() else "#%d" % v
 		var p := v * v * 500
 		var is_rare_f := v > base_fc
-		var fv := v; var fb := Uw2WorkbenchShell.make_row_card(int(state["sel_fig"]) == v, func() -> void: state["sel_fig"] = fv; on_render.call())
-		Uw2WorkbenchShell.fill_row_card_lr(fb, ("★ " if is_rare_f else "") + fn + (" · 已装" if int(cs.get("figurehead", 0)) == v else ""), "%s" % Uw2WorkbenchShell.fmt_num(p), RARE_GOLD if is_rare_f else Uw2Theme.INK_DARK)
-		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; grid.add_child(fb)
+		var fv := v
+		grid.add_child(Uw2WorkbenchShell.make_entity_row({
+			"name": ("★ " if is_rare_f else "") + fn, "right_text": Uw2WorkbenchShell.fmt_num(p),
+			"icon_tex": b.art.get_texture(b.art.figurehead_url(v)) if b.art != null else null, "figurehead": true,
+			"pill": {"text": "已装", "tone": "ok"} if int(cs.get("figurehead", 0)) == v else null,
+			"selected": int(state["sel_fig"]) == v,
+			"on_click": func() -> void: state["sel_fig"] = fv; on_render.call()
+		}))
 	box.add_child(grid)
 	var fp := int(state["sel_fig"]) * int(state["sel_fig"]) * 500
-	var okb := Button.new(); okb.text = "船首像（%s 金币）" % Uw2WorkbenchShell.fmt_num(fp); okb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(okb, true)
+	var okb := Uw2WorkbenchShell.make_action_button("船首像")
 	okb.pressed.connect(func() -> void:
 		if b.money < fp: state["notice"] = b.cap_msg(0xCF); on_render.call(); return
 		b.money = b.money - fp; cs["figurehead"] = int(state["sel_fig"])
 		if on_panels.is_valid(): on_panels.call()
 		state["notice"] = str(fig_tab[int(state["sel_fig"])]); on_render.call()
 	)
-	box.add_child(okb)
+	Uw2WorkbenchShell.add_action_bar(ctx["detail"], [Uw2Theme.make_label("%s 金币" % Uw2WorkbenchShell.fmt_num(fp), 13, true, Uw2Theme.SECTION_GOLD), okb])
 
 static func _render_remodel_guns(ctx: Dictionary, box: VBoxContainer, sl_i: int, sv: Dictionary, cs: Dictionary, ship: Dictionary) -> void:
 	var st: Uw2GameState = ctx["st"]
@@ -581,6 +604,10 @@ static func _render_remodel_guns(ctx: Dictionary, box: VBoxContainer, sl_i: int,
 	var specials := _special_guns(st, b, state)
 	var cnames := Uw2NameItems.cannon_items(st.is_gaiden)
 	var cprices := Uw2PortRules.cannon_prices(st.is_gaiden)
+	var current := int(sv.get("flags", 0)) & Uw2Flags.ShipSlotFlag["CANNON_MASK"]
+	var gun_info := "%d/%d" % [int(sv.get("guns", 0)), int(ship.get("maxGuns", 0))]
+	var gun_name := Uw2TextUtil.clean_text(str(cnames[current])) if int(sv.get("guns", 0)) > 0 and current < cnames.size() else ""
+	box.add_child(Uw2ShipyardParts._make_ship_header(b.art, int(ship.get("type", 0)), Uw2TextUtil.clean_text(str(ship.get("name", ""))), ("火炮 " if gun_name.is_empty() else gun_name + " ") + gun_info))
 	if not guns.has(int(state["sel_gun"])):
 		state["sel_gun"] = guns[0] if not guns.is_empty() else 1
 	if not st.is_gaiden and not specials.is_empty():
@@ -593,9 +620,13 @@ static func _render_remodel_guns(ctx: Dictionary, box: VBoxContainer, sl_i: int,
 		var gn: String = str(cnames[v]) if v < cnames.size() else "#%d" % v
 		var up := int(cprices[v]) if v < cprices.size() else 0
 		var is_rare := specials.has(v)
-		var gv := v; var gb := Uw2WorkbenchShell.make_row_card(int(state["sel_gun"]) == v, func() -> void: state["sel_gun"] = gv; on_render.call())
-		Uw2WorkbenchShell.fill_row_card_lr(gb, ("★ " if is_rare else "") + gn, "%s" % Uw2WorkbenchShell.fmt_num(up), RARE_GOLD if is_rare else Uw2Theme.INK_DARK)
-		gb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; grid.add_child(gb)
+		var gv := v
+		grid.add_child(Uw2WorkbenchShell.make_entity_row({
+			"name": ("★ " if is_rare else "") + gn, "right_text": "%s 金币/门" % Uw2WorkbenchShell.fmt_num(up),
+			"pill": {"text": "已装", "tone": "ok"} if current == v and int(sv.get("guns", 0)) > 0 else null,
+			"selected": int(state["sel_gun"]) == v,
+			"on_click": func() -> void: state["sel_gun"] = gv; on_render.call()
+		}))
 	box.add_child(grid)
 	var sg_idx := int(state["sel_gun"])
 	var same := (int(sv.get("flags", 0)) & Uw2Flags.ShipSlotFlag["CANNON_MASK"]) == sg_idx
@@ -603,15 +634,35 @@ static func _render_remodel_guns(ctx: Dictionary, box: VBoxContainer, sl_i: int,
 	var room := maxi(0, max_g - cur_g) if same else max_g
 	state["gun_qty"] = clampi(int(state["gun_qty"]), 1 if room > 0 else 0, room)
 	if room <= 0:
-		box.add_child(Uw2WorkbenchShell.make_speech_box(b.cap_msg(0x3FD if max_g == 0 else 0x3FC)))
+		Uw2WorkbenchShell.add_action_bar(ctx["detail"], [Uw2WorkbenchShell.make_empty_box(b.cap_msg(0x3FD if max_g == 0 else 0x3FC))])
 		return
 	var up := int(cprices[sg_idx]) if sg_idx < cprices.size() else 0
-	var srow := HBoxContainer.new(); srow.add_theme_constant_override("separation", 10)
-	var sl := HSlider.new(); sl.min_value = 1; sl.max_value = room; sl.value = int(state["gun_qty"]); sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var gl := Label.new(); gl.text = "%d 门（%s 金币）" % [int(state["gun_qty"]), Uw2WorkbenchShell.fmt_num(int(state["gun_qty"]) * up)]
-	sl.value_changed.connect(func(v: float) -> void: state["gun_qty"] = int(v); gl.text = "%d 门（%s 金币）" % [int(v), Uw2WorkbenchShell.fmt_num(int(v) * up)])
-	srow.add_child(sl); srow.add_child(gl); box.add_child(srow)
-	var bg := Button.new(); bg.text = "武装"; bg.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(bg, true)
+	var controls := VBoxContainer.new()
+	controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sl := HSlider.new()
+	sl.min_value = 1
+	sl.max_value = room
+	sl.value = int(state["gun_qty"])
+	controls.add_child(sl)
+	var steps := []
+	for delta in [-5, -1, 1, 5]:
+		var d := int(delta)
+		steps.append({"label": "%+d" % d, "on_click": func() -> void: sl.value += d})
+	var stepper := Uw2WorkbenchShell.make_stepper(steps)
+	var gl := Uw2Theme.make_label("", 13, true, Uw2Theme.INK_DARK)
+	gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sync := func(v: float) -> void:
+		state["gun_qty"] = int(v)
+		gl.text = "%d / %d 门（%s 金币）" % [int(v), room, Uw2WorkbenchShell.fmt_num(int(v) * up)]
+		for step in stepper.get_meta("step_buttons"):
+			step.disabled = v <= 1 if step.text.begins_with("-") else v >= room
+	sl.value_changed.connect(sync)
+	sync.call(sl.value)
+	var numbers := HBoxContainer.new()
+	numbers.add_child(gl)
+	numbers.add_child(stepper)
+	controls.add_child(numbers)
+	var bg := Uw2WorkbenchShell.make_action_button("武装")
 	bg.pressed.connect(func() -> void:
 		var tot := int(state["gun_qty"]) * up
 		if tot > b.money: state["notice"] = b.cap_msg(0xCF); on_render.call(); return
@@ -621,7 +672,7 @@ static func _render_remodel_guns(ctx: Dictionary, box: VBoxContainer, sl_i: int,
 		cs["loadTotal"] = b.load_total(sl_i); if on_panels.is_valid(): on_panels.call()
 		state["notice"] = "%s × %d" % [str(cnames[sg_idx]), nq]; on_render.call()
 	)
-	box.add_child(bg)
+	Uw2WorkbenchShell.add_action_bar(ctx["detail"], [controls, bg])
 
 static func _render_remodel_ratio(ctx: Dictionary, box: VBoxContainer, sl_i: int, sv: Dictionary, cs: Dictionary, ship: Dictionary) -> void:
 	var st: Uw2GameState = ctx["st"]
@@ -632,12 +683,10 @@ static func _render_remodel_ratio(ctx: Dictionary, box: VBoxContainer, sl_i: int
 	var on_render: Callable = ctx["render_ref"][0]
 
 	var stype := st.ship_type(int(ship.get("type", 0))); var cost := int(stype.get("price", 0))
-	var r_note := Uw2Theme.make_label(b.cap_msg(0x112, [cost]).replace("\n", ""), 14, false, Uw2Theme.INK_DARK)
-	r_note.autowrap_mode = TextServer.AUTOWRAP_OFF
-	r_note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	box.add_child(r_note)
-	_mount_design_and_name(box, b, stype, state, "", "", -1, -1, "", on_render, on_shipyard_action, Callable(), int(ship.get("maxCrew", 0)), int(ship.get("maxGuns", 0)))
-	var rmb := Button.new(); rmb.text = "积载比例变更（%s 金币）" % Uw2WorkbenchShell.fmt_num(cost); rmb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(rmb, true)
+	box.add_child(Uw2ShipyardParts._make_ship_header(b.art, int(ship.get("type", 0)), Uw2TextUtil.clean_text(str(ship.get("name", ""))), "当前已载 %d/%d" % [b.cargo_used(sl_i), int(ship.get("maxCargo", 0))]))
+	box.add_child(Uw2WorkbenchShell.make_prose_line(b.cap_msg(0x112, [cost])))
+	_mount_design_and_name(ctx["detail"], box, b, stype, state, "", "", -1, -1, "", on_render, on_shipyard_action, Callable(), int(ship.get("maxCrew", 0)), int(ship.get("maxGuns", 0)))
+	var rmb := Uw2WorkbenchShell.make_action_button("积载比例变更")
 	rmb.pressed.connect(func() -> void:
 		if cost > b.money: state["notice"] = b.cap_msg(0xCF); on_render.call(); return
 		var n_cargo := maxi(0, int(stype.get("capacity", 0)) - int(state["d_crew"]) - int(state["d_guns"]))
@@ -648,9 +697,9 @@ static func _render_remodel_ratio(ctx: Dictionary, box: VBoxContainer, sl_i: int
 		sv["guns"] = mini(int(sv.get("guns", 0)), int(ship["maxGuns"]))
 		if int(sv["guns"]) == 0: sv["flags"] = int(sv.get("flags", 0)) & ~Uw2Flags.ShipSlotFlag["CANNON_MASK"]
 		cs["loadTotal"] = b.load_total(sl_i); if on_panels.is_valid(): on_panels.call()
-		state["notice"] = "%s：载货 %d · 水手 %d · 火炮 %d" % [Uw2TextUtil.clean_text(str(ship.get("name", ""))), n_cargo, int(state["d_crew"]), int(state["d_guns"])]; on_render.call()
+		state["notice"] = "%s：载货 %d  水手 %d  火炮 %d" % [Uw2TextUtil.clean_text(str(ship.get("name", ""))), n_cargo, int(state["d_crew"]), int(state["d_guns"])]; on_render.call()
 	)
-	box.add_child(rmb)
+	Uw2WorkbenchShell.add_action_bar(ctx["detail"], [rmb])
 
 static func _render_remodel_rename(ctx: Dictionary, box: VBoxContainer, ship: Dictionary) -> void:
 	var state: Dictionary = ctx["state"]
@@ -664,9 +713,14 @@ static func _render_remodel_rename(ctx: Dictionary, box: VBoxContainer, ship: Di
 		ship["name"] = nv; if on_panels.is_valid(): on_panels.call()
 		state["notice"] = nv; on_render.call()
 	)
-	box.add_child(le); box.add_child(btn)
+	var name_row := HBoxContainer.new()
+	name_row.add_child(Uw2Theme.make_label("船名变更", 13, false, Uw2Theme.INK_MUTED))
+	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_row.add_child(le)
+	box.add_child(name_row)
+	Uw2WorkbenchShell.add_action_bar(ctx["detail"], [btn])
 
-static func _mount_design_and_name(box: VBoxContainer, b: Uw2BuildingsLogic, stype: Dictionary, state: Dictionary, pk: String, def_name: String, list_price: int, trade_slot: int, submit_lbl: String, on_render: Callable, on_action: Callable, on_commit: Callable, init_c: int = -1, init_g: int = -1) -> void:
+static func _mount_design_and_name(detail: Dictionary, box: VBoxContainer, b: Uw2BuildingsLogic, stype: Dictionary, state: Dictionary, pk: String, def_name: String, list_price: int, trade_slot: int, submit_lbl: String, on_render: Callable, on_action: Callable, on_commit: Callable, init_c: int = -1, init_g: int = -1, extra_meta := "") -> void:
 	if not stype.is_empty():
 		var min_c := int(stype.get("minCrew", 1)); var max_c := int(stype.get("maxCrewDiv10", 1)) * 10
 		var cap := int(stype.get("capacity", 100)); var max_g_t := int(stype.get("maxGuns", 0))
@@ -713,7 +767,7 @@ static func _mount_design_and_name(box: VBoxContainer, b: Uw2BuildingsLogic, sty
 			var dg := clampi(int(state["d_guns"]), 0, mg); state["d_guns"] = dg
 			csl.set_value_no_signal(dc); csl.editable = max_c > min_c
 			gsl.max_value = maxi(1, mg); gsl.set_value_no_signal(dg); gsl.editable = mg > 0
-			sum_l.text = "载货 %d/%d · 水手 %d · 火炮 %d" % [maxi(0, cap - dc - dg), cap, dc, dg]
+			sum_l.text = "调整后 载货 %d/%d  水手 %d  火炮 %d" % [maxi(0, cap - dc - dg), cap, dc, dg]
 			c_val.text = str(dc)
 			g_val.text = str(dg)
 			if c_sbs.size() >= 4:
@@ -773,17 +827,15 @@ static func _mount_design_and_name(box: VBoxContainer, b: Uw2BuildingsLogic, sty
 		p_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		top_line.add_child(p_info)
 		pw_vb.add_child(top_line)
-		var hrow := HBoxContainer.new(); hrow.add_theme_constant_override("separation", 8)
 		if not bool(state["haggle_open"]):
 			var ask_s := b.cap_msg(0x100 if pk.begins_with("new_") else 0xC2, [list_price]).replace("\n", "")
 			p_info.text = ask_s
 			top_line.visible = not ask_s.is_empty()
 			var hb := Button.new(); hb.text = "议价"; Uw2WorkbenchShell.style_btn(hb); hb.disabled = list_price <= 0
 			hb.pressed.connect(func() -> void: state["haggle_open"] = true; state["haggle_acc_rand"] = b.rng.random(10); state["offer"] = max_o; on_render.call())
-			var hsp := Control.new(); hsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var bb := Button.new(); bb.text = "%s（%s 金币）" % [submit_lbl, Uw2WorkbenchShell.fmt_num(list_price)]; Uw2WorkbenchShell.style_btn(bb, true)
+			var bb := Uw2WorkbenchShell.make_action_button(submit_lbl)
 			bb.pressed.connect(func() -> void: try_c.call(list_price))
-			hrow.add_child(hb); hrow.add_child(hsp); hrow.add_child(bb); pw_vb.add_child(hrow)
+			Uw2WorkbenchShell.add_action_bar(detail, [hb, bb])
 		else:
 			state["offer"] = clampi(int(state["offer"]), 0, max_o)
 			var hag_prompt := ("%s %s" % [b.cap_msg(0xC3), b.cap_msg(0xC4, [acc_hint])]) if acc_hint >= 0 else b.cap_msg(0xC3)
@@ -796,7 +848,8 @@ static func _mount_design_and_name(box: VBoxContainer, b: Uw2BuildingsLogic, sty
 				var nv := clampi(v, 0, max_o)
 				state["offer"] = nv; osl.set_value_no_signal(nv)
 				offer_readout.text = "%s 金币" % Uw2WorkbenchShell.fmt_num(nv)
-				gb.text = "%s（%s 金币）" % [submit_lbl, Uw2WorkbenchShell.fmt_num(nv)]
+				if not extra_meta.is_empty(): offer_readout.text += "  " + extra_meta
+				gb.text = submit_lbl
 				gb.disabled = avail < list_price and nv <= 0
 			osl.value_changed.connect(func(v: float) -> void: sync_o.call(int(v)))
 			sync_o.call(int(state["offer"]))
@@ -810,7 +863,6 @@ static func _mount_design_and_name(box: VBoxContainer, b: Uw2BuildingsLogic, sty
 				var hbtns: Array = hag_seg.get_meta("step_buttons", [])
 				if hbtns.size() > 1:
 					(hbtns[1] as Button).disabled = list_price <= 0 or avail < hint_offer
-			var hsp2 := Control.new(); hsp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			gb.pressed.connect(func() -> void: try_c.call(int(state["offer"])))
-			hrow.add_child(hag_seg); hrow.add_child(hsp2); hrow.add_child(gb); pw_vb.add_child(hrow)
+			Uw2WorkbenchShell.add_action_bar(detail, [hag_seg, gb])
 		box.add_child(price_wrap)

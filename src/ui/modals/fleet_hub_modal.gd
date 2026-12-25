@@ -14,10 +14,8 @@ static func _open_confirm_dialog(parent: Control, text: String, yes_lbl: String 
 		text,
 		yes_lbl,
 		no_lbl,
-		func() -> void:
-			if on_choice.is_valid(): on_choice.call(true),
-		func() -> void:
-			if on_choice.is_valid(): on_choice.call(false),
+		on_choice.bind(true) if on_choice.is_valid() else Callable(),
+		on_choice.bind(false) if on_choice.is_valid() else Callable(),
 		0.0,
 		false,
 		true,
@@ -75,6 +73,17 @@ static func run_fleet_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Cal
 		shell.close()
 		if on_panels.is_valid(): on_panels.call()
 
+	var confirm_leftovers := func(message: String, accept: String, proceed: Callable) -> void:
+		state_box["closing"] = true
+		_open_confirm_dialog(parent, message, accept, "返回分配", "确认", func(ok: bool) -> void:
+			state_box["closing"] = false
+			if ok:
+				proceed.call()
+			elif int(state_box["tab"]) != 0:
+				state_box["tab"] = 0
+				redraw_box[0].call()
+		)
+
 	var try_close := func() -> void:
 		if bool(state_box["closing"]): return
 		if Uw2WorldHelpers.needs_command_ship(st):
@@ -83,24 +92,12 @@ static func run_fleet_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Cal
 			return
 		var check_cargo := func() -> void:
 			if bool(has_temp_left.call()):
-				state_box["closing"] = true
-				_open_confirm_dialog(parent, "积载暂存区尚有未装回船只的物资，未装入部分将被放弃。\n确定放弃剩余物资并关闭吗？", "放弃剩余", "返回分配", "确认", func(ok: bool) -> void:
-					state_box["closing"] = false
-					if not ok:
-						state_box["tab"] = 0; redraw_box[0].call(); return
-					finish_close.call()
-				)
+				confirm_leftovers.call("积载暂存区尚有未装回船只的物资，未装入部分将被放弃。\n确定放弃剩余物资并关闭吗？", "放弃剩余", finish_close)
 			else:
 				finish_close.call()
 		var p_cnt := int(state_box["pool"])
 		if p_cnt > 0:
-			state_box["closing"] = true
-			_open_confirm_dialog(parent, "尚有 %d 名待命水手未分配至舰船，离开后将被解雇。\n确定解雇剩余水手并关闭吗？" % p_cnt, "解雇并关闭", "返回分配", "确认", func(ok: bool) -> void:
-				state_box["closing"] = false
-				if not ok:
-					state_box["tab"] = 0; redraw_box[0].call(); return
-				check_cargo.call()
-			)
+			confirm_leftovers.call("尚有 %d 名待命水手未分配至舰船，离开后将被解雇。\n确定解雇剩余水手并关闭吗？" % p_cnt, "解雇并关闭", check_cargo)
 		else:
 			check_cargo.call()
 
@@ -191,110 +188,58 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 	var sel_idx := int(state_box["sel_ship"])
 	var cur_ship: Dictionary = ships[sel_idx]
 
-	var split := Uw2WorkbenchShell.make_split(0.32)
-	var lp := Uw2WorkbenchShell.make_pane("舰队船只 (%d)" % ships.size(), 0.72)
-	var sc := Uw2WorkbenchShell.make_list_scroll(); var lst: VBoxContainer = sc["list"]
-	var left_cargo_refs: Array = []
-	for i in range(ships.size()):
-		var s: Dictionary = ships[i]; var idx := i
-		var free_c := maxi(0, int(s["maxCargo"]) - int(s["used"]))
-		var btn := Uw2WorkbenchShell.make_row_card(i == sel_idx, func() -> void:
-			if int(state_box["sel_ship"]) != idx:
-				state_box["sel_ship"] = idx; redraw_box[0].call()
-		)
-		btn.text = ""
-		btn.custom_minimum_size = Vector2(0, 62 if i == 0 else 56)
-		var rhb := HBoxContainer.new(); rhb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		rhb.offset_left = 12; rhb.offset_right = -12; rhb.offset_top = 6; rhb.offset_bottom = -6
-		rhb.add_theme_constant_override("separation", 6); rhb.alignment = BoxContainer.ALIGNMENT_CENTER
-		rhb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var lv := VBoxContainer.new(); lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; lv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		lv.add_theme_constant_override("separation", 2); lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var nm_h := HBoxContainer.new(); nm_h.add_theme_constant_override("separation", 5); nm_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var sn := Label.new(); sn.text = str(s["name"])
-		sn.add_theme_font_override("font", Uw2Theme.build_font(true)); sn.add_theme_font_size_override("font_size", 14)
-		sn.add_theme_color_override("font_color", Uw2Theme.INK_DARK); sn.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		nm_h.add_child(sn)
-		if i == 0:
-			var fp := Uw2WorkbenchShell.make_pill("旗舰", "gold"); fp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			nm_h.add_child(fp)
-		var cap_l := Label.new(); cap_l.text = str(s["capName"])
-		cap_l.add_theme_font_size_override("font_size", 12); cap_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		cap_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lv.add_child(nm_h); lv.add_child(cap_l)
-		var rv := VBoxContainer.new(); rv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		rv.add_theme_constant_override("separation", 2); rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var r1 := Label.new(); r1.text = "水手 %d/%d · %d 节" % [int(s["crew"]), int(s["maxCrew"]), int(s["speed"])]
-		r1.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		r1.add_theme_font_override("font", Uw2Theme.build_font(true)); r1.add_theme_font_size_override("font_size", 12)
-		r1.add_theme_color_override("font_color", Uw2Theme.INK_DARK); r1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var r2 := Label.new(); r2.text = "空余 %d (%d/%d)" % [free_c, int(s["used"]), int(s["maxCargo"])]
-		r2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		r2.add_theme_font_size_override("font_size", 11); r2.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		r2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		left_cargo_refs.append({"slot": int(s["slot"]), "maxCargo": int(s["maxCargo"]), "lbl": r2})
-		rv.add_child(r1); rv.add_child(r2)
-		rhb.add_child(lv); rhb.add_child(rv); btn.add_child(rhb)
-		lst.add_child(btn)
-	lp["root"].add_child(sc["scroll"])
-	state_box["ship_scroll_ref"] = sc["scroll"]
-	Uw2WorkbenchShell.restore_scroll_pos(sc["scroll"], int(state_box["ship_scroll_v"]))
-
-	# Fixed left summary card
-	var sum_ab := Uw2WorkbenchShell.make_action_box(8)
-	var shdr := HBoxContainer.new()
-	var stl := Label.new(); stl.text = "舰队整备总览"; stl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stl.add_theme_font_override("font", Uw2Theme.build_font(true))
-	stl.add_theme_font_size_override("font_size", 12); stl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-	shdr.add_child(stl)
-	var p_cnt := int(state_box["pool"])
-	if p_cnt > 0: shdr.add_child(Uw2WorkbenchShell.make_pill("%s %d" % [Uw2PortRules.COMMAND_TEXT["slRest"], p_cnt], "gold"))
-	sum_ab["box"].add_child(shdr)
-	sum_ab["box"].add_child(Uw2WorkbenchShell.make_divider())
-
+	var split := Uw2WorkbenchShell.make_split(0.28)
 	var tot_crew := 0; var tot_max_crew := 0; var min_spd := 999; var tot_free := 0; var tot_max_c := 0
 	for s in ships:
 		tot_crew += int(s["crew"]); tot_max_crew += int(s["maxCrew"])
 		min_spd = mini(min_spd, int(s["speed"]))
 		var u := b.cargo_used(int(s["slot"])); tot_max_c += int(s["maxCargo"]); tot_free += maxi(0, int(s["maxCargo"]) - u)
 	if min_spd == 999: min_spd = 0
+	var p_cnt := int(state_box["pool"])
+	var tot_free_val_lbl := Uw2Theme.make_label("总空余 %s" % Uw2WorkbenchShell.fmt_num(tot_free), 11, true, Uw2Theme.HUD_CREAM_TEXT)
+	var lp_tp := Uw2WorkbenchShell.make_titled_panel("舰队船只 (%d 艘)" % ships.size(), tot_free_val_lbl, false, 0, true)
+	var lp_panel: PanelContainer = lp_tp["panel"]
+	lp_panel.size_flags_stretch_ratio = 0.62
+
+	var sc := Uw2WorkbenchShell.make_list_scroll(); var lst: VBoxContainer = sc["list"]
+	var left_cargo_refs: Array = []
+	for i in range(ships.size()):
+		var s: Dictionary = ships[i]; var idx := i
+		var free_c := maxi(0, int(s["maxCargo"]) - int(s["used"]))
+		var subtitle := "水手 %d/%d  %d节" % [int(s["crew"]), int(s["maxCrew"]), int(s["speed"])]
+		var btn := Uw2WorkbenchShell.make_ship_list_row(b.art, int(s["typeId"]), "%d. %s" % [i + 1, str(s["name"])], i == 0, subtitle, "", i == sel_idx, func() -> void:
+			if int(state_box["sel_ship"]) != idx:
+				state_box["sel_ship"] = idx
+				redraw_box[0].call()
+		)
+		var sub_l: Label = btn.get_meta("row_subtitle")
+		left_cargo_refs.append({"slot": int(s["slot"]), "maxCargo": int(s["maxCargo"]), "crew": int(s["crew"]), "maxCrew": int(s["maxCrew"]), "speed": int(s["speed"]), "lbl": sub_l})
+		lst.add_child(btn)
+	lp_tp["box"].add_child(sc["scroll"])
+	state_box["ship_scroll_ref"] = sc["scroll"]
+	Uw2WorkbenchShell.restore_scroll_pos(sc["scroll"], int(state_box["ship_scroll_v"]))
+
+	# Compact dark-navy bottom summary bar matching web .uw2-fleet-left-bottom
 	var st_kinds := 0; var st_units := 0
 	for i in range(temp_lg.size()):
 		if temp_lg[i] != null and int(temp_la[i]) > 0: st_kinds += 1; st_units += int(temp_la[i])
-	var kgrid := GridContainer.new(); kgrid.columns = 2; kgrid.add_theme_constant_override("h_separation", 8); kgrid.add_theme_constant_override("v_separation", 8)
-	var kpi_crew := Uw2WorkbenchShell.make_mini_kpi("水手总计", "%d / %d" % [tot_crew, tot_max_crew], Uw2Theme.INK_DARK)
-	var kpi_free := Uw2WorkbenchShell.make_mini_kpi("总空余舱", "%d / %d" % [tot_free, tot_max_c], Uw2Theme.INK_DARK)
-	var kpi_spd := Uw2WorkbenchShell.make_mini_kpi("舰队航速", "%d 节" % min_spd, Uw2Theme.INK_DARK)
-	var kpi_stag := Uw2WorkbenchShell.make_mini_kpi("跨船暂存", ("%d 种 · %d" % [st_kinds, st_units]) if st_kinds > 0 else "空", Uw2Theme.SECTION_GOLD if st_kinds > 0 else Uw2Theme.SUCCESS_GREEN)
-	var tot_free_val_lbl: Label = kpi_free.get_child(0).get_child(1) as Label
-	var staging_val_lbl: Label = kpi_stag.get_child(0).get_child(1) as Label
-	kgrid.add_child(kpi_crew); kgrid.add_child(kpi_free); kgrid.add_child(kpi_spd); kgrid.add_child(kpi_stag)
-	sum_ab["box"].add_child(kgrid)
-	lp["root"].add_child(sum_ab["panel"])
+	var sum_bar := PanelContainer.new()
+	sum_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sum_bar.theme_type_variation = &"FleetLeftBottom"
+	var sum_vb := VBoxContainer.new(); sum_vb.add_theme_constant_override("separation", 2); sum_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	var sum_l1 := Uw2Theme.make_label("总水手 %d/%d" % [tot_crew, tot_max_crew], 11, true, Uw2Theme.HUD_HEAD_GOLD)
+	sum_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var staging_val_lbl := Uw2Theme.make_label("跨船暂存 %s" % (("%d种 %d" % [st_kinds, st_units]) if st_kinds > 0 else "空"), 11, true, Uw2Theme.HUD_HEAD_GOLD)
+	staging_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sum_vb.add_child(sum_l1); sum_vb.add_child(staging_val_lbl)
+	sum_bar.add_child(sum_vb)
+	lp_tp["box"].add_child(sum_bar)
 
-	# Right pane: Hero prep card + Cargo editor
-	var rp := Uw2WorkbenchShell.make_pane("", 1.56)
-	var hero_ab := Uw2WorkbenchShell.make_action_box(8, true)
-	var hb_box: VBoxContainer = hero_ab["box"]
-
-	var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 10); head.alignment = BoxContainer.ALIGNMENT_CENTER
-	var surl := b.art.ship_url(int(cur_ship["typeId"]))
-	if not surl.is_empty():
-		var sf := Uw2Theme.make_framed_image(b.art.get_texture(surl), Vector2(68, 46), 6, 1)
-		head.add_child(sf["frame"])
-	var mv := VBoxContainer.new(); mv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; mv.add_theme_constant_override("separation", 2)
-	var st_row := HBoxContainer.new(); st_row.add_theme_constant_override("separation", 6)
-	var snm := Label.new(); snm.text = str(cur_ship["name"])
-	snm.add_theme_font_override("font", Uw2Theme.build_font(true)); snm.add_theme_font_size_override("font_size", 16)
-	st_row.add_child(snm)
-	if sel_idx == 0: st_row.add_child(Uw2WorkbenchShell.make_pill("旗舰", "gold"))
-	mv.add_child(st_row)
-	var ssub := Label.new(); ssub.text = "船长 · %s · 航速 %d 节" % [str(cur_ship["capName"]), int(cur_ship["speed"])]
-	ssub.add_theme_font_size_override("font_size", 12); ssub.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-	mv.add_child(ssub); head.add_child(mv)
-
-	var cap_btn := Button.new(); cap_btn.text = m1b[0] if m1b.size() > 0 else "变更船长"; Uw2WorkbenchShell.style_btn(cap_btn, false, true)
+	# Right pane: Top ship prep card (inset titled panel) + Bottom cargo editor (inset titled panel)
+	var rp := Uw2WorkbenchShell.make_pane("", 1.66)
 	var cslot := int(cur_ship["slot"]); var cname := str(cur_ship["name"])
+	var btns_hb := HBoxContainer.new(); btns_hb.add_theme_constant_override("separation", 6); btns_hb.alignment = BoxContainer.ALIGNMENT_END
+	var cap_btn := Button.new(); cap_btn.text = m1b[0] if m1b.size() > 0 else "船长变更"; Uw2WorkbenchShell.style_btn(cap_btn, false, true)
 	cap_btn.pressed.connect(func() -> void:
 		state_box["toast"] = ""
 		_open_person_picker(parent, cmd, "选派「%s」船长" % cname, b.hero_and_crew(), func(pid: int) -> void:
@@ -313,9 +258,20 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 			state_box["sel_ship"] = 0; state_box["toast"] = ""; redraw_box[0].call()
 		)
 	)
-	head.add_child(cap_btn); head.add_child(scrap_btn)
-	hb_box.add_child(head)
-	hb_box.add_child(Uw2WorkbenchShell.make_divider())
+	btns_hb.add_child(cap_btn); btns_hb.add_child(scrap_btn)
+
+	var hero_tp := Uw2WorkbenchShell.make_titled_panel(cname, btns_hb, true, 8)
+	(hero_tp["panel"] as PanelContainer).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var hrow_h: HBoxContainer = hero_tp["head_row"]
+	var title_node: Label = hrow_h.get_child(0) as Label
+	title_node.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	if sel_idx == 0:
+		var fp2 := Uw2WorkbenchShell.make_pill("旗舰", "gold")
+		hrow_h.add_child(fp2); hrow_h.move_child(fp2, 1)
+	var ssub := Uw2Theme.make_label("船长 %s" % str(cur_ship["capName"]), 12, false, Uw2Theme.INK_MUTED)
+	ssub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hrow_h.add_child(ssub); hrow_h.move_child(ssub, 2 if sel_idx == 0 else 1)
+	var hb_box: VBoxContainer = hero_tp["box"]
 
 	# 2-col prep: Left single-row ship stats, Right sailor count + ratios with stepper pills
 	var psplit := HBoxContainer.new(); psplit.add_theme_constant_override("separation", 14)
@@ -355,7 +311,7 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 	var c_col := VBoxContainer.new(); c_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; c_col.size_flags_stretch_ratio = 1.15
 	c_col.add_theme_constant_override("separation", 6)
 	var ctop := HBoxContainer.new(); ctop.add_theme_constant_override("separation", 6); ctop.alignment = BoxContainer.ALIGNMENT_CENTER
-	var ctl := Label.new(); ctl.text = "%s (%d/%d)" % [m1b[2] if m1b.size() > 2 else "水手编组", int(cur_ship["crew"]), int(cur_ship["maxCrew"])]
+	var ctl := Label.new(); ctl.text = m1b[2] if m1b.size() > 2 else "水手编组"
 	ctl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ctl.add_theme_font_override("font", Uw2Theme.build_font(true))
 	ctl.add_theme_font_size_override("font_size", 13); ctl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
@@ -384,7 +340,7 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 		[Uw2PortRules.COMMAND_TEXT["rDeck"], deck_r, dck_p, 4, 5],
 	]:
 		if r_idx > 0:
-			c_col.add_child(Uw2WorkbenchShell.make_dashed_divider(Color(0.604, 0.467, 0.220, 0.16)))
+			c_col.add_child(Uw2WorkbenchShell.make_dashed_divider())
 		r_idx += 1
 		var pct := int(rspec[1]); var da := int(rspec[3]); var ia := int(rspec[4])
 		var rrow := HBoxContainer.new(); rrow.add_theme_constant_override("separation", 8); rrow.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -408,13 +364,11 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 
 	psplit.add_child(s_col); psplit.add_child(vsep); psplit.add_child(c_col)
 	hb_box.add_child(psplit)
-	rp["root"].add_child(hero_ab["panel"])
+	rp["root"].add_child(hero_tp["panel"])
 
-	# Inline cargo editor with shared temp_lg / temp_la staging pool
-	var cargo_ab := Uw2WorkbenchShell.make_action_box(6, true)
-	cargo_ab["panel"].size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# Inline cargo editor with shared temp_lg / temp_la staging pool (framed PanelBoxInset)
 	var ed := Uw2ShipyardParts.make_cargo_ship_editor(b, temp_lg, temp_la, cslot, cname, {
-		"title": "积载分配", "poolPrefix": "暂存:", "poolEmptyText": "空", "autoBtnLabel": "一键装回舰队",
+		"title": "积载分配", "poolPrefix": "暂存:", "poolEmptyText": "空", "autoBtnLabel": "自动装回舰队",
 		"beforeTransfer": func(sl: int) -> void: (state_box["pinned_slots"] as Dictionary)[sl] = true,
 		"afterTransfer": func() -> void:
 			if int(state_box["pool"]) == 0 and not bool(has_temp_left.call()):
@@ -425,23 +379,22 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 			var pinned_now := not (state_box["pinned_slots"] as Dictionary).is_empty() or int(state_box["pool"]) > 0 or bool(has_temp_left.call())
 			if is_instance_valid(scrap_btn):
 				scrap_btn.disabled = pinned_now or ships.size() <= 1 or int(cur_ship["capId"]) == st.hero_id()
-			var t_free := 0; var t_max := 0
+			var t_free := 0
 			for lc in left_cargo_refs:
 				var lc_slot := int(lc["slot"]); var lc_max := int(lc["maxCargo"])
 				var lc_used := b.cargo_used(lc_slot)
 				var lc_free := maxi(0, lc_max - lc_used)
-				t_max += lc_max; t_free += lc_free
+				t_free += lc_free
 				if is_instance_valid(lc["lbl"]):
-					(lc["lbl"] as Label).text = "空余 %d (%d/%d)" % [lc_free, lc_used, lc_max]
+					(lc["lbl"] as Label).text = "水手 %d/%d  %d节" % [int(lc["crew"]), int(lc["maxCrew"]), int(lc["speed"])]
 			if is_instance_valid(tot_free_val_lbl):
-				tot_free_val_lbl.text = "%d / %d" % [t_free, t_max]
+				tot_free_val_lbl.text = "总空余 %s" % Uw2WorkbenchShell.fmt_num(t_free)
 			if is_instance_valid(staging_val_lbl):
 				var sk := 0; var su := 0
 				for ti in range(temp_lg.size()):
 					if temp_lg[ti] != null and int(temp_la[ti]) > 0:
 						sk += 1; su += int(temp_la[ti])
-				staging_val_lbl.text = ("%d 种 · %d" % [sk, su]) if sk > 0 else "空"
-				staging_val_lbl.add_theme_color_override("font_color", Uw2Theme.SECTION_GOLD if sk > 0 else Uw2Theme.SUCCESS_GREEN)
+				staging_val_lbl.text = "跨船暂存 %s" % (("%d种 %d" % [sk, su]) if sk > 0 else "空")
 			var cur_max_c := int(cur_ship["maxCargo"])
 			var cur_used_c := b.cargo_used(cslot)
 			if is_instance_valid(cargo_val_lbl):
@@ -450,11 +403,9 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 				Uw2Theme.animate_bar_value(cargo_bar_box[0] as ProgressBar, clampf(float(cur_used_c) / float(maxi(1, cur_max_c)), 0.0, 1.0) * 100.0, 0.24),
 	})
 	ed.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cargo_ab["box"].size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cargo_ab["box"].add_child(ed)
-	rp["root"].add_child(cargo_ab["panel"])
+	rp["root"].add_child(ed)
 
-	split.add_child(lp["root"]); split.add_child(rp["root"])
+	split.add_child(lp_panel); split.add_child(rp["root"])
 	shell.body_vbox.add_child(split)
 
 static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, cmd: Uw2CommandsLogic, ships: Array, state_box: Dictionary, has_temp_left: Callable, redraw_box: Array) -> void:
@@ -469,18 +420,14 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 	var top_split := Uw2WorkbenchShell.make_split(0.54)
 
 	# 1. Formation Card
-	var fm_ab := Uw2WorkbenchShell.make_action_box(8); fm_ab["panel"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var fm_ab := Uw2WorkbenchShell.make_titled_panel(FORMATION_TITLE, Uw2WorkbenchShell.make_pill("%d 艘" % ships.size()), true, 8)
+	fm_ab["panel"].size_flags_stretch_ratio = 1.32
 	var fb: VBoxContainer = fm_ab["box"]
-	var fh := HBoxContainer.new()
-	var ftl := Label.new(); ftl.text = FORMATION_TITLE; ftl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ftl.add_theme_font_size_override("font_size", 12); ftl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-	fh.add_child(ftl); fh.add_child(Uw2WorkbenchShell.make_pill("%d 艘" % ships.size()))
-	fb.add_child(fh)
 
 	var old_slots := b.fleet_slots()
 	var pinned := not (state_box["pinned_slots"] as Dictionary).is_empty() or int(state_box["pool"]) > 0 or bool(has_temp_left.call())
 	if old_slots.is_empty():
-		fb.add_child(Uw2WorkbenchShell.make_empty_box("当前暂无在役舰船，无法调整队形。"))
+		fb.add_child(Uw2WorkbenchShell.make_empty_box("无在役舰船"))
 	elif pinned:
 		fb.add_child(Uw2WorkbenchShell.make_empty_box("请先完成当前舰船调配，再调整队形。"))
 	else:
@@ -534,7 +481,7 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 			cap_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			cap_l.add_theme_font_size_override("font_size", 12); cap_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 			nm_row.add_child(cap_l)
-			var st_l := Label.new(); st_l.text = "耐久 %d/%d · 水手 %d · %d 节" % [int(sv.get("durability", 0)), int(sv.get("maxDurability", 0)), int(sv.get("crew", 0)), (b.ship_speed(slot) + 1) >> 1]
+			var st_l := Label.new(); st_l.text = "耐久 %d/%d  水手 %d" % [int(sv.get("durability", 0)), int(sv.get("maxDurability", 0)), int(sv.get("crew", 0))]
 			st_l.add_theme_font_size_override("font_size", 11); st_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 			info_v.add_child(nm_row); info_v.add_child(st_l); rh.add_child(info_v)
 			if order.size() > 1:
@@ -565,14 +512,10 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 			fa.add_child(rst); fa.add_child(okb); fb.add_child(fa)
 
 	# 2. Posts Card (人事变更)
-	var posts_ab := Uw2WorkbenchShell.make_action_box(8); posts_ab["panel"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var pb: VBoxContainer = posts_ab["box"]
 	var party := Uw2WorldHelpers.party_members(st)
-	var ph := HBoxContainer.new()
-	var ptl := Label.new(); ptl.text = "人事变更"; ptl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ptl.add_theme_font_size_override("font_size", 12); ptl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-	ph.add_child(ptl); ph.add_child(Uw2WorkbenchShell.make_pill("在籍 %d 人" % party.size()))
-	pb.add_child(ph)
+	var posts_ab := Uw2WorkbenchShell.make_titled_panel("人事变更", Uw2WorkbenchShell.make_pill("在籍 %d 人" % party.size()), true, 8)
+	posts_ab["panel"].size_flags_stretch_ratio = 1.0
+	var pb: VBoxContainer = posts_ab["box"]
 	var posts := cmd.scan_posts()
 	for k in range(3):
 		var pid := int(posts[k]); var p_idx := k
@@ -592,7 +535,7 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 		btn.set_meta("uw2_no_hover_fx", true)
 		btn.theme_type_variation = &"FleetPostBtn"
 		var chb := HBoxContainer.new(); chb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		chb.offset_left = 12; chb.offset_right = -12; chb.add_theme_constant_override("separation", 12)
+		chb.offset_left = 16; chb.offset_right = -12; chb.add_theme_constant_override("separation", 12)
 		chb.alignment = BoxContainer.ALIGNMENT_CENTER; chb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		# Always render 44x55 portrait frame (even when empty,
 		chb.add_child(Uw2WorkbenchShell.make_person_portrait(b.art, st, pid, 44, 55))
@@ -625,21 +568,17 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 	macro.add_child(top_split)
 
 	# 3. Rations Card (粮食分配)
-	var rat_ab := Uw2WorkbenchShell.make_action_box(8)
+	var rat_meta := HBoxContainer.new(); rat_meta.add_theme_constant_override("separation", 8); rat_meta.alignment = BoxContainer.ALIGNMENT_CENTER
+	var rat_ab := Uw2WorkbenchShell.make_titled_panel("粮食分配", rat_meta if not old_slots.is_empty() else null, true, 8)
+	(rat_ab["panel"] as PanelContainer).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var rb: VBoxContainer = rat_ab["box"]
-	var rh := HBoxContainer.new(); rh.add_theme_constant_override("separation", 10)
-	var rtl := Label.new(); rtl.text = "粮食分配"; rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rtl.add_theme_font_size_override("font_size", 12); rtl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-	rh.add_child(rtl)
 	if old_slots.is_empty():
-		rb.add_child(rh)
-		rb.add_child(Uw2WorkbenchShell.make_empty_box("当前暂无在役舰船，无法设置配给。"))
+		rb.add_child(Uw2WorkbenchShell.make_empty_box("无在役舰船"))
 	else:
 		var sum_l := Label.new()
 		sum_l.add_theme_font_size_override("font_size", 12); sum_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 		var days_pill_holder := HBoxContainer.new()
-		rh.add_child(sum_l); rh.add_child(days_pill_holder)
-		rb.add_child(rh)
+		rat_meta.add_child(sum_l); rat_meta.add_child(days_pill_holder)
 
 		var rsplit := Uw2WorkbenchShell.make_split(0.5)
 		var card_syncs: Array[Callable] = []
@@ -701,7 +640,7 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 					(step_bs[idx_b] as Button).disabled = (cur_p <= 0) if idx_b < 3 else (cur_p >= 100)
 				for idx_p in range(preset_bs.size()):
 					var pv: int = [50, 80, 100][idx_p]
-					Uw2WorkbenchShell.style_stepper_btn(preset_bs[idx_p] as Button, cur_p == pv, 11 if idx_p == 0 else 0, 11 if idx_p == 2 else 0)
+					Uw2Theme.style_stepper_btn(preset_bs[idx_p] as Button, cur_p == pv)
 			)
 		sync_rations_ref[0] = func() -> void:
 			var s_now := cmd.order_summary()
@@ -709,7 +648,7 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 			var wb_cnt := int(int(s_now["waterRaw"]) / 10)
 			@warning_ignore("integer_division")
 			var fb_cnt := int(int(s_now["foodRaw"]) / 10)
-			sum_l.text = "水 %d 桶 · 粮食 %d 桶 · 水手 %d 人" % [wb_cnt, fb_cnt, int(s_now["totalCrew"])]
+			sum_l.text = "水 %d 桶  粮食 %d 桶  水手 %d 人" % [wb_cnt, fb_cnt, int(s_now["totalCrew"])]
 			var min_d := mini(int(s_now["waterDays"]), int(s_now["foodDays"]))
 			for ch in days_pill_holder.get_children(): ch.queue_free()
 			days_pill_holder.add_child(Uw2WorkbenchShell.make_pill("航程约 %d 天" % min_d, "ok" if min_d >= 20 else ("err" if min_d <= 5 else "")))
@@ -717,4 +656,3 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 		sync_rations_ref[0].call()
 		rb.add_child(rsplit)
 	macro.add_child(rat_ab["panel"])
-

@@ -15,6 +15,7 @@ const SVG_DEFS := {
 	"monitor": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
 	"sliders": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>',
 	"info_circle": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>',
+	"warning_crest": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><polygon points="7,1.1 13.1,12.5 0.9,12.5" fill="#b83d3d" stroke="#e6c67c" stroke-width="1.2" stroke-linejoin="round"/><line x1="7" y1="4.6" x2="7" y2="8.6" stroke="#fff8e8" stroke-width="1.65" stroke-linecap="round"/><circle cx="7" cy="10.7" r="0.95" fill="#fff8e8"/></svg>',
 	"title_anchor": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><path d="M12 7.2V21"/><path d="M7.5 10.5h9"/><path d="M5 14.5a7 7 0 0 0 14 0"/><path d="M3.5 15.5 5 14.5l1.5 1.5"/><path d="M17.5 16 19 14.5l1.5 1.5"/></svg>',
 	"title_compass": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="15.8 8.2 13.7 13.7 8.2 15.8 10.3 10.3 15.8 8.2"/></svg>',
 	"title_helm": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M4.9 4.9l2.9 2.9m8.4 8.4 2.9 2.9M19.1 4.9l-2.9 2.9M7.8 16.2l-2.9 2.9"/></svg>',
@@ -83,20 +84,24 @@ func _draw() -> void:
 	var oy := (sz.y - side) * 0.5
 	var px := maxi(8, int(roundf(side * (4.0 if kind == "compass" else 2.0))))
 	if kind == "compass":
-		var dial_tex := make_texture("compass", px, icon_color)
-		if dial_tex != null:
-			draw_texture_rect(dial_tex, Rect2(ox, oy, side, side), false)
-		var fnt := Uw2Theme.build_font(true)
-		var fsz := maxi(7, int(roundf(side * 9.0 / 64.0)))
-		var lbl_col := Uw2Theme.SECTION_GOLD
-		var s := side / 64.0
-		var asc := fnt.get_ascent(fsz)
-		var dsc := fnt.get_descent(fsz)
-		var half_h := (asc - dsc) * 0.5
-		for item in [["N", 32.0, 10.5], ["S", 32.0, 54.0], ["W", 10.0, 32.0], ["E", 54.0, 32.0]]:
-			var txt: String = str(item[0])
-			var tw := fnt.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
-			draw_string(fnt, Vector2(ox + float(item[1]) * s - tw * 0.5, oy + float(item[2]) * s + half_h), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, lbl_col)
+		var rose_tex := Uw2UiIcons.compass_rose()
+		if rose_tex != null:
+			draw_texture_rect(rose_tex, Rect2(ox, oy, side, side), false)
+		else:
+			var dial_tex := make_texture("compass", px, icon_color)
+			if dial_tex != null:
+				draw_texture_rect(dial_tex, Rect2(ox, oy, side, side), false)
+			var fnt := Uw2Theme.build_font(true)
+			var fsz := maxi(7, int(roundf(side * 9.0 / 64.0)))
+			var lbl_col := Uw2Theme.HUD_HEAD_GOLD
+			var s := side / 64.0
+			var asc := fnt.get_ascent(fsz)
+			var dsc := fnt.get_descent(fsz)
+			var half_h := (asc - dsc) * 0.5
+			for item in [["N", 32.0, 10.5], ["S", 32.0, 54.0], ["W", 10.0, 32.0], ["E", 54.0, 32.0]]:
+				var txt: String = str(item[0])
+				var tw := fnt.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
+				draw_string(fnt, Vector2(ox + float(item[1]) * s - tw * 0.5, oy + float(item[2]) * s + half_h), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, lbl_col)
 		var needle_tex := make_texture("compass_needle", px, icon_color)
 		if needle_tex != null:
 			draw_set_transform(Vector2(ox + side * 0.5, oy + side * 0.5), deg_to_rad(angle_deg))

@@ -37,6 +37,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme_type_variation = &"DialogCard"
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	Uw2Theme.attach_gilded_chrome(self, 22.0, 5.0)
 
 	var root_row := HBoxContainer.new()
 	root_row.add_theme_constant_override("separation", 16)
@@ -44,7 +45,7 @@ func _init() -> void:
 	root_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root_row)
 
-	var pf := Uw2Theme.make_framed_image(null, Vector2(76, 95), 6, 2)
+	var pf := Uw2Theme.make_framed_image(null, Vector2(76, 95), 2, 2)
 	_portrait_wrap = pf["frame"]
 	_portrait_wrap.visible = false
 	_portrait_rect = pf["img"]

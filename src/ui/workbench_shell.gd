@@ -6,6 +6,7 @@ signal closed_modal
 
 static var _modal_stack: Array[Uw2WorkbenchShell] = []
 static var _stack_listeners: Array[Callable] = []
+static var _reparenting_depth: int = 0
 
 static func register_stack_listener(cb: Callable) -> void:
 	if cb.is_valid() and not _stack_listeners.has(cb):
@@ -18,7 +19,7 @@ static func has_open_modal() -> bool:
 	var i := _modal_stack.size() - 1
 	while i >= 0:
 		var m := _modal_stack[i]
-		if not is_instance_valid(m) or not m.is_inside_tree() or m._closed:
+		if not is_instance_valid(m) or not m.is_inside_tree():
 			_modal_stack.remove_at(i)
 		i -= 1
 	return not _modal_stack.is_empty()
@@ -47,6 +48,9 @@ var _body_fixed_host: Control
 var _explicit_locked_body: bool = false
 var _auto_locked_body: bool = false
 var _split_layout_queued: bool = false
+const PANEL_STACK_WIDTH := 900.0
+const PANEL_PADDING := Vector2i(11, 9)
+const COMPACT_PANEL_PADDING := Vector2i(10, 8)
 var body_pad: MarginContainer
 var body_vbox: VBoxContainer
 var footer_bar: PanelContainer
@@ -56,6 +60,7 @@ var footer_right: HBoxContainer
 var _dim: TextureRect
 var _center_holder: CenterContainer
 var _closed: bool = false
+var _open_tween: Tween
 var _on_back: Callable = Callable()
 var _on_close: Callable = Callable()
 var _cancelable: bool = true
@@ -78,7 +83,21 @@ static func bind_node_cleanup(node: Node, box: Array) -> void:
 	if node is Uw2WorkbenchShell:
 		(node as Uw2WorkbenchShell).bind_cleanup(box)
 	else:
-		node.tree_exiting.connect(func() -> void: box.clear(), CONNECT_ONE_SHOT)
+		node.tree_exiting.connect(func() -> void:
+			if _reparenting_depth > 0:
+				return
+			if is_instance_valid(node) and not node.is_queued_for_deletion():
+				var p := node.get_parent()
+				var dying := false
+				while p != null:
+					if p.is_queued_for_deletion():
+						dying = true
+						break
+					p = p.get_parent()
+				if not dying:
+					return
+			box.clear()
+		)
 
 static func clear_static_caches() -> void:
 	pass
@@ -122,6 +141,7 @@ func _init(p_title: String = "", p_size: String = "wide", p_art_url: String = ""
 	modal_panel.theme_type_variation = &"ModalPanel"
 	modal_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_center_holder.add_child(modal_panel)
+	Uw2Theme.attach_gilded_chrome(modal_panel, 34.0, 6.0)
 
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 0)
@@ -130,11 +150,16 @@ func _init(p_title: String = "", p_size: String = "wide", p_art_url: String = ""
 	# Navy Header
 	header_bar = PanelContainer.new()
 	header_bar.theme_type_variation = &"ModalHeader"
+	header_bar.custom_minimum_size.y = 48
 	outer.add_child(header_bar)
 
 	var hrow := HBoxContainer.new()
-	hrow.add_theme_constant_override("separation", 10)
+	hrow.add_theme_constant_override("separation", 9)
 	header_bar.add_child(hrow)
+
+	var title_ico := Uw2UiIcons.title_compass()
+	if title_ico != null:
+		hrow.add_child(Uw2UiIcons.make_icon(title_ico, 24))
 
 	title_lbl = Label.new()
 	title_lbl.text = p_title
@@ -151,8 +176,8 @@ func _init(p_title: String = "", p_size: String = "wide", p_art_url: String = ""
 	hrow.add_child(header_right)
 
 	close_btn = Button.new()
-	close_btn.text = "关闭"
-	close_btn.custom_minimum_size = Vector2(54, 30)
+	close_btn.text = "× 关闭"
+	close_btn.custom_minimum_size = Vector2(64, 27)
 	_style_header_btn(close_btn)
 	close_btn.visible = p_cancelable
 	close_btn.pressed.connect(_trigger_close)
@@ -171,18 +196,17 @@ func _init(p_title: String = "", p_size: String = "wide", p_art_url: String = ""
 	if not p_art_url.is_empty():
 		var tex := Uw2Assets.load_texture(p_art_url)
 		if tex != null:
-			var bf := Uw2Theme.make_framed_image(tex, Vector2(84, 62), 6, 1)
+			var bf := Uw2Theme.make_framed_image(tex, Vector2(84, 62), 5, 1)
 			banner_img = bf["img"]
 			brow.add_child(bf["frame"])
 
 	toolbar_box = HBoxContainer.new()
 	toolbar_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	toolbar_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	toolbar_box.add_theme_constant_override("separation", 6)
+	toolbar_box.add_theme_constant_override("separation", 4)
 	brow.add_child(toolbar_box)
 
-	# Body: whole-page vertical ScrollContainer by default; switches automatically to
-	# _body_fixed_host when locked or hosting a top-level split pane so left/right panes scroll independently.
+	# Split panes scroll independently when the visible area fits their controls.
 	body_scroll = ScrollContainer.new()
 	body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -210,8 +234,10 @@ func _init(p_title: String = "", p_size: String = "wide", p_art_url: String = ""
 	body_vbox = VBoxContainer.new()
 	body_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_vbox.add_theme_constant_override("separation", 12)
+	body_vbox.add_theme_constant_override("separation", 10)
 	body_vbox.minimum_size_changed.connect(func() -> void:
+		if _auto_locked_body and not _closed and is_inside_tree():
+			_queue_split_layout_sync()
 		if not _closed and is_inside_tree() and _pref_modal_size.y <= 0.0:
 			call_deferred("_fit_modal_to_viewport")
 	)
@@ -258,9 +284,19 @@ func _apply_body_host_mode() -> void:
 	if not is_instance_valid(body_pad) or not is_instance_valid(body_scroll) or not is_instance_valid(_body_fixed_host):
 		return
 	var use_fixed := _explicit_locked_body or _auto_locked_body
+	if _auto_locked_body and not _explicit_locked_body:
+		# Leave the outer page scrollable if the panes and action strip cannot fit.
+		var available := modal_panel.custom_minimum_size - Vector2(12, 12)
+		for bar in [header_bar, banner_panel, footer_bar]:
+			if bar.visible:
+				available.y -= bar.get_combined_minimum_size().y
+		var needed := body_pad.get_combined_minimum_size()
+		use_fixed = needed.x <= available.x and needed.y <= available.y
 	var target_parent: Node = _body_fixed_host if use_fixed else body_scroll
 	if body_pad.get_parent() != target_parent:
+		_reparenting_depth += 1
 		body_pad.reparent(target_parent, false)
+		_reparenting_depth -= 1
 	_body_fixed_host.visible = use_fixed
 	body_scroll.visible = not use_fixed
 
@@ -276,9 +312,17 @@ func _sync_split_panes_scroll() -> void:
 		return
 	var has_top_split := false
 	for ch in body_vbox.get_children():
-		if ch is HBoxContainer and bool(ch.get_meta("uw2_is_split", false)):
-			has_top_split = true
-			_ensure_split_children_scrollable(ch as HBoxContainer)
+		if ch is BoxContainer and bool(ch.get_meta("uw2_is_split", false)):
+			var stacked_sizes: Array = ch.get_meta("stacked_sizes", [])
+			var stacked := not stacked_sizes.is_empty() and get_viewport_rect().size.x <= PANEL_STACK_WIDTH
+			if not stacked_sizes.is_empty():
+				ch.vertical = stacked
+			if not ch.has_meta("panes_ready"):
+				_ensure_split_children_scrollable(ch)
+				ch.set_meta("panes_ready", true)
+			for idx in range(mini(stacked_sizes.size(), ch.get_child_count())):
+				ch.get_child(idx).custom_minimum_size.y = stacked_sizes[idx] if stacked else 0
+			has_top_split = has_top_split or not stacked
 	_auto_locked_body = has_top_split
 	_apply_body_host_mode()
 
@@ -286,11 +330,11 @@ static func _node_has_scroll_child(node: Node) -> bool:
 	if node is ScrollContainer:
 		return true
 	for c in node.get_children():
-		if c is ScrollContainer:
+		if _node_has_scroll_child(c):
 			return true
 	return false
 
-static func _ensure_split_children_scrollable(split: HBoxContainer) -> void:
+static func _ensure_split_children_scrollable(split: BoxContainer) -> void:
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.custom_minimum_size.y = 0.0
 	for pane_n in split.get_children():
@@ -299,17 +343,28 @@ static func _ensure_split_children_scrollable(split: HBoxContainer) -> void:
 		var pane := pane_n as Control
 		pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		pane.custom_minimum_size.y = 0.0
+		var target_vb: VBoxContainer = null
+		if pane is VBoxContainer:
+			target_vb = pane as VBoxContainer
+		elif pane is PanelContainer and pane.has_meta("uw2_titled_panel_body"):
+			var tb_v: Variant = pane.get_meta("uw2_titled_panel_body")
+			if tb_v is VBoxContainer:
+				target_vb = tb_v as VBoxContainer
 		if _node_has_scroll_child(pane):
-			for sc_c in pane.get_children():
-				if sc_c is ScrollContainer:
-					(sc_c as ScrollContainer).size_flags_vertical = Control.SIZE_EXPAND_FILL
-					(sc_c as ScrollContainer).custom_minimum_size.y = 0.0
+			var scs: Array[ScrollContainer] = []
+			collect_scroll_containers(pane, scs)
+			var multi_sc := scs.size() > 1
+			for sc_c in scs:
+				var is_shrunk := (sc_c.size_flags_vertical & Control.SIZE_EXPAND) == 0 and sc_c.custom_minimum_size.y > 0.0
+				if (multi_sc and is_shrunk) or bool(sc_c.get_meta("uw2_keep_scroll_height", false)):
+					continue
+				sc_c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				sc_c.custom_minimum_size.y = 0.0
 			continue
-		if not (pane is VBoxContainer):
+		if target_vb == null:
 			continue
-		var vb := pane as VBoxContainer
 		var to_wrap: Array[Node] = []
-		for c in vb.get_children():
+		for c in target_vb.get_children():
 			if bool(c.get_meta("uw2_pane_header", false)):
 				continue
 			to_wrap.append(c)
@@ -323,16 +378,29 @@ static func _ensure_split_children_scrollable(split: HBoxContainer) -> void:
 		sc.custom_minimum_size.y = 0.0
 		var pad := MarginContainer.new()
 		pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pad.add_theme_constant_override("margin_right", 4)
+		pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var is_framed_pane := bool(target_vb.get_meta("uw2_framed_pane", false))
+		pad.add_theme_constant_override("margin_left", 8 if is_framed_pane else 0)
+		pad.add_theme_constant_override("margin_right", 8 if is_framed_pane else 0)
+		pad.add_theme_constant_override("margin_top", 8 if is_framed_pane else 0)
+		pad.add_theme_constant_override("margin_bottom", 8 if is_framed_pane else 0)
 		var inner := VBoxContainer.new()
 		inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		inner.add_theme_constant_override("separation", vb.get_theme_constant("separation"))
+		inner.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		inner.add_theme_constant_override("separation", 8 if is_framed_pane else target_vb.get_theme_constant("separation"))
 		pad.add_child(inner)
 		sc.add_child(pad)
-		vb.add_child(sc)
+		target_vb.add_child(sc)
+		_reparenting_depth += 1
 		for c in to_wrap:
 			c.reparent(inner, false)
 			_fix_wrapped_richtext(c)
+		_reparenting_depth -= 1
+		if pane is PanelContainer and pane.has_meta("uw2_titled_panel_body") and to_wrap.size() == 1 and to_wrap[0] is PanelContainer:
+			var sole := to_wrap[0] as PanelContainer
+			if sole.theme_type_variation == &"ActionBox" or sole.theme_type_variation == &"ActionBoxCompact":
+				sole.theme_type_variation = &"ActionBoxFlush"
+				sole.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 static func _fix_wrapped_richtext(node: Node) -> void:
 	if node is RichTextLabel:
@@ -389,8 +457,11 @@ func _fit_modal_to_viewport() -> void:
 	var avail_h := maxf(240.0, host_h - top_guard)
 	var max_w := maxf(320.0, host_w - 24.0)
 	var max_h := maxf(240.0, avail_h - 16.0)
-	var v_pad := 10 if avail_h <= 560.0 else 14
+	var v_pad := 10 if avail_h <= 560.0 else clampi(roundi(host_h * 0.014), 14, 20)
 	if is_instance_valid(body_pad) and not bool(body_pad.get_meta("uw2_zero_pad", false)):
+		var h_pad := 14 if host_w < 820 else clampi(roundi(host_w * 0.018), 22, 28)
+		body_pad.add_theme_constant_override("margin_left", h_pad)
+		body_pad.add_theme_constant_override("margin_right", h_pad)
 		body_pad.add_theme_constant_override("margin_top", v_pad)
 		body_pad.add_theme_constant_override("margin_bottom", v_pad)
 	var tw := minf(_pref_modal_size.x, max_w)
@@ -410,6 +481,7 @@ func _fit_modal_to_viewport() -> void:
 			var want_body := body_pad.get_combined_minimum_size().y if is_instance_valid(body_pad) else 0.0
 			body_scroll.custom_minimum_size = Vector2(0.0, minf(want_body, avail_body))
 	modal_panel.custom_minimum_size = Vector2(tw, th)
+	_queue_split_layout_sync()
 	if modal_panel.size.y > max_h or modal_panel.size.x > max_w:
 		modal_panel.size = Vector2(minf(modal_panel.size.x, max_w), minf(modal_panel.size.y, max_h))
 
@@ -441,27 +513,25 @@ func get_body_viewport_budget() -> Vector2:
 func _play_open_pop() -> void:
 	if _closed or not is_instance_valid(modal_panel) or not modal_panel.is_inside_tree():
 		return
-	Uw2Theme.animate_modal_open(_dim, modal_panel, _center_holder)
+	_open_tween = Uw2Theme.animate_modal_open(_dim, modal_panel, _center_holder)
 
 func _exit_tree() -> void:
 	var vp_node := get_viewport()
 	if vp_node != null and vp_node.size_changed.is_connected(_fit_modal_to_viewport):
 		vp_node.size_changed.disconnect(_fit_modal_to_viewport)
-	_modal_stack.erase(self)
-	_notify_stack_changed()
+	_leave_modal_stack()
 	for b in _cleanup_boxes:
 		if b is Array:
 			(b as Array).clear()
 	_cleanup_boxes.clear()
 
+func _leave_modal_stack() -> void:
+	if _modal_stack.has(self):
+		_modal_stack.erase(self)
+		_notify_stack_changed()
+
 func _is_top_modal() -> bool:
-	var i := _modal_stack.size() - 1
-	while i >= 0:
-		var m := _modal_stack[i]
-		if not is_instance_valid(m) or not m.is_inside_tree():
-			_modal_stack.remove_at(i)
-		i -= 1
-	return not _modal_stack.is_empty() and _modal_stack[_modal_stack.size() - 1] == self
+	return has_open_modal() and _modal_stack.back() == self
 
 func _collect_row_cards(node: Node, out: Array[Button]) -> void:
 	if node is Button:
@@ -481,7 +551,7 @@ static func _ensure_control_in_scroll(ctrl: Control) -> void:
 			return
 		cur = cur.get_parent()
 
-func _ensure_selected_row_visible() -> void:
+func ensure_selected_row_visible() -> void:
 	if not is_instance_valid(body_vbox):
 		return
 	var rows: Array[Button] = []
@@ -493,6 +563,10 @@ func _ensure_selected_row_visible() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not visible or not _is_top_modal():
+		return
+	if _closed:
+		if event is InputEventKey or event is InputEventMouseButton:
+			get_viewport().set_input_as_handled()
 		return
 	var focus_owner := get_viewport().gui_get_focus_owner()
 	var editing_text := focus_owner is LineEdit or focus_owner is TextEdit
@@ -548,7 +622,7 @@ func _input(event: InputEvent) -> void:
 					target_btn.grab_focus()
 					if has_selection:
 						target_btn.emit_signal("pressed")
-						call_deferred("_ensure_selected_row_visible")
+						ensure_selected_row_visible.call_deferred()
 				return
 		if not kev.echo and (kc == KEY_ENTER or kc == KEY_KP_ENTER) and focus_owner is Button and modal_panel.is_ancestor_of(focus_owner):
 			var fb := focus_owner as Button
@@ -561,6 +635,8 @@ func _input(event: InputEvent) -> void:
 		call_deferred("_trigger_close")
 
 func _trigger_close() -> void:
+	if _closed:
+		return
 	if _on_back.is_valid() and bool(_on_back.call()):
 		return
 	if _on_close.is_valid():
@@ -568,15 +644,27 @@ func _trigger_close() -> void:
 	else:
 		close()
 
-func close() -> void:
+func close(after_fade: Callable = Callable()) -> void:
 	if _closed:
 		return
 	_closed = true
-	_modal_stack.erase(self)
-	_notify_stack_changed()
+	if _open_tween != null and _open_tween.is_valid():
+		_open_tween.kill()
+	# While a choice is pending, let _exit_tree release the input lock.
+	# The same click or a repeated key must not reach the underlying window.
+	if not after_fade.is_valid():
+		_leave_modal_stack()
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	Uw2Theme.clear_stale_hover_overrides(true)
 	closed_modal.emit()
-	Uw2Theme.animate_modal_close(self, _dim, modal_panel)
+	var fade := Uw2Theme.animate_modal_close(self, _dim, modal_panel)
+	# A choice may rebuild the window underneath or open the next prompt.
+	# Keep that work out of the frame in which the fade starts.
+	if after_fade.is_valid():
+		if fade != null:
+			fade.finished.connect(after_fade, CONNECT_ONE_SHOT)
+		else:
+			after_fade.call()
 
 func set_callbacks(on_close: Callable, on_back: Callable = Callable()) -> void:
 	_on_close = on_close
@@ -612,6 +700,7 @@ func _clear_scroll_saved_pass() -> void:
 		_scroll_saved_pass = false
 
 func set_tabs(specs: Array, compact_tab: bool = false) -> void:
+	banner_panel.theme_type_variation = &"TabStrip" if not specs.is_empty() else &"ModalBanner"
 	var active_scope := "__default__"
 	for i in range(specs.size()):
 		var sp: Dictionary = specs[i]
@@ -654,7 +743,7 @@ func set_tabs(specs: Array, compact_tab: bool = false) -> void:
 		var btn := Button.new()
 		btn.text = str(spec.get("label", ""))
 		btn.disabled = bool(spec.get("disabled", false))
-		btn.custom_minimum_size = Vector2(0, 32)
+		btn.custom_minimum_size = Vector2(0, 28 if compact_tab else 30)
 		var is_act := bool(spec.get("active", false))
 		btn.set_meta("uw2_tab_active", is_act)
 		btn.set_meta("uw2_tab_compact", compact_tab)
@@ -785,11 +874,12 @@ static func fmt_num(n: int) -> String:
 static func make_num_input(init_val: int, min_v: int, max_v: int, on_change: Callable, commit_only: bool = false, compact: bool = false) -> LineEdit:
 	var le := LineEdit.new()
 	le.text = str(clampi(init_val, min_v, maxi(min_v, max_v)))
-	le.alignment = HORIZONTAL_ALIGNMENT_RIGHT if compact else HORIZONTAL_ALIGNMENT_LEFT
+	le.alignment = HORIZONTAL_ALIGNMENT_CENTER if compact else HORIZONTAL_ALIGNMENT_RIGHT
+	le.theme_type_variation = &"SmallNumber" if compact else &"AmountInput"
 	le.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	le.custom_minimum_size = Vector2(54 if compact else 110, 26 if compact else 30)
+	le.custom_minimum_size = Vector2(62 if compact else 110, 26 if compact else 28)
 	le.add_theme_font_override("font", Uw2Theme.build_font(true))
-	le.add_theme_font_size_override("font_size", 12 if compact else 14)
+	le.add_theme_font_size_override("font_size", 13 if compact else 14)
 	var syncing := [false]
 	var strip_non_digits := func(raw: String) -> String:
 		var out := ""
@@ -808,6 +898,8 @@ static func make_num_input(init_val: int, min_v: int, max_v: int, on_change: Cal
 			le.text = digits
 			le.caret_column = mini(digits.length(), prev_col)
 			syncing[0] = false
+		if not snap_text and digits.is_empty():
+			return
 		var parsed := int(digits) if not digits.is_empty() else min_v
 		var nv := clampi(parsed, min_v, maxi(min_v, max_v))
 		if snap_text and le.text != str(nv):
@@ -833,6 +925,7 @@ static func make_num_input(init_val: int, min_v: int, max_v: int, on_change: Cal
 		le.focus_exited.connect(func() -> void: parse_and_emit.call(le.text, true))
 	else:
 		le.text_changed.connect(func(nt: String) -> void: parse_and_emit.call(nt, false))
+		le.text_submitted.connect(func(nt: String) -> void: parse_and_emit.call(nt, true))
 		le.focus_exited.connect(func() -> void: parse_and_emit.call(le.text, true))
 	le.set_meta("set_num_val", func(v: int) -> void:
 		var nv := clampi(v, min_v, maxi(min_v, max_v))
@@ -862,39 +955,32 @@ static func style_tab_button(btn: Button, active: bool, compact_tab: bool = fals
 
 static func style_btn(btn: Button, primary: bool = false, compact: bool = false, danger: bool = false) -> void:
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	btn.custom_minimum_size.y = maxf(btn.custom_minimum_size.y, 26.0 if compact else 32.0)
+	btn.custom_minimum_size.y = maxf(btn.custom_minimum_size.y, 27.0 if compact else 32.0)
 	if compact:
 		btn.theme_type_variation = &"PrimaryCompactButton" if primary else (&"DangerCompactButton" if danger else &"CompactButton")
 	else:
 		btn.theme_type_variation = &"PrimaryWorkbenchButton" if primary else (&"DangerWorkbenchButton" if danger else &"WorkbenchButton")
 	Uw2Theme.set_interactive_cursor(btn, not btn.disabled)
 
-static func style_stepper_btn(b: Button, is_act: bool, rl: int, rr: int) -> void:
-	Uw2Theme.style_stepper_btn(b, is_act, rl, rr)
-
-static func make_stepper(items: Array) -> PanelContainer:
+static func make_stepper(items: Array, crew: bool = false) -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pc.theme_type_variation = &"StepperBox"
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 0)
+	hb.add_theme_constant_override("separation", 3)
 	pc.add_child(hb)
 	var step_buttons: Array[Button] = []
-	var n_items := items.size()
-	for i in range(n_items):
-		var spec: Dictionary = items[i]
-		if i > 0:
-			var sep := ColorRect.new()
-			sep.color = Color(0.541, 0.400, 0.180, 0.18)
-			sep.custom_minimum_size = Vector2(1, 16)
-			sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			hb.add_child(sep)
+	for spec in items:
 		var b := Button.new()
 		b.text = str(spec.get("label", ""))
 		b.disabled = bool(spec.get("disabled", false))
-		b.custom_minimum_size = Vector2(26, 24)
-		style_stepper_btn(b, bool(spec.get("active", false)), 11 if i == 0 else 0, 11 if i == n_items - 1 else 0)
+		b.custom_minimum_size = Vector2(24, 23) if crew else Vector2(25, 24)
+		var active := bool(spec.get("active", false))
+		if crew:
+			b.theme_type_variation = &"CrewStepActive" if active else &"CrewStep"
+		else:
+			Uw2Theme.style_stepper_btn(b, active)
 		var cb: Callable = spec.get("on_click", Callable())
 		if cb.is_valid():
 			b.pressed.connect(cb)
@@ -916,15 +1002,15 @@ static func make_seg_group(labels: Array, active_idx: int, on_pick: Callable) ->
 		var idx := i
 		if i > 0:
 			var sep := ColorRect.new()
-			sep.color = Color(0.541, 0.400, 0.165, 0.22)
+			sep.color = Uw2Theme.SEGMENT_EDGE
 			sep.custom_minimum_size = Vector2(1, 18)
 			sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			hb.add_child(sep)
 		var is_act := i == active_idx
 		var b := Button.new()
 		b.text = str(labels[i])
-		b.custom_minimum_size = Vector2(46 if n_labels > 3 else 54, 26)
-		Uw2Theme.style_seg_btn(b, is_act, 7 if i == 0 else 0, 7 if i == n_labels - 1 else 0)
+		b.custom_minimum_size = Vector2(60, 29)
+		Uw2Theme.style_seg_btn(b, is_act, 5 if i == 0 else 0, 5 if i == n_labels - 1 else 0)
 		if on_pick.is_valid():
 			b.pressed.connect(func() -> void: on_pick.call(idx))
 		hb.add_child(b)
@@ -941,37 +1027,52 @@ static func make_header_pill(text: String, tone: String = "") -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pc.custom_minimum_size = Vector2(0, 26)
+	pc.custom_minimum_size = Vector2(0, 24)
 	pc.theme_type_variation = _header_pill_variation(tone)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 5)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	pc.add_child(hb)
+	var coin_tex := Uw2UiIcons.res_icon("coin")
+	if coin_tex != null:
+		var coin := Uw2UiIcons.make_icon(coin_tex, 16)
+		coin.visible = text.contains("金块") and text.contains("金币")
+		hb.add_child(coin)
+		pc.set_meta("money_coin", coin)
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
 	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.add_theme_color_override("font_color", Uw2Theme.SUCCESS_SOFT if tone == "ok" else (Uw2Theme.DANGER_SOFT if tone == "err" else Uw2Theme.GOLD_BRIGHT))
-	pc.add_child(lbl)
+	lbl.add_theme_color_override("font_color", Uw2Theme.SUCCESS_SOFT if tone == "ok" else (Uw2Theme.DANGER_SOFT if tone == "err" else Uw2Theme.HUD_CREAM_TEXT))
+	hb.add_child(lbl)
 	pc.set_meta("pill_lbl", lbl)
 	return pc
 
 static func set_header_pill(pc: PanelContainer, text: String, tone: String = "") -> void:
+	if pc.has_meta("money_coin"):
+		var coin: Control = pc.get_meta("money_coin")
+		coin.visible = text.contains("金块") and text.contains("金币")
 	var lbl: Label = pc.get_meta("pill_lbl")
 	lbl.text = text
 	var fg := Uw2Theme.SUCCESS_SOFT if tone == "ok" else (Uw2Theme.DANGER_SOFT if tone == "err" else Uw2Theme.GOLD_BRIGHT)
 	lbl.add_theme_color_override("font_color", fg)
 	pc.theme_type_variation = _header_pill_variation(tone)
 
-static func make_pill(text: String, tone: String = "") -> PanelContainer:
+static func make_pill(text: String, tone: String = "", shop := false) -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pc.custom_minimum_size = Vector2(0, 22)
+	pc.custom_minimum_size = Vector2(0, 17 if shop else 20)
 	pc.theme_type_variation = &"PillOk" if tone == "ok" else (&"PillErr" if tone == "err" else (&"PillGold" if tone == "gold" else &"PillDefault"))
+	if shop:
+		pc.theme_type_variation = "Shop" + str(pc.theme_type_variation)
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
-	lbl.add_theme_font_size_override("font_size", 12)
-	var fg := Uw2Theme.SUCCESS_DARK if tone == "ok" else (Uw2Theme.NOTICE_DANGER_TITLE if tone == "err" else (Uw2Theme.TEXT_GOLD_DARK if tone == "gold" else Uw2Theme.INK_DARK))
+	lbl.add_theme_font_size_override("font_size", 11 if shop else 12)
+	var fg := Uw2Theme.SUCCESS_DARK if tone == "ok" else (Uw2Theme.PILL_ERROR if tone == "err" else (Uw2Theme.TEXT_GOLD_DARK if tone == "gold" else Uw2Theme.PILL_INK))
 	lbl.add_theme_color_override("font_color", fg)
 	pc.add_child(lbl)
 	return pc
@@ -1016,6 +1117,7 @@ static func make_empty_box(text: String, action_label: String = "", on_action: C
 	var pc := PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pc.theme_type_variation = &"EmptyDashedBox"
+	pc.draw.connect(Uw2Theme.draw_empty_frame.bind(pc))
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1041,8 +1143,10 @@ static func make_empty_box(text: String, action_label: String = "", on_action: C
 	pc.add_child(vb)
 	return pc
 
-static func make_split(left_ratio: float = 0.46) -> HBoxContainer:
-	var hbox := HBoxContainer.new()
+static func make_split(left_ratio: float = 0.46, stacked_sizes: Array = []) -> BoxContainer:
+	var hbox: BoxContainer = BoxContainer.new() if not stacked_sizes.is_empty() else HBoxContainer.new()
+	if not stacked_sizes.is_empty():
+		hbox.set_meta("stacked_sizes", stacked_sizes)
 	hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hbox.add_theme_constant_override("separation", 14)
@@ -1050,83 +1154,226 @@ static func make_split(left_ratio: float = 0.46) -> HBoxContainer:
 	hbox.set_meta("uw2_is_split", true)
 	return hbox
 
+static func _make_panel_header(title: String, right_item: Variant, inset: bool, height: int) -> Dictionary:
+	var head_bar := PanelContainer.new()
+	head_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_bar.custom_minimum_size = Vector2(0, height)
+	head_bar.theme_type_variation = &"PanelBoxHeadInset" if inset else &"PanelBoxHead"
+	head_bar.set_meta("uw2_pane_header", true)
+	if not inset:
+		Uw2Theme.attach_panel_head_watermark(head_bar)
+	var hrow := HBoxContainer.new()
+	hrow.add_theme_constant_override("separation", 8)
+	hrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	var tl := Uw2Theme.make_label(title, 13, true, Uw2Theme.INK_DARK if inset else Uw2Theme.HUD_HEAD_GOLD, true)
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hrow.add_child(tl)
+	if right_item is Control:
+		if not inset and right_item is Button:
+			var hbtn := right_item as Button
+			hbtn.theme_type_variation = &"PanelHeadBtn"
+			hbtn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			hbtn.custom_minimum_size = Vector2(0, 23)
+			Uw2Theme.set_interactive_cursor(hbtn, not hbtn.disabled)
+		hrow.add_child(right_item as Control)
+	elif right_item is String and not (right_item as String).is_empty():
+		hrow.add_child(Uw2Theme.make_label(right_item, 12, true, Uw2Theme.INK_MUTED if inset else Uw2Theme.HUD_CREAM_TEXT))
+	head_bar.add_child(hrow)
+	return {"head": head_bar, "head_row": hrow}
+
 static func make_pane(title: String = "", stretch_ratio: float = 1.0, right_title: String = "") -> Dictionary:
 	var root := VBoxContainer.new()
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.size_flags_stretch_ratio = stretch_ratio
-	root.add_theme_constant_override("separation", 8)
 	if not title.is_empty():
-		var h := HBoxContainer.new()
-		h.set_meta("uw2_pane_header", true)
-		var lt := Label.new()
-		lt.text = title
-		lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lt.add_theme_font_override("font", Uw2Theme.build_font(true))
-		lt.add_theme_font_size_override("font_size", 12)
-		lt.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		h.add_child(lt)
-		if not right_title.is_empty():
-			var rt := Label.new()
-			rt.text = right_title
-			rt.add_theme_font_override("font", Uw2Theme.build_font(true))
-			rt.add_theme_font_size_override("font_size", 12)
-			rt.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-			h.add_child(rt)
-		root.add_child(h)
+		root.clip_contents = true
+		root.add_theme_constant_override("separation", 0)
+		root.set_meta("uw2_framed_pane", true)
+		root.draw.connect(func() -> void: Uw2Theme.draw_pane_box_bg(root))
+		root.add_child(_make_panel_header(title, right_title, false, 29)["head"])
+	else:
+		root.add_theme_constant_override("separation", 8)
 	return {"root": root}
 
-static func make_list_scroll() -> Dictionary:
+static func make_list_scroll(separation := 0) -> Dictionary:
 	var sc := ScrollContainer.new()
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var pad := MarginContainer.new()
-	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pad.add_theme_constant_override("margin_right", 6)
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 6)
-	pad.add_child(col)
-	sc.add_child(pad)
+	col.add_theme_constant_override("separation", separation)
+	sc.add_child(col)
 	return {"scroll": sc, "list": col}
 
 static func make_action_box(sep: int = 10, compact: bool = false) -> Dictionary:
 	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pc.theme_type_variation = &"ActionBoxCompact" if compact else &"ActionBox"
+	Uw2Theme.attach_paper_background(pc)
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", sep)
 	pc.add_child(vb)
 	return {"panel": pc, "box": vb}
 
+static func _sync_row(btn: Button) -> void:
+	if btn.has_meta("uw2_even_row"):
+		btn.remove_theme_stylebox_override("normal")
+		btn.remove_meta("uw2_even_row")
+	if not btn.get_meta("uw2_selected", false) and btn.get_index() % 2 == 1 and not btn.has_theme_stylebox_override("normal"):
+		btn.add_theme_stylebox_override("normal", btn.get_theme_stylebox("even", "ShopTile" if btn.has_meta("uw2_shop_tile") else "RowCard"))
+		btn.set_meta("uw2_even_row", true)
+	if btn.has_meta("row_pill"):
+		Uw2Theme.style_row_pill(btn.get_meta("row_pill"), btn.get_meta("uw2_selected"))
+	if btn.has_meta("row_title"):
+		var title: Label = btn.get_meta("row_title")
+		title.add_theme_color_override("font_color", Uw2Theme.ROW_TITLE_SELECTED if btn.get_meta("uw2_selected") else Uw2Theme.INK_DARK)
+	if btn.has_meta("row_subtitle"):
+		var subtitle: Label = btn.get_meta("row_subtitle")
+		subtitle.add_theme_color_override("font_color", Uw2Theme.ROW_META_SELECTED if btn.get_meta("uw2_selected") else Uw2Theme.INK_MUTED)
+	btn.queue_redraw()
+
 static func style_row_card(btn: Button, selected: bool) -> void:
+	if not btn.has_meta("uw2_row_card"):
+		btn.draw.connect(Uw2Theme.draw_row_selection.bind(btn))
+		btn.tree_entered.connect(_sync_row.bind(btn))
 	btn.set_meta("uw2_row_card", true)
 	btn.set_meta("uw2_selected", selected)
 	btn.theme_type_variation = &"RowCardSelected" if selected else &"RowCard"
 	Uw2Theme.set_interactive_cursor(btn, not btn.disabled)
 	btn.modulate.a = 0.42 if btn.disabled else 1.0
+	if btn.is_inside_tree():
+		_sync_row(btn)
+
+# Both grids share the same tile gutters. A visible scrollbar fits into
+# the outer padding so it cannot change the width of just one grid.
+static func make_shop_grid(parent: Container, pad: MarginContainer, compact := false) -> GridContainer:
+	var content := make_list_scroll()
+	var scroll: ScrollContainer = content["scroll"]
+	var bar := scroll.get_v_scroll_bar()
+	var gutter := pad.get_theme_constant("margin_right")
+	var fit_bar := func() -> void:
+		var width := ceili(bar.get_combined_minimum_size().x) if bar.visible else 0
+		pad.add_theme_constant_override("margin_right", maxi(0, gutter - width))
+	bar.visibility_changed.connect(fit_bar)
+	parent.add_child(scroll)
+	fit_bar.call()
+	var grid := GridContainer.new()
+	var gap := 6 if compact else 8
+	adapt_grid(grid)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", gap)
+	grid.add_theme_constant_override("v_separation", gap)
+	content["list"].add_child(grid)
+	return grid
+
+static func _shop_tile_height(compact: bool) -> int:
+	return 50 if compact else 62
+
+static func make_shop_card(icon_tex: Texture2D, title: String, name_col: Color, pill_txt: String, pill_tone: String, sub_txt: String, sub_col: Color, price_txt: String, price_col: Color, selected: bool, on_click: Callable, compact: bool = false) -> Button:
+	var btn := make_row_card(selected, on_click)
+	btn.set_meta("uw2_shop_tile", true)
+	btn.theme_type_variation = &"ShopTileSelected" if selected else &"ShopTile"
+	btn.custom_minimum_size.y = _shop_tile_height(compact)
+	var hb := HBoxContainer.new()
+	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hb.offset_left = 10 if compact else 11
+	hb.offset_right = -hb.offset_left
+	hb.offset_top = 5 if compact else 7
+	hb.offset_bottom = -hb.offset_top
+	hb.add_theme_constant_override("separation", 8)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if icon_tex != null:
+		var sz := 34 if compact else 42
+		hb.add_child(Uw2Theme.make_framed_image(icon_tex, Vector2(sz, sz), 2, 1, Uw2Theme.SHOP_ICON_EDGE, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED)["frame"])
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	vb.add_theme_constant_override("separation", 2)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 5)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var nm := Uw2Theme.make_label(title, 13, true, Uw2Theme.ROW_TITLE_SELECTED if selected else name_col)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.clip_text = true
+	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(nm)
+	if not pill_txt.is_empty():
+		var p := make_pill(pill_txt, pill_tone, true)
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.set_meta("row_pill", p)
+		top.add_child(p)
+	var bot := HBoxContainer.new()
+	bot.add_theme_constant_override("separation", 6)
+	bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if selected:
+		if sub_col == Uw2Theme.INK_MUTED:
+			sub_col = Uw2Theme.ROW_META_SELECTED
+		elif sub_col == Uw2Theme.SUCCESS_GREEN:
+			sub_col = Uw2Theme.ROW_OK_SELECTED
+		elif sub_col == Uw2Theme.DANGER_RED:
+			sub_col = Uw2Theme.ROW_UP_SELECTED
+		if price_col == Uw2Theme.SUCCESS_GREEN:
+			price_col = Uw2Theme.ROW_OK_SELECTED
+	var sl := Uw2Theme.make_label(sub_txt, 12, false, sub_col)
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pl := Uw2Theme.make_label(price_txt, 12, true, price_col)
+	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bot.add_child(sl); bot.add_child(pl)
+	vb.add_child(top); vb.add_child(bot)
+	hb.add_child(vb)
+	btn.text = ""
+	btn.add_child(hb)
+	return btn
+
+static func make_flag_pill() -> PanelContainer:
+	var flag := PanelContainer.new()
+	flag.theme_type_variation = &"FlagshipPill"
+	flag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	flag.custom_minimum_size.y = 18
+	flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flag.add_child(Uw2Theme.make_label("旗舰", 11, true, Uw2Theme.FLAGSHIP_TEXT))
+	return flag
+
+static func pad_shop_grid(grid: GridContainer, minimum: int = 8, compact: bool = false) -> void:
+	var count := grid.get_child_count()
+	for i in range(count, maxi(minimum, count + count % 2)):
+		var slot := PanelContainer.new()
+		slot.theme_type_variation = &"ShopEmpty"
+		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slot.custom_minimum_size.y = _shop_tile_height(compact)
+		grid.add_child(slot)
 
 static func make_row_card(selected: bool, on_click: Callable = Callable()) -> Button:
 	var btn := Button.new()
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.custom_minimum_size = Vector2(0, 38)
+	btn.custom_minimum_size = Vector2(0, 33)
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	style_row_card(btn, selected)
 	if on_click.is_valid():
 		btn.pressed.connect(on_click)
 	return btn
 
-static func fill_row_card_lr(btn: Button, left_text: String, right_text: String = "", left_col: Color = Uw2Theme.INK_DARK, right_col: Color = Uw2Theme.SECTION_GOLD, right_bold: bool = true) -> void:
+static func fill_row_card_lr(btn: Button, left_text: String, right_text: String = "", left_col: Color = Uw2Theme.INK_DARK, right_col: Color = Uw2Theme.SECTION_GOLD, right_bold: bool = true, icon_tex: Texture2D = null, icon_sz: int = 20) -> void:
+	var selected := bool(btn.get_meta("uw2_selected", false))
+	if selected and left_col == Uw2Theme.INK_DARK:
+		left_col = Uw2Theme.ROW_TITLE_SELECTED
 	var hb := HBoxContainer.new()
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hb.offset_left = 12
+	hb.offset_left = 16
 	hb.offset_right = -12
 	hb.offset_top = 4
 	hb.offset_bottom = -4
 	hb.add_theme_constant_override("separation", 8)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if icon_tex != null:
+		hb.add_child(Uw2UiIcons.make_icon(icon_tex, icon_sz))
 	var l_lines := left_text.split("\n")
 	if l_lines.size() >= 2:
 		var lv := VBoxContainer.new()
@@ -1142,7 +1389,7 @@ static func fill_row_card_lr(btn: Button, left_text: String, right_text: String 
 		var l2 := Label.new()
 		l2.text = l_lines[1]
 		l2.add_theme_font_size_override("font_size", 12)
-		l2.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+		l2.add_theme_color_override("font_color", Uw2Theme.ROW_META_SELECTED if selected else Uw2Theme.INK_MUTED)
 		lv.add_child(l1); lv.add_child(l2)
 		hb.add_child(lv)
 	else:
@@ -1172,7 +1419,7 @@ static func fill_row_card_lr(btn: Button, left_text: String, right_text: String 
 			r2.text = r_lines[1]
 			r2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			r2.add_theme_font_size_override("font_size", 12)
-			r2.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+			r2.add_theme_color_override("font_color", Uw2Theme.ROW_META_SELECTED if selected else Uw2Theme.INK_MUTED)
 			rv.add_child(r1); rv.add_child(r2)
 			hb.add_child(rv)
 		else:
@@ -1187,7 +1434,7 @@ static func fill_row_card_lr(btn: Button, left_text: String, right_text: String 
 			hb.add_child(r)
 	btn.text = ""
 	var line_cnt := maxi(l_lines.size(), right_text.split("\n").size() if not right_text.is_empty() else 1)
-	var target_h := 54.0 if line_cnt >= 2 else 38.0
+	var target_h := 50.0 if line_cnt >= 2 else 33.0
 	btn.custom_minimum_size = Vector2(btn.custom_minimum_size.x, maxf(btn.custom_minimum_size.y, target_h))
 	btn.add_child(hb)
 
@@ -1202,14 +1449,14 @@ static func make_speech_box(text: String, warn: bool = false) -> PanelContainer:
 	pc.add_child(lbl)
 	return pc
 
-static func make_divider(col: Color = Color(0.24, 0.16, 0.09, 0.12)) -> ColorRect:
+static func make_divider(col: Color = Uw2Theme.DIVIDER) -> ColorRect:
 	var line := ColorRect.new()
 	line.color = col
 	line.custom_minimum_size = Vector2(0, 1)
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return line
 
-static func make_dashed_divider(col: Color = Color(0.604, 0.467, 0.220, 0.16), dash: float = 4.0, gap: float = 3.0) -> Control:
+static func make_dashed_divider(col: Color = Uw2Theme.DASHED_DIVIDER, dash: float = 4.0, gap: float = 3.0) -> Control:
 	var line := Control.new()
 	line.custom_minimum_size = Vector2(0, 1)
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1270,9 +1517,11 @@ static func make_sup_mini_card(label: String, value: String, val_color: Color = 
 	pc.add_child(hb)
 	return pc
 
-static func make_kv_row(label: String, value: String, val_color: Color = Uw2Theme.INK_DARK, sub_text: String = "") -> HBoxContainer:
+static func make_kv_row(label: String, value: String, val_color: Color = Uw2Theme.INK_DARK, sub_text: String = "", icon: Texture2D = null, icon_size := 16) -> HBoxContainer:
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	if icon != null:
+		hb.add_child(Uw2UiIcons.make_icon(icon, icon_size))
 	var l := Label.new()
 	l.text = label
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1293,7 +1542,261 @@ static func make_kv_row(label: String, value: String, val_color: Color = Uw2Them
 		hb.add_child(sp)
 	return hb
 
-static func make_bar(ratio: float, tone: String = "", height_px: int = 8, from_ratio: float = -1.0) -> Control:
+static func make_lead_card(art_url: String, speech: String, warn: bool = false) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.theme_type_variation = &"HudCardFlush"
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	pc.add_child(hb)
+	if not art_url.is_empty():
+		var tex := Uw2Assets.load_texture(art_url)
+		if tex != null:
+			var fr := Uw2Theme.make_lead_illustration(tex)
+			hb.add_child(fr)
+	var bubble := PanelContainer.new()
+	bubble.theme_type_variation = &"LeadSpeech"
+	bubble.custom_minimum_size.y = 70
+	bubble.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var lbl := Uw2Theme.make_label(speech, 14, false, Uw2Theme.NOTICE_DANGER_TITLE if warn else Uw2Theme.INK_DARK)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bubble.add_child(lbl)
+	hb.add_child(bubble)
+	return pc
+
+static func _set_panel_padding(pad: MarginContainer, amount: Vector2i) -> void:
+	for side in ["left", "right", "top", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, amount.x if side in ["left", "right"] else amount.y)
+
+static func make_panel_padding(amount := PANEL_PADDING) -> MarginContainer:
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_set_panel_padding(pad, amount)
+	return pad
+
+static func make_titled_panel(title: String, right_item: Variant = null, inset: bool = true, sep: int = 8, flush_body: bool = false, expand_v: bool = false) -> Dictionary:
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.size_flags_vertical = Control.SIZE_EXPAND_FILL if expand_v else Control.SIZE_FILL
+	pc.clip_contents = true
+	pc.theme_type_variation = &"PanelBoxInset" if inset else &"PanelBox"
+	var outer := VBoxContainer.new()
+	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_theme_constant_override("separation", 0)
+	pc.add_child(outer)
+
+	var header := _make_panel_header(title, right_item, inset, 27 if inset else 30)
+	outer.add_child(header["head"])
+
+	var body_pad_m := make_panel_padding(Vector2i.ZERO if flush_body else PANEL_PADDING)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", sep)
+	body_pad_m.add_child(body)
+	outer.add_child(body_pad_m)
+	pc.set_meta("uw2_titled_panel_body", body)
+	return {"panel": pc, "head": header["head"], "head_row": header["head_row"], "box": body, "outer": outer, "body_pad": body_pad_m}
+
+static func _add_table_cell(row: HBoxContainer, cell: Control, column: Variant, ratios: Array, index: int) -> void:
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if index < ratios.size():
+		cell.size_flags_stretch_ratio = float(ratios[index])
+	if cell is Label and column is Dictionary:
+		match column.get("align", "left"):
+			"right": cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			"center": cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(cell)
+
+static func make_list_subhdr(cols: Array, stretch_ratios: Array = [], table_header := false) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.custom_minimum_size.y = 28 if table_header else 26
+	pc.theme_type_variation = &"DataTableHead" if table_header else &"SubHdrBar"
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	for i in range(cols.size()):
+		var col: Variant = cols[i]
+		var text := str(col.get("label", "")) if col is Dictionary else str(col)
+		var label := Uw2Theme.make_label(text, 12, true, Uw2Theme.HUD_HEAD_GOLD if table_header else Uw2Theme.INK_BROWN, table_header)
+		_add_table_cell(row, label, col, stretch_ratios, i)
+	pc.add_child(row)
+	return pc
+
+static func make_data_table(cols: Array, stretch_ratios: Array = [], framed := true) -> Dictionary:
+	var root := PanelContainer.new()
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.clip_contents = true
+	root.theme_type_variation = &"DataTableBox" if framed else &"DataTableFlush"
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 0)
+	root.add_child(vb)
+
+	var head := make_list_subhdr(cols, stretch_ratios, true)
+	vb.add_child(head)
+
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 0)
+	vb.add_child(body)
+
+	var row_cnt := [0]
+	var add_row := func(cells: Array) -> PanelContainer:
+		var r_idx := int(row_cnt[0])
+		row_cnt[0] = r_idx + 1
+		var rpc := PanelContainer.new()
+		rpc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rpc.theme_type_variation = &"DataTableRowOdd" if (r_idx % 2) == 1 else &"DataTableRowEven"
+		var rhb := HBoxContainer.new()
+		rhb.add_theme_constant_override("separation", 8)
+		rhb.alignment = BoxContainer.ALIGNMENT_CENTER
+		for i in range(cols.size()):
+			var val: Variant = cells[i] if i < cells.size() else ""
+			if val is Control:
+				_add_table_cell(rhb, val, null, stretch_ratios, i)
+			else:
+				var label := Uw2Theme.make_label(str(val), 12, i == 0)
+				label.clip_text = true
+				_add_table_cell(rhb, label, cols[i], stretch_ratios, i)
+		rpc.add_child(rhb)
+		body.add_child(rpc)
+		return rpc
+
+	return {"root": root, "head": head, "body": body, "add_row": add_row}
+
+static func _make_row_content(btn: Button, height: int, right_inset := 10, gap := 8) -> HBoxContainer:
+	btn.custom_minimum_size.y = height
+	var row := HBoxContainer.new()
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 16
+	row.offset_right = -right_inset
+	row.offset_top = 4
+	row.offset_bottom = -4
+	row.add_theme_constant_override("separation", gap)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(row)
+	return row
+
+static func _add_row_title(btn: Button, row: HBoxContainer, title: String, subtitle: String, pill: PanelContainer,
+		color := Uw2Theme.INK_DARK, large := false) -> void:
+	var selected := bool(btn.get_meta("uw2_selected", false))
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	text.add_theme_constant_override("separation", 2 if large else 1)
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 5)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var label := Uw2Theme.make_label(title, 14 if large else 13, true, Uw2Theme.ROW_TITLE_SELECTED if selected else color)
+	label.clip_text = not large
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if color == Uw2Theme.INK_DARK:
+		btn.set_meta("row_title", label)
+	line.add_child(label)
+	if pill != null:
+		btn.set_meta("row_pill", pill)
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(pill)
+	text.add_child(line)
+	if not subtitle.is_empty():
+		var sub := Uw2Theme.make_label(subtitle, 12 if large else 11, false, Uw2Theme.ROW_META_SELECTED if selected else Uw2Theme.INK_MUTED)
+		sub.clip_text = not large
+		btn.set_meta("row_subtitle", sub)
+		text.add_child(sub)
+	row.add_child(text)
+
+static func make_ship_list_row(
+	art: Uw2ArtRegistry,
+	ship_type_id: int,
+	ship_name: String,
+	is_flagship: bool,
+	sub_text: String,
+	right_text: String,
+	selected: bool,
+	on_click: Callable,
+	capacity: float = -1.0,
+	right_color: Color = Uw2Theme.TEXT_GOLD_DARK,
+	durability_bar := false
+) -> Button:
+	var btn := make_row_card(selected, on_click)
+	var rhb := _make_row_content(btn, 46 if not sub_text.is_empty() else 38, 8)
+	if art != null and ship_type_id >= 0:
+		var surl := art.ship_url(ship_type_id)
+		if not surl.is_empty():
+			var ttex := art.get_texture(surl)
+			if ttex != null:
+				var tf := Uw2Theme.make_framed_image(ttex, Vector2(34, 26), 2, 1)
+				(tf["frame"] as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+				rhb.add_child(tf["frame"])
+	var pill := make_pill("旗舰", "gold") if is_flagship else null
+	_add_row_title(btn, rhb, ship_name, sub_text, pill)
+	if not right_text.is_empty():
+		var rl := Uw2Theme.make_label(right_text, 12, true, Uw2Theme.ROW_META_SELECTED if selected and capacity >= 0 else right_color)
+		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		if capacity >= 0:
+			var gauge := VBoxContainer.new()
+			gauge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			gauge.custom_minimum_size.x = 54 if durability_bar else 118
+			gauge.add_theme_constant_override("separation", 3)
+			gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var warn := capacity < 0.4 if durability_bar else capacity > 0.85
+			var bar := make_bar(capacity, "red" if warn else "green", 5 if durability_bar else 6, -1.0, selected)
+			gauge.add_child(bar if durability_bar else rl)
+			gauge.add_child(rl if durability_bar else bar)
+			rhb.add_child(gauge)
+		else:
+			rhb.add_child(rl)
+	return btn
+
+static func make_entity_row(opts: Dictionary) -> Button:
+	var selected := bool(opts.get("selected", false))
+	var btn := make_row_card(selected, opts.get("on_click", Callable()))
+	btn.disabled = bool(opts.get("disabled", false))
+	var sub_txt := str(opts.get("sub_text", ""))
+	var portrait: Control = opts.get("portrait")
+	var height := 62 if portrait else (44 if not sub_txt.is_empty() else 36)
+	var rhb := _make_row_content(btn, height, 10, 10 if portrait else 8)
+	var ico_tex: Variant = opts.get("icon_tex", null)
+	if portrait != null:
+		rhb.add_child(portrait)
+	elif ico_tex is Texture2D:
+		var ic: Control
+		if opts.get("figurehead", false):
+			ic = Uw2Theme.make_framed_image(ico_tex, Vector2(34, 34), 2, 1, Uw2Theme.SHIP_FRAME_EDGE, Uw2Theme.NAVY_SOFT, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 2)["frame"]
+			btn.custom_minimum_size.y = 44
+		else:
+			ic = Uw2UiIcons.make_icon(ico_tex as Texture2D, int(opts.get("icon_size", 20)))
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rhb.add_child(ic)
+	var pill: PanelContainer
+	var spec: Variant = opts.get("pill")
+	if spec is Dictionary and not str(spec.get("text", "")).is_empty():
+		pill = make_pill(str(spec["text"]), str(spec.get("tone", "")))
+	_add_row_title(btn, rhb, str(opts.get("name", "")), sub_txt, pill, opts.get("name_color", Uw2Theme.INK_DARK), portrait != null)
+	var mid_txt := str(opts.get("mid_text", ""))
+	if not mid_txt.is_empty():
+		rhb.add_child(Uw2Theme.make_label(mid_txt, 12, false, Uw2Theme.ROW_META_SELECTED if selected else Uw2Theme.INK_MUTED))
+	var right_txt := str(opts.get("right_text", ""))
+	if not right_txt.is_empty():
+		var rl := Uw2Theme.make_label(right_txt, 12, true, opts.get("right_color", Uw2Theme.TEXT_GOLD_DARK))
+		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		rhb.add_child(rl)
+	if opts.has("star"):
+		var star := Uw2Theme.make_label("★" if opts["star"] else "", 14, true, Uw2Theme.SECTION_GOLD)
+		star.custom_minimum_size.x = 16
+		star.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rhb.add_child(star)
+	return btn
+
+
+static func make_bar(ratio: float, tone: String = "", height_px: int = 8, from_ratio: float = -1.0, selected := false) -> ProgressBar:
 	var pb := ProgressBar.new()
 	pb.show_percentage = false
 	pb.min_value = 0.0
@@ -1303,6 +1806,8 @@ static func make_bar(ratio: float, tone: String = "", height_px: int = 8, from_r
 	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pb.theme_type_variation = &"Uw2BarGreen" if tone == "green" else (&"Uw2BarRed" if tone == "red" else &"Uw2BarGold")
+	if selected:
+		pb.add_theme_stylebox_override("background", Uw2Theme.get_shared_theme().get_stylebox("selected_background", "ProgressBar"))
 	var target := clampf(ratio, 0.0, 1.0) * 100.0
 	if from_ratio >= 0.0 and not Uw2Theme.is_headless():
 		var start_v := clampf(from_ratio, 0.0, 1.0) * 100.0
@@ -1354,7 +1859,7 @@ static func show_story_card(
 	sh.set_banner_visible(false)
 	sh.set_preferred_size(Vector2(560, 0))
 	parent.add_child(sh)
-	sh.body_vbox.add_theme_constant_override("separation", 12)
+	sh.body_vbox.add_theme_constant_override("separation", 10)
 	sh.body_vbox.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			sh.close()
@@ -1369,7 +1874,7 @@ static func show_story_card(
 			var fit_sc := minf(max_w / maxf(1.0, tsz.x), max_h / maxf(1.0, tsz.y))
 			var draw_sz := Vector2(roundf(tsz.x * fit_sc), roundf(tsz.y * fit_sc))
 			var pic_center := CenterContainer.new()
-			var pic_frame := Uw2Theme.make_framed_image(gtex, draw_sz, 8, 1, Uw2Theme.GOLD_MID, Uw2Theme.FRAME_BG_DARK, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0, true, 16.0, 4.0, Color(10.0 / 255.0, 18.0 / 255.0, 32.0 / 255.0, 0.22))
+			var pic_frame := Uw2Theme.make_framed_image(gtex, draw_sz, 8, 1, Uw2Theme.GOLD_MID, Uw2Theme.FRAME_BG_DARK, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0, true, 16.0, 4.0, Uw2Theme.PORTRAIT_SHADOW)
 			pic_center.add_child(pic_frame["frame"])
 			sh.body_vbox.add_child(pic_center)
 	var msg := Label.new()
@@ -1427,35 +1932,18 @@ static func show_confirm_modal(
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
 	row.add_theme_constant_override("separation", 8)
-	var settled := [false]
+	var cancel := csh.close.bind(on_cancel)
 	if not no_label.is_empty():
-		var no_b := Button.new()
-		no_b.text = no_label
-		style_btn(no_b, false)
-		no_b.pressed.connect(func() -> void:
-			if settled[0]: return
-			settled[0] = true
-			csh.close()
-			if on_cancel.is_valid(): on_cancel.call()
-		)
+		var no_b := make_action_button(no_label, false)
+		no_b.pressed.connect(cancel)
 		row.add_child(no_b)
 	var yes_b := Button.new()
 	yes_b.text = yes_label
 	style_btn(yes_b, not yes_danger, false, yes_danger)
-	yes_b.pressed.connect(func() -> void:
-		if settled[0]: return
-		settled[0] = true
-		csh.close()
-		if on_confirm.is_valid(): on_confirm.call()
-	)
+	yes_b.pressed.connect(csh.close.bind(on_confirm))
 	row.add_child(yes_b)
 	csh.body_vbox.add_child(row)
-	csh.set_callbacks(func() -> void:
-		if not settled[0]:
-			settled[0] = true
-			csh.close()
-			if on_cancel.is_valid(): on_cancel.call()
-	)
+	csh.set_callbacks(cancel)
 	return csh
 
 static func show_pick_list_modal(
@@ -1519,92 +2007,180 @@ static func show_info_lines_modal(parent: Control, title: String, lines: Array, 
 	sh.body_vbox.add_child(arow)
 	return sh
 
-static func make_person_portrait(art: Uw2ArtRegistry, st: Uw2GameState, pid: int, w: int = 68, h: int = 85) -> Control:
+static func add_person_levels(box: VBoxContainer, meta: Dictionary) -> void:
+	for spec in [["航海等级", "navLevel", "navExp"], ["战斗等级", "battleLevel", "battleExp"]]:
+		box.add_child(make_kv_row(spec[0], "Lv.%d" % int(meta[spec[1]]), Uw2Theme.INK_DARK, "经验 %d" % int(meta[spec[2]])))
+
+static func make_person_abilities(info: Dictionary, previous: Dictionary = {}) -> PanelContainer:
+	var panel := make_titled_panel("核心能力与技能", null, true, 8, false, true)
+	var box: VBoxContainer = panel["box"]
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 6)
+	for stat in info["stats"]:
+		var value := int(stat["val"])
+		var label := str(stat["label"])
+		var ratio := clampf(float(value) / 100.0, 0.0, 1.0)
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.add_theme_constant_override("separation", 3)
+		column.add_child(make_kv_row(label, str(value)))
+		column.add_child(make_bar(ratio, "" if value >= 80 else "green", 8, float(previous.get(label, -1.0))))
+		previous[label] = ratio
+		grid.add_child(column)
+	box.add_child(grid)
+	box.add_child(Uw2Theme.make_label("技能", 12, false, Uw2Theme.INK_MUTED))
+	var skills := HFlowContainer.new()
+	skills.add_theme_constant_override("h_separation", 6)
+	skills.add_theme_constant_override("v_separation", 4)
+	for skill in info["meta"]["skills"]:
+		skills.add_child(make_skill_pill(str(skill["label"]), bool(skill["owned"])))
+	box.add_child(skills)
+	return panel["panel"]
+
+static func make_person_portrait(art: Uw2ArtRegistry, st: Uw2GameState, pid: int, w: int = 68, h: int = 85, radius: int = 2) -> Control:
 	var tex: Texture2D = null
 	if pid >= 0 and pid < Uw2WorldHelpers.TOTAL_PERSONS:
 		var pd := Uw2WorldHelpers.person_portrait(st.person(pid))
 		tex = art.get_person_portrait_texture(pd, st.is_gaiden, pid)
-	var pf := Uw2Theme.make_framed_image(tex, Vector2(w, h), 6, 2)
+	var pf := Uw2Theme.make_framed_image(tex, Vector2(w, h), radius, 2)
 	return pf["frame"]
 
-static func make_invest_pane(opts: Dictionary) -> Control:
-	var split := make_split(0.45)
-	var left_pane: VBoxContainer = make_pane(str(opts.get("leftTitle", "")))["root"]
-	left_pane.size_flags_stretch_ratio = 0.9
-	var ab_l := make_action_box()
-	var lb_l: VBoxContainer = ab_l["box"]
-	lb_l.add_child(make_kv_row(str(opts.get("statLabel", "")), fmt_num(int(opts.get("statValue", 0)))))
-	lb_l.add_child(make_kv_row(str(opts.get("investLabel", "")), "%s / %s" % [fmt_num(int(opts.get("curInvest", 0))), fmt_num(Uw2Flags.MAX_INVEST)]))
-	left_pane.add_child(ab_l["panel"])
+## Shared building controls from ui/buildings/shared.ts and theme/10_panels.css.
 
-	var right_pane: VBoxContainer = make_pane(str(opts.get("rightTitle", "")))["root"]
-	right_pane.size_flags_stretch_ratio = 1.1
-	var ab_r := make_action_box(10)
-	var box: VBoxContainer = ab_r["box"]
-	var block_msg := str(opts.get("blockMsg", ""))
-	if not block_msg.is_empty():
-		box.add_child(make_speech_box(block_msg))
+static func adapt_grid(grid: GridContainer, columns := 2) -> void:
+	var sync := func() -> void:
+		if grid.is_inside_tree():
+			grid.columns = 1 if grid.get_viewport_rect().size.x <= PANEL_STACK_WIDTH else columns
+	grid.columns = columns
+	grid.tree_entered.connect(sync)
+	grid.resized.connect(sync)
+
+static func make_detail_row(info: Control, trade: Control) -> BoxContainer:
+	var row := BoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var divider := ColorRect.new()
+	divider.color = Uw2Theme.DETAIL_DIVIDER
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info)
+	row.add_child(divider)
+	row.add_child(trade)
+	var sync := func() -> void:
+		if row.is_inside_tree():
+			row.vertical = row.get_viewport_rect().size.x <= PANEL_STACK_WIDTH
+			divider.custom_minimum_size = Vector2(0, 1) if row.vertical else Vector2(1, 0)
+	row.tree_entered.connect(sync)
+	row.resized.connect(sync)
+	return row
+
+static func make_panel_grid() -> GridContainer:
+	var g := GridContainer.new()
+	adapt_grid(g)
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	return g
+
+static func make_grid_panel(title: String, subtitle := "") -> Dictionary:
+	var panel := make_titled_panel(title, subtitle, true, 6, false, true)
+	_set_panel_padding(panel["body_pad"], COMPACT_PANEL_PADDING)
+	return panel
+
+static func make_prose_line(text: String, muted := false) -> Label:
+	var lbl := Uw2Theme.make_label(text, 14, false, Uw2Theme.INK_MUTED if muted else Uw2Theme.INK_DARK)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.custom_minimum_size.y = 25
+	return lbl
+
+static func make_action_button(text: String, primary := true, compact := false) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	style_btn(btn, primary, compact)
+	return btn
+
+static func add_action_bar(panel: Dictionary, actions: Array, dense := false) -> HBoxContainer:
+	var bar := PanelContainer.new()
+	bar.theme_type_variation = &"DenseActionBar" if dense else &"PanelActionBar"
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.alignment = BoxContainer.ALIGNMENT_END
+	for item in actions:
+		row.add_child(item)
+	bar.add_child(row)
+	panel["outer"].add_child(bar)
+	return row
+
+# Empty or partially edited drafts are retained until commit. Buttons and
+# the wheel slider always operate on the last valid, bounded number.
+static func make_amount_control(value: int, limit: int, quick: Array, changed: Callable, dense := false, disable_at_bounds := false) -> VBoxContainer:
+	var wrap := VBoxContainer.new()
+	wrap.add_theme_constant_override("separation", 8)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 8)
+	wrap.add_child(row)
+	var slider := HSlider.new()
+	slider.max_value = limit
+	slider.step = 1
+	slider.value = clampi(value, 0, limit)
+	var buttons: Array[Button] = []
+	var update := func(n: int) -> void:
+		slider.set_value_no_signal(n)
+		if disable_at_bounds:
+			for i in buttons.size():
+				buttons[i].disabled = (n <= 0 if int(quick[i][1]) < 0 else n >= limit)
+		if changed.is_valid():
+			changed.call(n)
+	var edit := make_num_input(value, 0, limit, update)
+	edit.custom_minimum_size.x = 140 if dense else 190
+	row.add_child(edit)
+	var sync := func(raw: int) -> void:
+		var n := clampi(raw, 0, limit)
+		edit.get_meta("set_num_val").call(n)
+		update.call(n)
+	for spec in quick:
+		var btn := make_action_button(str(spec[0]), false, true)
+		var delta := int(spec[1])
+		btn.pressed.connect(func() -> void:
+			sync.call(0 if delta == 0 else int(slider.value) + delta)
+		)
+		buttons.append(btn)
+		row.add_child(btn)
+	slider.value_changed.connect(func(n: float) -> void: sync.call(int(n)))
+	wrap.add_child(slider)
+	if disable_at_bounds:
+		update.call(int(slider.value))
+	return wrap
+
+static func make_invest_pane(opts: Dictionary) -> Control:
+	var split := make_split()
+	var left := make_titled_panel(opts["leftTitle"], null, true, 7)
+	var right := make_titled_panel(opts["rightTitle"], null, true, 7)
+	left["panel"].size_flags_stretch_ratio = 0.46
+	right["panel"].size_flags_stretch_ratio = 0.54
+	left["box"].add_child(make_kv_row(opts["statLabel"], str(opts["statValue"])))
+	var invested := fmt_num(opts["curInvest"])
+	left["box"].add_child(make_kv_row(opts["investLabel"], "%s / %s" % [invested, fmt_num(Uw2Flags.MAX_INVEST)]))
+	if not str(opts.get("blockMsg", "")).is_empty():
+		right["box"].add_child(make_prose_line(opts["blockMsg"]))
 	else:
-		var prompt_msg := str(opts.get("promptMsg", ""))
-		if not prompt_msg.is_empty():
-			box.add_child(make_speech_box(prompt_msg))
-		var max_inv := int(opts.get("maxInvest", 0))
-		var cur_box := [clampi(int(opts.get("amount", 0)), 0, max_inv)]
-		var sync_ref := [Callable()]
-		var inp := make_num_input(cur_box[0], 0, max_inv, func(v: int) -> void:
-			if sync_ref[0].is_valid():
-				sync_ref[0].call(v)
-		)
-		inp.editable = max_inv > 0
-		var sl := HSlider.new()
-		sl.min_value = 0; sl.max_value = maxi(1, max_inv); sl.step = 100; sl.value = cur_box[0]; sl.editable = max_inv > 0
-		var inv_btn := Button.new()
-		inv_btn.text = str(opts.get("confirmLabel", "确认"))
-		inv_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		style_btn(inv_btn, true)
-		var step_row := HBoxContainer.new()
-		step_row.add_theme_constant_override("separation", 8)
-		var st_neg := make_stepper([
-			{"label": "-5000", "on_click": func() -> void: sync_ref[0].call(cur_box[0] - 5000)},
-			{"label": "-1000", "on_click": func() -> void: sync_ref[0].call(cur_box[0] - 1000)},
-		])
-		var st_pos := make_stepper([
-			{"label": "+1000", "on_click": func() -> void: sync_ref[0].call(cur_box[0] + 1000)},
-			{"label": "+5000", "on_click": func() -> void: sync_ref[0].call(cur_box[0] + 5000)},
-			{"label": "MAX", "on_click": func() -> void: sync_ref[0].call(max_inv)},
-		])
-		step_row.add_child(st_neg)
-		step_row.add_child(st_pos)
-		var neg_btns: Array = st_neg.get_meta("step_buttons", [])
-		var pos_btns: Array = st_pos.get_meta("step_buttons", [])
-		var on_amt: Callable = opts.get("onAmountChange", Callable())
-		var sync := func(v: int) -> void:
-			var nv := clampi(v, 0, max_inv)
-			cur_box[0] = nv
-			var set_fn: Callable = inp.get_meta("set_num_val")
-			if set_fn.is_valid():
-				set_fn.call(nv)
-			sl.set_value_no_signal(nv)
-			inv_btn.disabled = nv <= 0 or max_inv <= 0
-			if on_amt.is_valid():
-				on_amt.call(nv)
-			for b_v in neg_btns:
-				(b_v as Button).disabled = max_inv <= 0 or nv <= 0
-			for b_v in pos_btns:
-				(b_v as Button).disabled = max_inv <= 0 or nv >= max_inv
-		sync_ref[0] = sync
-		sl.value_changed.connect(func(v: float) -> void: sync.call(int(v)))
-		var on_confirm: Callable = opts.get("onConfirm", Callable())
-		inv_btn.pressed.connect(func() -> void:
-			if on_confirm.is_valid():
-				on_confirm.call(cur_box[0])
-		)
-		sync.call(cur_box[0])
-		box.add_child(inp)
-		box.add_child(sl)
-		box.add_child(step_row)
-		box.add_child(inv_btn)
-	right_pane.add_child(ab_r["panel"])
-	split.add_child(left_pane)
-	split.add_child(right_pane)
+		if not str(opts.get("promptMsg", "")).is_empty():
+			right["box"].add_child(make_prose_line(opts["promptMsg"]))
+		var limit := int(opts["maxInvest"])
+		var current := [clampi(int(opts["amount"]), 0, limit)]
+		var confirm := make_action_button(opts["confirmLabel"])
+		confirm.pressed.connect(func() -> void: opts["onConfirm"].call(current[0]))
+		var quick := [["-5000", -5000], ["-1000", -1000], ["+1000", 1000], ["+5000", 5000], ["MAX", limit]]
+		var changed := func(n: int) -> void:
+			current[0] = n
+			confirm.disabled = n <= 0 or limit <= 0
+			opts["onAmountChange"].call(n)
+		right["box"].add_child(make_amount_control(current[0], limit, quick, changed, false, true))
+		add_action_bar(right, [confirm])
+	split.add_child(left["panel"])
+	split.add_child(right["panel"])
 	return split

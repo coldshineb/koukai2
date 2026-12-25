@@ -28,7 +28,7 @@ static func _export_json_file(parent: Control, default_name: String, json_text: 
 	fd.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	fd.access = FileDialog.ACCESS_FILESYSTEM
 	fd.use_native_dialog = true
-	fd.title = "导出存档 JSON"
+	fd.title = "导出 JSON"
 	fd.current_file = default_name
 	fd.filters = PackedStringArray(["*.json ; JSON 存档文件"])
 	parent.add_child(fd)
@@ -40,7 +40,7 @@ static func _export_json_file(parent: Control, default_name: String, json_text: 
 			f.close()
 			on_done.call("saved", out_path.get_file())
 		else:
-			on_done.call("error", "写入失败")
+			on_done.call("error", error_string(FileAccess.get_open_error()))
 		fd.queue_free()
 	, CONNECT_ONE_SHOT)
 	fd.canceled.connect(func() -> void:
@@ -49,7 +49,15 @@ static func _export_json_file(parent: Control, default_name: String, json_text: 
 	, CONNECT_ONE_SHOT)
 	fd.popup_centered(Vector2i(720, 480))
 
-static func _pick_import_json_file(parent: Control, on_loaded: Callable) -> void:
+static func _legacy_save_dir() -> String:
+	var appdata := OS.get_environment("APPDATA").strip_edges()
+	if not appdata.is_empty():
+		var d := appdata.path_join("uw2-remake/saves").replace("\\", "/")
+		if DirAccess.dir_exists_absolute(d):
+			return d
+	return OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).replace("\\", "/")
+
+static func _pick_import_json_file(parent: Control, on_loaded: Callable, dialog_title: String = "导入存档", initial_dir: String = "") -> void:
 	if Uw2Theme.is_headless():
 		on_loaded.call("", DisplayServer.clipboard_get())
 		return
@@ -57,7 +65,9 @@ static func _pick_import_json_file(parent: Control, on_loaded: Callable) -> void
 	fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	fd.access = FileDialog.ACCESS_FILESYSTEM
 	fd.use_native_dialog = true
-	fd.title = "选择要导入的存档 JSON"
+	fd.title = dialog_title
+	if not initial_dir.is_empty() and DirAccess.dir_exists_absolute(initial_dir):
+		fd.current_dir = initial_dir
 	fd.filters = PackedStringArray(["*.json ; JSON 存档文件"])
 	parent.add_child(fd)
 	fd.file_selected.connect(func(path: String) -> void:
@@ -116,7 +126,7 @@ static func _plan_save_import(chosen: Array, target_mode: String, target_start: 
 static func _enter_import_from_json(state: Dictionary, raw_json: String, file_name: String, append_idx: int) -> bool:
 	var parsed := _parse_import_entries(raw_json)
 	if not bool(parsed.get("ok", false)):
-		state["notice"] = "导入失败：%s" % str(parsed.get("err", "JSON 无效"))
+		state["notice"] = "未找到有效存档"
 		return false
 	var entries: Array = parsed["entries"]
 	var sel_arr: Array = []
@@ -130,7 +140,7 @@ static func _enter_import_from_json(state: Dictionary, raw_json: String, file_na
 		"target_mode": "original",
 		"target_start": maxi(0, append_idx),
 	}
-	var label_name := file_name if not file_name.is_empty() else "存档文件"
+	var label_name := file_name if not file_name.is_empty() else ("JSON 存档包" if parsed["kind"] == "json-bundle" else "JSON 存档")
 	state["notice"] = "%s（%d 份）" % [label_name, entries.size()]
 	return true
 
@@ -140,7 +150,7 @@ static func _pick_list_dialog(parent: Control, title: String, labels: Array, on_
 static func _parse_import_entries(raw_json: String) -> Dictionary:
 	var parsed: Variant = JSON.parse_string(raw_json.strip_edges())
 	if not (parsed is Dictionary):
-		return {"ok": false, "err": "JSON 无效"}
+		return {"ok": false, "err": "未找到有效存档"}
 	var d: Dictionary = parsed
 	var entries: Array = []
 	var kind := "json-single"
@@ -160,11 +170,11 @@ static func _parse_import_entries(raw_json: String) -> Dictionary:
 			if ast.has("globals"):
 				entries.append({"source_key": "auto", "slot": b_auto})
 		if entries.is_empty():
-			return {"ok": false, "err": "存档包内未找到有效存档"}
+			return {"ok": false, "err": "未找到有效存档"}
 	else:
 		var save_st: Variant = d.get("state", d)
 		if not (save_st is Dictionary) or not (save_st as Dictionary).has("globals"):
-			return {"ok": false, "err": "JSON 无效"}
+			return {"ok": false, "err": "未找到有效存档"}
 		var wrapped: Dictionary = d if d.has("state") else {"state": save_st, "summary": Uw2SaveFormat.build_summary(save_st)}
 		var src_k: Variant = d.get("slotIndex", 0)
 		entries.append({"source_key": src_k, "slot": wrapped})
@@ -209,9 +219,10 @@ static func _rebuild_save_toolbar(
 		new_btn.pressed.connect(func() -> void: do_save_confirmed.call(new_idx))
 		sh.toolbar_box.add_child(new_btn)
 
+	var imp_is_legacy := has_imp and bool((state["pending_import"] as Dictionary).get("is_legacy", false))
 	var imp_btn := Button.new()
 	imp_btn.text = "导入存档"
-	Uw2WorkbenchShell.style_tab_button(imp_btn, has_imp, false)
+	Uw2WorkbenchShell.style_tab_button(imp_btn, has_imp and not imp_is_legacy, false)
 	imp_btn.custom_minimum_size.y = 30.0
 	imp_btn.pressed.connect(func() -> void:
 		_pick_import_json_file(parent, func(fname: String, txt: String) -> void:
@@ -252,6 +263,19 @@ static func _rebuild_save_toolbar(
 				render_fn[0].call()
 		)
 		sh.toolbar_box.add_child(open_dir_btn)
+
+		var migrate_btn := Button.new()
+		migrate_btn.text = "迁移旧版存档"
+		Uw2WorkbenchShell.style_tab_button(migrate_btn, imp_is_legacy, false)
+		migrate_btn.custom_minimum_size.y = 30.0
+		migrate_btn.pressed.connect(func() -> void:
+			_pick_import_json_file(parent, func(fname: String, txt: String) -> void:
+				if _enter_import_from_json(state, txt, fname, int(next_append_index.call())):
+					(state["pending_import"] as Dictionary)["is_legacy"] = true
+				render_fn[0].call()
+			, "迁移旧版存档", _legacy_save_dir())
+		)
+		sh.toolbar_box.add_child(migrate_btn)
 
 static func _render_import_view(
 	sh: Uw2WorkbenchShell,
@@ -302,7 +326,7 @@ static func _render_import_view(
 		)
 		var hb := HBoxContainer.new()
 		hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		hb.offset_left = 10; hb.offset_right = -10
+		hb.offset_left = 16; hb.offset_right = -10
 		hb.alignment = BoxContainer.ALIGNMENT_CENTER
 		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_theme_constant_override("separation", 6)
@@ -321,7 +345,7 @@ static func _render_import_view(
 		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tl.add_theme_font_override("font", Uw2Theme.build_font(true))
 		tl.add_theme_font_size_override("font_size", 13)
-		tl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+		tl.add_theme_color_override("font_color", Uw2Theme.ROW_TITLE_SELECTED if is_sel else Uw2Theme.INK_DARK)
 		var meta_txt := "%s · %s" % [str(s.get("dateStr", "")), _fmt_port_name(s)]
 		if is_sel and dest_by_idx.has(ei) and not _same_slot_key(dest_by_idx[ei], src_k):
 			meta_txt += " → %s" % _slot_label(dest_by_idx[ei])
@@ -329,7 +353,7 @@ static func _render_import_view(
 		ml.text = meta_txt
 		ml.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ml.add_theme_font_size_override("font_size", 12)
-		ml.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+		ml.add_theme_color_override("font_color", Uw2Theme.ROW_META_SELECTED if is_sel else Uw2Theme.INK_MUTED)
 		hb.add_child(tl); hb.add_child(ml)
 		rbtn.add_child(hb)
 		imp_lst.add_child(rbtn)
@@ -338,8 +362,8 @@ static func _render_import_view(
 	Uw2WorkbenchShell.restore_scroll_pos(imp_sc["scroll"], int(state["list_scroll_v"]))
 
 	var imp_rp := Uw2WorkbenchShell.make_pane("目标槽位", 1.05)
-	var ab := Uw2WorkbenchShell.make_action_box(10)
-	var bx: VBoxContainer = ab["box"]
+	var bx := VBoxContainer.new()
+	bx.add_theme_constant_override("separation", 10)
 
 	var mode_row := HFlowContainer.new()
 	mode_row.add_theme_constant_override("h_separation", 8)
@@ -458,7 +482,7 @@ static func _render_import_view(
 	)
 	arow.add_child(okb); arow.add_child(ccb)
 	bx.add_child(arow)
-	imp_rp["root"].add_child(ab["panel"])
+	imp_rp["root"].add_child(bx)
 	imp_split.add_child(imp_lp["root"]); imp_split.add_child(imp_rp["root"])
 	sh.body_vbox.add_child(imp_split)
 
@@ -483,7 +507,7 @@ static func _render_slot_list_pane(
 		if has_camp:
 			var hb := HBoxContainer.new()
 			hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-			hb.offset_left = 10; hb.offset_right = -10
+			hb.offset_left = 16; hb.offset_right = -10
 			hb.alignment = BoxContainer.ALIGNMENT_CENTER
 			hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			hb.add_theme_constant_override("separation", 6)
@@ -495,12 +519,12 @@ static func _render_slot_list_pane(
 			tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			tl.add_theme_font_override("font", Uw2Theme.build_font(true))
 			tl.add_theme_font_size_override("font_size", 13)
-			tl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+			tl.add_theme_color_override("font_color", Uw2Theme.ROW_TITLE_SELECTED if is_sel else Uw2Theme.INK_DARK)
 			var ml := Label.new()
 			ml.text = meta_s
 			ml.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ml.add_theme_font_size_override("font_size", 12)
-			ml.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+			ml.add_theme_color_override("font_color", Uw2Theme.ROW_META_SELECTED if is_sel else Uw2Theme.INK_MUTED)
 			hb.add_child(tl); hb.add_child(ml)
 			btn.add_child(hb)
 		else:
@@ -526,7 +550,7 @@ static func _render_slot_list_pane(
 	if auto_slot is Dictionary and eff_mode != "save":
 		var s: Dictionary = auto_slot.get("summary", {})
 		var is_gd := str(s.get("campaign", (auto_slot.get("state", {}) as Dictionary).get("campaign", "uw2"))) == "gaiden"
-		add_row.call("auto", "自动 · %s" % _fmt_hero_name(s), "%s · %s" % [str(s.get("dateStr", "")), _fmt_port_name(s)], false, true, is_gd, auto_slot, "自动存档")
+		add_row.call("auto", "自动存档  %s" % _fmt_hero_name(s), "%s  %s" % [str(s.get("dateStr", "")), _fmt_port_name(s)], false, true, is_gd, auto_slot, "自动存档")
 
 	var total_n := maxi(save_store.slot_count(), 1 if eff_mode == "save" else 0)
 	for i in range(total_n):
@@ -539,14 +563,13 @@ static func _render_slot_list_pane(
 			var sd: Dictionary = slot
 			var s: Dictionary = sd.get("summary", {})
 			var is_gd := str(s.get("campaign", (sd.get("state", {}) as Dictionary).get("campaign", "uw2"))) == "gaiden"
-			add_row.call(i, "槽位 %d · %s" % [i + 1, _fmt_hero_name(s)], "%s · %s" % [str(s.get("dateStr", "")), _fmt_port_name(s)], false, true, is_gd, sd, "槽位 %d" % (i + 1))
+			add_row.call(i, "槽位 %d  %s" % [i + 1, _fmt_hero_name(s)], "%s  %s" % [str(s.get("dateStr", "")), _fmt_port_name(s)], false, true, is_gd, sd, "槽位 %d" % (i + 1))
 
 	if can_save:
 		add_row.call("new", "+ 槽位 %d" % (int(next_append_index.call()) + 1), "新建", false)
 
 	if lst.get_child_count() == 0:
-		var emp := Label.new(); emp.text = "暂无存档"; emp.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		lst.add_child(emp)
+		lst.add_child(Uw2WorkbenchShell.make_empty_box("暂无存档"))
 	lp["root"].add_child(sc["scroll"])
 	state["list_scroll_ref"] = sc["scroll"]
 	Uw2WorkbenchShell.restore_scroll_pos(sc["scroll"], int(state["list_scroll_v"]))
@@ -566,7 +589,8 @@ static func _render_slot_detail_pane(
 	render_fn: Array
 ) -> Control:
 	var rp := Uw2WorkbenchShell.make_pane("详情", 1.05)
-	var ab := Uw2WorkbenchShell.make_action_box(10); var bx: VBoxContainer = ab["box"]
+	var bx := VBoxContainer.new()
+	bx.add_theme_constant_override("separation", 10)
 	var sel_key: Variant = state["sel"]
 	var cur_slot: Variant = null
 	if typeof(sel_key) == TYPE_STRING and sel_key == "auto":
@@ -584,8 +608,8 @@ static func _render_slot_detail_pane(
 	elif cur_slot == null:
 		var idx := int(sel_key) if typeof(sel_key) == TYPE_INT else 0
 		var tl := Label.new(); tl.text = "槽位 %d" % (idx + 1); tl.add_theme_font_size_override("font_size", 18)
-		var sub := Label.new(); sub.text = "空槽位"; sub.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		bx.add_child(tl); bx.add_child(sub)
+		bx.add_child(tl)
+		bx.add_child(Uw2WorkbenchShell.make_empty_box("空槽位"))
 		if can_save:
 			var sb := Button.new(); sb.text = "保存"; sb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(sb, true)
 			sb.pressed.connect(func() -> void: do_save_confirmed.call(idx))
@@ -596,7 +620,7 @@ static func _render_slot_detail_pane(
 		var is_auto: bool = typeof(sel_key) == TYPE_STRING and sel_key == "auto"
 		var item_label := "自动存档" if is_auto else ("槽位 %d" % (int(sel_key) + 1))
 		var is_gd := str(s.get("campaign", (slot_d.get("state", {}) as Dictionary).get("campaign", "uw2"))) == "gaiden"
-		var tl := Label.new(); tl.text = "%s · %s" % [item_label, _fmt_hero_name(s)]; tl.add_theme_font_size_override("font_size", 18)
+		var tl := Label.new(); tl.text = "%s  %s" % [item_label, _fmt_hero_name(s)]; tl.add_theme_font_size_override("font_size", 18)
 		bx.add_child(tl)
 		bx.add_child(Uw2WorkbenchShell.make_kv_row("篇章", "外传 · 1525" if is_gd else "本篇 · 1521"))
 		bx.add_child(Uw2WorkbenchShell.make_kv_row("日期", str(s.get("dateStr", ""))))
@@ -650,9 +674,7 @@ static func _render_slot_detail_pane(
 		arow.add_child(delb)
 		bx.add_child(arow)
 
-	var rsc := Uw2WorkbenchShell.make_list_scroll()
-	(rsc["list"] as VBoxContainer).add_child(ab["panel"])
-	rp["root"].add_child(rsc["scroll"])
+	rp["root"].add_child(bx)
 	return rp["root"]
 
 static func open_save_modal(
@@ -815,7 +837,7 @@ static func open_save_modal(
 		Uw2WorkbenchShell.set_header_pill(count_pill, "存档 %d" % used_cnt)
 
 		var notice_txt := str(state["notice"])
-		var notice_ok := not notice_txt.begins_with("导入失败") and not notice_txt.begins_with("读取失败") and not notice_txt.begins_with("无法直接打开")
+		var notice_ok := notice_txt != "未找到有效存档" and not notice_txt.begins_with("导出失败") and not notice_txt.begins_with("读取失败") and not notice_txt.begins_with("无法直接打开")
 		sh.set_toast(notice_txt, notice_ok)
 		var has_imp: bool = state["pending_import"] is Dictionary
 		var can_undo: bool = (state["last_deleted"] is Dictionary) and not has_imp
@@ -837,4 +859,3 @@ static func open_save_modal(
 		sh.body_vbox.add_child(split)
 
 	render_fn[0].call()
-

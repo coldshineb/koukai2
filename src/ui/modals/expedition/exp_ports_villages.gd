@@ -359,11 +359,11 @@ static func render_villages_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 			dsub.text = "类型：%s · 重要度：%d · %s (%d, %d)" % [str(sel_entry["cat"]), int(sel_entry["imp"]), str(sel_entry["latlon"]), int(sel_entry["x"]), int(sel_entry["y"])]
 			dsub.add_theme_font_size_override("font_size", 12); dsub.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 			var ddesc := Label.new()
-			ddesc.text = str(sel_entry["desc"]) if not str(sel_entry["desc"]).is_empty() else "暂无描述说明"
+			ddesc.text = str(sel_entry["desc"]) if not str(sel_entry["desc"]).is_empty() else "暂无描述"
 			ddesc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; ddesc.add_theme_font_size_override("font_size", 13)
 			det["box"].add_child(dtitle); det["box"].add_child(dsub); det["box"].add_child(ddesc)
 		else:
-			var dhint := Label.new(); dhint.text = "点击左侧列表条目查看坐标详情"
+			var dhint := Label.new(); dhint.text = "无选中条目"
 			dhint.add_theme_color_override("font_color", Uw2Theme.INK_MUTED); det["box"].add_child(dhint)
 		rp["root"].add_child(det["panel"])
 

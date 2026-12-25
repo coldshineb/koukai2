@@ -12,12 +12,32 @@ const PARCHMENT_BG := Color("#f4ead2")
 const PARCHMENT_PANEL := Color("#e8dab8")
 const INK_DARK := Color("#24190e")
 const INK_MUTED := Color("#65523b")
+const ROW_TITLE_SELECTED := Color("#211306")
+const ROW_META_SELECTED := Color("#4b3112")
+const ROW_PILL_SELECTED := Color("#422709")
+const ROW_OK_SELECTED := Color("#14542d")
+const ROW_UP_SELECTED := Color("#961c1c")
+const PILL_INK := Color("#4f3108")
+const PILL_ERROR := Color("#a82a2a")
 const WOOD := Color("#3d2817")
 const DANGER := Color("#a9382b")
 const NOTICE_INFO_TITLE := Color("#6f480e")
 const NOTICE_INFO_BADGE := Color("#5b3b09")
 const NOTICE_DANGER_TITLE := Color("#9e2626")
 const NOTICE_DANGER_BADGE := Color("#8f2222")
+const PANEL_EDGE := Color("#9f7934")
+const PANEL_BORDER := 1
+const SEGMENT_EDGE := Color(0.541, 0.400, 0.165, 0.22)
+const DIVIDER := Color(0.24, 0.16, 0.09, 0.12)
+const DASHED_DIVIDER := Color(0.604, 0.467, 0.220, 0.16)
+const DETAIL_DIVIDER := Color("#9a7738", 0.28)
+const SHIP_FRAME_EDGE := Color("#9a7738", 0.45)
+const SHOP_ICON_EDGE := Color("#a8823c")
+const FLAGSHIP_TEXT := Color("#fff6e0")
+const CREW_DISMISS := Color("#a13626")
+const PORTRAIT_SHADOW := Color("#0a1220", 0.22)
+const STAGE_BACKDROP := Color(0.03, 0.05, 0.10, 0.94)
+const CG_SHADOW := Color(0.0, 0.0, 0.0, 0.78)
 const SECTION_GOLD := Color("#7c5216")
 const DIALOG_SPEAKER := Color("#a66006")
 const DIALOG_ARROW := Color("#9e6f1e")
@@ -58,11 +78,166 @@ const INFO_NAVY := Color("#163b64")
 const INFO_SKY := Color("#80d4ff")
 const INFO_LIGHT := Color("#e6f2ff")
 const WARN_AMBER := Color("#f59e0b")
+const GOLD_RIM_HI := Color("#edd493")
+const GOLD_RIM_MID := Color("#c49a48")
+const GOLD_RIM_INNER := Color("#bd9549")
+const GOLD_BTN_BORDER := Color("#593807")
+const NAVY_CHANNEL := Color("#0d1d33")
+const HUD_HEAD_GOLD := Color("#ebd08c")
+const HUD_CREAM_TEXT := Color("#f4e6c2")
+const HUD_SUB_TEXT := Color("#dcd0b4")
+const HUD_PILL_GOLD_FG := Color("#f0d89c")
+const HUD_PILL_ERR_FG := Color("#ffd0d0")
+const HUD_PILL_NEU_FG := Color("#d6e2f0")
 
-static func make_label(txt: String, sz: int = 13, bold: bool = false, col: Color = INK_DARK) -> Label:
+class _GildedParchmentBg extends Node2D:
+	var inset: float = 5.0
+	var tex_alpha: float = 0.68
+	func _draw() -> void:
+		var p := get_parent() as Control
+		if p == null:
+			return
+		var sz := p.size
+		if sz.x <= inset * 2.0 or sz.y <= inset * 2.0:
+			return
+		var tex := Uw2UiIcons.parchment_bg()
+		if tex == null:
+			return
+		var rect := Rect2(Vector2(inset, inset), Vector2(sz.x - inset * 2.0, sz.y - inset * 2.0))
+		draw_texture_rect(tex, rect, false, Color(1.0, 1.0, 1.0, tex_alpha))
+
+class _GildedCorners extends Node2D:
+	var corner_sz: float = 34.0
+	func _draw() -> void:
+		var p := get_parent() as Control
+		if p == null:
+			return
+		var sz := p.size
+		if sz.x < 16.0 or sz.y < 16.0:
+			return
+		var cs := minf(corner_sz, minf(sz.x * 0.45, sz.y * 0.45))
+		var rects := [
+			Rect2(Vector2(0.0, 0.0), Vector2(cs, cs)),
+			Rect2(Vector2(sz.x - cs, 0.0), Vector2(cs, cs)),
+			Rect2(Vector2(0.0, sz.y - cs), Vector2(cs, cs)),
+			Rect2(Vector2(sz.x - cs, sz.y - cs), Vector2(cs, cs)),
+		]
+		for i in range(4):
+			var tex := Uw2UiIcons.corner_tex(i)
+			if tex != null:
+				draw_texture_rect(tex, rects[i], false)
+
+static func attach_paper_background(panel: PanelContainer) -> void:
+	var paper := _GildedParchmentBg.new()
+	paper.inset = PANEL_BORDER
+	paper.tex_alpha = 0.75
+	panel.add_child(paper, false, Node.INTERNAL_MODE_FRONT)
+	panel.resized.connect(paper.queue_redraw)
+
+static func attach_gilded_chrome(ctrl: Control, corner_sz: float = 34.0, bg_inset: float = 5.0, with_bg: bool = true) -> void:
+	if ctrl == null or ctrl.has_meta("_uw2_gilded_chrome"):
+		return
+	ctrl.set_meta("_uw2_gilded_chrome", true)
+	var bg_node: _GildedParchmentBg = null
+	if with_bg:
+		bg_node = _GildedParchmentBg.new()
+		bg_node.inset = bg_inset
+		bg_node.z_index = 0
+		ctrl.add_child(bg_node)
+		ctrl.move_child(bg_node, 0)
+		ctrl.set_meta("_uw2_gilded_bg", bg_node)
+	var corners := _GildedCorners.new()
+	corners.corner_sz = corner_sz
+	corners.z_index = 0
+	ctrl.add_child(corners)
+	ctrl.set_meta("_uw2_gilded_corners", corners)
+	var sync_cb := func() -> void:
+		if bg_node != null and is_instance_valid(bg_node):
+			if bg_node.get_index() != 0:
+				ctrl.move_child(bg_node, 0)
+			bg_node.queue_redraw()
+		if is_instance_valid(corners):
+			var last_idx := ctrl.get_child_count() - 1
+			if corners.get_index() != last_idx:
+				ctrl.move_child(corners, last_idx)
+			corners.queue_redraw()
+	ctrl.resized.connect(sync_cb)
+	ctrl.draw.connect(sync_cb)
+	ctrl.child_entered_tree.connect(func(_n: Node) -> void: sync_cb.call_deferred())
+	if ctrl.is_inside_tree():
+		sync_cb.call()
+	else:
+		ctrl.ready.connect(sync_cb, CONNECT_ONE_SHOT)
+
+static func set_gilded_chrome_visible(ctrl: Control, vis: bool) -> void:
+	if ctrl == null:
+		return
+	if ctrl.has_meta("_uw2_gilded_bg"):
+		var bg_n: Variant = ctrl.get_meta("_uw2_gilded_bg")
+		if bg_n is CanvasItem and is_instance_valid(bg_n):
+			(bg_n as CanvasItem).visible = vis
+	if ctrl.has_meta("_uw2_gilded_corners"):
+		var cr_n: Variant = ctrl.get_meta("_uw2_gilded_corners")
+		if cr_n is CanvasItem and is_instance_valid(cr_n):
+			(cr_n as CanvasItem).visible = vis
+
+static func draw_pane_box_bg(ctrl: Control) -> void:
+	if ctrl == null or not is_instance_valid(ctrl):
+		return
+	var sz := ctrl.size
+	if sz.x < 2.0 or sz.y < 2.0:
+		return
+	var r := Rect2(Vector2.ZERO, sz)
+	ctrl.draw_rect(r, Color(0.984, 0.957, 0.886, 0.92), true)
+	var ptex := Uw2UiIcons.parchment_bg()
+	if ptex != null:
+		ctrl.draw_texture_rect(ptex, r, false, Color(1.0, 1.0, 1.0, 0.22))
+	ctrl.draw_rect(Rect2(Vector2(0.5, 0.5), sz - Vector2(1.0, 1.0)), PANEL_EDGE, false, PANEL_BORDER)
+
+# A fixed-size marker is drawn independently of the stretchable row background.
+static func draw_row_selection(btn: Button) -> void:
+	if not btn.get_meta("uw2_selected", false) or btn.has_meta("uw2_shop_tile"):
+		return
+	var y := floorf(btn.size.y / 2.0)
+	var tri := PackedVector2Array([Vector2(5, y - 5), Vector2(11, y), Vector2(5, y + 5)])
+	btn.draw_colored_polygon(PackedVector2Array([tri[0] + Vector2.DOWN, tri[1] + Vector2.DOWN, tri[2] + Vector2.DOWN]), Color("#382006", 0.55))
+	btn.draw_polygon(tri, PackedColorArray([Color("#fff2be"), Color("#d9b56b"), Color("#b37818")]))
+
+# Draw dashes at the actual panel size, so corners never cut through a tile.
+static func draw_empty_frame(panel: PanelContainer) -> void:
+	var rect := Rect2(Vector2.ZERO, panel.size).grow(-5)
+	if rect.size.x < 20 or rect.size.y < 20:
+		return
+	var corners := [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]
+	for i in 4:
+		var p: Vector2 = corners[i]
+		var q: Vector2 = corners[(i + 1) % 4]
+		var along := p.direction_to(q)
+		panel.draw_line(p, p + along * 7, Color(PANEL_EDGE, 0.78), 1)
+		panel.draw_line(q, q - along * 7, Color(PANEL_EDGE, 0.78), 1)
+		panel.draw_dashed_line(p + along * 10, q - along * 10, Color(PANEL_EDGE, 0.36), 1, 3, true)
+
+static func attach_panel_head_watermark(head: Control) -> void:
+	if head == null or head.has_meta("_uw2_head_wm"):
+		return
+	head.set_meta("_uw2_head_wm", true)
+	head.clip_contents = true
+	var wm_tex := Uw2UiIcons.compass_rose()
+	if wm_tex == null:
+		return
+	head.draw.connect(func() -> void:
+		var sz := head.size
+		if sz.x < 40.0 or sz.y < 14.0:
+			return
+		var icon_sz := 44.0
+		var dst := Rect2(sz.x - icon_sz - 8.0, (sz.y - icon_sz) * 0.5, icon_sz, icon_sz)
+		head.draw_texture_rect(wm_tex, dst, false, Color(1.0, 1.0, 1.0, 0.14))
+	)
+
+static func make_label(txt: String, sz: int = 13, bold: bool = false, col: Color = INK_DARK, display := false) -> Label:
 	var l := Label.new()
 	l.text = txt
-	l.add_theme_font_override("font", build_font(bold))
+	l.add_theme_font_override("font", build_display_font(bold) if display else build_font(bold))
 	l.add_theme_font_size_override("font_size", sz)
 	l.add_theme_color_override("font_color", col)
 	return l
@@ -86,35 +261,21 @@ static func make_badge_style(fill_col: Color, bd_col: Color, border_w: int = 1, 
 		sb.shadow_offset = Vector2(0.0, 1.0)
 	return sb
 
-static func style_stepper_btn(b: Button, is_act: bool, rl: int, rr: int) -> void:
-	var skey := "%d_%d_%d" % [1 if is_act else 0, rl, rr]
-	var cached: Array = _stepper_btn_styles.get(skey, [])
-	if cached.is_empty():
-		var bn := StyleBoxFlat.new()
-		bn.bg_color = Color(0.82, 0.64, 0.30, 0.42) if is_act else Color(0, 0, 0, 0)
-		bn.corner_radius_top_left = rl; bn.corner_radius_bottom_left = rl
-		bn.corner_radius_top_right = rr; bn.corner_radius_bottom_right = rr
-		bn.content_margin_left = 8; bn.content_margin_right = 8; bn.content_margin_top = 2; bn.content_margin_bottom = 2
-		var bh := bn.duplicate() as StyleBoxFlat
-		bh.bg_color = Color(0.86, 0.68, 0.34, 0.54) if is_act else Color(0.784, 0.635, 0.345, 0.22)
-		cached = [bn, bh]
-		_stepper_btn_styles[skey] = cached
-	b.set_meta("uw2_no_hover_fx", true)
-	b.add_theme_stylebox_override("normal", cached[0])
-	b.add_theme_stylebox_override("hover", cached[1])
-	b.add_theme_stylebox_override("pressed", cached[1])
-	b.add_theme_stylebox_override("hover_pressed", cached[1])
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.add_theme_stylebox_override("disabled", cached[0])
-	b.add_theme_font_override("font", build_font(true))
-	b.add_theme_font_size_override("font_size", 11)
-	var fc := TEXT_GOLD_DEEP if is_act else INK_BROWN
-	b.add_theme_color_override("font_color", fc)
-	b.add_theme_color_override("font_hover_color", INK_DARK)
-	b.add_theme_color_override("font_pressed_color", INK_DARK)
-	b.add_theme_color_override("font_hover_pressed_color", INK_DARK)
-	b.add_theme_color_override("font_focus_color", fc)
-	b.add_theme_color_override("font_disabled_color", Color(fc.r, fc.g, fc.b, 0.35))
+# A selected row can be reused while moving through orders or the person picker.
+static func style_row_pill(pill: PanelContainer, selected: bool) -> void:
+	var label := pill.get_child(0) as Label
+	if selected and not pill.has_meta("row_pill_style"):
+		pill.set_meta("row_pill_style", [pill.theme_type_variation, label.get_theme_color("font_color")])
+		pill.theme_type_variation = &"ShopSelectedRowPill" if str(pill.theme_type_variation).begins_with("Shop") else &"SelectedRowPill"
+		label.add_theme_color_override("font_color", ROW_PILL_SELECTED)
+	elif not selected and pill.has_meta("row_pill_style"):
+		var saved: Array = pill.get_meta("row_pill_style")
+		pill.theme_type_variation = saved[0]
+		label.add_theme_color_override("font_color", saved[1])
+		pill.remove_meta("row_pill_style")
+
+static func style_stepper_btn(b: Button, is_act: bool) -> void:
+	b.theme_type_variation = &"AmountStepActive" if is_act else &"AmountStep"
 	set_interactive_cursor(b, not b.disabled)
 
 static func style_seg_btn(b: Button, is_act: bool, rl: int, rr: int) -> void:
@@ -122,12 +283,12 @@ static func style_seg_btn(b: Button, is_act: bool, rl: int, rr: int) -> void:
 	var cached: Array = _seg_btn_styles.get(gkey, [])
 	if cached.is_empty():
 		var bn := StyleBoxFlat.new()
-		bn.bg_color = GOLD_BUTTON if is_act else Color(0, 0, 0, 0)
+		bn.bg_color = Color("#a67324") if is_act else Color(0, 0, 0, 0)
 		bn.corner_radius_top_left = rl; bn.corner_radius_bottom_left = rl
 		bn.corner_radius_top_right = rr; bn.corner_radius_bottom_right = rr
-		bn.content_margin_left = 10; bn.content_margin_right = 10; bn.content_margin_top = 2; bn.content_margin_bottom = 2
+		bn.content_margin_left = 14; bn.content_margin_right = 14; bn.content_margin_top = 5; bn.content_margin_bottom = 5
 		var bh := bn.duplicate() as StyleBoxFlat
-		bh.bg_color = GOLD_BUTTON_HOVER if is_act else Color(0.784, 0.635, 0.345, 0.22)
+		bh.bg_color = Color("#b9852e") if is_act else Color(0.784, 0.635, 0.345, 0.22)
 		var bd := bn.duplicate() as StyleBoxFlat
 		bd.bg_color = Color(bn.bg_color.r, bn.bg_color.g, bn.bg_color.b, bn.bg_color.a * 0.45)
 		cached = [bn, bh, bh, bd]
@@ -156,9 +317,9 @@ static var _display_font_reg: Font
 static var _display_font_bold: Font
 static var _spaced_font_cache: Dictionary = {}
 static var _slider_knob_cache: Dictionary = {}
+static var _helm_knob_cache: Dictionary = {}
 static var _framed_img_sb_cache: Dictionary = {}
 static var _grad_sb_cache: Dictionary = {}
-static var _stepper_btn_styles: Dictionary = {}
 static var _seg_btn_styles: Dictionary = {}
 static var _backdrop_tex: GradientTexture2D = null
 static var _shared_theme: Theme = null
@@ -199,13 +360,14 @@ static func clear_static_caches() -> void:
 	_display_font_bold = null
 	_spaced_font_cache.clear()
 	_slider_knob_cache.clear()
+	_helm_knob_cache.clear()
 	_framed_img_sb_cache.clear()
 	_grad_sb_cache.clear()
-	_stepper_btn_styles.clear()
 	_seg_btn_styles.clear()
 	_backdrop_tex = null
 	_shared_theme = null
 	_active_transition_btns.clear()
+	Uw2UiIcons.clear_static_caches()
 
 static func configure_main_window(win: Window, tree: SceneTree, prefs: Uw2Prefs) -> void:
 	if not is_headless() and win != null:
@@ -311,24 +473,16 @@ static func build_font(bold: bool = false) -> Font:
 		return _ui_font_bold
 	if not bold and _ui_font_reg != null:
 		return _ui_font_reg
-	var path := "res://assets/fonts/FZLTHProGlobal-Demibold.ttf" if bold else "res://assets/fonts/FZLTHProGlobal-Regular.ttf"
-	if ResourceLoader.exists(path):
-		var loaded: Resource = ResourceLoader.load(path)
-		if loaded is Font:
-			if loaded is FontFile:
-				(loaded as FontFile).hinting = TextServer.HINTING_LIGHT
-				(loaded as FontFile).subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
-			# FZLTHProGlobal has asymmetric hhea metrics (ascent=1186, descent=-267 vs CJK/digit visual center),
-			# so a gentle -0.055 lift centers both digits (120/200) and CJK cleanly inside compact pills & buttons.
-			var fv := FontVariation.new()
-			fv.base_font = loaded as Font
-			fv.baseline_offset = -0.055
-			fv.fallbacks = [build_symbol_font(bold)]
-			if bold:
-				_ui_font_bold = fv
-			else:
-				_ui_font_reg = fv
-			return fv
+	var serif_base := build_display_font(bold)
+	if serif_base != null:
+		var fv := FontVariation.new()
+		fv.base_font = serif_base
+		fv.fallbacks = [build_symbol_font(bold)]
+		if bold:
+			_ui_font_bold = fv
+		else:
+			_ui_font_reg = fv
+		return fv
 	var f := build_symbol_font(bold)
 	if bold:
 		_ui_font_bold = f
@@ -485,14 +639,14 @@ static func animate_story_card_in(ctrl: Control, dur: float = 0.20) -> void:
 		ctrl.position.y = base_y + 10.0
 		tw.tween_property(ctrl, "position:y", base_y, dur)
 
-static func animate_modal_open(dim: Control, panel: Control, holder: Control = null) -> void:
+static func animate_modal_open(dim: Control, panel: Control, holder: Control = null) -> Tween:
 	if not is_instance_valid(panel) or not panel.is_inside_tree() or is_headless():
 		if is_instance_valid(dim):
 			dim.modulate.a = 1.0
 		if is_instance_valid(panel):
 			panel.modulate.a = 1.0
 			panel.scale = Vector2.ONE
-		return
+		return null
 	panel.pivot_offset = panel.size * 0.5
 	panel.scale = Vector2(0.982, 0.982)
 	panel.modulate.a = 0.0
@@ -517,16 +671,16 @@ static func animate_modal_open(dim: Control, panel: Control, holder: Control = n
 		tw.tween_property(panel, "position:y", base_y, 0.22)
 	if is_instance_valid(dim):
 		tw.tween_property(dim, "modulate:a", 1.0, 0.18)
+	return tw
 
-static func animate_modal_close(root: Control, dim: Control, panel: Control) -> void:
+static func animate_modal_close(root: Control, dim: Control, panel: Control) -> Tween:
 	if not is_instance_valid(root):
-		return
+		return null
 	if not root.is_inside_tree() or is_headless():
 		if root.get_parent() != null:
 			root.get_parent().remove_child(root)
 		root.queue_free()
-		return
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return null
 	if is_instance_valid(dim):
 		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if is_instance_valid(panel):
@@ -544,6 +698,7 @@ static func animate_modal_close(root: Control, dim: Control, panel: Control) -> 
 				root.get_parent().remove_child(root)
 			root.queue_free()
 	)
+	return tw
 
 static func animate_bar_value(pb: ProgressBar, target: float, dur: float = 0.34) -> void:
 	if not is_instance_valid(pb):
@@ -881,6 +1036,14 @@ static func _hook_smooth_scroll(sc: ScrollContainer) -> void:
 	if vb != null:
 		vb.scrolling.connect(cancel_smooth_scroll.bind(sc))
 
+static func _edit_hover(edit: LineEdit, hovered: bool) -> void:
+	if edit.has_meta("_uw2_hover_style"):
+		edit.remove_theme_stylebox_override("normal")
+		edit.remove_meta("_uw2_hover_style")
+	if hovered and edit.editable and not edit.has_theme_stylebox_override("normal") and edit.has_theme_stylebox("hover"):
+		edit.add_theme_stylebox_override("normal", edit.get_theme_stylebox("hover"))
+		edit.set_meta("_uw2_hover_style", true)
+
 static func install_cursor_hook(tree: SceneTree) -> void:
 	if tree == null or tree.has_meta("_uw2_cursor_hook"):
 		return
@@ -919,6 +1082,10 @@ static func install_cursor_hook(tree: SceneTree) -> void:
 				sl.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if sl.editable else Control.CURSOR_FORBIDDEN
 		elif n is LineEdit or n is TextEdit:
 			configure_edit_context_menu(n as Control)
+			if n is LineEdit and not n.has_meta("_uw2_edit_hover"):
+				n.set_meta("_uw2_edit_hover", true)
+				n.mouse_entered.connect(_edit_hover.bind(n, true))
+				n.mouse_exited.connect(_edit_hover.bind(n, false))
 	)
 
 static func make_slider_knob(sz: int = 16, edge_c: Color = Color("#5e3f0f"), highlight: bool = false) -> Texture2D:
@@ -956,6 +1123,109 @@ static func make_slider_knob(sz: int = 16, edge_c: Color = Color("#5e3f0f"), hig
 	_slider_knob_cache[key] = tex
 	return tex
 
+static func make_helm_knob(sz: int = 24, highlight: bool = false) -> Texture2D:
+	var key := "%d_%d" % [sz, 1 if highlight else 0]
+	if _helm_knob_cache.has(key):
+		return _helm_knob_cache[key]
+	var raw := Uw2UiIcons.helm_thumb()
+	if raw == null:
+		return make_slider_knob(maxi(16, sz - 4), GOLD_BTN_BORDER, highlight)
+	var img := raw.get_image()
+	if img == null:
+		return raw
+	var target_sz := sz + (2 if highlight else 0)
+	var copy := img.duplicate() as Image
+	if copy.is_compressed():
+		copy.decompress()
+	copy.resize(target_sz, target_sz, Image.INTERPOLATE_LANCZOS)
+	var tex := ImageTexture.create_from_image(copy)
+	_helm_knob_cache[key] = tex
+	return tex
+
+static func make_gold_button_stylebox(state: String = "normal", radius: int = 5, mx: int = 16, my: int = 5) -> StyleBoxTexture:
+	var key := "goldbtn|%s|%d|%d|%d" % [state, radius, mx, my]
+	if _grad_sb_cache.has(key):
+		return _grad_sb_cache[key]
+	var c0 := "#f8e19a"; var c1 := "#e0ac46"; var c2 := "#bc8321"; var c3 := "#d09e3e"
+	var bd := "#593807"; var op := "1.0"
+	if state == "hover":
+		c0 = "#fceab0"; c1 = "#e9b956"; c2 = "#c8902a"; c3 = "#dca949"
+	elif state == "close":
+		c0 = "#f2d589"; c1 = "#d4a243"; c2 = "#b27d22"; c3 = "#c59030"; bd = "#f0d797"
+	elif state == "close_hover":
+		c0 = "#fae4a4"; c1 = "#e2b355"; c2 = "#c28b2c"; c3 = "#d5a03c"; bd = "#fff0c2"
+	elif state == "disabled":
+		c0 = "#dfca91"; c1 = "#cfba80"; c2 = "#c4a65e"; c3 = "#c4a65e"; op = "0.68"
+	var inner := 64
+	var r := mini(radius, 12)
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%%" stop-color="%s" stop-opacity="%s"/><stop offset="48%%" stop-color="%s" stop-opacity="%s"/><stop offset="52%%" stop-color="%s" stop-opacity="%s"/><stop offset="100%%" stop-color="%s" stop-opacity="%s"/></linearGradient></defs><rect x="0.75" y="0.75" width="%.2f" height="%.2f" rx="%d" fill="url(#g)" stroke="%s" stroke-width="1.2"/><line x1="%d" y1="2" x2="%d" y2="2" stroke="#fff8dc" stroke-opacity="0.55" stroke-width="1"/></svg>' % [
+		inner, inner, inner, inner,
+		c0, op, c1, op, c2, op, c3, op,
+		float(inner) - 1.5, float(inner) - 1.5, r, bd,
+		r + 2, inner - r - 2
+	]
+	var sb := StyleBoxTexture.new()
+	sb.texture = DPITexture.create_from_string(svg, 1.0)
+	var edge := float(maxi(r + 3, 8))
+	sb.texture_margin_left = edge; sb.texture_margin_right = edge
+	sb.texture_margin_top = edge; sb.texture_margin_bottom = edge
+	sb.content_margin_left = float(mx); sb.content_margin_right = float(mx)
+	sb.content_margin_top = float(my); sb.content_margin_bottom = float(my)
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	_grad_sb_cache[key] = sb
+	return sb
+
+static func make_gilded_parchment_stylebox(mx: int = 6, my: int = 6, frame_w: int = 6, hovered: bool = false, shadow_blur: float = 28.0, shadow_y: float = 10.0, shadow_a: float = 0.52) -> StyleBoxTexture:
+	var key := "gilded|%d|%d|%d|%d|%.1f|%.1f|%.2f" % [mx, my, frame_w, 1 if hovered else 0, shadow_blur, shadow_y, shadow_a]
+	if _grad_sb_cache.has(key):
+		return _grad_sb_cache[key]
+	var inner := 72
+	var pad := clampi(int(ceilf(shadow_blur * 0.42)), 4, 14) if shadow_blur > 0.0 else 0
+	var sy_px := clampi(int(roundf(shadow_y * 0.45)), 0, 10) if pad > 0 else 0
+	var pad_b := pad + sy_px
+	var svg_w := inner + pad * 2
+	var svg_h := inner + pad + pad_b
+	var sh_svg := ""
+	if pad > 0:
+		for st_i in range(6):
+			var frac := float(6 - st_i) / 6.0
+			var sp := float(pad) * frac * 0.88
+			var dy := float(sy_px) * (0.25 + 0.75 * frac)
+			var a := shadow_a * (0.045 + 0.085 * pow(1.0 - frac + 0.12, 1.6))
+			sh_svg += '<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" fill="#030812" fill-opacity="%.3f"/>' % [
+				float(pad) - sp * 0.65, float(pad) + dy - sp * 0.25,
+				float(inner) + sp * 1.30, float(inner) + sp * 0.85, a
+			]
+	var g_out := "#d6ad58" if hovered else "#c49a48"
+	var g_hi := "#f6e2a4" if hovered else "#edd493"
+	var g_in := "#d4ab58" if hovered else "#bd9549"
+	var p := float(pad)
+	var fw := float(clampi(frame_w, 4, 7))
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d"><defs><linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0%%" stop-color="#efe2c0"/><stop offset="100%%" stop-color="#e1cda0"/></linearGradient></defs>%s<rect x="%.1f" y="%.1f" width="%d" height="%d" fill="#060a12"/><rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/><rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#0d1d33"/><rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/><rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="url(#p)"/><line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1"/></svg>' % [
+		svg_w, svg_h, svg_w, svg_h, sh_svg,
+		p, p, inner, inner,
+		p + 1.0, p + 1.0, float(inner) - 2.0, float(inner) - 2.0, g_out,
+		p + 2.5, p + 2.5, float(inner) - 5.0, float(inner) - 5.0,
+		p + fw - 1.2, p + fw - 1.2, float(inner) - (fw - 1.2) * 2.0, float(inner) - (fw - 1.2) * 2.0, g_in,
+		p + fw, p + fw, float(inner) - fw * 2.0, float(inner) - fw * 2.0,
+		p + 1.0, p + 1.5, p + float(inner) - 1.0, p + 1.5, g_hi
+	]
+	var sb := StyleBoxTexture.new()
+	sb.texture = DPITexture.create_from_string(svg, 1.0)
+	var m := float(pad) + fw + 2.0
+	sb.texture_margin_left = m; sb.texture_margin_right = m
+	sb.texture_margin_top = m; sb.texture_margin_bottom = float(pad_b) + fw + 2.0
+	if pad > 0:
+		sb.expand_margin_left = float(pad); sb.expand_margin_right = float(pad)
+		sb.expand_margin_top = float(pad); sb.expand_margin_bottom = float(pad_b)
+	sb.content_margin_left = float(mx); sb.content_margin_right = float(mx)
+	sb.content_margin_top = float(my); sb.content_margin_bottom = float(my)
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	_grad_sb_cache[key] = sb
+	return sb
+
 static func build_display_font(bold: bool = false) -> Font:
 	if bold and _display_font_bold != null:
 		return _display_font_bold
@@ -982,6 +1252,13 @@ static func build_display_font(bold: bool = false) -> Font:
 		_display_font_reg = sf
 	return sf
 
+static func make_lead_illustration(tex: Texture2D) -> PanelContainer:
+	var image := make_framed_image(tex, Vector2(74, 60), 2, 2, Color("#5e3d0e"), Color("#c9993e"),
+		TextureRect.STRETCH_KEEP_ASPECT_COVERED, 5, true, 8, 3, Color("#1c1004", 0.34))
+	var frame: PanelContainer = image["frame"]
+	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return frame
+
 ## Creates a CSS-equivalent rounded-corner image frame (`border-radius` + `overflow: hidden` + border drawn ON TOP of clipped image).
 ## Returns {"frame": PanelContainer, "img": TextureRect, "border": Panel, "clip": PanelContainer}.
 static func make_framed_image(
@@ -990,7 +1267,7 @@ static func make_framed_image(
 	radius: int = 6,
 	border_w: int = 2,
 	border_col: Color = GOLD_MID,
-	bg_col: Color = Color("#141c2b"),
+	bg_col: Color = NAVY_PANEL,
 	stretch_mode: TextureRect.StretchMode = TextureRect.STRETCH_KEEP_ASPECT_COVERED,
 	pad: int = 0,
 	with_shadow: bool = false,
@@ -1076,44 +1353,39 @@ static func make_button_style(bg: Color, border: Color, radius: int = 7) -> Styl
 	sb.content_margin_bottom = 4
 	return sb
 
-static func style_button(btn: Button, primary: bool = false) -> void:
-	for k in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
-		btn.remove_theme_stylebox_override(k)
-	for ck in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
-		btn.remove_theme_color_override(ck)
-	btn.theme_type_variation = &"PrimaryButton" if primary else &""
+static func _apply_button_variant(btn: Button, variant: StringName) -> void:
+	for key in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		btn.remove_theme_stylebox_override(key)
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
+		btn.remove_theme_color_override(key)
+	btn.theme_type_variation = variant
 	set_interactive_cursor(btn, not btn.disabled)
 
+static func style_button(btn: Button, primary: bool = false) -> void:
+	_apply_button_variant(btn, &"PrimaryButton" if primary else &"")
+
 static func style_danger_button(btn: Button) -> void:
-	for k in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
-		btn.remove_theme_stylebox_override(k)
-	for ck in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
-		btn.remove_theme_color_override(ck)
-	btn.theme_type_variation = &"DangerButton"
-	set_interactive_cursor(btn, not btn.disabled)
+	_apply_button_variant(btn, &"DangerButton")
 
 static func build_theme() -> Theme:
 	var t := Theme.new()
 	var font_reg := build_font(false)
 	var font_bold := build_font(true)
 	var empty_focus := StyleBoxEmpty.new()
+	t.set_stylebox("focus", "Button", empty_focus)
 	t.default_font = font_reg
 	t.default_font_size = 15
 	t.set_color("font_color", "Label", INK_DARK)
 	_register_base_controls(t, font_reg, font_bold, empty_focus)
 	_register_core_buttons(t, font_bold, empty_focus)
-	_register_unified_variations(t, font_bold)
+	_register_unified_buttons(t, font_bold, font_reg, empty_focus)
+	_register_unified_panels_and_pills(t, font_bold, font_reg)
+	_register_feature_variations(t, font_bold, font_reg)
+	_register_workbench_controls(t, font_bold, font_reg)
 	return t
 
 static func _register_base_controls(t: Theme, font_reg: Font, font_bold: Font, empty_focus: StyleBoxEmpty) -> void:
 	var btn_dis := Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.45)
-	var btn_n := make_button_style(Color(1.0, 0.988, 0.957, 0.92), Color(0.604, 0.467, 0.22, 0.55), 7)
-	btn_n.content_margin_left = 16; btn_n.content_margin_right = 16; btn_n.content_margin_top = 5; btn_n.content_margin_bottom = 5
-	var btn_h := make_button_style(Color("#efe0bc"), GOLD_MID, 7)
-	btn_h.content_margin_left = 16; btn_h.content_margin_right = 16; btn_h.content_margin_top = 5; btn_h.content_margin_bottom = 5
-	var btn_p := btn_h
-	var btn_d := make_button_style(Color(0.98, 0.96, 0.91, 0.45), Color(0.604, 0.467, 0.22, 0.26), 7)
-	btn_d.content_margin_left = 16; btn_d.content_margin_right = 16; btn_d.content_margin_top = 5; btn_d.content_margin_bottom = 5
 	var opt_n := make_button_style(Color("#fffdf6"), Color(0.604, 0.467, 0.22, 0.55), 6)
 	opt_n.content_margin_left = 8; opt_n.content_margin_right = 8; opt_n.content_margin_top = 2; opt_n.content_margin_bottom = 2
 	var opt_h := make_button_style(Color("#efe0bc"), GOLD_MID, 6)
@@ -1121,21 +1393,6 @@ static func _register_base_controls(t: Theme, font_reg: Font, font_bold: Font, e
 	var opt_p := opt_h
 	var opt_d := make_button_style(Color(0.98, 0.96, 0.91, 0.45), Color(0.604, 0.467, 0.22, 0.26), 6)
 	opt_d.content_margin_left = 8; opt_d.content_margin_right = 8; opt_d.content_margin_top = 2; opt_d.content_margin_bottom = 2
-	for bcls in ["Button", "MenuButton"]:
-		t.set_stylebox("normal", bcls, btn_n)
-		t.set_stylebox("hover", bcls, btn_h)
-		t.set_stylebox("pressed", bcls, btn_p)
-		t.set_stylebox("hover_pressed", bcls, btn_p)
-		t.set_stylebox("focus", bcls, empty_focus)
-		t.set_stylebox("disabled", bcls, btn_d)
-		t.set_font("font", bcls, font_bold)
-		t.set_font_size("font_size", bcls, 13)
-		t.set_color("font_color", bcls, INK_DARK)
-		t.set_color("font_hover_color", bcls, INK_DARK)
-		t.set_color("font_pressed_color", bcls, INK_DARK)
-		t.set_color("font_hover_pressed_color", bcls, INK_DARK)
-		t.set_color("font_focus_color", bcls, INK_DARK)
-		t.set_color("font_disabled_color", bcls, btn_dis)
 	t.set_stylebox("normal", "OptionButton", opt_n)
 	t.set_stylebox("hover", "OptionButton", opt_h)
 	t.set_stylebox("pressed", "OptionButton", opt_p)
@@ -1235,14 +1492,14 @@ static func _register_base_controls(t: Theme, font_reg: Font, font_bold: Font, e
 	ctx_panel.bg_color = Color(0.055, 0.106, 0.180, 0.97)
 	ctx_panel.border_color = Color(0.784, 0.635, 0.345, 0.72)
 	ctx_panel.set_border_width_all(1)
-	ctx_panel.set_corner_radius_all(9)
+	ctx_panel.set_corner_radius_all(0)
 	ctx_panel.content_margin_left = 5; ctx_panel.content_margin_right = 5
 	ctx_panel.content_margin_top = 5; ctx_panel.content_margin_bottom = 5
 	var ctx_hover := StyleBoxFlat.new()
 	ctx_hover.bg_color = Color(0.784, 0.635, 0.345, 0.22)
 	ctx_hover.border_color = Color(0.784, 0.635, 0.345, 0.48)
 	ctx_hover.set_border_width_all(1)
-	ctx_hover.set_corner_radius_all(6)
+	ctx_hover.set_corner_radius_all(4)
 	t.set_stylebox("panel", "EditContextMenu", ctx_panel)
 	t.set_stylebox("hover", "EditContextMenu", ctx_hover)
 	t.set_font("font", "EditContextMenu", font_reg)
@@ -1255,43 +1512,18 @@ static func _register_base_controls(t: Theme, font_reg: Font, font_bold: Font, e
 	t.set_constant("item_end_padding", "EditContextMenu", 10)
 
 	t.set_stylebox("panel", "PanelContainer", make_panel_style(PARCHMENT_BG, GOLD_MID, 10, 2, false))
-	var le_n := make_button_style(Color("#fffdf6"), Color(0.60, 0.47, 0.22, 0.58), 6)
-	le_n.content_margin_left = 12; le_n.content_margin_right = 12; le_n.content_margin_top = 6; le_n.content_margin_bottom = 6
-	var le_f := make_button_style(Color("#ffffff"), GOLD_MID, 6)
-	le_f.content_margin_left = 12; le_f.content_margin_right = 12; le_f.content_margin_top = 6; le_f.content_margin_bottom = 6
-	apply_shadow(le_f, 4.0, 0.0, Color(0.784, 0.635, 0.345, 0.36))
-	var le_ro := make_button_style(Color(0.94, 0.90, 0.82, 0.7), Color(0.60, 0.47, 0.22, 0.35), 6)
-	le_ro.content_margin_left = 12; le_ro.content_margin_right = 12; le_ro.content_margin_top = 6; le_ro.content_margin_bottom = 6
-	t.set_font_size("font_size", "LineEdit", 14)
-	t.set_stylebox("normal", "LineEdit", le_n)
-	t.set_stylebox("focus", "LineEdit", le_f)
-	t.set_stylebox("read_only", "LineEdit", le_ro)
-	t.set_color("font_color", "LineEdit", INK_DARK)
-	t.set_color("font_placeholder_color", "LineEdit", Color(0.396, 0.322, 0.231, 0.68))
-	t.set_color("font_selected_color", "LineEdit", Color("#fffdf6"))
-	t.set_color("selection_color", "LineEdit", Color("#9e6f1e"))
-	t.set_color("caret_color", "LineEdit", INK_DARK)
-	t.set_font_size("font_size", "TextEdit", 14)
-	t.set_stylebox("normal", "TextEdit", le_n)
-	t.set_stylebox("focus", "TextEdit", le_f)
-	t.set_stylebox("read_only", "TextEdit", le_ro)
-	t.set_color("font_color", "TextEdit", INK_DARK)
-	t.set_color("font_placeholder_color", "TextEdit", Color(0.396, 0.322, 0.231, 0.68))
-	t.set_color("font_selected_color", "TextEdit", Color("#fffdf6"))
-	t.set_color("selection_color", "TextEdit", Color("#9e6f1e"))
-	t.set_color("caret_color", "TextEdit", INK_DARK)
 
-	# Warm parchment-gold HSlider (no colored left fill)
+	# Gilded dark-bronze HSlider with ship-helm wheel thumb (helm_thumb.png)
 	var sl_track := StyleBoxFlat.new()
-	sl_track.bg_color = Color(0.55, 0.42, 0.20, 0.25)
-	sl_track.border_color = Color(0.54, 0.40, 0.165, 0.42)
+	sl_track.bg_color = Color("#7a5f32")
+	sl_track.border_color = Color("#4d3716")
 	sl_track.set_border_width_all(1)
 	sl_track.set_corner_radius_all(4)
-	sl_track.content_margin_top = 2
-	sl_track.content_margin_bottom = 2
+	sl_track.content_margin_top = 3
+	sl_track.content_margin_bottom = 4
 	var sl_empty := StyleBoxEmpty.new()
-	var knob := make_slider_knob(16, Color("#5e3f0f"), false)
-	var knob_hi := make_slider_knob(16, Color("#5e3f0f"), true)
+	var knob := make_helm_knob(24, false)
+	var knob_hi := make_helm_knob(24, true)
 	t.set_stylebox("slider", "HSlider", sl_track)
 	t.set_stylebox("grabber_area", "HSlider", sl_empty)
 	t.set_stylebox("grabber_area_highlight", "HSlider", sl_empty)
@@ -1308,8 +1540,8 @@ static func _register_base_controls(t: Theme, font_reg: Font, font_bold: Font, e
 	tsl_track.set_corner_radius_all(4)
 	tsl_track.content_margin_top = 2
 	tsl_track.content_margin_bottom = 2
-	var t_knob := make_slider_knob(13, Color("#2c1d07"), false)
-	var t_knob_hi := make_slider_knob(13, Color("#2c1d07"), true)
+	var t_knob := make_slider_knob(14, Color("#2c1d07"), false)
+	var t_knob_hi := make_slider_knob(14, Color("#2c1d07"), true)
 	t.set_stylebox("slider", "TopbarSlider", tsl_track)
 	t.set_stylebox("grabber_area", "TopbarSlider", sl_empty)
 	t.set_stylebox("grabber_area_highlight", "TopbarSlider", sl_empty)
@@ -1319,54 +1551,10 @@ static func _register_base_controls(t: Theme, font_reg: Font, font_bold: Font, e
 
 static func _register_core_buttons(t: Theme, font_bold: Font, empty_focus: StyleBoxEmpty) -> void:
 	# Native Theme Type Variations (Godot equivalent of CSS utility classes)
-	t.set_type_variation(&"PrimaryButton", &"Button")
-	var pri_n := make_gradient_stylebox(Color("#d7b268"), Color("#b58d42"), GOLD_BRIGHT, 7, 0.72, 16, 5, false, true)
-	var pri_h := make_gradient_stylebox(Color("#e6c67c"), Color("#c8a258"), GOLD_BRIGHT, 7, 0.72, 16, 5, false, true)
-	var pri_p := pri_h
-	var pri_d := make_gradient_stylebox(Color(0.843, 0.698, 0.408, 0.45), Color(0.710, 0.553, 0.259, 0.45), Color(0.902, 0.776, 0.486, 0.35), 7, 0.72, 16, 5)
-	var pri_fg := Color("#1b1207")
-	t.set_stylebox("normal", "PrimaryButton", pri_n)
-	t.set_stylebox("hover", "PrimaryButton", pri_h)
-	t.set_stylebox("pressed", "PrimaryButton", pri_p)
-	t.set_stylebox("hover_pressed", "PrimaryButton", pri_p)
-	t.set_stylebox("focus", "PrimaryButton", empty_focus)
-	t.set_stylebox("disabled", "PrimaryButton", pri_d)
-	t.set_font("font", "PrimaryButton", font_bold)
-	t.set_font_size("font_size", "PrimaryButton", 13)
-	t.set_color("font_color", "PrimaryButton", pri_fg)
-	t.set_color("font_hover_color", "PrimaryButton", pri_fg)
-	t.set_color("font_pressed_color", "PrimaryButton", pri_fg)
-	t.set_color("font_hover_pressed_color", "PrimaryButton", pri_fg)
-	t.set_color("font_focus_color", "PrimaryButton", pri_fg)
-	t.set_color("font_disabled_color", "PrimaryButton", Color(pri_fg.r, pri_fg.g, pri_fg.b, 0.45))
-
-	t.set_type_variation(&"DangerButton", &"Button")
-	var dan_n := make_button_style(Color(1.0, 0.988, 0.957, 0.92), Color(0.722, 0.239, 0.239, 0.45), 7)
-	var dan_h := make_button_style(Color("#f7e5e3"), Color(0.722, 0.239, 0.239, 0.72), 7)
-	var dan_p := dan_h
-	var dan_d := make_button_style(Color(1.0, 0.988, 0.957, 0.45), Color(0.722, 0.239, 0.239, 0.30), 7)
-	for sb in [dan_n, dan_h, dan_d]:
-		sb.content_margin_left = 16; sb.content_margin_right = 16; sb.content_margin_top = 5; sb.content_margin_bottom = 5
-	var dan_fg := Color("#a82a2a")
-	t.set_stylebox("normal", "DangerButton", dan_n)
-	t.set_stylebox("hover", "DangerButton", dan_h)
-	t.set_stylebox("pressed", "DangerButton", dan_p)
-	t.set_stylebox("hover_pressed", "DangerButton", dan_p)
-	t.set_stylebox("focus", "DangerButton", empty_focus)
-	t.set_stylebox("disabled", "DangerButton", dan_d)
-	t.set_font("font", "DangerButton", font_bold)
-	t.set_font_size("font_size", "DangerButton", 13)
-	t.set_color("font_color", "DangerButton", dan_fg)
-	t.set_color("font_hover_color", "DangerButton", dan_fg)
-	t.set_color("font_pressed_color", "DangerButton", dan_fg)
-	t.set_color("font_hover_pressed_color", "DangerButton", dan_fg)
-	t.set_color("font_focus_color", "DangerButton", dan_fg)
-	t.set_color("font_disabled_color", "DangerButton", Color(0.659, 0.165, 0.165, 0.45))
-
 	t.set_type_variation(&"SkipButton", &"Button")
 	var sk_n := make_button_style(Color(0.05, 0.08, 0.14, 0.65), Color(0.902, 0.776, 0.486, 0.50), 999)
-	sk_n.content_margin_left = 14; sk_n.content_margin_right = 14; sk_n.content_margin_top = 5; sk_n.content_margin_bottom = 5
 	var sk_h := make_button_style(Color(0.10, 0.16, 0.27, 0.85), GOLD_BRIGHT, 999)
+	sk_n.content_margin_left = 14; sk_n.content_margin_right = 14; sk_n.content_margin_top = 5; sk_n.content_margin_bottom = 5
 	sk_h.content_margin_left = 14; sk_h.content_margin_right = 14; sk_h.content_margin_top = 5; sk_h.content_margin_bottom = 5
 	var sk_p := sk_h
 	t.set_stylebox("normal", "SkipButton", sk_n)
@@ -1380,93 +1568,39 @@ static func _register_core_buttons(t: Theme, font_bold: Font, empty_focus: Style
 	t.set_color("font_focus_color", "SkipButton", Color("#f4ead2"))
 	t.set_font_size("font_size", "SkipButton", 13)
 
-	t.set_type_variation(&"TopbarButton", &"Button")
 	var tb_n := make_button_style(Color(1, 1, 1, 0.05), GOLD_DIM, 5)
 	var tb_h := make_button_style(Color(0.784, 0.635, 0.345, 0.18), GOLD_MID, 5)
-	var tb_p := tb_h
 	var tb_d := make_button_style(Color(1, 1, 1, 0.025), Color(0.784, 0.635, 0.345, 0.15), 5)
 	for sb in [tb_n, tb_h, tb_d]:
 		sb.content_margin_left = 10; sb.content_margin_right = 10; sb.content_margin_top = 4; sb.content_margin_bottom = 4
-	t.set_stylebox("normal", "TopbarButton", tb_n)
-	t.set_stylebox("hover", "TopbarButton", tb_h)
-	t.set_stylebox("pressed", "TopbarButton", tb_p)
-	t.set_stylebox("hover_pressed", "TopbarButton", tb_p)
-	t.set_stylebox("focus", "TopbarButton", empty_focus)
-	t.set_stylebox("disabled", "TopbarButton", tb_d)
-	t.set_font_size("font_size", "TopbarButton", 12)
-	t.set_color("font_color", "TopbarButton", PARCHMENT_BG)
-	t.set_color("font_hover_color", "TopbarButton", PARCHMENT_BG)
-	t.set_color("font_pressed_color", "TopbarButton", PARCHMENT_BG)
-	t.set_color("font_focus_color", "TopbarButton", PARCHMENT_BG)
-	t.set_color("font_disabled_color", "TopbarButton", Color(PARCHMENT_BG.r, PARCHMENT_BG.g, PARCHMENT_BG.b, 0.45))
+	_register_button(t, &"TopbarButton", null, 12, [PARCHMENT_BG, PARCHMENT_BG, Color(PARCHMENT_BG, 0.45)], tb_n, tb_h, tb_d)
 
-	t.set_type_variation(&"TopbarButtonActive", &"Button")
 	var tba_n := make_button_style(Color("#c8a258"), GOLD_BRIGHT, 5)
 	var tba_h := make_button_style(Color("#e6c67c"), Color("#f3d796"), 5)
-	var tba_p := tba_h
 	var tba_d := make_button_style(Color(0.784, 0.635, 0.345, 0.45), Color(0.902, 0.776, 0.486, 0.45), 5)
 	for sb in [tba_n, tba_h, tba_d]:
 		sb.content_margin_left = 10; sb.content_margin_right = 10; sb.content_margin_top = 4; sb.content_margin_bottom = 4
-	t.set_stylebox("normal", "TopbarButtonActive", tba_n)
-	t.set_stylebox("hover", "TopbarButtonActive", tba_h)
-	t.set_stylebox("pressed", "TopbarButtonActive", tba_p)
-	t.set_stylebox("hover_pressed", "TopbarButtonActive", tba_p)
-	t.set_stylebox("focus", "TopbarButtonActive", empty_focus)
-	t.set_stylebox("disabled", "TopbarButtonActive", tba_d)
-	t.set_font("font", "TopbarButtonActive", font_bold)
-	t.set_font_size("font_size", "TopbarButtonActive", 12)
-	for ck in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-		t.set_color(ck, "TopbarButtonActive", Color("#1a1207"))
-	t.set_color("font_disabled_color", "TopbarButtonActive", Color(0.102, 0.071, 0.027, 0.45))
+	_register_button(t, &"TopbarButtonActive", font_bold, 12, ["1a1207", "1a1207", Color(0.102, 0.071, 0.027, 0.45)], tba_n, tba_h, tba_d)
 
-	t.set_type_variation(&"TopbarButtonExp", &"Button")
 	var tbe_n := make_button_style(Color(0.784, 0.635, 0.345, 0.22), GOLD_MID, 5)
 	var tbe_h := make_button_style(Color(0.784, 0.635, 0.345, 0.34), GOLD_BRIGHT, 5)
-	var tbe_p := tbe_h
 	var tbe_d := make_button_style(Color(0.784, 0.635, 0.345, 0.10), Color(0.784, 0.635, 0.345, 0.25), 5)
 	for sb in [tbe_n, tbe_h, tbe_d]:
 		sb.content_margin_left = 10; sb.content_margin_right = 10; sb.content_margin_top = 4; sb.content_margin_bottom = 4
-	t.set_stylebox("normal", "TopbarButtonExp", tbe_n)
-	t.set_stylebox("hover", "TopbarButtonExp", tbe_h)
-	t.set_stylebox("pressed", "TopbarButtonExp", tbe_p)
-	t.set_stylebox("hover_pressed", "TopbarButtonExp", tbe_p)
-	t.set_stylebox("focus", "TopbarButtonExp", empty_focus)
-	t.set_stylebox("disabled", "TopbarButtonExp", tbe_d)
-	t.set_font_size("font_size", "TopbarButtonExp", 12)
-	t.set_color("font_color", "TopbarButtonExp", GOLD_BRIGHT)
-	t.set_color("font_hover_color", "TopbarButtonExp", Color("#fff2cf"))
-	t.set_color("font_pressed_color", "TopbarButtonExp", Color("#fff2cf"))
-	t.set_color("font_focus_color", "TopbarButtonExp", GOLD_BRIGHT)
-	t.set_color("font_disabled_color", "TopbarButtonExp", Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.45))
+	_register_button(t, &"TopbarButtonExp", null, 12, [GOLD_BRIGHT, "fff2cf", Color(GOLD_BRIGHT, 0.45)], tbe_n, tbe_h, tbe_d)
 
-	t.set_type_variation(&"HudToggleButton", &"Button")
-	var ht_n := make_button_style(Color(1.0, 0.98, 0.925, 0.85), Color(0.604, 0.467, 0.220, 0.40), 6)
-	var ht_h := make_button_style(Color("#f6e3b4"), Color("#b3873a"), 6)
-	var ht_p := ht_h
-	var ht_d := make_button_style(Color(0.95, 0.92, 0.85, 0.48), Color(0.604, 0.467, 0.220, 0.22), 6)
+	var ht_n := make_button_style(Color(1.0, 0.98, 0.925, 0.85), Color(0.604, 0.467, 0.220, 0.40), 0)
+	var ht_h := make_button_style(Color("#f6e3b4"), Color("#b3873a"), 0)
+	var ht_d := make_button_style(Color(0.95, 0.92, 0.85, 0.48), Color(0.604, 0.467, 0.220, 0.22), 0)
 	for sb in [ht_n, ht_h, ht_d]:
 		sb.content_margin_left = 8; sb.content_margin_right = 8; sb.content_margin_top = 2; sb.content_margin_bottom = 2
-	t.set_stylebox("normal", "HudToggleButton", ht_n)
-	t.set_stylebox("hover", "HudToggleButton", ht_h)
-	t.set_stylebox("pressed", "HudToggleButton", ht_p)
-	t.set_stylebox("hover_pressed", "HudToggleButton", ht_p)
-	t.set_stylebox("focus", "HudToggleButton", empty_focus)
-	t.set_stylebox("disabled", "HudToggleButton", ht_d)
-	t.set_font("font", "HudToggleButton", font_bold)
-	t.set_font_size("font_size", "HudToggleButton", 12)
-	for ck in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-		t.set_color(ck, "HudToggleButton", Color("#6b450c"))
-	t.set_color("font_disabled_color", "HudToggleButton", Color(0.42, 0.27, 0.05, 0.45))
+	_register_button(t, &"HudToggleButton", font_bold, 12, ["6b450c", "6b450c", Color(0.42, 0.27, 0.05, 0.45)], ht_n, ht_h, ht_d)
 
 	t.set_type_variation(&"HudIconButton", &"Button")
-	var hi_n := make_button_style(Color("#f3e4be"), Color("#b3873a"), 9)
-	apply_shadow(hi_n, 18.0, 6.0, Color(0, 0, 0, 0.30))
-	var hi_h := make_button_style(Color("#faecc8"), Color("#d4a64a"), 9)
-	apply_shadow(hi_h, 20.0, 8.0, Color(0, 0, 0, 0.36))
+	var hi_n := make_gradient_stylebox(Color("#1b3456"), Color("#0e1e36"), GOLD_MID, 6, 1.4, 14, 4, false, true, 18.0, 6.0, Color(0, 0, 0, 0.36))
+	var hi_h := make_gradient_stylebox(Color("#244470"), Color("#142b4d"), GOLD_BRIGHT, 6, 1.4, 14, 4, false, true, 20.0, 8.0, Color(0, 0, 0, 0.42))
 	var hi_p := hi_h
-	var hi_d := make_button_style(Color("#f3e4be"), Color("#b3873a"), 9)
-	for sb in [hi_n, hi_h, hi_d]:
-		sb.content_margin_left = 12; sb.content_margin_right = 12
+	var hi_d := make_button_style(Color("#12243d"), GOLD_MID, 6)
 	t.set_stylebox("normal", "HudIconButton", hi_n)
 	t.set_stylebox("hover", "HudIconButton", hi_h)
 	t.set_stylebox("pressed", "HudIconButton", hi_p)
@@ -1474,16 +1608,16 @@ static func _register_core_buttons(t: Theme, font_bold: Font, empty_focus: Style
 	t.set_stylebox("focus", "HudIconButton", empty_focus)
 	t.set_stylebox("disabled", "HudIconButton", hi_d)
 	t.set_font("font", "HudIconButton", font_bold)
-	t.set_font_size("font_size", "HudIconButton", 13)
+	t.set_font_size("font_size", "HudIconButton", 14)
 	for ck in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
-		t.set_color(ck, "HudIconButton", Color("#2b1d0e"))
+		t.set_color(ck, "HudIconButton", HUD_CREAM_TEXT)
 
 	t.set_type_variation(&"SeaCmdButton", &"Button")
-	var sc_n := make_button_style(Color("#ead5a7"), Color("#b3873a"), 7)
-	var sc_h := make_button_style(Color("#faf0d7"), Color("#d4a64a"), 7)
+	var sc_n := make_button_style(Color("#ead5a7"), Color("#b3873a"), 3)
+	var sc_h := make_button_style(Color("#faf0d7"), Color("#d4a64a"), 3)
 	var sc_p := sc_h
 	# Pre-composited over dark navy bar (#0e182a)
-	var sc_d := make_button_style(Color("#706b60"), Color("#564d3b"), 7)
+	var sc_d := make_button_style(Color("#706b60"), Color("#564d3b"), 3)
 	for sb in [sc_n, sc_h, sc_d]:
 		sb.content_margin_left = 10; sb.content_margin_right = 10; sb.content_margin_top = 4; sb.content_margin_bottom = 4
 	t.set_stylebox("normal", "SeaCmdButton", sc_n)
@@ -1499,10 +1633,10 @@ static func _register_core_buttons(t: Theme, font_bold: Font, empty_focus: Style
 	t.set_color("font_disabled_color", "SeaCmdButton", Color("#241b11"))
 
 	t.set_type_variation(&"SeaCmdButtonPrimary", &"SeaCmdButton")
-	var scp_n := make_gradient_stylebox(Color("#dfb862"), Color("#b88d3a"), Color("#f6dc9b"), 7, 1, 10, 4, false, true)
-	var scp_h := make_gradient_stylebox(Color("#f1d488"), Color("#cfa54d"), Color("#ffe7a8"), 7, 1, 10, 4, false, true)
+	var scp_n := make_gradient_stylebox(Color("#dfb862"), Color("#b88d3a"), Color("#f6dc9b"), 3, 1, 10, 4, false, true)
+	var scp_h := make_gradient_stylebox(Color("#f1d488"), Color("#cfa54d"), Color("#ffe7a8"), 3, 1, 10, 4, false, true)
 	var scp_p := scp_h
-	var scp_d := make_button_style(Color("#6a5c3c"), Color("#70664c"), 7)
+	var scp_d := make_button_style(Color("#6a5c3c"), Color("#70664c"), 3)
 	scp_d.content_margin_left = 10; scp_d.content_margin_right = 10; scp_d.content_margin_top = 4; scp_d.content_margin_bottom = 4
 	t.set_stylebox("normal", "SeaCmdButtonPrimary", scp_n)
 	t.set_stylebox("hover", "SeaCmdButtonPrimary", scp_h)
@@ -1547,18 +1681,39 @@ static func _register_core_buttons(t: Theme, font_bold: Font, empty_focus: Style
 		t.set_stylebox("grabber_highlight", cls, sb_grab_h)
 		t.set_stylebox("grabber_pressed", cls, sb_grab_h)
 
+# The three text colors are normal, hover and disabled. Pressed buttons
+# keep their hover colors and can supply a separate pressed surface.
+static func _register_button(
+	t: Theme, key: StringName, font: Font, size: int, colors: Array,
+	normal: StyleBox, hover: StyleBox, disabled: StyleBox, pressed: StyleBox = null
+) -> void:
+	t.set_type_variation(key, &"Button")
+	if font != null:
+		t.set_font("font", key, font)
+	t.set_font_size("font_size", key, size)
+	t.set_stylebox("normal", key, normal)
+	t.set_stylebox("hover", key, hover)
+	t.set_stylebox("pressed", key, pressed if pressed else hover)
+	t.set_stylebox("hover_pressed", key, pressed if pressed else hover)
+	t.set_stylebox("disabled", key, disabled if disabled else normal)
+	t.set_stylebox("focus", key, t.get_stylebox("focus", "Button"))
+	t.set_color("font_color", key, Color(colors[0]))
+	t.set_color("font_focus_color", key, Color(colors[0]))
+	for state in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		t.set_color(state, key, Color(colors[1]))
+	t.set_color("font_disabled_color", key, Color(colors[2]))
+
 static func _set_btn_variation(
 	t: Theme,
 	vname: StringName,
-	bg_n: Color, bg_h: Color, bg_p: Color, bg_d: Color,
-	bd_n: Color, bd_h: Color, bd_p: Color, bd_d: Color,
-	fg: Color, fg_h: Color, fg_p: Color, fg_d: Color,
+	bg_n: Color, bg_h: Color, bg_d: Color,
+	bd_n: Color, bd_h: Color, bd_d: Color,
+	fg: Color, fg_h: Color, fg_d: Color,
 	rad: int, mx: int, my: int, fsize: int, fnt: Font,
 	bw: int = 1, bw_left: int = -1,
-	sh_n: Array = [], sh_h: Array = [], sh_p: Array = []
+	sh_n: Array = [], sh_h: Array = []
 ) -> void:
-	t.set_type_variation(vname, &"Button")
-	var specs := [[bg_n, bd_n, sh_n], [bg_h, bd_h, sh_h], [bg_h, bd_h, sh_h], [bg_d, bd_d, []]]
+	var specs := [[bg_n, bd_n, sh_n], [bg_h, bd_h, sh_h], [bg_d, bd_d, []]]
 	var sbs: Array[StyleBoxFlat] = []
 	for sp in specs:
 		var bc := sp[1] as Color
@@ -1575,21 +1730,7 @@ static func _set_btn_variation(
 		if sh.size() >= 3:
 			apply_shadow(sb, float(sh[0]), float(sh[1]), sh[2] as Color)
 		sbs.append(sb)
-	t.set_stylebox("normal", vname, sbs[0])
-	t.set_stylebox("hover", vname, sbs[1])
-	t.set_stylebox("pressed", vname, sbs[1])
-	t.set_stylebox("hover_pressed", vname, sbs[1])
-	t.set_stylebox("focus", vname, StyleBoxEmpty.new())
-	t.set_stylebox("disabled", vname, sbs[3])
-	if fnt != null:
-		t.set_font("font", vname, fnt)
-	t.set_font_size("font_size", vname, fsize)
-	t.set_color("font_color", vname, fg)
-	t.set_color("font_hover_color", vname, fg_h)
-	t.set_color("font_pressed_color", vname, fg_h)
-	t.set_color("font_hover_pressed_color", vname, fg_h)
-	t.set_color("font_focus_color", vname, fg)
-	t.set_color("font_disabled_color", vname, fg_d)
+	_register_button(t, vname, fnt, fsize, [fg, fg_h, fg_d], sbs[0], sbs[1], sbs[2])
 
 static func _set_panel_variation(
 	t: Theme, vname: StringName, bg: Color, bd: Color, rad: int,
@@ -1613,112 +1754,261 @@ static func _set_panel_variation(
 	t.set_stylebox("panel", vname, sb)
 	return sb
 
-static func _register_unified_variations(t: Theme, font_bold: Font) -> void:
-	var font_reg := build_font(false)
-	var empty_focus := StyleBoxEmpty.new()
-	_register_unified_buttons(t, font_bold, font_reg, empty_focus)
-	_register_unified_panels_and_pills(t, font_bold, font_reg)
-	_register_feature_variations(t, font_bold, font_reg, empty_focus)
+## CSS references: theme/{01,02,03}_base, 06_hud_3, 10_panels, 11_fleet.
+## Scale the middle of the texture only. Corners, bevels and borders keep their
+## thickness on long labels and on two-line rows.
+
+static func _workbench_surface(stops: Array, edge: String, radius: int, mx: int, my: int, kind := "button", mid := 0.5) -> StyleBoxTexture:
+	var key := [&"workbench", stops, edge, radius, mx, my, kind, mid]
+	if _grad_sb_cache.has(key):
+		return _grad_sb_cache[key]
+	var offsets := [0.0, 1.0] if stops.size() == 2 else [0.0, mid, 1.0] if stops.size() == 3 else [0.0, mid, 0.88, 1.0]
+	var gradient := ""
+	for i in stops.size():
+		var c := Color(stops[i])
+		gradient += '<stop offset="%.2f" stop-color="#%s" stop-opacity="%.3f"/>' % [offsets[i], c.to_html(false), c.a]
+	var border := Color(edge)
+	var line_only := kind in ["row", "selected", "head"]
+	var tab := kind in ["tab", "page"]
+	var inner := ""
+	var shadow := ""
+	var y := 5 if kind == "pressed" else 4
+	if kind in ["button", "step", "pressed", "lead"]:
+		var depth := 1 if kind in ["pressed", "step"] else 2
+		shadow = '<rect x="4" y="%d" width="64" height="32" rx="%d" fill="#241606" fill-opacity=".18"/>' % [y + depth, radius]
+	if kind == "lead":
+		inner = '<rect x="8.5" y="8.5" width="55" height="23" rx="1" fill="none" stroke="#b08a42" stroke-opacity=".42"/>'
+	elif kind in ["input", "focus", "pressed"]:
+		inner = '<path d="M6 %dh60" stroke="#442c0e" stroke-width="2" stroke-opacity="%s"/>' % [y + 2, ".35" if kind == "pressed" else ".14"]
+		if kind == "focus":
+			shadow = '<rect x="3" y="3" width="66" height="34" rx="3" fill="none" stroke="#c8a258" stroke-width="2" stroke-opacity=".34"/>'
+	elif kind not in ["row", "selected", "tile_selected", "page"]:
+		var a := ".18" if kind in ["tab", "head"] else ".45" if kind == "disabled" else ".86"
+		inner = '<path d="M6 5.5h60" stroke="#fffbe8" stroke-opacity="%s"/>' % a
+		if kind in ["button", "step"]:
+			inner += '<path d="M6 34h60" stroke="#482a04" stroke-width="%d" stroke-opacity=".42"/>' % [2 if kind == "button" else 1]
+	if line_only:
+		inner += '<path d="M4 35.5h64" stroke="#%s" stroke-opacity="%.3f"/>' % [border.to_html(false), border.a]
+	if kind == "page":
+		inner += '<path d="M5 6h62" stroke="#f2d68a" stroke-width="2"/>'
+	var shape := '<rect x="4" y="4" width="64" height="32" fill="url(#g)"/>' if line_only else (
+		'<rect x="4.5" y="%.1f" width="63" height="%d" rx="%d" fill="url(#g)" stroke="#%s" stroke-opacity="%.3f"/>' % [y + 0.5, 35 if tab else 31, radius, border.to_html(false), border.a])
+	if tab:
+		shape = '<path d="M4.5 40V7.5Q4.5 4.5 7.5 4.5H64.5Q67.5 4.5 67.5 7.5V40" fill="url(#g)" stroke="#%s" stroke-opacity="%.3f"/>' % [border.to_html(false), border.a]
+	# Flush rows have no transparent perimeter. At fractional scale a
+	# transparent texel beside the gold fill would leave a pale seam.
+	var bounds := 'width="64" height="32" viewBox="4 4 64 32"' if line_only else 'width="72" height="40"'
+	var xml := '<svg xmlns="http://www.w3.org/2000/svg" %s><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">%s</linearGradient></defs>%s%s%s</svg>' % [bounds, gradient, shadow, shape, inner]
+	var sb := StyleBoxTexture.new()
+	sb.texture = DPITexture.create_from_string(xml, 1.0)
+	sb.set_texture_margin_all(4 if line_only else (10 if kind == "lead" else 8))
+	sb.set_expand_margin_all(0 if line_only else 4)
+	if kind == "head":
+		# Scroll clipping rounds the first row inward at half-pixel boundaries.
+		sb.expand_margin_bottom = 0.5
+	if tab:
+		sb.texture_margin_bottom = 9
+		sb.expand_margin_bottom = 0 if kind == "tab" else 2
+	sb.content_margin_left = mx
+	sb.content_margin_right = mx
+	sb.content_margin_top = my
+	sb.content_margin_bottom = my
+	if line_only and kind != "head":
+		sb.content_margin_left = 16
+		sb.content_margin_right = 10
+	_grad_sb_cache[key] = sb
+	return sb
+
+# Only the end caps use fixed horizontal margins. The gradient scales to the
+# full height of the 5–9 px tracks, including very short progress values.
+static func _bar_surface(top: String, mid: String, bottom: String, edge := "", horizontal := false) -> StyleBoxTexture:
+	var border := 'stroke="#%s"' % edge if not edge.is_empty() else 'stroke="none"'
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="8"><defs><linearGradient id="g" x1="0" y1="0" x2="%d" y2="%d"><stop stop-color="#%s"/><stop offset="%s" stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs><rect x=".5" y=".5" width="19" height="7" rx="3.5" fill="url(#g)" %s/></svg>' % [int(horizontal), int(not horizontal), top, ".65" if horizontal else ".48", mid, bottom, border]
+	var face := StyleBoxTexture.new()
+	face.texture = DPITexture.create_from_string(svg, 1.0)
+	face.texture_margin_left = 4
+	face.texture_margin_right = 4
+	face.content_margin_left = 0
+	face.content_margin_right = 0
+	return face
+
+static func _register_workbench_controls(t: Theme, bold: Font, regular: Font) -> void:
+	for small in [false, true]:
+		var mx := 11 if small else 16
+		var size := 12 if small else 13
+		var suffix := "CompactButton" if small else "WorkbenchButton"
+		var off := _workbench_surface(["eadbb6", "d4be88"], "8a662a8f", 3, mx, 0, "disabled")
+		_register_button(t, suffix, bold, size, ["241506", "241506", "34220e9e"],
+			_workbench_surface(["fdf4dc", "ebd196", "cfa858", "dfb96c"], "6b4812", 3, mx, 0, "button", 0.48),
+			_workbench_surface(["fff9e8", "f3ddab", "dbb668", "e8c67c"], "543709", 3, mx, 0, "button", 0.48), off,
+			_workbench_surface(["fff9e8", "f3ddab", "dbb668", "e8c67c"], "543709", 3, mx, 0, "pressed", 0.48))
+		_register_button(t, "Primary" + suffix, bold, size, ["1c1004", "140a02", "2d1c0a8f"],
+			_workbench_surface(["f8e19a", "e0ac46", "bc8321", "d09e3e"], "593807", 3, mx, 0, "button", 0.46),
+			_workbench_surface(["fceab0", "e9b956", "c8902a", "dca949"], "4a2e04", 3, mx, 0, "button", 0.46),
+			_workbench_surface(["dfca91", "c4a65e"], "8a662a99", 3, mx, 0, "disabled"),
+			_workbench_surface(["fceab0", "e9b956", "c8902a", "dca949"], "4a2e04", 3, mx, 0, "pressed", 0.46))
+		_register_button(t, "Danger" + suffix, bold, size, ["fff4ef", "fff4ef", "fff4efaa"],
+			_workbench_surface(["ba3c30", "8f2118", "6e130c"], "c99d4a", 3, mx, 0, "button", 0.52),
+			_workbench_surface(["cb473a", "a2291f", "7f1912"], "e4bd6d", 3, mx, 0, "button", 0.52),
+			_workbench_surface(["ba3c3073", "6e130c73"], "c99d4a73", 3, mx, 0, "disabled"))
+		_register_button(t, "Active" + suffix, bold, size, ["1a1207", "1a1207", "34220e9e"],
+			_workbench_surface(["c8a258", "c8a258"], "e6c67c", 3, mx, 0, "plain"),
+			_workbench_surface(["e6c67c", "e6c67c"], "f3d796", 3, mx, 0, "plain"), off)
+		var tab := "CompactTabButton" if small else "TabButton"
+		mx = 10 if small else 15
+		_register_button(t, tab, bold, size, ["d6c59e", "e6c67c", "d6c59e66"],
+			_workbench_surface(["1b3252", "102138"], "c8a25880", 3, mx, 0, "tab"),
+			_workbench_surface(["25436c", "152b48"], "c8a258", 3, mx, 0, "tab"),
+			_workbench_surface(["1b325266", "10213866"], "c8a25833", 3, mx, 0, "tab"))
+		var page := _workbench_surface(["f0d9ab", "f6e7c8"], "cba05a", 3, mx, 0, "page")
+		_register_button(t, tab + "Active", bold, size, ["24190e", "24190e", "65523b"], page, page, page)
+		var step := "CrewStep" if small else "AmountStep"
+		var r := 2 if small else 4
+		mx = 6 if small else 8
+		var step_off := _workbench_surface(["dfd0aa", "c6af77"], "8a662a9e", r, mx, 0, "disabled")
+		_register_button(t, step, bold, 12, ["2b1a09", "1c1004", "2b1a098a"],
+			_workbench_surface(["f5e2b5", "dfc078", "c79a44"], "8a621c", r, mx, 0, "step", 0.54),
+			_workbench_surface(["fbf0cf", "ecd296", "d6ac59"], "6b4910", r, mx, 0, "step", 0.54), step_off,
+			_workbench_surface(["dfb870", "c89f4e"], "8a621c", r, mx, 0, "step"))
+		_register_button(t, step + "Active", bold, 12, ["1b1004", "160c02", "2b1a098a"],
+			_workbench_surface(["ecd082", "ce9c3f", "ad791f"], "754e0f", r, mx, 0, "step", 0.54),
+			_workbench_surface(["f4de99", "dbab4c"], "754e0f", r, mx, 0, "step"), step_off)
+	# The keyboard cursor in battle selects the primary face. Signals and
+	# the sort menu share the compact button states.
+	var variants := {
+		"BattleCmdButton": "WorkbenchButton", "BattleCmdButtonSelected": "PrimaryWorkbenchButton",
+		"BattleSigOk": "CompactButton", "BattleSigOn": "PrimaryCompactButton",
+		"BattleSigDanger": "DangerCompactButton", "SortOptBtn": "CompactButton",
+		"SortOptBtnActive": "PrimaryCompactButton",
+	}
+	for key in variants:
+		var base: StringName = variants[key]
+		t.set_type_variation(key, base)
+		for state in t.get_stylebox_list(base):
+			t.set_stylebox(state, key, t.get_stylebox(state, base))
+	# Native dialogs use the same button faces, with vertical content padding
+	# in place of the minimum height set by the workbench.
+	var padded_faces := {}
+	for key in ["Button", "MenuButton", "PrimaryButton", "DangerButton"]:
+		var source := "WorkbenchButton" if key in ["Button", "MenuButton"] else str(key).replace("Button", "WorkbenchButton")
+		if key in ["PrimaryButton", "DangerButton"]:
+			t.set_type_variation(key, &"Button")
+		t.set_font("font", key, bold)
+		t.set_font_size("font_size", key, 13)
+		for state in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+			var face := t.get_stylebox(state, source)
+			if not padded_faces.has(face):
+				var padded := face.duplicate() as StyleBox
+				if state != "focus":
+					padded.content_margin_top = 5
+					padded.content_margin_bottom = 5
+				padded_faces[face] = padded
+			t.set_stylebox(state, key, padded_faces[face])
+		for prop in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
+			t.set_color(prop, key, t.get_color(prop, source))
+	_register_button(t, &"ModalHeaderButton", bold, 13, ["1d1104", "1a1004", "34220e9e"],
+		_workbench_surface(["f2d589", "d4a243", "b27d22"], "f0d797", 3, 12, 0, "button", 0.52),
+		_workbench_surface(["ebd08c", "cda04c"], "fae4ad", 3, 12, 0),
+		_workbench_surface(["dfca91", "c4a65e"], "8a662a99", 3, 12, 0, "disabled"))
+	# The HUD frame itself is four pixels wide. Reserve space inside it as well.
+	_reg_panel_sb(t, &"BattleCard", make_gilded_parchment_stylebox(16, 12, 4, false, 14.0, 5.0, 0.32))
+	_reg_panel_sb(t, &"BattlePreview", make_gilded_parchment_stylebox(15, 12, 4, false, 14.0, 5.0, 0.32))
+	var nation := _workbench_surface(["f4e8c8c7", "e5d3a8a3"], "9a77386b", 0, 4, 0, "head")
+	var nation_hi := _workbench_surface(["efdcae", "e4c889"], "9a77386b", 0, 4, 0, "head")
+	var nation_on := _workbench_surface(["f3dd9e", "dab05a", "c5963e"], "9a77386b", 0, 4, 0, "head", 0.55)
+	_register_button(t, "OfficeNation", bold, 13, ["4a3418", "241608", "65523b"], nation, nation_hi, nation)
+	_register_button(t, "OfficeNationActive", bold, 13, ["241406", "241406", "65523b"], nation_on, nation_on, nation)
+	for odd in [false, true]:
+		var row := _set_panel_variation(t, "CrewRowOdd" if odd else "CrewRowEven", Color("#ebdab4", 0.26) if odd else Color("#fffbf0", 0.44), Color("#9a7738", 0.24), 0, 12, 8, 0)
+		row.border_width_bottom = 1
+	_set_panel_variation(t, "DockColumn", Color("#fffcf4", 0.62), Color("#ad8842"), 2, 0, 0, 1)
+	_register_button(t, "SupplyStep", bold, 12, ["2b1a09", "2b1a09", "3d28178a"],
+		_workbench_surface(["faf0d4", "ead299", "d6b264"], "7c5617", 2, 7, 0, "step", 0.54),
+		_workbench_surface(["fbf0cf", "ecd296", "d6ac59"], "6b4910", 2, 7, 0, "step", 0.54),
+		_workbench_surface(["ebe0c4", "d8c69a"], "8a662a73", 2, 7, 0, "disabled"))
+	var chip_off := _workbench_surface(["faf0d488", "ead4a088"], "9c793888", 2, 12, 0, "disabled")
+	_register_button(t, "ChipButton", bold, 13, ["2b1a09", "2b1a09", "65523b99"],
+		_workbench_surface(["faf0d4", "ead4a0"], "9c7938", 2, 12, 0, "step"),
+		_workbench_surface(["fdf5df", "f1dfb2"], "7d5918", 2, 12, 0, "step"), chip_off)
+	for key in ["ChipButtonActive", "NavyChipButtonActive"]:
+		_register_button(t, key, bold, 13, ["f6e3ae", "fff2cc", "65523b99"],
+			_workbench_surface(["1d395e", "10243f"], "c8a258", 2, 12, 0, "step"),
+			_workbench_surface(["264875", "152d4e"], "e6c67c", 2, 12, 0, "step"), chip_off)
+	# Shop tiles are bordered rectangles. Only ledger rows use the left pointer.
+	var tile := _workbench_surface(["fffcf4b8", "fffcf4b8"], "9a773857", 2, 0, 0, "plain")
+	var tile_alt := _workbench_surface(["f6ecd48f", "f6ecd48f"], "9a773857", 2, 0, 0, "plain")
+	var tile_hi := _workbench_surface(["faecc6d9", "e8ce92c7"], "9a773857", 2, 0, 0, "plain")
+	var tile_sel := _workbench_surface(["f3d991", "dab052", "c09130"], "825610", 2, 0, 0, "tile_selected")
+	_register_button(t, "ShopTile", bold, 13, ["24190e", "24190e", "65523b"], tile, tile_hi, tile)
+	t.set_stylebox("even", "ShopTile", tile_alt)
+	_register_button(t, "ShopTileSelected", bold, 13, ["211306", "211306", "65523b"], tile_sel, tile_sel, tile_sel)
+	_set_panel_variation(t, "ShopEmpty", Color("#e8d9b8", 0.22), Color("#9a7738", 0.2), 2, 0, 0, 1)
+	_set_panel_variation(t, "FlagshipPill", Color("#a9382b"), Color("#d77265"), 2, 6, 0, 1)
+	_set_panel_variation(t, "AccountValue", Color("#fffcf2", 0.82), Color("#ad8842"), 2, 11, 7, 1)
+	_set_panel_variation(t, "SelectedRowPill", Color("#fff9e8", 0.88), Color("#8f6218"), 2, 7, 0, 1)
+	for pill in ["PillDefault", "PillGold", "PillOk", "PillErr", "SelectedRowPill"]:
+		var mini_pill := t.get_stylebox("panel", pill).duplicate() as StyleBoxFlat
+		mini_pill.content_margin_left = 6
+		mini_pill.content_margin_right = 6
+		mini_pill.content_margin_top = 0
+		mini_pill.content_margin_bottom = 0
+		_reg_panel_sb(t, "Shop" + pill, mini_pill)
+	var base := _workbench_surface(["fffbf070", "fffbf070"], "9a773838", 0, 0, 5, "row")
+	var even := _workbench_surface(["ebdab442", "ebdab442"], "9a773838", 0, 0, 5, "row")
+	var hover := _workbench_surface(["faecc6d9", "e8ce92c7"], "9a773838", 0, 0, 5, "row")
+	var gold := _workbench_surface(["f3d991", "dab052", "c09130"], "825812", 0, 0, 5, "selected")
+	_register_button(t, "RowCard", regular, 13, ["24190e", "24190e", "24190e"], base, hover, base)
+	t.set_stylebox("even", "RowCard", even)
+	_register_button(t, "RowCardSelected", bold, 13, ["1d1004", "1d1004", "1d1004"], gold, gold, gold)
+	for key in ["LineEdit", "TextEdit", "AmountInput", "SmallNumber"]:
+		var field: bool = key in ["LineEdit", "TextEdit"]
+		if field:
+			t.set_font_size("font_size", key, 14)
+			t.set_color("font_color", key, INK_DARK)
+			t.set_color("font_placeholder_color", key, Color(0.396, 0.322, 0.231, 0.68))
+			t.set_color("font_selected_color", key, Color("#fffdf6"))
+			t.set_color("selection_color", key, Color("#9e6f1e"))
+			t.set_color("caret_color", key, INK_DARK)
+		else:
+			t.set_type_variation(key, "LineEdit")
+		var x := 11 if field else 10 if key == "AmountInput" else 6
+		var y := 5 if field else 0
+		var fill := ["f0e2c2e0", "fcf5e3f0", "fffbf0f5"]
+		t.set_font("font", key, bold)
+		t.set_stylebox("normal", key, _workbench_surface(fill, "9a77388f", 2, x, y, "input", 0.44))
+		t.set_stylebox("hover", key, _workbench_surface(fill, "9a722ad1", 2, x, y, "input", 0.44))
+		t.set_stylebox("focus", key, _workbench_surface(["f6ecd2f2", "fffcf2fa"], "9e6f1e", 2, x, y, "focus"))
+		t.set_stylebox("read_only", key, _workbench_surface(["ebdfc49e", "ebdfc49e"], "9a773850", 2, x, y, "disabled"))
+	for key in ["LeadSpeech", "TabStrip", "PanelBoxHead", "PanelBoxHeadInset", "ModalHeader"]:
+		t.set_type_variation(key, "PanelContainer")
+	t.set_stylebox("panel", "LeadSpeech", _workbench_surface(["fffcf4f5", "f8efd9f0"], "9e7732", 2, 19, 11, "lead"))
+	var strip := _workbench_surface(["0d1d33", "132844"], "c8a258", 0, 18, 0, "head")
+	strip.content_margin_top = 5
+	strip.content_margin_bottom = 1
+	t.set_stylebox("panel", "TabStrip", strip)
+	t.set_stylebox("panel", "PanelBoxHead", _workbench_surface(["1d3e68", "102542", "0a182c"], "c49b49", 0, 11, 0, "head", 0.52))
+	t.set_stylebox("panel", "PanelBoxHeadInset", _workbench_surface(["f5e9c8e6", "e2cc9ab8"], "b58d42", 0, 11, 0, "head"))
+	t.set_stylebox("panel", "ModalHeader", _workbench_surface(["1a3559", "10233e", "091628"], "c69d4c", 0, 21, 7, "head", 0.54))
+	t.set_type_variation("CrewBar", "ProgressBar")
+	t.set_stylebox("background", "CrewBar", t.get_stylebox("background", "Uw2BarGreen"))
+	t.set_stylebox("fill", "CrewBar", _bar_surface("2b6f8f", "589eb8", "c7a24e", "", true))
 
 static func _register_unified_buttons(t: Theme, font_bold: Font, font_reg: Font, empty_focus: StyleBoxEmpty) -> void:
 	var ink_dis := Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.45)
-	var pri_fg := Color("#1b1207")
-	var dan_fg := Color("#a82a2a")
 
-	# Unified Workbench & Action Buttons (normal + compact variants, primary with gold gradient)
-	_set_btn_variation(t, &"WorkbenchButton",
-		Color(1.0, 0.988, 0.957, 0.92), Color("#efe0bc"), Color("#e2cea0"), Color(1.0, 0.988, 0.957, 0.45),
-		Color(0.604, 0.467, 0.220, 0.55), GOLD_MID, Color("#9e6f1e"), Color(0.604, 0.467, 0.220, 0.32),
-		INK_DARK, INK_DARK, INK_DARK, ink_dis, 7, 16, 4, 13, font_bold)
-	for pspec in [[&"PrimaryWorkbenchButton", 7, 16, 4, 13], [&"PrimaryCompactButton", 6, 10, 2, 12]]:
-		var pv: StringName = pspec[0]; var pr: int = pspec[1]; var pmx: int = pspec[2]; var pmy: int = pspec[3]; var pfs: int = pspec[4]
-		t.set_type_variation(pv, &"Button")
-		t.set_stylebox("normal", pv, make_gradient_stylebox(Color("#d7b268"), Color("#b58d42"), GOLD_BRIGHT, pr, 0.72, pmx, pmy, false, true))
-		var ph_sb := make_gradient_stylebox(Color("#e6c67c"), Color("#c8a258"), GOLD_BRIGHT, pr, 0.72, pmx, pmy, false, true)
-		t.set_stylebox("hover", pv, ph_sb)
-		t.set_stylebox("pressed", pv, ph_sb)
-		t.set_stylebox("hover_pressed", pv, ph_sb)
-		t.set_stylebox("focus", pv, empty_focus)
-		t.set_stylebox("disabled", pv, make_gradient_stylebox(Color(0.843, 0.698, 0.408, 0.45), Color(0.710, 0.553, 0.259, 0.45), Color(0.902, 0.776, 0.486, 0.32), pr, 0.72, pmx, pmy))
-		t.set_font("font", pv, font_bold)
-		t.set_font_size("font_size", pv, pfs)
-		for ck in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-			t.set_color(ck, pv, pri_fg)
-		t.set_color("font_disabled_color", pv, Color(pri_fg.r, pri_fg.g, pri_fg.b, 0.45))
-	_set_btn_variation(t, &"DangerWorkbenchButton",
-		Color(1.0, 0.988, 0.957, 0.92), Color("#f7e5e3"), Color("#efd1ce"), Color(1.0, 0.988, 0.957, 0.45),
-		Color(0.722, 0.239, 0.239, 0.45), Color(0.722, 0.239, 0.239, 0.72), Color("#a82a2a"), Color(0.722, 0.239, 0.239, 0.32),
-		dan_fg, dan_fg, Color("#8e1f1f"), Color(dan_fg.r, dan_fg.g, dan_fg.b, 0.45), 7, 16, 4, 13, font_bold)
-	_set_btn_variation(t, &"CompactButton",
-		Color(1.0, 0.988, 0.957, 0.92), Color("#efe0bc"), Color("#e2cea0"), Color(1.0, 0.988, 0.957, 0.45),
-		Color(0.604, 0.467, 0.220, 0.55), GOLD_MID, Color("#9e6f1e"), Color(0.604, 0.467, 0.220, 0.32),
-		INK_DARK, INK_DARK, INK_DARK, ink_dis, 6, 10, 2, 12, font_bold)
-	_set_btn_variation(t, &"DangerCompactButton",
-		Color(1.0, 0.988, 0.957, 0.92), Color("#f7e5e3"), Color("#efd1ce"), Color(1.0, 0.988, 0.957, 0.45),
-		Color(0.722, 0.239, 0.239, 0.45), Color(0.722, 0.239, 0.239, 0.72), Color("#a82a2a"), Color(0.722, 0.239, 0.239, 0.32),
-		dan_fg, dan_fg, Color("#8e1f1f"), Color(dan_fg.r, dan_fg.g, dan_fg.b, 0.45), 6, 10, 2, 12, font_bold)
-
-	# Modal Header Close / Action Button
-	_set_btn_variation(t, &"ModalHeaderButton",
-		Color(1, 1, 1, 0.05), Color(0.784, 0.635, 0.345, 0.18), Color(0.784, 0.635, 0.345, 0.28), Color(1, 1, 1, 0.03),
-		GOLD_DIM, GOLD_MID, GOLD_BRIGHT, Color(0.784, 0.635, 0.345, 0.18),
-		PARCHMENT_BG, PARCHMENT_BG, PARCHMENT_BG, Color(PARCHMENT_BG.r, PARCHMENT_BG.g, PARCHMENT_BG.b, 0.45), 5, 12, 4, 13, font_bold)
-
-	# Unified Tab Buttons
-	var tab_dis := Color(0.45, 0.36, 0.24, 0.45)
-	_set_btn_variation(t, &"TabButton",
-		Color("#fffdf6"), Color("#f2e2be"), Color("#e5d0a1"), Color(0.95, 0.92, 0.85, 0.48),
-		Color(0.60, 0.47, 0.22, 0.45), GOLD_MID, Color("#9e6f1e"), Color(0.60, 0.47, 0.22, 0.22),
-		INK_DARK, INK_DARK, INK_DARK, tab_dis, 6, 12, 3, 13, font_bold)
-	_set_btn_variation(t, &"TabButtonActive",
-		NAVY_MID, Color("#173052"), Color("#0d1d33"), Color(0.95, 0.92, 0.85, 0.48),
-		GOLD_MID, GOLD_BRIGHT, GOLD_MID, Color(0.60, 0.47, 0.22, 0.22),
-		GOLD_BRIGHT, Color("#f4d996"), Color("#f4d996"), tab_dis, 6, 12, 3, 13, font_bold)
-	_set_btn_variation(t, &"CompactTabButton",
-		Color("#fffdf6"), Color("#f2e2be"), Color("#e5d0a1"), Color(0.95, 0.92, 0.85, 0.48),
-		Color(0.60, 0.47, 0.22, 0.45), GOLD_MID, Color("#9e6f1e"), Color(0.60, 0.47, 0.22, 0.22),
-		INK_DARK, INK_DARK, INK_DARK, tab_dis, 6, 9, 3, 12, font_bold)
-	_set_btn_variation(t, &"CompactTabButtonActive",
-		NAVY_MID, Color("#173052"), Color("#0d1d33"), Color(0.95, 0.92, 0.85, 0.48),
-		GOLD_MID, GOLD_BRIGHT, GOLD_MID, Color(0.60, 0.47, 0.22, 0.22),
-		GOLD_BRIGHT, Color("#f4d996"), Color("#f4d996"), tab_dis, 6, 9, 3, 12, font_bold)
-
-	# Unified Row Cards
-	_set_btn_variation(t, &"RowCard",
-		Color(1.0, 0.992, 0.965, 0.84), Color("#f2e4c4"), Color("#e8d5ab"), Color(0.95, 0.92, 0.85, 0.42),
-		Color(0.24, 0.16, 0.09, 0.20), GOLD_MID, Color("#9e6f1e"), Color(0.24, 0.16, 0.09, 0.12),
-		INK_DARK, INK_DARK, INK_DARK, Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.42), 8, 12, 9, 14, font_reg)
-	_set_btn_variation(t, &"RowCardSelected",
-		Color("#e9d5a8"), Color("#e3cb96"), Color("#dac086"), Color(0.95, 0.92, 0.85, 0.42),
-		Color("#9e6f1e"), Color("#9e6f1e"), Color("#855b14"), Color(0.24, 0.16, 0.09, 0.12),
-		INK_DARK, INK_DARK, INK_DARK, Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.42), 8, 12, 9, 14, font_reg, 1, 4)
-
-	# Unified Filter Chips & Sort Tabs (delegate_port_modal + person_picker_modal + expedition_modal, .uw2-cargo-chip)
-	_set_btn_variation(t, &"ChipButton",
-		Color(1.0, 0.992, 0.965, 0.88), Color("#f3e4c2"), Color("#e6d0a0"), Color(0.95, 0.92, 0.85, 0.45),
-		Color(0.604, 0.467, 0.220, 0.38), GOLD_MID, Color("#9e6f1e"), Color(0.604, 0.467, 0.220, 0.22),
-		INK_DARK, INK_DARK, INK_DARK, ink_dis, 999, 11, 3, 12, font_bold)
-	_set_btn_variation(t, &"ChipButtonActive",
-		Color("#c89f53"), Color("#d7b268"), Color("#b38a40"), Color(0.784, 0.624, 0.325, 0.45),
-		GOLD_MID, GOLD_BRIGHT, Color("#9e6f1e"), Color(0.604, 0.467, 0.220, 0.25),
-		pri_fg, pri_fg, pri_fg, ink_dis, 999, 11, 3, 12, font_bold)
-	_set_btn_variation(t, &"NavyChipButtonActive",
-		NAVY_MID, Color("#183052"), Color("#0d1d33"), Color(0.09, 0.16, 0.27, 0.45),
-		GOLD_MID, GOLD_BRIGHT, GOLD_MID, Color(0.784, 0.635, 0.345, 0.30),
-		GOLD_BRIGHT, Color("#f4d996"), Color("#f4d996"), ink_dis, 999, 11, 3, 12, font_bold)
 	_set_btn_variation(t, &"SortTabButton",
-		Color("#f4e8ce"), Color("#ebd9b3"), Color("#dfc796"), Color(0.95, 0.92, 0.85, 0.45),
-		Color("#cdb78a"), GOLD_MID, Color("#9e6f1e"), Color(0.604, 0.467, 0.220, 0.25),
-		INK_DARK, INK_DARK, INK_DARK, ink_dis, 6, 10, 4, 12, font_reg)
+		Color("#f4e8ce"), Color("#ebd9b3"), Color(0.95, 0.92, 0.85, 0.45),
+		Color("#cdb78a"), GOLD_MID, Color(0.604, 0.467, 0.220, 0.25),
+		INK_DARK, INK_DARK, ink_dis, 6, 10, 4, 12, font_reg)
 	_set_btn_variation(t, &"SortTabButtonActive",
-		Color("#1d3354"), Color("#243f66"), Color("#132540"), Color(0.11, 0.20, 0.33, 0.45),
-		Color("#d4af5a"), GOLD_BRIGHT, GOLD_MID, Color(0.784, 0.635, 0.345, 0.30),
-		Color("#fff3cf"), Color("#fff3cf"), Color("#fff3cf"), ink_dis, 6, 10, 4, 12, font_bold)
+		Color("#1d3354"), Color("#243f66"), Color(0.11, 0.20, 0.33, 0.45),
+		Color("#d4af5a"), GOLD_BRIGHT, Color(0.784, 0.635, 0.345, 0.30),
+		Color("#fff3cf"), Color("#fff3cf"), ink_dis, 6, 10, 4, 12, font_bold)
 
 	# Settings Navigation Button (split active/inactive variations so clicking/holding never hides icons or flashes wrong colors)
 	t.set_type_variation(&"SettingsNavButton", &"Button")
 	var sn_n := StyleBoxFlat.new()
-	sn_n.bg_color = Color(0, 0, 0, 0); sn_n.border_color = Color(0, 0, 0, 0); sn_n.set_border_width_all(1); sn_n.set_corner_radius_all(8)
+	sn_n.bg_color = Color(0, 0, 0, 0); sn_n.border_color = Color(0, 0, 0, 0); sn_n.set_border_width_all(1); sn_n.set_corner_radius_all(2)
 	sn_n.content_margin_left = 12; sn_n.content_margin_right = 10; sn_n.content_margin_top = 8; sn_n.content_margin_bottom = 8
 	var sn_h := sn_n.duplicate(); sn_h.bg_color = Color(0.784, 0.635, 0.345, 0.18)
 	var sn_dn := sn_h
@@ -1736,8 +2026,8 @@ static func _register_unified_buttons(t: Theme, font_bold: Font, font_reg: Font,
 	t.set_color("font_focus_color", "SettingsNavButton", INK_MUTED)
 
 	t.set_type_variation(&"SettingsNavButtonActive", &"Button")
-	var sna_n := make_gradient_stylebox(Color("#1b3152"), Color("#11213a"), Color(0.831, 0.659, 0.337, 0.55), 8, 0.72, 12, 8, false, false, 6.0, 2.0, Color(0.06, 0.11, 0.19, 0.18))
-	var sna_h := make_gradient_stylebox(Color("#213b62"), Color("#152946"), Color(0.886, 0.729, 0.439, 0.65), 8, 0.72, 12, 8, false, false, 6.0, 2.0, Color(0.06, 0.11, 0.19, 0.22))
+	var sna_n := make_gradient_stylebox(Color("#1b3152"), Color("#11213a"), Color(0.831, 0.659, 0.337, 0.55), 2, 0.72, 12, 8, false, false, 6.0, 2.0, Color(0.06, 0.11, 0.19, 0.18))
+	var sna_h := make_gradient_stylebox(Color("#213b62"), Color("#152946"), Color(0.886, 0.729, 0.439, 0.65), 2, 0.72, 12, 8, false, false, 6.0, 2.0, Color(0.06, 0.11, 0.19, 0.22))
 	t.set_stylebox("normal", "SettingsNavButtonActive", sna_n)
 	t.set_stylebox("hover", "SettingsNavButtonActive", sna_h)
 	t.set_stylebox("pressed", "SettingsNavButtonActive", sna_n)
@@ -1751,51 +2041,27 @@ static func _register_unified_buttons(t: Theme, font_bold: Font, font_reg: Font,
 	t.set_color("font_hover_pressed_color", "SettingsNavButtonActive", Color("#fff2cc"))
 	t.set_color("font_focus_color", "SettingsNavButtonActive", Color("#f9e8bc"))
 
-	# Battle HUD Command & Signal Pill Buttons
-	var cmd_hi_bg := Color(0.784, 0.635, 0.345, 0.34)
-	var cmd_hi_bd := Color("#9e6f1e")
-	_set_btn_variation(t, &"BattleCmdButton",
-		Color(1.0, 0.992, 0.965, 0.88), cmd_hi_bg, cmd_hi_bg, Color(1.0, 0.992, 0.965, 0.36),
-		Color(0.24, 0.16, 0.09, 0.24), cmd_hi_bd, cmd_hi_bd, Color(0.24, 0.16, 0.09, 0.12),
-		INK_DARK, INK_DARK, INK_DARK, Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.36), 7, 12, 7, 14, font_bold)
-	_set_btn_variation(t, &"BattleCmdButtonSelected",
-		cmd_hi_bg, cmd_hi_bg, cmd_hi_bg, Color(1.0, 0.992, 0.965, 0.36),
-		cmd_hi_bd, cmd_hi_bd, cmd_hi_bd, Color(0.24, 0.16, 0.09, 0.12),
-		INK_DARK, INK_DARK, INK_DARK, Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.36), 7, 12, 7, 14, font_bold, 1)
 	# Mobile Touch Assist Pills & D-Pad
 	_set_btn_variation(t, &"TouchPill",
-		Color(0.035, 0.075, 0.133, 0.84), Color(0.078, 0.141, 0.235, 0.92), Color(0.784, 0.635, 0.345, 0.34), Color(0.035, 0.075, 0.133, 0.45),
-		Color(0.784, 0.635, 0.345, 0.52), GOLD_BRIGHT, GOLD_BRIGHT, Color(0.784, 0.635, 0.345, 0.24),
-		PARCHMENT_BG, PARCHMENT_BG, GOLD_BRIGHT, Color(PARCHMENT_BG.r, PARCHMENT_BG.g, PARCHMENT_BG.b, 0.45), 999, 11, 5, 12, font_bold)
+		Color(0.035, 0.075, 0.133, 0.84), Color(0.078, 0.141, 0.235, 0.92), Color(0.035, 0.075, 0.133, 0.45),
+		Color(0.784, 0.635, 0.345, 0.52), GOLD_BRIGHT, Color(0.784, 0.635, 0.345, 0.24),
+		PARCHMENT_BG, PARCHMENT_BG, Color(PARCHMENT_BG.r, PARCHMENT_BG.g, PARCHMENT_BG.b, 0.45), 999, 11, 5, 12, font_bold)
 	_set_btn_variation(t, &"TouchPillActive",
-		Color(0.784, 0.635, 0.345, 0.34), Color(0.784, 0.635, 0.345, 0.40), Color(0.784, 0.635, 0.345, 0.40), Color(0.784, 0.635, 0.345, 0.18),
-		GOLD_BRIGHT, GOLD_BRIGHT, GOLD_BRIGHT, Color(0.784, 0.635, 0.345, 0.24),
-		GOLD_BRIGHT, GOLD_BRIGHT, GOLD_BRIGHT, Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.45), 999, 11, 5, 12, font_bold)
+		Color(0.784, 0.635, 0.345, 0.34), Color(0.784, 0.635, 0.345, 0.40), Color(0.784, 0.635, 0.345, 0.18),
+		GOLD_BRIGHT, GOLD_BRIGHT, Color(0.784, 0.635, 0.345, 0.24),
+		GOLD_BRIGHT, GOLD_BRIGHT, Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.45), 999, 11, 5, 12, font_bold)
 	_set_btn_variation(t, &"TouchDpadBtn",
-		Color(0.035, 0.075, 0.133, 0.72), Color(0.078, 0.141, 0.235, 0.84), Color(0.784, 0.635, 0.345, 0.45), Color(0.035, 0.075, 0.133, 0.40),
-		Color(0.784, 0.635, 0.345, 0.62), GOLD_BRIGHT, GOLD_BRIGHT, Color(0.784, 0.635, 0.345, 0.24),
-		GOLD_BRIGHT, GOLD_BRIGHT, GOLD_BRIGHT, Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.40), 10, 0, 0, 18, font_bold)
+		Color(0.035, 0.075, 0.133, 0.72), Color(0.078, 0.141, 0.235, 0.84), Color(0.035, 0.075, 0.133, 0.40),
+		Color(0.784, 0.635, 0.345, 0.62), GOLD_BRIGHT, Color(0.784, 0.635, 0.345, 0.24),
+		GOLD_BRIGHT, GOLD_BRIGHT, Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.40), 10, 0, 0, 18, font_bold)
 	_set_btn_variation(t, &"TouchDpadBtnActive",
-		Color(0.784, 0.635, 0.345, 0.45), Color(0.784, 0.635, 0.345, 0.45), Color(0.784, 0.635, 0.345, 0.45), Color(0.784, 0.635, 0.345, 0.20),
-		GOLD_BRIGHT, GOLD_BRIGHT, GOLD_BRIGHT, Color(0.784, 0.635, 0.345, 0.24),
-		GOLD_BRIGHT, GOLD_BRIGHT, GOLD_BRIGHT, Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.40), 10, 0, 0, 18, font_bold)
-	_set_btn_variation(t, &"BattleSigOk",
-		Color(0.141, 0.459, 0.267, 0.14), Color(0.141, 0.459, 0.267, 0.22), Color(0.141, 0.459, 0.267, 0.30), Color(0.141, 0.459, 0.267, 0.08),
-		Color(0.141, 0.459, 0.267, 0.46), Color(0.141, 0.459, 0.267, 0.65), Color(0.141, 0.459, 0.267, 0.72), Color(0.141, 0.459, 0.267, 0.22),
-		Color("#1e643a"), Color("#1e643a"), Color("#1e643a"), ink_dis, 999, 10, 3, 12, font_bold)
-	_set_btn_variation(t, &"BattleSigOn",
-		Color(0.784, 0.635, 0.345, 0.24), Color(0.784, 0.635, 0.345, 0.34), Color(0.784, 0.635, 0.345, 0.42), Color(0.784, 0.635, 0.345, 0.10),
-		Color(0.604, 0.467, 0.220, 0.56), GOLD_MID, Color("#855b14"), Color(0.604, 0.467, 0.220, 0.24),
-		Color("#6b450c"), Color("#6b450c"), Color("#6b450c"), ink_dis, 999, 10, 3, 12, font_bold)
-	_set_btn_variation(t, &"BattleSigDanger",
-		Color(0.722, 0.239, 0.239, 0.15), Color(0.722, 0.239, 0.239, 0.24), Color(0.722, 0.239, 0.239, 0.32), Color(0.722, 0.239, 0.239, 0.08),
-		Color(0.722, 0.239, 0.239, 0.48), Color(0.722, 0.239, 0.239, 0.68), Color("#a82a2a"), Color(0.722, 0.239, 0.239, 0.22),
-		Color("#a32626"), Color("#a32626"), Color("#a32626"), ink_dis, 999, 10, 3, 12, font_bold)
-
+		Color(0.784, 0.635, 0.345, 0.45), Color(0.784, 0.635, 0.345, 0.45), Color(0.784, 0.635, 0.345, 0.20),
+		GOLD_BRIGHT, GOLD_BRIGHT, Color(0.784, 0.635, 0.345, 0.24),
+		GOLD_BRIGHT, GOLD_BRIGHT, Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.40), 10, 0, 0, 18, font_bold)
 	# World HUD Buttons (TL Hero Card, Bottom-Right Command Buttons, 4x3 Port Buildings)
 	t.set_type_variation(&"HudCardButton", &"Button")
-	t.set_stylebox("normal", "HudCardButton", make_gradient_stylebox(Color(0.965, 0.925, 0.831, 0.96), Color(0.910, 0.855, 0.722, 0.96), GOLD_MID, 10, 1.3, 14, 10, false, true, 24.0, 8.0, Color(0, 0, 0, 0.35)))
-	var hcb_h := make_gradient_stylebox(Color(0.976, 0.941, 0.855, 0.98), Color(0.929, 0.878, 0.753, 0.98), GOLD_BRIGHT, 10, 1.3, 14, 10, false, true, 28.0, 10.0, Color(0, 0, 0, 0.42))
+	t.set_stylebox("normal", "HudCardButton", make_gilded_parchment_stylebox(4, 4, 4, false, 24.0, 8.0, 0.44))
+	var hcb_h := make_gilded_parchment_stylebox(4, 4, 4, true, 26.0, 10.0, 0.50)
 	t.set_stylebox("hover", "HudCardButton", hcb_h)
 	t.set_stylebox("pressed", "HudCardButton", hcb_h)
 	t.set_stylebox("hover_pressed", "HudCardButton", hcb_h)
@@ -1807,25 +2073,26 @@ static func _register_unified_buttons(t: Theme, font_bold: Font, font_reg: Font,
 		t.set_color(ck, "HudCardButton", INK_DARK)
 
 	t.set_type_variation(&"HudCmdButton", &"Button")
-	t.set_stylebox("normal", "HudCmdButton", make_gradient_stylebox(Color("#f8eed6"), Color("#e8d5a8"), Color("#b3873a"), 9, 1.0, 12, 4, false, true, 18.0, 6.0, Color(0, 0, 0, 0.32)))
-	var hcmd_h := make_gradient_stylebox(Color("#fff6e0"), Color("#f2dfb2"), Color("#d4a64a"), 9, 1.0, 12, 4, false, true, 22.0, 8.0, Color(0, 0, 0, 0.38))
+	t.set_stylebox("normal", "HudCmdButton", make_gradient_stylebox(Color("#1b3456"), Color("#0e1e36"), GOLD_MID, 6, 1.4, 14, 4, false, true, 18.0, 6.0, Color(0, 0, 0, 0.36)))
+	var hcmd_h := make_gradient_stylebox(Color("#244470"), Color("#142b4d"), GOLD_BRIGHT, 6, 1.4, 14, 4, false, true, 22.0, 8.0, Color(0, 0, 0, 0.42))
 	t.set_stylebox("hover", "HudCmdButton", hcmd_h)
 	t.set_stylebox("pressed", "HudCmdButton", hcmd_h)
 	t.set_stylebox("hover_pressed", "HudCmdButton", hcmd_h)
 	t.set_stylebox("focus", "HudCmdButton", empty_focus)
-	t.set_stylebox("disabled", "HudCmdButton", t.get_stylebox("normal", "HudCmdButton"))
+	t.set_stylebox("disabled", "HudCmdButton", make_gradient_stylebox(Color(0.106, 0.204, 0.337, 0.55), Color(0.055, 0.118, 0.212, 0.55), Color(0.784, 0.635, 0.345, 0.40), 6, 1.2, 14, 4))
 	t.set_font("font", "HudCmdButton", font_bold)
 	t.set_font_size("font_size", "HudCmdButton", 15)
-	for ck in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
-		t.set_color(ck, "HudCmdButton", Color("#2b1d0e"))
+	for ck in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		t.set_color(ck, "HudCmdButton", HUD_CREAM_TEXT)
+	t.set_color("font_disabled_color", "HudCmdButton", Color(HUD_CREAM_TEXT.r, HUD_CREAM_TEXT.g, HUD_CREAM_TEXT.b, 0.48))
 
 	_set_btn_variation(t, &"HudPortBtn",
-		Color(1, 0.988, 0.957, 0.90), Color("#f6e3b4"), Color("#ebd39c"), Color(0.97, 0.95, 0.90, 0.72),
-		Color(0.604, 0.467, 0.220, 0.45), Color("#b3873a"), Color("#9e6f1e"), Color(0.604, 0.467, 0.220, 0.28),
-		INK_DARK, INK_DARK, INK_DARK, Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.55), 6, 2, 4, 12, font_bold)
+		Color(1, 0.988, 0.957, 0.90), Color("#f6e3b4"), Color(0.97, 0.95, 0.90, 0.72),
+		Color(0.604, 0.467, 0.220, 0.45), Color("#b3873a"), Color(0.604, 0.467, 0.220, 0.28),
+		INK_DARK, INK_DARK, Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.55), 0, 2, 4, 12, font_bold)
 	# Absent port building button .uw2-pm-btn.absent (1px dashed border)
 	t.set_type_variation(&"HudPortBtnAbsent", &"Button")
-	var absent_svg := '<svg xmlns="http://www.w3.org/2000/svg" width="84" height="52" viewBox="0 0 84 52"><rect x="0.5" y="0.5" width="83" height="51" rx="6" fill="#f5eee0" fill-opacity="0.45" stroke="#9a7738" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4 3"/></svg>'
+	var absent_svg := '<svg xmlns="http://www.w3.org/2000/svg" width="84" height="52" viewBox="0 0 84 52"><rect x="0.5" y="0.5" width="83" height="51" rx="0" fill="#f5eee0" fill-opacity="0.45" stroke="#9a7738" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4 3"/></svg>'
 	var absent_sb := StyleBoxTexture.new()
 	absent_sb.texture = DPITexture.create_from_string(absent_svg, 1.0)
 	absent_sb.texture_margin_left = 10; absent_sb.texture_margin_right = 10
@@ -1843,81 +2110,104 @@ static func _register_unified_buttons(t: Theme, font_bold: Font, font_reg: Font,
 		t.set_color(ck, "HudPortBtnAbsent", Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.55))
 	# Compact capsule action buttons inside top-left status pills (standard global button hover palette)
 	_set_btn_variation(t, &"StatusPillAct",
-		Color(1.0, 0.988, 0.957, 0.92), Color("#efe0bc"), Color("#e2cea0"), Color(1.0, 0.988, 0.957, 0.45),
-		Color(0.604, 0.467, 0.220, 0.55), GOLD_MID, Color("#9e6f1e"), Color(0.604, 0.467, 0.220, 0.32),
-		INK_DARK, INK_DARK, INK_DARK, ink_dis, 999, 10, 0, 12, font_bold)
+		Color(1.0, 0.988, 0.957, 0.92), Color("#efe0bc"), Color(1.0, 0.988, 0.957, 0.45),
+		Color(0.604, 0.467, 0.220, 0.55), GOLD_MID, Color(0.604, 0.467, 0.220, 0.32),
+		INK_DARK, INK_DARK, ink_dis, 999, 10, 0, 12, font_bold)
 	_set_btn_variation(t, &"StatusPillActDanger",
-		Color(1.0, 0.988, 0.988, 0.92), Color(0.722, 0.239, 0.239, 0.16), Color(0.722, 0.239, 0.239, 0.26), Color(1.0, 0.96, 0.96, 0.55),
-		Color(0.722, 0.239, 0.239, 0.48), Color("#b83d3d"), Color("#9c2d2d"), Color(0.722, 0.239, 0.239, 0.24),
-		Color("#8c2323"), Color("#8c2323"), Color("#701717"), ink_dis, 999, 10, 0, 12, font_bold)
+		Color(1.0, 0.988, 0.988, 0.92), Color(0.722, 0.239, 0.239, 0.16), Color(1.0, 0.96, 0.96, 0.55),
+		Color(0.722, 0.239, 0.239, 0.48), Color("#b83d3d"), Color(0.722, 0.239, 0.239, 0.24),
+		Color("#8c2323"), Color("#8c2323"), ink_dis, 999, 10, 0, 12, font_bold)
 
 static func _register_unified_panels_and_pills(t: Theme, font_bold: Font, font_reg: Font) -> void:
 	var ink_dis := Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.45)
 	# Unified Panels, Modals, Cards, Boxes, Badges, Map Frames
 	t.set_type_variation(&"ModalPanel", &"PanelContainer")
-	t.set_stylebox("panel", "ModalPanel", make_gradient_stylebox(PARCHMENT_BG, PARCHMENT_PANEL, GOLD_MID, 10, 1.3, 2, 2, false, false, 36.0, 14.0, Color(0, 0, 0, 0.55)))
-	var mh_sb := _set_panel_variation(t, &"ModalHeader", NAVY_MID, GOLD_DIM, 0, 20, 11, 0)
-	mh_sb.border_width_bottom = 1; mh_sb.corner_radius_top_left = 8; mh_sb.corner_radius_top_right = 8; mh_sb.content_margin_right = 18
+	t.set_stylebox("panel", "ModalPanel", make_gilded_parchment_stylebox(6, 6, 6, false, 36.0, 14.0, 0.62))
+	var hsub_sb := _set_panel_variation(t, &"HudSubHeader", Color("#152844"), Color("#b89143"), 0, 11, 6, 0)
+	hsub_sb.border_width_bottom = 2
+	# Web-parity .uw2-panel-box / .uw2-panel-head flush framed containers
+	_set_panel_variation(t, &"PanelBox", Color("#fbf4e2", 0.95), PANEL_EDGE, 2, 1, 1, PANEL_BORDER)
+	_set_panel_variation(t, &"PanelBoxInset", Color("#fcf6e7", 0.96), PANEL_EDGE, 2, 1, 1, PANEL_BORDER)
+	var flb_sb := _set_panel_variation(t, &"FleetLeftBottom", Color("#122744"), Color("#b58d42"), 0, 8, 5, 0)
+	flb_sb.border_width_top = 2
+	var shdr_sb := _set_panel_variation(t, &"SubHdrBar", Color("#e6d2a4", 0.85), Color("#9a7738", 0.55), 0, 11, 4, 0)
+	shdr_sb.border_width_bottom = 1
+	_set_panel_variation(t, &"CargoRowCard", Color(1.0, 0.992, 0.965, 0.64), Color(0.604, 0.467, 0.220, 0.20), 4, 8, 4, 1)
+	_set_panel_variation(t, &"DataTableBox", Color("#fbf4e2", 0.94), PANEL_EDGE, 2, 0, 0, PANEL_BORDER)
+	_set_panel_variation(t, &"DataTableFlush", Color.TRANSPARENT, Color.TRANSPARENT, 0, 0, 0, 0)
+	var dth_sb := _set_panel_variation(t, &"DataTableHead", Color("#152c4e"), Color("#c49b49"), 0, 10, 5, 0)
+	dth_sb.border_width_bottom = 2
+	var dtre_sb := _set_panel_variation(t, &"DataTableRowEven", Color("#fcf7ea", 0.90), Color("#9a7738", 0.24), 0, 10, 5, 0)
+	dtre_sb.border_width_bottom = 1
+	var dtro_sb := _set_panel_variation(t, &"DataTableRowOdd", Color("#f2e6c8", 0.86), Color("#9a7738", 0.24), 0, 10, 5, 0)
+	dtro_sb.border_width_bottom = 1
 	var mb_sb := _set_panel_variation(t, &"ModalBanner", Color(0.24, 0.16, 0.09, 0.08), Color(0.24, 0.16, 0.09, 0.16), 0, 18, 8, 0)
 	mb_sb.border_width_bottom = 1
 	var mf_sb := _set_panel_variation(t, &"ModalFooter", Color(0.24, 0.16, 0.09, 0.08), Color(0.24, 0.16, 0.09, 0.16), 0, 18, 10, 0)
-	mf_sb.border_width_top = 1; mf_sb.corner_radius_bottom_left = 8; mf_sb.corner_radius_bottom_right = 8
+	mf_sb.border_width_top = 1
 	var tb_sb := _set_panel_variation(t, &"TopbarBg", NAVY_BAR, GOLD_DIM, 0, 14, 0, 0, [10.0, 2.0, Color(0, 0, 0, 0.45)])
 	tb_sb.border_width_bottom = 1
 	_set_panel_variation(t, &"PauseBadge", Color(0.05, 0.11, 0.20, 0.88), GOLD_MID, 999, 14, 4, 1, [12.0, 4.0, Color(0, 0, 0, 0.35)])
-	# Unified Action Boxes (solid translucent cream .uw2-action-box — NO gradients!)
-	_set_panel_variation(t, &"ActionBox", Color(1.0, 0.992, 0.965, 0.88), Color(0.24, 0.16, 0.09, 0.22), 8, 14, 12, 1)
-	_set_panel_variation(t, &"ActionBoxCompact", Color(1.0, 0.992, 0.965, 0.88), Color(0.24, 0.16, 0.09, 0.22), 8, 14, 8, 1)
-	_set_panel_variation(t, &"EquipSlot", Color(1.0, 0.988, 0.957, 0.72), Color(0.604, 0.467, 0.220, 0.35), 8, 10, 8, 1)
-	_set_panel_variation(t, &"EquipSlotFilled", Color(0.969, 0.910, 0.761, 0.90), GOLD_MID, 8, 10, 8, 1)
-	t.set_type_variation(&"EmptyDashedBox", &"PanelContainer")
-	var empty_svg := '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64" viewBox="0 0 96 64"><rect x="0.5" y="0.5" width="95" height="63" rx="8" fill="#fffdf6" fill-opacity="0.55" stroke="#9a7738" stroke-opacity="0.35" stroke-width="1" stroke-dasharray="4 3"/></svg>'
-	var empty_sb := StyleBoxTexture.new()
-	empty_sb.texture = DPITexture.create_from_string(empty_svg, 1.0)
-	empty_sb.texture_margin_left = 12; empty_sb.texture_margin_right = 12
-	empty_sb.texture_margin_top = 12; empty_sb.texture_margin_bottom = 12
-	empty_sb.content_margin_left = 14; empty_sb.content_margin_right = 14
-	empty_sb.content_margin_top = 18; empty_sb.content_margin_bottom = 18
-	empty_sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
-	empty_sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
-	t.set_stylebox("panel", "EmptyDashedBox", empty_sb)
+	for compact in [false, true]:
+		var key := "ActionBoxCompact" if compact else "ActionBox"
+		_set_panel_variation(t, key, Color("#fef9ec", 0.94), PANEL_EDGE, 2, 12, 8 if compact else 10, PANEL_BORDER)
+		var action := _set_panel_variation(t, "DenseActionBar" if compact else "PanelActionBar", Color.TRANSPARENT, Color("#9a7738", 0.25), 0, 10 if compact else 11, 7 if compact else 8, 0)
+		action.border_width_top = 1
+		action.content_margin_top = 8 if compact else 9
+	_set_panel_variation(t, &"ActionBoxFlush", Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 2, 2, 0)
+	var ph_dis := make_button_style(Color(1.0, 1.0, 1.0, 0.06), Color(0.784, 0.635, 0.345, 0.28), 3)
+	ph_dis.content_margin_left = 10; ph_dis.content_margin_right = 10
+	ph_dis.content_margin_top = 0; ph_dis.content_margin_bottom = 0
+	_register_button(t, &"PanelHeadBtn", font_bold, 12, ["1d1104", "1a1004", Color(PARCHMENT_BG, 0.52)],
+		_workbench_surface(["f2d589", "d4a243", "b27d22"], "f0d797", 3, 10, 0, "button", 0.52),
+		_workbench_surface(["fceab0", "e9b956", "c8902a", "dca949"], "fae4ad", 3, 10, 0, "button", 0.46),
+		ph_dis,
+		_workbench_surface(["fceab0", "e9b956", "c8902a", "dca949"], "fae4ad", 3, 10, 0, "pressed", 0.46))
+	_set_panel_variation(t, &"EquipSlot", Color(1.0, 0.988, 0.957, 0.72), Color(0.604, 0.467, 0.220, 0.36), 2, 10, 6, 1)
+	_set_panel_variation(t, &"EquipSlotFilled", Color(0.969, 0.910, 0.761, 0.90), GOLD_MID, 2, 10, 6, 1)
+	_set_panel_variation(t, &"EmptyDashedBox", Color("#eedfbf", 0.32), Color.TRANSPARENT, 2, 14, 18, 0)
 	t.set_type_variation(&"HudCardCompact", &"PanelContainer")
-	t.set_stylebox("panel", "HudCardCompact", make_gradient_stylebox(Color(0.965, 0.925, 0.831, 0.96), Color(0.910, 0.855, 0.722, 0.96), GOLD_MID, 10, 1.3, 11, 10, false, true, 24.0, 8.0, Color(0, 0, 0, 0.35)))
-	_set_panel_variation(t, &"HudCompassCard", Color("#f7eed8", 0.96), GOLD_MID, 999, 8, 8, 1, [24.0, 8.0, Color(0, 0, 0, 0.35)])
+	t.set_stylebox("panel", "HudCardCompact", make_gilded_parchment_stylebox(11, 10, 4, false, 22.0, 8.0, 0.44))
+	_set_panel_variation(t, &"HudCompassCard", Color("#102138", 0.94), GOLD_MID, 999, 2, 2, 2, [24.0, 8.0, Color(0, 0, 0, 0.40)])
 	_set_panel_variation(t, &"HudDialCircle", Color(1.0, 0.985, 0.935, 0.95), Color("#b3873a"), 13, 0, 0, 1)
 	_set_panel_variation(t, &"SeaBadgeNight", Color("#1d2b45"), Color(0.831, 0.651, 0.290, 0.72), 8, 3, 0, 1, [6.0, 2.0, Color(0, 0, 0, 0.35)])
-	_set_panel_variation(t, &"SeaBadgeOk", Color("#247544"), Color("#9be0b5"), 8, 3, 0, 1, [6.0, 2.0, Color(0, 0, 0, 0.35)])
+	_set_panel_variation(t, &"SeaBadgeOk", SUCCESS_GREEN, Color("#9be0b5"), 8, 3, 0, 1, [6.0, 2.0, Color(0, 0, 0, 0.35)])
 	_set_btn_variation(t, &"SeaCtxButton",
-		Color("#cfa64e"), Color("#e7c981"), Color("#b98e3a"), Color(0.812, 0.651, 0.306, 0.42),
-		Color("#ffe399"), Color("#fff2be"), Color("#ffe399"), Color(1.0, 0.890, 0.600, 0.35),
-		Color("#1f1407"), Color("#1f1407"), Color("#1f1407"), Color(0.122, 0.078, 0.027, 0.45), 7, 10, 4, 13, font_bold, 1, -1,
-		[14.0, 0.0, Color(0.953, 0.812, 0.471, 0.55)], [18.0, 0.0, Color(0.953, 0.812, 0.471, 0.72)], [])
-	_set_panel_variation(t, &"SettingsSection", Color(1.0, 0.988, 0.949, 0.72), Color(0.604, 0.467, 0.220, 0.28), 10, 14, 12, 1, [3.0, 1.0, Color(0.361, 0.259, 0.110, 0.06)])
+		Color("#cfa64e"), Color("#e7c981"), Color(0.812, 0.651, 0.306, 0.42),
+		Color("#ffe399"), Color("#fff2be"), Color(1.0, 0.890, 0.600, 0.35),
+		Color("#1f1407"), Color("#1f1407"), Color(0.122, 0.078, 0.027, 0.45), 7, 10, 4, 13, font_bold, 1, -1,
+		[14.0, 0.0, Color(0.953, 0.812, 0.471, 0.55)], [18.0, 0.0, Color(0.953, 0.812, 0.471, 0.72)])
+	_set_panel_variation(t, &"SettingsSection", Color(1.0, 0.988, 0.949, 0.72), Color(0.604, 0.467, 0.220, 0.28), 6, 14, 12, 1, [3.0, 1.0, Color(0.361, 0.259, 0.110, 0.06)])
 	_set_btn_variation(t, &"TutListItem",
-		Color(1.0, 0.988, 0.957, 0.72), Color(0.949, 0.878, 0.706, 0.85), Color("#e6cf98"), Color(0.95, 0.92, 0.85, 0.42),
-		Color(0.549, 0.424, 0.204, 0.32), GOLD_MID, Color("#9e6f1e"), Color(0.549, 0.424, 0.204, 0.16),
-		INK_DARK, INK_DARK, INK_DARK, ink_dis, 7, 12, 8, 13, font_bold)
+		Color(1.0, 0.988, 0.957, 0.72), Color(0.949, 0.878, 0.706, 0.85), Color(0.95, 0.92, 0.85, 0.42),
+		Color(0.549, 0.424, 0.204, 0.32), GOLD_MID, Color(0.549, 0.424, 0.204, 0.16),
+		INK_DARK, INK_DARK, ink_dis, 0, 12, 8, 13, font_bold)
 	_set_btn_variation(t, &"TutListItemActive",
-		Color("#142847"), Color("#1b355c"), Color("#0f1f38"), Color(0.08, 0.16, 0.28, 0.55),
-		GOLD_MID, GOLD_BRIGHT, GOLD_MID, Color(0.784, 0.635, 0.345, 0.35),
-		Color("#f6e7c4"), Color("#fff2d4"), Color("#f6e7c4"), Color(0.965, 0.906, 0.769, 0.55), 7, 12, 8, 13, font_bold)
+		Color("#142847"), Color("#1b355c"), Color(0.08, 0.16, 0.28, 0.55),
+		GOLD_MID, GOLD_BRIGHT, Color(0.784, 0.635, 0.345, 0.35),
+		Color("#f6e7c4"), Color("#fff2d4"), Color(0.965, 0.906, 0.769, 0.55), 0, 12, 8, 13, font_bold)
 	var sr_sb := _set_panel_variation(t, &"SettingsRail", Color(0.910, 0.851, 0.729, 0.65), Color(0.541, 0.400, 0.165, 0.24), 0, 10, 14, 0)
 	sr_sb.border_width_right = 1; sr_sb.corner_radius_bottom_left = 8
 	var str_sb := _set_panel_variation(t, &"SettingsTopRail", Color(0.910, 0.855, 0.725, 0.92), Color(0.604, 0.467, 0.220, 0.30), 0, 10, 8, 0)
 	str_sb.border_width_bottom = 1
-	_set_panel_variation(t, &"SpeechBox", Color(1.0, 0.988, 0.949, 0.72), Color(0.604, 0.467, 0.220, 0.24), 6, 10, 8, 1)
-	_set_panel_variation(t, &"WarnSpeechBox", Color(0.722, 0.239, 0.239, 0.10), Color(0.722, 0.239, 0.239, 0.38), 6, 10, 7, 1)
-	_set_panel_variation(t, &"MiniKpiCard", Color(0.24, 0.16, 0.09, 0.04), Color(0.604, 0.467, 0.220, 0.16), 6, 8, 6, 1)
+	var speech := _set_panel_variation(t, &"SpeechBox", Color("#f2e5c6", 0.42), Color("#a88038", 0.42), 2, 10, 6, 1)
+	speech.border_width_left = 3
+	_set_panel_variation(t, &"WarnSpeechBox", Color(0.722, 0.239, 0.239, 0.10), Color(0.722, 0.239, 0.239, 0.38), 2, 10, 6, 1)
+	_set_panel_variation(t, &"MiniKpiCard", Color(0.24, 0.16, 0.09, 0.04), Color(0.604, 0.467, 0.220, 0.16), 2, 8, 6, 1)
 	t.set_type_variation(&"HudCard", &"PanelContainer")
-	t.set_stylebox("panel", "HudCard", make_gradient_stylebox(Color(0.965, 0.925, 0.831, 0.96), Color(0.910, 0.855, 0.722, 0.96), GOLD_MID, 10, 1.3, 14, 10, false, true, 24.0, 8.0, Color(0, 0, 0, 0.35)))
+	t.set_stylebox("panel", "HudCard", make_gilded_parchment_stylebox(4, 4, 4, false, 24.0, 8.0, 0.44))
+	_set_panel_variation(t, &"HudWrapPlain", Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0, 0, 0)
+	_set_panel_variation(t, &"HudCardFlush", Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0, 0, 0)
+	var hpm_f := _set_panel_variation(t, &"HudPmFlush", Color(0, 0, 0, 0), Color(0.604, 0.467, 0.220, 0.36), 0, 11, 8, 0)
+	hpm_f.border_width_top = 1; hpm_f.content_margin_bottom = 10
 	_set_panel_variation(t, &"HudCardDark", NAVY_BAR, GOLD_MID, 8, 8, 6, 1, [16.0, 6.0, Color(0, 0, 0, 0.38)])
-	_set_panel_variation(t, &"ToastCard", NAVY_BAR, GOLD_MID, 8, 18, 7, 1, [18.0, 6.0, Color(0, 0, 0, 0.40)])
+	_set_panel_variation(t, &"ToastCard", NAVY_BAR, GOLD_MID, 0, 18, 7, 1, [18.0, 6.0, Color(0, 0, 0, 0.40)])
 	_set_panel_variation(t, &"TitleCardPanel", Color(0.031, 0.059, 0.110, 0.76), Color(0.831, 0.686, 0.373, 0.55), 14, 46, 26, 1, [24.0, 8.0, Color(0, 0, 0, 0.40)])
 	t.set_type_variation(&"DialogCard", &"PanelContainer")
-	t.set_stylebox("panel", "DialogCard", make_gradient_stylebox(PARCHMENT_BG, PARCHMENT_PANEL, GOLD_MID, 10, 1.3, 20, 14, false, true, 26.0, 8.0, Color(0.04, 0.07, 0.13, 0.48)))
-	_set_panel_variation(t, &"DarkMapFrame", Color("#0a1b32"), GOLD_MID, 8, 0, 0, 1)
-	_set_panel_variation(t, &"StepperBox", Color(1.0, 0.992, 0.969, 0.88), Color(0.541, 0.400, 0.180, 0.34), 12, 0, 0, 1)
-	_set_panel_variation(t, &"SegGroupBox", Color(0.925, 0.878, 0.776, 0.65), Color(0.541, 0.400, 0.165, 0.45), 8, 0, 0, 1)
+	t.set_stylebox("panel", "DialogCard", make_gilded_parchment_stylebox(20, 14, 5, false, 26.0, 8.0, 0.52))
+	_set_panel_variation(t, &"DarkMapFrame", Color("#0a1b32"), GOLD_MID, 6, 0, 0, 1)
+	_set_panel_variation(t, &"StepperBox", Color.TRANSPARENT, Color.TRANSPARENT, 0, 0, 0, 0)
+	_set_panel_variation(t, &"SegGroupBox", Color(0.925, 0.878, 0.776, 0.65), Color(0.541, 0.400, 0.165, 0.45), 6, 1, 1, 1)
 
 	# Styled parchment-navy TooltipPanel / TooltipLabel (replaces default grey/black Godot tooltip)
 	var tip_sb := StyleBoxFlat.new()
@@ -1935,83 +2225,59 @@ static func _register_unified_panels_and_pills(t: Theme, font_bold: Font, font_r
 	t.set_color("font_shadow_color", "TooltipLabel", Color(0, 0, 0, 0))
 
 	# Unified Pills & Badges (exact & dimensions/colors)
-	_set_panel_variation(t, &"PillDefault", Color(0.24, 0.16, 0.09, 0.08), Color(0.60, 0.47, 0.22, 0.36), 999, 9, 1, 1)
-	_set_panel_variation(t, &"PillGold", Color(0.78, 0.64, 0.35, 0.24), Color(0.60, 0.47, 0.22, 0.48), 999, 9, 1, 1)
-	_set_panel_variation(t, &"PillOk", Color(0.14, 0.46, 0.27, 0.12), Color(0.14, 0.46, 0.27, 0.42), 999, 9, 1, 1)
-	_set_panel_variation(t, &"PillErr", Color(0.72, 0.24, 0.24, 0.12), Color(0.72, 0.24, 0.24, 0.42), 999, 9, 1, 1)
-	_set_panel_variation(t, &"PillCompact", Color(0.24, 0.16, 0.09, 0.08), Color(0.60, 0.47, 0.22, 0.36), 999, 6, 1, 1)
-	_set_panel_variation(t, &"PillCompactGold", Color(0.78, 0.64, 0.35, 0.24), Color(0.60, 0.47, 0.22, 0.48), 999, 6, 1, 1)
-	_set_panel_variation(t, &"SkillPill", Color(0.24, 0.16, 0.09, 0.06), Color(0.24, 0.16, 0.09, 0.14), 999, 9, 1, 1)
-	_set_panel_variation(t, &"SkillPillOwned", Color(0.14, 0.46, 0.27, 0.12), Color(0.14, 0.46, 0.27, 0.42), 999, 9, 1, 1)
-	_set_panel_variation(t, &"HudOwnerPillGold", Color(0.965, 0.890, 0.706, 0.72), Color(0.604, 0.467, 0.220, 0.35), 999, 7, 0, 1)
-	_set_panel_variation(t, &"HudOwnerPillErr", Color(0.722, 0.239, 0.239, 0.14), Color(0.722, 0.239, 0.239, 0.45), 999, 7, 0, 1)
-	_set_panel_variation(t, &"HudOwnerPillNeutral", Color(0.227, 0.298, 0.400, 0.12), Color(0.227, 0.298, 0.400, 0.30), 999, 7, 0, 1)
-	_set_panel_variation(t, &"HeaderPill", Color(0.043, 0.086, 0.149, 0.55), Color(0.784, 0.635, 0.345, 0.36), 999, 11, 2, 1)
-	_set_panel_variation(t, &"HeaderPillGold", Color(0.784, 0.635, 0.345, 0.24), GOLD_MID, 999, 11, 2, 1)
-	_set_panel_variation(t, &"HeaderPillOk", Color(0.043, 0.086, 0.149, 0.55), Color(0.553, 0.910, 0.659, 0.45), 999, 11, 2, 1)
-	_set_panel_variation(t, &"HeaderPillErr", Color(0.043, 0.086, 0.149, 0.55), Color(1.0, 0.612, 0.612, 0.50), 999, 11, 2, 1)
+	_set_panel_variation(t, &"PillDefault", Color(0.643, 0.494, 0.220, 0.14), Color(0.604, 0.467, 0.220, 0.48), 2, 7, 1, 1)
+	_set_panel_variation(t, &"PillGold", Color(0.78, 0.64, 0.35, 0.24), Color(0.60, 0.47, 0.22, 0.52), 2, 7, 1, 1)
+	_set_panel_variation(t, &"PillOk", Color(0.14, 0.46, 0.27, 0.12), Color(0.14, 0.46, 0.27, 0.42), 2, 7, 1, 1)
+	_set_panel_variation(t, &"PillErr", Color(0.72, 0.24, 0.24, 0.12), Color(0.72, 0.24, 0.24, 0.42), 2, 7, 1, 1)
+	_set_panel_variation(t, &"PillCompact", Color(0.643, 0.494, 0.220, 0.14), Color(0.604, 0.467, 0.220, 0.48), 2, 6, 1, 1)
+	_set_panel_variation(t, &"PillCompactGold", Color(0.78, 0.64, 0.35, 0.24), Color(0.60, 0.47, 0.22, 0.52), 2, 6, 1, 1)
+	_set_panel_variation(t, &"SkillPill", Color(0.24, 0.16, 0.09, 0.06), Color(0.24, 0.16, 0.09, 0.14), 2, 9, 1, 1)
+	_set_panel_variation(t, &"SkillPillOwned", Color(0.14, 0.46, 0.27, 0.12), Color(0.14, 0.46, 0.27, 0.42), 2, 9, 1, 1)
+	_set_panel_variation(t, &"HudOwnerPillGold", Color(0.855, 0.698, 0.376, 0.18), Color(0.855, 0.698, 0.376, 0.52), 999, 7, 0, 1)
+	_set_panel_variation(t, &"HudOwnerPillErr", Color(0.769, 0.267, 0.267, 0.28), Color(0.922, 0.463, 0.463, 0.62), 999, 7, 0, 1)
+	_set_panel_variation(t, &"HudOwnerPillNeutral", Color(0.620, 0.698, 0.808, 0.18), Color(0.690, 0.769, 0.878, 0.42), 999, 7, 0, 1)
+	_set_panel_variation(t, &"HeaderPill", Color("#0b1626", 0.55), GOLD_DIM, 3, 10, 0, 1)
+	_set_panel_variation(t, &"HeaderPillGold", Color(0.027, 0.059, 0.110, 0.72), GOLD_MID, 3, 11, 2, 1)
+	_set_panel_variation(t, &"HeaderPillOk", Color(0.027, 0.059, 0.110, 0.72), Color(0.553, 0.910, 0.659, 0.45), 3, 11, 2, 1)
+	_set_panel_variation(t, &"HeaderPillErr", Color(0.027, 0.059, 0.110, 0.72), Color(1.0, 0.612, 0.612, 0.50), 3, 11, 2, 1)
 	_set_panel_variation(t, &"SkillBadge", Color(0.784, 0.635, 0.345, 0.22), Color(0.604, 0.467, 0.220, 0.40), 4, 5, 1, 1)
 	_set_panel_variation(t, &"CampaignUw2Badge", Color("#1e4a73"), Color(0, 0, 0, 0), 4, 6, 1, 0)
 	_set_panel_variation(t, &"CampaignGaidenBadge", Color("#7c3a14"), Color(0, 0, 0, 0), 4, 6, 1, 0)
 	# Non-blocking notice cards matching web.uw2-notice-card ():
 	# NoticeInfo has NO left accent bar; only NoticeDanger & NoticeWarn use 4px left accent bar.
 	t.set_type_variation(&"NoticeInfo", &"PanelContainer")
-	t.set_stylebox("panel", "NoticeInfo", make_gradient_stylebox(Color(0.988, 0.961, 0.878, 0.96), Color(0.949, 0.886, 0.737, 0.96), Color("#b3873a"), 10, 1.5, 12, 10, false, true, 26.0, 10.0, Color(0, 0, 0, 0.36), 0))
+	t.set_stylebox("panel", "NoticeInfo", make_gradient_stylebox(Color(0.988, 0.961, 0.878, 0.96), Color(0.949, 0.886, 0.737, 0.96), Color("#b3873a"), 0, 1.5, 12, 10, false, true, 26.0, 10.0, Color(0, 0, 0, 0.36), 0))
 	t.set_type_variation(&"NoticeDanger", &"PanelContainer")
-	t.set_stylebox("panel", "NoticeDanger", make_gradient_stylebox(Color(1.0, 0.953, 0.945, 0.97), Color(0.980, 0.871, 0.855, 0.96), Color("#b83d3d"), 10, 1.5, 12, 10, false, true, 26.0, 10.0, Color(0, 0, 0, 0.36), 4))
+	t.set_stylebox("panel", "NoticeDanger", make_gradient_stylebox(Color(1.0, 0.953, 0.945, 0.97), Color(0.980, 0.871, 0.855, 0.96), Color("#b83d3d"), 0, 1.5, 12, 10, false, true, 26.0, 10.0, Color(0, 0, 0, 0.36), 4))
 	t.set_type_variation(&"NoticeWarn", &"PanelContainer")
-	t.set_stylebox("panel", "NoticeWarn", make_gradient_stylebox(Color(0.988, 0.961, 0.878, 0.96), Color(0.949, 0.886, 0.737, 0.96), Color("#b3873a"), 10, 1.5, 12, 10, false, true, 26.0, 10.0, Color(0, 0, 0, 0.36), 4))
+	t.set_stylebox("panel", "NoticeWarn", make_gradient_stylebox(Color(0.988, 0.961, 0.878, 0.96), Color(0.949, 0.886, 0.737, 0.96), Color("#b3873a"), 0, 1.5, 12, 10, false, true, 26.0, 10.0, Color(0, 0, 0, 0.36), 4))
 	_set_panel_variation(t, &"NoticeBadgeInfo", Color(0.702, 0.529, 0.227, 0.16), Color(0.702, 0.529, 0.227, 0.45), 999, 7, 1, 1)
 	_set_panel_variation(t, &"NoticeBadgeDanger", Color(0.722, 0.239, 0.239, 0.12), Color(0.722, 0.239, 0.239, 0.45), 999, 7, 1, 1)
 
-	# Native Godot ProgressBar variations using clean StyleBoxFlat rounded fills (never 9-slice pinched at tiny values).
-	var bar_bg := StyleBoxFlat.new()
-	bar_bg.bg_color = Color(0.24, 0.16, 0.09, 0.16)
-	bar_bg.set_corner_radius_all(4)
-	for bar_spec in [
-		[&"Uw2BarGold", Color("#c89c48")],
-		[&"Uw2BarGreen", Color("#3aa063")],
-		[&"Uw2BarRed", Color("#cc504e")],
+	var bar_bg := _bar_surface("3c2e1c", "4a3924", "58452c", "967234")
+	var selected_bg := StyleBoxFlat.new()
+	selected_bg.bg_color = Color("#36220c", 0.24)
+	selected_bg.border_color = Color("#583810", 0.42)
+	selected_bg.set_corner_radius_all(4)
+	selected_bg.set_border_width_all(1)
+	t.set_stylebox("selected_background", "ProgressBar", selected_bg)
+	for spec in [
+		[&"Uw2BarGold", "f6d475", "d49d32", "a67216"],
+		[&"Uw2BarGreen", "7ad89c", "379d60", "1f6f3f"],
+		[&"Uw2BarRed", "ef7c72", "c83f33", "98241a"],
 	]:
-		var vn: StringName = bar_spec[0]
+		var vn: StringName = spec[0]
 		t.set_type_variation(vn, &"ProgressBar")
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = bar_spec[1] as Color
-		fill.set_corner_radius_all(4)
 		t.set_stylebox("background", vn, bar_bg)
-		t.set_stylebox("fill", vn, fill)
-	var def_fill := StyleBoxFlat.new()
-	def_fill.bg_color = Color("#c89c48")
-	def_fill.set_corner_radius_all(4)
+		t.set_stylebox("fill", vn, _bar_surface(spec[1], spec[2], spec[3]))
 	t.set_stylebox("background", "ProgressBar", bar_bg)
-	t.set_stylebox("fill", "ProgressBar", def_fill)
+	t.set_stylebox("fill", "ProgressBar", t.get_stylebox("fill", "Uw2BarGold"))
 
 static func _reg_panel_sb(t: Theme, vname: StringName, sb: StyleBox, base_cls: StringName = &"PanelContainer") -> void:
 	t.set_type_variation(vname, base_cls)
 	t.set_stylebox("panel", vname, sb)
 
-static func _reg_grad_btn(
-	t: Theme, vname: StringName, sb_n: StyleBox, sb_h: StyleBox, sb_d: StyleBox,
-	fg: Color, fg_h: Color, fg_d: Color, fsize: int, fnt: Font, empty_focus: StyleBoxEmpty
-) -> void:
-	t.set_type_variation(vname, &"Button")
-	t.set_stylebox("normal", vname, sb_n)
-	t.set_stylebox("hover", vname, sb_h)
-	t.set_stylebox("pressed", vname, sb_h)
-	t.set_stylebox("hover_pressed", vname, sb_h)
-	t.set_stylebox("focus", vname, empty_focus)
-	t.set_stylebox("disabled", vname, sb_d if sb_d != null else sb_n)
-	if fnt != null:
-		t.set_font("font", vname, fnt)
-	t.set_font_size("font_size", vname, fsize)
-	t.set_color("font_color", vname, fg)
-	t.set_color("font_hover_color", vname, fg_h)
-	t.set_color("font_pressed_color", vname, fg_h)
-	t.set_color("font_hover_pressed_color", vname, fg_h)
-	t.set_color("font_focus_color", vname, fg)
-	t.set_color("font_disabled_color", vname, fg_d)
-
-static func _register_feature_variations(t: Theme, font_bold: Font, font_reg: Font, empty_focus: StyleBoxEmpty) -> void:
+static func _register_feature_variations(t: Theme, font_bold: Font, font_reg: Font) -> void:
 	var pri_fg := Color("#1b1207")
 	var ink_dis := Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.45)
 
@@ -2019,8 +2285,8 @@ static func _register_feature_variations(t: Theme, font_bold: Font, font_reg: Fo
 	_set_panel_variation(t, &"SubCard", Color(1.0, 0.992, 0.965, 0.85), Color(0.604, 0.467, 0.220, 0.30), 6, 10, 6, 1)
 	_set_panel_variation(t, &"SubCardWide", Color(1.0, 0.992, 0.965, 0.85), Color(0.604, 0.467, 0.220, 0.30), 6, 12, 8, 1)
 	_set_panel_variation(t, &"SubCardMuted", Color(0.24, 0.16, 0.09, 0.035), Color(0.604, 0.467, 0.220, 0.22), 8, 12, 10, 1)
-	_set_panel_variation(t, &"SubCardSoft", Color(1.0, 0.992, 0.965, 0.72), Color(0.604, 0.467, 0.220, 0.36), 8, 12, 10, 1)
-	_set_panel_variation(t, &"MapStatusCard", Color(0.24, 0.16, 0.09, 0.045), Color(0.604, 0.467, 0.220, 0.34), 8, 12, 6, 1)
+	_set_panel_variation(t, &"SubCardSoft", Color(1.0, 0.992, 0.965, 0.72), Color(0.604, 0.467, 0.220, 0.36), 2, 12, 8, 1)
+	_set_panel_variation(t, &"MapStatusCard", Color(0.24, 0.16, 0.09, 0.045), Color(0.604, 0.467, 0.220, 0.34), 6, 12, 6, 1)
 
 	# SpinBox Compact LineEdit
 	t.set_type_variation(&"Uw2SpinLineEdit", &"LineEdit")
@@ -2038,10 +2304,9 @@ static func _register_feature_variations(t: Theme, font_bold: Font, font_reg: Fo
 	# Header-embedded Primary Compact Button (dark-navy disabled appearance)
 	var hpc_dis := make_button_style(Color(1.0, 1.0, 1.0, 0.06), Color(0.784, 0.635, 0.345, 0.24), 6)
 	hpc_dis.content_margin_left = 10; hpc_dis.content_margin_right = 10; hpc_dis.content_margin_top = 2; hpc_dis.content_margin_bottom = 2
-	_reg_grad_btn(t, &"HeaderPrimaryCompactBtn",
-		make_gradient_stylebox(Color("#d7b268"), Color("#b58d42"), GOLD_BRIGHT, 6, 0.72, 10, 2, false, true),
-		make_gradient_stylebox(Color("#e6c67c"), Color("#c8a258"), GOLD_BRIGHT, 6, 0.72, 10, 2, false, true),
-		hpc_dis, pri_fg, pri_fg, Color(PARCHMENT_BG.r, PARCHMENT_BG.g, PARCHMENT_BG.b, 0.52), 12, font_bold, empty_focus)
+	_register_button(t, &"HeaderPrimaryCompactBtn", font_bold, 12, [Color("#1c1004"), Color("#1c1004"), Color(PARCHMENT_BG.r, PARCHMENT_BG.g, PARCHMENT_BG.b, 0.52)],
+		make_gold_button_stylebox("normal", 4, 10, 2),
+		make_gold_button_stylebox("hover", 4, 10, 2), hpc_dis)
 
 	# World HUD Port Building Open/Closed Status Dots
 	var dot_open := StyleBoxFlat.new()
@@ -2052,55 +2317,40 @@ static func _register_feature_variations(t: Theme, font_bold: Font, font_reg: Fo
 	dot_closed.bg_color = Color("#8c8c8c"); dot_closed.set_corner_radius_all(3)
 	_reg_panel_sb(t, &"PortClosedDot", dot_closed, &"Panel")
 
-	# Person Picker Sort Popover & Option Buttons
-	var pop_sb := StyleBoxFlat.new()
-	pop_sb.bg_color = Color("#fbf5e6"); pop_sb.border_color = Color(0.604, 0.467, 0.220, 0.55)
-	pop_sb.set_border_width_all(1); pop_sb.set_corner_radius_all(10)
-	pop_sb.content_margin_left = 6; pop_sb.content_margin_right = 6; pop_sb.content_margin_top = 6; pop_sb.content_margin_bottom = 6
-	apply_shadow(pop_sb, 26.0, 10.0, Color(0.094, 0.118, 0.173, 0.28))
-	_reg_panel_sb(t, &"SortPopoverPanel", pop_sb, &"PopupPanel")
-	_set_btn_variation(t, &"SortOptBtn",
-		Color(0, 0, 0, 0), Color(0.784, 0.635, 0.345, 0.20), Color(0.784, 0.635, 0.345, 0.20), Color(0, 0, 0, 0),
-		Color(0, 0, 0, 0), Color(0.604, 0.467, 0.220, 0.36), Color(0.604, 0.467, 0.220, 0.36), Color(0, 0, 0, 0),
-		INK_DARK, INK_DARK, INK_DARK, ink_dis, 6, 9, 5, 12, font_bold)
-	_set_btn_variation(t, &"SortOptBtnActive",
-		Color("#1b2a44"), Color("#1b2a44"), Color("#1b2a44"), Color("#1b2a44"),
-		Color("#1b2a44"), Color("#1b2a44"), Color("#1b2a44"), Color("#1b2a44"),
-		Color("#f6e7c1"), Color("#f6e7c1"), Color("#f6e7c1"), Color("#f6e7c1"), 6, 9, 5, 12, font_bold)
-
+	_set_panel_variation(t, &"SortPopoverPanel", Color("#f7ebce"), PANEL_EDGE, 2, 5, 5, PANEL_BORDER,
+		[10.0, 4.0, Color(0.094, 0.118, 0.173, 0.24)], &"PopupPanel")
 	# Tutorial Badges & Greeting Bar
 	_set_panel_variation(t, &"TutNumBadge", Color(0.784, 0.635, 0.345, 0.25), Color(0, 0, 0, 0), 4, 4, 2, 0)
 	var tut_g := StyleBoxFlat.new()
 	tut_g.bg_color = Color(0.886, 0.800, 0.612, 0.45); tut_g.border_color = Color("#a87c2d"); tut_g.border_width_left = 3
-	tut_g.set_corner_radius_all(7); tut_g.content_margin_left = 12; tut_g.content_margin_right = 12; tut_g.content_margin_top = 8; tut_g.content_margin_bottom = 8
+	tut_g.corner_radius_top_right = 6; tut_g.corner_radius_bottom_right = 6; tut_g.content_margin_left = 12; tut_g.content_margin_right = 12; tut_g.content_margin_top = 8; tut_g.content_margin_bottom = 8
 	_reg_panel_sb(t, &"TutGreetCard", tut_g)
 	_set_panel_variation(t, &"TutNpcBadge", Color("#142847"), Color(0, 0, 0, 0), 4, 8, 2, 0)
 
 	# Settings Rail Badges & Version Card
 	_set_panel_variation(t, &"SettingsNavBadge", Color(0.604, 0.467, 0.220, 0.16), Color(0, 0, 0, 0), 999, 7, 1, 0)
 	_set_panel_variation(t, &"SettingsNavBadgeActive", Color(0.941, 0.788, 0.459, 0.22), Color(0, 0, 0, 0), 999, 7, 1, 0)
-	_reg_panel_sb(t, &"SettingsVersionCard", make_gradient_stylebox(Color(1.0, 0.980, 0.925, 0.92), Color(0.957, 0.914, 0.808, 0.78), Color(0.604, 0.467, 0.220, 0.35), 10, 1, 16, 14, false, false))
+	_reg_panel_sb(t, &"SettingsVersionCard", make_gradient_stylebox(Color(1.0, 0.980, 0.925, 0.92), Color(0.957, 0.914, 0.808, 0.78), Color(0.604, 0.467, 0.220, 0.35), 6, 1, 16, 14, false, false))
 
 	# Fleet Hub Rank Badges & Post Cards
-	_set_panel_variation(t, &"FleetRankBadge", Color(0.24, 0.16, 0.09, 0.07), Color(0, 0, 0, 0), 999, 0, 0, 0)
-	_set_panel_variation(t, &"FleetRankBadgeFlag", Color(0.839, 0.682, 0.361, 0.38), Color(0, 0, 0, 0), 999, 0, 0, 0)
-	_reg_grad_btn(t, &"FleetPostBtn",
-		make_gradient_stylebox(Color(1.0, 0.992, 0.965, 0.92), Color(0.941, 0.886, 0.761, 0.85), Color(0.486, 0.337, 0.141, 0.28), 8, 1, 12, 8),
-		make_gradient_stylebox(Color("#fffdf7"), Color("#f5e5bd"), Color("#b48534"), 8, 1, 12, 8),
-		null, INK_DARK, INK_DARK, ink_dis, 14, font_reg, empty_focus)
+	_set_panel_variation(t, &"FleetRankBadge", Color(0.24, 0.16, 0.09, 0.07), Color(0, 0, 0, 0), 2, 0, 0, 0)
+	_set_panel_variation(t, &"FleetRankBadgeFlag", Color(0.839, 0.682, 0.361, 0.38), Color(0, 0, 0, 0), 2, 0, 0, 0)
+	_register_button(t, &"FleetPostBtn", font_reg, 14, [INK_DARK, INK_DARK, ink_dis],
+		make_gradient_stylebox(Color(1.0, 0.992, 0.965, 0.92), Color(0.941, 0.886, 0.761, 0.85), Color(0.486, 0.337, 0.141, 0.28), 6, 1, 12, 8),
+		make_gradient_stylebox(Color("#fffdf7"), Color("#f5e5bd"), Color("#b48534"), 6, 1, 12, 8), null)
 
 	# Map Modal Frame Parts
-	var mf_o := StyleBoxFlat.new(); mf_o.draw_center = false; mf_o.set_corner_radius_all(8)
+	var mf_o := StyleBoxFlat.new(); mf_o.draw_center = false; mf_o.set_corner_radius_all(6)
 	_reg_panel_sb(t, &"MapFrameOuter", mf_o)
-	var mf_c := StyleBoxFlat.new(); mf_c.bg_color = Color("#0a1b32"); mf_c.set_corner_radius_all(8)
+	var mf_c := StyleBoxFlat.new(); mf_c.bg_color = Color("#0a1b32"); mf_c.set_corner_radius_all(6)
 	mf_c.content_margin_left = 0; mf_c.content_margin_right = 0; mf_c.content_margin_top = 0; mf_c.content_margin_bottom = 0
 	_reg_panel_sb(t, &"MapFrameClip", mf_c)
-	var mf_b := StyleBoxFlat.new(); mf_b.draw_center = false; mf_b.border_color = GOLD_MID; mf_b.set_border_width_all(1); mf_b.set_corner_radius_all(8)
+	var mf_b := StyleBoxFlat.new(); mf_b.draw_center = false; mf_b.border_color = GOLD_MID; mf_b.set_border_width_all(1); mf_b.set_corner_radius_all(6)
 	_reg_panel_sb(t, &"MapFrameBorder", mf_b, &"Panel")
 
 	# Warmup Overlay Card, Dot & ProgressBar (main.gd)
-	_set_panel_variation(t, &"WarmupCard", Color(8.0 / 255.0, 19.0 / 255.0, 36.0 / 255.0, 0.84), Color(214.0 / 255.0, 174.0 / 255.0, 96.0 / 255.0, 0.48), 10, 13, 9, 1, [24.0, 8.0, Color(0, 0, 0, 0.42)])
-	_set_panel_variation(t, &"WarmupCardDone", Color(8.0 / 255.0, 19.0 / 255.0, 36.0 / 255.0, 0.84), Color(240.0 / 255.0, 202.0 / 255.0, 118.0 / 255.0, 0.88), 10, 13, 9, 1, [24.0, 8.0, Color(0, 0, 0, 0.42)])
+	_set_panel_variation(t, &"WarmupCard", Color(8.0 / 255.0, 19.0 / 255.0, 36.0 / 255.0, 0.84), Color(214.0 / 255.0, 174.0 / 255.0, 96.0 / 255.0, 0.48), 0, 13, 9, 1, [24.0, 8.0, Color(0, 0, 0, 0.42)])
+	_set_panel_variation(t, &"WarmupCardDone", Color(8.0 / 255.0, 19.0 / 255.0, 36.0 / 255.0, 0.84), Color(240.0 / 255.0, 202.0 / 255.0, 118.0 / 255.0, 0.88), 0, 13, 9, 1, [24.0, 8.0, Color(0, 0, 0, 0.42)])
 	var wdot := StyleBoxFlat.new(); wdot.bg_color = Color("#f0ca76"); wdot.set_corner_radius_all(999)
 	apply_shadow(wdot, 8.0, 0.0, Color(240.0 / 255.0, 202.0 / 255.0, 118.0 / 255.0, 0.85))
 	_reg_panel_sb(t, &"WarmupDot", wdot, &"Panel")
@@ -2118,82 +2368,89 @@ static func _register_feature_variations(t: Theme, font_bold: Font, font_reg: Fo
 	eloc.border_width_top = 1; eloc.border_width_bottom = 1; eloc.border_width_left = 0; eloc.border_width_right = 0
 	eloc.content_margin_left = 42; eloc.content_margin_right = 42; eloc.content_margin_top = 16; eloc.content_margin_bottom = 16
 	_reg_panel_sb(t, &"EndingLocBanner", eloc)
-	_reg_panel_sb(t, &"EndingSummaryCard", make_gradient_stylebox(PARCHMENT_BG, PARCHMENT_PANEL, GOLD_MID, 14, 2, 24, 23, false, true, 36.0, 12.0, Color(0, 0, 0, 0.52)))
-	_reg_panel_sb(t, &"EndingFlashbackCard", make_gradient_stylebox(PARCHMENT_BG, PARCHMENT_PANEL, GOLD_MID, 12, 2, 26, 25, false, true, 32.0, 10.0, Color(0, 0, 0, 0.45)))
+	_reg_panel_sb(t, &"EndingSummaryCard", make_gradient_stylebox(PARCHMENT_BG, PARCHMENT_PANEL, GOLD_MID, 0, 2, 24, 23, false, true, 36.0, 12.0, Color(0, 0, 0, 0.52)))
+	_reg_panel_sb(t, &"EndingFlashbackCard", make_gradient_stylebox(PARCHMENT_BG, PARCHMENT_PANEL, GOLD_MID, 0, 2, 26, 25, false, true, 32.0, 10.0, Color(0, 0, 0, 0.45)))
 
 	# Inn Time-of-Day Banners & Preset Buttons
-	_reg_panel_sb(t, &"InnHeroDay", make_gradient_stylebox(Color(1.0, 0.980, 0.910, 0.96), Color(0.965, 0.906, 0.761, 0.92), Color(0.604, 0.467, 0.220, 0.36), 10, 1, 18, 14, true))
-	_reg_panel_sb(t, &"InnHeroDawn", make_gradient_stylebox(Color(0.988, 0.925, 0.878, 0.96), Color(0.949, 0.839, 0.737, 0.92), Color(0.604, 0.467, 0.220, 0.36), 10, 1, 18, 14, true))
-	_reg_panel_sb(t, &"InnHeroDusk", make_gradient_stylebox(Color(0.965, 0.878, 0.776, 0.96), Color(0.886, 0.729, 0.573, 0.92), Color(0.604, 0.467, 0.220, 0.36), 10, 1, 18, 14, true))
-	_reg_panel_sb(t, &"InnHeroNight", make_gradient_stylebox(Color("#1b2f50"), Color("#101e36"), Color(0.831, 0.659, 0.337, 0.52), 10, 1, 18, 14, true))
+	_reg_panel_sb(t, &"InnHeroDay", make_gradient_stylebox(Color(1.0, 0.980, 0.910, 0.96), Color(0.965, 0.906, 0.761, 0.92), Color(0.604, 0.467, 0.220, 0.36), 6, 1, 18, 14, true))
+	_reg_panel_sb(t, &"InnHeroDawn", make_gradient_stylebox(Color(0.988, 0.925, 0.878, 0.96), Color(0.949, 0.839, 0.737, 0.92), Color(0.604, 0.467, 0.220, 0.36), 6, 1, 18, 14, true))
+	_reg_panel_sb(t, &"InnHeroDusk", make_gradient_stylebox(Color(0.965, 0.878, 0.776, 0.96), Color(0.886, 0.729, 0.573, 0.92), Color(0.604, 0.467, 0.220, 0.36), 6, 1, 18, 14, true))
+	_reg_panel_sb(t, &"InnHeroNight", make_gradient_stylebox(Color("#1b2f50"), Color("#101e36"), Color(0.831, 0.659, 0.337, 0.52), 6, 1, 18, 14, true))
 	_set_panel_variation(t, &"InnNightPill", Color(0.941, 0.788, 0.459, 0.18), Color(0.941, 0.788, 0.459, 0.62), 999, 9, 1, 1)
 	_set_btn_variation(t, &"InnPresetBtn",
-		Color(1.0, 0.988, 0.949, 0.78), Color(0.831, 0.686, 0.400, 0.22), Color(0.831, 0.686, 0.400, 0.22), Color(0.95, 0.92, 0.85, 0.45),
-		Color(0.604, 0.467, 0.220, 0.34), Color(0.604, 0.467, 0.220, 0.58), Color(0.604, 0.467, 0.220, 0.58), Color(0.604, 0.467, 0.220, 0.20),
-		INK_DARK, INK_DARK, INK_DARK, ink_dis, 8, 6, 6, 13, font_bold)
-	var inn_act := make_gradient_stylebox(Color("#1b3152"), Color("#11213a"), Color(0.831, 0.659, 0.337, 0.65), 8, 1, 6, 6, false, false, 6.0, 2.0, Color(0.059, 0.110, 0.188, 0.22))
-	_reg_grad_btn(t, &"InnPresetBtnActive", inn_act, inn_act, inn_act, Color("#f9e8bc"), Color("#f9e8bc"), Color("#f9e8bc"), 13, font_bold, empty_focus)
+		Color(1.0, 0.988, 0.949, 0.78), Color(0.831, 0.686, 0.400, 0.22), Color(0.95, 0.92, 0.85, 0.45),
+		Color(0.604, 0.467, 0.220, 0.34), Color(0.604, 0.467, 0.220, 0.58), Color(0.604, 0.467, 0.220, 0.20),
+		INK_DARK, INK_DARK, ink_dis, 6, 6, 6, 13, font_bold)
+	var inn_act := make_gradient_stylebox(Color("#1b3152"), Color("#11213a"), Color(0.831, 0.659, 0.337, 0.65), 6, 1, 6, 6, false, false, 6.0, 2.0, Color(0.059, 0.110, 0.188, 0.22))
+	_register_button(t, &"InnPresetBtnActive", font_bold, 13, [Color("#f9e8bc"), Color("#f9e8bc"), Color("#f9e8bc")], inn_act, inn_act, inn_act)
 
 	# Tavern Gambling Cards
-	_set_panel_variation(t, &"GambleCardFace", Color("#fffdf7"), GOLD_MID, 6, 4, 4, 2)
-	_set_panel_variation(t, &"GambleCardBack", Color("#1d324f"), GOLD_MID, 6, 4, 4, 2)
+	_set_panel_variation(t, &"GambleCardFace", Color("#fffdf8"), Color("#9c7432"), 4, 4, 4, 2)
+	_reg_panel_sb(t, &"GambleCardBack", make_gradient_stylebox(Color("#1b365d"), Color("#102138"), Color("#9c7432"), 4, 2, 4, 4))
+	for held in [false, true]:
+		var face := make_button_style(Color(GOLD_MID, 0.34) if held else SURFACE_IVORY, DIALOG_ARROW if held else Color(WOOD, 0.25), 4)
+		face.set_border_width_all(2)
+		_register_button(t, "HeldDie" if held else "GambleDie", font_bold, 12, ["24190e","24190e","24190e"], face, face, face)
 
 	# Title Screen Menu, Update Pill, Update Modal & New Game Hero Picker
 	# NOTE: sheen=false on dark-navy TitleMenuPanel & TitleNavBtnActive eliminates the glaring white top stripe!
 	_reg_panel_sb(t, &"TitleMenuPanel", make_gradient_stylebox(
 		Color(0.035, 0.078, 0.149, 0.90), Color(0.024, 0.055, 0.110, 0.95),
-		Color(0.84, 0.68, 0.38, 0.38), 12, 1, 12, 12, false, false, 48.0, 20.0, Color(0, 0, 0, 0.68)))
+		Color(0.84, 0.68, 0.38, 0.38), 0, 1, 12, 12, false, false, 48.0, 20.0, Color(0, 0, 0, 0.68)))
 	var tab_bar := StyleBoxFlat.new(); tab_bar.bg_color = Color("#f4d68c"); tab_bar.set_corner_radius_all(2)
 	_reg_panel_sb(t, &"TitleAccentBar", tab_bar, &"Panel")
-	var tnav_n := make_button_style(Color(1.0, 1.0, 1.0, 0.03), Color(0.84, 0.68, 0.38, 0.14), 8)
-	_reg_grad_btn(t, &"TitleNavBtn", tnav_n, tnav_n, tnav_n, Color("#efe2c2"), Color("#fff6dc"), Color("#efe2c2"), 16, font_bold, empty_focus)
-	var tnav_a := make_gradient_stylebox(Color(0.84, 0.68, 0.38, 0.22), Color(0.714, 0.525, 0.188, 0.10), Color(0.90, 0.78, 0.49, 0.65), 8, 1, 0, 0, true, false, 20.0, 6.0, Color(0, 0, 0, 0.38))
-	_reg_grad_btn(t, &"TitleNavBtnActive", tnav_a, tnav_a, tnav_a, Color("#fff6dc"), Color("#fff6dc"), Color("#fff6dc"), 16, font_bold, empty_focus)
+	var tnav_n := make_button_style(Color(1.0, 1.0, 1.0, 0.03), Color(0.84, 0.68, 0.38, 0.14), 6)
+	_register_button(t, &"TitleNavBtn", font_bold, 16, [Color("#efe2c2"), Color("#fff6dc"), Color("#efe2c2")], tnav_n, tnav_n, tnav_n)
+	var tnav_a := make_gradient_stylebox(Color(0.84, 0.68, 0.38, 0.22), Color(0.714, 0.525, 0.188, 0.10), Color(0.90, 0.78, 0.49, 0.65), 6, 1, 0, 0, true, false, 20.0, 6.0, Color(0, 0, 0, 0.38))
+	_register_button(t, &"TitleNavBtnActive", font_bold, 16, [Color("#fff6dc"), Color("#fff6dc"), Color("#fff6dc")], tnav_a, tnav_a, tnav_a)
 	_set_panel_variation(t, &"TitleIconBox", Color(0.84, 0.68, 0.38, 0.10), Color(0.84, 0.68, 0.38, 0.34), 7, 0, 0, 1)
 	_reg_panel_sb(t, &"TitleIconBoxActive", make_gradient_stylebox(Color("#e6c67c"), Color("#b58431"), Color("#fff0c2"), 7, 1, 0, 0, false, false))
 	_set_btn_variation(t, &"TitleUpdateBtn",
-		Color(0.039, 0.086, 0.165, 0.82), Color(0.063, 0.141, 0.259, 0.92), Color(0.063, 0.141, 0.259, 0.92), Color(0.039, 0.086, 0.165, 0.45),
-		Color(0.839, 0.682, 0.376, 0.52), Color(0.949, 0.808, 0.502, 0.92), Color(0.949, 0.808, 0.502, 0.92), Color(0.839, 0.682, 0.376, 0.25),
-		Color(0.933, 0.855, 0.682, 0.92), Color("#fff6dc"), Color("#fff6dc"), Color(0.933, 0.855, 0.682, 0.45), 999, 12, 5, 12, font_bold)
-	var tup_a := make_gradient_stylebox(Color(0.659, 0.463, 0.125, 0.92), Color(0.463, 0.306, 0.063, 0.94), Color(0.961, 0.784, 0.376, 0.88), 999, 1, 12, 5, false, false, 18.0, 4.0, Color(0, 0, 0, 0.45))
-	var tup_ah := make_gradient_stylebox(Color(0.737, 0.529, 0.161, 0.96), Color(0.529, 0.357, 0.086, 0.96), Color("#ffe294"), 999, 1, 12, 5, false, false, 20.0, 4.0, Color(0, 0, 0, 0.50))
-	_reg_grad_btn(t, &"TitleUpdateBtnAvailable", tup_a, tup_ah, tup_a, Color("#fff8e2"), Color("#fffdf0"), Color("#fff8e2"), 12, font_bold, empty_focus)
+		Color(0.039, 0.086, 0.165, 0.82), Color(0.063, 0.141, 0.259, 0.92), Color(0.039, 0.086, 0.165, 0.45),
+		Color(0.839, 0.682, 0.376, 0.52), Color(0.949, 0.808, 0.502, 0.92), Color(0.839, 0.682, 0.376, 0.25),
+		Color(0.933, 0.855, 0.682, 0.92), Color("#fff6dc"), Color(0.933, 0.855, 0.682, 0.45), 999, 12, 5, 12, font_bold)
+	_set_btn_variation(t, &"TitleUpdateBtnAvailable",
+		Color(0.659, 0.463, 0.125, 0.94), Color(0.737, 0.529, 0.161, 0.98), Color(0.659, 0.463, 0.125, 0.48),
+		Color(0.961, 0.784, 0.376, 0.90), Color("#ffe294"), Color(0.961, 0.784, 0.376, 0.45),
+		Color("#fff8e2"), Color("#fffdf0"), Color(1.0, 0.973, 0.886, 0.50), 999, 12, 5, 12, font_bold, 1, -1,
+		[8.0, 0.0, Color(0, 0, 0, 0.32)], [10.0, 0.0, Color(0, 0, 0, 0.38)])
 	var udot := StyleBoxFlat.new(); udot.bg_color = Color("#ffe07c"); udot.set_corner_radius_all(999)
-	apply_shadow(udot, 8.0, 0.0, Color("#ffe07c"))
+	apply_shadow(udot, 6.0, 0.0, Color("#ffe07c"))
 	_reg_panel_sb(t, &"TitleUpdateDot", udot, &"Panel")
 
 	# Update Modal Badges & Cards (.uw2-update-*)
-	_set_panel_variation(t, &"UpdateBadge", Color(0.604, 0.467, 0.220, 0.14), Color(0.604, 0.467, 0.220, 0.50), 999, 10, 3, 1)
-	_reg_panel_sb(t, &"UpdateBadgeAvailable", make_gradient_stylebox(Color("#d7b268"), Color("#b58d42"), Color("#9a742e"), 999, 1, 10, 3, false, false))
-	_set_panel_variation(t, &"UpdateBadgeLatest", Color(0.133, 0.478, 0.267, 0.14), Color(0.133, 0.478, 0.267, 0.55), 999, 10, 3, 1)
-	_set_panel_variation(t, &"UpdateBadgeError", Color(0.659, 0.165, 0.165, 0.14), Color(0.659, 0.165, 0.165, 0.55), 999, 10, 3, 1)
-	_set_panel_variation(t, &"UpdateVerCard", Color(0.969, 0.937, 0.863, 0.60), Color(0.604, 0.467, 0.220, 0.35), 6, 10, 8, 1)
-	_set_panel_variation(t, &"UpdateCommitCard", Color(1.0, 0.992, 0.965, 0.88), Color(0.239, 0.157, 0.090, 0.25), 7, 10, 8, 1)
-	_set_panel_variation(t, &"UpdateCommitCardNew", Color(1.0, 0.973, 0.871, 0.94), Color(0.714, 0.510, 0.141, 0.78), 7, 10, 8, 1)
-	_set_panel_variation(t, &"UpdateNewTag", Color("#b58431"), Color(0, 0, 0, 0), 4, 6, 1, 0)
-	_set_panel_variation(t, &"UpdateShaBadge", Color(0.239, 0.157, 0.090, 0.09), Color(0, 0, 0, 0), 4, 5, 1, 0)
+	_set_panel_variation(t, &"UpdateVerCard", Color("#f7efdc", 0.60), Color("#9a7738", 0.35), 2, 10, 7, 1)
+	for spec in [
+		[&"UpdateCommitCard", Color("#fffcf4", 0.74)],
+		[&"UpdateCommitCardEven", Color("#f6ecd4", 0.45)],
+		[&"UpdateCommitCardNew", Color("#d6a544", 0.14)],
+	]:
+		var row := _set_panel_variation(t, spec[0], spec[1], Color("#9a7738", 0.22), 0, 12, 8, 0)
+		row.border_width_bottom = 1
+		if spec[0] == &"UpdateCommitCardNew":
+			row.border_width_left = 3
+			row.border_color = Color("#b88424")
+	_set_panel_variation(t, &"UpdateShaBadge", Color("#ebdcba", 0.56), Color("#9a7738", 0.32), 2, 6, 1, 1)
 
 	# New Game Modal Chips, Hero Cards & Dossier
-	_set_panel_variation(t, &"SealChip", Color(0.549, 0.376, 0.110, 0.14), Color(0.604, 0.467, 0.220, 0.45), 999, 9, 2, 1)
-	_set_panel_variation(t, &"SealChipNavy", Color("#132846"), Color(0.784, 0.635, 0.345, 0.64), 999, 9, 2, 1)
-	_reg_grad_btn(t, &"HeroPickCard",
-		make_gradient_stylebox(Color("#fffdf6"), Color("#f0e2c2"), Color(0.486, 0.337, 0.141, 0.28), 10, 1, 0, 0, false, true, 8.0, 2.0, Color(0.141, 0.098, 0.055, 0.10)),
-		make_gradient_stylebox(Color("#fffdf7"), Color("#f5e5bd"), Color("#b48534"), 10, 1, 0, 0, false, true, 16.0, 6.0, Color(0.620, 0.435, 0.118, 0.22)),
-		null, INK_DARK, INK_DARK, ink_dis, 12, font_bold, empty_focus)
-	_reg_grad_btn(t, &"HeroPickCardActive",
-		make_gradient_stylebox(Color("#fff9ea"), Color("#f3da9e"), Color("#9e6d1c"), 10, 1, 0, 0, false, true, 20.0, 8.0, Color(0.518, 0.345, 0.071, 0.24)),
-		make_gradient_stylebox(Color("#fffbf0"), Color("#f7e3b2"), Color("#9e6d1c"), 10, 1, 0, 0, false, true, 22.0, 8.0, Color(0.518, 0.345, 0.071, 0.28)),
-		null, INK_DARK, INK_DARK, ink_dis, 12, font_bold, empty_focus)
-	var hhalo := StyleBoxFlat.new(); hhalo.draw_center = false; hhalo.border_color = Color(0.784, 0.596, 0.220, 0.42); hhalo.set_border_width_all(2); hhalo.set_corner_radius_all(12)
+	_set_panel_variation(t, &"SealChip", Color(0.549, 0.376, 0.110, 0.14), Color(0.604, 0.467, 0.220, 0.45), 2, 9, 2, 1)
+	_set_panel_variation(t, &"SealChipNavy", Color("#132846"), Color(0.784, 0.635, 0.345, 0.64), 2, 9, 2, 1)
+	_register_button(t, &"HeroPickCard", font_bold, 12, [INK_DARK, INK_DARK, ink_dis],
+		make_gradient_stylebox(Color("#fffdf6"), Color("#f0e2c2"), Color(0.486, 0.337, 0.141, 0.28), 2, 1, 0, 0, false, true, 8.0, 2.0, Color(0.141, 0.098, 0.055, 0.10)),
+		make_gradient_stylebox(Color("#fffdf7"), Color("#f5e5bd"), Color("#b48534"), 2, 1, 0, 0, false, true, 16.0, 6.0, Color(0.620, 0.435, 0.118, 0.22)), null)
+	_register_button(t, &"HeroPickCardActive", font_bold, 12, [INK_DARK, INK_DARK, ink_dis],
+		make_gradient_stylebox(Color("#fff9ea"), Color("#f3da9e"), Color("#9e6d1c"), 2, 1, 0, 0, false, true, 20.0, 8.0, Color(0.518, 0.345, 0.071, 0.24)),
+		make_gradient_stylebox(Color("#fffbf0"), Color("#f7e3b2"), Color("#9e6d1c"), 2, 1, 0, 0, false, true, 22.0, 8.0, Color(0.518, 0.345, 0.071, 0.28)), null)
+	var hhalo := StyleBoxFlat.new(); hhalo.draw_center = false; hhalo.border_color = Color(0.784, 0.596, 0.220, 0.42); hhalo.set_border_width_all(2); hhalo.set_corner_radius_all(2)
 	_reg_panel_sb(t, &"HeroPickHalo", hhalo, &"Panel")
-	var hring := StyleBoxFlat.new(); hring.draw_center = false; hring.border_color = Color(0.620, 0.427, 0.110, 0.35); hring.set_border_width_all(1); hring.set_corner_radius_all(7)
+	var hring := StyleBoxFlat.new(); hring.draw_center = false; hring.border_color = Color(0.620, 0.427, 0.110, 0.35); hring.set_border_width_all(1); hring.set_corner_radius_all(1)
 	_reg_panel_sb(t, &"HeroPickRing", hring, &"Panel")
-	_set_panel_variation(t, &"HeroPickTag", Color(0.063, 0.129, 0.220, 0.09), Color(0, 0, 0, 0), 999, 7, 2, 0)
-	_set_panel_variation(t, &"HeroPickTagActive", Color("#1a2f4d"), Color(0, 0, 0, 0), 999, 7, 2, 0)
-	_set_panel_variation(t, &"DossierInputBox", Color(1.0, 0.992, 0.973, 0.82), Color(0.604, 0.467, 0.220, 0.50), 7, 10, 4, 1)
-	_set_panel_variation(t, &"DossierInputBoxFocus", Color(1.0, 0.992, 0.973, 0.92), GOLD_MID, 7, 10, 4, 1, [4.0, 0.0, Color(0.784, 0.635, 0.345, 0.38)])
+	_set_panel_variation(t, &"HeroPickTag", Color(0.063, 0.129, 0.220, 0.09), Color(0, 0, 0, 0), 2, 7, 2, 0)
+	_set_panel_variation(t, &"HeroPickTagActive", Color("#1a2f4d"), Color(0, 0, 0, 0), 2, 7, 2, 0)
+	_set_panel_variation(t, &"DossierInputBox", Color(1.0, 0.992, 0.973, 0.82), Color(0.604, 0.467, 0.220, 0.50), 5, 10, 4, 1)
+	_set_panel_variation(t, &"DossierInputBoxFocus", Color(1.0, 0.992, 0.973, 0.92), GOLD_MID, 5, 10, 4, 1, [4.0, 0.0, Color(0.784, 0.635, 0.345, 0.38)])
 	var dq_sb := StyleBoxFlat.new(); dq_sb.bg_color = Color(0.922, 0.863, 0.729, 0.40); dq_sb.border_color = Color("#b58534"); dq_sb.border_width_left = 3
-	dq_sb.corner_radius_top_right = 8; dq_sb.corner_radius_bottom_right = 8
+	dq_sb.corner_radius_top_right = 6; dq_sb.corner_radius_bottom_right = 6
 	dq_sb.content_margin_left = 14; dq_sb.content_margin_right = 12; dq_sb.content_margin_top = 9; dq_sb.content_margin_bottom = 9
 	_reg_panel_sb(t, &"DossierQuoteBox", dq_sb)
 
@@ -2201,8 +2458,8 @@ static func _register_feature_variations(t: Theme, font_bold: Font, font_reg: Fo
 	_reg_panel_sb(t, &"DuelCard", make_gradient_stylebox(PARCHMENT_BG, PARCHMENT_PANEL, GOLD_MID, 10, 1, 12, 10, false, true, 24.0, 8.0, Color(0, 0, 0, 0.45)))
 	_reg_panel_sb(t, &"DuelCardRound", make_gradient_stylebox(PARCHMENT_BG, PARCHMENT_PANEL, GOLD_MID, 10, 1, 14, 8, false, true, 24.0, 8.0, Color(0, 0, 0, 0.45)))
 	_reg_panel_sb(t, &"DuelCardFooter", make_gradient_stylebox(PARCHMENT_BG, PARCHMENT_PANEL, GOLD_MID, 10, 1, 10, 8, false, true, 24.0, 8.0, Color(0, 0, 0, 0.45)))
-	_reg_panel_sb(t, &"DuelStageEnemy", make_gradient_stylebox(PARCHMENT_BG, PARCHMENT_PANEL, Color(0.77, 0.28, 0.24, 0.65), 14, 2, 12, 12, false, true, 42.0, 18.0, Color(0.016, 0.035, 0.071, 0.55)))
-	_reg_panel_sb(t, &"DuelStageHero", make_gradient_stylebox(PARCHMENT_BG, PARCHMENT_PANEL, Color(0.22, 0.62, 0.42, 0.65), 14, 2, 12, 12, false, true, 42.0, 18.0, Color(0.016, 0.035, 0.071, 0.55)))
+	_reg_panel_sb(t, &"DuelStageEnemy", make_gradient_stylebox(PARCHMENT_BG, PARCHMENT_PANEL, Color(0.77, 0.28, 0.24, 0.65), 0, 2, 12, 12, false, true, 42.0, 18.0, Color(0.016, 0.035, 0.071, 0.55)))
+	_reg_panel_sb(t, &"DuelStageHero", make_gradient_stylebox(PARCHMENT_BG, PARCHMENT_PANEL, Color(0.22, 0.62, 0.42, 0.65), 0, 2, 12, 12, false, true, 42.0, 18.0, Color(0.016, 0.035, 0.071, 0.55)))
 	_reg_panel_sb(t, &"DuelPhaseAtk", make_gradient_stylebox(Color("#9d2e2e"), Color("#7b1e1e"), Color(0.922, 0.698, 0.471, 0.45), 7, 1, 10, 6, false, true))
 	_reg_panel_sb(t, &"DuelPhaseDef", make_gradient_stylebox(Color("#1f4678"), Color("#142f52"), Color(0.604, 0.761, 0.941, 0.45), 7, 1, 10, 6, false, true))
 	_reg_panel_sb(t, &"DuelClashHit", make_gradient_stylebox(Color("#d64538"), Color("#9b2319"), Color(1.0, 0.831, 0.659, 0.55), 18, 1, 22, 8, false, true, 28.0, 10.0, Color(0, 0, 0, 0.50)))
@@ -2211,14 +2468,12 @@ static func _register_feature_variations(t: Theme, font_bold: Font, font_reg: Fo
 	_reg_panel_sb(t, &"DuelClashIdle", make_gradient_stylebox(Color(0.047, 0.078, 0.133, 0.76), Color(0.035, 0.060, 0.105, 0.82), Color(0.886, 0.729, 0.439, 0.45), 18, 1, 20, 8, false, false, 24.0, 8.0, Color(0, 0, 0, 0.45)))
 	_reg_panel_sb(t, &"DuelMovePillAtk", make_gradient_stylebox(Color("#c94638"), Color("#94261c"), Color(1.0, 0.808, 0.698, 0.45), 14, 1, 14, 4, false, true, 14.0, 6.0, Color(0, 0, 0, 0.40)))
 	_reg_panel_sb(t, &"DuelMovePillDef", make_gradient_stylebox(Color("#2d6fa3"), Color("#1d4a70"), Color(0.729, 0.878, 1.0, 0.45), 14, 1, 14, 4, false, true, 14.0, 6.0, Color(0, 0, 0, 0.40)))
-	_reg_grad_btn(t, &"DuelMoveBtn",
-		make_gradient_stylebox(Color("#fffdf8"), Color("#f5e9ce"), Color(0.604, 0.467, 0.220, 0.48), 8, 1, 0, 0, false, true),
-		make_gradient_stylebox(Color("#fff9ea"), Color("#f1d698"), Color("#9e6d1c"), 8, 1, 0, 0, false, true, 12.0, 4.0, Color(0.424, 0.275, 0.055, 0.20)),
-		null, INK_DARK, INK_DARK, ink_dis, 14, font_bold, empty_focus)
-	_reg_grad_btn(t, &"DuelMoveBtnActive",
-		make_gradient_stylebox(Color("#fff9ea"), Color("#f1d698"), Color("#9e6d1c"), 8, 2, 0, 0, false, true, 12.0, 4.0, Color(0.424, 0.275, 0.055, 0.24)),
-		make_gradient_stylebox(Color("#fffbf0"), Color("#f4dc9f"), Color("#9e6d1c"), 8, 2, 0, 0, false, true, 14.0, 4.0, Color(0.424, 0.275, 0.055, 0.28)),
-		null, INK_DARK, INK_DARK, ink_dis, 14, font_bold, empty_focus)
+	_register_button(t, &"DuelMoveBtn", font_bold, 14, [INK_DARK, INK_DARK, ink_dis],
+		make_gradient_stylebox(Color("#fffdf8"), Color("#f5e9ce"), Color(0.604, 0.467, 0.220, 0.48), 6, 1, 0, 0, false, true),
+		make_gradient_stylebox(Color("#fff9ea"), Color("#f1d698"), Color("#9e6d1c"), 6, 1, 0, 0, false, true, 12.0, 4.0, Color(0.424, 0.275, 0.055, 0.20)), null)
+	_register_button(t, &"DuelMoveBtnActive", font_bold, 14, [INK_DARK, INK_DARK, ink_dis],
+		make_gradient_stylebox(Color("#fff9ea"), Color("#f1d698"), Color("#9e6d1c"), 6, 2, 0, 0, false, true, 12.0, 4.0, Color(0.424, 0.275, 0.055, 0.24)),
+		make_gradient_stylebox(Color("#fffbf0"), Color("#f4dc9f"), Color("#9e6d1c"), 6, 2, 0, 0, false, true, 14.0, 4.0, Color(0.424, 0.275, 0.055, 0.28)), null)
 	_set_panel_variation(t, &"DuelMoveCap", Color(0.094, 0.180, 0.306, 0.12), Color(0.094, 0.180, 0.306, 0.35), 5, 0, 0, 1)
 	_set_panel_variation(t, &"DuelMoveCapActive", Color("#1a2f4d"), Color("#1a2f4d"), 5, 0, 0, 1)
 	_set_panel_variation(t, &"DuelBarTrack", Color(0.27, 0.19, 0.09, 0.16), Color(0.47, 0.35, 0.16, 0.45), 999, 1, 1, 1)

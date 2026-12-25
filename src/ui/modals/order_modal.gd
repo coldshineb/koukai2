@@ -51,7 +51,7 @@ static func open(
 		btn.text = ""
 		var hb := HBoxContainer.new()
 		hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		hb.offset_left = 12; hb.offset_right = -12; hb.offset_top = 4; hb.offset_bottom = -4
+		hb.offset_left = 16; hb.offset_right = -12; hb.offset_top = 4; hb.offset_bottom = -4
 		hb.alignment = BoxContainer.ALIGNMENT_CENTER
 		hb.add_theme_constant_override("separation", 8)
 		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -62,6 +62,7 @@ static func open(
 		ll.add_theme_font_size_override("font_size", 14)
 		ll.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
 		ll.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.set_meta("row_title", ll)
 		hb.add_child(ll)
 		if meta_txt == "›":
 			var rl := Label.new()
@@ -74,6 +75,7 @@ static func open(
 		elif not meta_txt.is_empty():
 			var mp := Uw2WorkbenchShell.make_pill(meta_txt, meta_tone)
 			mp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			btn.set_meta("row_pill", mp)
 			hb.add_child(mp)
 		btn.add_child(hb)
 		btn.mouse_entered.connect(func() -> void:

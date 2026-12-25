@@ -282,7 +282,7 @@ static func _build_toolbar(sh: Uw2WorkbenchShell, entries: Array[Dictionary], st
 	sort_pop.theme_type_variation = &"SortPopoverPanel"
 	var sort_grid := GridContainer.new()
 	sort_grid.columns = 2
-	sort_grid.custom_minimum_size = Vector2(204, 0)
+	sort_grid.custom_minimum_size = Vector2(206, 0)
 	sort_grid.add_theme_constant_override("h_separation", 4)
 	sort_grid.add_theme_constant_override("v_separation", 4)
 	sort_pop.add_child(sort_grid)
@@ -294,6 +294,7 @@ static func _build_toolbar(sh: Uw2WorkbenchShell, entries: Array[Dictionary], st
 		ob.focus_mode = Control.FOCUS_NONE
 		ob.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ob.custom_minimum_size.y = 28
 		ob.theme_type_variation = &"SortOptBtn"
 		Uw2Theme.set_interactive_cursor(ob, true)
 		ob.pressed.connect(func() -> void:
@@ -368,13 +369,12 @@ static func _render_detail_card(
 		ok_btn.text = "确认选择"
 		return
 
-	var card := Uw2WorkbenchShell.make_action_box(10)
-	var cb: VBoxContainer = card["box"]
+	var cb: VBoxContainer = detail_wrap
 
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	head.alignment = BoxContainer.ALIGNMENT_BEGIN
-	var ava := Uw2WorkbenchShell.make_person_portrait(art, st, int(active["pid"]), 64, 80)
+	var ava := Uw2WorkbenchShell.make_person_portrait(art, st, int(active["pid"]), 64, 80, 5)
 	ava.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	head.add_child(ava)
 
@@ -441,13 +441,12 @@ static func _render_detail_card(
 		sk_flow.add_child(Uw2WorkbenchShell.make_skill_pill(str(skd["label"]), bool(skd["owned"])))
 	cb.add_child(sk_flow)
 
-	detail_wrap.add_child(card["panel"])
 	if blocked:
 		ok_btn.disabled = true
-		ok_btn.text = "不可任用（现任船长）"
+		ok_btn.text = "不可任用"
 	else:
 		ok_btn.disabled = false
-		ok_btn.text = "确认选择 · %s" % str(active["shortName"])
+		ok_btn.text = "确认选择"
 
 static func _build_person_row(
 	art: Uw2ArtRegistry,
@@ -472,11 +471,11 @@ static func _build_person_row(
 
 	var hb := HBoxContainer.new()
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hb.offset_left = 9; hb.offset_right = -9
+	hb.offset_left = 16; hb.offset_right = -9
 	hb.add_theme_constant_override("separation", 9)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(Uw2WorkbenchShell.make_person_portrait(art, st, int(e["pid"]), 34, 43))
+	hb.add_child(Uw2WorkbenchShell.make_person_portrait(art, st, int(e["pid"]), 34, 43, 5))
 
 	var mid := VBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -509,7 +508,9 @@ static func _build_person_row(
 	tag_line.add_theme_constant_override("separation", 4)
 	tag_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var role_txt := ("%s·%s" % [str(e["roleLabel"]), str(e["shipName"])]) if not str(e["shipName"]).is_empty() else str(e["roleLabel"])
-	tag_line.add_child(_make_compact_role_pill(role_txt, bool(e["isOfficer"])))
+	var role_pill := _make_compact_role_pill(role_txt, bool(e["isOfficer"]))
+	btn.set_meta("row_title", nm_l)
+	tag_line.add_child(role_pill)
 	var ssk: Array = e["shortSkills"]
 	if not ssk.is_empty():
 		for sk_nm in ssk:
@@ -583,33 +584,28 @@ static func open(
 
 	var split := Uw2WorkbenchShell.make_split(0.48)
 	split.add_theme_constant_override("separation", 12)
+	var lp := Uw2WorkbenchShell.make_titled_panel("可选人物", null, false, 0, true)
+	var lp_panel: PanelContainer = lp["panel"]
+	lp_panel.size_flags_stretch_ratio = 0.96
 	var sc_l := Uw2WorkbenchShell.make_list_scroll()
 	var list_scroll: ScrollContainer = sc_l["scroll"]
-	list_scroll.size_flags_stretch_ratio = 0.96
 	var list_box: VBoxContainer = sc_l["list"]
-	list_box.add_theme_constant_override("separation", 5)
+	lp["box"].add_child(list_scroll)
 
-	var detail_sc := ScrollContainer.new()
-	detail_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	detail_sc.size_flags_stretch_ratio = 1.04
-	detail_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var detail_wrap := VBoxContainer.new()
-	detail_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail_wrap.add_theme_constant_override("separation", 8)
-	detail_sc.add_child(detail_wrap)
+	var rp := Uw2WorkbenchShell.make_titled_panel("人物详情", null, false, 8)
+	var rp_panel: PanelContainer = rp["panel"]
+	rp_panel.size_flags_stretch_ratio = 1.04
+	var detail := Uw2WorkbenchShell.make_list_scroll(10)
+	var detail_wrap: VBoxContainer = detail["list"]
+	rp["box"].add_child(detail["scroll"])
 
-	split.add_child(list_scroll)
-	split.add_child(detail_sc)
+	split.add_child(lp_panel)
+	split.add_child(rp_panel)
 	sh.body_vbox.add_child(split)
 
-	var cancel_btn := Button.new()
-	cancel_btn.text = "取消"
-	Uw2WorkbenchShell.style_btn(cancel_btn, false)
+	var cancel_btn := Uw2WorkbenchShell.make_action_button("取消", false)
 	cancel_btn.pressed.connect(func() -> void: finish.call(-1))
-	var ok_btn := Button.new()
-	ok_btn.text = "确认选择"
-	Uw2WorkbenchShell.style_btn(ok_btn, true)
+	var ok_btn := Uw2WorkbenchShell.make_action_button("确认选择")
 	ok_btn.pressed.connect(func() -> void:
 		var idx := int(state["selected_index"])
 		if idx >= 0 and idx < entries.size() and not bool(is_blocked.call(entries[idx])):

@@ -368,7 +368,7 @@ func _build_top_fighter_card(is_enemy: bool) -> Dictionary:
 	hb.add_theme_constant_override("separation", 12)
 	card.add_child(hb)
 
-	var pf_d := Uw2Theme.make_framed_image(null, Vector2(52, 64), 6, 2, Uw2Theme.GOLD_MID)
+	var pf_d := Uw2Theme.make_framed_image(null, Vector2(52, 64), 2, 2, Uw2Theme.GOLD_MID)
 	var port_fr: PanelContainer = pf_d["frame"]
 	var port: TextureRect = pf_d["img"]
 
@@ -444,7 +444,7 @@ func _build_stage_fighter(is_enemy: bool) -> Dictionary:
 	var box := PanelContainer.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	box.theme_type_variation = &"DuelStageEnemy" if is_enemy else &"DuelStageHero"
-	var p_d := Uw2Theme.make_framed_image(null, Vector2(112, 136) if dc else Vector2(144, 176), 10, 0, Color(0, 0, 0, 0), Uw2Theme.NAVY_PANEL)
+	var p_d := Uw2Theme.make_framed_image(null, Vector2(112, 136) if dc else Vector2(144, 176), 6, 0, Color.TRANSPARENT, Uw2Theme.NAVY_PANEL)
 	var port: TextureRect = p_d["img"]
 	box.add_child(p_d["frame"])
 	shake.add_child(box)

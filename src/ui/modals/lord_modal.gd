@@ -102,9 +102,9 @@ static func run_lord(parent: Control, cmd: Uw2CommandsLogic, on_panels: Callable
 	var htitle := Label.new(); htitle.text = hero_name if not hero_name.is_empty() else hdr_pair[0]
 	htitle.add_theme_font_size_override("font_size", 13); htitle.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	mcol.add_child(htitle)
-	mcol.add_child(Uw2WorkbenchShell.make_kv_row("金块", _fmt_num(bars_v), Uw2Theme.SECTION_GOLD))
+	mcol.add_child(Uw2WorkbenchShell.make_kv_row("金块", _fmt_num(bars_v), Uw2Theme.SECTION_GOLD, "", Uw2UiIcons.res_icon("ingot")))
 	mcol.add_child(Uw2WorkbenchShell.make_dashed_divider())
-	mcol.add_child(Uw2WorkbenchShell.make_kv_row("金币", _fmt_num(coins_v), Uw2Theme.SECTION_GOLD))
+	mcol.add_child(Uw2WorkbenchShell.make_kv_row("金币", _fmt_num(coins_v), Uw2Theme.SECTION_GOLD, "", Uw2UiIcons.res_icon("coin")))
 	top_h.add_child(mcol)
 	top_ab["box"].add_child(top_h)
 	left.add_child(top_ab["panel"])
@@ -115,13 +115,14 @@ static func run_lord(parent: Control, cmd: Uw2CommandsLogic, on_panels: Callable
 	fh.add_theme_font_override("font", Uw2Theme.build_font(true))
 	fh.add_theme_font_size_override("font_size", 12); fh.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	fb.add_child(fh)
+	var fame_icons := ["scale", "swords", "spyglass"]
 	var fame_vals := [int(hd.get("tradeFame", 0)), int(hd.get("pirateFame", 0)), int(hd.get("adventureFame", 0))]
 	for i in range(3):
 		var flbl := Uw2TextUtil.clean_text(str(lab[i])) if i < lab.size() else ""
 		var val := int(fame_vals[i])
 		var item_v := VBoxContainer.new(); item_v.add_theme_constant_override("separation", 4)
-		item_v.add_child(Uw2WorkbenchShell.make_kv_row(flbl, _fmt_num(val)))
-		item_v.add_child(Uw2WorkbenchShell.make_bar(clampf(float(val) / float(Uw2Flags.MAX_FAME), 0.0, 1.0), "", 7))
+		item_v.add_child(Uw2WorkbenchShell.make_kv_row(flbl, _fmt_num(val), Uw2Theme.INK_DARK, "", Uw2UiIcons.res_icon(fame_icons[i])))
+		item_v.add_child(Uw2WorkbenchShell.make_bar(clampf(float(val) / float(Uw2Flags.MAX_FAME), 0.0, 1.0), "", 9))
 		fb.add_child(item_v)
 	left.add_child(fame_ab["panel"])
 
@@ -140,11 +141,10 @@ static func run_lord(parent: Control, cmd: Uw2CommandsLogic, on_panels: Callable
 		var diff_txt := ("+%d" % diff) if diff > 0 else str(diff)
 		var col := Uw2Theme.SUCCESS_GREEN if v >= 100 else Uw2Theme.DANGER_RED
 		var item_v := VBoxContainer.new(); item_v.add_theme_constant_override("separation", 4)
-		item_v.add_child(Uw2WorkbenchShell.make_kv_row(str(Uw2NameCatalog.COUNTRIES[i]), diff_txt, col))
-		item_v.add_child(Uw2WorkbenchShell.make_bar(clampf(float(v) / 200.0, 0.0, 1.0), "green" if v >= 100 else "red", 7))
+		item_v.add_child(Uw2WorkbenchShell.make_kv_row(str(Uw2NameCatalog.COUNTRIES[i]), diff_txt, col, "", Uw2UiIcons.nation_crest(i), 18))
+		item_v.add_child(Uw2WorkbenchShell.make_bar(clampf(float(v) / 200.0, 0.0, 1.0), "green" if v >= 100 else "red", 9))
 		rb.add_child(item_v)
 
 	split.add_child(left); split.add_child(right_ab["panel"])
 	root.add_child(split)
 	return shell
-

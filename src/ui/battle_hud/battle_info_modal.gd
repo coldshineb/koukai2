@@ -26,7 +26,7 @@ static func _make_section_head(title_t: String, cnt_v: int, tone_s: String) -> H
 static func _fill_rich_ship_row(card: Button, title_t: String, sub_t: String, right_top: String, right_bot: String, pills: Array) -> void:
 	var mg := MarginContainer.new(); mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mg.add_theme_constant_override("margin_left", 12); mg.add_theme_constant_override("margin_right", 12)
+	mg.add_theme_constant_override("margin_left", 16); mg.add_theme_constant_override("margin_right", 12)
 	mg.add_theme_constant_override("margin_top", 7); mg.add_theme_constant_override("margin_bottom", 7)
 	var hr := HBoxContainer.new(); hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hr.add_theme_constant_override("separation", 10); hr.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -56,7 +56,7 @@ static func _fill_rich_ship_row(card: Button, title_t: String, sub_t: String, ri
 static func _fill_portrait_row(art: Uw2ArtRegistry, st: Uw2GameState, card: Button, pid: int, title_t: String, faction_t: String, is_ally_p: bool, sub_t: String) -> void:
 	var mg := MarginContainer.new(); mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mg.add_theme_constant_override("margin_left", 10); mg.add_theme_constant_override("margin_right", 10)
+	mg.add_theme_constant_override("margin_left", 16); mg.add_theme_constant_override("margin_right", 10)
 	mg.add_theme_constant_override("margin_top", 6); mg.add_theme_constant_override("margin_bottom", 6)
 	var hr := HBoxContainer.new(); hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hr.add_theme_constant_override("separation", 10); hr.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -143,7 +143,7 @@ static func _collect_roster(st: Uw2GameState, b: Uw2BattleScene) -> Dictionary:
 			continue
 		var cap_sl := Uw2WorldHelpers.ship_slot_by_ref(st, int(b.combat.ship(int(b_own)).get("slotRef", 0)))
 		var cap_sn := Uw2TextUtil.clean_text(str(st.ship(int(cap_sl.get("ship", 0))).get("name", "")))
-		var lbl_sn := ("旗舰·" + cap_sn) if int(b_own) == own_flag_ptr else cap_sn
+		var lbl_sn := ("旗舰 " + cap_sn) if int(b_own) == own_flag_ptr else cap_sn
 		if not own_cmd_ships.has(cap_ref):
 			own_cmd_ships[cap_ref] = []
 		(own_cmd_ships[cap_ref] as Array).append(lbl_sn)
@@ -154,7 +154,7 @@ static func _collect_roster(st: Uw2GameState, b: Uw2BattleScene) -> Dictionary:
 		var r_idx := int(p.get("role", 6))
 		var base_r := Uw2TextUtil.clean_text(str(roles[r_idx])) if r_idx >= 0 and r_idx < roles.size() else ""
 		var cmd_list: Array = own_cmd_ships.get(pid_c, [])
-		var r_lbl := "提督" if pid_c == hero_id else ((("%s·舰长" % base_r) if not base_r.is_empty() else "舰长") if not cmd_list.is_empty() else (base_r if not base_r.is_empty() else "航海士"))
+		var r_lbl := "提督" if pid_c == hero_id else ((("%s 舰长" % base_r) if not base_r.is_empty() else "舰长") if not cmd_list.is_empty() else (base_r if not base_r.is_empty() else "航海士"))
 		var ship_title := "、".join(cmd_list) if not cmd_list.is_empty() else ""
 		people_map[pid_c] = {"id": pid_c, "ally": true, "ownCrew": true, "short": "我方", "role": r_lbl, "fleetLabel": "%s 舰队" % hero_fn, "shipTitle": ship_title}
 	for fobj in fleets:
@@ -163,7 +163,7 @@ static func _collect_roster(st: Uw2GameState, b: Uw2BattleScene) -> Dictionary:
 		var flag_t := ""
 		if not f_ships.is_empty():
 			var f_sl := Uw2WorldHelpers.ship_slot_by_ref(st, int(b.combat.ship(int(f_ships[0])).get("slotRef", 0)))
-			flag_t = "旗舰·%s" % Uw2TextUtil.clean_text(str(st.ship(int(f_sl.get("ship", 0))).get("name", "")))
+			flag_t = "旗舰 %s" % Uw2TextUtil.clean_text(str(st.ship(int(f_sl.get("ship", 0))).get("name", "")))
 		if people_map.has(aid):
 			people_map[aid]["role"] = "提督"
 			if str(people_map[aid].get("shipTitle", "")).is_empty() and not flag_t.is_empty():
@@ -192,6 +192,7 @@ static func _collect_roster(st: Uw2GameState, b: Uw2BattleScene) -> Dictionary:
 static func _render_orders_tab(st: Uw2GameState, b: Uw2BattleScene, own_ships: Array) -> ScrollContainer:
 	var sc_o := Uw2WorkbenchShell.make_list_scroll()
 	var ol: VBoxContainer = sc_o["list"]
+	ol.add_theme_constant_override("separation", 8)
 	var fl_id := int(own_ships[0]) if not own_ships.is_empty() else 0
 	var s_it := fl_id
 	var cnt_o := 0
@@ -226,13 +227,13 @@ static func _render_orders_tab(st: Uw2GameState, b: Uw2BattleScene, own_ships: A
 					var t_id := int(sh.get("targetId", 0))
 					var ta := int(b.combat.ship(t_id).get("affiliation", 0))
 					var stg := "敌援" if (ta & Uw2BattleState.Affiliation["REINFORCEMENT_SLOT"]) != 0 else "敌"
-					right_grp.add_child(Uw2WorkbenchShell.make_pill("目标：%s·%s" % [stg, Uw2TextUtil.clean_text(_ship_slot_label(ta & Uw2BattleState.Affiliation["INDEX_MASK"]))], "err"))
+					right_grp.add_child(Uw2WorkbenchShell.make_pill("目标 %s %s" % [stg, Uw2TextUtil.clean_text(_ship_slot_label(ta & Uw2BattleState.Affiliation["INDEX_MASK"]))], "err"))
 				else:
 					right_grp.add_child(Uw2WorkbenchShell.make_pill("委任"))
 			tr.add_child(right_grp)
 			ab["box"].add_child(tr)
 			ab["box"].add_child(Uw2WorkbenchShell.make_divider())
-			ab["box"].add_child(Uw2Theme.make_label("耐久 %d/%d · 水手 %d/%d · 弹药 %d · 战力 %d" % [
+			ab["box"].add_child(Uw2Theme.make_label("耐久 %d/%d  水手 %d/%d  弹药 %d  战力 %d" % [
 				int(slot.get("durability", 0)), int(slot.get("maxDurability", 0)),
 				int(slot.get("crew", 0)), int(srec.get("maxCrew", 0)),
 				int(sh.get("ammo", 0)), int(sh.get("power", 0)),
@@ -240,7 +241,7 @@ static func _render_orders_tab(st: Uw2GameState, b: Uw2BattleScene, own_ships: A
 			ol.add_child(ab["panel"])
 		s_it = int(b.combat.ship(s_it).get("nextShipId", 0))
 	if cnt_o == 0:
-		ol.add_child(Uw2Theme.make_label("当前无存活船只", 13, false, Uw2Theme.INK_MUTED))
+		ol.add_child(Uw2WorkbenchShell.make_empty_box("当前无存活船只"))
 	return sc_o["scroll"]
 
 static func _render_ship_detail(
@@ -302,8 +303,9 @@ static func _render_ship_detail(
 	var kv_rows: Array = []
 	if not fobj.is_empty(): kv_rows.append(["所属舰队", Uw2WorldHelpers.person_full_name_by_id(st, int(fobj["admiral"])), Uw2Theme.INK_DARK])
 	kv_rows.append(["船长", Uw2WorldHelpers.person_full_name_by_id(st, int(sh.get("captainRef", 0))), Uw2Theme.INK_DARK])
-	kv_rows.append(["火炮", ("%s · %d/%d 门%s" % [c_name, int(slot.get("guns", 0)), int(ship.get("maxGuns", 0)), ("（重 %d）" % g_wt) if g_wt > 0 else ""]) if c_idx > 0 else c_name, Uw2Theme.INK_DARK])
-	kv_rows.append(["射程", str(int(sh.get("range", 0))), Uw2Theme.INK_DARK])
+	kv_rows.append(["火炮", ("%s %d/%d 门%s" % [c_name, int(slot.get("guns", 0)), int(ship.get("maxGuns", 0)), ("（重 %d）" % g_wt) if g_wt > 0 else ""]) if c_idx > 0 else c_name, Uw2Theme.INK_DARK])
+	if not speed_val.is_empty():
+		kv_rows.append(["射程", str(int(sh.get("range", 0))), Uw2Theme.INK_DARK])
 	var min_c := int(ty.get("minCrew", 1))
 	kv_rows.append(["必要水手", "%d 名" % min_c, Uw2Theme.NOTICE_DANGER_TITLE if int(slot.get("crew", 0)) < min_c else Uw2Theme.INK_DARK])
 	if hero_slot_by_ref.has(s_ref):
@@ -313,7 +315,7 @@ static func _render_ship_detail(
 		var w_c := int(int(cs.get("lookRatio", 50)) * tot_c / 100)
 		@warning_ignore("integer_division")
 		var d_c := int(int(cs.get("navRatio", 25)) * tot_c / 100)
-		kv_rows.append(["水手分工", "驾驶 %d · 瞭望 %d · 甲板 %d" % [d_c, w_c, maxi(0, tot_c - w_c - d_c)], Uw2Theme.INK_DARK])
+		kv_rows.append(["水手分工", "驾驶 %d  瞭望 %d  甲板 %d" % [d_c, w_c, maxi(0, tot_c - w_c - d_c)], Uw2Theme.INK_DARK])
 	for ki in range(kv_rows.size()):
 		if ki > 0:
 			lb.add_child(Uw2WorkbenchShell.make_dashed_divider())
@@ -384,6 +386,9 @@ static func _render_fleet_detail(
 	sum_ab["box"].add_child(sh_r); det.add_child(sum_ab["panel"])
 
 	det.add_child(_make_section_head("舰队舰船", chain.size(), "ok" if bool(fo_sel["ally"]) else "err"))
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 0)
+	det.add_child(rows)
 	var own_ships: Array = roster["own_ships"]
 	var other_ships: Array = roster["other_ships"]
 	var flag_ptr := int(chain[0]) if not chain.is_empty() else 0
@@ -404,8 +409,8 @@ static func _render_fleet_detail(
 				state["tab"] = 2; state["sel"][2] = other_ships.find(b_ptr); state["filter"][2] = "all"; on_redraw.call()
 		)
 		srow.set_meta("uw2_nav_skip", true)
-		_fill_rich_ship_row(srow, Uw2TextUtil.clean_text(str(srec.get("name", ""))), "%s · 耐久 %d/%d · 水手 %d/%d · 炮 %d" % [tname_s, int(sl.get("durability", 0)), int(sl.get("maxDurability", 0)), int(sl.get("crew", 0)), int(srec.get("maxCrew", 0)), int(sl.get("guns", 0))], "转%d · 推%d" % [int(sl.get("turn", 0)), int(sl.get("propulsion", 0))], "弹药 %d" % int(s_d.get("ammo", 0)), pills_s)
-		det.add_child(srow)
+		_fill_rich_ship_row(srow, Uw2TextUtil.clean_text(str(srec.get("name", ""))), tname_s, "耐久 %d/%d" % [int(sl.get("durability", 0)), int(sl.get("maxDurability", 0))], "水手 %d/%d" % [int(sl.get("crew", 0)), int(srec.get("maxCrew", 0))], pills_s)
+		rows.add_child(srow)
 
 static func _render_person_detail(
 	st: Uw2GameState, art: Uw2ArtRegistry, hero_id: int,
@@ -547,6 +552,7 @@ static func open(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b:
 		var sc_l := Uw2WorkbenchShell.make_list_scroll(); var lst: VBoxContainer = sc_l["list"]
 		var rp := Uw2WorkbenchShell.make_pane("", 1.38)
 		var sc_r := Uw2WorkbenchShell.make_list_scroll(); var det: VBoxContainer = sc_r["list"]
+		det.add_theme_constant_override("separation", 10)
 		rp["root"].add_child(sc_r["scroll"])
 
 		var all_items: Array = fleets if t_idx == 0 else (own_ships if t_idx == 1 else (other_ships if t_idx == 2 else people_list))
@@ -592,7 +598,7 @@ static func open(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b:
 		state["sel"][t_idx] = sel_i
 
 		if visible_indices.is_empty():
-			det.add_child(Uw2Theme.make_label("无对应条目", 13, false, Uw2Theme.INK_MUTED))
+			det.add_child(Uw2WorkbenchShell.make_empty_box("无对应条目"))
 		else:
 			var ally_grp: Array[int] = []
 			var enemy_grp: Array[int] = []
@@ -618,7 +624,7 @@ static func open(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b:
 							var sl_r := Uw2WorldHelpers.ship_slot_by_ref(st, int(sd_r.get("slotRef", 0)))
 							if int(sl_r.get("durability", 0)) > 0 and (int(sd_r.get("orders", 0)) & Uw2BattleState.ShipOrder["OUT"]) == 0: alv_r += 1
 							tc_r += int(sl_r.get("crew", 0)); tg_r += int(sl_r.get("guns", 0))
-						_fill_portrait_row(art, st, card, aid_r, "%s 舰队" % Uw2WorldHelpers.person_full_name_by_id(st, aid_r), str(fo["short"]), bool(fo["ally"]), "%d/%d艘 · 水手 %d · 炮 %d" % [alv_r, ch_r.size(), tc_r, tg_r])
+						_fill_portrait_row(art, st, card, aid_r, "%s 舰队" % Uw2WorldHelpers.person_full_name_by_id(st, aid_r), str(fo["short"]), bool(fo["ally"]), "%d/%d 艘" % [alv_r, ch_r.size()])
 					elif t_idx == 1 or t_idx == 2:
 						var b_ptr := int(all_items[i_cap])
 						var sh := b.combat.ship(b_ptr)
@@ -632,12 +638,12 @@ static func open(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b:
 						if t_idx == 2 and other_has_allies: pills_r.append([str(fo_r.get("short", "敌方")), "ok" if bool(fo_r.get("ally", false)) else "err"])
 						if not fo_r.is_empty() and not (fo_r["ships"] as Array).is_empty() and int(fo_r["ships"][0]) == b_ptr: pills_r.append(["旗舰", "gold"])
 						if str(st_r["text"]) != "在战场": pills_r.append([str(st_r["text"]), str(st_r["tone"])])
-						_fill_rich_ship_row(card, Uw2TextUtil.clean_text(str(srec.get("name", ""))), "%s · 耐久 %d/%d · 水手 %d" % [tname_r, int(sl.get("durability", 0)), int(sl.get("maxDurability", 0)), int(sl.get("crew", 0))], "炮 %d" % int(sl.get("guns", 0)), "战力 %d" % int(sh.get("power", 0)), pills_r)
+						_fill_rich_ship_row(card, Uw2TextUtil.clean_text(str(srec.get("name", ""))), tname_r, "耐 %d/%d" % [int(sl.get("durability", 0)), int(sl.get("maxDurability", 0))], "战力 %d" % int(sh.get("power", 0)), pills_r)
 					else:
 						var pe: Dictionary = people_list[i_cap]
 						var p_r := st.person(int(pe["id"]))
 						var st_p := str(pe.get("shipTitle", ""))
-						var sub_p := "%s · %s" % [str(pe["role"]), st_p if not st_p.is_empty() else ("航海Lv.%d · 战Lv.%d" % [int(p_r.get("navLevel", 1)), int(p_r.get("battleLevel", 1))])]
+						var sub_p := "%s  %s" % [str(pe["role"]), st_p] if not st_p.is_empty() else str(pe["role"])
 						_fill_portrait_row(art, st, card, int(pe["id"]), Uw2WorldHelpers.person_full_name_by_id(st, int(pe["id"])), str(pe["short"]), bool(pe["ally"]), sub_p)
 					lst.add_child(card)
 

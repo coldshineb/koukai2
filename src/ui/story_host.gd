@@ -83,7 +83,7 @@ func _ready() -> void:
 	_stage_bg_wrap.offset_top = 64
 	_stage_bg_wrap.visible = false
 	_stage_bg_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bg_f := Uw2Theme.make_framed_image(null, Vector2(408, 336), 10, 2, Uw2Theme.GOLD_MID, Color(0.03, 0.05, 0.10, 0.94), TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 0, true)
+	var bg_f := Uw2Theme.make_framed_image(null, Vector2(408, 336), 0, 2, Uw2Theme.GOLD_MID, Uw2Theme.STAGE_BACKDROP, TextureRect.STRETCH_KEEP_ASPECT_CENTERED, 0, true)
 	_stage_bg_img = bg_f["img"]
 	_stage_bg_wrap.add_child(bg_f["frame"])
 	add_child(_stage_bg_wrap)
@@ -102,7 +102,7 @@ func _ready() -> void:
 	_cg_wrap.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_cg_wrap.visible = false
 	_cg_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var cg_f := Uw2Theme.make_framed_image(null, Vector2(420, 274), 10, 2, Uw2Theme.CG_BORDER_GOLD, Uw2Theme.CG_BG_DARK, TextureRect.STRETCH_SCALE, 0, true, 26.0, 10.0, Color(0.0, 0.0, 0.0, 0.78))
+	var cg_f := Uw2Theme.make_framed_image(null, Vector2(420, 274), 0, 2, Uw2Theme.CG_BORDER_GOLD, Uw2Theme.CG_BG_DARK, TextureRect.STRETCH_SCALE, 0, true, 26.0, 10.0, Uw2Theme.CG_SHADOW)
 	_cg_img = cg_f["img"]
 	_cg_wrap.add_child(cg_f["frame"])
 	add_child(_cg_wrap)

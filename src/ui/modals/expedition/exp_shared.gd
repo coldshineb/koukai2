@@ -429,19 +429,9 @@ static func make_summary_box(title: String, badges: Array, kpis: Array) -> Panel
 	return ab["panel"]
 
 static func make_scroll_vbox(sep: int = 8) -> Dictionary:
-	var sc := ScrollContainer.new()
-	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var pad := MarginContainer.new()
-	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pad.add_theme_constant_override("margin_right", 6)
-	var vb := VBoxContainer.new()
-	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.add_theme_constant_override("separation", sep)
-	pad.add_child(vb)
-	sc.add_child(pad)
-	return {"scroll": sc, "box": vb}
+	var content := Uw2WorkbenchShell.make_list_scroll()
+	content["list"].add_theme_constant_override("separation", sep)
+	return {"scroll": content["scroll"], "box": content["list"]}
 
 static func make_fields_grid(cols: int = 2) -> GridContainer:
 	var g := GridContainer.new()

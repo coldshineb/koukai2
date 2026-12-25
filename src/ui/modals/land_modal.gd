@@ -131,7 +131,7 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 
 	var do_depart_confirm := func() -> void:
 		var msg_leave := sea.msgs.message_string(0x1A1)
-		ask_confirm.call(msg_leave if not msg_leave.is_empty() else "要出航吗？", func() -> void:
+		ask_confirm.call(msg_leave, func() -> void:
 			sea.leave_land_for_map_travel()
 			finish_close.call()
 		)
@@ -166,11 +166,13 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 		if is_disc:
 			Uw2WorkbenchShell.set_header_pill(status_pill, str(ov["discovery"]), "ok" if bool(ov["discovered"]) else "")
 		else:
-			@warning_ignore("integer_division")
-			var wb := int(int(ov["water"]) / 10)
-			@warning_ignore("integer_division")
-			var fb := int(int(ov["food"]) / 10)
-			Uw2WorkbenchShell.set_header_pill(status_pill, "水 %d · 粮 %d · 资材 %d" % [wb, fb, int(ov["material"])])
+			status_pill.visible = not bool(has_inline.call())
+			if status_pill.visible:
+				@warning_ignore("integer_division")
+				var wb := int(int(ov["water"]) / 10)
+				@warning_ignore("integer_division")
+				var fb := int(int(ov["food"]) / 10)
+				Uw2WorkbenchShell.set_header_pill(status_pill, "水 %d  粮 %d  资材 %d" % [wb, fb, int(ov["material"])])
 			shell.set_tabs([
 				{"label": explore_lbl, "active": int(state["tab"]) == 0, "on_click": func() -> void: state["tab"] = 0; redraw_box[0].call()},
 				{"label": repair_lbl, "active": int(state["tab"]) == 1, "on_click": func() -> void: state["tab"] = 1; redraw_box[0].call()},
@@ -225,7 +227,7 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 			@warning_ignore("integer_division")
 			lb.add_child(Uw2WorkbenchShell.make_kv_row("水", str(int(int(ov["water"]) / 10))))
 			lb.add_child(Uw2WorkbenchShell.make_kv_row("资材", str(int(ov["material"]))))
-			lb.add_child(Uw2WorkbenchShell.make_kv_row("舰队", "%d 艘 · 水手 %d" % [int(ov["ships"]), int(ov["crew"])]))
+			lb.add_child(Uw2WorkbenchShell.make_kv_row("舰队", "%d 艘  水手 %d" % [int(ov["ships"]), int(ov["crew"])]))
 			if not is_disc:
 				var slots := land.ship_slots()
 				if not slots.is_empty():
@@ -236,7 +238,7 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 						var free_c := maxi(0, int(sh.get("maxCargo", 0)) - sea.buildings.cargo_used(sl))
 						@warning_ignore("integer_division")
 						var sw := int(int(cs.get("water", 0)) / 10)
-						lb.add_child(Uw2WorkbenchShell.make_kv_row(Uw2TextUtil.clean_text(str(sh.get("name", ""))), "水 %d · 余舱 %d" % [sw, free_c]))
+						lb.add_child(Uw2WorkbenchShell.make_kv_row(Uw2TextUtil.clean_text(str(sh.get("name", ""))), "水 %d  余舱 %d" % [sw, free_c]))
 
 			var right_ab := Uw2WorkbenchShell.make_action_box(12); right_ab["panel"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var rb: VBoxContainer = right_ab["box"]

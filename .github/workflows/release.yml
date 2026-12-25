@@ -74,13 +74,53 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "release_exe", "dist-out" | Out-Null
-          godot --headless --path . --import
-          godot --headless --path . --export-release "Windows Desktop" "release_exe/大航海时代 II.exe"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path "release_exe/大航海时代 II.exe")) {
-            Write-Error "Windows export missing: release_exe/大航海时代 II.exe"
+
+          $installDir = Join-Path $env:USERPROFILE "godot"
+          $godotBin = Get-ChildItem -Path $installDir -Filter "Godot*.exe" -Recurse -ErrorAction SilentlyContinue |
+            Sort-Object { if ($_.Name -like "*_console.exe") { 0 } else { 1 } } |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $godotBin -and $env:GODOT -and $env:GODOT.EndsWith(".exe", [System.StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $env:GODOT)) {
+            $godotBin = $env:GODOT
+          }
+          if (-not $godotBin) {
+            Write-Error "Cannot find Godot .exe under $installDir (GODOT=$env:GODOT)"
             exit 1
           }
+          $useConsole = $godotBin.EndsWith("_console.exe", [System.StringComparison]::OrdinalIgnoreCase)
+          Write-Host "Using Godot binary: $godotBin (console=$useConsole)"
+          $tplDir = Join-Path $env:APPDATA "Godot\export_templates"
+          Write-Host "Export templates: $(if (Test-Path -LiteralPath $tplDir) { (Get-ChildItem -LiteralPath $tplDir | Select-Object -ExpandProperty Name) -join ', ' } else { 'MISSING' })"
+
+          function Invoke-Godot {
+            param([string[]]$ArgList)
+            if ($useConsole) {
+              & $godotBin @ArgList
+              return [int]$LASTEXITCODE
+            }
+            $psi = [System.Diagnostics.ProcessStartInfo]::new()
+            $psi.FileName = $godotBin
+            $psi.WorkingDirectory = (Get-Location).Path
+            $psi.UseShellExecute = $false
+            foreach ($a in $ArgList) { [void]$psi.ArgumentList.Add($a) }
+            $p = [System.Diagnostics.Process]::Start($psi)
+            $p.WaitForExit()
+            return [int]$p.ExitCode
+          }
+
+          $impCode = Invoke-Godot @("--headless", "--path", ".", "--import")
+          Write-Host "Godot --import exit code: $impCode"
+          $expCode = Invoke-Godot @("--headless", "--path", ".", "--export-release", "Windows Desktop", "release_exe/大航海时代 II.exe")
+          if ($expCode -ne 0) {
+            Write-Error "Godot Windows export failed with exit code $expCode"
+            exit $expCode
+          }
+          foreach ($outFile in @("release_exe/大航海时代 II.exe", "release_exe/大航海时代 II.pck")) {
+            if (-not (Test-Path -LiteralPath $outFile) -or (Get-Item -LiteralPath $outFile).Length -le 0) {
+              Write-Error "Windows export missing or empty: $outFile"
+              exit 1
+            }
+          }
+          Get-Item "release_exe/*" | Select-Object Name, Length
 
           $stage = Join-Path $env:RUNNER_TEMP "win-stage"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null

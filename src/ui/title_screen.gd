@@ -401,25 +401,25 @@ func _build_hero_banner(stage: VBoxContainer) -> void:
 		tr.custom_minimum_size = Vector2(140, 2); tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER; tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return tr
-	var gem := Control.new(); gem.custom_minimum_size = Vector2(20, 20); gem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var gem_glow_grad := Gradient.new(); gem_glow_grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
-	gem_glow_grad.colors = PackedColorArray([Color(0.961, 0.871, 0.627, 0.72), Color(0.961, 0.871, 0.627, 0.24), Color(0.961, 0.871, 0.627, 0.0)])
-	var gem_glow_tex := GradientTexture2D.new(); gem_glow_tex.gradient = gem_glow_grad; gem_glow_tex.width = 32; gem_glow_tex.height = 32
-	gem_glow_tex.fill = GradientTexture2D.FILL_RADIAL; gem_glow_tex.fill_from = Vector2(0.5, 0.5); gem_glow_tex.fill_to = Vector2(1.0, 0.5)
-	gem.draw.connect(func() -> void:
-		var c := gem.size * 0.5
-		gem.draw_texture_rect(gem_glow_tex, Rect2(c.x - 12.0, c.y - 12.0, 24.0, 24.0), false)
-		var r := 5.6
-		gem.draw_colored_polygon(PackedVector2Array([Vector2(c.x, c.y - r), Vector2(c.x + r, c.y), Vector2(c.x, c.y + r), Vector2(c.x - r, c.y)]), Uw2Theme.TEXT_GOLD_SOFT)
-	)
+	var compass_tex := Uw2UiIcons.title_compass()
 	rule_row.add_child(mk_rule_bar.call(Uw2Theme.TEXT_GOLD_SOFT, Color(0.784, 0.635, 0.345, 0.35)))
-	rule_row.add_child(gem)
+	if compass_tex != null:
+		rule_row.add_child(Uw2UiIcons.make_icon(compass_tex, 24))
+	else:
+		var gem := Control.new(); gem.custom_minimum_size = Vector2(20, 20); gem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		gem.draw.connect(func() -> void:
+			var c := gem.size * 0.5
+			var r := 5.6
+			gem.draw_colored_polygon(PackedVector2Array([Vector2(c.x, c.y - r), Vector2(c.x + r, c.y), Vector2(c.x, c.y + r), Vector2(c.x - r, c.y)]), Uw2Theme.TEXT_GOLD_SOFT)
+		)
+		rule_row.add_child(gem)
 	rule_row.add_child(mk_rule_bar.call(Color(0.784, 0.635, 0.345, 0.85), Color(0.784, 0.635, 0.345, 0.0)))
 
 func _build_menu_panel(stage: VBoxContainer) -> void:
 	var menu_panel := PanelContainer.new()
 	_menu_panel = menu_panel; menu_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	menu_panel.custom_minimum_size = Vector2(344, 0); menu_panel.theme_type_variation = &"TitleMenuPanel"
+	Uw2Theme.attach_gilded_chrome(menu_panel, 20.0, 0.0, false)
 	stage.add_child(menu_panel)
 	var menu_box := GridContainer.new(); _menu_grid = menu_box; menu_box.columns = 1
 	menu_box.add_theme_constant_override("h_separation", 6); menu_box.add_theme_constant_override("v_separation", 8)
@@ -867,7 +867,7 @@ func _open_presets_modal() -> void:
 	var presets: Array = idx_data.get("presets", []) if idx_data is Dictionary else []
 	var count_pill := sh.add_header_pill("0 个章节")
 
-	sh.toast_lbl.text = "载入节点不会覆盖现有存档槽位"
+	sh.toast_lbl.text = ""
 	sh.toast_lbl.add_theme_font_override("font", Uw2Theme.build_font(false))
 	sh.toast_lbl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	var cancel_btn := Button.new()
@@ -903,7 +903,8 @@ func _open_presets_modal() -> void:
 				"active": tkey == state_box["tab"],
 				"on_click": func() -> void: state_box["tab"] = tkey; sync_presets[0].call(),
 			})
-		sh.set_tabs(tab_specs)
+		var compact := sh.get_viewport_rect().size.x <= 760.0
+		sh.set_tabs(tab_specs, compact)
 
 		var filtered := []
 		for p in presets:
@@ -947,29 +948,26 @@ func _open_presets_modal() -> void:
 			var date_s := str(p.get("dateStr", "")).strip_edges()
 			if date_s.is_empty():
 				date_s = "%d年" % int(p.get("year", 1521))
+			var date_port := "%s · %s" % [date_s, str(p.get("portName", ""))]
 			Uw2WorkbenchShell.fill_row_card_lr(
 				rb,
-				row_title,
-				"%s · %s" % [date_s, str(p.get("portName", ""))],
+				row_title + "\n" + date_port if compact else row_title,
+				"" if compact else date_port,
 				Uw2Theme.INK_DARK,
 				Uw2Theme.INK_MUTED,
 				false
 			)
 			list.add_child(rb)
 		if filtered.is_empty():
-			var emp_l := Label.new()
-			emp_l.text = "暂无该主角的预制章节"
-			emp_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-			list.add_child(emp_l)
+			list.add_child(Uw2WorkbenchShell.make_empty_box("暂无该主角的预制章节"))
 		lp["root"].add_child(ls["scroll"])
 		state_box["scroll_ref"] = ls["scroll"]
 		Uw2WorkbenchShell.restore_scroll_pos(ls["scroll"], int(state_box["scroll_v"]))
 		load_btn.disabled = selected_item.is_empty()
 
 		var rp := Uw2WorkbenchShell.make_pane("节点详情", 0.54)
-		var rsc := Uw2WorkbenchShell.make_list_scroll()
-		var detail_ab := Uw2WorkbenchShell.make_action_box(8)
-		var detail_box: VBoxContainer = detail_ab["box"]
+		var detail_box := VBoxContainer.new()
+		detail_box.add_theme_constant_override("separation", 8)
 		if not selected_item.is_empty():
 			var top_row := HBoxContainer.new()
 			top_row.add_theme_constant_override("separation", 12)
@@ -987,6 +985,7 @@ func _open_presets_modal() -> void:
 			h_lbl.text = ("%s · %s" % [str(selected_item.get("chapterLabel", "")), sel_ct]) if not sel_ct.is_empty() else ("%s · %s" % [str(selected_item.get("heroName", "")), str(selected_item.get("chapterLabel", ""))])
 			h_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
 			h_lbl.add_theme_font_size_override("font_size", 17)
+			h_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			h_col.add_child(h_lbl)
 			var desc := Label.new()
 			desc.text = str(selected_item.get("desc", ""))
@@ -1006,13 +1005,13 @@ func _open_presets_modal() -> void:
 			var crew_arr: Array = selected_item.get("crewNames", [])
 			var wep_s := str(selected_item.get("weaponName", ""))
 			var arm_s := str(selected_item.get("armorName", ""))
-			var wep_arm := "无（序章开局）" if (wep_s.is_empty() and arm_s.is_empty()) else ("%s / %s" % [wep_s if not wep_s.is_empty() else "无", arm_s if not arm_s.is_empty() else "无"])
+			var wep_arm := "无" if (wep_s.is_empty() and arm_s.is_empty()) else ("%s / %s" % [wep_s if not wep_s.is_empty() else "无", arm_s if not arm_s.is_empty() else "无"])
 			var rows := [
 				["篇章", "外传 · 1525" if str(selected_item.get("campaign", "")) == "gaiden" else "本篇 · 1521"],
 				["日期", str(selected_item.get("dateStr", ""))],
 				["所在港口", port_s],
-				["旗舰配置", ("%s（%d 艘）" % [ship_s, ship_cnt]) if ship_cnt > 0 else "尚未领船（序章开局）"],
-				["随行同伴", "、".join(crew_arr) if not crew_arr.is_empty() else "无（序章开局）"],
+				["旗舰配置", ("%s（%d 艘）" % [ship_s, ship_cnt]) if ship_cnt > 0 else "尚未领船"],
+				["随行同伴", "、".join(crew_arr) if not crew_arr.is_empty() else "无"],
 				["武器 / 防具", wep_arm],
 				["资金", _fmt_money(int(selected_item.get("money", 0)))],
 				["航海 / 战斗等级", "Lv.%d / Lv.%d" % [int(selected_item.get("navLevel", 1)), int(selected_item.get("battleLevel", 1))]],
@@ -1020,12 +1019,8 @@ func _open_presets_modal() -> void:
 			for ri in range(rows.size()):
 				detail_box.add_child(Uw2WorkbenchShell.make_kv_row(str(rows[ri][0]), str(rows[ri][1])))
 		else:
-			var emp_d := Label.new()
-			emp_d.text = "请选择章节节点"
-			emp_d.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-			detail_box.add_child(emp_d)
-		(rsc["list"] as VBoxContainer).add_child(detail_ab["panel"])
-		rp["root"].add_child(rsc["scroll"])
+			detail_box.add_child(Uw2WorkbenchShell.make_empty_box("无章节节点"))
+		rp["root"].add_child(detail_box)
 		split.add_child(lp["root"]); split.add_child(rp["root"])
 		sh.body_vbox.add_child(split)
 

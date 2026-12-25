@@ -2,10 +2,6 @@ class_name Uw2BattleCaptureModal
 extends RefCounted
 ## Post-battle Captured Ship Selection & Naming Modal extracted cleanly from Uw2BattleHud.
 
-static func _style_sig_pill(btn: Button, tone: String) -> void:
-	btn.theme_type_variation = &"BattleSigOn" if tone == "is-on" else (&"BattleSigDanger" if tone == "is-danger" else &"BattleSigOk")
-	Uw2Theme.set_interactive_cursor(btn, not btn.disabled)
-
 static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: Uw2BattleScene, cap_list: Array, left: int) -> Array:
 	var max_pick := mini(left, cap_list.size())
 	if max_pick <= 0:
@@ -50,7 +46,7 @@ static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: 
 	modal_layer.add_child(shell)
 
 	var btn_ok := Button.new(); btn_ok.text = "确认收编 (0)"; btn_ok.disabled = true
-	btn_ok.theme_type_variation = &"HeaderPrimaryCompactBtn"
+	Uw2WorkbenchShell.style_btn(btn_ok, true, true)
 	Uw2Theme.set_interactive_cursor(btn_ok, false)
 	shell.header_right.add_child(btn_ok)
 
@@ -62,17 +58,16 @@ static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: 
 	shell.banner_panel.visible = true
 
 	var split := Uw2WorkbenchShell.make_split(0.38)
-	var lp := Uw2WorkbenchShell.make_pane("", 0.76)
-	var cap_head := HBoxContainer.new(); cap_head.add_theme_constant_override("separation", 8); cap_head.alignment = BoxContainer.ALIGNMENT_CENTER
-	var cap_hl := Uw2Theme.make_label("缴获战舰", 12, true, Uw2Theme.INK_MUTED); cap_hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cap_head.add_child(cap_hl); cap_head.add_child(Uw2WorkbenchShell.make_pill(str(entries.size())))
-	lp["root"].add_child(cap_head)
-	var sc_l := Uw2WorkbenchShell.make_list_scroll(); var list_box: VBoxContainer = sc_l["list"]
-	lp["root"].add_child(sc_l["scroll"])
+	var lp := Uw2WorkbenchShell.make_titled_panel("缴获战舰", str(entries.size()), false, 0, true)
+	lp["panel"].size_flags_stretch_ratio = 0.76
+	var sc_l := Uw2WorkbenchShell.make_list_scroll()
+	var list_box: VBoxContainer = sc_l["list"]
+	lp["box"].add_child(sc_l["scroll"])
 	var rp := Uw2WorkbenchShell.make_pane("", 1.24)
 	var sc_r := Uw2WorkbenchShell.make_list_scroll(); var det_box: VBoxContainer = sc_r["list"]
+	det_box.add_theme_constant_override("separation", 10)
 	rp["root"].add_child(sc_r["scroll"])
-	split.add_child(lp["root"]); split.add_child(rp["root"])
+	split.add_child(lp["panel"]); split.add_child(rp["root"])
 	shell.body_vbox.add_child(split)
 
 	var render_all := [Callable()]
@@ -112,7 +107,7 @@ static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: 
 			card.custom_minimum_size = Vector2(0, 56)
 			var mg := MarginContainer.new(); mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			mg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			mg.add_theme_constant_override("margin_left", 10); mg.add_theme_constant_override("margin_right", 10)
+			mg.add_theme_constant_override("margin_left", 16); mg.add_theme_constant_override("margin_right", 10)
 			mg.add_theme_constant_override("margin_top", 6); mg.add_theme_constant_override("margin_bottom", 6)
 			var hr := HBoxContainer.new(); hr.add_theme_constant_override("separation", 8); hr.alignment = BoxContainer.ALIGNMENT_CENTER
 			hr.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hr.size_flags_vertical = Control.SIZE_EXPAND_FILL; hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -123,10 +118,10 @@ static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: 
 			tm.add_child(title_lbl)
 			if is_p: tm.add_child(Uw2WorkbenchShell.make_pill("#%d" % (ord_i + 1), "gold"))
 			tv.add_child(tm)
-			tv.add_child(Uw2Theme.make_label("耐久 %d/%d · 炮 %d · 水手 %d" % [int(sl.get("durability", 0)), int(sl.get("maxDurability", 0)), int(sl.get("guns", 0)), int(ent["cap_crew"])], 11, false, Uw2Theme.INK_MUTED))
+			tv.add_child(Uw2Theme.make_label("耐久 %d/%d  炮 %d" % [int(sl.get("durability", 0)), int(sl.get("maxDurability", 0)), int(sl.get("guns", 0))], 11, false, Uw2Theme.INK_MUTED))
 			var pb := Button.new(); pb.text = "已选" if is_p else "收编"; pb.disabled = (not is_p) and full
 			pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER; pb.custom_minimum_size = Vector2(52, 26)
-			_style_sig_pill(pb, "is-on" if is_p else "is-ok")
+			Uw2WorkbenchShell.style_btn(pb, is_p, true)
 			pb.pressed.connect(func() -> void: toggle_pick.call(oid))
 			hr.add_child(tv); hr.add_child(pb); mg.add_child(hr); card.add_child(mg)
 			list_box.add_child(card)
@@ -153,7 +148,8 @@ static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: 
 		var dpct := int(focus_ent["dur_pct"])
 		ht.add_child(Uw2WorkbenchShell.make_pill("完好" if dpct >= 85 else ("轻伤" if dpct >= 45 else "重伤"), "ok" if dpct >= 85 else ("gold" if dpct >= 45 else "err")))
 		hv.add_child(ht)
-		hv.add_child(Uw2Theme.make_label(("船长：%s" % cap_lbl) if f_picked else (("名额已满 (%d)" % max_pick) if full else ("备选船长：%s" % cap_lbl)), 12, false, Uw2Theme.INK_MUTED))
+		if f_picked or not full:
+			hv.add_child(Uw2Theme.make_label(("船长：%s" % cap_lbl) if f_picked else ("备选船长：%s" % cap_lbl), 12, false, Uw2Theme.INK_MUTED))
 		var tbtn := Button.new(); tbtn.text = "取消收编" if f_picked else ("名额已满" if full else "收编此船")
 		tbtn.disabled = (not f_picked) and full; tbtn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		Uw2WorkbenchShell.style_btn(tbtn, not f_picked)
@@ -202,7 +198,7 @@ static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: 
 		s_grid.add_theme_constant_override("h_separation", 16)
 		s_grid.add_theme_constant_override("v_separation", 8)
 		for kv_pair in [
-			["配备火炮", ("%s · %d/%d 门" % [str(focus_ent["c_name"]), int(f_sl.get("guns", 0)), int(f_sh.get("maxGuns", 0))]) if int(focus_ent["c_idx"]) > 0 else "无火炮"],
+			["配备火炮", ("%s %d/%d 门" % [str(focus_ent["c_name"]), int(f_sl.get("guns", 0)), int(f_sh.get("maxGuns", 0))]) if int(focus_ent["c_idx"]) > 0 else "无火炮"],
 			["最大载货", str(int(f_sh.get("maxCargo", 0)))],
 			["转向", "%d / %d" % [int(f_sl.get("turn", 0)), int(f_ty.get("turn", 0))]],
 			["推进", "%d / %d" % [int(f_sl.get("propulsion", 0)), int(f_ty.get("propulsion", 0))]],

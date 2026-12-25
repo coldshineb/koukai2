@@ -55,62 +55,55 @@ static func _resolve_job_hint(b: Uw2BuildingsLogic, ex: Uw2BuildingsExtra) -> Di
 static func run_office(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsExtra, on_panels: Callable, on_action: Callable) -> Uw2WorkbenchShell:
 	var st := b.st
 	var port_name := Uw2TextUtil.clean_text(str(st.port(b.port_id).get("name", "")))
-	var shell := Uw2WorkbenchShell.new("%s · 事务所" % port_name, "wide", b.building_art_url(6))
+	var art_url := b.building_art_url(6)
+	var shell := Uw2WorkbenchShell.new("%s · 事务所" % port_name, "wide", "")
+	shell.set_banner_visible(false)
 	var money_pill := shell.add_header_pill("")
-	var tabs := ["工作介绍", "各国情报"]
 	var nation_names := []
 	for i in range(6):
 		nation_names.append(Uw2TextUtil.clean_text(b.nation_name(i)).replace(" ", ""))
-	var nation_lines := func(sel: int) -> Dictionary:
+	var nation_report := func(sel: int) -> String:
 		var c := st.country(sel)
 		var rival := int(c.get("rival", 6))
 		var rtxt := b.cap_msg(0x58, [b.nation_name(sel), b.nation_name(rival)]) if rival < 7 else b.cap_msg(0x355, [b.nation_name(sel)])
 		var ptxt := b.cap_msg(0x59, [str(st.port(int(c.get("keyPort", 0))).get("name", ""))])
-		return {"rival": rtxt, "port": ptxt}
+		return "%s\n%s" % [rtxt, ptxt]
 
 	var init_greet := b.cap_msg(0x55)
-	var state := {"tab": 0, "sel_nation": 0, "paid_nation": -1, "notice": init_greet, "cached_hint": {}}
+	var state := {"sel_nation": 0, "paid_nation": -1, "notice": init_greet, "cached_hint": {}}
 	var render_fn := [Callable()]
 	shell.bind_cleanup(render_fn)
 	render_fn[0] = func() -> void:
 		Uw2WorkbenchShell.set_header_pill(money_pill, Uw2WorkbenchShell.fmt_money_pill(b.money))
-		shell.set_toast(str(state["notice"]), true)
-		var tab := int(state["tab"])
-		var specs := []
-		for i in range(tabs.size()):
-			var idx := i
-			specs.append({"label": tabs[i], "active": tab == i, "on_click": func() -> void:
-				state["tab"] = idx
-				if idx == 1:
-					if int(state["paid_nation"]) == int(state["sel_nation"]):
-						var nl: Dictionary = nation_lines.call(int(state["sel_nation"]))
-						state["notice"] = "%s\n%s" % [str(nl["rival"]), str(nl["port"])]
-					else: state["notice"] = b.cap_msg(0xA2)
-				else: state["notice"] = init_greet
-				render_fn[0].call()
-			})
-		shell.set_tabs(specs)
+		shell.set_toast("", true)
 		shell.clear_body()
 
-		var split := Uw2WorkbenchShell.make_split(0.42)
-		if tab == 0:
-			var lp := Uw2WorkbenchShell.make_pane("委托列表", 0.42)
-			var rp := Uw2WorkbenchShell.make_pane("委托状态", 0.58)
-			var wk := Uw2StoryBusiness.get_work_state(st)
-			var chap := int(st.get_global("commonChap", 0))
-			var locked := chap != 0 or (bool(wk["commissionFameEligible"]) and bool(wk["royalRequestPending"]))
-			var ll := Uw2WorkbenchShell.make_list_scroll()
+		# 1. 顶部引导卡
+		shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(art_url, str(state["notice"])))
+
+		# 2. 双栏合页：左栏 委托介绍 / 右栏 各国情报（顶部 6 国按钮切换）
+		var split := Uw2WorkbenchShell.make_split(0.42, [148, 290])
+		split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+		# 左栏：委托介绍
+		var job_tp := Uw2WorkbenchShell.make_titled_panel("委托介绍", null, false, 7, true)
+		var job_pane: PanelContainer = job_tp["panel"]
+		job_pane.size_flags_stretch_ratio = 0.42
+		var wk := Uw2StoryBusiness.get_work_state(st)
+		var chap := int(st.get_global("commonChap", 0))
+		var locked := chap != 0 or (bool(wk["commissionFameEligible"]) and bool(wk["royalRequestPending"]))
+		if not locked:
 			var offered: Array = wk["offered"]
+			var ll := Uw2WorkbenchShell.make_list_scroll()
 			for i in range(3):
 				var k := int(offered[i]["kind"]) if i < offered.size() else 0
 				var idx := i
+				var j_nm: String = str(OFFICE_JOB_NAMES[k]) if k < OFFICE_JOB_NAMES.size() else str(OFFICE_JOB_NAMES[0])
 				var btn := Uw2WorkbenchShell.make_row_card(false, func() -> void: on_action.call({"type": "office_job", "idx": idx}); shell.close())
-				btn.text = OFFICE_JOB_NAMES[k] if k < OFFICE_JOB_NAMES.size() else OFFICE_JOB_NAMES[0]
-				btn.disabled = locked
+				Uw2WorkbenchShell.fill_row_card_lr(btn, "%d. %s" % [i + 1, j_nm], "›", Uw2Theme.INK_DARK, Uw2Theme.INK_MUTED, false)
 				ll["list"].add_child(btn)
-			lp["root"].add_child(ll["scroll"])
-
-			var ab := Uw2WorkbenchShell.make_action_box(10)
+			job_tp["box"].add_child(ll["scroll"])
+		else:
 			var status_txt := "—"
 			var office_map := false
 			if chap != 0:
@@ -123,104 +116,98 @@ static func run_office(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 					var hint: Dictionary = state["cached_hint"]
 					status_txt = str(hint["text"])
 					office_map = bool(hint["officeMap"])
-			elif bool(wk["commissionFameEligible"]) and bool(wk["royalRequestPending"]):
-				status_txt = b.cap_msg(Uw2MessageId.KING_MANUEL + (int(st.hero_person().get("face", 0)) & Uw2Flags.PersonFace["NATION_MASK"])) + b.cap_msg(Uw2MessageId.SOMEONE_SEEKING_HERO)
-			ab["box"].add_child(Uw2WorkbenchShell.make_speech_box(status_txt))
-			if office_map:
-				var mbtn := Button.new(); mbtn.text = "购买藏宝图（1,000 金）"; Uw2WorkbenchShell.style_btn(mbtn, true)
-				mbtn.pressed.connect(func() -> void: on_action.call({"type": "office_map"}); shell.close())
-				ab["box"].add_child(mbtn)
-			rp["root"].add_child(ab["panel"])
-			split.add_child(lp["root"]); split.add_child(rp["root"])
-		else:
-			var sel := int(state["sel_nation"])
-			var lp := Uw2WorkbenchShell.make_pane("国家列表", 0.40)
-			var ll := Uw2WorkbenchShell.make_list_scroll()
-			for i in range(6):
-				var idx := i
-				var btn := Uw2WorkbenchShell.make_row_card(i == sel, func() -> void:
-					state["sel_nation"] = idx
-					if int(state["paid_nation"]) == idx:
-						var nl: Dictionary = nation_lines.call(idx); state["notice"] = "%s\n%s" % [str(nl["rival"]), str(nl["port"])]
-					else: state["notice"] = b.cap_msg(0xA2)
-					render_fn[0].call()
-				)
-				btn.text = str(nation_names[i]); ll["list"].add_child(btn)
-			lp["root"].add_child(ll["scroll"])
-
-			var rp := Uw2WorkbenchShell.make_pane("%s · 各国情报" % str(nation_names[sel]), 0.60)
-			var ab := Uw2WorkbenchShell.make_action_box(10)
-			if int(state["paid_nation"]) != sel:
-				var p_lbl := Label.new()
-				p_lbl.text = b.cap_msg(0x56).replace("\n", " ")
-				p_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				p_lbl.add_theme_font_size_override("font_size", 14)
-				p_lbl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
-				ab["box"].add_child(p_lbl)
-				var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 8); arow.alignment = BoxContainer.ALIGNMENT_END
-				var nbtn := Button.new(); nbtn.text = "否"; Uw2WorkbenchShell.style_btn(nbtn)
-				nbtn.pressed.connect(func() -> void: state["notice"] = b.cap_msg(0x57); render_fn[0].call())
-				var ybtn := Button.new(); ybtn.text = "是"; Uw2WorkbenchShell.style_btn(ybtn, true)
-				ybtn.pressed.connect(func() -> void:
-					if b.money < 100: state["notice"] = b.cap_msg(0xA3); render_fn[0].call(); return
-					b.money = b.money - 100; state["paid_nation"] = sel
-					if on_panels.is_valid(): on_panels.call()
-					var nl: Dictionary = nation_lines.call(sel); state["notice"] = "%s\n%s" % [str(nl["rival"]), str(nl["port"])]; render_fn[0].call()
-				)
-				arow.add_child(nbtn); arow.add_child(ybtn); ab["box"].add_child(arow)
 			else:
-				var c := st.country(sel); var cs_arr: Array = st.get_hero_data().get("countryStanding", [])
-				var standing := int(cs_arr[sel]) if sel < cs_arr.size() else 100
-				var contrib := 100 - standing
-				var nl: Dictionary = nation_lines.call(sel)
-				var top_g := GridContainer.new()
-				top_g.columns = 2
-				top_g.add_theme_constant_override("h_separation", 8)
-				top_g.add_theme_constant_override("v_separation", 6)
-				var p_rt := RichTextLabel.new(); p_rt.bbcode_enabled = true; p_rt.fit_content = true; p_rt.scroll_active = false
-				p_rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				p_rt.add_theme_font_override("normal_font", Uw2Theme.build_font(false)); p_rt.add_theme_font_override("bold_font", Uw2Theme.build_font(true))
-				p_rt.add_theme_font_size_override("normal_font_size", 13); p_rt.add_theme_font_size_override("bold_font_size", 13)
-				p_rt.add_theme_color_override("default_color", Uw2Theme.INK_DARK)
-				p_rt.text = "国力收益：[b]%d[/b]" % int(c.get("power", 0))
-				var c_rt := RichTextLabel.new(); c_rt.bbcode_enabled = true; c_rt.fit_content = true; c_rt.scroll_active = false
-				c_rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				c_rt.add_theme_font_override("normal_font", Uw2Theme.build_font(false)); c_rt.add_theme_font_override("bold_font", Uw2Theme.build_font(true))
-				c_rt.add_theme_font_size_override("normal_font_size", 13); c_rt.add_theme_font_size_override("bold_font_size", 13)
-				c_rt.add_theme_color_override("default_color", Uw2Theme.INK_DARK)
-				c_rt.text = "贡献度：[b][color=%s]%s%d[/color][/b]" % ["#b83d3d" if standing < 100 else "#247544", "-" if standing < 100 else "", absi(contrib)]
-				top_g.add_child(p_rt); top_g.add_child(c_rt)
-				ab["box"].add_child(top_g)
-				var intel_l := Label.new()
-				intel_l.text = "%s %s" % [str(nl["rival"]).replace("\n", " "), str(nl["port"]).replace("\n", " ")]
-				intel_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				intel_l.add_theme_font_size_override("font_size", 13)
-				intel_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-				ab["box"].add_child(intel_l)
-				var rel_col := VBoxContainer.new(); rel_col.add_theme_constant_override("separation", 6)
-				for i in range(6):
-					if i == sel: continue
-					var rel := int((c.get("relations", []) as Array)[i]) if i < (c.get("relations", []) as Array).size() else 30
-					var diff := 30 - rel
-					var tr := int((c.get("treaties", []) as Array)[i]) if i < (c.get("treaties", []) as Array).size() else 0
-					var tgs: Array[String] = []
-					if (tr & Uw2Flags.TreatyFlag["ALLY"]) != 0: tgs.append("同盟")
-					if (tr & Uw2Flags.TreatyFlag["BLOCKADE"]) != 0: tgs.append("封锁")
-					var rcard := PanelContainer.new()
-					rcard.theme_type_variation = &"SubCard"
-					var rh := HBoxContainer.new(); rh.add_theme_constant_override("separation", 12); rh.alignment = BoxContainer.ALIGNMENT_CENTER
-					var n1 := Label.new(); n1.text = str(nation_names[i]); n1.custom_minimum_size = Vector2(96, 0)
-					n1.add_theme_font_override("font", Uw2Theme.build_font(true)); n1.add_theme_font_size_override("font_size", 13)
-					var n2 := Label.new(); n2.text = "友好度 %s%d" % ["-" if rel < 30 else "", absi(diff)]; n2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-					n2.add_theme_font_size_override("font_size", 13); n2.add_theme_color_override("font_color", Uw2Theme.DANGER_RED if rel < 30 else Uw2Theme.SUCCESS_GREEN)
-					var n3 := Label.new(); n3.text = " · ".join(tgs) if not tgs.is_empty() else "—"
-					n3.add_theme_font_override("font", Uw2Theme.build_font(true)); n3.add_theme_font_size_override("font_size", 12)
-					n3.add_theme_color_override("font_color", Uw2Theme.SECTION_GOLD)
-					rh.add_child(n1); rh.add_child(n2); rh.add_child(n3); rcard.add_child(rh)
-					rel_col.add_child(rcard)
-				ab["box"].add_child(rel_col)
-			rp["root"].add_child(ab["panel"])
-			split.add_child(lp["root"]); split.add_child(rp["root"])
+				status_txt = b.cap_msg(Uw2MessageId.KING_MANUEL + (int(st.hero_person().get("face", 0)) & Uw2Flags.PersonFace["NATION_MASK"])) + b.cap_msg(Uw2MessageId.SOMEONE_SEEKING_HERO)
+			job_tp["box"].add_child(Uw2WorkbenchShell.make_speech_box(status_txt))
+			if office_map:
+				var mrow := HBoxContainer.new(); mrow.alignment = BoxContainer.ALIGNMENT_END; mrow.add_theme_constant_override("separation", 8)
+				mrow.add_child(Uw2Theme.make_label("1,000 金币", 13, true, Uw2Theme.SECTION_GOLD))
+				var mbtn := Button.new(); mbtn.text = "购买藏宝图"; Uw2WorkbenchShell.style_btn(mbtn, true)
+				mbtn.pressed.connect(func() -> void: on_action.call({"type": "office_map"}); shell.close())
+				mrow.add_child(mbtn)
+				Uw2WorkbenchShell.add_action_bar(job_tp, [mrow])
+
+		# 右栏：各国情报（6 国切换栏 + 购买情报 / 外交明细）
+		var sel := int(state["sel_nation"])
+		var intel_tp := Uw2WorkbenchShell.make_titled_panel("各国情报", null, false, 7)
+		var intel_pane: PanelContainer = intel_tp["panel"]
+		intel_pane.size_flags_stretch_ratio = 0.58
+		var ibox: VBoxContainer = intel_tp["box"]
+
+		var nat_bar := HBoxContainer.new()
+		nat_bar.add_theme_constant_override("separation", 0)
+		for i in range(6):
+			var idx := i
+			var nbtn := Button.new()
+			nbtn.text = str(nation_names[i])
+			nbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			nbtn.custom_minimum_size.y = 34
+			nbtn.clip_text = true
+			nbtn.theme_type_variation = &"OfficeNationActive" if i == sel else &"OfficeNation"
+			if int(state["paid_nation"]) == i:
+				nbtn.draw.connect(func() -> void: nbtn.draw_circle(Vector2(nbtn.size.x - 7, 7), 3, Uw2Theme.SUCCESS_GREEN))
+			nbtn.pressed.connect(func() -> void:
+				state["sel_nation"] = idx
+				if int(state["paid_nation"]) == idx:
+					state["notice"] = nation_report.call(idx)
+				else:
+					state["notice"] = b.cap_msg(0xA2)
+				render_fn[0].call()
+			)
+			nat_bar.add_child(nbtn)
+		intel_tp["outer"].add_child(nat_bar)
+		intel_tp["outer"].move_child(nat_bar, 1)
+
+		if int(state["paid_nation"]) != sel:
+			var p_lbl := Uw2Theme.make_label(b.cap_msg(0x56).replace("\n", " "), 13, false, Uw2Theme.INK_DARK)
+			p_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ibox.add_child(p_lbl)
+			var ybtn := Button.new(); ybtn.text = "购买情报"; Uw2WorkbenchShell.style_btn(ybtn, true)
+			ybtn.pressed.connect(func() -> void:
+				if b.money < 100: state["notice"] = b.cap_msg(0xA3); render_fn[0].call(); return
+				b.money = b.money - 100; state["paid_nation"] = sel
+				if on_panels.is_valid(): on_panels.call()
+				state["notice"] = nation_report.call(sel)
+				render_fn[0].call()
+			)
+			Uw2WorkbenchShell.add_action_bar(intel_tp, [ybtn])
+		else:
+			var c := st.country(sel); var cs_arr: Array = st.get_hero_data().get("countryStanding", [])
+			var standing := int(cs_arr[sel]) if sel < cs_arr.size() else 100
+			var contrib := 100 - standing
+			var kpi_g := GridContainer.new(); Uw2WorkbenchShell.adapt_grid(kpi_g); kpi_g.add_theme_constant_override("h_separation", 8)
+			kpi_g.add_child(Uw2WorkbenchShell.make_mini_kpi("国力收益", str(int(c.get("power", 0))), Uw2Theme.INK_DARK))
+			kpi_g.add_child(Uw2WorkbenchShell.make_mini_kpi("贡献度", "%s%d" % ["-" if standing < 100 else "", absi(contrib)], Uw2Theme.DANGER_RED if standing < 100 else Uw2Theme.SUCCESS_GREEN))
+			ibox.add_child(kpi_g)
+			var rel_sc := Uw2WorkbenchShell.make_list_scroll()
+			var rel_tbl := Uw2WorkbenchShell.make_data_table(
+				[{"label": "国家"}, {"label": "友好度", "align": "center"}, {"label": "条约", "align": "right"}],
+				[1.2, 1.0, 0.9]
+			)
+			for i in range(6):
+				if i == sel: continue
+				var rel := int((c.get("relations", []) as Array)[i]) if i < (c.get("relations", []) as Array).size() else 30
+				var diff := 30 - rel
+				var tr := int((c.get("treaties", []) as Array)[i]) if i < (c.get("treaties", []) as Array).size() else 0
+				var tgs: Array[String] = []
+				if (tr & Uw2Flags.TreatyFlag["ALLY"]) != 0: tgs.append("同盟")
+				if (tr & Uw2Flags.TreatyFlag["BLOCKADE"]) != 0: tgs.append("封锁")
+				var nat_cell := HBoxContainer.new()
+				nat_cell.add_theme_constant_override("separation", 6)
+				nat_cell.alignment = BoxContainer.ALIGNMENT_BEGIN
+				var ctex := Uw2UiIcons.nation_crest(i)
+				if ctex != null:
+					nat_cell.add_child(Uw2UiIcons.make_icon(ctex, 16))
+				nat_cell.add_child(Uw2Theme.make_label(str(nation_names[i]), 12, true, Uw2Theme.INK_DARK))
+				var rel_l := Uw2Theme.make_label("%s%d" % ["-" if rel < 30 else "", absi(diff)], 12, true, Uw2Theme.DANGER_RED if rel < 30 else Uw2Theme.SUCCESS_GREEN)
+				rel_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				var tr_l := Uw2Theme.make_label(" · ".join(tgs) if not tgs.is_empty() else "—", 12, true, Uw2Theme.SECTION_GOLD if not tgs.is_empty() else Uw2Theme.INK_MUTED)
+				tr_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				rel_tbl["add_row"].call([nat_cell, rel_l, tr_l])
+			rel_sc["list"].add_child(rel_tbl["root"])
+			ibox.add_child(rel_sc["scroll"])
+
+		split.add_child(job_pane); split.add_child(intel_pane)
 		shell.body_vbox.add_child(split)
 
 	shell.set_callbacks(func() -> void: shell.close(); if on_panels.is_valid(): on_panels.call())
@@ -233,7 +220,7 @@ static func run_palace(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 	var port_name := Uw2TextUtil.clean_text(str(st.port(b.port_id).get("name", "")))
 	var nation := ex.palace_nation()
 	var king := st.noble(nation + 10)
-	var shell := Uw2WorkbenchShell.new("%s · 王宫" % port_name, "wide", b.building_art_url(5))
+	var shell := Uw2WorkbenchShell.new("%s · 王宫" % port_name, "wide", "")
 	var money_pill := shell.add_header_pill("")
 	var tabs := ["晋见国王", "势力状况", "许可与归化", "王室援助"]
 	var region_names := []
@@ -247,7 +234,7 @@ static func run_palace(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 	shell.bind_cleanup(render_fn)
 	render_fn[0] = func() -> void:
 		Uw2WorkbenchShell.set_header_pill(money_pill, Uw2WorkbenchShell.fmt_money_pill(b.money))
-		shell.set_toast(str(state["notice"]), true)
+		shell.set_toast("")
 		var tab := int(state["tab"])
 		var same := ex.palace_same(7)
 		var chap := int(st.get_global("commonChap", 0))
@@ -261,55 +248,62 @@ static func run_palace(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 			})
 		shell.set_tabs(specs)
 		shell.clear_body()
+		shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(b.building_art_url(5), state["notice"]))
 
 		var split := Uw2WorkbenchShell.make_split(0.45)
-		var lp: Dictionary
+		var lp_panel: PanelContainer
 		if tab == 1:
-			lp = Uw2WorkbenchShell.make_pane("海域地区", 0.45)
+			var lp := Uw2WorkbenchShell.make_titled_panel("海域地区", null, false, 4, true)
+			lp_panel = lp["panel"]
+			lp_panel.size_flags_stretch_ratio = 0.45
 			var ll := Uw2WorkbenchShell.make_list_scroll()
 			for i in range(region_names.size()):
 				var idx := i
 				var btn := Uw2WorkbenchShell.make_row_card(i == int(state["sel_region"]), func() -> void: state["sel_region"] = idx; render_fn[0].call())
 				btn.text = str(region_names[i]); ll["list"].add_child(btn)
-			lp["root"].add_child(ll["scroll"])
+			lp["box"].add_child(ll["scroll"])
 		else:
-			lp = Uw2WorkbenchShell.make_pane("王室觐见", 0.45)
-			var card := Uw2WorkbenchShell.make_action_box(10)
+			var lp := Uw2WorkbenchShell.make_titled_panel("王室觐见", null, true, 7)
+			lp_panel = lp["panel"]
+			lp_panel.size_flags_stretch_ratio = 0.45
 			var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 12); head.alignment = BoxContainer.ALIGNMENT_CENTER
 			var kurl := b.art.portrait_url(int(king.get("portrait", 0)) & Uw2Flags.Portrait["ID_MASK"])
 			if not kurl.is_empty():
 				var tex := Uw2Assets.load_texture(kurl)
 				if tex != null:
-					var kf := Uw2Theme.make_framed_image(tex, Vector2(70, 86), 6, 2)
+					var kf := Uw2Theme.make_framed_image(tex, Vector2(70, 86), 2, 2)
 					head.add_child(kf["frame"])
-			var pcnt := 0
-			for q in range(100):
-				if (int(st.port(q).get("region", 0)) & Uw2Flags.PortRegion["OWNER_MASK"]) == nation: pcnt += 1
 			var cs_arr: Array = hd.get("countryStanding", [])
 			var st_val := int(cs_arr[nation]) if nation < cs_arr.size() else 100
 			var title_s := str(titles[int(hd.get("rank", 0))]) if int(hd.get("rank", 0)) != 0 else "平民"
-			var kv := VBoxContainer.new(); kv.add_theme_constant_override("separation", 4); kv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var knl := Label.new(); knl.text = Uw2TextUtil.clean_text(str(king.get("name", ""))); knl.add_theme_font_override("font", Uw2Theme.build_font(true)); knl.add_theme_font_size_override("font_size", 17)
-			var m1 := Label.new(); m1.text = "当前爵位：%s · 贡献度：%d" % [title_s, st_val - 100]; m1.add_theme_font_size_override("font_size", 13); m1.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-			var m2 := Label.new(); m2.text = "本国同盟港：%d 座" % pcnt; m2.add_theme_font_size_override("font_size", 13); m2.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-			kv.add_child(knl); kv.add_child(m1); kv.add_child(m2); head.add_child(kv)
-			card["box"].add_child(head)
-			card["box"].add_child(Uw2WorkbenchShell.make_speech_box(str(state["notice"])))
-			lp["root"].add_child(card["panel"])
+			var kv := VBoxContainer.new()
+			kv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			kv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			kv.add_theme_constant_override("separation", 8)
+			kv.add_child(Uw2Theme.make_label(Uw2TextUtil.clean_text(str(king.get("name", ""))), 17, true))
+			var standing := HBoxContainer.new()
+			standing.add_theme_constant_override("separation", 10)
+			standing.add_child(Uw2WorkbenchShell.make_mini_kpi("当前爵位", title_s, Uw2Theme.SECTION_GOLD))
+			standing.add_child(Uw2WorkbenchShell.make_mini_kpi("贡献度", str(st_val - 100), Uw2Theme.SECTION_GOLD))
+			kv.add_child(standing)
+			head.add_child(kv)
+			lp["box"].add_child(head)
+			if tab == 0:
+				var situation := Uw2WorkbenchShell.make_action_button("势力状况", false)
+				situation.pressed.connect(func() -> void: state["tab"] = 1; render_fn[0].call())
+				var audience := Uw2WorkbenchShell.make_action_button("晋见国王")
+				audience.pressed.connect(func() -> void: on_action.call({"type": "palace_audience"}); shell.close())
+				Uw2WorkbenchShell.add_action_bar(lp, [situation, audience])
+				shell.body_vbox.add_child(lp_panel)
+				split.free()
+				return
 
-		var rp_title := "觐见事项" if tab == 0 else (("%s · 本国同盟港" % str(region_names[int(state["sel_region"])])) if tab == 1 else ("许可与国籍" if tab == 2 else "王室援助"))
-		var rp := Uw2WorkbenchShell.make_pane(rp_title, 0.55)
-		var ab := Uw2WorkbenchShell.make_action_box(10)
-		var box: VBoxContainer = ab["box"]
-		if tab == 0:
-			var b1 := Button.new(); b1.text = "晋见国王"; b1.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(b1, true)
-			b1.pressed.connect(func() -> void: on_action.call({"type": "palace_audience"}); shell.close())
-			var b2 := Button.new(); b2.text = "势力状况"; b2.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(b2)
-			b2.pressed.connect(func() -> void: state["tab"] = 1; render_fn[0].call())
-			box.add_child(b1); box.add_child(b2)
-		elif tab == 1:
-			(ab["panel"] as PanelContainer).size_flags_vertical = Control.SIZE_EXPAND_FILL
-			box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var rp_title := ("%s · 本国同盟港" % str(region_names[int(state["sel_region"])])) if tab == 1 else ("许可与国籍" if tab == 2 else "王室援助")
+		var rp := Uw2WorkbenchShell.make_titled_panel(rp_title, null, true, 7 if tab == 1 else 0, tab != 1)
+		var rp_panel: PanelContainer = rp["panel"]
+		rp_panel.size_flags_stretch_ratio = 0.55
+		var box: VBoxContainer = rp["box"]
+		if tab == 1:
 			var ev := ex.palace_eval_region(int(state["sel_region"]))
 			var sum_box := Uw2WorkbenchShell.make_speech_box(str(ev["summary"]).replace("\n", " "))
 			box.add_child(sum_box)
@@ -317,17 +311,14 @@ static func run_palace(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 			if not ev_ports.is_empty():
 				var ll := Uw2WorkbenchShell.make_list_scroll()
 				(ll["scroll"] as ScrollContainer).custom_minimum_size.y = 180
+				var ptbl := Uw2WorkbenchShell.make_data_table(
+					[{"label": "港口"}, {"label": "占有", "align": "right"}, {"label": "工业", "align": "right"}, {"label": "商业", "align": "right"}],
+					[1.4, 0.8, 0.7, 0.7]
+				)
 				for p_v in ev_ports:
 					var pd: Dictionary = p_v
-					var pr_card := PanelContainer.new()
-					pr_card.theme_type_variation = &"SubCardWide"
-					var prh := HBoxContainer.new(); prh.add_theme_constant_override("separation", 10); prh.alignment = BoxContainer.ALIGNMENT_BEGIN
-					var pn_l := Label.new(); pn_l.text = str(pd["name"]); pn_l.custom_minimum_size = Vector2(96, 0); pn_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-					pn_l.add_theme_font_override("font", Uw2Theme.build_font(true)); pn_l.add_theme_font_size_override("font_size", 14)
-					var pi_l := Label.new(); pi_l.text = "占有 %d%% · 工业 %d · 商业 %d" % [int(pd["inf"]), int(pd["ind"]), int(pd["com"])]
-					pi_l.add_theme_font_size_override("font_size", 13); pi_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-					prh.add_child(pn_l); prh.add_child(pi_l); pr_card.add_child(prh)
-					ll["list"].add_child(pr_card)
+					ptbl["add_row"].call([str(pd["name"]), "%d%%" % int(pd["inf"]), str(int(pd["ind"])), str(int(pd["com"]))])
+				ll["list"].add_child(ptbl["root"])
 				box.add_child(ll["scroll"])
 		elif tab == 2:
 			var lom := Uw2WorkbenchShell.make_row_card(false, func() -> void:
@@ -365,8 +356,6 @@ static func run_palace(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 			natb.text = "申请国籍"
 			box.add_child(lom); box.add_child(tfb); box.add_child(natb)
 			if not str(state["perm_confirm"]).is_empty():
-				var cbox := Uw2WorkbenchShell.make_action_box(8)
-				var crow := HBoxContainer.new(); crow.add_theme_constant_override("separation", 8); crow.alignment = BoxContainer.ALIGNMENT_END
 				var nob := Button.new(); nob.text = "否"; Uw2WorkbenchShell.style_btn(nob)
 				nob.pressed.connect(func() -> void:
 					var k := str(state["perm_confirm"]); state["perm_confirm"] = ""
@@ -398,7 +387,7 @@ static func run_palace(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 					if on_panels.is_valid(): on_panels.call()
 					state["notice"] = b.cap_msg(0x1CC); render_fn[0].call()
 				)
-				crow.add_child(nob); crow.add_child(yesb); cbox["box"].add_child(crow); box.add_child(cbox["panel"])
+				Uw2WorkbenchShell.add_action_bar(rp, [nob, yesb])
 		else:
 			var ctr := st.country(nation)
 			var fb := Uw2WorkbenchShell.make_row_card(false, func() -> void:
@@ -430,12 +419,7 @@ static func run_palace(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 			box.add_child(fb); box.add_child(sb_btn)
 			if bool(state["aid_naming"]):
 				var ast := int(ctr.get("aidShipType", 0)); var tmpl := st.ship(ast + 40)
-				var nb_box := Uw2WorkbenchShell.make_action_box(8)
-				var hdr_lbl := Label.new()
-				hdr_lbl.text = "%s · 命名" % Uw2TextUtil.clean_text(str(tmpl.get("name", "")))
-				hdr_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
-				hdr_lbl.add_theme_font_size_override("font_size", 14)
-				hdr_lbl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+				var nb_box := Uw2WorkbenchShell.make_titled_panel("%s · 命名" % Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), null, true, 8)
 				var le := LineEdit.new(); le.text = str(state["aid_name"]); le.max_length = 14
 				le.text_changed.connect(func(nt: String) -> void: state["aid_name"] = nt)
 				var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 8); arow.alignment = BoxContainer.ALIGNMENT_END
@@ -452,9 +436,8 @@ static func run_palace(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 					if on_panels.is_valid(): on_panels.call()
 					state["aid_naming"] = false; state["notice"] = "%s\n%s" % [b.cap_msg(0x228), b.cap_msg(0x1CF)]; render_fn[0].call()
 				)
-				arow.add_child(cb2); arow.add_child(okb); nb_box["box"].add_child(hdr_lbl); nb_box["box"].add_child(le); nb_box["box"].add_child(arow); box.add_child(nb_box["panel"])
-		rp["root"].add_child(ab["panel"])
-		split.add_child(lp["root"]); split.add_child(rp["root"])
+				arow.add_child(cb2); arow.add_child(okb); nb_box["box"].add_child(le); nb_box["box"].add_child(arow); box.add_child(nb_box["panel"])
+		split.add_child(lp_panel); split.add_child(rp_panel)
 		shell.body_vbox.add_child(split)
 
 	shell.set_callbacks(func() -> void: shell.close(); if on_panels.is_valid(): on_panels.call())

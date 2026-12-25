@@ -249,7 +249,7 @@ static func _make_radial_bg(center_col: Color, edge_col: Color, center_uv: Vecto
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return tr
 
-static func _make_gold_frame(w: float, h: float, radius: int = 12, with_shadow: bool = true) -> PanelContainer:
+static func _make_gold_frame(w: float, h: float, radius: int = 0, with_shadow: bool = true) -> PanelContainer:
 	var fi := Uw2Theme.make_framed_image(null, Vector2(w, h), radius, 2, Uw2Theme.GOLD_MID, Uw2Theme.FRAME_BG_DARK, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0, with_shadow, 24.0, 8.0, Color(0, 0, 0, 0.45))
 	var panel: PanelContainer = fi["frame"]
 	var clip_box: PanelContainer = fi["clip"]
@@ -532,7 +532,7 @@ func _play_gaiden_ending(code: int, hero_id: int, given: String, family: String)
 			art_center.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		var art_w := clampf(vp_sz.x * 0.38, 220.0, 290.0) if is_mob_land else 440.0
 		var art_h := roundf(art_w * 160.0 / 224.0) if is_mob_land else 314.0
-		var art_frame := _make_gold_frame(art_w, art_h, 12)
+		var art_frame := _make_gold_frame(art_w, art_h)
 		var art_stack := Control.new()
 		art_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var img_a := TextureRect.new()
@@ -699,7 +699,7 @@ func _play_gaiden_ending(code: int, hero_id: int, given: String, family: String)
 
 		var wp: Dictionary = s_ed.get("wantedPoster", {})
 		var pc: Dictionary = s_ed.get("posterCloseUp", {})
-		var poster_frame := _make_gold_frame(420, 300, 12)
+		var poster_frame := _make_gold_frame(420, 300)
 		poster_frame.modulate.a = 0.0
 		var poster_stack := Control.new()
 		poster_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -879,7 +879,7 @@ func _play_uw2_ending_act1(scripts: Dictionary, h_script: Dictionary, speakers: 
 				var ac := CenterContainer.new()
 				var af_h := minf(257.0, maxf(130.0, vp_sum.y * 0.44))
 				var af_w := minf(360.0, minf(sum_w - 48.0, af_h * 360.0 / 257.0))
-				var af := _make_gold_frame(roundf(af_w), roundf(af_w * 257.0 / 360.0), 8, false)
+				var af := _make_gold_frame(roundf(af_w), roundf(af_w * 257.0 / 360.0), 5, false)
 				var aimg := TextureRect.new()
 				aimg.texture = fin_tex
 				aimg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -946,7 +946,7 @@ func _play_uw2_ending_act2_flashbacks(h_script: Dictionary) -> void:
 		fb_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		fb_center.add_child(fb_row)
 
-		var fb_art_frame := _make_gold_frame(roundf(fb_art_w), fb_art_h, 12)
+		var fb_art_frame := _make_gold_frame(roundf(fb_art_w), fb_art_h)
 		var fb_img := TextureRect.new()
 		fb_img.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		fb_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1058,7 +1058,7 @@ func _play_uw2_ending_act3_finale(scripts: Dictionary, h_script: Dictionary, eff
 	var is_tall := eff_hero == 3
 	var hf_w := (minf(210.0, vp_a3.x * 0.30) if is_tall else minf(320.0, vp_a3.x * 0.42)) if mob_a3 else (410.0 if is_tall else 560.0)
 	var hf_h := (roundf(hf_w * 518.0 / 410.0) if is_tall else roundf(hf_w * 438.0 / 560.0)) if mob_a3 else (518.0 if is_tall else 438.0)
-	var hero_frame := _make_gold_frame(hf_w, hf_h, 12)
+	var hero_frame := _make_gold_frame(hf_w, hf_h)
 	var hero_stack := Control.new()
 	hero_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var h_img_a := TextureRect.new()
@@ -1096,7 +1096,7 @@ func _play_uw2_ending_act3_finale(scripts: Dictionary, h_script: Dictionary, eff
 
 	var vig_center := CenterContainer.new()
 	var vig_w := minf(220.0, vp_a3.x * 0.34) if mob_a3 else 400.0
-	var vig_frame := _make_gold_frame(vig_w, roundf(vig_w * 286.0 / 400.0), 10)
+	var vig_frame := _make_gold_frame(vig_w, roundf(vig_w * 286.0 / 400.0))
 	var vig_stack := Control.new()
 	vig_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var v_img_a := TextureRect.new()

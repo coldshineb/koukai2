@@ -108,19 +108,19 @@ static func _render_settings_general(vb: VBoxContainer, prefs: Uw2Prefs, audio: 
 			prefs.apply_graphics_preset(v); prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
 	sec2["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
-	_add_choice_row(sec2["box"], "渲染清晰度", "画面渲染物理像素上限，2x 最锐利，1x 最省 GPU", [["1", "1x"], ["1.5", "1.5x"], ["2", "2x"]], prefs.graphics_resolution, func(v: String) -> void:
+	_add_choice_row(sec2["box"], "渲染清晰度", "物理像素渲染上限", [["1", "1x"], ["1.5", "1.5x"], ["2", "2x"]], prefs.graphics_resolution, func(v: String) -> void:
 		prefs.graphics_resolution = v; prefs.graphics_quality = prefs.detect_graphics_preset(); prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
 	sec2["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
-	_add_choice_row(sec2["box"], "阴影与遮蔽", "控制建筑与地形太阳投影步进及接触环境光遮蔽", [["off", "关"], ["low", "简"], ["high", "高"]], prefs.graphics_shadow, func(v: String) -> void:
+	_add_choice_row(sec2["box"], "阴影与遮蔽", "", [["off", "关"], ["low", "简"], ["high", "高"]], prefs.graphics_shadow, func(v: String) -> void:
 		prefs.graphics_shadow = v; prefs.graphics_quality = prefs.detect_graphics_preset(); prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
 	sec2["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
-	_add_choice_row(sec2["box"], "大气与光效", "控制窗灯溢光、海面云影、斜向阳光束与浮尘萤火", [["off", "关"], ["low", "轻"], ["high", "全开"]], prefs.graphics_atmosphere, func(v: String) -> void:
+	_add_choice_row(sec2["box"], "大气与光效", "", [["off", "关"], ["low", "轻"], ["high", "全开"]], prefs.graphics_atmosphere, func(v: String) -> void:
 		prefs.graphics_atmosphere = v; prefs.graphics_quality = prefs.detect_graphics_preset(); prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
 	sec2["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
-	_add_choice_row(sec2["box"], "后期特效", "控制 HDR 泛光、移轴微距景深与画面四周暗角", [["off", "关"], ["low", "轻"], ["high", "全开"]], prefs.graphics_postfx, func(v: String) -> void:
+	_add_choice_row(sec2["box"], "后期特效", "", [["off", "关"], ["low", "轻"], ["high", "全开"]], prefs.graphics_postfx, func(v: String) -> void:
 		prefs.graphics_postfx = v; prefs.graphics_quality = prefs.detect_graphics_preset(); prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
 	vb.add_child(sec2["panel"])
@@ -142,11 +142,11 @@ static func _render_settings_rules(vb: VBoxContainer, prefs: Uw2Prefs, on_cnt: i
 	st1.add_theme_font_size_override("font_size", 13); st1.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	shdr.add_child(st1); shdr.add_child(Uw2WorkbenchShell.make_pill("%d/2" % on_cnt))
 	sec["box"].add_child(shdr); sec["box"].add_child(Uw2WorkbenchShell.make_divider())
-	_add_choice_row(sec["box"], "优化海盗追踪与脱战机制", "防止海盗堵港，撤离后解除追踪并获免战缓冲", [["1", "开"], ["0", "关"]], "1" if prefs.fix_pirate_chase else "0", func(v: String) -> void:
+	_add_choice_row(sec["box"], "优化海盗追踪与脱战机制", "防止海盗堵港，撤离后免战缓冲", [["1", "开"], ["0", "关"]], "1" if prefs.fix_pirate_chase else "0", func(v: String) -> void:
 		prefs.fix_pirate_chase = (v == "1"); prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
 	sec["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
-	_add_choice_row(sec["box"], "优化委任起航与靠港路线", "修正起航绕远，进入目的海域后就近靠港", [["1", "开"], ["0", "关"]], "1" if prefs.fix_delegate_route else "0", func(v: String) -> void:
+	_add_choice_row(sec["box"], "优化委任起航与靠港路线", "修正绕远，进入目的海域就近靠港", [["1", "开"], ["0", "关"]], "1" if prefs.fix_delegate_route else "0", func(v: String) -> void:
 		prefs.fix_delegate_route = (v == "1"); prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
 	vb.add_child(sec["panel"])
@@ -194,42 +194,19 @@ static func open_settings_modal(
 		sh.closed_modal.connect(on_closed, CONNECT_ONE_SHOT)
 	sh.set_locked_body(true)
 
-	var vp_sz := parent.get_viewport_rect().size if parent.is_inside_tree() else Vector2(1280.0, 720.0)
-	if parent.size.x > 0.0 and parent.size.y > 0.0:
-		vp_sz = Vector2(minf(vp_sz.x, parent.size.x), minf(vp_sz.y, parent.size.y))
-	var is_compact := Uw2Theme.is_mobile_os() or vp_sz.x <= 760.0 or vp_sz.y <= 520.0
-
-	var layout_box: BoxContainer = VBoxContainer.new() if is_compact else HBoxContainer.new()
-	layout_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; layout_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var layout_box := BoxContainer.new()
+	layout_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	layout_box.add_theme_constant_override("separation", 0)
 	sh.body_vbox.add_child(layout_box)
-
 	var rail := PanelContainer.new()
-	rail.theme_type_variation = &"SettingsTopRail" if is_compact else &"SettingsRail"
-	if is_compact:
-		rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL; rail.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	else:
-		rail.custom_minimum_size = Vector2(196, 0); rail.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	layout_box.add_child(rail)
-
-	var nav: BoxContainer
-	if is_compact:
-		var nav_sc := ScrollContainer.new()
-		nav_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nav_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO; nav_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		nav_sc.custom_minimum_size = Vector2(0, 38)
-		rail.add_child(nav_sc)
-		nav = HBoxContainer.new(); nav.add_theme_constant_override("separation", 6); nav_sc.add_child(nav)
-	else:
-		nav = VBoxContainer.new(); nav.add_theme_constant_override("separation", 6); rail.add_child(nav)
 
 	var sc := ScrollContainer.new()
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	layout_box.add_child(sc)
 	var sc_pad := MarginContainer.new(); sc_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc_pad.add_theme_constant_override("margin_left", 14 if is_compact else 22); sc_pad.add_theme_constant_override("margin_right", 14 if is_compact else 22)
-	sc_pad.add_theme_constant_override("margin_top", 12 if is_compact else 18); sc_pad.add_theme_constant_override("margin_bottom", 12 if is_compact else 18)
 	sc.add_child(sc_pad)
 	var vb := VBoxContainer.new(); vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; vb.add_theme_constant_override("separation", 14)
 	sc_pad.add_child(vb)
@@ -247,8 +224,34 @@ static func open_settings_modal(
 		var same_tab := str(active_tab[0]) == str(prev_rendered_tab[0])
 		var saved_v := sc.scroll_vertical if same_tab else 0
 		prev_rendered_tab[0] = str(active_tab[0])
-		for ch in nav.get_children():
-			nav.remove_child(ch); ch.queue_free()
+		# A scale change can switch between the left rail and the top strip
+		# while this same window is still open.
+		var vp := sh.get_viewport_rect().size
+		var is_compact := Uw2Theme.is_mobile_os() or vp.x <= 760.0 or vp.y <= 520.0
+		layout_box.vertical = is_compact
+		for ch in rail.get_children():
+			rail.remove_child(ch)
+			ch.queue_free()
+		rail.theme_type_variation = &"SettingsTopRail" if is_compact else &"SettingsRail"
+		rail.custom_minimum_size.x = 0 if is_compact else 196
+		rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL if is_compact else Control.SIZE_FILL
+		rail.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if is_compact else Control.SIZE_EXPAND_FILL
+		var nav := BoxContainer.new()
+		nav.vertical = not is_compact
+		nav.add_theme_constant_override("separation", 6)
+		if is_compact:
+			var nav_sc := ScrollContainer.new()
+			nav_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			nav_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			nav_sc.custom_minimum_size.y = 38
+			rail.add_child(nav_sc)
+			nav_sc.add_child(nav)
+		else:
+			rail.add_child(nav)
+		for side in ["left", "right"]:
+			sc_pad.add_theme_constant_override("margin_" + side, 14 if is_compact else 22)
+		for side in ["top", "bottom"]:
+			sc_pad.add_theme_constant_override("margin_" + side, 12 if is_compact else 18)
 		var on_cnt := (1 if prefs.fix_pirate_chase else 0) + (1 if prefs.fix_delegate_route else 0)
 		var nav_specs := [
 			["general", "显示与音频", "monitor", _settings_scale_badge(prefs)],
@@ -270,7 +273,7 @@ static func open_settings_modal(
 				al.add_theme_font_override("font", Uw2Theme.build_font(true)); al.add_theme_font_size_override("font_size", 17)
 				vb.add_child(al); vb.add_child(Uw2WorkbenchShell.make_divider())
 				var sec := _make_settings_section(12)
-				_add_choice_row(sec["box"], "航海统筹面板", "顶栏或按 F8 呼出，支持传送与状态编辑", [["1", "开"], ["0", "关"]], "1" if prefs.expedition_console else "0", func(v: String) -> void:
+				_add_choice_row(sec["box"], "航海统筹面板", "F8 呼出", [["1", "开"], ["0", "关"]], "1" if prefs.expedition_console else "0", func(v: String) -> void:
 					prefs.expedition_console = (v == "1"); prefs.save_prefs(); on_changed.call(); render_tab[0].call()
 				)
 				vb.add_child(sec["panel"])

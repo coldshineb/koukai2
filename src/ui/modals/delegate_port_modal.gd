@@ -127,7 +127,7 @@ static func _render_port_detail(db: VBoxContainer, go_btn: Button, map_canvas: _
 	var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 8); head.alignment = BoxContainer.ALIGNMENT_CENTER
 	var tw := HBoxContainer.new(); tw.add_theme_constant_override("separation", 6); tw.alignment = BoxContainer.ALIGNMENT_BEGIN; tw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var nm := Label.new(); nm.text = str(active["name"]); nm.add_theme_font_override("font", Uw2Theme.build_font(true)); nm.add_theme_font_size_override("font_size", 17)
-	var sub := Label.new(); sub.text = "补给港" if bool(active["supply"]) else ("%s · %s" % [str(active["region"]), str(active["nation"])])
+	var sub := Label.new(); sub.text = "补给港" if bool(active["supply"]) else ("%s %s" % [str(active["region"]), str(active["nation"])])
 	sub.add_theme_font_size_override("font_size", 12); sub.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	tw.add_child(nm); tw.add_child(sub)
 	if bool(active["ally"]): tw.add_child(Uw2WorkbenchShell.make_pill("同盟", "gold"))
@@ -156,7 +156,7 @@ static func _render_port_detail(db: VBoxContainer, go_btn: Button, map_canvas: _
 			add_kv.call("特产", str(active["spec"]), Uw2Theme.SECTION_GOLD)
 	db.add_child(kv_grid)
 	go_btn.disabled = false
-	go_btn.text = "委任前往 · %s" % str(active["name"])
+	go_btn.text = "委任前往"
 	map_canvas.update_state(current_filtered, active)
 
 static func _build_port_row_card(e: Dictionary, is_sel: bool, on_select: Callable, on_confirm: Callable) -> Button:
@@ -171,7 +171,7 @@ static func _build_port_row_card(e: Dictionary, is_sel: bool, on_select: Callabl
 	main_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; main_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var nl := Label.new(); nl.text = str(e["name"]); nl.add_theme_font_override("font", Uw2Theme.build_font(true)); nl.add_theme_font_size_override("font_size", 14)
 	nl.add_theme_color_override("font_color", Uw2Theme.INK_DARK); nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ml := Label.new(); ml.text = "补给港" if bool(e["supply"]) else ("%s · %s" % [str(e["region"]), str(e["nation"])])
+	var ml := Label.new(); ml.text = "补给港" if bool(e["supply"]) else ("%s %s" % [str(e["region"]), str(e["nation"])])
 	ml.add_theme_font_size_override("font_size", 11); ml.add_theme_color_override("font_color", Uw2Theme.INFO_BLUE if bool(e["supply"]) else Uw2Theme.INK_MUTED)
 	ml.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	main_v.add_child(nl); main_v.add_child(ml)

@@ -222,8 +222,8 @@ static func mount_land_water(
 		var tot_add := 0
 		for s in ships: tot_add += int(draft.get(int(s["slot"]), 0))
 		var next_wd := int(floorf(float(tot_w + tot_add * 10) / dw)) if dw > 0.0 else 0
-		days_lbl.text = ("出海后淡水 %d→%d 天 · 粮食 %d 天" % [cur_w_days, next_wd, food_days]) if (tot_add > 0 and next_wd != cur_w_days) else ("出海后淡水 %d 天 · 粮食 %d 天" % [next_wd, food_days])
-		tot_lbl.text = ("+%d 桶（余空舱 %d/%d）" % [tot_add, tot_free - tot_add, tot_free]) if tot_free > 0 else "全舰队货舱已满"
+		days_lbl.text = ("淡水 %d→%d 天  粮食 %d 天" % [cur_w_days, next_wd, food_days]) if (tot_add > 0 and next_wd != cur_w_days) else ("淡水 %d 天  粮食 %d 天" % [next_wd, food_days])
+		tot_lbl.text = (("+%d 桶  余空舱 %d" % [tot_add, tot_free - tot_add]) if tot_add > 0 else ("余空舱 %d" % tot_free)) if tot_free > 0 else "全舰队货舱已满"
 		btn_match.disabled = tot_free <= 0 or tot_w >= target_w
 		btn_fill.disabled = tot_free <= 0 or tot_add >= tot_free
 		btn_clr.disabled = tot_add <= 0
@@ -236,7 +236,7 @@ static func mount_land_water(
 		var cab := Uw2WorkbenchShell.make_action_box(4)
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); row.alignment = BoxContainer.ALIGNMENT_CENTER
 		var tv := VBoxContainer.new(); tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var nl := Label.new(); nl.text = ("%s（船长 %s）" % [str(s["name"]), str(s["captain"])]) if not str(s["captain"]).is_empty() else str(s["name"])
+		var nl := Label.new(); nl.text = str(s["name"])
 		nl.add_theme_font_size_override("font_size", 14)
 		var ml := Label.new(); ml.add_theme_font_size_override("font_size", 12); ml.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 		tv.add_child(nl); tv.add_child(ml); row.add_child(tv)
@@ -262,7 +262,7 @@ static func mount_land_water(
 		var used_c := int(s["usedCargo"]); var max_c := int(s["maxCargo"])
 		row_syncs.append(func() -> void:
 			var v := int(draft.get(sl, 0))
-			ml.text = ("水 %s → %s · 粮 %d · 货舱 %d → %d/%d（余 %d）" % [str(cw), str(cw + float(v)), cf, used_c, used_c + v, max_c, free_c - v]) if v > 0 else ("水 %s · 粮 %d · 货舱 %d/%d（余 %d）" % [str(cw), cf, used_c, max_c, free_c])
+			ml.text = ("水 %s→%s  粮 %d  舱 %d→%d/%d" % [str(cw), str(cw + float(v)), cf, used_c, used_c + v, max_c]) if v > 0 else ("水 %s  粮 %d  舱 %d/%d" % [str(cw), cf, used_c, max_c])
 			slider.set_value_no_signal(v)
 			dl.text = ("+%d" % v) if v > 0 else "0"
 			dl.add_theme_color_override("font_color", Uw2Theme.SUCCESS_GREEN if v > 0 else Uw2Theme.INK_MUTED)

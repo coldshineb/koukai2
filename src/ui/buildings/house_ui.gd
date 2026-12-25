@@ -15,22 +15,23 @@ static func _house_receive_pay(b: Uw2BuildingsLogic, state: Dictionary, amt: int
 		state["speech"] = "报酬将超过现金上限，请先存款再来报告。"; state["notice"] = state["speech"]; return false
 	b.money = b.money + amt; return true
 
-static func _render_house_profile(b: Uw2BuildingsLogic, noble: Dictionary, kind: int) -> PanelContainer:
-	var prof_box := Uw2WorkbenchShell.make_action_box(10)
+static func _render_house_profile(b: Uw2BuildingsLogic, noble: Dictionary, kind: int) -> Dictionary:
+	var status_s := ("已签约" if (int(noble.get("flags", 0)) & Uw2Flags.NobleFlag["CONTRACTED"]) != 0 else "未签约") if kind <= 1 else ("炮术指导" if kind == 3 else "测量技术指导")
+	var prof_box := Uw2WorkbenchShell.make_titled_panel(Uw2TextUtil.clean_text(str(noble.get("name", ""))), null, true, 7)
 	var prof := HBoxContainer.new(); prof.add_theme_constant_override("separation", 14); prof.alignment = BoxContainer.ALIGNMENT_CENTER
 	var purl := b.art.portrait_url(int(noble.get("portrait", 0)))
 	if not purl.is_empty():
 		var tex := b.art.get_texture(purl)
 		if tex != null:
-			var pf := Uw2Theme.make_framed_image(tex, Vector2(76, 94), 6, 2)
+			var pf := Uw2Theme.make_framed_image(tex, Vector2(72, 90), 2, 2)
 			prof.add_child(pf["frame"])
 	var pm := VBoxContainer.new(); pm.add_theme_constant_override("separation", 4); pm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var nl := Label.new(); nl.text = Uw2TextUtil.clean_text(str(noble.get("name", ""))); nl.add_theme_font_override("font", Uw2Theme.build_font(true)); nl.add_theme_font_size_override("font_size", 17); nl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
-	var sl := Label.new(); sl.text = ("已签约" if (int(noble.get("flags", 0)) & Uw2Flags.NobleFlag["CONTRACTED"]) != 0 else "未签约") if kind <= 1 else ("炮术指导" if kind == 3 else "测量技术指导")
-	sl.add_theme_font_size_override("font_size", 13); sl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+	var nl := Label.new(); nl.text = Uw2TextUtil.clean_text(str(noble.get("name", ""))); nl.add_theme_font_override("font", Uw2Theme.build_display_font(true)); nl.add_theme_font_size_override("font_size", 17); nl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+	var sl := Label.new(); sl.text = status_s
+	sl.add_theme_font_size_override("font_size", 12); sl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	pm.add_child(nl); pm.add_child(sl); prof.add_child(pm)
 	prof_box["box"].add_child(prof)
-	return prof_box["panel"]
+	return prof_box
 
 static func _render_house_knowledge_skill(b: Uw2BuildingsLogic, hero: Dictionary, hstats: Array, hskills: int, fee: int, state: Dictionary, rbox: VBoxContainer, sk_label: String, sk_bit: int, min_know: int, on_panels: Callable, refresh: Callable) -> void:
 	var cur_k := int(hstats[Uw2Flags.PersonStat.KNOWLEDGE]) if hstats.size() > Uw2Flags.PersonStat.KNOWLEDGE else 0
@@ -40,7 +41,7 @@ static func _render_house_knowledge_skill(b: Uw2BuildingsLogic, hero: Dictionary
 	var sp_t := str(state["speech"]) if not str(state["speech"]).is_empty() else (b.cap_msg(0x2EF) if learned else b.cap_msg(0x1F7, [fee]))
 	rbox.add_child(Uw2WorkbenchShell.make_speech_box(sp_t))
 	if not learned:
-		var btn := Button.new(); btn.text = "学习%s（%s 金币）" % [sk_label, Uw2WorkbenchShell.fmt_num(fee)]; btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
+		var btn := Button.new(); btn.text = "学习%s" % sk_label; btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
 		btn.pressed.connect(func() -> void:
 			if cur_k < min_know: state["speech"] = b.cap_msg(0x2F0, [Uw2NameCatalog.STATS[Uw2Flags.PersonStat.KNOWLEDGE], min_know]); state["notice"] = state["speech"]; refresh.call(); return
 			if b.money < fee: state["speech"] = b.cap_msg(0x1F8); state["notice"] = state["speech"]; refresh.call(); return
@@ -92,7 +93,8 @@ static func _render_house_patron_tab(b: Uw2BuildingsLogic, noble: Dictionary, he
 			var pay := (5 - (int(noble.get("flags", 0)) & Uw2Flags.NobleFlag["REWARD_MASK"])) * (4 if v == 100 else 1) * v * 50
 			var dname: String = Uw2ColonyAssets.colony_entry(st, b.gaiden_assets, n)["name"]
 			rbox.add_child(Uw2WorkbenchShell.make_speech_box(str(state["speech"]) if not str(state["speech"]).is_empty() else b.cap_msg(0x1E5)))
-			var btn := Button.new(); btn.text = "%s「%s」（+%s 金币）" % [Uw2TextUtil.clean_text(str(tab_labels[1])), dname, Uw2WorkbenchShell.fmt_num(pay)]; btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
+			rbox.add_child(Uw2WorkbenchShell.make_kv_row("预计报酬", "+%s 金币" % Uw2WorkbenchShell.fmt_num(pay), Uw2Theme.SECTION_GOLD))
+			var btn := Button.new(); btn.text = "%s「%s」" % [Uw2TextUtil.clean_text(str(tab_labels[1])), dname]; btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
 			btn.pressed.connect(func() -> void:
 				if not _house_receive_pay(b, state, pay): refresh.call(); return
 				@warning_ignore("integer_division")
@@ -140,11 +142,9 @@ static func _render_house_cartographer_tab(shell: Uw2WorkbenchShell, b: Uw2Build
 	var is_c := (int(noble.get("flags", 0)) & Uw2Flags.NobleFlag["CONTRACTED"]) != 0
 	var unrep := Uw2StoryBusiness.get_explore_unrep(st)
 	var tot_exp := Uw2StoryBusiness.get_explore_total(st)
-	var kvb := Uw2WorkbenchShell.make_action_box(6)
-	kvb["box"].add_child(Uw2WorkbenchShell.make_kv_row("地图制作技能", "已习得" if (hskills & Uw2Flags.SkillFlag["CARTOGRAPHY"]) != 0 else "未习得"))
-	kvb["box"].add_child(Uw2WorkbenchShell.make_kv_row("未报告探索格数", str(unrep)))
-	kvb["box"].add_child(Uw2WorkbenchShell.make_kv_row("累计探索格数", "%d / 3300" % tot_exp))
-	lp["root"].add_child(kvb["panel"])
+	lp["root"].add_child(Uw2WorkbenchShell.make_kv_row("地图制作技能", "已习得" if (hskills & Uw2Flags.SkillFlag["CARTOGRAPHY"]) != 0 else "未习得"))
+	lp["root"].add_child(Uw2WorkbenchShell.make_kv_row("未报告探索格数", str(unrep)))
+	lp["root"].add_child(Uw2WorkbenchShell.make_kv_row("累计探索格数", "%d / 3300" % tot_exp))
 
 	if tab == 0:
 		rbox.add_child(Uw2WorkbenchShell.make_speech_box(str(state["speech"]) if not str(state["speech"]).is_empty() else (b.cap_msg(0x1EE, [str(hero.get("familyName", ""))]) if is_c else b.cap_msg(0x1EF))))
@@ -169,7 +169,7 @@ static func _render_house_cartographer_tab(shell: Uw2WorkbenchShell, b: Uw2Build
 		rbox.add_child(Uw2WorkbenchShell.make_kv_row("学费", "%s 金币" % Uw2WorkbenchShell.fmt_num(fee), Uw2Theme.SECTION_GOLD))
 		rbox.add_child(Uw2WorkbenchShell.make_speech_box(str(state["speech"]) if not str(state["speech"]).is_empty() else b.cap_msg(0x1F5)))
 		if (hskills & Uw2Flags.SkillFlag["CARTOGRAPHY"]) == 0:
-			var btn := Button.new(); btn.text = "%s（%s 金币）" % [Uw2TextUtil.clean_text(str(tab_labels[1])), Uw2WorkbenchShell.fmt_num(fee)]; btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
+			var btn := Button.new(); btn.text = Uw2TextUtil.clean_text(str(tab_labels[1])); btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
 			btn.pressed.connect(func() -> void:
 				for i in range(3):
 					var cur_s := int(hstats[nav_idxs[i]]) if hstats.size() > nav_idxs[i] else 0
@@ -184,7 +184,7 @@ static func _render_house_cartographer_tab(shell: Uw2WorkbenchShell, b: Uw2Build
 		var pay := (5 - (int(noble.get("flags", 0)) & Uw2Flags.NobleFlag["REWARD_MASK"])) * unrep * 20
 		rbox.add_child(Uw2WorkbenchShell.make_speech_box(str(state["speech"]) if not str(state["speech"]).is_empty() else (b.cap_msg(0x1FC, [pay]) if unrep > 0 else b.cap_msg(0x1FA))))
 		if is_c and not bool(state["reported_geo"]) and unrep > 0:
-			var btn := Button.new(); btn.text = "%s（+%s 金币）" % [Uw2TextUtil.clean_text(str(tab_labels[2])), Uw2WorkbenchShell.fmt_num(pay)]; btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
+			var btn := Button.new(); btn.text = Uw2TextUtil.clean_text(str(tab_labels[2])); btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
 			btn.pressed.connect(func() -> void:
 				if bool(state["reported_geo"]) or not _house_receive_pay(b, state, pay): refresh.call(); return
 				state["reported_geo"] = true
@@ -207,7 +207,8 @@ static func _render_house_cartographer_tab(shell: Uw2WorkbenchShell, b: Uw2Build
 				map_id = int(v); break
 		rbox.add_child(Uw2WorkbenchShell.make_speech_box(str(state["speech"]) if not str(state["speech"]).is_empty() else (b.cap_msg(0x311) if map_id >= 0 else b.cap_msg(0x1FA))))
 		if map_id >= 0:
-			var btn := Button.new(); btn.text = "%s（20,000 金币）" % Uw2TextUtil.clean_text(str(tab_labels[3])); btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
+			rbox.add_child(Uw2WorkbenchShell.make_kv_row("鉴宝费用", "20,000 金币", Uw2Theme.SECTION_GOLD))
+			var btn := Button.new(); btn.text = Uw2TextUtil.clean_text(str(tab_labels[3])); btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
 			btn.pressed.connect(func() -> void:
 				if b.money < 20000: state["speech"] = b.cap_msg(0xEF); state["notice"] = state["speech"]; refresh.call(); return
 				var d := st.discovery(int(st.get_item(map_id).get("power", 0)))
@@ -236,19 +237,17 @@ static func _render_house_master_tab(b: Uw2BuildingsLogic, hero: Dictionary, hst
 	var s_idxs := [Uw2Flags.PersonStat.LEADERSHIP, Uw2Flags.PersonStat.KNOWLEDGE, Uw2Flags.PersonStat.COURAGE] if is_gun else [Uw2Flags.PersonStat.NAVIGATION, Uw2Flags.PersonStat.KNOWLEDGE, Uw2Flags.PersonStat.INTUITION]
 	var bit := Uw2Flags.SkillFlag["GUNNERY"] if is_gun else Uw2Flags.SkillFlag["SURVEY"]
 	var learned := (hskills & bit) != 0
-	var kvb3 := Uw2WorkbenchShell.make_action_box(6)
-	kvb3["box"].add_child(Uw2WorkbenchShell.make_kv_row("状态", "已习得" if learned else "未习得"))
+	lp["root"].add_child(Uw2WorkbenchShell.make_kv_row("状态", "已习得" if learned else "未习得"))
 	for i in range(3):
 		var cur_v := int(hstats[s_idxs[i]]) if hstats.size() > s_idxs[i] else 0
-		kvb3["box"].add_child(Uw2WorkbenchShell.make_kv_row(Uw2NameCatalog.STATS[s_idxs[i]], "%d / %d" % [cur_v, req[i]], Uw2Theme.SUCCESS_GREEN if cur_v >= req[i] else Uw2Theme.DANGER_RED))
-	kvb3["box"].add_child(Uw2WorkbenchShell.make_kv_row("学费", "%s 金币" % Uw2WorkbenchShell.fmt_num(fee), Uw2Theme.SECTION_GOLD))
-	lp["root"].add_child(kvb3["panel"])
+		lp["root"].add_child(Uw2WorkbenchShell.make_kv_row(Uw2NameCatalog.STATS[s_idxs[i]], "%d / %d" % [cur_v, req[i]], Uw2Theme.SUCCESS_GREEN if cur_v >= req[i] else Uw2Theme.DANGER_RED))
+	lp["root"].add_child(Uw2WorkbenchShell.make_kv_row("学费", "%s 金币" % Uw2WorkbenchShell.fmt_num(fee), Uw2Theme.SECTION_GOLD))
 
 	var m_ask := 0x2E7 if is_gun else 0x2EE; var m_done := 0x2E8 if is_gun else 0x2EF
 	var m_lack := 0x2E9 if is_gun else 0x2F0; var m_poor := 0x2EB if is_gun else 0x1F8; var m_bye := 0x2ED if is_gun else 0x2F1
 	rbox.add_child(Uw2WorkbenchShell.make_speech_box(str(state["speech"]) if not str(state["speech"]).is_empty() else b.cap_msg(m_done if learned else m_ask)))
 	if not learned:
-		var btn := Button.new(); btn.text = "%s（%s 金币）" % [Uw2TextUtil.clean_text(str(tab_labels[0])), Uw2WorkbenchShell.fmt_num(fee)]; btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
+		var btn := Button.new(); btn.text = Uw2TextUtil.clean_text(str(tab_labels[0])); btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
 		btn.pressed.connect(func() -> void:
 			for i in range(3):
 				var cur_v := int(hstats[s_idxs[i]]) if hstats.size() > s_idxs[i] else 0
@@ -266,7 +265,7 @@ static func run_house(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsExt
 	var noble: Dictionary = info.get("noble", {})
 	var hero := st.hero_person()
 	var kind := int(noble.get("kind", 0))
-	var shell := Uw2WorkbenchShell.new("%s · 住宅" % port_name, "wide", b.building_art_url(7))
+	var shell := Uw2WorkbenchShell.new("%s · 住宅" % port_name, "wide", "")
 	var money_pill := shell.add_header_pill("")
 	var tab_labels: Array = []
 	if kind == 0:
@@ -285,7 +284,7 @@ static func run_house(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsExt
 	shell.bind_cleanup(render_h)
 	render_h[0] = func() -> void:
 		Uw2WorkbenchShell.set_header_pill(money_pill, Uw2WorkbenchShell.fmt_money_pill(b.money))
-		shell.set_toast(str(state["notice"]), true)
+		shell.set_toast("")
 		var tab := int(state["tab"])
 		var specs := []
 		for i in range(tab_labels.size()):
@@ -293,14 +292,15 @@ static func run_house(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsExt
 			specs.append({"label": Uw2TextUtil.clean_text(str(tab_labels[i])), "active": tab == i, "on_click": func() -> void: state["tab"] = idx; state["speech"] = ""; render_h[0].call()})
 		shell.set_tabs(specs)
 		shell.clear_body()
+		shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(b.building_art_url(7), str(state["notice"]) if not str(state["notice"]).is_empty() else str(state["speech"])))
 
 		var split := Uw2WorkbenchShell.make_split(0.45)
-		var lp := Uw2WorkbenchShell.make_pane("", 0.45)
-		lp["root"].add_child(_render_house_profile(b, noble, kind))
-		var rp := Uw2WorkbenchShell.make_pane(Uw2TextUtil.clean_text(str(tab_labels[tab])), 0.55)
-		var rp_ab := Uw2WorkbenchShell.make_action_box(10)
-		var rbox: VBoxContainer = rp_ab["box"]
-		rp["root"].add_child(rp_ab["panel"])
+		var profile := _render_house_profile(b, noble, kind)
+		profile["panel"].size_flags_stretch_ratio = 0.45
+		var lp := {"root": profile["box"]}
+		var rp_tp := Uw2WorkbenchShell.make_titled_panel(Uw2TextUtil.clean_text(str(tab_labels[tab])), null, true, 7)
+		(rp_tp["panel"] as PanelContainer).size_flags_stretch_ratio = 0.55
+		var rbox: VBoxContainer = rp_tp["box"]
 		var hstats: Array = hero.get("stats", [])
 		var hskills := int(hero.get("skills", 0))
 		var fee := ex.house_fee()
@@ -312,7 +312,15 @@ static func run_house(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsExt
 		else:
 			_render_house_master_tab(b, hero, hstats, hskills, fee, kind, tab_labels, state, lp, rbox, on_panels, render_h[0])
 
-		split.add_child(lp["root"]); split.add_child(rp["root"])
+		var actions := []
+		for child in rbox.get_children():
+			if child is Button:
+				rbox.remove_child(child)
+				actions.append(child)
+		if not actions.is_empty():
+			Uw2WorkbenchShell.add_action_bar(rp_tp, actions)
+		split.add_child(profile["panel"])
+		split.add_child(rp_tp["panel"])
 		shell.body_vbox.add_child(split)
 
 	shell.set_callbacks(func() -> void: shell.close(); if on_panels.is_valid(): on_panels.call())

@@ -91,32 +91,73 @@ static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, s
 	for it in get_lefts.call():
 		if not codes.has(int(it["code"])): codes.append(int(it["code"]))
 
-	var root := VBoxContainer.new(); root.size_flags_horizontal = Control.SIZE_EXPAND_FILL; root.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_theme_constant_override("separation", 8)
+	var card_pc := PanelContainer.new()
+	card_pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card_pc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card_pc.clip_contents = true
+	card_pc.theme_type_variation = &"PanelBoxInset"
 
-	var top_bar := Uw2WorkbenchShell.make_action_box(6, true)
-	var top_hb := HBoxContainer.new(); top_hb.add_theme_constant_override("separation", 10); top_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	var pool_flow := HFlowContainer.new(); pool_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pool_flow.add_theme_constant_override("h_separation", 6); pool_flow.add_theme_constant_override("v_separation", 4)
-	var auto_btn := Button.new(); auto_btn.text = str(opts.get("autoBtnLabel", "一键装入舰队"))
-	Uw2WorkbenchShell.style_btn(auto_btn, true, true)
-	top_hb.add_child(pool_flow); top_hb.add_child(auto_btn)
-	top_bar["box"].add_child(top_hb)
-	root.add_child(top_bar["panel"])
+	var root := VBoxContainer.new()
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_theme_constant_override("separation", 0)
+	card_pc.add_child(root)
 
+	# Flush inset header bar: [Title + Cap] | [暂存: pills] | [自动装回舰队]
+	var head_bar := PanelContainer.new()
+	head_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_bar.custom_minimum_size = Vector2(0, 30)
+	head_bar.theme_type_variation = &"PanelBoxHeadInset"
+	head_bar.set_meta("uw2_pane_header", true)
+	var top_hb := HBoxContainer.new()
+	top_hb.add_theme_constant_override("separation", 8)
+	top_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+
+	var title_grp := HBoxContainer.new()
+	title_grp.add_theme_constant_override("separation", 6)
+	title_grp.alignment = BoxContainer.ALIGNMENT_CENTER
+	var title_lbl := Label.new()
+	title_lbl.text = str(opts.get("title", "积载分配"))
+	title_lbl.add_theme_font_override("font", Uw2Theme.build_display_font(true))
+	title_lbl.add_theme_font_size_override("font_size", 13)
+	title_lbl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
 	var r_title := Label.new()
 	r_title.add_theme_font_override("font", Uw2Theme.build_font(true))
-	r_title.add_theme_font_size_override("font_size", 12)
+	r_title.add_theme_font_size_override("font_size", 11)
 	r_title.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-	root.add_child(r_title)
+	title_grp.add_child(title_lbl)
+	title_grp.add_child(r_title)
 
+	var pool_flow := HFlowContainer.new()
+	pool_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pool_flow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pool_flow.add_theme_constant_override("h_separation", 5)
+	pool_flow.add_theme_constant_override("v_separation", 3)
+
+	var auto_btn := Button.new()
+	auto_btn.text = str(opts.get("autoBtnLabel", "自动装入舰队"))
+	Uw2WorkbenchShell.style_btn(auto_btn, true, true)
+	top_hb.add_child(title_grp)
+	top_hb.add_child(pool_flow)
+	top_hb.add_child(auto_btn)
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_top", 6)
+	pad.add_theme_constant_override("margin_bottom", 6)
+	pad.add_child(top_hb)
+	head_bar.add_child(pad)
+	root.add_child(head_bar)
+
+	var body_pad := Uw2WorkbenchShell.make_panel_padding(Uw2WorkbenchShell.COMPACT_PANEL_PADDING)
 	var list_s := Uw2WorkbenchShell.make_list_scroll()
-	(list_s["list"] as VBoxContainer).add_theme_constant_override("separation", 6)
-	root.add_child(list_s["scroll"])
+	list_s["scroll"].set_meta("uw2_keep_scroll_height", true)
+	list_s["scroll"].custom_minimum_size.y = 116
+	(list_s["list"] as VBoxContainer).add_theme_constant_override("separation", 5)
+	body_pad.add_child(list_s["scroll"])
+	root.add_child(body_pad)
 
 	var sync_rows := []
 	var sync_all := [Callable()]
-	Uw2WorkbenchShell.bind_node_cleanup(root, sync_all)
+	Uw2WorkbenchShell.bind_node_cleanup(card_pc, sync_all)
 	sync_all[0] = func() -> void:
 		var lefts: Array = get_lefts.call()
 		var any_free := false
@@ -126,21 +167,22 @@ static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, s
 			if fr > 0: any_free = true
 		auto_btn.disabled = lefts.is_empty() or not any_free
 		for ch in pool_flow.get_children(): pool_flow.remove_child(ch); ch.queue_free()
-		var pl := Label.new(); pl.text = str(opts.get("poolPrefix", "待分配物资："))
+		var pl := Label.new(); pl.text = str(opts.get("poolPrefix", "暂存:"))
 		pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pl.add_theme_font_override("font", Uw2Theme.build_font(true))
-		pl.add_theme_font_size_override("font_size", 12); pl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+		pl.add_theme_font_size_override("font_size", 11); pl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 		pool_flow.add_child(pl)
 		if lefts.is_empty():
 			pool_flow.add_child(Uw2WorkbenchShell.make_pill(str(opts.get("poolEmptyText", "空")), "ok"))
 		else:
 			for it in lefts:
-				pool_flow.add_child(Uw2WorkbenchShell.make_pill("%s %d" % [str(it["name"]), int(it["amt"])], "gold"))
+				pool_flow.add_child(Uw2WorkbenchShell.make_pill("%s ×%d" % [str(it["name"]), int(it["amt"])], "gold"))
 
 		var smax := int(st.ship(int(Uw2WorldHelpers.hero_or_dock_slot(st, ship_slot).get("ship", 0))).get("maxCargo", 0))
 		var sused := b.cargo_used(ship_slot)
 		var sfree := maxi(0, smax - sused)
-		r_title.text = "%s · 空余 %d (%d/%d)" % [ship_name, sfree, sused, smax]
+		r_title.text = "%d/%d" % [sused, smax]
+		r_title.add_theme_color_override("font_color", Uw2Theme.NOTICE_DANGER_TITLE if sfree == 0 else Uw2Theme.INK_MUTED)
 		for rs in sync_rows:
 			rs.call(sfree)
 		if on_mutate.is_valid(): on_mutate.call()
@@ -157,58 +199,55 @@ static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, s
 		var rem: int = (get_lefts.call() as Array).size()
 		var afd: Callable = opts.get("onAutoFillDone", Callable())
 		if afd.is_valid() and bool(afd.call(moved, rem)): return
-		sync_all[0].call()
+		if not sync_all.is_empty() and sync_all[0].is_valid():
+			sync_all[0].call()
 	)
 
 	for code in codes:
 		var c_code := int(code)
-		var row_ab := Uw2WorkbenchShell.make_action_box(6, true)
-		var row_vb: VBoxContainer = row_ab["box"]
+		var row_pc := PanelContainer.new()
+		row_pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row_pc.theme_type_variation = &"CargoRowCard"
 
-		# Row 1: Name + kind tag + pool tag (left) | upper bound + current bold readout (right)
-		var head := HBoxContainer.new()
-		head.add_theme_constant_override("separation", 8)
-		head.alignment = BoxContainer.ALIGNMENT_CENTER
+		# Compact single-row layout matching web .uw2-fleet-cargo-row
+		var row_hb := HBoxContainer.new()
+		row_hb.add_theme_constant_override("separation", 8)
+		row_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		row_pc.add_child(row_hb)
 
-		var left_grp := HBoxContainer.new()
-		left_grp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		left_grp.add_theme_constant_override("separation", 6)
-		left_grp.alignment = BoxContainer.ALIGNMENT_BEGIN
-		var nl := Label.new(); nl.text = str(item_name.call(c_code))
+		var name_col := HBoxContainer.new()
+		name_col.custom_minimum_size = Vector2(126, 0)
+		name_col.add_theme_constant_override("separation", 5)
+		name_col.alignment = BoxContainer.ALIGNMENT_BEGIN
+		var nm_str := str(item_name.call(c_code))
+		var ico_tex: Texture2D = null
+		if c_code == Uw2Flags.Supply["WATER"]: ico_tex = Uw2UiIcons.res_icon("water")
+		elif c_code == Uw2Flags.Supply["FOOD"]: ico_tex = Uw2UiIcons.res_icon("food")
+		elif c_code == Uw2Flags.Supply["MATERIAL"]: ico_tex = Uw2UiIcons.res_icon("lumber")
+		elif c_code == Uw2Flags.Supply["AMMO"]: ico_tex = Uw2UiIcons.res_icon("ammo")
+		else: ico_tex = Uw2UiIcons.commodity_icon(c_code, nm_str)
+		if ico_tex != null:
+			name_col.add_child(Uw2UiIcons.make_icon(ico_tex, 18))
+		var nl := Label.new(); nl.text = nm_str
 		nl.add_theme_font_override("font", Uw2Theme.build_font(true))
-		nl.add_theme_font_size_override("font_size", 14); nl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
-		var kind_p := Uw2WorkbenchShell.make_pill("补给" if (c_code & Uw2Flags.Supply["FLAG"]) != 0 else "货物")
-		kind_p.custom_minimum_size = Vector2(0, 20)
+		nl.add_theme_font_size_override("font_size", 13); nl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+		var kind_lbl := Label.new(); kind_lbl.text = "补给" if (c_code & Uw2Flags.Supply["FLAG"]) != 0 else "货物"
+		kind_lbl.add_theme_font_size_override("font_size", 11); kind_lbl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 		var pool_tag := Uw2WorkbenchShell.make_pill("", "gold")
-		pool_tag.custom_minimum_size = Vector2(0, 20)
+		pool_tag.custom_minimum_size = Vector2(0, 18)
 		pool_tag.visible = false
 		var pool_tag_lbl: Label = pool_tag.get_child(0)
-		left_grp.add_child(nl); left_grp.add_child(kind_p); left_grp.add_child(pool_tag)
+		name_col.add_child(nl); name_col.add_child(kind_lbl); name_col.add_child(pool_tag)
 
-		var right_grp := HBoxContainer.new()
-		right_grp.add_theme_constant_override("separation", 8)
-		right_grp.alignment = BoxContainer.ALIGNMENT_END
-		var meta_l := Label.new()
-		meta_l.add_theme_font_size_override("font_size", 12)
-		meta_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		var val_l := Label.new()
-		val_l.custom_minimum_size = Vector2(34, 0)
-		val_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		val_l.add_theme_font_override("font", Uw2Theme.build_font(true))
-		val_l.add_theme_font_size_override("font_size", 15)
-		val_l.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
-		right_grp.add_child(meta_l); right_grp.add_child(val_l)
-		head.add_child(left_grp); head.add_child(right_grp)
-		row_vb.add_child(head)
-
-		# Row 2: [-10|-1] + slider + numeric input + [+1|+10|MAX]
-		var ctrl := HBoxContainer.new()
-		ctrl.add_theme_constant_override("separation", 8)
-		ctrl.alignment = BoxContainer.ALIGNMENT_CENTER
-		var sl := HSlider.new(); sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var sl := HSlider.new()
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sl.custom_minimum_size = Vector2(64, 0)
+
 		var apply_t := func(v: int) -> void:
-			if set_qty.call(ship_slot, c_code, v): sync_all[0].call()
+			set_qty.call(ship_slot, c_code, v)
+			if not sync_all.is_empty() and sync_all[0].is_valid():
+				sync_all[0].call()
 
 		var st_minus := Uw2WorkbenchShell.make_stepper([
 			{"label": "-10", "on_click": func() -> void: apply_t.call(int(get_qty.call(ship_slot, c_code)) - 10)},
@@ -219,7 +258,13 @@ static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, s
 		var inp := Uw2WorkbenchShell.make_num_input(int(get_qty.call(ship_slot, c_code)), 0, 99999, func(v: int) -> void:
 			apply_t.call(v)
 		, true, true)
-		inp.custom_minimum_size = Vector2(52, 26)
+		inp.custom_minimum_size = Vector2(52, 24)
+
+		var meta_l := Label.new()
+		meta_l.custom_minimum_size = Vector2(44, 0)
+		meta_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		meta_l.add_theme_font_size_override("font_size", 11)
+		meta_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 
 		var st_plus := Uw2WorkbenchShell.make_stepper([
 			{"label": "+1", "on_click": func() -> void: apply_t.call(int(get_qty.call(ship_slot, c_code)) + 1)},
@@ -229,12 +274,19 @@ static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, s
 		var plus_btns: Array = st_plus.get_meta("step_buttons")
 
 		sl.value_changed.connect(func(v: float) -> void: apply_t.call(int(v)))
+
+		var ctrl := HBoxContainer.new()
+		ctrl.add_theme_constant_override("separation", 5)
+		ctrl.alignment = BoxContainer.ALIGNMENT_CENTER
 		ctrl.add_child(st_minus)
-		ctrl.add_child(sl)
 		ctrl.add_child(inp)
+		ctrl.add_child(meta_l)
 		ctrl.add_child(st_plus)
-		row_vb.add_child(ctrl)
-		list_s["list"].add_child(row_ab["panel"])
+
+		row_hb.add_child(name_col)
+		row_hb.add_child(sl)
+		row_hb.add_child(ctrl)
+		list_s["list"].add_child(row_pc)
 
 		sync_rows.append(func(sfree: int) -> void:
 			var cur := int(get_qty.call(ship_slot, c_code))
@@ -256,11 +308,10 @@ static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, s
 				else:
 					inp.text = str(cur)
 			inp.editable = min_v < max_v
-			val_l.text = str(cur)
-			meta_l.text = "货舱种类已满(5/5)" if is_new_blocked else ("上限 %d" % max_v)
+			meta_l.text = "满5/5" if is_new_blocked else ("/ %d" % max_v)
 			pool_tag.visible = in_p > 0
 			if in_p > 0:
-				pool_tag_lbl.text = "暂存 +%d" % in_p
+				pool_tag_lbl.text = "+%d" % in_p
 			(minus_btns[0] as Button).disabled = cur <= min_v
 			(minus_btns[1] as Button).disabled = cur <= min_v
 			(plus_btns[0] as Button).disabled = cur >= max_v
@@ -268,7 +319,7 @@ static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, s
 			(plus_btns[2] as Button).disabled = cur >= max_v
 		)
 	sync_all[0].call()
-	return root
+	return card_pc
 
 static func _make_ship_header(art: Uw2ArtRegistry, ship_type_id: int, title_txt: String, sub_txt: String) -> HBoxContainer:
 	var hb := HBoxContainer.new()
@@ -278,7 +329,7 @@ static func _make_ship_header(art: Uw2ArtRegistry, ship_type_id: int, title_txt:
 	if not surl.is_empty():
 		var tex := art.get_texture(surl)
 		if tex != null:
-			var sf := Uw2Theme.make_framed_image(tex, Vector2(112, 84), 8, 1, Color(0.604, 0.467, 0.220, 0.40), Uw2Theme.NAVY_SOFT, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
+			var sf := Uw2Theme.make_framed_image(tex, Vector2(112, 84), 2, 1, Uw2Theme.SHIP_FRAME_EDGE, Uw2Theme.NAVY_SOFT, TextureRect.STRETCH_KEEP_ASPECT_COVERED, 0)
 			hb.add_child(sf["frame"])
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; vb.add_theme_constant_override("separation", 4)
@@ -340,16 +391,16 @@ static func run_leftovers(parent: Control, b: Uw2BuildingsLogic, lg: Array, la: 
 			var s: Dictionary = ships[i]; var idx := i; var s_slot := int(s["slot"]); var s_mx := int(s["max"])
 			var btn := Uw2WorkbenchShell.make_row_card(i == sel_ship[0], func() -> void: sel_ship[0] = idx; render_fn[0].call())
 			var vb := VBoxContainer.new(); vb.set_anchors_preset(Control.PRESET_FULL_RECT)
-			vb.offset_left = 10; vb.offset_right = -10; vb.offset_top = 6; vb.offset_bottom = -6
+			vb.offset_left = 16; vb.offset_right = -10; vb.offset_top = 6; vb.offset_bottom = -6
 			vb.add_theme_constant_override("separation", 5); vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var top_r := HBoxContainer.new(); top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var nl := Label.new(); nl.text = str(s["name"]); nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			nl.add_theme_font_override("font", Uw2Theme.build_font(true)); nl.add_theme_font_size_override("font_size", 14); nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var cap_l := Label.new(); cap_l.add_theme_font_size_override("font_size", 12); cap_l.add_theme_color_override("font_color", Uw2Theme.INK_MUTED); cap_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			top_r.add_child(nl); top_r.add_child(cap_l)
-			var bar := Uw2WorkbenchShell.make_bar(0.0, "", 6) as ProgressBar
-			bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var bar := Uw2WorkbenchShell.make_bar(0.0, "", 6, -1.0, i == sel_ship[0])
+			if i == sel_ship[0]:
+				cap_l.add_theme_color_override("font_color", Uw2Theme.ROW_META_SELECTED)
 			vb.add_child(top_r); vb.add_child(bar)
 			btn.text = ""; btn.custom_minimum_size = Vector2(0, 52); btn.add_child(vb)
 			var sync_one := func() -> void:
@@ -366,7 +417,7 @@ static func run_leftovers(parent: Control, b: Uw2BuildingsLogic, lg: Array, la: 
 		var cur_s: Dictionary = ships[sel_ship[0]]
 		var rp := Uw2WorkbenchShell.make_pane("", 0.66)
 		rp["root"].add_child(make_cargo_ship_editor(b, lg, la, int(cur_s["slot"]), str(cur_s["name"]), {
-			"poolPrefix": "待分配：", "poolEmptyText": "已全部装船", "autoBtnLabel": "一键装入舰队",
+			"poolPrefix": "待分配：", "poolEmptyText": "已全部装船", "autoBtnLabel": "自动装入舰队",
 			"onMutate": func() -> void:
 				for fn in ship_syncers: fn.call(),
 			"onAutoFillDone": func(_m: int, rem: int) -> bool:
@@ -394,4 +445,3 @@ static func run_leftovers(parent: Control, b: Uw2BuildingsLogic, lg: Array, la: 
 	parent.add_child(shell)
 	render_fn[0].call()
 	return shell
-

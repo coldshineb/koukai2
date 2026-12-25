@@ -1,18 +1,5 @@
 class_name Uw2WorldHud
 extends Control
-
-class _WarningCrest extends Control:
-	func _draw() -> void:
-		var pts := PackedVector2Array([
-			Vector2(7.0, 1.0),
-			Vector2(13.2, 12.6),
-			Vector2(0.8, 12.6),
-		])
-		draw_colored_polygon(pts, Uw2Theme.DANGER_RED)
-		var out_pts := PackedVector2Array([pts[0], pts[1], pts[2], pts[0]])
-		draw_polyline(out_pts, Uw2Theme.GOLD_BRIGHT, 1.2, true)
-		draw_line(Vector2(7.0, 4.6), Vector2(7.0, 8.6), Uw2Theme.TEXT_CREAM, 1.7, true)
-		draw_circle(Vector2(7.0, 10.7), 0.95, Uw2Theme.TEXT_CREAM)
 ## Floating parchment HUD + 1:1.
 
 const BLD_NAMES := [
@@ -45,13 +32,23 @@ var _last_tools_key: String = ""
 var _last_sea_ctx_key: String = ""
 
 var _tl_btn: Button
+var _tl_hbox: HBoxContainer
+var _tl_portrait_frame: PanelContainer
 var _tl_portrait: TextureRect
+var _tl_info: VBoxContainer
+var _tl_head_bar: PanelContainer
+var _tl_head_row: HBoxContainer
 var _tl_date_lbl: Label
+var _tl_lord_ico: Uw2VectorIcon
+var _tl_lord_lbl: Label
+var _tl_grid_pad: MarginContainer
 var _tl_grid: GridContainer
 var _tl_status_strip: VBoxContainer
 
+var _tr_unified_panel: PanelContainer
 var _tr_wrap: VBoxContainer
 var _tr_card: PanelContainer
+var _tr_chrome_at_sea: int = -1
 var _br_col: VBoxContainer
 var _tr_port_body: VBoxContainer
 var _tr_sea_box: HBoxContainer
@@ -61,8 +58,10 @@ var _tr_sea_head_lbl: Label
 var _sea_wind_icon: Uw2VectorIcon
 var _sea_cur_icon: Uw2VectorIcon
 var _sea_head_icon: Uw2VectorIcon
+var _tr_crest: TextureRect
 var _tr_port_name: Label
 var _tr_owner_pill: PanelContainer
+var _tr_owner_ico: Uw2VectorIcon
 var _tr_owner_lbl: Label
 var _tr_region_lbl: Label
 var _tr_com_lbl: RichTextLabel
@@ -90,6 +89,7 @@ var _compass_icon: Uw2VectorIcon
 var _map_btn: Button
 var _survey_btn: Button
 var _bl_mobile_mode: bool = false
+var _bl_narrow_mode: bool = false
 var _force_bl_mobile: int = -1
 var _sea_ctx_panel: PanelContainer
 var _sea_bar_panel: PanelContainer
@@ -112,8 +112,16 @@ func _ready() -> void:
 	_build_bl()
 	_build_br()
 	resized.connect(_auto_sync_bl_mobile)
+	var vp_node := get_viewport()
+	if vp_node != null and not vp_node.size_changed.is_connected(_auto_sync_bl_mobile):
+		vp_node.size_changed.connect(_auto_sync_bl_mobile)
 	_auto_sync_bl_mobile()
 	call_deferred("_auto_sync_bl_mobile")
+
+func _exit_tree() -> void:
+	var vp_node := get_viewport()
+	if vp_node != null and vp_node.size_changed.is_connected(_auto_sync_bl_mobile):
+		vp_node.size_changed.disconnect(_auto_sync_bl_mobile)
 
 func set_input_locked(locked: bool) -> void:
 	_input_locked = locked
@@ -130,7 +138,7 @@ func set_input_locked(locked: bool) -> void:
 	_tl_btn.modulate.a = 0.55 if locked else 1.0
 	_tl_btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if locked else Control.CURSOR_POINTING_HAND
 	if locked:
-		_tl_btn.position.y = 14.0
+		_tl_btn.position.y = 6.0 if _bl_mobile_mode else 14.0
 		Uw2Theme.reset_button_hover(_tl_btn)
 	_tr_sup_btn.disabled = locked
 	_tr_sup_btn.modulate.a = 0.55 if locked else 1.0
@@ -162,12 +170,13 @@ func _build_tl() -> void:
 	_tl_btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	_tl_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_tl_btn.theme_type_variation = &"HudCardButton"
+	Uw2Theme.attach_gilded_chrome(_tl_btn, 16.0, 4.0)
 	_tl_btn.mouse_entered.connect(func() -> void:
 		if not _input_locked and not _tl_btn.disabled:
-			_tween_y(_tl_btn, 13.0)
+			_tween_y(_tl_btn, (5.0 if _bl_mobile_mode else 13.0))
 	)
 	_tl_btn.mouse_exited.connect(func() -> void:
-		_tween_y(_tl_btn, 14.0)
+		_tween_y(_tl_btn, (6.0 if _bl_mobile_mode else 14.0))
 	)
 	_tl_btn.pressed.connect(func():
 		if not _input_locked:
@@ -175,66 +184,88 @@ func _build_tl() -> void:
 	)
 	add_child(_tl_btn)
 
-	var hbox := HBoxContainer.new()
-	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_theme_constant_override("separation", 12)
-	_tl_btn.add_child(hbox)
+	_tl_hbox = HBoxContainer.new()
+	_tl_hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tl_hbox.add_theme_constant_override("separation", 0)
+	_tl_btn.add_child(_tl_hbox)
 
-	var pf := Uw2Theme.make_framed_image(null, Vector2(62, 78), 6, 1)
+	var pf := Uw2Theme.make_framed_image(null, Vector2(64, 78), 0, 1)
+	_tl_portrait_frame = pf["frame"]
+	_tl_portrait_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tl_portrait = pf["img"]
-	hbox.add_child(pf["frame"])
+	_tl_hbox.add_child(_tl_portrait_frame)
 
-	var info := VBoxContainer.new()
-	info.custom_minimum_size = Vector2(258, 0)
-	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info.add_theme_constant_override("separation", 6)
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_child(info)
+	_tl_info = VBoxContainer.new()
+	_tl_info.custom_minimum_size = Vector2(244, 0)
+	_tl_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tl_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tl_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tl_info.add_theme_constant_override("separation", 0)
+	_tl_hbox.add_child(_tl_info)
 
-	var head := HBoxContainer.new()
-	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_theme_constant_override("separation", 8)
-	info.add_child(head)
+	_tl_head_bar = PanelContainer.new()
+	_tl_head_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tl_head_bar.theme_type_variation = &"HudSubHeader"
+	_tl_info.add_child(_tl_head_bar)
+
+	_tl_head_row = HBoxContainer.new()
+	_tl_head_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tl_head_row.add_theme_constant_override("separation", 6)
+	_tl_head_bar.add_child(_tl_head_row)
 
 	_tl_date_lbl = Label.new()
 	_tl_date_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tl_date_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
-	_tl_date_lbl.add_theme_font_size_override("font_size", 15)
-	_tl_date_lbl.add_theme_color_override("font_color", Uw2Theme.SECTION_GOLD)
-	head.add_child(_tl_date_lbl)
+	_tl_date_lbl.add_theme_font_size_override("font_size", 14)
+	_tl_date_lbl.add_theme_color_override("font_color", Uw2Theme.HUD_HEAD_GOLD)
+	_tl_head_row.add_child(_tl_date_lbl)
 
 	var lord_pill := PanelContainer.new()
 	lord_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lord_pill.theme_type_variation = &"PillGold"
+	lord_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lord_pill.theme_type_variation = &"HudOwnerPillGold"
 	var lp_row := HBoxContainer.new()
 	lp_row.add_theme_constant_override("separation", 3)
-	lp_row.add_child(Uw2VectorIcon.new("crown", Vector2(12, 12), Uw2Theme.SECTION_GOLD))
-	var lp_lbl := Label.new()
-	lp_lbl.text = "主公"
-	lp_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
-	lp_lbl.add_theme_font_size_override("font_size", 11)
-	lp_lbl.add_theme_color_override("font_color", Uw2Theme.SECTION_GOLD)
-	lp_row.add_child(lp_lbl)
+	_tl_lord_ico = Uw2VectorIcon.new("crown", Vector2(11, 11), Uw2Theme.HUD_PILL_GOLD_FG)
+	lp_row.add_child(_tl_lord_ico)
+	_tl_lord_lbl = Label.new()
+	_tl_lord_lbl.text = "主公"
+	_tl_lord_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
+	_tl_lord_lbl.add_theme_font_size_override("font_size", 11)
+	_tl_lord_lbl.add_theme_color_override("font_color", Uw2Theme.HUD_PILL_GOLD_FG)
+	lp_row.add_child(_tl_lord_lbl)
 	lord_pill.add_child(lp_row)
-	head.add_child(lord_pill)
+	_tl_head_row.add_child(lord_pill)
+
+	_tl_grid_pad = MarginContainer.new()
+	_tl_grid_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tl_grid_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tl_grid_pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tl_grid_pad.add_theme_constant_override("margin_left", 10)
+	_tl_grid_pad.add_theme_constant_override("margin_right", 10)
+	_tl_grid_pad.add_theme_constant_override("margin_top", 5)
+	_tl_grid_pad.add_theme_constant_override("margin_bottom", 5)
+	_tl_info.add_child(_tl_grid_pad)
 
 	_tl_grid = GridContainer.new()
 	_tl_grid.columns = 2
 	_tl_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tl_grid.add_theme_constant_override("h_separation", 12)
-	_tl_grid.add_theme_constant_override("v_separation", 5)
-	info.add_child(_tl_grid)
+	_tl_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tl_grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_tl_grid.add_theme_constant_override("h_separation", 10)
+	_tl_grid.add_theme_constant_override("v_separation", 2)
+	_tl_grid_pad.add_child(_tl_grid)
 
-	# Force button size fit
-	_tl_btn.custom_minimum_size = Vector2(360, 100)
-	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hbox.offset_left = 14
-	hbox.offset_right = -14
-	hbox.offset_top = 10
-	hbox.offset_bottom = -10
+	# Compact parchment card matching web 04_hud_1.css (.uw2-hud-tl padding:4px)
+	_tl_btn.custom_minimum_size = Vector2(316, 96)
+	_tl_hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tl_hbox.offset_left = 4
+	_tl_hbox.offset_right = -4
+	_tl_hbox.offset_top = 4
+	_tl_hbox.offset_bottom = -4
 
 	_tl_status_strip = VBoxContainer.new()
-	_tl_status_strip.position = Vector2(16, 122)
+	_tl_status_strip.position = Vector2(16, 106)
 	_tl_status_strip.custom_minimum_size = Vector2(360, 0)
 	_tl_status_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tl_status_strip.add_theme_constant_override("separation", 5)
@@ -284,24 +315,41 @@ func _build_tr_sea_dials(tr_inner: VBoxContainer) -> void:
 
 func _build_tr_port_body(tr_inner: VBoxContainer) -> void:
 	_tr_port_body = VBoxContainer.new()
-	_tr_port_body.add_theme_constant_override("separation", 5)
+	_tr_port_body.add_theme_constant_override("separation", 0)
 	tr_inner.add_child(_tr_port_body)
-	var body := _tr_port_body
 
+	var head_bar := PanelContainer.new(); head_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; head_bar.theme_type_variation = &"HudSubHeader"
+	Uw2Theme.attach_panel_head_watermark(head_bar)
+	_tr_port_body.add_child(head_bar)
 	var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 8); head.alignment = BoxContainer.ALIGNMENT_CENTER
-	body.add_child(head)
+	head_bar.add_child(head)
+	_tr_crest = Uw2UiIcons.make_icon(null, 36); _tr_crest.visible = false
+	head.add_child(_tr_crest)
+	var head_col := VBoxContainer.new(); head_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; head_col.add_theme_constant_override("separation", 2)
+	head.add_child(head_col)
+	var head_top := HBoxContainer.new(); head_top.add_theme_constant_override("separation", 6); head_top.alignment = BoxContainer.ALIGNMENT_CENTER
+	head_col.add_child(head_top)
 	_tr_port_name = Label.new(); _tr_port_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_tr_port_name.add_theme_font_override("font", Uw2Theme.build_font(true)); _tr_port_name.add_theme_font_size_override("font_size", 19)
-	_tr_port_name.add_theme_color_override("font_color", Uw2Theme.INK_DARK); head.add_child(_tr_port_name)
+	_tr_port_name.add_theme_font_override("font", Uw2Theme.build_font(true)); _tr_port_name.add_theme_font_size_override("font_size", 18)
+	_tr_port_name.add_theme_color_override("font_color", Uw2Theme.HUD_HEAD_GOLD); head_top.add_child(_tr_port_name)
+	_tr_region_lbl = Label.new()
+	_tr_region_lbl.add_theme_font_override("font", Uw2Theme.build_font(true)); _tr_region_lbl.add_theme_font_size_override("font_size", 12)
+	_tr_region_lbl.add_theme_color_override("font_color", Uw2Theme.HUD_SUB_TEXT); head_top.add_child(_tr_region_lbl)
 
-	_tr_owner_pill = PanelContainer.new(); _tr_owner_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER; _tr_owner_pill.theme_type_variation = &"HudOwnerPillGold"
+	_tr_owner_pill = PanelContainer.new(); _tr_owner_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; _tr_owner_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER; _tr_owner_pill.theme_type_variation = &"HudOwnerPillGold"
+	var owner_row := HBoxContainer.new(); owner_row.add_theme_constant_override("separation", 4); owner_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_tr_owner_ico = Uw2VectorIcon.new("warning_crest", Vector2(13, 13)); _tr_owner_ico.visible = false
 	_tr_owner_lbl = Label.new(); _tr_owner_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_tr_owner_lbl.add_theme_font_override("font", Uw2Theme.build_font(true)); _tr_owner_lbl.add_theme_font_size_override("font_size", 11)
-	_tr_owner_pill.add_child(_tr_owner_lbl); head.add_child(_tr_owner_pill)
+	owner_row.add_child(_tr_owner_ico); owner_row.add_child(_tr_owner_lbl)
+	_tr_owner_pill.add_child(owner_row); head_col.add_child(_tr_owner_pill)
 
-	_tr_region_lbl = Label.new()
-	_tr_region_lbl.add_theme_font_override("font", Uw2Theme.build_font(true)); _tr_region_lbl.add_theme_font_size_override("font_size", 13)
-	_tr_region_lbl.add_theme_color_override("font_color", Uw2Theme.SECTION_GOLD); head.add_child(_tr_region_lbl)
+	var meta_pad := MarginContainer.new()
+	meta_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meta_pad.add_theme_constant_override("margin_left", 12); meta_pad.add_theme_constant_override("margin_right", 12)
+	meta_pad.add_theme_constant_override("margin_top", 7); meta_pad.add_theme_constant_override("margin_bottom", 6)
+	var body := VBoxContainer.new(); body.add_theme_constant_override("separation", 5)
+	meta_pad.add_child(body); _tr_port_body.add_child(meta_pad)
 
 	_tr_eco_row1 = HBoxContainer.new(); body.add_child(_tr_eco_row1)
 	_tr_com_lbl = _make_eco_rtl(true); _tr_eco_row1.add_child(_tr_com_lbl)
@@ -343,6 +391,7 @@ func _build_tr_port_body(tr_inner: VBoxContainer) -> void:
 
 func _build_tr_pm_card(tr_wrap: VBoxContainer) -> void:
 	_pm_card = PanelContainer.new(); _pm_card.custom_minimum_size = Vector2(356, 0); _pm_card.theme_type_variation = &"HudCardCompact"
+	Uw2Theme.attach_gilded_chrome(_pm_card, 16.0, 4.0)
 	tr_wrap.add_child(_pm_card)
 	var pm_outer := VBoxContainer.new(); pm_outer.add_theme_constant_override("separation", 6); _pm_card.add_child(pm_outer)
 
@@ -350,7 +399,7 @@ func _build_tr_pm_card(tr_wrap: VBoxContainer) -> void:
 	_sea_stats_toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; _sea_stats_toggle.text = "船况详情 ▾"
 	_sea_stats_toggle.theme_type_variation = &"HudToggleButton"; _sea_stats_toggle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_sea_stats_toggle.pressed.connect(func():
-		if _input_locked: return
+		if _input_locked or not _sea_stats_toggle.visible: return
 		_sea_stats_expanded = not _sea_stats_expanded; _last_pm_key = ""; sync()
 		if _sea_stats_expanded and _sea_stats_grid.visible and not Uw2Theme.is_headless() and is_inside_tree():
 			_sea_stats_grid.modulate.a = 0.0
@@ -404,22 +453,48 @@ func _build_tr_pm_card(tr_wrap: VBoxContainer) -> void:
 		_pm_buttons.append({"btn": btn, "dot": dot, "lbl": lbl, "vb": vb, "ico": ico})
 
 func _build_tr() -> void:
+	_tr_unified_panel = PanelContainer.new()
+	_tr_unified_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_tr_unified_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_tr_unified_panel.offset_left = -376; _tr_unified_panel.offset_right = -16; _tr_unified_panel.offset_top = 14
+	_tr_unified_panel.custom_minimum_size = Vector2(360, 0)
+	_tr_unified_panel.theme_type_variation = &"HudCard"
+	Uw2Theme.attach_gilded_chrome(_tr_unified_panel, 16.0, 4.0)
+	add_child(_tr_unified_panel)
+
 	var tr_wrap := VBoxContainer.new()
 	_tr_wrap = tr_wrap
-	tr_wrap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	tr_wrap.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	tr_wrap.offset_left = -372; tr_wrap.offset_right = -16; tr_wrap.offset_top = 14
-	tr_wrap.custom_minimum_size = Vector2(356, 0); tr_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tr_wrap.add_theme_constant_override("separation", 8)
-	add_child(tr_wrap)
+	tr_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tr_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr_wrap.add_theme_constant_override("separation", 0)
+	_tr_unified_panel.add_child(tr_wrap)
 
-	_tr_card = PanelContainer.new(); _tr_card.custom_minimum_size = Vector2(356, 0); _tr_card.theme_type_variation = &"HudCard"
+	_tr_card = PanelContainer.new(); _tr_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _tr_card.theme_type_variation = &"HudCardFlush"
+	Uw2Theme.attach_gilded_chrome(_tr_card, 16.0, 4.0)
 	tr_wrap.add_child(_tr_card)
 	var tr_inner := VBoxContainer.new(); tr_inner.add_theme_constant_override("separation", 5); _tr_card.add_child(tr_inner)
 
 	_build_tr_sea_dials(tr_inner)
 	_build_tr_port_body(tr_inner)
 	_build_tr_pm_card(tr_wrap)
+	_apply_tr_chrome_mode(false)
+
+func _apply_tr_chrome_mode(at_sea: bool) -> void:
+	var target := 1 if at_sea else 0
+	if _tr_chrome_at_sea == target:
+		return
+	_tr_chrome_at_sea = target
+	if is_instance_valid(_tr_unified_panel):
+		_tr_unified_panel.theme_type_variation = &"HudWrapPlain" if at_sea else &"HudCard"
+		Uw2Theme.set_gilded_chrome_visible(_tr_unified_panel, not at_sea)
+	if is_instance_valid(_tr_wrap):
+		_tr_wrap.add_theme_constant_override("separation", (4 if _bl_mobile_mode else 8) if at_sea else 0)
+	if is_instance_valid(_tr_card):
+		_tr_card.theme_type_variation = &"HudCard" if at_sea else &"HudCardFlush"
+		Uw2Theme.set_gilded_chrome_visible(_tr_card, at_sea)
+	if is_instance_valid(_pm_card):
+		_pm_card.theme_type_variation = &"HudCardCompact" if at_sea else &"HudPmFlush"
+		Uw2Theme.set_gilded_chrome_visible(_pm_card, at_sea)
 
 func _build_bl() -> void:
 	_bl_wrap = HBoxContainer.new()
@@ -433,9 +508,9 @@ func _build_bl() -> void:
 	add_child(_bl_wrap)
 
 	_compass_card = PanelContainer.new()
-	_compass_card.custom_minimum_size = Vector2(78, 78)
+	_compass_card.custom_minimum_size = Vector2(82, 82)
 	_compass_card.theme_type_variation = &"HudCompassCard"
-	_compass_icon = Uw2VectorIcon.new("compass", Vector2(60, 60))
+	_compass_icon = Uw2VectorIcon.new("compass", Vector2(68, 68))
 	_compass_card.add_child(_compass_icon)
 	_bl_wrap.add_child(_compass_card)
 
@@ -495,8 +570,10 @@ func _auto_sync_bl_mobile() -> void:
 		_apply_bl_mobile(_force_bl_mobile == 1)
 		return
 	var is_mobile_env := OS.has_feature("android") or OS.has_feature("ios") or DisplayServer.is_touchscreen_available()
-	var vp_w := size.x if size.x > 0.0 else (get_viewport_rect().size.x if is_inside_tree() else 1280.0)
-	_apply_bl_mobile(is_mobile_env or vp_w <= 980.0)
+	var vp := get_viewport_rect().size if is_inside_tree() else size
+	var vp_w := minf(size.x, vp.x) if (size.x > 0.0 and vp.x > 0.0) else (size.x if size.x > 0.0 else (vp.x if vp.x > 0.0 else 1280.0))
+	var vp_h := minf(size.y, vp.y) if (size.y > 0.0 and vp.y > 0.0) else (size.y if size.y > 0.0 else (vp.y if vp.y > 0.0 else 720.0))
+	_apply_bl_mobile(is_mobile_env or vp_w <= 980.0 or vp_h <= 540.0)
 
 func set_mobile_layout(on: bool) -> void:
 	_force_bl_mobile = 1 if on else 0
@@ -508,10 +585,6 @@ func is_mobile_layout() -> bool:
 func _apply_bl_mobile(on: bool) -> void:
 	var prev_mob := _bl_mobile_mode
 	_bl_mobile_mode = on
-	if on and not prev_mob:
-		_sea_stats_expanded = false
-	elif not on:
-		_sea_stats_expanded = true
 	if _bl_wrap == null or _compass_card == null or _compass_icon == null:
 		return
 	var tools := _bl_wrap.get_node_or_null("BlTools") as HBoxContainer
@@ -537,14 +610,70 @@ func _apply_bl_mobile(on: bool) -> void:
 	var s_l := float(safe["left"])
 	var s_r := float(safe["right"])
 	var s_b := float(safe["bottom"])
-	var edge_x := 8.0 if on else 16.0
-	var edge_y := 8.0 if on else 14.0
+	var vp_cur := get_viewport_rect().size if is_inside_tree() else size
+	var vp_w_cur := vp_cur.x if vp_cur.x > 0.0 else (size.x if size.x > 0.0 else 1280.0)
+	var prev_narrow := _bl_narrow_mode
+	var narrow := on and vp_w_cur <= 620.0
+	_bl_narrow_mode = narrow
+	var edge_x := (6.0 if narrow else 8.0) if on else 16.0
+	var edge_y := 6.0 if on else 14.0
+	var tl_sz := (Vector2(184, 66) if narrow else Vector2(212, 74)) if on else Vector2(316, 96)
 	if is_instance_valid(_tl_btn):
 		_tl_btn.position.x = edge_x + s_l
 		_tl_btn.position.y = edge_y
+		_tl_btn.custom_minimum_size = tl_sz
+		_tl_btn.size = tl_sz
+	if is_instance_valid(_tl_hbox):
+		_tl_hbox.add_theme_constant_override("separation", 0)
+		_tl_hbox.offset_left = 4
+		_tl_hbox.offset_right = -4
+		_tl_hbox.offset_top = 4
+		_tl_hbox.offset_bottom = -4
+	if is_instance_valid(_tl_portrait_frame):
+		var p_sz := (Vector2(28, 56) if narrow else Vector2(36, 64)) if on else Vector2(64, 86)
+		_tl_portrait_frame.custom_minimum_size = p_sz
+		if is_instance_valid(_tl_portrait):
+			_tl_portrait.custom_minimum_size = Vector2(p_sz.x - 2, p_sz.y - 2)
+	if is_instance_valid(_tl_info):
+		_tl_info.custom_minimum_size = Vector2(0, 0) if on else Vector2(244, 0)
+		_tl_info.add_theme_constant_override("separation", 0)
+	if is_instance_valid(_tl_head_row):
+		_tl_head_row.add_theme_constant_override("separation", 4 if on else 6)
+	if is_instance_valid(_tl_date_lbl):
+		_tl_date_lbl.add_theme_font_size_override("font_size", (10 if narrow else 11) if on else 14)
+		_tl_date_lbl.add_theme_constant_override("line_spacing", -3 if on else 0)
+	if is_instance_valid(_tl_lord_lbl):
+		_tl_lord_lbl.add_theme_font_size_override("font_size", (9 if narrow else 10) if on else 11)
+	if is_instance_valid(_tl_lord_ico):
+		_tl_lord_ico.custom_minimum_size = Vector2(9 if narrow else 10, 9 if narrow else 10) if on else Vector2(11, 11)
+	if is_instance_valid(_tl_grid_pad):
+		var gx := (4 if narrow else 6) if on else 10
+		var gy := (2 if narrow else 3) if on else 4
+		_tl_grid_pad.add_theme_constant_override("margin_left", gx)
+		_tl_grid_pad.add_theme_constant_override("margin_right", gx)
+		_tl_grid_pad.add_theme_constant_override("margin_top", gy)
+		_tl_grid_pad.add_theme_constant_override("margin_bottom", gy)
+	if is_instance_valid(_tl_grid):
+		_tl_grid.add_theme_constant_override("h_separation", (4 if narrow else 6) if on else 10)
+		_tl_grid.add_theme_constant_override("v_separation", 1 if on else 2)
+		var stat_fs := (10 if narrow else 11) if on else 14
+		var stat_ico := (10 if narrow else 11) if on else 14
+		for ch in _tl_grid.get_children():
+			if ch.has_meta("k_lbl"):
+				(ch.get_meta("k_lbl") as Label).add_theme_font_size_override("font_size", stat_fs)
+			if ch.has_meta("v_lbl"):
+				(ch.get_meta("v_lbl") as Label).add_theme_font_size_override("font_size", stat_fs)
+			if ch.has_meta("ico"):
+				var ic: Control = ch.get_meta("ico") as Control
+				if is_instance_valid(ic):
+					ic.custom_minimum_size = Vector2(stat_ico, stat_ico)
 	if is_instance_valid(_tl_status_strip):
 		_tl_status_strip.position.x = edge_x + s_l
-	var vp_w_cur := size.x if size.x > 0.0 else (get_viewport_rect().size.x if is_inside_tree() else 1280.0)
+		_tl_status_strip.position.y = edge_y + tl_sz.y + (4.0 if on else 6.0)
+		_tl_status_strip.custom_minimum_size = Vector2(tl_sz.x, 0) if on else Vector2(340, 0)
+	if on != prev_mob or narrow != prev_narrow:
+		_last_tl_key = ""
+		call_deferred("sync")
 	var tr_w := clampf(vp_w_cur * 0.34, 248.0, 296.0) if on else 356.0
 	# Shrink children BEFORE resizing _tr_wrap so Control.set_size() does not clamp against stale desktop min-width (356px).
 	if is_instance_valid(_pm_grid):
@@ -568,17 +697,19 @@ func _apply_bl_mobile(on: bool) -> void:
 			plbl.add_theme_font_size_override("font_size", 12)
 	if is_instance_valid(_tr_port_name):
 		_tr_port_name.add_theme_font_size_override("font_size", 19)
+	var inner_tr_w := tr_w - 8.0
 	if is_instance_valid(_tr_card):
-		_tr_card.custom_minimum_size = Vector2(tr_w, 0)
+		_tr_card.custom_minimum_size = Vector2(inner_tr_w, 0)
 	if is_instance_valid(_pm_card):
-		_pm_card.custom_minimum_size = Vector2(tr_w, 0)
+		_pm_card.custom_minimum_size = Vector2(inner_tr_w, 0)
+	if is_instance_valid(_tr_unified_panel):
+		_tr_unified_panel.custom_minimum_size = Vector2(tr_w, 0)
+		_tr_unified_panel.offset_right = -(edge_x + s_r)
+		_tr_unified_panel.offset_left = _tr_unified_panel.offset_right - tr_w
+		_tr_unified_panel.offset_top = edge_y
+		_tr_unified_panel.size.x = tr_w
 	if is_instance_valid(_tr_wrap):
-		_tr_wrap.custom_minimum_size = Vector2(tr_w, 0)
-		_tr_wrap.offset_right = -(edge_x + s_r)
-		_tr_wrap.offset_left = _tr_wrap.offset_right - tr_w
-		_tr_wrap.offset_top = edge_y
-		_tr_wrap.size.x = tr_w
-		_tr_wrap.add_theme_constant_override("separation", 4 if on else 8)
+		_tr_wrap.add_theme_constant_override("separation", (4 if on else 8) if _tr_chrome_at_sea == 1 else 0)
 	for rtl_eco in [_tr_com_lbl, _tr_price_lbl, _tr_ind_lbl]:
 		if is_instance_valid(rtl_eco):
 			rtl_eco.add_theme_font_size_override("normal_font_size", 14)
@@ -633,9 +764,9 @@ func _apply_bl_mobile(on: bool) -> void:
 		_bl_wrap.add_theme_constant_override("separation", 10)
 		_bl_wrap.move_child(_compass_card, 0)
 		_bl_wrap.move_child(tools, 1)
-		_compass_card.custom_minimum_size = Vector2(78, 78)
+		_compass_card.custom_minimum_size = Vector2(82, 82)
 		_compass_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_compass_icon.custom_minimum_size = Vector2(60, 60)
+		_compass_icon.custom_minimum_size = Vector2(68, 68)
 		tools.add_theme_constant_override("separation", 8)
 		for b in [_map_btn, _survey_btn]:
 			if b != null:
@@ -653,7 +784,7 @@ func _make_hud_icon_btn(txt: String, ico: String, _tip: String) -> Button:
 	var btn := Button.new()
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.text = txt
-	btn.icon = Uw2VectorIcon.make_texture(ico, 14, Uw2Theme.INK_WARM)
+	btn.icon = Uw2VectorIcon.make_texture(ico, 14, Uw2Theme.HUD_CREAM_TEXT)
 	btn.add_theme_constant_override("h_separation", 6)
 	btn.theme_type_variation = &"HudIconButton"
 	btn.custom_minimum_size = Vector2(88, 36)
@@ -708,13 +839,18 @@ func _build_br() -> void:
 	br_wrap.add_theme_constant_override("separation", 10)
 	br_col.add_child(br_wrap)
 
-	for spec in [["情报", "info"], ["经营", "manage"], ["随身物", "belongings"]]:
+	for spec in [["情报", "info", "spyglass"], ["经营", "manage", "scale"], ["随身物", "belongings", "lumber"]]:
 		var slot := Control.new()
 		slot.custom_minimum_size = Vector2(102, 42)
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var btn := Button.new()
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.text = str(spec[0])
+		var cmd_tex := Uw2UiIcons.res_icon(str(spec[2]))
+		if cmd_tex != null:
+			btn.icon = cmd_tex
+			btn.add_theme_constant_override("icon_max_width", 16)
+			btn.add_theme_constant_override("h_separation", 6)
 		btn.size = Vector2(102, 42)
 		btn.custom_minimum_size = Vector2(102, 42)
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -751,7 +887,8 @@ func sync() -> void:
 	var hh := ((int(t / 3) + 11) % 12) + 1
 	var mm := "%02d" % ((t % 3) * 20)
 	var ap := "PM" if t >= 36 else "AM"
-	var date_txt := "A.D.%d %d %d" % [yr + 1501, mo + 1, dy + 1] if at_sea else "A.D.%d %d %d  %d:%s%s" % [yr + 1501, mo + 1, dy + 1, hh, mm, ap]
+	var date_sep := "\n" if _bl_mobile_mode else "  "
+	var date_txt := "A.D.%d %d %d" % [yr + 1501, mo + 1, dy + 1] if at_sea else "A.D.%d %d %d%s%d:%s%s" % [yr + 1501, mo + 1, dy + 1, date_sep, hh, mm, ap]
 	var hd: Dictionary = game_state.get_hero_data()
 	var fame := maxi(int(hd.get("tradeFame", 0)), maxi(int(hd.get("pirateFame", 0)), int(hd.get("adventureFame", 0))))
 	var money := int(game_state.get_global("money", 0))
@@ -793,11 +930,11 @@ func sync() -> void:
 				_tl_grid.remove_child(ch)
 				ch.queue_free()
 			if at_sea:
-				for k_s in ["水", "粮食", "物资", "炮弹"]:
-					_add_stat_pair(_tl_grid, k_s, "-", Uw2Theme.INK_DARK)
+				for k_s in [["水", "water"], ["粮食", "food"], ["物资", "lumber"], ["炮弹", "ammo"]]:
+					_add_stat_pair(_tl_grid, str(k_s[0]), "-", Uw2Theme.INK_DARK, str(k_s[1]))
 			else:
-				for k_p in ["声望", "金块", "金币"]:
-					_add_stat_pair(_tl_grid, k_p, "-", Uw2Theme.INK_DARK)
+				for k_p in [["声望", "scale"], ["金块", "ingot"], ["金币", "coin"]]:
+					_add_stat_pair(_tl_grid, str(k_p[0]), "-", Uw2Theme.INK_DARK, str(k_p[1]))
 		if at_sea:
 			_set_stat_pair(_tl_grid, 0, "水", str(sup_water), Uw2Theme.DANGER_RED if sup_water <= 10 else Uw2Theme.INFO_BLUE)
 			_set_stat_pair(_tl_grid, 1, "粮食", str(sup_food), Uw2Theme.DANGER_RED if sup_food <= 10 else Uw2Theme.SUCCESS_GREEN)
@@ -809,6 +946,7 @@ func sync() -> void:
 			_set_stat_pair(_tl_grid, 2, "金币", str(gold), Uw2Theme.RARE_GOLD)
 
 	_sync_tl_status_strip(at_sea)
+	_apply_tr_chrome_mode(at_sea)
 	if at_sea:
 		_sync_sea_panels()
 		return
@@ -834,7 +972,7 @@ func sync() -> void:
 	var disguised := owner_idx == 2 and Uw2WorldHelpers.is_miranda_ottoman_disguised(game_state)
 	var is_alert := owner_idx < Uw2WorldHelpers.TOTAL_COUNTRIES and not disguised and standing < 80
 	var badge_txt := "中立港" if owner_idx >= Uw2WorldHelpers.TOTAL_COUNTRIES else (
-		"%s · ⚠ 警戒" % (nat_name if not nat_name.is_empty() else "他国") if is_alert else (
+		"%s · 警戒" % (nat_name if not nat_name.is_empty() else "他国") if is_alert else (
 			"%s · 伪装" % (nat_name if not nat_name.is_empty() else "奥斯曼") if disguised else "%s同盟" % (nat_name if not nat_name.is_empty() else "本国")
 		)
 	)
@@ -862,18 +1000,24 @@ func sync() -> void:
 	var tr_key := "%d|%s|%s|%s|%s|%d|%d|%d|%d|%d|%s" % [P, port_name, region_name, badge_txt, str(bdays), com, ind, com_inv, ind_inv, avg_price, str(inf_vals) if show_sup else "C"]
 	if tr_key != _last_tr_key:
 		_last_tr_key = tr_key
+		var crest_tex := Uw2UiIcons.nation_crest(owner_idx)
+		_tr_crest.texture = crest_tex
+		_tr_crest.visible = crest_tex != null
 		_tr_port_name.text = port_name
 		_tr_region_lbl.text = region_name
 		_tr_owner_lbl.text = badge_txt
 		if owner_idx >= Uw2WorldHelpers.TOTAL_COUNTRIES:
+			_tr_owner_ico.visible = false
 			_tr_owner_pill.theme_type_variation = &"HudOwnerPillNeutral"
-			_tr_owner_lbl.add_theme_color_override("font_color", Uw2Theme.NAVY_SLATE)
+			_tr_owner_lbl.add_theme_color_override("font_color", Uw2Theme.HUD_PILL_NEU_FG)
 		elif is_alert:
+			_tr_owner_ico.visible = true
 			_tr_owner_pill.theme_type_variation = &"HudOwnerPillErr"
-			_tr_owner_lbl.add_theme_color_override("font_color", Uw2Theme.NOTICE_DANGER_TITLE)
+			_tr_owner_lbl.add_theme_color_override("font_color", Uw2Theme.HUD_PILL_ERR_FG)
 		else:
+			_tr_owner_ico.visible = false
 			_tr_owner_pill.theme_type_variation = &"HudOwnerPillGold"
-			_tr_owner_lbl.add_theme_color_override("font_color", Uw2Theme.NOTICE_INFO_TITLE)
+			_tr_owner_lbl.add_theme_color_override("font_color", Uw2Theme.HUD_PILL_GOLD_FG)
 		var has_eco := not eco.is_empty()
 		_tr_eco_row1.visible = has_eco
 		_tr_eco_row2.visible = has_eco
@@ -893,7 +1037,7 @@ func sync() -> void:
 		if _tr_alert_lbl.get_parent() is Control:
 			(_tr_alert_lbl.get_parent() as Control).visible = show_alert
 		if is_alert:
-			_tr_alert_lbl.text = "⚠ 声望不足 80，进店可能遭盘查（支持度需入旅馆打探）"
+			_tr_alert_lbl.text = "声望不足 80，进店可能遭盘查"
 		_tr_sup_wrap.visible = (not eco.is_empty()) and (not is_alert)
 		_tr_sup_btn.text = "收起各国支持度 ▴" if _port_support_expanded else "各国支持度 ▾"
 		_tr_sup_grid.visible = show_sup
@@ -908,6 +1052,10 @@ func sync() -> void:
 				row_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				row_box.add_theme_constant_override("separation", 2)
 				var h := HBoxContainer.new()
+				h.add_theme_constant_override("separation", 4)
+				var sup_crest := Uw2UiIcons.nation_crest(i)
+				if sup_crest != null:
+					h.add_child(Uw2UiIcons.make_icon(sup_crest, 14))
 				var nl := Label.new()
 				nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				nl.text = nn + (" ★" if is_own else "")
@@ -1053,7 +1201,7 @@ func _sync_tl_status_strip(at_sea: bool) -> void:
 		var p := _make_status_pill(Uw2Theme.PARCHMENT_BG, Uw2Theme.GOLD_BORDER)
 		var sb := Button.new()
 		sb.focus_mode = Control.FOCUS_NONE
-		sb.text = "已停船 · 起航"
+		sb.text = "起航"
 		sb.flat = true
 		sb.disabled = _input_locked
 		sb.custom_minimum_size = Vector2(0, 22)
@@ -1073,10 +1221,7 @@ func _sync_tl_status_strip(at_sea: bool) -> void:
 		var m_lbl := str(d_item["med_label"])
 		var p := _make_status_pill(Uw2Theme.DANGER_BG_SOFT, Uw2Theme.DANGER_RED, not m_lbl.is_empty())
 		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 6); hb.alignment = BoxContainer.ALIGNMENT_CENTER
-		var crest := _WarningCrest.new()
-		crest.custom_minimum_size = Vector2(14, 14)
-		crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var crest := Uw2VectorIcon.new("warning_crest", Vector2(14, 14))
 		hb.add_child(crest)
 		var lb := Label.new(); lb.text = str(d_item["label"])
 		lb.add_theme_font_override("font", Uw2Theme.build_font(true))
@@ -1174,7 +1319,7 @@ func _sync_sea_panels() -> void:
 	_sea_head_icon.icon_color = Uw2Theme.DANGER_RED if hd < 8 else Uw2Theme.INK_MUTED
 	_sea_head_icon.angle_deg = h_deg
 	_sea_head_icon.queue_redraw()
-	_tr_sea_head_lbl.text = "%dkt · %d天" % [spd if hd < 8 else 0, days]
+	_tr_sea_head_lbl.text = "%d节  %d天" % [spd if hd < 8 else 0, days]
 
 	var ss: Dictionary = sea_scene.sea_stats
 	_pm_card.visible = not ss.is_empty()
@@ -1300,7 +1445,7 @@ func sync_sea_heading() -> void:
 		_sea_head_icon.queue_redraw()
 		var spd := (sea_scene.speed + 1) >> 1
 		var days := int(game_state.get_global("daysAtSea", 0))
-		_tr_sea_head_lbl.text = "%dkt · %d天" % [spd, days]
+		_tr_sea_head_lbl.text = "%d节  %d天" % [spd, days]
 
 func _make_sea_cmd_btn(txt: String, act: String, primary: bool, badge: String = "", is_ctx: bool = false) -> Button:
 	var btn := Button.new()
@@ -1354,31 +1499,43 @@ func _set_stat_pair(grid: GridContainer, idx: int, label_txt: String, val_txt: S
 	if idx < 0 or idx >= grid.get_child_count():
 		return
 	var hb := grid.get_child(idx) as HBoxContainer
-	if hb == null or hb.get_child_count() < 2:
+	if hb == null:
 		return
-	var k_lbl := hb.get_child(0) as Label
-	var v_lbl := hb.get_child(1) as Label
+	var k_lbl: Label = hb.get_meta("k_lbl", null) as Label
+	var v_lbl: Label = hb.get_meta("v_lbl", null) as Label
+	if k_lbl == null or v_lbl == null:
+		return
 	if k_lbl.text != label_txt:
 		k_lbl.text = label_txt
 	if v_lbl.text != val_txt:
 		v_lbl.text = val_txt
 	v_lbl.add_theme_color_override("font_color", val_col)
 
-func _add_stat_pair(grid: GridContainer, label_txt: String, val_txt: String, val_col: Color) -> void:
+func _add_stat_pair(grid: GridContainer, label_txt: String, val_txt: String, val_col: Color, ico_key: String = "") -> void:
 	var hb := HBoxContainer.new()
 	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_theme_constant_override("separation", 6)
+	hb.add_theme_constant_override("separation", 3 if _bl_mobile_mode else 5)
+	var stat_fs := 11 if _bl_mobile_mode else 14
+	var stat_ico := 11 if _bl_mobile_mode else 14
+	if not ico_key.is_empty():
+		var tex := Uw2UiIcons.res_icon(ico_key)
+		if tex != null:
+			var ic := Uw2UiIcons.make_icon(tex, stat_ico)
+			hb.add_child(ic)
+			hb.set_meta("ico", ic)
 	var k_lbl := Label.new()
 	k_lbl.text = label_txt
 	k_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
-	k_lbl.add_theme_font_size_override("font_size", 15)
+	k_lbl.add_theme_font_size_override("font_size", stat_fs)
 	k_lbl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
 	var v_lbl := Label.new()
 	v_lbl.text = val_txt
 	v_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
-	v_lbl.add_theme_font_size_override("font_size", 15)
+	v_lbl.add_theme_font_size_override("font_size", stat_fs)
 	v_lbl.add_theme_color_override("font_color", val_col)
 	hb.add_child(k_lbl)
 	hb.add_child(v_lbl)
+	hb.set_meta("k_lbl", k_lbl)
+	hb.set_meta("v_lbl", v_lbl)
 	grid.add_child(hb)

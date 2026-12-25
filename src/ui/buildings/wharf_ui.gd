@@ -1,6 +1,6 @@
 class_name Uw2WharfUI
 extends RefCounted
-## Wharf workbench UI (supplies, port rename, shipyard dock storage).
+## Wharf workbench UI — 单页合页工作台（补给 + 船坞/补给港命名 + 出航）
 
 static func _read_vals(st: Uw2GameState, slot: int) -> Array[int]:
 	var cs := st.crew_slot(slot)
@@ -58,7 +58,9 @@ static func run_wharf(parent: Control, b: Uw2BuildingsLogic, cmd: Uw2CommandsLog
 	var st := b.st
 	var is_supply := b.port_id >= Uw2WorldHelpers.NORMAL_PORTS and b.port_id < Uw2WorldHelpers.TOTAL_PORTS
 	var port_name := Uw2TextUtil.clean_text(str(st.port(b.port_id).get("name", "")))
-	var shell := Uw2WorkbenchShell.new("%s · 码头" % port_name, "wide", b.building_art_url(3))
+	var art_url := b.building_art_url(3)
+	var shell := Uw2WorkbenchShell.new("%s · 码头" % port_name, "wide", "")
+	shell.set_banner_visible(false)
 	var days_pill := shell.add_header_pill("")
 	var money_pill := shell.add_header_pill("")
 
@@ -68,7 +70,9 @@ static func run_wharf(parent: Control, b: Uw2BuildingsLogic, cmd: Uw2CommandsLog
 		for sl_i in b.fleet_slots(): draft[sl_i] = _read_vals(st, sl_i)
 	reset_draft.call()
 
-	var state := {"tab": 1 if (is_supply and b.fleet_slots().is_empty()) else 0, "toast": b.cap_msg(Uw2MessageId.ASK_DEPARTURE), "toast_ok": true, "sel_fl": 0, "sel_dk": 0, "custom_name": port_name}
+	var state := {"toast": b.cap_msg(Uw2MessageId.ASK_DEPARTURE), "toast_ok": true, "sel_fl": 0, "sel_dk": 0, "custom_name": port_name}
+	var cost_pill := Uw2WorkbenchShell.make_pill("")
+	shell.footer_right.add_child(cost_pill)
 	var confirm_btn := Button.new(); confirm_btn.text = "已同步"; Uw2WorkbenchShell.style_btn(confirm_btn)
 	var depart_btn := Button.new(); depart_btn.text = "出航"; Uw2WorkbenchShell.style_btn(depart_btn, true)
 	shell.footer_right.add_child(confirm_btn); shell.footer_right.add_child(depart_btn)
@@ -95,39 +99,37 @@ static func run_wharf(parent: Control, b: Uw2BuildingsLogic, cmd: Uw2CommandsLog
 
 	render_fn[0] = func() -> void:
 		var plan := _eval_draft(st, b, draft); var fl: Array = plan["fleet"]; var ships: Array = plan["ships"]
-		var tab := int(state["tab"])
+		var show_dock := (not is_supply) and b.is_capital()
 		Uw2WorkbenchShell.set_header_pill(days_pill, "%d 天" % int(plan["days"]), "ok" if (int(plan["days"]) > 0 and not bool(plan["noDriver"])) else "err")
 		Uw2WorkbenchShell.set_header_pill(money_pill, Uw2WorkbenchShell.fmt_money_pill(b.money))
-		shell.set_toast(str(state["toast"]), bool(state["toast_ok"]))
-		confirm_btn.visible = tab == 0
+		shell.set_toast("" if bool(state["toast_ok"]) else str(state["toast"]), false)
+		confirm_btn.visible = not fl.is_empty()
 		confirm_btn.disabled = (not bool(plan["dirty"])) or int(plan["cost"]) > b.money
-		confirm_btn.text = ("确认补给 (%s)" % (("-%d" % int(plan["cost"])) if int(plan["cost"]) > 0 else "0")) if bool(plan["dirty"]) else "已同步"
+		cost_pill.visible = bool(plan["dirty"]) and int(plan["cost"]) > 0
+		(cost_pill.get_child(0) as Label).text = "-%s 金币" % Uw2WorkbenchShell.fmt_num(int(plan["cost"]))
+		confirm_btn.text = "确认补给" if bool(plan["dirty"]) else "已同步"
 		depart_btn.disabled = fl.is_empty()
 
-		var t1_lbl := "命名" if is_supply else "船坞"
-		shell.set_tabs([
-			{"label": "补给", "active": tab == 0, "disabled": fl.is_empty(), "on_click": func() -> void: state["tab"] = 0; state["toast"] = ""; render_fn[0].call()},
-			{"label": t1_lbl, "active": tab == 1, "disabled": (not is_supply) and (not b.is_capital()), "on_click": func() -> void: state["tab"] = 1; state["toast"] = ""; render_fn[0].call()},
-		])
 		shell.clear_body()
-		for ch in shell.toolbar_box.get_children():
-			if bool(ch.get_meta("uw2_wharf_extra", false)):
-				shell.toolbar_box.remove_child(ch)
-				ch.queue_free()
+		shell.body_vbox.add_theme_constant_override("separation", 12)
+		# 1. 顶部引导卡
+		shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(art_url, str(state["toast"]) if bool(state["toast_ok"]) else "", not bool(state["toast_ok"])))
 
-		if tab == 0:
-			_render_supply_tab(ctx, plan, fl, ships)
-		elif is_supply:
-			_render_rename_tab(ctx)
-		else:
-			_render_dock_tab(ctx, fl)
+		# 2. 补给分区
+		_mount_supply_panel(ctx, plan, fl, ships)
+
+		# 3. 补给港命名 或 首都船坞分区（同页下方，免切换标签）
+		if is_supply:
+			_mount_rename_panel(ctx)
+		elif show_dock:
+			_mount_dock_panel(ctx, fl)
 
 	shell.set_callbacks(func() -> void: shell.close(); if on_panels.is_valid(): on_panels.call())
 	parent.add_child(shell)
 	render_fn[0].call()
 	return shell
 
-static func _render_supply_tab(ctx: Dictionary, plan: Dictionary, fl: Array, ships: Array) -> void:
+static func _mount_supply_panel(ctx: Dictionary, plan: Dictionary, fl: Array, ships: Array) -> void:
 	var st: Uw2GameState = ctx["st"]
 	var b: Uw2BuildingsLogic = ctx["b"]
 	var shell: Uw2WorkbenchShell = ctx["shell"]
@@ -136,9 +138,10 @@ static func _render_supply_tab(ctx: Dictionary, plan: Dictionary, fl: Array, shi
 	var reset_draft: Callable = ctx["reset_draft"]
 	var on_render: Callable = ctx["render_ref"][0]
 
+	var head_acts: Control = null
 	if not fl.is_empty():
-		var top_sp := Control.new(); top_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top_sp.set_meta("uw2_wharf_extra", true)
-		var full_btn := Button.new(); full_btn.text = "全补给"; Uw2WorkbenchShell.style_btn(full_btn, true, true); full_btn.set_meta("uw2_wharf_extra", true)
+		var hbox := HBoxContainer.new(); hbox.add_theme_constant_override("separation", 6)
+		var full_btn := Button.new(); full_btn.text = "全补给"; Uw2WorkbenchShell.style_btn(full_btn, true, true)
 		full_btn.pressed.connect(func() -> void:
 			var budget := maxi(0, b.money); reset_draft.call(); var pf := b.wharf_unit_price(1)
 			for sl_i in b.fleet_slots():
@@ -163,66 +166,79 @@ static func _render_supply_tab(ctx: Dictionary, plan: Dictionary, fl: Array, shi
 					if free > 0 and int(cur[0]) <= int(cur[1]): cur[0] = int(cur[0]) + 1
 			state["toast_ok"] = true; state["toast"] = ""; on_render.call()
 		)
-		var rst_btn := Button.new(); rst_btn.text = "重置"; Uw2WorkbenchShell.style_btn(rst_btn, false, true); rst_btn.disabled = not bool(plan["dirty"]); rst_btn.set_meta("uw2_wharf_extra", true)
+		var rst_btn := Button.new(); rst_btn.text = "重置"; Uw2WorkbenchShell.style_btn(rst_btn, false, true); rst_btn.disabled = not bool(plan["dirty"])
 		rst_btn.pressed.connect(func() -> void: reset_draft.call(); state["toast"] = ""; on_render.call())
-		shell.toolbar_box.add_child(top_sp); shell.toolbar_box.add_child(full_btn); shell.toolbar_box.add_child(rst_btn)
+		hbox.add_child(full_btn); hbox.add_child(rst_btn)
+		head_acts = hbox
 
-	var col_hdr := HBoxContainer.new(); col_hdr.add_theme_constant_override("separation", 8)
-	var ch0 := Uw2Theme.make_label("舰船 / 载重", 12, true, Uw2Theme.INK_MUTED); ch0.custom_minimum_size = Vector2(224, 0)
-	col_hdr.add_child(ch0)
+	var tp := Uw2WorkbenchShell.make_titled_panel("补给 (%d 艘)" % ships.size(), head_acts, true, 6)
+	var box: VBoxContainer = tp["box"]
+	if fl.is_empty():
+		box.add_child(Uw2WorkbenchShell.make_empty_box("舰队暂无船只"))
+		shell.body_vbox.add_child(tp["panel"])
+		return
+
+	var columns := [{"label": "舰船 / 载重"}]
+	var names := ["水", "粮食", "物资", "炮弹"]
 	for k in range(4):
 		var p := b.wharf_unit_price(k)
-		var chk := Uw2Theme.make_label("%s%s" % [Uw2PortRules.SUPPLY_NAMES[k], (" (%d)" % p) if p > 0 else ""], 12, true, Uw2Theme.INK_MUTED)
-		chk.size_flags_horizontal = Control.SIZE_EXPAND_FILL; chk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col_hdr.add_child(chk)
-	shell.body_vbox.add_child(col_hdr)
-
-	var ll := Uw2WorkbenchShell.make_list_scroll()
-	for s_v in ships:
-		var sd: Dictionary = s_v; var vals: Array = sd["vals"]; var sl_i := int(sd["slot"])
+		columns.append({"label": names[k] + (" (%d)" % p if p > 0 else ""), "align": "center"})
+	var table := Uw2WorkbenchShell.make_data_table(columns, [1.6, 1, 1, 1, 1])
+	box.add_child(table["root"])
+	for sd in ships:
+		var vals: Array = sd["vals"]
+		var sl_i := int(sd["slot"])
 		var orig_v := _read_vals(st, sl_i)
-		var ab := Uw2WorkbenchShell.make_action_box(6, true)
-		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); row.alignment = BoxContainer.ALIGNMENT_CENTER
-		var iv := VBoxContainer.new(); iv.custom_minimum_size = Vector2(226, 0); iv.add_theme_constant_override("separation", 4)
-		var sh_head := HBoxContainer.new(); sh_head.add_theme_constant_override("separation", 8); sh_head.alignment = BoxContainer.ALIGNMENT_CENTER
-		var s_nm := Uw2Theme.make_label(str(sd["name"]), 14, true, Uw2Theme.INK_DARK); s_nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var ship_info := HBoxContainer.new()
+		ship_info.custom_minimum_size.x = 230
+		ship_info.add_theme_constant_override("separation", 8)
+		var slot := Uw2WorldHelpers.hero_or_dock_slot(st, sl_i)
+		var ship := st.ship(int(slot.get("ship", 0)))
+		if b.art != null:
+			var tex := b.art.get_texture(b.art.ship_url(int(ship.get("type", 0))))
+			if tex != null:
+				var thumb := Uw2Theme.make_framed_image(tex, Vector2(34, 26), 2, 1)
+				thumb["frame"].size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				ship_info.add_child(thumb["frame"])
+		var iv := VBoxContainer.new()
+		iv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		iv.add_theme_constant_override("separation", 2)
+		ship_info.add_child(iv)
+		var sh_head := HBoxContainer.new(); sh_head.add_theme_constant_override("separation", 6); sh_head.alignment = BoxContainer.ALIGNMENT_CENTER
+		var s_nm := Uw2Theme.make_label(str(sd["name"]), 13, true, Uw2Theme.INK_DARK); s_nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		s_nm.clip_text = true
 		var load_ratio := float(sd["used"]) / float(maxi(1, int(sd["max"])))
 		var load_tone := "err" if int(sd["free"]) == 0 else ("gold" if load_ratio >= 0.85 else "")
 		sh_head.add_child(s_nm); sh_head.add_child(Uw2WorkbenchShell.make_pill("%d/%d" % [int(sd["used"]), int(sd["max"])], load_tone))
 		iv.add_child(sh_head)
-		iv.add_child(Uw2Theme.make_label("驾驶 %d · 瞭望 %d · 甲板 %d" % [int(sd["drv"]), int(sd["look"]), int(sd["deck"])], 12, false, Uw2Theme.INK_MUTED))
-		row.add_child(iv)
+		var cells := [ship_info]
 		for k in range(4):
-			row.add_child(_make_supply_cell(b, draft, plan, sl_i, k, vals, orig_v, int(sd["free"]), on_render))
-		ab["box"].add_child(row); ll["list"].add_child(ab["panel"])
-	shell.body_vbox.add_child(ll["scroll"])
+			cells.append(_make_supply_cell(b, draft, plan, sl_i, k, vals, orig_v, int(sd["free"]), on_render))
+		table["add_row"].call(cells)
+	if b.is_capital() and ships.size() > 4:
+		var body: VBoxContainer = table["body"]
+		var host := body.get_parent()
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.custom_minimum_size.y = 220
+		host.add_child(scroll)
+		body.reparent(scroll, false)
+	shell.body_vbox.add_child(tp["panel"])
 
 static func _make_supply_cell(b: Uw2BuildingsLogic, draft: Dictionary, plan: Dictionary, sl_i: int, kk: int, vals: Array, orig_v: Array, free_cap: int, on_render: Callable) -> HBoxContainer:
-	var cell := HBoxContainer.new(); cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cell.alignment = BoxContainer.ALIGNMENT_CENTER; cell.add_theme_constant_override("separation", 4)
+	var cell := HBoxContainer.new(); cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cell.alignment = BoxContainer.ALIGNMENT_CENTER; cell.add_theme_constant_override("separation", 3)
 	var mx_this := int(vals[kk]) + free_cap
-	var spn := SpinBox.new()
-	spn.min_value = 0; spn.max_value = mx_this; spn.step = 1; spn.rounded = true
-	spn.alignment = HORIZONTAL_ALIGNMENT_CENTER; spn.value = int(vals[kk])
-	spn.custom_minimum_size = Vector2(78, 30); spn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; spn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var sp_le := spn.get_line_edit()
-	if sp_le != null:
-		sp_le.theme_type_variation = &"Uw2SpinLineEdit"
-		var le_syncing := [false]
-		sp_le.text_changed.connect(func(nt: String) -> void:
-			if le_syncing[0]: return
-			var digs := ""
-			for ci in range(nt.length()):
-				if nt[ci] >= "0" and nt[ci] <= "9": digs += nt[ci]
-			if digs != nt:
-				le_syncing[0] = true; var cpos := sp_le.caret_column
-				sp_le.text = digs; sp_le.caret_column = mini(digs.length(), cpos); le_syncing[0] = false
-		)
-	spn.value_changed.connect(func(v: float) -> void:
-		var nv := clampi(int(roundf(v)), 0, mx_this)
-		if int((draft[sl_i] as Array)[kk]) != nv:
-			(draft[sl_i] as Array)[kk] = nv; on_render.call()
-	)
-	var mb := Button.new(); mb.text = "满"; mb.custom_minimum_size = Vector2(28, 26); Uw2WorkbenchShell.style_btn(mb, false, true); mb.disabled = free_cap <= 0
+	var on_edit := func(nv: int) -> void:
+		if draft.has(sl_i) and int(draft[sl_i][kk]) != nv:
+			draft[sl_i][kk] = nv
+			on_render.call()
+	var field := Uw2WorkbenchShell.make_num_input(int(vals[kk]), 0, mx_this, on_edit, true, true)
+	var mb := Button.new()
+	mb.text = "满"
+	mb.custom_minimum_size = Vector2(28, 24)
+	mb.theme_type_variation = &"SupplyStep"
+	mb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mb.disabled = free_cap <= 0
 	mb.pressed.connect(func() -> void:
 		var unit_p := b.wharf_unit_price(kk)
 		var target_v := mx_this
@@ -235,20 +251,21 @@ static func _make_supply_cell(b: Uw2BuildingsLogic, draft: Dictionary, plan: Dic
 			target_v = mini(mx_this, maxi(int(vals[kk]), max_aff))
 		(draft[sl_i] as Array)[kk] = target_v; on_render.call()
 	)
-	cell.add_child(spn); cell.add_child(mb)
+	cell.add_child(field); cell.add_child(mb)
 	return cell
 
-static func _render_rename_tab(ctx: Dictionary) -> void:
+static func _mount_rename_panel(ctx: Dictionary) -> void:
 	var st: Uw2GameState = ctx["st"]
 	var b: Uw2BuildingsLogic = ctx["b"]
 	var shell: Uw2WorkbenchShell = ctx["shell"]
 	var state: Dictionary = ctx["state"]
 	var on_panels: Callable = ctx["on_panels"]
 	var on_render: Callable = ctx["render_ref"][0]
-	var ab := Uw2WorkbenchShell.make_action_box(10)
-	var hrow := HBoxContainer.new(); hrow.add_theme_constant_override("separation", 10)
+	var label := str(Uw2MenuItems.get_menu(Uw2Flags.MenuId["SUPPLY_PORT"])[2]).replace(" ", "")
+	var tp := Uw2WorkbenchShell.make_titled_panel(label, null, true, 0, true)
 	var le := LineEdit.new(); le.text = str(state["custom_name"]); le.max_length = 8; le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var sb := Button.new(); sb.text = "命名"; Uw2WorkbenchShell.style_btn(sb, true)
+	le.text_changed.connect(func(value: String) -> void: state["custom_name"] = value)
+	var sb := Uw2WorkbenchShell.make_action_button(label)
 	sb.pressed.connect(func() -> void:
 		var tr := le.text.strip_edges()
 		if tr.is_empty(): state["toast_ok"] = false; state["toast"] = b.cap_msg(Uw2MessageId.ASK_NEW_PORT_NAME); on_render.call(); return
@@ -260,9 +277,10 @@ static func _render_rename_tab(ctx: Dictionary) -> void:
 		shell.title_lbl.text = "%s · 码头" % nn; if on_panels.is_valid(): on_panels.call()
 		state["toast_ok"] = true; state["toast"] = b.cap_msg(Uw2MessageId.PORT_NAME_ACCEPTED, [nn]); on_render.call()
 	)
-	hrow.add_child(le); hrow.add_child(sb); ab["box"].add_child(hrow); shell.body_vbox.add_child(ab["panel"])
+	Uw2WorkbenchShell.add_action_bar(tp, [le, sb])
+	shell.body_vbox.add_child(tp["panel"])
 
-static func _render_dock_tab(ctx: Dictionary, fl: Array) -> void:
+static func _mount_dock_panel(ctx: Dictionary, fl: Array) -> void:
 	var st: Uw2GameState = ctx["st"]
 	var b: Uw2BuildingsLogic = ctx["b"]
 	var shell: Uw2WorkbenchShell = ctx["shell"]
@@ -285,23 +303,44 @@ static func _render_dock_tab(ctx: Dictionary, fl: Array) -> void:
 	state["sel_fl"] = clampi(int(state["sel_fl"]), 0, maxi(0, fl_l.size() - 1))
 	state["sel_dk"] = clampi(int(state["sel_dk"]), 0, maxi(0, dk_l.size() - 1))
 
-	var split := Uw2WorkbenchShell.make_split(0.5)
-	var lp := Uw2WorkbenchShell.make_pane("舰队 (%d/10)" % fl_l.size()); var fl_sc := Uw2WorkbenchShell.make_list_scroll()
-	for i in range(fl_l.size()):
-		var fd: Dictionary = fl_l[i]; var idx := i
-		var btn := Uw2WorkbenchShell.make_row_card(i == int(state["sel_fl"]), func() -> void: state["sel_fl"] = idx; on_render.call())
-		Uw2WorkbenchShell.fill_row_card_lr(btn, str(fd["name"]), "%s · 水手 %d" % [str(fd["cap"]), int(fd["crew"])])
-		fl_sc["list"].add_child(btn)
-	lp["root"].add_child(fl_sc["scroll"])
+	var tp := Uw2WorkbenchShell.make_titled_panel("船坞 (%d/%d)" % [dk_l.size(), b.dock_capacity], "舰队 %d/10" % fl_l.size(), true, 0, false, true)
+	var dbox: VBoxContainer = tp["box"]
 
-	var rp := Uw2WorkbenchShell.make_pane("船坞 (%d/%d)" % [dk_l.size(), b.dock_capacity]); var dk_sc := Uw2WorkbenchShell.make_list_scroll()
-	if dk_l.is_empty(): dk_sc["list"].add_child(Uw2WorkbenchShell.make_empty_box("船坞暂无保管船只"))
-	for i in range(dk_l.size()):
-		var dd: Dictionary = dk_l[i]; var idx := i
-		var btn := Uw2WorkbenchShell.make_row_card(i == int(state["sel_dk"]), func() -> void: state["sel_dk"] = idx; on_render.call())
-		Uw2WorkbenchShell.fill_row_card_lr(btn, str(dd["name"]), "最大水手 %d" % int(dd["maxCrew"]))
-		dk_sc["list"].add_child(btn)
-	rp["root"].add_child(dk_sc["scroll"])
+	var split := GridContainer.new()
+	Uw2WorkbenchShell.adapt_grid(split)
+	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_theme_constant_override("h_separation", 10)
+	split.add_theme_constant_override("v_separation", 10)
+	for is_fleet in [true, false]:
+		var frame := PanelContainer.new()
+		frame.theme_type_variation = &"DockColumn"
+		frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 0)
+		var title := "舰队 (%d/10)" % fl_l.size() if is_fleet else "船坞 (%d/%d)" % [dk_l.size(), b.dock_capacity]
+		column.add_child(Uw2WorkbenchShell.make_list_subhdr([title]))
+		var rows := Uw2WorkbenchShell.make_list_scroll()
+		rows["scroll"].custom_minimum_size.y = 48
+		column.add_child(rows["scroll"])
+		frame.add_child(column)
+		split.add_child(frame)
+		var ships: Array = fl_l if is_fleet else dk_l
+		var key := "sel_fl" if is_fleet else "sel_dk"
+		if not is_fleet and ships.is_empty():
+			rows["list"].add_child(Uw2WorkbenchShell.make_empty_box("船坞暂无保管船只"))
+		for i in range(ships.size()):
+			var data: Dictionary = ships[i]
+			var slot := Uw2WorldHelpers.hero_or_dock_slot(st, int(data["slot"]))
+			var ship := st.ship(int(slot.get("ship", 0)))
+			var right := "%s  水手 %d" % [str(data["cap"]), int(data["crew"])] if is_fleet else "最大水手 %d" % int(data["maxCrew"])
+			var idx := i
+			var pick := func() -> void:
+				state[key] = idx
+				on_render.call()
+			rows["list"].add_child(Uw2WorkbenchShell.make_ship_list_row(b.art, int(ship.get("type", 0)), str(data["name"]), bool(data.get("isHero", false)), "", right, i == int(state[key]), pick, -1, Uw2Theme.INK_MUTED))
+	dbox.add_child(split)
 
 	var sel_f: Dictionary = fl_l[int(state["sel_fl"])] if not fl_l.is_empty() else {}
 	var sel_d: Dictionary = dk_l[int(state["sel_dk"])] if not dk_l.is_empty() else {}
@@ -309,7 +348,6 @@ static func _render_dock_tab(ctx: Dictionary, fl: Array) -> void:
 		for sl_x in [fs, ds]: st.crew_slot(sl_x)["loadTotal"] = b.load_total(sl_x) if b.slot_state(sl_x) == Uw2Flags.ShipSlotFlag["ACTIVE"] else 0
 		b.compact_slots(); b.fleet_recalc(); reset_draft.call(); if on_panels.is_valid(): on_panels.call()
 
-	var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 8); arow.alignment = BoxContainer.ALIGNMENT_END
 	var kbtn := Button.new(); kbtn.text = "保管"; Uw2WorkbenchShell.style_btn(kbtn)
 	kbtn.disabled = sel_f.is_empty() or bool(sel_f["isHero"]) or b.docked_count >= b.dock_capacity
 	kbtn.pressed.connect(func() -> void:
@@ -342,5 +380,5 @@ static func _render_dock_tab(ctx: Dictionary, fl: Array) -> void:
 		mf["captain"] = md.get("captain", st.hero_id()); md["captain"] = b.port_id | Uw2Flags.DOCKED_CAPTAIN
 		finish_dk.call(fs, ds); state["toast_ok"] = true; state["toast"] = b.cap_msg(Uw2MessageId.SHIP_EXCHANGE_COMPLETE); on_render.call()
 	)
-	arow.add_child(kbtn); arow.add_child(tbtn); arow.add_child(sbtn); rp["root"].add_child(arow)
-	split.add_child(lp["root"]); split.add_child(rp["root"]); shell.body_vbox.add_child(split)
+	Uw2WorkbenchShell.add_action_bar(tp, [kbtn, tbtn, sbtn], true)
+	shell.body_vbox.add_child(tp["panel"])

@@ -45,33 +45,39 @@ static func run_belongings(parent: Control, cmd: Uw2CommandsLogic, on_panels: Ca
 			var ename := Uw2TextUtil.clean_text(str(st.get_item(eid).get("name", ""))) if eid >= 0 else "—"
 			sab["box"].add_child(Uw2WorkbenchShell.make_kv_row(str(pair[0]), ename, Uw2Theme.INK_DARK if eid >= 0 else Uw2Theme.INK_MUTED))
 			strip.add_child(sab["panel"])
-		shell.body_vbox.add_child(strip)
+		var equipped := Uw2WorkbenchShell.make_titled_panel("当前装备")
+		equipped["box"].add_child(strip)
+		shell.body_vbox.add_child(equipped["panel"])
 
 		if item_ids.is_empty():
-			var eab := Uw2WorkbenchShell.make_action_box(8)
-			var el := Label.new(); el.text = "—"; el.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			el.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-			eab["box"].add_child(el); shell.body_vbox.add_child(eab["panel"])
+			shell.body_vbox.add_child(Uw2WorkbenchShell.make_empty_box("—"))
 			return
 
 		var split := Uw2WorkbenchShell.make_split(0.36)
-		var lp := Uw2WorkbenchShell.make_pane("", 0.82)
+		var lp := Uw2WorkbenchShell.make_titled_panel("随身物 (%d)" % item_ids.size(), null, false, 4, true)
+		var lp_panel: PanelContainer = lp["panel"]
+		lp_panel.size_flags_stretch_ratio = 0.7
 		var sc := Uw2WorkbenchShell.make_list_scroll(); var lst: VBoxContainer = sc["list"]
 		for i in range(item_ids.size()):
 			var it_id := int(item_ids[i]); var it := st.get_item(it_id)
 			var eq := (int(it.get("kindFlags", 0)) & Uw2Flags.ItemFlag["EQUIPPED"]) != 0
 			var idx := i
-			var btn := Uw2WorkbenchShell.make_row_card(i == int(state_box["sel_idx"]), func() -> void:
-				state_box["sel_idx"] = idx; state_box["notice"] = ""; redraw_box[0].call()
-			)
-			Uw2WorkbenchShell.fill_row_card_lr(btn, Uw2TextUtil.clean_text(str(it.get("name", ""))), "★" if eq else "", Uw2Theme.INK_DARK, Uw2Theme.RARE_GOLD)
-			lst.add_child(btn)
-		lp["root"].add_child(sc["scroll"])
+			var ico_u := b.art.item_url(int(it.get("icon", 0)))
+			var ico_t: Texture2D = b.art.get_texture(ico_u) if not ico_u.is_empty() else null
+			var row_opts := {
+				"name": Uw2TextUtil.clean_text(str(it.get("name", ""))),
+				"icon_tex": ico_t,
+				"icon_size": 22,
+				"selected": i == int(state_box["sel_idx"]),
+				"on_click": func() -> void:
+					state_box["sel_idx"] = idx; state_box["notice"] = ""; redraw_box[0].call(),
+			}
+			row_opts["star"] = eq
+			lst.add_child(Uw2WorkbenchShell.make_entity_row(row_opts))
+		lp["box"].add_child(sc["scroll"])
 		state_box["list_scroll_ref"] = sc["scroll"]
 		Uw2WorkbenchShell.restore_scroll_pos(sc["scroll"], int(state_box["list_scroll_v"]))
 
-		var rp := Uw2WorkbenchShell.make_pane("", 1.35)
-		var ab := Uw2WorkbenchShell.make_action_box(10); var bx: VBoxContainer = ab["box"]
 		var sel := int(item_ids[int(state_box["sel_idx"])])
 		var item := st.get_item(sel)
 		var kf := int(item.get("kindFlags", 0))
@@ -84,18 +90,23 @@ static func run_belongings(parent: Control, cmd: Uw2CommandsLogic, on_panels: Ca
 		if item_type <= 3:
 			@warning_ignore("integer_division")
 			var g_idx := 4 if item_val >= 35 else clampi(int((item_val - 5) / 6), 0, 4)
-			power_badge = "攻击力 · %s" % (Uw2TextUtil.clean_text(str(lv_items[g_idx])) if g_idx < lv_items.size() else "")
+			power_badge = "攻击力 %s" % (Uw2TextUtil.clean_text(str(lv_items[g_idx])) if g_idx < lv_items.size() else "")
 		elif item_type == 6:
 			@warning_ignore("integer_division")
 			var g_idx := 4 if item_val > 40 else clampi(int((item_val - 10) / 10), 0, 4)
-			power_badge = "防御力 · %s" % (Uw2TextUtil.clean_text(str(lv_items[g_idx])) if g_idx < lv_items.size() else "")
+			power_badge = "防御力 %s" % (Uw2TextUtil.clean_text(str(lv_items[g_idx])) if g_idx < lv_items.size() else "")
+
+		var rp := Uw2WorkbenchShell.make_titled_panel("物品详情", null, true, 10)
+		var rp_panel: PanelContainer = rp["panel"]
+		rp_panel.size_flags_stretch_ratio = 1.35
+		var bx: VBoxContainer = rp["box"]
 
 		var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 16)
 		var iurl := b.art.item_url(int(item.get("icon", 0)))
 		if not iurl.is_empty():
 			var itex := b.art.get_texture(iurl)
 			if itex != null:
-				var imf := Uw2Theme.make_framed_image(itex, Vector2(96, 96), 8, 1, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
+				var imf := Uw2Theme.make_framed_image(itex, Vector2(88, 88), 2, 1, Uw2Theme.GOLD_MID, Uw2Theme.NAVY_PANEL, TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
 				head.add_child(imf["frame"])
 		var col := VBoxContainer.new(); col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; col.add_theme_constant_override("separation", 8)
 		var nm := Label.new(); nm.text = Uw2TextUtil.clean_text(str(item.get("name", "")))
@@ -149,7 +160,7 @@ static func run_belongings(parent: Control, cmd: Uw2CommandsLogic, on_panels: Ca
 					if item_type == Uw2Flags.ItemKind["SURVEY"] and not cmd.hero_has_survey_skill():
 						var crew := Uw2WorldHelpers.party_members(st)
 						if not crew.is_empty():
-							Uw2FleetHubModal._open_person_picker(parent, cmd, "指派测量航海者", crew, func(picked_pid: int) -> void:
+							Uw2FleetHubModal._open_person_picker(parent, cmd, b.cap_msg(Uw2MessageId.CHOOSE_SURVEYOR), crew, func(picked_pid: int) -> void:
 								if (int(st.person(picked_pid).get("skills", 0)) & int(Uw2Flags.SkillFlag["SURVEY"])) != 0:
 									state_box["notice"] = str(cmd.survey_with_person(sel, picked_pid).get("text", ""))
 								else:
@@ -163,10 +174,9 @@ static func run_belongings(parent: Control, cmd: Uw2CommandsLogic, on_panels: Ca
 					redraw_box[0].call()
 				)
 				brow.add_child(usb)
-			bx.add_child(brow)
+			Uw2WorkbenchShell.add_action_bar(rp, [brow])
 
-		rp["root"].add_child(ab["panel"])
-		split.add_child(lp["root"]); split.add_child(rp["root"])
+		split.add_child(lp_panel); split.add_child(rp_panel)
 		shell.body_vbox.add_child(split)
 
 	redraw_box[0] = func() -> void: redraw.call()

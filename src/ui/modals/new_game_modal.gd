@@ -171,7 +171,7 @@ static func _build_hero_grid(grid: GridContainer, parent: Control, art: Uw2ArtRe
 		vb.add_theme_constant_override("separation", 4 if compact_ng else 6); btn.add_child(vb)
 
 		var p_sz := (Vector2(72, 90) if is_gd else Vector2(60, 75)) if compact_ng else (Vector2(96, 120) if is_gd else Vector2(78, 98))
-		vb.add_child(Uw2Theme.make_framed_image(art.get_texture(str(hero_card["portrait_path"])), p_sz, 6, 2, Uw2Theme.GOLD_MID)["frame"])
+		vb.add_child(Uw2Theme.make_framed_image(art.get_texture(str(hero_card["portrait_path"])), p_sz, 2, 2, Uw2Theme.GOLD_MID)["frame"])
 
 		var nm_lbl := Label.new(); nm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		nm_lbl.text = str(hero_card["name"]); nm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -279,7 +279,12 @@ static func open(
 	left_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL; left_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_sc.size_flags_stretch_ratio = 0.92; left_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; left_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	split.add_child(left_sc)
-	var left_pad := MarginContainer.new(); left_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL; left_pad.add_theme_constant_override("margin_right", 4); left_sc.add_child(left_pad)
+	# The selected card lifts two pixels and its halo extends another two.
+	var left_pad := MarginContainer.new()
+	left_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["left", "right", "top", "bottom"]:
+		left_pad.add_theme_constant_override("margin_" + side, 6)
+	left_sc.add_child(left_pad)
 	var grid := GridContainer.new(); grid.columns = 3; grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL; grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	grid.add_theme_constant_override("h_separation", 8); grid.add_theme_constant_override("v_separation", 8); left_pad.add_child(grid)
 
@@ -287,7 +292,7 @@ static func open(
 	right_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL; right_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_sc.size_flags_stretch_ratio = 1.18; right_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; right_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	split.add_child(right_sc)
-	var right_pad := MarginContainer.new(); right_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL; right_pad.add_theme_constant_override("margin_right", 4); right_sc.add_child(right_pad)
+	var right_pad := MarginContainer.new(); right_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL; right_pad.add_theme_constant_override("margin_top", 6); right_sc.add_child(right_pad)
 	var dossier := PanelContainer.new(); dossier.theme_type_variation = &"ActionBox"; dossier.size_flags_horizontal = Control.SIZE_EXPAND_FILL; dossier.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	right_pad.add_child(dossier)
 	var dbox := VBoxContainer.new(); dbox.add_theme_constant_override("separation", 12); dossier.add_child(dbox)

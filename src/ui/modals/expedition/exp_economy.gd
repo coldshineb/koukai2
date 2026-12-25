@@ -255,8 +255,7 @@ static func render_economy_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 				continue
 			ids.append(pid)
 		if ids.is_empty():
-			var emp := Label.new(); emp.text = "未找到匹配的港口"
-			emp.add_theme_color_override("font_color", Uw2Theme.INK_MUTED); list_l.add_child(emp)
+			list_l.add_child(Uw2WorkbenchShell.make_empty_box("未找到匹配的港口"))
 			return
 		Uw2ExpShared.populate_chunked(list_l, ids, func(pid_v: Variant) -> Control:
 			var pid := int(pid_v); var nm := Uw2ExpShared.get_port_name(st, pid)

@@ -56,6 +56,7 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 			inp.text = str(state_box["tip_filter"])
 			shell.body_vbox.add_child(inp)
 			var sc_t := Uw2WorkbenchShell.make_list_scroll(); var lst_t: VBoxContainer = sc_t["list"]
+			lst_t.add_theme_constant_override("separation", 8)
 			shell.body_vbox.add_child(sc_t["scroll"])
 			var render_tips := func(flt: String) -> void:
 				for ch in lst_t.get_children(): lst_t.remove_child(ch); ch.queue_free()
@@ -79,8 +80,7 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 					tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tl.add_theme_font_size_override("font_size", 14)
 					rrow.add_child(n_pc); rrow.add_child(tl); rab["box"].add_child(rrow); lst_t.add_child(rab["panel"])
 				if matched == 0:
-					var emp := Label.new(); emp.text = "没有匹配的小贴士。"; emp.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-					lst_t.add_child(emp)
+					lst_t.add_child(Uw2WorkbenchShell.make_empty_box("没有匹配的小贴士。"))
 			inp.text_changed.connect(func(nt: String) -> void: state_box["tip_filter"] = nt; render_tips.call(nt))
 			render_tips.call(str(state_box["tip_filter"]))
 			return
@@ -90,7 +90,8 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 		var ei := clampi(int(sel_entries[ci]), 0, maxi(0, entries.size() - 1))
 
 		var split := Uw2WorkbenchShell.make_split(0.34)
-		var lp := Uw2WorkbenchShell.make_pane("", 0.78)
+		var lp := Uw2WorkbenchShell.make_pane("", 0.34)
+		lp["root"].custom_minimum_size = Vector2(148, 0)
 		var sc := Uw2WorkbenchShell.make_list_scroll(); var lst: VBoxContainer = sc["list"]
 		for j in range(entries.size()):
 			var ent: Dictionary = entries[j]
@@ -100,6 +101,8 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			btn.custom_minimum_size = Vector2(0, 38)
 			btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			btn.clip_text = true
+			btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			btn.text = "%d. %s" % [j + 1, str(ent.get("title", ""))]
 			btn.theme_type_variation = &"TutListItemActive" if is_act else &"TutListItem"
 			btn.set_meta("uw2_row_card", true)
@@ -111,12 +114,29 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 		state_box["scroll_ref"] = sc["scroll"]
 		Uw2WorkbenchShell.restore_scroll_pos(sc["scroll"], int(state_box["scroll_v"]))
 
-		var rp := Uw2WorkbenchShell.make_pane("", 1.4)
-		var ab := Uw2WorkbenchShell.make_action_box(12); ab["panel"].size_flags_vertical = Control.SIZE_EXPAND_FILL
-		var bx: VBoxContainer = ab["box"]; bx.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var rp := Uw2WorkbenchShell.make_pane("", 0.66)
+		rp["root"].custom_minimum_size = Vector2(220, 0)
+		var ab := Uw2WorkbenchShell.make_action_box(0)
+		ab["panel"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ab["panel"].size_flags_vertical = Control.SIZE_EXPAND_FILL
+		ab["box"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ab["box"].size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+		# Only the article scrolls. Page controls stay at the bottom of the card.
+		var reader_sc := ScrollContainer.new()
+		reader_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		reader_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		reader_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		reader_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		var bx := VBoxContainer.new()
+		bx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bx.add_theme_constant_override("separation", 10)
+		reader_sc.add_child(bx)
+		ab["box"].add_child(reader_sc)
 
 		# Greeting bar matching .uw2-tut-greet (dark navy NPC badge + 3px gold left accent)
 		var g_pc := PanelContainer.new()
+		g_pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		g_pc.theme_type_variation = &"TutGreetCard"
 		var g_hb := HBoxContainer.new(); g_hb.add_theme_constant_override("separation", 10); g_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 		var npc_pc := PanelContainer.new()
@@ -135,21 +155,18 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 		if ei < entries.size():
 			var ent_d: Dictionary = entries[ei]
 			var tl := Label.new(); tl.text = str(ent_d.get("title", ""))
+			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			tl.add_theme_font_override("font", Uw2Theme.build_font(true)); tl.add_theme_font_size_override("font_size", 18)
 			bx.add_child(tl)
 			bx.add_child(Uw2WorkbenchShell.make_divider())
-			var body_sc := ScrollContainer.new()
-			body_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			body_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			body_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-			var body_pad := MarginContainer.new()
-			body_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			body_pad.add_theme_constant_override("margin_right", 8)
 			var rtl := RichTextLabel.new()
 			rtl.bbcode_enabled = true
 			rtl.fit_content = true
 			rtl.scroll_active = false
+			rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			rtl.custom_minimum_size = Vector2(0, 48)
 			rtl.add_theme_font_override("normal_font", Uw2Theme.build_font(false))
 			rtl.add_theme_font_override("bold_font", Uw2Theme.build_font(true))
 			rtl.add_theme_font_size_override("normal_font_size", 15)
@@ -162,12 +179,11 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 				var txt := str(seg.get("t", "")).replace("[", "[lb]")
 				bb += ("[color=#a9382b][b]%s[/b][/color]" % txt) if bool(seg.get("hi", false)) else txt
 			rtl.text = bb
-			body_pad.add_child(rtl)
-			body_sc.add_child(body_pad)
-			bx.add_child(body_sc)
+			bx.add_child(rtl)
 
-			bx.add_child(Uw2WorkbenchShell.make_divider())
-			var nav := HBoxContainer.new(); nav.add_theme_constant_override("separation", 10); nav.alignment = BoxContainer.ALIGNMENT_CENTER
+			ab["box"].add_child(Uw2WorkbenchShell.make_divider())
+			var nav := HBoxContainer.new(); nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			nav.add_theme_constant_override("separation", 10); nav.alignment = BoxContainer.ALIGNMENT_CENTER
 			var prev_b := Button.new(); prev_b.text = "← 上一篇"; prev_b.disabled = ei <= 0; Uw2WorkbenchShell.style_btn(prev_b)
 			prev_b.add_theme_font_override("font", Uw2Theme.build_symbol_font(true))
 			prev_b.pressed.connect(func() -> void: sel_entries[ci] = ei - 1; redraw_box[0].call())
@@ -178,7 +194,8 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 			next_b.add_theme_font_override("font", Uw2Theme.build_symbol_font(true))
 			next_b.pressed.connect(func() -> void: sel_entries[ci] = ei + 1; redraw_box[0].call())
 			nav.add_child(prev_b); nav.add_child(cnt_l); nav.add_child(next_b)
-			bx.add_child(nav)
+			ab["box"].add_theme_constant_override("separation", 9)
+			ab["box"].add_child(nav)
 		rp["root"].add_child(ab["panel"])
 		split.add_child(lp["root"]); split.add_child(rp["root"])
 		shell.body_vbox.add_child(split)
@@ -186,4 +203,3 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 	redraw_box[0] = func() -> void: redraw.call()
 	redraw.call()
 	return shell
-

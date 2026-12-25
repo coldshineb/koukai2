@@ -107,12 +107,12 @@ func _build_ui() -> void:
 	_hover_card.offset_left = 12.0
 	_hover_card.offset_bottom = -12.0
 	_hover_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_hover_card.custom_minimum_size = Vector2(304, 0)
-	_hover_card.theme_type_variation = &"HudCard"
+	_hover_card.custom_minimum_size = Vector2(356, 0)
+	_hover_card.theme_type_variation = &"BattlePreview"
 	add_child(_hover_card)
 	_hover_box = VBoxContainer.new()
 	_hover_box.add_theme_constant_override("separation", 5)
-	_hover_box.custom_minimum_size = Vector2(282, 0)
+	_hover_box.custom_minimum_size = Vector2(326, 0)
 	_hover_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hover_card.add_child(_hover_box)
 
@@ -144,6 +144,8 @@ func _build_ui() -> void:
 	_build_status_card()
 	_build_minimap_card()
 	_build_msg_and_action_cards()
+	for card in [_status_card, _mini_card, _msg_card, _action_card]:
+		Uw2Theme.attach_gilded_chrome(card, 20.0, 4.0)
 
 	_modal_layer = Control.new()
 	_modal_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -181,7 +183,7 @@ func _build_ui() -> void:
 
 func _build_status_card() -> void:
 	_status_card = PanelContainer.new()
-	_status_card.theme_type_variation = &"HudCard"
+	_status_card.theme_type_variation = &"BattleCard"
 	_status_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_status_card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_status_card.gui_input.connect(func(ev: InputEvent) -> void:
@@ -276,7 +278,7 @@ func _build_bar_row(title: String) -> Dictionary:
 
 func _build_minimap_card() -> void:
 	_mini_card = PanelContainer.new()
-	_mini_card.theme_type_variation = &"HudCard"
+	_mini_card.theme_type_variation = &"BattleCard"
 	_panel_col.add_child(_mini_card)
 
 	var v := VBoxContainer.new()
@@ -312,7 +314,7 @@ func _build_minimap_card() -> void:
 func _build_msg_and_action_cards() -> void:
 	_msg_card = PanelContainer.new()
 	_msg_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_msg_card.add_theme_stylebox_override("panel", Uw2Theme.make_panel_style())
+	_msg_card.theme_type_variation = &"BattleCard"
 	_panel_col.add_child(_msg_card)
 
 	var mv := VBoxContainer.new()
@@ -339,7 +341,7 @@ func _build_msg_and_action_cards() -> void:
 	_action_card = PanelContainer.new()
 	_action_card.visible = false
 	_action_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_action_card.theme_type_variation = &"HudCard"
+	_action_card.theme_type_variation = &"BattleCard"
 	_panel_col.add_child(_action_card)
 
 	_action_box = VBoxContainer.new()
@@ -388,6 +390,8 @@ func _apply_mobile_layout(on: bool) -> void:
 	_dock.add_theme_constant_override("margin_top", 4 if on else 8)
 	_dock.add_theme_constant_override("margin_bottom", int(roundf((4.0 if on else 8.0) + s_b)))
 	_panel_col.add_theme_constant_override("separation", 5 if on else 8)
+	for card in [_status_card, _mini_card, _msg_card, _action_card]:
+		card.theme_type_variation = &"HudCardCompact" if on else &"BattleCard"
 	if on:
 		_hover_card.visible = false
 		_fleet_sub_lbl.visible = false
@@ -492,10 +496,12 @@ func _ship_slot_label(idx: int) -> String:
 	return Uw2BattleInfoModal._ship_slot_label(idx)
 
 func _style_cmd_btn(btn: Button, selected: bool) -> void:
+	btn.custom_minimum_size.y = 34
 	btn.theme_type_variation = &"BattleCmdButtonSelected" if selected else &"BattleCmdButton"
 	Uw2Theme.set_interactive_cursor(btn, not btn.disabled)
 
 static func _style_sig_pill_btn(btn: Button, tone: String) -> void:
+	btn.custom_minimum_size.y = 26
 	btn.theme_type_variation = &"BattleSigDanger" if tone == "is-danger" else (&"BattleSigOn" if tone == "is-on" else &"BattleSigOk")
 	Uw2Theme.set_interactive_cursor(btn, not btn.disabled)
 
@@ -894,8 +900,8 @@ func _on_ship_hovered(hit: Dictionary) -> void:
 	var faction_lbl := "我方" if is_own else ("盟友" if is_ally else ("敌援" if side_idx >= 2 else "敌方"))
 	var sh_d := battle.combat.ship(B)
 	var ship_idx := int(sh_d.get("affiliation", 0)) & Uw2BattleState.Affiliation["INDEX_MASK"]
-	var title_txt := ("%s %s" % [("旗舰" if ship_idx == 0 else "%d号" % ship_idx), sname]) if is_own else sname
 	var is_flag := int(battle.combat.fleet(E).get("flagshipId", 0)) == B
+	var title_txt := "%d号 %s" % [ship_idx, sname] if is_own and not is_flag else sname
 
 	for ch in _hover_box.get_children():
 		_hover_box.remove_child(ch)
@@ -1331,7 +1337,7 @@ func open_ship_orders(b: Uw2BattleScene, start_ptr: int) -> void:
 		var head := HBoxContainer.new()
 		head.add_theme_constant_override("separation", 4)
 		head.alignment = BoxContainer.ALIGNMENT_CENTER
-		var tl := Uw2Theme.make_label("作战 · " + slabel, 13, true, Uw2Theme.INK_DARK)
+		var tl := Uw2Theme.make_label(slabel, 13, true, Uw2Theme.INK_DARK)
 		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tl.clip_text = true
 		tl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1357,7 +1363,7 @@ func open_ship_orders(b: Uw2BattleScene, start_ptr: int) -> void:
 		_action_box.add_child(head)
 
 		var stat_pc := Uw2WorkbenchShell.make_action_box(4, true)
-		var stat := Uw2Theme.make_label("耐久 %d/%d · 水手 %d/%d · 火炮 %d门 · 弹药 %d · 士气 %d" % [
+		var stat := Uw2Theme.make_label("耐久 %d/%d  水手 %d/%d  火炮 %d门  弹药 %d  士气 %d" % [
 			int(slot.get("durability", 0)), int(slot.get("maxDurability", 0)),
 			int(slot.get("crew", 0)), int(ship_rec.get("maxCrew", 0)),
 			int(slot.get("guns", 0)), int(sh.get("ammo", 0)), int(sh.get("morale", 0)),

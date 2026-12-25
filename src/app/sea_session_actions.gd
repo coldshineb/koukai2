@@ -314,7 +314,7 @@ static func confirm_admiral_battle_preview(gs: Uw2GameSession, adm_id: int) -> b
 		{"label": "取消", "primary": false, "on_click": func() -> void: ans[0] = false; sh.close()},
 		{"label": "开战", "primary": true, "on_click": func() -> void: ans[0] = true; sh.close()},
 	]
-	sh.body_vbox.add_child(Uw2InnUI.render_person_stat_card(gs.sea_scene.buildings, gs.workbench_host.cmd, adm_id, "", actions))
+	sh.body_vbox.add_child(Uw2InfoModal.make_person_detail(gs.workbench_host.cmd, adm_id, "", actions))
 	await sh.closed_modal
 	gs._busy_modal = false
 	gs.shell.auto_pause_depth = maxi(0, gs.shell.auto_pause_depth - 1)

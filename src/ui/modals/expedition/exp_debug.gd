@@ -121,10 +121,10 @@ static func _render_time_explore(root: VBoxContainer, ctx: Dictionary) -> void:
 	opt_c["box"].add_child(orow)
 	box.add_child(opt_c["panel"])
 
-	# 4. 萨尔瓦多海盗状态 (Gaiden)
+	# 4. 外传专有状态 (Gaiden)
 	if st.is_gaiden and st.hero_id() == 1:
 		var hd := st.get_hero_data()
-		var gc := Uw2ExpShared.make_section_card("萨尔瓦多海盗状态 (Gaiden)")
+		var gc := Uw2ExpShared.make_section_card("外传专有状态 (Gaiden)")
 		var gf := Uw2ExpShared.make_fields_grid(2)
 		var pr_opts := []
 		for pi in range(Uw2ExpShared.PIRATE_RANK_NAMES.size()): pr_opts.append([pi, "%d: %s" % [pi, Uw2ExpShared.PIRATE_RANK_NAMES[pi]]])
@@ -157,7 +157,7 @@ static func _render_time_explore(root: VBoxContainer, ctx: Dictionary) -> void:
 	var ec := Uw2ExpShared.make_section_card("探索地图缩略图与操作")
 	ec["box"].add_child(Uw2ExpShared.ExploreMiniCanvas.new(st))
 	var ebtns := HFlowContainer.new(); ebtns.add_theme_constant_override("h_separation", 8); ebtns.add_theme_constant_override("v_separation", 6)
-	var b_all := Button.new(); b_all.text = "一键全开世界地图"; Uw2WorkbenchShell.style_btn(b_all, true, true)
+	var b_all := Button.new(); b_all.text = "全开世界地图"; Uw2WorkbenchShell.style_btn(b_all, true, true)
 	b_all.pressed.connect(func() -> void: Uw2WorldHelpers.reveal_entire_world_map(st); sync_fn.call("已全开世界探索地图"); refresh.call())
 	var b_unr := Button.new(); b_unr.text = "清零未报告格数"; Uw2WorkbenchShell.style_btn(b_unr, false, true)
 	b_unr.pressed.connect(func() -> void: exp_d["unreported"] = 0; sync_fn.call("已清零未报告探索格数"); refresh.call())
@@ -218,8 +218,7 @@ static func _render_npc_fleets(root: VBoxContainer, ctx: Dictionary) -> void:
 		)
 		lst_l.add_child(btn)
 	if fleet_ids.is_empty():
-		var emp := Label.new(); emp.text = "无符合条件的舰队"; emp.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		lst_l.add_child(emp)
+		lst_l.add_child(Uw2WorkbenchShell.make_empty_box("无符合条件的舰队"))
 
 	var sc_r := Uw2ExpShared.make_scroll_vbox(10)
 	sc_r["scroll"].size_flags_stretch_ratio = 1.32
@@ -333,8 +332,7 @@ static func _render_readonly_debug(root: VBoxContainer, ctx: Dictionary) -> void
 			cnt += 1
 			log_lst.add_child(Uw2WorkbenchShell.make_kv_row(ds, desc))
 		if cnt == 0:
-			var emp := Label.new(); emp.text = "暂无航海日志" if entries.is_empty() else "无匹配日志"
-			emp.add_theme_color_override("font_color", Uw2Theme.INK_MUTED); log_lst.add_child(emp)
+			log_lst.add_child(Uw2WorkbenchShell.make_empty_box("暂无航海日志" if entries.is_empty() else "无匹配日志"))
 	lsearch.text_changed.connect(func(nt: String) -> void: state["log_search"] = nt; render_logs.call())
 	render_logs.call()
 	log_c["box"].add_child(log_sc)

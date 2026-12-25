@@ -29,52 +29,17 @@ static func _status_meta(res: Dictionary, loading: bool) -> Dictionary:
 		}
 	return {"badge": "已是最新", "cls": "latest", "title": "当前已是最新 Nightly 构建。"}
 
-static func _make_badge(text: String, cls: String) -> PanelContainer:
-	var pc := PanelContainer.new()
-	pc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var fg := Uw2Theme.INK_DARK
-	match cls:
-		"available":
-			pc.theme_type_variation = &"UpdateBadgeAvailable"
-			fg = Uw2Theme.INK_DARK
-		"latest":
-			pc.theme_type_variation = &"UpdateBadgeLatest"
-			fg = Uw2Theme.SUCCESS_DARK
-		"error":
-			pc.theme_type_variation = &"UpdateBadgeError"
-			fg = Uw2Theme.DANGER_DARK
-		_:
-			pc.theme_type_variation = &"UpdateBadge"
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_override("font", Uw2Theme.build_font(true))
-	l.add_theme_font_size_override("font_size", 12)
-	l.add_theme_color_override("font_color", fg)
-	pc.add_child(l)
-	return pc
+static func _make_badge(text: String, status: String) -> PanelContainer:
+	var tone := "gold" if status == "available" else "ok" if status == "latest" else "err" if status == "error" else ""
+	return Uw2WorkbenchShell.make_pill(text, tone)
 
-static func _make_ver_card(k_txt: String, v_txt: String, sub_txt: String) -> PanelContainer:
+static func _make_ver_card(k_txt: String, v_txt: String, date_key: String, date_value: String) -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pc.theme_type_variation = &"UpdateVerCard"
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 2)
-	var lk := Label.new()
-	lk.text = k_txt
-	lk.add_theme_font_override("font", Uw2Theme.build_font(true))
-	lk.add_theme_font_size_override("font_size", 11)
-	lk.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-	var lv := Label.new()
-	lv.text = v_txt
-	lv.add_theme_font_override("font", Uw2Theme.build_font(true))
-	lv.add_theme_font_size_override("font_size", 14)
-	lv.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
-	var ls := Label.new()
-	ls.text = sub_txt
-	ls.add_theme_font_size_override("font_size", 12)
-	ls.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-	vb.add_child(lk); vb.add_child(lv); vb.add_child(ls)
+	vb.add_child(Uw2WorkbenchShell.make_kv_row(k_txt, v_txt, Uw2Theme.SECTION_GOLD))
+	vb.add_child(Uw2WorkbenchShell.make_kv_row(date_key, date_value))
 	pc.add_child(vb)
 	return pc
 
@@ -86,11 +51,7 @@ static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = 
 		sh.closed_modal.connect(on_closed, CONNECT_ONE_SHOT)
 
 	var bi := Uw2Updater.get_build_info()
-	sh.toast_lbl.text = "仓库 %s · Tag: %s" % [str(bi["repo"]), str(bi["releaseTag"])]
-	sh.toast_lbl.add_theme_font_override("font", Uw2Theme.build_font(false))
-	sh.toast_lbl.add_theme_font_size_override("font_size", 12)
-	sh.toast_lbl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-	sh.footer_bar.visible = true
+	sh.add_header_pill("%s · %s" % [str(bi["repo"]), str(bi["releaseTag"])])
 
 	var state := {
 		"settled": false,
@@ -113,14 +74,10 @@ static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = 
 		var info: Dictionary = cur_res["current"] if (cur_res.get("current", null) is Dictionary) else Uw2Updater.get_build_info()
 		var meta := _status_meta(cur_res, loading)
 
-		var ab := Uw2WorkbenchShell.make_action_box(10)
-		var bx: VBoxContainer = ab["box"]
+		var status_tp := Uw2WorkbenchShell.make_titled_panel("版本状态", _make_badge(str(meta["badge"]), str(meta["cls"])), true, 8)
+		var bx: VBoxContainer = status_tp["box"]
 
-		# Head row
-		var head := HBoxContainer.new()
-		head.add_theme_constant_override("separation", 10)
-		head.alignment = BoxContainer.ALIGNMENT_CENTER
-		head.add_child(_make_badge(str(meta["badge"]), str(meta["cls"])))
+		# Head message
 		var hmsg := Label.new()
 		hmsg.text = str(meta["title"])
 		hmsg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -128,8 +85,7 @@ static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = 
 		hmsg.add_theme_font_override("font", Uw2Theme.build_font(true))
 		hmsg.add_theme_font_size_override("font_size", 14)
 		hmsg.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
-		head.add_child(hmsg)
-		bx.add_child(head)
+		bx.add_child(hmsg)
 
 		# 2-column Version Grid
 		var vgrid := GridContainer.new()
@@ -139,44 +95,45 @@ static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = 
 		vgrid.add_child(_make_ver_card(
 			"当前版本",
 			Uw2Updater.get_build_badge_label(info),
-			"构建时间：%s" % Uw2Updater.format_build_timestamp(str(info.get("builtAt", "")))
+			"构建时间", Uw2Updater.format_build_timestamp(str(info.get("builtAt", "")))
 		))
 		if cur_res.get("latest", null) is Dictionary:
 			var lat: Dictionary = cur_res["latest"]
 			vgrid.add_child(_make_ver_card(
 				"最新 Nightly",
 				"Nightly · %s" % str(lat.get("shortSha", "")),
-				"发布时间：%s" % Uw2Updater.format_build_timestamp(str(lat.get("builtAt", "")))
+				"发布时间", Uw2Updater.format_build_timestamp(str(lat.get("builtAt", "")))
 			))
 		else:
 			vgrid.add_child(_make_ver_card(
 				"最新 Nightly",
 				"读取中…" if loading else "暂未获取到",
-				"点击下方按钮重新拉取清单"
+				"发布时间", "-"
 			))
 		bx.add_child(vgrid)
 
 		# Action Buttons Row
-		var arow := HFlowContainer.new()
-		arow.add_theme_constant_override("h_separation", 8)
-		arow.add_theme_constant_override("v_separation", 8)
-
+		var left := HBoxContainer.new()
+		left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var right := HBoxContainer.new()
+		left.add_theme_constant_override("separation", 8)
+		right.add_theme_constant_override("separation", 8)
 		var re_btn := Button.new()
 		re_btn.text = "检查中…" if loading else "重新检查"
 		re_btn.disabled = loading
 		Uw2WorkbenchShell.style_btn(re_btn)
 		re_btn.pressed.connect(func() -> void: check_box[0].call(true))
-		arow.add_child(re_btn)
+		left.add_child(re_btn)
 
 		var res_ok := bool(cur_res.get("ok", false))
 		var is_avail := str(cur_res.get("status", "")) == "update-available"
 		var rec_url := str(cur_res.get("recommendedAssetUrl", ""))
-		if res_ok and not rec_url.is_empty():
+		if res_ok and not rec_url.is_empty() and not str(cur_res.get("recommendedAssetLabel", "")).is_empty():
 			var dl_btn := Button.new()
-			dl_btn.text = "下载新版 (%s)" % str(cur_res.get("recommendedAssetLabel", "Release 下载页"))
+			dl_btn.text = "下载新版 (%s)" % str(cur_res["recommendedAssetLabel"])
 			Uw2WorkbenchShell.style_btn(dl_btn, is_avail)
 			dl_btn.pressed.connect(func() -> void: Uw2Updater.open_external_url(rec_url))
-			arow.add_child(dl_btn)
+			right.add_child(dl_btn)
 
 		var rel_url := str(cur_res.get("compareUrl", ""))
 		if rel_url.is_empty() and cur_res.get("latest", null) is Dictionary:
@@ -187,7 +144,8 @@ static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = 
 		cmp_btn.text = "查看 GitHub 对比" if is_avail else "打开发布页"
 		Uw2WorkbenchShell.style_btn(cmp_btn)
 		cmp_btn.pressed.connect(func() -> void: Uw2Updater.open_external_url(rel_url))
-		arow.add_child(cmp_btn)
+		right.add_child(cmp_btn)
+		right.move_child(cmp_btn, 0)
 
 		if res_ok and is_avail and cur_res.get("latest", null) is Dictionary and prefs != null:
 			var lat_sha := str((cur_res["latest"] as Dictionary).get("sha", ""))
@@ -201,28 +159,18 @@ static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = 
 					Uw2Updater.notify_state_changed()
 					render_box[0].call()
 				)
-				arow.add_child(ign_btn)
+				left.add_child(ign_btn)
 
-		bx.add_child(arow)
-		sh.body_vbox.add_child(ab["panel"])
+		Uw2WorkbenchShell.add_action_bar(status_tp, [left, right])
+		sh.body_vbox.add_child(status_tp["panel"])
 
-		# Commit Log Title + Scroll List
+		# Commit Log Titled Panel
 		var commits: Array = cur_res.get("allCommits", [])
 		var new_cnt := (cur_res.get("newCommits", []) as Array).size()
-		var lt := Label.new()
-		if res_ok:
-			lt.text = ("提交日志（含 %d 条未更新提交 · 共 %d 条）" % [new_cnt, commits.size()]) if new_cnt > 0 else ("近期提交日志（%d 条）" % commits.size())
-		else:
-			lt.text = "提交日志"
-		lt.add_theme_font_override("font", Uw2Theme.build_font(true))
-		lt.add_theme_font_size_override("font_size", 12)
-		lt.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-		sh.body_vbox.add_child(lt)
-
-		var lst := VBoxContainer.new()
-		lst.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lst.add_theme_constant_override("separation", 6)
-		sh.body_vbox.add_child(lst)
+		var log_right := ("%d 条未更新 · 共 %d 条" % [new_cnt, commits.size()]) if (res_ok and new_cnt > 0) else (("共 %d 条" % commits.size()) if res_ok else "未获取")
+		var log_tp := Uw2WorkbenchShell.make_titled_panel("提交日志", log_right, false, 0, true, true)
+		var lst: VBoxContainer = log_tp["box"]
+		sh.body_vbox.add_child(log_tp["panel"])
 		if loading and commits.is_empty():
 			var el := Label.new()
 			el.text = "正在拉取 Nightly 提交记录…"
@@ -231,47 +179,43 @@ static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = 
 			el.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 			lst.add_child(el)
 		elif commits.is_empty():
-			var el := Label.new()
-			el.text = "暂无提交记录。" if res_ok else "获取失败，可点击「打开发布页」直接在浏览器查看。"
-			el.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			el.add_theme_font_size_override("font_size", 13)
-			el.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
-			lst.add_child(el)
+			lst.add_child(Uw2WorkbenchShell.make_empty_box("暂无提交记录" if res_ok else "获取失败"))
 		else:
+			var log_list := Uw2WorkbenchShell.make_list_scroll()
+			lst.add_child(log_list["scroll"])
+			var rows: VBoxContainer = log_list["list"]
 			for cv in commits:
 				var c: Dictionary = cv
 				var is_new := bool(c.get("isNew", false))
 				var row := PanelContainer.new()
 				row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				row.theme_type_variation = &"UpdateCommitCardNew" if is_new else &"UpdateCommitCard"
-				var rv := VBoxContainer.new()
-				rv.add_theme_constant_override("separation", 3)
+				row.theme_type_variation = &"UpdateCommitCardNew" if is_new else &"UpdateCommitCardEven" if rows.get_child_count() % 2 else &"UpdateCommitCard"
+				var rv := HBoxContainer.new()
+				rv.add_theme_constant_override("separation", 12)
 				var top := HBoxContainer.new()
-				top.add_theme_constant_override("separation", 6)
+				top.add_theme_constant_override("separation", 7)
+				top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				top.alignment = BoxContainer.ALIGNMENT_BEGIN
 				if is_new:
-					var np := PanelContainer.new()
-					np.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-					np.theme_type_variation = &"UpdateNewTag"
-					var nl := Label.new(); nl.text = "NEW"
-					nl.add_theme_font_override("font", Uw2Theme.build_font(true))
-					nl.add_theme_font_size_override("font_size", 10)
-					nl.add_theme_color_override("font_color", Uw2Theme.SURFACE_IVORY)
-					np.add_child(nl)
-					top.add_child(np)
+					top.add_child(Uw2WorkbenchShell.make_pill("NEW", "gold", true))
 				var sp := PanelContainer.new()
+				sp.custom_minimum_size = Vector2(0, 18)
 				sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				sp.theme_type_variation = &"UpdateShaBadge"
 				var sl := Label.new(); sl.text = str(c.get("short", "—"))
+				sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				sl.add_theme_font_override("font", Uw2Theme.build_font(true))
-				sl.add_theme_font_size_override("font_size", 11)
+				sl.add_theme_font_size_override("font_size", 12)
 				sl.add_theme_color_override("font_color", Uw2Theme.NOTICE_INFO_TITLE)
 				sp.add_child(sl)
 				top.add_child(sp)
 				var sj := Label.new()
 				sj.text = str(c.get("subject", "")) if not str(c.get("subject", "")).is_empty() else "(无提交说明)"
 				sj.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				sj.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				sj.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				sj.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				sj.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				sj.clip_text = true
 				sj.add_theme_font_override("font", Uw2Theme.build_font(true))
 				sj.add_theme_font_size_override("font_size", 13)
 				sj.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
@@ -280,11 +224,11 @@ static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = 
 				var auth := str(c.get("author", ""))
 				var ml := Label.new()
 				ml.text = ("%s · " % auth if not auth.is_empty() else "") + Uw2Updater.format_build_timestamp(str(c.get("date", "")))
-				ml.add_theme_font_size_override("font_size", 11)
+				ml.add_theme_font_size_override("font_size", 12)
 				ml.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 				rv.add_child(ml)
 				row.add_child(rv)
-				lst.add_child(row)
+				rows.add_child(row)
 
 	check_box[0] = func(force: bool) -> void:
 		state["loading"] = true
