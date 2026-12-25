@@ -20,6 +20,7 @@ var sea_scene: Uw2SeaScene
 var _input_locked: bool = false
 var _port_support_expanded: bool = false
 var _sea_stats_expanded: bool = true
+var _sea_stats_mob_init: bool = false
 var _last_tl_key: String = ""
 var _last_tl_status_key: String = ""
 var _last_tr_key: String = ""
@@ -360,6 +361,7 @@ func _build_tr_port_body(tr_inner: VBoxContainer) -> void:
 	_tr_sup_btn.pressed.connect(func():
 		if _input_locked: return
 		_port_support_expanded = not _port_support_expanded; _last_tr_key = ""; sync()
+		_shrink_tr_panel()
 		if _port_support_expanded and _tr_sup_grid.visible and not Uw2Theme.is_headless() and is_inside_tree():
 			_tr_sup_grid.modulate.a = 0.0
 			create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(_tr_sup_grid, "modulate:a", 1.0, 0.16)
@@ -375,17 +377,21 @@ func _build_tr_pm_card(tr_wrap: VBoxContainer) -> void:
 	_pm_card = PanelContainer.new(); _pm_card.custom_minimum_size = Vector2(356, 0); _pm_card.theme_type_variation = &"HudCardCompact"
 	Uw2Theme.attach_gilded_chrome(_pm_card, 16.0, 4.0)
 	tr_wrap.add_child(_pm_card)
-	var pm_outer := VBoxContainer.new(); pm_outer.add_theme_constant_override("separation", 6); _pm_card.add_child(pm_outer)
+	var pm_outer := VBoxContainer.new(); pm_outer.name = "PmOuter"; pm_outer.add_theme_constant_override("separation", 6); _pm_card.add_child(pm_outer)
 
 	_sea_stats_toggle = Button.new(); _sea_stats_toggle.focus_mode = Control.FOCUS_NONE; _sea_stats_toggle.visible = false
 	_sea_stats_toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; _sea_stats_toggle.text = "船况详情 ▾"
 	_sea_stats_toggle.theme_type_variation = &"HudToggleButton"; _sea_stats_toggle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_sea_stats_toggle.pressed.connect(func():
 		if _input_locked or not _sea_stats_toggle.visible: return
-		_sea_stats_expanded = not _sea_stats_expanded; _last_pm_key = ""; sync()
-		if _sea_stats_expanded and _sea_stats_grid.visible and not Uw2Theme.is_headless() and is_inside_tree():
-			_sea_stats_grid.modulate.a = 0.0
-			create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(_sea_stats_grid, "modulate:a", 1.0, 0.16)
+		_sea_stats_expanded = not _sea_stats_expanded
+		_sea_stats_toggle.text = "收起船况 ▴" if _sea_stats_expanded else "船况详情 ▾"
+		_sea_stats_grid.visible = _sea_stats_expanded
+		if _sea_stats_expanded:
+			_last_pm_key = ""
+			if sea_scene != null and not sea_scene.sea_stats.is_empty():
+				_update_sea_stat_bars(sea_scene.sea_stats, not _bl_mobile_mode)
+		_shrink_tr_panel()
 	)
 	pm_outer.add_child(_sea_stats_toggle)
 
@@ -405,7 +411,7 @@ func _build_tr_pm_card(tr_wrap: VBoxContainer) -> void:
 		pb.custom_minimum_size = Vector2(0, 6); pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pb.theme_type_variation = &"Uw2BarGold"
 		svb.add_child(sh); svb.add_child(pb); _sea_stats_grid.add_child(svb)
-		_sea_stat_rows.append({"val_lbl": sv_lbl, "bar": pb})
+		_sea_stat_rows.append({"vb": svb, "k_lbl": sk_lbl, "val_lbl": sv_lbl, "bar": pb})
 
 	_pm_grid = GridContainer.new(); _pm_grid.columns = 4; _pm_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pm_grid.add_theme_constant_override("h_separation", 5); _pm_grid.add_theme_constant_override("v_separation", 5)
@@ -468,6 +474,7 @@ func _apply_tr_chrome_mode(at_sea: bool) -> void:
 	_tr_chrome_at_sea = target
 	if is_instance_valid(_tr_unified_panel):
 		_tr_unified_panel.theme_type_variation = &"HudWrapPlain" if at_sea else &"HudCard"
+		_tr_unified_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE if at_sea else Control.MOUSE_FILTER_STOP
 		Uw2Theme.set_gilded_chrome_visible(_tr_unified_panel, not at_sea)
 	if is_instance_valid(_tr_wrap):
 		_tr_wrap.add_theme_constant_override("separation", (4 if _bl_mobile_mode else 8) if at_sea else 0)
@@ -477,6 +484,22 @@ func _apply_tr_chrome_mode(at_sea: bool) -> void:
 	if is_instance_valid(_pm_card):
 		_pm_card.theme_type_variation = &"HudCardCompact" if at_sea else &"HudPmFlush"
 		Uw2Theme.set_gilded_chrome_visible(_pm_card, at_sea)
+	_shrink_tr_panel()
+
+func _shrink_tr_panel() -> void:
+	if not is_instance_valid(_tr_unified_panel):
+		return
+	_tr_unified_panel.offset_bottom = _tr_unified_panel.offset_top
+	_tr_unified_panel.size.y = 0.0
+	if is_inside_tree():
+		call_deferred("_apply_tr_panel_min_h")
+
+func _apply_tr_panel_min_h() -> void:
+	if not is_instance_valid(_tr_unified_panel):
+		return
+	var min_h := _tr_unified_panel.get_combined_minimum_size().y
+	_tr_unified_panel.offset_bottom = _tr_unified_panel.offset_top + min_h
+	_tr_unified_panel.size.y = min_h
 
 func _build_bl() -> void:
 	_bl_wrap = HBoxContainer.new()
@@ -667,8 +690,22 @@ func _apply_bl_mobile(on: bool) -> void:
 		_tl_status_strip.position.x = edge_x + s_l
 		_tl_status_strip.position.y = edge_y + tl_sz.y + (4.0 if on else 6.0)
 		_tl_status_strip.custom_minimum_size = Vector2(tl_sz.x, 0) if on else Vector2(340, 0)
+	if on and not _sea_stats_mob_init:
+		_sea_stats_mob_init = true
+		_sea_stats_expanded = false
+	if is_instance_valid(_sea_ctx_panel):
+		_sea_ctx_panel.theme_type_variation = &"HudCardDarkMob" if on else &"HudCardDark"
+	if is_instance_valid(_sea_ctx_row):
+		_sea_ctx_row.add_theme_constant_override("separation", 4 if on else 8)
+	if is_instance_valid(_sea_bar_panel):
+		_sea_bar_panel.theme_type_variation = &"HudCardDarkMob" if on else &"HudCardDark"
+	if is_instance_valid(_sea_bar_row):
+		_sea_bar_row.add_theme_constant_override("separation", 4 if on else 6)
+		_sea_bar_row.set_meta("bar_sig", "")
 	if on != prev_mob or narrow != prev_narrow:
 		_last_tl_key = ""
+		_last_tl_status_key = ""
+		_last_sea_ctx_key = ""
 		call_deferred("sync")
 	var tr_w := clampf(vp_w_cur * 0.34, 248.0, 296.0) if on else 356.0
 	# Shrink children BEFORE resizing _tr_wrap so Control.set_size() does not clamp against stale desktop min-width (356px).
@@ -698,12 +735,38 @@ func _apply_bl_mobile(on: bool) -> void:
 		_tr_card.custom_minimum_size = Vector2(inner_tr_w, 0)
 	if is_instance_valid(_pm_card):
 		_pm_card.custom_minimum_size = Vector2(inner_tr_w, 0)
+		var pm_out := _pm_card.get_node_or_null("PmOuter") as VBoxContainer
+		if pm_out != null:
+			pm_out.add_theme_constant_override("separation", 3 if on else 6)
+	if is_instance_valid(_sea_stats_toggle):
+		_sea_stats_toggle.custom_minimum_size = Vector2(0, 22) if on else Vector2.ZERO
+		if on:
+			_sea_stats_toggle.add_theme_font_size_override("font_size", 11)
+		else:
+			_sea_stats_toggle.remove_theme_font_size_override("font_size")
+	if is_instance_valid(_sea_stats_grid):
+		_sea_stats_grid.add_theme_constant_override("h_separation", 6 if on else 10)
+		_sea_stats_grid.add_theme_constant_override("v_separation", 2 if on else 6)
+		for sr_item in _sea_stat_rows:
+			var svb_n := sr_item.get("vb", null) as VBoxContainer
+			if svb_n != null:
+				svb_n.add_theme_constant_override("separation", 1 if on else 3)
+			var sk_n := sr_item.get("k_lbl", null) as Label
+			if sk_n != null:
+				sk_n.add_theme_font_size_override("font_size", 10 if on else 12)
+			var sv_n := sr_item.get("val_lbl", null) as Label
+			if sv_n != null:
+				sv_n.add_theme_font_size_override("font_size", 10 if on else 12)
+			var pb_n := sr_item.get("bar", null) as ProgressBar
+			if pb_n != null:
+				pb_n.custom_minimum_size = Vector2(0, 4 if on else 6)
 	if is_instance_valid(_tr_unified_panel):
 		_tr_unified_panel.custom_minimum_size = Vector2(tr_w, 0)
 		_tr_unified_panel.offset_right = -(edge_x + s_r)
 		_tr_unified_panel.offset_left = _tr_unified_panel.offset_right - tr_w
 		_tr_unified_panel.offset_top = edge_y
 		_tr_unified_panel.size.x = tr_w
+		_shrink_tr_panel()
 	if is_instance_valid(_tr_wrap):
 		_tr_wrap.add_theme_constant_override("separation", (4 if on else 8) if _tr_chrome_at_sea == 1 else 0)
 	for rtl_eco in [_tr_com_lbl, _tr_price_lbl, _tr_ind_lbl]:
@@ -1179,7 +1242,7 @@ func _sync_tl_status_strip(at_sea: bool) -> void:
 	var dis_keys: PackedStringArray = []
 	for d_v in dis:
 		dis_keys.append("%s:%s" % [str(d_v["kind"]), str(d_v["med_label"])])
-	var skey := "%s|%s|%s|%s|%s" % [str(is_deleg), deleg_name, str(is_stopped), ",".join(dis_keys), str(_input_locked)]
+	var skey := "%s|%s|%s|%s|%s|%s" % [str(is_deleg), deleg_name, str(is_stopped), ",".join(dis_keys), str(_input_locked), str(_bl_mobile_mode)]
 	if skey == _last_tl_status_key:
 		return
 	_last_tl_status_key = skey
@@ -1189,16 +1252,19 @@ func _sync_tl_status_strip(at_sea: bool) -> void:
 	_tl_status_strip.visible = has_any
 	if not has_any:
 		return
+	var act_h := 18.0 if _bl_mobile_mode else 22.0
+	var pill_fs := 11 if _bl_mobile_mode else 12
+	_tl_status_strip.add_theme_constant_override("separation", 4 if _bl_mobile_mode else 6)
 	if is_deleg:
-		var p := _make_status_pill(Uw2Theme.PARCHMENT_BG, Uw2Theme.GOLD_BORDER, true)
-		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 8); hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		var p := _make_status_pill(false, true)
+		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 5 if _bl_mobile_mode else 8); hb.alignment = BoxContainer.ALIGNMENT_CENTER
 		var lb := Label.new(); lb.text = "自动航行 · %s" % deleg_name if not deleg_name.is_empty() else "自动航行"
 		lb.add_theme_font_override("font", Uw2Theme.build_font(true))
-		lb.add_theme_font_size_override("font_size", 12); lb.add_theme_color_override("font_color", Uw2Theme.INK_WARM)
+		lb.add_theme_font_size_override("font_size", pill_fs); lb.add_theme_color_override("font_color", Uw2Theme.INK_WARM)
 		var cb := Button.new(); cb.text = "取消"; cb.disabled = _input_locked
 		cb.focus_mode = Control.FOCUS_NONE
 		cb.theme_type_variation = &"StatusPillAct"
-		cb.custom_minimum_size = Vector2(0, 22)
+		cb.custom_minimum_size = Vector2(0, act_h)
 		cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		Uw2Theme.set_interactive_cursor(cb, not cb.disabled)
 		cb.pressed.connect(func():
@@ -1207,15 +1273,15 @@ func _sync_tl_status_strip(at_sea: bool) -> void:
 		)
 		hb.add_child(lb); hb.add_child(cb); p.add_child(hb); _tl_status_strip.add_child(p)
 	elif is_stopped:
-		var p := _make_status_pill(Uw2Theme.PARCHMENT_BG, Uw2Theme.GOLD_BORDER)
+		var p := _make_status_pill(false, false)
 		var sb := Button.new()
 		sb.focus_mode = Control.FOCUS_NONE
 		sb.text = "起航"
 		sb.flat = true
 		sb.disabled = _input_locked
-		sb.custom_minimum_size = Vector2(0, 22)
+		sb.custom_minimum_size = Vector2(0, act_h)
 		sb.add_theme_font_override("font", Uw2Theme.build_font(true))
-		sb.add_theme_font_size_override("font_size", 12)
+		sb.add_theme_font_size_override("font_size", pill_fs)
 		sb.add_theme_color_override("font_color", Uw2Theme.INK_WARM)
 		sb.add_theme_color_override("font_hover_color", Uw2Theme.INK_WARM)
 		sb.add_theme_color_override("font_pressed_color", Uw2Theme.INK_WARM)
@@ -1228,20 +1294,21 @@ func _sync_tl_status_strip(at_sea: bool) -> void:
 		p.add_child(sb); _tl_status_strip.add_child(p)
 	for d_item in dis:
 		var m_lbl := str(d_item["med_label"])
-		var p := _make_status_pill(Uw2Theme.DANGER_BG_SOFT, Uw2Theme.DANGER_RED, not m_lbl.is_empty())
-		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 6); hb.alignment = BoxContainer.ALIGNMENT_CENTER
-		var crest := Uw2VectorIcon.new("warning_crest", Vector2(14, 14))
+		var p := _make_status_pill(true, not m_lbl.is_empty())
+		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 4 if _bl_mobile_mode else 6); hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		var crest_sz := 12 if _bl_mobile_mode else 14
+		var crest := Uw2VectorIcon.new("warning_crest", Vector2(crest_sz, crest_sz))
 		hb.add_child(crest)
 		var lb := Label.new(); lb.text = str(d_item["label"])
 		lb.add_theme_font_override("font", Uw2Theme.build_font(true))
-		lb.add_theme_font_size_override("font_size", 12); lb.add_theme_color_override("font_color", Uw2Theme.DANGER_DARK)
+		lb.add_theme_font_size_override("font_size", pill_fs); lb.add_theme_color_override("font_color", Uw2Theme.DANGER_DARK)
 		hb.add_child(lb)
 		if not m_lbl.is_empty():
 			var d_kind := str(d_item["kind"])
 			var mb := Button.new(); mb.text = m_lbl; mb.disabled = _input_locked
 			mb.focus_mode = Control.FOCUS_NONE
 			mb.theme_type_variation = &"StatusPillActDanger"
-			mb.custom_minimum_size = Vector2(0, 22)
+			mb.custom_minimum_size = Vector2(0, act_h)
 			mb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			Uw2Theme.set_interactive_cursor(mb, not mb.disabled)
 			mb.pressed.connect(func():
@@ -1251,14 +1318,29 @@ func _sync_tl_status_strip(at_sea: bool) -> void:
 			hb.add_child(mb)
 		p.add_child(hb); _tl_status_strip.add_child(p)
 
-func _make_status_pill(bg: Color, border: Color, has_action: bool = false) -> PanelContainer:
+func _make_status_pill(is_danger: bool, has_action: bool = false) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	p.custom_minimum_size = Vector2(0, 30)
-	var sb := Uw2Theme.make_panel_style(bg, border, 999, 1, false)
-	Uw2Theme.apply_shadow(sb, 12.0, 4.0, Color(0, 0, 0, 0.28))
-	sb.content_margin_left = 12; sb.content_margin_right = 4 if has_action else 12
-	sb.content_margin_top = 3; sb.content_margin_bottom = 3
+	p.custom_minimum_size = Vector2(0, 24 if _bl_mobile_mode else 28)
+	var pad_l := 8 if _bl_mobile_mode else 10
+	var pad_r := (3 if _bl_mobile_mode else 4) if has_action else (8 if _bl_mobile_mode else 10)
+	var pad_v := 2 if _bl_mobile_mode else 3
+	var sb: StyleBoxTexture
+	if is_danger:
+		sb = Uw2Theme.make_gradient_stylebox(
+			Color(1.0, 0.953, 0.945, 0.97), Color(0.980, 0.871, 0.855, 0.96),
+			Color("#b83d3d"), 2, 1.0, pad_l, pad_v, false, false, 6.0, 2.0, Color(0, 0, 0, 0.24), 3
+		)
+	else:
+		sb = Uw2Theme.make_gradient_stylebox(
+			Color(0.984, 0.957, 0.886, 0.97), Color(0.933, 0.875, 0.753, 0.96),
+			Color("#b3873a"), 2, 1.0, pad_l, pad_v, false, false, 6.0, 2.0, Color(0, 0, 0, 0.24), 3
+		)
+	sb = sb.duplicate() as StyleBoxTexture
+	sb.content_margin_left = pad_l + 2
+	sb.content_margin_right = pad_r
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
 	p.add_theme_stylebox_override("panel", sb)
 	return p
 
@@ -1279,6 +1361,41 @@ func _find_survey_item_name() -> String:
 			best_name = Uw2TextUtil.clean_text(str(it.get("name", "")))
 	return best_name
 
+func _update_sea_stat_bars(ss: Dictionary, animate: bool) -> void:
+	var sea_pm_key := "SEA|%d|%d|%d|%d|%d|%d/%d|%d" % [
+		int(ss.get("turn", 0)), int(ss.get("prop", 0)), int(ss.get("minDur", 0)),
+		int(ss.get("loadPct", 0)), int(ss.get("sightPct", 0)), int(ss.get("crewSum", 0)),
+		int(ss.get("maxCrewSum", 0)), int(ss.get("morale", 0)),
+	]
+	if sea_pm_key == _last_pm_key:
+		return
+	_last_pm_key = sea_pm_key
+	var c_sum := int(ss.get("crewSum", 0))
+	var c_max := maxi(1, int(ss.get("maxCrewSum", 1)))
+	@warning_ignore("integer_division")
+	var c_pct := int(c_sum * 100 / c_max)
+	var bars := [
+		[str(int(ss.get("turn", 0))), int(ss.get("turn", 0)), ""],
+		[str(int(ss.get("prop", 0))), int(ss.get("prop", 0)), ""],
+		[str(int(ss.get("minDur", 0))), int(ss.get("minDur", 0)), "red" if int(ss.get("minDur", 0)) < 40 else "green"],
+		["%d%%" % int(ss.get("loadPct", 0)), int(ss.get("loadPct", 0)), "red" if int(ss.get("loadPct", 0)) >= 90 else ""],
+		["%d%%" % int(ss.get("sightPct", 0)), int(ss.get("sightPct", 0)), ""],
+		["%d/%d" % [c_sum, int(ss.get("maxCrewSum", 0))], c_pct, "red" if c_pct < 40 else "green"],
+		[str(int(ss.get("morale", 0))), int(ss.get("morale", 0)), "red" if int(ss.get("morale", 0)) < 40 else "green"],
+	]
+	for i in range(mini(bars.size(), _sea_stat_rows.size())):
+		var item: Array = bars[i]
+		var row_ref: Dictionary = _sea_stat_rows[i]
+		(row_ref["val_lbl"] as Label).text = str(item[0])
+		var tone := str(item[2])
+		var pb: ProgressBar = row_ref["bar"] as ProgressBar
+		pb.theme_type_variation = &"Uw2BarRed" if tone == "red" else (&"Uw2BarGreen" if tone == "green" else &"Uw2BarGold")
+		var target_v := clampf(float(item[1]), 0.0, 100.0)
+		if animate:
+			Uw2Theme.animate_bar_value(pb, target_v, 0.28)
+		else:
+			pb.value = target_v
+
 func _sync_sea_panels() -> void:
 	if sea_scene == null:
 		return
@@ -1286,6 +1403,7 @@ func _sync_sea_panels() -> void:
 	_tr_port_body.visible = false
 	_pm_grid.visible = false
 	_pm_card.visible = true
+	var prev_grid_vis := _sea_stats_grid.visible
 	if _bl_mobile_mode:
 		_sea_stats_toggle.visible = true
 		_sea_stats_toggle.text = "收起船况 ▴" if _sea_stats_expanded else "船况详情 ▾"
@@ -1295,6 +1413,8 @@ func _sync_sea_panels() -> void:
 		_sea_stats_expanded = true
 		_sea_stats_toggle.visible = false
 		_sea_stats_grid.visible = true
+	if prev_grid_vis != _sea_stats_grid.visible:
+		_shrink_tr_panel()
 	var surv_name := _find_survey_item_name()
 	_survey_btn.visible = not surv_name.is_empty()
 
@@ -1333,34 +1453,7 @@ func _sync_sea_panels() -> void:
 	var ss: Dictionary = sea_scene.sea_stats
 	_pm_card.visible = not ss.is_empty()
 	if _sea_stats_expanded and not ss.is_empty():
-		var sea_pm_key := "SEA|%d|%d|%d|%d|%d|%d/%d|%d" % [
-			int(ss.get("turn", 0)), int(ss.get("prop", 0)), int(ss.get("minDur", 0)),
-			int(ss.get("loadPct", 0)), int(ss.get("sightPct", 0)), int(ss.get("crewSum", 0)),
-			int(ss.get("maxCrewSum", 0)), int(ss.get("morale", 0)),
-		]
-		if sea_pm_key != _last_pm_key:
-			_last_pm_key = sea_pm_key
-			var c_sum := int(ss.get("crewSum", 0))
-			var c_max := maxi(1, int(ss.get("maxCrewSum", 1)))
-			@warning_ignore("integer_division")
-			var c_pct := int(c_sum * 100 / c_max)
-			var bars := [
-				[str(int(ss.get("turn", 0))), int(ss.get("turn", 0)), ""],
-				[str(int(ss.get("prop", 0))), int(ss.get("prop", 0)), ""],
-				[str(int(ss.get("minDur", 0))), int(ss.get("minDur", 0)), "red" if int(ss.get("minDur", 0)) < 40 else "green"],
-				["%d%%" % int(ss.get("loadPct", 0)), int(ss.get("loadPct", 0)), "red" if int(ss.get("loadPct", 0)) >= 90 else ""],
-				["%d%%" % int(ss.get("sightPct", 0)), int(ss.get("sightPct", 0)), ""],
-				["%d/%d" % [c_sum, int(ss.get("maxCrewSum", 0))], c_pct, "red" if c_pct < 40 else "green"],
-				[str(int(ss.get("morale", 0))), int(ss.get("morale", 0)), "red" if int(ss.get("morale", 0)) < 40 else "green"],
-			]
-			for i in range(mini(bars.size(), _sea_stat_rows.size())):
-				var item: Array = bars[i]
-				var row_ref: Dictionary = _sea_stat_rows[i]
-				(row_ref["val_lbl"] as Label).text = str(item[0])
-				var tone := str(item[2])
-				var pb: ProgressBar = row_ref["bar"] as ProgressBar
-				pb.theme_type_variation = &"Uw2BarRed" if tone == "red" else (&"Uw2BarGreen" if tone == "green" else &"Uw2BarGold")
-				Uw2Theme.animate_bar_value(pb, clampf(float(item[1]), 0.0, 100.0), 0.28)
+		_update_sea_stat_bars(ss, not _bl_mobile_mode)
 
 	var dock_pid := sea_scene.nearby_dock_port()
 	var land_info := sea_scene.nearby_land_info()
@@ -1397,23 +1490,32 @@ func _sync_sea_panels() -> void:
 			var b_del0 := _make_sea_cmd_btn("委任", "delegate", false)
 			_sea_bar_row.add_child(b_del0)
 			var sep := ColorRect.new()
-			sep.custom_minimum_size = Vector2(1, 18)
+			sep.custom_minimum_size = Vector2(1, 14 if _bl_mobile_mode else 18)
 			sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			sep.color = Color(0.83, 0.65, 0.29, 0.40)
 			_sea_bar_row.add_child(sep)
 			_sea_bar_row.add_child(_make_sea_cmd_btn("侦察", "scout", false))
 			_sea_bar_row.add_child(_make_sea_cmd_btn("交涉", "negotiate", false, ""))
 			_sea_bar_row.add_child(_make_sea_cmd_btn("战斗", "battle", false, ""))
+		var b_min_w := 48.0 if _bl_mobile_mode else 68.0
+		var b_min_h := 28.0 if _bl_mobile_mode else 32.0
+		var b_sep := _sea_bar_row.get_child(2) as ColorRect
+		b_sep.custom_minimum_size = Vector2(1, 14 if _bl_mobile_mode else 18)
 		var b_stop := _sea_bar_row.get_child(0) as Button
 		b_stop.text = "起航" if is_stopped else "停船"
-		b_stop.theme_type_variation = &"SeaCmdButtonPrimary" if is_stopped else &"SeaCmdButton"
+		b_stop.theme_type_variation = (&"SeaCmdButtonPrimaryMob" if is_stopped else &"SeaCmdButtonMob") if _bl_mobile_mode else (&"SeaCmdButtonPrimary" if is_stopped else &"SeaCmdButton")
+		b_stop.custom_minimum_size = Vector2(b_min_w, b_min_h)
 		b_stop.disabled = _input_locked or is_landed
 		b_stop.mouse_default_cursor_shape = Control.CURSOR_ARROW if b_stop.disabled else Control.CURSOR_POINTING_HAND
 		var b_del := _sea_bar_row.get_child(1) as Button
+		b_del.theme_type_variation = &"SeaCmdButtonMob" if _bl_mobile_mode else &"SeaCmdButton"
+		b_del.custom_minimum_size = Vector2(b_min_w, b_min_h)
 		b_del.disabled = _input_locked or not can_del
 		b_del.mouse_default_cursor_shape = Control.CURSOR_ARROW if b_del.disabled else Control.CURSOR_POINTING_HAND
 		for idx_b in [3, 4, 5]:
 			var bb := _sea_bar_row.get_child(idx_b) as Button
+			bb.theme_type_variation = &"SeaCmdButtonMob" if _bl_mobile_mode else &"SeaCmdButton"
+			bb.custom_minimum_size = Vector2(b_min_w, b_min_h)
 			bb.disabled = _input_locked
 			bb.mouse_default_cursor_shape = Control.CURSOR_ARROW if _input_locked else Control.CURSOR_POINTING_HAND
 		var neg_badge := str(near_cnt) if near_cnt > 0 else ""
@@ -1422,7 +1524,7 @@ func _sync_sea_panels() -> void:
 		_set_sea_cmd_badge(_sea_bar_row.get_child(5) as Button, bat_badge)
 
 	var h_deg_c := rad_to_deg(sea_scene.hero_heading_rad()) if hd < 8 else float(sea_scene.needle) * 45.0
-	var bl_key := "S|%.1f" % h_deg_c
+	var bl_key := "S|%d" % int(roundf(h_deg_c))
 	if bl_key != _last_bl_key:
 		_last_bl_key = bl_key
 		_compass_icon.angle_deg = h_deg_c
@@ -1443,7 +1545,7 @@ func sync_sea_heading() -> void:
 	if hd >= 8:
 		return
 	var h_deg := rad_to_deg(sea_scene.hero_heading_rad())
-	var bl_key := "S|%.1f" % h_deg
+	var bl_key := "S|%d" % int(roundf(h_deg))
 	if bl_key != _last_bl_key:
 		_last_bl_key = bl_key
 		_compass_icon.angle_deg = h_deg
@@ -1460,15 +1562,15 @@ func _make_sea_cmd_btn(txt: String, act: String, primary: bool, badge: String = 
 	var btn := Button.new()
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.text = txt
-	var min_w := (96 if is_ctx else 74) if _bl_mobile_mode else (88 if is_ctx else 68)
-	var min_h := 36 if _bl_mobile_mode else 32
+	var min_w := (68 if is_ctx else 48) if _bl_mobile_mode else (88 if is_ctx else 68)
+	var min_h := 28 if _bl_mobile_mode else 32
 	btn.custom_minimum_size = Vector2(min_w, min_h)
-	if _bl_mobile_mode:
-		btn.add_theme_font_size_override("font_size", 13)
 	btn.disabled = _input_locked
 	btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if _input_locked else Control.CURSOR_POINTING_HAND
 	if is_ctx:
-		btn.theme_type_variation = &"SeaCtxButton"
+		btn.theme_type_variation = &"SeaCtxButtonMob" if _bl_mobile_mode else &"SeaCtxButton"
+	elif _bl_mobile_mode:
+		btn.theme_type_variation = &"SeaCmdButtonPrimaryMob" if primary else &"SeaCmdButtonMob"
 	else:
 		btn.theme_type_variation = &"SeaCmdButtonPrimary" if primary else &"SeaCmdButton"
 	btn.pressed.connect(func():

@@ -17,7 +17,13 @@ var prefs: Uw2Prefs
 var audio: Uw2AudioManager
 
 var speed: int = 1
-var auto_pause_depth: int = 0
+var auto_pause_depth: int = 0:
+	set(val):
+		var next := maxi(0, val)
+		if auto_pause_depth == next:
+			return
+		auto_pause_depth = next
+		_sync_touch_visibility()
 var _sea_paused: bool = false
 var _speed_buttons: Dictionary = {}
 var _bgm_btn: Button

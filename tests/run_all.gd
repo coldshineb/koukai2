@@ -3207,6 +3207,24 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 	fleet.close_btn.pressed.emit()
 	prompt = Uw2WorkbenchShell._modal_stack.back() as Uw2WorkbenchShell
 	check(_ui_press(prompt, "解雇并关闭") and done[0] == 1 and not fleet.is_inside_tree(), "Confirming dismissal closes the fleet once")
+	allocator.queue_free()
+	await process_frame
+	await process_frame
+	# Regression: virtual gamepad must reappear after closing a modal guarded by auto_pause_depth.
+	var touch_sh := Uw2Shell.new()
+	desktop.add_child(touch_sh)
+	touch_sh.set_title_mode(false)
+	touch_sh.set_touch_assist_enabled(true)
+	check(touch_sh._touch_hud.visible and touch_sh._touch_layer.visible, "Touch HUD visible initially when assist enabled")
+	touch_sh.auto_pause_depth += 1
+	var touch_modal := Uw2WorkbenchShell.new("主公情报", "md", "", true)
+	desktop.add_child(touch_modal)
+	check((not touch_sh._touch_hud.visible) and (not touch_sh._touch_layer.visible), "Touch HUD hidden while modal is open")
+	touch_modal.close()
+	check(not touch_sh._touch_hud.visible, "Touch HUD stays hidden while auto_pause_depth > 0")
+	touch_sh.auto_pause_depth = maxi(0, touch_sh.auto_pause_depth - 1)
+	check(touch_sh._touch_hud.visible and touch_sh._touch_layer.visible, "Touch HUD restored when auto_pause_depth returns to 0")
+	touch_sh.queue_free()
 	viewport.queue_free()
 	await process_frame
 

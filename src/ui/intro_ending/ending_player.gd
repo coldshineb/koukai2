@@ -430,7 +430,8 @@ func _play_bad_ending_card(code_key: String, given: String, family: String) -> v
 		-1 if no_pic else 0x3D,
 		"返回标题",
 		"GRAPH.DAT",
-		true
+		true,
+		false
 	)
 	sh.closed_modal.connect(_advance, CONNECT_ONE_SHOT)
 

@@ -162,7 +162,6 @@ static func attach_gilded_chrome(ctrl: Control, corner_sz: float = 34.0, bg_inse
 				ctrl.move_child(corners, last_idx)
 			corners.queue_redraw()
 	ctrl.resized.connect(sync_cb)
-	ctrl.draw.connect(sync_cb)
 	ctrl.child_entered_tree.connect(func(_n: Node) -> void: sync_cb.call_deferred())
 	if ctrl.is_inside_tree():
 		sync_cb.call()
@@ -1645,6 +1644,32 @@ static func _register_core_buttons(t: Theme, font_bold: Font, empty_focus: Style
 	t.set_stylebox("focus", "SeaCmdButtonPrimary", empty_focus)
 	t.set_stylebox("disabled", "SeaCmdButtonPrimary", scp_d)
 
+	# Compact mobile sea command buttons matching vite 08_mobile_1.css (48x28, padding 0 4px, font 11.5px).
+	t.set_type_variation(&"SeaCmdButtonMob", &"SeaCmdButton")
+	var scm_n := make_button_style(Color("#ead5a7"), Color("#b3873a"), 3)
+	var scm_h := make_button_style(Color("#faf0d7"), Color("#d4a64a"), 3)
+	var scm_d := make_button_style(Color("#706b60"), Color("#564d3b"), 3)
+	for sb in [scm_n, scm_h, scm_d]:
+		sb.content_margin_left = 4; sb.content_margin_right = 4; sb.content_margin_top = 0; sb.content_margin_bottom = 0
+	t.set_stylebox("normal", "SeaCmdButtonMob", scm_n)
+	t.set_stylebox("hover", "SeaCmdButtonMob", scm_h)
+	t.set_stylebox("pressed", "SeaCmdButtonMob", scm_h)
+	t.set_stylebox("hover_pressed", "SeaCmdButtonMob", scm_h)
+	t.set_stylebox("disabled", "SeaCmdButtonMob", scm_d)
+	t.set_font_size("font_size", "SeaCmdButtonMob", 11)
+
+	t.set_type_variation(&"SeaCmdButtonPrimaryMob", &"SeaCmdButtonPrimary")
+	var scpm_n := make_gradient_stylebox(Color("#dfb862"), Color("#b88d3a"), Color("#f6dc9b"), 3, 1, 4, 0, false, true)
+	var scpm_h := make_gradient_stylebox(Color("#f1d488"), Color("#cfa54d"), Color("#ffe7a8"), 3, 1, 4, 0, false, true)
+	var scpm_d := make_button_style(Color("#6a5c3c"), Color("#70664c"), 3)
+	scpm_d.content_margin_left = 4; scpm_d.content_margin_right = 4; scpm_d.content_margin_top = 0; scpm_d.content_margin_bottom = 0
+	t.set_stylebox("normal", "SeaCmdButtonPrimaryMob", scpm_n)
+	t.set_stylebox("hover", "SeaCmdButtonPrimaryMob", scpm_h)
+	t.set_stylebox("pressed", "SeaCmdButtonPrimaryMob", scpm_h)
+	t.set_stylebox("hover_pressed", "SeaCmdButtonPrimaryMob", scpm_h)
+	t.set_stylebox("disabled", "SeaCmdButtonPrimaryMob", scpm_d)
+	t.set_font_size("font_size", "SeaCmdButtonPrimaryMob", 11)
+
 	t.set_type_variation(&"CloseIconButton", &"Button")
 	var ci_n := StyleBoxEmpty.new()
 	var ci_h := make_button_style(Color(0.24, 0.16, 0.09, 0.12), Color(0, 0, 0, 0), 4)
@@ -2108,15 +2133,15 @@ static func _register_unified_buttons(t: Theme, font_bold: Font, font_reg: Font,
 	t.set_font_size("font_size", "HudPortBtnAbsent", 12)
 	for ck in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
 		t.set_color(ck, "HudPortBtnAbsent", Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.55))
-	# Compact capsule action buttons inside top-left status pills (standard global button hover palette)
+	# Compact beveled action buttons inside top-left status banners (matches new parchment/gold UI)
 	_set_btn_variation(t, &"StatusPillAct",
-		Color(1.0, 0.988, 0.957, 0.92), Color("#efe0bc"), Color(1.0, 0.988, 0.957, 0.45),
-		Color(0.604, 0.467, 0.220, 0.55), GOLD_MID, Color(0.604, 0.467, 0.220, 0.32),
-		INK_DARK, INK_DARK, ink_dis, 999, 10, 0, 12, font_bold)
+		Color(1.0, 0.988, 0.957, 0.94), Color("#efe0bc"), Color(1.0, 0.988, 0.957, 0.45),
+		Color(0.604, 0.467, 0.220, 0.65), GOLD_MID, Color(0.604, 0.467, 0.220, 0.32),
+		INK_DARK, INK_DARK, ink_dis, 2, 8, 0, 11, font_bold)
 	_set_btn_variation(t, &"StatusPillActDanger",
-		Color(1.0, 0.988, 0.988, 0.92), Color(0.722, 0.239, 0.239, 0.16), Color(1.0, 0.96, 0.96, 0.55),
-		Color(0.722, 0.239, 0.239, 0.48), Color("#b83d3d"), Color(0.722, 0.239, 0.239, 0.24),
-		Color("#8c2323"), Color("#8c2323"), ink_dis, 999, 10, 0, 12, font_bold)
+		Color(1.0, 0.976, 0.972, 0.96), Color(0.722, 0.239, 0.239, 0.16), Color(1.0, 0.96, 0.96, 0.55),
+		Color(0.722, 0.239, 0.239, 0.58), Color("#b83d3d"), Color(0.722, 0.239, 0.239, 0.24),
+		Color("#8c2323"), Color("#8c2323"), ink_dis, 2, 8, 0, 11, font_bold)
 
 static func _register_unified_panels_and_pills(t: Theme, font_bold: Font, font_reg: Font) -> void:
 	var ink_dis := Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.45)
@@ -2177,6 +2202,11 @@ static func _register_unified_panels_and_pills(t: Theme, font_bold: Font, font_r
 		Color("#ffe399"), Color("#fff2be"), Color(1.0, 0.890, 0.600, 0.35),
 		Color("#1f1407"), Color("#1f1407"), Color(0.122, 0.078, 0.027, 0.45), 7, 10, 4, 13, font_bold, 1, -1,
 		[14.0, 0.0, Color(0.953, 0.812, 0.471, 0.55)], [18.0, 0.0, Color(0.953, 0.812, 0.471, 0.72)])
+	_set_btn_variation(t, &"SeaCtxButtonMob",
+		Color("#cfa64e"), Color("#e7c981"), Color(0.812, 0.651, 0.306, 0.42),
+		Color("#ffe399"), Color("#fff2be"), Color(1.0, 0.890, 0.600, 0.35),
+		Color("#1f1407"), Color("#1f1407"), Color(0.122, 0.078, 0.027, 0.45), 4, 8, 0, 11, font_bold, 1, -1,
+		[10.0, 0.0, Color(0.953, 0.812, 0.471, 0.48)], [12.0, 0.0, Color(0.953, 0.812, 0.471, 0.64)])
 	_set_panel_variation(t, &"SettingsSection", Color(1.0, 0.988, 0.949, 0.72), Color(0.604, 0.467, 0.220, 0.28), 6, 14, 12, 1, [3.0, 1.0, Color(0.361, 0.259, 0.110, 0.06)])
 	_set_btn_variation(t, &"TutListItem",
 		Color(1.0, 0.988, 0.957, 0.72), Color(0.949, 0.878, 0.706, 0.85), Color(0.95, 0.92, 0.85, 0.42),
@@ -2201,6 +2231,7 @@ static func _register_unified_panels_and_pills(t: Theme, font_bold: Font, font_r
 	var hpm_f := _set_panel_variation(t, &"HudPmFlush", Color(0, 0, 0, 0), Color(0.604, 0.467, 0.220, 0.36), 0, 11, 8, 0)
 	hpm_f.border_width_top = 1; hpm_f.content_margin_bottom = 10
 	_set_panel_variation(t, &"HudCardDark", NAVY_BAR, GOLD_MID, 8, 8, 6, 1, [16.0, 6.0, Color(0, 0, 0, 0.38)])
+	_set_panel_variation(t, &"HudCardDarkMob", NAVY_BAR, GOLD_MID, 6, 5, 4, 1, [8.0, 3.0, Color(0, 0, 0, 0.34)])
 	_set_panel_variation(t, &"ToastCard", NAVY_BAR, GOLD_MID, 0, 18, 7, 1, [18.0, 6.0, Color(0, 0, 0, 0.40)])
 	_set_panel_variation(t, &"TitleCardPanel", Color(0.031, 0.059, 0.110, 0.76), Color(0.831, 0.686, 0.373, 0.55), 14, 46, 26, 1, [24.0, 8.0, Color(0, 0, 0, 0.40)])
 	t.set_type_variation(&"DialogCard", &"PanelContainer")

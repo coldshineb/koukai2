@@ -64,6 +64,7 @@ var _open_tween: Tween
 var _on_back: Callable = Callable()
 var _on_close: Callable = Callable()
 var _cancelable: bool = true
+var _backdrop_close_enabled: bool = true
 var _tab_buttons: Array[Button] = []
 var _pref_modal_size: Vector2 = Vector2(1020, 648)
 var _modal_size_key: String = "wide"
@@ -121,7 +122,7 @@ func _init(p_title: String = "", p_size: String = "wide", p_art_url: String = ""
 			if get_viewport() != null:
 				get_viewport().set_input_as_handled()
 			var mb := ev as InputEventMouseButton
-			if mb.pressed and p_cancelable and (mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_LEFT):
+			if mb.pressed and p_cancelable and _backdrop_close_enabled and (mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_LEFT):
 				call_deferred("_trigger_close")
 	)
 	add_child(_dim)
@@ -673,6 +674,9 @@ func close(after_fade: Callable = Callable()) -> void:
 			fade.finished.connect(after_fade, CONNECT_ONE_SHOT)
 		else:
 			after_fade.call()
+
+func set_backdrop_close_enabled(on: bool) -> void:
+	_backdrop_close_enabled = on
 
 func set_callbacks(on_close: Callable, on_back: Callable = Callable()) -> void:
 	_on_close = on_close
@@ -1884,12 +1888,14 @@ static func show_story_card(
 	pic_id: int = -1,
 	button_label: String = "继续",
 	graph_file: String = "GRAPH.DAT",
-	ignore_topbar: bool = false
+	ignore_topbar: bool = false,
+	click_anywhere_to_close: bool = true
 ) -> Uw2WorkbenchShell:
 	## Unified CG Story Card runDomStoryCard 1:1.
 	var sh := Uw2WorkbenchShell.new(title if not title.is_empty() else "航海日志", "md", "", true)
 	if ignore_topbar:
 		sh.set_meta("uw2_ignore_topbar", true)
+	sh.set_backdrop_close_enabled(click_anywhere_to_close)
 	sh.set_banner_visible(false)
 	sh.set_preferred_size(Vector2(560, 0))
 	parent.add_child(sh)
@@ -1900,10 +1906,11 @@ static func show_story_card(
 	var line_sp := 4 if compact else 8
 	var btn_h := 34.0 if compact else 36.0
 	sh.body_vbox.add_theme_constant_override("separation", sep_px)
-	sh.body_vbox.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-			sh.close()
-	)
+	if click_anywhere_to_close:
+		sh.body_vbox.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+				sh.close()
+		)
 	if pic_id >= 0 and art != null:
 		var gurl := art.graph_url(graph_file, pic_id)
 		var gtex := art.get_texture(gurl) if not gurl.is_empty() else null

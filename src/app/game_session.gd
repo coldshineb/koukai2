@@ -309,7 +309,7 @@ func _connect_signals() -> void:
 		var all_locked := locked or _busy_modal or _battle_active
 		world_hud.set_input_locked(all_locked)
 		if shell != null:
-			shell.set_touch_hud_hidden(locked or _busy_modal)
+			shell.set_touch_hud_hidden(locked)
 	)
 	story_host.on_run_duel = func(person_id: int, hp_arg: Variant) -> int:
 		return await _run_story_duel(person_id, hp_arg)
@@ -369,7 +369,7 @@ func _sync_stage_mode() -> void:
 	world_hud.visible = true
 	if shell != null:
 		shell.set_touch_battle_mode(false)
-		shell.set_touch_hud_hidden(_busy_modal or _story_busy or story_host.is_locked())
+		shell.set_touch_hud_hidden(story_host.is_locked())
 	var at_sea := game_state.get_global("port", null) == null
 	var next_mode := "sea" if at_sea else "port"
 	var switched := not _last_stage_mode.is_empty() and _last_stage_mode != next_mode
