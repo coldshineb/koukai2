@@ -297,6 +297,7 @@ jobs:
           EOF
             echo "UW2_ANDROID_RELEASE_SIGNED=true" >> "$GITHUB_ENV"
           else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASS / ANDROID_KEY_ALIAS secrets are not configured; falling back to an ephemeral debug keystore. Overwrite-installing a new APK over an older build will fail with a signature mismatch until persistent signing secrets are added."
             echo "UW2_ANDROID_RELEASE_SIGNED=false" >> "$GITHUB_ENV"
           fi
 

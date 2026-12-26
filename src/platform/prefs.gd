@@ -10,6 +10,7 @@ var bgm_volume: float = 0.8
 var sfx_volume: float = 0.8
 var bgm_muted: bool = false
 var sfx_muted: bool = false
+var font_family: String = "serif" # "serif" | "sans"
 var ui_scale: String = "auto" # "auto" | "1" | "1.25" | "1.5" | "1.75" | "2"
 var graphics_quality: String = "high" # "low" | "medium" | "high" | "custom"
 var graphics_resolution: String = "2" # "1" | "1.5" | "2"
@@ -42,6 +43,8 @@ static func load_prefs() -> Uw2Prefs:
 			p.bgm_muted = bool(data["bgmMuted"])
 		if data.has("sfxMuted"):
 			p.sfx_muted = bool(data["sfxMuted"])
+		if data.get("fontFamily", "") in ["serif", "sans"]:
+			p.font_family = str(data["fontFamily"])
 		if data.get("uiScale", "") in ["auto", "1", "1.25", "1.5", "1.75", "2"]:
 			p.ui_scale = str(data["uiScale"])
 		if data.get("graphicsQuality", "") in ["low", "medium", "high", "custom"]:
@@ -107,6 +110,7 @@ func save_prefs() -> void:
 		"sfxVolume": sfx_volume,
 		"bgmMuted": bgm_muted,
 		"sfxMuted": sfx_muted,
+		"fontFamily": font_family,
 		"uiScale": ui_scale,
 		"graphicsQuality": graphics_quality,
 		"graphicsResolution": graphics_resolution,

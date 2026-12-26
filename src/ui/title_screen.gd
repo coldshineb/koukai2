@@ -471,7 +471,7 @@ func _build_menu_panel(stage: VBoxContainer) -> void:
 
 		var arr_wrap := Control.new(); arr_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		arr_wrap.custom_minimum_size = Vector2(16, 20); arr_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var arr_lbl := Label.new(); arr_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE; arr_lbl.text = "▸"
+		var arr_lbl := Label.new(); arr_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE; arr_lbl.text = "▶"
 		arr_lbl.position = Vector2(-6.0, 0.0); arr_lbl.modulate.a = 0.0
 		arr_lbl.add_theme_font_size_override("font_size", 14); arr_lbl.add_theme_color_override("font_color", Uw2Theme.TEXT_GOLD_SOFT)
 		arr_wrap.add_child(arr_lbl); hbox.add_child(arr_wrap)

@@ -1153,6 +1153,45 @@ func _run_suite() -> void:
 		check(k_save_sh != null and k_save_sh.title_lbl.text == "保存进度", "Uw2CommonModals.open_save_modal respects explicit save mode")
 		if k_save_sh != null:
 			k_save_sh.close()
+		check(
+			Uw2SaveModal._normalize_export_path("content://com.android.providers.downloads.documents/document/12345") == "content://com.android.providers.downloads.documents/document/12345"
+			and Uw2SaveModal._normalize_export_path("/tmp/uw2-save") == "/tmp/uw2-save.json"
+			and Uw2SaveModal._normalize_export_path("/tmp/uw2-save.JSON") == "/tmp/uw2-save.JSON",
+			"Uw2SaveModal._normalize_export_path preserves Android content:// URIs without appending .json"
+		)
+		check(
+			Uw2SaveModal._display_file_name("content://com.android.externalstorage.documents/document/primary%3ADownload%2Fuw2-saves-v4.json", "fallback.json") == "uw2-saves-v4.json"
+			and Uw2SaveModal._display_file_name("content://com.android.providers.downloads.documents/document/12345", "uw2-saves-v4.json") == "uw2-saves-v4.json"
+			and Uw2SaveModal._display_file_name("C:/Saves/slot-1.json", "fallback.json") == "slot-1.json",
+			"Uw2SaveModal._display_file_name decodes Android content:// URIs and falls back for numeric document IDs"
+		)
+		var k_tmp_json := "user://_tmp_save_export_test.json"
+		var k_wr_err := Uw2SaveModal._try_write_string(k_tmp_json, "{\"ok\":true}")
+		var k_wr_txt := FileAccess.get_file_as_string(k_tmp_json) if k_wr_err == OK else ""
+		if FileAccess.file_exists(k_tmp_json):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(k_tmp_json))
+		check(k_wr_err == OK and k_wr_txt == "{\"ok\":true}", "Uw2SaveModal._try_write_string flushes JSON cleanly with OK status")
+		check(not ProjectSettings.has_setting("display/window/size/window_width_override") or int(ProjectSettings.get_setting("display/window/size/window_width_override")) <= 1280, "Desktop default window size does not force 1920x1080 override")
+		Uw2Theme.set_font_family("serif")
+		var kf_lbl := Label.new()
+		kf_lbl.theme = Uw2Theme.get_shared_theme()
+		kf_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
+		ui_host2.add_child(kf_lbl)
+		var kf_serif := Uw2Theme.build_font(false)
+		var kf_serif_ok := (kf_serif is FontFile) and not (kf_serif as FontFile).allow_system_fallback and (kf_serif as FontFile).resource_path.ends_with("NotoSerifSC-Regular.woff2")
+		Uw2Theme.set_font_family("sans", self)
+		var kf_sans := Uw2Theme.build_font(false) as FontVariation
+		var kf_sans_base := kf_sans.base_font as FontFile if kf_sans != null else null
+		var kf_sans_fb := kf_sans.fallbacks[0] as FontFile if (kf_sans != null and kf_sans.fallbacks.size() == 1) else null
+		var kf_sans_ok := (
+			kf_sans_base != null and kf_sans_base.resource_path.ends_with("FZLTHProGlobal-Regular.ttf") and not kf_sans_base.allow_system_fallback
+			and kf_sans_fb != null and kf_sans_fb.resource_path.ends_with("NotoSerifSC-Regular.woff2") and not kf_sans_fb.allow_system_fallback
+		)
+		var kf_live_ok := kf_lbl.get_theme_font("font") is FontVariation
+		Uw2Theme.set_font_family("serif", self)
+		var kf_restored_ok := kf_lbl.get_theme_font("font") is FontFile
+		kf_lbl.queue_free()
+		check(kf_serif_ok and kf_sans_ok and kf_live_ok and kf_restored_ok and not (Uw2Theme.build_symbol_font(true) is SystemFont), "Uw2Theme switches cleanly between bundled NotoSerifSC and FZLTHProGlobal with zero SystemFont fallback")
 
 		var k_hud := Uw2WorldHud.new()
 		k_hud.theme = j3_th
@@ -1923,7 +1962,7 @@ func _run_suite() -> void:
 				var found_confirm := false
 				for lb in o_imp_sh.find_children("*", "Label", true, false):
 					var lt := (lb as Label).text
-					if lt == "☑": found_chk = true
+					if lt == "■": found_chk = true
 					if lt == "槽位 1～2": found_range = true
 				for bb in o_imp_sh.find_children("*", "Button", true, false):
 					if (bb as Button).text == "确认导入 (2)": found_confirm = true

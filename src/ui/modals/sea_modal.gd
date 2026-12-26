@@ -109,7 +109,7 @@ static func open_treasure_map(
 
 	if not disc_ports.is_empty() or fleet_in_box:
 		var leg := HBoxContainer.new(); leg.alignment = BoxContainer.ALIGNMENT_CENTER; leg.add_theme_constant_override("separation", 18)
-		var lx := Label.new(); lx.text = "✕ 藏宝标记"; lx.add_theme_font_size_override("font_size", 13); lx.add_theme_color_override("font_color", Uw2Theme.DANGER_BRIGHT)
+		var lx := Label.new(); lx.text = "× 藏宝标记"; lx.add_theme_font_size_override("font_size", 13); lx.add_theme_color_override("font_color", Uw2Theme.DANGER_BRIGHT)
 		leg.add_child(lx)
 		if not disc_ports.is_empty():
 			var lp := Label.new(); lp.text = "● 图内已知港"; lp.add_theme_font_size_override("font_size", 13); lp.add_theme_color_override("font_color", Uw2Theme.GOLD_BUTTON)

@@ -19,10 +19,74 @@ static func _make_campaign_badge(is_gd: bool) -> PanelContainer:
 	p.add_child(l)
 	return p
 
+static func _normalize_export_path(path: String) -> String:
+	if path.begins_with("content://") or path.to_lower().ends_with(".json"):
+		return path
+	return path + ".json"
+
+static func _display_file_name(path: String, fallback: String) -> String:
+	if not path.begins_with("content://"):
+		var f := path.get_file()
+		return f if not f.is_empty() else fallback
+	var decoded := path.uri_decode()
+	var after_colon := decoded.get_slice(":", decoded.get_slice_count(":") - 1) if decoded.contains(":") else decoded
+	var name_part := after_colon.replace("\\", "/").get_file().strip_edges()
+	if name_part.is_empty() or name_part.is_valid_int():
+		return fallback
+	return name_part
+
+static func _try_write_string(path: String, text: String) -> Error:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	f.store_string(text)
+	f.flush()
+	var err := f.get_error()
+	f.close()
+	return err
+
+static func _write_json_to_path(path: String, default_name: String, json_text: String, on_done: Callable, allow_android_dl_fallback: bool = false) -> void:
+	var out_path := _normalize_export_path(path)
+	var err := _try_write_string(out_path, json_text)
+	if err == OK:
+		on_done.call("saved", _display_file_name(out_path, default_name))
+		return
+	if allow_android_dl_fallback:
+		var dl_dir := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS).replace("\\", "/")
+		if not dl_dir.is_empty():
+			var dl_path := dl_dir.path_join(default_name)
+			var dl_err := _try_write_string(dl_path, json_text)
+			if dl_err == OK:
+				on_done.call("saved", "Download/" + default_name)
+				return
+			err = dl_err
+	on_done.call("error", error_string(err))
+
 static func _export_json_file(parent: Control, default_name: String, json_text: String, on_done: Callable) -> void:
 	if Uw2Theme.is_headless():
 		DisplayServer.clipboard_set(json_text)
 		on_done.call("saved", default_name)
+		return
+	if OS.has_feature("android"):
+		var dl_hint := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS).replace("\\", "/")
+		var err := DisplayServer.file_dialog_show(
+			"导出 JSON",
+			dl_hint,
+			default_name,
+			false,
+			DisplayServer.FILE_DIALOG_MODE_SAVE_FILE,
+			PackedStringArray(["*.json ; JSON 存档文件 ; application/json"]),
+			func(status: bool, selected_paths: PackedStringArray, _filter_idx: int) -> void:
+				if not status or selected_paths.is_empty():
+					on_done.call("canceled", "")
+					return
+				_write_json_to_path(selected_paths[0], default_name, json_text, on_done, true)
+		)
+		if err != OK:
+			if not dl_hint.is_empty() and _try_write_string(dl_hint.path_join(default_name), json_text) == OK:
+				on_done.call("saved", "Download/" + default_name)
+			else:
+				on_done.call("error", error_string(err))
 		return
 	var fd := FileDialog.new()
 	fd.file_mode = FileDialog.FILE_MODE_SAVE_FILE
@@ -30,17 +94,10 @@ static func _export_json_file(parent: Control, default_name: String, json_text: 
 	fd.use_native_dialog = true
 	fd.title = "导出 JSON"
 	fd.current_file = default_name
-	fd.filters = PackedStringArray(["*.json ; JSON 存档文件"])
+	fd.filters = PackedStringArray(["*.json ; JSON 存档文件 ; application/json"])
 	parent.add_child(fd)
 	fd.file_selected.connect(func(path: String) -> void:
-		var out_path := path if path.to_lower().ends_with(".json") else (path + ".json")
-		var f := FileAccess.open(out_path, FileAccess.WRITE)
-		if f != null:
-			f.store_string(json_text)
-			f.close()
-			on_done.call("saved", out_path.get_file())
-		else:
-			on_done.call("error", error_string(FileAccess.get_open_error()))
+		_write_json_to_path(path, default_name, json_text, on_done, false)
 		fd.queue_free()
 	, CONNECT_ONE_SHOT)
 	fd.canceled.connect(func() -> void:
@@ -61,6 +118,24 @@ static func _pick_import_json_file(parent: Control, on_loaded: Callable, dialog_
 	if Uw2Theme.is_headless():
 		on_loaded.call("", DisplayServer.clipboard_get())
 		return
+	if OS.has_feature("android"):
+		var err := DisplayServer.file_dialog_show(
+			dialog_title,
+			"",
+			"",
+			false,
+			DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
+			PackedStringArray(["*.json ; JSON 存档文件 ; application/json", "*/* ; 所有文件 ; */*"]),
+			func(status: bool, selected_paths: PackedStringArray, _filter_idx: int) -> void:
+				if not status or selected_paths.is_empty():
+					return
+				var p := selected_paths[0]
+				var txt := FileAccess.get_file_as_string(p)
+				on_loaded.call(_display_file_name(p, "import.json"), txt)
+		)
+		if err != OK:
+			on_loaded.call("", "")
+		return
 	var fd := FileDialog.new()
 	fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	fd.access = FileDialog.ACCESS_FILESYSTEM
@@ -68,11 +143,11 @@ static func _pick_import_json_file(parent: Control, on_loaded: Callable, dialog_
 	fd.title = dialog_title
 	if not initial_dir.is_empty() and DirAccess.dir_exists_absolute(initial_dir):
 		fd.current_dir = initial_dir
-	fd.filters = PackedStringArray(["*.json ; JSON 存档文件"])
+	fd.filters = PackedStringArray(["*.json ; JSON 存档文件 ; application/json"])
 	parent.add_child(fd)
 	fd.file_selected.connect(func(path: String) -> void:
 		var txt := FileAccess.get_file_as_string(path)
-		on_loaded.call(path.get_file(), txt)
+		on_loaded.call(_display_file_name(path, "import.json"), txt)
 		fd.queue_free()
 	, CONNECT_ONE_SHOT)
 	fd.canceled.connect(func() -> void:
@@ -331,7 +406,7 @@ static func _render_import_view(
 		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_theme_constant_override("separation", 6)
 		var chk := Label.new()
-		chk.text = "☑" if is_sel else "☐"
+		chk.text = "■" if is_sel else "□"
 		chk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chk.add_theme_font_override("font", Uw2Theme.build_font(true))
 		chk.add_theme_font_size_override("font_size", 14)

@@ -32,11 +32,14 @@ func enter_title_from_boot() -> void:
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _prebooted_from_loader:
+		if prefs != null:
+			Uw2Theme.set_font_family(prefs.font_family)
 		theme = Uw2Theme.get_shared_theme()
 		call_deferred("_boot_core_async")
 		return
-	theme = Uw2Theme.get_shared_theme()
 	prefs = Uw2Prefs.load_prefs()
+	Uw2Theme.set_font_family(prefs.font_family)
+	theme = Uw2Theme.get_shared_theme()
 	Uw2Theme.configure_main_window(get_window(), get_tree(), prefs)
 	audio = Uw2AudioManager.new()
 	add_child(audio)

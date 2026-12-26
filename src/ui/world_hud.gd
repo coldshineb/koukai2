@@ -360,11 +360,11 @@ func _build_tr_port_body(tr_inner: VBoxContainer) -> void:
 	body.add_child(_tr_sup_wrap)
 
 	_tr_sup_btn = Button.new(); _tr_sup_btn.focus_mode = Control.FOCUS_NONE; _tr_sup_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_tr_sup_btn.text = "各国支持度 ▾"; _tr_sup_btn.theme_type_variation = &"HudToggleButton"; _tr_sup_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_tr_sup_btn.text = "各国支持度 ▼"; _tr_sup_btn.theme_type_variation = &"HudToggleButton"; _tr_sup_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_tr_sup_btn.pressed.connect(func():
 		if _input_locked: return
 		_port_support_expanded = not _port_support_expanded
-		_tr_sup_btn.text = "收起各国支持度 ▴" if _port_support_expanded else "各国支持度 ▾"
+		_tr_sup_btn.text = "收起各国支持度 ▲" if _port_support_expanded else "各国支持度 ▼"
 		if _port_support_expanded and (_tr_sup_grid.get_child_count() == 0 or _last_sup_key != _cur_sup_key):
 			_last_sup_key = ""
 			_last_tr_key = ""
@@ -392,12 +392,12 @@ func _build_tr_pm_card(tr_wrap: VBoxContainer) -> void:
 	var pm_outer := VBoxContainer.new(); pm_outer.name = "PmOuter"; pm_outer.add_theme_constant_override("separation", 6); _pm_card.add_child(pm_outer)
 
 	_sea_stats_toggle = Button.new(); _sea_stats_toggle.focus_mode = Control.FOCUS_NONE; _sea_stats_toggle.visible = false
-	_sea_stats_toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; _sea_stats_toggle.text = "船况详情 ▾"
+	_sea_stats_toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; _sea_stats_toggle.text = "船况详情 ▼"
 	_sea_stats_toggle.theme_type_variation = &"HudToggleButton"; _sea_stats_toggle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_sea_stats_toggle.pressed.connect(func():
 		if _input_locked or not _sea_stats_toggle.visible: return
 		_sea_stats_expanded = not _sea_stats_expanded
-		_sea_stats_toggle.text = "收起船况 ▴" if _sea_stats_expanded else "船况详情 ▾"
+		_sea_stats_toggle.text = "收起船况 ▲" if _sea_stats_expanded else "船况详情 ▼"
 		_sea_stats_grid.visible = _sea_stats_expanded
 		if _sea_stats_expanded:
 			_last_pm_key = ""
@@ -1171,7 +1171,7 @@ func sync() -> void:
 					pb.theme_type_variation = &"Uw2BarGold" if is_own else &"Uw2BarGreen"
 					row_box.add_child(pb)
 					_tr_sup_grid.add_child(row_box)
-		_tr_sup_btn.text = "收起各国支持度 ▴" if _port_support_expanded else "各国支持度 ▾"
+		_tr_sup_btn.text = "收起各国支持度 ▲" if _port_support_expanded else "各国支持度 ▼"
 		_tr_sup_grid.visible = show_sup and _tr_sup_grid.get_child_count() > 0
 
 	# 12 Building Grid
@@ -1431,7 +1431,7 @@ func _sync_sea_panels() -> void:
 	var prev_grid_vis := _sea_stats_grid.visible
 	if _bl_mobile_mode:
 		_sea_stats_toggle.visible = true
-		_sea_stats_toggle.text = "收起船况 ▴" if _sea_stats_expanded else "船况详情 ▾"
+		_sea_stats_toggle.text = "收起船况 ▲" if _sea_stats_expanded else "船况详情 ▼"
 		_sea_stats_grid.visible = _sea_stats_expanded
 	else:
 		# Desktop matches where.uw2-hud-pm-toggle is hidden and stats stay visible.

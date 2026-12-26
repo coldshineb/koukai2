@@ -94,6 +94,10 @@ static func _render_settings_general(vb: VBoxContainer, prefs: Uw2Prefs, audio: 
 	_add_choice_row(sec1["box"], "界面缩放", "", [["auto", "自动"], ["1", "100%"], ["1.25", "125%"], ["1.5", "150%"], ["1.75", "175%"], ["2", "200%"]], prefs.ui_scale, func(v: String) -> void:
 		prefs.ui_scale = v; prefs.save_prefs(); apply_scale_now.call(); on_changed.call(); refresh.call()
 	)
+	sec1["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
+	_add_choice_row(sec1["box"], "界面字体", "", [["serif", "思源宋体"], ["sans", "方正兰亭黑"]], prefs.font_family, func(v: String) -> void:
+		prefs.font_family = v; prefs.save_prefs(); Uw2Theme.set_font_family(v, vb.get_tree()); on_changed.call(); refresh.call()
+	)
 	vb.add_child(sec1["panel"])
 
 	var sec2 := _make_settings_section(12)

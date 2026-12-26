@@ -310,8 +310,12 @@ static func style_seg_btn(b: Button, is_act: bool, rl: int, rr: int) -> void:
 	b.add_theme_color_override("font_disabled_color", Color(fg.r, fg.g, fg.b, 0.45))
 	set_interactive_cursor(b, not b.disabled)
 
-static var _ui_font_reg: Font
-static var _ui_font_bold: Font
+static var _font_family: String = "serif"
+static var _serif_font_reg: FontFile = null
+static var _serif_font_bold: FontFile = null
+static var _sans_font_reg: FontFile = null
+static var _sans_font_bold: FontFile = null
+static var _font_meta: Dictionary = {}
 static var _display_font_reg: Font
 static var _display_font_bold: Font
 static var _spaced_font_cache: Dictionary = {}
@@ -353,8 +357,11 @@ static func get_safe_area_insets(vp: Viewport) -> Dictionary:
 	}
 
 static func clear_static_caches() -> void:
-	_ui_font_reg = null
-	_ui_font_bold = null
+	_serif_font_reg = null
+	_serif_font_bold = null
+	_sans_font_reg = null
+	_sans_font_bold = null
+	_font_meta.clear()
 	_display_font_reg = null
 	_display_font_bold = null
 	_spaced_font_cache.clear()
@@ -373,11 +380,23 @@ static func configure_main_window(win: Window, tree: SceneTree, prefs: Uw2Prefs)
 		if is_mobile_os():
 			DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 		else:
-			win.min_size = Vector2i(1920, 1080)
-			if win.mode == Window.MODE_WINDOWED and (win.size.x < 1920 or win.size.y < 1080):
-				win.size = Vector2i(1920, 1080)
+			var usable := DisplayServer.screen_get_usable_rect(win.current_screen)
+			if usable.size.x > 0 and usable.size.y > 0:
+				var min_w := mini(960, maxi(320, usable.size.x))
+				var min_h := mini(540, maxi(240, usable.size.y))
+				win.min_size = Vector2i(min_w, min_h)
+				if win.mode == Window.MODE_WINDOWED and (win.size.x > usable.size.x or win.size.y > usable.size.y):
+					var s := minf(float(usable.size.x) * 0.9 / float(win.size.x), float(usable.size.y) * 0.9 / float(win.size.y))
+					var tw := maxi(min_w, int(floorf(float(win.size.x) * s)))
+					var th := maxi(min_h, int(floorf(float(win.size.y) * s)))
+					win.size = Vector2i(tw, th)
+					win.position = usable.position + (usable.size - win.size) / 2
+			else:
+				win.min_size = Vector2i(960, 540)
 	if tree != null:
 		install_cursor_hook(tree)
+	if prefs != null and prefs.font_family != _font_family:
+		set_font_family(prefs.font_family, tree)
 	if win != null and prefs != null:
 		win.content_scale_factor = resolve_ui_scale_factor(prefs.ui_scale, win.size)
 		if is_mobile_os() and not win.has_meta("_uw2_scale_hook"):
@@ -413,6 +432,7 @@ static func build_spaced_font(bold: bool = false, display: bool = false, glyph_s
 	var fv := FontVariation.new()
 	fv.base_font = base
 	fv.spacing_glyph = glyph_spacing
+	_font_meta[fv.get_instance_id()] = [bold, display, glyph_spacing]
 	_spaced_font_cache[key] = fv
 	return fv
 
@@ -440,54 +460,73 @@ static func resolve_ui_scale_factor(pref: String, win_size: Vector2i) -> float:
 			return f
 	return compute_auto_ui_scale(win_size.x, win_size.y)
 
-static var _symbol_font_reg: Font = null
-static var _symbol_font_bold: Font = null
+static func get_font_family() -> String:
+	return _font_family
+
+static func set_font_family(family: String, tree: SceneTree = null) -> void:
+	var norm := "sans" if family == "sans" else "serif"
+	if norm == _font_family and _shared_theme != null and tree == null:
+		return
+	_font_family = norm
+	_display_font_reg = null
+	_display_font_bold = null
+	_spaced_font_cache.clear()
+	_shared_theme = null
+	if tree != null and tree.root != null:
+		_refresh_node_fonts(tree.root, get_shared_theme())
+
+static func _refresh_node_fonts(node: Node, new_theme: Theme) -> void:
+	if node is Window and (node as Window).theme != null:
+		(node as Window).theme = new_theme
+	if node is Control:
+		var ctrl := node as Control
+		if ctrl.theme != null:
+			ctrl.theme = new_theme
+		for fkey in ["font", "normal_font", "bold_font"]:
+			if ctrl.has_theme_font_override(fkey):
+				var cur_f := ctrl.get_theme_font(fkey)
+				if cur_f != null and _font_meta.has(cur_f.get_instance_id()):
+					var spec: Array = _font_meta[cur_f.get_instance_id()]
+					ctrl.add_theme_font_override(fkey, build_spaced_font(bool(spec[0]), bool(spec[1]), int(spec[2])))
+	if node.has_method("_refresh_fonts"):
+		node.call("_refresh_fonts")
+	for ch in node.get_children():
+		_refresh_node_fonts(ch, new_theme)
+
+static func _load_bundled_font(path: String) -> FontFile:
+	if ResourceLoader.exists(path):
+		var loaded: Resource = ResourceLoader.load(path)
+		if loaded is FontFile:
+			var ff := loaded as FontFile
+			ff.hinting = TextServer.HINTING_LIGHT
+			ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+			ff.allow_system_fallback = false
+			return ff
+	push_error("Bundled font missing or invalid: " + path)
+	return null
+
+static func _get_raw_family_font(family: String, bold: bool) -> FontFile:
+	if family == "sans":
+		if bold:
+			if _sans_font_bold == null:
+				_sans_font_bold = _load_bundled_font("res://assets/fonts/FZLTHProGlobal-Demibold.ttf")
+			return _sans_font_bold
+		if _sans_font_reg == null:
+			_sans_font_reg = _load_bundled_font("res://assets/fonts/FZLTHProGlobal-Regular.ttf")
+		return _sans_font_reg
+	if bold:
+		if _serif_font_bold == null:
+			_serif_font_bold = _load_bundled_font("res://assets/fonts/NotoSerifSC-Bold.woff2")
+		return _serif_font_bold
+	if _serif_font_reg == null:
+		_serif_font_reg = _load_bundled_font("res://assets/fonts/NotoSerifSC-Regular.woff2")
+	return _serif_font_reg
 
 static func build_symbol_font(bold: bool = true) -> Font:
-	if bold and _symbol_font_bold != null:
-		return _symbol_font_bold
-	if not bold and _symbol_font_reg != null:
-		return _symbol_font_reg
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray([
-		"PingFang SC",
-		"Microsoft YaHei UI",
-		"Microsoft YaHei",
-		"Noto Sans SC",
-		"Segoe UI",
-		"Roboto",
-		"sans-serif",
-	])
-	f.font_weight = 700 if bold else 400
-	f.hinting = TextServer.HINTING_LIGHT
-	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
-	if bold:
-		_symbol_font_bold = f
-	else:
-		_symbol_font_reg = f
-	return f
+	return build_display_font(bold)
 
 static func build_font(bold: bool = false) -> Font:
-	if bold and _ui_font_bold != null:
-		return _ui_font_bold
-	if not bold and _ui_font_reg != null:
-		return _ui_font_reg
-	var serif_base := build_display_font(bold)
-	if serif_base != null:
-		var fv := FontVariation.new()
-		fv.base_font = serif_base
-		fv.fallbacks = [build_symbol_font(bold)]
-		if bold:
-			_ui_font_bold = fv
-		else:
-			_ui_font_reg = fv
-		return fv
-	var f := build_symbol_font(bold)
-	if bold:
-		_ui_font_bold = f
-	else:
-		_ui_font_reg = f
-	return f
+	return build_display_font(bold)
 
 static func apply_shadow(sb: StyleBoxFlat, blur_px: float, offset_y: float = 0.0, col: Color = Color(0, 0, 0, 0.35), offset_x: float = 0.0) -> void:
 	# Godot StyleBoxFlat uses a linear ramp starting at full alpha at the edge,
@@ -1232,26 +1271,27 @@ static func build_display_font(bold: bool = false) -> Font:
 		return _display_font_bold
 	if not bold and _display_font_reg != null:
 		return _display_font_reg
-	var path := "res://assets/fonts/NotoSerifSC-Bold.woff2" if bold else "res://assets/fonts/NotoSerifSC-Regular.woff2"
-	if ResourceLoader.exists(path):
-		var loaded: Resource = ResourceLoader.load(path)
-		if loaded is Font:
-			if loaded is FontFile:
-				(loaded as FontFile).hinting = TextServer.HINTING_LIGHT
-				(loaded as FontFile).subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
-			if bold:
-				_display_font_bold = loaded
-			else:
-				_display_font_reg = loaded
-			return loaded
-	var sf := SystemFont.new()
-	sf.font_names = PackedStringArray(["Noto Serif SC", "Songti SC", "SimSun", "Microsoft YaHei UI", "serif"])
-	sf.font_weight = 700 if bold else 400
-	if bold:
-		_display_font_bold = sf
+	var result: Font = null
+	if _font_family == "sans":
+		var sans_base := _get_raw_family_font("sans", bold)
+		var serif_fb := _get_raw_family_font("serif", bold)
+		if sans_base != null:
+			var fv := FontVariation.new()
+			fv.base_font = sans_base
+			if serif_fb != null:
+				fv.fallbacks = [serif_fb]
+			result = fv
+		else:
+			result = serif_fb
 	else:
-		_display_font_reg = sf
-	return sf
+		result = _get_raw_family_font("serif", bold)
+	if result != null:
+		_font_meta[result.get_instance_id()] = [bold, true, 0]
+		if bold:
+			_display_font_bold = result
+		else:
+			_display_font_reg = result
+	return result
 
 static func make_lead_illustration(tex: Texture2D) -> PanelContainer:
 	var image := make_framed_image(tex, Vector2(74, 60), 2, 2, Color("#5e3d0e"), Color("#c9993e"),

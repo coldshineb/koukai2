@@ -28,8 +28,9 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred(MAIN_SCENE_PATH)
 		return
 
-	theme = Uw2Theme.get_shared_theme()
 	_prefs = Uw2Prefs.load_prefs()
+	Uw2Theme.set_font_family(_prefs.font_family)
+	theme = Uw2Theme.get_shared_theme()
 	Uw2Theme.configure_main_window(get_window(), get_tree(), _prefs)
 
 	_audio = Uw2AudioManager.new()

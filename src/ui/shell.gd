@@ -477,11 +477,27 @@ func _build_topbar() -> void:
 
 	if not Uw2Theme.is_mobile_os():
 		var fs_btn := _make_bar_btn("全屏")
+		var sync_fs_btn := func() -> void:
+			var w := get_window()
+			if w != null and is_instance_valid(fs_btn):
+				var is_fs_now := w.mode == Window.MODE_FULLSCREEN or w.mode == Window.MODE_EXCLUSIVE_FULLSCREEN
+				fs_btn.text = "窗口" if is_fs_now else "全屏"
+		sync_fs_btn.call()
+		var win_ref := get_window()
+		if win_ref != null and not win_ref.size_changed.is_connected(sync_fs_btn):
+			win_ref.size_changed.connect(sync_fs_btn)
+			fs_btn.tree_exiting.connect(func() -> void:
+				if is_instance_valid(win_ref) and win_ref.size_changed.is_connected(sync_fs_btn):
+					win_ref.size_changed.disconnect(sync_fs_btn)
+			, CONNECT_ONE_SHOT)
 		fs_btn.pressed.connect(func():
 			var win := get_window()
 			if win != null:
 				var is_fs := win.mode == Window.MODE_FULLSCREEN or win.mode == Window.MODE_EXCLUSIVE_FULLSCREEN
-				win.mode = Window.MODE_WINDOWED if is_fs else Window.MODE_FULLSCREEN
+				var next_mode := Window.MODE_WINDOWED if is_fs else Window.MODE_FULLSCREEN
+				win.mode = next_mode
+				fs_btn.text = "全屏" if next_mode == Window.MODE_WINDOWED else "窗口"
+				sync_fs_btn.call_deferred()
 		)
 		util_grp.add_child(fs_btn)
 	ctrl_row.add_child(util_grp)

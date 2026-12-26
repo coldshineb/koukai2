@@ -73,6 +73,11 @@ func _ready() -> void:
 	if battle != null or visible:
 		_load_textures()
 
+func _refresh_fonts() -> void:
+	_font_bold = Uw2Theme.build_font(true)
+	_font_reg = Uw2Theme.build_font(false)
+	queue_redraw()
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and visible and _tex_ships == null:
 		_load_textures()
