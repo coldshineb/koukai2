@@ -50,6 +50,70 @@ func best_port(g: int) -> int:
 			port_id = p
 	return port_id
 
+## Unit sell price of good `g` at port `p` using the same formula as the market / best_port.
+func good_sell_price_at(g: int, p: int) -> int:
+	var cats := Uw2PortRules.GOODS_CATEGORY_ENDS
+	var cat := 0
+	while cat < 10 and not (int(cats[cat]) > g):
+		cat += 1
+	if cat >= 10:
+		cat = 0
+	var eco := st.get_port_economy(p)
+	var prices: Array = eco.get("prices", [])
+	var pr := (int(prices[cat]) if cat < prices.size() else 50) + 50
+	var spec: Variant = eco.get("specialtyGood", null)
+	if spec != null and int(spec) == g:
+		@warning_ignore("integer_division")
+		return int(pr * int(eco.get("specialtyBase", 0)) / 200)
+	var sb: Array = st.region_price(int(eco.get("priceRegion", 0))).get("sellBase", [])
+	var sbase := int(sb[g]) if g < sb.size() else 0
+	@warning_ignore("integer_division")
+	return int(pr * sbase / 100)
+
+## "Cargo price table": every good carried by the fleet, with the best visited port to sell it at
+## and the coin the whole stock would fetch there. Sorted by total value (highest first).
+## Independent of the accounting skill: this is a convenience table, not a crew remark.
+func cargo_price_table() -> Array[Dictionary]:
+	var totals := {}
+	var order: Array[int] = []
+	for i in range(Uw2Flags.FLEET_SHIPS):
+		var sv := Uw2WorldHelpers.hero_or_dock_slot(st, i)
+		if (int(sv.get("flags", 0)) & Uw2Flags.ShipSlotFlag["STATE_MASK"]) != Uw2Flags.ShipSlotFlag["ACTIVE"]:
+			continue
+		var cg: Array = st.crew_slot(i).get("cargoGoods", [])
+		var ca: Array = st.crew_slot(i).get("cargoAmts", [])
+		for j in range(mini(Uw2Flags.CARGO_SLOTS, cg.size())):
+			if cg[j] == null:
+				continue
+			var g := int(cg[j])
+			var amt := int(ca[j]) if j < ca.size() else 0
+			if amt <= 0:
+				continue
+			if not totals.has(g):
+				totals[g] = 0
+				order.append(g)
+			totals[g] = int(totals[g]) + amt
+	var out: Array[Dictionary] = []
+	for g in order:
+		var amt := int(totals[g])
+		var bp := -1
+		var bp_price := 0
+		for p in range(Uw2WorldHelpers.NORMAL_PORTS):
+			if (int(st.port(p).get("region", 0)) & Uw2Flags.PortRegion["VISITED"]) == 0:
+				continue
+			var v := good_sell_price_at(g, p)
+			if v > bp_price:
+				bp_price = v
+				bp = p
+		out.append({
+			"good": g, "amount": amt,
+			"port": bp, "port_name": Uw2TextUtil.clean_text(str(st.port(bp).get("name", ""))) if bp >= 0 else "",
+			"unit": bp_price, "total": bp_price * amt,
+			"specialty": bp >= 0 and st.get_port_economy(bp).get("specialtyGood", null) != null and int(st.get_port_economy(bp).get("specialtyGood", -1)) == g,
+		})
+	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x["total"]) > int(y["total"]))
+	return out
+
 func set_captain(slot: int, p: int) -> void:
 	var cs := st.crew_slot(slot)
 	var old_cap := int(cs.get("captain", Uw2Flags.EMPTY_SLOT))

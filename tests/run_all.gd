@@ -409,6 +409,73 @@ func _run_suite() -> void:
 					(cap_st.ship(rec_r) as Dictionary).merge(cap_saved[cap_r * 2 + 1], true)
 				sv_r.merge(cap_saved[cap_r * 2], true)
 
+		# 船载品一览 (cargo price table): every carried good with its best visited port, independent of accounting skill.
+		var cpt_st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(ch3_snap["state"]))
+		cpt_st.set_global("port", 0)
+		var cpt_b := Uw2BuildingsLogic.new(cpt_st, cpt_st.globals(), msgs, art, ga, Uw2Rng.new(1), ps)
+		var cpt_cmd := Uw2CommandsLogic.new(cpt_b)
+		var cpt_slots := cpt_b.fleet_slots()
+		check(not cpt_slots.is_empty(), "Cargo price table test has a fleet ship")
+		if not cpt_slots.is_empty():
+			var cpt_cs := cpt_st.crew_slot(int(cpt_slots[0]))
+			var cpt_cg: Array = cpt_cs.get("cargoGoods", [])
+			var cpt_ca: Array = cpt_cs.get("cargoAmts", [])
+			# Mark a few ports as visited so the table has candidates; choose goods with a known sell base.
+			var visited_ports: Array[int] = []
+			for p_v in range(Uw2WorldHelpers.NORMAL_PORTS):
+				cpt_st.port(p_v)["region"] = int(cpt_st.port(p_v).get("region", 0)) | Uw2Flags.PortRegion["VISITED"]
+				visited_ports.append(p_v)
+			var g_a := 0; var g_b := 1
+			cpt_cg[0] = g_a; cpt_ca[0] = 7
+			cpt_cg[1] = g_b; cpt_ca[1] = 3
+			for k_cpt in range(2, Uw2Flags.CARGO_SLOTS):
+				if k_cpt < cpt_cg.size(): cpt_cg[k_cpt] = null
+				if k_cpt < cpt_ca.size(): cpt_ca[k_cpt] = 0
+			var cpt_rows := cpt_cmd.cargo_price_table()
+			check(cpt_rows.size() == 2, "Cargo price table lists every distinct carried good")
+			var cpt_by_good := {}
+			for r_cpt in cpt_rows: cpt_by_good[int(r_cpt["good"])] = r_cpt
+			check(cpt_by_good.has(g_a) and int(cpt_by_good[g_a]["amount"]) == 7, "Cargo price table aggregates the full amount per good")
+			check(cpt_by_good.has(g_b) and int(cpt_by_good[g_b]["amount"]) == 3, "Cargo price table keeps a second good separate")
+			# The best port reported must match a brute-force scan over visited ports using the same formula.
+			var best_ok := true
+			for r_cpt2 in cpt_rows:
+				var g_cpt := int(r_cpt2["good"])
+				var bp_cpt := int(r_cpt2["port"])
+				var bpv_cpt := int(r_cpt2["unit"])
+				if bp_cpt < 0: best_ok = false; break
+				for p_cpt in visited_ports:
+					if cpt_cmd.good_sell_price_at(g_cpt, p_cpt) > bpv_cpt: best_ok = false
+				if bpv_cpt != cpt_cmd.good_sell_price_at(g_cpt, bp_cpt): best_ok = false
+			check(best_ok, "Cargo price table picks the visited port with the highest unit price")
+			# best_port() must agree with the table's port for each good (same formula, legacy entry point).
+			var agree := true
+			for r_cpt3 in cpt_rows:
+				if int(r_cpt3["port"]) != cpt_cmd.best_port(int(r_cpt3["good"])): agree = false
+			check(agree, "Cargo price table agrees with legacy best_port()")
+			# Sorted by total value, highest first; totals are unit × amount.
+			var sorted_ok := true
+			for i_cpt in range(1, cpt_rows.size()):
+				if int(cpt_rows[i_cpt - 1]["total"]) < int(cpt_rows[i_cpt]["total"]): sorted_ok = false
+			check(sorted_ok, "Cargo price table sorts by total value descending")
+			var mult_ok := true
+			for r_cpt4 in cpt_rows:
+				if int(r_cpt4["total"]) != int(r_cpt4["unit"]) * int(r_cpt4["amount"]): mult_ok = false
+			check(mult_ok, "Cargo price table total equals unit price × amount")
+			# Unvisited ports must be ignored: clear every VISITED flag and the table should report no port.
+			for p_v2 in range(Uw2WorldHelpers.NORMAL_PORTS):
+				cpt_st.port(p_v2)["region"] = int(cpt_st.port(p_v2).get("region", 0)) & ~Uw2Flags.PortRegion["VISITED"]
+			var cpt_rows2 := cpt_cmd.cargo_price_table()
+			var none_ok := not cpt_rows2.is_empty()
+			for r_cpt5 in cpt_rows2:
+				if int(r_cpt5["port"]) != -1 or str(r_cpt5["port_name"]) != "": none_ok = false
+			check(none_ok, "Cargo price table ignores unvisited ports")
+			# No cargo -> empty table (tab stays disabled).
+			for k_cpt2 in range(Uw2Flags.CARGO_SLOTS):
+				if k_cpt2 < cpt_cg.size(): cpt_cg[k_cpt2] = null
+				if k_cpt2 < cpt_ca.size(): cpt_ca[k_cpt2] = 0
+			check(cpt_cmd.cargo_price_table().is_empty(), "Cargo price table is empty when the fleet carries nothing")
+
 	var st_salv := Uw2GameState.from_named_world(ga.world_salvador)
 	Uw2NewGame.init_new_game(st_salv, Uw2Rng.new(1))
 	Uw2GaidenFortress.prepare_sea_fortress_enemy_fleet(st_salv, 60)
@@ -3034,6 +3101,43 @@ func _run_suite() -> void:
 			y8_kit_ok and y8_screens_ok,
 			"Y8 Web new-UI kit primitives (DataTable/ShipListRow/EntityRow/SubHdrBar) and upgraded modals/workbenches build cleanly"
 		)
+
+		# Y8b: 船载品一览 tab renders its price table and per-port ranking for the carried goods.
+		var y8b_cmd := Uw2CommandsLogic.new(y7_b)
+		var y8b_cg: Array = y7_b.st.crew_slot(int(y7_slots[0])).get("cargoGoods", [])
+		var y8b_ca: Array = y7_b.st.crew_slot(int(y7_slots[0])).get("cargoAmts", [])
+		var y8b_saved := [y8b_cg.duplicate(), y8b_ca.duplicate()]
+		for p_y8b in range(Uw2WorldHelpers.NORMAL_PORTS):
+			y7_b.st.port(p_y8b)["region"] = int(y7_b.st.port(p_y8b).get("region", 0)) | Uw2Flags.PortRegion["VISITED"]
+		y8b_cg[0] = 10; y8b_ca[0] = 20
+		y8b_cg[1] = 26; y8b_ca[1] = 5
+		var y8b_shell := Uw2InfoModal.run_info_hub(ui_host2, y8b_cmd, func(): pass, 4)
+		await process_frame
+		await process_frame
+		var y8b_tab_texts: Array[String] = []
+		var y8b_lbl_texts: Array[String] = []
+		var y8b_collect: Array = [Callable()]
+		y8b_collect[0] = func(n: Node) -> void:
+			if n is Button and not (n as Button).text.is_empty():
+				y8b_tab_texts.append((n as Button).text)
+			elif n is Label:
+				y8b_lbl_texts.append((n as Label).text)
+			for ch in n.get_children():
+				y8b_collect[0].call(ch)
+		y8b_collect[0].call(y8b_shell)
+		y8b_collect.clear()
+		var y8b_joined := "\n".join(y8b_lbl_texts)
+		var y8b_ok := (
+			y8b_tab_texts.has("船载品一览")
+			and y8b_joined.contains("最优卖出合计")
+			and y8b_joined.contains("港口单价排行")
+			and y8b_joined.contains("最高可卖")
+			and y8b_joined.contains(Uw2WorkbenchShell.fmt_num(int(y8b_cmd.cargo_price_table()[0]["total"])))
+		)
+		y8b_shell.close()
+		y8b_cg.clear(); y8b_cg.append_array(y8b_saved[0])
+		y8b_ca.clear(); y8b_ca.append_array(y8b_saved[1])
+		check(y8b_ok, "Y8b Info hub 船载品一览 tab renders summary, price table and per-port ranking")
 
 		# Y9: Layout & alignment regression guards (Tutorial right pane, Update modal gold badges, Title update pill, WorldHud mobile 175% 2-row date/time)
 		var y9_tut := Uw2TutorialModal.run_tutorial(ui_host2, Callable())

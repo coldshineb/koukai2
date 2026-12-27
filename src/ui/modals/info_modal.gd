@@ -2,7 +2,7 @@ class_name Uw2InfoModal
 extends RefCounted
 ## Info hub modal
 
-const INFO_TABS := ["舰队与积载", "人物", "发现物", "航海日志"]
+const INFO_TABS := ["舰队与积载", "人物", "发现物", "航海日志", "船载品一览"]
 
 
 static func run_info_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Callable, initial_tab: int = 0) -> Uw2WorkbenchShell:
@@ -14,10 +14,12 @@ static func run_info_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Call
 	var has_ships := func() -> bool: return not b.fleet_slots().is_empty()
 	var has_disc := func() -> bool: return not cmd.known_discoveries().is_empty()
 	var has_log := func() -> bool: return Uw2WorldHelpers.has_trade_log_entries(st)
+	var has_cargo := func() -> bool: return not cmd.cargo_price_table().is_empty()
 	var is_disabled := func(idx: int) -> bool:
 		if idx == 0: return not bool(has_ships.call())
 		if idx == 2: return not bool(has_disc.call())
 		if idx == 3: return not bool(has_log.call())
+		if idx == 4: return not bool(has_cargo.call())
 		return false
 
 	var init_t := initial_tab if (initial_tab >= 0 and initial_tab < INFO_TABS.size()) else (0 if bool(has_ships.call()) else 1)
@@ -69,8 +71,10 @@ static func run_info_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Call
 			_render_person_tab(shell, cmd, state_box, redraw_box)
 		elif cur_tab == 2:
 			_render_discoveries_tab(shell, cmd, state_box, redraw_box)
-		else:
+		elif cur_tab == 3:
 			_render_log_tab(shell, cmd)
+		else:
+			_render_cargo_price_tab(shell, cmd, state_box, redraw_box)
 
 	redraw_box[0] = func() -> void: redraw.call()
 	redraw.call()
@@ -750,3 +754,133 @@ static func _render_log_tab(shell: Uw2WorkbenchShell, cmd: Uw2CommandsLogic) -> 
 	var log_panel := Uw2WorkbenchShell.make_titled_panel("航海日志 (%d 条)" % entries.size(), null, false, 0, true, true)
 	log_panel["box"].add_child(sc["scroll"])
 	shell.body_vbox.add_child(log_panel["panel"])
+
+## "船载品一览" (cargo price table): every good on board with the best visited port to sell at.
+## Ported back from the DOS/PC original's 船載品一覧表; independent of the accounting skill.
+static func _render_cargo_price_tab(shell: Uw2WorkbenchShell, cmd: Uw2CommandsLogic, state_box: Dictionary, redraw_box: Array) -> void:
+	var b := cmd.b
+	var st := b.st
+	var rows := cmd.cargo_price_table()
+	if rows.is_empty():
+		return
+	var sel_good := int(state_box.get("cargo_sel_good", -1))
+	if sel_good < 0 or not rows.any(func(r: Dictionary) -> bool: return int(r["good"]) == sel_good):
+		sel_good = int(rows[0]["good"])
+	state_box["cargo_sel_good"] = sel_good
+
+	# Summary card: total stock and the coin the whole cargo would fetch at each good's best port.
+	var total_amt := 0
+	var total_val := 0
+	for r in rows:
+		total_amt += int(r["amount"])
+		total_val += int(r["total"])
+	var sum_tp := Uw2WorkbenchShell.make_action_box(6, true)
+	(sum_tp["panel"] as PanelContainer).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var sum_h := HBoxContainer.new(); sum_h.add_theme_constant_override("separation", 12); sum_h.alignment = BoxContainer.ALIGNMENT_CENTER
+	var sum_kgrid := GridContainer.new(); sum_kgrid.columns = 4; sum_kgrid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sum_kgrid.add_theme_constant_override("h_separation", 10)
+	for kp in [
+		["货物品类", "%d 种" % rows.size()],
+		["总箱数", Uw2WorkbenchShell.fmt_num(total_amt)],
+		["最优卖出合计", "%s 金币" % Uw2WorkbenchShell.fmt_num(total_val), true],
+		["行情范围", "仅已到访港口"],
+	]:
+		var k_lbl := Uw2Theme.make_label(str(kp[0]), 12, false, Uw2Theme.INK_MUTED)
+		var k_val := Uw2Theme.make_label(str(kp[1]), 15, true, Uw2Theme.SECTION_GOLD if kp.size() > 2 and bool(kp[2]) else Uw2Theme.INK_DARK)
+		var k_col := VBoxContainer.new(); k_col.add_theme_constant_override("separation", 2)
+		k_col.add_child(k_lbl); k_col.add_child(k_val)
+		sum_kgrid.add_child(k_col)
+	sum_h.add_child(sum_kgrid); sum_tp["box"].add_child(sum_h)
+	shell.body_vbox.add_child(sum_tp["panel"])
+
+	var split := Uw2WorkbenchShell.make_split(0.58)
+
+	# Left: the price table itself.
+	var lp := Uw2WorkbenchShell.make_titled_panel("船载品一览", Uw2WorkbenchShell.make_header_pill("按可卖总价排序", "gold"), false, 0, true, true)
+	var lsc := Uw2WorkbenchShell.make_list_scroll()
+	var lst: VBoxContainer = lsc["list"]
+	var dt := Uw2WorkbenchShell.make_data_table([
+		{"label": "货物"}, {"label": "数量"}, {"label": "最高价港口"}, {"label": "单价"}, {"label": "全部卖出"},
+	], [0.32, 0.11, 0.25, 0.14, 0.18])
+	for r in rows:
+		var g := int(r["good"])
+		var is_sel := g == sel_good
+		var gname := b.goods_name(g)
+		var name_h := HBoxContainer.new(); name_h.add_theme_constant_override("separation", 5)
+		var gico := Uw2UiIcons.make_icon(Uw2UiIcons.commodity_icon(g, gname), 15)
+		gico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		name_h.add_child(gico)
+		var n_lbl := Uw2Theme.make_label(gname, 12, true, Uw2Theme.INK_DARK)
+		n_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		n_lbl.clip_text = true
+		name_h.add_child(n_lbl)
+		if bool(r["specialty"]):
+			var spec_pill := Uw2WorkbenchShell.make_pill("特产", "gold", true)
+			spec_pill.tooltip_text = "此货物是该港口的特产，按特产价收购"
+			spec_pill.size_flags_horizontal = Control.SIZE_SHRINK_END
+			name_h.add_child(spec_pill)
+		var port_lbl := Uw2Theme.make_label(str(r["port_name"]) if int(r["port"]) >= 0 else "无已知港口", 12, false, Uw2Theme.INK_DARK if int(r["port"]) >= 0 else Uw2Theme.INK_MUTED)
+		port_lbl.clip_text = true
+		var row_cells := [
+			name_h,
+			Uw2Theme.make_label("×%d" % int(r["amount"]), 12, false),
+			port_lbl,
+			Uw2Theme.make_label(Uw2WorkbenchShell.fmt_num(int(r["unit"])), 12, false),
+			Uw2Theme.make_label(Uw2WorkbenchShell.fmt_num(int(r["total"])), 12, true, Uw2Theme.SECTION_GOLD),
+		]
+		var rpc: PanelContainer = dt["add_row"].call(row_cells)
+		rpc.mouse_filter = Control.MOUSE_FILTER_STOP
+		rpc.tooltip_text = "%s：在 %s 单价 %s，全部 %d 箱可卖 %s 金币" % [gname, str(r["port_name"]), Uw2WorkbenchShell.fmt_num(int(r["unit"])), int(r["amount"]), Uw2WorkbenchShell.fmt_num(int(r["total"]))]
+		var g_cap := g
+		rpc.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+				state_box["cargo_sel_good"] = g_cap
+				redraw_box[0].call()
+		)
+		if is_sel:
+			rpc.modulate = Color(1.0, 0.95, 0.80)
+	lst.add_child(dt["root"])
+	lp["box"].add_child(lsc["scroll"])
+	(state_box["scroll_refs"] as Dictionary)["cargo_l"] = lsc["scroll"]
+	Uw2WorkbenchShell.restore_scroll_pos(lsc["scroll"], int((state_box["scroll_pos"] as Dictionary).get("cargo_l", 0)))
+	split.add_child(lp["panel"])
+
+	# Right: per-port price ranking for the selected good.
+	var rp := Uw2WorkbenchShell.make_titled_panel("港口单价排行", Uw2WorkbenchShell.make_header_pill(b.goods_name(sel_good), "gold"), true, 6, false, true)
+	var rbox: VBoxContainer = rp["box"]
+	var ranking: Array[Dictionary] = []
+	for p in range(Uw2WorldHelpers.NORMAL_PORTS):
+		if (int(st.port(p).get("region", 0)) & Uw2Flags.PortRegion["VISITED"]) == 0:
+			continue
+		var pv := cmd.good_sell_price_at(sel_good, p)
+		if pv <= 0:
+			continue
+		ranking.append({"port": p, "price": pv})
+	ranking.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x["price"]) > int(y["price"]))
+	if ranking.is_empty():
+		rbox.add_child(Uw2Theme.make_label("尚无已到访港口的行情数据。", 13, false, Uw2Theme.INK_MUTED))
+	else:
+		var top_price := int(ranking[0]["price"])
+		var sel_amt := 0
+		for r in rows:
+			if int(r["good"]) == sel_good: sel_amt = int(r["amount"])
+		rbox.add_child(Uw2Theme.make_label("最高可卖 %s 金币 / 箱 · 舰队共 %d 箱" % [Uw2WorkbenchShell.fmt_num(top_price), sel_amt], 13, true, Uw2Theme.SECTION_GOLD))
+		var rdt := Uw2WorkbenchShell.make_data_table([{"label": "港口"}, {"label": "单价"}, {"label": "对比"}], [0.46, 0.27, 0.27])
+		var shown := 0
+		for rk in ranking:
+			if shown >= 12: break
+			shown += 1
+			var pn := Uw2TextUtil.clean_text(str(st.port(int(rk["port"])).get("name", "")))
+			var pv := int(rk["price"])
+			var diff := pv - top_price
+			var diff_txt := "最高" if diff == 0 else ("低 %d" % -diff)
+			rdt["add_row"].call([
+				Uw2Theme.make_label(pn, 12, shown == 1, Uw2Theme.SECTION_GOLD if shown == 1 else Uw2Theme.INK_DARK),
+				Uw2Theme.make_label(Uw2WorkbenchShell.fmt_num(pv), 12, shown == 1, Uw2Theme.SECTION_GOLD if shown == 1 else Uw2Theme.INK_DARK),
+				Uw2Theme.make_label(diff_txt, 12, false, Uw2Theme.SECTION_GOLD if diff == 0 else Uw2Theme.INK_MUTED),
+			])
+		rbox.add_child(rdt["root"])
+		if ranking.size() > 12:
+			rbox.add_child(Uw2Theme.make_label("…另有 %d 个港口未列出" % (ranking.size() - 12), 11, false, Uw2Theme.INK_MUTED))
+	split.add_child(rp["panel"])
+	shell.body_vbox.add_child(split)
