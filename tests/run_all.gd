@@ -341,6 +341,74 @@ func _run_suite() -> void:
 		var ng := Uw2BattleScene.negotiate_talk_info(ch3_st, msgs, enemy_adm)
 		check(not str(ng.get("text", "")).is_empty(), "Uw2BattleScene.negotiate_talk_info produces valid talk text")
 
+		# Capture modal must rank prizes by shipyard resale value, not by durability / combat stats.
+		var cap_st := Uw2GameState.from_named_world(uw2_world)
+		Uw2NewGame.init_new_game(cap_st, Uw2Rng.new(1))
+		cap_st.set_global("port", 0)
+		var cap_b := Uw2BattleScene.new(sea)
+		var cap_bl := Uw2BuildingsLogic.new(cap_st, cap_st.globals(), msgs, art, ga, Uw2Rng.new(1), ps)
+		var cap_types: Array = cap_st.tables().get("shipTypes", [])
+		var cap_prices: Array = []
+		for ct in cap_types: cap_prices.append(int((ct as Dictionary).get("price", 0)))
+		# Pick the cheapest and the most expensive ship types from the table.
+		var t_cheap := 0; var t_costly := 0
+		for t_i in range(cap_prices.size()):
+			if cap_prices[t_i] < cap_prices[t_cheap]: t_cheap = t_i
+			if cap_prices[t_i] > cap_prices[t_costly]: t_costly = t_i
+		# Park three test prizes in an unused fleet's ship slots: sturdy-but-cheap, worn-but-costly, costly+material bonus.
+		var cap_fl_idx := -1
+		for fk_cap in range(1, Uw2WorldHelpers.TOTAL_FLEETS):
+			var fl_cap := cap_st.fleet(fk_cap)
+			# Only borrow ship slots of a fleet that currently has no active ships; admiral is left untouched.
+			if Uw2WorldHelpers.fleet_ship_count(fl_cap) == 0 and (fl_cap.get("ships", []) as Array).size() >= 3:
+				cap_fl_idx = fk_cap; break
+		check(cap_fl_idx > 0, "Capture ranking test finds an empty fleet to park prize ships")
+		if cap_fl_idx > 0:
+			var cap_free_recs := Uw2WorldHelpers.find_free_ship_records(cap_st)
+			var cap_specs := [
+				{"tid": t_cheap, "dur": 100, "mat": 0},
+				{"tid": t_costly, "dur": 10, "mat": 0},
+				{"tid": t_costly, "dur": 10, "mat": 7},
+			]
+			check(cap_free_recs.size() >= 3, "Capture ranking test has 3 free ship records")
+			var cap_list: Array = []
+			var cap_saved: Array = []
+			for cap_si in range(3):
+				var sv_cap := Uw2WorldHelpers.fleet_ship_slot(cap_st.fleet(cap_fl_idx), cap_si)
+				cap_saved.append(sv_cap.duplicate())
+				var rec := int(cap_free_recs[cap_si])
+				var rs: Dictionary = cap_st.ship(rec)
+				cap_saved.append(rs.duplicate())
+				rs["type"] = int(cap_specs[cap_si]["tid"]); rs["flags"] = int(cap_specs[cap_si]["mat"])
+				sv_cap["ship"] = rec; sv_cap["durability"] = int(cap_specs[cap_si]["dur"]); sv_cap["maxDurability"] = 100
+				sv_cap["flags"] = Uw2Flags.ShipSlotFlag["ACTIVE"]; sv_cap["guns"] = 0; sv_cap["crew"] = 0
+				var b_id := cap_si + 1
+				cap_b.combat.ships[b_id]["slotRef"] = cap_fl_idx * 10 + cap_si + 1
+				cap_list.append(b_id)
+			var cap_entries := Uw2BattleCaptureModal.build_entries(cap_st, cap_b, cap_list)
+			check(cap_entries.size() == 3, "Capture ranking builds one entry per prize ship")
+			# Every entry's resale must equal what the shipyard would actually pay for that slot's ship.
+			var resale_matches_yard := true
+			for ce in cap_entries:
+				var ce_ship: Dictionary = ce["ship"]
+				var yard := int(Uw2FleetRules.calc_ship_resale(ce_ship, cap_st.ship_type(int(ce_ship.get("type", 0))), cap_bl.price_index()) )
+				if int(ce["resale"]) != yard: resale_matches_yard = false
+			check(resale_matches_yard, "Capture entry resale equals shipyard payout (price_index of port 0)")
+			# Expected ranking: costly+bonus > costly(worn) > cheap(sturdy). Durability must not win.
+			check(int(cap_entries[0]["ship"]["flags"]) & Uw2Flags.ShipFlag["MATERIAL_MASK"] == 7, "Capture ranking puts costly ship with material bonus first")
+			check(int(cap_entries[0]["tid"]) == t_costly and int(cap_entries[1]["tid"]) == t_costly and int(cap_entries[2]["tid"]) == t_cheap, "Capture ranking orders by ship type price, not durability")
+			check(int(cap_entries[2]["slot"]["durability"]) == 100 and int(cap_entries[0]["slot"]["durability"]) == 10, "Capture ranking ignores high durability on the cheap ship")
+			for ce_i in range(1, cap_entries.size()):
+				check(int(cap_entries[ce_i - 1]["resale"]) >= int(cap_entries[ce_i]["resale"]), "Capture entry %d resale is non-increasing" % ce_i)
+			check(int(cap_entries[0]["resale"]) > int(cap_entries[1]["resale"]), "Capture ranking rewards material bonus on the same ship type")
+			# Restore the borrowed slots / ship records so later checks are unaffected.
+			for cap_r in range(3):
+				var sv_r := Uw2WorldHelpers.fleet_ship_slot(cap_st.fleet(cap_fl_idx), cap_r)
+				var rec_r := int(sv_r.get("ship", -1))
+				if rec_r >= 0:
+					(cap_st.ship(rec_r) as Dictionary).merge(cap_saved[cap_r * 2 + 1], true)
+				sv_r.merge(cap_saved[cap_r * 2], true)
+
 	var st_salv := Uw2GameState.from_named_world(ga.world_salvador)
 	Uw2NewGame.init_new_game(st_salv, Uw2Rng.new(1))
 	Uw2GaidenFortress.prepare_sea_fortress_enemy_fleet(st_salv, 60)

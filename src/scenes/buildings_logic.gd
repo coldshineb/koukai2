@@ -189,13 +189,7 @@ func ship_price(slot: int) -> int:
 	var sv := Uw2WorldHelpers.hero_or_dock_slot(st, slot)
 	var ship := st.ship(int(sv.get("ship", 0)))
 	var tid := int(ship.get("type", 0)) if ship.get("type", null) != null else 0
-	var base := int(st.ship_type(tid).get("price", 0))
-	@warning_ignore("integer_division")
-	var q := int(base * 4 / 5)
-	@warning_ignore("integer_division")
-	var r := int(base * (int(ship.get("flags", 0)) & Uw2Flags.ShipFlag["MATERIAL_MASK"]) / 10)
-	@warning_ignore("integer_division")
-	return int(((q + r) * (price_index() + 50)) / 100) * 10
+	return Uw2FleetRules.calc_ship_price(ship, st.ship_type(tid), price_index())
 
 func remove_ship(slot: int) -> void:
 	var cs := st.crew_slot(slot)

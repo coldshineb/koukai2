@@ -2,16 +2,19 @@ class_name Uw2BattleCaptureModal
 extends RefCounted
 ## Post-battle Captured Ship Selection & Naming Modal extracted cleanly from Uw2BattleHud.
 
-static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: Uw2BattleScene, cap_list: Array, left: int) -> Array:
-	var max_pick := mini(left, cap_list.size())
-	if max_pick <= 0:
-		return []
+## Builds one display/sort entry per capturable ship, ordered by shipyard resale value (highest first).
+## Resale is estimated with the last-visited port's price index because the hero is at sea;
+## ties are broken by combat worth (durability, guns, propulsion, turning).
+static func build_entries(st: Uw2GameState, b: Uw2BattleScene, cap_list: Array) -> Array[Dictionary]:
 	var cannons := Uw2NameItems.cannon_items(st.is_gaiden)
-	var captains := Uw2WorldHelpers.collect_available_captains(st)
-	var cap_names: Array[String] = []
-	for cid in captains:
-		cap_names.append(Uw2WorldHelpers.person_full_name_by_id(st, int(cid)))
-
+	var port_id := int(st.get_global("port", 0))
+	var eco: Dictionary = st.get_port_economy(port_id)
+	var prices: Array = eco.get("prices", [])
+	var psum := 0
+	for i in range(mini(10, prices.size())):
+		psum += int(prices[i])
+	@warning_ignore("integer_division")
+	var price_idx := int(psum / 10)
 	var entries: Array[Dictionary] = []
 	for i in range(cap_list.size()):
 		var b_id := int(cap_list[i])
@@ -28,13 +31,28 @@ static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: 
 		var tname := Uw2TextUtil.clean_text(str(st.ship(tid + 40).get("name", "")))
 		var c_idx := int(slot.get("flags", 0)) & Uw2Flags.ShipSlotFlag["CANNON_MASK"]
 		var c_name := Uw2TextUtil.clean_text(str(cannons[c_idx])) if (c_idx > 0 and c_idx < cannons.size()) else "无"
+		var resale := Uw2FleetRules.calc_ship_resale(srec, stype, price_idx)
 		entries.append({
 			"orig_idx": i, "slot_ref": slot_ref, "slot": slot, "ship": srec, "type": stype, "tid": tid,
 			"def_name": def_name, "tname": tname, "cap_crew": cap_crew, "c_idx": c_idx, "c_name": c_name,
 			"dur_pct": int(roundf(float(dur) * 100.0 / float(mdur))),
-			"score": float(dur) / float(mdur) * 200.0 + float(dur * 2 + int(slot.get("guns", 0)) * 3 + int(slot.get("propulsion", 0)) + int(slot.get("turn", 0))),
+			"resale": resale, "price_idx": price_idx,
+			"score": float(resale) * 1000.0 + float(dur) / float(mdur) * 200.0 + float(dur * 2 + int(slot.get("guns", 0)) * 3 + int(slot.get("propulsion", 0)) + int(slot.get("turn", 0))),
 		})
 	entries.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return float(x["score"]) > float(y["score"]))
+	return entries
+
+static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: Uw2BattleScene, cap_list: Array, left: int) -> Array:
+	var max_pick := mini(left, cap_list.size())
+	if max_pick <= 0:
+		return []
+	var captains := Uw2WorldHelpers.collect_available_captains(st)
+	var cap_names: Array[String] = []
+	for cid in captains:
+		cap_names.append(Uw2WorldHelpers.person_full_name_by_id(st, int(cid)))
+
+	var entries := build_entries(st, b, cap_list)
+	var price_idx := int(entries[0]["price_idx"]) if not entries.is_empty() else 0
 
 	var picked_order: Array[int] = []
 	var custom_names: Dictionary = {}
@@ -52,6 +70,7 @@ static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: 
 
 	var sum_lbl := Uw2Theme.make_label("", 13, false, Uw2Theme.INK_MUTED)
 	sum_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sum_lbl.tooltip_text = "按船坞回收价排序（含材质加成，参照最近停靠港口物价 %d）\n回收价 = 船型底价×八成 + 材质加成，再按物价折算，船坞收船付一半" % price_idx
 	var btn_auto := Button.new(); btn_auto.text = "择优全选"; Uw2WorkbenchShell.style_btn(btn_auto, false, true)
 	var btn_clr := Button.new(); btn_clr.text = "清空"; Uw2WorkbenchShell.style_btn(btn_clr, false, true)
 	shell.toolbar_box.add_child(sum_lbl); shell.toolbar_box.add_child(btn_auto); shell.toolbar_box.add_child(btn_clr)
@@ -80,7 +99,10 @@ static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: 
 
 	render_all[0] = func() -> void:
 		var saved_v := (sc_l["scroll"] as ScrollContainer).scroll_vertical
-		sum_lbl.text = "缴获 %d · 已选 %d/%d" % [entries.size(), picked_order.size(), max_pick]
+		var picked_val := 0
+		for ent_p in entries:
+			if picked_order.has(int(ent_p["orig_idx"])): picked_val += int(ent_p["resale"])
+		sum_lbl.text = "缴获 %d · 已选 %d/%d · 回收约 %s 金币" % [entries.size(), picked_order.size(), max_pick, Uw2WorkbenchShell.fmt_num(picked_val)]
 		btn_ok.text = "确认收编 (%d)" % picked_order.size()
 		btn_ok.disabled = picked_order.is_empty()
 		btn_auto.disabled = picked_order.size() >= max_pick
@@ -118,7 +140,7 @@ static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: 
 			tm.add_child(title_lbl)
 			if is_p: tm.add_child(Uw2WorkbenchShell.make_pill("#%d" % (ord_i + 1), "gold"))
 			tv.add_child(tm)
-			tv.add_child(Uw2Theme.make_label("耐久 %d/%d  炮 %d" % [int(sl.get("durability", 0)), int(sl.get("maxDurability", 0)), int(sl.get("guns", 0))], 11, false, Uw2Theme.INK_MUTED))
+			tv.add_child(Uw2Theme.make_label("回收 %s  ·  耐久 %d/%d  炮 %d" % [Uw2WorkbenchShell.fmt_num(int(ent["resale"])), int(sl.get("durability", 0)), int(sl.get("maxDurability", 0)), int(sl.get("guns", 0))], 11, false, Uw2Theme.INK_MUTED))
 			var pb := Button.new(); pb.text = "已选" if is_p else "收编"; pb.disabled = (not is_p) and full
 			pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER; pb.custom_minimum_size = Vector2(52, 26)
 			Uw2WorkbenchShell.style_btn(pb, is_p, true)
@@ -197,7 +219,11 @@ static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: 
 		s_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		s_grid.add_theme_constant_override("h_separation", 16)
 		s_grid.add_theme_constant_override("v_separation", 8)
+		var mat_v := int(f_sh.get("flags", 0)) & Uw2Flags.ShipFlag["MATERIAL_MASK"]
+		var mat_name := "无加成" if mat_v == 0 else ("加价 %d0%%" % mat_v)
 		for kv_pair in [
+			["船坞回收价", "%s 金币" % Uw2WorkbenchShell.fmt_num(int(focus_ent["resale"]))],
+			["船身材质", mat_name],
 			["配备火炮", ("%s %d/%d 门" % [str(focus_ent["c_name"]), int(f_sl.get("guns", 0)), int(f_sh.get("maxGuns", 0))]) if int(focus_ent["c_idx"]) > 0 else "无火炮"],
 			["最大载货", str(int(f_sh.get("maxCargo", 0)))],
 			["转向", "%d / %d" % [int(f_sl.get("turn", 0)), int(f_ty.get("turn", 0))]],
