@@ -3687,6 +3687,7 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 
 	# Story Log records authentic location/speaker/dialogue lines and persists through save/restore.
 	var sl_st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(bs_raw["state"]))
+	var sl_before := (sl_st.runtime().get("storyLogs", []) as Array).size()
 	var sl_adapter := Uw2StoryAdapter.new(sl_st)
 	var sl_mock := MockStoryHost.new()
 	var sl_runner := Uw2StoryRunner.new(sl_adapter, sl_mock)
@@ -3704,10 +3705,11 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 	var sl_restored := Uw2GameState.from_named_world(sl_snap)
 	var sl_arr: Array = sl_restored.runtime().get("storyLogs", [])
 	check(
-		sl_arr.size() == 2
-		and str((sl_arr[0] as Dictionary).get("where", "")).contains("住宅")
-		and ((sl_arr[0] as Dictionary).get("lines", []) as Array).size() == 2
-		and ((sl_arr[1] as Dictionary).get("lines", []) as Array).size() == 2,
+		sl_before > 0
+		and sl_arr.size() == sl_before + 2
+		and str((sl_arr[sl_before] as Dictionary).get("where", "")).contains("住宅")
+		and ((sl_arr[sl_before] as Dictionary).get("lines", []) as Array).size() == 2
+		and ((sl_arr[sl_before + 1] as Dictionary).get("lines", []) as Array).size() == 2,
 		"Uw2StoryRunner records every triggered story event verbatim into runtime.storyLogs across save/restore"
 	)
 	var sl_port := Uw2PortScene.new(sl_restored, art, msgs, null, Uw2Rng.new(1))
@@ -3719,6 +3721,35 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 	check(sl_texts.has("剧情回顾") and sl_texts.has("第一句剧情台词。") and sl_texts.has("第二句剧情台词。"), "Uw2InfoModal renders 剧情回顾 tab with recorded dialogue lines")
 	if is_instance_valid(sl_info):
 		sl_info.close()
+	await process_frame
+
+	# Verify Uw2WorkbenchShell.set_scroll_key isolates per-item scroll positions across redraws & tab switches.
+	var sk_sh := Uw2WorkbenchShell.new("滚动测试", "md")
+	host.add_child(sk_sh)
+	var sk_sc1 := ScrollContainer.new()
+	Uw2WorkbenchShell.set_scroll_key(sk_sc1, "k:item1")
+	var sk_vb1 := VBoxContainer.new(); sk_vb1.custom_minimum_size = Vector2(200, 1200)
+	sk_sc1.add_child(sk_vb1)
+	sk_sh.body_vbox.add_child(sk_sc1)
+	await process_frame
+	sk_sc1.scroll_vertical = 150
+	sk_sh.clear_body()
+	var sk_sc2 := ScrollContainer.new()
+	Uw2WorkbenchShell.set_scroll_key(sk_sc2, "k:item2")
+	var sk_vb2 := VBoxContainer.new(); sk_vb2.custom_minimum_size = Vector2(200, 1200)
+	sk_sc2.add_child(sk_vb2)
+	sk_sh.body_vbox.add_child(sk_sc2)
+	await process_frame; await process_frame
+	var sk_item2_v := sk_sc2.scroll_vertical
+	sk_sh.clear_body()
+	var sk_sc1b := ScrollContainer.new()
+	Uw2WorkbenchShell.set_scroll_key(sk_sc1b, "k:item1")
+	var sk_vb1b := VBoxContainer.new(); sk_vb1b.custom_minimum_size = Vector2(200, 1200)
+	sk_sc1b.add_child(sk_vb1b)
+	sk_sh.body_vbox.add_child(sk_sc1b)
+	await process_frame; await process_frame
+	check(sk_item2_v == 0 and sk_sc1b.scroll_vertical == 150, "Uw2WorkbenchShell.set_scroll_key keeps independent per-item scroll positions across redraws")
+	sk_sh.close()
 	await process_frame
 
 	viewport.queue_free()

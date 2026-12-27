@@ -882,17 +882,11 @@ func _open_presets_modal() -> void:
 	sh.footer_right.add_child(load_btn)
 	sh.footer_bar.visible = true
 
-	var state_box := { "tab": PRESET_HERO_TABS[0]["key"], "selected_id": "", "scroll_ref": null, "scroll_v": 0, "prev_tab": "" }
+	var state_box := { "tab": PRESET_HERO_TABS[0]["key"], "selected_id": "" }
 
 	var sync_presets := [Callable()]
 	sh.bind_cleanup(sync_presets)
 	sync_presets[0] = func() -> void:
-		if is_instance_valid(state_box["scroll_ref"]):
-			state_box["scroll_v"] = (state_box["scroll_ref"] as ScrollContainer).scroll_vertical
-		state_box["scroll_ref"] = null
-		if str(state_box["prev_tab"]) != str(state_box["tab"]):
-			state_box["scroll_v"] = 0
-			state_box["prev_tab"] = str(state_box["tab"])
 		var cur_tab: Dictionary = PRESET_HERO_TABS[0]
 		var tab_specs := []
 		for t in PRESET_HERO_TABS:
@@ -964,8 +958,7 @@ func _open_presets_modal() -> void:
 		if filtered.is_empty():
 			list.add_child(Uw2WorkbenchShell.make_empty_box("暂无该主角的预制章节"))
 		lp["root"].add_child(ls["scroll"])
-		state_box["scroll_ref"] = ls["scroll"]
-		Uw2WorkbenchShell.restore_scroll_pos(ls["scroll"], int(state_box["scroll_v"]))
+		Uw2WorkbenchShell.set_scroll_key(ls["scroll"], "preset:%s:l" % str(state_box["tab"]))
 		load_btn.disabled = selected_item.is_empty()
 
 		var rp := Uw2WorkbenchShell.make_pane("节点详情", 0.54)

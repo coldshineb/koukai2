@@ -70,6 +70,7 @@ var _tab_buttons: Array[Button] = []
 var _pref_modal_size: Vector2 = Vector2(1020, 648)
 var _modal_size_key: String = "wide"
 var _scroll_mem: Dictionary = {}
+var _scroll_keyed_mem: Dictionary = {}
 var _scroll_scope: String = "__default__"
 var _scroll_saved_pass: bool = false
 var _scroll_restore_queued: bool = false
@@ -752,12 +753,16 @@ func set_toast(text: String, ok: bool = true) -> void:
 func set_banner_visible(vis: bool) -> void:
 	banner_panel.visible = vis
 
+static func set_scroll_key(sc: ScrollContainer, key: String) -> void:
+	if sc != null and is_instance_valid(sc) and not key.is_empty():
+		sc.set_meta("uw2_scroll_key", key)
+
 func set_scroll_scope(scope: String) -> void:
 	var next_scope := scope if not scope.is_empty() else "__default__"
 	if next_scope == _scroll_scope:
 		return
 	if not _scroll_saved_pass and body_vbox != null and body_vbox.get_child_count() > 0:
-		save_subtree_scrolls(body_vbox, _scroll_mem, _scroll_scope)
+		save_subtree_scrolls(body_vbox, _scroll_mem, _scroll_scope, _scroll_keyed_mem)
 		_scroll_saved_pass = true
 		call_deferred("_clear_scroll_saved_pass")
 	_scroll_scope = next_scope
@@ -826,7 +831,7 @@ func set_tabs(specs: Array, compact_tab: bool = false) -> void:
 
 func clear_body() -> void:
 	if not _scroll_saved_pass and body_vbox.get_child_count() > 0:
-		save_subtree_scrolls(body_vbox, _scroll_mem, _scroll_scope)
+		save_subtree_scrolls(body_vbox, _scroll_mem, _scroll_scope, _scroll_keyed_mem)
 	_scroll_saved_pass = true
 	_scroll_restore_gen += 1
 	_auto_locked_body = false
@@ -843,14 +848,25 @@ func _finish_scroll_restore() -> void:
 	_scroll_saved_pass = false
 	var scope := _scroll_scope
 	var gen := _scroll_restore_gen
-	apply_subtree_scrolls(body_vbox, _scroll_mem, scope)
-	if not is_inside_tree() or not _scroll_mem.has(scope):
+	apply_subtree_scrolls(body_vbox, _scroll_mem, scope, _scroll_keyed_mem)
+	if not is_inside_tree():
 		return
 	var any_nonzero := false
-	for v in _scroll_mem[scope]:
-		if (v as Vector2i).x > 0 or (v as Vector2i).y > 0:
-			any_nonzero = true
-			break
+	if _scroll_mem.has(scope):
+		for v in _scroll_mem[scope]:
+			if (v as Vector2i).x > 0 or (v as Vector2i).y > 0:
+				any_nonzero = true
+				break
+	if not any_nonzero and not _scroll_keyed_mem.is_empty():
+		var cur_scs: Array[ScrollContainer] = []
+		collect_scroll_containers(body_vbox, cur_scs)
+		for sc in cur_scs:
+			var sk := str(sc.get_meta("uw2_scroll_key", ""))
+			if not sk.is_empty() and _scroll_keyed_mem.has(sk):
+				var kv: Vector2i = _scroll_keyed_mem[sk]
+				if kv.x > 0 or kv.y > 0:
+					any_nonzero = true
+					break
 	if not any_nonzero:
 		return
 	var self_ref: WeakRef = weakref(self)
@@ -859,7 +875,7 @@ func _finish_scroll_restore() -> void:
 		tree.process_frame.connect(func() -> void:
 			var sh := self_ref.get_ref() as Uw2WorkbenchShell
 			if sh != null and not sh.is_queued_for_deletion() and sh.is_inside_tree() and gen == sh._scroll_restore_gen and sh._scroll_scope == scope:
-				apply_subtree_scrolls(sh.body_vbox, sh._scroll_mem, scope)
+				apply_subtree_scrolls(sh.body_vbox, sh._scroll_mem, scope, sh._scroll_keyed_mem)
 		, CONNECT_ONE_SHOT)
 
 static func collect_scroll_containers(root: Node, out: Array[ScrollContainer]) -> void:
@@ -870,29 +886,45 @@ static func collect_scroll_containers(root: Node, out: Array[ScrollContainer]) -
 	for ch in root.get_children():
 		collect_scroll_containers(ch, out)
 
-static func save_subtree_scrolls(root: Node, mem: Dictionary, scope: String) -> void:
+static func save_subtree_scrolls(root: Node, mem: Dictionary, scope: String, keyed_mem: Dictionary = {}) -> void:
 	var scs: Array[ScrollContainer] = []
 	collect_scroll_containers(root, scs)
 	if scs.is_empty():
 		return
 	var vals: Array[Vector2i] = []
 	for sc in scs:
-		vals.append(Vector2i(sc.scroll_horizontal, sc.scroll_vertical))
-	mem[scope] = vals
+		var pos := Vector2i(sc.scroll_horizontal, sc.scroll_vertical)
+		var sk := str(sc.get_meta("uw2_scroll_key", ""))
+		if not sk.is_empty():
+			keyed_mem[sk] = pos
+		else:
+			vals.append(pos)
+	if not vals.is_empty():
+		mem[scope] = vals
 
-static func apply_subtree_scrolls(root: Node, mem: Dictionary, scope: String) -> void:
-	if root == null or not is_instance_valid(root) or not mem.has(scope):
+static func apply_subtree_scrolls(root: Node, mem: Dictionary, scope: String, keyed_mem: Dictionary = {}) -> void:
+	if root == null or not is_instance_valid(root):
 		return
-	var vals: Array = mem[scope]
 	var scs: Array[ScrollContainer] = []
 	collect_scroll_containers(root, scs)
-	var n := mini(scs.size(), vals.size())
-	for i in range(n):
-		var v: Vector2i = vals[i]
-		var sc := scs[i]
-		if is_instance_valid(sc):
-			sc.scroll_horizontal = v.x
-			sc.scroll_vertical = v.y
+	if scs.is_empty():
+		return
+	var vals: Array = mem.get(scope, [])
+	var u_idx := 0
+	for sc in scs:
+		if not is_instance_valid(sc):
+			continue
+		var sk := str(sc.get_meta("uw2_scroll_key", ""))
+		if not sk.is_empty():
+			var kv: Vector2i = keyed_mem.get(sk, Vector2i.ZERO)
+			sc.scroll_horizontal = kv.x
+			sc.scroll_vertical = kv.y
+		else:
+			if u_idx < vals.size():
+				var v: Vector2i = vals[u_idx]
+				sc.scroll_horizontal = v.x
+				sc.scroll_vertical = v.y
+			u_idx += 1
 
 static func restore_subtree_scrolls(root: Control, mem: Dictionary, scope: String) -> void:
 	if root == null or not is_instance_valid(root) or not mem.has(scope):

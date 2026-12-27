@@ -33,8 +33,6 @@ static func run_info_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Call
 		"disc_idx": 0,
 		"story_idx": 0,
 		"wage_notice": {},
-		"scroll_refs": {},
-		"scroll_pos": {},
 		"prev_ship_bars": {},
 		"prev_person_bars": {},
 	}
@@ -47,12 +45,6 @@ static func run_info_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Call
 	var redraw_box := [Callable()]
 	shell.bind_cleanup(redraw_box)
 	var redraw := func() -> void:
-		var srefs: Dictionary = state_box["scroll_refs"]
-		var spos: Dictionary = state_box["scroll_pos"]
-		for sk in srefs.keys():
-			if is_instance_valid(srefs[sk]):
-				spos[sk] = (srefs[sk] as ScrollContainer).scroll_vertical
-		srefs.clear()
 		if bool(is_disabled.call(int(state_box["tab"]))):
 			state_box["tab"] = 0 if bool(has_ships.call()) else 1
 		shell.set_toast("")
@@ -405,8 +397,7 @@ static func _render_fleet_and_cargo_tab(shell: Uw2WorkbenchShell, cmd: Uw2Comman
 			redraw_box[0].call()
 		lst.add_child(Uw2WorkbenchShell.make_ship_list_row(b.art, int(sh.get("type", 0)), Uw2TextUtil.clean_text(str(sh.get("name", ""))), i == 0, sub_s, "余 %d" % free_c, i == int(state_box["ship_slot"]), select_ship, durability, Uw2Theme.INK_MUTED, true))
 	lp_tp["box"].add_child(sc["scroll"])
-	(state_box["scroll_refs"] as Dictionary)["fleet_l"] = sc["scroll"]
-	Uw2WorkbenchShell.restore_scroll_pos(sc["scroll"], int((state_box["scroll_pos"] as Dictionary).get("fleet_l", 0)))
+	Uw2WorkbenchShell.set_scroll_key(sc["scroll"], "info:fleet:l")
 
 	var rp := Uw2WorkbenchShell.make_pane("", 1.22 if compact_fl else 1.48)
 	var rsc := ScrollContainer.new()
@@ -419,8 +410,8 @@ static func _render_fleet_and_cargo_tab(shell: Uw2WorkbenchShell, cmd: Uw2Comman
 		_append_ship_detail_cards(rcol, cmd, state_box, int(slots[int(state_box["ship_slot"])]), redraw_box)
 	rcol.add_child(_build_fleet_cargo_summary_card(cmd, cargo, state_box, redraw_box))
 	rp["root"].add_child(rsc)
-	(state_box["scroll_refs"] as Dictionary)["fleet_r"] = rsc
-	Uw2WorkbenchShell.restore_scroll_pos(rsc, int((state_box["scroll_pos"] as Dictionary).get("fleet_r", 0)))
+	var fleet_r_key := "info:fleet:r:%d" % (int(slots[int(state_box["ship_slot"])]) if not slots.is_empty() else -1)
+	Uw2WorkbenchShell.set_scroll_key(rsc, fleet_r_key)
 	split.add_child(lp_tp["panel"]); split.add_child(rp["root"]); shell.body_vbox.add_child(split)
 
 static func make_person_list(cmd: Uw2CommandsLogic, pids: Array, selected: int, on_select: Callable, show_loyalty := false) -> ScrollContainer:
@@ -526,8 +517,7 @@ static func _render_person_tab(shell: Uw2WorkbenchShell, cmd: Uw2CommandsLogic, 
 		redraw_box[0].call()
 	, true)
 	lp["root"].add_child(scroll)
-	(state_box["scroll_refs"] as Dictionary)["person_l"] = scroll
-	Uw2WorkbenchShell.restore_scroll_pos(scroll, int((state_box["scroll_pos"] as Dictionary).get("person_l", 0)))
+	Uw2WorkbenchShell.set_scroll_key(scroll, "info:person:l")
 
 	var pi := cmd.person_info(pid, 1)
 	var meta: Dictionary = pi["meta"]
@@ -664,8 +654,7 @@ static func _render_discoveries_tab(shell: Uw2WorkbenchShell, cmd: Uw2CommandsLo
 		Uw2WorkbenchShell.fill_row_card_lr(btn, str(rec.get("name", "")))
 		lst.add_child(btn)
 	lp["root"].add_child(sc["scroll"])
-	(state_box["scroll_refs"] as Dictionary)["disc_l"] = sc["scroll"]
-	Uw2WorkbenchShell.restore_scroll_pos(sc["scroll"], int((state_box["scroll_pos"] as Dictionary).get("disc_l", 0)))
+	Uw2WorkbenchShell.set_scroll_key(sc["scroll"], "info:disc:l")
 
 	var ab := Uw2WorkbenchShell.make_titled_panel("发现物详情", null, true, 10)
 	var bx: VBoxContainer = ab["box"]
@@ -776,6 +765,7 @@ static func _render_story_log_tab(shell: Uw2WorkbenchShell, cmd: Uw2CommandsLogi
 	(lp["panel"] as PanelContainer).size_flags_stretch_ratio = 0.72
 	var lsc := Uw2WorkbenchShell.make_list_scroll()
 	var l_scroll: ScrollContainer = lsc["scroll"]
+	Uw2WorkbenchShell.set_scroll_key(l_scroll, "info:story:l")
 	if compact_sl:
 		l_scroll.set_meta("uw2_keep_scroll_height", true)
 		l_scroll.custom_minimum_size.y = 140.0
@@ -799,8 +789,6 @@ static func _render_story_log_tab(shell: Uw2WorkbenchShell, cmd: Uw2CommandsLogi
 			sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		lst.add_child(rbtn)
 	lp["box"].add_child(l_scroll)
-	(state_box["scroll_refs"] as Dictionary)["story_l"] = l_scroll
-	Uw2WorkbenchShell.restore_scroll_pos(l_scroll, int((state_box["scroll_pos"] as Dictionary).get("story_l", 0)))
 
 	var sel_ev: Dictionary = items[sel_idx]
 	var chap_num := int(sel_ev.get("chap", 0))
@@ -810,6 +798,7 @@ static func _render_story_log_tab(shell: Uw2WorkbenchShell, cmd: Uw2CommandsLogi
 	Uw2WorkbenchShell._set_panel_padding(rp["body_pad"], Vector2i(14, 12))
 	var rsc := Uw2WorkbenchShell.make_list_scroll(8)
 	var r_scroll: ScrollContainer = rsc["scroll"]
+	Uw2WorkbenchShell.set_scroll_key(r_scroll, "info:story:r:%d" % sel_idx)
 	if compact_sl:
 		r_scroll.set_meta("uw2_keep_scroll_height", true)
 		r_scroll.custom_minimum_size.y = 180.0
@@ -833,8 +822,6 @@ static func _render_story_log_tab(shell: Uw2WorkbenchShell, cmd: Uw2CommandsLogi
 		if li < lines.size() - 1:
 			r_list.add_child(Uw2WorkbenchShell.make_dashed_divider())
 	rp["box"].add_child(r_scroll)
-	(state_box["scroll_refs"] as Dictionary)["story_r"] = r_scroll
-	Uw2WorkbenchShell.restore_scroll_pos(r_scroll, int((state_box["scroll_pos"] as Dictionary).get("story_r", 0)))
 
 	split.add_child(lp["panel"])
 	split.add_child(rp["panel"])

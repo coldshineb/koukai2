@@ -9,7 +9,7 @@ static func run_belongings(parent: Control, cmd: Uw2CommandsLogic, on_panels: Ca
 	shell.set_banner_visible(false)
 	parent.add_child(shell)
 
-	var state_box := {"sel_idx": 0, "notice": "", "list_scroll_ref": null, "list_scroll_v": 0}
+	var state_box := {"sel_idx": 0, "notice": ""}
 	shell.set_callbacks(func() -> void:
 		shell.close()
 		if on_panels.is_valid(): on_panels.call()
@@ -19,9 +19,6 @@ static func run_belongings(parent: Control, cmd: Uw2CommandsLogic, on_panels: Ca
 	var redraw_box := [Callable()]
 	shell.bind_cleanup(redraw_box)
 	var redraw := func() -> void:
-		if is_instance_valid(state_box["list_scroll_ref"]):
-			state_box["list_scroll_v"] = (state_box["list_scroll_ref"] as ScrollContainer).scroll_vertical
-		state_box["list_scroll_ref"] = null
 		shell.clear_body()
 		shell.set_toast("")
 		var item_ids := Uw2WorldHelpers.inventory_items(st)
@@ -75,8 +72,7 @@ static func run_belongings(parent: Control, cmd: Uw2CommandsLogic, on_panels: Ca
 			row_opts["star"] = eq
 			lst.add_child(Uw2WorkbenchShell.make_entity_row(row_opts))
 		lp["box"].add_child(sc["scroll"])
-		state_box["list_scroll_ref"] = sc["scroll"]
-		Uw2WorkbenchShell.restore_scroll_pos(sc["scroll"], int(state_box["list_scroll_v"]))
+		Uw2WorkbenchShell.set_scroll_key(sc["scroll"], "belongings:l")
 
 		var sel := int(item_ids[int(state_box["sel_idx"])])
 		var item := st.get_item(sel)

@@ -32,7 +32,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t_start := Time.get_ticks_msec()
-	var ok := _build_all()
+	var ok := await _build_all()
 	var elapsed := float(Time.get_ticks_msec() - t_start) / 1000.0
 	if ok:
 		print("[build_presets] Done in %.2fs" % elapsed)
@@ -40,6 +40,153 @@ func _run() -> void:
 	else:
 		push_error("[build_presets] Failed")
 		call_deferred("quit", 1)
+
+class _PresetStoryHost:
+	extends RefCounted
+	var story_fallback_speaker: String = ""
+	var harbor_check: bool = false
+	func open_window(_w: int) -> void: pass
+	func close_window(_w: int) -> void: pass
+	func clear_window_text(_w: int) -> void: pass
+	func select_window(_w: int) -> void: pass
+	func draw_face(_f: int, _w: int) -> void: pass
+	func show_text(_t: String) -> void: pass
+	func show_blackout_text(_t: String) -> void: pass
+	func wait_key() -> void: pass
+	func select_menu(_opts: Array) -> int: return 0
+	func confirm_yes_no() -> bool: return true
+	func play_music(_s: int, _g: bool = false) -> void: pass
+	func show_picture(_p: int) -> void: pass
+	func sleep(_t: int) -> void: pass
+	func screen_op(_m: int) -> void: pass
+	func refresh_panels() -> void: pass
+	func close_all_pictures() -> void: pass
+	func resume_fleet(_k: int) -> void: pass
+	func recalc_fleet_strength() -> void: pass
+	func run_duel(_p: int, _h = null) -> int: return 1
+	func launch_sea_fortress_battle() -> int: return 1
+	func trigger_ending(_e = 0) -> void: pass
+	func set_gaiden_harbor_check(v: bool) -> void: harbor_check = v
+	func cleanup() -> void: pass
+
+static func _replay_story_sig(st: Uw2GameState) -> String:
+	var rt_s: Dictionary = st.runtime().get("story", {})
+	return JSON.stringify([st.globals().get("heroChap"), st.globals().get("heroSec"), rt_s.get("hero", {})])
+
+static func _advance_replay_day(g: Dictionary, days: int) -> void:
+	var d := int(g.get("day", 0)) + days
+	var m := int(g.get("month", 0))
+	var y := int(g.get("year", 0))
+	while d >= 28:
+		d -= 28
+		m += 1
+		if m >= 12:
+			m = 0
+			y += 1
+	g["day"] = d
+	g["month"] = m
+	g["year"] = y
+
+func _replay_hero_story_logs(seed_world: Dictionary, hero_def: Dictionary, ga: Uw2GaidenAssets) -> Array:
+	var hero_id := int(hero_def["heroId"])
+	var st := Uw2GameState.from_named_world(seed_world.duplicate(true))
+	var g := st.globals()
+	g["hero"] = hero_id
+	g["options"] = int(g.get("options", 0)) | int(Uw2Flags.OptionFlag["SCENARIO"])
+	Uw2NewGame.init_new_game(st, Uw2Rng.new(100 + hero_id), _map_nodes)
+	var home_port := int(Uw2WorldHelpers.hero_fleet(st).get("homePort", 0))
+	var host := _PresetStoryHost.new()
+	var runner := Uw2StoryRunner.new(Uw2StoryAdapter.new(st, ga), host)
+	var doc := runner.load_story_doc(hero_id + 1)
+	var chapters: Array = doc.get("chapters", [])
+	var extra_ports: Array[int] = [home_port, 0, 1, 2, 3, 4, 8, 10, 11, 24, 26, 29, 30, 33, 35, 48, 49, 55, 65, 86, 97, 98]
+	var time_phases := [24, 66, 36, 48, 60, 0, 12]
+	var kept_logs: Array = []
+	var seen_lines := {}
+	var seen_sigs := {}
+	seen_sigs[_replay_story_sig(st)] = true
+
+	for target_c in range(chapters.size()):
+		var ch_o: Variant = chapters[target_c]
+		if not (ch_o is Dictionary):
+			continue
+		var secs: Array = (ch_o as Dictionary).get("sections", [])
+		if int(g.get("heroChap", 0)) < target_c:
+			g["heroChap"] = target_c
+			g["heroSec"] = 0
+			Uw2StoryProgress.clear_chapter_flags(st.runtime()["story"]["hero"])
+		_apply_story_prerequisites(st, hero_def, target_c)
+		for target_s in range(secs.size()):
+			if not (secs[target_s] is Dictionary):
+				continue
+			if int(g.get("heroChap", 0)) > target_c:
+				break
+			if int(g.get("heroChap", 0)) == target_c and int(g.get("heroSec", 0)) < target_s:
+				g["heroSec"] = target_s
+			var sec_steps := 0
+			while sec_steps < 12 and int(g.get("heroChap", 0)) == target_c and int(g.get("heroSec", 0)) == target_s:
+				var sec_o: Dictionary = secs[target_s]
+				var trs: Array = sec_o.get("triggers", [])
+				var progressed := false
+				for phase in range(3):
+					if progressed:
+						break
+					var hours := [int(g.get("time", 24))] if phase == 0 else time_phases
+					if phase == 2:
+						var hi := st.get_hero_data()
+						hi["adventureFame"] = maxi(int(hi.get("adventureFame", 0)), 50000)
+						hi["tradeFame"] = maxi(int(hi.get("tradeFame", 0)), 50000)
+						hi["pirateFame"] = maxi(int(hi.get("pirateFame", 0)), 50000)
+						hi["rank"] = maxi(int(hi.get("rank", 0)), 8)
+						Uw2WorldHelpers.set_hero_money(st, maxi(int(g.get("money", 0)), 2000000))
+						var nobles: Array = st.tables().get("nobles", [])
+						for nb_v in nobles:
+							if nb_v is Dictionary:
+								(nb_v as Dictionary)["flags"] = int((nb_v as Dictionary).get("flags", 0)) | 16
+						_advance_replay_day(g, 15)
+					for hr in hours:
+						if progressed:
+							break
+						g["time"] = hr
+						for tr_v in trs:
+							if progressed:
+								break
+							var tr: Dictionary = tr_v
+							var tp := int(tr["port"])
+							var tb := int(tr["building"])
+							var p_list: Array = extra_ports if tp == 0xA3 else [tp]
+							for ep_v in p_list:
+								var ep := int(ep_v)
+								if ep < 0xA0:
+									g["port"] = ep
+								var eb := 1 if tb == 0xFF else tb
+								if not runner.check_trigger(Uw2StoryAdapter.ENV_HERO, ep, eb):
+									continue
+								var before := _replay_story_sig(st)
+								st.runtime()["storyLogs"] = []
+								host.harbor_check = false
+								await runner.run_matched()
+								if host.harbor_check and ep < 0xA0:
+									host.harbor_check = false
+									if runner.check_trigger(Uw2StoryAdapter.ENV_HERO, ep, 0x13):
+										await runner.run_matched()
+								var after := _replay_story_sig(st)
+								var new_evs: Array = st.runtime().get("storyLogs", [])
+								if after != before and not seen_sigs.has(after):
+									seen_sigs[after] = true
+									for nev in new_evs:
+										var d: Dictionary = (nev as Dictionary).duplicate(true)
+										var ls := JSON.stringify(d.get("lines", []))
+										if not seen_lines.has(ls):
+											seen_lines[ls] = true
+											d["_sec"] = target_s
+											kept_logs.append(d)
+									progressed = true
+									sec_steps += 1
+									break
+				if not progressed:
+					break
+	return kept_logs
 
 func _hero_defs() -> Array:
 	var sf := Uw2Flags.SkillFlag
@@ -1198,6 +1345,7 @@ func _build_all() -> bool:
 	var gaiden_miranda := Uw2WorldSeed.expand_gaiden_world(uw2_seed, raw_miranda)
 	var gaiden_salvador := Uw2WorldSeed.expand_gaiden_start(gaiden_miranda, raw_salvador)
 
+	var ga := Uw2GaidenAssets.new()
 	var generated_files := {"index.json": true}
 	var index_entries: Array = []
 
@@ -1206,6 +1354,7 @@ func _build_all() -> bool:
 		var seed_world: Dictionary = uw2_seed
 		if is_gaiden:
 			seed_world = gaiden_miranda if int(hero_def["heroId"]) == 0 else gaiden_salvador
+		var hero_story_logs: Array = await _replay_hero_story_logs(seed_world, hero_def, ga)
 		var story_doc: Variant = Uw2Assets.load_json(str(hero_def["storyFile"]))
 		if not (story_doc is Dictionary):
 			push_error("Failed to load " + str(hero_def["storyFile"]))
@@ -1399,6 +1548,19 @@ func _build_all() -> bool:
 						if int(pv.get("loyalty", 0)) < 85:
 							pv["loyalty"] = 90
 				Uw2WorldHelpers.update_fleet_strength(fl)
+
+			var preset_sec := int(meta["sec"]) if meta.has("sec") else 0
+			var prior_logs: Array = []
+			for lv in hero_story_logs:
+				var ev: Dictionary = lv
+				var ev_ch := int(ev.get("chap", 0))
+				var ev_sec := int(ev.get("_sec", 0))
+				if ev_ch <= chap_no or (ev_ch == chap_no + 1 and ev_sec < preset_sec):
+					var clean_ev := ev.duplicate(true)
+					clean_ev.erase("_sec")
+					prior_logs.append(clean_ev)
+			if not prior_logs.is_empty():
+				st.runtime()["storyLogs"] = prior_logs
 
 			var snap := st.capture_named_state()
 			var save_state := Uw2SaveFormat.save_state_from_named_world(snap)

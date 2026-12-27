@@ -24,16 +24,10 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 
 	var sel_entries := []
 	for _i in range(cats.size()): sel_entries.append(0)
-	var state_box := {"cat": 0, "tip_filter": "", "scroll_ref": null, "scroll_v": 0, "prev_cat": -1}
+	var state_box := {"cat": 0, "tip_filter": ""}
 	var redraw_box := [Callable()]
 	shell.bind_cleanup(redraw_box)
 	var redraw := func() -> void:
-		if is_instance_valid(state_box["scroll_ref"]):
-			state_box["scroll_v"] = (state_box["scroll_ref"] as ScrollContainer).scroll_vertical
-		state_box["scroll_ref"] = null
-		if int(state_box["prev_cat"]) != int(state_box["cat"]):
-			state_box["scroll_v"] = 0
-			state_box["prev_cat"] = int(state_box["cat"])
 		if cats.is_empty():
 			shell.clear_body()
 			return
@@ -111,8 +105,7 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 			btn.pressed.connect(func() -> void: sel_entries[ci] = e_idx; redraw_box[0].call())
 			lst.add_child(btn)
 		lp["root"].add_child(sc["scroll"])
-		state_box["scroll_ref"] = sc["scroll"]
-		Uw2WorkbenchShell.restore_scroll_pos(sc["scroll"], int(state_box["scroll_v"]))
+		Uw2WorkbenchShell.set_scroll_key(sc["scroll"], "tutorial:%d:l" % ci)
 
 		var rp := Uw2WorkbenchShell.make_pane("", 0.66)
 		rp["root"].custom_minimum_size = Vector2(220, 0)
@@ -128,6 +121,7 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 		reader_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		reader_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		reader_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		Uw2WorkbenchShell.set_scroll_key(reader_sc, "tutorial:%d:r:%d" % [ci, ei])
 		var bx := VBoxContainer.new()
 		bx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bx.add_theme_constant_override("separation", 10)

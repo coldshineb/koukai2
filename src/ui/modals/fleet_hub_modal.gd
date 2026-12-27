@@ -54,10 +54,6 @@ static func run_fleet_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Cal
 		"closing": false,
 		"pinned_slots": {},
 		"fm_order": [],
-		"ship_scroll_ref": null,
-		"ship_scroll_v": 0,
-		"macro_scroll_ref": null,
-		"macro_scroll_v": 0,
 	}
 
 	var has_temp_left := func() -> bool:
@@ -150,12 +146,6 @@ static func run_fleet_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Cal
 		redraw_box[0].call()
 
 	var redraw := func() -> void:
-		if is_instance_valid(state_box["ship_scroll_ref"]):
-			state_box["ship_scroll_v"] = (state_box["ship_scroll_ref"] as ScrollContainer).scroll_vertical
-		if is_instance_valid(state_box["macro_scroll_ref"]):
-			state_box["macro_scroll_v"] = (state_box["macro_scroll_ref"] as ScrollContainer).scroll_vertical
-		state_box["ship_scroll_ref"] = null
-		state_box["macro_scroll_ref"] = null
 		var ships_live: bool = bool(has_ships.call())
 		if int(state_box["tab"]) == 0 and not ships_live:
 			state_box["tab"] = 1
@@ -217,8 +207,7 @@ static func _render_ship_prep_tab(parent: Control, shell: Uw2WorkbenchShell, cmd
 		left_cargo_refs.append({"slot": int(s["slot"]), "maxCargo": int(s["maxCargo"]), "crew": int(s["crew"]), "maxCrew": int(s["maxCrew"]), "speed": int(s["speed"]), "lbl": sub_l})
 		lst.add_child(btn)
 	lp_tp["box"].add_child(sc["scroll"])
-	state_box["ship_scroll_ref"] = sc["scroll"]
-	Uw2WorkbenchShell.restore_scroll_pos(sc["scroll"], int(state_box["ship_scroll_v"]))
+	Uw2WorkbenchShell.set_scroll_key(sc["scroll"], "fleet_hub:ship_l")
 
 	# Compact dark-navy bottom summary bar matching web .uw2-fleet-left-bottom
 	var st_kinds := 0; var st_units := 0
@@ -436,8 +425,7 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var macro := VBoxContainer.new(); macro.size_flags_horizontal = Control.SIZE_EXPAND_FILL; macro.add_theme_constant_override("separation", 10)
 	sc.add_child(macro); shell.body_vbox.add_child(sc)
-	state_box["macro_scroll_ref"] = sc
-	Uw2WorkbenchShell.restore_scroll_pos(sc, int(state_box["macro_scroll_v"]))
+	Uw2WorkbenchShell.set_scroll_key(sc, "fleet_hub:macro")
 
 	var compact_mc := Uw2WorkbenchShell.is_compact_viewport(shell)
 	var top_split := Uw2WorkbenchShell.make_split(0.58 if compact_mc else 0.54)

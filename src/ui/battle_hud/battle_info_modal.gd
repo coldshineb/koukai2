@@ -517,20 +517,13 @@ static func open(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b:
 			init_tab = 1; init_sel = own_ships.find(ship_ptr)
 		elif other_ships.has(ship_ptr):
 			init_tab = 2; init_sel = other_ships.find(ship_ptr)
-	var state := {"tab": init_tab, "sel": [0, 0, 0, 0, 0], "filter": ["all", "all", "all", "all", "all"], "scroll_refs": {}, "scroll_pos": {}, "prev_tab": -1, "prev_ship_bars": {}, "prev_person_bars": {}}
+	var state := {"tab": init_tab, "sel": [0, 0, 0, 0, 0], "filter": ["all", "all", "all", "all", "all"], "prev_tab": -1, "prev_ship_bars": {}, "prev_person_bars": {}}
 	state["sel"][init_tab] = init_sel
 
 	var render_fn := [Callable()]
 	shell.bind_cleanup(render_fn)
 	render_fn[0] = func() -> void:
-		var srefs: Dictionary = state["scroll_refs"]
-		var spos: Dictionary = state["scroll_pos"]
 		var prev_t := int(state["prev_tab"])
-		if prev_t >= 0:
-			for sk in srefs.keys():
-				if is_instance_valid(srefs[sk]):
-					spos["%d_%s" % [prev_t, sk]] = (srefs[sk] as ScrollContainer).scroll_vertical
-		srefs.clear()
 		if prev_t != int(state["tab"]):
 			state["prev_ship_bars"] = {}
 			state["prev_person_bars"] = {}
@@ -659,10 +652,8 @@ static func open(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b:
 
 		split.add_child(lp["root"]); split.add_child(rp["root"])
 		shell.body_vbox.add_child(split)
-		(state["scroll_refs"] as Dictionary)["l"] = sc_l["scroll"]
-		(state["scroll_refs"] as Dictionary)["r"] = sc_r["scroll"]
-		Uw2WorkbenchShell.restore_scroll_pos(sc_l["scroll"], int((state["scroll_pos"] as Dictionary).get("%d_l" % t_idx, 0)))
-		Uw2WorkbenchShell.restore_scroll_pos(sc_r["scroll"], int((state["scroll_pos"] as Dictionary).get("%d_r" % t_idx, 0)))
+		Uw2WorkbenchShell.set_scroll_key(sc_l["scroll"], "battle:%d:l" % t_idx)
+		Uw2WorkbenchShell.set_scroll_key(sc_r["scroll"], "battle:%d:r:%d" % [t_idx, sel_i])
 
 	render_fn[0].call()
 	return shell

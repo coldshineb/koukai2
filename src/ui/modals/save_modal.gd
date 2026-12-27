@@ -433,8 +433,7 @@ static func _render_import_view(
 		rbtn.add_child(hb)
 		imp_lst.add_child(rbtn)
 	imp_lp["root"].add_child(imp_sc["scroll"])
-	state["list_scroll_ref"] = imp_sc["scroll"]
-	Uw2WorkbenchShell.restore_scroll_pos(imp_sc["scroll"], int(state["list_scroll_v"]))
+	Uw2WorkbenchShell.set_scroll_key(imp_sc["scroll"], "save:import:l")
 
 	var imp_rp := Uw2WorkbenchShell.make_pane("目标槽位", 1.05)
 	var bx := VBoxContainer.new()
@@ -657,8 +656,7 @@ static func _render_slot_list_pane(
 	if lst.get_child_count() == 0:
 		lst.add_child(Uw2WorkbenchShell.make_empty_box("暂无存档"))
 	lp["root"].add_child(sc["scroll"])
-	state["list_scroll_ref"] = sc["scroll"]
-	Uw2WorkbenchShell.restore_scroll_pos(sc["scroll"], int(state["list_scroll_v"]))
+	Uw2WorkbenchShell.set_scroll_key(sc["scroll"], "save:slots:l")
 	return lp["root"]
 
 static func _render_slot_detail_pane(
@@ -838,8 +836,6 @@ static func open_save_modal(
 		"last_deleted": null,
 		"pending_import": null,
 		"notice": "",
-		"list_scroll_ref": null,
-		"list_scroll_v": 0,
 	}
 
 	var next_append_index := func() -> int:
@@ -912,9 +908,6 @@ static func open_save_modal(
 			do_go.call()
 
 	render_fn[0] = func() -> void:
-		if is_instance_valid(state["list_scroll_ref"]):
-			state["list_scroll_v"] = (state["list_scroll_ref"] as ScrollContainer).scroll_vertical
-		state["list_scroll_ref"] = null
 		var used_cnt := 0
 		for i in range(save_store.slot_count()):
 			if save_store.get_slot(i) != null:
