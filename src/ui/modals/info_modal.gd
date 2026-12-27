@@ -2,7 +2,7 @@ class_name Uw2InfoModal
 extends RefCounted
 ## Info hub modal
 
-const INFO_TABS := ["舰队与积载", "人物", "发现物", "航海日志"]
+const INFO_TABS := ["舰队与积载", "人物", "发现物", "航海日志", "剧情回顾"]
 
 
 static func run_info_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Callable, initial_tab: int = 0) -> Uw2WorkbenchShell:
@@ -14,10 +14,14 @@ static func run_info_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Call
 	var has_ships := func() -> bool: return not b.fleet_slots().is_empty()
 	var has_disc := func() -> bool: return not cmd.known_discoveries().is_empty()
 	var has_log := func() -> bool: return Uw2WorldHelpers.has_trade_log_entries(st)
+	var has_story := func() -> bool:
+		var sl: Variant = st.runtime().get("storyLogs", [])
+		return sl is Array and not (sl as Array).is_empty()
 	var is_disabled := func(idx: int) -> bool:
 		if idx == 0: return not bool(has_ships.call())
 		if idx == 2: return not bool(has_disc.call())
 		if idx == 3: return not bool(has_log.call())
+		if idx == 4: return not bool(has_story.call())
 		return false
 
 	var init_t := initial_tab if (initial_tab >= 0 and initial_tab < INFO_TABS.size()) else (0 if bool(has_ships.call()) else 1)
@@ -27,6 +31,7 @@ static func run_info_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Call
 		"person_idx": 0,
 		"sel_good": -1,
 		"disc_idx": 0,
+		"story_idx": 0,
 		"wage_notice": {},
 		"scroll_refs": {},
 		"scroll_pos": {},
@@ -69,8 +74,10 @@ static func run_info_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Call
 			_render_person_tab(shell, cmd, state_box, redraw_box)
 		elif cur_tab == 2:
 			_render_discoveries_tab(shell, cmd, state_box, redraw_box)
-		else:
+		elif cur_tab == 3:
 			_render_log_tab(shell, cmd)
+		else:
+			_render_story_log_tab(shell, cmd, state_box, redraw_box)
 
 	redraw_box[0] = func() -> void: redraw.call()
 	redraw.call()
@@ -750,3 +757,85 @@ static func _render_log_tab(shell: Uw2WorkbenchShell, cmd: Uw2CommandsLogic) -> 
 	var log_panel := Uw2WorkbenchShell.make_titled_panel("航海日志 (%d 条)" % entries.size(), null, false, 0, true, true)
 	log_panel["box"].add_child(sc["scroll"])
 	shell.body_vbox.add_child(log_panel["panel"])
+
+static func _render_story_log_tab(shell: Uw2WorkbenchShell, cmd: Uw2CommandsLogic, state_box: Dictionary, redraw_box: Array) -> void:
+	var st := cmd.b.st
+	var raw_logs: Variant = st.runtime().get("storyLogs", [])
+	var items: Array = []
+	if raw_logs is Array:
+		items = (raw_logs as Array).duplicate()
+		items.reverse()
+	if items.is_empty():
+		return
+	var compact_sl := Uw2WorkbenchShell.is_compact_viewport(shell)
+	var sel_idx := clampi(int(state_box.get("story_idx", 0)), 0, items.size() - 1)
+	state_box["story_idx"] = sel_idx
+
+	var split := Uw2WorkbenchShell.make_split(0.38 if compact_sl else 0.36)
+	var lp := Uw2WorkbenchShell.make_titled_panel("剧情事件 (%d)" % items.size(), null, false, 0, true)
+	(lp["panel"] as PanelContainer).size_flags_stretch_ratio = 0.72
+	var lsc := Uw2WorkbenchShell.make_list_scroll()
+	var l_scroll: ScrollContainer = lsc["scroll"]
+	if compact_sl:
+		l_scroll.set_meta("uw2_keep_scroll_height", true)
+		l_scroll.custom_minimum_size.y = 140.0
+	var lst: VBoxContainer = lsc["list"]
+	for i in range(items.size()):
+		var ev: Dictionary = items[i]
+		var ev_lines: Array = ev.get("lines", [])
+		var preview := ""
+		if not ev_lines.is_empty():
+			preview = str((ev_lines[0] as Dictionary).get("text", "")).replace("\n", " ")
+		var sub := "%s  %s" % [str(ev.get("date", "")), preview] if not preview.is_empty() else str(ev.get("date", ""))
+		var cap_i := i
+		var rbtn := Uw2WorkbenchShell.make_row_card(i == sel_idx, func() -> void:
+			state_box["story_idx"] = cap_i
+			redraw_box[0].call()
+		)
+		var rhb := Uw2WorkbenchShell._make_row_content(rbtn, 48 if compact_sl else 52, 10, 6)
+		Uw2WorkbenchShell._add_row_title(rbtn, rhb, str(ev.get("where", "剧情")), sub, null)
+		var sub_lbl := rbtn.get_meta("row_subtitle", null) as Label
+		if sub_lbl != null:
+			sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		lst.add_child(rbtn)
+	lp["box"].add_child(l_scroll)
+	(state_box["scroll_refs"] as Dictionary)["story_l"] = l_scroll
+	Uw2WorkbenchShell.restore_scroll_pos(l_scroll, int((state_box["scroll_pos"] as Dictionary).get("story_l", 0)))
+
+	var sel_ev: Dictionary = items[sel_idx]
+	var chap_num := int(sel_ev.get("chap", 0))
+	var rp_pill: PanelContainer = Uw2WorkbenchShell.make_header_pill(("第 %d 章 · %s" % [chap_num, str(sel_ev.get("date", ""))]) if chap_num > 0 else str(sel_ev.get("date", "")), "gold")
+	var rp := Uw2WorkbenchShell.make_titled_panel(str(sel_ev.get("where", "剧情")), rp_pill, true, 0, false, true)
+	(rp["panel"] as PanelContainer).size_flags_stretch_ratio = 1.28
+	Uw2WorkbenchShell._set_panel_padding(rp["body_pad"], Vector2i(14, 12))
+	var rsc := Uw2WorkbenchShell.make_list_scroll(8)
+	var r_scroll: ScrollContainer = rsc["scroll"]
+	if compact_sl:
+		r_scroll.set_meta("uw2_keep_scroll_height", true)
+		r_scroll.custom_minimum_size.y = 180.0
+	var r_list: VBoxContainer = rsc["list"]
+	var lines: Array = sel_ev.get("lines", [])
+	for li in range(lines.size()):
+		var ln: Dictionary = lines[li]
+		var sp := str(ln.get("speaker", "")).strip_edges()
+		var tx := str(ln.get("text", "")).strip_edges()
+		if tx.is_empty():
+			continue
+		var entry_vb := VBoxContainer.new()
+		entry_vb.add_theme_constant_override("separation", 2)
+		if not sp.is_empty():
+			entry_vb.add_child(Uw2Theme.make_label(sp, 12, true, Uw2Theme.SECTION_GOLD))
+		var body_l := Uw2Theme.make_label(tx, 13, false, Uw2Theme.INK_DARK)
+		body_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		entry_vb.add_child(body_l)
+		r_list.add_child(entry_vb)
+		if li < lines.size() - 1:
+			r_list.add_child(Uw2WorkbenchShell.make_dashed_divider())
+	rp["box"].add_child(r_scroll)
+	(state_box["scroll_refs"] as Dictionary)["story_r"] = r_scroll
+	Uw2WorkbenchShell.restore_scroll_pos(r_scroll, int((state_box["scroll_pos"] as Dictionary).get("story_r", 0)))
+
+	split.add_child(lp["panel"])
+	split.add_child(rp["panel"])
+	shell.body_vbox.add_child(split)

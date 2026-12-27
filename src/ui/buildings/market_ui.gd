@@ -154,22 +154,45 @@ static func _render_trade_tab(ctx: Dictionary, goods: Array, ships: Array, money
 	var run_auto_fill := func() -> void:
 		if sel_good.is_empty() or unit_price <= 0: return
 		var total_bought := 0
+		var total_spent := 0
 		var g_code := int(sel_good["code"])
+		var g_slot := int(sel_good.get("v", 0))
+		var is_spec := bool(sel_good.get("isSpec", false))
+		var had_agreed := int(state["agreed_code"]) == g_code
+		var port_owner := int(st.port(b.port_id).get("region", 0)) & Uw2Flags.PortRegion["OWNER_MASK"]
+		var hero_nat := int(hero.get("face", 0)) & Uw2Flags.PersonFace["NATION_MASK"]
+		var haggle_bonus := int(st.get_hero_data().get("rank", 0)) if port_owner == hero_nat else 0
+		var acc_id := b.role_member(4)
+		var auto_cut := (int(hero.get("skills", 0)) & Uw2Flags.SkillFlag["NEGOTIATE"]) != 0 or (acc_id >= 0 and (int(st.person(acc_id).get("skills", 0)) & Uw2Flags.SkillFlag["ACCOUNTING"]) != 0)
+		var bought_any := false
+		var cur_price := unit_price
 		for s_d in ships:
-			var cur_money := b.money
 			var free_sp := int(s_d["free"])
-			if free_sp <= 0 or cur_money < unit_price: continue
+			if free_sp <= 0: continue
 			var cs_f := st.crew_slot(int(s_d["slot"]))
 			var insp_f := Uw2CommodityCargo.inspect_commodity(cs_f, g_code)
 			if (insp_f["matches"] as Array).is_empty() and int(insp_f["empty"]) < 0: continue
+			if bought_any:
+				if is_spec and b.market_sup(g_code) >= 90:
+					break
+				var listed_p := b.market_buy_price(g_slot)
+				if had_agreed and listed_p > 1:
+					var b_next := Uw2Economy.calc_haggle_bounds(listed_p, haggle_bonus)
+					cur_price = maxi(1, int(b_next["lo"]) if auto_cut else int(b_next["mid"]))
+				else:
+					cur_price = listed_p
+			if cur_price <= 0 or b.money < cur_price:
+				break
 			@warning_ignore("integer_division")
-			var buy_q := mini(free_sp, int(cur_money / unit_price))
+			var buy_q := mini(free_sp, int(b.money / cur_price))
 			if buy_q <= 0: continue
-			if b.market_execute_buy(int(s_d["slot"]), g_code, buy_q, unit_price):
+			if b.market_execute_buy(int(s_d["slot"]), g_code, buy_q, cur_price):
 				total_bought += buy_q
+				total_spent += buy_q * cur_price
+				bought_any = true
 		if total_bought > 0:
 			if on_panels.is_valid(): on_panels.call()
-			state["receipt"] = "%s ×%d 已装入全舰队" % [str(sel_good["name"]), total_bought]
+			state["receipt"] = "%s ×%d 已装入全舰队（%s 金币）" % [str(sel_good["name"]), total_bought, Uw2WorkbenchShell.fmt_num(total_spent)]
 			state["lead_speech"] = ""
 			state["qty"] = 0; state["agreed_code"] = -1; state["haggle_open"] = false
 		on_render.call()

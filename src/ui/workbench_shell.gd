@@ -1832,6 +1832,7 @@ static func make_ship_list_row(
 	var rhb := _make_row_content(btn, 44 if (mob_row and not sub_text.is_empty()) else (46 if not sub_text.is_empty() else 38), 6 if mob_row else 10, 5 if mob_row else 8)
 	if mob_row:
 		rhb.offset_left = 10
+	btn.set_meta("row_hbox", rhb)
 	if art != null and ship_type_id >= 0:
 		var surl := art.ship_url(ship_type_id)
 		if not surl.is_empty():

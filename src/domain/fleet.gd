@@ -1,6 +1,21 @@
 class_name Uw2FleetRules
 extends RefCounted
-## Pure ship cargo, weight, daily supply, and speed formulas
+## Pure ship cargo, weight, daily supply, speed, and resale value formulas
+
+## Shipyard asking price for a ship before the half-price resale cut.
+static func calc_ship_price(ship: Dictionary, ship_type: Dictionary, price_index: int) -> int:
+	var base := int(ship_type.get("price", 0))
+	@warning_ignore("integer_division")
+	var q := int(base * 4 / 5)
+	@warning_ignore("integer_division")
+	var r := int(base * (int(ship.get("flags", 0)) & Uw2Flags.ShipFlag["MATERIAL_MASK"]) / 10)
+	@warning_ignore("integer_division")
+	return int(((q + r) * (price_index + 50)) / 100) * 10
+
+## Coin actually received when selling a ship at the shipyard (half of asking price).
+static func calc_ship_resale(ship: Dictionary, ship_type: Dictionary, price_index: int) -> int:
+	@warning_ignore("integer_division")
+	return int(calc_ship_price(ship, ship_type, price_index) / 2)
 
 static func daily_supply_cost(crew: int, ration: int, landed: bool = false) -> int:
 	var denom := 200 if landed else 100

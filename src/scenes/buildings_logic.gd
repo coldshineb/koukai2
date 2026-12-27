@@ -189,13 +189,7 @@ func ship_price(slot: int) -> int:
 	var sv := Uw2WorldHelpers.hero_or_dock_slot(st, slot)
 	var ship := st.ship(int(sv.get("ship", 0)))
 	var tid := int(ship.get("type", 0)) if ship.get("type", null) != null else 0
-	var base := int(st.ship_type(tid).get("price", 0))
-	@warning_ignore("integer_division")
-	var q := int(base * 4 / 5)
-	@warning_ignore("integer_division")
-	var r := int(base * (int(ship.get("flags", 0)) & Uw2Flags.ShipFlag["MATERIAL_MASK"]) / 10)
-	@warning_ignore("integer_division")
-	return int(((q + r) * (price_index() + 50)) / 100) * 10
+	return Uw2FleetRules.calc_ship_price(ship, st.ship_type(tid), price_index())
 
 func remove_ship(slot: int) -> void:
 	var cs := st.crew_slot(slot)
@@ -480,13 +474,14 @@ func ship_leftovers(slot: int, remainder_slot: int = -1) -> Dictionary:
 	var amt := []
 	amt.resize(size)
 	amt.fill(0)
-	var count := 0
+	var count := [0]
 	var add := func(code: Variant, a: int) -> void:
 		if code == null or a <= 0:
 			return
-		goods[count] = int(code)
-		amt[count] = a
-		count += 1
+		var idx: int = count[0]
+		goods[idx] = int(code)
+		amt[idx] = a
+		count[0] = idx + 1
 	@warning_ignore("integer_division")
 	add.call(Uw2Flags.Supply["WATER"], int(water / 10))
 	@warning_ignore("integer_division")
@@ -498,7 +493,7 @@ func ship_leftovers(slot: int, remainder_slot: int = -1) -> Dictionary:
 	for k in range(Uw2Flags.CARGO_SLOTS):
 		if k < cg.size() and k < ca.size():
 			add.call(cg[k], int(ca[k]))
-	return {"goods": goods, "amt": amt} if count > 0 else {}
+	return {"goods": goods, "amt": amt} if int(count[0]) > 0 else {}
 
 func find_mate() -> bool:
 	var cands := captain_candidates()
@@ -515,6 +510,68 @@ func sell_done(slot: int, balance: int, captain_swap_slot: int = -1) -> void:
 		cs2["captain"] = st.hero_id()
 	money = balance
 	remove_ship(slot)
+
+## Sells several fleet ships in one go while keeping `keep_slot`.
+## Merges leftovers by good code (preserving distinct items across ships), stops before exceeding
+## MAX_CASH without double-counting earned gold, and reports the exact number of ships sold.
+func sell_batch(slots: Array, keep_slot: int) -> Dictionary:
+	var sellable: Array[int] = []
+	for s_v in slots:
+		var s := int(s_v)
+		if s == keep_slot or slot_state(s) != Uw2Flags.ShipSlotFlag["ACTIVE"]:
+			continue
+		if not sellable.has(s):
+			sellable.append(s)
+	if sellable.is_empty():
+		return {"left": {}, "gained": 0, "sold": 0}
+	var gained := 0
+	var sold := 0
+	var left_order: Array[int] = []
+	var left_totals := {}
+	for s3 in sellable:
+		@warning_ignore("integer_division")
+		var price := int(ship_price(s3) / 2)
+		if money + price > Uw2Flags.MAX_CASH:
+			break
+		if int(st.crew_slot(keep_slot).get("captain", Uw2Flags.EMPTY_SLOT)) != st.hero_id() and int(st.crew_slot(s3).get("captain", Uw2Flags.EMPTY_SLOT)) == st.hero_id():
+			var cs_keep := st.crew_slot(keep_slot)
+			var cs_hero := st.crew_slot(s3)
+			var keep_cap := int(cs_keep.get("captain", Uw2Flags.EMPTY_SLOT))
+			cs_keep["captain"] = st.hero_id()
+			cs_hero["captain"] = keep_cap
+		var l := ship_leftovers(s3, keep_slot)
+		if not l.is_empty():
+			var lg: Array = l["goods"]
+			var la: Array = l["amt"]
+			for k in range(mini(lg.size(), la.size())):
+				if lg[k] == null or int(la[k]) <= 0:
+					continue
+				var code := int(lg[k])
+				if not left_totals.has(code):
+					left_totals[code] = 0
+					left_order.append(code)
+				left_totals[code] = int(left_totals[code]) + int(la[k])
+		sell_done(s3, money + price)
+		gained += price
+		sold += 1
+	var left: Dictionary = {}
+	if not left_order.is_empty():
+		var out_size := maxi(4 + Uw2Flags.CARGO_SLOTS, left_order.size())
+		var out_goods := []
+		out_goods.resize(out_size)
+		out_goods.fill(null)
+		var out_amt := []
+		out_amt.resize(out_size)
+		out_amt.fill(0)
+		for idx in range(left_order.size()):
+			var c := left_order[idx]
+			out_goods[idx] = c
+			out_amt[idx] = int(left_totals[c])
+		left = {"goods": out_goods, "amt": out_amt}
+	if sold > 0:
+		compact_slots()
+		fleet_recalc()
+	return {"left": left, "gained": gained, "sold": sold}
 
 # ---------------- Wharf (码头) ----------------
 func wharf_unit_price(item_kind: int) -> int:

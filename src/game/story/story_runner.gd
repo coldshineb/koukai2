@@ -41,6 +41,9 @@ var _pending_ship: Variant = null
 var duel_hp_fn: Callable
 var _story_docs: Dictionary = {}
 var _run_depth: int = 0
+var _story_log_entry: Dictionary = {}
+var _win_faces: Dictionary = {}
+var _win_speakers: Dictionary = {}
 
 func _init(p_adapter: Uw2StoryAdapter, p_host: Object = null) -> void:
 	adapter = p_adapter
@@ -234,8 +237,56 @@ func expand_text(raw: String) -> String:
 	last_text = out
 	return out
 
+func _format_trigger_location() -> String:
+	if trigger_port == 0xA0:
+		return "海上（航行第 %d 天）" % building_kind
+	if trigger_port == 0xA1:
+		return "海战前"
+	if trigger_port == 0xA2:
+		return "海战后"
+	if trigger_port >= 0 and trigger_port < Uw2WorldHelpers.TOTAL_PORTS:
+		var pname := Uw2TextUtil.clean_text(str(st().port(trigger_port).get("name", "")))
+		if pname.is_empty():
+			pname = "港口#%d" % trigger_port
+		if building_kind == 0x13:
+			return "%s · 进港" % pname
+		if building_kind == 0x15:
+			return "%s · 王宫" % pname
+		if building_kind >= 0 and building_kind <= 11:
+			var col_ch: bool = (host != null and ("port_scene" in host) and host.port_scene != null and host.port_scene.port == trigger_port and host.port_scene.colony_church())
+			var bl := Uw2SpeakerNames.get_port_building_label(building_kind, is_gaiden(), trigger_port, col_ch)
+			if not bl.is_empty():
+				return "%s · %s" % [pname, bl]
+		return pname
+	return "剧情"
+
+func _record_story_line(raw_expanded: String) -> void:
+	if _story_log_entry.is_empty():
+		return
+	var s := raw_expanded.strip_edges()
+	if s.is_empty():
+		return
+	var parsed := Uw2SpeakerNames.extract_leading_speaker_tag(s)
+	var tag := str(parsed.get("speaker", ""))
+	var body := str(parsed.get("body", "")).strip_edges()
+	var face_id := int(_win_faces.get(cur, -1))
+	var sticky := str(_win_speakers.get(cur, ""))
+	var fb := str(host.story_fallback_speaker) if (host != null and ("story_fallback_speaker" in host)) else ""
+	var speaker := Uw2SpeakerNames.resolve_unified_speaker(st(), face_id, tag, sticky, fb)
+	if not tag.is_empty():
+		_win_speakers[cur] = speaker
+	if body.is_empty():
+		return
+	var lines: Array = _story_log_entry["lines"]
+	if not lines.is_empty():
+		var prev: Dictionary = lines[lines.size() - 1]
+		if str(prev.get("speaker", "")) == speaker and str(prev.get("text", "")) == body:
+			return
+	lines.append({"speaker": speaker, "text": body})
+
 func _show_story_text(raw: String, has_win: bool) -> void:
 	var expanded := expand_text(raw)
+	_record_story_line(expanded)
 	if is_gaiden() and blackout and count == 0 and (not has_win) and host != null and host.has_method("show_blackout_text"):
 		await host.call("show_blackout_text", expanded)
 	elif host != null and host.has_method("show_text"):
@@ -256,6 +307,8 @@ func win_open(b: int) -> void:
 		return
 	stack[count] = b
 	count += 1
+	_win_faces.erase(b)
+	_win_speakers.erase(b)
 	if host != null and host.has_method("open_window"):
 		host.call("open_window", b)
 	if b != 3 and host != null and host.has_method("select_window"):
@@ -278,6 +331,8 @@ func close_all() -> void:
 	if is_gaiden() and host != null and host.has_method("close_all_pictures"):
 		host.call("close_all_pictures")
 	cur = -1
+	_win_faces.clear()
+	_win_speakers.clear()
 
 func load_story_doc(file_no: int) -> Dictionary:
 	var camp := "gaiden" if is_gaiden() else "uw2"
@@ -335,6 +390,16 @@ func run_matched() -> int:
 	if handler.is_empty():
 		return 1
 	_run_depth += 1
+	var is_root_run := _run_depth == 1
+	if is_root_run:
+		_win_faces.clear()
+		_win_speakers.clear()
+		_story_log_entry = {
+			"date": str(Uw2SaveFormat.save_date(st().globals())["dateStr"]),
+			"chap": chap + 1,
+			"where": _format_trigger_location(),
+			"lines": [],
+		}
 	locals.clear()
 	_pending_ship = null
 	var hero := st().hero_person()
@@ -369,6 +434,14 @@ func run_matched() -> int:
 	else:
 		adapter.set_chapter(env, chap, sec)
 	_run_depth -= 1
+	if is_root_run:
+		var logged_lines: Array = _story_log_entry.get("lines", [])
+		if not logged_lines.is_empty():
+			var rt := st().runtime()
+			if not (rt.get("storyLogs", null) is Array):
+				rt["storyLogs"] = []
+			(rt["storyLogs"] as Array).append(_story_log_entry)
+		_story_log_entry = {}
 	if _run_depth == 0 and host != null and host.has_method("cleanup"):
 		host.call("cleanup")
 	if has_fallback_host:
@@ -429,11 +502,18 @@ func _exec_one(step: Dictionary) -> Dictionary:
 			if has_win:
 				win_open(int(step["win"]))
 			var mask := 0xFFFF if is_gaiden() else 0xFF
-			if cur >= 0 and host != null and host.has_method("draw_face"):
+			if cur >= 0:
+				var f_val := -1
 				if step.has("face") and step["face"] != null:
-					host.call("draw_face", int(step["face"]) & mask, cur)
+					f_val = int(step["face"]) & mask
 				elif step.has("portrait") and step["portrait"] != null:
-					host.call("draw_face", number_expression(step["portrait"]) & mask, cur)
+					f_val = number_expression(step["portrait"]) & mask
+				if f_val >= 0:
+					if int(_win_faces.get(cur, -1)) != f_val:
+						_win_speakers.erase(cur)
+					_win_faces[cur] = f_val
+					if host != null and host.has_method("draw_face"):
+						host.call("draw_face", f_val, cur)
 			await _show_story_text(str(step.get("text", "")), has_win)
 			if step.get("wait", false) and host != null and host.has_method("wait_key"):
 				await host.call("wait_key")
@@ -456,12 +536,22 @@ func _exec_one(step: Dictionary) -> Dictionary:
 						break
 			return SIG_NONE
 		"face":
-			if cur >= 0 and host != null and host.has_method("draw_face"):
-				host.call("draw_face", int(step["face"]) & (0xFFFF if is_gaiden() else 0xFF), cur)
+			if cur >= 0:
+				var f_val2 := int(step["face"]) & (0xFFFF if is_gaiden() else 0xFF)
+				if int(_win_faces.get(cur, -1)) != f_val2:
+					_win_speakers.erase(cur)
+				_win_faces[cur] = f_val2
+				if host != null and host.has_method("draw_face"):
+					host.call("draw_face", f_val2, cur)
 			return SIG_NONE
 		"portrait":
-			if cur >= 0 and host != null and host.has_method("draw_face"):
-				host.call("draw_face", number_expression(step["expression"]) & (0xFFFF if is_gaiden() else 0xFF), cur)
+			if cur >= 0:
+				var f_val3 := number_expression(step["expression"]) & (0xFFFF if is_gaiden() else 0xFF)
+				if int(_win_faces.get(cur, -1)) != f_val3:
+					_win_speakers.erase(cur)
+				_win_faces[cur] = f_val3
+				if host != null and host.has_method("draw_face"):
+					host.call("draw_face", f_val3, cur)
 			return SIG_NONE
 		"msg":
 			await _show_story_text(str(step.get("text", "")), false)

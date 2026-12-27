@@ -341,6 +341,78 @@ func _run_suite() -> void:
 		var ng := Uw2BattleScene.negotiate_talk_info(ch3_st, msgs, enemy_adm)
 		check(not str(ng.get("text", "")).is_empty(), "Uw2BattleScene.negotiate_talk_info produces valid talk text")
 
+		# Capture modal ranks prizes by shipyard resale value both at sea (port=null) and in port.
+		var cap_st := Uw2GameState.from_named_world(uw2_world)
+		Uw2NewGame.init_new_game(cap_st, Uw2Rng.new(1))
+		cap_st.set_global("port", null)
+		var cap_b := Uw2BattleScene.new(sea)
+		var cap_types: Array = cap_st.tables().get("shipTypes", [])
+		var t_cheap := 0
+		var t_costly := 0
+		for t_i in range(cap_types.size()):
+			var tp := int((cap_types[t_i] as Dictionary).get("price", 0))
+			if tp < int((cap_types[t_cheap] as Dictionary).get("price", 0)): t_cheap = t_i
+			if tp > int((cap_types[t_costly] as Dictionary).get("price", 0)): t_costly = t_i
+		var cap_fl_idx := -1
+		for fk_cap in range(1, Uw2WorldHelpers.TOTAL_FLEETS):
+			var fl_cap := cap_st.fleet(fk_cap)
+			if Uw2WorldHelpers.fleet_ship_count(fl_cap) == 0 and (fl_cap.get("ships", []) as Array).size() >= 3:
+				cap_fl_idx = fk_cap; break
+		check(cap_fl_idx > 0, "Capture ranking test finds an empty fleet to park prize ships")
+		if cap_fl_idx > 0:
+			var cap_free_recs := Uw2WorldHelpers.find_free_ship_records(cap_st)
+			var cap_specs := [
+				{"tid": t_cheap, "dur": 100, "mat": 0},
+				{"tid": t_costly, "dur": 10, "mat": 0},
+				{"tid": t_costly, "dur": 10, "mat": 4},
+			]
+			var cap_list: Array = []
+			var cap_saved: Array = []
+			for cap_si in range(3):
+				var sv_cap := Uw2WorldHelpers.fleet_ship_slot(cap_st.fleet(cap_fl_idx), cap_si)
+				cap_saved.append(sv_cap.duplicate())
+				var rec := int(cap_free_recs[cap_si])
+				var rs: Dictionary = cap_st.ship(rec)
+				cap_saved.append(rs.duplicate())
+				rs["type"] = int(cap_specs[cap_si]["tid"]); rs["flags"] = int(cap_specs[cap_si]["mat"])
+				sv_cap["ship"] = rec; sv_cap["durability"] = int(cap_specs[cap_si]["dur"]); sv_cap["maxDurability"] = 100
+				sv_cap["flags"] = Uw2Flags.ShipSlotFlag["ACTIVE"]; sv_cap["guns"] = 0; sv_cap["crew"] = 0
+				var b_id := cap_si + 1
+				cap_b.combat.ships[b_id]["slotRef"] = cap_fl_idx * 10 + cap_si + 1
+				cap_list.append(b_id)
+			var sea_entries := Uw2BattleCaptureModal.build_entries(cap_st, cap_b, cap_list)
+			check(
+				sea_entries.size() == 3
+				and not bool(sea_entries[0]["at_port"])
+				and int(sea_entries[0]["price_idx"]) == 50
+				and (int(sea_entries[0]["ship"]["flags"]) & Uw2Flags.ShipFlag["MATERIAL_MASK"]) == 4
+				and int(sea_entries[0]["tid"]) == t_costly
+				and int(sea_entries[1]["tid"]) == t_costly
+				and int(sea_entries[2]["tid"]) == t_cheap,
+				"Capture ranking handles port=null at sea cleanly and sorts by resale value + material bonus"
+			)
+			cap_st.set_global("port", 0)
+			var cap_bl := Uw2BuildingsLogic.new(cap_st, cap_st.globals(), msgs, art, ga, Uw2Rng.new(1), ps)
+			var port_entries := Uw2BattleCaptureModal.build_entries(cap_st, cap_b, cap_list)
+			var resale_ok := port_entries.size() == 3 and bool(port_entries[0]["at_port"])
+			for ce in port_entries:
+				var ce_ship: Dictionary = ce["ship"]
+				if int(ce["resale"]) != Uw2FleetRules.calc_ship_resale(ce_ship, cap_st.ship_type(int(ce_ship.get("type", 0))), cap_bl.price_index()):
+					resale_ok = false
+			check(resale_ok, "Capture entry resale matches shipyard payout when in port")
+			check(
+				Uw2BattleCaptureModal._format_hull_material(0) == "柚木"
+				and Uw2BattleCaptureModal._format_hull_material(4) == "铜皮 (+40%)"
+				and Uw2BattleCaptureModal._format_hull_material(7) == "+70%",
+				"Capture modal formats authentic hull material names without spilling into figurehead table"
+			)
+			for cap_r in range(3):
+				var sv_r := Uw2WorldHelpers.fleet_ship_slot(cap_st.fleet(cap_fl_idx), cap_r)
+				var rec_r := int(sv_r.get("ship", -1))
+				if rec_r >= 0:
+					(cap_st.ship(rec_r) as Dictionary).merge(cap_saved[cap_r * 2 + 1], true)
+				sv_r.merge(cap_saved[cap_r * 2], true)
+
 	var st_salv := Uw2GameState.from_named_world(ga.world_salvador)
 	Uw2NewGame.init_new_game(st_salv, Uw2Rng.new(1))
 	Uw2GaidenFortress.prepare_sea_fortress_enemy_fleet(st_salv, 60)
@@ -3428,6 +3500,226 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 			saw_ca = rres.has("crew_lost") and str(rres.get("text", "")).contains("反击") and str(rres.get("text", "")).contains("粮食")
 			break
 	check(saw_ca, "Uw2LandLogic.hunt_confirmed reports counterattack, casualties, and looted food together")
+
+	# Shipyard batch sell: merge leftovers by good code, avoid MAX_CASH double-counting, exact sold count, and clean UI.
+	var bs_raw: Dictionary = Uw2Assets.load_json("res://assets/presets/uw2_h0_c02.json")
+	var bs_st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(bs_raw["state"]))
+	var bs_port := Uw2PortScene.new(bs_st, art, msgs, null, Uw2Rng.new(1))
+	var bs_b := Uw2BuildingsLogic.new(bs_st, bs_st.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), bs_port)
+	var bs_slots: Array[int] = bs_b.fleet_slots()
+	var bs_hero_slot := -1
+	for bs_s in bs_slots:
+		if int(bs_st.crew_slot(bs_s).get("captain", -1)) == bs_st.hero_id():
+			bs_hero_slot = bs_s; break
+	var non_flag: Array[int] = []
+	for bs_s in bs_slots:
+		if bs_s != bs_hero_slot: non_flag.append(bs_s)
+	check(non_flag.size() >= 2 and bs_hero_slot >= 0, "Batch sell fixture has flagship plus >=2 sellable ships")
+	if non_flag.size() >= 2:
+		# Put distinct goods on two sold ships (ship 0: water + good 10; ship 1: food + good 26)
+		var cs_a := bs_st.crew_slot(non_flag[0])
+		cs_a["water"] = 30; cs_a["food"] = 0; cs_a["material"] = 0; cs_a["ammo"] = 0
+		cs_a["cargoGoods"] = [10, null, null, null, null]; cs_a["cargoAmts"] = [5, 0, 0, 0, 0]
+		var cs_b := bs_st.crew_slot(non_flag[1])
+		cs_b["water"] = 0; cs_b["food"] = 40; cs_b["material"] = 0; cs_b["ammo"] = 0
+		cs_b["cargoGoods"] = [26, null, null, null, null]; cs_b["cargoAmts"] = [7, 0, 0, 0, 0]
+		# Set money so EXACTLY two ships fit under MAX_CASH (proves gained is not double-counted).
+		@warning_ignore("integer_division")
+		var p_a := int(bs_b.ship_price(non_flag[0]) / 2)
+		@warning_ignore("integer_division")
+		var p_b := int(bs_b.ship_price(non_flag[1]) / 2)
+		bs_b.money = Uw2Flags.MAX_CASH - (p_a + p_b)
+		var bs_res := bs_b.sell_batch([non_flag[0], non_flag[1]], bs_hero_slot)
+		var l_map := {}
+		var lg_arr: Array = (bs_res["left"] as Dictionary).get("goods", [])
+		var la_arr: Array = (bs_res["left"] as Dictionary).get("amt", [])
+		for li in range(mini(lg_arr.size(), la_arr.size())):
+			if lg_arr[li] != null and int(la_arr[li]) > 0:
+				l_map[int(lg_arr[li])] = int(la_arr[li])
+		check(
+			int(bs_res["sold"]) == 2
+			and int(bs_res["gained"]) == p_a + p_b
+			and bs_b.money == Uw2Flags.MAX_CASH
+			and int(l_map.get(Uw2Flags.Supply["WATER"], 0)) == 3
+			and int(l_map.get(Uw2Flags.Supply["FOOD"], 0)) == 4
+			and int(l_map.get(10, 0)) == 5
+			and int(l_map.get(26, 0)) == 7,
+			"sell_batch sells up to exact MAX_CASH without double-counting and merges distinct leftovers by good code"
+		)
+	# Partial stop: when money cannot fit even the first remaining ship, sold must be 0 (not sellable.size()).
+	var bs_rem_slots: Array[int] = bs_b.fleet_slots()
+	var bs_cap_st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(bs_raw["state"]))
+	var bs_cap_port := Uw2PortScene.new(bs_cap_st, art, msgs, null, Uw2Rng.new(1))
+	var bs_cap_b := Uw2BuildingsLogic.new(bs_cap_st, bs_cap_st.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), bs_cap_port)
+	var bs_cap_fl: Array[int] = bs_cap_b.fleet_slots()
+	var bs_cap_hero := -1
+	for cs_i in bs_cap_fl:
+		if int(bs_cap_st.crew_slot(cs_i).get("captain", -1)) == bs_cap_st.hero_id():
+			bs_cap_hero = cs_i; break
+	var bs_cap_non: Array[int] = bs_cap_fl.filter(func(s): return s != bs_cap_hero)
+	@warning_ignore("integer_division")
+	var p_only := int(bs_cap_b.ship_price(bs_cap_non[0]) / 2)
+	bs_cap_b.money = Uw2Flags.MAX_CASH - p_only
+	var bs_part := bs_cap_b.sell_batch(bs_cap_non, bs_cap_hero)
+	check(int(bs_part["sold"]) == 1 and int(bs_part["gained"]) == p_only and bs_cap_b.fleet_slots().size() == bs_cap_fl.size() - 1, "sell_batch reports exact sold count on MAX_CASH early stop")
+
+	# UI-level batch sell check
+	var ui_st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(bs_raw["state"]))
+	var ui_port := Uw2PortScene.new(ui_st, art, msgs, null, Uw2Rng.new(1))
+	var ui_b := Uw2BuildingsLogic.new(ui_st, ui_st.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), ui_port)
+	var ui_slots: Array[int] = ui_b.fleet_slots()
+	var ui_hero := -1
+	for ui_s in ui_slots:
+		if int(ui_st.crew_slot(ui_s).get("captain", -1)) == ui_st.hero_id(): ui_hero = ui_s; break
+	var ui_expected := 0
+	for ui_s2 in ui_slots:
+		if ui_s2 != ui_hero:
+			@warning_ignore("integer_division")
+			ui_expected += int(ui_b.ship_price(ui_s2) / 2)
+	var ui_money_before := ui_b.money
+	var ui_leftovers := [{}]
+	var bs_yard := Uw2ShipyardUI.run_shipyard(host, ui_b, noop, func(action):
+		if str(action.get("type", "")) == "leftovers":
+			ui_leftovers[0] = action.get("left", {})
+	)
+	_ui_press(bs_yard, "修理 / 卖船")
+	await process_frame
+	var flag_cbs := bs_yard.find_children("*", "CheckBox", true, false).filter(func(n): return (n as CheckBox).disabled)
+	var pick_cbs := bs_yard.find_children("*", "CheckBox", true, false).filter(func(n): return not (n as CheckBox).disabled)
+	check(flag_cbs.size() == 1 and pick_cbs.size() == ui_slots.size() - 1, "Shipyard batch sell renders themed CheckBox toggles and disables the flagship")
+	check(_ui_text(bs_yard).has("卖船") and not Array(_ui_text(bs_yard)).any(func(t): return str(t).begins_with("批量卖出")), "Shipyard keeps single 卖船 bar when nothing is checked")
+	(pick_cbs[0] as CheckBox).button_pressed = true
+	await process_frame
+	check(_ui_text(bs_yard).has("批量卖出 (1)") and not _ui_text(bs_yard).has("卖船"), "Checking a single CheckBox switches action bar to 批量卖出 (1)")
+	check(_ui_press(bs_yard, "清空"), "Shipyard batch sell exposes 清空")
+	await process_frame
+	check(_ui_text(bs_yard).has("卖船"), "清空 returns to single-ship state")
+	check(_ui_press(bs_yard, "全选"), "Shipyard batch sell exposes 全选")
+	await process_frame
+	check(_ui_text(bs_yard).has("批量卖出 (%d)" % (ui_slots.size() - 1)) and not _ui_text(bs_yard).has("卖船"), "Shipyard switches action bar to 批量卖出 (N) when ships are checked")
+	check(_ui_press(bs_yard, "反选"), "Shipyard batch sell exposes 反选")
+	await process_frame
+	check(_ui_text(bs_yard).has("卖船"), "反选 returns to unchecked single-ship state")
+	check(_ui_press(bs_yard, "全选"), "Shipyard re-selects all sellable ships")
+	await process_frame
+	check(_ui_press(bs_yard, "批量卖出 (%d)" % (ui_slots.size() - 1)), "Shipyard fires 批量卖出")
+	await process_frame
+	check(ui_b.fleet_slots().size() == 1 and ui_b.money == ui_money_before + ui_expected and not (ui_leftovers[0] as Dictionary).is_empty(), "Shipyard batch sell UI leaves flagship, credits exact sum, and emits merged leftovers")
+	if is_instance_valid(bs_yard):
+		bs_yard.queue_free()
+	await process_frame
+
+	# Market auto-fill must re-quote market_buy_price after each ship purchase (matching sequential manual buys).
+	var af_st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(bs_raw["state"]))
+	var af_port := Uw2PortScene.new(af_st, art, msgs, null, Uw2Rng.new(1))
+	var af_b := Uw2BuildingsLogic.new(af_st, af_st.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), af_port)
+	var af_goods := af_b.market_buy_goods()
+	var af_ships := af_b.fleet_slots()
+	if not af_goods.is_empty() and af_ships.size() >= 2:
+		var g0: Dictionary = af_goods[0]
+		var g_slot := int(g0["v"])
+		var g_code := int(g0["code"])
+		af_b.money = 500000
+		# Compute expected spend for manual sequential buys on each ship.
+		var sim_st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(bs_raw["state"]))
+		var sim_port := Uw2PortScene.new(sim_st, art, msgs, null, Uw2Rng.new(1))
+		var sim_b := Uw2BuildingsLogic.new(sim_st, sim_st.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), sim_port)
+		sim_b.money = 500000
+		var p_first := sim_b.market_buy_price(g_slot)
+		var sim_bought := false
+		for sl_s in sim_b.fleet_slots():
+			var sh_s := sim_st.ship(int(Uw2WorldHelpers.hero_or_dock_slot(sim_st, sl_s).get("ship", 0)))
+			var free_s := int(sh_s.get("maxCargo", 0)) - sim_b.cargo_used(sl_s)
+			var insp_s := Uw2CommodityCargo.inspect_commodity(sim_st.crew_slot(sl_s), g_code)
+			if free_s <= 0 or ((insp_s["matches"] as Array).is_empty() and int(insp_s["empty"]) < 0): continue
+			var up_s := sim_b.market_buy_price(g_slot)
+			if sim_b.money < up_s: break
+			@warning_ignore("integer_division")
+			var q_s := mini(free_s, int(sim_b.money / up_s))
+			if q_s > 0 and sim_b.market_execute_buy(sl_s, g_code, q_s, up_s):
+				sim_bought = true
+		var p_after := sim_b.market_buy_price(g_slot)
+		var af_mk := Uw2MarketUI.run_market(host, af_b, noop)
+		await process_frame
+		check(_ui_press(af_mk, "全舰队自动装舱"), "Market exposes 全舰队自动装舱")
+		await process_frame
+		check(sim_bought and p_after > p_first and af_b.money == sim_b.money, "全舰队自动装舱 recomputes raised market price after each ship (matches sequential manual buying)")
+		if is_instance_valid(af_mk):
+			af_mk.queue_free()
+		await process_frame
+
+		# Market auto-fill with active haggle must also re-haggle ship 2+ from the raised market price.
+		var hg_st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(bs_raw["state"]))
+		var hg_port := Uw2PortScene.new(hg_st, art, msgs, null, Uw2Rng.new(1))
+		var hg_b := Uw2BuildingsLogic.new(hg_st, hg_st.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), hg_port)
+		hg_b.money = 500000
+		hg_st.hero_person()["skills"] = int(hg_st.hero_person().get("skills", 0)) | Uw2Flags.SkillFlag["NEGOTIATE"]
+		var hg_sim_st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(bs_raw["state"]))
+		var hg_sim_port := Uw2PortScene.new(hg_sim_st, art, msgs, null, Uw2Rng.new(1))
+		var hg_sim_b := Uw2BuildingsLogic.new(hg_sim_st, hg_sim_st.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), hg_sim_port)
+		hg_sim_b.money = 500000
+		var hg_owner := int(hg_sim_st.port(hg_sim_b.port_id).get("region", 0)) & Uw2Flags.PortRegion["OWNER_MASK"]
+		var hg_nat := int(hg_sim_st.hero_person().get("face", 0)) & Uw2Flags.PersonFace["NATION_MASK"]
+		var hg_bonus := int(hg_sim_st.get_hero_data().get("rank", 0)) if hg_owner == hg_nat else 0
+		var hg_lo0 := int(Uw2Economy.calc_haggle_bounds(hg_sim_b.market_buy_price(g_slot), hg_bonus)["lo"])
+		for sl_h in hg_sim_b.fleet_slots():
+			var sh_h := hg_sim_st.ship(int(Uw2WorldHelpers.hero_or_dock_slot(hg_sim_st, sl_h).get("ship", 0)))
+			var free_h := int(sh_h.get("maxCargo", 0)) - hg_sim_b.cargo_used(sl_h)
+			var insp_h := Uw2CommodityCargo.inspect_commodity(hg_sim_st.crew_slot(sl_h), g_code)
+			if free_h <= 0 or ((insp_h["matches"] as Array).is_empty() and int(insp_h["empty"]) < 0): continue
+			var up_h := maxi(1, int(Uw2Economy.calc_haggle_bounds(hg_sim_b.market_buy_price(g_slot), hg_bonus)["lo"]))
+			if hg_sim_b.money < up_h: break
+			@warning_ignore("integer_division")
+			var q_h := mini(free_h, int(hg_sim_b.money / up_h))
+			if q_h > 0: hg_sim_b.market_execute_buy(sl_h, g_code, q_h, up_h)
+		var hg_mk := Uw2MarketUI.run_market(host, hg_b, noop)
+		await process_frame
+		_ui_press(hg_mk, "议价")
+		await process_frame
+		_ui_press(hg_mk, "出价")
+		await process_frame
+		check(_ui_press(hg_mk, "全舰队自动装舱"), "Market exposes 全舰队自动装舱 after haggling")
+		await process_frame
+		check(hg_b.money == hg_sim_b.money and hg_lo0 > 0, "全舰队自动装舱 re-haggles ship 2+ from each updated raised market price")
+		if is_instance_valid(hg_mk):
+			hg_mk.queue_free()
+		await process_frame
+
+	# Story Log records authentic location/speaker/dialogue lines and persists through save/restore.
+	var sl_st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(bs_raw["state"]))
+	var sl_adapter := Uw2StoryAdapter.new(sl_st)
+	var sl_mock := MockStoryHost.new()
+	var sl_runner := Uw2StoryRunner.new(sl_adapter, sl_mock)
+	sl_runner.trigger_port = 0
+	sl_runner.building_kind = 7
+	sl_runner.chap = 0
+	sl_runner.handler = {"steps": [
+		{"op": "say", "win": 0, "face": 0, "text": "第一句剧情台词。"},
+		{"op": "say", "win": 0, "text": "〔酒馆老板〕第二句剧情台词。"},
+	]}
+	await sl_runner.run_matched()
+	sl_runner.trigger_port = 1
+	await sl_runner.run_matched()
+	var sl_snap := sl_st.capture_named_state()
+	var sl_restored := Uw2GameState.from_named_world(sl_snap)
+	var sl_arr: Array = sl_restored.runtime().get("storyLogs", [])
+	check(
+		sl_arr.size() == 2
+		and str((sl_arr[0] as Dictionary).get("where", "")).contains("住宅")
+		and ((sl_arr[0] as Dictionary).get("lines", []) as Array).size() == 2
+		and ((sl_arr[1] as Dictionary).get("lines", []) as Array).size() == 2,
+		"Uw2StoryRunner records every triggered story event verbatim into runtime.storyLogs across save/restore"
+	)
+	var sl_port := Uw2PortScene.new(sl_restored, art, msgs, null, Uw2Rng.new(1))
+	var sl_b := Uw2BuildingsLogic.new(sl_restored, sl_restored.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), sl_port)
+	var sl_cmd := Uw2CommandsLogic.new(sl_b)
+	var sl_info := Uw2InfoModal.run_info_hub(host, sl_cmd, noop, 4)
+	await process_frame
+	var sl_texts := _ui_text(sl_info)
+	check(sl_texts.has("剧情回顾") and sl_texts.has("第一句剧情台词。") and sl_texts.has("第二句剧情台词。"), "Uw2InfoModal renders 剧情回顾 tab with recorded dialogue lines")
+	if is_instance_valid(sl_info):
+		sl_info.close()
+	await process_frame
 
 	viewport.queue_free()
 	await process_frame
