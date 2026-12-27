@@ -510,6 +510,56 @@ func sell_done(slot: int, balance: int, captain_swap_slot: int = -1) -> void:
 	money = balance
 	remove_ship(slot)
 
+## Sells several fleet ships in one go. `keep_slot` is the ship that stays (normally the flagship):
+## it receives the leftovers (water / food / cargo) of every sold ship, and the hero moves there
+## if one of the sold ships happened to be the flagship. Returns the merged leftovers that did not
+## fit into `keep_slot`, or {} when everything was transferred, plus the coin received.
+func sell_batch(slots: Array, keep_slot: int) -> Dictionary:
+	var sellable: Array[int] = []
+	for s_v in slots:
+		var s := int(s_v)
+		if s == keep_slot or slot_state(s) != Uw2Flags.ShipSlotFlag["ACTIVE"]:
+			continue
+		if not sellable.has(s):
+			sellable.append(s)
+	if sellable.is_empty():
+		return {"left": {}, "gained": 0, "sold": 0}
+	# The hero must end up on keep_slot before anything is sold.
+	if int(st.crew_slot(keep_slot).get("captain", Uw2Flags.EMPTY_SLOT)) != st.hero_id():
+		var hero_slot := -1
+		for s2 in sellable:
+			if int(st.crew_slot(s2).get("captain", Uw2Flags.EMPTY_SLOT)) == st.hero_id():
+				hero_slot = s2
+				break
+		if hero_slot >= 0:
+			var cs_keep := st.crew_slot(keep_slot)
+			var cs_hero := st.crew_slot(hero_slot)
+			var keep_cap := int(cs_keep.get("captain", Uw2Flags.EMPTY_SLOT))
+			cs_keep["captain"] = st.hero_id()
+			cs_hero["captain"] = keep_cap
+	var gained := 0
+	var left: Dictionary = {}
+	for s3 in sellable:
+		var price := int(ship_price(s3) / 2)
+		if money + gained + price > Uw2Flags.MAX_CASH:
+			break
+		var l := ship_leftovers(s3, keep_slot)
+		if not l.is_empty():
+			if left.is_empty():
+				var lg: Array = (l["goods"] as Array).duplicate()
+				var la: Array = (l["amt"] as Array).duplicate()
+				left = {"goods": lg, "amt": la}
+			else:
+				var la2: Array = left["amt"]
+				var li2: Array = l["amt"]
+				for k in range(mini(la2.size(), li2.size())):
+					la2[k] = int(la2[k]) + int(li2[k])
+		sell_done(s3, money + price)
+		gained += price
+	compact_slots()
+	fleet_recalc()
+	return {"left": left, "gained": gained, "sold": sellable.size()}
+
 # ---------------- Wharf (码头) ----------------
 func wharf_unit_price(item_kind: int) -> int:
 	var cat := Uw2Economy.get_wharf_supply_price_category(item_kind)

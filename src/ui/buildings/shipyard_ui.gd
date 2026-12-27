@@ -128,7 +128,7 @@ static func run_shipyard(parent: Control, b: Uw2BuildingsLogic, on_panels: Calla
 		"d_crew": -1, "d_guns": -1, "ship_name": "", "last_pk": "", "offer": -1,
 		"haggle_open": false, "haggle_acc_rand": 5,
 		"notice": "", "toast_ok": true, "fig_max": _base_fig_count(eco),
-		"uw2_rare_gun": false,
+		"uw2_rare_gun": false, "sell_picked": [],
 	}
 	var render_fn := [Callable()]
 	shell.bind_cleanup(render_fn)
@@ -156,10 +156,11 @@ static func run_shipyard(parent: Control, b: Uw2BuildingsLogic, on_panels: Calla
 			specs.append({
 				"label": TABS[i], "active": tab == i,
 				"disabled": (i == 1 and used_list.is_empty()) or ((i == 2 or i == 3) and fl_slots.is_empty()),
-				"on_click": func() -> void:
-					state["tab"] = idx; state["sel"] = 0; state["rep_slot"] = -1; state["d_crew"] = -1; state["d_guns"] = -1
-					state["notice"] = ""; state["toast_ok"] = true
-					_try_roll_remodel(ctx); render_fn[0].call()
+			"on_click": func() -> void:
+				state["tab"] = idx; state["sel"] = 0; state["rep_slot"] = -1; state["d_crew"] = -1; state["d_guns"] = -1
+				state["sell_picked"] = []
+				state["notice"] = ""; state["toast_ok"] = true
+				_try_roll_remodel(ctx); render_fn[0].call()
 			})
 		shell.set_tabs(specs)
 		if tab == 3:
@@ -426,6 +427,22 @@ static func _render_repair_sell_tab(ctx: Dictionary, lp: Dictionary, ll: Diction
 	var on_render: Callable = ctx["render_ref"][0]
 
 	if int(state["sel"]) >= fl_slots.size(): state["sel"] = maxi(0, fl_slots.size() - 1)
+	# Batch-sell selection lives in state["sell_picked"] as fleet slot ids; drop any that are no longer sellable.
+	var picked: Array = state.get("sell_picked", [])
+	var hero_slot := -1
+	for s_hv in fl_slots:
+		if int(st.crew_slot(int(s_hv)).get("captain", -1)) == st.hero_id():
+			hero_slot = int(s_hv); break
+	picked = picked.filter(func(p_v: Variant) -> bool:
+		var p := int(p_v)
+		return p != hero_slot and fl_slots.has(p) and (int(Uw2WorldHelpers.hero_or_dock_slot(st, p).get("flags", 0)) & Uw2Flags.ShipSlotFlag["STATE_MASK"]) == Uw2Flags.ShipSlotFlag["ACTIVE"])
+	state["sell_picked"] = picked
+	var sellable_count := fl_slots.size() - (1 if hero_slot >= 0 else 0)
+	var toggle_pick := func(sl_t: int) -> void:
+		if picked.has(sl_t): picked.erase(sl_t)
+		else: picked.append(sl_t)
+		on_render.call()
+
 	for i in range(fl_slots.size()):
 		var sl_i: int = fl_slots[i]; var sv := Uw2WorldHelpers.hero_or_dock_slot(st, sl_i)
 		var ship := st.ship(int(sv.get("ship", 0))); var stype := st.ship_type(int(ship.get("type", 0)))
@@ -433,10 +450,59 @@ static func _render_repair_sell_tab(ctx: Dictionary, lp: Dictionary, ll: Diction
 		var flagship := int(st.crew_slot(sl_i).get("captain", -1)) == st.hero_id()
 		var idx := i
 		var btn := Uw2WorkbenchShell.make_ship_list_row(b.art, int(ship.get("type", 0)), Uw2TextUtil.clean_text(str(ship.get("name", ""))), flagship, "", ("修 %s" % Uw2WorkbenchShell.fmt_num(cost)) if cost > 0 else "完好", i == int(state["sel"]), func() -> void: state["sel"] = idx; state["rep_slot"] = -1; on_render.call(), -1.0, Uw2Theme.DANGER_RED if cost > 0 else Uw2Theme.SUCCESS_GREEN)
-		ll["list"].add_child(btn)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if fl_slots.size() > 1:
+			# Wrap the row with a dedicated check button on the right; the row itself still selects / inspects.
+			var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 6)
+			var cb := Button.new()
+			cb.text = "已选" if picked.has(sl_i) else "卖出"
+			cb.disabled = flagship
+			cb.tooltip_text = "旗舰不能卖出" if flagship else ("点击取消勾选" if picked.has(sl_i) else "勾选加入批量卖出")
+			cb.custom_minimum_size = Vector2(56, 30)
+			cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			Uw2WorkbenchShell.style_btn(cb, picked.has(sl_i), true)
+			if picked.has(sl_i):
+				var chk := Uw2VectorIcon.make_texture("check", 12, Uw2Theme.SUCCESS_DARK)
+				if chk != null:
+					cb.icon = chk
+					cb.expand_icon = false
+			var sl_cap := sl_i
+			cb.pressed.connect(func() -> void: toggle_pick.call(sl_cap))
+			row.add_child(btn); row.add_child(cb)
+			ll["list"].add_child(row)
+		else:
+			ll["list"].add_child(btn)
 	lp["root"].add_child(ll["scroll"])
 	if fl_slots.is_empty():
 		return
+
+	# Batch-sell toolbar above the detail panel.
+	if fl_slots.size() > 1:
+		var tb := HFlowContainer.new(); tb.add_theme_constant_override("h_separation", 6); tb.add_theme_constant_override("v_separation", 4)
+		var sel_lbl := Uw2Theme.make_label("已勾选 %d / %d 艘" % [picked.size(), sellable_count], 12, false, Uw2Theme.INK_MUTED)
+		sel_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sel_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tb.add_child(sel_lbl)
+		var mk_tb_btn := func(txt: String, fn: Callable) -> void:
+			var tbn := Button.new(); tbn.text = txt; Uw2WorkbenchShell.style_btn(tbn, false, true)
+			tbn.pressed.connect(fn)
+			tb.add_child(tbn)
+		mk_tb_btn.call("全选(不含旗舰)", func() -> void:
+			picked.clear()
+			for s_v in fl_slots:
+				if int(s_v) != hero_slot: picked.append(int(s_v))
+			on_render.call()
+		)
+		mk_tb_btn.call("反选", func() -> void:
+			var np: Array = []
+			for s_v2 in fl_slots:
+				if int(s_v2) != hero_slot and not picked.has(int(s_v2)): np.append(int(s_v2))
+			state["sell_picked"] = np
+			on_render.call()
+		)
+		mk_tb_btn.call("清空", func() -> void: picked.clear(); on_render.call())
+		box.add_child(tb)
+
 	var sl_i: int = fl_slots[int(state["sel"])]; var cs := st.crew_slot(sl_i)
 	var sv := Uw2WorldHelpers.hero_or_dock_slot(st, sl_i); var ship := st.ship(int(sv.get("ship", 0)))
 	var stype := st.ship_type(int(ship.get("type", 0)))
@@ -491,6 +557,34 @@ static func _render_repair_sell_tab(ctx: Dictionary, lp: Dictionary, ll: Diction
 		)
 		act_items.append(Uw2Theme.make_label("+%s 金币" % Uw2WorkbenchShell.fmt_num(val), 13, true, Uw2Theme.SUCCESS_GREEN))
 		act_items.append(sbtn)
+	# Batch sell: one click sells every checked ship; the flagship keeps all leftovers.
+	if can_sell and sellable_count > 0:
+		var batch_val := 0
+		for s_bv in picked:
+			@warning_ignore("integer_division")
+			batch_val += int(b.ship_price(int(s_bv)) / 2)
+		var bbtn := Uw2WorkbenchShell.make_action_button("一键卖出 (%d)" % picked.size(), true)
+		bbtn.disabled = picked.is_empty() or (b.money + batch_val > Uw2Flags.MAX_CASH)
+		if b.money + batch_val > Uw2Flags.MAX_CASH:
+			bbtn.tooltip_text = Uw2ShipyardParts.CASH_LIMIT_MSG
+		elif not picked.is_empty():
+			bbtn.tooltip_text = "卖出：%s" % "、".join(picked.map(func(s_tv: Variant) -> String: return Uw2TextUtil.clean_text(str(st.ship(int(Uw2WorldHelpers.hero_or_dock_slot(st, int(s_tv)).get("ship", 0))).get("name", "")))))
+		bbtn.pressed.connect(func() -> void:
+			if picked.is_empty(): return
+			var keep := hero_slot if hero_slot >= 0 else int(fl_slots[0])
+			var res := b.sell_batch(picked, keep)
+			state["sell_picked"] = []; state["sel"] = 0; state["rep_slot"] = -1
+			state["notice"] = "卖出 %d 艘，获得 %s 金币" % [int(res["sold"]), Uw2WorkbenchShell.fmt_num(int(res["gained"]))]; state["toast_ok"] = true
+			if on_panels.is_valid(): on_panels.call()
+			var l_left: Dictionary = res["left"]
+			if not l_left.is_empty():
+				if on_action.is_valid(): on_action.call({"type": "leftovers", "left": l_left})
+				shell.close()
+				return
+			on_render.call()
+		)
+		act_items.append(Uw2Theme.make_label("+%s 金币" % Uw2WorkbenchShell.fmt_num(batch_val), 13, true, Uw2Theme.SUCCESS_GREEN))
+		act_items.append(bbtn)
 	if not act_items.is_empty():
 		Uw2WorkbenchShell.add_action_bar(ctx["detail"], act_items)
 

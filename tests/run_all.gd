@@ -3414,6 +3414,83 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 	yard.queue_free()
 	await process_frame
 
+	# Shipyard batch sell: check several ships, sell in one click, flagship stays; 全选 / 反选 / 清空 helpers.
+	# Uses its own state / logic instance so the shared fixture above is untouched.
+	var bs_raw: Dictionary = Uw2Assets.load_json("res://assets/presets/uw2_h0_c02.json")
+	var bs_st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(bs_raw["state"]))
+	var bs_port := Uw2PortScene.new(bs_st, art, msgs, null, Uw2Rng.new(1))
+	var bs_b := Uw2BuildingsLogic.new(bs_st, bs_st.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), bs_port)
+	var bs_slots_before: Array[int] = bs_b.fleet_slots()
+	var bs_hero_slot := -1
+	for bs_s in bs_slots_before:
+		if int(bs_st.crew_slot(bs_s).get("captain", -1)) == bs_st.hero_id(): bs_hero_slot = bs_s; break
+	check(bs_slots_before.size() >= 2 and bs_hero_slot >= 0, "Batch sell fixture has a flagship plus at least one other ship")
+	var bs_money_before := bs_b.money
+	var bs_expected := 0
+	for bs_s2 in bs_slots_before:
+		if bs_s2 != bs_hero_slot:
+			@warning_ignore("integer_division")
+			bs_expected += int(bs_b.ship_price(bs_s2) / 2)
+	# Logic-level: sell_batch() sells every non-keep slot, credits the sum, leaves the hero captain.
+	var bs_logic_slots := bs_slots_before.duplicate()
+	var bs_res := bs_b.sell_batch(bs_logic_slots, bs_hero_slot)
+	check(int(bs_res["sold"]) == bs_slots_before.size() - 1, "sell_batch sells every checked ship except the keep slot")
+	check(bs_b.money == bs_money_before + bs_expected, "sell_batch credits the exact sum of the sold ships' prices")
+	var bs_after: Array[int] = bs_b.fleet_slots()
+	check(bs_after.size() == 1 and int(bs_st.crew_slot(bs_after[0]).get("captain", -1)) == bs_st.hero_id(), "sell_batch leaves the flagship as the only ship with the hero as captain")
+	var bs_res2 := bs_b.sell_batch([bs_hero_slot, bs_hero_slot], bs_hero_slot)
+	check(int(bs_res2["sold"]) == 0 and int(bs_res2["gained"]) == 0 and bs_b.money == bs_money_before + bs_expected, "sell_batch is a no-op when only the keep slot is requested")
+	# UI-level: fresh instance again for the interactive checks.
+	var ui_st := Uw2GameState.from_named_world(Uw2SaveFormat.named_world_from_save(bs_raw["state"]))
+	var ui_port := Uw2PortScene.new(ui_st, art, msgs, null, Uw2Rng.new(1))
+	var ui_b := Uw2BuildingsLogic.new(ui_st, ui_st.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), ui_port)
+	var ui_slots: Array[int] = ui_b.fleet_slots()
+	var ui_hero_slot := -1
+	for ui_s in ui_slots:
+		if int(ui_st.crew_slot(ui_s).get("captain", -1)) == ui_st.hero_id(): ui_hero_slot = ui_s; break
+	var ui_expected := 0
+	for ui_s2 in ui_slots:
+		if ui_s2 != ui_hero_slot:
+			@warning_ignore("integer_division")
+			ui_expected += int(ui_b.ship_price(ui_s2) / 2)
+	var ui_money_before := ui_b.money
+	var bs_yard := Uw2ShipyardUI.run_shipyard(host, ui_b, noop, func(_action): pass)
+	_ui_press(bs_yard, "修理 / 卖船")
+	await process_frame
+	var bs_sell_btns := bs_yard.find_children("*", "Button", true, false).filter(func(n): return (n as Button).text == "卖出" or (n as Button).text == "已选")
+	check(bs_sell_btns.size() == ui_slots.size(), "Batch sell renders a check button on every ship row")
+	var bs_flag_cb := bs_yard.find_children("*", "Button", true, false).filter(func(n): return (n as Button).text == "卖出" and (n as Button).disabled)
+	check(bs_flag_cb.size() == 1, "Batch sell disables the flagship's check button")
+	check(_ui_text(bs_yard).has("一键卖出 (0)"), "Batch sell button starts at 0 and is disabled")
+	check(not _ui_press(bs_yard, "一键卖出 (0)"), "Batch sell refuses to fire with nothing checked")
+	check(_ui_press(bs_yard, "全选(不含旗舰)"), "Batch sell exposes 全选(不含旗舰)")
+	await process_frame
+	var bs_after_all := bs_yard.find_children("*", "Button", true, false).filter(func(n): return (n as Button).text == "已选" and not (n as Button).disabled)
+	check(bs_after_all.size() == ui_slots.size() - 1, "全选(不含旗舰) checks every ship except the flagship")
+	check(_ui_text(bs_yard).has("一键卖出 (%d)" % (ui_slots.size() - 1)), "Batch sell button counts the checked ships")
+	check(_ui_press(bs_yard, "反选"), "Batch sell exposes 反选")
+	await process_frame
+	check(_ui_text(bs_yard).has("一键卖出 (0)"), "反选 unchecks everything when all sellable ships were checked")
+	var bs_first_cb := bs_yard.find_children("*", "Button", true, false).filter(func(n): return (n as Button).text == "卖出" and not (n as Button).disabled)
+	if not bs_first_cb.is_empty():
+		(bs_first_cb[0] as Button).pressed.emit()
+		await process_frame
+		check(_ui_text(bs_yard).has("一键卖出 (1)"), "Checking a single row updates the batch count")
+		check(_ui_press(bs_yard, "清空"), "Batch sell exposes 清空")
+		await process_frame
+		check(_ui_text(bs_yard).has("一键卖出 (0)"), "清空 resets the batch count")
+	check(_ui_press(bs_yard, "全选(不含旗舰)"), "Batch sell re-checks all before selling")
+	await process_frame
+	var bs_sold_btn := "一键卖出 (%d)" % (ui_slots.size() - 1)
+	check(_ui_press(bs_yard, bs_sold_btn), "Batch sell fires 一键卖出")
+	await process_frame
+	var ui_after: Array[int] = ui_b.fleet_slots()
+	check(ui_after.size() == 1 and int(ui_st.crew_slot(ui_after[0]).get("captain", -1)) == ui_st.hero_id(), "Batch sell UI leaves exactly the flagship with the hero as captain")
+	check(ui_b.money == ui_money_before + ui_expected, "Batch sell UI credits the exact sum of the sold ships' prices")
+	check("\n".join(_ui_text(bs_yard)).contains("卖出 %d 艘" % (ui_slots.size() - 1)), "Batch sell reports how many ships were sold")
+	bs_yard.queue_free()
+	await process_frame
+
 	# Use the desktop project's 1920 × 1080 output and 1280 × 720 canvas.
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(1920, 1080)
