@@ -3752,6 +3752,44 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 	sk_sh.close()
 	await process_frame
 
+	# Verify Uw2StoryHost & Uw2StoryRunner clear building backdrop and fallback art after completion (no leak to port/sea).
+	var bld_sh := Uw2StoryHost.new()
+	bld_sh.setup(sl_restored, art, null, sl_port)
+	host.add_child(bld_sh)
+	bld_sh.refresh_building(1)
+	bld_sh.screen_op(1)
+	check(
+		not bld_sh._stage_bg_wrap.visible and bld_sh._stage_bg_img.texture == null,
+		"Uw2StoryHost.screen_op hides _stage_bg_wrap and releases its texture"
+	)
+	bld_sh.refresh_building(1)
+	var bld_sr := Uw2StoryRunner.new(Uw2StoryAdapter.new(sl_restored), bld_sh)
+	bld_sr.env = Uw2StoryAdapter.ENV_HERO
+	bld_sr.trigger_port = 2
+	bld_sr.building_kind = 1
+	bld_sr.chap = 0
+	bld_sr.sec = 0
+	bld_sr.handler = {"steps": [{"op": "return0"}]}
+	await bld_sr.run_matched()
+	check(
+		not bld_sh._stage_bg_wrap.visible
+		and bld_sh._stage_bg_img.texture == null
+		and bld_sh.story_fallback_art_url.is_empty()
+		and bld_sh.story_fallback_speaker.is_empty(),
+		"Uw2StoryRunner.run_matched clears building backdrop and fallback art without restoring stale building url"
+	)
+	bld_sh.refresh_building(8)
+	bld_sh.clear_building_backdrop()
+	check(
+		not bld_sh._stage_bg_wrap.visible
+		and bld_sh._stage_bg_img.texture == null
+		and bld_sh.story_fallback_art_url.is_empty()
+		and bld_sh.story_fallback_speaker.is_empty(),
+		"Uw2StoryHost.clear_building_backdrop clears overlay visibility, texture, and fallback state"
+	)
+	bld_sh.queue_free()
+	await process_frame
+
 	viewport.queue_free()
 	await process_frame
 

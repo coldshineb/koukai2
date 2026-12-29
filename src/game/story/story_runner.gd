@@ -442,9 +442,13 @@ func run_matched() -> int:
 				rt["storyLogs"] = []
 			(rt["storyLogs"] as Array).append(_story_log_entry)
 		_story_log_entry = {}
-	if _run_depth == 0 and host != null and host.has_method("cleanup"):
-		host.call("cleanup")
-	if has_fallback_host:
+	if _run_depth == 0:
+		if host != null and host.has_method("cleanup"):
+			host.call("cleanup")
+		elif has_fallback_host:
+			host.story_fallback_art_url = ""
+			host.story_fallback_speaker = ""
+	elif has_fallback_host:
 		host.story_fallback_art_url = prev_fallback_art
 		host.story_fallback_speaker = prev_fallback_speaker
 	return ret

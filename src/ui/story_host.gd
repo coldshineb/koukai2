@@ -611,7 +611,10 @@ func screen_op(mode: int) -> void:
 	_cg_wrap.visible = false
 	_cg_img.texture = null
 	_caption_lbl.visible = false
-	_stage_bg_wrap.visible = false
+	if _stage_bg_wrap != null:
+		_stage_bg_wrap.visible = false
+	if _stage_bg_img != null:
+		_stage_bg_img.texture = null
 	if _fade_rect.has_meta("_op_tw"):
 		var old_tw: Tween = _fade_rect.get_meta("_op_tw")
 		if old_tw != null and old_tw.is_valid():
@@ -645,14 +648,26 @@ func apply_building_fallback(bld: int) -> void:
 	story_fallback_art_url = art.building_url(art_bld) if art != null else ""
 	story_fallback_speaker = Uw2SpeakerNames.get_port_building_label(bld, game_state.is_gaiden, pid, col_ch) if game_state != null else ""
 
+func clear_building_backdrop() -> void:
+	if _stage_bg_wrap != null:
+		_stage_bg_wrap.visible = false
+	if _stage_bg_img != null:
+		_stage_bg_img.texture = null
+	story_fallback_art_url = ""
+	story_fallback_speaker = ""
+
 func refresh_building(bld: int) -> void:
 	_fade_rect.visible = false
 	_caption_lbl.visible = false
 	_cg_wrap.visible = false
 	apply_building_fallback(bld)
-	if not story_fallback_art_url.is_empty():
-		_stage_bg_img.texture = art.get_texture(story_fallback_art_url)
+	var btex: Texture2D = art.get_texture(story_fallback_art_url) if (art != null and not story_fallback_art_url.is_empty()) else null
+	if btex != null:
+		_stage_bg_img.texture = btex
 		_stage_bg_wrap.visible = true
+	else:
+		_stage_bg_img.texture = null
+		_stage_bg_wrap.visible = false
 	_emit_lock()
 
 func refresh_panels() -> void:

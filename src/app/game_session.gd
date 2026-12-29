@@ -352,6 +352,8 @@ func _flash_scene_fade() -> void:
 func _sync_stage_mode() -> void:
 	if _battle_active:
 		var entered_battle := not _last_stage_mode.is_empty() and _last_stage_mode != "battle"
+		if story_host != null:
+			story_host.clear_building_backdrop()
 		port_stage.visible = false
 		sea_stage.visible = false
 		world_hud.visible = false
@@ -371,6 +373,8 @@ func _sync_stage_mode() -> void:
 		shell.set_touch_battle_mode(false)
 		shell.set_touch_hud_hidden(story_host.is_locked())
 	var at_sea := game_state.get_global("port", null) == null
+	if at_sea and story_host != null:
+		story_host.clear_building_backdrop()
 	var next_mode := "sea" if at_sea else "port"
 	var switched := not _last_stage_mode.is_empty() and _last_stage_mode != next_mode
 	_last_stage_mode = next_mode
@@ -476,13 +480,14 @@ func _try_enter_door() -> void:
 	port_scene.hy += 1
 	if port_stage != null:
 		port_stage.snap_hero_to_logic()
-	story_host.refresh_building(k)
 	var r1: int = 1
 	if story_runner.check_trigger(Uw2StoryAdapter.ENV_COMMON, port_scene.port, k):
+		story_host.refresh_building(k)
 		r1 = await story_runner.run_matched()
 		world_hud.sync()
 	var r2: int = 1
 	if int(Uw2StoryBusiness.get_work_state(game_state).get("commonEvent", 0)) == 0 and story_runner.check_trigger(Uw2StoryAdapter.ENV_HERO, port_scene.port, k):
+		story_host.refresh_building(k)
 		r2 = await story_runner.run_matched()
 		world_hud.sync()
 	if _gaiden_harbor_check:
@@ -490,9 +495,11 @@ func _try_enter_door() -> void:
 		if story_runner.check_trigger(Uw2StoryAdapter.ENV_HERO, port_scene.port, 0x13):
 			await story_runner.run_matched()
 			world_hud.sync()
+	story_host.clear_building_backdrop()
 
 	if (r1 != 0 and r2 != 0) or k == 4:
 		await workbench_host.enter_building(k)
+		story_host.clear_building_backdrop()
 
 	if not workbench_host.slept_at_inn:
 		_advance_time_slots(cost)
