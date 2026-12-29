@@ -121,7 +121,7 @@ func _build_touch_hud() -> void:
 		3, -1, 1,
 		-1, 2, -1,
 	]
-	var syms := {0: "▲", 1: "▶", 2: "▼", 3: "◀"}
+	var icon_kinds := {0: "tri_up", 1: "tri_right", 2: "tri_down", 3: "tri_left"}
 	for cell_dir in cells:
 		if int(cell_dir) < 0:
 			var sp := Control.new()
@@ -132,7 +132,9 @@ func _build_touch_hud() -> void:
 			continue
 		var dir_idx := int(cell_dir)
 		var btn := Button.new()
-		btn.text = str(syms[dir_idx])
+		btn.text = ""
+		btn.icon = Uw2VectorIcon.make_texture(str(icon_kinds[dir_idx]), 18, Uw2Theme.GOLD_BRIGHT)
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.size_flags_vertical = Control.SIZE_EXPAND_FILL

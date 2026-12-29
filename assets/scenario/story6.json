@@ -3900,7 +3900,7 @@
                             {"op": "say", "win": 0, "text": "全世界的所有港口都被你用钱收买成同盟港。", "wait": true},
                             {"op": "say", "win": 2, "face": 5, "text": "是的，那是为了扩大奥斯曼帝国的势力。", "wait": true},
                             {"op": "say", "win": 0, "text": "你呀你，不知天下多少人为此流泪，简直是犯罪。", "wait": true},
-                            {"op": "say", "win": 2, "face": 5, "text": "怎､怎么回事？", "wait": true},
+                            {"op": "say", "win": 2, "face": 5, "text": "怎、怎么回事？", "wait": true},
                             {"op": "say", "win": 0, "text": "在奥斯曼帝国的同盟港，说是为战争准备，能干活的男人全被征兵了，没有干活的人了。", "wait": true},
                             {"op": "say", "win": 2, "face": 5, "text": "是的，不光是同盟港，其他港口，其他国家都憎恨奥斯曼帝国的作法。", "wait": true},
                             {"op": "say", "win": 0, "text": "那是真的吗？", "wait": true},

@@ -3,7 +3,7 @@ extends RefCounted
 ## Port workbench 1 (Tavern + Barmaid) and Gamble (Blackjack / Poker Dice).
 ## Matches {tavern.
 
-const SUITS := ["♠", "♥", "♦", "♣"]
+const SUIT_ICONS := ["suit_spade", "suit_heart", "suit_diamond", "suit_club"]
 const RANKS := ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
 const HAND_NAMES := ["无牌型", "一对", "两对", "三条", "顺子", "葫芦", "四条", "五条"]
 
@@ -92,7 +92,7 @@ static func _make_card_tile(c: int, hidden: bool = false) -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.custom_minimum_size = Vector2(58, 82)
 	pc.theme_type_variation = &"GambleCardBack" if hidden else &"GambleCardFace"
-	var vb := VBoxContainer.new(); vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	var vb := VBoxContainer.new(); vb.alignment = BoxContainer.ALIGNMENT_CENTER; vb.add_theme_constant_override("separation", 3)
 	pc.add_child(vb)
 	if hidden:
 		var lbl := Label.new(); lbl.text = "★"; lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -103,11 +103,10 @@ static func _make_card_tile(c: int, hidden: bool = false) -> PanelContainer:
 		var suit := int(c / 13) & 3
 		var rank := c % 13
 		var fg := Uw2Theme.DANGER if (suit == 1 or suit == 2) else Uw2Theme.INK_DARK
-		var sl := Label.new(); sl.text = SUITS[suit]; sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sl.add_theme_color_override("font_color", fg); sl.add_theme_font_size_override("font_size", 18)
+		var si := Uw2VectorIcon.new(SUIT_ICONS[suit], Vector2(20, 20), fg)
 		var rl := Label.new(); rl.text = RANKS[rank]; rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rl.add_theme_color_override("font_color", fg); rl.add_theme_font_size_override("font_size", 18)
-		vb.add_child(sl); vb.add_child(rl)
+		vb.add_child(si); vb.add_child(rl)
 	return pc
 
 static func _make_gambler_badge(portrait: Control, title: String) -> HBoxContainer:

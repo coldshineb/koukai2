@@ -269,7 +269,7 @@ static func open(
 	var tab_bar := HBoxContainer.new(); tab_bar.add_theme_constant_override("separation", 8); body.add_child(tab_bar)
 	var tab_uw2 := Button.new(); tab_uw2.text = "本篇 · 1521 (6人)"; tab_uw2.custom_minimum_size = Vector2(0, 32)
 	var tab_gd := Button.new(); tab_gd.text = "外传 · 1525 (2人)"; tab_gd.custom_minimum_size = Vector2(0, 32)
-	var preview_btn := Button.new(); preview_btn.text = "▶ 播放外传开场动画"; preview_btn.visible = false; Uw2WorkbenchShell.style_btn(preview_btn, false, true)
+	var preview_btn := Button.new(); preview_btn.text = "播放外传开场动画"; preview_btn.icon = Uw2VectorIcon.make_texture("tri_right", 12, Color("#241506")); preview_btn.add_theme_constant_override("h_separation", 6); preview_btn.visible = false; Uw2WorkbenchShell.style_btn(preview_btn, false, true)
 	var tb_sp := Control.new(); tb_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tab_bar.add_child(tab_uw2); tab_bar.add_child(tab_gd); tab_bar.add_child(tb_sp); tab_bar.add_child(preview_btn)
 	sh.set_locked_body(true)

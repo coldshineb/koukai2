@@ -3798,6 +3798,24 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 			break
 	check(goods_icons_ok, "Uw2UiIcons maps all 46 trade goods 1-to-1 by ID to valid dedicated icons")
 
+	# Verify bundled fonts contain previously missing CJK glyphs and normalized punctuation without system fallback.
+	var serif_reg := Uw2Theme._get_raw_family_font("serif", false)
+	var serif_bold := Uw2Theme._get_raw_family_font("serif", true)
+	var sans_reg := Uw2Theme._get_raw_family_font("sans", false)
+	var sans_bold := Uw2Theme._get_raw_family_font("sans", true)
+	var serif_ok := serif_reg != null and serif_bold != null and not serif_reg.allow_system_fallback and not serif_bold.allow_system_fallback
+	for cp in [0x5570, 0x9CE3, 0xFF5E, 0x3001]:
+		serif_ok = serif_ok and serif_reg.has_char(cp) and serif_bold.has_char(cp)
+	var sans_punct_ok := sans_reg != null and sans_bold != null and not sans_reg.allow_system_fallback and not sans_bold.allow_system_fallback
+	for cp in [0xFF5E, 0x3001]:
+		sans_punct_ok = sans_punct_ok and sans_reg.has_char(cp) and sans_bold.has_char(cp)
+	var vec_syms_ok := true
+	for vk in ["tri_up", "tri_down", "tri_left", "tri_right", "suit_spade", "suit_heart", "suit_diamond", "suit_club"]:
+		if Uw2VectorIcon.make_texture(vk, 16, Uw2Theme.INK_DARK) == null:
+			vec_syms_ok = false
+			break
+	check(serif_ok and sans_punct_ok and vec_syms_ok, "Bundled NotoSerifSC & FZLTHProGlobal cover 啰/鳣/～/、 and vector arrows/suits render with allow_system_fallback=false")
+
 	viewport.queue_free()
 	await process_frame
 

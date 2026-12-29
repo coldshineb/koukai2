@@ -1412,11 +1412,11 @@ func open_ship_orders(b: Uw2BattleScene, start_ptr: int) -> void:
 			var sub_i := subs.find(cur_b)
 			if sub_i < 0:
 				sub_i = 0
-			var b_prev := Button.new(); b_prev.text = "◀"; Uw2WorkbenchShell.style_btn(b_prev, false, true)
+			var b_prev := Button.new(); b_prev.text = ""; b_prev.icon = Uw2VectorIcon.make_texture("tri_left", 10, Color("#241506")); b_prev.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; Uw2WorkbenchShell.style_btn(b_prev, false, true)
 			b_prev.custom_minimum_size = Vector2(22 if _mobile_mode else 26, 24 if _mobile_mode else 26)
 			var prev_ptr := subs[posmod(sub_i - 1, subs.size())]
 			b_prev.pressed.connect(func() -> void: _pick_done.emit({"type": "switchShip", "shipPtr": prev_ptr}))
-			var b_next := Button.new(); b_next.text = "▶"; Uw2WorkbenchShell.style_btn(b_next, false, true)
+			var b_next := Button.new(); b_next.text = ""; b_next.icon = Uw2VectorIcon.make_texture("tri_right", 10, Color("#241506")); b_next.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; Uw2WorkbenchShell.style_btn(b_next, false, true)
 			b_next.custom_minimum_size = Vector2(22 if _mobile_mode else 26, 24 if _mobile_mode else 26)
 			var next_ptr := subs[posmod(sub_i + 1, subs.size())]
 			b_next.pressed.connect(func() -> void: _pick_done.emit({"type": "switchShip", "shipPtr": next_ptr}))
