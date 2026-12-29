@@ -996,7 +996,7 @@ func _on_ship_hovered(hit: Dictionary) -> void:
 	_append_hover_stat(stats, "水手", "%d/%d" % [crew, mcrew], crew_danger)
 	_append_hover_stat(stats, "火炮", ("%d门(射%d)" % [guns, int(sh_d.get("range", 0))]) if guns > 0 else "无")
 	_append_hover_stat(stats, "弹药", str(ammo))
-	_append_hover_stat(stats, "士气", str(morale), morale < 35)
+	_append_hover_stat(stats, "甲板", "%d%%" % morale, morale < 35)
 	_hover_box.add_child(stats)
 
 	if kind == "subordinate":
@@ -1433,7 +1433,7 @@ func open_ship_orders(b: Uw2BattleScene, start_ptr: int) -> void:
 		_action_box.add_child(head)
 
 		var stat_pc := Uw2WorkbenchShell.make_action_box(4, true)
-		var stat := Uw2Theme.make_label("耐久 %d/%d  水手 %d/%d  火炮 %d门  弹药 %d  士气 %d" % [
+		var stat := Uw2Theme.make_label("耐久 %d/%d  水手 %d/%d  火炮 %d门  弹药 %d  甲板 %d%%" % [
 			int(slot.get("durability", 0)), int(slot.get("maxDurability", 0)),
 			int(slot.get("crew", 0)), int(ship_rec.get("maxCrew", 0)),
 			int(slot.get("guns", 0)), int(sh.get("ammo", 0)), int(sh.get("morale", 0)),

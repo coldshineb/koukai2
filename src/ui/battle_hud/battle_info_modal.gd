@@ -287,7 +287,7 @@ static func _render_ship_detail(
 	if hero_slot_by_ref.has(s_ref) and (int(sh.get("affiliation", 0)) & Uw2BattleState.Affiliation["PLAYER_SIDE"]) != 0 and b.sea != null and b.sea.buildings != null:
 		speed_val = "%d 节" % ((b.sea.buildings.ship_speed(int(hero_slot_by_ref[s_ref])) + 1) >> 1)
 	var fourth_kpi := ["航速", speed_val] if not speed_val.is_empty() else ["射程", str(int(sh.get("range", 0)))]
-	for kp in [["弹药", str(int(sh.get("ammo", 0)))], ["战力", str(int(sh.get("power", 0)))], ["士气", str(int(sh.get("morale", 0)))], fourth_kpi]:
+	for kp in [["弹药", str(int(sh.get("ammo", 0)))], ["战力", str(int(sh.get("power", 0)))], ["甲板", "%d%%" % int(sh.get("morale", 0))], fourth_kpi]:
 		kpi_row.add_child(Uw2WorkbenchShell.make_sup_mini_card(str(kp[0]), str(kp[1])))
 	hrow.add_child(kpi_row); hero_ab["box"].add_child(hrow); box.add_child(hero_ab["panel"])
 
@@ -314,10 +314,10 @@ static func _render_ship_detail(
 		var cs := st.crew_slot(int(hero_slot_by_ref[s_ref]))
 		var tot_c := int(slot.get("crew", 0))
 		@warning_ignore("integer_division")
-		var w_c := int(int(cs.get("lookRatio", 50)) * tot_c / 100)
+		var d_c := int(int(cs.get("lookRatio", 50)) * tot_c / 100)
 		@warning_ignore("integer_division")
-		var d_c := int(int(cs.get("navRatio", 25)) * tot_c / 100)
-		kv_rows.append(["水手分工", "驾驶 %d  瞭望 %d  甲板 %d" % [d_c, w_c, maxi(0, tot_c - w_c - d_c)], Uw2Theme.INK_DARK])
+		var w_c := int(int(cs.get("navRatio", 25)) * tot_c / 100)
+		kv_rows.append(["水手分工", "驾驶 %d  瞭望 %d  甲板 %d" % [d_c, w_c, maxi(0, tot_c - d_c - w_c)], Uw2Theme.INK_DARK])
 	for ki in range(kv_rows.size()):
 		if ki > 0:
 			lb.add_child(Uw2WorkbenchShell.make_dashed_divider())
@@ -338,8 +338,8 @@ static func _render_ship_detail(
 	add_bar.call("水手", int(slot.get("crew", 0)), int(ship.get("maxCrew", 1)), c_tone)
 	add_bar.call("转向", int(slot.get("turn", 0)), int(ty.get("turn", 1)), "gold")
 	add_bar.call("推进", int(slot.get("propulsion", 0)), int(ty.get("propulsion", 1)), "gold")
-	var mor := int(sh.get("morale", 0))
-	add_bar.call("士气", mor, 100, "red" if mor < 35 else "green")
+	var deck_pct := int(sh.get("morale", 0))
+	add_bar.call("甲板", deck_pct, 100, "red" if deck_pct < 35 else "green")
 	state["prev_ship_bars"] = next_sb
 	det_split.add_child(lab["panel"]); det_split.add_child(rab["panel"])
 	box.add_child(det_split)
