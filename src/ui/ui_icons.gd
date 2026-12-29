@@ -22,12 +22,12 @@ const RES_FILES := {
 	"spyglass": "res_spyglass.png",
 }
 
+const GOOD_ICON_COUNT := 46
+
 static var _tex_cache: Dictionary = {}
-static var _good_regexes: Array[RegEx] = []
 
 static func clear_static_caches() -> void:
 	_tex_cache.clear()
-	_good_regexes.clear()
 
 static func _load_ui_tex(filename: String) -> Texture2D:
 	if filename.is_empty():
@@ -72,39 +72,10 @@ static func res_icon(key: String) -> Texture2D:
 		return null
 	return _load_ui_tex(fn)
 
-static func _ensure_good_regexes() -> void:
-	if not _good_regexes.is_empty():
-		return
-	var patterns := [
-		"乳|奶酪|黄油|橄榄油|蜂蜜|砂糖",
-		"谷|麦|米|面|豆",
-		"盐",
-		"棉|麻|苎",
-		"毛|呢",
-		"矿|铜|铁|锡|铅|水银",
-		"染|靛|茜|红花",
-		"木|檀|杉|松",
-		"毯|挂毯",
-		"酒|茶|咖啡|可可",
-		"香|胡椒|肉桂|丁香|豆蔻|姜",
-		"丝|绸|锦|天鹅绒|蕾丝",
-		"金|银|白金|首饰|工艺",
-		"瓷|陶|玻璃|器皿",
-		"枪|炮|剑|刀|甲|武器",
-		"珠|宝|玉|珊瑚|琥珀|象牙|龟甲|钻",
-	]
-	for pat in patterns:
-		var rx := RegEx.new()
-		rx.compile(pat)
-		_good_regexes.append(rx)
-
-static func commodity_icon_index(code: int, good_name: String = "") -> int:
-	if not good_name.is_empty():
-		_ensure_good_regexes()
-		for i in range(_good_regexes.size()):
-			if _good_regexes[i].search(good_name) != null:
-				return i
-	return absi(code) % 16
+static func commodity_icon_index(code: int, _good_name: String = "") -> int:
+	if code >= 0 and code < GOOD_ICON_COUNT:
+		return code
+	return absi(code) % GOOD_ICON_COUNT
 
 static func commodity_icon(code: int, good_name: String = "") -> Texture2D:
 	var idx := commodity_icon_index(code, good_name)

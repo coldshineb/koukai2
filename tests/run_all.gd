@@ -3790,6 +3790,14 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 	bld_sh.queue_free()
 	await process_frame
 
+	# Verify all 46 trade goods map 1-to-1 by ID with non-null dedicated icons.
+	var goods_icons_ok := Uw2NameCatalog.GOODS.size() == 46
+	for gi in range(Uw2NameCatalog.GOODS.size()):
+		if Uw2UiIcons.commodity_icon_index(gi, Uw2NameCatalog.GOODS[gi]) != gi or Uw2UiIcons.commodity_icon(gi, Uw2NameCatalog.GOODS[gi]) == null:
+			goods_icons_ok = false
+			break
+	check(goods_icons_ok, "Uw2UiIcons maps all 46 trade goods 1-to-1 by ID to valid dedicated icons")
+
 	viewport.queue_free()
 	await process_frame
 
