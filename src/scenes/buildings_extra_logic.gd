@@ -5,7 +5,9 @@ extends RefCounted
 
 var b: Uw2BuildingsLogic
 var st: Uw2GameState
-var rt: Dictionary
+var rt: Dictionary:
+	get:
+		return b.rt if b != null else {}
 var msg: Uw2Messages
 var art: Uw2ArtRegistry
 var gaiden_assets: Uw2GaidenAssets
@@ -16,7 +18,6 @@ var mate_no: int = 0
 func _init(p_b: Uw2BuildingsLogic) -> void:
 	b = p_b
 	st = b.st
-	rt = b.rt
 	msg = b.msg
 	art = b.art
 	gaiden_assets = b.gaiden_assets

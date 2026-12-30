@@ -3816,6 +3816,31 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 			break
 	check(serif_ok and sans_punct_ok and vec_syms_ok, "Bundled NotoSerifSC & FZLTHProGlobal cover 啰/鳣/～/、 and vector arrows/suits render with allow_system_fallback=false")
 
+	# Verify Uw2BuildingsLogic/Extra/Commands rt stays live across restore_named_state (night market 02:00 bug #25).
+	var nm_day := sl_restored.capture_named_state()
+	nm_day["globals"]["port"] = 11
+	nm_day["globals"]["time"] = 24
+	var nm_night := nm_day.duplicate(true)
+	nm_night["globals"]["time"] = 6
+	var nm_st := Uw2GameState.from_named_world(nm_day)
+	var nm_port := Uw2PortScene.new(nm_st, art, msgs, null, Uw2Rng.new(1))
+	nm_port.sync_from_globals()
+	var nm_b := Uw2BuildingsLogic.new(nm_st, nm_st.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), nm_port)
+	var nm_ex := Uw2BuildingsExtra.new(nm_b)
+	var nm_cmd := Uw2CommandsLogic.new(nm_b)
+	var before_day_ok := (not nm_b.is_night_market()) and nm_b.shop_items().size() == 2 and not nm_b.shop_items().has(39)
+	nm_st.restore_named_state(nm_night)
+	nm_port.sync_from_globals()
+	var after_night_shop := Uw2ShopUI.run_item_shop(host, nm_b, noop)
+	var night_ui_ok := "\n".join(_ui_text(after_night_shop)).contains("欢迎来本店夜市")
+	after_night_shop.queue_free()
+	await process_frame
+	var after_night_ok := nm_port.is_open(9) and nm_b.is_night_market() and nm_b.shop_items().size() == 3 and nm_b.shop_items().has(39) and int(nm_b.rt.get("time", -1)) == 6 and int(nm_ex.rt.get("time", -1)) == 6 and int(nm_cmd.rt.get("time", -1)) == 6 and night_ui_ok
+	nm_st.restore_named_state(nm_day)
+	nm_port.sync_from_globals()
+	var back_day_ok := (not nm_b.is_night_market()) and nm_b.shop_items().size() == 2 and not nm_b.shop_items().has(39) and int(nm_b.rt.get("time", -1)) == 24
+	check(before_day_ok and after_night_ok and back_day_ok, "Uw2BuildingsLogic/Extra/Commands keep rt synced across restore_named_state for night market (#25)")
+
 	viewport.queue_free()
 	await process_frame
 

@@ -4,7 +4,9 @@ extends RefCounted
 ## Matches {buildings.
 
 var st: Uw2GameState
-var rt: Dictionary
+var rt: Dictionary:
+	get:
+		return st.globals() if st != null else {}
 var msg: Uw2Messages
 var art: Uw2ArtRegistry
 var gaiden_assets: Uw2GaidenAssets
@@ -24,9 +26,8 @@ var dock_list: Array = [null, null, null, null, null]
 var worship: int = 1
 var mosque: int = 0
 
-func _init(p_st: Uw2GameState, p_rt: Dictionary, p_msg: Uw2Messages, p_art: Uw2ArtRegistry, p_ga: Uw2GaidenAssets, p_rng: Uw2Rng, p_ps: Uw2PortScene) -> void:
+func _init(p_st: Uw2GameState, _p_rt: Dictionary, p_msg: Uw2Messages, p_art: Uw2ArtRegistry, p_ga: Uw2GaidenAssets, p_rng: Uw2Rng, p_ps: Uw2PortScene) -> void:
 	st = p_st
-	rt = p_rt
 	msg = p_msg
 	art = p_art
 	gaiden_assets = p_ga
