@@ -271,7 +271,7 @@ static func _render_trade_tab(ctx: Dictionary, goods: Array, ships: Array, money
 					state["trade_mode"] = "sell"
 					state["sel_cargo"] = idx
 					state["cargo_sel_by_ship"][int(state["sel_ship"])] = idx
-					state["qty"] = int(cg["amt"])
+					state["qty"] = 0
 					state["haggle_open"] = false
 					state["lead_speech"] = ""
 					on_render.call(),
@@ -334,7 +334,7 @@ static func _render_trade_tab(ctx: Dictionary, goods: Array, ships: Array, money
 	var max_op_qty := max_buy_qty if trade_mode == "buy" else max_sell_qty
 	var cur_q := mini(int(state["qty"]), max_op_qty)
 	if cur_q == 0 and max_op_qty > 0:
-		cur_q = mini(10, max_op_qty) if trade_mode == "buy" else max_op_qty
+		cur_q = mini(10, max_op_qty)
 	state["qty"] = cur_q
 
 	var trade_outer := HBoxContainer.new()
@@ -405,6 +405,17 @@ static func _render_trade_tab(ctx: Dictionary, goods: Array, ships: Array, money
 		fill_fleet_btn.custom_minimum_size = Vector2(70, 26)
 		fill_fleet_btn.pressed.connect(run_auto_fill)
 
+		var haggle_btn := Button.new()
+		haggle_btn.text = "取消" if (can_haggle and bool(state["haggle_open"])) else "议价"
+		haggle_btn.disabled = not can_haggle
+		Uw2Theme.style_stepper_btn(haggle_btn, bool(state["haggle_open"]))
+		haggle_btn.custom_minimum_size = Vector2(56, 26)
+		haggle_btn.pressed.connect(func() -> void:
+			state["haggle_open"] = not bool(state["haggle_open"])
+			state["haggle_offer"] = maxi(1, lo)
+			on_render.call()
+		)
+
 		if can_haggle and bool(state["haggle_open"]) and not sel_good.is_empty():
 			if int(state["haggle_offer"]) < 1 or int(state["haggle_offer"]) >= int(sel_good["price"]):
 				state["haggle_offer"] = maxi(1, lo)
@@ -433,21 +444,11 @@ static func _render_trade_tab(ctx: Dictionary, goods: Array, ships: Array, money
 				state["lead_speech"] = b.cap_msg(0x0C, [maxi(lo, int(sel_good["price"]) - ((mid - lo) >> 1))])
 				on_render.call()
 			)
-			row2.add_child(hsl); row2.add_child(hv); row2.add_child(bid_btn)
+			row2.add_child(hsl); row2.add_child(hv); row2.add_child(bid_btn); row2.add_child(haggle_btn)
 		else:
-			row2.add_child(fill_ship_btn); row2.add_child(fill_fleet_btn)
+			row2.add_child(haggle_btn); row2.add_child(fill_ship_btn); row2.add_child(fill_fleet_btn)
 			var sp_m := Control.new(); sp_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row2.add_child(sp_m)
-
-		var haggle_btn := Button.new()
-		haggle_btn.text = "议价"
-		haggle_btn.disabled = not can_haggle
-		Uw2WorkbenchShell.style_btn(haggle_btn, false)
-		haggle_btn.pressed.connect(func() -> void:
-			state["haggle_open"] = not bool(state["haggle_open"])
-			state["haggle_offer"] = maxi(1, lo)
-			on_render.call()
-		)
 
 		var buy_btn := Button.new()
 		buy_btn.text = "买进"
@@ -462,7 +463,7 @@ static func _render_trade_tab(ctx: Dictionary, goods: Array, ships: Array, money
 				state["qty"] = 0; state["agreed_code"] = -1; state["haggle_open"] = false
 			on_render.call()
 		)
-		actions.add_child(haggle_btn); actions.add_child(buy_btn)
+		actions.add_child(buy_btn)
 
 		var tax_str := "已免税" if b.market_licensed() else "购入税 20%"
 		sync_ref[0] = func(nv: int) -> void:

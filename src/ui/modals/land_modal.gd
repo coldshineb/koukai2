@@ -247,13 +247,26 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 				var slots := land.ship_slots()
 				if not slots.is_empty():
 					lb.add_child(Uw2WorkbenchShell.make_dashed_divider())
+					var s_sc := ScrollContainer.new()
+					s_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+					s_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+					s_sc.custom_minimum_size.y = float(mini(slots.size(), 3)) * 26.0
+					var s_pad := MarginContainer.new()
+					s_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					s_pad.add_theme_constant_override("margin_right", 10)
+					var s_vb := VBoxContainer.new()
+					s_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					s_vb.add_theme_constant_override("separation", 3)
 					for sl in slots:
 						var sv := Uw2WorldHelpers.hero_ship_slot(st, sl); var cs := st.crew_slot(sl)
 						var sh := st.ship(int(sv.get("ship", 0)))
 						var free_c := maxi(0, int(sh.get("maxCargo", 0)) - sea.buildings.cargo_used(sl))
 						@warning_ignore("integer_division")
 						var sw := int(int(cs.get("water", 0)) / 10)
-						lb.add_child(Uw2WorkbenchShell.make_kv_row(Uw2TextUtil.clean_text(str(sh.get("name", ""))), "水 %d  余舱 %d" % [sw, free_c]))
+						s_vb.add_child(Uw2WorkbenchShell.make_kv_row(Uw2TextUtil.clean_text(str(sh.get("name", ""))), "水 %d  余舱 %d" % [sw, free_c]))
+					s_pad.add_child(s_vb)
+					s_sc.add_child(s_pad)
+					lb.add_child(s_sc)
 
 			var compact_land := Uw2WorkbenchShell.is_compact_viewport(shell)
 			var right_ab := Uw2WorkbenchShell.make_action_box(6 if compact_land else 12); right_ab["panel"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -274,8 +287,6 @@ static func run_land(parent: Control, sea: Uw2SeaScene, on_panels: Callable) -> 
 			if sp_txt.is_empty():
 				sp_box.theme_type_variation = &"ActionBoxCompact"
 			rb.add_child(sp_box)
-			if not compact_land:
-				var rb_spacer := Control.new(); rb_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL; rb.add_child(rb_spacer)
 
 			var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 8)
 			if is_conf:

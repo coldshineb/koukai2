@@ -3841,6 +3841,133 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 	var back_day_ok := (not nm_b.is_night_market()) and nm_b.shop_items().size() == 2 and not nm_b.shop_items().has(39) and int(nm_b.rt.get("time", -1)) == 24
 	check(before_day_ok and after_night_ok and back_day_ok, "Uw2BuildingsLogic/Extra/Commands keep rt synced across restore_named_state for night market (#25)")
 
+	# Verify Wharf supply '满' respects uncommitted LineEdit draft (water->food and food->water), per-ship 补满 splits water/food, and quick pad works.
+	var wf_snap := sl_restored.capture_named_state()
+	var wf_st := Uw2GameState.from_named_world(wf_snap)
+	wf_st.set_global("port", 0)
+	Uw2WorldHelpers.set_hero_money(wf_st, 500000)
+	var wf_cs0 := wf_st.crew_slot(0)
+	wf_cs0["water"] = 0; wf_cs0["food"] = 0; wf_cs0["material"] = 0; wf_cs0["ammo"] = 0
+	var wf_cg0: Array = wf_cs0.get("cargoGoods", []); var wf_ca0: Array = wf_cs0.get("cargoAmts", [])
+	for k in range(wf_cg0.size()): wf_cg0[k] = null; wf_ca0[k] = 0
+	var wf_sh0 := wf_st.ship(int(Uw2WorldHelpers.hero_or_dock_slot(wf_st, 0).get("ship", 0)))
+	wf_sh0["maxCargo"] = 100
+	var wf_port := Uw2PortScene.new(wf_st, art, msgs, null, Uw2Rng.new(1))
+	var wf_b := Uw2BuildingsLogic.new(wf_st, wf_st.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), wf_port)
+	var wf_cmd := Uw2CommandsLogic.new(wf_b)
+	var wf_ui := Uw2WharfUI.run_wharf(host, wf_b, wf_cmd, noop, func(_d, _c): pass)
+	for _fw in range(3): await process_frame
+	var wf_num_edits := func(ui: Node) -> Array:
+		return ui.find_children("*", "LineEdit", true, false).filter(func(n): return (n as LineEdit).theme_type_variation == &"SmallNumber")
+	var wf_edits: Array = wf_num_edits.call(wf_ui)
+	var wf_max_btns := wf_ui.find_children("*", "Button", true, false).filter(func(n): return (n as Button).text == "满")
+	# Simulate typing 30 into water (index 0) without pressing Enter, then clicking food '满' (index 1).
+	var water_le := wf_edits[0] as LineEdit
+	water_le.grab_focus()
+	water_le.text = "30"
+	water_le.text_changed.emit("30")
+	water_le.focus_exited.emit()
+	(wf_max_btns[1] as Button).pressed.emit()
+	for _fw2 in range(3): await process_frame
+	var wf_edits_after: Array = wf_num_edits.call(wf_ui)
+	var wf_w1 := (wf_edits_after[0] as LineEdit).text; var wf_f1 := (wf_edits_after[1] as LineEdit).text
+	var wf_water_to_food_ok := wf_w1 == "30" and wf_f1 == "70"
+	# Reverse direction: reset, type 40 into food, then click water '满' -> water becomes 60.
+	_ui_press(wf_ui, "重置")
+	for _fw3 in range(2): await process_frame
+	var wf_edits_r: Array = wf_num_edits.call(wf_ui)
+	var wf_max_r := wf_ui.find_children("*", "Button", true, false).filter(func(n): return (n as Button).text == "满")
+	var food_le := wf_edits_r[1] as LineEdit
+	food_le.grab_focus()
+	food_le.text = "40"
+	food_le.text_changed.emit("40")
+	food_le.focus_exited.emit()
+	(wf_max_r[0] as Button).pressed.emit()
+	for _fw4 in range(2): await process_frame
+	var wf_edits_r_after: Array = wf_num_edits.call(wf_ui)
+	var wf_w2 := (wf_edits_r_after[0] as LineEdit).text; var wf_f2 := (wf_edits_r_after[1] as LineEdit).text
+	var wf_food_to_water_ok := wf_w2 == "60" and wf_f2 == "40"
+	# Per-ship 补满 splits water & food evenly on ship 0 only (50/50 out of 100 free).
+	_ui_press(wf_ui, "重置")
+	for _fw5 in range(2): await process_frame
+	var wf_ship_fill_btns := wf_ui.find_children("*", "Button", true, false).filter(func(n): return (n as Button).text == "补满")
+	var wf_edits_s0: Array = wf_num_edits.call(wf_ui)
+	var wf_s1_before := (wf_edits_s0[4] as LineEdit).text if wf_edits_s0.size() > 4 else ""
+	if not wf_ship_fill_btns.is_empty():
+		(wf_ship_fill_btns[0] as Button).pressed.emit()
+	for _fw6 in range(2): await process_frame
+	var wf_edits_sf: Array = wf_num_edits.call(wf_ui)
+	var wf_s1_after := (wf_edits_sf[4] as LineEdit).text if wf_edits_sf.size() > 4 else ""
+	var wf_w3 := (wf_edits_sf[0] as LineEdit).text; var wf_f3 := (wf_edits_sf[1] as LineEdit).text
+	var wf_per_ship_ok := wf_w3 == "50" and wf_f3 == "50" and wf_s1_before == wf_s1_after
+	# Quick pad +10 / -1 works on selected cell.
+	_ui_press(wf_ui, "重置")
+	for _fw7 in range(2): await process_frame
+	(wf_num_edits.call(wf_ui)[0] as LineEdit).focus_entered.emit()
+	_ui_press(wf_ui, "+10")
+	_ui_press(wf_ui, "-1")
+	var wf_pad_ok := (wf_num_edits.call(wf_ui)[0] as LineEdit).text == "9"
+	wf_ui.queue_free()
+	await process_frame
+	check(wf_water_to_food_ok and wf_food_to_water_ok and wf_per_ship_ok and wf_pad_ok, "Wharf '满' respects live water/food draft, per-ship 补满 splits evenly, and quick pad steps accurately (w2f=%s[%s,%s] f2w=%s[%s,%s] ps=%s[%s,%s,%s=%s] pad=%s)" % [wf_water_to_food_ok, wf_w1, wf_f1, wf_food_to_water_ok, wf_w2, wf_f2, wf_per_ship_ok, wf_w3, wf_f3, wf_s1_before, wf_s1_after, wf_pad_ok])
+
+	# Verify Market sell defaults to min(10, qty) and haggle button sits beside 装满本船.
+	var mks_st := Uw2GameState.from_named_world(wf_snap)
+	mks_st.set_global("port", 0)
+	var mks_cs0 := mks_st.crew_slot(0)
+	mks_cs0["cargoGoods"][0] = 0; mks_cs0["cargoAmts"][0] = 35
+	var mks_b := Uw2BuildingsLogic.new(mks_st, mks_st.globals(), msgs, art, Uw2GaidenAssets.new(), Uw2Rng.new(1), wf_port)
+	var mks_ui := Uw2MarketUI.run_market(host, mks_b, noop)
+	for _fm in range(3): await process_frame
+	var haggle_b: Button = null; var fill_ship_b: Button = null
+	for bn in mks_ui.find_children("*", "Button", true, false):
+		var btn := bn as Button
+		if btn.text == "议价": haggle_b = btn
+		elif btn.text == "装满本船": fill_ship_b = btn
+	var haggle_near_ok := haggle_b != null and fill_ship_b != null and haggle_b.get_parent() == fill_ship_b.get_parent()
+	var mks_tiles := mks_ui.find_children("*", "Button", true, false).filter(func(n): return n.has_meta("uw2_shop_tile"))
+	(mks_tiles[0] as Button).pressed.emit()
+	for _fm2 in range(3): await process_frame
+	var sell_def_ok := "\n".join(_ui_text(mks_ui)).contains("10 / 35")
+	mks_ui.queue_free()
+	await process_frame
+	check(haggle_near_ok and sell_def_ok, "Market places 议价 beside 装满本船 and defaults sell quantity to min(10, max) (near=%s sell10=%s)" % [haggle_near_ok, sell_def_ok])
+
+	# Verify Land depart confirm 是/否 stays visible without scrolling even with 10 ships.
+	var lnd_st := Uw2GameState.from_named_world(wf_snap)
+	lnd_st.set_global("port", null)
+	lnd_st.set_global("seaFlags2", Uw2Flags.SeaFlag2["LANDED_SHORE"])
+	var lnd_fl := Uw2WorldHelpers.hero_fleet(lnd_st)
+	for si in range(10):
+		lnd_fl["ships"][si]["flags"] = Uw2Flags.ShipSlotFlag["ACTIVE"]
+		lnd_fl["ships"][si]["ship"] = si
+		lnd_fl["ships"][si]["crew"] = 10
+		lnd_st.ship(si)["name"] = "测试船%d" % (si + 1)
+		lnd_st.ship(si)["maxCargo"] = 200
+	var lnd_sea := Uw2SeaScene.new(lnd_st, art, msgs, null, Uw2Rng.new(1), wf_port)
+	var lnd_ui := Uw2LandModal.run_land(host, lnd_sea, noop)
+	for _fl in range(4): await process_frame
+	_ui_press(lnd_ui, "出航")
+	for _fl2 in range(4): await process_frame
+	var yes_btn: Button = null
+	for bn in lnd_ui.find_children("*", "Button", true, false):
+		if (bn as Button).text == "是": yes_btn = bn as Button
+	var bs_rect := lnd_ui.body_scroll.get_global_rect()
+	var yes_visible := yes_btn != null and bs_rect.encloses(yes_btn.get_global_rect())
+	lnd_ui.queue_free()
+	await process_frame
+	check(yes_visible, "Land depart confirm 是 button stays inside visible scroll viewport with 10 ships")
+
+	# Verify WorldHud keeps persistent land/dock slots with dock anchored at right edge.
+	var wh_hud := Uw2WorldHud.new()
+	wh_hud.setup(lnd_st, art, msgs, wf_port)
+	host.add_child(wh_hud)
+	for _fh in range(2): await process_frame
+	var wh_slots_ok := wh_hud._sea_land_btn != null and wh_hud._sea_dock_btn != null and wh_hud._sea_ctx_row.get_child(0) == wh_hud._sea_land_btn and wh_hud._sea_ctx_row.get_child(1) == wh_hud._sea_dock_btn
+	wh_hud.queue_free()
+	await process_frame
+	check(wh_slots_ok, "WorldHud uses fixed persistent land/dock button slots with dock anchored right")
+
 	viewport.queue_free()
 	await process_frame
 

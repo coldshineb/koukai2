@@ -650,7 +650,9 @@ func _on_hud_action(act: Variant) -> void:
 						sea_scene.steer_angle(0.0)
 					world_hud.sync()
 			"dock":
-				var pid := sea_scene.nearby_dock_port()
+				var pid := world_hud.get_active_dock_pid()
+				if pid < 0:
+					pid = sea_scene.nearby_dock_port()
 				if pid >= 0:
 					var pname := Uw2TextUtil.clean_text(str(game_state.port(pid).get("name", "")))
 					var cid := sea_scene.crew_speaks_id()

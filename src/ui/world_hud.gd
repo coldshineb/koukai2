@@ -97,8 +97,27 @@ var _force_bl_mobile: int = -1
 var _sea_ctx_panel: PanelContainer
 var _sea_bar_panel: PanelContainer
 var _sea_ctx_row: HBoxContainer
+var _sea_land_btn: Button
+var _sea_dock_btn: Button
 var _sea_bar_row: HBoxContainer
+var _sticky_dock_pid: int = -1
+var _sticky_dock_until_ms: int = 0
 var _cmd_buttons: Array[Button] = []
+
+func get_active_dock_pid() -> int:
+	if sea_scene == null or game_state == null or game_state.get_global("port", null) != null:
+		return -1
+	var live_pid := sea_scene.nearby_dock_port()
+	if live_pid >= 0:
+		return live_pid
+	if _sticky_dock_pid >= 0 and Time.get_ticks_msec() <= _sticky_dock_until_ms:
+		var fl := sea_scene.hero_fl()
+		var pr := game_state.port(_sticky_dock_pid)
+		var dx := absi(sea_scene.wrap_delta_x(int(fl.get("x", 0)), int(pr.get("x", -999))))
+		var dy := absi(int(fl.get("y", 0)) - int(pr.get("y", -999)))
+		if dx <= 4 and dy <= 4:
+			return _sticky_dock_pid
+	return -1
 
 func setup(p_state: Uw2GameState, p_art: Uw2ArtRegistry, p_msgs: Uw2Messages, p_scene: Uw2PortScene) -> void:
 	game_state = p_state
@@ -120,6 +139,12 @@ func _ready() -> void:
 		vp_node.size_changed.connect(_auto_sync_bl_mobile)
 	_auto_sync_bl_mobile()
 	call_deferred("_auto_sync_bl_mobile")
+
+func _process(_delta: float) -> void:
+	if _sticky_dock_pid >= 0 and Time.get_ticks_msec() > _sticky_dock_until_ms:
+		_sticky_dock_pid = -1
+		if game_state != null and game_state.get_global("port", null) == null:
+			_sync_sea_panels()
 
 func _exit_tree() -> void:
 	var vp_node := get_viewport()
@@ -895,16 +920,23 @@ func _build_br() -> void:
 
 	_sea_ctx_panel = PanelContainer.new()
 	_sea_ctx_panel.visible = false
-	_sea_ctx_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sea_ctx_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_sea_ctx_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_sea_ctx_panel.theme_type_variation = &"HudCardDark"
 	br_col.add_child(_sea_ctx_panel)
 
 	_sea_ctx_row = HBoxContainer.new()
 	_sea_ctx_row.alignment = BoxContainer.ALIGNMENT_END
-	_sea_ctx_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sea_ctx_row.mouse_filter = Control.MOUSE_FILTER_STOP
 	_sea_ctx_row.add_theme_constant_override("separation", 8)
 	_sea_ctx_panel.add_child(_sea_ctx_row)
+	# Fixed persistent slots: land on the left, dock anchored at the right edge so positions never jump.
+	_sea_land_btn = _make_sea_cmd_btn("登陆", "land", true, "", true)
+	_sea_land_btn.visible = false
+	_sea_dock_btn = _make_sea_cmd_btn("靠港", "dock", true, "", true)
+	_sea_dock_btn.visible = false
+	_sea_ctx_row.add_child(_sea_land_btn)
+	_sea_ctx_row.add_child(_sea_dock_btn)
 
 	_sea_bar_panel = PanelContainer.new()
 	_sea_bar_panel.visible = false
@@ -1044,6 +1076,8 @@ func sync() -> void:
 	_sea_stats_grid.visible = false
 	_pm_grid.visible = true
 	_sea_ctx_panel.visible = false
+	_sticky_dock_pid = -1
+	_sticky_dock_until_ms = 0
 	_sea_bar_panel.visible = false
 	_survey_btn.visible = false
 	# TR port panel
@@ -1480,9 +1514,16 @@ func _sync_sea_panels() -> void:
 	if _sea_stats_expanded and not ss.is_empty():
 		_update_sea_stat_bars(ss, not _bl_mobile_mode)
 
-	var dock_pid := sea_scene.nearby_dock_port()
+	var live_dock_pid := sea_scene.nearby_dock_port()
+	var now_ms := Time.get_ticks_msec()
 	var land_info := sea_scene.nearby_land_info()
 	var is_landed := bool(land_info.get("landed", false))
+	if live_dock_pid >= 0 and not is_landed:
+		_sticky_dock_pid = live_dock_pid
+		_sticky_dock_until_ms = now_ms + 700
+	elif is_landed or now_ms > _sticky_dock_until_ms:
+		_sticky_dock_pid = -1
+	var dock_pid := get_active_dock_pid()
 	var disc_name := str(land_info.get("discoveryName", ""))
 	var sf2 := int(g.get("seaFlags2", 0))
 	var is_stopped := (sf2 & Uw2Flags.SeaFlag2["STOPPED"]) != 0
@@ -1491,19 +1532,30 @@ func _sync_sea_panels() -> void:
 	var t_slot := int(g.get("time", 24))
 	var is_night := t_slot < 15 or t_slot >= 60
 
-	var ctx_key := "%d|%s|%d|%s|%s" % [dock_pid, str(is_landed), int(land_info.get("count", 0)), disc_name, str(_input_locked)]
+	var ctx_key := "%d|%s|%d|%s|%s|%s" % [dock_pid, str(is_landed), int(land_info.get("count", 0)), disc_name, str(_input_locked), str(_bl_mobile_mode)]
 	if ctx_key != _last_sea_ctx_key:
 		_last_sea_ctx_key = ctx_key
-		for ch in _sea_ctx_row.get_children(): ch.queue_free()
-		var has_ctx := dock_pid >= 0 or is_landed or int(land_info.get("count", 0)) > 0
-		_sea_ctx_panel.visible = has_ctx
-		if dock_pid >= 0:
+		var show_dock := dock_pid >= 0
+		var show_land := is_landed or int(land_info.get("count", 0)) > 0
+		_sea_ctx_panel.visible = show_dock or show_land
+		var ctx_min_w := 68.0 if _bl_mobile_mode else 88.0
+		var ctx_min_h := 28.0 if _bl_mobile_mode else 32.0
+		var ctx_var: StringName = &"SeaCtxButtonMob" if _bl_mobile_mode else &"SeaCtxButton"
+		_sea_land_btn.visible = show_land
+		if show_land:
+			_sea_land_btn.text = "探索" if is_landed else ("登陆 · %s" % disc_name if not disc_name.is_empty() else "登陆")
+			_sea_land_btn.theme_type_variation = ctx_var
+			_sea_land_btn.custom_minimum_size = Vector2(ctx_min_w, ctx_min_h)
+			_sea_land_btn.disabled = _input_locked
+			_sea_land_btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if _input_locked else Control.CURSOR_POINTING_HAND
+		_sea_dock_btn.visible = show_dock
+		if show_dock:
 			var pname := Uw2TextUtil.clean_text(str(game_state.port(dock_pid).get("name", "")))
-			var b_dock := _make_sea_cmd_btn("靠港 · %s" % pname, "dock", true, "", true)
-			_sea_ctx_row.add_child(b_dock)
-		if is_landed or int(land_info.get("count", 0)) > 0:
-			var ltxt := "探索" if is_landed else ("登陆 · %s" % disc_name if not disc_name.is_empty() else "登陆")
-			_sea_ctx_row.add_child(_make_sea_cmd_btn(ltxt, "land", true, "", true))
+			_sea_dock_btn.text = "靠港 · %s" % pname
+			_sea_dock_btn.theme_type_variation = ctx_var
+			_sea_dock_btn.custom_minimum_size = Vector2(ctx_min_w, ctx_min_h)
+			_sea_dock_btn.disabled = _input_locked
+			_sea_dock_btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if _input_locked else Control.CURSOR_POINTING_HAND
 
 	_sea_bar_panel.visible = true
 	var bar_sig := "%s|%s|%s|%d|%s|%s" % [str(is_stopped), str(is_landed), str(can_del), near_cnt, str(is_night), str(_input_locked)]

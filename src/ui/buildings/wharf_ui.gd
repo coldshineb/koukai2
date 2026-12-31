@@ -45,6 +45,69 @@ static func _eval_draft(st: Uw2GameState, b: Uw2BuildingsLogic, draft: Dictionar
 	var days := int(floorf(minf(float(wt) / maxf(0.01, dw), float(ft) / maxf(0.01, df)))) if not fl.is_empty() else 0
 	return {"cost": cost, "dirty": dirty, "fleet": fl, "ships": ships, "noDriver": no_drv, "days": days}
 
+static func _fill_ship_water_food(st: Uw2GameState, b: Uw2BuildingsLogic, draft: Dictionary, sl_i: int, budget: int) -> int:
+	var mx := int(st.ship(int(Uw2WorldHelpers.hero_or_dock_slot(st, sl_i).get("ship", 0))).get("maxCargo", 0))
+	var cur: Array = draft[sl_i]
+	var orig := _read_vals(st, sl_i)
+	var free := maxi(0, mx - _goods_used(st, sl_i) - (int(cur[0]) + int(cur[1]) + int(cur[2]) + int(cur[3])))
+	if free <= 0:
+		return budget
+	var pf := b.wharf_unit_price(1)
+	if int(cur[0]) < int(cur[1]):
+		var aw := mini(int(cur[1]) - int(cur[0]), free)
+		cur[0] = int(cur[0]) + aw
+		free -= aw
+	elif int(cur[1]) < int(cur[0]):
+		var nf := int(cur[0]) - int(cur[1])
+		# Only spend budget for units added above original saved count.
+		var free_above := maxi(0, int(orig[1]) - int(cur[1]))
+		var paid_need := maxi(0, nf - free_above)
+		@warning_ignore("integer_division")
+		var aff_paid := int(budget / pf) if pf > 0 else paid_need
+		var af := mini(nf, mini(free, free_above + aff_paid))
+		var spent := maxi(0, af - free_above) * pf
+		cur[1] = int(cur[1]) + af
+		free -= af
+		budget -= spent
+	if free > 0:
+		@warning_ignore("integer_division")
+		var mps := int(free / 2)
+		var free_above := maxi(0, int(orig[1]) - int(cur[1]))
+		@warning_ignore("integer_division")
+		var mpm := (free_above + int(budget / pf)) if pf > 0 else mps
+		var prs := mini(mps, mpm)
+		if prs > 0:
+			var spent := maxi(0, prs - free_above) * pf
+			cur[0] = int(cur[0]) + prs
+			cur[1] = int(cur[1]) + prs
+			free -= prs * 2
+			budget -= spent
+		if free > 0 and int(cur[0]) <= int(cur[1]):
+			cur[0] = int(cur[0]) + 1
+	return budget
+
+static func _max_cell_target(st: Uw2GameState, b: Uw2BuildingsLogic, draft: Dictionary, sl_i: int, kk: int) -> int:
+	var plan := _eval_draft(st, b, draft)
+	var orig_v := _read_vals(st, sl_i)
+	var vals: Array = draft.get(sl_i, orig_v)
+	var cur_v := int(vals[kk])
+	var free_now := 0
+	for sd_v in (plan["ships"] as Array):
+		var sd: Dictionary = sd_v
+		if int(sd["slot"]) == sl_i:
+			free_now = int(sd["free"])
+			break
+	var mx_now := cur_v + free_now
+	var unit_p := b.wharf_unit_price(kk)
+	if unit_p <= 0:
+		return mx_now
+	var cur_cell_cost := maxi(0, cur_v - int(orig_v[kk])) * unit_p
+	var other_cost := int(plan["cost"]) - cur_cell_cost
+	var avail_cash := maxi(0, b.money - other_cost)
+	@warning_ignore("integer_division")
+	var max_aff := int(orig_v[kk]) + int(avail_cash / unit_p)
+	return mini(mx_now, maxi(cur_v, max_aff))
+
 static func _apply_draft(st: Uw2GameState, b: Uw2BuildingsLogic, plan: Dictionary) -> void:
 	if not bool(plan["dirty"]): return
 	for s_v in plan["ships"]:
@@ -69,7 +132,7 @@ static func run_wharf(parent: Control, b: Uw2BuildingsLogic, cmd: Uw2CommandsLog
 		for sl_i in b.fleet_slots(): draft[sl_i] = _read_vals(st, sl_i)
 	reset_draft.call()
 
-	var state := {"toast": "", "toast_ok": true, "sel_fl": 0, "sel_dk": 0, "custom_name": port_name}
+	var state := {"toast": "", "toast_ok": true, "sel_fl": 0, "sel_dk": 0, "custom_name": port_name, "pad_slot": -1, "pad_k": 0}
 	var cost_pill := Uw2WorkbenchShell.make_pill("")
 	shell.footer_right.add_child(cost_pill)
 	var confirm_btn := Button.new(); confirm_btn.text = "已同步"; Uw2WorkbenchShell.style_btn(confirm_btn)
@@ -77,7 +140,7 @@ static func run_wharf(parent: Control, b: Uw2BuildingsLogic, cmd: Uw2CommandsLog
 	shell.footer_right.add_child(confirm_btn); shell.footer_right.add_child(depart_btn)
 
 	var render_fn := [Callable()]
-	var supply_ui := {"ships": [], "rst_btn": null}
+	var supply_ui := {"ships": [], "rst_btn": null, "pad_lbl": null, "pad_btns": []}
 	shell.bind_cleanup(render_fn)
 	var sync_chrome := func(plan: Dictionary, fl: Array) -> void:
 		Uw2WorkbenchShell.set_header_pill(days_pill, "%d 天" % int(plan["days"]), "ok" if (int(plan["days"]) > 0 and not bool(plan["noDriver"])) else "err")
@@ -89,6 +152,41 @@ static func run_wharf(parent: Control, b: Uw2BuildingsLogic, cmd: Uw2CommandsLog
 		(cost_pill.get_child(0) as Label).text = "-%s 金币" % Uw2WorkbenchShell.fmt_num(int(plan["cost"]))
 		confirm_btn.text = "确认补给" if bool(plan["dirty"]) else "已同步"
 		depart_btn.disabled = fl.is_empty()
+	var sync_pad_ui := func(ships: Array) -> void:
+		var lbl_v: Variant = supply_ui.get("pad_lbl", null)
+		if not (lbl_v is Label) or not is_instance_valid(lbl_v):
+			return
+		var sel_slot := int(state["pad_slot"])
+		var sel_k := clampi(int(state["pad_k"]), 0, 3)
+		var sel_sd: Dictionary = {}
+		for sd_v in ships:
+			var sd_d: Dictionary = sd_v
+			if int(sd_d["slot"]) == sel_slot:
+				sel_sd = sd_d
+				break
+		if sel_sd.is_empty() and not ships.is_empty():
+			sel_sd = ships[0]
+			sel_slot = int(sel_sd["slot"])
+			state["pad_slot"] = sel_slot
+		var names := ["水", "粮食", "物资", "炮弹"]
+		if sel_sd.is_empty():
+			(lbl_v as Label).text = ""
+			return
+		var cur_v := int((sel_sd["vals"] as Array)[sel_k])
+		var mx_v := _max_cell_target(st, b, draft, sel_slot, sel_k)
+		(lbl_v as Label).text = "%s · %s  %d" % [str(sel_sd["name"]), names[sel_k], cur_v]
+		for pb_v in (supply_ui["pad_btns"] as Array):
+			var pb: Button = pb_v
+			if not is_instance_valid(pb): continue
+			var mode := str(pb.get_meta("pad_mode", ""))
+			if mode == "zero":
+				pb.disabled = cur_v <= 0
+			elif mode == "max":
+				pb.disabled = cur_v >= mx_v
+			else:
+				var delta := int(pb.get_meta("pad_delta", 0))
+				pb.disabled = (cur_v <= 0) if delta < 0 else (cur_v >= mx_v)
+
 	var sync_supply := func() -> void:
 		var plan := _eval_draft(st, b, draft)
 		var fl: Array = plan["fleet"]
@@ -108,6 +206,9 @@ static func run_wharf(parent: Control, b: Uw2BuildingsLogic, cmd: Uw2CommandsLog
 			var pill_n: PanelContainer = rui["load_pill"]
 			if is_instance_valid(pill_n):
 				Uw2WorkbenchShell.set_pill(pill_n, "%d/%d" % [int(sd["used"]), int(sd["max"])], load_tone)
+			var sf_b: Variant = rui.get("ship_fill_btn", null)
+			if sf_b is Button and is_instance_valid(sf_b):
+				(sf_b as Button).disabled = free_cap <= 0
 			for c_ui_v in (rui["cells"] as Array):
 				var c_ui: Dictionary = c_ui_v
 				var kk := int(c_ui["kk"])
@@ -117,7 +218,8 @@ static func run_wharf(parent: Control, b: Uw2BuildingsLogic, cmd: Uw2CommandsLog
 					(fld.get_meta("set_num_max") as Callable).call(int(vals[kk]) + free_cap)
 				if is_instance_valid(mb):
 					mb.disabled = free_cap <= 0
-	var ctx := {"st": st, "b": b, "cmd": cmd, "shell": shell, "draft": draft, "state": state, "reset_draft": reset_draft, "on_panels": on_panels, "render_ref": render_fn, "supply_ui": supply_ui, "sync_supply": sync_supply}
+		sync_pad_ui.call(ships)
+	var ctx := {"st": st, "b": b, "cmd": cmd, "shell": shell, "draft": draft, "state": state, "reset_draft": reset_draft, "on_panels": on_panels, "render_ref": render_fn, "supply_ui": supply_ui, "sync_supply": sync_supply, "sync_pad_ui": sync_pad_ui}
 
 	confirm_btn.pressed.connect(func() -> void:
 		var plan := _eval_draft(st, b, draft)
@@ -143,7 +245,9 @@ static func run_wharf(parent: Control, b: Uw2BuildingsLogic, cmd: Uw2CommandsLog
 		shell.clear_body()
 		shell.body_vbox.add_theme_constant_override("separation", 12)
 		(supply_ui["ships"] as Array).clear()
+		(supply_ui["pad_btns"] as Array).clear()
 		supply_ui["rst_btn"] = null
+		supply_ui["pad_lbl"] = null
 
 		# 1. 补给分区
 		_mount_supply_panel(ctx, plan, fl, ships)
@@ -173,27 +277,10 @@ static func _mount_supply_panel(ctx: Dictionary, plan: Dictionary, fl: Array, sh
 		var hbox := HBoxContainer.new(); hbox.add_theme_constant_override("separation", 6)
 		var full_btn := Button.new(); full_btn.text = "全补给"; Uw2WorkbenchShell.style_btn(full_btn, true, true)
 		full_btn.pressed.connect(func() -> void:
-			var budget := maxi(0, b.money); reset_draft.call(); var pf := b.wharf_unit_price(1)
+			var budget := maxi(0, b.money)
+			reset_draft.call()
 			for sl_i in b.fleet_slots():
-				var mx := int(st.ship(int(Uw2WorldHelpers.hero_or_dock_slot(st, sl_i).get("ship", 0))).get("maxCargo", 0))
-				var cur: Array = draft[sl_i]
-				var free := maxi(0, mx - _goods_used(st, sl_i) - (int(cur[0]) + int(cur[1]) + int(cur[2]) + int(cur[3])))
-				if free <= 0: continue
-				if int(cur[0]) < int(cur[1]):
-					var aw := mini(int(cur[1]) - int(cur[0]), free); cur[0] = int(cur[0]) + aw; free -= aw
-				elif int(cur[1]) < int(cur[0]):
-					var nf := int(cur[0]) - int(cur[1])
-					@warning_ignore("integer_division")
-					var aff := int(budget / pf) if pf > 0 else nf
-					var af := mini(nf, mini(free, aff)); cur[1] = int(cur[1]) + af; free -= af; budget -= af * pf
-				if free > 0:
-					@warning_ignore("integer_division")
-					var mps := int(free / 2)
-					@warning_ignore("integer_division")
-					var mpm := int(budget / pf) if pf > 0 else mps
-					var prs := mini(mps, mpm)
-					if prs > 0: cur[0] = int(cur[0]) + prs; cur[1] = int(cur[1]) + prs; free -= prs * 2; budget -= prs * pf
-					if free > 0 and int(cur[0]) <= int(cur[1]): cur[0] = int(cur[0]) + 1
+				budget = _fill_ship_water_food(st, b, draft, sl_i, budget)
 			state["toast_ok"] = true; state["toast"] = ""; on_render.call()
 		)
 		var rst_btn := Button.new(); rst_btn.text = "重置"; Uw2WorkbenchShell.style_btn(rst_btn, false, true); rst_btn.disabled = not bool(plan["dirty"])
@@ -215,6 +302,8 @@ static func _mount_supply_panel(ctx: Dictionary, plan: Dictionary, fl: Array, sh
 	for k in range(4):
 		var p := b.wharf_unit_price(k)
 		columns.append({"label": names[k] + (" (%d)" % p if p > 0 else ""), "align": "center"})
+	var sync_supply: Callable = ctx["sync_supply"]
+	var sync_pad_ui: Callable = ctx["sync_pad_ui"]
 	var table := Uw2WorkbenchShell.make_data_table(columns, [1.25 if compact_wh else 1.6, 1, 1, 1, 1])
 	box.add_child(table["root"])
 	for sd in ships:
@@ -242,16 +331,39 @@ static func _mount_supply_panel(ctx: Dictionary, plan: Dictionary, fl: Array, sh
 		var load_ratio := float(sd["used"]) / float(maxi(1, int(sd["max"])))
 		var load_tone := "err" if int(sd["free"]) == 0 else ("gold" if load_ratio >= 0.85 else "")
 		var load_pill := Uw2WorkbenchShell.make_pill("%d/%d" % [int(sd["used"]), int(sd["max"])], load_tone)
-		sh_head.add_child(s_nm); sh_head.add_child(load_pill)
-		iv.add_child(sh_head)
+		var ship_fill_btn := Button.new()
+		ship_fill_btn.text = "补满"
+		ship_fill_btn.theme_type_variation = &"SupplyStep"
+		ship_fill_btn.custom_minimum_size = Vector2(38, 20) if compact_wh else Vector2(40, 22)
+		ship_fill_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ship_fill_btn.disabled = int(sd["free"]) <= 0
+		ship_fill_btn.pressed.connect(func() -> void:
+			var cur_plan := _eval_draft(st, b, draft)
+			var orig_s := _read_vals(st, sl_i)
+			var vals_s: Array = draft.get(sl_i, orig_s)
+			var ship_cost := 0
+			for kk_c in range(4):
+				ship_cost += maxi(0, int(vals_s[kk_c]) - int(orig_s[kk_c])) * b.wharf_unit_price(kk_c)
+			var avail := maxi(0, b.money - (int(cur_plan["cost"]) - ship_cost))
+			_fill_ship_water_food(st, b, draft, sl_i, avail)
+			state["toast_ok"] = true; state["toast"] = ""; on_render.call()
+		)
+		if compact_wh:
+			sh_head.add_child(s_nm)
+			iv.add_child(sh_head)
+			var sh_sub := HBoxContainer.new(); sh_sub.add_theme_constant_override("separation", 4); sh_sub.alignment = BoxContainer.ALIGNMENT_CENTER
+			sh_sub.add_child(load_pill); sh_sub.add_child(ship_fill_btn)
+			iv.add_child(sh_sub)
+		else:
+			sh_head.add_child(s_nm); sh_head.add_child(load_pill); sh_head.add_child(ship_fill_btn)
+			iv.add_child(sh_head)
 		var cell_refs: Array = []
 		var cells := [ship_info]
-		var sync_supply: Callable = ctx["sync_supply"]
 		for k in range(4):
-			var c_info := _make_supply_cell(b, draft, plan, sl_i, k, vals, orig_v, int(sd["free"]), on_render, sync_supply, compact_wh)
+			var c_info := _make_supply_cell(st, b, draft, state, sl_i, k, vals, int(sd["free"]), on_render, sync_supply, sync_pad_ui, compact_wh)
 			cells.append(c_info["node"])
 			cell_refs.append({"kk": k, "field": c_info["field"], "mb": c_info["mb"]})
-		((ctx["supply_ui"] as Dictionary)["ships"] as Array).append({"slot": sl_i, "load_pill": load_pill, "cells": cell_refs})
+		((ctx["supply_ui"] as Dictionary)["ships"] as Array).append({"slot": sl_i, "load_pill": load_pill, "ship_fill_btn": ship_fill_btn, "cells": cell_refs})
 		table["add_row"].call(cells)
 	if b.is_capital() and ships.size() > 4:
 		var body: VBoxContainer = table["body"]
@@ -261,9 +373,77 @@ static func _mount_supply_panel(ctx: Dictionary, plan: Dictionary, fl: Array, sh
 		scroll.custom_minimum_size.y = 220
 		host.add_child(scroll)
 		body.reparent(scroll, false)
+
+	var pad_card := PanelContainer.new()
+	pad_card.theme_type_variation = &"SubCardSoft"
+	var pad_row := HBoxContainer.new()
+	pad_row.add_theme_constant_override("separation", 6 if compact_wh else 8)
+	pad_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var pad_lbl := Uw2Theme.make_label("", 12 if compact_wh else 13, true, Uw2Theme.INK_DARK)
+	pad_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad_lbl.clip_text = true
+	(ctx["supply_ui"] as Dictionary)["pad_lbl"] = pad_lbl
+	pad_row.add_child(pad_lbl)
+	var apply_pad := func(mode: String, delta: int) -> void:
+		var sel_slot := int(state["pad_slot"])
+		var sel_k := clampi(int(state["pad_k"]), 0, 3)
+		if not draft.has(sel_slot):
+			return
+		var orig_v := _read_vals(st, sel_slot)
+		var cur_v := int((draft[sel_slot] as Array)[sel_k])
+		var mx_v := _max_cell_target(st, b, draft, sel_slot, sel_k)
+		var next_v := cur_v
+		if mode == "zero":
+			next_v = 0
+		elif mode == "max":
+			next_v = mx_v
+		else:
+			var hi := maxi(cur_v, mx_v) if delta > 0 else maxi(0, int(orig_v[sel_k]) if mx_v < cur_v else mx_v)
+			next_v = clampi(cur_v + delta, 0, hi)
+		if next_v == cur_v:
+			return
+		(draft[sel_slot] as Array)[sel_k] = next_v
+		var rows_ui: Array = (ctx["supply_ui"] as Dictionary)["ships"]
+		for rui_v in rows_ui:
+			var rui: Dictionary = rui_v
+			if int(rui["slot"]) != sel_slot: continue
+			for c_ui_v in (rui["cells"] as Array):
+				var c_ui: Dictionary = c_ui_v
+				if int(c_ui["kk"]) == sel_k:
+					var fld: LineEdit = c_ui["field"]
+					if is_instance_valid(fld) and fld.has_meta("set_num_val"):
+						(fld.get_meta("set_num_val") as Callable).call(next_v)
+					break
+			break
+		sync_supply.call()
+	var pad_specs := [
+		["归零", "zero", 0],
+		["-50", "delta", -50],
+		["-10", "delta", -10],
+		["-1", "delta", -1],
+		["+1", "delta", 1],
+		["+10", "delta", 10],
+		["+50", "delta", 50],
+		["满", "max", 0],
+	]
+	for spec in pad_specs:
+		var pb := Button.new()
+		pb.text = str(spec[0])
+		pb.theme_type_variation = &"SupplyStep"
+		pb.custom_minimum_size = Vector2(36 if compact_wh else 44, 24 if compact_wh else 26)
+		pb.set_meta("pad_mode", str(spec[1]))
+		pb.set_meta("pad_delta", int(spec[2]))
+		var m_s := str(spec[1])
+		var d_i := int(spec[2])
+		pb.pressed.connect(func() -> void: apply_pad.call(m_s, d_i))
+		pad_row.add_child(pb)
+		((ctx["supply_ui"] as Dictionary)["pad_btns"] as Array).append(pb)
+	pad_card.add_child(pad_row)
+	box.add_child(pad_card)
+	sync_pad_ui.call(ships)
 	shell.body_vbox.add_child(tp["panel"])
 
-static func _make_supply_cell(b: Uw2BuildingsLogic, draft: Dictionary, plan: Dictionary, sl_i: int, kk: int, vals: Array, orig_v: Array, free_cap: int, on_render: Callable, sync_supply: Callable, compact := false) -> Dictionary:
+static func _make_supply_cell(st: Uw2GameState, b: Uw2BuildingsLogic, draft: Dictionary, state: Dictionary, sl_i: int, kk: int, vals: Array, free_cap: int, on_render: Callable, sync_supply: Callable, sync_pad_ui: Callable, compact := false) -> Dictionary:
 	var cell := HBoxContainer.new(); cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cell.alignment = BoxContainer.ALIGNMENT_CENTER; cell.add_theme_constant_override("separation", 2 if compact else 3)
 	var mx_this := int(vals[kk]) + free_cap
 	var on_edit := func(nv: int) -> void:
@@ -274,6 +454,11 @@ static func _make_supply_cell(b: Uw2BuildingsLogic, draft: Dictionary, plan: Dic
 	if compact:
 		field.custom_minimum_size = Vector2(44, 24)
 		field.add_theme_font_size_override("font_size", 12)
+	field.focus_entered.connect(func() -> void:
+		state["pad_slot"] = sl_i
+		state["pad_k"] = kk
+		sync_pad_ui.call(_eval_draft(st, b, draft)["ships"])
+	)
 	var mb := Button.new()
 	mb.text = "满"
 	mb.custom_minimum_size = Vector2(24, 22) if compact else Vector2(28, 24)
@@ -281,16 +466,12 @@ static func _make_supply_cell(b: Uw2BuildingsLogic, draft: Dictionary, plan: Dic
 	mb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mb.disabled = free_cap <= 0
 	mb.pressed.connect(func() -> void:
-		var unit_p := b.wharf_unit_price(kk)
-		var target_v := mx_this
-		if unit_p > 0:
-			var cur_cell_cost := maxi(0, int(vals[kk]) - int(orig_v[kk])) * unit_p
-			var other_cost := int(plan["cost"]) - cur_cell_cost
-			var avail_cash := maxi(0, b.money - other_cost)
-			@warning_ignore("integer_division")
-			var max_aff := int(orig_v[kk]) + int(avail_cash / unit_p)
-			target_v = mini(mx_this, maxi(int(vals[kk]), max_aff))
-		(draft[sl_i] as Array)[kk] = target_v; on_render.call()
+		state["pad_slot"] = sl_i
+		state["pad_k"] = kk
+		# Re-evaluate live draft after any pending LineEdit focus_exited commit.
+		var target_v := _max_cell_target(st, b, draft, sl_i, kk)
+		(draft[sl_i] as Array)[kk] = target_v
+		on_render.call()
 	)
 	cell.add_child(field); cell.add_child(mb)
 	return {"node": cell, "field": field, "mb": mb}
