@@ -3147,7 +3147,7 @@
                       "op": "if",
                       "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 0},
                       "then": [
-                        {"op": "say", "win": 1, "text": "去给葡萄牙的玛努埃尔国王送亲笔信，\n你去吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                        {"op": "say", "win": 1, "text": "去给葡萄牙的曼努埃尔国王送亲笔信，\n你去吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                       ]
                     },
                     {
@@ -3305,7 +3305,7 @@
                           "op": "if",
                           "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 0},
                           "then": [
-                            {"op": "say", "win": 1, "text": "赶快给葡萄牙的玛努埃尔国王送去亲笔信，\n你不想干了吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                            {"op": "say", "win": 1, "text": "赶快给葡萄牙的曼努埃尔国王送去亲笔信，\n你不想干了吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                           ]
                         },
                         {
@@ -3416,7 +3416,7 @@
                               "op": "if",
                               "predicate": {"compare": "eq", "left": {"variableValue": "local.commonNationId"}, "right": 0},
                               "then": [
-                                {"op": "say", "win": 1, "text": "是玛努埃尔国王的亲笔信吗？\n辛苦了，请代我向玛努埃尔国王致意。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
+                                {"op": "say", "win": 1, "text": "是曼努埃尔国王的亲笔信吗？\n辛苦了，请代我向曼努埃尔国王致意。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
                               ]
                             },
                             {
@@ -3484,7 +3484,7 @@
                               "op": "if",
                               "predicate": {"compare": "eq", "left": {"variableValue": "local.commonNationId"}, "right": 0},
                               "then": [
-                                {"op": "say", "win": 1, "text": "赶快回去向玛努埃尔国王致意。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
+                                {"op": "say", "win": 1, "text": "赶快回去向曼努埃尔国王致意。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
                               ]
                             },
                             {
@@ -3922,7 +3922,7 @@
                               "op": "if",
                               "predicate": {"compare": "eq", "left": {"variableValue": "local.commonNationId"}, "right": 0},
                               "then": [
-                                {"op": "say", "win": 1, "text": "条约吗……？\n好吧，请转告玛努埃尔国王，\n我愿意缔结条约。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
+                                {"op": "say", "win": 1, "text": "条约吗……？\n好吧，请转告曼努埃尔国王，\n我愿意缔结条约。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
                               ]
                             },
                             {
@@ -3989,7 +3989,7 @@
                               "op": "if",
                               "predicate": {"compare": "eq", "left": {"variableValue": "local.commonNationId"}, "right": 0},
                               "then": [
-                                {"op": "say", "win": 1, "text": "赶快回去向玛努埃尔国王答复吧。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
+                                {"op": "say", "win": 1, "text": "赶快回去向曼努埃尔国王答复吧。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
                               ]
                             },
                             {

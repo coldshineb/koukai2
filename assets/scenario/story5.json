@@ -17,7 +17,7 @@
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.pietro.loanOrFarrellGiftReceived"}, "right": 0},
                   "then": [
-                    {"op": "say", "win": 0, "text": "啊，欢迎光临，我们这里加义大利辣椒的啤酒可是最棒的哟。", "wait": true},
+                    {"op": "say", "win": 0, "text": "啊，欢迎光临，我们这里加意大利辣椒的啤酒可是最棒的哟。", "wait": true},
                     {"op": "say", "win": 2, "face": 4, "text": "啊，明白了。再等等，借的钱我一定还。", "wait": true},
                     {"op": "return0"}
                   ]
@@ -217,7 +217,7 @@
                     {"op": "say", "win": 1, "face": 38, "text": "说是去冒险，有目标吗？", "wait": true},
                     {"op": "say", "win": 2, "face": 4, "text": "是啊……，到尼罗河去探险吧。", "wait": true},
                     {"op": "say", "win": 1, "face": 38, "text": "尼罗河，在地中海的尽头，出发港是亚历山卓港。", "wait": true},
-                    {"op": "say", "win": 1, "face": 38, "text": "好，我们就到亚力山卓港去看看吧。", "wait": true},
+                    {"op": "say", "win": 1, "face": 38, "text": "好，我们就到亚历山大港去看看吧。", "wait": true},
                     {"op": "assign", "to": {"flag": "chapter.pietro.loanOrFarrellGiftReceived"}, "expression": 0},
                     {"op": "next_chapter"}
                   ]
@@ -240,7 +240,7 @@
             },
             "h_464": {
               "steps": [
-                {"op": "say", "win": 0, "text": "欢迎光临，我们这里加义大利辣油的啤酒可是最棒的哟。", "wait": true},
+                {"op": "say", "win": 0, "text": "欢迎光临，我们这里加意大利辣油的啤酒可是最棒的哟。", "wait": true},
                 {"op": "say", "win": 2, "face": 4, "text": "知，知道了。\n再等等，我一定会还你钱的。", "wait": true},
                 {"op": "return0"},
                 {"op": "stop"}
@@ -416,8 +416,8 @@
                                         {"op": "say", "win": 0, "text": "嘿嘿，谢谢。\n为了谢你，我就把这地图的来历讲给你听听吧。", "wait": true},
                                         {"op": "say", "win": 0, "text": "首先，那金质奖章，好像是被一个海盗收藏着。", "wait": true},
                                         {"op": "say", "win": 0, "text": "据传说讲，葡萄牙的一个冒险家发现了埃尔·德·拉德之后，把一部分财宝运走了。", "wait": true},
-                                        {"op": "say", "win": 0, "text": "那个冒险家把金质奖章作为酬谢送给了土着之后就去向不明了。", "wait": true},
-                                        {"op": "say", "win": 0, "text": "海盗从土着那抢走之后，就不知藏在哪儿了。", "wait": true},
+                                        {"op": "say", "win": 0, "text": "那个冒险家把金质奖章作为酬谢送给了土著之后就去向不明了。", "wait": true},
+                                        {"op": "say", "win": 0, "text": "海盗从土著那抢走之后，就不知藏在哪儿了。", "wait": true},
                                         {"op": "say", "win": 0, "text": "这话最早是从一个连酒钱都付不起的，喝醉了的海员那儿听说的，并不可信。", "wait": true},
                                         {
                                           "op": "if",
@@ -428,8 +428,8 @@
                                             {"op": "say", "win": 2, "face": 4, "text": "那么在地图指示的这个地方旁边就是埃尔·德·拉德喽？", "wait": true},
                                             {"op": "say", "win": 0, "text": "哎？啊，对了，我忘了说了。最早那个金质奖章好像是被一个海盗收藏着。", "wait": true},
                                             {"op": "say", "win": 0, "text": "据传说，葡萄牙的一个冒险家发现了埃尔·德·拉德之后，把一部分财宝运走了。", "wait": true},
-                                            {"op": "say", "win": 0, "text": "那个冒险家把金质奖章作为酬谢送给了土着之后，就不知去向了。", "wait": true},
-                                            {"op": "say", "win": 0, "text": "那个海盗从土着居民那儿抢走金质奖章之后，就不知把它藏在哪儿了？", "wait": true},
+                                            {"op": "say", "win": 0, "text": "那个冒险家把金质奖章作为酬谢送给了土著之后，就不知去向了。", "wait": true},
+                                            {"op": "say", "win": 0, "text": "那个海盗从土著居民那儿抢走金质奖章之后，就不知把它藏在哪儿了？", "wait": true},
                                             {"op": "say", "win": 2, "face": 4, "text": "那么，这张地图指示的地方只藏着那枚金质奖章，是吗？", "wait": true},
                                             {"op": "say", "win": 0, "text": "啊，大概是吧。但是如果真的找到了的话，2000金币也是便宜的，只是你先得找到它。", "wait": true},
                                             {"op": "say", "win": 2, "face": 4, "text": "哼，我还是被引上钩了。啊，你等着瞧吧，我一定找出来给你看看。", "wait": true},
@@ -468,8 +468,8 @@
                                             {"op": "say", "win": 2, "face": 4, "text": "那么在地图指示的这个地方旁边就是埃尔·德·拉德喽？", "wait": true},
                                             {"op": "say", "win": 0, "text": "哎？啊，对了，我忘了说了。最早那个金质奖章好像是被一个海盗收藏着。", "wait": true},
                                             {"op": "say", "win": 0, "text": "据传说，葡萄牙的一个冒险家发现了埃尔·德·拉德之后，把一部分财宝运走了。", "wait": true},
-                                            {"op": "say", "win": 0, "text": "那个冒险家把金质奖章作为酬谢送给了土着之后，就不知去向了。", "wait": true},
-                                            {"op": "say", "win": 0, "text": "那个海盗从土着居民那儿抢走金质奖章之后，就不知把它藏在哪儿了？", "wait": true},
+                                            {"op": "say", "win": 0, "text": "那个冒险家把金质奖章作为酬谢送给了土著之后，就不知去向了。", "wait": true},
+                                            {"op": "say", "win": 0, "text": "那个海盗从土著居民那儿抢走金质奖章之后，就不知把它藏在哪儿了？", "wait": true},
                                             {"op": "say", "win": 2, "face": 4, "text": "那么，这张地图指示的地方只藏着那枚金质奖章，是吗？", "wait": true},
                                             {"op": "say", "win": 0, "text": "啊，大概是吧。但是如果真的找到了的话，2000金币也是便宜的，只是你先得找到它。", "wait": true},
                                             {"op": "say", "win": 2, "face": 4, "text": "哼，我还是被引上钩了。啊，你等着瞧吧，我一定找出来给你看看。", "wait": true},
@@ -679,10 +679,10 @@
                             {"op": "say", "win": 2, "face": 4, "text": "找那根圣人手杖有什么用？", "wait": true},
                             {"op": "say", "win": 1, "face": 0, "text": "从前有个叫艾克斯的王国，那根“圣人手杖”好像就是统治王国的权力的象征。", "wait": true},
                             {"op": "say", "win": 1, "face": 0, "text": "昔日显赫一时的艾克斯王国，现在分裂成许多小国，正在奥斯曼帝国的强权政治之下，倍受煎熬。", "wait": true},
-                            {"op": "say", "win": 1, "face": 0, "text": "为了同奥斯曼帝国抗争，想以马沙华王为中心，把各个小国聚集成一个大国。", "wait": true},
+                            {"op": "say", "win": 1, "face": 0, "text": "为了同奥斯曼帝国抗争，想以马萨瓦王为中心，把各个小国聚集成一个大国。", "wait": true},
                             {"op": "say", "win": 1, "face": 0, "text": "因此，要想把各个小国聚集成一个大国的话，无论如何得要有“圣人手杖”。", "wait": true},
                             {"op": "say", "win": 2, "face": 4, "text": "如果是法雷尔家的请求的话，没办法只好答应喽。好，我接受寻找圣人手杖这项任务。", "wait": true},
-                            {"op": "say", "win": 1, "face": 0, "text": "谢谢，我们将感恩于你。如果找到了的话，请你把它送到马沙华港口。", "wait": true},
+                            {"op": "say", "win": 1, "face": 0, "text": "谢谢，我们将感恩于你。如果找到了的话，请你把它送到马萨瓦港口。", "wait": true},
                             {"op": "assign", "to": {"flag": "chapter.pietro.staffQuestOrDivinerClue"}, "expression": 1},
                             {"op": "return0"}
                           ]
@@ -786,7 +786,7 @@
                             {"op": "say", "win": 0, "text": "罪恶的灵魂将拥有恶魔的力量，善良的灵魂则拥有神的力量，畏惧力量的人们就把手杖献给神。", "wait": true},
                             {"op": "say", "win": 0, "text": "随着时光的流逝，畏惧力量的人消失。当取而代之的意欲获得力量的人出现时，手杖就需要很多血，而且终究要消失在血海里。", "wait": true},
                             {"op": "say", "win": 0, "text": "这就是有关圣人手杖的传说，正像你刚才听到的那样，那手杖已经消失了很久了，你却还要寻找手杖？", "wait": true},
-                            {"op": "say", "win": 2, "face": 4, "text": "我是受人之托寻找手杖来献给一位叫马沙华的国王，是为了复兴艾克斯王国。", "wait": true},
+                            {"op": "say", "win": 2, "face": 4, "text": "我是受人之托寻找手杖来献给一位叫马萨瓦的国王，是为了复兴艾克斯王国。", "wait": true},
                             {"op": "say", "win": 0, "text": "复兴艾克斯王国………，\n传说还有下文。", "wait": true},
                             {"op": "say", "win": 0, "text": "当畏惧力量的人再次出现，欲将手杖献给神时，手杖会再次显形。", "wait": true},
                             {"op": "say", "win": 0, "text": "请你到{{name:local.pietroPortName}}港的酒馆去，如果你说是我叫你去的话，那肯定会有人告诉你有关圣人手杖的事。", "wait": true},
@@ -971,8 +971,8 @@
                                         {"op": "say", "win": 0, "text": "………是吗？\n你是从妹妹那里听来的吗？\n这么说，艾克斯王国还能复兴啦？", "wait": true},
                                         {"op": "say", "win": 2, "face": 4, "text": "为了复兴艾克斯王国，好像得需要圣人手杖，我只是受人之托来找那手杖。", "wait": true},
                                         {"op": "say", "win": 0, "text": "是受谁之托？", "wait": true},
-                                        {"op": "say", "win": 2, "face": 4, "text": "委托人是马沙华王。", "wait": true},
-                                        {"op": "say", "win": 0, "text": "是吗？如果是马沙华王的话，他是艾克斯王国的继承人，我相信你。", "wait": true},
+                                        {"op": "say", "win": 2, "face": 4, "text": "委托人是马萨瓦王。", "wait": true},
+                                        {"op": "say", "win": 0, "text": "是吗？如果是马萨瓦王的话，他是艾克斯王国的继承人，我相信你。", "wait": true},
                                         {"op": "say", "win": 0, "text": "我们家族，辈辈都是在艾克斯王国守护圣人的手杖的神官。", "wait": true},
                                         {"op": "say", "win": 0, "text": "王国的权威逐渐衰弱分裂成许多小国，大家都围绕着圣人手杖进行争斗时，我的祖先就秘密地把手杖藏了起来。", "wait": true},
                                         {"op": "say", "win": 0, "text": "从那以后，我们家族祖祖辈辈就保护着画有隐藏地点的地图，等待着艾克斯王国复兴那一天的到来………", "wait": true},
@@ -1188,7 +1188,7 @@
         },
         {
           "section": 2,
-          "triggers": [{"port": 0, "portLabel": "里斯本 (#0)", "building": 7, "buildingLabel": "住宅", "handler": "h_32"}, {"port": 74, "portLabel": "马沙华 (#74)", "building": 1, "buildingLabel": "酒馆", "handler": "h_188"}, {"port": 74, "portLabel": "马沙华 (#74)", "building": 7, "buildingLabel": "住宅", "handler": "h_319"}, {"port": 74, "portLabel": "马沙华 (#74)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_390"}, {"port": 163, "portLabel": "任意普通港", "building": 11, "buildingLabel": "占卜师", "handler": "h_448"}, {"port": 163, "portLabel": "任意普通港", "building": 1, "buildingLabel": "酒馆", "handler": "h_536"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_624"}],
+          "triggers": [{"port": 0, "portLabel": "里斯本 (#0)", "building": 7, "buildingLabel": "住宅", "handler": "h_32"}, {"port": 74, "portLabel": "马萨瓦 (#74)", "building": 1, "buildingLabel": "酒馆", "handler": "h_188"}, {"port": 74, "portLabel": "马萨瓦 (#74)", "building": 7, "buildingLabel": "住宅", "handler": "h_319"}, {"port": 74, "portLabel": "马萨瓦 (#74)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_390"}, {"port": 163, "portLabel": "任意普通港", "building": 11, "buildingLabel": "占卜师", "handler": "h_448"}, {"port": 163, "portLabel": "任意普通港", "building": 1, "buildingLabel": "酒馆", "handler": "h_536"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_624"}],
           "handlers": {
             "h_32": {
               "steps": [
@@ -1400,7 +1400,7 @@
                         {"op": "picture", "pic": 4},
                         {"op": "say", "win": 2, "face": 4, "text": "找到了，你看。", "wait": true},
                         {"op": "win_close_all"},
-                        {"op": "say", "win": 0, "text": "这就是圣人手杖，快送到马沙华那儿去。", "wait": true}
+                        {"op": "say", "win": 0, "text": "这就是圣人手杖，快送到马萨瓦那儿去。", "wait": true}
                       ]
                     }
                   ]
@@ -1456,7 +1456,7 @@
                         {"op": "picture", "pic": 4},
                         {"op": "say", "win": 2, "face": 4, "text": "找到了，你看。", "wait": true},
                         {"op": "win_close_all"},
-                        {"op": "say", "win": 0, "text": "哦，这就是圣人的手杖，快送到马沙华那儿去。", "wait": true}
+                        {"op": "say", "win": 0, "text": "哦，这就是圣人的手杖，快送到马萨瓦那儿去。", "wait": true}
                       ]
                     }
                   ]
@@ -1490,7 +1490,7 @@
                         }
                       ],
                       "else": [
-                        {"op": "say", "win": 1, "face": 38, "text": "我可想尽快把圣人手杖送到马沙华港的约翰那儿去。", "wait": true},
+                        {"op": "say", "win": 1, "face": 38, "text": "我可想尽快把圣人手杖送到马萨瓦港的约翰那儿去。", "wait": true},
                         {"op": "stop"}
                       ]
                     }

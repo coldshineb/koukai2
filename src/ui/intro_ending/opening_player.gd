@@ -73,7 +73,7 @@ static func build_scenes() -> Array[Dictionary]:
 			"id": "s3", "duration": 9.5, "video": "s03_otto.ogv", "videoStart": 0.35, "videoDur": 7.0,
 			"endImg": "s03_end.webp", "capStart": 5.0, "capEnd": 8.75, "capPos": "upper", "align": "right",
 			"title": "奥托·斯宾诺拉",
-			"body": "25岁，英帝国皇家骑士，\n他将为国王亨利8世执行一项秘密行动，\n仅凭几支海盗船向所有西班牙舰队挑战，\n并将其击败。",
+			"body": "25岁，英帝国皇家骑士，\n他将为国王亨利八世执行一项秘密行动，\n仅凭几支海盗船向所有西班牙舰队挑战，\n并将其击败。",
 		},
 		{
 			"id": "s4", "duration": 10.05, "video": "s04_catalina.ogv", "videoStart": 0.35, "videoDur": 7.0,

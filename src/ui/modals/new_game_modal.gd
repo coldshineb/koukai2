@@ -8,7 +8,7 @@ const HERO_ORIGINS := [
 	{ "origin": "英格兰 · 伦敦", "diff": "难度 ★★★", "role": "私掠舰长" },
 	{ "origin": "荷兰 · 阿姆斯特丹", "diff": "难度 ★★☆", "role": "制图学者" },
 	{ "origin": "意大利 · 热那亚", "diff": "难度 ★★☆", "role": "冒险商人" },
-	{ "origin": "奥斯曼 · 伊斯坦堡", "diff": "难度 ★☆☆", "role": "商界雄主" },
+	{ "origin": "奥斯曼 · 伊斯坦布尔", "diff": "难度 ★☆☆", "role": "商界雄主" },
 ]
 
 const GAIDEN_HERO_ORIGINS := [

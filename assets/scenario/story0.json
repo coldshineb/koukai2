@@ -3047,7 +3047,7 @@
                       "op": "if",
                       "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 0},
                       "then": [
-                        {"op": "say", "win": 1, "text": "把这封亲笔信交给葡萄牙的玛努埃尔王，\n行吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                        {"op": "say", "win": 1, "text": "把这封亲笔信交给葡萄牙的曼努埃尔王，\n行吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                       ]
                     },
                     {
@@ -3075,14 +3075,14 @@
                       "op": "if",
                       "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 4},
                       "then": [
-                        {"op": "say", "win": 1, "text": "把这封亲笔信交给热那亚的义大利总督，\n行吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                        {"op": "say", "win": 1, "text": "把这封亲笔信交给热那亚的意大利总督，\n行吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                       ]
                     },
                     {
                       "op": "if",
                       "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 5},
                       "then": [
-                        {"op": "say", "win": 1, "text": "把这封亲笔信交给阿母斯特丹的荷兰总督，\n行吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                        {"op": "say", "win": 1, "text": "把这封亲笔信交给阿姆斯特丹的荷兰总督，\n行吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                       ]
                     },
                     {"op": "yes_no", "result": "chapter.cargoDelivered"},
@@ -3203,7 +3203,7 @@
                           "op": "if",
                           "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 0},
                           "then": [
-                            {"op": "say", "win": 1, "text": "赶快把亲笔信交给葡萄牙王国的玛努埃尔王，\n或许你会拒绝吧？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                            {"op": "say", "win": 1, "text": "赶快把亲笔信交给葡萄牙王国的曼努埃尔王，\n或许你会拒绝吧？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                           ]
                         },
                         {
@@ -3231,14 +3231,14 @@
                           "op": "if",
                           "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 4},
                           "then": [
-                            {"op": "say", "win": 1, "text": "赶快把亲笔信交给热那亚的义大利总督，\n或许你会拒绝吧？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                            {"op": "say", "win": 1, "text": "赶快把亲笔信交给热那亚的意大利总督，\n或许你会拒绝吧？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                           ]
                         },
                         {
                           "op": "if",
                           "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 5},
                           "then": [
-                            {"op": "say", "win": 1, "text": "赶快把亲笔信交给阿母斯特丹的荷兰总督，\n或许你会拒绝吧？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                            {"op": "say", "win": 1, "text": "赶快把亲笔信交给阿姆斯特丹的荷兰总督，\n或许你会拒绝吧？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                           ]
                         },
                         {"op": "yes_no", "result": "chapter.cargoDelivered"},
@@ -3313,7 +3313,7 @@
                               "op": "if",
                               "predicate": {"compare": "eq", "left": {"variableValue": "local.commonNationId"}, "right": 0},
                               "then": [
-                                {"op": "say", "win": 1, "text": "是玛努埃尔王的亲笔信吗？\n辛苦啦！\n请向玛努埃尔王传达我的问候。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
+                                {"op": "say", "win": 1, "text": "是曼努埃尔王的亲笔信吗？\n辛苦啦！\n请向曼努埃尔王传达我的问候。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
                               ]
                             },
                             {
@@ -3341,7 +3341,7 @@
                               "op": "if",
                               "predicate": {"compare": "eq", "left": {"variableValue": "local.commonNationId"}, "right": 4},
                               "then": [
-                                {"op": "say", "win": 1, "text": "是义大利总督的亲笔信吗？\n辛苦啦！\n请向总督传达我的问候。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
+                                {"op": "say", "win": 1, "text": "是意大利总督的亲笔信吗？\n辛苦啦！\n请向总督传达我的问候。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
                               ]
                             },
                             {
@@ -3380,7 +3380,7 @@
                               "op": "if",
                               "predicate": {"compare": "eq", "left": {"variableValue": "local.commonNationId"}, "right": 0},
                               "then": [
-                                {"op": "say", "win": 1, "text": "赶快回去向玛努埃尔王传达我的问候。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
+                                {"op": "say", "win": 1, "text": "赶快回去向曼努埃尔王传达我的问候。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
                               ]
                             },
                             {
@@ -3408,7 +3408,7 @@
                               "op": "if",
                               "predicate": {"compare": "eq", "left": {"variableValue": "local.commonNationId"}, "right": 4},
                               "then": [
-                                {"op": "say", "win": 1, "text": "赶快回去向义大利总督传达我的问候。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
+                                {"op": "say", "win": 1, "text": "赶快回去向意大利总督传达我的问候。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
                               ]
                             },
                             {
@@ -3576,7 +3576,7 @@
                       "op": "if",
                       "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 4},
                       "then": [
-                        {"op": "say", "win": 1, "text": "我想和义大利总督缔结条约，\n你愿作和善使者吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                        {"op": "say", "win": 1, "text": "我想和意大利总督缔结条约，\n你愿作和善使者吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                       ]
                     },
                     {
@@ -3732,14 +3732,14 @@
                           "op": "if",
                           "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 4},
                           "then": [
-                            {"op": "say", "win": 1, "text": "赶快去跟热那亚的义大利总督缔结条约，\n你会拒绝吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                            {"op": "say", "win": 1, "text": "赶快去跟热那亚的意大利总督缔结条约，\n你会拒绝吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                           ]
                         },
                         {
                           "op": "if",
                           "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 5},
                           "then": [
-                            {"op": "say", "win": 1, "text": "赶快去跟阿母斯特丹的荷兰总督缔结条约，\n你会拒绝吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                            {"op": "say", "win": 1, "text": "赶快去跟阿姆斯特丹的荷兰总督缔结条约，\n你会拒绝吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                           ]
                         },
                         {"op": "yes_no", "result": "chapter.cargoDelivered"},
@@ -3842,7 +3842,7 @@
                               "op": "if",
                               "predicate": {"compare": "eq", "left": {"variableValue": "local.commonNationId"}, "right": 4},
                               "then": [
-                                {"op": "say", "win": 1, "text": "条约呀！好的，\n请告诉义大利总督，我同意签约。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
+                                {"op": "say", "win": 1, "text": "条约呀！好的，\n请告诉意大利总督，我同意签约。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
                               ]
                             },
                             {
@@ -3881,7 +3881,7 @@
                               "op": "if",
                               "predicate": {"compare": "eq", "left": {"variableValue": "local.commonNationId"}, "right": 0},
                               "then": [
-                                {"op": "say", "win": 1, "text": "赶快回去向玛努埃尔王转达我的问候。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
+                                {"op": "say", "win": 1, "text": "赶快回去向曼努埃尔王转达我的问候。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
                               ]
                             },
                             {
@@ -3909,7 +3909,7 @@
                               "op": "if",
                               "predicate": {"compare": "eq", "left": {"variableValue": "local.commonNationId"}, "right": 4},
                               "then": [
-                                {"op": "say", "win": 1, "text": "赶快回去向义大利总督转达我的问候。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
+                                {"op": "say", "win": 1, "text": "赶快回去向意大利总督转达我的问候。", "wait": true, "portrait": {"variableValue": "alternateRoyalPortrait"}}
                               ]
                             },
                             {
@@ -4925,7 +4925,7 @@
                       "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 0},
                       "then": [
                         {"op": "say", "win": 1, "text": "葡萄牙的舰队总是盯着我国的商船，\n这是非常严重的问题。", "wait": true, "portrait": {"variableValue": "royalSpeakerPortrait"}},
-                        {"op": "say", "win": 1, "text": "所以命令你去讨阀葡萄牙的舰队，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                        {"op": "say", "win": 1, "text": "所以命令你去讨伐葡萄牙的舰队，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                       ]
                     },
                     {
@@ -4933,7 +4933,7 @@
                       "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 1},
                       "then": [
                         {"op": "say", "win": 1, "text": "西班牙的舰队总是盯着我国的商船，\n这是非常严重的问题。", "wait": true, "portrait": {"variableValue": "royalSpeakerPortrait"}},
-                        {"op": "say", "win": 1, "text": "所以命令你去讨阀西班牙的舰队，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                        {"op": "say", "win": 1, "text": "所以命令你去讨伐西班牙的舰队，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                       ]
                     },
                     {
@@ -4941,7 +4941,7 @@
                       "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 2},
                       "then": [
                         {"op": "say", "win": 1, "text": "奥斯曼帝国的舰队总是盯着我国的商船，\n这是非常严重的问题。", "wait": true, "portrait": {"variableValue": "royalSpeakerPortrait"}},
-                        {"op": "say", "win": 1, "text": "所以命令你去讨阀奥斯曼帝国的舰队，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                        {"op": "say", "win": 1, "text": "所以命令你去讨伐奥斯曼帝国的舰队，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                       ]
                     },
                     {
@@ -4949,15 +4949,15 @@
                       "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 3},
                       "then": [
                         {"op": "say", "win": 1, "text": "英国的舰队总是盯着我国的商船，\n这是非常严重的问题。", "wait": true, "portrait": {"variableValue": "royalSpeakerPortrait"}},
-                        {"op": "say", "win": 1, "text": "所以命令你去讨阀英国的舰队，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                        {"op": "say", "win": 1, "text": "所以命令你去讨伐英国的舰队，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                       ]
                     },
                     {
                       "op": "if",
                       "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 4},
                       "then": [
-                        {"op": "say", "win": 1, "text": "义大利的舰队总是盯着我国的商船，\n这是非常严重的问题。", "wait": true, "portrait": {"variableValue": "royalSpeakerPortrait"}},
-                        {"op": "say", "win": 1, "text": "所以命令你去讨阀义大利的舰队，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                        {"op": "say", "win": 1, "text": "意大利的舰队总是盯着我国的商船，\n这是非常严重的问题。", "wait": true, "portrait": {"variableValue": "royalSpeakerPortrait"}},
+                        {"op": "say", "win": 1, "text": "所以命令你去讨伐意大利的舰队，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                       ]
                     },
                     {
@@ -4965,7 +4965,7 @@
                       "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 5},
                       "then": [
                         {"op": "say", "win": 1, "text": "荷兰的舰队总是盯着我国的商船，\n这是非常严重的问题。", "wait": true, "portrait": {"variableValue": "royalSpeakerPortrait"}},
-                        {"op": "say", "win": 1, "text": "所以命令你去讨阀荷兰的舰队，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                        {"op": "say", "win": 1, "text": "所以命令你去讨伐荷兰的舰队，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                       ]
                     },
                     {
@@ -4973,7 +4973,7 @@
                       "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 6},
                       "then": [
                         {"op": "say", "win": 1, "text": "海盗们的舰队总是盯着我国的商船，\n这是非常严重的问题。", "wait": true, "portrait": {"variableValue": "royalSpeakerPortrait"}},
-                        {"op": "say", "win": 1, "text": "所以命令你去讨阀海盗，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                        {"op": "say", "win": 1, "text": "所以命令你去讨伐海盗，\n同意做吗？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                       ]
                     },
                     {"op": "yes_no", "result": "chapter.cargoDelivered"},
@@ -5139,7 +5139,7 @@
                           "op": "if",
                           "predicate": {"compare": "eq", "left": {"variableValue": "contractSubject"}, "right": 4},
                           "then": [
-                            {"op": "say", "win": 1, "text": "还没打败义大利的舰队呀！\n你不会是到现在才拒绝吧？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
+                            {"op": "say", "win": 1, "text": "还没打败意大利的舰队呀！\n你不会是到现在才拒绝吧？", "portrait": {"variableValue": "royalSpeakerPortrait"}}
                           ]
                         },
                         {

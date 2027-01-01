@@ -25,7 +25,7 @@
                     {"op": "win_close_all"},
                     {"op": "say", "win": 0, "text": "啊！早呀！", "wait": true},
                     {"op": "win_close"},
-                    {"op": "say", "win": 1, "face": 27, "text": "〔亨利8世〕\n你可来了。今天，召你来此是因为我相信你的能力，要交给你一项任务。", "wait": true},
+                    {"op": "say", "win": 1, "face": 27, "text": "〔亨利八世〕\n你可来了。今天，召你来此是因为我相信你的能力，要交给你一项任务。", "wait": true},
                     {"op": "say", "win": 2, "face": 2, "text": "不知您有何吩咐？", "wait": true},
                     {"op": "say", "win": 1, "face": 27, "text": "嗯，想让你指挥舰队。", "wait": true},
                     {"op": "say", "win": 2, "face": 2, "text": "舰队？您是说舰队？", "wait": true},
@@ -314,7 +314,7 @@
         },
         {
           "section": 2,
-          "triggers": [{"port": 1, "portLabel": "塞维尔 (#1)", "building": 0, "buildingLabel": "交易所", "handler": "h_48"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 1, "buildingLabel": "酒馆", "handler": "h_218"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 2, "buildingLabel": "造船厂", "handler": "h_520"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 5, "buildingLabel": "王宫", "handler": "h_634"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_635"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 10, "buildingLabel": "教会", "handler": "h_636"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 7, "buildingLabel": "住宅", "handler": "h_637"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 3, "buildingLabel": "码头", "handler": "h_638"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 4, "buildingLabel": "旅馆", "handler": "h_978"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_979"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_1060"}],
+          "triggers": [{"port": 1, "portLabel": "塞维利亚 (#1)", "building": 0, "buildingLabel": "交易所", "handler": "h_48"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 1, "buildingLabel": "酒馆", "handler": "h_218"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 2, "buildingLabel": "造船厂", "handler": "h_520"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 5, "buildingLabel": "王宫", "handler": "h_634"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_635"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 10, "buildingLabel": "教会", "handler": "h_636"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 7, "buildingLabel": "住宅", "handler": "h_637"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 3, "buildingLabel": "码头", "handler": "h_638"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 4, "buildingLabel": "旅馆", "handler": "h_978"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_979"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_1060"}],
           "handlers": {
             "h_48": {
               "steps": [
@@ -1812,7 +1812,7 @@
                                           "then": [
                                             {"op": "say", "win": 2, "face": 2, "text": "啊，付吧。", "wait": true},
                                             {"op": "money_sub", "amount": 10000},
-                                            {"op": "say", "win": 1, "face": 4, "text": "是从委拉克路斯来的运金船，指挥是{{name:local.ottoPersonGivenName2}}·{{name:local.ottoPersonFamilyName2}}那个家伙。", "wait": true},
+                                            {"op": "say", "win": 1, "face": 4, "text": "是从韦拉克路斯来的运金船，指挥是{{name:local.ottoPersonGivenName2}}·{{name:local.ottoPersonFamilyName2}}那个家伙。", "wait": true},
                                             {"op": "say", "win": 1, "face": 4, "text": "我的话到这儿就完了。", "wait": true},
                                             {"op": "say", "win": 1, "face": 36, "text": "可算走了，奇怪的家伙。", "wait": true}
                                           ]
@@ -1923,7 +1923,7 @@
                       "op": "if",
                       "predicate": {"compare": "ge", "left": {"variableValue": "local.ottoPirateFame"}, "right": 30000},
                       "then": [
-                        {"op": "say", "win": 0, "text": "啊，您就是有名的{{hero.givenName}}阁下吧，亨利8世正要召见您，请您马上回伦敦去。", "wait": true},
+                        {"op": "say", "win": 0, "text": "啊，您就是有名的{{hero.givenName}}阁下吧，亨利八世正要召见您，请您马上回伦敦去。", "wait": true},
                         {"op": "next_section"}
                       ]
                     }
@@ -2008,7 +2008,7 @@
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.otto.finalRoyalOrdersReceived"}, "right": 0},
                   "then": [
-                    {"op": "say", "win": 0, "text": "啊、啊，亨利8世可翘首以待啊。", "wait": true}
+                    {"op": "say", "win": 0, "text": "啊、啊，亨利八世可翘首以待啊。", "wait": true}
                   ]
                 },
                 {
@@ -2089,7 +2089,7 @@
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.otto.finalRoyalOrdersReceived"}, "right": 0},
                   "then": [
-                    {"op": "say", "win": 0, "text": "啊，{{hero.givenName}}，你来了，亨利8世正翘首以待呢。", "wait": true}
+                    {"op": "say", "win": 0, "text": "啊，{{hero.givenName}}，你来了，亨利八世正翘首以待呢。", "wait": true}
                   ]
                 },
                 {
@@ -2224,7 +2224,7 @@
                           "then": [
                             {"op": "say", "win": 2, "face": 2, "text": "在这一带海域有没有发现西班牙舰队？", "wait": true},
                             {"op": "say", "win": 0, "text": "西班牙舰队在这儿的几个港口补充物质之后，往亚马逊河方向去了。", "wait": true},
-                            {"op": "say", "win": 0, "text": "但是，晚到的那个舰队可能还在圣多明尼各港呢。", "wait": true},
+                            {"op": "say", "win": 0, "text": "但是，晚到的那个舰队可能还在圣多明各港呢。", "wait": true},
                             {"op": "say", "win": 2, "face": 36, "text": "亚马逊？这帮家伙为什么要往那儿去呢？", "wait": true},
                             {"op": "next_section"}
                           ]
@@ -2244,7 +2244,7 @@
           "handlers": {
             "h_12": {
               "steps": [
-                {"op": "say", "win": 1, "face": 36, "text": "船长，我们快把在圣多明尼各港的那个舰队收拾了算了。", "wait": true},
+                {"op": "say", "win": 1, "face": 36, "text": "船长，我们快把在圣多明各港的那个舰队收拾了算了。", "wait": true},
                 {"op": "stop"}
               ]
             },
@@ -2612,7 +2612,7 @@
                                                 {"op": "say", "win": 2, "face": 2, "text": "没关系，你不用在意。", "wait": true},
                                                 {"op": "say", "win": 2, "face": 25, "text": "嗯，看样子你们好像也是海员，是英国人吗。", "wait": true},
                                                 {"op": "say", "win": 2, "face": 2, "text": "是的，在这有点工作要做。\n你们是哪儿的？", "wait": true},
-                                                {"op": "say", "win": 2, "face": 25, "text": "塞维尔，我也是因为有工作才到这里来的，但是还没办完。", "wait": true},
+                                                {"op": "say", "win": 2, "face": 25, "text": "塞维利亚，我也是因为有工作才到这里来的，但是还没办完。", "wait": true},
                                                 {"op": "say", "win": 2, "face": 25, "text": "作为允许我和你同桌吃饭的回敬，让我请你喝杯酒好吗？", "wait": true},
                                                 {"op": "say", "win": 2, "face": 36, "text": "那家伙挺高兴，能说得来是吧，老头子。", "wait": true},
                                                 {"op": "say", "win": 2, "face": 2, "text": "马休，对长辈说话不得无礼！", "wait": true},
@@ -2629,7 +2629,7 @@
                                                 {"op": "say", "win": 1, "face": 25, "text": "我自我介绍，我叫艾泽格，西班牙海军的人。", "wait": true},
                                                 {"op": "say", "win": 2, "face": 36, "text": "啊，好酒！！！", "wait": true},
                                                 {"op": "say", "win": 2, "face": 2, "text": "你是艾泽格司令官……", "wait": true},
-                                                {"op": "say", "win": 2, "face": 2, "text": "我是{{hero.givenName}}·{{hero.familyName}}，奉亨利8世陛下之命担任舰队的指挥。", "wait": true},
+                                                {"op": "say", "win": 2, "face": 2, "text": "我是{{hero.givenName}}·{{hero.familyName}}，奉亨利八世陛下之命担任舰队的指挥。", "wait": true},
                                                 {"op": "say", "win": 1, "face": 25, "text": "噢，你就是前些天那个舰队的指挥官吗？", "wait": true},
                                                 {"op": "say", "win": 1, "face": 25, "text": "我想问个问题，那时，你们为什么不攻击我们？", "wait": true},
                                                 {"op": "say", "win": 1, "face": 25, "text": "那时，我们已经消耗殆尽，你们要想打垮我们是轻而易举的事。", "wait": true},
@@ -2741,7 +2741,7 @@
         },
         {
           "section": 2,
-          "triggers": [{"port": 29, "portLabel": "伦敦 (#29)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_52"}, {"port": 29, "portLabel": "伦敦 (#29)", "building": 5, "buildingLabel": "王宫", "handler": "h_53"}, {"port": 29, "portLabel": "伦敦 (#29)", "building": 1, "buildingLabel": "酒馆", "handler": "h_165"}, {"port": 29, "portLabel": "伦敦 (#29)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_186"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 5, "buildingLabel": "王宫", "handler": "h_231"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_232"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 7, "buildingLabel": "住宅", "handler": "h_233"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_429"}, {"port": 163, "portLabel": "任意普通港", "building": 5, "buildingLabel": "王宫", "handler": "h_481"}, {"port": 163, "portLabel": "任意普通港", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_482"}, {"port": 163, "portLabel": "任意普通港", "building": 1, "buildingLabel": "酒馆", "handler": "h_483"}, {"port": 163, "portLabel": "任意普通港", "building": 255, "buildingLabel": "任意建筑", "handler": "h_495"}],
+          "triggers": [{"port": 29, "portLabel": "伦敦 (#29)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_52"}, {"port": 29, "portLabel": "伦敦 (#29)", "building": 5, "buildingLabel": "王宫", "handler": "h_53"}, {"port": 29, "portLabel": "伦敦 (#29)", "building": 1, "buildingLabel": "酒馆", "handler": "h_165"}, {"port": 29, "portLabel": "伦敦 (#29)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_186"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 5, "buildingLabel": "王宫", "handler": "h_231"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_232"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 7, "buildingLabel": "住宅", "handler": "h_233"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_429"}, {"port": 163, "portLabel": "任意普通港", "building": 5, "buildingLabel": "王宫", "handler": "h_481"}, {"port": 163, "portLabel": "任意普通港", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_482"}, {"port": 163, "portLabel": "任意普通港", "building": 1, "buildingLabel": "酒馆", "handler": "h_483"}, {"port": 163, "portLabel": "任意普通港", "building": 255, "buildingLabel": "任意建筑", "handler": "h_495"}],
           "handlers": {
             "h_52": {
               "steps": [

@@ -9,7 +9,7 @@
       "sections": [
         {
           "section": 0,
-          "triggers": [{"port": 1, "portLabel": "塞维尔 (#1)", "building": 5, "buildingLabel": "王宫", "handler": "h_36"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_37"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 3, "buildingLabel": "码头", "handler": "h_38"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 1, "buildingLabel": "酒馆", "handler": "h_65"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 7, "buildingLabel": "住宅", "handler": "h_383"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 2, "buildingLabel": "造船厂", "handler": "h_724"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 6, "buildingLabel": "事务所", "handler": "h_851"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_987"}],
+          "triggers": [{"port": 1, "portLabel": "塞维利亚 (#1)", "building": 5, "buildingLabel": "王宫", "handler": "h_36"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_37"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 3, "buildingLabel": "码头", "handler": "h_38"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 1, "buildingLabel": "酒馆", "handler": "h_65"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 7, "buildingLabel": "住宅", "handler": "h_383"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 2, "buildingLabel": "造船厂", "handler": "h_724"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 6, "buildingLabel": "事务所", "handler": "h_851"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_987"}],
           "handlers": {
             "h_36": {
               "steps": [
@@ -76,7 +76,7 @@
                           "then": [
                             {"op": "say", "win": 2, "face": 34, "text": "嗨，老板，还那么忙！", "wait": true},
                             {"op": "say", "win": 0, "text": "哎呀，桑多先生，少见呀。", "wait": true},
-                            {"op": "say", "win": 2, "face": 34, "text": "要两杯马德拉韦产的葡萄酒吗？", "wait": true},
+                            {"op": "say", "win": 2, "face": 34, "text": "要两杯马德拉产的葡萄酒吗？", "wait": true},
                             {"op": "win_close_all"},
                             {"op": "say", "win": 2, "face": 1, "text": "我总觉得哥哥不是因暴风雨而遇难的。", "wait": true},
                             {"op": "say", "win": 1, "face": 34, "text": "是啊，我也那么想。", "wait": true},
@@ -91,7 +91,7 @@
                             {"op": "say", "win": 2, "face": 53, "text": "传说是海盗“黑胡子”做的。", "wait": true},
                             {"op": "say", "win": 1, "face": 45, "text": "不对！但也不能肯定，听说不是那么回事。", "wait": true},
                             {"op": "say", "win": 1, "face": 45, "text": "我听朋友的船长说的，好像是葡萄牙的家伙也插了一脚。", "wait": true},
-                            {"op": "say", "win": 1, "face": 45, "text": "他说，好像是在圣多明尼各的港口补给时遭到火攻的。", "wait": true},
+                            {"op": "say", "win": 1, "face": 45, "text": "他说，好像是在圣多明各的港口补给时遭到火攻的。", "wait": true},
                             {"op": "say", "win": 1, "face": 45, "text": "当时敌军的主桅杆上挂有马尔他骑士团的红十字旗。", "wait": true},
                             {"op": "say", "win": 2, "face": 53, "text": "什么？！那不是公爵家私有的战舰吗？", "wait": true},
                             {"op": "say", "win": 1, "face": 45, "text": "是呀，葡萄牙的家伙不可靠。", "wait": true},
@@ -166,7 +166,7 @@
                         {"op": "say", "win": 2, "face": 1, "text": "{{hero.familyName}}中尉来向您报到！", "wait": true},
                         {"op": "say", "win": 1, "face": 25, "text": "〔艾泽格司令〕\n啊，中尉，请坐！", "wait": true},
                         {"op": "say", "win": 1, "face": 25, "text": "找你是为你哥哥米珈罗的事。", "wait": true},
-                        {"op": "say", "win": 1, "face": 25, "text": "1522年4月10日，他的舰队在圣多明尼各的海岸断绝了消息。", "wait": true},
+                        {"op": "say", "win": 1, "face": 25, "text": "1522年4月10日，他的舰队在圣多明各的海岸断绝了消息。", "wait": true},
                         {"op": "music", "song": 20},
                         {"op": "say", "win": 2, "face": 1, "text": "不会吧，我哥哥绝不会……，他绝不会是海盗们所能杀害的人。", "wait": true},
                         {"op": "say", "win": 2, "face": 1, "text": "另外，哥哥的舰队中还有埃鲁南呀！", "wait": true},
@@ -395,7 +395,7 @@
         },
         {
           "section": 1,
-          "triggers": [{"port": 1, "portLabel": "塞维尔 (#1)", "building": 5, "buildingLabel": "王宫", "handler": "h_36"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_37"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 2, "buildingLabel": "造船厂", "handler": "h_38"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 6, "buildingLabel": "事务所", "handler": "h_46"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 1, "buildingLabel": "酒馆", "handler": "h_110"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 3, "buildingLabel": "码头", "handler": "h_292"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 7, "buildingLabel": "住宅", "handler": "h_626"}, {"port": 1, "portLabel": "塞维尔 (#1)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_655"}],
+          "triggers": [{"port": 1, "portLabel": "塞维利亚 (#1)", "building": 5, "buildingLabel": "王宫", "handler": "h_36"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_37"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 2, "buildingLabel": "造船厂", "handler": "h_38"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 6, "buildingLabel": "事务所", "handler": "h_46"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 1, "buildingLabel": "酒馆", "handler": "h_110"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 3, "buildingLabel": "码头", "handler": "h_292"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 7, "buildingLabel": "住宅", "handler": "h_626"}, {"port": 1, "portLabel": "塞维利亚 (#1)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_655"}],
           "handlers": {
             "h_36": {
               "steps": [
@@ -2332,7 +2332,7 @@
                 {"op": "say", "win": 2, "face": 1, "text": "听说他亲切诚实又英俊，都是同一国家的贵族，法雷尔却是既狡猾卑鄙又软弱。", "wait": true},
                 {"op": "say", "win": 1, "face": 96, "text": "唷，是{{hero.givenName}}小姐，听说你已经把路琪亚小姐平安送到了。", "wait": true},
                 {"op": "say", "win": 2, "face": 1, "text": "佩罗，按我们的约定，你该把约翰的地址告诉我了吧！", "wait": true},
-                {"op": "say", "win": 1, "face": 96, "text": "当然，约翰目前在亚力山卓港。", "wait": true},
+                {"op": "say", "win": 1, "face": 96, "text": "当然，约翰目前在亚历山大港。", "wait": true},
                 {"op": "say", "win": 2, "face": 1, "text": "纪德，桑多，我们走吧！", "wait": true},
                 {"op": "say", "win": 1, "face": 96, "text": "祝你们成功！", "wait": true},
                 {"op": "next_section"},
@@ -2351,11 +2351,11 @@
         },
         {
           "section": 5,
-          "triggers": [{"port": 0, "portLabel": "里斯本 (#0)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 18, "portLabel": "亚力山卓 (#18)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_23"}],
+          "triggers": [{"port": 0, "portLabel": "里斯本 (#0)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 18, "portLabel": "亚历山大 (#18)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_23"}],
           "handlers": {
             "h_12": {
               "steps": [
-                {"op": "say", "win": 1, "face": 34, "text": "船长，现在不是去这种地方的时候，赶紧去亚力山卓吧！", "wait": true},
+                {"op": "say", "win": 1, "face": 34, "text": "船长，现在不是去这种地方的时候，赶紧去亚历山大吧！", "wait": true},
                 {"op": "return0"},
                 {"op": "stop"}
               ]
@@ -2590,7 +2590,7 @@
                     {"op": "say", "win": 1, "face": 83, "text": "喂，等一等，留我一条命吧！", "wait": true},
                     {"op": "say", "win": 2, "face": 1, "text": "那你就讲吧，如果你说实话我就放了你。", "wait": true},
                     {"op": "say", "win": 1, "face": 83, "text": "我知道你在找一个叫约翰的家伙。", "wait": true},
-                    {"op": "say", "win": 1, "face": 83, "text": "他在中东一个叫马沙华的港口。另外，听说伊斯兰势力正想攻击那个港口。", "wait": true},
+                    {"op": "say", "win": 1, "face": 83, "text": "他在中东一个叫马萨瓦的港口。另外，听说伊斯兰势力正想攻击那个港口。", "wait": true},
                     {"op": "say", "win": 1, "face": 83, "text": "他想单独一个人跟伊斯兰势力战斗，有人说他是个白痴，可是我认为他够勇敢的。", "wait": true},
                     {"op": "say", "win": 1, "face": 83, "text": "这就是我所知道的一切。", "wait": true},
                     {"op": "say", "win": 2, "face": 1, "text": "纪德，你把他……", "wait": true},
@@ -2599,7 +2599,7 @@
                     {"op": "say", "win": 1, "face": 35, "text": "呸！你小子运气不错，我还是头一回看到我们船长放走俘虏呢。", "wait": true},
                     {"op": "say", "win": 2, "face": 1, "text": "桑多，转舵向中东。", "wait": true},
                     {"op": "say", "win": 1, "face": 34, "text": "是！", "wait": true},
-                    {"op": "say", "win": 2, "face": 1, "text": "我并不是相信那个人的话，只是去马沙华港打探一下。", "wait": true},
+                    {"op": "say", "win": 2, "face": 1, "text": "我并不是相信那个人的话，只是去马萨瓦港打探一下。", "wait": true},
                     {"op": "next_section"}
                   ]
                 },
@@ -2610,7 +2610,7 @@
         },
         {
           "section": 2,
-          "triggers": [{"port": 0, "portLabel": "里斯本 (#0)", "building": 7, "buildingLabel": "住宅", "handler": "h_24"}, {"port": 0, "portLabel": "里斯本 (#0)", "building": 1, "buildingLabel": "酒馆", "handler": "h_35"}, {"port": 74, "portLabel": "马沙华 (#74)", "building": 7, "buildingLabel": "住宅", "handler": "h_46"}, {"port": 74, "portLabel": "马沙华 (#74)", "building": 3, "buildingLabel": "码头", "handler": "h_206"}, {"port": 74, "portLabel": "马沙华 (#74)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_465"}],
+          "triggers": [{"port": 0, "portLabel": "里斯本 (#0)", "building": 7, "buildingLabel": "住宅", "handler": "h_24"}, {"port": 0, "portLabel": "里斯本 (#0)", "building": 1, "buildingLabel": "酒馆", "handler": "h_35"}, {"port": 74, "portLabel": "马萨瓦 (#74)", "building": 7, "buildingLabel": "住宅", "handler": "h_46"}, {"port": 74, "portLabel": "马萨瓦 (#74)", "building": 3, "buildingLabel": "码头", "handler": "h_206"}, {"port": 74, "portLabel": "马萨瓦 (#74)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_465"}],
           "handlers": {
             "h_24": {
               "steps": [
@@ -2754,7 +2754,7 @@
         },
         {
           "section": 3,
-          "triggers": [{"port": 0, "portLabel": "里斯本 (#0)", "building": 7, "buildingLabel": "住宅", "handler": "h_16"}, {"port": 0, "portLabel": "里斯本 (#0)", "building": 1, "buildingLabel": "酒馆", "handler": "h_27"}, {"port": 74, "portLabel": "马沙华 (#74)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_38"}],
+          "triggers": [{"port": 0, "portLabel": "里斯本 (#0)", "building": 7, "buildingLabel": "住宅", "handler": "h_16"}, {"port": 0, "portLabel": "里斯本 (#0)", "building": 1, "buildingLabel": "酒馆", "handler": "h_27"}, {"port": 74, "portLabel": "马萨瓦 (#74)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_38"}],
           "handlers": {
             "h_16": {
               "steps": [
@@ -2918,7 +2918,7 @@
         },
         {
           "section": 6,
-          "triggers": [{"port": 0, "portLabel": "里斯本 (#0)", "building": 7, "buildingLabel": "住宅", "handler": "h_32"}, {"port": 0, "portLabel": "里斯本 (#0)", "building": 1, "buildingLabel": "酒馆", "handler": "h_43"}, {"port": 74, "portLabel": "马沙华 (#74)", "building": 7, "buildingLabel": "住宅", "handler": "h_54"}, {"port": 74, "portLabel": "马沙华 (#74)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_316"}, {"port": 163, "portLabel": "任意普通港", "building": 5, "buildingLabel": "王宫", "handler": "h_333"}, {"port": 163, "portLabel": "任意普通港", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_334"}, {"port": 163, "portLabel": "任意普通港", "building": 255, "buildingLabel": "任意建筑", "handler": "h_335"}],
+          "triggers": [{"port": 0, "portLabel": "里斯本 (#0)", "building": 7, "buildingLabel": "住宅", "handler": "h_32"}, {"port": 0, "portLabel": "里斯本 (#0)", "building": 1, "buildingLabel": "酒馆", "handler": "h_43"}, {"port": 74, "portLabel": "马萨瓦 (#74)", "building": 7, "buildingLabel": "住宅", "handler": "h_54"}, {"port": 74, "portLabel": "马萨瓦 (#74)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_316"}, {"port": 163, "portLabel": "任意普通港", "building": 5, "buildingLabel": "王宫", "handler": "h_333"}, {"port": 163, "portLabel": "任意普通港", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_334"}, {"port": 163, "portLabel": "任意普通港", "building": 255, "buildingLabel": "任意建筑", "handler": "h_335"}],
           "handlers": {
             "h_32": {
               "steps": [
@@ -2948,7 +2948,7 @@
                 {"op": "say", "win": 2, "face": 1, "text": "请讲！", "wait": true},
                 {"op": "say", "win": 1, "face": 32, "text": "你凭什么认定约翰先生是你的仇人呢？", "wait": true},
                 {"op": "say", "win": 2, "face": 1, "text": "有一个见证人，他看到了你们的卑鄙行径。", "wait": true},
-                {"op": "say", "win": 2, "face": 1, "text": "1522年4月1日，西班牙皇家舰队在圣多明尼各港停泊补给时，遭到葡萄牙舰队的火攻。", "wait": true},
+                {"op": "say", "win": 2, "face": 1, "text": "1522年4月1日，西班牙皇家舰队在圣多明各港停泊补给时，遭到葡萄牙舰队的火攻。", "wait": true},
                 {"op": "say", "win": 2, "face": 1, "text": "指挥火攻的是法雷尔家的人。", "wait": true},
                 {"op": "say", "win": 2, "face": 1, "text": "听说旗舰的主桅杆上有法雷尔家族统领的马尔他骑士团的红十字徽记。", "wait": true},
                 {"op": "music", "song": 7},
@@ -2994,7 +2994,7 @@
             "h_335": {
               "steps": [
                 {"op": "say", "win": 1, "face": 34, "text": "船长，约翰怎么样了？", "wait": true},
-                {"op": "say", "win": 2, "face": 1, "text": "我们回马沙华港吧！", "wait": true},
+                {"op": "say", "win": 2, "face": 1, "text": "我们回马萨瓦港吧！", "wait": true},
                 {"op": "stop"}
               ]
             }
@@ -3146,7 +3146,7 @@
                 {"op": "say", "win": 1, "face": 22, "text": "所以我说他们是异想天开嘛！有几个家伙想把这个梦想中的世界变成现实。", "wait": true},
                 {"op": "say", "win": 1, "face": 22, "text": "当然那是伪造的。那个秘密团体叫普莱斯特，伪造的国家叫“神圣王国”。", "wait": true},
                 {"op": "say", "win": 1, "face": 22, "text": "另外，主宰“神圣王国”的就是马丁内斯！", "wait": true},
-                {"op": "say", "win": 1, "face": 22, "text": "他们把无辜的土着人当作奴隶，在南美的森林里建造要塞，把它谎称为圣地，妄图把基督教徒处于他的支配之下。", "wait": true},
+                {"op": "say", "win": 1, "face": 22, "text": "他们把无辜的土著人当作奴隶，在南美的森林里建造要塞，把它谎称为圣地，妄图把基督教徒处于他的支配之下。", "wait": true},
                 {"op": "say", "win": 1, "face": 22, "text": "他们野心勃勃，想创建军队，不仅要支配伊斯兰教徒，甚至想支配整个世界！", "wait": true},
                 {"op": "say", "win": 1, "face": 4, "text": "真是一帮丧心病狂的家伙！", "wait": true},
                 {"op": "say", "win": 2, "face": 1, "text": "这是个狂热信徒的集团。", "wait": true},

@@ -9,7 +9,7 @@
       "sections": [
         {
           "section": 0,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_48"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_68"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_91"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_111"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_134"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_458"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_466"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_467"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_468"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_469"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_480"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_48"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_68"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_91"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_111"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_134"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_458"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_466"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_467"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_468"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_469"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_480"}],
           "handlers": {
             "h_48": {
               "steps": [
@@ -138,7 +138,7 @@
         },
         {
           "section": 1,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_48"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_230"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_360"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_525"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_545"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_568"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_692"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_693"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_694"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_695"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_715"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_48"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_230"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_360"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_525"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_545"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_568"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_692"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_693"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_694"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_695"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_715"}],
           "handlers": {
             "h_48": {
               "steps": [
@@ -386,7 +386,7 @@
         },
         {
           "section": 2,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_56"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_84"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_115"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 0, "buildingLabel": "交易所", "handler": "h_140"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_141"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_158"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_237"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_260"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_261"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_262"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_263"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_283"}, {"port": 160, "portLabel": "海上每日事件", "building": 1, "buildingLabel": "出海第 1 天", "handler": "h_314"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_56"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_84"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_115"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 0, "buildingLabel": "交易所", "handler": "h_140"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_141"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_158"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_237"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_260"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_261"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_262"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_263"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_283"}, {"port": 160, "portLabel": "海上每日事件", "building": 1, "buildingLabel": "出海第 1 天", "handler": "h_314"}],
           "handlers": {
             "h_56": {
               "steps": [
@@ -547,7 +547,7 @@
       "sections": [
         {
           "section": 0,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_52"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_472"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_962"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_1252"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_1532"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_1533"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_1534"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_1535"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_1536"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_1556"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_1673"}, {"port": 160, "portLabel": "海上每日事件", "building": 1, "buildingLabel": "出海第 1 天", "handler": "h_1844"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_52"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_472"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_962"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_1252"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_1532"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_1533"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_1534"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_1535"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_1536"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_1556"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_1673"}, {"port": 160, "portLabel": "海上每日事件", "building": 1, "buildingLabel": "出海第 1 天", "handler": "h_1844"}],
           "handlers": {
             "h_52": {
               "steps": [
@@ -1426,7 +1426,7 @@
         },
         {
           "section": 1,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_36"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_56"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_76"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_77"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_388"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_389"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_390"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_410"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_36"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_56"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_76"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_77"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_388"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_389"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_390"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_410"}],
           "handlers": {
             "h_36": {
               "steps": [
@@ -1689,7 +1689,7 @@
       "sections": [
         {
           "section": 0,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_56"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_98"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_175"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_214"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_251"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_262"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_263"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_264"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_265"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_276"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_305"}, {"port": 163, "portLabel": "任意普通港", "building": 255, "buildingLabel": "任意建筑", "handler": "h_344"}, {"port": 160, "portLabel": "海上每日事件", "building": 1, "buildingLabel": "出海第 1 天", "handler": "h_355"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_56"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_98"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_175"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_214"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_251"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_262"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_263"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_264"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_265"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_276"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_305"}, {"port": 163, "portLabel": "任意普通港", "building": 255, "buildingLabel": "任意建筑", "handler": "h_344"}, {"port": 160, "portLabel": "海上每日事件", "building": 1, "buildingLabel": "出海第 1 天", "handler": "h_355"}],
           "handlers": {
             "h_56": {
               "steps": [
@@ -1713,7 +1713,7 @@
                 {"op": "assign", "to": {"variable": "eventHandled"}, "expression": 1},
                 {"op": "say", "win": 0, "text": "噢，{{hero.givenName}}，不！{{hero.givenName}}先生，欢迎光临！", "wait": true},
                 {"op": "say", "win": 0, "text": "你知道吗？大帝正在做战前准备呢，红海靠近非洲一带，好像有不安定的动态。", "wait": true},
-                {"op": "say", "win": 0, "text": "据说，基督教徒要在马沙华港，建立一个新国家。", "wait": true},
+                {"op": "say", "win": 0, "text": "据说，基督教徒要在马萨瓦港，建立一个新国家。", "wait": true},
                 {"op": "say", "win": 0, "text": "我是虔诚的伊斯兰教徒，对攻击异教徒是赞成的。", "wait": true},
                 {"op": "say", "win": 0, "text": "前一阵子，说是为了筹募战争费用，临时征收税金，真受不了。", "wait": true},
                 {
@@ -1872,7 +1872,7 @@
         },
         {
           "section": 1,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_48"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_408"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_493"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_545"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_589"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_641"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_642"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_643"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_644"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_645"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_674"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_48"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_408"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_493"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_545"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_589"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_641"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_642"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_643"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_644"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_645"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_674"}],
           "handlers": {
             "h_48": {
               "steps": [
@@ -1896,9 +1896,9 @@
                     {"op": "say", "win": 1, "face": 0, "text": "简单地说，就是谁也不知道的基督教徒的国家。", "wait": true},
                     {"op": "say", "win": 2, "face": 5, "text": "什么呀，那个地方我知道。", "wait": true},
                     {"op": "say", "win": 1, "face": 0, "text": "你说什么？你知道普莱斯蒂·约翰的国家？", "wait": true},
-                    {"op": "say", "win": 2, "face": 5, "text": "知道，它在红海靠近非洲那面的马沙华港口附近。", "wait": true},
+                    {"op": "say", "win": 2, "face": 5, "text": "知道，它在红海靠近非洲那面的马萨瓦港口附近。", "wait": true},
                     {"op": "say", "win": 2, "face": 5, "text": "但是，不久也许就会消失，好像苏莱曼大帝要消灭它。", "wait": true},
-                    {"op": "say", "win": 1, "face": 0, "text": "知道这一点，就更不能待在这里，得马上去马沙华港。", "wait": true},
+                    {"op": "say", "win": 1, "face": 0, "text": "知道这一点，就更不能待在这里，得马上去马萨瓦港。", "wait": true},
                     {"op": "say", "win": 2, "face": 5, "text": "但是女海盗卡特琳娜，正在这个港口外面埋伏。你打算怎么办？", "wait": true},
                     {"op": "say", "win": 2, "face": 5, "text": "那么我替你做诱饵，如何？", "wait": true},
                     {"op": "say", "win": 1, "face": 0, "text": "诱饵？就是趁你吸引她的注意力的时候，我逃出去，是吧？", "wait": true},
@@ -2088,7 +2088,7 @@
         },
         {
           "section": 3,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_52"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_158"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_220"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_249"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_260"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_283"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_284"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_285"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_286"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_287"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_316"}, {"port": 160, "portLabel": "海上每日事件", "building": 5, "buildingLabel": "出海第 5 天", "handler": "h_345"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_52"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_158"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_220"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_249"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_260"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_283"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_284"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_285"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_286"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_287"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_316"}, {"port": 160, "portLabel": "海上每日事件", "building": 5, "buildingLabel": "出海第 5 天", "handler": "h_345"}],
           "handlers": {
             "h_52": {
               "steps": [
@@ -2121,7 +2121,7 @@
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.ali.sashaOrTradeConversation"}, "right": 1},
                   "then": [
                     {"op": "say", "win": 1, "face": 99, "text": "{{hero.givenName}}，你来了，有约翰的消息了。", "wait": true},
-                    {"op": "say", "win": 1, "face": 99, "text": "在巴斯拉港的酒馆里有个名叫萨莎的姑娘。", "wait": true},
+                    {"op": "say", "win": 1, "face": 99, "text": "在巴士拉港的酒馆里有个名叫萨莎的姑娘。", "wait": true},
                     {"op": "say", "win": 1, "face": 99, "text": "年龄在十六、七岁，和你讲的情况相符，但是她不愿提及家里的事。", "wait": true},
                     {"op": "say", "win": 2, "face": 5, "text": "知道这些消息就足够了，我们去看看。", "wait": true},
                     {"op": "assign", "to": {"flag": "chapter.ali.sashaOrTradeConversation"}, "expression": 0},
@@ -2240,7 +2240,7 @@
         },
         {
           "section": 4,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_60"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_191"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_223"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_252"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_263"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_286"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_287"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_288"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_289"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_290"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_319"}, {"port": 76, "portLabel": "巴斯拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_348"}, {"port": 76, "portLabel": "巴斯拉 (#76)", "building": 3, "buildingLabel": "码头", "handler": "h_776"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_849"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_60"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_191"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_223"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_252"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_263"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_286"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_287"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_288"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_289"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_290"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_319"}, {"port": 76, "portLabel": "巴士拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_348"}, {"port": 76, "portLabel": "巴士拉 (#76)", "building": 3, "buildingLabel": "码头", "handler": "h_776"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_849"}],
           "handlers": {
             "h_60": {
               "steps": [
@@ -2268,7 +2268,7 @@
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.ali.sashaOrTradeConversation"}, "right": 0},
                   "then": [
                     {"op": "say", "win": 1, "face": 99, "text": "{{hero.givenName}}，你来了，和萨莎见面了吗？", "wait": true},
-                    {"op": "say", "win": 1, "face": 99, "text": "怎么还没见面，还磨蹭什么呀，快点去巴斯拉港吧！", "wait": true}
+                    {"op": "say", "win": 1, "face": 99, "text": "怎么还没见面，还磨蹭什么呀，快点去巴士拉港吧！", "wait": true}
                   ]
                 },
                 {"op": "stop"}
@@ -2405,7 +2405,7 @@
                     {"op": "say", "win": 2, "face": 127, "text": "啊，真是个有意思的人。", "wait": true},
                     {"op": "say", "win": 2, "face": 40, "text": "俺，不，我是加汉·萨达姆，是{{hero.givenName}}的伙伴，请、请多关照！", "wait": true},
                     {"op": "say", "win": 2, "face": 127, "text": "彼此彼此，也许需要你多关照，萨达姆。", "wait": true},
-                    {"op": "say", "win": 2, "face": 5, "text": "萨莎，跟我到伊斯坦堡去吧，我们一起生活。", "wait": true},
+                    {"op": "say", "win": 2, "face": 5, "text": "萨莎，跟我到伊斯坦布尔去吧，我们一起生活。", "wait": true},
                     {"op": "say", "win": 2, "face": 127, "text": "但是突然提出这个问题，我还不能相信。", "wait": true},
                     {"op": "say", "win": 2, "face": 5, "text": "是啊，在一起生活的事，以后再说吧，但是请你相信一件事，我是你哥哥。", "wait": true},
                     {"op": "say", "win": 2, "face": 127, "text": "是啊，虽然现在马上让我相信，我做不到，但看你的眼睛就知道你没说谎。", "wait": true},
@@ -2463,7 +2463,7 @@
                   "op": "if",
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.ali.sashaOrTradeConversation"}, "right": 0},
                   "then": [
-                    {"op": "say", "win": 1, "face": 40, "text": "快去巴斯拉港见萨莎。", "wait": true}
+                    {"op": "say", "win": 1, "face": 40, "text": "快去巴士拉港见萨莎。", "wait": true}
                   ]
                 },
                 {
@@ -2486,7 +2486,7 @@
       "sections": [
         {
           "section": 0,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_56"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_114"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_173"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_219"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_284"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_295"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_296"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_297"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_298"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_299"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_328"}, {"port": 76, "portLabel": "巴斯拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_339"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_399"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_56"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_114"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_173"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 8, "buildingLabel": "银行", "handler": "h_219"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_284"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_295"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_296"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_297"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_298"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_299"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_328"}, {"port": 76, "portLabel": "巴士拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_339"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_399"}],
           "handlers": {
             "h_56": {
               "steps": [
@@ -2696,7 +2696,7 @@
         },
         {
           "section": 1,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_60"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_92"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_124"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_135"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_167"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_168"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_169"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_170"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_171"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_200"}, {"port": 76, "portLabel": "巴斯拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_211"}, {"port": 13, "portLabel": "威尼斯 (#13)", "building": 8, "buildingLabel": "银行", "handler": "h_271"}, {"port": 13, "portLabel": "威尼斯 (#13)", "building": 3, "buildingLabel": "码头", "handler": "h_444"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_494"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_60"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_92"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_124"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_135"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_167"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_168"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_169"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_170"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_171"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_200"}, {"port": 76, "portLabel": "巴士拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_211"}, {"port": 13, "portLabel": "威尼斯 (#13)", "building": 8, "buildingLabel": "银行", "handler": "h_271"}, {"port": 13, "portLabel": "威尼斯 (#13)", "building": 3, "buildingLabel": "码头", "handler": "h_444"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_494"}],
           "handlers": {
             "h_60": {
               "steps": [
@@ -2882,7 +2882,7 @@
         },
         {
           "section": 2,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_64"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_96"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_128"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_139"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_150"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_151"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_152"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_153"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_154"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_183"}, {"port": 76, "portLabel": "巴斯拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_194"}, {"port": 13, "portLabel": "威尼斯 (#13)", "building": 8, "buildingLabel": "银行", "handler": "h_254"}, {"port": 0, "portLabel": "里斯本 (#0)", "building": 7, "buildingLabel": "住宅", "handler": "h_265"}, {"port": 0, "portLabel": "里斯本 (#0)", "building": 3, "buildingLabel": "码头", "handler": "h_515"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_579"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_64"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_96"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_128"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_139"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_150"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_151"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_152"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_153"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_154"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_183"}, {"port": 76, "portLabel": "巴士拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_194"}, {"port": 13, "portLabel": "威尼斯 (#13)", "building": 8, "buildingLabel": "银行", "handler": "h_254"}, {"port": 0, "portLabel": "里斯本 (#0)", "building": 7, "buildingLabel": "住宅", "handler": "h_265"}, {"port": 0, "portLabel": "里斯本 (#0)", "building": 3, "buildingLabel": "码头", "handler": "h_515"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_579"}],
           "handlers": {
             "h_64": {
               "steps": [
@@ -3081,7 +3081,7 @@
         },
         {
           "section": 3,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_80"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_112"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_144"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_155"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_166"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_167"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_168"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_169"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_170"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_199"}, {"port": 76, "portLabel": "巴斯拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_210"}, {"port": 13, "portLabel": "威尼斯 (#13)", "building": 8, "buildingLabel": "银行", "handler": "h_260"}, {"port": 98, "portLabel": "界 (#98)", "building": 3, "buildingLabel": "码头", "handler": "h_368"}, {"port": 98, "portLabel": "界 (#98)", "building": 1, "buildingLabel": "酒馆", "handler": "h_422"}, {"port": 98, "portLabel": "界 (#98)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_749"}, {"port": 99, "portLabel": "长崎 (#99)", "building": 3, "buildingLabel": "码头", "handler": "h_773"}, {"port": 99, "portLabel": "长崎 (#99)", "building": 1, "buildingLabel": "酒馆", "handler": "h_827"}, {"port": 99, "portLabel": "长崎 (#99)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_866"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_890"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_80"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_112"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_144"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_155"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_166"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_167"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_168"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_169"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_170"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_199"}, {"port": 76, "portLabel": "巴士拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_210"}, {"port": 13, "portLabel": "威尼斯 (#13)", "building": 8, "buildingLabel": "银行", "handler": "h_260"}, {"port": 98, "portLabel": "界 (#98)", "building": 3, "buildingLabel": "码头", "handler": "h_368"}, {"port": 98, "portLabel": "界 (#98)", "building": 1, "buildingLabel": "酒馆", "handler": "h_422"}, {"port": 98, "portLabel": "界 (#98)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_749"}, {"port": 99, "portLabel": "长崎 (#99)", "building": 3, "buildingLabel": "码头", "handler": "h_773"}, {"port": 99, "portLabel": "长崎 (#99)", "building": 1, "buildingLabel": "酒馆", "handler": "h_827"}, {"port": 99, "portLabel": "长崎 (#99)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_866"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_890"}],
           "handlers": {
             "h_80": {
               "steps": [
@@ -3494,7 +3494,7 @@
       "sections": [
         {
           "section": 0,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_52"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_86"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_167"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_220"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_221"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_391"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_402"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_403"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_404"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_433"}, {"port": 76, "portLabel": "巴斯拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_444"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_504"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_52"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_86"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_167"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_220"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_221"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_391"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_402"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_403"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_404"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_433"}, {"port": 76, "portLabel": "巴士拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_444"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_504"}],
           "handlers": {
             "h_52": {
               "steps": [
@@ -3749,7 +3749,7 @@
       "sections": [
         {
           "section": 0,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_56"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_88"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_120"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_131"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_142"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_143"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_144"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_145"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_146"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_175"}, {"port": 76, "portLabel": "巴斯拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_186"}, {"port": 163, "portLabel": "任意普通港", "building": 1, "buildingLabel": "酒馆", "handler": "h_246"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_369"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_56"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_88"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_120"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_131"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_142"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_143"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_144"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_145"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_146"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_175"}, {"port": 76, "portLabel": "巴士拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_186"}, {"port": 163, "portLabel": "任意普通港", "building": 1, "buildingLabel": "酒馆", "handler": "h_246"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_369"}],
           "handlers": {
             "h_56": {
               "steps": [
@@ -3919,7 +3919,7 @@
         },
         {
           "section": 1,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_48"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_80"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_112"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_123"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_134"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_135"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_136"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_137"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_138"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_167"}, {"port": 76, "portLabel": "巴斯拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_178"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_48"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_80"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_112"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_123"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_134"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_135"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_136"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_137"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_138"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_167"}, {"port": 76, "portLabel": "巴士拉 (#76)", "building": 1, "buildingLabel": "酒馆", "handler": "h_178"}],
           "handlers": {
             "h_48": {
               "steps": [
@@ -4019,7 +4019,7 @@
                     {"op": "say", "win": 2, "face": 5, "text": "可是……", "wait": true},
                     {"op": "say", "win": 1, "face": 127, "text": "哎，哥哥，总觉得这是我们份内的事，哥哥是会理解我的对吗？", "wait": true},
                     {"op": "say", "win": 2, "face": 5, "text": "知道啦，行啊。", "wait": true},
-                    {"op": "say", "win": 2, "face": 40, "text": "那么，倒不如在伊斯坦堡买幢房子，大家一起生活。", "wait": true},
+                    {"op": "say", "win": 2, "face": 40, "text": "那么，倒不如在伊斯坦布尔买幢房子，大家一起生活。", "wait": true},
                     {"op": "say", "win": 1, "face": 127, "text": "……", "wait": true},
                     {"op": "say", "win": 2, "face": 5, "text": "……你说什么？", "wait": true},
                     {"op": "say", "win": 2, "face": 40, "text": "哦，我说了什么不该说的话了吗？", "wait": true},
@@ -4028,7 +4028,7 @@
                     {"op": "say", "win": 1, "face": 127, "text": "是，哥哥，当然好。", "wait": true},
                     {"op": "say", "win": 2, "face": 5, "text": "对了，还没问这孩子的名字呢。", "wait": true},
                     {"op": "say", "win": 1, "face": 127, "text": "芦斯姆，好名字吧。", "wait": true},
-                    {"op": "say", "win": 2, "face": 5, "text": "好啦，芦斯姆，从今天起你就是我们的家庭成员啦。来，大家一起去伊斯坦堡吧。", "wait": true},
+                    {"op": "say", "win": 2, "face": 5, "text": "好啦，芦斯姆，从今天起你就是我们的家庭成员啦。来，大家一起去伊斯坦布尔吧。", "wait": true},
                     {"op": "next_section"}
                   ]
                 },
@@ -4039,7 +4039,7 @@
         },
         {
           "section": 2,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_56"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_215"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_276"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_348"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_419"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_420"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_421"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_422"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_423"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_443"}, {"port": 13, "portLabel": "威尼斯 (#13)", "building": 8, "buildingLabel": "银行", "handler": "h_514"}, {"port": 13, "portLabel": "威尼斯 (#13)", "building": 3, "buildingLabel": "码头", "handler": "h_793"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_866"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_56"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_215"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_276"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_348"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_419"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_420"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_421"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_422"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_423"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_443"}, {"port": 13, "portLabel": "威尼斯 (#13)", "building": 8, "buildingLabel": "银行", "handler": "h_514"}, {"port": 13, "portLabel": "威尼斯 (#13)", "building": 3, "buildingLabel": "码头", "handler": "h_793"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_866"}],
           "handlers": {
             "h_56": {
               "steps": [
@@ -4095,7 +4095,7 @@
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.ali.warRumorOrSashaEntrusted"}, "right": 0},
                   "then": [
                     {"op": "say", "win": 0, "text": "{{hero.givenName}}先生，那姑娘是……", "wait": true},
-                    {"op": "say", "win": 2, "face": 5, "text": "是我妹妹萨莎，从今往后就住在伊斯坦堡啦，您多照顾着点儿。", "wait": true},
+                    {"op": "say", "win": 2, "face": 5, "text": "是我妹妹萨莎，从今往后就住在伊斯坦布尔啦，您多照顾着点儿。", "wait": true},
                     {"op": "say", "win": 0, "text": "太好啦，长年辛苦终于有了好结果啦。", "wait": true},
                     {"op": "say", "win": 0, "text": "对了，你快把这事儿也告诉给酒馆的蒂迪亚呀。", "wait": true}
                   ]
@@ -4136,7 +4136,7 @@
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.ali.warRumorOrSashaEntrusted"}, "right": 0},
                   "then": [
                     {"op": "say", "win": 0, "text": "哎，那位是？", "wait": true},
-                    {"op": "say", "win": 2, "face": 5, "text": "我妹妹萨莎，她从今往后就住在伊斯坦堡啦，您多照顾着点儿。", "wait": true},
+                    {"op": "say", "win": 2, "face": 5, "text": "我妹妹萨莎，她从今往后就住在伊斯坦布尔啦，您多照顾着点儿。", "wait": true},
                     {"op": "say", "win": 2, "face": 127, "text": "我叫萨莎·{{hero.familyName}}，请多关照。", "wait": true},
                     {"op": "say", "win": 0, "text": "是你妹妹呀，今后也请多关照。", "wait": true},
                     {"op": "assign", "to": {"flag": "chapter.ali.sashaIntroducedAtHarbor"}, "expression": 1},
@@ -4170,7 +4170,7 @@
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.ali.warRumorOrSashaEntrusted"}, "right": 0},
                   "then": [
                     {"op": "say", "win": 0, "text": "哎，那位是？", "wait": true},
-                    {"op": "say", "win": 2, "face": 5, "text": "我妹妹萨莎，从今往后就住在伊斯坦堡啦，您多照顾着点儿。", "wait": true},
+                    {"op": "say", "win": 2, "face": 5, "text": "我妹妹萨莎，从今往后就住在伊斯坦布尔啦，您多照顾着点儿。", "wait": true},
                     {"op": "say", "win": 2, "face": 127, "text": "我是萨莎·{{hero.familyName}}，请多关照。", "wait": true},
                     {"op": "say", "win": 0, "text": "那么，兄妹分别到今，啊，这回可好了。彼此彼此，请多关照。", "wait": true},
                     {"op": "assign", "to": {"flag": "chapter.ali.sashaIntroducedAtShipyard"}, "expression": 1}
@@ -4231,7 +4231,7 @@
                   "predicate": {"compare": "eq", "left": {"flag": "chapter.ali.warRumorOrSashaEntrusted"}, "right": 0},
                   "then": [
                     {"op": "say", "win": 0, "text": "哎，那位是？", "wait": true},
-                    {"op": "say", "win": 2, "face": 5, "text": "我妹妹萨莎，从今往后就住在伊斯坦堡啦，您多照顾着点儿。", "wait": true},
+                    {"op": "say", "win": 2, "face": 5, "text": "我妹妹萨莎，从今往后就住在伊斯坦布尔啦，您多照顾着点儿。", "wait": true},
                     {"op": "say", "win": 2, "face": 127, "text": "我是萨莎·{{hero.familyName}}，请多关照。", "wait": true},
                     {"op": "say", "win": 0, "text": "嘿，这么漂亮的妹妹呀，彼此彼此，请多关照。", "wait": true},
                     {"op": "assign", "to": {"flag": "chapter.ali.sashaIntroducedInTown"}, "expression": 1}
@@ -4267,7 +4267,7 @@
                           ]
                         },
                         {"op": "say", "win": 1, "face": 93, "text": "啊，是{{hero.givenName}}呀，有什么事？", "wait": true},
-                        {"op": "say", "win": 2, "face": 5, "text": "我想问一下在伊斯坦堡出售的房子的事。", "wait": true},
+                        {"op": "say", "win": 2, "face": 5, "text": "我想问一下在伊斯坦布尔出售的房子的事。", "wait": true},
                         {"op": "say", "win": 1, "face": 93, "text": "你想买是吗？我想多问一句，你干什么用？", "wait": true},
                         {"op": "say", "win": 2, "face": 5, "text": "想为孤儿们使用。", "wait": true},
                         {"op": "say", "win": 1, "face": 93, "text": "孤儿院，那就{{value:local.aliMeetingDate}}个金块卖给你。", "wait": true},
@@ -4398,7 +4398,7 @@
                               "op": "if",
                               "predicate": {"compare": "eq", "left": {"flag": "chapter.ali.warRumorOrSashaEntrusted"}, "right": 0},
                               "then": [
-                                {"op": "say", "win": 1, "face": 40, "text": "快去伊斯坦堡吧！萨、萨莎。", "wait": true},
+                                {"op": "say", "win": 1, "face": 40, "text": "快去伊斯坦布尔吧！萨、萨莎。", "wait": true},
                                 {"op": "say", "win": 2, "face": 127, "text": "是啊，萨达姆，哥哥，快去吧。", "wait": true}
                               ]
                             }
@@ -4424,7 +4424,7 @@
                           "op": "if",
                           "predicate": {"compare": "eq", "left": {"flag": "chapter.ali.warRumorOrSashaEntrusted"}, "right": 0},
                           "then": [
-                            {"op": "say", "win": 1, "face": 40, "text": "快去伊斯坦堡吧！萨、萨莎。", "wait": true},
+                            {"op": "say", "win": 1, "face": 40, "text": "快去伊斯坦布尔吧！萨、萨莎。", "wait": true},
                             {"op": "say", "win": 2, "face": 127, "text": "是啊，萨达姆，哥哥，快去吧。", "wait": true}
                           ]
                         }
@@ -4465,7 +4465,7 @@
                               "op": "if",
                               "predicate": {"compare": "eq", "left": {"flag": "chapter.ali.warRumorOrSashaEntrusted"}, "right": 0},
                               "then": [
-                                {"op": "say", "win": 1, "face": 40, "text": "快去伊斯坦堡吧！萨、萨莎。", "wait": true},
+                                {"op": "say", "win": 1, "face": 40, "text": "快去伊斯坦布尔吧！萨、萨莎。", "wait": true},
                                 {"op": "say", "win": 2, "face": 127, "text": "是啊，萨达姆，哥哥，快去吧。", "wait": true}
                               ]
                             }
@@ -4490,7 +4490,7 @@
                           "op": "if",
                           "predicate": {"compare": "eq", "left": {"flag": "chapter.ali.warRumorOrSashaEntrusted"}, "right": 0},
                           "then": [
-                            {"op": "say", "win": 1, "face": 40, "text": "快去伊斯坦堡吧！萨、萨莎。", "wait": true},
+                            {"op": "say", "win": 1, "face": 40, "text": "快去伊斯坦布尔吧！萨、萨莎。", "wait": true},
                             {"op": "say", "win": 2, "face": 127, "text": "是啊，萨达姆，哥哥，快去吧。", "wait": true}
                           ]
                         }
@@ -4505,7 +4505,7 @@
         },
         {
           "section": 3,
-          "triggers": [{"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_44"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_171"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_194"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_217"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_234"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_235"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_236"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_237"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_238"}, {"port": 2, "portLabel": "伊斯坦堡 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_258"}],
+          "triggers": [{"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 1, "buildingLabel": "酒馆", "handler": "h_44"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 3, "buildingLabel": "码头", "handler": "h_171"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 4, "buildingLabel": "旅馆", "handler": "h_194"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 2, "buildingLabel": "造船厂", "handler": "h_217"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 5, "buildingLabel": "王宫", "handler": "h_234"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 21, "buildingLabel": "王宫(内厅/夜间)", "handler": "h_235"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 10, "buildingLabel": "教会", "handler": "h_236"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 11, "buildingLabel": "占卜师", "handler": "h_237"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 7, "buildingLabel": "住宅", "handler": "h_238"}, {"port": 2, "portLabel": "伊斯坦布尔 (#2)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_258"}],
           "handlers": {
             "h_44": {
               "steps": [

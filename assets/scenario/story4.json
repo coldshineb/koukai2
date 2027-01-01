@@ -9,7 +9,7 @@
       "sections": [
         {
           "section": 0,
-          "triggers": [{"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_28"}, {"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 5, "buildingLabel": "王宫", "handler": "h_416"}, {"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 10, "buildingLabel": "教会", "handler": "h_417"}, {"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 8, "buildingLabel": "银行", "handler": "h_418"}, {"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 11, "buildingLabel": "占卜师", "handler": "h_419"}, {"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_420"}],
+          "triggers": [{"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_28"}, {"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 5, "buildingLabel": "王宫", "handler": "h_416"}, {"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 10, "buildingLabel": "教会", "handler": "h_417"}, {"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 8, "buildingLabel": "银行", "handler": "h_418"}, {"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 11, "buildingLabel": "占卜师", "handler": "h_419"}, {"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_420"}],
           "handlers": {
             "h_28": {
               "steps": [
@@ -97,7 +97,7 @@
         },
         {
           "section": 1,
-          "triggers": [{"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 3, "buildingLabel": "码头", "handler": "h_32"}],
+          "triggers": [{"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 3, "buildingLabel": "码头", "handler": "h_32"}],
           "handlers": {
             "h_12": {
               "steps": [
@@ -132,7 +132,7 @@
       "sections": [
         {
           "section": 0,
-          "triggers": [{"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 3, "buildingLabel": "码头", "handler": "h_195"}],
+          "triggers": [{"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 3, "buildingLabel": "码头", "handler": "h_195"}],
           "handlers": {
             "h_12": {
               "steps": [
@@ -196,7 +196,7 @@
                     {"op": "say", "win": 2, "face": 30, "text": "那，你是那个写在地图上的”梅尔卡特和{{hero.familyName}}”的{{hero.familyName}}先生吗？", "wait": true},
                     {"op": "say", "win": 2, "face": 3, "text": "是的，如果可以的话，能不能听我说说搭船的原因。", "wait": true},
                     {"op": "say", "win": 2, "face": 30, "text": "我父亲在前些日子死了。临死之前，他对我说，你不是我的亲女儿。", "wait": true},
-                    {"op": "say", "win": 2, "face": 30, "text": "十年前，我才四岁，他在塞维尔的市场上发现了一个迷路的孩子，那就是我，他一直把我抚养大。", "wait": true},
+                    {"op": "say", "win": 2, "face": 30, "text": "十年前，我才四岁，他在塞维利亚的市场上发现了一个迷路的孩子，那就是我，他一直把我抚养大。", "wait": true},
                     {"op": "say", "win": 2, "face": 30, "text": "父亲，不，养父是贸易商，曾周游世界，想找到我的亲生父母。", "wait": true},
                     {"op": "say", "win": 2, "face": 30, "text": "但是最后也没有找到，他自己把我抚养到现在。", "wait": true},
                     {"op": "say", "win": 2, "face": 30, "text": "养父临终时说：”家乡…找家乡…”。", "wait": true},
@@ -221,7 +221,7 @@
       "sections": [
         {
           "section": 0,
-          "triggers": [{"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_260"}],
+          "triggers": [{"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_260"}],
           "handlers": {
             "h_12": {
               "steps": [
@@ -338,7 +338,7 @@
       "sections": [
         {
           "section": 0,
-          "triggers": [{"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_195"}],
+          "triggers": [{"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_195"}],
           "handlers": {
             "h_12": {
               "steps": [
@@ -442,7 +442,7 @@
       "sections": [
         {
           "section": 0,
-          "triggers": [{"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_195"}],
+          "triggers": [{"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_195"}],
           "handlers": {
             "h_12": {
               "steps": [
@@ -566,7 +566,7 @@
         },
         {
           "section": 1,
-          "triggers": [{"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_204"}],
+          "triggers": [{"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_12"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_204"}],
           "handlers": {
             "h_12": {
               "steps": [
@@ -657,7 +657,7 @@
         },
         {
           "section": 2,
-          "triggers": [{"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_16"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_208"}, {"port": 163, "portLabel": "任意普通港", "building": 255, "buildingLabel": "任意建筑", "handler": "h_320"}],
+          "triggers": [{"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_16"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_208"}, {"port": 163, "portLabel": "任意普通港", "building": 255, "buildingLabel": "任意建筑", "handler": "h_320"}],
           "handlers": {
             "h_16": {
               "steps": [
@@ -793,7 +793,7 @@
         },
         {
           "section": 3,
-          "triggers": [{"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_16"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_208"}, {"port": 163, "portLabel": "任意普通港", "building": 255, "buildingLabel": "任意建筑", "handler": "h_406"}],
+          "triggers": [{"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_16"}, {"port": 163, "portLabel": "任意普通港", "building": 3, "buildingLabel": "码头", "handler": "h_208"}, {"port": 163, "portLabel": "任意普通港", "building": 255, "buildingLabel": "任意建筑", "handler": "h_406"}],
           "handlers": {
             "h_16": {
               "steps": [
@@ -934,7 +934,7 @@
         },
         {
           "section": 4,
-          "triggers": [{"port": 33, "portLabel": "阿母斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_20"}, {"port": 97, "portLabel": "长安 (#97)", "building": 7, "buildingLabel": "住宅", "handler": "h_212"}, {"port": 97, "portLabel": "长安 (#97)", "building": 3, "buildingLabel": "码头", "handler": "h_272"}, {"port": 97, "portLabel": "长安 (#97)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_274"}],
+          "triggers": [{"port": 33, "portLabel": "阿姆斯特丹 (#33)", "building": 7, "buildingLabel": "住宅", "handler": "h_20"}, {"port": 97, "portLabel": "长安 (#97)", "building": 7, "buildingLabel": "住宅", "handler": "h_212"}, {"port": 97, "portLabel": "长安 (#97)", "building": 3, "buildingLabel": "码头", "handler": "h_272"}, {"port": 97, "portLabel": "长安 (#97)", "building": 255, "buildingLabel": "任意建筑", "handler": "h_274"}],
           "handlers": {
             "h_20": {
               "steps": [

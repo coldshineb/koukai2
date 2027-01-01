@@ -11701,7 +11701,7 @@
                         {"op": "say", "win": 1, "face": 135, "text": "快点交出太阳石。", "wait": true},
                         {"op": "say", "win": 2, "face": 130, "text": "太阳石？是什么东西呀？", "wait": true},
                         {"op": "say", "win": 1, "face": 135, "text": "别装不知道了，最近宝石被人从藏着的地方拿走了。", "wait": true},
-                        {"op": "say", "win": 1, "face": 135, "text": "知道宝石踪迹的只有那个土着女孩儿……", "wait": true},
+                        {"op": "say", "win": 1, "face": 135, "text": "知道宝石踪迹的只有那个土著女孩儿……", "wait": true},
                         {"op": "say", "win": 2, "face": 130, "text": "不知道呀，一个大人要那石头干什么？", "wait": true},
                         {"op": "say", "win": 1, "face": 135, "text": "还打算装蒜吗……好吧！", "wait": true},
                         {"op": "music", "song": 26},
