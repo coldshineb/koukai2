@@ -661,12 +661,9 @@ func refresh_building(bld: int) -> void:
 	_caption_lbl.visible = false
 	_cg_wrap.visible = false
 	apply_building_fallback(bld)
-	var btex: Texture2D = art.get_texture(story_fallback_art_url) if (art != null and not story_fallback_art_url.is_empty()) else null
-	if btex != null:
-		_stage_bg_img.texture = btex
-		_stage_bg_wrap.visible = true
-	else:
+	if _stage_bg_img != null:
 		_stage_bg_img.texture = null
+	if _stage_bg_wrap != null:
 		_stage_bg_wrap.visible = false
 	_emit_lock()
 

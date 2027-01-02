@@ -385,12 +385,22 @@ static func configure_main_window(win: Window, tree: SceneTree, prefs: Uw2Prefs)
 				var min_w := mini(960, maxi(320, usable.size.x))
 				var min_h := mini(540, maxi(240, usable.size.y))
 				win.min_size = Vector2i(min_w, min_h)
-				if win.mode == Window.MODE_WINDOWED and (win.size.x > usable.size.x or win.size.y > usable.size.y):
-					var s := minf(float(usable.size.x) * 0.9 / float(win.size.x), float(usable.size.y) * 0.9 / float(win.size.y))
-					var tw := maxi(min_w, int(floorf(float(win.size.x) * s)))
-					var th := maxi(min_h, int(floorf(float(win.size.y) * s)))
-					win.size = Vector2i(tw, th)
-					win.position = usable.position + (usable.size - win.size) / 2
+				if win.mode == Window.MODE_WINDOWED and not win.has_meta("_uw2_sized_once"):
+					win.set_meta("_uw2_sized_once", true)
+					if win.size.x > usable.size.x or win.size.y > usable.size.y:
+						var s := minf(float(usable.size.x) * 0.9 / float(win.size.x), float(usable.size.y) * 0.9 / float(win.size.y))
+						var tw := maxi(min_w, int(floorf(float(win.size.x) * s)))
+						var th := maxi(min_h, int(floorf(float(win.size.y) * s)))
+						win.size = Vector2i(tw, th)
+						win.position = usable.position + (usable.size - win.size) / 2
+					else:
+						var dpi_s := clampf(float(DisplayServer.screen_get_dpi(win.current_screen)) / 96.0, 1.0, 2.0)
+						if dpi_s > 1.01 and win.size == Vector2i(1280, 720):
+							var max_s := minf(float(usable.size.x) * 0.90 / 1280.0, float(usable.size.y) * 0.90 / 720.0)
+							var eff_s := minf(dpi_s, max_s)
+							if eff_s > 1.05:
+								win.size = Vector2i(maxi(min_w, int(roundf(1280.0 * eff_s))), maxi(min_h, int(roundf(720.0 * eff_s))))
+								win.position = usable.position + (usable.size - win.size) / 2
 			else:
 				win.min_size = Vector2i(960, 540)
 	if tree != null:
@@ -436,22 +446,33 @@ static func build_spaced_font(bold: bool = false, display: bool = false, glyph_s
 	_spaced_font_cache[key] = fv
 	return fv
 
-static func compute_auto_ui_scale(raw_w: int, raw_h: int) -> float:
-	if is_mobile_os():
-		# On phones (e.g. OnePlus 13 3168x1440 @ ~510 DPI), 1280x720 canvas_items at 1.0x
-		# gives 720 logical height vs web/'s ~411 CSS px. 1.75x (720 / 1.75 = 411.4) matches 1:1.
-		var short_px := float(mini(raw_w, raw_h))
-		var dpi := float(DisplayServer.screen_get_dpi())
-		if short_px > 0.0 and dpi >= 120.0:
-			var short_in := short_px / dpi
-			if short_in < 4.5:
-				return 1.75
-			elif short_in < 6.0:
-				return 1.25
-			return 1.1
-		return 1.75
-	# Desktop: project.godot uses stretch/mode="canvas_items" on a 1280x720 base viewport.
+static func compute_auto_ui_scale(_raw_w: int, _raw_h: int) -> float:
+	# Unified desktop & tablet baseline: stretch/mode="canvas_items" on a 1280x720 viewport.
+	# Users can still override ui_scale manually in Settings.
 	return 1.0
+
+static func set_window_fullscreen(win: Window, fullscreen: bool) -> void:
+	if win == null:
+		return
+	var is_fs_now := win.mode == Window.MODE_FULLSCREEN or win.mode == Window.MODE_EXCLUSIVE_FULLSCREEN
+	if fullscreen:
+		if not is_fs_now:
+			win.set_meta("_uw2_prev_mode", int(win.mode))
+			win.set_meta("_uw2_prev_size", win.size)
+			win.set_meta("_uw2_prev_pos", win.position)
+		win.mode = Window.MODE_FULLSCREEN
+	else:
+		var prev_mode := int(win.get_meta("_uw2_prev_mode", Window.MODE_WINDOWED))
+		if prev_mode == Window.MODE_MAXIMIZED:
+			win.mode = Window.MODE_MAXIMIZED
+		else:
+			win.mode = Window.MODE_WINDOWED
+			if win.has_meta("_uw2_prev_size"):
+				var ps: Vector2i = win.get_meta("_uw2_prev_size")
+				if ps.x > 0 and ps.y > 0:
+					win.size = ps
+			if win.has_meta("_uw2_prev_pos"):
+				win.position = win.get_meta("_uw2_prev_pos")
 
 static func resolve_ui_scale_factor(pref: String, win_size: Vector2i) -> float:
 	if pref != "auto" and not pref.is_empty():
@@ -2179,15 +2200,15 @@ static func _register_unified_buttons(t: Theme, font_bold: Font, font_reg: Font,
 	t.set_font_size("font_size", "HudPortBtnAbsent", 12)
 	for ck in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
 		t.set_color(ck, "HudPortBtnAbsent", Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.55))
-	# Compact beveled action buttons inside top-left status banners (matches new parchment/gold UI)
+	# Compact gilded action buttons inside dark-navy / crimson top-left status chips
 	_set_btn_variation(t, &"StatusPillAct",
-		Color(1.0, 0.988, 0.957, 0.94), Color("#efe0bc"), Color(1.0, 0.988, 0.957, 0.45),
-		Color(0.604, 0.467, 0.220, 0.65), GOLD_MID, Color(0.604, 0.467, 0.220, 0.32),
-		INK_DARK, INK_DARK, ink_dis, 2, 8, 0, 11, font_bold)
+		Color(0.784, 0.635, 0.345, 0.22), Color(0.784, 0.635, 0.345, 0.38), Color(0.784, 0.635, 0.345, 0.10),
+		Color(0.839, 0.682, 0.376, 0.72), GOLD_BRIGHT, Color(0.839, 0.682, 0.376, 0.30),
+		Color("#f3e6c8"), Color("#fff6dc"), Color(0.95, 0.90, 0.78, 0.45), 2, 7, 0, 11, font_bold)
 	_set_btn_variation(t, &"StatusPillActDanger",
-		Color(1.0, 0.976, 0.972, 0.96), Color(0.722, 0.239, 0.239, 0.16), Color(1.0, 0.96, 0.96, 0.55),
-		Color(0.722, 0.239, 0.239, 0.58), Color("#b83d3d"), Color(0.722, 0.239, 0.239, 0.24),
-		Color("#8c2323"), Color("#8c2323"), ink_dis, 2, 8, 0, 11, font_bold)
+		Color(0.88, 0.42, 0.34, 0.24), Color(0.88, 0.42, 0.34, 0.44), Color(0.88, 0.42, 0.34, 0.10),
+		Color(0.92, 0.56, 0.46, 0.78), Color("#f49988"), Color(0.92, 0.56, 0.46, 0.30),
+		Color("#fff0ea"), Color("#ffffff"), Color(1.0, 0.94, 0.92, 0.45), 2, 7, 0, 11, font_bold)
 
 static func _register_unified_panels_and_pills(t: Theme, font_bold: Font, font_reg: Font) -> void:
 	var ink_dis := Color(INK_DARK.r, INK_DARK.g, INK_DARK.b, 0.45)

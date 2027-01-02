@@ -291,6 +291,20 @@ func _run_suite() -> void:
 	check(steer_d >= 0 and steer_d <= 7, "SeaScene.auto_steer computes valid heading toward delegated port")
 	sea.cancel_delegate()
 	check(sea.delegated_port_name() == "", "SeaScene.cancel_delegate clears delegated target")
+	var saved_crew: Array = []
+	for ps_i in range(Uw2Flags.PARTY_SLOTS):
+		saved_crew.append(ch3_st.party_crew(ps_i))
+		ch3_st.set_party_crew(ps_i, null)
+	check(not sea.can_delegate() and not sea.delegate_to_port(2), "SeaScene.delegate_to_port still requires surveyor assistant")
+	var port2_x := int(ch3_st.port(2).get("x", 0))
+	var port2_y := int(ch3_st.port(2).get("y", 0))
+	var dest_ok_port := sea.delegate_to_coord(port2_x, port2_y)
+	sea.cancel_delegate()
+	var dest_ok_sea := sea.delegate_to_coord(port2_x + 3, port2_y + 3)
+	sea.cancel_delegate()
+	for ps_i in range(Uw2Flags.PARTY_SLOTS):
+		ch3_st.set_party_crew(ps_i, saved_crew[ps_i])
+	check(dest_ok_port and dest_ok_sea, "SeaScene.delegate_to_coord allows choosing port or sea destination without surveyor assistant")
 
 	ch3_st.set_global("weather", Uw2Flags.Weather["RATS"])
 	ch3_st.set_inventory(0, Uw2Flags.ItemId["RAT_POISON"])
@@ -1110,13 +1124,54 @@ func _run_suite() -> void:
 
 		var j4_shell := Uw2Shell.new()
 		ui_host2.add_child(j4_shell)
-		var j4_bar_shadow := false
+		var j4_no_topbar := (Uw2Shell.TOPBAR_H == 0.0)
 		for ch in j4_shell.get_children():
-			if ch is PanelContainer:
-				var bsb := (ch as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
-				if bsb != null and bsb.bg_color.is_equal_approx(Uw2Theme.NAVY_BAR) and bsb.shadow_size >= 3 and bsb.shadow_size <= 8:
-					j4_bar_shadow = true; break
-		check(j4_bar_shadow, "Topbar renders calibrated bottom drop shadow matching Vite 01_base_1.css")
+			if ch is PanelContainer and (ch as PanelContainer).theme_type_variation == &"TopbarBg":
+				j4_no_topbar = false
+		var j4_menu := j4_shell.open_system_menu(ui_host2)
+		var j4_menu_labels: Array = []
+		for ch in j4_menu.body_vbox.get_children():
+			if ch is Button:
+				j4_menu_labels.append((ch as Button).text)
+		var j4_title_emitted := [false]
+		var j4_stack_empty_on_emit := [false]
+		j4_shell.return_to_title_requested.connect(func() -> void:
+			j4_title_emitted[0] = true
+			j4_stack_empty_on_emit[0] = Uw2WorkbenchShell._modal_stack.is_empty()
+		, CONNECT_ONE_SHOT)
+		for ch in j4_menu.body_vbox.get_children():
+			if ch is Button and (ch as Button).text == "设置":
+				j4_shell.open_settings_requested.connect(func() -> void:
+					var sub := Uw2WorkbenchShell.new("设置测试", "sm", "", true)
+					ui_host2.add_child(sub)
+				, CONNECT_ONE_SHOT)
+				(ch as Button).emit_signal("pressed")
+				break
+		var j4_hidden_under_sub := (not j4_menu.visible) and Uw2WorkbenchShell._modal_stack.size() == 2
+		var j4_sub_modal := Uw2WorkbenchShell._modal_stack.back() as Uw2WorkbenchShell if Uw2WorkbenchShell._modal_stack.size() >= 2 else null
+		if j4_sub_modal != null:
+			j4_sub_modal.close()
+		var j4_restored_after_sub: bool = j4_menu.visible and Uw2WorkbenchShell._modal_stack.size() == 1 and Uw2WorkbenchShell._modal_stack.back() == j4_menu
+		for ch in j4_menu.body_vbox.get_children():
+			if ch is Button and (ch as Button).text == "返回标题":
+				(ch as Button).emit_signal("pressed")
+				break
+		check(j4_no_topbar and j4_menu_labels.has("存档管理") and j4_menu_labels.has("航海教程") and j4_menu_labels.has("设置") and j4_menu_labels.has("返回标题") and j4_hidden_under_sub and j4_restored_after_sub and bool(j4_title_emitted[0]) and bool(j4_stack_empty_on_emit[0]), "Uw2Shell removes topbar (TOPBAR_H==0), keeps menu behind sub-modals & restores it on close, and closes menu before emitting return_to_title")
+		var j4_fold_events: Array = []
+		var j4_exp := Uw2ExpeditionModal.open(ui_host2, ch2_st, art, msgs, func() -> void: pass, {"on_fold_changed": func(f: bool) -> void: j4_fold_events.append(f)})
+		var j4_fold_btn: Button = null
+		for ch in j4_exp.header_right.get_children():
+			if ch is Button and (ch as Button).text == "收起":
+				j4_fold_btn = ch as Button; break
+		var j4_fold_ok := false
+		if j4_fold_btn != null:
+			j4_fold_btn.emit_signal("pressed")
+			var folded := bool(j4_exp.get_meta("uw2_collapsed", false)) and (not j4_exp._center_holder.visible) and j4_exp.mouse_filter == Control.MOUSE_FILTER_IGNORE and j4_fold_btn.text == "展开" and Uw2WorkbenchShell._modal_stack.is_empty()
+			j4_fold_btn.emit_signal("pressed")
+			var expanded: bool = (not bool(j4_exp.get_meta("uw2_collapsed", false))) and j4_exp._center_holder.visible and j4_exp.mouse_filter == Control.MOUSE_FILTER_STOP and j4_fold_btn.text == "收起" and Uw2WorkbenchShell._modal_stack.back() == j4_exp
+			j4_fold_ok = folded and expanded and j4_fold_events == [true, false]
+		j4_exp.close()
+		check(j4_fold_ok, "Uw2ExpeditionModal header fold button releases modal stack to unblock gameplay and re-enters on expand")
 		j4_shell.queue_free()
 
 		# J5. Sea 360° Stepless Mouse Steering, Duel Clickability & Hit FX, and Top-Layer Rounded Image Frames
@@ -1233,7 +1288,7 @@ func _run_suite() -> void:
 		ui_host2.add_child(k_shell)
 		for ni in range(6):
 			k_shell.show_notice({"title": "N%d" % ni, "text": "msg %d" % ni, "tone": "warn" if ni == 5 else "info", "badge": "徽章", "duration": 0.0})
-		check(k_shell._notice_stack.get_child_count() == 4 and k_shell._bgm_slider.theme_type_variation == &"TopbarSlider" and k_shell.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Uw2Shell caps notice stack at 4 cards, uses TopbarSlider, and keeps overlay mouse_filter IGNORE")
+		check(k_shell._notice_stack.get_child_count() == 4 and k_shell.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Uw2Shell caps notice stack at 4 cards and keeps overlay mouse_filter IGNORE")
 		var k_warn_card := k_shell._notice_stack.get_child(3) as PanelContainer
 		check(k_warn_card != null and k_warn_card.get_child_count() == 1 and k_warn_card.get_child(0) is HBoxContainer, "Uw2Shell warn notice wraps 4px accent strip in HBoxContainer (no full-card fill)")
 		k_shell.clear_notices()
@@ -2571,8 +2626,8 @@ func _run_suite() -> void:
 		check(
 			t_br_col != null and t_br_col.grow_vertical == Control.GROW_DIRECTION_BEGIN
 			and t_cancel_btns.size() >= 1 and (t_cancel_btns[0] as Button).theme_type_variation == &"StatusPillAct"
-			and (t_cancel_btns[0] as Button).custom_minimum_size.y == 22.0,
-			"T2 WorldHud br_col grows upward and delegate cancel uses 22px StatusPillAct capsule"
+			and (t_cancel_btns[0] as Button).custom_minimum_size.y == 20.0,
+			"T2 WorldHud br_col grows upward and delegate cancel uses 20px StatusPillAct chip"
 		)
 		t_hud.queue_free()
 
@@ -3137,7 +3192,7 @@ func _run_suite() -> void:
 		y9_hud.sync()
 		await process_frame
 		var y9_mob_no_clip := (y9_hud._tl_grid.global_position.y + y9_hud._tl_grid.size.y) <= (y9_hud._tl_btn.global_position.y + y9_hud._tl_btn.size.y - 2.0)
-		var y9_mob_br_ok := y9_hud._cmd_buttons.size() == 3 and (y9_hud._cmd_buttons[1].global_position.x - (y9_hud._cmd_buttons[0].global_position.x + y9_hud._cmd_buttons[0].size.x)) >= 4.0 and (y9_hud._cmd_buttons[2].global_position.x + y9_hud._cmd_buttons[2].size.x) <= y9_hud.get_viewport_rect().size.x
+		var y9_mob_br_ok := y9_hud._cmd_buttons.size() == 4 and (y9_hud._cmd_buttons[1].global_position.x - (y9_hud._cmd_buttons[0].global_position.x + y9_hud._cmd_buttons[0].size.x)) >= 4.0 and (y9_hud._cmd_buttons[3].global_position.x + y9_hud._cmd_buttons[3].size.x) <= y9_hud.get_viewport_rect().size.x
 		var y9_mob_ok := y9_hud._bl_mobile_mode and y9_hud._tl_btn.size.x <= 228.0 and y9_mob_no_clip and y9_mob_br_ok and y9_desk_w <= 324.0 and y9_desk_h >= 94.0 and y9_desk_no_clip
 		y9_hud.queue_free()
 		await process_frame

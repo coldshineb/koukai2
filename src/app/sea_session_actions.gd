@@ -154,11 +154,7 @@ static func handle_sea_choose_dest(gs: Uw2GameSession) -> void:
 	gs.world_hud.set_input_locked(gs.story_host.is_locked() or gs._busy_modal)
 	if pt != null and pt is Vector2i:
 		var pos: Vector2i = pt
-		if not gs.sea_scene.can_delegate():
-			var cid := gs.sea_scene.crew_speaks_id()
-			var mid := 0x358 if cid != gs.game_state.hero_id() else 0x357
-			gs.shell.show_toast(gs.messages.message_string(mid))
-		elif gs.sea_scene.delegate_to_coord(pos.x, pos.y):
+		if gs.sea_scene.delegate_to_coord(pos.x, pos.y):
 			gs.sea_scene.sea_paused = false
 			gs.shell.set_sea_paused(false)
 			var dest_pid := gs.sea_scene.port_id_at(pos.x, pos.y)

@@ -88,8 +88,31 @@ static func _render_settings_general(vb: VBoxContainer, prefs: Uw2Prefs, audio: 
 
 	var sec1 := _make_settings_section(12)
 	_add_choice_row(sec1["box"], "音乐版本", "", [["ps1", "PS1版"], ["cd30", "30周年CD"], ["pc98", "PC-98版"]], prefs.bgm_pack, func(v: String) -> void:
-		prefs.bgm_pack = v; audio.apply_prefs(prefs); prefs.save_prefs(); on_changed.call(); refresh.call()
+		prefs.bgm_pack = v
+		if audio != null:
+			audio.apply_prefs(prefs)
+		prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
+	sec1["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
+	_add_volume_row(sec1["box"], "音乐音量", prefs.bgm_volume, prefs.bgm_muted, func(vol: float, muted: bool) -> void:
+		prefs.bgm_volume = vol; prefs.bgm_muted = muted
+		if audio != null: audio.apply_prefs(prefs)
+		prefs.save_prefs(); on_changed.call()
+	)
+	sec1["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
+	_add_volume_row(sec1["box"], "音效音量", prefs.sfx_volume, prefs.sfx_muted, func(vol: float, muted: bool) -> void:
+		prefs.sfx_volume = vol; prefs.sfx_muted = muted
+		if audio != null: audio.apply_prefs(prefs)
+		prefs.save_prefs(); on_changed.call()
+	)
+	if not Uw2Theme.is_mobile_os():
+		var win_ref := vb.get_window()
+		var is_fs_now := win_ref != null and (win_ref.mode == Window.MODE_FULLSCREEN or win_ref.mode == Window.MODE_EXCLUSIVE_FULLSCREEN)
+		sec1["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
+		_add_choice_row(sec1["box"], "显示模式", "", [["windowed", "窗口"], ["fullscreen", "全屏"]], "fullscreen" if is_fs_now else "windowed", func(v: String) -> void:
+			Uw2Theme.set_window_fullscreen(vb.get_window(), v == "fullscreen")
+			on_changed.call(); refresh.call()
+		)
 	sec1["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
 	_add_choice_row(sec1["box"], "界面缩放", "", [["auto", "自动"], ["1", "100%"], ["1.25", "125%"], ["1.5", "150%"], ["1.75", "175%"], ["2", "200%"]], prefs.ui_scale, func(v: String) -> void:
 		prefs.ui_scale = v; prefs.save_prefs(); apply_scale_now.call(); on_changed.call(); refresh.call()
@@ -231,7 +254,7 @@ static func open_settings_modal(
 		# A scale change can switch between the left rail and the top strip
 		# while this same window is still open.
 		var vp := sh.get_viewport_rect().size
-		var is_compact := Uw2Theme.is_mobile_os() or vp.x <= 760.0 or vp.y <= 520.0
+		var is_compact := vp.x <= 760.0 or vp.y < 520.0
 		layout_box.vertical = is_compact
 		for ch in rail.get_children():
 			rail.remove_child(ch)
@@ -319,4 +342,57 @@ static func _add_choice_row(parent: VBoxContainer, label_txt: String, hint_txt: 
 			on_pick.call(str(vals[idx]))
 	)
 	row.add_child(seg)
+	parent.add_child(row)
+
+static func _add_volume_row(parent: VBoxContainer, label_txt: String, init_vol: float, init_muted: bool, on_update: Callable) -> void:
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var lbl := Label.new(); lbl.text = label_txt
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
+	lbl.add_theme_font_size_override("font_size", 14); lbl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+	row.add_child(lbl)
+
+	var state := [clampf(init_vol, 0.0, 1.0), init_muted, false] # [vol, muted, syncing]
+	var mute_btn := Button.new()
+	mute_btn.focus_mode = Control.FOCUS_NONE
+	mute_btn.custom_minimum_size = Vector2(54, 28)
+	var sl := HSlider.new()
+	sl.min_value = 0.0; sl.max_value = 100.0; sl.step = 1.0
+	sl.custom_minimum_size = Vector2(180, 22)
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var pct_lbl := Label.new()
+	pct_lbl.custom_minimum_size = Vector2(40, 0)
+	pct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pct_lbl.add_theme_font_size_override("font_size", 13)
+	pct_lbl.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+
+	var sync_visuals := func() -> void:
+		var muted_now: bool = bool(state[1])
+		var vol_now: float = float(state[0])
+		state[2] = true
+		sl.value = 0.0 if muted_now else roundf(vol_now * 100.0)
+		state[2] = false
+		mute_btn.text = "静音" if muted_now else "开"
+		Uw2WorkbenchShell.style_btn(mute_btn, not muted_now, true)
+		pct_lbl.text = "%d%%" % int(roundf(0.0 if muted_now else vol_now * 100.0))
+
+	sync_visuals.call()
+	mute_btn.pressed.connect(func() -> void:
+		state[1] = not bool(state[1])
+		sync_visuals.call()
+		on_update.call(float(state[0]), bool(state[1]))
+	)
+	sl.value_changed.connect(func(v: float) -> void:
+		if bool(state[2]):
+			return
+		var nv := clampf(v / 100.0, 0.0, 1.0)
+		state[0] = nv
+		state[1] = nv <= 0.001
+		sync_visuals.call()
+		on_update.call(nv, bool(state[1]))
+	)
+	row.add_child(mute_btn)
+	row.add_child(sl)
+	row.add_child(pct_lbl)
 	parent.add_child(row)

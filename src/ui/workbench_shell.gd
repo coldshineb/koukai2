@@ -48,7 +48,7 @@ var _body_fixed_host: Control
 var _explicit_locked_body: bool = false
 var _auto_locked_body: bool = false
 var _split_layout_queued: bool = false
-const PANEL_STACK_WIDTH := 900.0
+const PANEL_STACK_WIDTH := 860.0
 const GRID_STACK_WIDTH := 560.0
 const PANEL_PADDING := Vector2i(11, 9)
 const COMPACT_PANEL_PADDING := Vector2i(10, 8)
@@ -282,9 +282,17 @@ func _init(p_title: String = "", p_size: String = "wide", p_art_url: String = ""
 	frow.add_child(footer_right)
 
 func _enter_tree() -> void:
+	enter_modal_stack()
+
+func enter_modal_stack() -> void:
+	if _closed:
+		return
 	_modal_stack.erase(self)
 	_modal_stack.append(self)
 	_notify_stack_changed()
+
+func leave_modal_stack() -> void:
+	_leave_modal_stack()
 
 func set_locked_body(locked: bool) -> void:
 	_explicit_locked_body = locked
@@ -317,21 +325,17 @@ func _queue_split_layout_sync() -> void:
 	call_deferred("_sync_split_panes_scroll")
 
 static func is_compact_viewport(node: Control) -> bool:
-	if Uw2Theme.is_mobile_os():
-		return true
 	if node == null or not node.is_inside_tree():
 		return false
 	var vp := node.get_viewport_rect().size
-	return vp.x <= PANEL_STACK_WIDTH or vp.y <= 540.0
+	return vp.x < PANEL_STACK_WIDTH or vp.y < 540.0
 
 static func is_compact_global() -> bool:
-	if Uw2Theme.is_mobile_os():
-		return true
 	var ml := Engine.get_main_loop()
 	if ml is SceneTree:
 		var vp := (ml as SceneTree).root.get_visible_rect().size
 		if vp.x >= 100.0 and vp.y >= 100.0:
-			return vp.x <= PANEL_STACK_WIDTH or vp.y <= 540.0
+			return vp.x < PANEL_STACK_WIDTH or vp.y < 540.0
 	return false
 
 func _sync_split_panes_scroll() -> void:
@@ -462,6 +466,8 @@ func set_preferred_size(sz: Vector2) -> void:
 
 func _fit_modal_to_viewport() -> void:
 	if not is_instance_valid(modal_panel):
+		return
+	if bool(get_meta("uw2_collapsed", false)):
 		return
 	if not is_inside_tree():
 		modal_panel.custom_minimum_size = _pref_modal_size

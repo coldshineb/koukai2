@@ -45,7 +45,9 @@ var _tl_head_row: HBoxContainer
 var _tl_date_lbl: Label
 var _tl_grid_pad: MarginContainer
 var _tl_grid: GridContainer
-var _tl_status_strip: VBoxContainer
+var _speed_strip: PanelContainer
+var _speed_btns: Dictionary = {}
+var _tl_status_strip: HFlowContainer
 
 var _tr_unified_panel: PanelContainer
 var _tr_wrap: VBoxContainer
@@ -178,6 +180,14 @@ func set_input_locked(locked: bool) -> void:
 		_sea_stats_toggle.mouse_default_cursor_shape = Control.CURSOR_ARROW if locked else Control.CURSOR_POINTING_HAND
 		if locked:
 			Uw2Theme.reset_button_hover(_sea_stats_toggle)
+	for sp_val in _speed_btns:
+		var spb: Button = _speed_btns[sp_val] as Button
+		if is_instance_valid(spb):
+			spb.disabled = locked
+			spb.modulate.a = 0.55 if locked else 1.0
+			spb.mouse_default_cursor_shape = Control.CURSOR_ARROW if locked else Control.CURSOR_POINTING_HAND
+			if locked:
+				Uw2Theme.reset_button_hover(spb)
 	for item in _pm_buttons:
 		var pb: Button = item["btn"]
 		if locked or (pb.is_hovered() and not pb.get_global_rect().has_point(pb.get_global_mouse_position())):
@@ -275,13 +285,27 @@ func _build_tl() -> void:
 	_tl_hbox.offset_top = 4
 	_tl_hbox.offset_bottom = -4
 
-	_tl_status_strip = VBoxContainer.new()
-	_tl_status_strip.position = Vector2(16, 106)
-	_tl_status_strip.custom_minimum_size = Vector2(360, 0)
+	var sp_res := Uw2Shell.make_speed_strip(func(sp_val: int) -> void:
+		if not _input_locked:
+			action_requested.emit("speed:%d" % sp_val)
+	, 1)
+	_speed_strip = sp_res["panel"] as PanelContainer
+	_speed_btns = sp_res["buttons"] as Dictionary
+	_speed_strip.position = Vector2(16, 114)
+	add_child(_speed_strip)
+
+	_tl_status_strip = HFlowContainer.new()
+	_tl_status_strip.position = Vector2(16, 148)
+	_tl_status_strip.custom_minimum_size = Vector2(316, 0)
+	_tl_status_strip.size = Vector2(316, 0)
 	_tl_status_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tl_status_strip.add_theme_constant_override("separation", 5)
+	_tl_status_strip.add_theme_constant_override("h_separation", 5)
+	_tl_status_strip.add_theme_constant_override("v_separation", 4)
 	_tl_status_strip.visible = false
 	add_child(_tl_status_strip)
+
+func sync_speed(sp: int) -> void:
+	Uw2Shell.sync_speed_strip(_speed_btns, sp)
 
 func _make_eco_rtl(expand: bool) -> RichTextLabel:
 	var rtl := RichTextLabel.new()
@@ -618,11 +642,10 @@ func _auto_sync_bl_mobile() -> void:
 	if _force_bl_mobile >= 0:
 		_apply_bl_mobile(_force_bl_mobile == 1)
 		return
-	var is_mobile_env := OS.has_feature("android") or OS.has_feature("ios") or DisplayServer.is_touchscreen_available()
 	var vp := get_viewport_rect().size if is_inside_tree() else size
 	var vp_w := minf(size.x, vp.x) if (size.x > 0.0 and vp.x > 0.0) else (size.x if size.x > 0.0 else (vp.x if vp.x > 0.0 else 1280.0))
 	var vp_h := minf(size.y, vp.y) if (size.y > 0.0 and vp.y > 0.0) else (size.y if size.y > 0.0 else (vp.y if vp.y > 0.0 else 720.0))
-	_apply_bl_mobile(is_mobile_env or vp_w <= 980.0 or vp_h <= 540.0)
+	_apply_bl_mobile(vp_w < 860.0 or vp_h < 540.0)
 
 func set_mobile_layout(on: bool) -> void:
 	_force_bl_mobile = 1 if on else 0
@@ -730,10 +753,16 @@ func _apply_bl_mobile(on: bool) -> void:
 		_tl_hbox.offset_right = -4
 		_tl_hbox.offset_top = 4
 		_tl_hbox.offset_bottom = -4
+	var sp_y := edge_y + tl_sz.y + (4.0 if on else 4.0)
+	var sp_h := 28.0
+	if is_instance_valid(_speed_strip):
+		_speed_strip.position = Vector2(edge_x + s_l, sp_y)
+		sp_h = maxf(28.0, ceilf(_speed_strip.get_combined_minimum_size().y))
 	if is_instance_valid(_tl_status_strip):
 		_tl_status_strip.position.x = edge_x + s_l
-		_tl_status_strip.position.y = edge_y + tl_sz.y + (4.0 if on else 6.0)
-		_tl_status_strip.custom_minimum_size = Vector2(tl_sz.x, 0) if on else Vector2(340, 0)
+		_tl_status_strip.position.y = sp_y + sp_h + (4.0 if on else 6.0)
+		_tl_status_strip.custom_minimum_size = Vector2(tl_sz.x, 0)
+		_tl_status_strip.size.x = tl_sz.x
 	if on and not _sea_stats_mob_init:
 		_sea_stats_mob_init = true
 		_sea_stats_expanded = false
@@ -963,14 +992,17 @@ func _build_br() -> void:
 	br_wrap.add_theme_constant_override("separation", 10)
 	br_col.add_child(br_wrap)
 
-	for spec in [["情报", "info", "info"], ["经营", "manage", "manage"], ["随身物", "belongings", "belongings"]]:
+	for spec in [["情报", "info", "info"], ["经营", "manage", "manage"], ["随身物", "belongings", "belongings"], ["菜单", "menu", "menu"]]:
 		var slot := Control.new()
 		slot.custom_minimum_size = Vector2(102, 42)
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var btn := Button.new()
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.text = str(spec[0])
-		var cmd_tex := Uw2UiIcons.ui_icon(str(spec[2]))
+		var ico_key := str(spec[2])
+		var cmd_tex := Uw2UiIcons.ui_icon(ico_key)
+		if cmd_tex == null:
+			cmd_tex = Uw2VectorIcon.make_texture(ico_key, 16, Uw2Theme.HUD_CREAM_TEXT)
 		if cmd_tex != null:
 			btn.icon = cmd_tex
 			btn.add_theme_constant_override("icon_max_width", 18)
@@ -1326,15 +1358,16 @@ func _sync_tl_status_strip(at_sea: bool) -> void:
 	_tl_status_strip.visible = has_any
 	if not has_any:
 		return
-	var act_h := 18.0 if _bl_mobile_mode else 22.0
+	var act_h := 18.0 if _bl_mobile_mode else 20.0
 	var pill_fs := 11 if _bl_mobile_mode else 12
-	_tl_status_strip.add_theme_constant_override("separation", 4 if _bl_mobile_mode else 6)
+	_tl_status_strip.add_theme_constant_override("h_separation", 4 if _bl_mobile_mode else 5)
+	_tl_status_strip.add_theme_constant_override("v_separation", 3 if _bl_mobile_mode else 4)
 	if is_deleg:
 		var p := _make_status_pill(false, true)
-		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 5 if _bl_mobile_mode else 8); hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 5 if _bl_mobile_mode else 6); hb.alignment = BoxContainer.ALIGNMENT_CENTER
 		var lb := Label.new(); lb.text = "自动航行 · %s" % deleg_name if not deleg_name.is_empty() else "自动航行"
-		lb.add_theme_font_override("font", Uw2Theme.build_font(true))
-		lb.add_theme_font_size_override("font_size", pill_fs); lb.add_theme_color_override("font_color", Uw2Theme.INK_WARM)
+		lb.add_theme_font_override("font", Uw2Theme._get_raw_family_font("sans", true))
+		lb.add_theme_font_size_override("font_size", pill_fs); lb.add_theme_color_override("font_color", Color("#f0e3c4"))
 		var cb := Button.new(); cb.text = "取消"; cb.disabled = _input_locked
 		cb.focus_mode = Control.FOCUS_NONE
 		cb.theme_type_variation = &"StatusPillAct"
@@ -1350,17 +1383,22 @@ func _sync_tl_status_strip(at_sea: bool) -> void:
 		var p := _make_status_pill(false, false)
 		var sb := Button.new()
 		sb.focus_mode = Control.FOCUS_NONE
-		sb.text = "起航"
+		sb.text = "已停船"
 		sb.flat = true
 		sb.disabled = _input_locked
 		sb.custom_minimum_size = Vector2(0, act_h)
-		sb.add_theme_font_override("font", Uw2Theme.build_font(true))
+		sb.add_theme_font_override("font", Uw2Theme._get_raw_family_font("sans", true))
 		sb.add_theme_font_size_override("font_size", pill_fs)
-		sb.add_theme_color_override("font_color", Uw2Theme.INK_WARM)
-		sb.add_theme_color_override("font_hover_color", Uw2Theme.INK_WARM)
-		sb.add_theme_color_override("font_pressed_color", Uw2Theme.INK_WARM)
-		sb.add_theme_color_override("font_hover_pressed_color", Uw2Theme.INK_WARM)
-		sb.add_theme_color_override("font_focus_color", Uw2Theme.INK_WARM)
+		sb.add_theme_color_override("font_color", Color("#f0e3c4"))
+		sb.add_theme_color_override("font_hover_color", Color("#fff6dc"))
+		sb.add_theme_color_override("font_pressed_color", Color("#f0e3c4"))
+		sb.add_theme_color_override("font_hover_pressed_color", Color("#f0e3c4"))
+		sb.add_theme_color_override("font_focus_color", Color("#f0e3c4"))
+		sb.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		sb.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+		sb.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+		sb.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		Uw2Theme.set_interactive_cursor(sb, not sb.disabled)
 		sb.pressed.connect(func():
 			if not _input_locked:
 				action_requested.emit("stopToggle")
@@ -1369,13 +1407,14 @@ func _sync_tl_status_strip(at_sea: bool) -> void:
 	for d_item in dis:
 		var m_lbl := str(d_item["med_label"])
 		var p := _make_status_pill(true, not m_lbl.is_empty())
-		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 4 if _bl_mobile_mode else 6); hb.alignment = BoxContainer.ALIGNMENT_CENTER
-		var crest_sz := 12 if _bl_mobile_mode else 14
+		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 4 if _bl_mobile_mode else 5); hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		var crest_sz := 12 if _bl_mobile_mode else 13
 		var crest := Uw2VectorIcon.new("warning_crest", Vector2(crest_sz, crest_sz))
+		crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(crest)
 		var lb := Label.new(); lb.text = str(d_item["label"])
-		lb.add_theme_font_override("font", Uw2Theme.build_font(true))
-		lb.add_theme_font_size_override("font_size", pill_fs); lb.add_theme_color_override("font_color", Uw2Theme.DANGER_DARK)
+		lb.add_theme_font_override("font", Uw2Theme._get_raw_family_font("sans", true))
+		lb.add_theme_font_size_override("font_size", pill_fs); lb.add_theme_color_override("font_color", Color("#fce5dc"))
 		hb.add_child(lb)
 		if not m_lbl.is_empty():
 			var d_kind := str(d_item["kind"])
@@ -1395,26 +1434,26 @@ func _sync_tl_status_strip(at_sea: bool) -> void:
 func _make_status_pill(is_danger: bool, has_action: bool = false) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	p.custom_minimum_size = Vector2(0, 24 if _bl_mobile_mode else 28)
-	var pad_l := 8 if _bl_mobile_mode else 10
-	var pad_r := (3 if _bl_mobile_mode else 4) if has_action else (8 if _bl_mobile_mode else 10)
+	p.custom_minimum_size = Vector2(0, 22 if _bl_mobile_mode else 26)
+	var pad_l := 7 if _bl_mobile_mode else 9
+	var pad_r := (3 if _bl_mobile_mode else 4) if has_action else (7 if _bl_mobile_mode else 9)
 	var pad_v := 2 if _bl_mobile_mode else 3
-	var sb: StyleBoxTexture
+	var sb := StyleBoxFlat.new()
 	if is_danger:
-		sb = Uw2Theme.make_gradient_stylebox(
-			Color(1.0, 0.953, 0.945, 0.97), Color(0.980, 0.871, 0.855, 0.96),
-			Color("#b83d3d"), 2, 1.0, pad_l, pad_v, false, false, 6.0, 2.0, Color(0, 0, 0, 0.24), 3
-		)
+		sb.bg_color = Color(0.32, 0.09, 0.09, 0.94)
+		sb.border_color = Color("#c85a4c")
 	else:
-		sb = Uw2Theme.make_gradient_stylebox(
-			Color(0.984, 0.957, 0.886, 0.97), Color(0.933, 0.875, 0.753, 0.96),
-			Color("#b3873a"), 2, 1.0, pad_l, pad_v, false, false, 6.0, 2.0, Color(0, 0, 0, 0.24), 3
-		)
-	sb = sb.duplicate() as StyleBoxTexture
-	sb.content_margin_left = pad_l + 2
+		sb.bg_color = Color(0.082, 0.157, 0.267, 0.92)
+		sb.border_color = Color(0.722, 0.569, 0.263, 0.85)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(2)
+	sb.content_margin_left = pad_l
 	sb.content_margin_right = pad_r
 	sb.content_margin_top = pad_v
 	sb.content_margin_bottom = pad_v
+	sb.shadow_size = 5
+	sb.shadow_offset = Vector2(0, 2)
+	sb.shadow_color = Color(0, 0, 0, 0.32)
 	p.add_theme_stylebox_override("panel", sb)
 	return p
 

@@ -61,6 +61,123 @@ static func open(
 		_shared_state["active_tab"] = clampi(int(opts["initial_tab"]), 0, TAB_DEFS.size() - 1)
 
 	var status_pill := sh.add_header_pill("")
+	var fold_btn := Button.new()
+	fold_btn.text = "收起"
+	fold_btn.custom_minimum_size = Vector2(56, 27)
+	Uw2WorkbenchShell._style_header_btn(fold_btn)
+	sh.header_right.add_child(fold_btn)
+	sh.header_right.move_child(fold_btn, maxi(0, sh.close_btn.get_index()))
+	var on_fold_changed: Callable = opts.get("on_fold_changed", Callable())
+	var fold_bar := PanelContainer.new()
+	fold_bar.visible = false
+	fold_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	fold_bar.add_theme_stylebox_override("panel", Uw2Shell.make_hud_pill_panel_style())
+	var frow := HBoxContainer.new()
+	frow.add_theme_constant_override("separation", 0)
+	frow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fold_bar.add_child(frow)
+	var sans_bold := Uw2Theme._get_raw_family_font("sans", true)
+	var ft_pad := MarginContainer.new()
+	ft_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ft_pad.add_theme_constant_override("margin_left", 9)
+	ft_pad.add_theme_constant_override("margin_right", 8)
+	var ft_lbl := Label.new()
+	ft_lbl.text = "航海统筹"
+	ft_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if sans_bold != null:
+		ft_lbl.add_theme_font_override("font", sans_bold)
+	ft_lbl.add_theme_font_size_override("font_size", 12)
+	ft_lbl.add_theme_color_override("font_color", Color("#f0e3c4"))
+	ft_pad.add_child(ft_lbl)
+	frow.add_child(ft_pad)
+	var mk_fdiv := func() -> ColorRect:
+		var d := ColorRect.new()
+		d.custom_minimum_size = Vector2(1, 16)
+		d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		d.color = Color(0.722, 0.569, 0.263, 0.34)
+		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return d
+	frow.add_child(mk_fdiv.call())
+	var f_expand_btn := Button.new()
+	f_expand_btn.focus_mode = Control.FOCUS_NONE
+	f_expand_btn.text = "展开"
+	f_expand_btn.custom_minimum_size = Vector2(44, 26)
+	f_expand_btn.set_meta("uw2_no_hover_fx", true)
+	if sans_bold != null:
+		f_expand_btn.add_theme_font_override("font", sans_bold)
+	f_expand_btn.add_theme_font_size_override("font_size", 12)
+	f_expand_btn.add_theme_stylebox_override("normal", Uw2Shell._make_seg_btn_style(Color("#c8a258")))
+	f_expand_btn.add_theme_stylebox_override("hover", Uw2Shell._make_seg_btn_style(Color("#dab66c")))
+	f_expand_btn.add_theme_stylebox_override("pressed", Uw2Shell._make_seg_btn_style(Color("#b89143")))
+	f_expand_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	f_expand_btn.add_theme_color_override("font_color", Color("#161108"))
+	f_expand_btn.add_theme_color_override("font_hover_color", Color("#161108"))
+	f_expand_btn.add_theme_color_override("font_pressed_color", Color("#161108"))
+	Uw2Theme.set_interactive_cursor(f_expand_btn, true)
+	frow.add_child(f_expand_btn)
+	frow.add_child(mk_fdiv.call())
+	var f_close_btn := Button.new()
+	f_close_btn.focus_mode = Control.FOCUS_NONE
+	f_close_btn.text = "×"
+	f_close_btn.custom_minimum_size = Vector2(28, 26)
+	f_close_btn.set_meta("uw2_no_hover_fx", true)
+	if sans_bold != null:
+		f_close_btn.add_theme_font_override("font", sans_bold)
+	f_close_btn.add_theme_font_size_override("font_size", 13)
+	f_close_btn.add_theme_stylebox_override("normal", Uw2Shell._make_seg_btn_style(Color(0, 0, 0, 0)))
+	f_close_btn.add_theme_stylebox_override("hover", Uw2Shell._make_seg_btn_style(Color(0.88, 0.42, 0.34, 0.30)))
+	f_close_btn.add_theme_stylebox_override("pressed", Uw2Shell._make_seg_btn_style(Color(0.88, 0.42, 0.34, 0.45)))
+	f_close_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	f_close_btn.add_theme_color_override("font_color", Color("#ede0c2"))
+	f_close_btn.add_theme_color_override("font_hover_color", Color("#fff6dc"))
+	f_close_btn.add_theme_color_override("font_pressed_color", Color("#fff6dc"))
+	Uw2Theme.set_interactive_cursor(f_close_btn, true)
+	frow.add_child(f_close_btn)
+	sh.add_child(fold_bar)
+
+	var get_folded_pos: Callable = opts.get("get_folded_pos", Callable())
+	var set_collapsed := func(want_fold: bool) -> void:
+		var cur_fold := bool(sh.get_meta("uw2_collapsed", false))
+		if want_fold == cur_fold:
+			return
+		sh.set_meta("uw2_collapsed", want_fold)
+		if want_fold:
+			if is_instance_valid(sh._dim):
+				sh._dim.visible = false
+			if is_instance_valid(sh._center_holder):
+				sh._center_holder.visible = false
+			sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sh.z_index = 115
+			fold_bar.position = (get_folded_pos.call() as Vector2) if get_folded_pos.is_valid() else Vector2(167.0, 116.0)
+			fold_bar.reset_size()
+			fold_bar.visible = true
+			fold_btn.text = "展开"
+			if on_fold_changed.is_valid():
+				on_fold_changed.call(true)
+			sh.leave_modal_stack()
+		else:
+			fold_bar.visible = false
+			sh.z_index = 100
+			sh.mouse_filter = Control.MOUSE_FILTER_STOP
+			if is_instance_valid(sh._dim):
+				sh._dim.visible = true
+			if is_instance_valid(sh._center_holder):
+				sh._center_holder.visible = true
+			fold_btn.text = "收起"
+			sh.set_preferred_size(Vector2(1080, 652))
+			sh.enter_modal_stack()
+			if on_fold_changed.is_valid():
+				on_fold_changed.call(false)
+	sh.set_meta("uw2_set_collapsed", set_collapsed)
+	fold_btn.pressed.connect(func() -> void:
+		set_collapsed.call(not bool(sh.get_meta("uw2_collapsed", false)))
+	)
+	f_expand_btn.pressed.connect(func() -> void:
+		set_collapsed.call(false)
+	)
+	f_close_btn.pressed.connect(func() -> void:
+		sh.close()
+	)
 	var on_toast: Callable = opts.get("on_toast", Callable())
 	var port_scene: Uw2PortScene = opts.get("port_scene", null)
 	var sea_scene: Uw2SeaScene = opts.get("sea_scene", null)

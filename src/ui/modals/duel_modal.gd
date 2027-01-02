@@ -116,7 +116,7 @@ func _build_ui() -> void:
 
 	var duel_vp := get_viewport_rect().size if is_inside_tree() else Vector2(1280.0, 720.0)
 	var duel_safe := Uw2Theme.get_safe_area_insets(get_viewport() if is_inside_tree() else null)
-	var duel_compact := Uw2Theme.is_mobile_os() or duel_vp.y <= 500.0
+	var duel_compact := duel_vp.y < 500.0
 	var root := MarginContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_theme_constant_override("margin_left", int(roundf((12.0 if duel_compact else 20.0) + float(duel_safe["left"]))))
@@ -420,7 +420,7 @@ func _build_top_fighter_card(is_enemy: bool) -> Dictionary:
 
 func _build_stage_fighter(is_enemy: bool) -> Dictionary:
 	var dvp := get_viewport_rect().size if is_inside_tree() else Vector2(1280.0, 720.0)
-	var dc := Uw2Theme.is_mobile_os() or dvp.y <= 500.0
+	var dc := dvp.y < 500.0
 	var sw := 136.0 if dc else 172.0
 	var sh := 156.0 if dc else 200.0
 	var slot := Control.new()

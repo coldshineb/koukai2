@@ -515,7 +515,7 @@ func _play_gaiden_ending(code: int, hero_id: int, given: String, family: String)
 
 		_stage.add_child(_make_radial_bg(Uw2Theme.INK_DARK, Uw2Theme.STAGE_BLACK, Vector2(0.5, 0.28), 0.78))
 		var vp_sz := get_viewport_rect().size if is_inside_tree() else Vector2(1280.0, 720.0)
-		var is_mob_land := (Uw2Theme.is_mobile_os() or vp_sz.y <= 520.0) and vp_sz.x > vp_sz.y
+		var is_mob_land := vp_sz.y < 520.0 and vp_sz.x > vp_sz.y
 		var safe := Uw2Theme.get_safe_area_insets(get_viewport() if is_inside_tree() else null)
 		var margin := MarginContainer.new()
 		margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1041,7 +1041,7 @@ func _play_uw2_ending_act3_finale(scripts: Dictionary, h_script: Dictionary, eff
 	_stage.add_child(_make_radial_bg(Uw2Theme.INK_DARK, Uw2Theme.STAGE_BLACK, Vector2(0.28, 0.5), 0.72))
 
 	var vp_a3 := get_viewport_rect().size if is_inside_tree() else Vector2(1280.0, 720.0)
-	var mob_a3 := (Uw2Theme.is_mobile_os() or vp_a3.y <= 520.0) and vp_a3.x > vp_a3.y
+	var mob_a3 := vp_a3.y < 520.0 and vp_a3.x > vp_a3.y
 	var act3_pad := MarginContainer.new()
 	act3_pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	act3_pad.add_theme_constant_override("margin_top", 14 if mob_a3 else 36)

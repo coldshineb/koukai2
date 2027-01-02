@@ -21,7 +21,7 @@ static func compute_responsive_layout(vp_w: float, safe: Dictionary) -> Dictiona
 	var s_r := float(safe.get("right", 0.0))
 	var s_b := float(safe.get("bottom", 0.0))
 	var avail_w := maxf(320.0, vp_w - s_l - s_r)
-	var is_compact := Uw2Theme.is_mobile_os() or vp_w <= 980.0
+	var is_compact := vp_w < 860.0
 	var target_w := minf(avail_w * 0.94, 680.0) if is_compact else minf(avail_w * 0.92, clampf(avail_w * 0.56, 720.0, 1080.0))
 	var side_pad := maxf(12.0, (avail_w - target_w) * 0.5)
 	return {

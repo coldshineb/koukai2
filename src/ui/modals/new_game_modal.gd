@@ -119,7 +119,7 @@ static func _build_hero_grid(grid: GridContainer, parent: Control, art: Uw2ArtRe
 	picker_cache["cards"] = []
 	for ch in grid.get_children():
 		grid.remove_child(ch); ch.queue_free()
-	var compact_ng := Uw2Theme.is_mobile_os() or (parent.is_inside_tree() and parent.get_viewport_rect().size.x <= 860.0)
+	var compact_ng := parent.is_inside_tree() and parent.get_viewport_rect().size.x < 860.0
 	grid.columns = 2 if (is_gd or compact_ng) else 3
 	grid.add_theme_constant_override("h_separation", 10 if compact_ng else (14 if is_gd else 10))
 	grid.add_theme_constant_override("v_separation", 10 if compact_ng else (14 if is_gd else 10))

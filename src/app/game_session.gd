@@ -42,6 +42,7 @@ var _story_busy: bool = false
 var _battle_active: bool = false
 var _gaiden_harbor_check: bool = false
 var _owns_shell: bool = false
+var _active_exp_modal: Uw2WorkbenchShell = null
 var _shell_conns: Array[Dictionary] = []
 var _input_block_until_frame: int = 0
 var _auto_save_elapsed: float = 0.0
@@ -217,6 +218,8 @@ func _ready() -> void:
 
 	_connect_signals()
 	battle_hud.shell_ref = shell
+	world_hud.sync_speed(shell.speed)
+	battle_hud.sync_speed(shell.speed)
 	var init_ts := float(shell.effective_speed()) if shell.effective_speed() > 0 else 0.0
 	port_stage.time_scale = init_ts
 	sea_stage.time_scale = init_ts
@@ -243,6 +246,10 @@ func _connect_signals() -> void:
 		sea_stage.time_scale = ts
 		if battle_stage != null:
 			battle_stage.time_scale = ts
+		if world_hud != null:
+			world_hud.sync_speed(sp)
+		if battle_hud != null:
+			battle_hud.sync_speed(sp)
 	)
 	sea_scene.entered_sea.connect(func():
 		shell.set_sea_paused(sea_scene.sea_paused)
@@ -605,6 +612,18 @@ func _request_return_to_title() -> void:
 
 func _on_hud_action(act: Variant) -> void:
 	var act_s := str(act)
+	if act_s.begins_with("speed:"):
+		if shell != null:
+			shell.set_speed(int(act_s.substr(6)))
+		return
+	if act_s == "menu":
+		if shell != null and not _is_input_locked() and Uw2WorkbenchShell._modal_stack.is_empty():
+			var msh := shell.open_system_menu(self)
+			world_hud.set_input_locked(true)
+			msh.closed_modal.connect(func() -> void:
+				world_hud.set_input_locked(_is_input_locked() or not Uw2WorkbenchShell._modal_stack.is_empty())
+			, CONNECT_ONE_SHOT)
+		return
 	if act_s == "quit":
 		_request_return_to_title()
 		return
@@ -755,13 +774,20 @@ func _open_modal_async(kind: String, initial_tab: int = 0) -> void:
 	_busy_modal = false
 	_reset_movement_and_block_input()
 	shell.auto_pause_depth = maxi(0, shell.auto_pause_depth - 1)
-	world_hud.set_input_locked(story_host.is_locked())
+	world_hud.set_input_locked(story_host.is_locked() or not Uw2WorkbenchShell._modal_stack.is_empty())
 	world_hud.sync()
 
 func _open_expedition_modal(initial_tab: int = 0) -> void:
+	if is_instance_valid(_active_exp_modal) and not _active_exp_modal._closed:
+		if bool(_active_exp_modal.get_meta("uw2_collapsed", false)):
+			var expand_cb: Callable = _active_exp_modal.get_meta("uw2_set_collapsed", Callable())
+			if expand_cb.is_valid():
+				expand_cb.call(false)
+		return
 	if _busy_modal or story_host.is_locked():
 		return
 	_reset_movement_and_block_input()
+	var paused_by_exp := [true]
 	_busy_modal = true
 	shell.auto_pause_depth += 1
 	world_hud.set_input_locked(true)
@@ -776,13 +802,42 @@ func _open_expedition_modal(initial_tab: int = 0) -> void:
 			"gaiden_assets": gaiden_assets,
 			"on_toast": func(msg: String): shell.show_toast(msg),
 			"initial_tab": initial_tab,
+			"get_folded_pos": func() -> Vector2:
+				if _battle_active and battle_hud != null and is_instance_valid(battle_hud._speed_strip):
+					var br := battle_hud._speed_strip.get_global_rect()
+					return Vector2(br.end.x + 8.0, br.position.y)
+				if world_hud != null and is_instance_valid(world_hud._speed_strip):
+					var sr := world_hud._speed_strip.get_global_rect()
+					return Vector2(sr.end.x + 6.0, sr.position.y)
+				return Vector2(167.0, 116.0),
+			"on_fold_changed": func(folded: bool) -> void:
+				if folded:
+					if shell != null:
+						shell.close_system_menu()
+					if paused_by_exp[0]:
+						paused_by_exp[0] = false
+						_busy_modal = false
+						shell.auto_pause_depth = maxi(0, shell.auto_pause_depth - 1)
+					world_hud.set_input_locked(story_host.is_locked())
+				else:
+					_reset_movement_and_block_input()
+					if not paused_by_exp[0]:
+						paused_by_exp[0] = true
+						_busy_modal = true
+						shell.auto_pause_depth += 1
+					world_hud.set_input_locked(true),
 		}
 	)
+	_active_exp_modal = esh
 	await esh.closed_modal
-	_busy_modal = false
+	if _active_exp_modal == esh:
+		_active_exp_modal = null
+	if paused_by_exp[0]:
+		paused_by_exp[0] = false
+		_busy_modal = false
+		shell.auto_pause_depth = maxi(0, shell.auto_pause_depth - 1)
 	_reset_movement_and_block_input()
-	shell.auto_pause_depth = maxi(0, shell.auto_pause_depth - 1)
-	world_hud.set_input_locked(story_host.is_locked())
+	world_hud.set_input_locked(story_host.is_locked() or not Uw2WorkbenchShell._modal_stack.is_empty())
 	world_hud.sync()
 
 func _open_order_modal() -> void:
@@ -891,6 +946,8 @@ func _on_open_save() -> void:
 					audio.sfx_off()
 					if (int(game_state.get_global("weather", 0)) & Uw2Flags.Weather["KIND_MASK"]) == 1:
 						audio.play_sfx(0x0C5A)
+				if shell != null:
+					shell.close_system_menu()
 				_boot_scene()
 				world_hud.sync(),
 		func(msg: String): shell.show_toast(msg),
@@ -898,7 +955,7 @@ func _on_open_save() -> void:
 			_busy_modal = false
 			_reset_movement_and_block_input()
 			shell.auto_pause_depth = maxi(0, shell.auto_pause_depth - 1)
-			world_hud.set_input_locked(story_host.is_locked())
+			world_hud.set_input_locked(story_host.is_locked() or not Uw2WorkbenchShell._modal_stack.is_empty())
 	)
 
 func _on_open_settings() -> void:
@@ -917,7 +974,7 @@ func _on_open_settings() -> void:
 			_busy_modal = false
 			_reset_movement_and_block_input()
 			shell.auto_pause_depth = maxi(0, shell.auto_pause_depth - 1)
-			world_hud.set_input_locked(story_host.is_locked())
+			world_hud.set_input_locked(story_host.is_locked() or not Uw2WorkbenchShell._modal_stack.is_empty())
 	)
 
 func _process(delta: float) -> void:

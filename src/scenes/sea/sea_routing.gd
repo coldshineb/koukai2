@@ -1336,8 +1336,8 @@ static func delegated_port_name(s: Uw2SeaScene) -> String:
 			return Uw2TextUtil.clean_text(str(pr.get("name", "")))
 	return ""
 
-static func delegate_to_port(s: Uw2SeaScene, port_id: int) -> bool:
-	if not can_delegate(s) or port_id < 0 or port_id >= Uw2WorldHelpers.TOTAL_PORTS:
+static func _apply_port_delegate(s: Uw2SeaScene, port_id: int) -> bool:
+	if port_id < 0 or port_id >= Uw2WorldHelpers.TOTAL_PORTS:
 		return false
 	var pr := s.st.port(port_id)
 	if (int(pr.get("region", 0)) & Uw2Flags.PortRegion["DISCOVERED"]) == 0:
@@ -1350,14 +1350,19 @@ static func delegate_to_port(s: Uw2SeaScene, port_id: int) -> bool:
 	s.state_changed.emit()
 	return true
 
-static func delegate_to_coord(s: Uw2SeaScene, wx: int, wy: int) -> bool:
+static func delegate_to_port(s: Uw2SeaScene, port_id: int) -> bool:
 	if not can_delegate(s):
+		return false
+	return _apply_port_delegate(s, port_id)
+
+static func delegate_to_coord(s: Uw2SeaScene, wx: int, wy: int) -> bool:
+	if (int(s.st.get_global("seaFlags2", 0)) & Uw2Flags.SeaFlag2["LANDED_MASK"]) != 0:
 		return false
 	var cx := posmod(wx, Uw2SeaMap.SEA_WORLD_W)
 	var cy := clampi(wy, 0, Uw2SeaMap.SEA_WORLD_H - 1)
 	var pid := s.port_id_at(cx, cy)
 	if pid >= 0:
-		return delegate_to_port(s, pid)
+		return _apply_port_delegate(s, pid)
 	var fl := s.hero_fl()
 	reset_delegate_route_state(s, -1)
 	fl["destX"] = cx; fl["destY"] = cy

@@ -585,7 +585,7 @@ func _sync_responsive_layout() -> void:
 	var s_r := float(safe["right"])
 	var s_b := float(safe["bottom"])
 	# Match :486-546: 2x2 menu when vertical space is tight (<= 540px)
-	var compact := (vp_sz.y <= 540.0 and vp_sz.x >= 520.0) or (Uw2Theme.is_mobile_os() and vp_sz.y <= 580.0)
+	var compact := vp_sz.y < 540.0 and vp_sz.x >= 520.0
 	if compact:
 		_stage_margin.add_theme_constant_override("margin_left", int(roundf(maxf(20.0, s_l + 14.0))))
 		_stage_margin.add_theme_constant_override("margin_right", int(roundf(maxf(16.0, s_r + 12.0))))

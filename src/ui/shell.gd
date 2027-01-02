@@ -1,8 +1,8 @@
 class_name Uw2Shell
 extends Control
-## Topbar, pause badge, audio controls and notice/toast stack
+## Pause badge, system menu, speed strip helpers, and notice/toast stack
 
-const TOPBAR_H := 40.0
+const TOPBAR_H := 0.0
 
 signal speed_changed(speed: int)
 signal open_expedition_requested
@@ -25,22 +25,13 @@ var auto_pause_depth: int = 0:
 		auto_pause_depth = next
 		_sync_touch_visibility()
 var _sea_paused: bool = false
-var _speed_buttons: Dictionary = {}
-var _bgm_btn: Button
-var _bgm_slider: HSlider
-var _sfx_btn: Button
-var _sfx_slider: HSlider
-var _exp_btn: Button
-var _tut_btn: Button
-var _save_btn: Button
-var _title_btn: Button
+var _active_system_menu: Uw2WorkbenchShell = null
 var _pause_badge: PanelContainer
 var _toast_panel: PanelContainer
 var _toast_lbl: Label
 var _notice_stack: VBoxContainer
 var _toast_timer: float = 0.0
 var _toast_tw: Tween
-var _syncing_sliders: bool = false
 var _title_mode: bool = false
 var _touch_enabled: bool = false
 var _touch_ext_hidden: bool = false
@@ -51,13 +42,6 @@ var _touch_dpad: Control
 var _touch_actions: HBoxContainer
 var _touch_pad_btn: Button
 var _touch_dir_btns: Dictionary = {}
-var _bar_safe_pad: MarginContainer
-var _bar_hbox: HBoxContainer
-var _brand_lbl: Label
-var _bar_spacer: Control
-var _ctrl_row: HBoxContainer
-var _ctrl_spacer: Control
-var _all_bar_btns: Array[Button] = []
 var _touch_active_dirs: Dictionary = {}
 
 func setup(p_prefs: Uw2Prefs, p_audio: Uw2AudioManager) -> void:
@@ -67,17 +51,18 @@ func setup(p_prefs: Uw2Prefs, p_audio: Uw2AudioManager) -> void:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_build_topbar()
 	_build_pause_badge()
 	_build_touch_hud()
 	_build_toast()
 	resized.connect(_layout_touch_hud)
+	resized.connect(_layout_notice_stack)
 	visibility_changed.connect(_sync_touch_visibility)
 	Uw2WorkbenchShell.register_stack_listener(_sync_touch_visibility)
 	sync_from_prefs()
 	_touch_enabled = OS.has_feature("android") or OS.has_feature("ios") or DisplayServer.is_touchscreen_available()
 	_sync_touch_visibility()
 	_layout_touch_hud()
+	_layout_notice_stack()
 
 func _exit_tree() -> void:
 	Uw2WorkbenchShell.unregister_stack_listener(_sync_touch_visibility)
@@ -218,18 +203,12 @@ func clear_touch_dirs() -> void:
 
 func _layout_touch_hud() -> void:
 	var vp_sz := size if size.x > 0.0 else (get_viewport_rect().size if is_inside_tree() else Vector2(1280.0, 720.0))
-	var is_mobile_env := Uw2Theme.is_mobile_os() or DisplayServer.is_touchscreen_available()
 	var safe := Uw2Theme.get_safe_area_insets(get_viewport() if is_inside_tree() else null)
 	var s_l := float(safe["left"])
-	var s_r := float(safe["right"])
 	var s_b := float(safe["bottom"])
-	if is_instance_valid(_bar_safe_pad):
-		_bar_safe_pad.add_theme_constant_override("margin_left", int(roundf(s_l)))
-		_bar_safe_pad.add_theme_constant_override("margin_right", int(roundf(s_r)))
-	_layout_topbar_responsive(vp_sz, is_mobile_env)
 	if _touch_dpad == null or _touch_actions == null:
 		return
-	var narrow := is_mobile_env or vp_sz.x <= 980.0 or vp_sz.y <= 540.0
+	var narrow := vp_sz.x < 860.0 or vp_sz.y < 540.0
 	var pad_sz := 140.0 if narrow else 156.0
 	var pad_x := (10.0 if narrow else 14.0) + s_l
 	var pad_bot := (92.0 if narrow else 106.0) + s_b
@@ -288,238 +267,204 @@ func set_touch_dpad_expanded(open: bool) -> void:
 	if not open:
 		clear_touch_dirs()
 
-func _layout_topbar_responsive(vp_sz: Vector2, is_mobile_env: bool) -> void:
-	if not is_instance_valid(_ctrl_row):
-		return
-	# Match :86-114 & 14_overlays.css:284-344
-	var tight := vp_sz.x <= 960.0 or (is_mobile_env and vp_sz.x <= 1120.0)
-	var compact := (not tight) and (vp_sz.x <= 1140.0 or is_mobile_env or vp_sz.y <= 540.0)
-	if is_instance_valid(_brand_lbl):
-		_brand_lbl.visible = not tight
-		_brand_lbl.add_theme_font_size_override("font_size", 13 if compact else 15)
-	if is_instance_valid(_bar_spacer):
-		_bar_spacer.visible = not tight
-	if is_instance_valid(_ctrl_spacer):
-		_ctrl_spacer.visible = tight
-	if is_instance_valid(_bar_hbox):
-		_bar_hbox.add_theme_constant_override("separation", 6 if tight else (8 if compact else 12))
-	_ctrl_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL if tight else Control.SIZE_SHRINK_END
-	_ctrl_row.add_theme_constant_override("separation", 6 if tight else (8 if compact else 14))
-	var sl_w := 44.0 if tight else (50.0 if compact else 68.0)
-	if is_instance_valid(_bgm_slider):
-		_bgm_slider.custom_minimum_size = Vector2(sl_w, 18)
-	if is_instance_valid(_sfx_slider):
-		_sfx_slider.custom_minimum_size = Vector2(sl_w, 18)
-	var btn_h := 24.0 if tight else (26.0 if compact else 28.0)
-	for b in _all_bar_btns:
-		if is_instance_valid(b):
-			b.custom_minimum_size = Vector2(0, btn_h)
-			if tight or compact:
-				b.add_theme_font_size_override("font_size", 11 if tight else 12)
-			else:
-				b.remove_theme_font_size_override("font_size")
+static func make_hud_pill_panel_style() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.082, 0.157, 0.267, 0.94)
+	sb.border_color = Color("#b89143")
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(2)
+	sb.content_margin_left = 0
+	sb.content_margin_right = 0
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = 0
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0, 2)
+	sb.shadow_color = Color(0, 0, 0, 0.36)
+	return sb
 
-func _make_bar_btn(text: String, primary: bool = false) -> Button:
+static func _make_seg_btn_style(bg: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_border_width_all(0)
+	sb.set_corner_radius_all(0)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 3
+	return sb
+
+static func make_hud_menu_pill(on_pressed: Callable) -> Dictionary:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.add_theme_stylebox_override("panel", make_hud_pill_panel_style())
 	var b := Button.new()
-	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 28)
-	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_apply_btn_style(b, false, primary)
-	_all_bar_btns.append(b)
-	return b
-
-func _apply_btn_style(b: Button, active: bool, primary: bool = false, exp_style: bool = false) -> void:
-	if active or primary:
-		b.theme_type_variation = &"TopbarButtonActive"
-	elif exp_style:
-		b.theme_type_variation = &"TopbarButtonExp"
-	else:
-		b.theme_type_variation = &"TopbarButton"
-	Uw2Theme.set_interactive_cursor(b, not b.disabled)
-
-func _build_topbar() -> void:
-	var bar_bg := PanelContainer.new()
-	bar_bg.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	bar_bg.offset_bottom = TOPBAR_H
-	bar_bg.custom_minimum_size = Vector2(0, TOPBAR_H)
-	bar_bg.mouse_filter = Control.MOUSE_FILTER_STOP
-	bar_bg.theme_type_variation = &"TopbarBg"
-	bar_bg.z_index = 20
-	add_child(bar_bg)
-
-	_bar_safe_pad = MarginContainer.new()
-	_bar_safe_pad.add_theme_constant_override("margin_left", 0)
-	_bar_safe_pad.add_theme_constant_override("margin_right", 0)
-	_bar_safe_pad.add_theme_constant_override("margin_top", 0)
-	_bar_safe_pad.add_theme_constant_override("margin_bottom", 0)
-	bar_bg.add_child(_bar_safe_pad)
-
-	var hbox := HBoxContainer.new()
-	_bar_hbox = hbox
-	hbox.alignment = BoxContainer.ALIGNMENT_BEGIN
-	hbox.add_theme_constant_override("separation", 12)
-	_bar_safe_pad.add_child(hbox)
-
-	var brand := Label.new()
-	_brand_lbl = brand
-	brand.text = "大航海时代 II"
-	brand.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	brand.add_theme_font_override("font", Uw2Theme.build_display_font(true))
-	brand.add_theme_font_size_override("font_size", 15)
-	brand.add_theme_color_override("font_color", Uw2Theme.GOLD_BRIGHT)
-	hbox.add_child(brand)
-
-	var spacer := Control.new()
-	_bar_spacer = spacer
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hbox.add_child(spacer)
-
-	var ctrl_row := HBoxContainer.new()
-	_ctrl_row = ctrl_row
-	ctrl_row.add_theme_constant_override("separation", 14)
-	ctrl_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_child(ctrl_row)
-
-	# Speed buttons
-	var sp_grp := HBoxContainer.new()
-	sp_grp.add_theme_constant_override("separation", 4)
-	for spec in [[0, "暂停"], [1, "1×"], [2, "2×"], [4, "4×"]]:
-		var sp_val: int = spec[0]
-		var btn := _make_bar_btn(str(spec[1]))
-		if sp_val > 0:
-			btn.add_theme_font_override("font", Uw2Theme.build_symbol_font(true))
-		btn.pressed.connect(func(): set_speed(sp_val))
-		sp_grp.add_child(btn)
-		_speed_buttons[sp_val] = btn
-	ctrl_row.add_child(sp_grp)
-
-	# BGM slider
-	var bgm_box := HBoxContainer.new()
-	bgm_box.add_theme_constant_override("separation", 5)
-	_bgm_btn = _make_bar_btn("音乐")
-	_bgm_btn.pressed.connect(func():
-		if prefs != null and audio != null:
-			prefs.bgm_muted = not prefs.bgm_muted
-			audio.apply_prefs(prefs)
-			prefs.save_prefs()
-			sync_from_prefs()
+	b.text = "菜单"
+	b.icon = Uw2VectorIcon.make_texture("menu", 13, Color("#f0e3c4"))
+	b.add_theme_constant_override("h_separation", 5)
+	b.custom_minimum_size = Vector2(68, 26)
+	b.add_theme_font_override("font", Uw2Theme._get_raw_family_font("sans", true))
+	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_color_override("font_color", Color("#f0e3c4"))
+	b.add_theme_color_override("font_hover_color", Color("#fff6dc"))
+	b.add_theme_color_override("font_pressed_color", Color("#fff6dc"))
+	b.add_theme_color_override("font_focus_color", Color("#f0e3c4"))
+	b.add_theme_stylebox_override("normal", _make_seg_btn_style(Color(0, 0, 0, 0)))
+	b.add_theme_stylebox_override("hover", _make_seg_btn_style(Color(0.902, 0.776, 0.486, 0.18)))
+	b.add_theme_stylebox_override("pressed", _make_seg_btn_style(Color(0.902, 0.776, 0.486, 0.28)))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	Uw2Theme.set_interactive_cursor(b, true)
+	b.pressed.connect(func() -> void:
+		if on_pressed.is_valid():
+			on_pressed.call()
 	)
-	_bgm_slider = _make_slider()
-	_bgm_slider.value_changed.connect(func(v: float):
-		if _syncing_sliders or prefs == null or audio == null:
-			return
-		prefs.bgm_volume = clampf(v / 100.0, 0.0, 1.0)
-		prefs.bgm_muted = prefs.bgm_volume <= 0.001
-		audio.apply_prefs(prefs)
-		prefs.save_prefs()
-		sync_from_prefs()
-	)
-	bgm_box.add_child(_bgm_btn)
-	bgm_box.add_child(_bgm_slider)
-	ctrl_row.add_child(bgm_box)
+	panel.add_child(b)
+	return {"panel": panel, "button": b}
 
-	# SFX slider
-	var sfx_box := HBoxContainer.new()
-	sfx_box.add_theme_constant_override("separation", 5)
-	_sfx_btn = _make_bar_btn("音效")
-	_sfx_btn.pressed.connect(func():
-		if prefs != null and audio != null:
-			prefs.sfx_muted = not prefs.sfx_muted
-			audio.apply_prefs(prefs)
-			prefs.save_prefs()
-			sync_from_prefs()
-	)
-	_sfx_slider = _make_slider()
-	_sfx_slider.value_changed.connect(func(v: float):
-		if _syncing_sliders or prefs == null or audio == null:
-			return
-		prefs.sfx_volume = clampf(v / 100.0, 0.0, 1.0)
-		prefs.sfx_muted = prefs.sfx_volume <= 0.001
-		audio.apply_prefs(prefs)
-		prefs.save_prefs()
-		sync_from_prefs()
-	)
-	sfx_box.add_child(_sfx_btn)
-	sfx_box.add_child(_sfx_slider)
-	ctrl_row.add_child(sfx_box)
-
-	_ctrl_spacer = Control.new()
-	_ctrl_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_ctrl_spacer.visible = false
-	ctrl_row.add_child(_ctrl_spacer)
-
-	# Utility buttons
-	var util_grp := HBoxContainer.new()
-	util_grp.add_theme_constant_override("separation", 4)
-	_exp_btn = _make_bar_btn("航海统筹")
-	_apply_btn_style(_exp_btn, false, false, true)
-	_exp_btn.visible = (not _title_mode) and prefs != null and prefs.expedition_console
-	_exp_btn.pressed.connect(func(): open_expedition_requested.emit())
-	util_grp.add_child(_exp_btn)
-
-	_tut_btn = _make_bar_btn("航海教程")
-	_tut_btn.pressed.connect(func(): open_tutorial_requested.emit())
-	util_grp.add_child(_tut_btn)
-
-	_save_btn = _make_bar_btn("存档管理", true)
-	_save_btn.pressed.connect(func(): open_save_requested.emit())
-	util_grp.add_child(_save_btn)
-
-	var set_btn := _make_bar_btn("设置")
-	set_btn.icon = Uw2VectorIcon.make_texture("gear", 13, Uw2Theme.PARCHMENT_BG)
-	set_btn.add_theme_constant_override("h_separation", 5)
-	set_btn.pressed.connect(func(): open_settings_requested.emit())
-	util_grp.add_child(set_btn)
-
-	_title_btn = _make_bar_btn("返回标题")
-	_title_btn.visible = not _title_mode
-	_title_btn.pressed.connect(func(): return_to_title_requested.emit())
-	util_grp.add_child(_title_btn)
-
-	if not Uw2Theme.is_mobile_os():
-		var fs_btn := _make_bar_btn("全屏")
-		var sync_fs_btn := func() -> void:
-			var w := get_window()
-			if w != null and is_instance_valid(fs_btn):
-				var is_fs_now := w.mode == Window.MODE_FULLSCREEN or w.mode == Window.MODE_EXCLUSIVE_FULLSCREEN
-				fs_btn.text = "窗口" if is_fs_now else "全屏"
-		sync_fs_btn.call()
-		var win_ref := get_window()
-		if win_ref != null and not win_ref.size_changed.is_connected(sync_fs_btn):
-			win_ref.size_changed.connect(sync_fs_btn)
-			fs_btn.tree_exiting.connect(func() -> void:
-				if is_instance_valid(win_ref) and win_ref.size_changed.is_connected(sync_fs_btn):
-					win_ref.size_changed.disconnect(sync_fs_btn)
-			, CONNECT_ONE_SHOT)
-		fs_btn.pressed.connect(func():
-			var win := get_window()
-			if win != null:
-				var is_fs := win.mode == Window.MODE_FULLSCREEN or win.mode == Window.MODE_EXCLUSIVE_FULLSCREEN
-				var next_mode := Window.MODE_WINDOWED if is_fs else Window.MODE_FULLSCREEN
-				win.mode = next_mode
-				fs_btn.text = "全屏" if next_mode == Window.MODE_WINDOWED else "窗口"
-				sync_fs_btn.call_deferred()
+static func make_speed_strip(on_pick: Callable, cur_speed: int = 1) -> Dictionary:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.add_theme_stylebox_override("panel", make_hud_pill_panel_style())
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(row)
+	var sans_bold := Uw2Theme._get_raw_family_font("sans", true)
+	var btns: Dictionary = {}
+	var specs := [[0, ""], [1, "1x"], [2, "2x"], [4, "4x"]]
+	for i in range(specs.size()):
+		if i > 0:
+			var div := ColorRect.new()
+			div.custom_minimum_size = Vector2(1, 16)
+			div.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			div.color = Color(0.722, 0.569, 0.263, 0.34)
+			div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(div)
+		var sp_val: int = specs[i][0]
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.text = str(specs[i][1])
+		b.custom_minimum_size = Vector2(34 if sp_val == 0 else 36, 26)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.set_meta("uw2_no_hover_fx", true)
+		if sp_val == 0:
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		else:
+			if sans_bold != null:
+				b.add_theme_font_override("font", sans_bold)
+			b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.pressed.connect(func() -> void:
+			if on_pick.is_valid():
+				on_pick.call(sp_val)
 		)
-		util_grp.add_child(fs_btn)
-	ctrl_row.add_child(util_grp)
+		row.add_child(b)
+		btns[sp_val] = b
+	sync_speed_strip(btns, cur_speed)
+	return {"panel": panel, "buttons": btns}
 
-func _make_slider() -> HSlider:
-	var sl := HSlider.new()
-	sl.theme_type_variation = &"TopbarSlider"
-	sl.min_value = 0.0
-	sl.max_value = 100.0
-	sl.step = 1.0
-	sl.custom_minimum_size = Vector2(68, 18)
-	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sl.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	return sl
+static func sync_speed_strip(btns: Dictionary, cur_speed: int) -> void:
+	for sp_val in btns:
+		var b: Button = btns[sp_val] as Button
+		if not is_instance_valid(b):
+			continue
+		var active := int(sp_val) == cur_speed
+		var bg_n := Color("#c8a258") if active else Color(0, 0, 0, 0)
+		var bg_h := Color("#dab66c") if active else Color(0.902, 0.776, 0.486, 0.18)
+		var bg_p := Color("#b89143") if active else Color(0.902, 0.776, 0.486, 0.28)
+		var fg := Color("#161108") if active else Color("#ede0c2")
+		var fg_dis := Color(fg.r, fg.g, fg.b, 0.45)
+		b.add_theme_stylebox_override("normal", _make_seg_btn_style(bg_n))
+		b.add_theme_stylebox_override("hover", _make_seg_btn_style(bg_h))
+		b.add_theme_stylebox_override("pressed", _make_seg_btn_style(bg_p))
+		b.add_theme_stylebox_override("hover_pressed", _make_seg_btn_style(bg_p))
+		b.add_theme_stylebox_override("disabled", _make_seg_btn_style(Color(bg_n.r, bg_n.g, bg_n.b, bg_n.a * 0.55)))
+		b.add_theme_color_override("font_color", fg)
+		b.add_theme_color_override("font_hover_color", Color("#161108") if active else Color("#fff6dc"))
+		b.add_theme_color_override("font_pressed_color", fg)
+		b.add_theme_color_override("font_hover_pressed_color", fg)
+		b.add_theme_color_override("font_focus_color", fg)
+		b.add_theme_color_override("font_disabled_color", fg_dis)
+		if int(sp_val) == 0:
+			b.icon = Uw2VectorIcon.make_texture("pause", 11, fg)
+		Uw2Theme.set_interactive_cursor(b, not b.disabled)
+
+func close_system_menu() -> void:
+	if is_instance_valid(_active_system_menu) and not _active_system_menu._closed:
+		_active_system_menu.close()
+	_active_system_menu = null
+
+func open_system_menu(parent: Control) -> Uw2WorkbenchShell:
+	if is_instance_valid(_active_system_menu) and not _active_system_menu._closed:
+		_active_system_menu.visible = _active_system_menu._is_top_modal()
+		return _active_system_menu
+	var sh := Uw2WorkbenchShell.new("菜单", "sm", "", true)
+	sh.set_preferred_size(Vector2(290, 0))
+	sh.set_banner_visible(false)
+	sh.set_locked_body(true)
+	parent.add_child(sh)
+	_active_system_menu = sh
+	auto_pause_depth += 1
+
+	var sync_menu_vis := func() -> void:
+		if is_instance_valid(sh) and not sh._closed:
+			sh.visible = sh._is_top_modal()
+	Uw2WorkbenchShell.register_stack_listener(sync_menu_vis)
+
+	var released := [false]
+	var release_pause := func() -> void:
+		if not released[0]:
+			released[0] = true
+			Uw2WorkbenchShell.unregister_stack_listener(sync_menu_vis)
+			if _active_system_menu == sh:
+				_active_system_menu = null
+			auto_pause_depth = maxi(0, auto_pause_depth - 1)
+	sh.closed_modal.connect(release_pause, CONNECT_ONE_SHOT)
+	sh.tree_exiting.connect(release_pause, CONNECT_ONE_SHOT)
+
+	var items: Array = [
+		["存档管理", open_save_requested, false],
+		["航海教程", open_tutorial_requested, false],
+		["设置", open_settings_requested, false],
+	]
+	if (not _title_mode) and prefs != null and prefs.expedition_console:
+		items.append(["航海统筹", open_expedition_requested, false])
+
+	for spec in items:
+		var sig: Signal = spec[1]
+		var btn := Button.new()
+		btn.text = str(spec[0])
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.custom_minimum_size = Vector2(0, 40)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		Uw2WorkbenchShell.style_btn(btn, false)
+		btn.pressed.connect(func() -> void:
+			sig.emit()
+			sync_menu_vis.call()
+		)
+		sh.body_vbox.add_child(btn)
+
+	if not _title_mode:
+		sh.body_vbox.add_child(Uw2WorkbenchShell.make_divider())
+		var title_btn := Button.new()
+		title_btn.text = "返回标题"
+		title_btn.focus_mode = Control.FOCUS_NONE
+		title_btn.custom_minimum_size = Vector2(0, 40)
+		title_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title_btn.theme_type_variation = &"DangerWorkbenchButton"
+		Uw2Theme.set_interactive_cursor(title_btn, true)
+		title_btn.pressed.connect(func() -> void:
+			sh.close()
+			return_to_title_requested.emit()
+		)
+		sh.body_vbox.add_child(title_btn)
+	return sh
 
 func _build_pause_badge() -> void:
 	var wrap := CenterContainer.new()
 	wrap.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	wrap.offset_top = 52
-	wrap.offset_bottom = 84
+	wrap.offset_top = 14
+	wrap.offset_bottom = 46
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wrap.z_index = 25
 	add_child(wrap)
@@ -536,6 +481,26 @@ func _build_pause_badge() -> void:
 	_pause_badge.add_child(lbl)
 	wrap.add_child(_pause_badge)
 
+func _layout_notice_stack() -> void:
+	if _notice_stack == null:
+		return
+	var vp_sz := size if size.x > 0.0 else (get_viewport_rect().size if is_inside_tree() else Vector2(1280.0, 720.0))
+	if vp_sz.x < 1120.0:
+		# Below TL card + speed strip so transient notices never overlap TL/TR cards on 4:3 tablets.
+		_notice_stack.anchor_left = 0.0
+		_notice_stack.anchor_right = 0.0
+		_notice_stack.anchor_top = 0.0
+		_notice_stack.offset_left = 16.0
+		_notice_stack.offset_right = 336.0
+		_notice_stack.offset_top = 158.0
+	else:
+		_notice_stack.anchor_left = 0.5
+		_notice_stack.anchor_right = 0.5
+		_notice_stack.anchor_top = 0.0
+		_notice_stack.offset_left = -210.0
+		_notice_stack.offset_right = 210.0
+		_notice_stack.offset_top = 52.0
+
 func _build_toast() -> void:
 	var ov := Control.new()
 	ov.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -549,7 +514,7 @@ func _build_toast() -> void:
 	_notice_stack.anchor_top = 0.0
 	_notice_stack.offset_left = -210
 	_notice_stack.offset_right = 210
-	_notice_stack.offset_top = 54
+	_notice_stack.offset_top = 52
 	_notice_stack.add_theme_constant_override("separation", 8)
 	_notice_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ov.add_child(_notice_stack)
@@ -576,11 +541,9 @@ func set_title_mode(on_title: bool) -> void:
 	_title_mode = on_title
 	if on_title:
 		clear_notices()
-	if _title_btn != null: _title_btn.visible = not on_title
-	if _exp_btn != null: _exp_btn.visible = (not _title_mode) and prefs != null and prefs.expedition_console
-	if on_title:
 		_sea_paused = false
-	_pause_badge.visible = (not _title_mode) and (speed == 0 or _sea_paused)
+	if _pause_badge != null:
+		_pause_badge.visible = (not _title_mode) and (speed == 0 or _sea_paused)
 	_sync_touch_visibility()
 
 func _dismiss_notice_card(card: Control) -> void:
@@ -787,16 +750,5 @@ func effective_speed() -> int:
 	return 0 if auto_pause_depth > 0 else speed
 
 func sync_from_prefs() -> void:
-	for sp_val in _speed_buttons:
-		var btn: Button = _speed_buttons[sp_val]
-		_apply_btn_style(btn, speed == int(sp_val))
-	_pause_badge.visible = (not _title_mode) and (speed == 0 or _sea_paused)
-	if prefs != null:
-		_syncing_sliders = true
-		_apply_btn_style(_bgm_btn, not prefs.bgm_muted)
-		_bgm_slider.value = 0.0 if prefs.bgm_muted else round(prefs.bgm_volume * 100.0)
-		_apply_btn_style(_sfx_btn, not prefs.sfx_muted)
-		_sfx_slider.value = 0.0 if prefs.sfx_muted else round(prefs.sfx_volume * 100.0)
-		if _exp_btn != null:
-			_exp_btn.visible = (not _title_mode) and prefs.expedition_console
-		_syncing_sliders = false
+	if _pause_badge != null:
+		_pause_badge.visible = (not _title_mode) and (speed == 0 or _sea_paused)

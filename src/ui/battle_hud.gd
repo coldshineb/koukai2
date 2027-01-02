@@ -29,6 +29,10 @@ var shell_ref: Uw2Shell = null
 
 var _panel_col: VBoxContainer
 var _dock: MarginContainer
+var _top_left_bar: HBoxContainer
+var _menu_btn: Button
+var _speed_strip: PanelContainer
+var _speed_btns: Dictionary = {}
 var _mobile_top_row: HBoxContainer
 var _mobile_mode: bool = false
 var _force_mobile_mode: int = -1 # -1 auto, 0 desktop, 1 mobile
@@ -99,6 +103,28 @@ func _ready() -> void:
 	visible = false
 
 func _build_ui() -> void:
+	# Top-left compact system menu + speed strip (no global topbar)
+	_top_left_bar = HBoxContainer.new()
+	_top_left_bar.position = Vector2(12, 12)
+	_top_left_bar.add_theme_constant_override("separation", 8)
+	_top_left_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_top_left_bar)
+
+	var menu_res := Uw2Shell.make_hud_menu_pill(func() -> void:
+		if shell_ref != null and Uw2WorkbenchShell._modal_stack.is_empty():
+			shell_ref.open_system_menu(self)
+	)
+	_menu_btn = menu_res["button"] as Button
+	_top_left_bar.add_child(menu_res["panel"] as PanelContainer)
+
+	var sp_res := Uw2Shell.make_speed_strip(func(sp_val: int) -> void:
+		if shell_ref != null:
+			shell_ref.set_speed(sp_val)
+	, shell_ref.speed if shell_ref != null else 1)
+	_speed_strip = sp_res["panel"] as PanelContainer
+	_speed_btns = sp_res["buttons"] as Dictionary
+	_top_left_bar.add_child(_speed_strip)
+
 	# Floating Hover Card on bottom-left of battlefield
 	_hover_card = PanelContainer.new()
 	_hover_card.visible = false
@@ -364,9 +390,8 @@ func _auto_sync_mobile_layout() -> void:
 	if _force_mobile_mode >= 0:
 		_apply_mobile_layout(_force_mobile_mode == 1)
 		return
-	var is_mobile_env := OS.has_feature("android") or OS.has_feature("ios") or DisplayServer.is_touchscreen_available()
 	var vp_w := size.x if size.x > 0.0 else (get_viewport_rect().size.x if is_inside_tree() else 1280.0)
-	_apply_mobile_layout(is_mobile_env or vp_w <= 980.0)
+	_apply_mobile_layout(vp_w < 860.0)
 
 func set_mobile_layout(on: bool) -> void:
 	_force_mobile_mode = 1 if on else 0
@@ -507,10 +532,14 @@ func _layout_battle_dialog() -> void:
 		_battle_dialog.offset_top = -136.0
 		_battle_dialog.custom_minimum_size = Vector2(dw, 118.0)
 
+func sync_speed(sp: int) -> void:
+	Uw2Shell.sync_speed_strip(_speed_btns, sp)
+
 func activate_battle(b: Uw2BattleScene) -> void:
 	battle = b
 	_mini_terrain_tex = null
 	visible = true
+	sync_speed(shell_ref.speed if shell_ref != null else 1)
 	_auto_sync_mobile_layout()
 	if stage != null:
 		stage.battle = b
