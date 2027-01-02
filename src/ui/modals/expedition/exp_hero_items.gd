@@ -384,7 +384,7 @@ static func render_items_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 	var cb: VBoxContainer = cat_ab["box"]
 	cb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var search_i := LineEdit.new()
-	search_i.placeholder_text = "搜索道具名或编号 (0–99)"
+	search_i.placeholder_text = "搜索"
 	search_i.text = str(state["item_search"])
 	cb.add_child(search_i)
 	cb.add_child(Uw2ExpShared.make_chip_row([

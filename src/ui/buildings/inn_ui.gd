@@ -83,7 +83,7 @@ static func run_inn(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsExtra
 			var hero_banner := PanelContainer.new()
 			hero_banner.theme_type_variation = &"InnHeroDay"
 			var hero_row := HBoxContainer.new(); hero_row.add_theme_constant_override("separation", 8 if compact_inn else 10); hero_row.alignment = BoxContainer.ALIGNMENT_CENTER
-			var tod_ico := Uw2VectorIcon.new("sun", Vector2(18, 18) if compact_inn else Vector2(24, 24), Uw2Theme.RARE_GOLD)
+			var tod_ico := Uw2UiIcons.make_icon(Uw2UiIcons.ui_icon("sun"), 20 if compact_inn else 26)
 			var clk := Label.new(); clk.add_theme_font_override("font", Uw2Theme.build_font(true)); clk.add_theme_font_size_override("font_size", 18 if compact_inn else 24)
 			var tag_pill := Uw2WorkbenchShell.make_pill("", "")
 			var sp := Control.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -140,9 +140,7 @@ static func run_inn(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsExtra
 				var fg := Uw2Theme.TEXT_LIGHT if is_night else (Uw2Theme.WOOD if is_dawn else (Uw2Theme.WOOD if is_dusk else Uw2Theme.INK_DARK))
 				clk.text = "次日 %02d:00" % hr
 				clk.add_theme_color_override("font_color", fg)
-				tod_ico.kind = "moon" if is_night else ("dawn" if is_dawn else ("dusk" if is_dusk else "sun"))
-				tod_ico.icon_color = Uw2Theme.GOLD_BRIGHT if is_night else fg
-				tod_ico.queue_redraw()
+				tod_ico.texture = Uw2UiIcons.ui_icon("moon" if is_night else ("dawn" if is_dawn else ("dusk" if is_dusk else "sun")))
 				var pill_lbl: Label = tag_pill.get_child(0)
 				pill_lbl.text = tag
 				tag_pill.theme_type_variation = &"InnNightPill" if is_night else &"PillDefault"

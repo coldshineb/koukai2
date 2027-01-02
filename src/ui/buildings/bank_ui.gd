@@ -35,7 +35,7 @@ static func run_bank(parent: Control, b: Uw2BuildingsLogic, on_panels: Callable)
 			if bal > 0: return {"max": 0, "block": b.cap_msg(0x6F)}
 			if not Uw2Economy.can_take_loan(rank, bq, br): return {"max": 0, "block": b.cap_msg(0x71)}
 			var room := Uw2Flags.MAX_CASH - b.money
-			if room <= 0: return {"max": 0, "block": "持有现金已达上限，不能再贷款。"}
+			if room <= 0: return {"max": 0, "block": "现金已达上限"}
 			return {"max": mini(room, Uw2Economy.calc_loan_limit(rank, bal)), "block": ""}
 		if bal >= 0: return {"max": 0, "block": b.cap_msg(0x76)}
 		return {"max": mini(-bal, b.money), "block": ""}
@@ -114,7 +114,7 @@ static func run_bank(parent: Control, b: Uw2BuildingsLogic, on_panels: Callable)
 						b.bank_store(cur_bal - amt, "normal"); b.money = b.money + amt; state["notice"] = b.cap_msg(0x6E, [amt])
 					elif idx == 2:
 						var l2: Dictionary = get_limit.call(2)
-						if amt > int(l2["max"]): state["notice"] = str(l2["block"]) if not str(l2["block"]).is_empty() else "可借金额已变化，请重新确认。"; render_fn[0].call(); return
+						if amt > int(l2["max"]): state["notice"] = str(l2["block"]) if not str(l2["block"]).is_empty() else "可借金额已变更"; render_fn[0].call(); return
 						b.bank_store(cur_bal - amt, "loan"); b.money = b.money + amt; state["notice"] = b.cap_msg(0x74, [amt])
 					else:
 						b.bank_store(cur_bal + amt, "repay"); b.money = b.money - amt; state["notice"] = b.cap_msg(0x78)

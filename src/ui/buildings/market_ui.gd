@@ -204,11 +204,11 @@ static func _render_trade_tab(ctx: Dictionary, goods: Array, ships: Array, money
 		if trade_mode == "sell" and not sel_cargo.is_empty() and max_sell_qty < int(sel_cargo["amt"]):
 			var room := maxi(0, Uw2Flags.MAX_CASH - money)
 			if int(sel_cargo["sellPrice"]) <= 0:
-				active_speech = "本港不收购此商品。"
+				active_speech = "不收购此商品"
 			elif room == 0:
-				active_speech = "持有现金已达上限，暂时无法卖出。"
+				active_speech = "现金已达上限"
 			else:
-				active_speech = "钱包还能收取 %s 金币，本次最多可卖 %d 份。" % [Uw2WorkbenchShell.fmt_num(room), max_sell_qty]
+				active_speech = "上限余 %s，最多卖 %d" % [Uw2WorkbenchShell.fmt_num(room), max_sell_qty]
 	shell.body_vbox.add_child(Uw2WorkbenchShell.make_lead_card(art_url, active_speech))
 	var split := Uw2WorkbenchShell.make_split(0.5)
 	split.add_theme_constant_override("separation", 12)
@@ -503,7 +503,7 @@ static func _render_trade_tab(ctx: Dictionary, goods: Array, ships: Array, money
 				state["lead_speech"] = ""
 				state["qty"] = 0
 			else:
-				state["lead_speech"] = "可售数量已变化，请重新确认。"
+				state["lead_speech"] = "可售数量已变更"
 			on_render.call()
 		)
 		row2.add_child(zero_btn); row2.add_child(all_btn); row2.add_child(sp_s); actions.add_child(sell_btn)

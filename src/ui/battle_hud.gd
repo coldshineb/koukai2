@@ -994,7 +994,7 @@ func _on_ship_hovered(hit: Dictionary) -> void:
 	var morale := int(sh_d.get("morale", 0))
 	_append_hover_stat(stats, "耐久", "%d/%d" % [dur, mdur], dur_pct < 35.0)
 	_append_hover_stat(stats, "水手", "%d/%d" % [crew, mcrew], crew_danger)
-	_append_hover_stat(stats, "火炮", ("%d门(射%d)" % [guns, int(sh_d.get("range", 0))]) if guns > 0 else "无")
+	_append_hover_stat(stats, "火炮", ("%d 门 · 射程 %d" % [guns, int(sh_d.get("range", 0))]) if guns > 0 else "无")
 	_append_hover_stat(stats, "弹药", str(ammo))
 	_append_hover_stat(stats, "甲板", "%d%%" % morale, morale < 35)
 	_hover_box.add_child(stats)
@@ -1073,7 +1073,7 @@ func show_story_notice(title: String, text: String, pic_id: int = -1, portrait_p
 	_ui_mode = prev_mode
 
 func confirm_prompt(title: String, text: String, portrait_pid: int = -1) -> bool:
-	var prompt_txt := text if not text.is_empty() else "确定执行此操作？"
+	var prompt_txt := text if not text.is_empty() else "确定？"
 	var prev_mode := _ui_mode
 	if portrait_pid >= 0 and _battle_dialog != null:
 		_hover_card.visible = false

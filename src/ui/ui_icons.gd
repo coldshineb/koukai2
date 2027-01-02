@@ -22,6 +22,40 @@ const RES_FILES := {
 	"spyglass": "res_spyglass.png",
 }
 
+const BLD_FILES := {
+	"bld_0": "bld_0.png",
+	"bld_1": "bld_1.png",
+	"bld_2": "bld_2.png",
+	"bld_3": "bld_3.png",
+	"bld_4": "bld_4.png",
+	"bld_5": "bld_5.png",
+	"bld_6": "bld_6.png",
+	"bld_7": "bld_7.png",
+	"bld_8": "bld_8.png",
+	"bld_9": "bld_9.png",
+	"bld_10": "bld_10.png",
+	"bld_11": "bld_11.png",
+	"bld_10_mosque": "bld_10_mosque.png",
+	"bld_7_pirate": "bld_7_pirate.png",
+	"bld_7_berti": "bld_7_berti.png",
+}
+
+const UI_FILES := {
+	"info": "ui_info.png",
+	"manage": "ui_manage.png",
+	"belongings": "ui_belongings.png",
+	"map": "ui_map.png",
+	"survey": "ui_survey.png",
+	"settings": "ui_settings.png",
+	"sword": "ui_sword.png",
+	"shield": "ui_shield.png",
+	"crossed_swords": "ui_crossed_swords.png",
+	"dawn": "ui_dawn.png",
+	"sun": "ui_sun.png",
+	"dusk": "ui_dusk.png",
+	"moon": "ui_moon.png",
+}
+
 const GOOD_ICON_COUNT := 46
 
 static var _tex_cache: Dictionary = {}
@@ -68,6 +102,18 @@ static func nation_crest(nation_id: int) -> Texture2D:
 
 static func res_icon(key: String) -> Texture2D:
 	var fn: String = RES_FILES.get(key, "")
+	if fn.is_empty():
+		return null
+	return _load_ui_tex(fn)
+
+static func bld_icon(key: String) -> Texture2D:
+	var fn: String = BLD_FILES.get(key, "")
+	if fn.is_empty():
+		return null
+	return _load_ui_tex(fn)
+
+static func ui_icon(key: String) -> Texture2D:
+	var fn: String = UI_FILES.get(key, "")
 	if fn.is_empty():
 		return null
 	return _load_ui_tex(fn)

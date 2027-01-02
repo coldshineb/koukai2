@@ -70,7 +70,7 @@ var _tr_region_lbl: Label
 var _tr_com_lbl: RichTextLabel
 var _tr_price_lbl: RichTextLabel
 var _tr_ind_lbl: RichTextLabel
-var _tr_eco_row1: HBoxContainer
+var _tr_eco_row1: GridContainer
 var _tr_eco_row2: HBoxContainer
 var _tr_build_pill: PanelContainer
 var _tr_build_lbl: Label
@@ -362,12 +362,15 @@ func _build_tr_port_body(tr_inner: VBoxContainer) -> void:
 	var body := VBoxContainer.new(); body.add_theme_constant_override("separation", 5)
 	meta_pad.add_child(body); _tr_port_body.add_child(meta_pad)
 
-	_tr_eco_row1 = HBoxContainer.new(); body.add_child(_tr_eco_row1)
-	_tr_com_lbl = _make_eco_rtl(true); _tr_eco_row1.add_child(_tr_com_lbl)
-	_tr_price_lbl = _make_eco_rtl(false); _tr_eco_row1.add_child(_tr_price_lbl)
+	_tr_eco_row1 = GridContainer.new(); _tr_eco_row1.columns = 3
+	_tr_eco_row1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tr_eco_row1.add_theme_constant_override("h_separation", 8)
+	body.add_child(_tr_eco_row1)
+	_tr_com_lbl = _make_eco_rtl(true); _tr_com_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; _tr_eco_row1.add_child(_tr_com_lbl)
+	_tr_price_lbl = _make_eco_rtl(true); _tr_price_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; _tr_eco_row1.add_child(_tr_price_lbl)
+	_tr_ind_lbl = _make_eco_rtl(true); _tr_ind_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; _tr_eco_row1.add_child(_tr_ind_lbl)
 
-	_tr_eco_row2 = HBoxContainer.new(); body.add_child(_tr_eco_row2)
-	_tr_ind_lbl = _make_eco_rtl(true); _tr_eco_row2.add_child(_tr_ind_lbl)
+	_tr_eco_row2 = HBoxContainer.new(); _tr_eco_row2.visible = false; body.add_child(_tr_eco_row2)
 	_tr_build_pill = PanelContainer.new(); _tr_build_pill.visible = false; _tr_build_pill.theme_type_variation = &"PillOk"
 	_tr_build_lbl = Label.new()
 	_tr_build_lbl.add_theme_font_override("font", Uw2Theme.build_font(true)); _tr_build_lbl.add_theme_font_size_override("font_size", 12)
@@ -389,7 +392,7 @@ func _build_tr_port_body(tr_inner: VBoxContainer) -> void:
 	_tr_sup_btn.pressed.connect(func():
 		if _input_locked: return
 		_port_support_expanded = not _port_support_expanded
-		_tr_sup_btn.text = "收起各国支持度 ▲" if _port_support_expanded else "各国支持度 ▼"
+		_tr_sup_btn.text = "各国支持度 ▲" if _port_support_expanded else "各国支持度 ▼"
 		if _port_support_expanded and (_tr_sup_grid.get_child_count() == 0 or _last_sup_key != _cur_sup_key):
 			_last_sup_key = ""
 			_last_tr_key = ""
@@ -417,12 +420,12 @@ func _build_tr_pm_card(tr_wrap: VBoxContainer) -> void:
 	var pm_outer := VBoxContainer.new(); pm_outer.name = "PmOuter"; pm_outer.add_theme_constant_override("separation", 6); _pm_card.add_child(pm_outer)
 
 	_sea_stats_toggle = Button.new(); _sea_stats_toggle.focus_mode = Control.FOCUS_NONE; _sea_stats_toggle.visible = false
-	_sea_stats_toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; _sea_stats_toggle.text = "船况详情 ▼"
+	_sea_stats_toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; _sea_stats_toggle.text = "船况 ▼"
 	_sea_stats_toggle.theme_type_variation = &"HudToggleButton"; _sea_stats_toggle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_sea_stats_toggle.pressed.connect(func():
 		if _input_locked or not _sea_stats_toggle.visible: return
 		_sea_stats_expanded = not _sea_stats_expanded
-		_sea_stats_toggle.text = "收起船况 ▲" if _sea_stats_expanded else "船况详情 ▼"
+		_sea_stats_toggle.text = "船况 ▲" if _sea_stats_expanded else "船况 ▼"
 		_sea_stats_grid.visible = _sea_stats_expanded
 		if _sea_stats_expanded:
 			_last_pm_key = ""
@@ -461,10 +464,10 @@ func _build_tr_pm_card(tr_wrap: VBoxContainer) -> void:
 		dot.offset_left = -10; dot.offset_right = -4; dot.offset_top = 4; dot.offset_bottom = 10
 		dot.theme_type_variation = &"PortOpenDot"; dot.mouse_filter = Control.MOUSE_FILTER_IGNORE; btn.add_child(dot)
 		var vb := VBoxContainer.new(); vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		vb.alignment = BoxContainer.ALIGNMENT_CENTER; vb.mouse_filter = Control.MOUSE_FILTER_IGNORE; vb.add_theme_constant_override("separation", 3)
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER; vb.mouse_filter = Control.MOUSE_FILTER_IGNORE; vb.add_theme_constant_override("separation", 1)
 		btn.add_child(vb)
 		var ic_wrap := CenterContainer.new(); ic_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var ico := Uw2VectorIcon.new("bld_%d" % k, Vector2(15, 15), Uw2Theme.NOTICE_INFO_TITLE)
+		var ico := Uw2UiIcons.make_icon(Uw2UiIcons.bld_icon("bld_%d" % k), 22)
 		ic_wrap.add_child(ico); vb.add_child(ic_wrap)
 		var lbl := Label.new(); lbl.text = BLD_NAMES[k]; lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_override("font", Uw2Theme.build_font(true)); lbl.add_theme_font_size_override("font_size", 12)
@@ -695,8 +698,8 @@ func _apply_bl_mobile(on: bool) -> void:
 	if is_instance_valid(_tl_grid):
 		_tl_grid.add_theme_constant_override("h_separation", (4 if narrow else 6) if on else 10)
 		_tl_grid.add_theme_constant_override("v_separation", 1 if on else 2)
-		var stat_fs := (10 if narrow else 11) if on else 14
-		var stat_ico := (10 if narrow else 11) if on else 14
+		var stat_fs := (11 if narrow else 12) if on else 15
+		var stat_ico := (14 if narrow else 16) if on else 20
 		for ch in _tl_grid.get_children():
 			if ch.has_meta("k_lbl"):
 				(ch.get_meta("k_lbl") as Label).add_theme_font_size_override("font_size", stat_fs)
@@ -762,10 +765,10 @@ func _apply_bl_mobile(on: bool) -> void:
 			pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if on else Control.SIZE_SHRINK_BEGIN
 			pbtn.custom_minimum_size = Vector2(0, 40) if on else Vector2(79, 46)
 		if is_instance_valid(pico):
-			pico.custom_minimum_size = Vector2(14, 14) if on else Vector2(15, 15)
+			pico.custom_minimum_size = Vector2(18, 18) if on else Vector2(22, 22)
 		if is_instance_valid(pvb):
-			pvb.add_theme_constant_override("separation", 1 if on else 2)
-			pvb.offset_top = 5 if on else 3
+			pvb.add_theme_constant_override("separation", 0 if on else 1)
+			pvb.offset_top = 3 if on else 2
 			pvb.offset_bottom = 0
 		if is_instance_valid(plbl):
 			plbl.add_theme_font_size_override("font_size", 12)
@@ -812,8 +815,8 @@ func _apply_bl_mobile(on: bool) -> void:
 		_tr_wrap.add_theme_constant_override("separation", (4 if on else 8) if _tr_chrome_at_sea == 1 else 0)
 	for rtl_eco in [_tr_com_lbl, _tr_price_lbl, _tr_ind_lbl]:
 		if is_instance_valid(rtl_eco):
-			rtl_eco.add_theme_font_size_override("normal_font_size", 14)
-			rtl_eco.add_theme_font_size_override("bold_font_size", 14)
+			rtl_eco.add_theme_font_size_override("normal_font_size", 11 if on else 12)
+			rtl_eco.add_theme_font_size_override("bold_font_size", 13 if on else 15)
 	if on != prev_mob:
 		_last_tr_key = ""
 	if is_instance_valid(_br_col):
@@ -831,11 +834,11 @@ func _apply_bl_mobile(on: bool) -> void:
 		if is_instance_valid(cbtn):
 			if on:
 				cbtn.add_theme_font_size_override("font_size", 12)
-				cbtn.add_theme_constant_override("icon_max_width", 14)
+				cbtn.add_theme_constant_override("icon_max_width", 16)
 				cbtn.add_theme_constant_override("h_separation", 4)
 			else:
 				cbtn.remove_theme_font_size_override("font_size")
-				cbtn.add_theme_constant_override("icon_max_width", 16)
+				cbtn.add_theme_constant_override("icon_max_width", 18)
 				cbtn.add_theme_constant_override("h_separation", 6)
 			cbtn.custom_minimum_size = Vector2(0, cmd_h)
 			var bw := maxf(68.0 if on else 102.0, ceilf(cbtn.get_combined_minimum_size().x))
@@ -896,7 +899,8 @@ func _make_hud_icon_btn(txt: String, ico: String, _tip: String) -> Button:
 	var btn := Button.new()
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.text = txt
-	btn.icon = Uw2VectorIcon.make_texture(ico, 14, Uw2Theme.HUD_CREAM_TEXT)
+	btn.icon = Uw2UiIcons.ui_icon(ico)
+	btn.add_theme_constant_override("icon_max_width", 16)
 	btn.add_theme_constant_override("h_separation", 6)
 	btn.theme_type_variation = &"HudIconButton"
 	btn.custom_minimum_size = Vector2(88, 36)
@@ -959,17 +963,17 @@ func _build_br() -> void:
 	br_wrap.add_theme_constant_override("separation", 10)
 	br_col.add_child(br_wrap)
 
-	for spec in [["情报", "info", "spyglass"], ["经营", "manage", "scale"], ["随身物", "belongings", "lumber"]]:
+	for spec in [["情报", "info", "info"], ["经营", "manage", "manage"], ["随身物", "belongings", "belongings"]]:
 		var slot := Control.new()
 		slot.custom_minimum_size = Vector2(102, 42)
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var btn := Button.new()
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.text = str(spec[0])
-		var cmd_tex := Uw2UiIcons.res_icon(str(spec[2]))
+		var cmd_tex := Uw2UiIcons.ui_icon(str(spec[2]))
 		if cmd_tex != null:
 			btn.icon = cmd_tex
-			btn.add_theme_constant_override("icon_max_width", 16)
+			btn.add_theme_constant_override("icon_max_width", 18)
 			btn.add_theme_constant_override("h_separation", 6)
 		btn.size = Vector2(102, 42)
 		btn.custom_minimum_size = Vector2(102, 42)
@@ -1049,6 +1053,7 @@ func sync() -> void:
 			for ch in _tl_grid.get_children():
 				_tl_grid.remove_child(ch)
 				ch.queue_free()
+			_tl_grid.columns = 2
 			if at_sea:
 				for k_s in [["水", "water"], ["粮食", "food"], ["物资", "lumber"], ["炮弹", "ammo"]]:
 					_add_stat_pair(_tl_grid, str(k_s[0]), "-", Uw2Theme.INK_DARK, str(k_s[1]))
@@ -1145,13 +1150,14 @@ func sync() -> void:
 			_tr_owner_pill.theme_type_variation = &"HudOwnerPillGold"
 			_tr_owner_lbl.add_theme_color_override("font_color", Uw2Theme.HUD_PILL_GOLD_FG)
 		var has_eco := not eco.is_empty()
+		var show_build := has_eco and bdays != null and int(bdays) != Uw2Flags.EMPTY_SLOT
 		_tr_eco_row1.visible = has_eco
-		_tr_eco_row2.visible = has_eco
+		_tr_eco_row2.visible = show_build
 		if has_eco:
-			_tr_com_lbl.text = "商业 [b]%d[/b] [font_size=12][color=#7a4e10](投资 %d)[/color][/font_size]" % [com, com_inv]
-			_tr_price_lbl.text = "物价 [b][color=#8a5d17]%d%%[/color][/b]" % avg_price
-			_tr_ind_lbl.text = "工业 [b]%d[/b] [font_size=12][color=#7a4e10](投资 %d)[/color][/font_size]" % [ind, ind_inv]
-			if bdays != null and int(bdays) != Uw2Flags.EMPTY_SLOT:
+			_tr_com_lbl.text = "[center][font_size=11][color=#7a6343]商业[/color][/font_size]\n[b]%d[/b]\n[font_size=10][color=#8a6428]投资 %d[/color][/font_size][/center]" % [com, com_inv]
+			_tr_price_lbl.text = "[center][font_size=11][color=#7a6343]物价[/color][/font_size]\n[b][color=#8a5d17]%d%%[/color][/b][/center]" % avg_price
+			_tr_ind_lbl.text = "[center][font_size=11][color=#7a6343]工业[/color][/font_size]\n[b]%d[/b]\n[font_size=10][color=#8a6428]投资 %d[/color][/font_size][/center]" % [ind, ind_inv]
+			if show_build:
 				_tr_build_pill.visible = true
 				_tr_build_lbl.text = "造船 剩%d天" % int(bdays) if int(bdays) > 0 else "新船完工"
 			else:
@@ -1163,7 +1169,7 @@ func sync() -> void:
 		if _tr_alert_lbl.get_parent() is Control:
 			(_tr_alert_lbl.get_parent() as Control).visible = show_alert
 		if is_alert:
-			_tr_alert_lbl.text = "声望不足 80，进店可能遭盘查"
+			_tr_alert_lbl.text = "声望 < 80"
 		_tr_sup_wrap.visible = (not eco.is_empty()) and (not is_alert)
 		if sup_key != _last_sup_key and (show_sup or sup_key.is_empty()):
 			_last_sup_key = sup_key
@@ -1205,7 +1211,7 @@ func sync() -> void:
 					pb.theme_type_variation = &"Uw2BarGold" if is_own else &"Uw2BarGreen"
 					row_box.add_child(pb)
 					_tr_sup_grid.add_child(row_box)
-		_tr_sup_btn.text = "收起各国支持度 ▲" if _port_support_expanded else "各国支持度 ▼"
+		_tr_sup_btn.text = "各国支持度 ▲" if _port_support_expanded else "各国支持度 ▼"
 		_tr_sup_grid.visible = show_sup and _tr_sup_grid.get_child_count() > 0
 
 	# 12 Building Grid
@@ -1233,7 +1239,8 @@ func sync() -> void:
 		_last_reach_key = reach_key
 		_last_reach_mask = Uw2PortMove.reachable_mask(port_scene) if present_mask != 0 else 0
 	_last_reach_pos = Vector2i(cur_wx, cur_wy)
-	var pm_key := "%s|%d|%d|%d|%d|%d" % ["G" if game_state.is_gaiden else "U", P, present_mask, open_mask, _last_reach_mask, 1 if _input_locked else 0]
+	var is_mosque := port_scene.colony_church()
+	var pm_key := "%s|%d|%d|%d|%d|%d|%d" % ["G" if game_state.is_gaiden else "U", P, present_mask, open_mask, _last_reach_mask, 1 if _input_locked else 0, 1 if is_mosque else 0]
 	_pm_card.visible = present_mask != 0
 	if pm_key != _last_pm_key:
 		_last_pm_key = pm_key
@@ -1246,11 +1253,21 @@ func sync() -> void:
 			var is_op := (open_mask & (1 << k)) != 0
 			var is_ok := (_last_reach_mask & (1 << k)) != 0
 			var b_txt: String = str(BLD_NAMES[k])
+			var ico_key := "bld_%d" % k
 			if k == 7 and game_state.is_gaiden:
 				if P == 4:
 					b_txt = "海盗总部"
+					ico_key = "bld_7_pirate"
 				elif P == 8:
 					b_txt = "贝尔蒂家"
+					ico_key = "bld_7_berti"
+			elif k == 10 and is_mosque:
+				ico_key = "bld_10_mosque"
+			var ico_rect := item.get("ico", null) as TextureRect
+			if ico_rect != null:
+				var want_tex := Uw2UiIcons.bld_icon(ico_key)
+				if ico_rect.texture != want_tex:
+					ico_rect.texture = want_tex
 			lbl.text = b_txt
 			btn.disabled = _input_locked or (not is_pres) or (not is_ok)
 			if btn.disabled:
@@ -1465,7 +1482,7 @@ func _sync_sea_panels() -> void:
 	var prev_grid_vis := _sea_stats_grid.visible
 	if _bl_mobile_mode:
 		_sea_stats_toggle.visible = true
-		_sea_stats_toggle.text = "收起船况 ▲" if _sea_stats_expanded else "船况详情 ▼"
+		_sea_stats_toggle.text = "船况 ▲" if _sea_stats_expanded else "船况 ▼"
 		_sea_stats_grid.visible = _sea_stats_expanded
 	else:
 		# Desktop matches where.uw2-hud-pm-toggle is hidden and stats stay visible.
@@ -1689,12 +1706,13 @@ func _set_stat_pair(grid: GridContainer, idx: int, label_txt: String, val_txt: S
 	var hb := grid.get_child(idx) as HBoxContainer
 	if hb == null:
 		return
-	var k_lbl: Label = hb.get_meta("k_lbl", null) as Label
 	var v_lbl: Label = hb.get_meta("v_lbl", null) as Label
-	if k_lbl == null or v_lbl == null:
+	if v_lbl == null:
 		return
-	if k_lbl.text != label_txt:
-		k_lbl.text = label_txt
+	if hb.has_meta("k_lbl"):
+		var k_lbl: Label = hb.get_meta("k_lbl") as Label
+		if k_lbl != null and k_lbl.text != label_txt:
+			k_lbl.text = label_txt
 	if v_lbl.text != val_txt:
 		v_lbl.text = val_txt
 	v_lbl.add_theme_color_override("font_color", val_col)
@@ -1703,27 +1721,33 @@ func _add_stat_pair(grid: GridContainer, label_txt: String, val_txt: String, val
 	var hb := HBoxContainer.new()
 	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_theme_constant_override("separation", 3 if _bl_mobile_mode else 5)
-	var stat_fs := 11 if _bl_mobile_mode else 14
-	var stat_ico := 11 if _bl_mobile_mode else 14
+	hb.add_theme_constant_override("separation", 4 if _bl_mobile_mode else 6)
+	hb.tooltip_text = label_txt
+	var stat_fs := (11 if _bl_narrow_mode else 12) if _bl_mobile_mode else 15
+	var stat_ico := (14 if _bl_narrow_mode else 16) if _bl_mobile_mode else 20
+	var has_ico := false
 	if not ico_key.is_empty():
 		var tex := Uw2UiIcons.res_icon(ico_key)
 		if tex != null:
 			var ic := Uw2UiIcons.make_icon(tex, stat_ico)
+			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			hb.add_child(ic)
 			hb.set_meta("ico", ic)
-	var k_lbl := Label.new()
-	k_lbl.text = label_txt
-	k_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
-	k_lbl.add_theme_font_size_override("font_size", stat_fs)
-	k_lbl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+			has_ico = true
+	if not has_ico:
+		var k_lbl := Label.new()
+		k_lbl.text = label_txt
+		k_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
+		k_lbl.add_theme_font_size_override("font_size", stat_fs)
+		k_lbl.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
+		hb.add_child(k_lbl)
+		hb.set_meta("k_lbl", k_lbl)
 	var v_lbl := Label.new()
+	v_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	v_lbl.text = val_txt
 	v_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
 	v_lbl.add_theme_font_size_override("font_size", stat_fs)
 	v_lbl.add_theme_color_override("font_color", val_col)
-	hb.add_child(k_lbl)
 	hb.add_child(v_lbl)
-	hb.set_meta("k_lbl", k_lbl)
 	hb.set_meta("v_lbl", v_lbl)
 	grid.add_child(hb)

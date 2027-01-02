@@ -130,7 +130,7 @@ static func _make_bet_panel(state: Dictionary, key: String, limit: int, caption:
 	var panel := Uw2WorkbenchShell.make_action_box(10)
 	var box: VBoxContainer = panel["box"]
 	if limit < 10:
-		box.add_child(Uw2WorkbenchShell.make_speech_box("金币不足 10，无法继续下注。"))
+		box.add_child(Uw2WorkbenchShell.make_speech_box("金币不足 10"))
 		return panel["panel"]
 	var kv := Uw2WorkbenchShell.make_kv_row("下注金额", "", Uw2Theme.SECTION_GOLD)
 	var amount := kv.get_child(1) as Label
@@ -174,10 +174,10 @@ static func run_gamble(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 	var opp1_face: Dictionary = gen_face.call()
 	var opp2_face: Dictionary = gen_face.call()
 	var state := {
-		"tab": 0, "bj_deck": [], "bj_p": [], "bj_d": [], "bj_phase": "bet", "bj_bet": mini(100, ex.gamble_max_bet()), "bj_msg": "请下注后开始发牌。",
+		"tab": 0, "bj_deck": [], "bj_p": [], "bj_d": [], "bj_phase": "bet", "bj_bet": mini(100, ex.gamble_max_bet()), "bj_msg": "请下注",
 		"dc_phase": "bet", "dc_bet": mini(100, ex.gamble_max_bet()), "dc_rerolls": 2,
 		"dc_p": [1, 2, 3, 4, 5], "dc_hold": [false, false, false, false, false],
-		"dc_o1": [1, 1, 1, 1, 1], "dc_o2": [1, 1, 1, 1, 1], "dc_msg": "请下注后掷骰。",
+		"dc_o1": [1, 1, 1, 1, 1], "dc_o2": [1, 1, 1, 1, 1], "dc_msg": "请下注",
 	}
 	var roll_five := func() -> Array:
 		var arr := []; for _i in range(5): arr.append(rng.random(6) + 1)
@@ -196,15 +196,15 @@ static func run_gamble(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 		state["bj_phase"] = "done"
 		var bet := int(state["bj_bet"])
 		if pt > 21:
-			b.money = b.money - bet; state["bj_msg"] = "爆牌（%d 点），输掉 %d 金币。" % [pt, bet]
+			b.money = b.money - bet; state["bj_msg"] = "爆牌 %d 点 · -%d" % [pt, bet]
 		elif dt > 21 or pt > dt:
 			@warning_ignore("integer_division")
 			var win_amt := int(bet * 5 / 2) if (pt == 21 and bp.size() == 2) else bet * 2
-			b.money = b.money + (win_amt - bet); state["bj_msg"] = "获胜！赢得 %d 金币。" % (win_amt - bet)
+			b.money = b.money + (win_amt - bet); state["bj_msg"] = "获胜 · +%d" % (win_amt - bet)
 		elif pt == dt:
-			state["bj_msg"] = "平局，退回赌注 %d 金币。" % bet
+			state["bj_msg"] = "平局 · 退 %d" % bet
 		else:
-			b.money = b.money - bet; state["bj_msg"] = "庄家胜（%d 点），输掉 %d 金币。" % [dt, bet]
+			b.money = b.money - bet; state["bj_msg"] = "庄家胜 %d 点 · -%d" % [dt, bet]
 		if on_panels.is_valid(): on_panels.call()
 		render_fn[0].call()
 
@@ -215,13 +215,13 @@ static func run_gamble(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 		state["dc_phase"] = "done"
 		var bet := int(state["dc_bet"])
 		if cmp > 0:
-			b.money = b.money + bet * 2; state["dc_msg"] = "大获全胜！赢得 %d 金币。" % (bet * 2)
+			b.money = b.money + bet * 2; state["dc_msg"] = "获胜 · +%d" % (bet * 2)
 		elif cmp == 0:
 			@warning_ignore("integer_division")
 			var share := bet if _cmp_dice(o1r, o2r) == 0 else int((bet * 3) / 2)
-			b.money = b.money + (share - bet); state["dc_msg"] = "平分彩池，获得 %d 金币。" % share
+			b.money = b.money + (share - bet); state["dc_msg"] = "平分彩池 · +%d" % share
 		else:
-			b.money = b.money - bet; state["dc_msg"] = "落败，输掉 %d 金币。" % bet
+			b.money = b.money - bet; state["dc_msg"] = "落败 · -%d" % bet
 		if on_panels.is_valid(): on_panels.call()
 		render_fn[0].call()
 
@@ -289,7 +289,7 @@ static func run_gamble(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 					acts.add_child(st_b); acts.add_child(hit_b)
 				else:
 					var ag := Uw2WorkbenchShell.make_action_button("再来一局")
-					ag.pressed.connect(func() -> void: state["bj_phase"] = "bet"; state["bj_msg"] = "请下注后开始发牌。"; render_fn[0].call())
+					ag.pressed.connect(func() -> void: state["bj_phase"] = "bet"; state["bj_msg"] = "请下注"; render_fn[0].call())
 					acts.add_child(ag)
 				shell.body_vbox.add_child(acts)
 		else:
@@ -359,7 +359,7 @@ static func run_gamble(parent: Control, b: Uw2BuildingsLogic, ex: Uw2BuildingsEx
 					acts.add_child(rr); acts.add_child(sh)
 				else:
 					var ag := Uw2WorkbenchShell.make_action_button("再来一局")
-					ag.pressed.connect(func() -> void: state["dc_phase"] = "bet"; state["dc_msg"] = "请下注后掷骰。"; render_fn[0].call())
+					ag.pressed.connect(func() -> void: state["dc_phase"] = "bet"; state["dc_msg"] = "请下注"; render_fn[0].call())
 					acts.add_child(ag)
 				shell.body_vbox.add_child(acts)
 
@@ -436,7 +436,7 @@ static func _render_tavern_crew_tab(shell: Uw2WorkbenchShell, summary: RichTextL
 		if cur_tot <= 0: return
 		if is_hire:
 			if hired_now or cur_tot > lim: return
-			if wage * cur_tot > b.money: state["notice"] = "金币不足，请重新选择雇用人数。"; refresh.call(); return
+			if wage * cur_tot > b.money: state["notice"] = "金币不足"; refresh.call(); return
 			b.money = b.money - wage * cur_tot
 			for s in ships:
 				var add := int(dmap.get(int(s["slot"]), 0))
@@ -630,7 +630,7 @@ static func _render_tavern_drink_tab(shell: Uw2WorkbenchShell, b: Uw2BuildingsLo
 	badge.text = "%d 杯（%d 金币）" % [int(state["rounds"]), int(state["rounds"]) * drink_price]
 	sl.value_changed.connect(func(v: float) -> void: state["rounds"] = int(v); badge.text = "%d 杯（%d 金币）" % [int(v), int(v) * drink_price])
 	rrow.add_child(sl); rrow.add_child(badge); ab["box"].add_child(rrow)
-	var btn := Button.new(); btn.text = "请大家喝%s并打听传闻" % Uw2TextUtil.clean_text(drink); btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
+	var btn := Button.new(); btn.text = "请喝%s" % Uw2TextUtil.clean_text(drink); btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; Uw2WorkbenchShell.style_btn(btn, true)
 	btn.disabled = max_r <= 0
 	btn.pressed.connect(func() -> void:
 		var r := int(state["rounds"]); if r <= 0: return
@@ -900,7 +900,7 @@ static func _mount_barmaid_view(shell: Uw2WorkbenchShell, b: Uw2BuildingsLogic, 
 			var d_tags := HFlowContainer.new(); d_tags.add_theme_constant_override("h_separation", 6); d_tags.add_theme_constant_override("v_separation", 4)
 			if not str(dd.get("category", "")).is_empty(): d_tags.add_child(Uw2WorkbenchShell.make_pill(str(dd["category"])))
 			d_tags.add_child(Uw2WorkbenchShell.make_pill(str(dd.get("importance", "")), "gold"))
-			d_tags.add_child(Uw2WorkbenchShell.make_pill("本次酒馆内已分享" if shared.has(sel_d) else "本次酒馆内未分享", "ok" if shared.has(sel_d) else ""))
+			d_tags.add_child(Uw2WorkbenchShell.make_pill("已分享" if shared.has(sel_d) else "未分享", "ok" if shared.has(sel_d) else ""))
 			d_meta.add_child(d_tl); d_meta.add_child(d_tags)
 			if not str(dd.get("description", "")).is_empty():
 				var dl := Label.new(); dl.text = str(dd["description"]); dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; dl.add_theme_font_size_override("font_size", 13)

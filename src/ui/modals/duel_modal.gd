@@ -40,12 +40,12 @@ var _stage_enemy_move_lbl: Label
 var _stage_hero_move: PanelContainer
 var _stage_hero_move_lbl: Label
 var _clash_badge: PanelContainer
-var _clash_ico: Uw2VectorIcon
+var _clash_ico: TextureRect
 var _clash_lbl: Label
 
 var _bot_bar: PanelContainer
 var _phase_badge: PanelContainer
-var _phase_ico: Uw2VectorIcon
+var _phase_ico: TextureRect
 var _phase_lbl: Label
 var _move_btns: Array[Button] = []
 var _move_selected: int = 0
@@ -161,7 +161,7 @@ func _build_ui() -> void:
 	var ch_row := HBoxContainer.new()
 	ch_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	ch_row.add_theme_constant_override("separation", 6)
-	ch_row.add_child(Uw2VectorIcon.new("crossed_swords", Vector2(15, 15), Uw2Theme.SECTION_GOLD))
+	ch_row.add_child(Uw2UiIcons.make_icon(Uw2UiIcons.ui_icon("crossed_swords"), 16))
 	_round_lbl = Label.new()
 	_round_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_round_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
@@ -222,7 +222,7 @@ func _build_ui() -> void:
 	var clash_row := HBoxContainer.new()
 	clash_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	clash_row.add_theme_constant_override("separation", 8)
-	_clash_ico = Uw2VectorIcon.new("crossed_swords", Vector2(18, 18), Uw2Theme.PARCHMENT_PANEL)
+	_clash_ico = Uw2UiIcons.make_icon(Uw2UiIcons.ui_icon("crossed_swords"), 20)
 	_clash_lbl = Label.new()
 	_clash_lbl.text = "VS"
 	_clash_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
@@ -260,7 +260,7 @@ func _build_ui() -> void:
 	_phase_badge = PanelContainer.new()
 	_phase_badge.theme_type_variation = &"DuelPhaseAtk"
 	var ph_row := HBoxContainer.new(); ph_row.alignment = BoxContainer.ALIGNMENT_CENTER; ph_row.add_theme_constant_override("separation", 5)
-	_phase_ico = Uw2VectorIcon.new("sword", Vector2(13, 13), Color.WHITE)
+	_phase_ico = Uw2UiIcons.make_icon(Uw2UiIcons.ui_icon("sword"), 15)
 	_phase_lbl = Label.new(); _phase_lbl.text = "进攻"
 	_phase_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
 	_phase_lbl.add_theme_font_size_override("font_size", 13)
@@ -393,10 +393,10 @@ func _build_top_fighter_card(is_enemy: bool) -> Dictionary:
 	var wep := Label.new(); wep.add_theme_font_size_override("font_size", 12); wep.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	var arm := Label.new(); arm.add_theme_font_size_override("font_size", 12); arm.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	var w_row := HBoxContainer.new(); w_row.add_theme_constant_override("separation", 4)
-	w_row.add_child(Uw2VectorIcon.new("sword", Vector2(12, 12), Uw2Theme.INK_MUTED))
+	w_row.add_child(Uw2UiIcons.make_icon(Uw2UiIcons.ui_icon("sword"), 14))
 	w_row.add_child(wep)
 	var a_row := HBoxContainer.new(); a_row.add_theme_constant_override("separation", 4)
-	a_row.add_child(Uw2VectorIcon.new("shield", Vector2(12, 12), Uw2Theme.INK_MUTED))
+	a_row.add_child(Uw2UiIcons.make_icon(Uw2UiIcons.ui_icon("shield"), 14))
 	a_row.add_child(arm)
 	eq_row.add_child(w_row); eq_row.add_child(a_row)
 	info.add_child(eq_row)
@@ -668,8 +668,7 @@ func _style_move_pill(pill: PanelContainer, lbl: Label, is_atk: bool, mv: int) -
 func _sync_move_buttons(is_attack: bool) -> void:
 	var labels := Uw2DuelScene.ATTACK_LABELS if is_attack else Uw2DuelScene.DEFEND_LABELS
 	_phase_badge.theme_type_variation = &"DuelPhaseAtk" if is_attack else &"DuelPhaseDef"
-	_phase_ico.kind = "sword" if is_attack else "shield"
-	_phase_ico.queue_redraw()
+	_phase_ico.texture = Uw2UiIcons.ui_icon("sword" if is_attack else "shield")
 	_phase_lbl.text = "进攻" if is_attack else "防守"
 	var wk := duel.weapon_kind(0)
 	for i in range(3):

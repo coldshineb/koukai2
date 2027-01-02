@@ -529,7 +529,7 @@ func discard_item() -> void:
 		Uw2WorkbenchShell.show_pick_list_modal(self, "随身物品已满", labels, func(ci: int) -> void:
 			picked[0] = slot_ids[ci]
 			done_sig[0] = true
-		, {"size": "md", "cancelable": false, "note": "请选择要丢弃的物品。"})
+		, {"size": "md", "cancelable": false, "note": "丢弃物品"})
 		while not done_sig[0] and is_inside_tree():
 			await get_tree().process_frame
 		if picked[0] >= 0:

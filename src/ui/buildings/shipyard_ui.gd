@@ -347,7 +347,7 @@ static func _render_build_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, b
 			box.add_child(mwrap)
 			_mount_design_and_name(ctx["detail"], box, b, stype, state, "new_%d_%d" % [tid, int(state["new_mat"])], Uw2TextUtil.clean_text(str(tmpl.get("name", ""))), lprice, -1, "签约造船", on_render, on_shipyard_action, func(offer: int, avail: int, sname: String) -> void:
 				var rec := Uw2WorldHelpers.find_ship_record(st)
-				if rec < 0: state["notice"] = "没有空闲的船只记录，未签约或扣款。"; state["toast_ok"] = false; on_render.call(); return
+				if rec < 0: state["notice"] = "无空余船位记录"; state["toast_ok"] = false; on_render.call(); return
 				b.money = avail - offer
 				var res := b.alloc_ship_record(rec, b_slot, tid, false, b.port_id | Uw2Flags.DOCKED_CAPTAIN, sname if not sname.is_empty() else str(tmpl.get("name", "")))
 				var sv: Dictionary = res["slot"]; var srec: Dictionary = res["ship"]
@@ -403,7 +403,7 @@ static func _render_used_tab(ctx: Dictionary, lp: Dictionary, ll: Dictionary, bo
 		var cap_id := int(st.crew_slot(int(state["rep_slot"])).get("captain", -1)) if need_rep else free_cap
 		if tslot < 0 or cap_id < 0: return
 		var rec := Uw2WorldHelpers.find_ship_record(st, tslot if need_rep else -1)
-		if rec < 0: state["notice"] = "没有空闲的船只记录，未购船或扣款。"; state["toast_ok"] = false; on_render.call(); return
+		if rec < 0: state["notice"] = "无空余船位记录"; state["toast_ok"] = false; on_render.call(); return
 		b.money = avail - offer
 		var left_d := b.ship_leftovers(tslot) if need_rep else {}
 		b.alloc_ship_record(rec, tslot, ut, need_rep, cap_id, sname if not sname.is_empty() else str(tmpl.get("name", "")))
@@ -501,7 +501,6 @@ static func _render_repair_sell_tab(ctx: Dictionary, lp: Dictionary, ll: Diction
 			cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			cb.mouse_filter = Control.MOUSE_FILTER_STOP
 			cb.mouse_default_cursor_shape = Control.CURSOR_FORBIDDEN if flagship else Control.CURSOR_POINTING_HAND
-			cb.tooltip_text = "旗舰不能卖出" if flagship else "勾选加入批量卖出"
 			var sl_cap := sl_i
 			cb.toggled.connect(func(on: bool) -> void:
 				if on:

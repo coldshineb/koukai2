@@ -632,6 +632,26 @@ func _run_suite() -> void:
 			sleep_btn.pressed.emit()
 		check(inn_seq == ["act:inn_sleep", "closed"], "Inn sleep emits action BEFORE shell.close() (%s)" % str(inn_seq))
 
+		# 2b. PersonPickerModal fires on_pick BEFORE closed_modal (fixes sea survey falling back to hero)
+		var sv_pp_seq := []
+		var sv_pp_pids := Uw2WorldHelpers.party_members(ch2_st)
+		if sv_pp_pids.is_empty():
+			sv_pp_pids = [ch2_st.hero_id()]
+		var sv_pp_sh := Uw2PersonPickerModal.open(ui_host2, ch2_cmd, "指派测量航海者", sv_pp_pids, func(pid: int): sv_pp_seq.append("pick:" + str(pid)))
+		sv_pp_sh.closed_modal.connect(func(): sv_pp_seq.append("closed"))
+		var sv_pp_ok_btn: Button = null
+		var sv_pp_q: Array[Node] = [sv_pp_sh.footer_right]
+		while not sv_pp_q.is_empty():
+			var pn: Node = sv_pp_q.pop_front()
+			if pn is Button and (pn as Button).text == "确认选择":
+				sv_pp_ok_btn = pn as Button
+				break
+			sv_pp_q.append_array(pn.get_children())
+		check(sv_pp_ok_btn != null, "PersonPickerModal exposes 确认选择 button")
+		if sv_pp_ok_btn != null:
+			sv_pp_ok_btn.pressed.emit()
+		check(sv_pp_seq == ["pick:" + str(sv_pp_pids[0]), "closed"], "PersonPickerModal fires on_pick BEFORE closed_modal (%s)" % str(sv_pp_seq))
+
 		# 3. Office job callback fires BEFORE closed_modal and sets contractSubject
 		var off_seq := []
 		var off_sh := Uw2OfficePalaceUI.run_office(ui_host2, ch2_b, ch2_ex, func(): pass, func(act: Dictionary): off_seq.append("act:" + str(act.get("type", ""))))
@@ -857,7 +877,7 @@ func _run_suite() -> void:
 		duel_m.setup(duel, art)
 		ui_host2.add_child(duel_m)
 		duel_m._sync_move_buttons(true)
-		check(duel_m.get_child_count() > 0 and duel_m._phase_ico.kind == "sword", "Uw2DuelModal builds arena & updates phase icon kind cleanly")
+		check(duel_m.get_child_count() > 0 and duel_m._phase_ico.texture == Uw2UiIcons.ui_icon("sword"), "Uw2DuelModal builds arena & updates phase icon texture cleanly")
 		duel_m.queue_free()
 		var g3d := art.graph_url("GRAPH.DAT", 0x3D)
 		check(not g3d.is_empty() and Uw2Assets.file_exists(g3d), "Uw2ArtRegistry.graph_url('GRAPH.DAT', 0x3D) resolves shipwreck PNG")
@@ -1883,7 +1903,7 @@ func _run_suite() -> void:
 		n_hud.setup(n_hud_st, art, msgs, n_ps)
 		ui_host2.add_child(n_hud)
 		n_hud.sync()
-		check(n_hud._tr_eco_row1.visible and n_hud._tr_eco_row2.visible, "Uw2WorldHud displays commerce/industry rows at normal ports")
+		check(n_hud._tr_eco_row1.visible and (not n_hud._tr_com_lbl.text.is_empty()) and (not n_hud._tr_price_lbl.text.is_empty()) and (not n_hud._tr_ind_lbl.text.is_empty()), "Uw2WorldHud displays commerce/price/industry cells at normal ports")
 		n_ps.enter_port(100, true)
 		n_hud.sync()
 		check(not n_hud._tr_eco_row1.visible and not n_hud._tr_eco_row2.visible, "Uw2WorldHud hides commerce/industry rows at supply ports (id>=100)")
@@ -2897,8 +2917,8 @@ func _run_suite() -> void:
 		check(
 			y_nav_btns.size() == 4
 			and y_about_joined.contains("当前版本")
-			and y_about_joined.contains("检查更新与日志")
-			and y_about_joined.contains("启动时自动检查 Nightly 更新")
+			and y_about_joined.contains("检查更新")
+			and y_about_joined.contains("启动时检查更新")
 			and not y_about_joined.contains("Godot"),
 			"Y4 Settings Version tab matches Vite Nightly version card and contains zero Godot engine version strings"
 		)
@@ -3967,6 +3987,58 @@ func _test_workbench_windows(host: Control, art: Uw2ArtRegistry, msgs: Uw2Messag
 	wh_hud.queue_free()
 	await process_frame
 	check(wh_slots_ok, "WorldHud uses fixed persistent land/dock button slots with dock anchored right")
+
+	# Verify game-style icon-only HUD/money pill counters and 15 gilded building bitmap icons.
+	var bld_icons_ok := Uw2UiIcons.BLD_FILES.size() == 15
+	for bk in Uw2UiIcons.BLD_FILES.keys():
+		if Uw2UiIcons.bld_icon(str(bk)) == null:
+			bld_icons_ok = false
+			break
+	check(bld_icons_ok, "Uw2UiIcons loads all 15 building bitmap icons including mosque and Gaiden variants")
+
+	var mp_pc := Uw2WorkbenchShell.make_header_pill(Uw2WorkbenchShell.fmt_money_pill(34567), "gold")
+	host.add_child(mp_pc)
+	await process_frame
+	var mp_txt := "\n".join(_ui_text(mp_pc))
+	var mp_row := mp_pc.get_meta("money_row", null) as Control
+	var mp_ok := mp_row != null and mp_row.visible and (not mp_txt.contains("金块")) and (not mp_txt.contains("金币")) and mp_txt.contains("3") and mp_txt.contains("4567")
+	mp_pc.queue_free()
+	await process_frame
+	check(mp_ok, "Money header pill renders ingot and coin icons with raw values and no redundant text")
+
+	var ui_hud := Uw2WorldHud.new()
+	ui_hud.setup(lnd_st, art, msgs, wf_port)
+	host.add_child(ui_hud)
+	for _fh2 in range(2): await process_frame
+	ui_hud.sync()
+	await process_frame
+	var tl_txt := "\n".join(_ui_text(ui_hud._tl_grid))
+	var tl_icon_only := (not tl_txt.contains("金块")) and (not tl_txt.contains("金币")) and (not tl_txt.contains("声望")) and (not tl_txt.contains("水")) and (not tl_txt.contains("粮食")) and (not tl_txt.contains("物资")) and (not tl_txt.contains("炮弹"))
+	var pm_tex_ok := ui_hud._pm_buttons.size() == 12
+	for pm_it in ui_hud._pm_buttons:
+		var pi := pm_it.get("ico", null) as TextureRect
+		if pi == null or pi.texture == null:
+			pm_tex_ok = false
+			break
+	ui_hud.queue_free()
+	await process_frame
+	check(tl_icon_only and pm_tex_ok, "WorldHud TL grid uses crisp icon-only values and port movement buttons use bitmap icons")
+
+	var ui_icons_ok := Uw2UiIcons.UI_FILES.size() == 13
+	for uk in Uw2UiIcons.UI_FILES.keys():
+		if Uw2UiIcons.ui_icon(str(uk)) == null:
+			ui_icons_ok = false
+			break
+	check(ui_icons_ok, "Uw2UiIcons loads all 13 painted utility, duel, and time-of-day bitmap icons")
+
+	var tr_hud := Uw2WorldHud.new()
+	tr_hud.setup(lnd_st, art, msgs, wf_port)
+	host.add_child(tr_hud)
+	for _fh3 in range(2): await process_frame
+	var tr_grid_ok := tr_hud._tr_eco_row1.columns == 3 and tr_hud._tr_sup_grid.columns == 2 and tr_hud._map_btn.icon == Uw2UiIcons.ui_icon("map")
+	tr_hud.queue_free()
+	await process_frame
+	check(tr_grid_ok, "WorldHud port TR card uses 3-column eco grid, 2-column named support grid, and painted utility button icons")
 
 	viewport.queue_free()
 	await process_frame

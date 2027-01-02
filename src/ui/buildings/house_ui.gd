@@ -12,7 +12,7 @@ static func _house_reportable_discs(st: Uw2GameState) -> Array[int]:
 
 static func _house_receive_pay(b: Uw2BuildingsLogic, state: Dictionary, amt: int) -> bool:
 	if amt > Uw2Flags.MAX_CASH - b.money:
-		state["speech"] = "报酬将超过现金上限，请先存款再来报告。"; state["notice"] = state["speech"]; return false
+		state["speech"] = "超出上限，请先存款"; state["notice"] = state["speech"]; return false
 	b.money = b.money + amt; return true
 
 static func _render_house_profile(b: Uw2BuildingsLogic, noble: Dictionary, kind: int) -> Dictionary:

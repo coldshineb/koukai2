@@ -24,7 +24,7 @@ static func render_navigators_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 
 	var ctrl := VBoxContainer.new(); ctrl.add_theme_constant_override("separation", 6)
 	var search := LineEdit.new()
-	search.placeholder_text = "搜索航海家姓名或编号 (0–119)"
+	search.placeholder_text = "搜索"
 	search.text = str(state["nav_search"])
 	ctrl.add_child(search)
 	ctrl.add_child(Uw2ExpShared.make_chip_row([
@@ -314,7 +314,7 @@ static func render_ships_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 			if (int(Uw2WorldHelpers.hero_or_dock_slot(st, i).get("flags", 0)) & Uw2Flags.ShipSlotFlag["STATE_MASK"]) == 0:
 				free_slot = i; break
 		if free_slot < 0:
-			sync_fn.call("舰队 10 个船位已满，请先移除或清空一个船位"); return
+			sync_fn.call("船位已满"); return
 		if not _spawn_ship_into_slot(st, free_slot, int(state["new_ship_type"])):
 			sync_fn.call("全局船只记录池 (40 艘) 已满"); return
 		state["selected_ship_slot"] = free_slot
@@ -378,7 +378,7 @@ static func render_ships_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 		rbox.add_child(Uw2WorkbenchShell.make_empty_box("暂无选中船只"))
 	elif not is_occ:
 		var ab := Uw2WorkbenchShell.make_action_box(8)
-		var lb := Label.new(); lb.text = "船位 #%d 当前为空，可使用上方所选船型直接配置一艘新船。" % (sel_slot + 1)
+		var lb := Label.new(); lb.text = "船位 #%d 为空" % (sel_slot + 1)
 		lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; lb.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 		var mk_b := Button.new(); mk_b.text = "在船位 #%d 新建舰船" % (sel_slot + 1); Uw2WorkbenchShell.style_btn(mk_b, true, true)
 		mk_b.pressed.connect(func() -> void:

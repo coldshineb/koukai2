@@ -102,9 +102,19 @@ static func run_lord(parent: Control, cmd: Uw2CommandsLogic, on_panels: Callable
 	var htitle := Label.new(); htitle.text = hero_name if not hero_name.is_empty() else hdr_pair[0]
 	htitle.add_theme_font_size_override("font_size", 13); htitle.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	mcol.add_child(htitle)
-	mcol.add_child(Uw2WorkbenchShell.make_kv_row("金块", _fmt_num(bars_v), Uw2Theme.SECTION_GOLD, "", Uw2UiIcons.res_icon("ingot")))
-	mcol.add_child(Uw2WorkbenchShell.make_dashed_divider())
-	mcol.add_child(Uw2WorkbenchShell.make_kv_row("金币", _fmt_num(coins_v), Uw2Theme.SECTION_GOLD, "", Uw2UiIcons.res_icon("coin")))
+	var cur_row := HBoxContainer.new(); cur_row.add_theme_constant_override("separation", 24)
+	for pair in [["ingot", bars_v, "金块"], ["coin", coins_v, "金币"]]:
+		var ph := HBoxContainer.new(); ph.add_theme_constant_override("separation", 6)
+		ph.tooltip_text = str(pair[2])
+		var ic := Uw2UiIcons.make_icon(Uw2UiIcons.res_icon(str(pair[0])), 22)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var vl := Label.new(); vl.text = _fmt_num(int(pair[1]))
+		vl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		vl.add_theme_font_override("font", Uw2Theme.build_font(true))
+		vl.add_theme_font_size_override("font_size", 17)
+		vl.add_theme_color_override("font_color", Uw2Theme.SECTION_GOLD)
+		ph.add_child(ic); ph.add_child(vl); cur_row.add_child(ph)
+	mcol.add_child(cur_row)
 	top_h.add_child(mcol)
 	top_ab["box"].add_child(top_h)
 	left.add_child(top_ab["panel"])

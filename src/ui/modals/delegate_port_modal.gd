@@ -119,7 +119,7 @@ static func _filter_and_sort_ports(all_entries: Array, state: Dictionary) -> Arr
 static func _render_port_detail(db: VBoxContainer, go_btn: Button, map_canvas: _DelegateMapCanvas, current_filtered: Array, active: Dictionary, compact: bool = false) -> void:
 	for ch in db.get_children(): db.remove_child(ch); ch.queue_free()
 	if active.is_empty():
-		var el := Label.new(); el.text = "请选择目标港口"; el.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+		var el := Label.new(); el.text = "未选择港口"; el.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 		db.add_child(el)
 		go_btn.disabled = true; go_btn.text = "委任起航"
 		map_canvas.update_state(current_filtered, {})
@@ -243,7 +243,7 @@ static func open(
 	var ctrl_box: VBoxContainer = ctrl_ab["box"]
 	var top_row := HBoxContainer.new(); top_row.add_theme_constant_override("separation", 6 if compact_dp else 8); top_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var search := LineEdit.new()
-	search.placeholder_text = "搜索港名 / 海域 / 国家 / 特产"
+	search.placeholder_text = "搜索"
 	search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if compact_dp:
 		search.custom_minimum_size.y = 26
@@ -398,7 +398,7 @@ static func open(
 			state["sel_id"] = int(active["id"])
 
 		if current_filtered.is_empty():
-			var empty_msg := "没有符合条件的港口" if not all_entries.is_empty() else "尚未发现任何港口"
+			var empty_msg := "无匹配港口" if not all_entries.is_empty() else "无已发现港口"
 			var can_reset := not all_entries.is_empty() and (not str(state["q"]).strip_edges().is_empty() or str(state["filter"]) != "all")
 			list.add_child(Uw2WorkbenchShell.make_empty_box(
 				empty_msg,

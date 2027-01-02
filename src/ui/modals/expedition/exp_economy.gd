@@ -79,7 +79,7 @@ static func _build_eco_influence_section(eco: Dictionary, port_name: String, cur
 		inf_sum += int(inf_arr[i])
 	var inf_ab := Uw2WorkbenchShell.make_action_box(8)
 	var inf_hdr := HBoxContainer.new(); inf_hdr.add_theme_constant_override("separation", 8)
-	var inf_tl := Label.new(); inf_tl.text = "6 国支持度 (总和必须为 100)"; inf_tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var inf_tl := Label.new(); inf_tl.text = "6 国支持度"; inf_tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inf_tl.add_theme_font_override("font", Uw2Theme.build_font(true)); inf_tl.add_theme_font_size_override("font_size", 14)
 	inf_hdr.add_child(inf_tl)
 	inf_hdr.add_child(Uw2ExpShared.make_badge("当前总和: %d / 100" % inf_sum, "ok" if inf_sum == 100 else "warn"))
@@ -128,7 +128,7 @@ static func _build_eco_influence_section(eco: Dictionary, port_name: String, cur
 	return inf_ab["panel"]
 
 static func _build_eco_prices_and_shop(st: Uw2GameState, eco: Dictionary, port_name: String, rbox: VBoxContainer, commit: Callable) -> void:
-	var price_c := Uw2ExpShared.make_section_card("10 类商品物价指数 (原始 0..100，显示为 +50%)")
+	var price_c := Uw2ExpShared.make_section_card("物价指数 (0..100)")
 	var prices_arr: Array = eco.get("prices", [])
 	var pf := Uw2ExpShared.make_fields_grid(2)
 	for k in range(10):
@@ -151,7 +151,7 @@ static func _build_eco_prices_and_shop(st: Uw2GameState, eco: Dictionary, port_n
 	price_c["box"].add_child(pbtns)
 	rbox.add_child(price_c["panel"])
 
-	var shop_c := Uw2ExpShared.make_section_card("道具店 4 格货架 (含夜市第 4 格)")
+	var shop_c := Uw2ExpShared.make_section_card("道具店货架")
 	var item_opts := [[-1, "（空）"]]
 	for ii in range(Uw2WorldHelpers.TOTAL_ITEMS):
 		item_opts.append([ii, _item_label(st, ii)])
@@ -170,7 +170,7 @@ static func _build_eco_prices_and_shop(st: Uw2GameState, eco: Dictionary, port_n
 	rbox.add_child(shop_c["panel"])
 
 static func _build_eco_cache_section(st: Uw2GameState, eco: Dictionary, state: Dictionary, price_reg_names: Array, goods_names: Array, refresh: Callable, commit: Callable) -> PanelContainer:
-	var ext_c := Uw2ExpShared.make_section_card("造船厂中古船缓存 (最近 3 港) & 物价区基准")
+	var ext_c := Uw2ExpShared.make_section_card("中古船缓存与物价基准")
 	var eb: VBoxContainer = ext_c["box"]
 	for c_i in range(3):
 		var cache := st.used_ship_cache(c_i)
@@ -235,7 +235,7 @@ static func render_economy_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 	var reg_grp_names := Uw2ExpShared.get_region_group_names(msgs)
 
 	var search_inp := LineEdit.new()
-	search_inp.placeholder_text = "搜索港口名或编号 (0..99)..."
+	search_inp.placeholder_text = "搜索"
 	search_inp.text = str(state["eco_search"])
 	root.add_child(search_inp)
 

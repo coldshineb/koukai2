@@ -295,7 +295,7 @@ static func _render_npc_fleets(root: VBoxContainer, ctx: Dictionary) -> void:
 	ed_c["box"].add_child(ef)
 	rbox.add_child(ed_c["panel"])
 
-	var sl_c := Uw2ExpShared.make_section_card("10 艘船位只读状态")
+	var sl_c := Uw2ExpShared.make_section_card("船位状态")
 	for k in range(Uw2Flags.FLEET_SHIPS):
 		var sl := Uw2WorldHelpers.fleet_ship_slot(fl, k)
 		var flg := int(sl.get("flags", 0))
@@ -327,10 +327,10 @@ static func _render_readonly_debug(root: VBoxContainer, ctx: Dictionary) -> void
 	root.add_child(sc["scroll"])
 
 	# 1. 航海日志
-	var log_c := Uw2ExpShared.make_section_card("航海日志（只读检索）")
+	var log_c := Uw2ExpShared.make_section_card("航海日志")
 	var lctrl := HBoxContainer.new(); lctrl.add_theme_constant_override("separation", 8)
 	var lsearch := LineEdit.new(); lsearch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lsearch.placeholder_text = "按关键字或类型编号过滤..."; lsearch.text = str(state["log_search"])
+	lsearch.placeholder_text = "搜索"; lsearch.text = str(state["log_search"])
 	var clb := Button.new(); clb.text = "清空日志缓冲"; Uw2WorkbenchShell.style_btn(clb, false, true, true)
 	clb.pressed.connect(func() -> void:
 		Uw2WorldHelpers.clear_trade_logs_buffer(st)
@@ -369,13 +369,13 @@ static func _render_readonly_debug(root: VBoxContainer, ctx: Dictionary) -> void
 	var ws := Uw2StoryBusiness.get_work_state(st)
 	var fsm_c := Uw2ExpShared.make_section_card("剧情与工作状态机")
 	var unlock := bool(state["unlock_danger_debug"])
-	fsm_c["box"].add_child(Uw2ExpShared.make_checkbox("解锁高危调试（允许修改剧本章节）", unlock, func(on: bool) -> void:
+	fsm_c["box"].add_child(Uw2ExpShared.make_checkbox("解锁章节编辑", unlock, func(on: bool) -> void:
 		state["unlock_danger_debug"] = on; refresh.call()
 	))
 	var hero_kv := Uw2WorkbenchShell.make_kv_row("主角剧本 (章 / 节)", "%d / %d" % [int(g.get("heroChap", 0)), int(g.get("heroSec", 0))], Uw2Theme.RARE_GOLD)
 	var common_kv := Uw2WorkbenchShell.make_kv_row("共用工作 (章 / 节)", "%d / %d" % [int(g.get("commonChap", 0)), int(g.get("commonSec", 0))])
 	if unlock:
-		fsm_c["box"].add_child(Uw2WorkbenchShell.make_speech_box("高危警告：直接修改剧本章节 (heroChap/heroSec/commonChap/commonSec) 可能导致剧情卡死或事件错乱！", true))
+		fsm_c["box"].add_child(Uw2WorkbenchShell.make_speech_box("修改章节可能卡死剧情", true))
 		var cf := Uw2ExpShared.make_fields_grid(2)
 		var sync_chaps := func() -> void:
 			(hero_kv.get_child(1) as Label).text = "%d / %d" % [int(g.get("heroChap", 0)), int(g.get("heroSec", 0))]
@@ -406,7 +406,7 @@ static func _render_readonly_debug(root: VBoxContainer, ctx: Dictionary) -> void
 
 	# 3. 全局船型模板只读速览
 	var max_st := 31 if st.is_gaiden else 24
-	var tpl_c := Uw2ExpShared.make_section_card("全局船型模板只读速览 (0..%d)" % max_st)
+	var tpl_c := Uw2ExpShared.make_section_card("船型模板 (0..%d)" % max_st)
 	var tpl_sc := ScrollContainer.new(); tpl_sc.custom_minimum_size = Vector2(0, 200)
 	tpl_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var tpl_lst := VBoxContainer.new(); tpl_lst.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tpl_lst.add_theme_constant_override("separation", 3)

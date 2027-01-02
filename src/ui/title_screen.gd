@@ -956,7 +956,7 @@ func _open_presets_modal() -> void:
 			)
 			list.add_child(rb)
 		if filtered.is_empty():
-			list.add_child(Uw2WorkbenchShell.make_empty_box("暂无该主角的预制章节"))
+			list.add_child(Uw2WorkbenchShell.make_empty_box("无预制章节"))
 		lp["root"].add_child(ls["scroll"])
 		Uw2WorkbenchShell.set_scroll_key(ls["scroll"], "preset:%s:l" % str(state_box["tab"]))
 		load_btn.disabled = selected_item.is_empty()
@@ -1015,7 +1015,7 @@ func _open_presets_modal() -> void:
 			for ri in range(rows.size()):
 				detail_box.add_child(Uw2WorkbenchShell.make_kv_row(str(rows[ri][0]), str(rows[ri][1])))
 		else:
-			detail_box.add_child(Uw2WorkbenchShell.make_empty_box("无章节节点"))
+			detail_box.add_child(Uw2WorkbenchShell.make_empty_box("无节点"))
 		rp["root"].add_child(detail_box)
 		split.add_child(lp["root"]); split.add_child(rp["root"])
 		sh.body_vbox.add_child(split)

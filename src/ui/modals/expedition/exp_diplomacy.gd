@@ -149,7 +149,7 @@ static func _render_barmaids(root: VBoxContainer, ctx: Dictionary) -> void:
 	var ctrl := HBoxContainer.new(); ctrl.add_theme_constant_override("separation", 8)
 	var search := LineEdit.new()
 	search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	search.placeholder_text = "搜索女郎姓名、港口或编号 (0..29)"
+	search.placeholder_text = "搜索"
 	search.text = str(state["barmaid_search"])
 	var max_b := Button.new(); max_b.text = "全部女郎好感 100"; Uw2WorkbenchShell.style_btn(max_b, true, true)
 	max_b.pressed.connect(func() -> void:

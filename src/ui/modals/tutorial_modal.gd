@@ -40,13 +40,13 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 			var cnt := (c.get("entries", []) as Array).size()
 			var idx := i
 			tabs.append({"label": "%s (%d)" % [sname, cnt], "active": i == ci, "on_click": func() -> void: state_box["cat"] = idx; redraw_box[0].call()})
-		tabs.append({"label": "航海小贴士 (%d)" % tips_all.size(), "active": ci == cats.size(), "on_click": func() -> void: state_box["cat"] = cats.size(); redraw_box[0].call()})
+		tabs.append({"label": "小贴士 (%d)" % tips_all.size(), "active": ci == cats.size(), "on_click": func() -> void: state_box["cat"] = cats.size(); redraw_box[0].call()})
 		shell.set_tabs(tabs)
 		shell.clear_body()
 
 		if ci == cats.size():
 			var inp := LineEdit.new()
-			inp.placeholder_text = "输入关键词筛选（如：两点间贸易、单挑、水手比例、炮术、学者……）"
+			inp.placeholder_text = "筛选关键词"
 			inp.text = str(state_box["tip_filter"])
 			shell.body_vbox.add_child(inp)
 			var sc_t := Uw2WorkbenchShell.make_list_scroll(); var lst_t: VBoxContainer = sc_t["list"]
@@ -74,7 +74,7 @@ static func run_tutorial(parent: Control, on_close: Callable) -> Uw2WorkbenchShe
 					tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tl.add_theme_font_size_override("font_size", 14)
 					rrow.add_child(n_pc); rrow.add_child(tl); rab["box"].add_child(rrow); lst_t.add_child(rab["panel"])
 				if matched == 0:
-					lst_t.add_child(Uw2WorkbenchShell.make_empty_box("没有匹配的小贴士。"))
+					lst_t.add_child(Uw2WorkbenchShell.make_empty_box("无匹配项"))
 			inp.text_changed.connect(func(nt: String) -> void: state_box["tip_filter"] = nt; render_tips.call(nt))
 			render_tips.call(str(state_box["tip_filter"]))
 			return

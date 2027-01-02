@@ -321,7 +321,7 @@ static func check_nightly_update(host: Node, force: bool = false) -> Dictionary:
 			"recommendedAssetUrl": rel_fb,
 			"recommendedAssetLabel": "Release 下载页",
 			"checkedAt": Time.get_ticks_msec(),
-			"errorMessage": err_msg if not err_msg.is_empty() else "无法连接到 GitHub，请检查网络后重试。",
+			"errorMessage": err_msg if not err_msg.is_empty() else "连接 GitHub 失败",
 		}
 		_has_cached_result = true
 		notify_state_changed()

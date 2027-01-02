@@ -87,7 +87,7 @@ static func _render_settings_general(vb: VBoxContainer, prefs: Uw2Prefs, audio: 
 	vb.add_child(h_lbl); vb.add_child(Uw2WorkbenchShell.make_divider())
 
 	var sec1 := _make_settings_section(12)
-	_add_choice_row(sec1["box"], "音乐版本", "CD 版未收录曲目回退 PS1", [["ps1", "PS1版"], ["cd30", "30周年CD"], ["pc98", "PC-98版"]], prefs.bgm_pack, func(v: String) -> void:
+	_add_choice_row(sec1["box"], "音乐版本", "", [["ps1", "PS1版"], ["cd30", "30周年CD"], ["pc98", "PC-98版"]], prefs.bgm_pack, func(v: String) -> void:
 		prefs.bgm_pack = v; audio.apply_prefs(prefs); prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
 	sec1["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
@@ -112,7 +112,7 @@ static func _render_settings_general(vb: VBoxContainer, prefs: Uw2Prefs, audio: 
 			prefs.apply_graphics_preset(v); prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
 	sec2["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
-	_add_choice_row(sec2["box"], "渲染清晰度", "物理像素渲染上限", [["1", "1x"], ["1.5", "1.5x"], ["2", "2x"]], prefs.graphics_resolution, func(v: String) -> void:
+	_add_choice_row(sec2["box"], "渲染清晰度", "", [["1", "1x"], ["1.5", "1.5x"], ["2", "2x"]], prefs.graphics_resolution, func(v: String) -> void:
 		prefs.graphics_resolution = v; prefs.graphics_quality = prefs.detect_graphics_preset(); prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
 	sec2["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
@@ -146,11 +146,11 @@ static func _render_settings_rules(vb: VBoxContainer, prefs: Uw2Prefs, on_cnt: i
 	st1.add_theme_font_size_override("font_size", 13); st1.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	shdr.add_child(st1); shdr.add_child(Uw2WorkbenchShell.make_pill("%d/2" % on_cnt))
 	sec["box"].add_child(shdr); sec["box"].add_child(Uw2WorkbenchShell.make_divider())
-	_add_choice_row(sec["box"], "优化海盗追踪与脱战机制", "防止海盗堵港，撤离后免战缓冲", [["1", "开"], ["0", "关"]], "1" if prefs.fix_pirate_chase else "0", func(v: String) -> void:
+	_add_choice_row(sec["box"], "海盗追踪与脱战优化", "", [["1", "开"], ["0", "关"]], "1" if prefs.fix_pirate_chase else "0", func(v: String) -> void:
 		prefs.fix_pirate_chase = (v == "1"); prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
 	sec["box"].add_child(Uw2WorkbenchShell.make_dashed_divider())
-	_add_choice_row(sec["box"], "优化委任起航与靠港路线", "修正绕远，进入目的海域就近靠港", [["1", "开"], ["0", "关"]], "1" if prefs.fix_delegate_route else "0", func(v: String) -> void:
+	_add_choice_row(sec["box"], "委任路线优化", "", [["1", "开"], ["0", "关"]], "1" if prefs.fix_delegate_route else "0", func(v: String) -> void:
 		prefs.fix_delegate_route = (v == "1"); prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
 	vb.add_child(sec["panel"])
@@ -166,14 +166,14 @@ static func _render_settings_about(vb: VBoxContainer, parent: Control, prefs: Uw
 	var vt := Label.new(); vt.text = "当前版本：%s" % Uw2Updater.get_build_badge_label(bi)
 	vt.add_theme_font_override("font", Uw2Theme.build_font(true)); vt.add_theme_font_size_override("font_size", 14); vt.add_theme_color_override("font_color", Uw2Theme.INK_DARK)
 	var vh := Label.new()
-	vh.text = "构建时间：%s（v%s）" % [Uw2Updater.format_build_timestamp(str(bi.get("builtAt", ""))), str(bi.get("version", "0.1.0"))]
+	vh.text = "%s · v%s" % [Uw2Updater.format_build_timestamp(str(bi.get("builtAt", ""))), str(bi.get("version", "0.1.0"))]
 	vh.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; vh.add_theme_font_size_override("font_size", 11); vh.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 	vl.add_child(vt); vl.add_child(vh)
-	var chk_btn := Button.new(); chk_btn.text = "检查更新与日志"; Uw2WorkbenchShell.style_btn(chk_btn, true)
+	var chk_btn := Button.new(); chk_btn.text = "检查更新"; Uw2WorkbenchShell.style_btn(chk_btn, true)
 	chk_btn.pressed.connect(func() -> void: Uw2UpdateModal.open(parent, prefs))
 	vrow.add_child(vl); vrow.add_child(chk_btn); vcard.add_child(vrow); vb.add_child(vcard)
 	var sec := _make_settings_section(12)
-	_add_choice_row(sec["box"], "启动时自动检查 Nightly 更新", "", [["1", "开"], ["0", "关"]], "1" if prefs.auto_check_update else "0", func(v: String) -> void:
+	_add_choice_row(sec["box"], "启动时检查更新", "", [["1", "开"], ["0", "关"]], "1" if prefs.auto_check_update else "0", func(v: String) -> void:
 		prefs.auto_check_update = (v == "1"); prefs.save_prefs(); on_changed.call(); refresh.call()
 	)
 	vb.add_child(sec["panel"])
@@ -277,7 +277,7 @@ static func open_settings_modal(
 				al.add_theme_font_override("font", Uw2Theme.build_font(true)); al.add_theme_font_size_override("font_size", 17)
 				vb.add_child(al); vb.add_child(Uw2WorkbenchShell.make_divider())
 				var sec := _make_settings_section(12)
-				_add_choice_row(sec["box"], "航海统筹面板", "F8 呼出", [["1", "开"], ["0", "关"]], "1" if prefs.expedition_console else "0", func(v: String) -> void:
+				_add_choice_row(sec["box"], "航海统筹面板", "F8", [["1", "开"], ["0", "关"]], "1" if prefs.expedition_console else "0", func(v: String) -> void:
 					prefs.expedition_console = (v == "1"); prefs.save_prefs(); on_changed.call(); render_tab[0].call()
 				)
 				vb.add_child(sec["panel"])

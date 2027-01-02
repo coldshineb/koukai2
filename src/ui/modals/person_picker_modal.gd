@@ -364,7 +364,7 @@ static func _render_detail_card(
 		detail_wrap.remove_child(ch)
 		ch.queue_free()
 	if active.is_empty():
-		detail_wrap.add_child(Uw2WorkbenchShell.make_empty_box("当前筛选条件下没有人物"))
+		detail_wrap.add_child(Uw2WorkbenchShell.make_empty_box("无匹配人物"))
 		ok_btn.disabled = true
 		ok_btn.text = "确认选择"
 		return
@@ -406,7 +406,7 @@ static func _render_detail_card(
 	if blocked:
 		var ship_lbl := str(active["shipName"]) if not str(active["shipName"]).is_empty() else "在役舰船"
 		var warn := Uw2WorkbenchShell.make_speech_box(
-			"%s 目前担任船长（%s），按规则不可直接改任该职务；请先变更该船船长后再任用。" % [str(active["shortName"]), ship_lbl],
+			"%s 现任船长（%s），需先卸任" % [str(active["shortName"]), ship_lbl],
 			true
 		)
 		cb.add_child(warn)
@@ -571,9 +571,9 @@ static func open(
 		if bool(state["settled"]):
 			return
 		state["settled"] = true
-		sh.close()
 		if picked_idx >= 0 and picked_idx < entries.size() and on_pick.is_valid():
 			on_pick.call(int(entries[picked_idx]["pid"]))
+		sh.close()
 
 	sh.set_callbacks(func() -> void: finish.call(-1))
 
@@ -658,7 +658,7 @@ static func open(
 			ch.queue_free()
 
 		if filtered.is_empty():
-			var empty_msg := "没有符合筛选条件的人物" if not entries.is_empty() else "当前没有可选人物"
+			var empty_msg := "无匹配人物" if not entries.is_empty() else "无可选人物"
 			var can_reset := not entries.is_empty() and (bool(state["free_only"]) or int(state["skill_mask"]) != 0)
 			list_box.add_child(Uw2WorkbenchShell.make_empty_box(
 				empty_msg,

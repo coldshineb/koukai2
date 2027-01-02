@@ -13,7 +13,7 @@ static func render_ports_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 	var ctrl := VBoxContainer.new()
 	ctrl.add_theme_constant_override("separation", 6)
 	var search := LineEdit.new()
-	search.placeholder_text = "搜索港名或编号（如 里斯本 / 0 / 长崎 / 100）"
+	search.placeholder_text = "搜索"
 	search.text = str(state["port_search"])
 	ctrl.add_child(search)
 
@@ -174,7 +174,7 @@ static func render_villages_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 	var ctrl := VBoxContainer.new()
 	ctrl.add_theme_constant_override("separation", 6)
 	var search := LineEdit.new()
-	search.placeholder_text = "搜索村落、发现物名称、坐标或编号"
+	search.placeholder_text = "搜索"
 	search.text = str(state["village_search"])
 	ctrl.add_child(search)
 
@@ -347,7 +347,7 @@ static func render_villages_tab(root: VBoxContainer, ctx: Dictionary) -> void:
 		var pins_cv := Uw2ExpShared.WorldPinsCanvas.new(st, pins, sel_entry.get("key", null) if not sel_entry.is_empty() else null)
 		map_card["box"].add_child(pins_cv)
 		var mnote := Label.new()
-		mnote.text = "红圈：当前舰队 · 金点：筛选村落/地点 · 白框：当前选中目标"
+		mnote.text = "红圈:舰队 金点:地点 白框:选中"
 		mnote.add_theme_font_size_override("font_size", 11); mnote.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 		map_card["box"].add_child(mnote)
 		rp["root"].add_child(map_card["panel"])

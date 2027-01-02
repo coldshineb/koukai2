@@ -87,7 +87,6 @@ static func run(modal_layer: Control, st: Uw2GameState, art: Uw2ArtRegistry, b: 
 
 	var sum_lbl := Uw2Theme.make_label("", 13, false, Uw2Theme.INK_MUTED)
 	sum_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sum_lbl.tooltip_text = ("按当前港口物价 %d%% 估算回收价" % (price_idx + 50)) if at_port else "按基准物价 100% 估算参考回收价（各港随物价浮动）"
 	var btn_auto := Button.new(); btn_auto.text = "择优全选"; Uw2WorkbenchShell.style_btn(btn_auto, false, true)
 	var btn_clr := Button.new(); btn_clr.text = "清空"; Uw2WorkbenchShell.style_btn(btn_clr, false, true)
 	shell.toolbar_box.add_child(sum_lbl); shell.toolbar_box.add_child(btn_auto); shell.toolbar_box.add_child(btn_clr)

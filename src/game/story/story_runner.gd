@@ -646,7 +646,7 @@ func _exec_cargo_or_ship_op(op: String, step: Dictionary) -> Dictionary:
 				if cur >= 0 and host != null and host.has_method("clear_window_text"):
 					host.call("clear_window_text", cur)
 				if host != null and host.has_method("show_text"):
-					host.call("show_text", "船上已经装不下这批货了。整理货舱后再来吧。")
+					host.call("show_text", "货舱已满。")
 				if host != null and host.has_method("wait_key"):
 					await host.call("wait_key")
 				return SIG_STOP
@@ -818,7 +818,7 @@ func _exec_world_and_story_op(op: String, step: Dictionary) -> Dictionary:
 				write_value("eventHandled", 0)
 				ret = 0
 				if host != null and host.has_method("show_text"):
-					host.call("show_text", "这笔款项将超过现金上限。请先存款或花掉一部分现金，再来领取。")
+					host.call("show_text", "超出上限，请先存款。")
 				if host != null and host.has_method("wait_key"):
 					await host.call("wait_key")
 				return SIG_STOP
@@ -894,7 +894,7 @@ func _exec_world_and_story_op(op: String, step: Dictionary) -> Dictionary:
 				elif host != null and host.has_method("clear_window_text"):
 					host.call("clear_window_text", cur)
 				if host != null and host.has_method("show_text"):
-					host.call("show_text", "同伴名单已满。腾出名额后，这位同伴会自动加入。")
+					host.call("show_text", "同伴已满。")
 				if host != null and host.has_method("wait_key"):
 					await host.call("wait_key")
 			return SIG_NONE
@@ -1012,7 +1012,7 @@ func _exec_world_and_story_op(op: String, step: Dictionary) -> Dictionary:
 			if outcome == Uw2GaidenFortress.GAIDEN_FORTRESS_BATTLE_UNAVAILABLE:
 				win_open(0)
 				if host != null and host.has_method("show_text"):
-					host.call("show_text", "洋上要塞海战暂时无法开始。请稍后再试。")
+					host.call("show_text", "暂无法开战。")
 				if host != null and host.has_method("wait_key"):
 					await host.call("wait_key")
 			return SIG_NONE

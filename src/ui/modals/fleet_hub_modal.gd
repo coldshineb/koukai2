@@ -88,12 +88,12 @@ static func run_fleet_hub(parent: Control, cmd: Uw2CommandsLogic, on_panels: Cal
 			return
 		var check_cargo := func() -> void:
 			if bool(has_temp_left.call()):
-				confirm_leftovers.call("积载暂存区尚有未装回船只的物资，未装入部分将被放弃。\n确定放弃剩余物资并关闭吗？", "放弃剩余", finish_close)
+				confirm_leftovers.call("尚有未装回物资，放弃并关闭？", "放弃剩余", finish_close)
 			else:
 				finish_close.call()
 		var p_cnt := int(state_box["pool"])
 		if p_cnt > 0:
-			confirm_leftovers.call("尚有 %d 名待命水手未分配至舰船，离开后将被解雇。\n确定解雇剩余水手并关闭吗？" % p_cnt, "解雇并关闭", check_cargo)
+			confirm_leftovers.call("尚有 %d 名水手未分配，解雇并关闭？" % p_cnt, "解雇并关闭", check_cargo)
 		else:
 			check_cargo.call()
 
@@ -442,7 +442,7 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 	if old_slots.is_empty():
 		fb.add_child(Uw2WorkbenchShell.make_empty_box("无在役舰船"))
 	elif pinned:
-		fb.add_child(Uw2WorkbenchShell.make_empty_box("请先完成当前舰船调配，再调整队形。"))
+		fb.add_child(Uw2WorkbenchShell.make_empty_box("请先完成舰船调配"))
 	else:
 		var order: Array = state_box["fm_order"]
 		if order.size() != old_slots.size():
@@ -688,7 +688,7 @@ static func _render_fleet_macro_tab(parent: Control, shell: Uw2WorkbenchShell, c
 			sum_l.text = "水 %d 桶  粮食 %d 桶  水手 %d 人" % [wb_cnt, fb_cnt, int(s_now["totalCrew"])]
 			var min_d := mini(int(s_now["waterDays"]), int(s_now["foodDays"]))
 			for ch in days_pill_holder.get_children(): ch.queue_free()
-			days_pill_holder.add_child(Uw2WorkbenchShell.make_pill("航程约 %d 天" % min_d, "ok" if min_d >= 20 else ("err" if min_d <= 5 else "")))
+			days_pill_holder.add_child(Uw2WorkbenchShell.make_pill("约 %d 天" % min_d, "ok" if min_d >= 20 else ("err" if min_d <= 5 else "")))
 			for fn in card_syncs: fn.call(s_now)
 		sync_rations_ref[0].call()
 		rb.add_child(rsplit)

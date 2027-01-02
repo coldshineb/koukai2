@@ -43,7 +43,7 @@ static func _resolve_job_hint(b: Uw2BuildingsLogic, ex: Uw2BuildingsExtra) -> Di
 			var pool := pref if not pref.is_empty() else alt
 			if pool.is_empty():
 				Uw2StoryBusiness.set_common_progress(st, "contractDestination", Uw2Flags.EMPTY_SLOT)
-				return {"text": "能提供线索的航海士都不在港。事务所留有一份地图，可按原价购买。", "officeMap": true}
+				return {"text": "无线索航海士在港，可购地图。", "officeMap": true}
 			who = pool[b.rng.random(pool.size())]
 			Uw2StoryBusiness.set_common_progress(st, "contractDestination", who)
 		var p := st.person(who)

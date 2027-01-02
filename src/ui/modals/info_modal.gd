@@ -244,7 +244,7 @@ static func _append_ship_detail_cards(rcol: VBoxContainer, cmd: Uw2CommandsLogic
 	ib.add_child(ship_head)
 	ib.add_child(Uw2WorkbenchShell.make_divider())
 	var lp_v := int(meta["loadPct"])
-	var gun_v := "%s %d/%d 门（重 %d）" % [str(meta["cannonName"]), int(meta["guns"]), int(meta["maxGuns"]), int(meta["gunWeight"])] if bool(meta["hasCannon"]) else str(meta["cannonName"])
+	var gun_v := "%s %d/%d 门 · 重量 %d" % [str(meta["cannonName"]), int(meta["guns"]), int(meta["maxGuns"]), int(meta["gunWeight"])] if bool(meta["hasCannon"]) else str(meta["cannonName"])
 	var meta_rows := [
 		["船长", str(meta["captainName"]) if not str(meta["captainName"]).is_empty() else "—", Uw2Theme.INK_DARK],
 		["武装", gun_v, Uw2Theme.INK_DARK],
@@ -323,9 +323,9 @@ static func _build_fleet_cargo_summary_card(cmd: Uw2CommandsLogic, cargo: Dictio
 	var totals: Dictionary = cargo["totals"]; var good_order: Array = cargo["order"]; var per_ship: Dictionary = cargo["per_ship"]
 	if good_order.is_empty():
 		var empty := Uw2WorkbenchShell.make_action_box(4, true)
-		empty["box"].add_child(Uw2WorkbenchShell.make_kv_row("全舰队积载汇总与行情", "全舰队当前未装载任何交易品", Uw2Theme.INK_MUTED))
+		empty["box"].add_child(Uw2WorkbenchShell.make_kv_row("载货汇总", "空舱", Uw2Theme.INK_MUTED))
 		return empty["panel"]
-	var fc_tp := Uw2WorkbenchShell.make_titled_panel("全舰队积载汇总与行情", Uw2WorkbenchShell.make_pill("共 %d 种 · %d 箱" % [good_order.size(), int(cargo["total_count"])]), true, 6)
+	var fc_tp := Uw2WorkbenchShell.make_titled_panel("载货汇总", Uw2WorkbenchShell.make_pill("共 %d 种 · %d 箱" % [good_order.size(), int(cargo["total_count"])]), true, 6)
 	(fc_tp["panel"] as PanelContainer).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var fcb: VBoxContainer = fc_tp["box"]
 	var chips := HFlowContainer.new(); chips.add_theme_constant_override("h_separation", 6); chips.add_theme_constant_override("v_separation", 6)
@@ -363,7 +363,7 @@ static func _build_fleet_cargo_summary_card(cmd: Uw2CommandsLogic, cargo: Dictio
 			qt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; qt.add_theme_font_size_override("font_size", 13)
 			qr.add_child(qt); fcb.add_child(qr)
 		if remarks.is_empty():
-			var nr := Label.new(); nr.text = "暂无会计技能成员，无法推算最高价卖出港口。"; nr.add_theme_font_size_override("font_size", 13); nr.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
+			var nr := Label.new(); nr.text = "需要会计技能"; nr.add_theme_font_size_override("font_size", 13); nr.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 			fcb.add_child(nr)
 	return fc_tp["panel"]
 

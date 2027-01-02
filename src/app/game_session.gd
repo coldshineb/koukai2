@@ -211,7 +211,7 @@ func _ready() -> void:
 				_sync_stage_mode()
 				world_hud.sync()
 			else:
-				shell.show_toast("出航失败，码头附近没有可通行的水域")
+				shell.show_toast("无通行水域")
 	)
 	workbench_host.sea_scene = sea_scene
 

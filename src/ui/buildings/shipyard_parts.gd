@@ -2,7 +2,7 @@ class_name Uw2ShipyardParts
 extends RefCounted
 ## Shared shipyard header, cargo editor & leftovers modal
 
-const CASH_LIMIT_MSG := "结算后现金将超过上限，请先存款。"
+const CASH_LIMIT_MSG := "超出上限，请先存款"
 const DOCK_FULL_MSG := "所属舰队以外的船只，最多三十艘。"
 
 static func make_cargo_ship_editor(b: Uw2BuildingsLogic, lg: Array, la: Array, ship_slot: int, ship_name: String, opts: Dictionary) -> Control:
@@ -368,7 +368,7 @@ static func run_leftovers(parent: Control, b: Uw2BuildingsLogic, lg: Array, la: 
 		var csh := Uw2WorkbenchShell.show_confirm_modal(
 			parent,
 			"确认",
-			"尚有未装船的物资，未装入部分将被放弃。\n确定放弃剩余物资并继续吗？",
+			"尚有未装船物资，放弃并继续？",
 			"放弃剩余",
 			"返回分配",
 			func() -> void:

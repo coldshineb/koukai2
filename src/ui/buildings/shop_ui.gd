@@ -186,7 +186,7 @@ static func run_item_shop(parent: Control, b: Uw2BuildingsLogic, on_panels: Call
 				var hag: Dictionary = state["haggle"]
 				var active_p := int(hag["price"]) if (int(hag.get("it", -1)) == it and bool(hag.get("accepted", false))) else base_p
 				var room := maxi(0, Uw2Flags.MAX_CASH - b.money)
-				var block := "本店不收购此道具。" if active_p <= 0 else ("" if active_p <= room else ("持有现金已达上限，暂时无法卖出。" if room <= 0 else "钱包还能收取 %s 金币，不足以收取全部卖价。" % Uw2WorkbenchShell.fmt_num(room)))
+				var block := "不收购" if active_p <= 0 else ("" if active_p <= room else ("现金已达上限" if room <= 0 else "超出上限（余 %s）" % Uw2WorkbenchShell.fmt_num(room)))
 				if not eq and pwr != 0 and int(hag.get("it", -1)) != it:
 					var hb := Button.new()
 					hb.text = "议价"

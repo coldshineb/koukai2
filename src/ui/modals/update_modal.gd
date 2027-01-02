@@ -4,13 +4,13 @@ extends RefCounted
 
 static func _status_meta(res: Dictionary, loading: bool) -> Dictionary:
 	if loading:
-		return {"badge": "检查中", "cls": "checking", "title": "正在查询最新 Nightly 版本与提交日志…"}
+		return {"badge": "检查中", "cls": "checking", "title": "查询中…"}
 	if res.is_empty() or not bool(res.get("ok", false)):
 		var em := str(res.get("errorMessage", ""))
 		return {
 			"badge": "检查失败",
 			"cls": "error",
-			"title": em if not em.is_empty() else "无法获取更新信息，请检查网络连接后重试。",
+			"title": em if not em.is_empty() else "获取失败",
 		}
 	var st := str(res.get("status", ""))
 	if st == "update-available" and res.get("latest", null) is Dictionary:
@@ -19,15 +19,15 @@ static func _status_meta(res: Dictionary, loading: bool) -> Dictionary:
 		return {
 			"badge": ("有 %d 条新提交" % cnt) if cnt > 0 else "发现新版本",
 			"cls": "available",
-			"title": "最新 Nightly (%s) 已发布，可下载更新。" % str(lat.get("shortSha", "")),
+			"title": "新版本：%s" % str(lat.get("shortSha", "")),
 		}
 	if st == "dev-ahead":
 		return {
 			"badge": "本地构建",
 			"cls": "dev",
-			"title": "当前为本地开发构建，下方列出远端最新 Nightly 的近期提交。",
+			"title": "本地构建",
 		}
-	return {"badge": "已是最新", "cls": "latest", "title": "当前已是最新 Nightly 构建。"}
+	return {"badge": "已是最新", "cls": "latest", "title": "已是最新"}
 
 static func _make_badge(text: String, status: String) -> PanelContainer:
 	var tone := "gold" if status == "available" else "ok" if status == "latest" else "err" if status == "error" else ""
@@ -44,7 +44,7 @@ static func _make_ver_card(k_txt: String, v_txt: String, date_key: String, date_
 	return pc
 
 static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = Callable()) -> Uw2WorkbenchShell:
-	var sh := Uw2WorkbenchShell.new("Nightly 更新与提交日志", "wide", "", true)
+	var sh := Uw2WorkbenchShell.new("版本更新", "wide", "", true)
 	sh.set_banner_visible(false)
 	parent.add_child(sh)
 	if on_closed.is_valid():
@@ -141,7 +141,7 @@ static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = 
 		if rel_url.is_empty():
 			rel_url = "https://github.com/%s/releases/tag/%s" % [str(info["repo"]), str(info["releaseTag"])]
 		var cmp_btn := Button.new()
-		cmp_btn.text = "查看 GitHub 对比" if is_avail else "打开发布页"
+		cmp_btn.text = "查看对比" if is_avail else "打开发布页"
 		Uw2WorkbenchShell.style_btn(cmp_btn)
 		cmp_btn.pressed.connect(func() -> void: Uw2Updater.open_external_url(rel_url))
 		right.add_child(cmp_btn)
@@ -173,13 +173,13 @@ static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = 
 		sh.body_vbox.add_child(log_tp["panel"])
 		if loading and commits.is_empty():
 			var el := Label.new()
-			el.text = "正在拉取 Nightly 提交记录…"
+			el.text = "读取中…"
 			el.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			el.add_theme_font_size_override("font_size", 13)
 			el.add_theme_color_override("font_color", Uw2Theme.INK_MUTED)
 			lst.add_child(el)
 		elif commits.is_empty():
-			lst.add_child(Uw2WorkbenchShell.make_empty_box("暂无提交记录" if res_ok else "获取失败"))
+			lst.add_child(Uw2WorkbenchShell.make_empty_box("无记录" if res_ok else "获取失败"))
 		else:
 			var rows := VBoxContainer.new()
 			rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -211,7 +211,7 @@ static func open(parent: Control, prefs: Uw2Prefs = null, on_closed: Callable = 
 				sp.add_child(sl)
 				top.add_child(sp)
 				var sj := Label.new()
-				sj.text = str(c.get("subject", "")) if not str(c.get("subject", "")).is_empty() else "(无提交说明)"
+				sj.text = str(c.get("subject", "")) if not str(c.get("subject", "")).is_empty() else "无说明"
 				sj.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				sj.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				sj.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

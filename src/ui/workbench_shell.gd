@@ -1034,10 +1034,12 @@ static func make_num_input(init_val: int, min_v: int, max_v: int, on_change: Cal
 	)
 	return le
 
+const MONEY_PILL_PREFIX := "__UW2_MONEY__:"
+
 static func fmt_money_pill(money: int) -> String:
 	@warning_ignore("integer_division")
 	var bars := int(money / 10000)
-	return "金块 %d  ·  金币 %d" % [bars, money % 10000]
+	return "%s%d:%d" % [MONEY_PILL_PREFIX, bars, money % 10000]
 
 static func _style_header_btn(btn: Button) -> void:
 	btn.theme_type_variation = &"ModalHeaderButton"
@@ -1132,30 +1134,77 @@ static func make_header_pill(text: String, tone: String = "") -> PanelContainer:
 	hb.add_theme_constant_override("separation", 5)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	pc.add_child(hb)
+
+	var money_row := HBoxContainer.new()
+	money_row.add_theme_constant_override("separation", 10)
+	money_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	money_row.visible = false
+	var ingot_pair := HBoxContainer.new()
+	ingot_pair.tooltip_text = "金块"
+	ingot_pair.add_theme_constant_override("separation", 4)
+	ingot_pair.alignment = BoxContainer.ALIGNMENT_CENTER
+	var ingot_tex := Uw2UiIcons.res_icon("ingot")
+	if ingot_tex != null:
+		ingot_pair.add_child(Uw2UiIcons.make_icon(ingot_tex, 18))
+	var ingot_lbl := Label.new()
+	ingot_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ingot_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
+	ingot_lbl.add_theme_font_size_override("font_size", 13)
+	ingot_lbl.add_theme_color_override("font_color", Uw2Theme.GOLD_BRIGHT)
+	ingot_pair.add_child(ingot_lbl)
+	money_row.add_child(ingot_pair)
+
+	var coin_pair := HBoxContainer.new()
+	coin_pair.tooltip_text = "金币"
+	coin_pair.add_theme_constant_override("separation", 4)
+	coin_pair.alignment = BoxContainer.ALIGNMENT_CENTER
 	var coin_tex := Uw2UiIcons.res_icon("coin")
 	if coin_tex != null:
-		var coin := Uw2UiIcons.make_icon(coin_tex, 16)
-		coin.visible = text.contains("金块") and text.contains("金币")
-		hb.add_child(coin)
-		pc.set_meta("money_coin", coin)
+		coin_pair.add_child(Uw2UiIcons.make_icon(coin_tex, 18))
+	var coin_lbl := Label.new()
+	coin_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	coin_lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
+	coin_lbl.add_theme_font_size_override("font_size", 13)
+	coin_lbl.add_theme_color_override("font_color", Uw2Theme.GOLD_BRIGHT)
+	coin_pair.add_child(coin_lbl)
+	money_row.add_child(coin_pair)
+	hb.add_child(money_row)
+
 	var lbl := Label.new()
-	lbl.text = text
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", Uw2Theme.build_font(true))
 	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.add_theme_color_override("font_color", Uw2Theme.SUCCESS_SOFT if tone == "ok" else (Uw2Theme.DANGER_SOFT if tone == "err" else Uw2Theme.HUD_CREAM_TEXT))
 	hb.add_child(lbl)
+	pc.set_meta("money_row", money_row)
+	pc.set_meta("ingot_lbl", ingot_lbl)
+	pc.set_meta("coin_lbl", coin_lbl)
 	pc.set_meta("pill_lbl", lbl)
+	set_header_pill(pc, text, tone)
 	return pc
 
 static func set_header_pill(pc: PanelContainer, text: String, tone: String = "") -> void:
-	if pc.has_meta("money_coin"):
-		var coin: Control = pc.get_meta("money_coin")
-		coin.visible = text.contains("金块") and text.contains("金币")
 	var lbl: Label = pc.get_meta("pill_lbl")
-	lbl.text = text
+	var money_row: Control = pc.get_meta("money_row", null) as Control
 	var fg := Uw2Theme.SUCCESS_SOFT if tone == "ok" else (Uw2Theme.DANGER_SOFT if tone == "err" else Uw2Theme.GOLD_BRIGHT)
-	lbl.add_theme_color_override("font_color", fg)
+	if money_row != null and text.begins_with(MONEY_PILL_PREFIX):
+		var parts := text.substr(MONEY_PILL_PREFIX.length()).split(":")
+		var bars_s := parts[0] if parts.size() > 0 else "0"
+		var coins_s := parts[1] if parts.size() > 1 else "0"
+		var ingot_lbl: Label = pc.get_meta("ingot_lbl")
+		var coin_lbl: Label = pc.get_meta("coin_lbl")
+		ingot_lbl.text = bars_s
+		coin_lbl.text = coins_s
+		ingot_lbl.add_theme_color_override("font_color", fg)
+		coin_lbl.add_theme_color_override("font_color", fg)
+		money_row.visible = true
+		lbl.visible = false
+		lbl.text = ""
+	else:
+		if money_row != null:
+			money_row.visible = false
+		lbl.visible = true
+		lbl.text = text
+		lbl.add_theme_color_override("font_color", fg)
 	pc.theme_type_variation = _header_pill_variation(tone)
 
 static func set_pill(pc: PanelContainer, text: String, tone: String = "", shop := false) -> void:

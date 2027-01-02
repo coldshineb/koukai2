@@ -305,7 +305,7 @@ static func _render_ship_detail(
 	var kv_rows: Array = []
 	if not fobj.is_empty(): kv_rows.append(["所属舰队", Uw2WorldHelpers.person_full_name_by_id(st, int(fobj["admiral"])), Uw2Theme.INK_DARK])
 	kv_rows.append(["船长", Uw2WorldHelpers.person_full_name_by_id(st, int(sh.get("captainRef", 0))), Uw2Theme.INK_DARK])
-	kv_rows.append(["火炮", ("%s %d/%d 门%s" % [c_name, int(slot.get("guns", 0)), int(ship.get("maxGuns", 0)), ("（重 %d）" % g_wt) if g_wt > 0 else ""]) if c_idx > 0 else c_name, Uw2Theme.INK_DARK])
+	kv_rows.append(["火炮", ("%s %d/%d 门%s" % [c_name, int(slot.get("guns", 0)), int(ship.get("maxGuns", 0)), (" · 重量 %d" % g_wt) if g_wt > 0 else ""]) if c_idx > 0 else c_name, Uw2Theme.INK_DARK])
 	if not speed_val.is_empty():
 		kv_rows.append(["射程", str(int(sh.get("range", 0))), Uw2Theme.INK_DARK])
 	var min_c := int(ty.get("minCrew", 1))

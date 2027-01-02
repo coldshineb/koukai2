@@ -400,7 +400,7 @@ func _run_quest_reward(pid: int) -> int:
 	await _show_dlg(hname, b.cap_msg(Uw2MessageId.DEBT_COLLECTION_INTRODUCTION, [m_gn, m_fn]), -1, hid)
 	var n := int(w.get("rewardScale", 1))
 	if 50000 * n > Uw2Flags.MAX_CASH - b.money:
-		await _show_dlg(hname, "这笔欠款将超过现金上限。请先腾出足够的现金额度再来。", -1, hid)
+		await _show_dlg(hname, "超出上限，请先存款。", -1, hid)
 		return 1
 	var h_stats: Array = h_rec.get("stats", [])
 	var luck := int(h_stats[7]) if h_stats.size() > 7 else 50

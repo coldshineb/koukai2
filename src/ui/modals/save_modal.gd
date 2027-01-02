@@ -334,7 +334,7 @@ static func _rebuild_save_toolbar(
 		open_dir_btn.pressed.connect(func() -> void:
 			var err := OS.shell_open(Uw2SaveStore.save_dir_path())
 			if err != OK:
-				state["notice"] = "无法直接打开存档目录，请查看底部路径"
+				state["notice"] = "无法打开目录"
 				render_fn[0].call()
 		)
 		sh.toolbar_box.add_child(open_dir_btn)
@@ -537,7 +537,7 @@ static func _render_import_view(
 			_ask_yes_no(
 				parent,
 				"导入覆盖确认",
-				"%s已有进度。确认用所选备份覆盖吗？其他槽位不变。" % _format_target_ranges(conflicts),
+				"覆盖%s？" % _format_target_ranges(conflicts),
 				"确认覆盖",
 				"取消",
 				true,
@@ -747,7 +747,7 @@ static func _render_slot_detail_pane(
 
 		var delb := Button.new(); delb.text = "删除"; Uw2WorkbenchShell.style_btn(delb, false, false, true)
 		delb.pressed.connect(func() -> void:
-			_ask_yes_no(parent, "删除确认", "确定删除「%s · %s (%s)」吗？" % [item_label, _fmt_hero_name(s), str(s.get("dateStr", ""))], "确认删除", "取消", true, func() -> void:
+			_ask_yes_no(parent, "删除确认", "删除「%s · %s (%s)」？" % [item_label, _fmt_hero_name(s), str(s.get("dateStr", ""))], "确认删除", "取消", true, func() -> void:
 				state["last_deleted"] = {"key": sel_key, "slot": slot_d.duplicate(true), "label": item_label}
 				save_store.delete_slot(sel_key)
 				state["notice"] = "已删除%s" % item_label
@@ -882,7 +882,7 @@ static func open_save_modal(
 			_ask_yes_no(
 				parent,
 				"覆盖确认",
-				"确定用当前进度覆盖「槽位 %d · %s (%s)」吗？" % [idx + 1, _fmt_hero_name(es), str(es.get("dateStr", ""))],
+				"覆盖「槽位 %d · %s (%s)」？" % [idx + 1, _fmt_hero_name(es), str(es.get("dateStr", ""))],
 				"确认覆盖",
 				"取消",
 				false,
@@ -903,7 +903,7 @@ static func open_save_modal(
 				})
 		if can_save:
 			var ss: Dictionary = slot_d.get("summary", {})
-			_ask_yes_no(parent, "读取确认", "确定读取「%s · %s (%s)」吗？当前未保存的进度将会丢失。" % [item_label, _fmt_hero_name(ss), str(ss.get("dateStr", ""))], "确认读取", "取消", false, do_go)
+			_ask_yes_no(parent, "读取确认", "读取「%s · %s (%s)」？未保存进度将丢失。" % [item_label, _fmt_hero_name(ss), str(ss.get("dateStr", ""))], "确认读取", "取消", false, do_go)
 		else:
 			do_go.call()
 
@@ -916,7 +916,7 @@ static func open_save_modal(
 		Uw2WorkbenchShell.set_header_pill(count_pill, "存档 %d" % used_cnt)
 
 		var notice_txt := str(state["notice"])
-		var notice_ok := notice_txt != "未找到有效存档" and not notice_txt.begins_with("导出失败") and not notice_txt.begins_with("读取失败") and not notice_txt.begins_with("无法直接打开")
+		var notice_ok := notice_txt != "未找到有效存档" and not notice_txt.begins_with("导出失败") and not notice_txt.begins_with("读取失败") and not notice_txt.begins_with("无法打开")
 		sh.set_toast(notice_txt, notice_ok)
 		var has_imp: bool = state["pending_import"] is Dictionary
 		var can_undo: bool = (state["last_deleted"] is Dictionary) and not has_imp
